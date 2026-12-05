@@ -11,5 +11,6 @@ migrations_dir = "migrations"
 [triggers]
 crons = ["* * * * *"]
 
-# [ai]  # add when Whisper spend is approved: binding = "AI"
+[ai]
+binding = "AI"
 # Secrets (set once, never committed): APP_PASSWORD, SESSION_SECRET, INGEST_TOKEN
