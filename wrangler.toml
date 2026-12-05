@@ -5,7 +5,7 @@ compatibility_date = "2025-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "nba-kb"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "8f54d278-45b5-40ba-9186-34c43eba350d"
 migrations_dir = "migrations"
 
 # Secrets (set once, never committed): APP_PASSWORD, SESSION_SECRET, INGEST_TOKEN
