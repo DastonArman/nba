@@ -1,6 +1,7 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
 import { answer } from "./ask";
+import { WhisperEnv, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -104,6 +105,20 @@ export default {
       return Response.json(await ingestItems(env, data!.items!));
     }
 
+    if (url.pathname.startsWith("/api/whisper/")) {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const w = env as WhisperEnv, op = url.pathname.slice(13);
+      if (op === "status") return Response.json(await whisperStatus(w));
+      if (op === "step" && req.method === "POST") return Response.json(await whisperStep(w));
+      if (op === "scan" && req.method === "POST") {
+        const d = (await req.json().catch(() => null)) as { shows?: { name: string; feed: string }[]; days?: number } | null;
+        if (!d?.shows) return new Response("bad request", { status: 400 });
+        return Response.json(await scan(env, d.shows, d.days ?? 365));
+      }
+      return new Response("not found", { status: 404 });
+    }
+
     if (url.pathname === "/login" && req.method === "POST") {
       const pw = String((await req.formData()).get("pw") ?? "");
       if (env.APP_PASSWORD && safeEqual(pw, env.APP_PASSWORD)) {
@@ -119,5 +134,8 @@ export default {
     if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());
     if (url.pathname === "/") return askPage(env, (url.searchParams.get("q") ?? "").trim().slice(0, 300));
     return new Response("not found", { status: 404 });
+  },
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(whisperStep(env as WhisperEnv));
   },
 } satisfies ExportedHandler<Env>;

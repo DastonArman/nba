@@ -8,4 +8,8 @@ database_name = "nba-kb"
 database_id = "8f54d278-45b5-40ba-9186-34c43eba350d"
 migrations_dir = "migrations"
 
+[triggers]
+crons = ["* * * * *"]
+
+# [ai]  # add when Whisper spend is approved: binding = "AI"
 # Secrets (set once, never committed): APP_PASSWORD, SESSION_SECRET, INGEST_TOKEN
