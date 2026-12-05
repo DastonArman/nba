@@ -97,3 +97,32 @@ async function save(env: Env, id: number, s: { pos: number; text: string; usd: n
   await env.DB.prepare("UPDATE whisper_jobs SET next_byte=?, text=?, usd=?, total_bytes=?, final_url=?, duration_s=?, error=?, status=COALESCE(?, status), updated_at=datetime('now') WHERE id=?")
     .bind(s.pos, s.text, s.usd, s.total, s.finalUrl, s.duration, s.error ?? null, s.status ?? null, id).run();
 }
+
+/** Mac pickup: hand out the newest pending job (or one claimed >6h ago) and mark it claimed. */
+export async function claim(env: Env) {
+  const job = await env.DB.prepare(
+    "SELECT id, source, title, audio_url FROM whisper_jobs WHERE status='pending' OR (status='claimed' AND updated_at < datetime('now','-6 hours')) ORDER BY published_at DESC LIMIT 1",
+  ).first<{ id: number; source: string; title: string; audio_url: string }>();
+  if (!job) return { idle: true };
+  await env.DB.prepare("UPDATE whisper_jobs SET status='claimed', updated_at=datetime('now') WHERE id=?").bind(job.id).run();
+  return job;
+}
+
+/** Mac result: segments [{start:sec,text}] become timestamped paragraphs, then go through the normal ingest. */
+export async function complete(env: Env, id: number, segments: { start: number; text: string }[]) {
+  const job = await env.DB.prepare("SELECT * FROM whisper_jobs WHERE id=?").bind(id).first<any>();
+  if (!job) return { ok: false, reason: "no such job" };
+  const paras: string[] = []; let cur = "", start = 0;
+  for (const g of segments) {
+    const t = (g.text ?? "").replace(/\s+/g, " ").trim();
+    if (!t) continue;
+    if (!cur) start = g.start;
+    cur += (cur ? " " : "") + t;
+    if (cur.length >= 600 && /[.?!]$/.test(t)) { paras.push(`[${mmss(start)}] ${cur}`); cur = ""; }
+  }
+  if (cur) paras.push(`[${mmss(start)}] ${cur}`);
+  if (!paras.length) { await env.DB.prepare("UPDATE whisper_jobs SET status='failed', error='empty transcript' WHERE id=?").bind(id).run(); return { ok: false, reason: "empty transcript" }; }
+  const r = await ingestItems(env, [{ source: job.source, external_id: job.external_id, title: job.title, url: job.url, published_at: job.published_at, body: paras.join("\n\n"), via: "whisper" }]);
+  await env.DB.prepare("UPDATE whisper_jobs SET status='done', text='', error=NULL, updated_at=datetime('now') WHERE id=?").bind(id).run();
+  return { ok: true, ...r };
+}

@@ -1,7 +1,7 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
 import { answer } from "./ask";
-import { WhisperEnv, scan, status as whisperStatus, step as whisperStep } from "./whisper";
+import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -110,6 +110,12 @@ export default {
       if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
       const w = env as WhisperEnv, op = url.pathname.slice(13);
       if (op === "status") return Response.json(await whisperStatus(w));
+      if (op === "next" && req.method === "POST") return Response.json(await claim(env));
+      if (op === "complete" && req.method === "POST") {
+        const d = (await req.json().catch(() => null)) as { id?: number; segments?: { start: number; text: string }[] } | null;
+        if (!d?.id || !Array.isArray(d.segments)) return new Response("bad request", { status: 400 });
+        return Response.json(await complete(env, d.id, d.segments));
+      }
       if (op === "step" && req.method === "POST") return Response.json(await whisperStep(w));
       if (op === "scan" && req.method === "POST") {
         const d = (await req.json().catch(() => null)) as { shows?: { name: string; feed: string }[]; days?: number } | null;

@@ -19,3 +19,9 @@ Without a key the "answer" case fails with the missing-key error; retrieval and 
 - Order per episode: YouTube captions (free) -> Whisper only with `--whisper` + `WHISPER_CMD` (prints `{"segments":[{"start":sec,"text":""}]}`). Cloudflare Workers AI is not wired up: spend not approved. No transcript = skipped and reported, never invented.
 - Tests: `node scripts/transcripts/test.mjs` (parsing, no network). Endpoints tested locally with `wrangler dev`.
 - NOT yet tested: live YouTube caption fetch, feed fetch, live deploy (no browser/network from the sandbox).
+
+### Podcast audio -> Whisper (decided Dec 5: Mac first, Cloudflare fallback)
+- Queue lives in D1 `whisper_jobs` (migration 0002). `POST /api/whisper/scan {shows:[{name,feed}],days}` fills it from RSS (Worker fetches feeds).
+- Mac (free): `node scripts/transcripts/mac-worker.mjs` claims jobs (`/api/whisper/next`), runs mlx-whisper locally, posts `/api/whisper/complete`. Needs `pip install mlx-whisper`, `brew install ffmpeg`.
+- Cloudflare fallback: cron step + `[ai]` binding, off until `WHISPER_MAX_USD` is set (server enforces the cap).
+- `scripts/transcripts/sync.mjs` (YouTube captions) is a dead end: YouTube caption links return empty without a token (tested Dec 5 2026).
