@@ -29,3 +29,13 @@ assert.ok(buildPrompt(names, vocab, "Interview with Dyson Daniels").includes("Dy
 console.log("name correction: all passed");
 assert.ok(fix("Jalen Brunsen scored").text.includes("Jalen Brunson"), "fuzzy-only catch");
 console.log("fuzzy ok");
+
+{
+  const { parseWhisperJson } = await import("./lib.mjs");
+  const assert = (await import("node:assert/strict")).default;
+  const raw = '{"segments":[{"start":1,"text":" he said \\"x\\": NaN, ok","avg_logprob": NaN, "compression_ratio": -Infinity}]}';
+  assert.throws(() => JSON.parse(raw));
+  const s = parseWhisperJson(raw).segments[0];
+  assert.equal(s.avg_logprob, null); assert.equal(s.compression_ratio, null); assert.equal(s.text, ' he said "x": NaN, ok');
+  console.log("whisper NaN json: all passed");
+}

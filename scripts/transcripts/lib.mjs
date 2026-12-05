@@ -114,3 +114,8 @@ export function buildPrompt(names, vocab, hintText = "", max = 600) {
   const stars = ["Victor Wembanyama", "Nikola Jokić", "Luka Dončić", "Giannis Antetokounmpo", "Shai Gilgeous-Alexander", "Kristaps Porziņģis", "Kentavious Caldwell-Pope"];
   return ("NBA podcast. Names and terms: " + [...new Set([...mentioned, ...stars, ...vocab.terms])].join(", ") + ".").slice(0, max);
 }
+
+/** mlx_whisper can write bare NaN/Infinity as a segment value, which JSON.parse rejects. Only value positions are touched; text is left alone. */
+export function parseWhisperJson(raw) {
+  return JSON.parse(raw.replace(/("[a-z_]+":\s*)(?:NaN|-?Infinity)(?=\s*[,}\]])/g, "$1null"));
+}

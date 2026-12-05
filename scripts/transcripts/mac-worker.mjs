@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeCorrector, buildPrompt, toParagraphObjs } from "./lib.mjs";
+import { makeCorrector, buildPrompt, toParagraphObjs, parseWhisperJson } from "./lib.mjs";
 const names = JSON.parse(readFileSync(new URL("./names.json", import.meta.url))).players;
 const vocab = JSON.parse(readFileSync(new URL("./vocab.json", import.meta.url)));
 const correct = makeCorrector(names, vocab.aliases);
@@ -25,7 +25,7 @@ while (n < max) {
     const r = await fetch(job.audio_url); if (!r.ok) throw new Error(`audio ${r.status}`);
     writeFileSync(audio, Buffer.from(await r.arrayBuffer()));
     execFileSync("mlx_whisper", [audio, "--model", MODEL, "--output-format", "json", "--output-dir", dir, "--language", "en", "--initial-prompt", buildPrompt(names, vocab, job.title)], { stdio: "inherit" });
-    const out = JSON.parse(readFileSync(join(dir, "a.json"), "utf8"));
+    const out = parseWhisperJson(readFileSync(join(dir, "a.json"), "utf8"));
     const paras = toParagraphObjs(out.segments.map((s) => ({ start: s.start, text: s.text })));
     const changes = [];
     const fixed = paras.map((p) => { const r = correct(p.text); changes.push(...r.changes); return { start: p.start, text: r.text }; });
