@@ -1,0 +1,11 @@
+name = "nba-kb"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nba-kb"
+database_id = "REPLACE_WITH_D1_ID"
+migrations_dir = "migrations"
+
+# Secrets (set once, never committed): APP_PASSWORD, SESSION_SECRET, INGEST_TOKEN
