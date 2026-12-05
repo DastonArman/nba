@@ -11,7 +11,7 @@ export async function generateJson(env: Env, system: string, user: string, schem
   for (const [i, model] of chain.entries()) {
     try {
       const ms = model === WORKERS_AI_MODEL ? 45_000 : i === 0 && chain.length > 1 ? 12_000 : 25_000;
-      return { data: model === WORKERS_AI_MODEL ? await workersAi(env as WithAi, model, system, user) : await gemini(env, model, system, user, schema, ms), model };
+      return { data: model === WORKERS_AI_MODEL ? await workersAi(env as WithAi, model, system, user, schema) : await gemini(env, model, system, user, schema, ms), model };
     } catch (e) { lastErr = e; }
   }
   throw lastErr;
@@ -22,9 +22,9 @@ export const modelName = (env: Env) => env.GEMINI_MODEL ?? "gemini-3.5-flash-lit
 export const WORKERS_AI_MODEL = "workers-ai/openai/gpt-oss-120b";
 type WithAi = Env & { AI?: { run(m: string, i: unknown): Promise<any> } };
 
-async function workersAi(env: WithAi, model: string, system: string, user: string): Promise<unknown> {
+async function workersAi(env: WithAi, model: string, system: string, user: string, schema: object): Promise<unknown> {
   if (!env.AI) throw new LlmError("AI binding missing");
-  const sys = system + '\nReply with JSON only, no prose, exactly: {"claims":[{"claim":string,"excerpt":number,"quote":string}]}';
+  const sys = system + '\nReply with JSON only, no prose, matching this schema (types are case-insensitive): ' + JSON.stringify(schema);
   const out = await env.AI.run("@cf/" + model.slice("workers-ai/".length), { messages: [{ role: "system", content: sys }, { role: "user", content: user }], reasoning: { effort: "low" }, max_tokens: 2000 });
   const text: string = out?.choices?.[0]?.message?.content ?? out?.response ?? "";
   const m = text.match(/\{[\s\S]*\}/);
