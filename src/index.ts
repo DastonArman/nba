@@ -83,7 +83,7 @@ async function itemPage(env: Env, id: number): Promise<Response> {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
 
     if (url.pathname === "/api/ingest" && req.method === "POST") {
@@ -124,6 +124,14 @@ export default {
         return Response.json(await scan(env, d.shows, d.days ?? 365));
       }
       return new Response("not found", { status: 404 });
+    }
+
+    if (url.pathname === "/api/eval/step") { // temporary: runs a few queued model-test jobs after replying (cron isn't firing on this account)
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const left = (await env.DB.prepare("SELECT COUNT(*) n FROM eval_jobs WHERE status='pending'").first<{ n: number }>())?.n ?? 0;
+      if (left) ctx.waitUntil(evalStep(env, 4));
+      return Response.json({ pending: left });
     }
 
     if (url.pathname === "/login" && req.method === "POST") {
