@@ -76,12 +76,14 @@ const SCHEMA = {
 export async function answer(env: Env, q: string): Promise<{ result: Answer; excerpts: Excerpt[] }> {
   const model = modelName(env);
   const excerpts = await retrieve(env, q);
-  const base = { claims: [], dropped: 0, retrieved: excerpts.length, model };
+  const base = { claims: [] as Claim[], dropped: 0, retrieved: excerpts.length, model };
   if (!excerpts.length) return { result: { ...base, status: "none" }, excerpts };
   const user = `Question: ${q}\n\n` + excerpts.map((e) =>
     `[${e.n}] ${e.source} — "${e.title}" (${e.published_at.slice(0, 10)})\n${e.text}`).join("\n\n---\n\n");
   try {
-    const out = (await generateJson(env, SYSTEM, user, SCHEMA)) as { claims?: { claim: string; excerpt: number; quote: string }[] };
+    const { data, model: used } = await generateJson(env, SYSTEM, user, SCHEMA);
+    base.model = used;
+    const out = data as { claims?: { claim: string; excerpt: number; quote: string }[] };
     const claims: Claim[] = [];
     let dropped = 0;
     for (const c of out.claims ?? []) {
@@ -93,7 +95,7 @@ export async function answer(env: Env, q: string): Promise<{ result: Answer; exc
   } catch (e) {
     const err = e as Error;
     const msg = e instanceof LlmError && e.status === 429 ? "Free-tier limit hit. Try again in a minute."
-      : err.name === "TimeoutError" || err.name === "AbortError" ? "Gemini took longer than 25 seconds. Try again, or ask a narrower question." : err.message;
+      : err.name === "TimeoutError" || err.name === "AbortError" ? "Gemini timed out. Try again, or ask a narrower question." : err.message;
     return { result: { ...base, status: "error", error: msg }, excerpts };
   }
 }

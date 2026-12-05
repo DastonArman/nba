@@ -5,6 +5,7 @@ export interface Env {
   INGEST_TOKEN: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  GEMINI_FALLBACK_MODEL?: string;
   LLM_PROVIDER?: string;
 }
 

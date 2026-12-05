@@ -1,7 +1,6 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InMessage, ingest } from "./ingest";
 import { answer } from "./ask";
-import { modelName } from "./llm";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; items: number; latest: string | null; synced: string | null }
@@ -64,7 +63,7 @@ async function askPage(env: Env, q: string): Promise<Response> {
     } else {
       body = `<div class="none"><b>Not in your library.</b><div class="meta">${a.retrieved ? `Found ${a.retrieved} loosely related excerpts, but none supported a quotable answer.` : "No excerpts matched."} Nothing outside your library is used.</div></div>`;
     }
-    body += `<p class="meta">${a.retrieved} excerpts searched${a.dropped ? `, ${a.dropped} unverifiable claim${a.dropped === 1 ? "" : "s"} dropped` : ""}. Library snapshot: ${snap.n} items, last sync ${esc(snap.m ?? "never")} UTC. Model: ${esc(modelName(env))}. Every quote is checked word-for-word against the cited text.</p>`;
+    body += `<p class="meta">${a.retrieved} excerpts searched${a.dropped ? `, ${a.dropped} unverifiable claim${a.dropped === 1 ? "" : "s"} dropped` : ""}. Library snapshot: ${snap.n} items, last sync ${esc(snap.m ?? "never")} UTC. Model: ${esc(a.model)}. Every quote is checked word-for-word against the cited text.</p>`;
     void excerpts;
   }
   return page("Ask", `${nav("ask")}<h1>Ask your library</h1><div class="sub">Answers come only from Lowe, TrueHoop and Dunc'd On items you've ingested.</div>
