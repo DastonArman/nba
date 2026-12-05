@@ -18,7 +18,12 @@ form.s{display:flex;gap:8px;margin:20px 0 0}input[type=text],input[type=password
 button{padding:10px 16px;border:0;border-radius:8px;background:var(--fg);color:var(--bg);font-size:14px;cursor:pointer}
 .item{padding:12px 0;border-bottom:1px solid var(--line)}.item a.t{font-size:17px;text-decoration:none}
 .snip{font-size:14px;color:var(--mut);margin-top:4px}mark{background:#f3d9a4;color:#000;border-radius:2px}
+.nav{display:flex;gap:16px;font:14px system-ui,sans-serif;margin-bottom:28px}.nav a{text-decoration:none;color:var(--mut)}.nav a.on{color:var(--fg);font-weight:600}
+blockquote{margin:8px 0 0;padding-left:12px;border-left:3px solid var(--line);font-size:15px}.claim{padding:14px 0;border-bottom:1px solid var(--line)}.none{padding:16px;border:1px solid var(--line);border-radius:8px}
 .body{white-space:pre-wrap;font-size:16px}.warn{color:var(--acc)}footer{margin-top:40px}`;
+
+export const nav = (on: "ask" | "library") =>
+  `<div class="nav"><a href="/" class="${on === "ask" ? "on" : ""}">Ask</a><a href="/library" class="${on === "library" ? "on" : ""}">Library</a></div>`;
 
 export const page = (title: string, inner: string) =>
   new Response(

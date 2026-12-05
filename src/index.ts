@@ -1,6 +1,8 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InMessage, ingest } from "./ingest";
-import { esc, fmtDate, loginPage, page } from "./ui";
+import { answer } from "./ask";
+import { modelName } from "./llm";
+import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; items: number; latest: string | null; synced: string | null }
 interface ItemRow { id: number; title: string; author: string; published_at: string; source: string }
@@ -44,17 +46,37 @@ async function library(env: Env, q: string): Promise<Response> {
       : `<p class="meta">Nothing ingested yet.</p>`);
   }
 
-  return page("NBA library", `<h1>NBA library</h1><div class="sub">${total} items from ${sources.filter((s) => s.items).length} sources</div>
-<form class="s" method="get" action="/"><input type="text" name="q" value="${esc(q)}" placeholder="Search your library"><button>Search</button></form>
+  return page("NBA library", `${nav("library")}<h1>NBA library</h1><div class="sub">${total} items from ${sources.filter((s) => s.items).length} sources</div>
+<form class="s" method="get" action="/library"><input type="text" name="q" value="${esc(q)}" placeholder="Search your library"><button>Search</button></form>
 ${list}${srcTable}<footer>Source: your Gmail, via Apps Script sync. Text is for your own use only.</footer>`);
+}
+
+async function askPage(env: Env, q: string): Promise<Response> {
+  let body = "";
+  if (q) {
+    const { result: a, excerpts } = await answer(env, q);
+    const snap = (await env.DB.prepare("SELECT MAX(ingested_at) m, COUNT(*) n FROM items").first<{ m: string | null; n: number }>()) ?? { m: null, n: 0 };
+    if (a.status === "ok") {
+      body = a.claims.map((c) => `<div class="claim">${esc(c.claim)}<blockquote>“${esc(c.quote)}”</blockquote>
+<div class="meta">${esc(c.excerpt.source)} · ${esc(c.excerpt.author)} · ${fmtDate(c.excerpt.published_at)} · <a href="/item/${c.excerpt.item_id}">${esc(c.excerpt.title)}</a>${c.excerpt.url ? ` · <a href="${esc(c.excerpt.url)}">original</a>` : ""}</div></div>`).join("");
+    } else if (a.status === "error") {
+      body = `<div class="none warn">Couldn't answer: ${esc(a.error)}</div>`;
+    } else {
+      body = `<div class="none"><b>Not in your library.</b><div class="meta">${a.retrieved ? `Found ${a.retrieved} loosely related excerpts, but none supported a quotable answer.` : "No excerpts matched."} Nothing outside your library is used.</div></div>`;
+    }
+    body += `<p class="meta">${a.retrieved} excerpts searched${a.dropped ? `, ${a.dropped} unverifiable claim${a.dropped === 1 ? "" : "s"} dropped` : ""}. Library snapshot: ${snap.n} items, last sync ${esc(snap.m ?? "never")} UTC. Model: ${esc(modelName(env))}. Every quote is checked word-for-word against the cited text.</p>`;
+    void excerpts;
+  }
+  return page("Ask", `${nav("ask")}<h1>Ask your library</h1><div class="sub">Answers come only from Lowe, TrueHoop and Dunc'd On items you've ingested.</div>
+<form class="s" method="get" action="/"><input type="text" name="q" value="${esc(q)}" placeholder="What do people think of Wemby this season?" autofocus><button>Ask</button></form>${body}`);
 }
 
 async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
     `SELECT i.*, s.name source FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
   ).bind(id).first<{ title: string; author: string; url: string | null; published_at: string; ingested_at: string; body: string; source: string }>();
-  if (!r) return page("Not found", `<p><a href="/">← Library</a></p><p>No such item.</p>`);
-  return page(r.title, `<p class="meta"><a href="/">← Library</a></p><h1>${esc(r.title)}</h1>
+  if (!r) return page("Not found", `<p><a href="/library">← Library</a></p><p>No such item.</p>`);
+  return page(r.title, `<p class="meta"><a href="/library">← Library</a></p><h1>${esc(r.title)}</h1>
 <div class="meta">${esc(r.author)} · ${esc(r.source)} · ${fmtDate(r.published_at)}${r.url ? ` · <a href="${esc(r.url)}">original</a>` : ""} · ingested ${esc(r.ingested_at)} UTC</div>
 <h2>Full text</h2><div class="body">${esc(r.body)}</div>`);
 }
@@ -83,7 +105,8 @@ export default {
 
     const m = url.pathname.match(/^\/item\/(\d+)$/);
     if (m) return itemPage(env, Number(m[1]));
-    if (url.pathname === "/") return library(env, (url.searchParams.get("q") ?? "").trim());
+    if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());
+    if (url.pathname === "/") return askPage(env, (url.searchParams.get("q") ?? "").trim().slice(0, 300));
     return new Response("not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

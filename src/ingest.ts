@@ -3,6 +3,9 @@ export interface Env {
   APP_PASSWORD: string;
   SESSION_SECRET: string;
   INGEST_TOKEN: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  LLM_PROVIDER?: string;
 }
 
 export interface InMessage {
