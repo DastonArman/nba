@@ -5,11 +5,13 @@ export async function generateJson(env: Env, system: string, user: string, schem
   const provider = env.LLM_PROVIDER ?? "gemini";
   if (provider !== "gemini") throw new Error(`Unknown LLM_PROVIDER "${provider}"`);
   // Fast model first, then the slower one that is known to work. Any failure on the first falls through.
-  const chain = [modelName(env), env.GEMINI_FALLBACK_MODEL ?? "gemini-3.6-flash"].filter((m, i, a) => a.indexOf(m) === i);
+  // Last resort: Workers AI gpt-oss-120b (free, never rate-limited in the Dec 5 test, but ~13s typical). Skipped when the AI binding is absent.
+  const chain = [modelName(env), env.GEMINI_FALLBACK_MODEL ?? "gemini-3.6-flash", ...((env as WithAi).AI ? [WORKERS_AI_MODEL] : [])].filter((m, i, a) => a.indexOf(m) === i);
   let lastErr: unknown;
   for (const [i, model] of chain.entries()) {
     try {
-      return { data: await gemini(env, model, system, user, schema, i === 0 && chain.length > 1 ? 12_000 : 25_000), model };
+      const ms = model === WORKERS_AI_MODEL ? 45_000 : i === 0 && chain.length > 1 ? 12_000 : 25_000;
+      return { data: model === WORKERS_AI_MODEL ? await workersAi(env as WithAi, model, system, user) : await gemini(env, model, system, user, schema, ms), model };
     } catch (e) { lastErr = e; }
   }
   throw lastErr;
@@ -17,14 +19,13 @@ export async function generateJson(env: Env, system: string, user: string, schem
 
 export const modelName = (env: Env) => env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
 
-/** Eval-only: run exactly one model, no fallback. "workers-ai/<id>" uses the AI binding; anything else is a Gemini model id. */
-export async function generateOne(env: Env, model: string, system: string, user: string, schema: object): Promise<unknown> {
-  if (!model.startsWith("workers-ai/")) return gemini(env, model, system, user, schema, 30_000);
-  const ai = (env as Env & { AI?: { run(m: string, i: unknown): Promise<any> } }).AI;
-  if (!ai) throw new LlmError("AI binding missing");
-  const id = "@cf/" + model.slice("workers-ai/".length);
+export const WORKERS_AI_MODEL = "workers-ai/openai/gpt-oss-120b";
+type WithAi = Env & { AI?: { run(m: string, i: unknown): Promise<any> } };
+
+async function workersAi(env: WithAi, model: string, system: string, user: string): Promise<unknown> {
+  if (!env.AI) throw new LlmError("AI binding missing");
   const sys = system + '\nReply with JSON only, no prose, exactly: {"claims":[{"claim":string,"excerpt":number,"quote":string}]}';
-  const out = await ai.run(id, { messages: [{ role: "system", content: sys }, { role: "user", content: user }], reasoning: { effort: "low" }, max_tokens: 2000 });
+  const out = await env.AI.run("@cf/" + model.slice("workers-ai/".length), { messages: [{ role: "system", content: sys }, { role: "user", content: user }], reasoning: { effort: "low" }, max_tokens: 2000 });
   const text: string = out?.choices?.[0]?.message?.content ?? out?.response ?? "";
   const m = text.match(/\{[\s\S]*\}/);
   try { return JSON.parse(m ? m[0] : text); } catch { throw new LlmError(`${model}: unreadable JSON.`); }

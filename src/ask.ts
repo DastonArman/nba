@@ -44,8 +44,9 @@ export async function retrieve(env: Env, q: string, limit = 8): Promise<Excerpt[
   return rows.map((r, i) => ({ ...r, n: i + 1 }));
 }
 
-const norm = (s: string) =>
-  s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/\s+/g, " ").trim();
+// NFKC folds non-breaking hyphens, fullwidth marks and similar lookalikes (gpt-oss emits U+2011); the rest maps dashes and curly quotes.
+export const norm = (s: string) =>
+  s.normalize("NFKC").toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\s+/g, " ").trim();
 
 /** A quote is verified only if it appears verbatim (modulo whitespace/quote style) in the cited excerpt. "…" splits it into parts that must each appear. */
 export function quoteInText(quote: string, text: string): boolean {
