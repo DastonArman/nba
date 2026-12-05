@@ -2,7 +2,7 @@ import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
 import { answer } from "./ask";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
-import { searchSegments } from "./contract";
+import { searchClaims, searchSegments } from "./contract";
 import { adminPage } from "./admin";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
@@ -141,7 +141,8 @@ export default {
     if (m) return itemPage(env, Number(m[1]));
     if (url.pathname === "/api/search") {
       const q = url.searchParams;
-      return Response.json(await searchSegments(env, { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined }));
+      const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined };
+      return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
     if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());

@@ -2,36 +2,79 @@ import type { Env } from "./ingest";
 import { searchTerms } from "./ask";
 
 /** What every assistant-facing tool returns. Verbatim text and facts only; the assistant writes the answer. */
-export interface Person { name: string; probably: boolean; ratings: Record<string, string> | null; profile: string | null }
+export const STRENGTHS = ["basketball_iq", "trade_cap", "insider", "off_court", "analytics"] as const;
+export type Strength = (typeof STRENGTHS)[number];
+export type Grade = "Gold" | "Expert" | "Average" | "Below Average";
+export const CLAIM_STATUS = ["confirmed", "sourced_report", "informed_opinion", "hot_take"] as const;
+export type ClaimStatus = (typeof CLAIM_STATUS)[number];
+
+export interface Person { name: string; probably: boolean; ratings: Record<Strength, Grade> | null; profile: string | null }
 export interface SegmentResult {
-  id: string;
-  text: string;
+  id: string; text: string;
   speaker: Person | null;     // null until diarization lands; never a guess without probably=true
   relaying: string | null;
-  show: string;
-  episode: string;
+  show: string; episode: string;
   published: string;          // YYYY-MM-DD
   link: string | null;        // timestamp link when known
   kind: "content" | "analysis" | "banter" | "report";
-  entities: string[];
-  context_id: string;
+  entities: string[]; context_id: string;
 }
-export interface SearchResponse {
-  as_of: string | null;       // newest ingest time in the library, UTC
-  searched: number;
-  returned: number;
-  pending: string[];          // honest gaps: sources still processing
-  results: SegmentResult[];
+export interface ClaimResult {
+  id: string; quote: string; claim: string;
+  type: string;               // from a fixed list owned by the data-model thread
+  status: ClaimStatus;
+  speaker: Person | null; relaying: string | null;
+  as_of: string;              // when it was said, not when ingested
+  context: string | null; superseded_by: string | null;
+  show: string; episode: string; link: string | null; entities: string[];
 }
-export interface SearchParams { query: string; show?: string; since?: string; limit?: number }
+export interface ProfileSentence { sentence: string; cites: string[] }
+export interface EntityProfile {
+  entity: { name: string; type: "player" | "team" | "person"; team_now: string | null };
+  profile: ProfileSentence[]; generated: string; unsupported_sentences_dropped: number;
+}
+export interface TimelineEntry { date: string; kind: "event" | "claim"; text: string; ref: string }
 
-export async function searchSegments(env: Env, p: SearchParams): Promise<SearchResponse> {
-  const limit = Math.min(Math.max(p.limit ?? 8, 1), 20);
-  const terms = searchTerms(p.query);
+/** Same envelope for every tool. `next` is an opaque cursor; the cap per call is MAX_LIMIT. */
+export interface Envelope<T> {
+  as_of: string | null;
+  searched: number; returned: number;
+  next: string | null;
+  fallback: "segments" | null;  // set when structured claims were empty and text search answered instead
+  pending: string[];            // honest gaps: sources still processing
+  results: T[];
+}
+export const DEFAULT_LIMIT = 8, MAX_LIMIT = 20;
+export interface SearchParams { query: string; show?: string; since?: string; limit?: number; cursor?: string }
+
+export const clampLimit = (n?: number) => Math.min(Math.max(Math.floor(n ?? DEFAULT_LIMIT) || DEFAULT_LIMIT, 1), MAX_LIMIT);
+export const encodeCursor = (offset: number) => btoa(`o:${offset}`);
+export function decodeCursor(c?: string): number {
+  if (!c) return 0;
+  try { const m = atob(c).match(/^o:(\d{1,6})$/); return m ? Number(m[1]) : 0; } catch { return 0; }
+}
+
+const GRADE_SCORE: Record<Grade, number> = { Gold: 3, Expert: 2, Average: 1, "Below Average": 0 };
+const STATUS_SCORE: Record<ClaimStatus, number> = { confirmed: 3, sourced_report: 2, informed_opinion: 1, hot_take: 0 };
+
+/** Ranking: recency first, then the speaker's rating on the relevant strength, then claim status. */
+export function rankClaims(items: ClaimResult[], strength?: Strength): ClaimResult[] {
+  const g = (c: ClaimResult) => (strength && c.speaker?.ratings ? GRADE_SCORE[c.speaker.ratings[strength]] : GRADE_SCORE.Average);
+  return [...items].sort((a, b) =>
+    b.as_of.localeCompare(a.as_of) || g(b) - g(a) || STATUS_SCORE[b.status] - STATUS_SCORE[a.status]);
+}
+
+async function meta(env: Env) {
   const snap = await env.DB.prepare("SELECT MAX(ingested_at) m FROM items").first<{ m: string | null }>();
-  const pending = await pendingNotes(env);
-  const base = { as_of: snap?.m ?? null, pending };
-  if (!terms.length) return { ...base, searched: 0, returned: 0, results: [] };
+  return { as_of: snap?.m ?? null, pending: await pendingNotes(env) };
+}
+
+export async function searchSegments(env: Env, p: SearchParams): Promise<Envelope<SegmentResult>> {
+  const limit = clampLimit(p.limit), offset = decodeCursor(p.cursor);
+  const base = await meta(env);
+  const terms = searchTerms(p.query);
+  const empty = { ...base, searched: 0, returned: 0, next: null, fallback: null, results: [] };
+  if (!terms.length) return empty;
   const match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
   const where = ["chunks_fts MATCH ?"], args: unknown[] = [match];
   if (p.show) { where.push("lower(s.name) LIKE ?"); args.push(`%${p.show.toLowerCase()}%`); }
@@ -39,13 +82,24 @@ export async function searchSegments(env: Env, p: SearchParams): Promise<SearchR
   const rows = (await env.DB.prepare(
     `SELECT c.id chunk_id, c.text, i.title, i.url, i.published_at, s.name show
      FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid JOIN items i ON i.id = c.item_id JOIN sources s ON s.id = i.source_id
-     WHERE ${where.join(" AND ")} ORDER BY bm25(chunks_fts) LIMIT ?`,
-  ).bind(...args, limit).all<{ chunk_id: number; text: string; title: string; url: string | null; published_at: string; show: string }>()).results;
-  const results: SegmentResult[] = rows.map((r) => ({
+     WHERE ${where.join(" AND ")} ORDER BY bm25(chunks_fts) LIMIT ? OFFSET ?`,
+  ).bind(...args, limit + 1, offset).all<{ chunk_id: number; text: string; title: string; url: string | null; published_at: string; show: string }>()).results;
+  const more = rows.length > limit;
+  const results: SegmentResult[] = rows.slice(0, limit).map((r) => ({
     id: `seg_${r.chunk_id}`, text: r.text, speaker: null, relaying: null, show: r.show, episode: r.title,
     published: r.published_at.slice(0, 10), link: r.url, kind: "content", entities: [], context_id: `ctx_${r.chunk_id}`,
   }));
-  return { ...base, searched: rows.length, returned: results.length, results };
+  return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: null, results };
+}
+
+/** Structured claims first. The claims table is owned by the data-model work; until it exists this falls back to text search. */
+export async function searchClaims(env: Env, p: SearchParams): Promise<Envelope<ClaimResult | SegmentResult>> {
+  const has = await env.DB.prepare("SELECT 1 x FROM sqlite_master WHERE type='table' AND name='claims'").first();
+  if (has) {
+    // TODO(data-model): query claims here, rank with rankClaims, return Envelope<ClaimResult>.
+  }
+  const seg = await searchSegments(env, p);
+  return { ...seg, fallback: "segments" };
 }
 
 async function pendingNotes(env: Env): Promise<string[]> {

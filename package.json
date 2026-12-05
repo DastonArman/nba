@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "esbuild src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/worker.js",
-    "deploy": "npm run typecheck && wrangler deploy"
+    "deploy": "npm run typecheck && wrangler deploy",
+    "test:contract": "esbuild scripts/contract-test.ts --bundle --platform=node --outfile=/tmp/contract-test.cjs --log-level=error && node /tmp/contract-test.cjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250101.0",
