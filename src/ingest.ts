@@ -4,7 +4,6 @@ export interface Env {
   SESSION_SECRET: string;
   INGEST_TOKEN: string;
   GEMINI_API_KEY?: string;
-  GEMINI_BASE?: string; // tests only: point at a mock server
   GEMINI_MODEL?: string;
   GEMINI_FALLBACK_MODEL?: string;
   LLM_PROVIDER?: string;

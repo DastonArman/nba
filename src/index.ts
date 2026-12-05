@@ -1,7 +1,6 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
 import { answer } from "./ask";
-import { evalStep } from "./eval";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
@@ -83,7 +82,7 @@ async function itemPage(env: Env, id: number): Promise<Response> {
 }
 
 export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
 
     if (url.pathname === "/api/ingest" && req.method === "POST") {
@@ -126,14 +125,6 @@ export default {
       return new Response("not found", { status: 404 });
     }
 
-    if (url.pathname === "/api/eval/step") { // temporary: runs a few queued model-test jobs after replying (cron isn't firing on this account)
-      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
-      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
-      const left = (await env.DB.prepare("SELECT COUNT(*) n FROM eval_jobs WHERE status='pending'").first<{ n: number }>())?.n ?? 0;
-      if (left) ctx.waitUntil(evalStep(env, 4));
-      return Response.json({ pending: left });
-    }
-
     if (url.pathname === "/login" && req.method === "POST") {
       const pw = String((await req.formData()).get("pw") ?? "");
       if (env.APP_PASSWORD && safeEqual(pw, env.APP_PASSWORD)) {
@@ -152,6 +143,5 @@ export default {
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
-    ctx.waitUntil(evalStep(env)); // temporary: head-to-head model test; no-op when eval_jobs is empty
   },
 } satisfies ExportedHandler<Env>;
