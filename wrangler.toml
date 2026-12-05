@@ -1,0 +1,14 @@
+name = "nba-board"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[triggers]
+# Snapshot ESPN every 30 min during game hours (UTC)
+crons = ["*/30 16-23,0-5 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nba-board"
+# Run `wrangler d1 create nba-board` and paste the real id here before deploy.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
