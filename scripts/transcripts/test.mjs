@@ -10,3 +10,32 @@ assert.deepEqual(yt.map((v) => v.id), ["abc123"]);
 const segs = json3ToSegs({ events: [{ tStartMs: 0, segs: [{ utf8: "[Music]" }] }, { tStartMs: 65000, segs: [{ utf8: "Wemby's rim protection is " }, { utf8: "elite." }] }] });
 assert.equal(toParagraphs(segs), "[1:05] Wemby's rim protection is elite.");
 console.log("transcripts lib: all passed");
+
+import { readFileSync } from "node:fs";
+import { makeCorrector, buildPrompt } from "./lib.mjs";
+const names = JSON.parse(readFileSync(new URL("./names.json", import.meta.url))).players;
+const vocab = JSON.parse(readFileSync(new URL("./vocab.json", import.meta.url)));
+const fix = makeCorrector(names, vocab.aliases);
+const out = fix("Wemby-Nyama blocks it. Robert Ori hit it. Chris Epps Porzingis and Derek White and Jalen Johnson and Julian Champagny. Wemby is great. Mike Brown said white house.");
+console.log(out.changes);
+assert.ok(out.text.includes("Wembanyama blocks it"));
+assert.ok(out.text.includes("Robert Horry"));
+assert.ok(out.text.includes("Kristaps Porzingis"));
+assert.ok(out.text.includes("Derrick White"));
+assert.ok(out.text.includes("Julian Champagnie"));
+assert.ok(out.text.includes("Wemby is great"), "nickname untouched");
+assert.ok(out.text.includes("Mike Brown said white house"), "no false positives");
+assert.ok(buildPrompt(names, vocab, "Interview with Dyson Daniels").includes("Dyson Daniels"));
+console.log("name correction: all passed");
+assert.ok(fix("Jalen Brunsen scored").text.includes("Jalen Brunson"), "fuzzy-only catch");
+console.log("fuzzy ok");
+
+{
+  const { parseWhisperJson } = await import("./lib.mjs");
+  const assert = (await import("node:assert/strict")).default;
+  const raw = '{"segments":[{"start":1,"text":" he said \\"x\\": NaN, ok","avg_logprob": NaN, "compression_ratio": -Infinity}]}';
+  assert.throws(() => JSON.parse(raw));
+  const s = parseWhisperJson(raw).segments[0];
+  assert.equal(s.avg_logprob, null); assert.equal(s.compression_ratio, null); assert.equal(s.text, ' he said "x": NaN, ok');
+  console.log("whisper NaN json: all passed");
+}

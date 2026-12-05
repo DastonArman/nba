@@ -25,3 +25,8 @@ Without a key the "answer" case fails with the missing-key error; retrieval and 
 - Mac (free): `node scripts/transcripts/mac-worker.mjs` claims jobs (`/api/whisper/next`), runs mlx-whisper locally, posts `/api/whisper/complete`. Needs `pip install mlx-whisper`, `brew install ffmpeg`.
 - Cloudflare fallback: cron step + `[ai]` binding, off until `WHISPER_MAX_USD` is set (server enforces the cap).
 - `scripts/transcripts/sync.mjs` (YouTube captions) is a dead end: YouTube caption links return empty without a token (tested Dec 5 2026).
+
+### NBA name accuracy for Whisper
+- `names.json` (5,159 all-time players from nba_api's bundled list + `extra.json`), `vocab.json` (terms + known mishearings). Rebuild: `python3 scripts/transcripts/build-names.py <nba_api/stats/library/data.py>`.
+- `mac-worker.mjs` passes an `--initial-prompt` (terms + names found in the episode title) and runs a conservative correction pass (aliases, then unambiguous near-miss full names). Every fix is printed so it can be audited. Static list lacks 2026-27 rookies: add them to `extra.json` from live ESPN rosters.
+- Test: `node scripts/transcripts/test.mjs`.
