@@ -58,7 +58,7 @@ async function askPage(env: Env, q: string): Promise<Response> {
     const snap = (await env.DB.prepare("SELECT MAX(ingested_at) m, COUNT(*) n FROM items").first<{ m: string | null; n: number }>()) ?? { m: null, n: 0 };
     if (a.status === "ok") {
       body = a.claims.map((c) => `<div class="claim">${esc(c.claim)}<blockquote>“${esc(c.quote)}”</blockquote>
-<div class="meta">${esc(c.excerpt.source)} · ${esc(c.excerpt.author)} · ${fmtDate(c.excerpt.published_at)} · <a href="/item/${c.excerpt.item_id}">${esc(c.excerpt.title)}</a>${c.excerpt.url ? ` · <a href="${esc(c.excerpt.url)}">original</a>` : ""}</div></div>`).join("");
+<div class="meta">${esc(c.excerpt.source)}${c.excerpt.author && c.excerpt.author !== c.excerpt.source ? ` · ${esc(c.excerpt.author)}` : ""} · ${fmtDate(c.excerpt.published_at)} · <a href="/item/${c.excerpt.item_id}">${esc(c.excerpt.title)}</a>${c.excerpt.url ? ` · <a href="${esc(c.excerpt.url)}">original</a>` : ""}</div></div>`).join("");
     } else if (a.status === "error") {
       body = `<div class="none warn">Couldn't answer: ${esc(a.error)}</div>`;
     } else {
@@ -77,7 +77,7 @@ async function itemPage(env: Env, id: number): Promise<Response> {
   ).bind(id).first<{ title: string; author: string; url: string | null; published_at: string; ingested_at: string; body: string; source: string }>();
   if (!r) return page("Not found", `<p><a href="/library">← Library</a></p><p>No such item.</p>`);
   return page(r.title, `<p class="meta"><a href="/library">← Library</a></p><h1>${esc(r.title)}</h1>
-<div class="meta">${esc(r.author)} · ${esc(r.source)} · ${fmtDate(r.published_at)}${r.url ? ` · <a href="${esc(r.url)}">original</a>` : ""} · ingested ${esc(r.ingested_at)} UTC</div>
+<div class="meta">${r.author && r.author !== r.source ? `${esc(r.author)} · ` : ""}${esc(r.source)} · ${fmtDate(r.published_at)}${r.url ? ` · <a href="${esc(r.url)}">original</a>` : ""} · ingested ${esc(r.ingested_at)} UTC</div>
 <h2>Full text</h2><div class="body">${esc(r.body)}</div>`);
 }
 
