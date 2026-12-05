@@ -68,7 +68,7 @@ async function askPage(env: Env, q: string): Promise<Response> {
     void excerpts;
   }
   return page("Ask", `${nav("ask")}<h1>Ask your library</h1><div class="sub">Answers come only from Lowe, TrueHoop and Dunc'd On items you've ingested.</div>
-<form class="s" method="get" action="/"><input type="text" name="q" value="${esc(q)}" placeholder="What do people think of Wemby this season?" autofocus><button>Ask</button></form>${body}`);
+<form class="s" method="get" action="/" onsubmit="var b=this.querySelector('button');b.textContent='Asking…';b.disabled=true"><input type="text" name="q" value="${esc(q)}" placeholder="What do people think of Wemby this season?" autofocus><button>Ask</button></form>${body}`);
 }
 
 async function itemPage(env: Env, id: number): Promise<Response> {

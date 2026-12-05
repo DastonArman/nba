@@ -91,7 +91,9 @@ export async function answer(env: Env, q: string): Promise<{ result: Answer; exc
     }
     return { result: { ...base, status: claims.length ? "ok" : "none", claims, dropped }, excerpts };
   } catch (e) {
-    const msg = e instanceof LlmError && e.status === 429 ? "Free-tier limit hit. Try again in a minute." : (e as Error).message;
+    const err = e as Error;
+    const msg = e instanceof LlmError && e.status === 429 ? "Free-tier limit hit. Try again in a minute."
+      : err.name === "TimeoutError" || err.name === "AbortError" ? "Gemini took longer than 25 seconds. Try again, or ask a narrower question." : err.message;
     return { result: { ...base, status: "error", error: msg }, excerpts };
   }
 }
