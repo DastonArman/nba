@@ -1,0 +1,9 @@
+{
+  "days": 365,
+  "shows": [
+    { "name": "Dunc'd On", "feed": "https://feeds.simplecast.com/JGGpY1xu", "youtube": null },
+    { "name": "Thinking Basketball", "feed": "https://rss.art19.com/thinking-basketball", "youtube": null },
+    { "name": "TrueHoop", "feed": "https://feeds.megaphone.fm/GEMINIMEDIA2188629597", "youtube": null }
+  ],
+  "_note": "Feeds verified Dec 5 2026 via Apple lookup. 'youtube' = channel id (UC...), unverified/unset until confirmed in a browser."
+}

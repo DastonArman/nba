@@ -1,0 +1,147 @@
+import { hasSession, makeSessionCookie, safeEqual } from "./auth";
+import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
+import { answer } from "./ask";
+import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
+import { esc, fmtDate, loginPage, nav, page } from "./ui";
+
+interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
+interface ItemRow { id: number; title: string; author: string; published_at: string; source: string }
+
+function ftsQuery(q: string): string | null {
+  const t = q.match(/[\p{L}\p{N}']+/gu);
+  return t && t.length ? t.map((w) => `"${w.replace(/"/g, "")}"`).join(" ") : null;
+}
+
+async function library(env: Env, q: string): Promise<Response> {
+  const sources = (await env.DB.prepare(
+    `SELECT s.id, s.name, s.kind, COUNT(i.id) items, MAX(i.published_at) latest, MAX(i.ingested_at) synced
+     FROM sources s LEFT JOIN items i ON i.source_id = s.id GROUP BY s.id ORDER BY s.name`,
+  ).all<SourceRow>()).results;
+  const total = sources.reduce((a, s) => a + s.items, 0);
+  const lastSync = sources.map((s) => s.synced).filter(Boolean).sort().pop() ?? null;
+
+  const srcTable = `<h2>Sources</h2><table><tr><th>Source</th><th>Via</th><th class="n">Items</th><th>Newest</th></tr>${sources
+    .map((s) => `<tr><td>${esc(s.name)}</td><td>${s.kind === "email" ? "Gmail" : s.kind === "whisper" ? "Podcast (Whisper)" : s.kind === "youtube-captions" ? "YouTube captions" : "Transcript"}</td><td class="n">${s.items}</td><td>${fmtDate(s.latest)}</td></tr>`)
+    .join("")}</table>
+    <p class="meta">Only items listed here are in the library. Last sync: ${lastSync ? esc(lastSync) + " UTC" : "never"}.</p>`;
+
+  let list = "";
+  const fq = ftsQuery(q);
+  if (q && fq) {
+    const rows = (await env.DB.prepare(
+      `SELECT i.id, i.title, i.published_at, s.name source, snippet(chunks_fts, 0, '<mark>', '</mark>', ' … ', 24) snip
+       FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid JOIN items i ON i.id = c.item_id JOIN sources s ON s.id = i.source_id
+       WHERE chunks_fts MATCH ? ORDER BY rank LIMIT 40`,
+    ).bind(fq).all<ItemRow & { snip: string }>()).results;
+    list = `<h2>${rows.length} match${rows.length === 1 ? "" : "es"} for “${esc(q)}”</h2>` + rows.map((r) =>
+      `<div class="item"><a class="t" href="/item/${r.id}">${esc(r.title)}</a><div class="meta">${esc(r.source)} · ${fmtDate(r.published_at)}</div>
+       <div class="snip">${esc(r.snip).replace(/&lt;(\/?)mark&gt;/g, "<$1mark>")}</div></div>`).join("");
+  } else {
+    const rows = (await env.DB.prepare(
+      `SELECT i.id, i.title, i.author, i.published_at, s.name source FROM items i JOIN sources s ON s.id = i.source_id
+       ORDER BY i.published_at DESC LIMIT 100`,
+    ).all<ItemRow>()).results;
+    list = `<h2>Newest ${rows.length} of ${total}</h2>` + (rows.length
+      ? rows.map((r) => `<div class="item"><a class="t" href="/item/${r.id}">${esc(r.title)}</a><div class="meta">${esc(r.source)} · ${fmtDate(r.published_at)}</div></div>`).join("")
+      : `<p class="meta">Nothing ingested yet.</p>`);
+  }
+
+  return page("NBA library", `${nav("library")}<h1>NBA library</h1><div class="sub">${total} items from ${sources.filter((s) => s.items).length} sources</div>
+<form class="s" method="get" action="/library"><input type="text" name="q" value="${esc(q)}" placeholder="Search your library"><button>Search</button></form>
+${list}${srcTable}<footer>Sources: your Gmail (Apps Script sync) and show transcripts. Text is for your own use only.</footer>`);
+}
+
+async function askPage(env: Env, q: string): Promise<Response> {
+  let body = "";
+  if (q) {
+    const { result: a, excerpts } = await answer(env, q);
+    const snap = (await env.DB.prepare("SELECT MAX(ingested_at) m, COUNT(*) n FROM items").first<{ m: string | null; n: number }>()) ?? { m: null, n: 0 };
+    if (a.status === "ok") {
+      body = a.claims.map((c) => `<div class="claim">${esc(c.claim)}<blockquote>“${esc(c.quote)}”</blockquote>
+<div class="meta">${esc(c.excerpt.source)}${c.excerpt.author && c.excerpt.author !== c.excerpt.source ? ` · ${esc(c.excerpt.author)}` : ""} · ${fmtDate(c.excerpt.published_at)} · <a href="/item/${c.excerpt.item_id}">${esc(c.excerpt.title)}</a>${c.excerpt.url ? ` · <a href="${esc(c.excerpt.url)}">original</a>` : ""}</div></div>`).join("");
+    } else if (a.status === "error") {
+      body = `<div class="none warn">Couldn't answer: ${esc(a.error)}</div>`;
+    } else {
+      body = `<div class="none"><b>Not in your library.</b><div class="meta">${a.retrieved ? `Found ${a.retrieved} loosely related excerpts, but none supported a quotable answer.` : "No excerpts matched."} Nothing outside your library is used.</div></div>`;
+    }
+    body += `<p class="meta">${a.retrieved} excerpts searched${a.dropped ? `, ${a.dropped} unverifiable claim${a.dropped === 1 ? "" : "s"} dropped` : ""}. Library snapshot: ${snap.n} items, last sync ${esc(snap.m ?? "never")} UTC. Model: ${esc(a.model)}. Every quote is checked word-for-word against the cited text.</p>`;
+    void excerpts;
+  }
+  return page("Ask", `${nav("ask")}<h1>Ask your library</h1><div class="sub">Answers come only from Lowe, TrueHoop and Dunc'd On items you've ingested.</div>
+<form class="s" method="get" action="/" onsubmit="var b=this.querySelector('button');b.textContent='Asking…';b.disabled=true"><input type="text" name="q" value="${esc(q)}" placeholder="What do people think of Wemby this season?" autofocus><button>Ask</button></form>${body}`);
+}
+
+async function itemPage(env: Env, id: number): Promise<Response> {
+  const r = await env.DB.prepare(
+    `SELECT i.*, s.name source FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
+  ).bind(id).first<{ title: string; author: string; url: string | null; published_at: string; ingested_at: string; body: string; source: string }>();
+  if (!r) return page("Not found", `<p><a href="/library">← Library</a></p><p>No such item.</p>`);
+  return page(r.title, `<p class="meta"><a href="/library">← Library</a></p><h1>${esc(r.title)}</h1>
+<div class="meta">${r.author && r.author !== r.source ? `${esc(r.author)} · ` : ""}${esc(r.source)} · ${fmtDate(r.published_at)}${r.url ? ` · <a href="${esc(r.url)}">original</a>` : ""} · ingested ${esc(r.ingested_at)} UTC</div>
+<h2>Full text</h2><div class="body">${esc(r.body)}</div>`);
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+
+    if (url.pathname === "/api/ingest" && req.method === "POST") {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const data = (await req.json().catch(() => null)) as { messages?: InMessage[] } | null;
+      if (!data?.messages || !Array.isArray(data.messages)) return new Response("bad request", { status: 400 });
+      return Response.json(await ingest(env, data.messages));
+    }
+
+    if (url.pathname === "/api/ingest-items" || url.pathname === "/api/known") {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const data = (await req.json().catch(() => null)) as { items?: InItem[]; ids?: string[] } | null;
+      if (url.pathname === "/api/known") {
+        if (!Array.isArray(data?.ids)) return new Response("bad request", { status: 400 });
+        return Response.json({ known: await knownIds(env, data!.ids!) });
+      }
+      if (!Array.isArray(data?.items) || data!.items!.length > 20) return new Response("bad request (max 20 items)", { status: 400 });
+      return Response.json(await ingestItems(env, data!.items!));
+    }
+
+    if (url.pathname.startsWith("/api/whisper/")) {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const w = env as WhisperEnv, op = url.pathname.slice(13);
+      if (op === "status") return Response.json(await whisperStatus(w));
+      if (op === "next" && req.method === "POST") return Response.json(await claim(env));
+      if (op === "complete" && req.method === "POST") {
+        const d = (await req.json().catch(() => null)) as { id?: number; segments?: { start: number; text: string }[] } | null;
+        if (!d?.id || !Array.isArray(d.segments)) return new Response("bad request", { status: 400 });
+        return Response.json(await complete(env, d.id, d.segments));
+      }
+      if (op === "step" && req.method === "POST") return Response.json(await whisperStep(w));
+      if (op === "scan" && req.method === "POST") {
+        const d = (await req.json().catch(() => null)) as { shows?: { name: string; feed: string }[]; days?: number } | null;
+        if (!d?.shows) return new Response("bad request", { status: 400 });
+        return Response.json(await scan(env, d.shows, d.days ?? 365));
+      }
+      return new Response("not found", { status: 404 });
+    }
+
+    if (url.pathname === "/login" && req.method === "POST") {
+      const pw = String((await req.formData()).get("pw") ?? "");
+      if (env.APP_PASSWORD && safeEqual(pw, env.APP_PASSWORD)) {
+        return new Response(null, { status: 302, headers: { location: "/", "set-cookie": await makeSessionCookie(env.SESSION_SECRET) } });
+      }
+      return loginPage("Wrong password.");
+    }
+
+    if (!(await hasSession(req, env.SESSION_SECRET))) return loginPage();
+
+    const m = url.pathname.match(/^\/item\/(\d+)$/);
+    if (m) return itemPage(env, Number(m[1]));
+    if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());
+    if (url.pathname === "/") return askPage(env, (url.searchParams.get("q") ?? "").trim().slice(0, 300));
+    return new Response("not found", { status: 404 });
+  },
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(whisperStep(env as WhisperEnv));
+  },
+} satisfies ExportedHandler<Env>;
