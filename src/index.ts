@@ -2,6 +2,8 @@ import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
 import { answer } from "./ask";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
+import { searchSegments } from "./contract";
+import { adminPage } from "./admin";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -137,6 +139,11 @@ export default {
 
     const m = url.pathname.match(/^\/item\/(\d+)$/);
     if (m) return itemPage(env, Number(m[1]));
+    if (url.pathname === "/api/search") {
+      const q = url.searchParams;
+      return Response.json(await searchSegments(env, { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined }));
+    }
+    if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());
     if (url.pathname === "/") return askPage(env, (url.searchParams.get("q") ?? "").trim().slice(0, 300));
     return new Response("not found", { status: 404 });

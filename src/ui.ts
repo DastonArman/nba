@@ -20,6 +20,7 @@ button{padding:10px 16px;border:0;border-radius:8px;background:var(--fg);color:v
 .snip{font-size:14px;color:var(--mut);margin-top:4px}mark{background:#f3d9a4;color:#000;border-radius:2px}
 .nav{display:flex;gap:16px;font:14px system-ui,sans-serif;margin-bottom:28px}.nav a{text-decoration:none;color:var(--mut)}.nav a.on{color:var(--fg);font-weight:600}
 blockquote{margin:8px 0 0;padding-left:12px;border-left:3px solid var(--line);font-size:15px}.claim{padding:14px 0;border-bottom:1px solid var(--line)}.none{padding:16px;border:1px solid var(--line);border-radius:8px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#3f8f5f}.dot.w{background:var(--acc)}.scroll{overflow-x:auto}
 .body{white-space:pre-wrap;font-size:16px}.warn{color:var(--acc)}footer{margin-top:40px}`;
 
 export const nav = (on: "ask" | "library") =>
