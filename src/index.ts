@@ -1,8 +1,9 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
 import { answer } from "./ask";
-import { answerHtml } from "./answer-view";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
+import { searchSegments } from "./contract";
+import { adminPage } from "./admin";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -57,7 +58,15 @@ async function askPage(env: Env, q: string): Promise<Response> {
   if (q) {
     const { result: a, excerpts } = await answer(env, q);
     const snap = (await env.DB.prepare("SELECT MAX(ingested_at) m, COUNT(*) n FROM items").first<{ m: string | null; n: number }>()) ?? { m: null, n: 0 };
-    body = answerHtml(a, snap);
+    if (a.status === "ok") {
+      body = a.claims.map((c) => `<div class="claim">${esc(c.claim)}<blockquote>“${esc(c.quote)}”</blockquote>
+<div class="meta">${esc(c.excerpt.source)}${c.excerpt.author && c.excerpt.author !== c.excerpt.source ? ` · ${esc(c.excerpt.author)}` : ""} · ${fmtDate(c.excerpt.published_at)} · <a href="/item/${c.excerpt.item_id}">${esc(c.excerpt.title)}</a>${c.excerpt.url ? ` · <a href="${esc(c.excerpt.url)}">original</a>` : ""}</div></div>`).join("");
+    } else if (a.status === "error") {
+      body = `<div class="none warn">Couldn't answer: ${esc(a.error)}</div>`;
+    } else {
+      body = `<div class="none"><b>Not in your library.</b><div class="meta">${a.retrieved ? `Found ${a.retrieved} loosely related excerpts, but none supported a quotable answer.` : "No excerpts matched."} Nothing outside your library is used.</div></div>`;
+    }
+    body += `<p class="meta">${a.retrieved} excerpts searched${a.dropped ? `, ${a.dropped} unverifiable claim${a.dropped === 1 ? "" : "s"} dropped` : ""}. Library snapshot: ${snap.n} items, last sync ${esc(snap.m ?? "never")} UTC. Model: ${esc(a.model)}. Every quote is checked word-for-word against the cited text.</p>`;
     void excerpts;
   }
   return page("Ask", `${nav("ask")}<h1>Ask your library</h1><div class="sub">Answers come only from Lowe, TrueHoop and Dunc'd On items you've ingested.</div>
@@ -130,6 +139,11 @@ export default {
 
     const m = url.pathname.match(/^\/item\/(\d+)$/);
     if (m) return itemPage(env, Number(m[1]));
+    if (url.pathname === "/api/search") {
+      const q = url.searchParams;
+      return Response.json(await searchSegments(env, { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined }));
+    }
+    if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());
     if (url.pathname === "/") return askPage(env, (url.searchParams.get("q") ?? "").trim().slice(0, 300));
     return new Response("not found", { status: 404 });
