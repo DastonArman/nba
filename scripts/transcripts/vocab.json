@@ -1,0 +1,10 @@
+{
+  "terms": ["pick and roll", "drop coverage", "switch", "hedge", "ICE", "Spain pick and roll", "zone", "box-and-one", "pace and space", "true shooting", "usage rate", "BPM", "VORP", "RAPTOR", "DARKO", "EPM", "LEBRON", "PER", "win shares", "on/off", "net rating", "offensive rating", "defensive rating", "load management", "play-in", "two-way contract", "Exhibit 10", "cap hold", "Bird rights", "luxury tax", "first apron", "second apron", "mid-level exception", "trade exception", "sign-and-trade", "RFA", "restricted free agent", "player option", "team option", "stretch provision", "lottery", "draft capital", "pick swap", "protected pick", "G League", "Summer League", "Cooper Flagg", "Wembanyama", "Antetokounmpo", "Dončić", "Jokić", "Porziņģis", "Gilgeous-Alexander", "Mitchell Robinson", "Clutch Player of the Year"],
+  "aliases": {
+    "Wemby-Nyama": "Wembanyama", "Wemby Nyama": "Wembanyama", "Vembanyama": "Wembanyama",
+    "Robert Ori": "Robert Horry", "Contavious": "Kentavious", "Kentavius": "Kentavious",
+    "Chris Epps Porzingis": "Kristaps Porzingis", "Kristaps Porzingas": "Kristaps Porzingis",
+    "Yanis": "Giannis", "Yannis Antetokounmpo": "Giannis Antetokounmpo", "Gilgeous Alexander": "Gilgeous-Alexander",
+    "Julian Champagny": "Julian Champagnie", "Derek White": "Derrick White"
+  }
+}
