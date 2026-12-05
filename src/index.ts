@@ -1,9 +1,9 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
-import { Env, InMessage, ingest } from "./ingest";
+import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
 import { answer } from "./ask";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
-interface SourceRow { id: number; name: string; items: number; latest: string | null; synced: string | null }
+interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
 interface ItemRow { id: number; title: string; author: string; published_at: string; source: string }
 
 function ftsQuery(q: string): string | null {
@@ -13,14 +13,14 @@ function ftsQuery(q: string): string | null {
 
 async function library(env: Env, q: string): Promise<Response> {
   const sources = (await env.DB.prepare(
-    `SELECT s.id, s.name, COUNT(i.id) items, MAX(i.published_at) latest, MAX(i.ingested_at) synced
+    `SELECT s.id, s.name, s.kind, COUNT(i.id) items, MAX(i.published_at) latest, MAX(i.ingested_at) synced
      FROM sources s LEFT JOIN items i ON i.source_id = s.id GROUP BY s.id ORDER BY s.name`,
   ).all<SourceRow>()).results;
   const total = sources.reduce((a, s) => a + s.items, 0);
   const lastSync = sources.map((s) => s.synced).filter(Boolean).sort().pop() ?? null;
 
   const srcTable = `<h2>Sources</h2><table><tr><th>Source</th><th>Via</th><th class="n">Items</th><th>Newest</th></tr>${sources
-    .map((s) => `<tr><td>${esc(s.name)}</td><td>Gmail</td><td class="n">${s.items}</td><td>${fmtDate(s.latest)}</td></tr>`)
+    .map((s) => `<tr><td>${esc(s.name)}</td><td>${s.kind === "email" ? "Gmail" : s.kind === "whisper" ? "Podcast (Whisper)" : s.kind === "youtube-captions" ? "YouTube captions" : "Transcript"}</td><td class="n">${s.items}</td><td>${fmtDate(s.latest)}</td></tr>`)
     .join("")}</table>
     <p class="meta">Only items listed here are in the library. Last sync: ${lastSync ? esc(lastSync) + " UTC" : "never"}.</p>`;
 
@@ -47,7 +47,7 @@ async function library(env: Env, q: string): Promise<Response> {
 
   return page("NBA library", `${nav("library")}<h1>NBA library</h1><div class="sub">${total} items from ${sources.filter((s) => s.items).length} sources</div>
 <form class="s" method="get" action="/library"><input type="text" name="q" value="${esc(q)}" placeholder="Search your library"><button>Search</button></form>
-${list}${srcTable}<footer>Source: your Gmail, via Apps Script sync. Text is for your own use only.</footer>`);
+${list}${srcTable}<footer>Sources: your Gmail (Apps Script sync) and show transcripts. Text is for your own use only.</footer>`);
 }
 
 async function askPage(env: Env, q: string): Promise<Response> {
@@ -90,6 +90,18 @@ export default {
       const data = (await req.json().catch(() => null)) as { messages?: InMessage[] } | null;
       if (!data?.messages || !Array.isArray(data.messages)) return new Response("bad request", { status: 400 });
       return Response.json(await ingest(env, data.messages));
+    }
+
+    if (url.pathname === "/api/ingest-items" || url.pathname === "/api/known") {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const data = (await req.json().catch(() => null)) as { items?: InItem[]; ids?: string[] } | null;
+      if (url.pathname === "/api/known") {
+        if (!Array.isArray(data?.ids)) return new Response("bad request", { status: 400 });
+        return Response.json({ known: await knownIds(env, data!.ids!) });
+      }
+      if (!Array.isArray(data?.items) || data!.items!.length > 20) return new Response("bad request (max 20 items)", { status: 400 });
+      return Response.json(await ingestItems(env, data!.items!));
     }
 
     if (url.pathname === "/login" && req.method === "POST") {

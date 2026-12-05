@@ -12,3 +12,10 @@ Private NBA library. Milestone 1 (skeleton) and 2 (Gmail text ingest) done; chat
 2. `npx wrangler d1 migrations apply nba-kb --local && npx wrangler dev`
 3. `node scripts/ask-tests.mjs --seed` (synthetic fixtures; set `BASE`/`PASSWORD` to run against the live site instead).
 Without a key the "answer" case fails with the missing-key error; retrieval and the "not in library" path still work.
+
+## Milestone 4: show transcripts (YouTube captions now, Whisper pluggable)
+- Worker: `POST /api/ingest-items` (max 20 items) and `POST /api/known` (skip already-held ids), both Bearer `INGEST_TOKEN`. Sources auto-create by name.
+- `scripts/transcripts/sync.mjs` runs on a machine that can reach YouTube/podcast hosts (your Mac; the cloud sandbox can't). Shows/feeds in `shows.json` (feeds verified Dec 5 2026; none publish transcripts). Window: 365 days.
+- Order per episode: YouTube captions (free) -> Whisper only with `--whisper` + `WHISPER_CMD` (prints `{"segments":[{"start":sec,"text":""}]}`). Cloudflare Workers AI is not wired up: spend not approved. No transcript = skipped and reported, never invented.
+- Tests: `node scripts/transcripts/test.mjs` (parsing, no network). Endpoints tested locally with `wrangler dev`.
+- NOT yet tested: live YouTube caption fetch, feed fetch, live deploy (no browser/network from the sandbox).
