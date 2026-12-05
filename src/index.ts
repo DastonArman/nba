@@ -1,6 +1,7 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InMessage, ingest } from "./ingest";
 import { answer } from "./ask";
+import { evalStep } from "./eval";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; items: number; latest: string | null; synced: string | null }
@@ -107,5 +108,8 @@ export default {
     if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());
     if (url.pathname === "/") return askPage(env, (url.searchParams.get("q") ?? "").trim().slice(0, 300));
     return new Response("not found", { status: 404 });
+  },
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(evalStep(env)); // temporary: head-to-head model test; no-op when eval_jobs is empty
   },
 } satisfies ExportedHandler<Env>;

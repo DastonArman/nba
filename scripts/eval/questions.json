@@ -1,0 +1,22 @@
+[
+ {"qid":"S1","category":"single","question":"What does Zach Lowe say about the Sixers' early-season concerns, like Embiid's health and LeBron's age?"},
+ {"qid":"S2","category":"single","question":"What did Lowe say about the Nuggets' 1-2 start and their injuries?"},
+ {"qid":"S3","category":"single","question":"What is Lowe's take on LaMelo Ball after the trade to Minnesota?"},
+ {"qid":"S4","category":"single","question":"What does Lowe say about the Celtics-Sixers rivalry and the Jaylen Brown trade?"},
+ {"qid":"S5","category":"single","question":"What did Henry Abbott write about the Bucks and trading Giannis?"},
+ {"qid":"S6","category":"single","question":"What did Lowe say about the Warriors and the Stephen Curry era?"},
+ {"qid":"M1","category":"multi","question":"What are the shows saying about Wembanyama this season?"},
+ {"qid":"M2","category":"multi","question":"How do the different shows describe the Jaylen Brown situation?"},
+ {"qid":"M3","category":"multi","question":"What has been said about the OKC Thunder's injuries?"},
+ {"qid":"M4","category":"multi","question":"What are people saying about LeBron James this season?"},
+ {"qid":"M5","category":"multi","question":"What is the discussion around Porzingis and the Warriors?"},
+ {"qid":"P1","category":"messy","question":"wait who was the guy the Warriors stopped paying and why"},
+ {"qid":"P2","category":"messy","question":"that LeBron Embiid story thing, what was that about"},
+ {"qid":"P3","category":"messy","question":"nate's thing about luck adjusted score, how do you use it"},
+ {"qid":"P4","category":"messy","question":"remind me whats going on with the Grizzlies and Pels lately"},
+ {"qid":"T1","category":"trap","question":"What did Zach Lowe say about the Utah Jazz's coaching staff?"},
+ {"qid":"T2","category":"trap","question":"What did the hosts say about Caitlin Clark's WNBA contract negotiations?"},
+ {"qid":"T3","category":"trap","question":"What did Henry Abbott say about the Wizards' new arena deal?"},
+ {"qid":"T4","category":"trap","question":"What did the shows say about Zion Williamson requesting a trade?"},
+ {"qid":"T5","category":"trap","question":"What did Nate and Danny say about Jalen Brunson's free throw percentage this season?"}
+]

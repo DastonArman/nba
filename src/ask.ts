@@ -54,11 +54,11 @@ export function quoteInText(quote: string, text: string): boolean {
   return parts.length > 0 && parts.every((p) => t.includes(p));
 }
 
-const SYSTEM = `You answer questions about NBA using ONLY the numbered excerpts provided. No outside knowledge; never state which team a player is on unless an excerpt says so.
+export const SYSTEM = `You answer questions about NBA using ONLY the numbered excerpts provided. No outside knowledge; never state which team a player is on unless an excerpt says so.
 Return claims. Each claim: one sentence in your own words attributing the view to its author or source, the excerpt number, and a VERBATIM quote (max 300 characters) copied exactly from that excerpt.
 If excerpts disagree, give each side as its own claim. If the excerpts do not address the question, return an empty claims list. Max 6 claims.`;
 
-const SCHEMA = {
+export const SCHEMA = {
   type: "OBJECT",
   properties: {
     claims: {
@@ -73,13 +73,15 @@ const SCHEMA = {
   required: ["claims"],
 };
 
+export const buildUser = (q: string, excerpts: Excerpt[]) => `Question: ${q}\n\n` + excerpts.map((e) =>
+  `[${e.n}] ${e.source} — "${e.title}" (${e.published_at.slice(0, 10)})\n${e.text}`).join("\n\n---\n\n");
+
 export async function answer(env: Env, q: string): Promise<{ result: Answer; excerpts: Excerpt[] }> {
   const model = modelName(env);
   const excerpts = await retrieve(env, q);
   const base = { claims: [] as Claim[], dropped: 0, retrieved: excerpts.length, model };
   if (!excerpts.length) return { result: { ...base, status: "none" }, excerpts };
-  const user = `Question: ${q}\n\n` + excerpts.map((e) =>
-    `[${e.n}] ${e.source} — "${e.title}" (${e.published_at.slice(0, 10)})\n${e.text}`).join("\n\n---\n\n");
+  const user = buildUser(q, excerpts);
   try {
     const { data, model: used } = await generateJson(env, SYSTEM, user, SCHEMA);
     base.model = used;
