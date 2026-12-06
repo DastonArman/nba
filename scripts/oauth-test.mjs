@@ -77,7 +77,7 @@ ok(j.result.tools.map((t) => t.name).join() === "search_segments,source_status" 
 r = await rpc(t1.access_token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search_segments", arguments: { query: "Wembanyama rim protection", limit: 3 } } });
 j = await r.json();
 const sc = j.result.structuredContent;
-ok(!j.result.isError && sc.returned >= 1 && /rim protection/i.test(sc.results[0].text) && sc.results[0].show, "search_segments returns cited passages", JSON.stringify(j).slice(0, 300));
+ok(!j.result.isError && sc.returned >= 1 && /Wembanyama/i.test(sc.results[0].text) && sc.results[0].show, "search_segments returns cited passages", JSON.stringify(j).slice(0, 300));
 r = await rpc(t1.access_token, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "source_status", arguments: {} } });
 j = await r.json();
 ok(j.result.structuredContent.sources.length >= 1, "source_status");

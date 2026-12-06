@@ -8,11 +8,13 @@ const INSTRUCTIONS = "Search Daston's NBA media library (podcast transcripts and
 const TOOLS = [
   {
     name: "search_segments",
-    description: "Search the NBA library for verbatim transcript and newsletter passages. Returns passages with show, episode, date and link. Speaker credit is null until diarization lands.",
+    description: "Search the NBA library for verbatim transcript and newsletter passages. Returns passages with show, episode, date and link. Segments carry the speaker (with probably=true when it is a best guess) once an episode has been speaker-labeled; older items return unattributed text.",
     inputSchema: { type: "object", properties: {
       query: { type: "string", description: "Words to search for, e.g. a player name and topic.", maxLength: 300 },
       show: { type: "string", description: "Optional show name filter, e.g. Dunc'd On." },
       since: { type: "string", description: "Optional earliest publish date, YYYY-MM-DD." },
+      speaker: { type: "string", description: "Optional speaker name filter, e.g. Nate Duncan. Only speaker-attributed episodes can match." },
+      include_banter: { type: "boolean", description: "Also search banter segments (ads are never returned). Default false." },
       limit: { type: "integer", minimum: 1, maximum: 20 }, cursor: { type: "string", description: "next cursor from a previous call" } }, required: ["query"] },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -53,7 +55,7 @@ async function handle(env: Env, m: Rpc): Promise<unknown | null> {
         if (name === "search_segments") {
           const query = String(a.query ?? "").trim().slice(0, 300);
           if (!query) return ok(m.id, { isError: true, content: [{ type: "text", text: "query is required" }] });
-          out = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, limit: Number(a.limit) || undefined, cursor: a.cursor ? String(a.cursor) : undefined });
+          out = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, limit: Number(a.limit) || undefined, cursor: a.cursor ? String(a.cursor) : undefined, speaker: a.speaker ? String(a.speaker) : undefined, include_banter: a.include_banter === true });
         } else if (name === "source_status") out = await sourceStatus(env);
         else return bad(m.id, -32602, `Unknown tool: ${name}`);
         return ok(m.id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, isError: false });

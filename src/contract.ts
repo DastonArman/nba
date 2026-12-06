@@ -40,7 +40,7 @@ export interface Envelope<T> {
   as_of: string | null;
   searched: number; returned: number;
   next: string | null;
-  fallback: "segments" | null;  // set when structured claims were empty and text search answered instead
+  fallback: "segments" | "chunks" | null;  // "segments": claims empty, text search answered; "chunks": no speaker-attributed segment matched, unattributed text answered
   pending: string[];            // honest gaps: sources still processing
   results: T[];
 }
@@ -69,27 +69,72 @@ async function meta(env: Env) {
   return { as_of: snap?.m ?? null, pending: await pendingNotes(env) };
 }
 
-export async function searchSegments(env: Env, p: SearchParams): Promise<Envelope<SegmentResult>> {
+/** Expand each term with its known aliases, both directions (e.g. coronet <-> kornet). */
+export async function expandTerms(env: Env, terms: string[]): Promise<string[]> {
+  if (!terms.length) return terms;
+  const ph = terms.map(() => "?").join(",");
+  try {
+    const rows = (await env.DB.prepare(`SELECT alias, canonical FROM aliases WHERE alias IN (${ph}) OR canonical IN (${ph})`)
+      .bind(...terms, ...terms).all<{ alias: string; canonical: string }>()).results;
+    const out = new Set(terms);
+    for (const r of rows) { out.add(r.alias); out.add(r.canonical); }
+    return [...out].slice(0, 24);
+  } catch { return terms; }
+}
+
+export interface SegmentParams extends SearchParams { speaker?: string; include_banter?: boolean }
+
+interface SegRow { id: number; text: string; speaker: string | null; probably: number; kind: string; start_s: number | null; title: string; url: string | null; published_at: string; show: string }
+
+/** Segments first (speaker-credited, ads and banter off by default). Falls back to unattributed text chunks only when no segment matches. */
+export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelope<SegmentResult>> {
   const limit = clampLimit(p.limit), offset = decodeCursor(p.cursor);
   const base = await meta(env);
-  const terms = searchTerms(p.query);
+  const terms = await expandTerms(env, searchTerms(p.query));
   const empty = { ...base, searched: 0, returned: 0, next: null, fallback: null, results: [] };
   if (!terms.length) return empty;
   const match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
-  const where = ["chunks_fts MATCH ?"], args: unknown[] = [match];
+
+  const where = ["segments_fts MATCH ?"], args: unknown[] = [match];
+  if (!p.include_banter) where.push("sg.kind NOT IN ('ad', 'banter')"); else where.push("sg.kind != 'ad'");
   if (p.show) { where.push("lower(s.name) LIKE ?"); args.push(`%${p.show.toLowerCase()}%`); }
   if (p.since) { where.push("i.published_at >= ?"); args.push(p.since); }
+  if (p.speaker) { where.push("lower(sg.speaker) LIKE ?"); args.push(`%${p.speaker.toLowerCase()}%`); }
+  let segRows: SegRow[] = [];
+  try {
+    segRows = (await env.DB.prepare(
+      `SELECT sg.id, sg.text, sg.speaker, sg.probably, sg.kind, sg.start_s, i.title, i.url, i.published_at, s.name show
+       FROM segments_fts JOIN segments sg ON sg.id = segments_fts.rowid JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id
+       WHERE ${where.join(" AND ")} ORDER BY bm25(segments_fts) LIMIT ? OFFSET ?`,
+    ).bind(...args, limit + 1, offset).all<SegRow>()).results;
+  } catch { /* segments table not migrated yet */ }
+  if (segRows.length) {
+    const more = segRows.length > limit;
+    const results: SegmentResult[] = segRows.slice(0, limit).map((r) => ({
+      id: `seg_${r.id}`, text: r.text,
+      speaker: r.speaker ? { name: r.speaker, probably: !!r.probably, ratings: null, profile: null } : null,
+      relaying: null, show: r.show, episode: r.title, published: r.published_at.slice(0, 10),
+      link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url,
+      kind: (r.kind === "report" ? "report" : "analysis"), entities: [], context_id: `ctx_seg_${r.id}`,
+    }));
+    return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: null, results };
+  }
+  if (p.speaker) return empty; // chunks carry no speaker, so a speaker filter cannot be answered from them
+
+  const cw = ["chunks_fts MATCH ?"], ca: unknown[] = [match];
+  if (p.show) { cw.push("lower(s.name) LIKE ?"); ca.push(`%${p.show.toLowerCase()}%`); }
+  if (p.since) { cw.push("i.published_at >= ?"); ca.push(p.since); }
   const rows = (await env.DB.prepare(
     `SELECT c.id chunk_id, c.text, i.title, i.url, i.published_at, s.name show
      FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid JOIN items i ON i.id = c.item_id JOIN sources s ON s.id = i.source_id
-     WHERE ${where.join(" AND ")} ORDER BY bm25(chunks_fts) LIMIT ? OFFSET ?`,
-  ).bind(...args, limit + 1, offset).all<{ chunk_id: number; text: string; title: string; url: string | null; published_at: string; show: string }>()).results;
+     WHERE ${cw.join(" AND ")} AND NOT EXISTS (SELECT 1 FROM segments x WHERE x.item_id = i.id) ORDER BY bm25(chunks_fts) LIMIT ? OFFSET ?`,
+  ).bind(...ca, limit + 1, offset).all<{ chunk_id: number; text: string; title: string; url: string | null; published_at: string; show: string }>()).results;
   const more = rows.length > limit;
   const results: SegmentResult[] = rows.slice(0, limit).map((r) => ({
-    id: `seg_${r.chunk_id}`, text: r.text, speaker: null, relaying: null, show: r.show, episode: r.title,
+    id: `seg_c${r.chunk_id}`, text: r.text, speaker: null, relaying: null, show: r.show, episode: r.title,
     published: r.published_at.slice(0, 10), link: r.url, kind: "content", entities: [], context_id: `ctx_${r.chunk_id}`,
   }));
-  return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: null, results };
+  return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: results.length ? "chunks" : null, results };
 }
 
 /** Structured claims first. The claims table is owned by the data-model work; until it exists this falls back to text search. */
