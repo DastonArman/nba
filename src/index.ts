@@ -5,6 +5,7 @@ import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whi
 import { searchClaims, searchSegments } from "./contract";
 import { adminPage } from "./admin";
 import { oauthRoutes } from "./oauth";
+import { enqueue, setSetting, status as jobStatus, tick as jobTick } from "./jobs";
 import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
@@ -113,6 +114,26 @@ export default {
       return Response.json(await ingestItems(env, data!.items!));
     }
 
+    if (url.pathname.startsWith("/api/jobs/")) {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const op = url.pathname.slice(10);
+      if (op === "status") return Response.json(await jobStatus(env));
+      if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+      const d = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      if (op === "tick") return Response.json(await jobTick(env));
+      if (op === "enqueue") {
+        if (typeof d.kind !== "string" || typeof d.target !== "string" || typeof d.slot !== "string") return new Response("bad request", { status: 400 });
+        return Response.json({ created: await enqueue(env, d.kind, d.target, d.slot, d.payload ?? {}, { max_attempts: Number(d.max_attempts) || undefined }) });
+      }
+      if (op === "control") { // kill switch and caps; caps default to 0, so nothing spends until set on purpose
+        if (typeof d.kill === "boolean") await setSetting(env, "kill", d.kill ? "1" : "0");
+        for (const k of ["monthly_cap_usd", "daily_cap_usd"]) if (typeof d[k] === "number" && d[k] as number >= 0) await setSetting(env, k, String(d[k]));
+        return Response.json(await jobStatus(env));
+      }
+      return new Response("not found", { status: 404 });
+    }
+
     if (url.pathname === "/api/ingest-segments") {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
       if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
@@ -166,5 +187,6 @@ export default {
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
+    ctx.waitUntil(jobTick(env).catch(() => undefined));
   },
 } satisfies ExportedHandler<Env>;
