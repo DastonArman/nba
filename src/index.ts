@@ -6,7 +6,9 @@ import { searchClaims, searchSegments } from "./contract";
 import { recordFact, expireClaims, type FactIn } from "./claims";
 import { adminPage } from "./admin";
 import { oauthRoutes } from "./oauth";
-import { enqueue, setSetting, status as jobStatus, tick as jobTick } from "./jobs";
+import { enqueue, setSetting, status as jobStatus, tick as jobTick, HANDLERS } from "./jobs";
+import { KB_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
+const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER };
 import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
@@ -122,7 +124,7 @@ export default {
       if (op === "status") return Response.json(await jobStatus(env));
       if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
       const d = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-      if (op === "tick") return Response.json(await jobTick(env));
+      if (op === "tick") return Response.json(await jobTick(env, ALL_HANDLERS));
       if (op === "enqueue") {
         if (typeof d.kind !== "string" || typeof d.target !== "string" || typeof d.slot !== "string") return new Response("bad request", { status: 400 });
         return Response.json({ created: await enqueue(env, d.kind, d.target, d.slot, d.payload ?? {}, { max_attempts: Number(d.max_attempts) || undefined }) });
@@ -142,6 +144,22 @@ export default {
       const n = (d?.items ?? []).reduce((a, i) => a + (Array.isArray(i?.segments) ? i.segments.length : 0), 0);
       if (!Array.isArray(d?.items) || d!.items!.length > 3 || n > MAX_SEGMENTS_PER_CALL) return new Response(`bad request (max 3 items and ${MAX_SEGMENTS_PER_CALL} segments per call)`, { status: 400 });
       return Response.json(await ingestSegments(env, d!.items!, d!.aliases ?? []));
+    }
+
+    if (url.pathname.startsWith("/api/kb/")) {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const op = url.pathname.slice(8);
+      if (op === "init" && req.method === "POST") { for (const s of KB_DDL) await env.DB.prepare(s).run(); return Response.json({ ok: true, statements: KB_DDL.length }); }
+      if (op === "start" && req.method === "POST") {
+        const d = (await req.json().catch(() => null)) as { items?: { item_id: number; show: string }[] } | null;
+        if (!Array.isArray(d?.items) || !d!.items!.length || d!.items!.length > 12) return new Response("bad request (1-12 items)", { status: 400 });
+        for (const i of d!.items!) await env.DB.prepare("INSERT OR IGNORE INTO kb_test_items (item_id, show) VALUES (?,?)").bind(Number(i.item_id), String(i.show)).run();
+        return Response.json({ created: await enqueue(env, "kb_advance", "test1", "0000", { n: 0 }) });
+      }
+      if (op === "advance" && req.method === "POST") return Response.json(await kbAdvance(env));
+      if (op === "report") return Response.json(await kbReport(env));
+      return new Response("not found", { status: 404 });
     }
 
     if (url.pathname === "/api/ingest-claims") {
@@ -198,6 +216,6 @@ export default {
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
-    ctx.waitUntil(jobTick(env).catch(() => undefined));
+    ctx.waitUntil(jobTick(env, ALL_HANDLERS).catch(() => undefined));
   },
 } satisfies ExportedHandler<Env>;

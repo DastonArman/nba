@@ -8,6 +8,8 @@ export interface Env {
   GEMINI_MODEL?: string;
   GEMINI_FALLBACK_MODEL?: string;
   LLM_PROVIDER?: string;
+  ANTHROPIC_API_KEY?: string;
+  ANTHROPIC_BASE?: string; // tests only: point at a mock server
 }
 
 export interface InMessage {
