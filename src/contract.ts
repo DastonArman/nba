@@ -45,7 +45,7 @@ export interface Envelope<T> {
   results: T[];
 }
 export const DEFAULT_LIMIT = 8, MAX_LIMIT = 20;
-export interface SearchParams { query: string; show?: string; since?: string; limit?: number; cursor?: string }
+export interface SearchParams { query: string; show?: string; since?: string; limit?: number; cursor?: string; as_of?: string }
 
 export const clampLimit = (n?: number) => Math.min(Math.max(Math.floor(n ?? DEFAULT_LIMIT) || DEFAULT_LIMIT, 1), MAX_LIMIT);
 export const encodeCursor = (offset: number) => btoa(`o:${offset}`);
@@ -137,12 +137,13 @@ export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelo
   return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: results.length ? "chunks" : null, results };
 }
 
-/** Structured claims first. The claims table is owned by the data-model work; until it exists this falls back to text search. */
+/** Fact claims first (as-of filtered); falls back to text search when none match. */
 export async function searchClaims(env: Env, p: SearchParams): Promise<Envelope<ClaimResult | SegmentResult>> {
-  const has = await env.DB.prepare("SELECT 1 x FROM sqlite_master WHERE type='table' AND name='claims'").first();
-  if (has) {
-    // TODO(data-model): query claims here, rank with rankClaims, return Envelope<ClaimResult>.
-  }
+  try {
+    const { searchFacts } = await import("./claims");
+    const f = await searchFacts(env, p);
+    if (f) return f;
+  } catch { /* claims table not migrated yet */ }
   const seg = await searchSegments(env, p);
   return { ...seg, fallback: "segments" };
 }

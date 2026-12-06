@@ -3,6 +3,7 @@ import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, inges
 import { answer } from "./ask";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
+import { recordFact, expireClaims, type FactIn } from "./claims";
 import { adminPage } from "./admin";
 import { oauthRoutes } from "./oauth";
 import { enqueue, setSetting, status as jobStatus, tick as jobTick } from "./jobs";
@@ -143,6 +144,16 @@ export default {
       return Response.json(await ingestSegments(env, d!.items!, d!.aliases ?? []));
     }
 
+    if (url.pathname === "/api/ingest-claims") {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const d = (await req.json().catch(() => null)) as { facts?: FactIn[] } | null;
+      if (!Array.isArray(d?.facts) || d!.facts!.length > 50) return new Response("bad request (max 50 facts per call)", { status: 400 });
+      const out = [];
+      for (const f of d!.facts!) out.push(await recordFact(env, f));
+      return Response.json({ results: out, expired: await expireClaims(env, new Date().toISOString().slice(0, 10)) });
+    }
+
     if (url.pathname.startsWith("/api/whisper/")) {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
       if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
@@ -177,7 +188,7 @@ export default {
     if (m) return itemPage(env, Number(m[1]));
     if (url.pathname === "/api/search") {
       const q = url.searchParams;
-      const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined };
+      const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
     if (url.pathname === "/admin") return adminPage(env);
