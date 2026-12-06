@@ -103,12 +103,14 @@ export async function searchFacts(env: Env, p: SearchParams & { as_of?: string }
   for (const r of page) {
     const src = await env.DB.prepare(
       `SELECT cs.quote, cs.speaker, cs.said_at, i.title, i.url, s.name show FROM claim_sources cs JOIN items i ON i.id=cs.item_id JOIN sources s ON s.id=i.source_id
-       WHERE cs.claim_id=? ORDER BY cs.said_at DESC LIMIT 1`).bind(r.id).first<{ quote: string; speaker: string | null; said_at: string; title: string; url: string | null; show: string }>();
+       WHERE cs.claim_id=? AND cs.said_at <= ? ORDER BY cs.said_at DESC LIMIT 1`).bind(r.id, asOf).first<{ quote: string; speaker: string | null; said_at: string; title: string; url: string | null; show: string }>();
     const others = (await env.DB.prepare("SELECT id, value FROM claims WHERE subject=? AND predicate=? AND id != ? AND valid_at <= ? AND (invalid_at IS NULL OR invalid_at > ?) AND (expired_at IS NULL OR expired_at > ?)")
       .bind(r.subject, r.predicate, r.id, asOf, asOf, asOf).all<{ id: number; value: string }>()).results;
+    // Confirmation is judged as of the date asked about, not by today's status.
+    const n = (await env.DB.prepare("SELECT COUNT(DISTINCT item_id) n FROM claim_sources WHERE claim_id=? AND said_at <= ?").bind(r.id, asOf).first<{ n: number }>())!.n;
     out.push({
       id: `claim_${r.id}`, quote: src?.quote ?? "", claim: `${r.subject}: ${r.predicate.replace("_", " ")} = ${r.value}`,
-      type: r.predicate, status: r.status === "confirmed" ? "confirmed" : "sourced_report",
+      type: r.predicate, status: n >= CONFIRM_SOURCES ? "confirmed" : "sourced_report",
       speaker: src?.speaker ? { name: src.speaker, probably: false, ratings: null, profile: null } : null, relaying: null,
       as_of: r.valid_at, context: others.length ? `CONFLICT: also reported as ${others.map((o) => o.value).join("; ")} (no winner chosen)` : null,
       superseded_by: r.superseded_by ? `claim_${r.superseded_by}` : null,
