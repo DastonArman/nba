@@ -1,9 +1,13 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
-import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
+import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { answer } from "./ask";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
+import { recordFact, expireClaims, type FactIn } from "./claims";
 import { adminPage } from "./admin";
+import { oauthRoutes } from "./oauth";
+import { enqueue, setSetting, status as jobStatus, tick as jobTick } from "./jobs";
+import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -87,6 +91,10 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
 
+    const oa = await oauthRoutes(req, env);
+    if (oa) return oa;
+    if (url.pathname === "/mcp") return mcpRoute(req, env);
+
     if (url.pathname === "/api/ingest" && req.method === "POST") {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
       if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
@@ -105,6 +113,45 @@ export default {
       }
       if (!Array.isArray(data?.items) || data!.items!.length > 20) return new Response("bad request (max 20 items)", { status: 400 });
       return Response.json(await ingestItems(env, data!.items!));
+    }
+
+    if (url.pathname.startsWith("/api/jobs/")) {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const op = url.pathname.slice(10);
+      if (op === "status") return Response.json(await jobStatus(env));
+      if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+      const d = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      if (op === "tick") return Response.json(await jobTick(env));
+      if (op === "enqueue") {
+        if (typeof d.kind !== "string" || typeof d.target !== "string" || typeof d.slot !== "string") return new Response("bad request", { status: 400 });
+        return Response.json({ created: await enqueue(env, d.kind, d.target, d.slot, d.payload ?? {}, { max_attempts: Number(d.max_attempts) || undefined }) });
+      }
+      if (op === "control") { // kill switch and caps; caps default to 0, so nothing spends until set on purpose
+        if (typeof d.kill === "boolean") await setSetting(env, "kill", d.kill ? "1" : "0");
+        for (const k of ["monthly_cap_usd", "daily_cap_usd"]) if (typeof d[k] === "number" && d[k] as number >= 0) await setSetting(env, k, String(d[k]));
+        return Response.json(await jobStatus(env));
+      }
+      return new Response("not found", { status: 404 });
+    }
+
+    if (url.pathname === "/api/ingest-segments") {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const d = (await req.json().catch(() => null)) as { items?: InSegItem[]; aliases?: { alias: string; canonical: string }[] } | null;
+      const n = (d?.items ?? []).reduce((a, i) => a + (Array.isArray(i?.segments) ? i.segments.length : 0), 0);
+      if (!Array.isArray(d?.items) || d!.items!.length > 3 || n > MAX_SEGMENTS_PER_CALL) return new Response(`bad request (max 3 items and ${MAX_SEGMENTS_PER_CALL} segments per call)`, { status: 400 });
+      return Response.json(await ingestSegments(env, d!.items!, d!.aliases ?? []));
+    }
+
+    if (url.pathname === "/api/ingest-claims") {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const d = (await req.json().catch(() => null)) as { facts?: FactIn[] } | null;
+      if (!Array.isArray(d?.facts) || d!.facts!.length > 50) return new Response("bad request (max 50 facts per call)", { status: 400 });
+      const out = [];
+      for (const f of d!.facts!) out.push(await recordFact(env, f));
+      return Response.json({ results: out, expired: await expireClaims(env, new Date().toISOString().slice(0, 10)) });
     }
 
     if (url.pathname.startsWith("/api/whisper/")) {
@@ -141,7 +188,7 @@ export default {
     if (m) return itemPage(env, Number(m[1]));
     if (url.pathname === "/api/search") {
       const q = url.searchParams;
-      const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined };
+      const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
     if (url.pathname === "/admin") return adminPage(env);
@@ -151,5 +198,6 @@ export default {
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
+    ctx.waitUntil(jobTick(env).catch(() => undefined));
   },
 } satisfies ExportedHandler<Env>;

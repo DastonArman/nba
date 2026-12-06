@@ -125,3 +125,66 @@ export async function knownIds(env: Env, ids: string[]): Promise<string[]> {
   }
   return out;
 }
+
+export interface InSegment {
+  start?: number | null;     // seconds from episode start
+  speaker?: string | null;   // null when unknown
+  probably?: boolean;        // best guess, shown to the reader as "probably"
+  conf?: number | null;
+  kind?: "analysis" | "banter" | "ad" | "report";
+  text: string;
+}
+export interface InSegItem extends Omit<InItem, "body"> { segments: InSegment[]; replace?: boolean }
+
+const KINDS = new Set(["analysis", "banter", "ad", "report"]);
+export const MAX_SEGMENTS_PER_CALL = 1500;
+
+/** Speaker-attributed transcripts from the Mac pipeline. Idempotent on external_id; replace:true re-labels an episode. */
+export async function ingestSegments(env: Env, items: InSegItem[], aliases: { alias: string; canonical: string }[] = []) {
+  let added = 0, replaced = 0, duplicate = 0, skipped = 0, segments = 0;
+  const cache = new Map<string, number>();
+  for (const it of items) {
+    const pub = new Date(it.published_at);
+    const segs = (it.segments ?? []).filter((s) => s && typeof s.text === "string" && s.text.trim());
+    if (!it.source || !it.external_id || !it.title || !segs.length || isNaN(pub.getTime())) { skipped++; continue; }
+    let sid = cache.get(it.source);
+    if (!sid) {
+      await env.DB.prepare("INSERT OR IGNORE INTO sources (name, kind, match) VALUES (?,?,?)")
+        .bind(it.source, it.via ?? "whisper", `transcript:${it.source.toLowerCase()}`).run();
+      sid = (await env.DB.prepare("SELECT id FROM sources WHERE match = ?").bind(`transcript:${it.source.toLowerCase()}`).first<{ id: number }>())!.id;
+      cache.set(it.source, sid);
+    }
+    // body keeps the item page and old search working: speaker-prefixed text, ads removed
+    const body = segs.filter((s) => s.kind !== "ad").map((s) => (s.speaker ? `[${s.speaker}${s.probably ? " (probably)" : ""}] ` : "") + s.text.trim()).join("\n\n");
+    const existing = await env.DB.prepare("SELECT id FROM items WHERE external_id = ?").bind(it.external_id).first<{ id: number }>();
+    let itemId: number;
+    if (existing && !it.replace) { duplicate++; continue; }
+    if (existing) {
+      itemId = existing.id;
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM segments WHERE item_id = ?").bind(itemId),
+        env.DB.prepare("DELETE FROM chunks WHERE item_id = ?").bind(itemId),
+        env.DB.prepare("UPDATE items SET title = ?, url = ?, body = ?, author = ? WHERE id = ?").bind(it.title, it.url ?? null, body, it.author ?? it.source, itemId),
+      ]);
+      replaced++;
+    } else {
+      const ins = await env.DB.prepare(
+        "INSERT INTO items (source_id, external_id, title, author, url, published_at, body) VALUES (?,?,?,?,?,?,?)",
+      ).bind(sid, it.external_id, it.title, it.author ?? it.source, it.url ?? null, pub.toISOString(), body).run();
+      itemId = ins.meta.last_row_id;
+      added++;
+    }
+    const stmts = segs.map((s, i) => env.DB.prepare(
+      "INSERT INTO segments (item_id, idx, start_s, speaker, probably, conf, kind, text) VALUES (?,?,?,?,?,?,?,?)",
+    ).bind(itemId, i, s.start ?? null, s.speaker ?? null, s.probably ? 1 : 0, s.conf ?? null, KINDS.has(s.kind ?? "") ? s.kind : "analysis", s.text.trim()));
+    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+    segments += stmts.length;
+  }
+  let aliasesSaved = 0;
+  for (const a of aliases.slice(0, 200)) {
+    if (!a?.alias || !a?.canonical) continue;
+    await env.DB.prepare("INSERT OR REPLACE INTO aliases (alias, canonical) VALUES (?,?)").bind(a.alias.toLowerCase().trim(), a.canonical.toLowerCase().trim()).run();
+    aliasesSaved++;
+  }
+  return { added, replaced, duplicate, skipped, segments, aliases: aliasesSaved };
+}
