@@ -1,0 +1,89 @@
+import { searchSegments } from "./contract";
+import type { Env } from "./ingest";
+import { bearerOk } from "./oauth";
+
+const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const INSTRUCTIONS = "Search Daston's NBA media library (podcast transcripts and newsletters). Results are verbatim text with show, episode and date. Quote them; say when the library has nothing.";
+
+const TOOLS = [
+  {
+    name: "search_segments",
+    description: "Search the NBA library for verbatim transcript and newsletter passages. Returns passages with show, episode, date and link. Speaker credit is null until diarization lands.",
+    inputSchema: { type: "object", properties: {
+      query: { type: "string", description: "Words to search for, e.g. a player name and topic.", maxLength: 300 },
+      show: { type: "string", description: "Optional show name filter, e.g. Dunc'd On." },
+      since: { type: "string", description: "Optional earliest publish date, YYYY-MM-DD." },
+      limit: { type: "integer", minimum: 1, maximum: 20 }, cursor: { type: "string", description: "next cursor from a previous call" } }, required: ["query"] },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "source_status",
+    description: "List the sources in the library with item counts, newest item date, last sync and how many episodes are still queued.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+];
+
+async function sourceStatus(env: Env) {
+  const rows = (await env.DB.prepare(
+    `SELECT s.name, s.kind, COUNT(i.id) items, MAX(i.published_at) newest, MAX(i.ingested_at) synced,
+       (SELECT COUNT(*) FROM whisper_jobs w WHERE w.source = s.name AND w.status = 'pending') queued
+     FROM sources s LEFT JOIN items i ON i.source_id = s.id GROUP BY s.id ORDER BY s.name`).all()).results;
+  return { as_of: new Date().toISOString(), sources: rows };
+}
+
+type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
+const ok = (id: Rpc["id"], result: unknown) => ({ jsonrpc: "2.0", id, result });
+const bad = (id: Rpc["id"], code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+
+async function handle(env: Env, m: Rpc): Promise<unknown | null> {
+  if (m.jsonrpc !== "2.0" || typeof m.method !== "string") return bad(m.id, -32600, "Invalid Request");
+  const isNote = m.id === undefined;
+  switch (m.method) {
+    case "initialize": {
+      const want = String(m.params?.protocolVersion ?? "");
+      return ok(m.id, { protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: "nba-kb", version: "0.1.0" }, instructions: INSTRUCTIONS });
+    }
+    case "ping": return ok(m.id, {});
+    case "tools/list": return ok(m.id, { tools: TOOLS });
+    case "tools/call": {
+      const name = String(m.params?.name ?? ""), a = (m.params?.arguments ?? {}) as Record<string, unknown>;
+      try {
+        let out: unknown;
+        if (name === "search_segments") {
+          const query = String(a.query ?? "").trim().slice(0, 300);
+          if (!query) return ok(m.id, { isError: true, content: [{ type: "text", text: "query is required" }] });
+          out = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, limit: Number(a.limit) || undefined, cursor: a.cursor ? String(a.cursor) : undefined });
+        } else if (name === "source_status") out = await sourceStatus(env);
+        else return bad(m.id, -32602, `Unknown tool: ${name}`);
+        return ok(m.id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, isError: false });
+      } catch (e) {
+        return ok(m.id, { isError: true, content: [{ type: "text", text: `Library error: ${String(e).slice(0, 200)}` }] });
+      }
+    }
+    default:
+      return isNote ? null : bad(m.id, -32601, `Method not found: ${m.method}`);
+  }
+}
+
+function originOk(req: Request): boolean {
+  const o = req.headers.get("origin");
+  if (!o) return true; // non-browser clients (Claude Code, server-side connectors) send none
+  try { const u = new URL(o); return u.hostname === "claude.ai" || u.hostname === "claude.com" || u.hostname.endsWith(".claude.ai") || ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname); } catch { return false; }
+}
+
+export async function mcpRoute(req: Request, env: Env): Promise<Response> {
+  const origin = new URL(req.url).origin;
+  if (!originOk(req)) return new Response("forbidden origin", { status: 403 });
+  if (!(await bearerOk(req, env)))
+    return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": `Bearer realm="nba-kb", resource_metadata="${origin}/.well-known/oauth-protected-resource"` } });
+  if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { allow: "POST" } });
+  const body = await req.json().catch(() => undefined) as Rpc | Rpc[] | undefined;
+  if (body === undefined) return Response.json(bad(null, -32700, "Parse error"), { status: 400 });
+  const batch = Array.isArray(body);
+  const msgs = batch ? body : [body];
+  if (!msgs.length || msgs.length > 20) return Response.json(bad(null, -32600, "Invalid Request"), { status: 400 });
+  const outs = (await Promise.all(msgs.map((m) => handle(env, m)))).filter((x) => x !== null);
+  if (!outs.length) return new Response(null, { status: 202 });
+  return Response.json(batch ? outs : outs[0]);
+}

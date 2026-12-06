@@ -4,6 +4,8 @@ import { answer } from "./ask";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
 import { adminPage } from "./admin";
+import { oauthRoutes } from "./oauth";
+import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -86,6 +88,10 @@ async function itemPage(env: Env, id: number): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+
+    const oa = await oauthRoutes(req, env);
+    if (oa) return oa;
+    if (url.pathname === "/mcp") return mcpRoute(req, env);
 
     if (url.pathname === "/api/ingest" && req.method === "POST") {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
