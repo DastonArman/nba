@@ -138,7 +138,12 @@ export function gatePosition(p: any, turns: Turn[], block: { s: number; e: numbe
   const summary = String(p.summary ?? "").trim();
   if (summary.length < 10) return { ok: false, reason: "summary too short" };
   const ents = (Array.isArray(p.entities) ? p.entities : []).map((e: any) => ({ name: fold(String(e?.name ?? "")), role: ENUM.erole.includes(e?.role) ? e.role : "context" })).filter((e: any) => e.name);
-  if (!ents.some((e: any) => e.role === "primary")) return { ok: false, reason: "no primary entity" };
+  if (!ents.some((e: any) => e.role === "primary")) {
+    // a position about an idea (e.g. "lineup versatility") has a concept as its subject, not a named entity
+    const cc = p.concept ? fold(String(p.concept)).slice(0, 60) : "";
+    if (!cc) return { ok: false, reason: "no primary entity" };
+    ents.push({ name: cc, role: "primary" });
+  }
   const qs = Array.isArray(p.quotes) ? p.quotes : [];
   if (!qs.length || qs.length > 4) return { ok: false, reason: "need 1-4 quotes" };
   const out: GatedPosition["quotes"] = [];
