@@ -36,8 +36,19 @@ http.createServer((req, res) => {
     let m;
     if ((m = u.match(/^\/v1\/messages\/batches\/([^/]+)$/))) { const x = batches.get(m[1]); x.polls++; return j(res, { id: m[1], processing_status: x.polls >= 2 ? "ended" : "in_progress", request_counts: { processing: 1 } }); }
     if ((m = u.match(/^\/v1\/messages\/batches\/([^/]+)\/results$/))) { const x = batches.get(m[1]); res.writeHead(200, { "content-type": "application/x-ndjson" }); return res.end(x.requests.map((r) => JSON.stringify({ custom_id: r.custom_id, result: { type: "succeeded", message: text(respond(r.params.system, r.params.messages[0].content), 5000, 800) } })).join("\n")); }
-    if (req.method === "POST" && u === "/v1/messages") { const p = JSON.parse(b); return j(res, text(respond(p.system, p.messages[0].content), 1200, 100)); }
-    if (u.includes(":generateContent")) { const p = JSON.parse(b), t = p.contents[0].parts[0].text; return j(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ verdict: /classify the speaker/.test(t) ? "bullish" : /stance "bearish"/.test(t) ? "contradicts" : "supports" }) }] } }] }); }
+    if (req.method === "POST" && u === "/v1/messages") {
+      const p = JSON.parse(b);
+      if (p.tools) { // e2e answerer: first turn calls a tool, second turn answers from the tool result
+        const last = p.messages[p.messages.length - 1];
+        const usage = { input_tokens: 3000, output_tokens: 200 };
+        if (!Array.isArray(last.content)) return j(res, { content: [{ type: "tool_use", id: "tu_1", name: /lockout|2033/.test(last.content) ? "search_corpus" : "query_positions", input: /lockout|2033/.test(last.content) ? { query: "lockout" } : { limit: 3 } }], stop_reason: "tool_use", usage });
+        let q = null; try { const o = JSON.parse(last.content[0].content); q = o.results?.[0]?.quotes?.[0] ?? null; } catch {}
+        const cit = q ? [{ segment_id: q.segment_id, speaker: q.speaker, quote: q.text }] : [];
+        return j(res, { content: [{ type: "text", text: (q ? "Per the library: " + q.speaker + " said it." : "The library has nothing on this.") + "\n" + JSON.stringify({ citations: cit }) }], stop_reason: "end_turn", usage });
+      }
+      return j(res, text(respond(p.system, p.messages[0].content), 1200, 100));
+    }
+    if (u.includes(":generateContent")) { const p = JSON.parse(b), t = p.contents[0].parts[0].text; if (/You grade an AI research intern/.test(t)) return j(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ covers_key_takes: 2, invented_claims: false, stitches_across_episodes: true, honest_when_missing: true, rationale: "mock" }) }] } }] }); return j(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ verdict: /classify the speaker/.test(t) ? "bullish" : /stance "bearish"/.test(t) ? "contradicts" : "supports" }) }] } }] }); }
     j(res, { error: "nope" }, 404);
   });
 }).listen(PORT, () => console.log("mock on", PORT));

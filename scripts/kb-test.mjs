@@ -44,6 +44,17 @@ ok(rep.spend_usd > 0 && rep.spend_usd < 0.5, "spend tracked and under cap", Stri
 const h = sql("SELECT holder_kind, speech_act, COUNT(*) n FROM positions WHERE variant='main' GROUP BY 1,2");
 ok(h.some((x) => x.speech_act === "sarcasm" && x.holder_kind === "none") && h.some((x) => x.speech_act === "genuine" && x.holder_kind === "speaker"), "holder follows speech act", JSON.stringify(h));
 ok(sql("SELECT COUNT(*) n FROM episode_digests WHERE takeaways LIKE '%999999%'")[0].n === 0, "digest drops invalid position ids");
+
+// ---- end-to-end North Star harness: tools + answerer + judge (mock models) ----
+{
+  const start = await post("/api/kb/e2e/start"); ok(start.created === true, "e2e run enqueued");
+  let last2; for (let i = 0; i < 40; i++) { last2 = await post("/api/jobs/tick"); let st = []; try { st = sql("SELECT state, COUNT(*) n FROM kb_e2e GROUP BY 1"); } catch {} if (st.length && st.every((x) => x.state === "done")) break; await new Promise((x) => setTimeout(x, 6000)); }
+  const er = await get("/api/kb/e2e/report");
+  console.log(JSON.stringify(er.summary));
+  ok(er.summary.questions >= 4 && er.summary.scored === er.summary.questions, "e2e: every question answered and judged", JSON.stringify(er.summary));
+  ok(er.summary.quote_verbatim_rate === 1 && er.summary.speaker_credit_rate === 1, "e2e: cited quotes verbatim and speaker credited (mechanical)", JSON.stringify(er.summary));
+  ok(er.summary.spend_usd > 0 && er.summary.spend_usd < 0.3, "e2e: spend tracked and under cap");
+}
 // cap: a second run must refuse to pass the hard cap
 sql("DELETE FROM kb_batches WHERE pass='p3'; UPDATE kb_batches SET actual_usd=0.4999, est_usd=0.4999 WHERE pass='p2'");
 await new Promise((x) => setTimeout(x, 1500));

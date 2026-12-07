@@ -1,9 +1,10 @@
 import { searchSegments } from "./contract";
+import { KB_TOOLS, KB_TOOL_NAMES, runKbTool } from "./kbtools";
 import type { Env } from "./ingest";
 import { bearerOk } from "./oauth";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS = "Search Daston's NBA media library (podcast transcripts and newsletters). Results are verbatim text with show, episode and date. Quote them; say when the library has nothing.";
+const INSTRUCTIONS = "Daston's NBA media library (podcast transcripts and newsletters). Start with lookup_entity or query_positions for what a speaker thinks, then search_corpus and get_context to verify against verbatim text. Always quote the verbatim text, credit the speaker by name, and cite show, episode and date. Positions are an index and can be incomplete: say when the library has nothing, and never claim someone did not say something because nothing was found.";
 
 const TOOLS = [
   {
@@ -47,7 +48,7 @@ async function handle(env: Env, m: Rpc): Promise<unknown | null> {
       return ok(m.id, { protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: "nba-kb", version: "0.1.0" }, instructions: INSTRUCTIONS });
     }
     case "ping": return ok(m.id, {});
-    case "tools/list": return ok(m.id, { tools: TOOLS });
+    case "tools/list": return ok(m.id, { tools: [...TOOLS, ...KB_TOOLS] });
     case "tools/call": {
       const name = String(m.params?.name ?? ""), a = (m.params?.arguments ?? {}) as Record<string, unknown>;
       try {
@@ -57,6 +58,7 @@ async function handle(env: Env, m: Rpc): Promise<unknown | null> {
           if (!query) return ok(m.id, { isError: true, content: [{ type: "text", text: "query is required" }] });
           out = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, limit: Number(a.limit) || undefined, cursor: a.cursor ? String(a.cursor) : undefined, speaker: a.speaker ? String(a.speaker) : undefined, include_banter: a.include_banter === true });
         } else if (name === "source_status") out = await sourceStatus(env);
+        else if (KB_TOOL_NAMES.has(name)) out = await runKbTool(env, name, a);
         else return bad(m.id, -32602, `Unknown tool: ${name}`);
         return ok(m.id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, isError: false });
       } catch (e) {

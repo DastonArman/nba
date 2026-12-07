@@ -1,0 +1,122 @@
+import type { Env } from "./ingest";
+import { searchSegments } from "./contract";
+import { searchTerms } from "./ask";
+
+/** Position tools for Claude/Gemini over the knowledge layer. Positions are an INDEX into verbatim quotes: always quote, never rely on the summary alone. */
+const fold = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const POS_NOTE = "Positions are an index to verbatim quotes and can differ between extraction runs: quote the verbatim text, credit the speaker, and never claim someone did not say something because no position was found. polarity is only reliable when reliable=true (firm takes); hedged takes are shown as 'leaning'.";
+
+export const KB_TOOLS = [
+  { name: "lookup_entity", description: "Find what the library holds on a player, team, person or topic: matching entity names, how many positions, which speakers and episodes, date range, and each speaker's firm polarity counts. Start here for 'what does X think about Y'.",
+    inputSchema: { type: "object", properties: { name: { type: "string", maxLength: 80, description: "Player, team or topic, e.g. 'Amen Thompson' or 'defensive rebounding'." } }, required: ["name"] }, annotations: RO },
+  { name: "query_positions", description: "List positions (a speaker's take on a subject) with verbatim quotes, newest first. Filter by entity, speaker, facet, date or polarity. Each result has the speaker, polarity with reliability, summary, episode, date and quotes with segment ids.",
+    inputSchema: { type: "object", properties: { entity: { type: "string", maxLength: 80 }, speaker: { type: "string", maxLength: 60 }, facet: { type: "string", maxLength: 60 }, since: { type: "string", description: "YYYY-MM-DD" }, polarity: { type: "string", enum: ["positive", "negative", "mixed"] }, firm_only: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 15 }, cursor: { type: "string" } } }, annotations: RO },
+  { name: "search_corpus", description: "Keyword search over verbatim transcript segments AND topic blocks (what was discussed where). Use when positions miss: segments return exact words with speaker, blocks return the discussion outline.",
+    inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 300 }, show: { type: "string" }, since: { type: "string" }, speaker: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 10 } }, required: ["query"] }, annotations: RO },
+  { name: "get_context", description: "Read the turns around a segment id (from any other tool) to see the question or setup before a quote.",
+    inputSchema: { type: "object", properties: { segment_id: { type: "integer" }, before: { type: "integer", minimum: 0, maximum: 8 }, after: { type: "integer", minimum: 0, maximum: 8 } }, required: ["segment_id"] }, annotations: RO },
+  { name: "browse", description: "Episodes the knowledge layer has processed: kind 'episodes' lists them with summary and tone; pass episode (id or title words) for the full digest, takeaways with their positions, host disagreements and topic blocks.",
+    inputSchema: { type: "object", properties: { episode: { type: "string", maxLength: 120 }, since: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 20 } } }, annotations: RO },
+  { name: "flag_position", description: "Report a position whose summary does not match its quote, so it is re-extracted. Does not change any text.",
+    inputSchema: { type: "object", properties: { position_id: { type: "integer" }, reason: { type: "string", maxLength: 300 } }, required: ["position_id", "reason"] }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+];
+export const KB_TOOL_NAMES = new Set(KB_TOOLS.map((t) => t.name));
+
+const like = (s: string) => `%${fold(s).replace(/[%_]/g, "")}%`;
+const link = (url: string | null, t: number | null) => (url && t != null ? `${url}${url.includes("?") ? "&" : "?"}t=${Math.floor(t)}` : url);
+async function coverage(env: Env) {
+  const c = await env.DB.prepare("SELECT COUNT(DISTINCT item_id) episodes, COUNT(*) positions, MIN(said_at) first, MAX(said_at) last FROM positions WHERE variant='main'").first<any>();
+  const t = await env.DB.prepare("SELECT COUNT(*) n FROM items i WHERE EXISTS (SELECT 1 FROM segments s WHERE s.item_id = i.id)").first<{ n: number }>();
+  return { episodes_with_positions: c?.episodes ?? 0, positions: c?.positions ?? 0, first: c?.first, last: c?.last, speaker_labeled_episodes_in_library: t?.n ?? 0 };
+}
+
+async function lookupEntity(env: Env, a: any) {
+  const name = fold(String(a.name ?? "")); if (!name) throw new Error("name is required");
+  const m = (await env.DB.prepare(`SELECT pe.entity, COUNT(DISTINCT p.id) positions, COUNT(DISTINCT p.item_id) episodes, GROUP_CONCAT(DISTINCT p.speaker) speakers, MIN(p.said_at) first, MAX(p.said_at) last
+    FROM position_entities pe JOIN positions p ON p.id = pe.position_id WHERE p.variant='main' AND pe.entity LIKE ? GROUP BY pe.entity ORDER BY positions DESC LIMIT 8`).bind(like(name)).all<any>()).results;
+  const roll = m.length ? (await env.DB.prepare(`SELECT p.speaker, SUM(p.polarity='positive' AND p.polarity_basis='firm') firm_positive, SUM(p.polarity='negative' AND p.polarity_basis='firm') firm_negative, SUM(p.polarity='mixed' AND p.polarity_basis='firm') firm_mixed, SUM(p.polarity_basis='soft') hedged, COUNT(*) total
+    FROM positions p WHERE p.variant='main' AND p.id IN (SELECT position_id FROM position_entities WHERE entity LIKE ?) GROUP BY p.speaker ORDER BY total DESC LIMIT 10`).bind(like(name)).all<any>()).results : [];
+  return { coverage: await coverage(env), matches: m, by_speaker: roll, note: m.length ? POS_NOTE : "No position mentions this name. Try search_corpus for raw text; absence of positions is not proof nobody said it." };
+}
+
+async function queryPositions(env: Env, a: any) {
+  const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 1), 15), offset = (() => { try { const m = atob(String(a.cursor ?? "")).match(/^o:(\d{1,5})$/); return m ? +m[1] : 0; } catch { return 0; } })();
+  const w = ["p.variant='main'"], b: unknown[] = [];
+  if (a.entity) { w.push("p.id IN (SELECT position_id FROM position_entities WHERE entity LIKE ?)"); b.push(like(String(a.entity))); }
+  if (a.speaker) { w.push("lower(p.speaker) LIKE ?"); b.push(like(String(a.speaker))); }
+  if (a.facet) { w.push("(p.facet LIKE ? OR lower(p.subfacet) LIKE ?)"); b.push(like(String(a.facet)).replace(/ /g, "_"), like(String(a.facet))); }
+  if (a.since) { w.push("p.said_at >= ?"); b.push(String(a.since)); }
+  if (["positive", "negative", "mixed"].includes(a.polarity)) { w.push("p.polarity = ?"); b.push(a.polarity); }
+  if (a.firm_only === true) w.push("p.polarity_basis = 'firm'");
+  const rows = (await env.DB.prepare(`SELECT p.id, p.item_id, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.kind, p.speech_act, p.polarity, p.polarity_basis, p.conviction, p.centrality, p.summary, p.said_at, p.attribution, p.flagged, i.title episode, i.url, s.name show
+    FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")}
+    ORDER BY p.said_at DESC, CASE p.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, p.id LIMIT ? OFFSET ?`).bind(...b, limit + 1, offset).all<any>()).results;
+  const page = rows.slice(0, limit), ids = JSON.stringify(page.map((r) => r.id));
+  const ents = page.length ? (await env.DB.prepare("SELECT position_id, entity, role FROM position_entities WHERE position_id IN (SELECT value FROM json_each(?))").bind(ids).all<any>()).results : [];
+  const qs = page.length ? (await env.DB.prepare("SELECT q.position_id, q.segment_id, q.quote, q.role, sg.speaker, sg.start_s FROM position_quotes q JOIN segments sg ON sg.id = q.segment_id WHERE q.position_id IN (SELECT value FROM json_each(?)) ORDER BY q.position_id, q.role").bind(ids).all<any>()).results : [];
+  const results = page.map((r) => ({
+    position_id: r.id, speaker: r.speaker, probably: r.attribution === "probably", holder: r.holder, holder_kind: r.holder_kind, attributed_source: r.attributed_source,
+    entities: ents.filter((e) => e.position_id === r.id).map((e) => ({ name: e.entity, role: e.role })), facet: r.facet, subfacet: r.subfacet, kind: r.kind, speech_act: r.speech_act,
+    stance: { label: r.polarity_basis === "firm" ? r.polarity : "leaning_" + r.polarity, reliable: r.polarity_basis === "firm" }, conviction: r.conviction, centrality: r.centrality, summary: r.summary,
+    said_at: r.said_at, show: r.show, episode: r.episode, flagged: !!r.flagged,
+    quotes: qs.filter((q) => q.position_id === r.id).map((q) => ({ segment_id: q.segment_id, speaker: q.speaker, role: q.role, text: q.quote, link: link(r.url, q.start_s) })) }));
+  return { coverage: await coverage(env), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results };
+}
+
+async function searchCorpus(env: Env, a: any) {
+  const query = String(a.query ?? "").trim().slice(0, 300); if (!query) throw new Error("query is required");
+  const seg = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, speaker: a.speaker ? String(a.speaker) : undefined, limit: Math.min(Math.max(+a.limit || 6, 1), 10) });
+  const terms = searchTerms(query), match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
+  let blocks: any[] = [];
+  if (terms.length && !a.speaker) { try { blocks = (await env.DB.prepare(`SELECT b.id block_id, b.item_id, b.title, b.outline, b.tone, i.title episode, i.published_at, s.name show FROM topic_blocks_fts JOIN topic_blocks b ON b.id = topic_blocks_fts.rowid JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE topic_blocks_fts MATCH ? ORDER BY bm25(topic_blocks_fts) LIMIT 5`).bind(match).all<any>()).results; } catch { /* no blocks yet */ } }
+  return { segments: { returned: seg.returned, fallback: seg.fallback, results: seg.results.map((r) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link })) }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
+}
+
+async function getContext(env: Env, a: any) {
+  const id = Math.floor(+a.segment_id); if (!id) throw new Error("segment_id is required");
+  const s = await env.DB.prepare("SELECT item_id FROM segments WHERE id = ?").bind(id).first<{ item_id: number }>(); if (!s) throw new Error("unknown segment_id");
+  const bf = Math.min(Math.max(Math.floor(+a.before || 3), 0), 8), af = Math.min(Math.max(Math.floor(+a.after || 3), 0), 8);
+  const rows = (await env.DB.prepare("SELECT id, speaker, probably, kind, text FROM segments WHERE item_id = ? AND id BETWEEN ? AND ? ORDER BY id").bind(s.item_id, id - bf, id + af).all<any>()).results;
+  return { segment_id: id, turns: rows.map((r) => ({ segment_id: r.id, speaker: r.speaker, probably: !!r.probably, kind: r.kind, text: r.text, is_target: r.id === id })) };
+}
+
+async function browse(env: Env, a: any) {
+  const ep = a.episode ? String(a.episode).trim() : "";
+  if (!ep) {
+    const w = ["1=1"], b: unknown[] = []; if (a.since) { w.push("i.published_at >= ?"); b.push(String(a.since)); }
+    const rows = (await env.DB.prepare(`SELECT i.id episode_id, i.title, substr(i.published_at,1,10) published, s.name show, d.summary, d.tone FROM episode_digests d JOIN items i ON i.id = d.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")} ORDER BY i.published_at DESC LIMIT ?`).bind(...b, Math.min(Math.max(+a.limit || 10, 1), 20)).all<any>()).results;
+    return { coverage: await coverage(env), episodes: rows };
+  }
+  const it = /^\d+$/.test(ep) ? await env.DB.prepare("SELECT i.id, i.title FROM items i WHERE i.id = ?").bind(+ep).first<any>() : await env.DB.prepare("SELECT i.id, i.title FROM items i JOIN episode_digests d ON d.item_id = i.id WHERE lower(i.title) LIKE ? ORDER BY i.published_at DESC LIMIT 1").bind(like(ep)).first<any>();
+  if (!it) return { error: "no processed episode matches", hint: "call browse with no arguments to list episodes" };
+  const d = await env.DB.prepare("SELECT d.*, substr(i.published_at,1,10) published, s.name show FROM episode_digests d JOIN items i ON i.id = d.item_id JOIN sources s ON s.id = i.source_id WHERE d.item_id = ?").bind(it.id).first<any>();
+  if (!d) return { error: "episode has no digest yet" };
+  const tk = JSON.parse(d.takeaways || "[]"), hd = JSON.parse(d.host_disagreements || "[]");
+  const ids = [...new Set([...tk.flatMap((t: any) => t.position_ids), ...hd.flatMap((x: any) => [x.a, x.b])])].slice(0, 40);
+  const ps = ids.length ? (await env.DB.prepare("SELECT id, speaker, summary FROM positions WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<any>()).results : [];
+  const pm = new Map(ps.map((p) => [p.id, p]));
+  const blocks = (await env.DB.prepare("SELECT id block_id, title, outline, tone FROM topic_blocks WHERE item_id = ? ORDER BY idx").bind(it.id).all<any>()).results;
+  return { episode_id: it.id, title: it.title, show: d.show, published: d.published, summary: d.summary, tone: d.tone, coverage_note: d.coverage,
+    takeaways: tk.map((t: any) => ({ text: t.text, positions: t.position_ids.map((id: number) => pm.get(id)).filter(Boolean) })),
+    host_disagreements: hd.map((x: any) => ({ topic: x.topic, a: pm.get(x.a) ?? null, b: pm.get(x.b) ?? null })), topic_blocks: blocks };
+}
+
+async function flagPosition(env: Env, a: any) {
+  const id = Math.floor(+a.position_id), reason = String(a.reason ?? "").slice(0, 300); if (!id || !reason) throw new Error("position_id and reason are required");
+  const p = await env.DB.prepare("SELECT item_id FROM positions WHERE id = ?").bind(id).first<{ item_id: number }>(); if (!p) throw new Error("unknown position_id");
+  await env.DB.batch([env.DB.prepare("UPDATE positions SET flagged = 1 WHERE id = ?").bind(id), env.DB.prepare("INSERT INTO kb_gate_log (item_id, stage, reason, detail) VALUES (?,?,?,?)").bind(p.item_id, "flag", "flagged by assistant", `#${id}: ${reason}`)]);
+  return { flagged: id, note: "queued for re-extraction" };
+}
+
+export async function runKbTool(env: Env, name: string, a: Record<string, unknown>): Promise<unknown> {
+  switch (name) {
+    case "lookup_entity": return lookupEntity(env, a);
+    case "query_positions": return queryPositions(env, a);
+    case "search_corpus": return searchCorpus(env, a);
+    case "get_context": return getContext(env, a);
+    case "browse": return browse(env, a);
+    case "flag_position": return flagPosition(env, a);
+    default: throw new Error(`Unknown tool: ${name}`);
+  }
+}

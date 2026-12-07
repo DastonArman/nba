@@ -73,7 +73,7 @@ r = await rpc(t1.access_token, { jsonrpc: "2.0", method: "notifications/initiali
 ok(r.status === 202, "initialized notification gets 202");
 r = await rpc(t1.access_token, { jsonrpc: "2.0", id: 2, method: "tools/list" });
 j = await r.json();
-ok(j.result.tools.map((t) => t.name).join() === "search_segments,source_status" && j.result.tools.every((t) => t.annotations.readOnlyHint), "tools/list (read-only)");
+ok(j.result.tools.map((t) => t.name).join() === "search_segments,source_status,lookup_entity,query_positions,search_corpus,get_context,browse,flag_position" && j.result.tools.every((t) => t.annotations.readOnlyHint === (t.name !== "flag_position")), "tools/list (read-only except flag_position)");
 r = await rpc(t1.access_token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search_segments", arguments: { query: "Wembanyama rim protection", limit: 3 } } });
 j = await r.json();
 const sc = j.result.structuredContent;
