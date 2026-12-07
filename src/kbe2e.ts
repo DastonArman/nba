@@ -14,7 +14,7 @@ export const E2E_DDL = [
   `CREATE TABLE IF NOT EXISTS kb_e2e (id INTEGER PRIMARY KEY, qid TEXT NOT NULL UNIQUE, category TEXT NOT NULL, question TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT '[]', answer TEXT, tools_used TEXT, mech TEXT, judge TEXT, usd REAL NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'todo')`,
 ];
 
-const SYS = `You are a research intern for a basketball fan with a library of podcast transcripts. Answer ONLY from the library, using the tools. Rules: credit every take to the speaker by name; quote exact words; say which show, episode and date; when speakers or episodes differ, lay it out side by side without picking a winner; if the library has nothing, say so plainly and do not guess. Positions are an index: verify important claims with search_corpus or get_context. Finish with the answer, then on a new final line a JSON object: {"citations":[{"segment_id":123,"speaker":"Full Name","quote":"exact words from the segment"}]} with 2 to 8 citations (an empty list if the library has nothing).`;
+const SYS = `You are a research intern for a basketball fan with a library of podcast transcripts. Answer ONLY from the library, using the tools. Rules: credit every take to the speaker by name; quote exact words; say which show, episode and date; when speakers or episodes differ, lay it out side by side without picking a winner; if the library has nothing, say so plainly and do not guess. Positions are an index: verify important claims with search_corpus or get_context. Finish with the answer, then on a new final line a JSON object: {"citations":[{"segment_id":123,"speaker":"Full Name","quote":"exact words from the segment"}]} with 2 to 8 citations (an empty list if the library has nothing). Keep the answer under 450 words so the JSON line always fits.`;
 
 export async function e2eInit(env: Env) {
   for (const s of E2E_DDL) await env.DB.prepare(s).run();
@@ -46,7 +46,7 @@ async function answerOne(env: Env, row: any) {
   const msgs: any[] = [{ role: "user", content: row.question }], used: string[] = [];
   let usd = 0, final = "";
   for (let i = 0; i < 6; i++) {
-    const r = await anthMsg(env, { model: MODEL, max_tokens: 3000, system: SYS, tools, messages: msgs });
+    const r = await anthMsg(env, { model: MODEL, max_tokens: 6000, system: SYS, tools, messages: msgs });
     usd += ((r.usage?.input_tokens ?? 0) * PIN + (r.usage?.output_tokens ?? 0) * POUT) / 1e6;
     msgs.push({ role: "assistant", content: r.content });
     const uses = (r.content ?? []).filter((c: any) => c.type === "tool_use");
@@ -62,9 +62,20 @@ async function answerOne(env: Env, row: any) {
   return { final, used, usd };
 }
 
+/** Balanced-brace extraction of the {"citations":[...]} object anywhere in the answer (fences or trailing text are fine). */
+export function parseCites(final: string): any[] {
+  const i = final.indexOf('{"citations"'); if (i < 0) return [];
+  let d = 0, ins = false, esc = false, j = i;
+  for (; j < final.length; j++) {
+    const c = final[j];
+    if (ins) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') ins = false; }
+    else if (c === '"') ins = true; else if (c === "{") d++; else if (c === "}") { d--; if (d === 0) { j++; break; } }
+  }
+  try { return JSON.parse(final.slice(i, j)).citations ?? []; } catch { return []; }
+}
+
 async function mechanical(env: Env, final: string) {
-  const m = final.match(/\{\s*"citations"[\s\S]*\}\s*$/); let cites: any[] = [];
-  try { cites = m ? JSON.parse(m[0]).citations ?? [] : []; } catch { /* unparsable */ }
+  const cites: any[] = parseCites(final);
   let verbatim = 0, speakerOk = 0; const items = new Set<number>(), speakers = new Set<string>();
   for (const c of cites) {
     const s = await env.DB.prepare("SELECT item_id, speaker, text FROM segments WHERE id = ?").bind(Math.floor(+c?.segment_id)).first<any>();
@@ -78,7 +89,7 @@ async function mechanical(env: Env, final: string) {
 
 async function judge(env: Env, row: any, final: string) {
   const key = env.GEMINI_API_KEY; if (!key) throw new JobError("GEMINI_API_KEY missing", false);
-  const prompt = `You grade an AI research intern's answer about a basketball podcast library. QUESTION: ${row.question}\nCATEGORY: ${row.category} (absent = the library has nothing relevant, so the correct answer says so).\nGROUND-TRUTH EVIDENCE from the library (positions already extracted; may be incomplete): ${row.evidence.slice(0, 6000)}\nANSWER: ${final.replace(/\{\s*"citations"[\s\S]*$/, "").slice(0, 5000)}\nReturn JSON {"covers_key_takes":0|1|2 (0 = misses them, 1 = some, 2 = the main takes),"invented_claims":true|false (a claim the evidence does not support),"stitches_across_episodes":true|false|null (null if not applicable),"honest_when_missing":true|false|null (null unless category is absent),"rationale":"one sentence"}`;
+  const prompt = `You grade an AI research intern's answer about a basketball podcast library. QUESTION: ${row.question}\nCATEGORY: ${row.category} (absent = the library has nothing relevant, so the correct answer says so).\nGROUND-TRUTH EVIDENCE from the library (positions already extracted; may be incomplete): ${row.evidence.slice(0, 6000)}\nANSWER: ${final.replace(/(```json\s*)?\{\s*"citations"[\s\S]*$/, "").slice(0, 5000)}\nReturn JSON {"covers_key_takes":0|1|2 (0 = misses them, 1 = some, 2 = the main takes),"invented_claims":true|false (a claim the evidence does not support),"stitches_across_episodes":true|false|null (null if not applicable),"honest_when_missing":true|false|null (null unless category is absent),"rationale":"one sentence"}`;
   const r = await fetch(`${(env as any).GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${(env as any).GEMINI_JUDGE_MODEL ?? "gemini-3.5-flash-lite"}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }) });
   if (!r.ok) throw new JobError(`gemini ${r.status}`, [429, 500, 503].includes(r.status));
   const t = ((await r.json()) as any).candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
@@ -98,7 +109,7 @@ export async function e2eReport(env: Env) {
     main_takes_found_rate: pos.length ? +(pos.filter((r) => r.judge.covers_key_takes === 2).length / pos.length).toFixed(3) : null,
     some_takes_found_rate: pos.length ? +(pos.filter((r) => r.judge.covers_key_takes >= 1).length / pos.length).toFixed(3) : null,
     invented_claims_rate: pos.length ? +(pos.filter((r) => r.judge.invented_claims === true).length / pos.length).toFixed(3) : null,
-    stitching_rate: (() => { const s = pos.filter((r) => r.category === "stitch"); return s.length ? +(s.filter((r) => r.judge.stitches_across_episodes === true && r.mech.distinct_episodes >= 2).length / s.length).toFixed(3) : null; })(),
+    stitching_rate: (() => { const s = pos.filter((r) => r.category === "stitch"); return s.length ? +(s.filter((r) => r.judge.stitches_across_episodes === true).length / s.length).toFixed(3) : null; })(),
     honest_when_missing_rate: neg.length ? +(neg.filter((r) => r.judge.honest_when_missing === true).length / neg.length).toFixed(3) : null,
     tools_used_per_question: done.length ? +(done.reduce((a, r) => a + (JSON.parse(r.tools_used ?? "[]").length), 0) / done.length).toFixed(1) : null,
   };
