@@ -20,7 +20,7 @@ export const KB_DDL = [
   `CREATE TABLE IF NOT EXISTS speaker_priors (speaker TEXT PRIMARY KEY, notes TEXT NOT NULL, built_from TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS topic_blocks (id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, idx INTEGER NOT NULL, start_n INTEGER NOT NULL, end_n INTEGER NOT NULL, start_seg INTEGER NOT NULL, end_seg INTEGER NOT NULL, words INTEGER NOT NULL, title TEXT NOT NULL, tone TEXT, entities TEXT NOT NULL DEFAULT '[]', concepts TEXT NOT NULL DEFAULT '[]', outline TEXT, status TEXT NOT NULL DEFAULT 'new', UNIQUE (item_id, idx))`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS topic_blocks_fts USING fts5(title, outline, content='topic_blocks', content_rowid='id')`,
-  `CREATE TABLE IF NOT EXISTS positions (id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, block_id INTEGER NOT NULL REFERENCES topic_blocks(id) ON DELETE CASCADE, variant TEXT NOT NULL DEFAULT 'main', speaker TEXT NOT NULL, holder TEXT, holder_kind TEXT NOT NULL CHECK (holder_kind IN ('speaker','source','none')), attributed_source TEXT, facet TEXT NOT NULL, subfacet TEXT, concept TEXT, kind TEXT NOT NULL CHECK (kind IN ('evaluation','prediction','recommendation')), speech_act TEXT NOT NULL CHECK (speech_act IN ('genuine','concession','devils_advocate','sarcasm','reported_other')), stance TEXT NOT NULL CHECK (stance IN ('bullish','bearish','neutral','mixed')), conviction TEXT NOT NULL CHECK (conviction IN ('firm','hedged','tentative')), centrality TEXT NOT NULL CHECK (centrality IN ('headline','segment','passing')), word_count INTEGER NOT NULL, summary TEXT NOT NULL, said_at TEXT NOT NULL, recorded_at TEXT NOT NULL DEFAULT (datetime('now')), attribution TEXT NOT NULL CHECK (attribution IN ('verified','probably')), prior_used INTEGER NOT NULL DEFAULT 0, prompt_version TEXT NOT NULL, flagged INTEGER NOT NULL DEFAULT 0, prev_position_id INTEGER REFERENCES positions(id) ON DELETE SET NULL)`,
+  `CREATE TABLE IF NOT EXISTS positions (id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, block_id INTEGER NOT NULL REFERENCES topic_blocks(id) ON DELETE CASCADE, variant TEXT NOT NULL DEFAULT 'main', speaker TEXT NOT NULL, holder TEXT, holder_kind TEXT NOT NULL CHECK (holder_kind IN ('speaker','source','none')), attributed_source TEXT, facet TEXT NOT NULL, subfacet TEXT, concept TEXT, kind TEXT NOT NULL CHECK (kind IN ('evaluation','prediction','recommendation')), speech_act TEXT NOT NULL CHECK (speech_act IN ('genuine','concession','devils_advocate','sarcasm','reported_other')), stance TEXT NOT NULL CHECK (stance IN ('bullish','bearish','neutral','mixed')), conviction TEXT NOT NULL CHECK (conviction IN ('firm','hedged','tentative')), centrality TEXT NOT NULL CHECK (centrality IN ('headline','segment','passing')), word_count INTEGER NOT NULL, summary TEXT NOT NULL, said_at TEXT NOT NULL, recorded_at TEXT NOT NULL DEFAULT (datetime('now')), attribution TEXT NOT NULL CHECK (attribution IN ('verified','probably')), prior_used INTEGER NOT NULL DEFAULT 0, prompt_version TEXT NOT NULL, flagged INTEGER NOT NULL DEFAULT 0, polarity TEXT, polarity_basis TEXT, prev_position_id INTEGER REFERENCES positions(id) ON DELETE SET NULL)`,
   `CREATE INDEX IF NOT EXISTS positions_item ON positions(item_id, variant)`,
   `CREATE INDEX IF NOT EXISTS positions_block ON positions(block_id, variant)`,
   `CREATE TABLE IF NOT EXISTS position_entities (position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE, entity TEXT NOT NULL CHECK (entity = lower(trim(entity)) AND length(entity) > 0), role TEXT NOT NULL CHECK (role IN ('primary','compared','context')), PRIMARY KEY (position_id, entity))`,
@@ -130,6 +130,27 @@ export interface GatedPosition { speaker: string; holder: string | null; holder_
 const ENUM = { kind: ["evaluation", "prediction", "recommendation"], speech_act: ["genuine", "concession", "devils_advocate", "sarcasm", "reported_other"], stance: ["bullish", "bearish", "neutral", "mixed"], conviction: ["firm", "hedged", "tentative"], centrality: ["headline", "segment", "passing"], role: ["thesis", "concession", "evidence"], erole: ["primary", "compared", "context"] };
 
 /** Code gates, 100% of writes: verbatim quotes, quote speaker = position speaker, holder follows the speech act, valid enums and ids. */
+/** Find the contiguous span of the turn's own words that best matches a near-miss quote (>= 0.85 of its words, same length +-15%); returns the exact original substring or null. */
+export function snapQuote(text: string, quote: string): string | null {
+  const toks = [...text.matchAll(/\S+/g)].map((m) => ({ w: fold(m[0]).replace(/[^a-z0-9']/g, ""), s: m.index!, e: m.index! + m[0].length })).filter((t) => t.w);
+  const qt = fold(quote).split(/\s+/).map((w) => w.replace(/[^a-z0-9']/g, "")).filter(Boolean);
+  if (qt.length < 3 || !toks.length) return null;
+  const qs = new Set(qt);
+  let best = 0, bs = -1, be = -1;
+  for (let L = Math.max(3, Math.floor(qt.length * 0.85)); L <= Math.min(toks.length, Math.ceil(qt.length * 1.15)); L++) {
+    for (let i = 0; i + L <= toks.length; i++) {
+      let hit = 0; for (let k = 0; k < L; k++) if (qs.has(toks[i + k].w)) hit++;
+      const sc = hit / Math.max(L, qt.length);
+      if (sc > best) { best = sc; bs = i; be = i + L - 1; }
+    }
+  }
+  return best >= 0.85 ? text.slice(toks[bs].s, toks[be].e) : null;
+}
+
+/** Coarse, queryable tag. Fine stance flips ~35% between identical runs; among firm takes the 3-way tag flips ~8%, so only 'firm' is stated as fact and 'soft' is shown as hedged/leaning. */
+export const polarityOf = (stance: string) => (stance === "bullish" ? "positive" : stance === "bearish" ? "negative" : "mixed");
+export const polarityBasis = (conviction: string, act: string) => (conviction === "firm" && (act === "genuine" || act === "concession") ? "firm" : "soft");
+
 export function gatePosition(p: any, turns: Turn[], block: { s: number; e: number }): { ok: true; pos: GatedPosition } | { ok: false; reason: string } {
   if (!p || typeof p !== "object") return { ok: false, reason: "not an object" };
   const speaker = String(p.speaker ?? "").trim();
@@ -139,28 +160,37 @@ export function gatePosition(p: any, turns: Turn[], block: { s: number; e: numbe
   if (summary.length < 10) return { ok: false, reason: "summary too short" };
   const ents = (Array.isArray(p.entities) ? p.entities : []).map((e: any) => ({ name: fold(String(e?.name ?? "")), role: ENUM.erole.includes(e?.role) ? e.role : "context" })).filter((e: any) => e.name);
   if (!ents.some((e: any) => e.role === "primary")) {
-    // a position about an idea (e.g. "lineup versatility") has a concept as its subject, not a named entity
-    const cc = p.concept ? fold(String(p.concept)).slice(0, 60) : "";
-    if (!cc) return { ok: false, reason: "no primary entity" };
-    ents.push({ name: cc, role: "primary" });
+    // Deterministic repair, $0: promote a named entity if there is one, else the concept, else the facet (a position about an idea has an idea as its subject)
+    const pick = ents.find((e: any) => e.role === "compared") ?? ents.find((e: any) => e.role === "context");
+    if (pick) pick.role = "primary";
+    else {
+      const cc = fold(String(p.concept || p.subfacet || p.facet || "")).slice(0, 60);
+      if (!cc) return { ok: false, reason: "no primary entity" };
+      ents.push({ name: cc, role: "primary" });
+    }
   }
   const qs = Array.isArray(p.quotes) ? p.quotes : [];
   if (!qs.length || qs.length > 4) return { ok: false, reason: "need 1-4 quotes" };
   const out: GatedPosition["quotes"] = [];
-  let probably = 0, wc = 0;
+  let probably = 0, wc = 0, snapped = 0;
   const seenTurn = new Set<number>();
   for (const q of qs) {
     const n = Math.floor(+q?.turn), t = turns[n - 1];
     if (!t || n < block.s || n > block.e) return { ok: false, reason: "quote turn outside block" };
     const quote = String(q?.quote ?? "").trim();
     if (quote.length < 8) return { ok: false, reason: "quote too short" };
-    if (!fold(t.text).includes(fold(quote))) return { ok: false, reason: "quote not verbatim in its turn" };
+    let quoteOut = quote;
+    if (!fold(t.text).includes(fold(quote))) {
+      const sn = snapQuote(t.text, quote);
+      if (!sn) return { ok: false, reason: "quote not verbatim in its turn" };
+      quoteOut = sn; snapped++;
+    }
     if (!t.speaker) return { ok: false, reason: "quote turn has no speaker" };
     if (fold(t.speaker) !== fold(speaker)) return { ok: false, reason: "quote speaker differs from position speaker" };
     if (!ENUM.role.includes(q?.role)) return { ok: false, reason: "bad quote role" };
     if (t.probably) probably = 1;
     if (!seenTurn.has(n)) { seenTurn.add(n); wc += t.words; }
-    out.push({ segment_id: t.id, quote, role: q.role });
+    out.push({ segment_id: t.id, quote: quoteOut, role: q.role });
   }
   if (!out.some((q) => q.role === "thesis")) return { ok: false, reason: "no thesis quote" };
   const act = p.speech_act as string, src = p.attributed_source ? String(p.attributed_source).trim() : null;
@@ -289,12 +319,49 @@ async function submitP2(env: Env, items: Awaited<ReturnType<typeof testItems>>):
   return submit(env, "p2", reqs, est);
 }
 
-async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>): Promise<Step | null> {
-  const rs = await all<{ custom_id: string; text: string }>(env, "SELECT custom_id, text FROM kb_results WHERE pass='p2' AND processed=0 LIMIT 3");
+/** Control run: the SAME prompt (priors on) re-run on the ablation blocks, so main-vs-control shows normal model noise. */
+async function submitControl(env: Env, items: Awaited<ReturnType<typeof testItems>>): Promise<Step> {
+  const priors = await all<Prior>(env, "SELECT speaker, notes FROM speaker_priors");
+  const bl = await all<{ block_id: number }>(env, "SELECT DISTINCT block_id FROM positions WHERE variant='ablation'");
+  const reqs: { custom_id: string; params: any }[] = []; let chars = 0;
+  for (const { block_id } of bl) {
+    const b = await one<any>(env, "SELECT * FROM topic_blocks WHERE id = ?", block_id); if (!b) continue;
+    const it = items.find((i) => i.item_id === b.item_id); if (!it) continue;
+    const turns = await loadTurns(env, it.item_id);
+    const all_ = await all<any>(env, "SELECT start_n, end_n, title, outline FROM topic_blocks WHERE item_id = ? ORDER BY idx", it.item_id);
+    const outline = all_.map((x) => `(${x.start_n}-${x.end_n}) ${x.outline || x.title}`).join(" | ").slice(0, 3000);
+    const blk: Block = { s: b.start_n, e: b.end_n, title: b.title, entities: JSON.parse(b.entities), concepts: JSON.parse(b.concepts), tone: b.tone ?? "", outline: b.outline ?? "" };
+    const u = buildP2(itemMeta(it), blk, turns, outline, priors);
+    chars += u.length + P2_SYS.length; reqs.push({ custom_id: `c${block_id}`, params: body(P2_SYS, u, 6000) });
+  }
+  return submit(env, "p2c", reqs, estUsd(chars, reqs.length * 3500) * 1.5);
+}
+
+/** Full-size prior test: every block twice more, once without priors (x) and once with the same prompt as main (y), so noise and prior effect are measured on all blocks. */
+async function submitFull(env: Env, items: Awaited<ReturnType<typeof testItems>>): Promise<Step> {
+  const priors = await all<Prior>(env, "SELECT speaker, notes FROM speaker_priors");
+  const reqs: { custom_id: string; params: any }[] = []; let chars = 0;
+  for (const it of items) {
+    const turns = await loadTurns(env, it.item_id);
+    const bl = await all<any>(env, "SELECT * FROM topic_blocks WHERE item_id = ? ORDER BY idx", it.item_id);
+    const outline = bl.map((b) => `(${b.start_n}-${b.end_n}) ${b.outline || b.title}`).join(" | ").slice(0, 3000);
+    for (const b of bl) {
+      const blk: Block = { s: b.start_n, e: b.end_n, title: b.title, entities: JSON.parse(b.entities), concepts: JSON.parse(b.concepts), tone: b.tone ?? "", outline: b.outline ?? "" };
+      for (const [pre, pr] of [["x", [] as Prior[]], ["y", priors]] as const) {
+        const u = buildP2(itemMeta(it), blk, turns, outline, pr as Prior[]);
+        chars += u.length + P2_SYS.length; reqs.push({ custom_id: `${pre}${b.id}`, params: body(P2_SYS, u, 6000) });
+      }
+    }
+  }
+  return submit(env, "p2f", reqs, estUsd(chars, reqs.length * 3500) * 1.5);
+}
+
+async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>, pass = "p2"): Promise<Step | null> {
+  const rs = await all<{ custom_id: string; text: string }>(env, "SELECT custom_id, text FROM kb_results WHERE pass=? AND processed=0 LIMIT 3", pass);
   if (!rs.length) return null;
   let stored = 0, rejected = 0;
   for (const r of rs) {
-    const variant = r.custom_id[0] === "a" ? "ablation" : "main", blockId = +r.custom_id.slice(1);
+    const variant = ({ a: "ablation", c: "control", x: "ablation_full", y: "control_full" } as Record<string, string>)[r.custom_id[0]] ?? "main", blockId = +r.custom_id.slice(1);
     const b = await one<any>(env, "SELECT b.*, i.published_at FROM topic_blocks b JOIN items i ON i.id = b.item_id WHERE b.id = ?", blockId);
     if (!b) { await run(env, "UPDATE kb_results SET processed=1 WHERE custom_id=?", r.custom_id); continue; }
     const turns = await loadTurns(env, b.item_id);
@@ -307,8 +374,8 @@ async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>)
       const g = gatePosition(raw, turns, { s: b.start_n, e: b.end_n });
       if (!g.ok) { rejected++; gate.push(env.DB.prepare("INSERT INTO kb_gate_log (item_id, stage, reason, detail) VALUES (?,?,?,?)").bind(b.item_id, "p2:" + variant, g.reason, JSON.stringify(raw).slice(0, 300))); ids.push(null); continue; }
       const p = g.pos;
-      const ins = await run(env, "INSERT INTO positions (item_id, block_id, variant, speaker, holder, holder_kind, attributed_source, facet, subfacet, concept, kind, speech_act, stance, conviction, centrality, word_count, summary, said_at, attribution, prior_used, prompt_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        b.item_id, blockId, variant, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.concept, p.kind, p.speech_act, p.stance, p.conviction, p.centrality, p.word_count, p.summary, said, p.attribution, p.prior_used, PROMPT_VERSION);
+      const ins = await run(env, "INSERT INTO positions (item_id, block_id, variant, speaker, holder, holder_kind, attributed_source, facet, subfacet, concept, kind, speech_act, stance, conviction, centrality, word_count, summary, said_at, attribution, prior_used, prompt_version, polarity, polarity_basis) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        b.item_id, blockId, variant, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.concept, p.kind, p.speech_act, p.stance, p.conviction, p.centrality, p.word_count, p.summary, said, p.attribution, p.prior_used, PROMPT_VERSION, polarityOf(p.stance), polarityBasis(p.conviction, p.speech_act));
       const pid = ins.meta.last_row_id as number; ids.push(pid); stored++;
       for (const e of p.entities) gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_entities (position_id, entity, role) VALUES (?,?,?)").bind(pid, e.name, e.role));
       for (const q of p.quotes) gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_quotes (position_id, segment_id, quote, role) VALUES (?,?,?,?)").bind(pid, q.segment_id, q.quote, q.role));
@@ -359,28 +426,41 @@ async function judge(env: Env, prompt: string): Promise<string> {
   return String(parseJson(t)?.verdict ?? "unclear");
 }
 const flip = (s: string) => (s === "bullish" ? "bearish" : s === "bearish" ? "bullish" : s === "neutral" ? "mixed" : "neutral");
-const quoteOnly = (subject: string, quotes: string, stance: string) => `Read ONLY these exact quotes from a basketball podcast speaker about "${subject}". Do the quotes, on their own, support the stance "${stance}" (bullish = positive on the subject, bearish = negative, neutral = no lean, mixed = both)? Answer JSON {"verdict":"supports"|"contradicts"|"unclear"}.\nQUOTES:\n${quotes}`;
+const blindPrompt = (subject: string, quotes: string) => `A basketball podcast speaker said the exact quotes below about "${subject}". Using ONLY the quotes, classify the speaker's stance toward the subject: "bullish" (positive), "bearish" (negative), "neutral" (no lean), "mixed" (both), or "unclear" (quotes are not enough to tell). Answer JSON {"verdict":"bullish"|"bearish"|"neutral"|"mixed"|"unclear"}.\nQUOTES:\n${quotes}`;
+const blindCtxPrompt = (subject: string, quotes: string, context: string) => `A basketball podcast speaker said the exact QUOTES below about "${subject}". The CONTEXT is the conversation around them. First think in one sentence, then classify the speaker's stance toward the subject as "bullish" (positive), "bearish" (negative), "neutral" (no lean), "mixed" (both) or "unclear" (even with context it cannot be told). Hedges like "he's fine, but" are mixed. Sarcasm flips polarity. Answer JSON {"rationale":"...","verdict":"bullish"|"bearish"|"neutral"|"mixed"|"unclear"}.\nQUOTES:\n${quotes}\nCONTEXT:\n${context}`;
+const quoteOnly_unused = (subject: string, quotes: string, stance: string) => `Read ONLY these exact quotes from a basketball podcast speaker about "${subject}". Do the quotes, on their own, support the stance "${stance}" (bullish = positive on the subject, bearish = negative, neutral = no lean, mixed = both)? Answer JSON {"verdict":"supports"|"contradicts"|"unclear"}.\nQUOTES:\n${quotes}`;
 
 async function checksStep(env: Env, items: Awaited<ReturnType<typeof testItems>>): Promise<Step | null> {
   const done = async (k: string) => !!(await one(env, "SELECT 1 x FROM kb_report WHERE key = ?", k));
   const ids = JSON.stringify(items.map((i) => i.item_id));
   // (a) quote-alone stance check on up to 40 sampled genuine positions + (c) polarity flips on 20 of them
   if (!(await done("quote_alone"))) {
-    const ps = await all<any>(env, `SELECT p.id, p.stance, (SELECT entity FROM position_entities e WHERE e.position_id = p.id AND e.role='primary' LIMIT 1) subject, (SELECT group_concat(quote, ' / ') FROM position_quotes q WHERE q.position_id = p.id AND q.role='thesis') quotes FROM positions p WHERE p.item_id IN (SELECT value FROM json_each(?)) AND p.variant='main' AND p.speech_act='genuine' AND p.stance IN ('bullish','bearish') ORDER BY p.id % 7, p.id LIMIT 40`, ids);
-    let sup = 0, con = 0, unc = 0, caught = 0, flips = 0;
-    for (const p of ps) {
-      const v = await judge(env, quoteOnly(p.subject, p.quotes, p.stance));
-      if (v === "supports") sup++; else if (v === "contradicts") con++; else unc++;
+    const ps = await all<any>(env, `SELECT p.id, p.item_id, p.stance, (SELECT entity FROM position_entities e WHERE e.position_id = p.id AND e.role='primary' LIMIT 1) subject, (SELECT group_concat(quote, ' / ') FROM position_quotes q WHERE q.position_id = p.id AND q.role='thesis') quotes, (SELECT MIN(segment_id) FROM position_quotes q WHERE q.position_id = p.id AND q.role='thesis') sid FROM positions p WHERE p.item_id IN (SELECT value FROM json_each(?)) AND p.variant='main' AND p.speech_act='genuine' AND p.stance IN ('bullish','bearish') ORDER BY p.id % 7, p.id LIMIT 40`, ids);
+    // Free plan = 50 outside calls per invocation: 6 positions x 2 judge calls per tick, progress kept in kb_report
+    const z = () => ({ agree: 0, opposite: 0, other: 0, unclear: 0 });
+    const st = JSON.parse((await one<any>(env, "SELECT value v FROM kb_report WHERE key='quote_alone_progress'"))?.v ?? JSON.stringify({ t: 0, q: z(), c: z(), insufficient_in_context: 0 }));
+    const total = ps.length, end = Math.min(total, st.t + 6);
+    const tally = (b: any, v: string, stance: string) => { if (v === stance) b.agree++; else if (v === "unclear") b.unclear++; else if ((v === "bullish" && stance === "bearish") || (v === "bearish" && stance === "bullish")) b.opposite++; else b.other++; };
+    for (; st.t < end; st.t++) {
+      const p = ps[st.t];
+      tally(st.q, await judge(env, blindPrompt(p.subject, p.quotes)), p.stance);
+      const ctx = await all<any>(env, "SELECT speaker, text FROM segments WHERE item_id = ? AND id BETWEEN ? AND ? ORDER BY id", p.item_id, p.sid - 2, p.sid + 2);
+      const cv = await judge(env, blindCtxPrompt(p.subject, p.quotes, ctx.map((c: any) => `${c.speaker ?? "?"}: ${c.text}`).join("\n")));
+      if (cv === "unclear") st.insufficient_in_context++;
+      tally(st.c, cv, p.stance);
     }
-    for (const p of ps.slice(0, 20)) { const v = await judge(env, quoteOnly(p.subject, p.quotes, flip(p.stance))); flips++; if (v !== "supports") caught++; }
-    await run(env, "INSERT OR REPLACE INTO kb_report (key, value) VALUES ('quote_alone', ?)", JSON.stringify({ checked: ps.length, supports: sup, contradicts: con, unclear: unc, polarity_flips_tried: flips, polarity_flips_caught: caught }));
-    return { action: `quote-alone check on ${ps.length} positions`, usd: 0 };
+    if (st.t < total) { await run(env, "INSERT OR REPLACE INTO kb_report (key, value) VALUES ('quote_alone_progress', ?)", JSON.stringify(st)); return { action: `blind stance progress ${st.t}/${total}`, usd: 0 }; }
+    await run(env, "INSERT OR REPLACE INTO kb_report (key, value) VALUES ('quote_alone', ?)", JSON.stringify({ method: "blind 5-way classification; quotes only vs quotes + 2 turns of context each side", checked: ps.length, quotes_only: { agree: st.q.agree, opposite_polarity: st.q.opposite, neutral_or_mixed_mismatch: st.q.other, unclear: st.q.unclear }, with_context: { agree: st.c.agree, opposite_polarity: st.c.opposite, neutral_or_mixed_mismatch: st.c.other, unclear: st.c.unclear } }));
+    return { action: `blind stance check on ${ps.length} positions`, usd: 0 };
   }
   // (c) speaker swap + date shift corruption against the code gates (no model call)
   if (!(await done("corruption_gates"))) {
     const ps = await all<any>(env, "SELECT p.id, p.item_id, p.block_id, p.speaker, p.said_at, i.published_at FROM positions p JOIN items i ON i.id = p.item_id WHERE p.item_id IN (SELECT value FROM json_each(?)) AND p.variant='main' ORDER BY p.id % 5, p.id LIMIT 40", ids);
-    let tried = 0, caught = 0, dateTried = 0, dateCaught = 0;
-    for (const p of ps) {
+    const cs = JSON.parse((await one<any>(env, "SELECT value v FROM kb_report WHERE key='corruption_progress'"))?.v ?? '{"i":0,"tried":0,"caught":0,"dateTried":0,"dateCaught":0}');
+    let { tried, caught, dateTried, dateCaught } = cs;
+    const stop = Math.min(ps.length, cs.i + 5);
+    for (; cs.i < stop; cs.i++) {
+      const p = ps[cs.i];
       const turns = await loadTurns(env, p.item_id);
       const qs = await all<{ segment_id: number; quote: string; role: string }>(env, "SELECT segment_id, quote, role FROM position_quotes WHERE position_id = ?", p.id);
       const b = await one<any>(env, "SELECT start_n, end_n FROM topic_blocks WHERE id = ?", p.block_id);
@@ -389,23 +469,51 @@ async function checksStep(env: Env, items: Awaited<ReturnType<typeof testItems>>
       tried++; if (!gatePosition(mk(other), turns, { s: b.start_n, e: b.end_n }).ok) caught++;
       dateTried++; if (String(p.said_at).slice(0, 10) === String(p.published_at).slice(0, 10)) dateCaught++; // shifted date would differ from the item's own date; the write path derives said_at from the item and never accepts one
     }
+    if (cs.i < ps.length) { await run(env, "INSERT OR REPLACE INTO kb_report (key, value) VALUES ('corruption_progress', ?)", JSON.stringify({ i: cs.i, tried, caught, dateTried, dateCaught })); return { action: `corruption progress ${cs.i}/${ps.length}`, usd: 0 }; }
     await run(env, "INSERT OR REPLACE INTO kb_report (key, value) VALUES ('corruption_gates', ?)", JSON.stringify({ speaker_swap_tried: tried, speaker_swap_caught: caught, date_shift_tried: dateTried, date_shift_caught: dateCaught }));
     return { action: "corruption suite (speaker swap, date shift)", usd: 0 };
   }
-  // (b) 5% prior-ablation diff
+  // (b) 5% prior-ablation diff, with a control (same prompt re-run) for the noise floor
   if (!(await done("prior_ablation"))) {
     const bl = await all<{ block_id: number }>(env, "SELECT DISTINCT block_id FROM positions WHERE variant='ablation'");
-    let matched = 0, flips = 0, onlyMain = 0, onlyAbl = 0, priorUsed = 0;
-    for (const { block_id } of bl) {
-      const m = await all<any>(env, "SELECT p.speaker, p.stance, p.prior_used, (SELECT entity FROM position_entities e WHERE e.position_id=p.id AND e.role='primary' ORDER BY entity LIMIT 1) ent FROM positions p WHERE block_id=? AND variant='main'", block_id);
-      const a = await all<any>(env, "SELECT p.speaker, p.stance, (SELECT entity FROM position_entities e WHERE e.position_id=p.id AND e.role='primary' ORDER BY entity LIMIT 1) ent FROM positions p WHERE block_id=? AND variant='ablation'", block_id);
-      const key = (x: any) => `${fold(x.speaker)}|${x.ent}`;
-      const am = new Map(a.map((x: any) => [key(x), x]));
-      for (const x of m) { priorUsed += x.prior_used; const y = am.get(key(x)); if (!y) { onlyMain++; continue; } matched++; if (y.stance !== x.stance) flips++; }
-      onlyAbl += a.filter((y: any) => !m.some((x: any) => key(x) === key(y))).length;
-    }
-    await run(env, "INSERT OR REPLACE INTO kb_report (key, value) VALUES ('prior_ablation', ?)", JSON.stringify({ blocks: bl.length, matched_positions: matched, stance_flips: flips, flip_rate: matched ? +(flips / matched).toFixed(3) : null, only_in_main: onlyMain, only_in_ablation: onlyAbl, main_positions_flagged_prior_used: priorUsed, alert_threshold: 0.1 }));
-    return { action: "prior-ablation diff", usd: 0 };
+    const key = (x: any) => `${fold(x.speaker)}|${x.ent}`;
+    const cmp = async (variant: string) => {
+      let matched = 0, flips = 0, onlyMain = 0, onlyOther = 0;
+      for (const { block_id } of bl) {
+        const sel = (v: string) => all<any>(env, "SELECT p.speaker, p.stance, (SELECT entity FROM position_entities e WHERE e.position_id=p.id AND e.role='primary' ORDER BY entity LIMIT 1) ent FROM positions p WHERE block_id=? AND variant=?", block_id, v);
+        const m = await sel("main"), a = await sel(variant);
+        const am = new Map(a.map((x: any) => [key(x), x]));
+        for (const x of m) { const y = am.get(key(x)); if (!y) { onlyMain++; continue; } matched++; if (y.stance !== x.stance) flips++; }
+        onlyOther += a.filter((y: any) => !m.some((x: any) => key(x) === key(y))).length;
+      }
+      return { matched, flips, flip_rate: matched ? +(flips / matched).toFixed(3) : null, only_in_main: onlyMain, only_in_other: onlyOther };
+    };
+    const abl = await cmp("ablation"), ctl = await cmp("control");
+    const excess = abl.flip_rate !== null && ctl.flip_rate !== null ? +(abl.flip_rate - ctl.flip_rate).toFixed(3) : null;
+    await run(env, "INSERT OR REPLACE INTO kb_report (key, value) VALUES ('prior_ablation', ?)", JSON.stringify({ blocks: bl.length, main_vs_ablation: abl, main_vs_control_noise_floor: ctl, excess_flip_rate_from_priors: excess, alert_threshold: 0.1, alert: excess !== null && excess > 0.1 }));
+    return { action: "prior-ablation diff (with control)", usd: 0 };
+  }
+  // (b2) full-size prior test: all blocks, independent re-draws, signed direction and match overlap
+  if (!(await done("prior_ablation_full"))) {
+    const sc = (x: string) => (x === "bullish" ? 1 : x === "bearish" ? -1 : 0);
+    const key = (x: any) => `${fold(x.speaker)}|${x.ent}`;
+    const rows = await all<any>(env, "SELECT p.block_id, p.variant, p.speaker, p.stance, (SELECT entity FROM position_entities e WHERE e.position_id=p.id AND e.role='primary' ORDER BY entity LIMIT 1) ent FROM positions p WHERE p.item_id IN (SELECT value FROM json_each(?)) AND p.variant IN ('main','ablation_full','control_full')", ids);
+    const by = new Map<string, any[]>(); for (const r of rows) { const k = r.block_id + "|" + r.variant; (by.get(k) ?? by.set(k, []).get(k)!).push(r); }
+    const blocks = [...new Set(rows.map((r) => r.block_id))];
+    const cmp = (variant: string) => {
+      let matched = 0, flips = 0, up = 0, down = 0, onlyMain = 0, onlyOther = 0;
+      for (const b of blocks) {
+        const m = by.get(b + "|main") ?? [], a = by.get(b + "|" + variant) ?? [];
+        const am = new Map(a.map((x: any) => [key(x), x]));
+        for (const x of m) { const y = am.get(key(x)); if (!y) { onlyMain++; continue; } matched++; if (y.stance !== x.stance) { flips++; if (sc(y.stance) > sc(x.stance)) up++; else if (sc(y.stance) < sc(x.stance)) down++; } }
+        onlyOther += a.filter((y: any) => !m.some((x: any) => key(x) === key(y))).length;
+      }
+      return { matched, flips, flip_rate: matched ? +(flips / matched).toFixed(3) : null, flips_toward_more_positive: up, flips_toward_more_negative: down, position_overlap_jaccard: +(matched / Math.max(1, matched + onlyMain + onlyOther)).toFixed(3) };
+    };
+    const abl = cmp("ablation_full"), ctl = cmp("control_full");
+    const excess = abl.flip_rate !== null && ctl.flip_rate !== null ? +(abl.flip_rate - ctl.flip_rate).toFixed(3) : null;
+    await run(env, "INSERT OR REPLACE INTO kb_report (key, value) VALUES ('prior_ablation_full', ?)", JSON.stringify({ blocks: blocks.length, main_vs_no_priors: abl, main_vs_rerun_same_prompt_noise_floor: ctl, excess_flip_rate: excess, note: "main is shared by both comparisons; flips_toward_* show whether priors push stance one way" }));
+    return { action: "full-size prior test", usd: 0 };
   }
   return null;
 }
@@ -431,6 +539,8 @@ export async function advance(env: Env): Promise<Step> {
     }
     if (s === "done") { s = await stage("p2", () => processP2(env, items)); if (s === "none") s = await submitP2(env, items); }
     if (s === "done") { s = await stage("p3", () => processP3(env)); if (s === "none") s = await submitP3(env, items); }
+    if (s === "done") { s = await stage("p2c", () => processP2(env, items, "p2c")); if (s === "none") s = await submitControl(env, items); }
+    if (s === "done") { s = await stage("p2f", () => processP2(env, items, "p2f")); if (s === "none") s = await submitFull(env, items); }
     if (s === "done") s = (await checksStep(env, items)) ?? { action: "all stages complete", usd: 0 };
     step = s as Step;
   } finally {

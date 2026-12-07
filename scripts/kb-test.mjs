@@ -36,9 +36,9 @@ ok(rep.counts.blocks >= 4 && rep.counts.positions >= 4, "blocks and positions st
 ok(rep.gates.some((g) => /not verbatim/.test(g.reason)), "invented quote rejected by gate");
 ok(rep.gates.some((g) => /quote speaker differs|no speaker/.test(g.reason)) || rep.gates.length >= 1, "wrong-speaker position rejected by gate");
 ok(rep.counts.digests === 2, "one digest per episode");
-ok(rep.checks.quote_alone?.supports > 0 && rep.checks.quote_alone.polarity_flips_caught === rep.checks.quote_alone.polarity_flips_tried, "quote-alone check ran and caught every flip");
+const qa = rep.checks.quote_alone; ok(qa?.checked > 0 && [qa.quotes_only, qa.with_context].every((b) => b.agree + b.opposite_polarity + b.neutral_or_mixed_mismatch + b.unclear === qa.checked), "blind stance check ran and every position is classified", JSON.stringify(qa));
 ok(rep.checks.corruption_gates?.speaker_swap_caught === rep.checks.corruption_gates?.speaker_swap_tried && rep.checks.corruption_gates.speaker_swap_tried > 0, "speaker-swap corruption caught 100%");
-ok(rep.checks.prior_ablation?.blocks >= 1, "prior-ablation diff computed", JSON.stringify(rep.checks.prior_ablation));
+ok(rep.checks.prior_ablation?.blocks >= 1 && rep.checks.prior_ablation.main_vs_control_noise_floor && "alert" in rep.checks.prior_ablation, "prior-ablation diff computed", JSON.stringify(rep.checks.prior_ablation));
 ok(rep.d1.rows_written_total > 50 && rep.d1.ticks > 5, "D1 writes measured", JSON.stringify(rep.d1));
 ok(rep.spend_usd > 0 && rep.spend_usd < 0.5, "spend tracked and under cap", String(rep.spend_usd));
 const h = sql("SELECT holder_kind, speech_act, COUNT(*) n FROM positions WHERE variant='main' GROUP BY 1,2");

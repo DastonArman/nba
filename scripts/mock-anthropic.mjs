@@ -37,7 +37,7 @@ http.createServer((req, res) => {
     if ((m = u.match(/^\/v1\/messages\/batches\/([^/]+)$/))) { const x = batches.get(m[1]); x.polls++; return j(res, { id: m[1], processing_status: x.polls >= 2 ? "ended" : "in_progress", request_counts: { processing: 1 } }); }
     if ((m = u.match(/^\/v1\/messages\/batches\/([^/]+)\/results$/))) { const x = batches.get(m[1]); res.writeHead(200, { "content-type": "application/x-ndjson" }); return res.end(x.requests.map((r) => JSON.stringify({ custom_id: r.custom_id, result: { type: "succeeded", message: text(respond(r.params.system, r.params.messages[0].content), 5000, 800) } })).join("\n")); }
     if (req.method === "POST" && u === "/v1/messages") { const p = JSON.parse(b); return j(res, text(respond(p.system, p.messages[0].content), 1200, 100)); }
-    if (u.includes(":generateContent")) { const p = JSON.parse(b), t = p.contents[0].parts[0].text; return j(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ verdict: /stance "bearish"/.test(t) ? "contradicts" : "supports" }) }] } }] }); }
+    if (u.includes(":generateContent")) { const p = JSON.parse(b), t = p.contents[0].parts[0].text; return j(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ verdict: /classify the speaker/.test(t) ? "bullish" : /stance "bearish"/.test(t) ? "contradicts" : "supports" }) }] } }] }); }
     j(res, { error: "nope" }, 404);
   });
 }).listen(PORT, () => console.log("mock on", PORT));
