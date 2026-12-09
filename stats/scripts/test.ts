@@ -1,0 +1,162 @@
+import { readFileSync } from "node:fs";
+import { makeDb } from "./d1shim";
+import { runEspn } from "../src/index";
+import { resolvePlayer } from "../src/registry";
+import { normName } from "../src/norm";
+import { runInjuries } from "../src/injuries";
+import { runBoxscores } from "../src/boxscore";
+import { etDate, currentSeason } from "../src/index";
+import { runPbpPlayers, KEEP } from "../src/pbpstats";
+import { runEpm, parseEpm } from "../src/epm";
+import { runDarko, parseDarko, DARKO_KEYS } from "../src/darko";
+
+let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
+const db = makeDb(readFileSync("migrations/0001_init.sql", "utf8"));
+const env: any = { DB: db };
+
+// SYNTHETIC shape fixtures (ids/names are placeholders, not real rosters); real payloads get captured from the live probe.
+const teams = Array.from({ length: 30 }, (_, i) => ({ team: { id: String(i + 1), abbreviation: "T" + (i + 1), displayName: "Team " + (i + 1) } }));
+const roster = (t: number, n = 15) => ({ athletes: Array.from({ length: n }, (_, k) => ({ id: `${t}00${k}`, fullName: k === 0 ? "José Álvarez Jr." : `P${t}_${k}`, dateOfBirth: "2000-01-0" + (k % 9 + 1) + "T08:00Z", position: { abbreviation: "G" } })) });
+let drop = 0;
+globalThis.fetch = (async (url: string) => {
+  const u = String(url);
+  if (u.endsWith("/teams")) return new Response(JSON.stringify({ sports: [{ leagues: [{ teams }] }] }));
+  const m = u.match(/teams\/(\d+)\/roster/); if (m) return new Response(JSON.stringify(roster(+m[1], 15 - (m[1] === "1" ? drop : 0))));
+  return new Response("nope", { status: 404 });
+}) as any;
+
+ok(normName("José Álvarez Jr.") === "jose alvarez", "normName strips accents/suffix");
+let r = await runEspn(env, "2026-12-09T10:00:00Z");
+ok(r.ok === true && (r as any).players === 450, "ESPN ingest: 30 teams, 450 players");
+const c = (q: string) => db.raw.prepare(q).get();
+ok(c("SELECT COUNT(*) n FROM players WHERE team_espn_id IS NOT NULL").n === 450, "every player has ESPN team");
+// idempotent: second run changes no player rows
+const before = db.raw.prepare("SELECT SUM(updated_at='2026-12-09T10:00:00Z') n FROM players").get().n;
+await runEspn(env, "2026-12-10T10:00:00Z");
+ok(db.raw.prepare("SELECT SUM(updated_at='2026-12-10T10:00:00Z') n FROM players").get().n === null || db.raw.prepare("SELECT SUM(updated_at='2026-12-10T10:00:00Z') n FROM players").get().n === 0, "re-run writes no unchanged player rows (change-only)");
+// trade: player moves teams
+const rs = roster(2); rs.athletes[1].id = "1001"; // player 1001 now appears on team 2
+const origFetch = globalThis.fetch;
+globalThis.fetch = (async (u: string) => String(u).includes("teams/2/roster") ? new Response(JSON.stringify({ athletes: [...roster(2).athletes.slice(0, 14), rs.athletes[1]] })) : origFetch(u as any)) as any;
+await runEspn(env, "2026-12-11T10:00:00Z");
+ok(c("SELECT team_espn_id t FROM players WHERE espn_id='1001'").t === "2", "ESPN roster move updates team");
+globalThis.fetch = origFetch;
+// resolver
+const dup = await resolvePlayer(db, { name: "Jose Alvarez" });
+ok("unresolved" in dup && dup.unresolved === "ambiguous", "30 same-name candidates => unresolved, no guess");
+const byId = await resolvePlayer(db, { espn_id: "1001", name: "x" });
+ok("player_id" in byId, "exact ESPN id resolves");
+// contract: roster collapse rejected
+drop = 12; r = await runEspn(env, "2026-12-12T10:00:00Z");
+ok(r.ok === false, "roster size contract rejects collapsed roster");
+ok(c("SELECT status s FROM snapshots ORDER BY snapshot_id DESC LIMIT 1").s === "rejected", "rejected snapshot recorded");
+ok(c("SELECT team_espn_id t FROM players WHERE espn_id='1001'").t === "2", "rejected snapshot leaves registry untouched");
+
+// ---- injuries (synthetic shape fixture; real shape confirmed from live ESPN Dec 9) ----
+db.raw.exec(readFileSync("migrations/0002_injuries.sql", "utf8"));
+await runEspn(env, "2026-12-13T10:00:00Z"); // restore sane roster snapshot after the rejected one
+const inj = (n: number, status: string, extra: any[] = []) => ({ timestamp: "2026-12-13T12:00Z", injuries: Array.from({ length: 30 }, (_, i) => ({ id: String(i + 1), injuries: i === 0 ? [{ status, date: "2026-12-12T10:00Z", shortComment: "ankle", athlete: { id: "1002", displayName: "P1_2" } }, ...extra] : [] })) });
+let feed: any = inj(1, "Out");
+const gj = async () => feed;
+let ri = await runInjuries(env, gj, "2026-12-13T12:00:00Z");
+ok(ri.ok === true && (ri as any).changed === 1, "injuries: first feed writes one history row");
+ri = await runInjuries(env, gj, "2026-12-13T18:00:00Z");
+ok((ri as any).changed === 0 && c("SELECT COUNT(*) n FROM injury_history").n === 1, "injuries: unchanged feed writes no history");
+feed = inj(1, "Questionable"); ri = await runInjuries(env, gj, "2026-12-14T12:00:00Z");
+ok(c("SELECT status s FROM injury_latest").s === "Questionable" && c("SELECT COUNT(*) n FROM injury_history").n === 2, "injuries: status change recorded");
+feed = inj(1, "Out", [{ status: "Out", date: "x", athlete: { id: "999999", displayName: "Ghost" } }]); ri = await runInjuries(env, gj, "2026-12-15T12:00:00Z");
+ok((ri as any).unresolved === 1 && c("SELECT COUNT(*) n FROM id_unresolved WHERE source='espn_injuries'").n === 1, "injuries: unknown athlete goes to id_unresolved");
+feed = { timestamp: "t", injuries: [] }; ri = await runInjuries(env, gj, "2026-12-16T12:00:00Z");
+ok(ri.ok === false && c("SELECT COUNT(*) n FROM injury_latest").n === 1, "injuries: empty feed rejected, latest kept");
+feed = { timestamp: "t", injuries: Array.from({ length: 30 }, (_, i) => ({ id: String(i + 1), injuries: [] })) }; ri = await runInjuries(env, gj, "2026-12-17T12:00:00Z");
+ok((ri as any).cleared === 1 && c("SELECT COUNT(*) n FROM injury_latest").n === 0, "injuries: player gone from feed is cleared");
+
+// ---- box scores ----
+const box = (pts: number[]) => ({ boxscore: { players: [{ team: { id: "1" }, statistics: [{ labels: ["MIN", "PTS", "FG", "REB"], athletes: pts.map((p, i) => ({ athlete: { id: "100" + i }, stats: ["30", String(p), "5-10", "4"] })) }] }, { team: { id: "2" }, statistics: [{ labels: ["MIN", "PTS", "FG", "REB"], athletes: pts.map((p, i) => ({ athlete: { id: "200" + i }, stats: ["28", String(p), "4-9", "3"] })) }] }] } });
+const pts = [20, 15, 12, 10, 8, 6, 5, 4, 3, 2]; // sums to 85 per team
+const sbf = (score: string) => ({ leagues: [{ season: { displayName: "2026-27" } }], events: [{ id: "E1", date: "2026-12-12T00:00Z", status: { type: { name: "STATUS_FINAL" } }, competitions: [{ competitors: [{ score }, { score }] }] }, { id: "E2", status: { type: { name: "STATUS_SCHEDULED" } } }] });
+let sc = "85";
+const gb = async (u: string) => u.includes("scoreboard") ? sbf(sc) : box(pts);
+let rb = await runBoxscores(env, gb, "20261212", "2026-12-13T10:30:00Z");
+ok(rb.done.length === 1 && c("SELECT COUNT(*) n FROM stat_rows").n === 20, "box: final game stored (20 player rows), scheduled game ignored");
+ok(JSON.parse(db.raw.prepare("SELECT vals v FROM stat_rows LIMIT 1").get().v).FGM === 5, "box: made-attempted split into FGM/FGA");
+rb = await runBoxscores(env, gb, "20261212", "2026-12-13T10:31:00Z");
+ok(rb.skipped.length === 1 && c("SELECT COUNT(*) n FROM stat_rows").n === 20, "box: re-run skips stored game");
+sc = "99"; db.raw.exec("DELETE FROM stat_rows; DELETE FROM snapshots WHERE dataset='boxscore'");
+rb = await runBoxscores(env, gb, "20261212", "2026-12-13T10:32:00Z");
+ok(rb.failed.length === 1 && c("SELECT COUNT(*) n FROM stat_rows").n === 0, "box: points != final score is rejected, nothing stored");
+ok(etDate(-1, Date.parse("2026-12-09T03:00:00Z")) === "20261207", "etDate uses New York time");
+
+
+// ---- PBPStats (synthetic shape fixture; real keys confirmed from live payload Dec 9) ----
+const prow = (id: string, name: string, abbr: string, min: number, gp = 20) => ({ EntityId: id, TeamId: "161", Name: name, TeamAbbreviation: abbr, Minutes: min, GamesPlayed: gp, Points: min, Assists: 5, Rebounds: 6, Junk: 1 });
+const spec: any[] = [prow("9001", "P1_3", "T1", 600), prow("9002", "P1_4", "T1", 500), prow("9003", "Retired Guy", "T9", 300)];
+const pj = (rows: any[]) => ({ single_row_table_data: {}, multi_row_table_data: rows });
+const pg = async () => pj(spec);
+let rp: any = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season" }, "2026-12-14T10:00:00Z");
+ok(rp.ok === false && /resolved/.test(rp.error), "pbp: unmatched player with minutes fails identity check (99%)");
+rp = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-14T10:01:00Z");
+ok(rp.ok === true && rp.rows === 3 && rp.created === 1, "pbp: backfill mode creates inactive player for no-name-match, resolves the rest by name");
+ok(c("SELECT nba_id n FROM players WHERE name='P1_3'").n === "9001", "pbp: nba_id written on matched registry player");
+ok(!("Junk" in JSON.parse(db.raw.prepare("SELECT vals v FROM stat_latest LIMIT 1").get().v)), "pbp: only KEEP columns stored");
+const rr = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-15T10:00:00Z");
+ok(rr.changed === 0 && c("SELECT COUNT(*) n FROM stat_rows WHERE snapshot_id>(SELECT MAX(snapshot_id)-1 FROM snapshots)").n === 0, "pbp: unchanged rows write no history");
+spec[0].Points += 30; spec[0].Minutes += 33;
+const r3 = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-16T10:00:00Z");
+ok(r3.changed === 1, "pbp: only the changed player gets a new row");
+spec[1].Minutes = 99999; const r4: any = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-17T10:00:00Z");
+ok(r4.ok === false && /out of range/.test(r4.error), "pbp: minutes beyond games*60 rejected");
+const bad: any = await runPbpPlayers(env, async () => pj([{ EntityId: "1", Name: "x", Minutes: 1, GamesPlayed: 1 }]), { season: "2026-27", seasonType: "Regular Season" }, "2026-12-18T10:00:00Z");
+ok(bad.ok === false && /required column/.test(bad.error), "pbp: missing required column rejected");
+const zero: any = await runPbpPlayers(env, async () => pj([prow("9001", "P1_3", "T1", 600), { EntityId: "9002", TeamId: "1", Name: "P1_4", TeamAbbreviation: "T1", Minutes: 500, GamesPlayed: 20, Points: 400, Rebounds: 6 }, prow("9003", "Retired Guy", "T9", 300)]), { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-19T10:00:00Z");
+ok(zero.ok === true && JSON.parse(db.raw.prepare("SELECT vals v FROM stat_latest WHERE entity_id=(SELECT player_id FROM players WHERE name='P1_4')").get().v).Assists === 0, "pbp: omitted zero column stored as 0");
+ok(currentSeason(new Date("2026-12-09")) === "2026-27" && currentSeason(new Date("2027-03-01")) === "2026-27", "currentSeason");
+ok(KEEP.length > 40, "KEEP list defined");
+
+
+// ---- DARKO (embedded columnar data; layout confirmed from live darko.app Dec 9) ----
+const dkeys = ["nba_id", "player_name", "team_name", "dpm", "o_dpm", "d_dpm", "box_dpm", "on_off_dpm", "x_minutes"];
+const nplayers = 320; // registry has P1_x..P30_x rows; use ids already mapped via pbp (9001..) plus unresolved extras
+const mk = (n: number, bad = false) => {
+  const ids: any[] = [9001, 9002, 9003], names: any[] = ["P1_3", "P1_4", "Retired Guy"];
+  for (let i = 3; i < n; i++) { ids.push(70000 + i); names.push("Nobody " + i); }
+  const col = (f: (i: number) => any) => ids.map((_, i) => f(i));
+  void 0;
+  const vals = [ids, names, col(() => "T1"), col(i => (bad && i === 0 ? 99 : 1.5)), col(() => 1), col(() => 0.5), col(() => 1), col(() => 0), col(i => (i < 3 ? 30 : 0))];
+  return '<script>data: [null,{type:"data",data:{players:{keys:' + JSON.stringify(dkeys) + ",values:" + JSON.stringify(vals).replace(/null/g, "void 0").replace(/\b0\.5\b/g, ".5").replace(/\b-0\.5\b/g, "-.5") + '},seasons:[2027],selectedSeason:null,asOf:null,ratingsThrough:"2026-12-08"},uses:{}}]</script>';
+};
+const pd = parseDarko(mk(350));
+ok(pd.rows.length === 350 && pd.asOf === "2026-12-08" && pd.rows[0].vals.dpm === 1.5, "darko: embedded columnar block parsed");
+let rd: any = await runDarko(env, async () => mk(350), "2026-27", "2026-12-20T10:00:00Z");
+ok(rd.ok === true && rd.rows === 350 && rd.unresolved === 347, "darko: ok snapshot; unknown ids queued as unresolved");
+ok(c("SELECT COUNT(*) n FROM stat_latest WHERE source='darko'").n === 3, "darko: only resolved rows stored");
+rd = await runDarko(env, async () => mk(350), "2026-27", "2026-12-21T10:00:00Z");
+ok(rd.ok === true && rd.changed === 0, "darko: unchanged day writes no rows");
+rd = await runDarko(env, async () => mk(350, true), "2026-27", "2026-12-22T10:00:00Z");
+ok(rd.ok === false && /out of range/.test(rd.error), "darko: dpm out of range rejected");
+rd = await runDarko(env, async () => mk(100), "2026-27", "2026-12-23T10:00:00Z");
+ok(rd.ok === false, "darko: row count collapse rejected");
+rd = await runDarko(env, async () => "<html>nothing</html>", "2026-27", "2026-12-24T10:00:00Z");
+ok(rd.ok === false && /not found/.test(rd.error), "darko: layout change rejected");
+ok(DARKO_KEYS.includes("dpm") && nplayers > 0, "darko keys");
+
+
+// ---- D&T EPM (embedded JS object literal; layout confirmed from live /epm Dec 9) ----
+const epmHtml = (n: number, bad = false) => {
+  const rows = ["{season:2027,player_id:9001,player_name:\"P1_3\",team_alias:\"T1\",off:1.5,def:.5,tot:2,tot_change:null,p_mp_48:30.5,p_usg:.2,n:500}", "{season:2027,player_id:9002,player_name:\"P1_4\",team_alias:\"T1\",off:-1.5,def:-.5,tot:" + (bad ? "-9" : "-2") + ",tot_change:.1,p_mp_48:20,p_usg:.18,n:400}"];
+  for (let i = 2; i < n; i++) rows.push("{season:2027,player_id:" + (80000 + i) + ",player_name:\"Nobody " + i + "\",team_alias:\"T1\",off:0,def:0,tot:0,tot_change:null,p_mp_48:2,p_usg:.1,n:20}");
+  return 'x data: [{type:"data",data:{scores:[]}},{type:"data",data:{date:"2026-12-10",stats:[' + rows.join(",") + '],season:2027}}]';
+};
+const pe = parseEpm(epmHtml(350));
+ok(pe.rows.length === 350 && pe.asOf === "2026-12-10" && pe.rows[1].vals.def === -0.5 && pe.rows[0].vals.def === 0.5, "epm: JS-literal table parsed (unquoted keys, .5 numbers)");
+let re: any = await runEpm(env, async () => epmHtml(350), "2026-27", "2026-12-25T10:00:00Z");
+ok(re.ok === true && re.rows === 350, "epm: ok snapshot");
+ok(c("SELECT COUNT(*) n FROM stat_latest WHERE source='dunksandthrees'").n === 2, "epm: only resolved players stored");
+re = await runEpm(env, async () => epmHtml(350), "2026-27", "2026-12-26T10:00:00Z");
+ok(re.changed === 0, "epm: unchanged day writes nothing");
+re = await runEpm(env, async () => epmHtml(350, true), "2026-27", "2026-12-27T10:00:00Z");
+ok(re.ok === false && /off\+def/.test(re.error), "epm: off+def must equal tot");
+re = await runEpm(env, async () => "<html></html>", "2026-27", "2026-12-28T10:00:00Z");
+ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected");
+
+console.log(fails ? `${fails} FAILED` : "ALL PASS"); process.exit(fails ? 1 : 0);
