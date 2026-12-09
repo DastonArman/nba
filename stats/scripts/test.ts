@@ -7,6 +7,7 @@ import { runInjuries } from "../src/injuries";
 import { runBoxscores } from "../src/boxscore";
 import { etDate, currentSeason } from "../src/index";
 import { runPbpPlayers, KEEP } from "../src/pbpstats";
+import { runEpm, parseEpm } from "../src/epm";
 import { runDarko, parseDarko, DARKO_KEYS } from "../src/darko";
 
 let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
@@ -138,5 +139,24 @@ ok(rd.ok === false, "darko: row count collapse rejected");
 rd = await runDarko(env, async () => "<html>nothing</html>", "2026-27", "2026-12-24T10:00:00Z");
 ok(rd.ok === false && /not found/.test(rd.error), "darko: layout change rejected");
 ok(DARKO_KEYS.includes("dpm") && nplayers > 0, "darko keys");
+
+
+// ---- D&T EPM (embedded JS object literal; layout confirmed from live /epm Dec 9) ----
+const epmHtml = (n: number, bad = false) => {
+  const rows = ["{season:2027,player_id:9001,player_name:\"P1_3\",team_alias:\"T1\",off:1.5,def:.5,tot:2,tot_change:null,p_mp_48:30.5,p_usg:.2,n:500}", "{season:2027,player_id:9002,player_name:\"P1_4\",team_alias:\"T1\",off:-1.5,def:-.5,tot:" + (bad ? "-9" : "-2") + ",tot_change:.1,p_mp_48:20,p_usg:.18,n:400}"];
+  for (let i = 2; i < n; i++) rows.push("{season:2027,player_id:" + (80000 + i) + ",player_name:\"Nobody " + i + "\",team_alias:\"T1\",off:0,def:0,tot:0,tot_change:null,p_mp_48:2,p_usg:.1,n:20}");
+  return 'x data: [{type:"data",data:{scores:[]}},{type:"data",data:{date:"2026-12-10",stats:[' + rows.join(",") + '],season:2027}}]';
+};
+const pe = parseEpm(epmHtml(350));
+ok(pe.rows.length === 350 && pe.asOf === "2026-12-10" && pe.rows[1].vals.def === -0.5 && pe.rows[0].vals.def === 0.5, "epm: JS-literal table parsed (unquoted keys, .5 numbers)");
+let re: any = await runEpm(env, async () => epmHtml(350), "2026-27", "2026-12-25T10:00:00Z");
+ok(re.ok === true && re.rows === 350, "epm: ok snapshot");
+ok(c("SELECT COUNT(*) n FROM stat_latest WHERE source='dunksandthrees'").n === 2, "epm: only resolved players stored");
+re = await runEpm(env, async () => epmHtml(350), "2026-27", "2026-12-26T10:00:00Z");
+ok(re.changed === 0, "epm: unchanged day writes nothing");
+re = await runEpm(env, async () => epmHtml(350, true), "2026-27", "2026-12-27T10:00:00Z");
+ok(re.ok === false && /off\+def/.test(re.error), "epm: off+def must equal tot");
+re = await runEpm(env, async () => "<html></html>", "2026-27", "2026-12-28T10:00:00Z");
+ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected");
 
 console.log(fails ? `${fails} FAILED` : "ALL PASS"); process.exit(fails ? 1 : 0);

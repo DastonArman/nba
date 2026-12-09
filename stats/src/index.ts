@@ -5,6 +5,7 @@ import { runInjuries } from "./injuries";
 import { runBoxscores } from "./boxscore";
 import { runPbpPlayers, seedMetrics } from "./pbpstats";
 import { runDarko, seedDarkoMetrics } from "./darko";
+import { runEpm, seedEpmMetrics } from "./epm";
 
 export interface Env { DB: D1Database; STATS_TOKEN: string }
 
@@ -115,6 +116,7 @@ export default {
       return json(out);
     }
     if (u.pathname === "/run/darko") { await seedDarkoMetrics(env.DB); return json(await runDarko(env, getText, currentSeason())); }
+    if (u.pathname === "/run/epm") { await seedEpmMetrics(env.DB); return json(await runEpm(env, getText, currentSeason())); }
     if (u.pathname === "/run/espn") return json(await runEspn(env));
     if (u.pathname === "/status") {
       const [snaps, pl, unres] = await Promise.all([
@@ -129,6 +131,7 @@ export default {
     if (e.cron === "30 10 * * *") { await runEspn(env); await runBoxscores(env, getJson, etDate(-1));
       await runPbpPlayers(env, getJson, { season: currentSeason(), seasonType: "Regular Season" });
       await runDarko(env, getText, currentSeason());
+      await runEpm(env, getText, currentSeason());
     }
     await runInjuries(env, getJson);
   },
