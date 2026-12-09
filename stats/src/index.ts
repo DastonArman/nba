@@ -71,7 +71,7 @@ export default {
     if (u.pathname === "/health") return json({ ok: true });
     if (req.headers.get("authorization") !== `Bearer ${env.STATS_TOKEN}` || !env.STATS_TOKEN) return json({ error: "unauthorized" }, 401);
     if (u.pathname === "/probe") return json(await probe());
-    if (u.pathname === "/run/espn" && req.method === "POST") return json(await runEspn(env));
+    if (u.pathname === "/run/espn") return json(await runEspn(env));
     if (u.pathname === "/status") {
       const [snaps, pl, unres] = await Promise.all([
         env.DB.prepare(`SELECT source,dataset,status,row_count,fetched_at,note FROM snapshots ORDER BY snapshot_id DESC LIMIT 10`).all(),
