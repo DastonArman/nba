@@ -1,11 +1,13 @@
 import { ESPN, parseRoster, parseTeams } from "./espn";
 import { markUnresolved, upsertRoster, upsertTeams } from "./registry";
 import { sha } from "./norm";
+import { runInjuries } from "./injuries";
+import { runBoxscores } from "./boxscore";
 
 export interface Env { DB: D1Database; STATS_TOKEN: string }
 
 const UA = "nba-stats-personal/0.1";
-async function getJson(url: string) {
+export async function getJson(url: string) {
   const r = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" } });
   if (!r.ok) throw new Error(`${url} -> HTTP ${r.status}`);
   return r.json();
@@ -64,13 +66,28 @@ export async function probe() {
   return out;
 }
 
+/** YYYYMMDD in America/New_York, offset by N days. */
+export function etDate(offsetDays: number, now = Date.now()): string {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+  return f.format(new Date(now + offsetDays * 86400000)).replace(/-/g, "");
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const u = new URL(req.url);
     const json = (o: unknown, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { "content-type": "application/json" } });
     if (u.pathname === "/health") return json({ ok: true });
     if (req.headers.get("authorization") !== `Bearer ${env.STATS_TOKEN}` || !env.STATS_TOKEN) return json({ error: "unauthorized" }, 401);
+    if (u.pathname === "/peek") { // recon helper: token-locked, allowlisted hosts, returns a slice of the raw body
+      const t = u.searchParams.get("u") ?? "";
+      if (!/^https:\/\/(site\.api\.espn\.com|api\.pbpstats\.com)\//.test(t)) return json({ error: "host not allowed" }, 400);
+      const off = +(u.searchParams.get("off") ?? 0), max = +(u.searchParams.get("max") ?? 6000);
+      const r = await fetch(t, { headers: { "user-agent": UA } });
+      return new Response((await r.text()).slice(off, off + max), { status: r.status, headers: { "content-type": "text/plain" } });
+    }
     if (u.pathname === "/probe") return json(await probe());
+    if (u.pathname === "/run/injuries") return json(await runInjuries(env, getJson));
+    if (u.pathname === "/run/box") return json(await runBoxscores(env, getJson, u.searchParams.get("date") ?? etDate(-1)));
     if (u.pathname === "/run/espn") return json(await runEspn(env));
     if (u.pathname === "/status") {
       const [snaps, pl, unres] = await Promise.all([
@@ -81,5 +98,8 @@ export default {
     }
     return json({ error: "not found" }, 404);
   },
-  async scheduled(_e: ScheduledController, env: Env) { await runEspn(env); },
+  async scheduled(e: ScheduledController, env: Env) {
+    if (e.cron === "30 10 * * *") { await runEspn(env); await runBoxscores(env, getJson, etDate(-1)); }
+    await runInjuries(env, getJson);
+  },
 };

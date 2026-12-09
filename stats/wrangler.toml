@@ -9,4 +9,4 @@ database_id = "d6072210-51d8-457f-a9cc-2b246a30f150"   # real id filled after D1
 # Secret (never committed): STATS_TOKEN
 
 [triggers]
-crons = ["30 10 * * *"]   # 5:30 AM ET daily; Cloudflare cron triggers were unreliable on this account Dec 5 - /run/espn is the manual trigger
+crons = ["30 10 * * *", "30 22 * * *"]   # 5:30 AM ET daily; Cloudflare cron triggers were unreliable on this account Dec 5 - /run/espn is the manual trigger

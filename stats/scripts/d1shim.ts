@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 class Stmt { constructor(public db: DatabaseSync, public sql: string, public args: any[] = []) {}
   bind(...a: any[]) { return new Stmt(this.db, this.sql, a); }
-  async run() { const r = this.db.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes) } }; }
+  async run() { const r = this.db.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; }
   async first<T>() { return (this.db.prepare(this.sql).get(...this.args) as T) ?? null; }
   async all<T>() { return { results: this.db.prepare(this.sql).all(...this.args) as T[] }; } }
 export function makeDb(schema: string) {
