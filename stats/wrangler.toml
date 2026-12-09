@@ -5,5 +5,5 @@ compatibility_date = "2025-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "nba-stats"
-database_id = "LOCAL-PLACEHOLDER"   # real id filled after D1 create; see README
+database_id = "d6072210-51d8-457f-a9cc-2b246a30f150"   # real id filled after D1 create; see README
 # Secret (never committed): STATS_TOKEN
