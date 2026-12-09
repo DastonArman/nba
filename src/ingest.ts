@@ -163,6 +163,11 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
     if (existing && !it.replace) { duplicate++; continue; }
     if (existing) {
       itemId = existing.id;
+      // Re-posting replaces the segments, and position_quotes cascades from them. Quotes would vanish
+      // while positions stayed, so drop the derived KB rows too and let intake extract the item again.
+      for (const sql of ["DELETE FROM topic_blocks WHERE item_id = ?", "DELETE FROM episode_digests WHERE item_id = ?", "DELETE FROM kb_done_items WHERE item_id = ?"]) {
+        try { await env.DB.prepare(sql).bind(itemId).run(); } catch { /* KB tables not created yet */ }
+      }
       await env.DB.batch([
         env.DB.prepare("DELETE FROM segments WHERE item_id = ?").bind(itemId),
         env.DB.prepare("DELETE FROM chunks WHERE item_id = ?").bind(itemId),

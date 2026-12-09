@@ -33,9 +33,12 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   if (open > 0) {
     const last = await env.DB.prepare("SELECT status, result, error FROM jobs WHERE kind = 'kb_advance' ORDER BY rowid DESC LIMIT 1").first<{ status: string; result: string | null; error: string | null }>();
     if (last?.status === "done" && /all stages complete/.test(last.result ?? "")) {
-      const r = await env.DB.prepare("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) SELECT item_id, ?, ? FROM kb_test_items").bind(open, t).run();
+      // post-tranche check: a main position with no quotes means the extraction lost its evidence
+      const bad = (await env.DB.prepare("SELECT DISTINCT p.item_id FROM positions p WHERE p.variant = 'main' AND p.item_id IN (SELECT item_id FROM kb_test_items) AND NOT EXISTS (SELECT 1 FROM position_quotes q WHERE q.position_id = p.id)").all<{ item_id: number }>()).results.map((x) => x.item_id);
+      const r = await env.DB.prepare("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) SELECT item_id, ?, ? FROM kb_test_items WHERE item_id NOT IN (SELECT value FROM json_each(?))").bind(open, t, JSON.stringify(bad)).run();
+      if (bad.length) await env.DB.prepare("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) SELECT value, -1, ? FROM json_each(?)").bind(t, JSON.stringify(bad)).run(); // tranche -1 = failed check, held out
       await put(env, "intake_open", 0);
-      return { action: `tranche ${open} complete (${r.meta.changes} eps)`, fast: true };
+      return { action: bad.length ? `tranche ${open} CHECK FAILED: ${bad.length} eps have positions with no quotes (${bad.slice(0, 10).join(",")}); held out (tranche -1)` : `tranche ${open} complete (${r.meta.changes} eps)`, fast: true };
     }
     return { action: `stalled: tranche ${open} chain ended as ${last?.status} ${(last?.error ?? last?.result ?? "").slice(0, 120)}` };
   }
