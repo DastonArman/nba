@@ -15,11 +15,14 @@ export interface PbpRow { nba_id: string; team_nba_id: string; team_abbr: string
 export function parsePbp(j: any, kind: "Player" | "Team"): PbpRow[] {
   const rows = j?.multi_row_table_data;
   if (!Array.isArray(rows)) throw new Error("pbpstats: no multi_row_table_data");
+  // PBPStats omits zero-valued count columns per row, so a missing key means 0. Schema drift is caught
+  // at payload level: every REQUIRED column must appear as a number in at least one row.
+  for (const k of REQUIRED) if (!rows.some((r: any) => typeof r[k] === "number")) throw new Error("pbpstats: required column " + k + " missing/non-numeric");
+  const present = new Set<string>(); for (const r of rows) for (const k of KEEP) if (typeof r[k] === "number") present.add(k);
   return rows.map((r: any) => {
-    for (const k of REQUIRED) if (typeof r[k] !== "number") throw new Error("pbpstats: required column " + k + " missing/non-numeric");
     const vals: Record<string, number> = {};
-    for (const k of KEEP) if (typeof r[k] === "number") vals[k] = r[k];
-    return { nba_id: String(r.EntityId), team_nba_id: String(r.TeamId ?? ""), team_abbr: String(r.TeamAbbreviation ?? ""), name: String(r.Name ?? r.ShortName ?? ""), sample: r.Minutes, vals };
+    for (const k of KEEP) if (present.has(k)) vals[k] = typeof r[k] === "number" ? r[k] : 0;
+    return { nba_id: String(r.EntityId), team_nba_id: String(r.TeamId ?? ""), team_abbr: String(r.TeamAbbreviation ?? ""), name: String(r.Name ?? r.ShortName ?? ""), sample: typeof r.Minutes === "number" ? r.Minutes : 0, vals };
   });
 }
 
@@ -58,8 +61,9 @@ export async function runPbpPlayers(env: { DB: D1Database }, getJson: (u: string
   try {
     const rows = parsePbp(await getJson(url), "Player");
     if (!rows.length) return await fail("contract: empty payload");
+    // traded players are one combined row, so games can exceed 82 (Buddy Hield: 84 in 2023-24); 100 is a sanity ceiling
     for (const r of rows) {
-      if (r.vals.GamesPlayed > 82 || r.vals.Minutes < 0 || r.vals.Minutes > 60 * r.vals.GamesPlayed + 1) return await fail("contract: out of range for " + r.name);
+      if (r.vals.GamesPlayed > 100 || r.vals.Minutes < 0 || r.vals.Minutes > 60 * r.vals.GamesPlayed + 1) return await fail("contract: out of range for " + r.name);
     }
     const last = await db.prepare("SELECT row_count FROM snapshots WHERE source='pbpstats' AND dataset='totals' AND season=? AND phase=? AND split='player' AND status='ok' ORDER BY snapshot_id DESC LIMIT 1").bind(o.season, phase).first<{ row_count: number }>();
     if (last && Math.abs(rows.length - last.row_count) / last.row_count > 0.15 && rows.length < last.row_count) return await fail("contract: row count " + rows.length + " vs last " + last.row_count);

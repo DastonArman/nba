@@ -104,8 +104,10 @@ const r3 = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regula
 ok(r3.changed === 1, "pbp: only the changed player gets a new row");
 spec[1].Minutes = 99999; const r4: any = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-17T10:00:00Z");
 ok(r4.ok === false && /out of range/.test(r4.error), "pbp: minutes beyond games*60 rejected");
-const bad: any = await runPbpPlayers(env, async () => pj([{ EntityId: "1", Name: "x" }]), { season: "2026-27", seasonType: "Regular Season" }, "2026-12-18T10:00:00Z");
+const bad: any = await runPbpPlayers(env, async () => pj([{ EntityId: "1", Name: "x", Minutes: 1, GamesPlayed: 1 }]), { season: "2026-27", seasonType: "Regular Season" }, "2026-12-18T10:00:00Z");
 ok(bad.ok === false && /required column/.test(bad.error), "pbp: missing required column rejected");
+const zero: any = await runPbpPlayers(env, async () => pj([prow("9001", "P1_3", "T1", 600), { EntityId: "9002", TeamId: "1", Name: "P1_4", TeamAbbreviation: "T1", Minutes: 500, GamesPlayed: 20, Points: 400, Rebounds: 6 }, prow("9003", "Retired Guy", "T9", 300)]), { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-19T10:00:00Z");
+ok(zero.ok === true && JSON.parse(db.raw.prepare("SELECT vals v FROM stat_latest WHERE entity_id=(SELECT player_id FROM players WHERE name='P1_4')").get().v).Assists === 0, "pbp: omitted zero column stored as 0");
 ok(currentSeason(new Date("2026-12-09")) === "2026-27" && currentSeason(new Date("2027-03-01")) === "2026-27", "currentSeason");
 ok(KEEP.length > 40, "KEEP list defined");
 
