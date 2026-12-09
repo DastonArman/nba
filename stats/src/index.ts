@@ -4,10 +4,16 @@ import { sha } from "./norm";
 import { runInjuries } from "./injuries";
 import { runBoxscores } from "./boxscore";
 import { runPbpPlayers, seedMetrics } from "./pbpstats";
+import { runDarko, seedDarkoMetrics } from "./darko";
 
 export interface Env { DB: D1Database; STATS_TOKEN: string }
 
 const UA = "nba-stats-personal/0.1";
+export async function getText(url: string) {
+  const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html,application/json" } });
+  if (!r.ok) throw new Error(url + " -> HTTP " + r.status);
+  return r.text();
+}
 export async function getJson(url: string) {
   const r = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" } });
   if (!r.ok) throw new Error(`${url} -> HTTP ${r.status}`);
@@ -87,7 +93,7 @@ export default {
     if (req.headers.get("authorization") !== `Bearer ${env.STATS_TOKEN}` || !env.STATS_TOKEN) return json({ error: "unauthorized" }, 401);
     if (u.pathname === "/peek") { // recon helper: token-locked, allowlisted hosts, returns a slice of the raw body
       const t = u.searchParams.get("u") ?? "";
-      if (!/^https:\/\/(site\.api\.espn\.com|api\.pbpstats\.com)\//.test(t)) return json({ error: "host not allowed" }, 400);
+      if (!/^https:\/\/(site\.api\.espn\.com|api\.pbpstats\.com|darko\.app|dunksandthrees\.com)\//.test(t)) return json({ error: "host not allowed" }, 400);
       const off = +(u.searchParams.get("off") ?? 0), max = +(u.searchParams.get("max") ?? 6000);
       const r = await fetch(t, { headers: { "user-agent": UA } });
       return new Response((await r.text()).slice(off, off + max), { status: r.status, headers: { "content-type": "text/plain" } });
@@ -108,6 +114,7 @@ export default {
       }
       return json(out);
     }
+    if (u.pathname === "/run/darko") { await seedDarkoMetrics(env.DB); return json(await runDarko(env, getText, currentSeason())); }
     if (u.pathname === "/run/espn") return json(await runEspn(env));
     if (u.pathname === "/status") {
       const [snaps, pl, unres] = await Promise.all([
@@ -119,7 +126,10 @@ export default {
     return json({ error: "not found" }, 404);
   },
   async scheduled(e: ScheduledController, env: Env) {
-    if (e.cron === "30 10 * * *") { await runEspn(env); await runBoxscores(env, getJson, etDate(-1)); }
+    if (e.cron === "30 10 * * *") { await runEspn(env); await runBoxscores(env, getJson, etDate(-1));
+      await runPbpPlayers(env, getJson, { season: currentSeason(), seasonType: "Regular Season" });
+      await runDarko(env, getText, currentSeason());
+    }
     await runInjuries(env, getJson);
   },
 };

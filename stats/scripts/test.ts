@@ -7,6 +7,7 @@ import { runInjuries } from "../src/injuries";
 import { runBoxscores } from "../src/boxscore";
 import { etDate, currentSeason } from "../src/index";
 import { runPbpPlayers, KEEP } from "../src/pbpstats";
+import { runDarko, parseDarko, DARKO_KEYS } from "../src/darko";
 
 let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 const db = makeDb(readFileSync("migrations/0001_init.sql", "utf8"));
@@ -110,5 +111,32 @@ const zero: any = await runPbpPlayers(env, async () => pj([prow("9001", "P1_3", 
 ok(zero.ok === true && JSON.parse(db.raw.prepare("SELECT vals v FROM stat_latest WHERE entity_id=(SELECT player_id FROM players WHERE name='P1_4')").get().v).Assists === 0, "pbp: omitted zero column stored as 0");
 ok(currentSeason(new Date("2026-12-09")) === "2026-27" && currentSeason(new Date("2027-03-01")) === "2026-27", "currentSeason");
 ok(KEEP.length > 40, "KEEP list defined");
+
+
+// ---- DARKO (embedded columnar data; layout confirmed from live darko.app Dec 9) ----
+const dkeys = ["nba_id", "player_name", "team_name", "dpm", "o_dpm", "d_dpm", "box_dpm", "on_off_dpm", "x_minutes"];
+const nplayers = 320; // registry has P1_x..P30_x rows; use ids already mapped via pbp (9001..) plus unresolved extras
+const mk = (n: number, bad = false) => {
+  const ids: any[] = [9001, 9002, 9003], names: any[] = ["P1_3", "P1_4", "Retired Guy"];
+  for (let i = 3; i < n; i++) { ids.push(70000 + i); names.push("Nobody " + i); }
+  const col = (f: (i: number) => any) => ids.map((_, i) => f(i));
+  void 0;
+  const vals = [ids, names, col(() => "T1"), col(i => (bad && i === 0 ? 99 : 1.5)), col(() => 1), col(() => 0.5), col(() => 1), col(() => 0), col(i => (i < 3 ? 30 : 0))];
+  return '<script>data: [null,{type:"data",data:{players:{keys:' + JSON.stringify(dkeys) + ",values:" + JSON.stringify(vals).replace(/null/g, "void 0").replace(/\b0\.5\b/g, ".5").replace(/\b-0\.5\b/g, "-.5") + '},seasons:[2027],selectedSeason:null,asOf:null,ratingsThrough:"2026-12-08"},uses:{}}]</script>';
+};
+const pd = parseDarko(mk(350));
+ok(pd.rows.length === 350 && pd.asOf === "2026-12-08" && pd.rows[0].vals.dpm === 1.5, "darko: embedded columnar block parsed");
+let rd: any = await runDarko(env, async () => mk(350), "2026-27", "2026-12-20T10:00:00Z");
+ok(rd.ok === true && rd.rows === 350 && rd.unresolved === 347, "darko: ok snapshot; unknown ids queued as unresolved");
+ok(c("SELECT COUNT(*) n FROM stat_latest WHERE source='darko'").n === 3, "darko: only resolved rows stored");
+rd = await runDarko(env, async () => mk(350), "2026-27", "2026-12-21T10:00:00Z");
+ok(rd.ok === true && rd.changed === 0, "darko: unchanged day writes no rows");
+rd = await runDarko(env, async () => mk(350, true), "2026-27", "2026-12-22T10:00:00Z");
+ok(rd.ok === false && /out of range/.test(rd.error), "darko: dpm out of range rejected");
+rd = await runDarko(env, async () => mk(100), "2026-27", "2026-12-23T10:00:00Z");
+ok(rd.ok === false, "darko: row count collapse rejected");
+rd = await runDarko(env, async () => "<html>nothing</html>", "2026-27", "2026-12-24T10:00:00Z");
+ok(rd.ok === false && /not found/.test(rd.error), "darko: layout change rejected");
+ok(DARKO_KEYS.includes("dpm") && nplayers > 0, "darko keys");
 
 console.log(fails ? `${fails} FAILED` : "ALL PASS"); process.exit(fails ? 1 : 0);

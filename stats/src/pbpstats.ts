@@ -30,7 +30,7 @@ export interface PbpOpts { season: string; seasonType: "Regular Season" | "Playo
 export const phaseOf = (t: string) => (t === "Playoffs" ? "playoffs" : "regular");
 
 /** Resolve PBPStats players to registry ids: nba_id first, then unique normalized name (team breaks ties). Team mismatch is only counted, ESPN wins. */
-async function resolveAll(db: D1Database, rows: PbpRow[], now: string, createInactive: boolean) {
+export async function resolveAll(db: D1Database, rows: PbpRow[], now: string, createInactive: boolean, source = "pbpstats") {
   const reg = (await db.prepare("SELECT p.player_id,p.name_norm,p.nba_id,t.abbr FROM players p LEFT JOIN teams t ON t.espn_id=p.team_espn_id").all<{ player_id: number; name_norm: string; nba_id: string | null; abbr: string | null }>()).results;
   const byNba = new Map(reg.filter(r => r.nba_id).map(r => [r.nba_id!, r.player_id]));
   const byName = new Map<string, typeof reg>();
@@ -48,7 +48,7 @@ async function resolveAll(db: D1Database, rows: PbpRow[], now: string, createIna
       pid = res.meta.last_row_id as number; created++; byNba.set(r.nba_id, pid);
     }
     if (pid) map.set(r.nba_id, pid);
-    else { unresolved++; stmts.push(db.prepare("INSERT INTO id_unresolved(source,source_key,name,team_hint,first_seen,last_tried,tries,reason) VALUES('pbpstats',?,?,?,?,?,1,'no_unique_match') ON CONFLICT(source,source_key) DO UPDATE SET last_tried=excluded.last_tried,tries=tries+1").bind(r.nba_id, r.name, r.team_abbr, now, now)); }
+    else { unresolved++; stmts.push(db.prepare("INSERT INTO id_unresolved(source,source_key,name,team_hint,first_seen,last_tried,tries,reason) VALUES(?,?,?,?,?,?,1,'no_unique_match') ON CONFLICT(source,source_key) DO UPDATE SET last_tried=excluded.last_tried,tries=tries+1").bind(source, r.nba_id, r.name, r.team_abbr, now, now)); }
   }
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
   return { map, unresolved, created, teamMismatch };
