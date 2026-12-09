@@ -9,7 +9,7 @@ import { enqueue, JobError, type Handler } from "./jobs";
 export const KB_MODEL = "claude-haiku-5-5";
 export const PROMPT_VERSION = "v3.1-t1";
 const PRICE_IN = 0.05, PRICE_OUT = 0.25; // $/MTok, batch (Dec 6 pricing page)
-export const KB_CAP_USD = 0.5;
+export const KB_CAP_USD = 15; // whole knowledge-layer build on Workers Paid (Dec 9); the jobs ledger monthly/daily caps are the tighter guard
 const MAX_BLOCK_WORDS = 2500, MIN_BLOCK_WORDS = 400, OVERLAP = 4;
 
 export const KB_DDL = [
@@ -357,7 +357,7 @@ async function submitFull(env: Env, items: Awaited<ReturnType<typeof testItems>>
 }
 
 async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>, pass = "p2"): Promise<Step | null> {
-  const rs = await all<{ custom_id: string; text: string }>(env, "SELECT custom_id, text FROM kb_results WHERE pass=? AND processed=0 LIMIT 3", pass);
+  const rs = await all<{ custom_id: string; text: string }>(env, "SELECT custom_id, text FROM kb_results WHERE pass=? AND processed=0 LIMIT 6", pass);
   if (!rs.length) return null;
   let stored = 0, rejected = 0;
   for (const r of rs) {
@@ -563,9 +563,12 @@ async function p1Est(env: Env, items: Awaited<ReturnType<typeof testItems>>) {
 export const KB_HANDLER: Handler = {
   estimate: () => 0.15, // worst case per action; the ledger records the real per-action spend on completion
   async run(env, payload) {
-    const s = await advance(env);
+    // Workers Paid: several parse steps per tick (p2 = 6 blocks per step, kept under the 1,000 subrequest limit).
+    const t0 = Date.now(); let s = await advance(env), k = 0;
+    const more = (a: string) => (/^p2 processed/.test(a) ? 3 : /^(p1 blocks|p3 digest)/.test(a) ? 10 : 0);
+    while (k < more(s.action) && Date.now() - t0 < 12000) { k++; const x = await advance(env); x.usd += s.usd; s = x; }
     const n = (Number(payload?.n) || 0) + 1;
-    if (!/all stages complete|no test items/.test(s.action) && n < 400) await enqueue(env, "kb_advance", "test1", String(n).padStart(4, "0"), { n }, { run_after: Math.floor(Date.now() / 1000) + (s.waiting ? 120 : 5) });
+    if (!/all stages complete|no test items/.test(s.action) && n < 100000) await enqueue(env, "kb_advance", "test1", String(n).padStart(4, "0"), { n }, { run_after: Math.floor(Date.now() / 1000) + (s.waiting ? 120 : 5) });
     return { result: s, usd: s.usd, vendor: "anthropic", model: KB_MODEL };
   },
 };

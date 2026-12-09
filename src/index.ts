@@ -9,7 +9,8 @@ import { oauthRoutes } from "./oauth";
 import { enqueue, setSetting, status as jobStatus, tick as jobTick, HANDLERS } from "./jobs";
 import { KB_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
 import { E2E_HANDLER, e2eReport } from "./kbe2e";
-const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER };
+import { INTAKE_HANDLER, intakeStep } from "./kbintake";
+const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER };
 import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
@@ -161,6 +162,8 @@ export default {
       if (op === "advance" && req.method === "POST") return Response.json(await kbAdvance(env));
       if (op === "report") return Response.json(await kbReport(env));
       if (op === "e2e/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_e2e", "e2e1", "000", { n: 0 }) });
+      if (op === "intake/step" && req.method === "POST") return Response.json(await intakeStep(env));
+      if (op === "intake/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_intake", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "e2e/report") return Response.json(await e2eReport(env));
       return new Response("not found", { status: 404 });
     }
