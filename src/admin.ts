@@ -1,5 +1,6 @@
 import type { Env } from "./ingest";
 import { esc, fmtDate, nav, page } from "./ui";
+import { ratingsSection } from "./ratings";
 
 interface Row { name: string; kind: string; items: number; newest: string | null; synced: string | null; queued: number }
 const STALE_HOURS = 72;
@@ -19,7 +20,8 @@ export async function adminPage(env: Env): Promise<Response> {
   };
   const total = rows.reduce((a, r) => a + r.items, 0);
   const body = rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${via(r.kind)}</td><td class="n">${r.items}</td><td>${fmtDate(r.newest)}</td><td class="n">${r.queued || "-"}</td><td>${state(r)}</td></tr>`).join("");
+  const ratings = await ratingsSection(env).catch(() => "");
   return page("Admin", `${nav("library")}<h1>Admin</h1><div class="sub">${total} items from ${rows.filter((r) => r.items).length} sources. Read-only.</div>
-<h2>Ingest status</h2><div class="scroll"><table><tr><th>Source</th><th>Via</th><th class="n">Items</th><th>Newest</th><th class="n">Queued</th><th>State</th></tr>${body}</table></div>
-<p class="meta">A source is flagged after ${STALE_HOURS} hours with nothing new. Ratings and notes arrive with the people table.</p>`);
+${ratings}<h2>Ingest status</h2><div class="scroll"><table><tr><th>Source</th><th>Via</th><th class="n">Items</th><th>Newest</th><th class="n">Queued</th><th>State</th></tr>${body}</table></div>
+<p class="meta">A source is flagged after ${STALE_HOURS} hours with nothing new. </p>`);
 }
