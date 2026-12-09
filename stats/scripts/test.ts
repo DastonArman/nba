@@ -5,7 +5,8 @@ import { resolvePlayer } from "../src/registry";
 import { normName } from "../src/norm";
 import { runInjuries } from "../src/injuries";
 import { runBoxscores } from "../src/boxscore";
-import { etDate } from "../src/index";
+import { etDate, currentSeason } from "../src/index";
+import { runPbpPlayers, KEEP } from "../src/pbpstats";
 
 let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 const db = makeDb(readFileSync("migrations/0001_init.sql", "utf8"));
@@ -83,5 +84,29 @@ sc = "99"; db.raw.exec("DELETE FROM stat_rows; DELETE FROM snapshots WHERE datas
 rb = await runBoxscores(env, gb, "20261212", "2026-12-13T10:32:00Z");
 ok(rb.failed.length === 1 && c("SELECT COUNT(*) n FROM stat_rows").n === 0, "box: points != final score is rejected, nothing stored");
 ok(etDate(-1, Date.parse("2026-12-09T03:00:00Z")) === "20261207", "etDate uses New York time");
+
+
+// ---- PBPStats (synthetic shape fixture; real keys confirmed from live payload Dec 9) ----
+const prow = (id: string, name: string, abbr: string, min: number, gp = 20) => ({ EntityId: id, TeamId: "161", Name: name, TeamAbbreviation: abbr, Minutes: min, GamesPlayed: gp, Points: min, Assists: 5, Rebounds: 6, Junk: 1 });
+const spec: any[] = [prow("9001", "P1_3", "T1", 600), prow("9002", "P1_4", "T1", 500), prow("9003", "Retired Guy", "T9", 300)];
+const pj = (rows: any[]) => ({ single_row_table_data: {}, multi_row_table_data: rows });
+const pg = async () => pj(spec);
+let rp: any = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season" }, "2026-12-14T10:00:00Z");
+ok(rp.ok === false && /resolved/.test(rp.error), "pbp: unmatched player with minutes fails identity check (99%)");
+rp = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-14T10:01:00Z");
+ok(rp.ok === true && rp.rows === 3 && rp.created === 1, "pbp: backfill mode creates inactive player for no-name-match, resolves the rest by name");
+ok(c("SELECT nba_id n FROM players WHERE name='P1_3'").n === "9001", "pbp: nba_id written on matched registry player");
+ok(!("Junk" in JSON.parse(db.raw.prepare("SELECT vals v FROM stat_latest LIMIT 1").get().v)), "pbp: only KEEP columns stored");
+const rr = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-15T10:00:00Z");
+ok(rr.changed === 0 && c("SELECT COUNT(*) n FROM stat_rows WHERE snapshot_id>(SELECT MAX(snapshot_id)-1 FROM snapshots)").n === 0, "pbp: unchanged rows write no history");
+spec[0].Points += 30; spec[0].Minutes += 33;
+const r3 = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-16T10:00:00Z");
+ok(r3.changed === 1, "pbp: only the changed player gets a new row");
+spec[1].Minutes = 99999; const r4: any = await runPbpPlayers(env, pg, { season: "2026-27", seasonType: "Regular Season", createInactive: true }, "2026-12-17T10:00:00Z");
+ok(r4.ok === false && /out of range/.test(r4.error), "pbp: minutes beyond games*60 rejected");
+const bad: any = await runPbpPlayers(env, async () => pj([{ EntityId: "1", Name: "x" }]), { season: "2026-27", seasonType: "Regular Season" }, "2026-12-18T10:00:00Z");
+ok(bad.ok === false && /required column/.test(bad.error), "pbp: missing required column rejected");
+ok(currentSeason(new Date("2026-12-09")) === "2026-27" && currentSeason(new Date("2027-03-01")) === "2026-27", "currentSeason");
+ok(KEEP.length > 40, "KEEP list defined");
 
 console.log(fails ? `${fails} FAILED` : "ALL PASS"); process.exit(fails ? 1 : 0);

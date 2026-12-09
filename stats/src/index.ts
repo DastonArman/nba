@@ -3,6 +3,7 @@ import { markUnresolved, upsertRoster, upsertTeams } from "./registry";
 import { sha } from "./norm";
 import { runInjuries } from "./injuries";
 import { runBoxscores } from "./boxscore";
+import { runPbpPlayers, seedMetrics } from "./pbpstats";
 
 export interface Env { DB: D1Database; STATS_TOKEN: string }
 
@@ -66,6 +67,12 @@ export async function probe() {
   return out;
 }
 
+/** NBA season string, e.g. "2026-27" (season rolls over in October). */
+export function currentSeason(now = new Date()): string {
+  const y = now.getUTCFullYear(), start = now.getUTCMonth() >= 9 ? y : y - 1;
+  return start + "-" + String(start + 1).slice(2);
+}
+
 /** YYYYMMDD in America/New_York, offset by N days. */
 export function etDate(offsetDays: number, now = Date.now()): string {
   const f = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -88,6 +95,19 @@ export default {
     if (u.pathname === "/probe") return json(await probe());
     if (u.pathname === "/run/injuries") return json(await runInjuries(env, getJson));
     if (u.pathname === "/run/box") return json(await runBoxscores(env, getJson, u.searchParams.get("date") ?? etDate(-1)));
+    if (u.pathname === "/run/pbp") {
+      await seedMetrics(env.DB);
+      const season = u.searchParams.get("season") ?? currentSeason();
+      const seasonType = u.searchParams.get("type") === "playoffs" ? "Playoffs" : "Regular Season";
+      return json(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: u.searchParams.get("create") === "1" }));
+    }
+    if (u.pathname === "/run/pbp-backfill") { // 3 past seasons x regular+playoffs, 2 s apart (PBPStats politeness)
+      await seedMetrics(env.DB); const out: unknown[] = [];
+      for (const season of ["2025-26", "2024-25", "2023-24"]) for (const seasonType of ["Regular Season", "Playoffs"] as const) {
+        out.push(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: true })); await new Promise(r => setTimeout(r, 2000));
+      }
+      return json(out);
+    }
     if (u.pathname === "/run/espn") return json(await runEspn(env));
     if (u.pathname === "/status") {
       const [snaps, pl, unres] = await Promise.all([

@@ -1,0 +1,89 @@
+import { normName, sha } from "./norm";
+
+export const PBP = "https://api.pbpstats.com";
+/** Headline subset kept per row (full payload has ~250 keys; storing all would blow the 500 MB db budget). */
+export const KEEP = ["Minutes","GamesPlayed","PlusMinus","OffPoss","DefPoss","Points","OpponentPoints","FtPoints","FTA","FG2M","FG2A","FG3M","FG3A",
+  "AtRimFGM","AtRimFGA","ShortMidRangeFGM","ShortMidRangeFGA","LongMidRangeFGM","LongMidRangeFGA","Corner3FGM","Corner3FGA","Arc3FGM","Arc3FGA",
+  "Assists","AtRimAssists","Corner3Assists","Arc3Assists","AssistPoints","PtsAssisted2s","PtsUnassisted2s","PtsAssisted3s","PtsUnassisted3s",
+  "Rebounds","OffRebounds","DefRebounds","Steals","Blocks","Turnovers","BadPassTurnovers","LostBallTurnovers","Fouls","FoulsDrawn","ShootingFouls",
+  "FirstChancePoints","SecondChancePoints","Fg2aBlocked","Fg3aBlocked"];
+const REQUIRED = ["Minutes", "GamesPlayed", "Points", "Assists", "Rebounds"];
+const ABBR: Record<string, string> = { GS: "GSW", SA: "SAS", NY: "NYK", NO: "NOP", UTAH: "UTA", WSH: "WAS", PHO: "PHX", BRK: "BKN", CHO: "CHA" };
+const ab = (s: string) => ABBR[s] ?? s;
+
+export interface PbpRow { nba_id: string; team_nba_id: string; team_abbr: string; name: string; sample: number; vals: Record<string, number> }
+export function parsePbp(j: any, kind: "Player" | "Team"): PbpRow[] {
+  const rows = j?.multi_row_table_data;
+  if (!Array.isArray(rows)) throw new Error("pbpstats: no multi_row_table_data");
+  return rows.map((r: any) => {
+    for (const k of REQUIRED) if (typeof r[k] !== "number") throw new Error("pbpstats: required column " + k + " missing/non-numeric");
+    const vals: Record<string, number> = {};
+    for (const k of KEEP) if (typeof r[k] === "number") vals[k] = r[k];
+    return { nba_id: String(r.EntityId), team_nba_id: String(r.TeamId ?? ""), team_abbr: String(r.TeamAbbreviation ?? ""), name: String(r.Name ?? r.ShortName ?? ""), sample: r.Minutes, vals };
+  });
+}
+
+export interface PbpOpts { season: string; seasonType: "Regular Season" | "Playoffs"; createInactive?: boolean }
+export const phaseOf = (t: string) => (t === "Playoffs" ? "playoffs" : "regular");
+
+/** Resolve PBPStats players to registry ids: nba_id first, then unique normalized name (team breaks ties). Team mismatch is only counted, ESPN wins. */
+async function resolveAll(db: D1Database, rows: PbpRow[], now: string, createInactive: boolean) {
+  const reg = (await db.prepare("SELECT p.player_id,p.name_norm,p.nba_id,t.abbr FROM players p LEFT JOIN teams t ON t.espn_id=p.team_espn_id").all<{ player_id: number; name_norm: string; nba_id: string | null; abbr: string | null }>()).results;
+  const byNba = new Map(reg.filter(r => r.nba_id).map(r => [r.nba_id!, r.player_id]));
+  const byName = new Map<string, typeof reg>();
+  for (const r of reg) byName.set(r.name_norm, [...(byName.get(r.name_norm) ?? []), r]);
+  const map = new Map<string, number>(); const stmts: D1PreparedStatement[] = []; let unresolved = 0, created = 0, teamMismatch = 0;
+  for (const r of rows) {
+    let pid = byNba.get(r.nba_id);
+    if (!pid) {
+      const c = (byName.get(normName(r.name)) ?? []).filter(x => !x.nba_id);
+      const pick = c.length === 1 ? c[0] : c.filter(x => x.abbr && ab(x.abbr) === ab(r.team_abbr)).length === 1 ? c.find(x => x.abbr && ab(x.abbr) === ab(r.team_abbr)) : undefined;
+      if (pick) { pid = pick.player_id; stmts.push(db.prepare("UPDATE players SET nba_id=?, updated_at=? WHERE player_id=? AND nba_id IS NULL").bind(r.nba_id, now, pid)); byNba.set(r.nba_id, pid); if (pick.abbr && ab(pick.abbr) !== ab(r.team_abbr)) teamMismatch++; }
+    }
+    if (!pid && createInactive && !(byName.get(normName(r.name)) ?? []).length) {
+      const res = await db.prepare("INSERT INTO players(name,name_norm,nba_id,active,updated_at) VALUES(?,?,?,0,?)").bind(r.name, normName(r.name), r.nba_id, now).run() as any;
+      pid = res.meta.last_row_id as number; created++; byNba.set(r.nba_id, pid);
+    }
+    if (pid) map.set(r.nba_id, pid);
+    else { unresolved++; stmts.push(db.prepare("INSERT INTO id_unresolved(source,source_key,name,team_hint,first_seen,last_tried,tries,reason) VALUES('pbpstats',?,?,?,?,?,1,'no_unique_match') ON CONFLICT(source,source_key) DO UPDATE SET last_tried=excluded.last_tried,tries=tries+1").bind(r.nba_id, r.name, r.team_abbr, now, now)); }
+  }
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+  return { map, unresolved, created, teamMismatch };
+}
+
+export async function runPbpPlayers(env: { DB: D1Database }, getJson: (u: string) => Promise<any>, o: PbpOpts, now = new Date().toISOString()) {
+  const db = env.DB; const phase = phaseOf(o.seasonType);
+  const url = PBP + "/get-totals/nba?Season=" + o.season + "&SeasonType=" + encodeURIComponent(o.seasonType) + "&Type=Player";
+  const fail = async (msg: string) => { await db.prepare("INSERT INTO snapshots(source,dataset,season,phase,split,fetched_at,url,row_count,status,note) VALUES('pbpstats','totals',?,?,'player',?,?,0,'rejected',?)").bind(o.season, phase, now, url, msg.slice(0, 300)).run(); return { ok: false, error: msg }; };
+  try {
+    const rows = parsePbp(await getJson(url), "Player");
+    if (!rows.length) return await fail("contract: empty payload");
+    for (const r of rows) {
+      if (r.vals.GamesPlayed > 82 || r.vals.Minutes < 0 || r.vals.Minutes > 60 * r.vals.GamesPlayed + 1) return await fail("contract: out of range for " + r.name);
+    }
+    const last = await db.prepare("SELECT row_count FROM snapshots WHERE source='pbpstats' AND dataset='totals' AND season=? AND phase=? AND split='player' AND status='ok' ORDER BY snapshot_id DESC LIMIT 1").bind(o.season, phase).first<{ row_count: number }>();
+    if (last && Math.abs(rows.length - last.row_count) / last.row_count > 0.15 && rows.length < last.row_count) return await fail("contract: row count " + rows.length + " vs last " + last.row_count);
+    const rs = await resolveAll(db, rows, now, !!o.createInactive);
+    const sig = rows.filter(r => r.sample >= 50);
+    const idRate = sig.length ? sig.filter(r => rs.map.has(r.nba_id)).length / sig.length : 1;
+    if (idRate < 0.99) return await fail("contract: only " + Math.round(idRate * 100) + "% of players with >=50 min resolved (unresolved queued)");
+    const latest = new Map((await db.prepare("SELECT entity_id,row_hash FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND season=? AND phase=? AND split='player'").bind(o.season, phase).all<{ entity_id: number; row_hash: string }>()).results.map(r => [r.entity_id, r.row_hash]));
+    const snap = await db.prepare("INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES('pbpstats','totals',?,?,'player',?,?,?,?,'ok')").bind(o.season, phase, now.slice(0, 10), now, url, rows.length).run() as any;
+    const sid = snap.meta.last_row_id as number; const stmts: D1PreparedStatement[] = []; let changed = 0;
+    for (const r of rows) {
+      const pid = rs.map.get(r.nba_id); if (!pid) continue;
+      const v = JSON.stringify(r.vals); const h = await sha(v);
+      if (latest.get(pid) === h) continue;
+      changed++;
+      stmts.push(db.prepare("INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,sample,vals,row_hash) VALUES(?,'player',?,?,?,?)").bind(sid, pid, r.sample, v, h));
+      stmts.push(db.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES('pbpstats','totals',?,?,'player','player',?,?,?,?) ON CONFLICT(source,dataset,season,phase,split,entity_kind,entity_id) DO UPDATE SET vals=excluded.vals,row_hash=excluded.row_hash,snapshot_id=excluded.snapshot_id").bind(o.season, phase, pid, v, h, sid));
+    }
+    for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+    return { ok: true, season: o.season, phase, rows: rows.length, changed, unresolved: rs.unresolved, created: rs.created, teamMismatch: rs.teamMismatch };
+  } catch (e: any) { return await fail(String(e.message)); }
+}
+
+export async function seedMetrics(db: D1Database) {
+  await db.batch(KEEP.map(k => db.prepare("INSERT INTO metrics(metric_key,source,model,label,unit,higher_better,min,definition_url) VALUES(?,?,?,?,?,1,0,?) ON CONFLICT(metric_key) DO NOTHING")
+    .bind("pbpstats." + k, "pbpstats", "PBPStats season totals (raw counts)", k, /Minutes/.test(k) ? "minutes" : "count", "https://api.pbpstats.com/docs")));
+}
