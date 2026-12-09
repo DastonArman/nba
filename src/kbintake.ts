@@ -3,7 +3,7 @@ import { enqueue, type Handler } from "./jobs";
 
 /**
  * Tranche intake (Workers Paid, Dec 9 2026). Keeps the knowledge layer fed as the Mac posts labeled episodes:
- * when no kb_advance chain is running, take up to `kb_tranche_size` labeled episodes that are not in kb_done_items,
+ * when no kb_advance chain is running, take up to `kb_tranche_size` labeled episodes (named speakers on >= 90% of the spoken words, ads excluded, at least 8 turns) that are not in kb_done_items,
  * archive the finished p1/p2/p3 batches (p2c/p2f stay done so the one-off checks never rerun), make the tranche the
  * run's item set, and start a kb_advance chain. When that chain says "all stages complete" the tranche is marked done.
  * Spend: refuses to start a tranche that would pass the monthly or daily ledger cap.
@@ -43,7 +43,7 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   const cands = (await env.DB.prepare(
     `SELECT i.id AS item_id, s.name AS show FROM items i JOIN sources s ON s.id = i.source_id JOIN segments g ON g.item_id = i.id
      WHERE i.id NOT IN (SELECT item_id FROM kb_done_items)
-     GROUP BY i.id HAVING COUNT(*) >= 20 AND SUM(g.speaker IS NOT NULL) * 1.0 / COUNT(*) >= 0.9 AND SUM(g.probably) * 1.0 / COUNT(*) <= 0.05
+     GROUP BY i.id HAVING COUNT(*) >= 8 AND SUM(CASE WHEN g.kind != 'ad' AND g.speaker IS NOT NULL THEN LENGTH(g.text) ELSE 0 END) * 1.0 / MAX(1, SUM(CASE WHEN g.kind != 'ad' THEN LENGTH(g.text) ELSE 0 END)) >= 0.9 AND SUM(g.probably) * 1.0 / COUNT(*) <= 0.05
      ORDER BY i.published_at DESC LIMIT ?`).bind(size).all<{ item_id: number; show: string }>()).results;
   if (!cands.length) return { action: "idle: no labeled episodes waiting" };
   const lastStart = await setting(env, "intake_last_start", 0);
