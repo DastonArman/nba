@@ -1,0 +1,85 @@
+import { ESPN, parseRoster, parseTeams } from "./espn";
+import { markUnresolved, upsertRoster, upsertTeams } from "./registry";
+import { sha } from "./norm";
+
+export interface Env { DB: D1Database; STATS_TOKEN: string }
+
+const UA = "nba-stats-personal/0.1";
+async function getJson(url: string) {
+  const r = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" } });
+  if (!r.ok) throw new Error(`${url} -> HTTP ${r.status}`);
+  return r.json();
+}
+
+/** Day-1 ESPN ingest: teams + 30 rosters. Contract checks first; a failing snapshot is recorded as rejected and changes nothing else. */
+export async function runEspn(env: Env, now = new Date().toISOString()) {
+  const db = env.DB;
+  const teamsUrl = `${ESPN}/teams`;
+  let snapUrl = teamsUrl;
+  try {
+    const teams = parseTeams(await getJson(teamsUrl));
+    if (teams.length !== 30) throw new Error(`contract: expected 30 teams, got ${teams.length}`);
+    const rosters: Record<string, ReturnType<typeof parseRoster>> = {};
+    for (const t of teams) {
+      snapUrl = `${ESPN}/teams/${t.espn_id}/roster`;
+      const ps = parseRoster(await getJson(snapUrl));
+      if (ps.length < 10 || ps.length > 25) throw new Error(`contract: ${t.abbr} roster size ${ps.length}`);
+      rosters[t.espn_id] = ps;
+    }
+    const total = Object.values(rosters).reduce((a, r) => a + r.length, 0);
+    const last = await db.prepare(`SELECT row_count FROM snapshots WHERE source='espn' AND dataset='rosters' AND status='ok' ORDER BY snapshot_id DESC LIMIT 1`).first<{ row_count: number }>();
+    if (last && Math.abs(total - last.row_count) / last.row_count > 0.15) throw new Error(`contract: row count ${total} vs last ${last.row_count} (>15%)`);
+    await upsertTeams(db, teams, now);
+    for (const t of teams) await upsertRoster(db, t.espn_id, rosters[t.espn_id], now);
+    // ESPN is the registry source: every roster player has an espn_id, so all resolve by construction.
+    const checksum = await sha(JSON.stringify(rosters));
+    await db.prepare(`INSERT INTO snapshots(source,dataset,source_as_of,fetched_at,url,row_count,checksum,status) VALUES('espn','rosters',?,?,?,?,?,'ok')`)
+      .bind(now.slice(0, 10), now, teamsUrl, total, checksum).run();
+    return { ok: true, teams: teams.length, players: total };
+  } catch (e: any) {
+    await db.prepare(`INSERT INTO snapshots(source,dataset,fetched_at,url,row_count,status,note) VALUES('espn','rosters',?,?,0,'rejected',?)`)
+      .bind(now, snapUrl, String(e.message).slice(0, 300)).run();
+    return { ok: false, error: String(e.message) };
+  }
+}
+
+/** Reachability probe: can the Worker reach each host, how fast, how big. No secrets, read-only GETs, 1 request per host. */
+const PROBES: [string, string][] = [
+  ["espn", `${ESPN}/teams`],
+  ["espn_scoreboard", `${ESPN}/scoreboard`],
+  ["pbpstats", "https://api.pbpstats.com/get-totals/nba?Season=2025-26&SeasonType=Regular%20Season&Type=Player"],
+  ["darko", "https://darko.app/"],
+  ["dunksandthrees", "https://dunksandthrees.com/epm"],
+];
+export async function probe() {
+  const out: any[] = [];
+  for (const [name, url] of PROBES) {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(url, { headers: { "user-agent": UA } });
+      const body = await r.text();
+      out.push({ name, url, status: r.status, ms: Date.now() - t0, bytes: body.length, ctype: r.headers.get("content-type"), head: body.slice(0, 120) });
+    } catch (e: any) { out.push({ name, url, error: String(e.message), ms: Date.now() - t0 }); }
+  }
+  return out;
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const u = new URL(req.url);
+    const json = (o: unknown, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { "content-type": "application/json" } });
+    if (u.pathname === "/health") return json({ ok: true });
+    if (req.headers.get("authorization") !== `Bearer ${env.STATS_TOKEN}` || !env.STATS_TOKEN) return json({ error: "unauthorized" }, 401);
+    if (u.pathname === "/probe") return json(await probe());
+    if (u.pathname === "/run/espn" && req.method === "POST") return json(await runEspn(env));
+    if (u.pathname === "/status") {
+      const [snaps, pl, unres] = await Promise.all([
+        env.DB.prepare(`SELECT source,dataset,status,row_count,fetched_at,note FROM snapshots ORDER BY snapshot_id DESC LIMIT 10`).all(),
+        env.DB.prepare(`SELECT COUNT(*) n, SUM(team_espn_id IS NOT NULL) rostered FROM players`).first(),
+        env.DB.prepare(`SELECT COUNT(*) n FROM id_unresolved`).first()]);
+      return json({ snapshots: snaps.results, players: pl, unresolved: unres });
+    }
+    return json({ error: "not found" }, 404);
+  },
+  async scheduled(_e: ScheduledController, env: Env) { await runEspn(env); },
+};

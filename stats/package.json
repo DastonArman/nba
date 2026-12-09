@@ -1,0 +1,1 @@
+{ "name":"nba-stats","private":true,"type":"module","scripts":{"typecheck":"tsc --noEmit -p .","test":"esbuild scripts/test.ts --bundle --platform=node --format=esm --outfile=/tmp/stats-test.mjs --log-level=error && node --no-warnings /tmp/stats-test.mjs"} }
