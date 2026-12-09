@@ -34,5 +34,5 @@ export async function ratingsSection(env: Env): Promise<string> {
       .map(([k, label]) => { const v = p.m.get(k)!; return `<span class="chip ${v.split(" ")[0]}">${label}: ${v}</span>`; }).join("");
     return `<div class="rt">${av}<div><div class="nm">${esc(p.name)}</div><div class="ch">${chips}</div></div></div>`;
   };
-  return `<style>${RATINGS_CSS}</style><h2>Source ratings</h2><div class="sub">${people.length} people rated. Strengths not shown are Average. Photos: Wikimedia where verified, initials otherwise.</div>${people.map(card).join("")}`;
+  return `<style>${RATINGS_CSS}</style><h2>Source ratings</h2><div class="sub">${people.length} people rated. Strengths not shown are Average. Photos from public author, bio and profile pages; initials where none found.</div>${people.map(card).join("")}`;
 }
