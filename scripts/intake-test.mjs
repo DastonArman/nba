@@ -58,5 +58,20 @@ ok(/tranche 2 complete/.test(r.action), "second tranche marked done", JSON.strin
 sql("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('monthly_cap_usd','0.0001')");
 r = await post("/api/kb/intake/step");
 ok(/idle|monthly cap|waiting/.test(r.action), "no more labeled episodes, or the cap blocks", JSON.stringify(r));
+
+// re-post path: replacing an episode's segments must not leave quote-less positions behind
+{
+  const one = (q) => sql(q)[0];
+  const row = one("SELECT i.id, i.external_id e FROM items i WHERE EXISTS (SELECT 1 FROM positions p WHERE p.item_id = i.id AND p.variant = 'main') AND EXISTS (SELECT 1 FROM position_quotes q JOIN positions p ON p.id = q.position_id WHERE p.item_id = i.id) LIMIT 1");
+  ok(!!row, "found an extracted episode to re-post");
+  const before = one(`SELECT (SELECT COUNT(*) FROM positions WHERE item_id = ${row.id}) np, (SELECT COUNT(*) FROM kb_done_items WHERE item_id = ${row.id}) nd`);
+  const it = { source: "Dunc'd On", external_id: row.e, title: "Intake test re-post", published_at: "2026-11-15", replace: true, segments: Array.from({ length: 12 }, (_, i) => ({ start: i * 20, speaker: i % 2 ? "Danny Leroux" : "Nate Duncan", kind: "analysis", text: filler + " " + i })) };
+  const rp = await post("/api/ingest-segments", { items: [it] });
+  ok(rp.replaced === 1, "re-post replaced the episode", JSON.stringify(rp));
+  const after = one(`SELECT (SELECT COUNT(*) FROM positions WHERE item_id = ${row.id}) np, (SELECT COUNT(*) FROM topic_blocks WHERE item_id = ${row.id}) nb, (SELECT COUNT(*) FROM kb_done_items WHERE item_id = ${row.id}) nd, (SELECT COUNT(*) FROM positions p WHERE p.variant='main' AND NOT EXISTS (SELECT 1 FROM position_quotes q WHERE q.position_id = p.id)) orphans`);
+  ok(before.np > 0 && before.nd === 1, "episode had positions and was marked done before", JSON.stringify(before));
+  ok(after.np === 0 && after.nb === 0 && after.nd === 0, "re-post cleared blocks, positions and the done mark", JSON.stringify(after));
+  ok(after.orphans === 0, "no position without quotes anywhere", JSON.stringify(after));
+}
 console.log(fails ? `${fails} FAILED` : "all intake checks passed");
 process.exit(fails ? 1 : 0);
