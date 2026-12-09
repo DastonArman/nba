@@ -10,7 +10,8 @@ import { enqueue, setSetting, status as jobStatus, tick as jobTick, HANDLERS } f
 import { KB_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
 import { E2E_HANDLER, e2eReport } from "./kbe2e";
 import { INTAKE_HANDLER, intakeStep } from "./kbintake";
-const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER };
+import { EMBED_HANDLER, embedBatch, embedStatus } from "./kbembed";
+const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER };
 import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
@@ -164,6 +165,9 @@ export default {
       if (op === "e2e/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_e2e", "e2e1", "000", { n: 0 }) });
       if (op === "intake/step" && req.method === "POST") return Response.json(await intakeStep(env));
       if (op === "intake/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_intake", "main", String(Math.floor(Date.now() / 1000)), {}) });
+      if (op === "embed/step" && req.method === "POST") return Response.json(await embedBatch(env));
+      if (op === "embed/status") return Response.json(await embedStatus(env));
+      if (op === "embed/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_embed", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "e2e/report") return Response.json(await e2eReport(env));
       return new Response("not found", { status: 404 });
     }

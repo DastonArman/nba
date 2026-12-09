@@ -1,3 +1,4 @@
+import { meaningHits, rrf } from "./kbembed";
 import type { Env } from "./ingest";
 import { searchSegments } from "./contract";
 import { searchTerms } from "./ask";
@@ -12,7 +13,7 @@ export const KB_TOOLS = [
     inputSchema: { type: "object", properties: { name: { type: "string", maxLength: 80, description: "Player, team or topic, e.g. 'Amen Thompson' or 'defensive rebounding'." } }, required: ["name"] }, annotations: RO },
   { name: "query_positions", description: "List positions (a speaker's take on a subject) with verbatim quotes, newest first. Filter by entity, speaker, facet, date or polarity. Each result has the speaker, polarity with reliability, summary, episode, date and quotes with segment ids.",
     inputSchema: { type: "object", properties: { entity: { type: "string", maxLength: 80 }, speaker: { type: "string", maxLength: 60 }, facet: { type: "string", maxLength: 60 }, since: { type: "string", description: "YYYY-MM-DD" }, polarity: { type: "string", enum: ["positive", "negative", "mixed"] }, firm_only: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 15 }, cursor: { type: "string" } } }, annotations: RO },
-  { name: "search_corpus", description: "Keyword search over verbatim transcript segments AND topic blocks (what was discussed where). Use when positions miss: segments return exact words with speaker, blocks return the discussion outline.",
+  { name: "search_corpus", description: "Search verbatim transcript segments by keyword, plus topic blocks, positions and episode digests by keyword AND meaning (fused ranking in ranked, so paraphrases still hit). Use when positions miss: segments return exact words with speaker; verify ranked hits with get_context.",
     inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 300 }, show: { type: "string" }, since: { type: "string" }, speaker: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 10 } }, required: ["query"] }, annotations: RO },
   { name: "get_context", description: "Read the turns around a segment id (from any other tool) to see the question or setup before a quote.",
     inputSchema: { type: "object", properties: { segment_id: { type: "integer" }, before: { type: "integer", minimum: 0, maximum: 8 }, after: { type: "integer", minimum: 0, maximum: 8 } }, required: ["segment_id"] }, annotations: RO },
@@ -70,7 +71,10 @@ async function searchCorpus(env: Env, a: any) {
   const terms = searchTerms(query), match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
   let blocks: any[] = [];
   if (terms.length && !a.speaker) { try { blocks = (await env.DB.prepare(`SELECT b.id block_id, b.item_id, b.title, b.outline, b.tone, i.title episode, i.published_at, s.name show FROM topic_blocks_fts JOIN topic_blocks b ON b.id = topic_blocks_fts.rowid JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE topic_blocks_fts MATCH ? ORDER BY bm25(topic_blocks_fts) LIMIT 5`).bind(match).all<any>()).results; } catch { /* no blocks yet */ } }
-  return { segments: { returned: seg.returned, fallback: seg.fallback, results: seg.results.map((r) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link })) }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
+  const hits = a.speaker ? [] : await meaningHits(env, query, 12);
+  const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)]).slice(0, 8) : [];
+  const ranked = await resolveRanked(env, fused);
+  return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: seg.returned, fallback: seg.fallback, results: seg.results.map((r) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link })) }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
 }
 
 async function getContext(env: Env, a: any) {
@@ -119,4 +123,15 @@ export async function runKbTool(env: Env, name: string, a: Record<string, unknow
     case "flag_position": return flagPosition(env, a);
     default: throw new Error(`Unknown tool: ${name}`);
   }
+}
+
+/** Turns fused keys ('b12' block, 'p7' position, 'd3' digest) into readable rows. `in` = which lists matched (0 keyword, 1 meaning). */
+async function resolveRanked(env: Env, fused: { key: string; score: number; in: number[] }[]) {
+  const ids = (k: string) => JSON.stringify(fused.filter((f) => f.key[0] === k).map((f) => +f.key.slice(1)));
+  const rows = new Map<string, any>();
+  const run = async (kind: string, sql: string, k: string) => { if (ids(k) === "[]") return; try { for (const r of (await env.DB.prepare(sql).bind(ids(k)).all<any>()).results) rows.set(k + r.id, { kind, ...r }); } catch { /* table missing */ } };
+  await run("block", "SELECT b.id, b.item_id, b.title, b.outline, i.title episode, substr(i.published_at,1,10) published, s.name show FROM topic_blocks b JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE b.id IN (SELECT value FROM json_each(?))", "b");
+  await run("position", "SELECT p.id, p.item_id, p.speaker, p.summary, p.polarity, i.title episode, substr(i.published_at,1,10) published, s.name show, (SELECT group_concat(q.segment_id) FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis') quote_segment_ids FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.id IN (SELECT value FROM json_each(?))", "p");
+  await run("digest", "SELECT d.item_id id, d.item_id, d.summary, d.tone, i.title episode, substr(i.published_at,1,10) published, s.name show FROM episode_digests d JOIN items i ON i.id = d.item_id JOIN sources s ON s.id = i.source_id WHERE d.item_id IN (SELECT value FROM json_each(?))", "d");
+  return fused.map((f) => ({ score: +f.score.toFixed(4), matched: f.in.map((x) => (x === 0 ? "keyword" : "meaning")), ...(rows.get(f.key) ?? { kind: "unknown", id: f.key }) }));
 }
