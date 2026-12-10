@@ -48,7 +48,7 @@ http.createServer((req, res) => {
       }
       return j(res, text(respond(p.system, p.messages[0].content), 1200, 100));
     }
-    if (u.includes(":generateContent")) { const p = JSON.parse(b), t = p.contents[0].parts[0].text; if (/You grade an AI research intern/.test(t)) return j(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ covers_key_takes: 2, invented_claims: false, stitches_across_episodes: true, honest_when_missing: true, rationale: "mock" }) }] } }] }); return j(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ verdict: /classify the speaker/.test(t) ? "bullish" : /stance "bearish"/.test(t) ? "contradicts" : "supports" }) }] } }] }); }
+    if (u.includes(":generateContent")) { const p = JSON.parse(b), t = p.contents[0].parts[0].text; if (/You audit one extracted record/.test(t)) { const bad = /SUMMARY: .*(FAILME)/.test(t), part = /SUMMARY: .*PARTIAL/.test(t); return j(res, { usageMetadata: { promptTokenCount: 1500, candidatesTokenCount: 60 }, candidates: [{ content: { parts: [{ text: JSON.stringify({ entailed: bad ? "no" : part ? "partial" : "yes", modality: "own_view", holder_matches_speaker: "yes", needs_context: "no", reason: "mock" }) }] } }] }); } if (/You grade an AI research intern/.test(t)) return j(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ covers_key_takes: 2, invented_claims: false, stitches_across_episodes: true, honest_when_missing: true, rationale: "mock" }) }] } }] }); return j(res, { candidates: [{ content: { parts: [{ text: JSON.stringify({ verdict: /classify the speaker/.test(t) ? "bullish" : /stance "bearish"/.test(t) ? "contradicts" : "supports" }) }] } }] }); }
     j(res, { error: "nope" }, 404);
   });
 }).listen(PORT, () => console.log("mock on", PORT));

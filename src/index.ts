@@ -11,7 +11,8 @@ import { KB_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
 import { E2E_HANDLER, e2eReport } from "./kbe2e";
 import { INTAKE_HANDLER, intakeStep } from "./kbintake";
 import { EMBED_HANDLER, embedBatch, embedStatus } from "./kbembed";
-const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER };
+import { JUDGE_HANDLER, judgeStatus } from "./kbjudge";
+const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER };
 import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
@@ -167,6 +168,9 @@ export default {
       if (op === "intake/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_intake", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "embed/step" && req.method === "POST") return Response.json(await embedBatch(env));
       if (op === "embed/status") return Response.json(await embedStatus(env));
+      if (op === "judge/step" && req.method === "POST") return Response.json(await JUDGE_HANDLER.run(env, {}, null as any));
+      if (op === "judge/status") return Response.json(await judgeStatus(env));
+      if (op === "judge/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_judge", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "embed/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_embed", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "e2e/report") return Response.json(await e2eReport(env));
       return new Response("not found", { status: 404 });

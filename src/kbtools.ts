@@ -12,7 +12,7 @@ export const KB_TOOLS = [
   { name: "lookup_entity", description: "Find what the library holds on a player, team, person or topic: matching entity names, how many positions, which speakers and episodes, date range, and each speaker's firm polarity counts. Start here for 'what does X think about Y'.",
     inputSchema: { type: "object", properties: { name: { type: "string", maxLength: 80, description: "Player, team or topic, e.g. 'Amen Thompson' or 'defensive rebounding'." } }, required: ["name"] }, annotations: RO },
   { name: "query_positions", description: "List positions (a speaker's take on a subject) with verbatim quotes, newest first. Filter by entity, speaker, facet, date or polarity. Each result has the speaker, polarity with reliability, summary, episode, date and quotes with segment ids.",
-    inputSchema: { type: "object", properties: { entity: { type: "string", maxLength: 80 }, speaker: { type: "string", maxLength: 60 }, facet: { type: "string", maxLength: 60 }, since: { type: "string", description: "YYYY-MM-DD" }, polarity: { type: "string", enum: ["positive", "negative", "mixed"] }, firm_only: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 15 }, cursor: { type: "string" } } }, annotations: RO },
+    inputSchema: { type: "object", properties: { entity: { type: "string", maxLength: 80 }, speaker: { type: "string", maxLength: 60 }, facet: { type: "string", maxLength: 60 }, since: { type: "string", description: "YYYY-MM-DD" }, polarity: { type: "string", enum: ["positive", "negative", "mixed"] }, firm_only: { type: "boolean" }, include_held: { type: "boolean", description: "Also return positions that failed the automatic quote check (flagged held). Default false." }, limit: { type: "integer", minimum: 1, maximum: 15 }, cursor: { type: "string" } } }, annotations: RO },
   { name: "search_corpus", description: "Search verbatim transcript segments by keyword, plus topic blocks, positions and episode digests by keyword AND meaning (fused ranking in ranked, so paraphrases still hit). Use when positions miss: segments return exact words with speaker; verify ranked hits with get_context.",
     inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 300 }, show: { type: "string" }, since: { type: "string" }, speaker: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 10 } }, required: ["query"] }, annotations: RO },
   { name: "get_context", description: "Read the turns around a segment id (from any other tool) to see the question or setup before a quote.",
@@ -42,31 +42,32 @@ export async function nameLikes(env: Env, name: string): Promise<string[]> {
 const anyLike = (col: string, pats: string[]) => `(${pats.map(() => `${col} LIKE ?`).join(" OR ")})`;
 const link = (url: string | null, t: number | null) => (url && t != null ? `${url}${url.includes("?") ? "&" : "?"}t=${Math.floor(t)}` : url);
 async function coverage(env: Env) {
-  const c = await env.DB.prepare("SELECT COUNT(DISTINCT item_id) episodes, COUNT(*) positions, MIN(said_at) first, MAX(said_at) last FROM positions WHERE variant='main'").first<any>();
+  const c = await env.DB.prepare("SELECT COUNT(DISTINCT item_id) episodes, COUNT(*) positions, MIN(said_at) first, MAX(said_at) last, SUM(status='held') held FROM positions WHERE variant='main'").first<any>();
   const t = await env.DB.prepare("SELECT COUNT(*) n FROM items i WHERE EXISTS (SELECT 1 FROM segments s WHERE s.item_id = i.id)").first<{ n: number }>();
-  return { episodes_with_positions: c?.episodes ?? 0, positions: c?.positions ?? 0, first: c?.first, last: c?.last, speaker_labeled_episodes_in_library: t?.n ?? 0 };
+  return { episodes_with_positions: c?.episodes ?? 0, positions: (c?.positions ?? 0) - (c?.held ?? 0), held_hidden: c?.held ?? 0, first: c?.first, last: c?.last, speaker_labeled_episodes_in_library: t?.n ?? 0 };
 }
 
 async function lookupEntity(env: Env, a: any) {
   const name = fold(String(a.name ?? "")); if (!name) throw new Error("name is required");
   const pats = await nameLikes(env, name), cond = anyLike("pe.entity", pats);
   const m = (await env.DB.prepare(`SELECT pe.entity, COUNT(DISTINCT p.id) positions, COUNT(DISTINCT p.item_id) episodes, GROUP_CONCAT(DISTINCT p.speaker) speakers, MIN(p.said_at) first, MAX(p.said_at) last
-    FROM position_entities pe JOIN positions p ON p.id = pe.position_id WHERE p.variant='main' AND ${cond} GROUP BY pe.entity ORDER BY positions DESC LIMIT 8`).bind(...pats).all<any>()).results;
+    FROM position_entities pe JOIN positions p ON p.id = pe.position_id WHERE p.variant='main' AND p.status != 'held' AND ${cond} GROUP BY pe.entity ORDER BY positions DESC LIMIT 8`).bind(...pats).all<any>()).results;
   const roll = m.length ? (await env.DB.prepare(`SELECT p.speaker, SUM(p.polarity='positive' AND p.polarity_basis='firm') firm_positive, SUM(p.polarity='negative' AND p.polarity_basis='firm') firm_negative, SUM(p.polarity='mixed' AND p.polarity_basis='firm') firm_mixed, SUM(p.polarity_basis='soft') hedged, COUNT(*) total
-    FROM positions p WHERE p.variant='main' AND p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)}) GROUP BY p.speaker ORDER BY total DESC LIMIT 10`).bind(...pats).all<any>()).results : [];
+    FROM positions p WHERE p.variant='main' AND p.status != 'held' AND p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)}) GROUP BY p.speaker ORDER BY total DESC LIMIT 10`).bind(...pats).all<any>()).results : [];
   return { coverage: await coverage(env), matches: m, by_speaker: roll, note: m.length ? POS_NOTE : "No position mentions this name. Try search_corpus for raw text; absence of positions is not proof nobody said it." };
 }
 
 async function queryPositions(env: Env, a: any) {
   const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 1), 15), offset = (() => { try { const m = atob(String(a.cursor ?? "")).match(/^o:(\d{1,5})$/); return m ? +m[1] : 0; } catch { return 0; } })();
   const w = ["p.variant='main'"], b: unknown[] = [];
+  if (a.include_held !== true) w.push("p.status != 'held'");
   if (a.entity) { const pats = await nameLikes(env, String(a.entity)); w.push(`p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)})`); b.push(...pats); }
   if (a.speaker) { w.push("lower(p.speaker) LIKE ?"); b.push(like(String(a.speaker))); }
   if (a.facet) { w.push("(p.facet LIKE ? OR lower(p.subfacet) LIKE ?)"); b.push(like(String(a.facet)).replace(/ /g, "_"), like(String(a.facet))); }
   if (a.since) { w.push("p.said_at >= ?"); b.push(String(a.since)); }
   if (["positive", "negative", "mixed"].includes(a.polarity)) { w.push("p.polarity = ?"); b.push(a.polarity); }
   if (a.firm_only === true) w.push("p.polarity_basis = 'firm'");
-  const rows = (await env.DB.prepare(`SELECT p.id, p.item_id, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.kind, p.speech_act, p.polarity, p.polarity_basis, p.conviction, p.centrality, p.summary, p.said_at, p.attribution, p.flagged, i.title episode, i.url, s.name show
+  const rows = (await env.DB.prepare(`SELECT p.id, p.item_id, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.kind, p.speech_act, p.polarity, p.polarity_basis, p.conviction, p.centrality, p.summary, p.said_at, p.attribution, p.flagged, p.status, p.judge_entailed, p.judge_reason, i.title episode, i.url, s.name show
     FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")}
     ORDER BY p.said_at DESC, CASE p.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, p.id LIMIT ? OFFSET ?`).bind(...b, limit + 1, offset).all<any>()).results;
   const page = rows.slice(0, limit), ids = JSON.stringify(page.map((r) => r.id));
@@ -77,6 +78,8 @@ async function queryPositions(env: Env, a: any) {
     entities: ents.filter((e) => e.position_id === r.id).map((e) => ({ name: e.entity, role: e.role })), facet: r.facet, subfacet: r.subfacet, kind: r.kind, speech_act: r.speech_act,
     stance: { label: r.polarity_basis === "firm" ? r.polarity : "leaning_" + r.polarity, reliable: r.polarity_basis === "firm" }, conviction: r.conviction, centrality: r.centrality, summary: r.summary,
     said_at: r.said_at, show: r.show, episode: r.episode, flagged: !!r.flagged,
+    ...(r.status === "held" ? { held: true, held_reason: r.judge_reason ?? "failed the automatic check" } : {}),
+    ...(r.judge_entailed === "partial" ? { note: "summary may overstate; rely on the quotes" } : {}),
     quotes: qs.filter((q) => q.position_id === r.id).map((q) => ({ segment_id: q.segment_id, speaker: q.speaker, role: q.role, text: q.quote, link: link(r.url, q.start_s) })) }));
   return { coverage: await coverage(env), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results };
 }
@@ -147,7 +150,7 @@ async function resolveRanked(env: Env, fused: { key: string; score: number; in: 
   const rows = new Map<string, any>();
   const run = async (kind: string, sql: string, k: string) => { if (ids(k) === "[]") return; try { for (const r of (await env.DB.prepare(sql).bind(ids(k)).all<any>()).results) rows.set(k + r.id, { kind, ...r }); } catch { /* table missing */ } };
   await run("block", "SELECT b.id, b.item_id, b.title, b.outline, i.title episode, substr(i.published_at,1,10) published, s.name show FROM topic_blocks b JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE b.id IN (SELECT value FROM json_each(?))", "b");
-  await run("position", "SELECT p.id, p.item_id, p.speaker, p.summary, p.polarity, i.title episode, substr(i.published_at,1,10) published, s.name show, (SELECT group_concat(q.segment_id) FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis') quote_segment_ids FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.id IN (SELECT value FROM json_each(?))", "p");
+  await run("position", "SELECT p.id, p.item_id, p.speaker, p.summary, p.polarity, p.status, i.title episode, substr(i.published_at,1,10) published, s.name show, (SELECT group_concat(q.segment_id) FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis') quote_segment_ids FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.status != 'held' AND p.id IN (SELECT value FROM json_each(?))", "p");
   await run("digest", "SELECT d.item_id id, d.item_id, d.summary, d.tone, i.title episode, substr(i.published_at,1,10) published, s.name show FROM episode_digests d JOIN items i ON i.id = d.item_id JOIN sources s ON s.id = i.source_id WHERE d.item_id IN (SELECT value FROM json_each(?))", "d");
   return fused.map((f) => ({ score: +f.score.toFixed(4), matched: f.in.map((x) => (x === 0 ? "keyword" : "meaning")), ...(rows.get(f.key) ?? { kind: "unknown", id: f.key }) }));
 }
