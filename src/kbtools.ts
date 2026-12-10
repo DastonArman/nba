@@ -1,6 +1,6 @@
 import { meaningHits, rrf } from "./kbembed";
 import type { Env } from "./ingest";
-import { searchSegments } from "./contract";
+import { searchSegments, expandTerms } from "./contract";
 import { searchTerms } from "./ask";
 
 /** Position tools for Claude/Gemini over the knowledge layer. Positions are an INDEX into verbatim quotes: always quote, never rely on the summary alone. */
@@ -25,6 +25,21 @@ export const KB_TOOLS = [
 export const KB_TOOL_NAMES = new Set(KB_TOOLS.map((t) => t.name));
 
 const like = (s: string) => `%${fold(s).replace(/[%_]/g, "")}%`;
+/** LIKE patterns for a name plus every misspelling/canonical form of its words (aliases table, built from the corpus). Stored quote text is never rewritten. */
+export async function nameLikes(env: Env, name: string): Promise<string[]> {
+  const n = fold(name), toks = [...new Set(n.split(/\s+/).filter((t) => t.length >= 4))], pats = new Set([like(n)]);
+  if (toks.length) {
+    try {
+      const js = JSON.stringify(toks);
+      const hit = (await env.DB.prepare("SELECT alias, canonical FROM aliases WHERE alias IN (SELECT value FROM json_each(?)) OR canonical IN (SELECT value FROM json_each(?))").bind(js, js).all<{ alias: string; canonical: string }>()).results;
+      const canon = [...new Set(hit.map((r) => r.canonical))];
+      const more = canon.length ? (await env.DB.prepare("SELECT alias, canonical FROM aliases WHERE canonical IN (SELECT value FROM json_each(?))").bind(JSON.stringify(canon)).all<{ alias: string; canonical: string }>()).results : [];
+      for (const r of [...hit, ...more]) { pats.add(like(r.alias)); pats.add(like(r.canonical)); }
+    } catch { /* aliases table missing: exact name only */ }
+  }
+  return [...pats].slice(0, 12);
+}
+const anyLike = (col: string, pats: string[]) => `(${pats.map(() => `${col} LIKE ?`).join(" OR ")})`;
 const link = (url: string | null, t: number | null) => (url && t != null ? `${url}${url.includes("?") ? "&" : "?"}t=${Math.floor(t)}` : url);
 async function coverage(env: Env) {
   const c = await env.DB.prepare("SELECT COUNT(DISTINCT item_id) episodes, COUNT(*) positions, MIN(said_at) first, MAX(said_at) last FROM positions WHERE variant='main'").first<any>();
@@ -34,17 +49,18 @@ async function coverage(env: Env) {
 
 async function lookupEntity(env: Env, a: any) {
   const name = fold(String(a.name ?? "")); if (!name) throw new Error("name is required");
+  const pats = await nameLikes(env, name), cond = anyLike("pe.entity", pats);
   const m = (await env.DB.prepare(`SELECT pe.entity, COUNT(DISTINCT p.id) positions, COUNT(DISTINCT p.item_id) episodes, GROUP_CONCAT(DISTINCT p.speaker) speakers, MIN(p.said_at) first, MAX(p.said_at) last
-    FROM position_entities pe JOIN positions p ON p.id = pe.position_id WHERE p.variant='main' AND pe.entity LIKE ? GROUP BY pe.entity ORDER BY positions DESC LIMIT 8`).bind(like(name)).all<any>()).results;
+    FROM position_entities pe JOIN positions p ON p.id = pe.position_id WHERE p.variant='main' AND ${cond} GROUP BY pe.entity ORDER BY positions DESC LIMIT 8`).bind(...pats).all<any>()).results;
   const roll = m.length ? (await env.DB.prepare(`SELECT p.speaker, SUM(p.polarity='positive' AND p.polarity_basis='firm') firm_positive, SUM(p.polarity='negative' AND p.polarity_basis='firm') firm_negative, SUM(p.polarity='mixed' AND p.polarity_basis='firm') firm_mixed, SUM(p.polarity_basis='soft') hedged, COUNT(*) total
-    FROM positions p WHERE p.variant='main' AND p.id IN (SELECT position_id FROM position_entities WHERE entity LIKE ?) GROUP BY p.speaker ORDER BY total DESC LIMIT 10`).bind(like(name)).all<any>()).results : [];
+    FROM positions p WHERE p.variant='main' AND p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)}) GROUP BY p.speaker ORDER BY total DESC LIMIT 10`).bind(...pats).all<any>()).results : [];
   return { coverage: await coverage(env), matches: m, by_speaker: roll, note: m.length ? POS_NOTE : "No position mentions this name. Try search_corpus for raw text; absence of positions is not proof nobody said it." };
 }
 
 async function queryPositions(env: Env, a: any) {
   const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 1), 15), offset = (() => { try { const m = atob(String(a.cursor ?? "")).match(/^o:(\d{1,5})$/); return m ? +m[1] : 0; } catch { return 0; } })();
   const w = ["p.variant='main'"], b: unknown[] = [];
-  if (a.entity) { w.push("p.id IN (SELECT position_id FROM position_entities WHERE entity LIKE ?)"); b.push(like(String(a.entity))); }
+  if (a.entity) { const pats = await nameLikes(env, String(a.entity)); w.push(`p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)})`); b.push(...pats); }
   if (a.speaker) { w.push("lower(p.speaker) LIKE ?"); b.push(like(String(a.speaker))); }
   if (a.facet) { w.push("(p.facet LIKE ? OR lower(p.subfacet) LIKE ?)"); b.push(like(String(a.facet)).replace(/ /g, "_"), like(String(a.facet))); }
   if (a.since) { w.push("p.said_at >= ?"); b.push(String(a.since)); }
@@ -68,7 +84,7 @@ async function queryPositions(env: Env, a: any) {
 async function searchCorpus(env: Env, a: any) {
   const query = String(a.query ?? "").trim().slice(0, 300); if (!query) throw new Error("query is required");
   const seg = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, speaker: a.speaker ? String(a.speaker) : undefined, limit: Math.min(Math.max(+a.limit || 6, 1), 10) });
-  const terms = searchTerms(query), match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
+  const terms = await expandTerms(env, searchTerms(query)), match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
   let blocks: any[] = [];
   if (terms.length && !a.speaker) { try { blocks = (await env.DB.prepare(`SELECT b.id block_id, b.item_id, b.title, b.outline, b.tone, i.title episode, i.published_at, s.name show FROM topic_blocks_fts JOIN topic_blocks b ON b.id = topic_blocks_fts.rowid JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE topic_blocks_fts MATCH ? ORDER BY bm25(topic_blocks_fts) LIMIT 5`).bind(match).all<any>()).results; } catch { /* no blocks yet */ } }
   const hits = a.speaker ? [] : await meaningHits(env, query, 12);

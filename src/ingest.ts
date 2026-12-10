@@ -1,3 +1,4 @@
+import { hashSegments } from "./kbversion";
 export interface Env {
   DB: D1Database;
   APP_PASSWORD: string;
@@ -162,6 +163,14 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
     let itemId: number;
     if (existing && !it.replace) { duplicate++; continue; }
     if (existing) {
+      // identical words and labels as when it was extracted: nothing changed, so keep its segments, quotes and positions
+      try {
+        const v = await env.DB.prepare("SELECT transcript_hash, label_version FROM kb_item_versions WHERE item_id = ?").bind(existing.id).first<{ transcript_hash: string; label_version: string }>();
+        if (v) {
+          const h = await hashSegments(segs.map((s) => ({ speaker: s.speaker ?? null, probably: s.probably ? 1 : 0, kind: KINDS.has(s.kind ?? "") ? (s.kind as string) : "analysis", text: s.text.trim() })));
+          if (h.transcript === v.transcript_hash && h.label === v.label_version) { duplicate++; continue; }
+        }
+      } catch { /* version table not created yet */ }
       itemId = existing.id;
       // Re-posting replaces the segments, and position_quotes cascades from them. Quotes would vanish
       // while positions stayed, so drop the derived KB rows too and let intake extract the item again.

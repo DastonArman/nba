@@ -6,8 +6,13 @@ import { enqueue, JobError, type Handler } from "./jobs";
  * One action per cron tick: priors -> Pass 1 (blocks + outline) -> Pass 2 (positions) -> Pass 3 (digest) -> mechanical checks.
  * Results are stored first and parsed a few per tick so a tick stays small on the Free plan.
  */
+import { hashSegments } from "./kbversion";
 export const KB_MODEL = "claude-haiku-5-5";
 export const PROMPT_VERSION = "v3.1-t1";
+export const PROMPT_VERSION_V32 = "v3.2";
+async function v32On(env: Env): Promise<boolean> { return Number((await one<{ value: string }>(env, "SELECT value FROM jobs_settings WHERE key = 'prompt_v32'"))?.value ?? 0) === 1; }
+const p2Sys = async (env: Env) => ((await v32On(env)) ? P2_SYS_V32 : P2_SYS);
+const pVer = async (env: Env) => ((await v32On(env)) ? PROMPT_VERSION_V32 : PROMPT_VERSION);
 const PRICE_IN = 0.05, PRICE_OUT = 0.25; // $/MTok, batch (Dec 6 pricing page)
 export const KB_CAP_USD = 15; // whole knowledge-layer build on Workers Paid (Dec 9); the jobs ledger monthly/daily caps are the tighter guard
 const MAX_BLOCK_WORDS = 2500, MIN_BLOCK_WORDS = 400, OVERLAP = 4;
@@ -20,7 +25,7 @@ export const KB_DDL = [
   `CREATE TABLE IF NOT EXISTS speaker_priors (speaker TEXT PRIMARY KEY, notes TEXT NOT NULL, built_from TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS topic_blocks (id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, idx INTEGER NOT NULL, start_n INTEGER NOT NULL, end_n INTEGER NOT NULL, start_seg INTEGER NOT NULL, end_seg INTEGER NOT NULL, words INTEGER NOT NULL, title TEXT NOT NULL, tone TEXT, entities TEXT NOT NULL DEFAULT '[]', concepts TEXT NOT NULL DEFAULT '[]', outline TEXT, status TEXT NOT NULL DEFAULT 'new', UNIQUE (item_id, idx))`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS topic_blocks_fts USING fts5(title, outline, content='topic_blocks', content_rowid='id')`,
-  `CREATE TABLE IF NOT EXISTS positions (id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, block_id INTEGER NOT NULL REFERENCES topic_blocks(id) ON DELETE CASCADE, variant TEXT NOT NULL DEFAULT 'main', speaker TEXT NOT NULL, holder TEXT, holder_kind TEXT NOT NULL CHECK (holder_kind IN ('speaker','source','none')), attributed_source TEXT, facet TEXT NOT NULL, subfacet TEXT, concept TEXT, kind TEXT NOT NULL CHECK (kind IN ('evaluation','prediction','recommendation')), speech_act TEXT NOT NULL CHECK (speech_act IN ('genuine','concession','devils_advocate','sarcasm','reported_other')), stance TEXT NOT NULL CHECK (stance IN ('bullish','bearish','neutral','mixed')), conviction TEXT NOT NULL CHECK (conviction IN ('firm','hedged','tentative')), centrality TEXT NOT NULL CHECK (centrality IN ('headline','segment','passing')), word_count INTEGER NOT NULL, summary TEXT NOT NULL, said_at TEXT NOT NULL, recorded_at TEXT NOT NULL DEFAULT (datetime('now')), attribution TEXT NOT NULL CHECK (attribution IN ('verified','probably')), prior_used INTEGER NOT NULL DEFAULT 0, prompt_version TEXT NOT NULL, flagged INTEGER NOT NULL DEFAULT 0, polarity TEXT, polarity_basis TEXT, prev_position_id INTEGER REFERENCES positions(id) ON DELETE SET NULL)`,
+  `CREATE TABLE IF NOT EXISTS positions (id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, block_id INTEGER NOT NULL REFERENCES topic_blocks(id) ON DELETE CASCADE, variant TEXT NOT NULL DEFAULT 'main', speaker TEXT NOT NULL, holder TEXT, holder_kind TEXT NOT NULL CHECK (holder_kind IN ('speaker','source','none')), attributed_source TEXT, facet TEXT NOT NULL, subfacet TEXT, concept TEXT, kind TEXT NOT NULL CHECK (kind IN ('evaluation','prediction','recommendation')), speech_act TEXT NOT NULL CHECK (speech_act IN ('genuine','concession','devils_advocate','sarcasm','reported_other')), stance TEXT NOT NULL CHECK (stance IN ('bullish','bearish','neutral','mixed')), conviction TEXT NOT NULL CHECK (conviction IN ('firm','hedged','tentative')), centrality TEXT NOT NULL CHECK (centrality IN ('headline','segment','passing')), word_count INTEGER NOT NULL, summary TEXT NOT NULL, said_at TEXT NOT NULL, recorded_at TEXT NOT NULL DEFAULT (datetime('now')), attribution TEXT NOT NULL CHECK (attribution IN ('verified','probably')), prior_used INTEGER NOT NULL DEFAULT 0, prompt_version TEXT NOT NULL, flagged INTEGER NOT NULL DEFAULT 0, polarity TEXT, polarity_basis TEXT, context_note TEXT, act_detail TEXT, prev_position_id INTEGER REFERENCES positions(id) ON DELETE SET NULL)`,
   `CREATE INDEX IF NOT EXISTS positions_item ON positions(item_id, variant)`,
   `CREATE INDEX IF NOT EXISTS positions_block ON positions(block_id, variant)`,
   `CREATE TABLE IF NOT EXISTS position_entities (position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE, entity TEXT NOT NULL CHECK (entity = lower(trim(entity)) AND length(entity) > 0), role TEXT NOT NULL CHECK (role IN ('primary','compared','context')), PRIMARY KEY (position_id, entity))`,
@@ -29,6 +34,8 @@ export const KB_DDL = [
   `CREATE TABLE IF NOT EXISTS reactions (id INTEGER PRIMARY KEY, position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE, segment_id INTEGER NOT NULL REFERENCES segments(id) ON DELETE CASCADE, speaker TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('cosign','pushback')))`,
   `CREATE TABLE IF NOT EXISTS episode_digests (item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, summary TEXT NOT NULL, takeaways TEXT NOT NULL, tone TEXT, host_disagreements TEXT NOT NULL DEFAULT '[]', coverage TEXT, prompt_version TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS kb_gate_log (id INTEGER PRIMARY KEY, item_id INTEGER, stage TEXT NOT NULL, reason TEXT NOT NULL, detail TEXT)`,
+  `CREATE TABLE IF NOT EXISTS kb_quarantine (id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL, block_id INTEGER, variant TEXT NOT NULL, stage TEXT NOT NULL, reason TEXT NOT NULL, raw TEXT NOT NULL, prompt_version TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+  `CREATE TABLE IF NOT EXISTS kb_item_versions (item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, transcript_hash TEXT NOT NULL, label_version TEXT NOT NULL, prompt_version TEXT NOT NULL, extracted_at TEXT NOT NULL DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS kb_meter (id INTEGER PRIMARY KEY, action TEXT NOT NULL, writes INTEGER NOT NULL, reads INTEGER NOT NULL, size_after INTEGER, ts TEXT NOT NULL DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS kb_report (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
 ];
@@ -113,6 +120,11 @@ export const P2_SYS = `You extract positions from one topic block of a basketbal
 A position is one speaker's stance on one subject inside this block: who thinks what, why, how firmly, with exact words.
 Return only JSON: {"positions":[{"speaker":"exact name from the turn label","entities":[{"name":"full name","role":"primary|compared|context"}],"concept":null,"facet":"short snake_case area, e.g. award_case, trade_fit, scheme, player_eval, contract, rotation","subfacet":"free text or null","kind":"evaluation|prediction|recommendation","speech_act":"genuine|concession|devils_advocate|sarcasm|reported_other","attributed_source":"name when speech_act is reported_other, else null","stance":"bullish|bearish|neutral|mixed","conviction":"firm|hedged|tentative","centrality":"headline|segment|passing","summary":"one plain sentence naming the speaker's stance and why","quotes":[{"turn":12,"quote":"exact words copied from that turn","role":"thesis|concession|evidence"}],"prior_used":false}],"reactions":[{"turn":14,"to":0,"type":"cosign|pushback"}]}
 Rules: copy quotes exactly from the turn text, 8 or more characters, 1 to 4 quotes per position, always including the thesis. If a speaker states a view and then concedes a counterpoint, keep BOTH: the thesis as role thesis and the concession as role concession, and judge the stance by the thesis, not the concession. Do not turn a concession into the view. Use speech_act sarcasm or devils_advocate when the speaker does not mean it, reported_other when relaying someone else's view. "to" in reactions is the index of a position in your positions array. Skip ads, filler and anything that is not a basketball view. A speaker marked (probably) is a best guess; still use the name. Set prior_used true only if the speaker notes changed your reading of tone or speech act.`;
+/** v3.2 prompt (audit fixes): coarse polarity, context line, working speech acts. Off until jobs_settings prompt_v32 = 1. */
+export const P2_SYS_V32 = `You extract positions from one topic block of a basketball podcast. Turns look like "[12] Name: text"; turns marked (context) are only for understanding and must not be quoted.
+A position is one speaker's stance on one subject inside this block: who thinks what, why, how firmly, with exact words.
+Return only JSON: {"positions":[{"speaker":"exact name from the turn label","entities":[{"name":"full name","role":"primary|compared|context"}],"concept":null,"facet":"short snake_case area, e.g. award_case, trade_fit, scheme, player_eval, contract, rotation","subfacet":"free text or null","kind":"evaluation|prediction|recommendation","speech_act":"genuine|concession|devils_advocate|sarcasm|reported_other|hypothetical","attributed_source":"name when speech_act is reported_other, else null","polarity":"positive|negative|mixed","conviction":"firm|hedged|tentative","centrality":"headline|segment|passing","summary":"one plain sentence naming the speaker's stance and why","context":"one short line saying who or what he/they/it/this refers to, ONLY when the quotes do not name the subject, else null","quotes":[{"turn":12,"quote":"exact words copied from that turn","role":"thesis|concession|evidence"}],"prior_used":false}],"reactions":[{"turn":14,"to":0,"type":"cosign|pushback"}]}
+Rules: copy quotes exactly from the turn text, 8 or more characters, 1 to 4 quotes per position, always including the thesis. If a speaker states a view and then concedes a counterpoint, keep BOTH: the thesis as role thesis and the concession as role concession, and judge the stance by the thesis, not the concession. Do not turn a concession into the view. Genuine is only for views the speaker actually holds. Most podcast talk is not that, so check each position: use hypothetical for "if X happened" / "imagine" / "what if" scenarios the speaker is not claiming; devils_advocate when arguing a side to test it ("the other side would say", "I'll play devil's advocate"); sarcasm when the words mean the opposite; reported_other when relaying a reporter's, a coach's, a front office's or another person's view ("Shams said", "the Rockets think", "he told me"), with attributed_source set to that person. Polarity is the plain direction of the view on the primary entity (positive, negative or mixed); give no finer label. If the quotes say only "he", "they" or "it", fill context with the name from nearby turns. "to" in reactions is the index of a position in your positions array. Skip ads, filler and anything that is not a basketball view. A speaker marked (probably) is a best guess; still use the name. Set prior_used true only if the speaker notes changed your reading of tone or speech act.`;
 
 export interface Prior { speaker: string; notes: string }
 export function buildP2(meta: { show: string; title: string; date: string }, block: Block, turns: Turn[], outline: string, priors: Prior[]): string {
@@ -126,8 +138,8 @@ export function buildP2(meta: { show: string; title: string; date: string }, blo
     + `\nTURNS:\n${lines.join("\n")}`;
 }
 
-export interface GatedPosition { speaker: string; holder: string | null; holder_kind: "speaker" | "source" | "none"; attributed_source: string | null; facet: string; subfacet: string | null; concept: string | null; kind: string; speech_act: string; stance: string; conviction: string; centrality: string; summary: string; word_count: number; attribution: "verified" | "probably"; prior_used: number; entities: { name: string; role: string }[]; quotes: { segment_id: number; quote: string; role: string }[] }
-const ENUM = { kind: ["evaluation", "prediction", "recommendation"], speech_act: ["genuine", "concession", "devils_advocate", "sarcasm", "reported_other"], stance: ["bullish", "bearish", "neutral", "mixed"], conviction: ["firm", "hedged", "tentative"], centrality: ["headline", "segment", "passing"], role: ["thesis", "concession", "evidence"], erole: ["primary", "compared", "context"] };
+export interface GatedPosition { speaker: string; holder: string | null; holder_kind: "speaker" | "source" | "none"; attributed_source: string | null; facet: string; subfacet: string | null; concept: string | null; kind: string; speech_act: string; act_detail: string; context_note: string | null; stance: string; conviction: string; centrality: string; summary: string; word_count: number; attribution: "verified" | "probably"; prior_used: number; entities: { name: string; role: string }[]; quotes: { segment_id: number; quote: string; role: string }[] }
+const ENUM = { kind: ["evaluation", "prediction", "recommendation"], speech_act: ["genuine", "concession", "devils_advocate", "sarcasm", "reported_other", "hypothetical"], stance: ["bullish", "bearish", "neutral", "mixed"], conviction: ["firm", "hedged", "tentative"], centrality: ["headline", "segment", "passing"], role: ["thesis", "concession", "evidence"], erole: ["primary", "compared", "context"] };
 
 /** Code gates, 100% of writes: verbatim quotes, quote speaker = position speaker, holder follows the speech act, valid enums and ids. */
 /** Find the contiguous span of the turn's own words that best matches a near-miss quote (>= 0.85 of its words, same length +-15%); returns the exact original substring or null. */
@@ -155,6 +167,8 @@ export function gatePosition(p: any, turns: Turn[], block: { s: number; e: numbe
   if (!p || typeof p !== "object") return { ok: false, reason: "not an object" };
   const speaker = String(p.speaker ?? "").trim();
   if (!speaker) return { ok: false, reason: "no speaker" };
+  // v3.2: the model gives a coarse polarity; the stance column stays filled from it (no fine label). Legacy "stance" output is still accepted.
+  if (!p.stance && ["positive", "negative", "mixed"].includes(p.polarity)) p = { ...p, stance: p.polarity === "positive" ? "bullish" : p.polarity === "negative" ? "bearish" : "mixed" };
   for (const k of ["kind", "speech_act", "stance", "conviction", "centrality"] as const) if (!(ENUM[k] as string[]).includes(p[k])) return { ok: false, reason: `bad ${k}` };
   const summary = String(p.summary ?? "").trim();
   if (summary.length < 10) return { ok: false, reason: "summary too short" };
@@ -195,9 +209,12 @@ export function gatePosition(p: any, turns: Turn[], block: { s: number; e: numbe
   if (!out.some((q) => q.role === "thesis")) return { ok: false, reason: "no thesis quote" };
   const act = p.speech_act as string, src = p.attributed_source ? String(p.attributed_source).trim() : null;
   if (act === "reported_other" && !src) return { ok: false, reason: "reported_other needs attributed_source" };
-  const holder_kind = act === "reported_other" ? "source" : act === "devils_advocate" || act === "sarcasm" ? "none" : "speaker";
+  const holder_kind = act === "reported_other" ? "source" : act === "devils_advocate" || act === "sarcasm" || act === "hypothetical" ? "none" : "speaker";
+  // the speech_act column only allows the original five values; the full label is kept in act_detail
+  const stored_act = act === "hypothetical" ? "devils_advocate" : act;
+  const ctx = p.context ? String(p.context).trim().slice(0, 160) : null;
   const holder = holder_kind === "speaker" ? speaker : holder_kind === "source" ? src : null;
-  return { ok: true, pos: { speaker, holder, holder_kind, attributed_source: act === "reported_other" ? src : null, facet: fold(String(p.facet ?? "general")).replace(/\s+/g, "_").slice(0, 40) || "general", subfacet: p.subfacet ? String(p.subfacet).slice(0, 80) : null, concept: p.concept ? fold(String(p.concept)).slice(0, 60) : null, kind: p.kind, speech_act: act, stance: p.stance, conviction: p.conviction, centrality: p.centrality, summary: summary.slice(0, 400), word_count: wc, attribution: probably ? "probably" : "verified", prior_used: p.prior_used === true ? 1 : 0, entities: ents, quotes: out } };
+  return { ok: true, pos: { speaker, holder, holder_kind, attributed_source: act === "reported_other" ? src : null, facet: fold(String(p.facet ?? "general")).replace(/\s+/g, "_").slice(0, 40) || "general", subfacet: p.subfacet ? String(p.subfacet).slice(0, 80) : null, concept: p.concept ? fold(String(p.concept)).slice(0, 60) : null, kind: p.kind, speech_act: stored_act, act_detail: act, context_note: ctx || null, stance: p.stance, conviction: p.conviction, centrality: p.centrality, summary: summary.slice(0, 400), word_count: wc, attribution: probably ? "probably" : "verified", prior_used: p.prior_used === true ? 1 : 0, entities: ents, quotes: out } };
 }
 
 // ---------- Pass 3 ----------
@@ -290,6 +307,7 @@ async function processP1(env: Env, items: Awaited<ReturnType<typeof testItems>>)
 }
 
 async function submitP2(env: Env, items: Awaited<ReturnType<typeof testItems>>): Promise<Step> {
+  const SYS = await p2Sys(env);
   const priors = await all<Prior>(env, "SELECT speaker, notes FROM speaker_priors");
   const reqs: { custom_id: string; params: any }[] = [];
   let chars = 0;
@@ -302,8 +320,8 @@ async function submitP2(env: Env, items: Awaited<ReturnType<typeof testItems>>):
     for (const b of bl) {
       const blk: Block = { s: b.start_n, e: b.end_n, title: b.title, entities: JSON.parse(b.entities), concepts: JSON.parse(b.concepts), tone: b.tone ?? "", outline: b.outline ?? "" };
       const u = buildP2(itemMeta(it), blk, turns, outline, priors);
-      chars += u.length + P2_SYS.length;
-      reqs.push({ custom_id: `b${b.id}`, params: body(P2_SYS, u, 6000) });
+      chars += u.length + SYS.length;
+      reqs.push({ custom_id: `b${b.id}`, params: body(SYS, u, 6000) });
       blocksAll.push({ b, blk, turns, it, outline });
     }
   }
@@ -311,8 +329,8 @@ async function submitP2(env: Env, items: Awaited<ReturnType<typeof testItems>>):
   const nAbl = Math.max(5, Math.ceil(blocksAll.length * 0.05)), stepN = Math.max(1, Math.floor(blocksAll.length / nAbl));
   for (let i = 0; i < blocksAll.length && abl.length < nAbl; i += stepN) {
     const x = blocksAll[i], u = buildP2(itemMeta(x.it), x.blk, x.turns, x.outline, []);
-    chars += u.length + P2_SYS.length;
-    reqs.push({ custom_id: `a${x.b.id}`, params: body(P2_SYS, u, 6000) });
+    chars += u.length + SYS.length;
+    reqs.push({ custom_id: `a${x.b.id}`, params: body(SYS, u, 6000) });
     abl.push({ id: x.b.id, item: x.it.item_id });
   }
   const est = estUsd(chars, reqs.length * 3500) * 1.5;
@@ -321,6 +339,7 @@ async function submitP2(env: Env, items: Awaited<ReturnType<typeof testItems>>):
 
 /** Control run: the SAME prompt (priors on) re-run on the ablation blocks, so main-vs-control shows normal model noise. */
 async function submitControl(env: Env, items: Awaited<ReturnType<typeof testItems>>): Promise<Step> {
+  const SYS = await p2Sys(env);
   const priors = await all<Prior>(env, "SELECT speaker, notes FROM speaker_priors");
   const bl = await all<{ block_id: number }>(env, "SELECT DISTINCT block_id FROM positions WHERE variant='ablation'");
   const reqs: { custom_id: string; params: any }[] = []; let chars = 0;
@@ -332,13 +351,14 @@ async function submitControl(env: Env, items: Awaited<ReturnType<typeof testItem
     const outline = all_.map((x) => `(${x.start_n}-${x.end_n}) ${x.outline || x.title}`).join(" | ").slice(0, 3000);
     const blk: Block = { s: b.start_n, e: b.end_n, title: b.title, entities: JSON.parse(b.entities), concepts: JSON.parse(b.concepts), tone: b.tone ?? "", outline: b.outline ?? "" };
     const u = buildP2(itemMeta(it), blk, turns, outline, priors);
-    chars += u.length + P2_SYS.length; reqs.push({ custom_id: `c${block_id}`, params: body(P2_SYS, u, 6000) });
+    chars += u.length + SYS.length; reqs.push({ custom_id: `c${block_id}`, params: body(SYS, u, 6000) });
   }
   return submit(env, "p2c", reqs, estUsd(chars, reqs.length * 3500) * 1.5);
 }
 
 /** Full-size prior test: every block twice more, once without priors (x) and once with the same prompt as main (y), so noise and prior effect are measured on all blocks. */
 async function submitFull(env: Env, items: Awaited<ReturnType<typeof testItems>>): Promise<Step> {
+  const SYS = await p2Sys(env);
   const priors = await all<Prior>(env, "SELECT speaker, notes FROM speaker_priors");
   const reqs: { custom_id: string; params: any }[] = []; let chars = 0;
   for (const it of items) {
@@ -349,7 +369,7 @@ async function submitFull(env: Env, items: Awaited<ReturnType<typeof testItems>>
       const blk: Block = { s: b.start_n, e: b.end_n, title: b.title, entities: JSON.parse(b.entities), concepts: JSON.parse(b.concepts), tone: b.tone ?? "", outline: b.outline ?? "" };
       for (const [pre, pr] of [["x", [] as Prior[]], ["y", priors]] as const) {
         const u = buildP2(itemMeta(it), blk, turns, outline, pr as Prior[]);
-        chars += u.length + P2_SYS.length; reqs.push({ custom_id: `${pre}${b.id}`, params: body(P2_SYS, u, 6000) });
+        chars += u.length + SYS.length; reqs.push({ custom_id: `${pre}${b.id}`, params: body(SYS, u, 6000) });
       }
     }
   }
@@ -366,16 +386,21 @@ async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>,
     if (!b) { await run(env, "UPDATE kb_results SET processed=1 WHERE custom_id=?", r.custom_id); continue; }
     const turns = await loadTurns(env, b.item_id);
     const j = parseJson(r.text), ps: any[] = Array.isArray(j?.positions) ? j.positions : [];
-    const said = String(b.published_at).slice(0, 10);
+    const said = String(b.published_at).slice(0, 10), pv = await pVer(env);
     const gate: D1PreparedStatement[] = [];
     await run(env, "DELETE FROM positions WHERE block_id = ? AND variant = ?", blockId, variant);
     const ids: (number | null)[] = [];
     for (const raw of ps) {
       const g = gatePosition(raw, turns, { s: b.start_n, e: b.end_n });
-      if (!g.ok) { rejected++; gate.push(env.DB.prepare("INSERT INTO kb_gate_log (item_id, stage, reason, detail) VALUES (?,?,?,?)").bind(b.item_id, "p2:" + variant, g.reason, JSON.stringify(raw).slice(0, 300))); ids.push(null); continue; }
+      if (!g.ok) {
+        rejected++;
+        gate.push(env.DB.prepare("INSERT INTO kb_gate_log (item_id, stage, reason, detail) VALUES (?,?,?,?)").bind(b.item_id, "p2:" + variant, g.reason, JSON.stringify(raw).slice(0, 300)));
+        gate.push(env.DB.prepare("INSERT INTO kb_quarantine (item_id, block_id, variant, stage, reason, raw, prompt_version) VALUES (?,?,?,?,?,?,?)").bind(b.item_id, blockId, variant, "p2", g.reason, JSON.stringify(raw).slice(0, 8000), pv));
+        ids.push(null); continue;
+      }
       const p = g.pos;
-      const ins = await run(env, "INSERT INTO positions (item_id, block_id, variant, speaker, holder, holder_kind, attributed_source, facet, subfacet, concept, kind, speech_act, stance, conviction, centrality, word_count, summary, said_at, attribution, prior_used, prompt_version, polarity, polarity_basis) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        b.item_id, blockId, variant, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.concept, p.kind, p.speech_act, p.stance, p.conviction, p.centrality, p.word_count, p.summary, said, p.attribution, p.prior_used, PROMPT_VERSION, polarityOf(p.stance), polarityBasis(p.conviction, p.speech_act));
+      const ins = await run(env, "INSERT INTO positions (item_id, block_id, variant, speaker, holder, holder_kind, attributed_source, facet, subfacet, concept, kind, speech_act, stance, conviction, centrality, word_count, summary, said_at, attribution, prior_used, prompt_version, polarity, polarity_basis, context_note, act_detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        b.item_id, blockId, variant, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.concept, p.kind, p.speech_act, p.stance, p.conviction, p.centrality, p.word_count, p.summary, said, p.attribution, p.prior_used, pv, polarityOf(p.stance), polarityBasis(p.conviction, p.speech_act), p.context_note, p.act_detail);
       const pid = ins.meta.last_row_id as number; ids.push(pid); stored++;
       for (const e of p.entities) gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_entities (position_id, entity, role) VALUES (?,?,?)").bind(pid, e.name, e.role));
       for (const q of p.quotes) gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_quotes (position_id, segment_id, quote, role) VALUES (?,?,?,?)").bind(pid, q.segment_id, q.quote, q.role));
@@ -385,6 +410,15 @@ async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>,
       if (t && t.speaker && pid && ["cosign", "pushback"].includes(rc?.type) && Math.floor(+rc.turn) >= b.start_n && Math.floor(+rc.turn) <= b.end_n) gate.push(env.DB.prepare("INSERT INTO reactions (position_id, segment_id, speaker, type) VALUES (?,?,?,?)").bind(pid, t.id, t.speaker, rc.type));
     }
     await batch(env, gate);
+    // post-write gate: every stored position must have a quote and a primary entity; otherwise it moves to quarantine
+    for (const pid of ids.filter((x): x is number => x != null)) {
+      const chk = await one<{ q: number; e: number }>(env, "SELECT (SELECT COUNT(*) FROM position_quotes WHERE position_id = ?1) q, (SELECT COUNT(*) FROM position_entities WHERE position_id = ?1 AND role = 'primary') e", pid);
+      if ((chk?.q ?? 0) > 0 && (chk?.e ?? 0) > 0) continue;
+      const row = await one<any>(env, "SELECT summary FROM positions WHERE id = ?", pid);
+      await run(env, "INSERT INTO kb_quarantine (item_id, block_id, variant, stage, reason, raw, prompt_version) VALUES (?,?,?,?,?,?,?)", b.item_id, blockId, variant, "p2-post", (chk?.q ?? 0) ? "no primary entity after write" : "no quotes after write", JSON.stringify(row ?? {}).slice(0, 8000), pv);
+      await run(env, "DELETE FROM positions WHERE id = ?", pid);
+      stored--; rejected++;
+    }
     await run(env, "UPDATE kb_results SET processed=1 WHERE custom_id=?", r.custom_id);
   }
   return { action: `p2 processed ${rs.length} blocks (${stored} positions stored, ${rejected} rejected by gates)`, usd: 0 };
@@ -413,6 +447,9 @@ async function processP3(env: Env): Promise<Step | null> {
   if (j?.summary && tk.length) await run(env, "INSERT OR REPLACE INTO episode_digests (item_id, summary, takeaways, tone, host_disagreements, coverage, prompt_version) VALUES (?,?,?,?,?,?,?)", itemId, String(j.summary).slice(0, 900), JSON.stringify(tk), String(j.tone ?? "").slice(0, 60), JSON.stringify(hd), String(j.coverage ?? "").slice(0, 300), PROMPT_VERSION);
   else await run(env, "INSERT INTO kb_gate_log (item_id, stage, reason, detail) VALUES (?,?,?,?)", itemId, "p3", "digest rejected", String(r.text).slice(0, 200));
   await run(env, "UPDATE kb_results SET processed=1 WHERE custom_id=?", r.custom_id);
+  // stamp what this item was extracted from, so an identical re-post can be skipped and only changed items are re-extracted
+  const segs = await all<any>(env, "SELECT speaker, probably, kind, text FROM segments WHERE item_id = ? ORDER BY idx", itemId);
+  if (segs.length) { const h = await hashSegments(segs); await run(env, "INSERT OR REPLACE INTO kb_item_versions (item_id, transcript_hash, label_version, prompt_version) VALUES (?,?,?,?)", itemId, h.transcript, h.label, await pVer(env)); }
   return { action: `p3 digest for item ${itemId} (${tk.length} takeaways, ${dropped} dropped by id gate)`, usd: 0 };
 }
 
