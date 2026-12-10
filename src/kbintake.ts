@@ -23,6 +23,7 @@ const put = (env: Env, key: string, v: number) => env.DB.prepare("INSERT OR REPL
 export async function intakeStep(env: Env): Promise<{ action: string; fast?: boolean }> {
   for (const d of INTAKE_DDL) await env.DB.prepare(d).run();
   const t = now();
+  if (await setting(env, "intake_paused", 0)) return { action: "paused (intake_paused=1)" };
   if (!(await setting(env, "intake_seeded", 0))) {
     await env.DB.prepare("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) SELECT item_id, 0, ? FROM kb_test_items").bind(t).run();
     await put(env, "intake_seeded", 1); await put(env, "intake_tranche", 0); await put(env, "intake_open", 0); await put(env, "intake_next_n", 400);
