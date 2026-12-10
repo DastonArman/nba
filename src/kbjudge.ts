@@ -28,8 +28,9 @@ export function parseVerdict(text: string): Verdict | null {
 }
 
 /** Fail = entailed no, or holder wrong, or the speaker was not stating their own view although extraction called it genuine. Pure. */
-export function isFail(v: Verdict, speechAct: string): boolean {
-  return v.entailed === "no" || v.holder_ok === "no" || (v.modality !== "own_view" && speechAct === "genuine");
+export function isFail(v: Verdict, speechAct: string, summary = ""): boolean {
+  const hypoOk = v.modality === "hypothetical" && v.entailed === "yes" && /\b(floats?|suggests?|if)\b/i.test(summary); // audit rule Dec 10: a supported summary that itself marks the idea as hypothetical is fine
+  return v.entailed === "no" || v.holder_ok === "no" || (v.modality !== "own_view" && speechAct === "genuine" && !hypoOk);
 }
 
 export interface JudgeInput { show: string; date: string; holder: string; speaker: string; speech_act: string; summary: string; quotes: { role: string; quote: string; turn: string; speaker: string | null }[]; context: { speaker: string | null; text: string; quoted: boolean }[] }
@@ -92,7 +93,7 @@ export async function judgeOne(env: Env, id: number, votes = 1): Promise<{ v: Ve
     if (!v) throw new JobError("judge: unparsable output", false);
     all.push(v);
   }
-  const fails = all.map((v) => isFail(v, inp.speech_act));
+  const fails = all.map((v) => isFail(v, inp.speech_act, inp.summary));
   const fail = fails.every(Boolean);
   const v = (fail ? all[fails.findIndex(Boolean)] : all[fails.findIndex((f) => !f)] ?? all[0]);
   return { v, fail, usd, all };
