@@ -32,14 +32,19 @@ export function isFail(v: Verdict, speechAct: string): boolean {
   return v.entailed === "no" || v.holder_ok === "no" || (v.modality !== "own_view" && speechAct === "genuine");
 }
 
-export interface JudgeInput { show: string; date: string; holder: string; speaker: string; speech_act: string; summary: string; quotes: { role: string; text: string; speaker: string | null }[]; context: { speaker: string | null; text: string; quoted: boolean }[] }
+export interface JudgeInput { show: string; date: string; holder: string; speaker: string; speech_act: string; summary: string; quotes: { role: string; quote: string; turn: string; speaker: string | null }[]; context: { speaker: string | null; text: string; quoted: boolean }[] }
+/** Window of a long turn around the place where the quote sits (the quote can be deep inside a turn of several thousand characters). */
+export function excerpt(turn: string, quote: string, pad = 450): string {
+  const i = Math.max(0, turn.toLowerCase().indexOf(quote.toLowerCase().slice(0, 50))), a = Math.max(0, i - pad), b = Math.min(turn.length, i + quote.length + pad);
+  return (a > 0 ? "..." : "") + turn.slice(a, b) + (b < turn.length ? "..." : "");
+}
 export function buildPrompt(p: JudgeInput): string {
-  const q = p.quotes.map((x, i) => `Q${i + 1} [${x.role}] ${x.speaker ?? "Unknown"}: "${jclip(x.text, 500)}"`).join("\n");
-  const c = p.context.map((x) => `${x.quoted ? ">>" : "  "} ${x.speaker ?? "Unknown"}: ${jclip(x.text, 700)}`).join("\n");
+  const q = p.quotes.map((x, i) => `Q${i + 1} [${x.role}] ${x.speaker ?? "Unknown"}: "${jclip(x.quote, 500)}"\n   stored turn around it: ${excerpt(x.turn, x.quote)}`).join("\n");
+  const c = p.context.map((x) => `${x.quoted ? ">>" : "  "} ${x.speaker ?? "Unknown"}: ${jclip(x.text, 1200)}`).join("\n");
   return `You audit one extracted record from a basketball podcast knowledge base. Judge ONLY from the text below.
 Show: ${p.show}, ${p.date}. Record holder (the person the summary credits): ${p.holder}. Speaker of the quotes: ${p.speaker}. Extraction labelled the speech act "${p.speech_act}".
 SUMMARY: ${p.summary}
-QUOTES (verbatim, stored turn text):
+QUOTES (verbatim, each with the stored turn text around it):
 ${q}
 SURROUNDING TURNS (>> marks a quoted turn):
 ${c}
@@ -74,7 +79,7 @@ export async function loadInput(env: Env, id: number): Promise<JudgeInput | null
   const a0 = Math.max(0, Math.min(...ids.map(idx).filter((x) => x >= 0)) - 2), a1 = Math.min(around.length - 1, Math.max(...ids.map(idx)) + 2);
   const turns = around.slice(a0, a1 + 1).slice(0, 12);
   return { show: p.show, date: p.said, holder: p.holder ?? p.speaker, speaker: p.speaker, speech_act: p.speech_act, summary: p.summary,
-    quotes: qs.map((q) => ({ role: q.role, text: q.text.length < 4000 ? q.text : q.quote, speaker: q.speaker })), context: turns.map((t) => ({ speaker: t.speaker, text: t.text, quoted: ids.includes(t.id) })) };
+    quotes: qs.map((q) => ({ role: q.role, quote: q.quote, turn: q.text, speaker: q.speaker })), context: turns.map((t) => { const qq = qs.find((x) => x.segment_id === t.id); return { speaker: t.speaker, text: qq ? excerpt(t.text, qq.quote, 300) : t.text, quoted: !!qq }; }) };
 }
 
 /** Judge one position `votes` times; a fail needs every vote to fail. Returns the stored labels and cost. */
@@ -105,13 +110,13 @@ export async function judgeStatus(env: Env) {
   return r;
 }
 
-/** Self-looping job: judges unjudged main positions (episodes that finished p3 first), then sleeps. Setting judge_votes (default 1, 2 if the flip rate is over 10%) and judge_paused. */
+/** Self-looping job: judges unjudged main positions (every position that has at least one verbatim quote (quote-less positions are the old quote-loss rows and wait for the re-extract)), then sleeps. Setting judge_votes (default 1, 2 if the flip rate is over 10%) and judge_paused. */
 export const JUDGE_HANDLER: Handler = {
   estimate: (p) => (p?.n ?? JBATCH) * 0.004,
   async run(env, payload) {
     if (await jsetting(env, "judge_paused", 0)) { await enqueue(env, "kb_judge", "main", jnowS() + "-" + Math.random().toString(36).slice(2, 6), {}, { run_after: jnowS() + 1800 }); return { result: { paused: true }, usd: 0 }; }
     const votes = (await jsetting(env, "judge_votes", 1)) >= 2 ? 2 : 1;
-    const rows = (await env.DB.prepare("SELECT id FROM positions WHERE variant='main' AND judge_version IS NULL AND item_id IN (SELECT item_id FROM episode_digests) ORDER BY id LIMIT ?").bind(JBATCH).all<{ id: number }>()).results;
+    const rows = (await env.DB.prepare("SELECT id FROM positions WHERE variant='main' AND judge_version IS NULL AND EXISTS (SELECT 1 FROM position_quotes q WHERE q.position_id = positions.id) ORDER BY id LIMIT ?").bind(JBATCH).all<{ id: number }>()).results;
     let usd = 0, held = 0, done = 0, skipped = 0;
     for (const { id } of rows) {
       try {
