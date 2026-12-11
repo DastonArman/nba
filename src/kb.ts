@@ -322,7 +322,7 @@ async function submitP2(env: Env, items: Awaited<ReturnType<typeof testItems>>):
       const blk: Block = { s: b.start_n, e: b.end_n, title: b.title, entities: JSON.parse(b.entities), concepts: JSON.parse(b.concepts), tone: b.tone ?? "", outline: b.outline ?? "" };
       const u = buildP2(itemMeta(it), blk, turns, outline, priors);
       chars += u.length + SYS.length;
-      reqs.push({ custom_id: `b${b.id}`, params: body(SYS, u, 6000) });
+      reqs.push({ custom_id: `b${b.id}`, params: body(SYS, u, 16000) });
       blocksAll.push({ b, blk, turns, it, outline });
     }
   }
@@ -331,7 +331,7 @@ async function submitP2(env: Env, items: Awaited<ReturnType<typeof testItems>>):
   for (let i = 0; i < blocksAll.length && abl.length < nAbl; i += stepN) {
     const x = blocksAll[i], u = buildP2(itemMeta(x.it), x.blk, x.turns, x.outline, []);
     chars += u.length + SYS.length;
-    reqs.push({ custom_id: `a${x.b.id}`, params: body(SYS, u, 6000) });
+    reqs.push({ custom_id: `a${x.b.id}`, params: body(SYS, u, 16000) });
     abl.push({ id: x.b.id, item: x.it.item_id });
   }
   const est = estUsd(chars, reqs.length * 3500) * 1.5;
@@ -352,7 +352,7 @@ async function submitControl(env: Env, items: Awaited<ReturnType<typeof testItem
     const outline = all_.map((x) => `(${x.start_n}-${x.end_n}) ${x.outline || x.title}`).join(" | ").slice(0, 3000);
     const blk: Block = { s: b.start_n, e: b.end_n, title: b.title, entities: JSON.parse(b.entities), concepts: JSON.parse(b.concepts), tone: b.tone ?? "", outline: b.outline ?? "" };
     const u = buildP2(itemMeta(it), blk, turns, outline, priors);
-    chars += u.length + SYS.length; reqs.push({ custom_id: `c${block_id}`, params: body(SYS, u, 6000) });
+    chars += u.length + SYS.length; reqs.push({ custom_id: `c${block_id}`, params: body(SYS, u, 16000) });
   }
   return submit(env, "p2c", reqs, estUsd(chars, reqs.length * 3500) * 1.5);
 }
@@ -370,7 +370,7 @@ async function submitFull(env: Env, items: Awaited<ReturnType<typeof testItems>>
       const blk: Block = { s: b.start_n, e: b.end_n, title: b.title, entities: JSON.parse(b.entities), concepts: JSON.parse(b.concepts), tone: b.tone ?? "", outline: b.outline ?? "" };
       for (const [pre, pr] of [["x", [] as Prior[]], ["y", priors]] as const) {
         const u = buildP2(itemMeta(it), blk, turns, outline, pr as Prior[]);
-        chars += u.length + SYS.length; reqs.push({ custom_id: `${pre}${b.id}`, params: body(SYS, u, 6000) });
+        chars += u.length + SYS.length; reqs.push({ custom_id: `${pre}${b.id}`, params: body(SYS, u, 16000) });
       }
     }
   }
