@@ -1,5 +1,6 @@
 import type { Env } from "./ingest";
 import { enqueue, type Handler } from "./jobs";
+import { visibleCond } from "./kbchange";
 
 /**
  * Meaning search (Vectorize) on Workers Paid, sized to the INCLUDED allowances so it costs $0 extra.
@@ -66,7 +67,12 @@ export async function meaningHits(env: Env, query: string, k = 12): Promise<{ ke
     const out = await ai.run(EMBED_MODEL, { text: [query.slice(0, 500)] });
     const res = await vec.query(out.data[0], { topK: k, returnMetadata: "all" });
     await env.DB.prepare("INSERT INTO kb_embed_usage (day, neurons, queries) VALUES (?, 0, 1) ON CONFLICT(day) DO UPDATE SET queries = queries + 1").bind(day()).run().catch(() => undefined);
-    return (res.matches ?? []).map((m: any) => ({ key: String(m.id), score: m.score, kind: m.metadata?.k, ref: m.metadata?.r, item_id: m.metadata?.i }));
+    const hits: { key: string; score: number; kind: string; ref: number; item_id: number }[] = (res.matches ?? []).map((m: any) => ({ key: String(m.id), score: m.score, kind: m.metadata?.k, ref: m.metadata?.r, item_id: m.metadata?.i as number }));
+    // vectors of hidden builds (staging, pending_vec, retired) or legacy-excluded episodes are never served
+    if (!hits.length) return hits;
+    const vis = await visibleCond(env, "i");
+    const ok = new Set((await env.DB.prepare(`SELECT i.id FROM items i WHERE ${vis} AND i.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify([...new Set(hits.map((h) => h.item_id))])).all<{ id: number }>()).results.map((r) => r.id));
+    return hits.filter((h) => ok.has(h.item_id));
   } catch { return []; }
 }
 

@@ -1,3 +1,4 @@
+import { visibleCond } from "./kbchange";
 import type { Env } from "./ingest";
 import { searchTerms } from "./ask";
 
@@ -95,7 +96,7 @@ export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelo
   if (!terms.length) return empty;
   const match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
 
-  const where = ["segments_fts MATCH ?"], args: unknown[] = [match];
+  const where = ["segments_fts MATCH ?", await visibleCond(env, "i")], args: unknown[] = [match];
   if (!p.include_banter) where.push("sg.kind NOT IN ('ad', 'banter')"); else where.push("sg.kind != 'ad'");
   if (p.show) { where.push("lower(s.name) LIKE ?"); args.push(`%${p.show.toLowerCase()}%`); }
   if (p.since) { where.push("i.published_at >= ?"); args.push(p.since); }
@@ -121,7 +122,7 @@ export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelo
   }
   if (p.speaker) return empty; // chunks carry no speaker, so a speaker filter cannot be answered from them
 
-  const cw = ["chunks_fts MATCH ?"], ca: unknown[] = [match];
+  const cw = ["chunks_fts MATCH ?", await visibleCond(env, "i")], ca: unknown[] = [match];
   if (p.show) { cw.push("lower(s.name) LIKE ?"); ca.push(`%${p.show.toLowerCase()}%`); }
   if (p.since) { cw.push("i.published_at >= ?"); ca.push(p.since); }
   const rows = (await env.DB.prepare(

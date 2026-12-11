@@ -1,3 +1,4 @@
+import { stampVersion } from "./kbchange";
 import type { Env } from "./ingest";
 import { enqueue, JobError, type Handler } from "./jobs";
 
@@ -30,8 +31,8 @@ export const KB_DDL = [
   `CREATE INDEX IF NOT EXISTS positions_block ON positions(block_id, variant)`,
   `CREATE TABLE IF NOT EXISTS position_entities (position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE, entity TEXT NOT NULL CHECK (entity = lower(trim(entity)) AND length(entity) > 0), role TEXT NOT NULL CHECK (role IN ('primary','compared','context')), PRIMARY KEY (position_id, entity))`,
   `CREATE INDEX IF NOT EXISTS position_entities_entity ON position_entities(entity)`,
-  `CREATE TABLE IF NOT EXISTS position_quotes (position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE, segment_id INTEGER NOT NULL REFERENCES segments(id) ON DELETE CASCADE, quote TEXT NOT NULL CHECK (length(quote) >= 8), role TEXT NOT NULL CHECK (role IN ('thesis','concession','evidence')), PRIMARY KEY (position_id, segment_id, quote))`,
-  `CREATE TABLE IF NOT EXISTS reactions (id INTEGER PRIMARY KEY, position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE, segment_id INTEGER NOT NULL REFERENCES segments(id) ON DELETE CASCADE, speaker TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('cosign','pushback')))`,
+  `CREATE TABLE IF NOT EXISTS position_quotes (position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE, segment_id INTEGER NOT NULL REFERENCES segments(id), quote TEXT NOT NULL CHECK (length(quote) >= 8), role TEXT NOT NULL CHECK (role IN ('thesis','concession','evidence')), PRIMARY KEY (position_id, segment_id, quote))`,
+  `CREATE TABLE IF NOT EXISTS reactions (id INTEGER PRIMARY KEY, position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE, segment_id INTEGER NOT NULL REFERENCES segments(id), speaker TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('cosign','pushback')))`,
   `CREATE TABLE IF NOT EXISTS episode_digests (item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, summary TEXT NOT NULL, takeaways TEXT NOT NULL, tone TEXT, host_disagreements TEXT NOT NULL DEFAULT '[]', coverage TEXT, prompt_version TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS kb_gate_log (id INTEGER PRIMARY KEY, item_id INTEGER, stage TEXT NOT NULL, reason TEXT NOT NULL, detail TEXT)`,
   `CREATE TABLE IF NOT EXISTS kb_quarantine (id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL, block_id INTEGER, variant TEXT NOT NULL, stage TEXT NOT NULL, reason TEXT NOT NULL, raw TEXT NOT NULL, prompt_version TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
@@ -138,7 +139,7 @@ export function buildP2(meta: { show: string; title: string; date: string }, blo
     + `\nTURNS:\n${lines.join("\n")}`;
 }
 
-export interface GatedPosition { speaker: string; holder: string | null; holder_kind: "speaker" | "source" | "none"; attributed_source: string | null; facet: string; subfacet: string | null; concept: string | null; kind: string; speech_act: string; act_detail: string; context_note: string | null; stance: string; conviction: string; centrality: string; summary: string; word_count: number; attribution: "verified" | "probably"; prior_used: number; entities: { name: string; role: string }[]; quotes: { segment_id: number; quote: string; role: string }[] }
+export interface GatedPosition { speaker: string; holder: string | null; holder_kind: "speaker" | "source" | "none"; attributed_source: string | null; facet: string; subfacet: string | null; concept: string | null; kind: string; speech_act: string; act_detail: string; context_note: string | null; stance: string; conviction: string; centrality: string; summary: string; word_count: number; attribution: "verified" | "probably"; prior_used: number; entities: { name: string; role: string; raw?: string }[]; quotes: { segment_id: number; quote: string; role: string }[] }
 const ENUM = { kind: ["evaluation", "prediction", "recommendation"], speech_act: ["genuine", "concession", "devils_advocate", "sarcasm", "reported_other", "hypothetical"], stance: ["bullish", "bearish", "neutral", "mixed"], conviction: ["firm", "hedged", "tentative"], centrality: ["headline", "segment", "passing"], role: ["thesis", "concession", "evidence"], erole: ["primary", "compared", "context"] };
 
 /** Code gates, 100% of writes: verbatim quotes, quote speaker = position speaker, holder follows the speech act, valid enums and ids. */
@@ -172,7 +173,7 @@ export function gatePosition(p: any, turns: Turn[], block: { s: number; e: numbe
   for (const k of ["kind", "speech_act", "stance", "conviction", "centrality"] as const) if (!(ENUM[k] as string[]).includes(p[k])) return { ok: false, reason: `bad ${k}` };
   const summary = String(p.summary ?? "").trim();
   if (summary.length < 10) return { ok: false, reason: "summary too short" };
-  const ents = (Array.isArray(p.entities) ? p.entities : []).map((e: any) => ({ name: fold(String(e?.name ?? "")), role: ENUM.erole.includes(e?.role) ? e.role : "context" })).filter((e: any) => e.name);
+  const ents = (Array.isArray(p.entities) ? p.entities : []).map((e: any) => ({ name: fold(String(e?.name ?? "")), role: ENUM.erole.includes(e?.role) ? e.role : "context", raw: String(e?.raw ?? e?.name ?? "").trim().slice(0, 80) })).filter((e: any) => e.name);
   if (!ents.some((e: any) => e.role === "primary")) {
     // Deterministic repair, $0: promote a named entity if there is one, else the concept, else the facet (a position about an idea has an idea as its subject)
     const pick = ents.find((e: any) => e.role === "compared") ?? ents.find((e: any) => e.role === "context");
@@ -402,7 +403,7 @@ async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>,
       const ins = await run(env, "INSERT INTO positions (item_id, block_id, variant, speaker, holder, holder_kind, attributed_source, facet, subfacet, concept, kind, speech_act, stance, conviction, centrality, word_count, summary, said_at, attribution, prior_used, prompt_version, polarity, polarity_basis, context_note, act_detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         b.item_id, blockId, variant, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.concept, p.kind, p.speech_act, p.stance, p.conviction, p.centrality, p.word_count, p.summary, said, p.attribution, p.prior_used, pv, polarityOf(p.stance), polarityBasis(p.conviction, p.speech_act), p.context_note, p.act_detail);
       const pid = ins.meta.last_row_id as number; ids.push(pid); stored++;
-      for (const e of p.entities) gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_entities (position_id, entity, role) VALUES (?,?,?)").bind(pid, e.name, e.role));
+      for (const e of p.entities) gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_entities (position_id, entity, role, raw_mention) VALUES (?,?,?,?)").bind(pid, e.name, e.role, e.raw || e.name));
       for (const q of p.quotes) gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_quotes (position_id, segment_id, quote, role) VALUES (?,?,?,?)").bind(pid, q.segment_id, q.quote, q.role));
     }
     for (const rc of Array.isArray(j?.reactions) ? j.reactions : []) {
@@ -449,7 +450,7 @@ async function processP3(env: Env): Promise<Step | null> {
   await run(env, "UPDATE kb_results SET processed=1 WHERE custom_id=?", r.custom_id);
   // stamp what this item was extracted from, so an identical re-post can be skipped and only changed items are re-extracted
   const segs = await all<any>(env, "SELECT speaker, probably, kind, text FROM segments WHERE item_id = ? ORDER BY idx", itemId);
-  if (segs.length) { const h = await hashSegments(segs); await run(env, "INSERT OR REPLACE INTO kb_item_versions (item_id, transcript_hash, label_version, prompt_version) VALUES (?,?,?,?)", itemId, h.transcript, h.label, await pVer(env)); }
+  if (segs.length) { const h = await hashSegments(segs); const pvv = await pVer(env); await run(env, "INSERT OR REPLACE INTO kb_item_versions (item_id, transcript_hash, label_version, prompt_version) VALUES (?,?,?,?)", itemId, h.transcript, h.label, pvv); await stampVersion(env, itemId, h, pvv); }
   return { action: `p3 digest for item ${itemId} (${tk.length} takeaways, ${dropped} dropped by id gate)`, usd: 0 };
 }
 

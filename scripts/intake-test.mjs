@@ -59,7 +59,7 @@ sql("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('monthly_cap_usd'
 r = await post("/api/kb/intake/step");
 ok(/idle|monthly cap|waiting/.test(r.action), "no more labeled episodes, or the cap blocks", JSON.stringify(r));
 
-// re-post path: replacing an episode's segments must not leave quote-less positions behind
+// re-post path (changed words, change-cost fix F3): the extracted episode keeps serving; the new text is a hidden shadow build, so no quote-less positions appear
 {
   const one = (q) => sql(q)[0];
   const row = one("SELECT i.id, i.external_id e FROM items i WHERE EXISTS (SELECT 1 FROM positions p WHERE p.item_id = i.id AND p.variant = 'main') AND EXISTS (SELECT 1 FROM position_quotes q JOIN positions p ON p.id = q.position_id WHERE p.item_id = i.id) LIMIT 1");
@@ -67,10 +67,10 @@ ok(/idle|monthly cap|waiting/.test(r.action), "no more labeled episodes, or the 
   const before = one(`SELECT (SELECT COUNT(*) FROM positions WHERE item_id = ${row.id}) np, (SELECT COUNT(*) FROM kb_done_items WHERE item_id = ${row.id}) nd`);
   const it = { source: "Dunc'd On", external_id: row.e, title: "Intake test re-post", published_at: "2026-11-15", replace: true, segments: Array.from({ length: 12 }, (_, i) => ({ start: i * 20, speaker: i % 2 ? "Danny Leroux" : "Nate Duncan", kind: "analysis", text: filler + " " + i })) };
   const rp = await post("/api/ingest-segments", { items: [it] });
-  ok(rp.replaced === 1, "re-post replaced the episode", JSON.stringify(rp));
+  ok(rp.staged === 1 && rp.replaced === 0, "re-post of changed text is staged as a shadow build, not replaced", JSON.stringify(rp));
   const after = one(`SELECT (SELECT COUNT(*) FROM positions WHERE item_id = ${row.id}) np, (SELECT COUNT(*) FROM topic_blocks WHERE item_id = ${row.id}) nb, (SELECT COUNT(*) FROM kb_done_items WHERE item_id = ${row.id}) nd, (SELECT COUNT(*) FROM positions p WHERE p.variant='main' AND NOT EXISTS (SELECT 1 FROM position_quotes q WHERE q.position_id = p.id)) orphans`);
   ok(before.np > 0 && before.nd === 1, "episode had positions and was marked done before", JSON.stringify(before));
-  ok(after.np === 0 && after.nb === 0 && after.nd === 0, "re-post cleared blocks, positions and the done mark", JSON.stringify(after));
+  ok(after.np === before.np && after.nb > 0 && after.nd === 1, "live episode kept its blocks, positions and done mark", JSON.stringify(after));
   ok(after.orphans === 0, "no position without quotes anywhere", JSON.stringify(after));
 }
 console.log(fails ? `${fails} FAILED` : "all intake checks passed");

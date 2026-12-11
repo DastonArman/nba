@@ -1,4 +1,5 @@
 import { hashSegments } from "./kbversion";
+import { hasDerived, relabelInPlace, stageShadow } from "./kbchange";
 export interface Env {
   DB: D1Database;
   APP_PASSWORD: string;
@@ -11,6 +12,7 @@ export interface Env {
   LLM_PROVIDER?: string;
   ANTHROPIC_API_KEY?: string;
   ANTHROPIC_BASE?: string; // tests only: point at a mock server
+  ASR?: R2Bucket; // raw ASR word JSON and labeler output (F5)
 }
 
 export interface InMessage {
@@ -144,7 +146,8 @@ export const MAX_SEGMENTS_PER_CALL = 1500;
 
 /** Speaker-attributed transcripts from the Mac pipeline. Idempotent on external_id; replace:true re-labels an episode. */
 export async function ingestSegments(env: Env, items: InSegItem[], aliases: { alias: string; canonical: string }[] = []) {
-  let added = 0, replaced = 0, duplicate = 0, skipped = 0, segments = 0;
+  let added = 0, replaced = 0, duplicate = 0, skipped = 0, segments = 0, relabeled = 0, staged = 0;
+  const notes: unknown[] = [];
   const cache = new Map<string, number>();
   for (const it of items) {
     const pub = new Date(it.published_at);
@@ -172,9 +175,19 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
         }
       } catch { /* version table not created yet */ }
       itemId = existing.id;
-      // Re-posting replaces the segments, and position_quotes cascades from them. Quotes would vanish
-      // while positions stayed, so drop the derived KB rows too and let intake extract the item again.
-      for (const sql of ["DELETE FROM topic_blocks WHERE item_id = ?", "DELETE FROM episode_digests WHERE item_id = ?", "DELETE FROM kb_done_items WHERE item_id = ?"]) {
+      // An item with derived rows (blocks, positions, quotes) is never deleted in place:
+      //  - same words and turn boundaries, new labels  -> UPDATE the labels in place (F1), nothing is re-extracted
+      //  - changed words or boundaries                -> write a hidden shadow build next to it; it replaces the live one only after its gates pass (F3)
+      if (await hasDerived(env, itemId)) {
+        const rl = await relabelInPlace(env, itemId, segs);
+        if (rl.ok) { relabeled++; notes.push({ external_id: it.external_id, relabel: rl }); continue; }
+        const live = (await env.DB.prepare("SELECT id, external_id, source_id, published_at FROM items WHERE id = ?").bind(itemId).first<any>())!;
+        const sh = await stageShadow(env, live, it, segs, rl.reason ?? "text_change");
+        staged++; segments += segs.length; notes.push({ external_id: it.external_id, staged: sh, why: rl.reason });
+        continue;
+      }
+      // nothing derived yet: safe to replace in place
+      for (const sql of ["DELETE FROM kb_done_items WHERE item_id = ?"]) {
         try { await env.DB.prepare(sql).bind(itemId).run(); } catch { /* KB tables not created yet */ }
       }
       await env.DB.batch([
@@ -202,5 +215,5 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
     await env.DB.prepare("INSERT OR REPLACE INTO aliases (alias, canonical) VALUES (?,?)").bind(a.alias.toLowerCase().trim(), a.canonical.toLowerCase().trim()).run();
     aliasesSaved++;
   }
-  return { added, replaced, duplicate, skipped, segments, aliases: aliasesSaved };
+  return { added, replaced, relabeled, staged, duplicate, skipped, segments, aliases: aliasesSaved, ...(notes.length ? { notes } : {}) };
 }

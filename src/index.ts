@@ -12,6 +12,8 @@ import { E2E_HANDLER, e2eReport } from "./kbe2e";
 import { INTAKE_HANDLER, intakeStep } from "./kbintake";
 import { EMBED_HANDLER, embedBatch, embedStatus } from "./kbembed";
 import { JUDGE_HANDLER, judgeStatus } from "./kbjudge";
+import { promoteStep, putArtifact, getArtifact, ARTIFACT_KINDS, MAX_ARTIFACT_BYTES } from "./kbchange";
+import { runKbTool } from "./kbtools";
 const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER };
 import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
@@ -173,6 +175,22 @@ export default {
       if (op === "judge/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_judge", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "embed/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_embed", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "e2e/report") return Response.json(await e2eReport(env));
+      if (op === "promote" && req.method === "POST") return Response.json(await promoteStep(env));
+      if (op === "tool" && req.method === "POST") {
+        const d = (await req.json().catch(() => null)) as { name?: string; args?: Record<string, unknown> } | null;
+        if (!d?.name) return new Response("bad request", { status: 400 });
+        try { return Response.json(await runKbTool(env, d.name, d.args ?? {})); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
+      }
+      if (op === "artifact") {
+        const ext = url.searchParams.get("id") ?? "", kind = url.searchParams.get("kind") ?? "";
+        if (!ext || !ARTIFACT_KINDS.includes(kind)) return new Response("bad request (id and kind=asr|labels)", { status: 400 });
+        if (req.method === "PUT") {
+          const len = Number(req.headers.get("content-length") ?? 0);
+          if (len > MAX_ARTIFACT_BYTES) return new Response("too large", { status: 413 });
+          try { return Response.json(await putArtifact(env, ext, kind, await req.arrayBuffer())); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
+        }
+        if (req.method === "GET") { const o = await getArtifact(env, ext, kind); return o ? new Response(o.body, { headers: { "content-type": "application/json", "x-sha256": o.customMetadata?.sha256 ?? "" } }) : new Response("not found", { status: 404 }); }
+      }
       return new Response("not found", { status: 404 });
     }
 
