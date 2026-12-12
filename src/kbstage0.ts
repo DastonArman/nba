@@ -39,7 +39,7 @@ interface Out { text: string; usd: number }
 async function claude(env: Env, system: string, user: string, max = 600): Promise<Out> {
   const key = env.ANTHROPIC_API_KEY; if (!key) throw new JobError("ANTHROPIC_API_KEY missing", false);
   const model = await setting(env, "s0_model_sonnet", "claude-sonnet-5-5");
-  const r = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model, max_tokens: max, temperature: 0, system, messages: [{ role: "user", content: user }] }) });
+  const r = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model, max_tokens: max, system, messages: [{ role: "user", content: user }] }) });
   if (!r.ok) throw new JobError(`anthropic ${r.status} ${(await r.text()).slice(0, 120)}`, [408, 429, 500, 502, 503, 529].includes(r.status));
   const j: any = await r.json();
   return { text: (j.content ?? []).map((c: any) => c.text ?? "").join(""), usd: ((j.usage?.input_tokens ?? 0) * PRICE.sonnet[0] + (j.usage?.output_tokens ?? 0) * PRICE.sonnet[1]) / 1e6 };
