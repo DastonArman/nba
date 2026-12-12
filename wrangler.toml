@@ -11,6 +11,11 @@ migrations_dir = "migrations"
 [triggers]
 crons = ["* * * * *"]
 
+# F5: raw ASR word JSON + labeler output. Create the bucket once (R2 free tier: 10 GB, 1M writes/month): wrangler r2 bucket create nba-kb-asr
+[[r2_buckets]]
+binding = "ASR"
+bucket_name = "nba-kb-asr"
+
 # Workers AI: free gpt-oss fallback for chat. Whisper stays off until WHISPER_MAX_USD is set.
 [ai]
 binding = "AI"

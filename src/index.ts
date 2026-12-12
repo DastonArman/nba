@@ -1,9 +1,21 @@
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
-import { Env, InItem, InMessage, ingest, ingestItems, knownIds } from "./ingest";
+import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { answer } from "./ask";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
+import { recordFact, expireClaims, type FactIn } from "./claims";
 import { adminPage } from "./admin";
+import { oauthRoutes } from "./oauth";
+import { enqueue, setSetting, status as jobStatus, tick as jobTick, HANDLERS } from "./jobs";
+import { KB_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
+import { E2E_HANDLER, e2eReport } from "./kbe2e";
+import { INTAKE_HANDLER, intakeStep } from "./kbintake";
+import { EMBED_HANDLER, embedBatch, embedStatus } from "./kbembed";
+import { JUDGE_HANDLER, judgeStatus } from "./kbjudge";
+import { promoteStep, putArtifact, getArtifact, ARTIFACT_KINDS, MAX_ARTIFACT_BYTES } from "./kbchange";
+import { runKbTool } from "./kbtools";
+const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER };
+import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -87,6 +99,10 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
 
+    const oa = await oauthRoutes(req, env);
+    if (oa) return oa;
+    if (url.pathname === "/mcp") return mcpRoute(req, env);
+
     if (url.pathname === "/api/ingest" && req.method === "POST") {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
       if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
@@ -105,6 +121,87 @@ export default {
       }
       if (!Array.isArray(data?.items) || data!.items!.length > 20) return new Response("bad request (max 20 items)", { status: 400 });
       return Response.json(await ingestItems(env, data!.items!));
+    }
+
+    if (url.pathname.startsWith("/api/jobs/")) {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const op = url.pathname.slice(10);
+      if (op === "status") return Response.json(await jobStatus(env));
+      if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+      const d = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      if (op === "tick") return Response.json(await jobTick(env, ALL_HANDLERS));
+      if (op === "enqueue") {
+        if (typeof d.kind !== "string" || typeof d.target !== "string" || typeof d.slot !== "string") return new Response("bad request", { status: 400 });
+        return Response.json({ created: await enqueue(env, d.kind, d.target, d.slot, d.payload ?? {}, { max_attempts: Number(d.max_attempts) || undefined }) });
+      }
+      if (op === "control") { // kill switch and caps; caps default to 0, so nothing spends until set on purpose
+        if (typeof d.kill === "boolean") await setSetting(env, "kill", d.kill ? "1" : "0");
+        for (const k of ["monthly_cap_usd", "daily_cap_usd"]) if (typeof d[k] === "number" && d[k] as number >= 0) await setSetting(env, k, String(d[k]));
+        return Response.json(await jobStatus(env));
+      }
+      return new Response("not found", { status: 404 });
+    }
+
+    if (url.pathname === "/api/ingest-segments") {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const d = (await req.json().catch(() => null)) as { items?: InSegItem[]; aliases?: { alias: string; canonical: string }[] } | null;
+      const n = (d?.items ?? []).reduce((a, i) => a + (Array.isArray(i?.segments) ? i.segments.length : 0), 0);
+      if (!Array.isArray(d?.items) || d!.items!.length > 3 || n > MAX_SEGMENTS_PER_CALL) return new Response(`bad request (max 3 items and ${MAX_SEGMENTS_PER_CALL} segments per call)`, { status: 400 });
+      return Response.json(await ingestSegments(env, d!.items!, d!.aliases ?? []));
+    }
+
+    if (url.pathname.startsWith("/api/kb/")) {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const op = url.pathname.slice(8);
+      if (op === "init" && req.method === "POST") { for (const s of KB_DDL) await env.DB.prepare(s).run(); return Response.json({ ok: true, statements: KB_DDL.length }); }
+      if (op === "start" && req.method === "POST") {
+        const d = (await req.json().catch(() => null)) as { items?: { item_id: number; show: string }[] } | null;
+        if (!Array.isArray(d?.items) || !d!.items!.length || d!.items!.length > 12) return new Response("bad request (1-12 items)", { status: 400 });
+        for (const i of d!.items!) await env.DB.prepare("INSERT OR IGNORE INTO kb_test_items (item_id, show) VALUES (?,?)").bind(Number(i.item_id), String(i.show)).run();
+        return Response.json({ created: await enqueue(env, "kb_advance", "test1", "0000", { n: 0 }) });
+      }
+      if (op === "advance" && req.method === "POST") return Response.json(await kbAdvance(env));
+      if (op === "report") return Response.json(await kbReport(env));
+      if (op === "e2e/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_e2e", "e2e1", "000", { n: 0 }) });
+      if (op === "intake/step" && req.method === "POST") return Response.json(await intakeStep(env));
+      if (op === "intake/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_intake", "main", String(Math.floor(Date.now() / 1000)), {}) });
+      if (op === "embed/step" && req.method === "POST") return Response.json(await embedBatch(env));
+      if (op === "embed/status") return Response.json(await embedStatus(env));
+      if (op === "judge/step" && req.method === "POST") return Response.json(await JUDGE_HANDLER.run(env, {}, null as any));
+      if (op === "judge/status") return Response.json(await judgeStatus(env));
+      if (op === "judge/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_judge", "main", String(Math.floor(Date.now() / 1000)), {}) });
+      if (op === "embed/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_embed", "main", String(Math.floor(Date.now() / 1000)), {}) });
+      if (op === "e2e/report") return Response.json(await e2eReport(env));
+      if (op === "promote" && req.method === "POST") return Response.json(await promoteStep(env));
+      if (op === "tool" && req.method === "POST") {
+        const d = (await req.json().catch(() => null)) as { name?: string; args?: Record<string, unknown> } | null;
+        if (!d?.name) return new Response("bad request", { status: 400 });
+        try { return Response.json(await runKbTool(env, d.name, d.args ?? {})); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
+      }
+      if (op === "artifact") {
+        const ext = url.searchParams.get("id") ?? "", kind = url.searchParams.get("kind") ?? "";
+        if (!ext || !ARTIFACT_KINDS.includes(kind)) return new Response("bad request (id and kind=asr|labels)", { status: 400 });
+        if (req.method === "PUT") {
+          const len = Number(req.headers.get("content-length") ?? 0);
+          if (len > MAX_ARTIFACT_BYTES) return new Response("too large", { status: 413 });
+          try { return Response.json(await putArtifact(env, ext, kind, await req.arrayBuffer())); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
+        }
+        if (req.method === "GET") { const o = await getArtifact(env, ext, kind); return o ? new Response(o.body, { headers: { "content-type": "application/json", "x-sha256": o.customMetadata?.sha256 ?? "" } }) : new Response("not found", { status: 404 }); }
+      }
+      return new Response("not found", { status: 404 });
+    }
+
+    if (url.pathname === "/api/ingest-claims") {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const d = (await req.json().catch(() => null)) as { facts?: FactIn[] } | null;
+      if (!Array.isArray(d?.facts) || d!.facts!.length > 50) return new Response("bad request (max 50 facts per call)", { status: 400 });
+      const out = [];
+      for (const f of d!.facts!) out.push(await recordFact(env, f));
+      return Response.json({ results: out, expired: await expireClaims(env, new Date().toISOString().slice(0, 10)) });
     }
 
     if (url.pathname.startsWith("/api/whisper/")) {
@@ -141,7 +238,7 @@ export default {
     if (m) return itemPage(env, Number(m[1]));
     if (url.pathname === "/api/search") {
       const q = url.searchParams;
-      const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined };
+      const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
     if (url.pathname === "/admin") return adminPage(env);
@@ -151,5 +248,6 @@ export default {
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
+    ctx.waitUntil(jobTick(env, ALL_HANDLERS).catch(() => undefined));
   },
 } satisfies ExportedHandler<Env>;

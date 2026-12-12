@@ -1,3 +1,5 @@
+import { hashSegments } from "./kbversion";
+import { hasDerived, relabelInPlace, stageShadow } from "./kbchange";
 export interface Env {
   DB: D1Database;
   APP_PASSWORD: string;
@@ -8,6 +10,9 @@ export interface Env {
   GEMINI_MODEL?: string;
   GEMINI_FALLBACK_MODEL?: string;
   LLM_PROVIDER?: string;
+  ANTHROPIC_API_KEY?: string;
+  ANTHROPIC_BASE?: string; // tests only: point at a mock server
+  ASR?: R2Bucket; // raw ASR word JSON and labeler output (F5)
 }
 
 export interface InMessage {
@@ -124,4 +129,91 @@ export async function knownIds(env: Env, ids: string[]): Promise<string[]> {
     out.push(...rows.results.map((r) => r.external_id));
   }
   return out;
+}
+
+export interface InSegment {
+  start?: number | null;     // seconds from episode start
+  speaker?: string | null;   // null when unknown
+  probably?: boolean;        // best guess, shown to the reader as "probably"
+  conf?: number | null;
+  kind?: "analysis" | "banter" | "ad" | "report";
+  text: string;
+}
+export interface InSegItem extends Omit<InItem, "body"> { segments: InSegment[]; replace?: boolean }
+
+const KINDS = new Set(["analysis", "banter", "ad", "report"]);
+export const MAX_SEGMENTS_PER_CALL = 1500;
+
+/** Speaker-attributed transcripts from the Mac pipeline. Idempotent on external_id; replace:true re-labels an episode. */
+export async function ingestSegments(env: Env, items: InSegItem[], aliases: { alias: string; canonical: string }[] = []) {
+  let added = 0, replaced = 0, duplicate = 0, skipped = 0, segments = 0, relabeled = 0, staged = 0;
+  const notes: unknown[] = [];
+  const cache = new Map<string, number>();
+  for (const it of items) {
+    const pub = new Date(it.published_at);
+    const segs = (it.segments ?? []).filter((s) => s && typeof s.text === "string" && s.text.trim());
+    if (!it.source || !it.external_id || !it.title || !segs.length || isNaN(pub.getTime())) { skipped++; continue; }
+    let sid = cache.get(it.source);
+    if (!sid) {
+      await env.DB.prepare("INSERT OR IGNORE INTO sources (name, kind, match) VALUES (?,?,?)")
+        .bind(it.source, it.via ?? "whisper", `transcript:${it.source.toLowerCase()}`).run();
+      sid = (await env.DB.prepare("SELECT id FROM sources WHERE match = ?").bind(`transcript:${it.source.toLowerCase()}`).first<{ id: number }>())!.id;
+      cache.set(it.source, sid);
+    }
+    // body keeps the item page and old search working: speaker-prefixed text, ads removed
+    const body = segs.filter((s) => s.kind !== "ad").map((s) => (s.speaker ? `[${s.speaker}${s.probably ? " (probably)" : ""}] ` : "") + s.text.trim()).join("\n\n");
+    const existing = await env.DB.prepare("SELECT id FROM items WHERE external_id = ?").bind(it.external_id).first<{ id: number }>();
+    let itemId: number;
+    if (existing && !it.replace) { duplicate++; continue; }
+    if (existing) {
+      // identical words and labels as when it was extracted: nothing changed, so keep its segments, quotes and positions
+      try {
+        const v = await env.DB.prepare("SELECT transcript_hash, label_version FROM kb_item_versions WHERE item_id = ?").bind(existing.id).first<{ transcript_hash: string; label_version: string }>();
+        if (v) {
+          const h = await hashSegments(segs.map((s) => ({ speaker: s.speaker ?? null, probably: s.probably ? 1 : 0, kind: KINDS.has(s.kind ?? "") ? (s.kind as string) : "analysis", text: s.text.trim() })));
+          if (h.transcript === v.transcript_hash && h.label === v.label_version) { duplicate++; continue; }
+        }
+      } catch { /* version table not created yet */ }
+      itemId = existing.id;
+      // An item with derived rows (blocks, positions, quotes) is never deleted in place:
+      //  - same words and turn boundaries, new labels  -> UPDATE the labels in place (F1), nothing is re-extracted
+      //  - changed words or boundaries                -> write a hidden shadow build next to it; it replaces the live one only after its gates pass (F3)
+      if (await hasDerived(env, itemId)) {
+        const rl = await relabelInPlace(env, itemId, segs);
+        if (rl.ok) { relabeled++; notes.push({ external_id: it.external_id, relabel: rl }); continue; }
+        const live = (await env.DB.prepare("SELECT id, external_id, source_id, published_at FROM items WHERE id = ?").bind(itemId).first<any>())!;
+        const sh = await stageShadow(env, live, it, segs, rl.reason ?? "text_change");
+        staged++; segments += segs.length; notes.push({ external_id: it.external_id, staged: sh, why: rl.reason });
+        continue;
+      }
+      // nothing derived yet: safe to replace in place
+      for (const sql of ["DELETE FROM kb_done_items WHERE item_id = ?"]) {
+        try { await env.DB.prepare(sql).bind(itemId).run(); } catch { /* KB tables not created yet */ }
+      }
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM segments WHERE item_id = ?").bind(itemId),
+        env.DB.prepare("DELETE FROM chunks WHERE item_id = ?").bind(itemId),
+        env.DB.prepare("UPDATE items SET title = ?, url = ?, body = ?, author = ? WHERE id = ?").bind(it.title, it.url ?? null, body, it.author ?? it.source, itemId),
+      ]);
+      replaced++;
+    } else {
+      const ins = await env.DB.prepare(
+        "INSERT INTO items (source_id, external_id, title, author, url, published_at, body) VALUES (?,?,?,?,?,?,?)",
+      ).bind(sid, it.external_id, it.title, it.author ?? it.source, it.url ?? null, pub.toISOString(), body).run();
+      itemId = ins.meta.last_row_id;
+      added++;
+    }
+    const stmts = segs.map((s, i) => env.DB.prepare(
+      "INSERT INTO segments (item_id, idx, start_s, speaker, probably, conf, kind, text) VALUES (?,?,?,?,?,?,?,?)",
+    ).bind(itemId, i, s.start ?? null, s.speaker ?? null, s.probably ? 1 : 0, s.conf ?? null, KINDS.has(s.kind ?? "") ? s.kind : "analysis", s.text.trim()));
+    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+    segments += stmts.length;
+  }
+  let aliasesSaved = 0;
+  for (const a of aliases.slice(0, 200)) {
+    if (!a?.alias || !a?.canonical) continue;
+    await env.DB.prepare("INSERT OR REPLACE INTO aliases (alias, canonical) VALUES (?,?)").bind(a.alias.toLowerCase().trim(), a.canonical.toLowerCase().trim()).run();
+    aliasesSaved++;
+  }
+  return { added, replaced, relabeled, staged, duplicate, skipped, segments, aliases: aliasesSaved, ...(notes.length ? { notes } : {}) };
 }
