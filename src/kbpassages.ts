@@ -71,11 +71,26 @@ export const PASSAGE_HANDLER: Handler = {
   },
 };
 
+let spkCache: { at: number; owners: Map<string, Set<string>> } | null = null;
+/** Speakers named in a query by a unique first or last name token (e.g. "lowe", "nekias"), from speakers with 100+ live turns. */
+export async function speakersIn(env: Env, query: string): Promise<string[]> {
+  if (!spkCache || Date.now() - spkCache.at > 600_000) {
+    const rows = (await env.DB.prepare(`SELECT sg.speaker FROM segments sg JOIN items i ON i.id = sg.item_id WHERE ${await visibleCond(env, "i")} AND sg.speaker IS NOT NULL AND sg.speaker NOT LIKE 'Guest%' GROUP BY sg.speaker HAVING COUNT(*) >= 100`).all<{ speaker: string }>()).results;
+    const owners = new Map<string, Set<string>>();
+    for (const r of rows) for (const t of r.speaker.toLowerCase().split(/\s+/)) if (t.length >= 4) { if (!owners.has(t)) owners.set(t, new Set()); owners.get(t)!.add(r.speaker); }
+    spkCache = { at: Date.now(), owners };
+  }
+  const out = new Set<string>();
+  for (const t of searchTerms(query)) { const o = spkCache.owners.get(t); if (o && o.size === 1) o.forEach((x) => out.add(x)); }
+  return [...out];
+}
+
 export interface PassageHit { passage_id: number; seg_id: number; text: string; via: "kw" | "vec" }
 const like = (s: string) => `%${s.toLowerCase().replace(/[%_]/g, " ")}%`;
 
 /** Best passages for a query by keyword (bm25) and by meaning, each best first, restricted to visible turns. */
-export async function passageLists(env: Env, query: string, f: { show?: string; since?: string; speaker?: string }): Promise<{ kw: PassageHit[]; vec: PassageHit[] }> {
+export async function passageLists(env: Env, query: string, f: { show?: string; since?: string; speaker?: string }): Promise<{ kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[]; speakers: string[] }> {
+  const speakers = f.speaker ? [] : await speakersIn(env, query);
   const vis = await visibleCond(env, "i");
   const where = [vis, "sg.kind != 'ad'"], args: unknown[] = [];
   if (f.show) { where.push("lower(s.name) LIKE ?"); args.push(like(f.show)); }
@@ -93,14 +108,20 @@ export async function passageLists(env: Env, query: string, f: { show?: string; 
   if (ai && vec) {
     try {
       const e = await ai.run(EMBED_MODEL, { text: [query.slice(0, 500)] });
-      const res = await vec.query(e.data[0], { topK: 50, returnMetadata: "none" });
+      const res = await vec.query(e.data[0], { topK: 100, returnMetadata: "none" });
       const ids = (res.matches ?? []).map((m: any) => Number(String(m.id).slice(1))).filter((n: number) => n > 0);
       if (ids.length) {
-        const rows = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text ${from} WHERE p.id IN (SELECT value FROM json_each(?)) AND ${where.join(" AND ")}`).bind(JSON.stringify(ids), ...args).all<any>()).results;
+        const rows = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text, sg.speaker ${from} WHERE p.id IN (SELECT value FROM json_each(?)) AND ${where.join(" AND ")}`).bind(JSON.stringify(ids), ...args).all<any>()).results;
         const by = new Map<number, any>(rows.map((r) => [r.passage_id, r]));
         vecs = ids.map((id: number) => by.get(id)).filter(Boolean).map((r: any) => ({ ...r, via: "vec" as const }));
       }
     } catch { /* meaning search unavailable: keyword passages only */ }
   }
-  return { kw, vec: vecs };
+  const spk = new Set(speakers);
+  let kwS: PassageHit[] = [];
+  if (speakers.length) {
+    const terms2 = await expandTerms(env, searchTerms(query));
+    if (terms2.length) { try { kwS = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE passages_fts MATCH ? AND ${where.join(" AND ")} AND sg.speaker IN (SELECT value FROM json_each(?)) ORDER BY bm25(passages_fts) LIMIT 40`).bind(terms2.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR "), ...args, JSON.stringify(speakers)).all<any>()).results.map((r) => ({ ...r, via: "kw" as const })); } catch { /* not migrated */ } }
+  }
+  return { kw, vec: vecs.slice(0, 50), kwS, vecS: vecs.filter((h: any) => spk.has(h.speaker)), speakers };
 }
