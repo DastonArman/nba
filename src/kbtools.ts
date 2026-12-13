@@ -73,11 +73,11 @@ async function queryPositions(env: Env, a: any) {
     FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")}
     ORDER BY p.said_at DESC, CASE p.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, p.id LIMIT ? OFFSET ?`).bind(...b, limit + 1, offset).all<any>()).results;
   const page = rows.slice(0, limit), ids = JSON.stringify(page.map((r) => r.id));
-  const ents = page.length ? (await env.DB.prepare("SELECT position_id, entity, role FROM position_entities WHERE position_id IN (SELECT value FROM json_each(?))").bind(ids).all<any>()).results : [];
+  const ents = page.length ? (await env.DB.prepare("SELECT position_id, entity, role, inferred FROM position_entities WHERE position_id IN (SELECT value FROM json_each(?))").bind(ids).all<any>()).results : [];
   const qs = page.length ? (await env.DB.prepare("SELECT q.position_id, q.segment_id, q.quote, q.role, sg.speaker, sg.start_s FROM position_quotes q JOIN segments sg ON sg.id = q.segment_id WHERE q.position_id IN (SELECT value FROM json_each(?)) ORDER BY q.position_id, q.role").bind(ids).all<any>()).results : [];
   const results = page.map((r) => ({
     position_id: r.id, speaker: r.speaker, probably: r.attribution === "probably", holder: r.holder, holder_kind: r.holder_kind, attributed_source: r.attributed_source,
-    entities: ents.filter((e) => e.position_id === r.id).map((e) => ({ name: e.entity, role: e.role })), facet: r.facet, subfacet: r.subfacet, kind: r.kind, speech_act: r.speech_act,
+    entities: ents.filter((e) => e.position_id === r.id).map((e) => ({ name: e.entity, role: e.role, ...(e.inferred ? { inferred: true } : {}) })), facet: r.facet, subfacet: r.subfacet, kind: r.kind, speech_act: r.speech_act,
     stance: { label: r.polarity_basis === "firm" ? r.polarity : "leaning_" + r.polarity, reliable: r.polarity_basis === "firm" }, conviction: r.conviction, centrality: r.centrality, summary: r.summary,
     said_at: r.said_at, show: r.show, episode: r.episode, flagged: !!r.flagged,
     ...(r.status === "held" ? { held: true, held_reason: r.judge_reason ?? "failed the automatic check" } : {}),
@@ -93,8 +93,9 @@ async function searchCorpus(env: Env, a: any) {
   const terms = await expandTerms(env, searchTerms(query)), match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
   let blocks: any[] = [];
   if (terms.length && !a.speaker) { try { blocks = (await env.DB.prepare(`SELECT b.id block_id, b.item_id, b.title, b.outline, b.tone, i.title episode, i.published_at, s.name show FROM topic_blocks_fts JOIN topic_blocks b ON b.id = topic_blocks_fts.rowid JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE topic_blocks_fts MATCH ? AND ${await visibleCond(env, "i")} ORDER BY bm25(topic_blocks_fts) LIMIT 5`).bind(match).all<any>()).results; } catch { /* no blocks yet */ } }
-  const hits = a.speaker ? [] : await meaningHits(env, query, 12);
-  const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)]).slice(0, 8) : [];
+  // Stage 0 card (Dec 13): plan retrieval fix = rank fusion k=60 over keyword (FTS5 blocks) + Vectorize top 20; wider list, 12 fused results
+  const hits = a.speaker ? [] : await meaningHits(env, query, 20);
+  const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)], 60).slice(0, 12) : [];
   const ranked = await resolveRanked(env, fused);
   return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: seg.returned, fallback: seg.fallback, results: seg.results.map((r) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link })) }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
 }
