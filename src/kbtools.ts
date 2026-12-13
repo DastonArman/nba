@@ -94,7 +94,13 @@ async function searchCorpus(env: Env, a: any) {
   let blocks: any[] = [];
   if (terms.length && !a.speaker) { try { blocks = (await env.DB.prepare(`SELECT b.id block_id, b.item_id, b.title, b.outline, b.tone, i.title episode, i.published_at, s.name show FROM topic_blocks_fts JOIN topic_blocks b ON b.id = topic_blocks_fts.rowid JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE topic_blocks_fts MATCH ? AND ${await visibleCond(env, "i")} ORDER BY bm25(topic_blocks_fts) LIMIT 5`).bind(match).all<any>()).results; } catch { /* no blocks yet */ } }
   // Stage 0 card (Dec 13): plan retrieval fix = rank fusion k=60 over keyword (FTS5 blocks) + Vectorize top 20; wider list, 12 fused results
-  const hits = a.speaker ? [] : await meaningHits(env, query, 20);
+  let hits = await meaningHits(env, query, 20);
+  if (a.speaker) {
+    // vectors carry no speaker: with a speaker filter keep only position hits whose speaker matches; blocks and digests are multi-speaker, so they drop out
+    const pos = hits.filter((h) => h.kind === "p").map((h) => h.ref);
+    const ok = pos.length ? new Set((await env.DB.prepare("SELECT id FROM positions WHERE id IN (SELECT value FROM json_each(?)) AND lower(speaker) LIKE ?").bind(JSON.stringify(pos), like(String(a.speaker))).all<{ id: number }>()).results.map((r) => r.id)) : new Set<number>();
+    hits = hits.filter((h) => h.kind === "p" && ok.has(h.ref));
+  }
   const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)], 60).slice(0, 8) : [];
   const ranked = await resolveRanked(env, fused);
   return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: seg.returned, fallback: seg.fallback, results: seg.results.map((r) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link })) }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
@@ -102,7 +108,7 @@ async function searchCorpus(env: Env, a: any) {
 
 async function getContext(env: Env, a: any) {
   const id = Math.floor(+a.segment_id); if (!id) throw new Error("segment_id is required");
-  const s = await env.DB.prepare("SELECT item_id FROM segments WHERE id = ?").bind(id).first<{ item_id: number }>(); if (!s) throw new Error("unknown segment_id");
+  const s = await env.DB.prepare(`SELECT g.item_id FROM segments g JOIN items i ON i.id = g.item_id WHERE g.id = ? AND ${await visibleCond(env, "i")}`).bind(id).first<{ item_id: number }>(); if (!s) throw new Error("unknown segment_id");
   const bf = Math.min(Math.max(Math.floor(+a.before || 3), 0), 8), af = Math.min(Math.max(Math.floor(+a.after || 3), 0), 8);
   const rows = (await env.DB.prepare("SELECT id, speaker, probably, kind, text FROM segments WHERE item_id = ? AND id BETWEEN ? AND ? ORDER BY id").bind(s.item_id, id - bf, id + af).all<any>()).results;
   return { segment_id: id, turns: rows.map((r) => ({ segment_id: r.id, speaker: r.speaker, probably: !!r.probably, kind: r.kind, text: r.text, is_target: r.id === id })) };
