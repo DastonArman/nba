@@ -86,11 +86,13 @@ async function pool<T>(items: T[], f: (x: T) => Promise<void>) { for (let i = 0;
 async function done(env: Env, gate: string): Promise<Set<string>> { return new Set((await env.DB.prepare("SELECT substr(key, ?) k FROM kb_report WHERE key LIKE ?").bind(`s0:${gate}:`.length + 1, `s0:${gate}:%`).all<{ k: string }>()).results.map((r) => r.k)); }
 
 async function stepSpeaker(env: Env): Promise<number> {
-  const sample = await speakerSample(env), have = await done(env, "speaker");
+  // a row is complete only when BOTH judges returned a verdict (Gemini thinking once ate the budget and left nulls)
+  const sample = await speakerSample(env);
+  const have = new Set((await env.DB.prepare("SELECT substr(key, 12) k FROM kb_report WHERE key LIKE 's0:speaker:%' AND json_extract(value,'$.flash') IS NOT NULL AND json_extract(value,'$.sonnet') IS NOT NULL").all<{ k: string }>()).results.map((r) => r.k));
   const todo = sample.filter((t) => !have.has(String(t.id))).slice(0, 20);
   await pool(todo, async (t) => {
-    const p = await speakerPrompt(env, t);
-    const [a, b] = await Promise.all([once(() => claude(env, "You audit speaker labels. Reply with JSON only.", p, 250)), once(() => gemini(env, "flash", p, 250))]);
+    const p = await speakerPrompt(env, t), old = await getR(env, `s0:speaker:${t.id}`);
+    const [a, b] = await Promise.all([old?.sonnet ? Promise.resolve({ text: JSON.stringify(old.sonnet), usd: 0 }) : once(() => claude(env, "You audit speaker labels. Reply with JSON only.", p, 500)), once(() => gemini(env, "flash", p, 250))]);
     await addSpend(env, "speaker", "sonnet", a.usd); await addSpend(env, "speaker", "flash", b.usd);
     await putR(env, `s0:speaker:${t.id}`, { id: t.id, item_id: t.item_id, show: t.show, speaker: t.speaker, sonnet: parseJson(a.text), flash: parseJson(b.text) });
   });
@@ -209,7 +211,15 @@ async function stepKey(env: Env): Promise<number> {
   const todo = KEY_EPS.filter((id) => !have.has(String(id))).slice(0, 2);
   await pool(todo, async (id) => {
     const e = await epText(env, id);
-    const [a, b] = await Promise.all([once(() => gemini(env, "pro", KEY_PROMPT(e.title, e.text), 4000)), once(() => oss(env, "You extract key takes. Reply with JSON only.", KEY_PROMPT(e.title, e.text.slice(0, 180000)), 5000))]);
+    // Gemini preview models 429 or truncate on a whole episode: ask per third of the transcript (5 takes each) and merge. Turn numbers stay global.
+    const lines = e.turns.map((t, i) => `[${i + 1}] ${t.speaker ?? "UNKNOWN"}: ${t.text}`), per = Math.ceil(lines.length / 3);
+    let merged: any[] = [], usd = 0;
+    for (let c = 0; c < 3; c++) {
+      const r = await once(() => gemini(env, "pro", KEY_PROMPT(e.title, lines.slice(c * per, (c + 1) * per).join("\n")).replace("List the 12 most", "List the 5 most"), 2000));
+      usd += r.usd; const tk = parseJson(r.text)?.takes; if (Array.isArray(tk)) merged.push(...tk);
+    }
+    const a = { text: JSON.stringify({ takes: merged }), usd };
+    const b = await once(() => oss(env, "You extract key takes. Reply with JSON only.", KEY_PROMPT(e.title, e.text.slice(0, 180000)), 5000));
     await addSpend(env, "key", "pro", a.usd);
     const pro = tie(parseJson(a.text)?.takes, e.turns), os = tie(parseJson(b.text)?.takes, e.turns);
     const near = (x: number, y: number) => Math.abs(x - y) <= 1;
@@ -220,7 +230,7 @@ async function stepKey(env: Env): Promise<number> {
     const turnOf = new Map(e.turns.map((t, i) => [t.id, i + 1]));
     const posTurns = posSegs.map((s) => turnOf.get(s)!).filter(Boolean);
     const found = key.filter((k) => posTurns.some((n) => near(n, k.n)));
-    await putR(env, `s0:key:${id}`, { item_id: id, pro_takes: pro.length, oss_takes: os.length, intersection: inter.length, rule, key_total: key.length, found: found.length, missed: key.filter((k) => !found.includes(k)).map((k) => ({ n: k.n, speaker: k.speaker, take: k.take })), pos_turns: posTurns });
+    await putR(env, `s0:key:${id}`, { item_id: id, keyset: key.map((k) => ({ n: k.n, seg: k.seg, speaker: k.speaker })), pro_takes: pro.length, oss_takes: os.length, intersection: inter.length, rule, key_total: key.length, found: found.length, missed: key.filter((k) => !found.includes(k)).map((k) => ({ n: k.n, speaker: k.speaker, take: k.take })), pos_turns: posTurns });
   });
   return todo.length;
 }
