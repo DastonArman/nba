@@ -12,6 +12,8 @@ import { buildPrompt, isFail, loadInput, parseVerdict, type JudgeInput } from ".
 const now = () => Math.floor(Date.now() / 1000);
 const S0_ITEMS = [157, 152, 140, 98, 105, 120, 128, 131, 84, 201, 186, 180, 177, 241, 230, 227, 217, 265, 260, 258, 252, 251, 123, 199, 246];
 const ITEM_LIST = S0_ITEMS.join(",");
+/** Overreach re-audit after the summary-wording fix: the 10 re-extracted eps (5 canary + 5 more, one per show). Use ITEM_LIST for the first pass. */
+const OV_ITEMS = "157,105,201,241,265,152,120,186,230,260";
 export const GATES = ["speaker", "names", "overreach", "mutation", "key", "mcp"] as const;
 type Gate = (typeof GATES)[number];
 
@@ -46,8 +48,8 @@ async function claude(env: Env, system: string, user: string, max = 600): Promis
 }
 async function gemini(env: Env, tier: "pro" | "flash" | "flashlite", prompt: string, max = 800): Promise<Out> {
   const key = env.GEMINI_API_KEY; if (!key) throw new JobError("GEMINI_API_KEY missing", false);
-  const model = tier === "pro" ? await setting(env, "s0_model_pro", "gemini-3.5-pro") : tier === "flash" ? await setting(env, "s0_model_flash", "gemini-3.5-flash") : ((env as any).GEMINI_JUDGE_MODEL ?? "gemini-3.5-flash-lite");
-  const r = await fetch(`${env.GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: max } }) });
+  const model = tier === "pro" ? await setting(env, "s0_model_pro", "gemini-3.1-pro-preview") : tier === "flash" ? await setting(env, "s0_model_flash", "gemini-3.8-flash") : ((env as any).GEMINI_JUDGE_MODEL ?? "gemini-3.5-flash-lite");
+  const r = await fetch(`${env.GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: max + 1500, thinkingConfig: { thinkingLevel: "low" } } }) });
   if (!r.ok) throw new JobError(`gemini(${model}) ${r.status} ${(await r.text()).slice(0, 120)}`, [408, 429, 500, 502, 503, 504].includes(r.status));
   const j: any = await r.json(), u = j.usageMetadata ?? {};
   return { text: (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join(""), usd: ((u.promptTokenCount ?? 0) * PRICE[tier][0] + ((u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0)) * PRICE[tier][1]) / 1e6 };
@@ -79,7 +81,7 @@ Answer with JSON only: {"verdict":"correct"|"wrong"|"cannot_tell","reason":"one 
 }
 
 // ---------------------------------------------------------------- gate workers: each returns the number of items it finished this tick
-const PAR = 10;
+const PAR = 3; // Gemini Pro preview 429s above this; live value
 async function pool<T>(items: T[], f: (x: T) => Promise<void>) { for (let i = 0; i < items.length; i += PAR) await Promise.all(items.slice(i, i + PAR).map(f)); }
 async function done(env: Env, gate: string): Promise<Set<string>> { return new Set((await env.DB.prepare("SELECT substr(key, ?) k FROM kb_report WHERE key LIKE ?").bind(`s0:${gate}:`.length + 1, `s0:${gate}:%`).all<{ k: string }>()).results.map((r) => r.k)); }
 
@@ -101,14 +103,21 @@ async function stepNames(env: Env): Promise<number> {
     FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.variant = 'main' AND p.item_id IN (${ITEM_LIST}) AND pe.role = 'primary'`).all<any>()).results;
   const risky = /^(green|young|white|smart|car|black|brown|harden|james|jones|williams|johnson|murray|brooks|wright|bridges|thomas|davis|walker|allen)$/i;
   const sample = rows.sort((a, b) => hash(`s0nm${a.position_id}${a.entity}`) - hash(`s0nm${b.position_id}${b.entity}`)).slice(0, 100);
-  const extra = rows.filter((r) => risky.test(r.entity.trim()) && !sample.includes(r)).slice(0, 40).map((r) => ({ ...r, scan: 1 }));
-  const todo = [...sample, ...extra].filter((r) => !have.has(`${r.position_id}|${r.entity}`)).slice(0, 25);
+  // re-judge mode (Fix 1): when kb_report s0:rerun_names lists keys, only those are judged, with surrounding turns
+  const rerun = new Set<string>((await getR(env, "s0:rerun_names")) ?? []);
+  const extra = rows.filter((r) => risky.test(r.entity.trim().split(" ").pop()!) && !sample.includes(r)).slice(0, 40).map((r) => ({ ...r, scan: 1 }));
+  const todo = rerun.size ? [...sample, ...extra, ...rows.filter((r) => !sample.includes(r)).map((r) => ({ ...r, scan: 1 }))].filter((r) => !have.has(`${r.position_id}|${r.entity}`) && rerun.has(`${r.position_id}|${r.entity}`)).slice(0, 120)
+    : [...sample, ...extra].filter((r) => !have.has(`${r.position_id}|${r.entity}`)).slice(0, 25);
   await pool(todo, async (r) => {
-    const g = await once(() => gemini(env, "pro", `A podcast summary was tagged with a linked entity. Decide whether the entity is the correct referent of what the position is about (right person, team or concept), judged from the summary and the verbatim quote. Names like "green", "young", "white", "smart", "car" can be ordinary words, not people: if the quote uses the word that way, the link is wrong.
+    const sg = await env.DB.prepare("SELECT s.item_id, s.idx FROM position_quotes q JOIN segments s ON s.id = q.segment_id WHERE q.position_id = ? ORDER BY q.role LIMIT 1").bind(r.position_id).first<any>();
+    const ctx = sg ? (await env.DB.prepare("SELECT speaker, substr(text, 1, 500) t FROM segments WHERE item_id = ? AND idx BETWEEN ? AND ? ORDER BY idx").bind(sg.item_id, sg.idx - 3, sg.idx + 2).all<any>()).results.map((x) => `${x.speaker}: ${x.t}`).join("\n") : "";
+    const g = await once(() => gemini(env, "pro", `A podcast summary was tagged with a linked entity. Decide whether the entity is the correct referent of what the position is about (right person, team or concept), judged from the summary, the verbatim quote and the surrounding turns. A bare surname, first name, city or pronoun counts as right only if the surrounding turns establish who is meant; if the turns do not name or clearly imply the entity, answer unclear. Names like "green", "young", "white", "smart", "car" can be ordinary words, not people: if the quote uses the word that way, the link is wrong.
 Entity: ${r.entity}
 Speaker: ${r.speaker}
 Summary: ${r.summary}
 Quote: ${(r.quote ?? "").slice(0, 700)}
+Surrounding turns:
+${ctx}
 JSON only: {"verdict":"right"|"wrong"|"unclear","reason":"short"}`, 300));
     await addSpend(env, "names", "pro", g.usd);
     await putR(env, `s0:names:${r.position_id}|${r.entity}`, { position_id: r.position_id, entity: r.entity, show: r.show, scan: r.scan ?? 0, v: parseJson(g.text) });
@@ -126,12 +135,12 @@ ${inp.context.map((c) => `[${c.speaker ?? "UNKNOWN"}]: ${c.text}`).join("\n")}
 JSON only: {"overreach":"yes"|"no","kind":"none|certainty|extra_claim|wrong_subject|dropped_condition","reason":"short"}`;
 }
 async function overreachSample(env: Env, n: number) {
-  const rows = (await env.DB.prepare(`SELECT p.id, ${SHOW_CASE} show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.variant = 'main' AND p.item_id IN (${ITEM_LIST}) AND EXISTS (SELECT 1 FROM position_quotes q WHERE q.position_id = p.id)`).all<any>()).results;
+  const rows = (await env.DB.prepare(`SELECT p.id, ${SHOW_CASE} show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.variant = 'main' AND p.item_id IN (${OV_ITEMS}) AND EXISTS (SELECT 1 FROM position_quotes q WHERE q.position_id = p.id)`).all<any>()).results;
   return rows.sort((a, b) => hash(`s0ov${a.id}`) - hash(`s0ov${b.id}`)).slice(0, n);
 }
 async function stepOverreach(env: Env): Promise<number> {
   const have = await done(env, "overreach");
-  const todo = (await overreachSample(env, 150)).filter((r) => !have.has(String(r.id))).slice(0, 12);
+  const todo = (await overreachSample(env, 150)).filter((r) => !have.has(String(r.id))).slice(0, 150);
   await pool(todo, async (r) => {
     const inp = await loadInput(env, r.id); if (!inp) { await putR(env, `s0:overreach:${r.id}`, { id: r.id, show: r.show, skip: true }); return; }
     const p = overreachPrompt(inp);
@@ -157,10 +166,10 @@ async function stepMutation(env: Env): Promise<number> {
   const todo = sample.filter((r) => !have.has(String(r.id))).slice(0, 10);
   await pool(todo, async (r) => {
     const inp = await loadInput(env, r.id); if (!inp) { await putR(env, `s0:mutation:${r.id}`, { id: r.id, skip: true }); return; }
-    const m = await once(() => oss(env, "You create test data. Reply with JSON only.", `Rewrite this one-sentence summary into a subtly WRONG version of the same length. The change: ${MUT_HELP[r.type]}. Keep everything else identical so the error is hard to spot. If the change cannot apply, make the closest wrong change you can.
+    const m = await once(() => claude(env, "You create test data. Reply with JSON only.", `Rewrite this one-sentence summary into a subtly WRONG version of the same length. The change: ${MUT_HELP[r.type]}. Keep everything else identical so the error is hard to spot. If the change cannot apply, make the closest wrong change you can.
 Summary: ${inp.summary}
 Quotes: ${inp.quotes.map((q) => `"${q.quote}"`).join(" | ").slice(0, 700)}
-JSON only: {"mutant":"..."}`, 500));
+JSON only: {"mutant":"..."}`, 500)); await addSpend(env, "mutation", "sonnet", m.usd);
     const mutant: string | undefined = parseJson(m.text)?.mutant;
     const run = async (summary: string) => {
       const g = await once(() => gemini(env, "flashlite", buildPrompt({ ...inp, summary }), 400)); await addSpend(env, "mutation", "flashlite", g.usd);
@@ -242,13 +251,13 @@ JSON only: {"questions":["...","(50 total, in order)"],"traps":["... (15)"]}`, 7
     try { sc = await runKbTool(env, "search_corpus", { query: x.q, limit: 6 }) } catch (e) { sc = { error: String(e) }; }
     const segs: any[] = [...(sc?.segments?.results ?? [])];
     const posRows: any[] = (sc?.ranked ?? []).filter((r: any) => r.kind === "position");
-    const ctx = [...segs.map((s) => `segment_id ${s.segment_id} | ${s.speaker ?? "UNKNOWN"} | ${s.show} | ${s.episode}: ${String(s.text).slice(0, 600)}`), ...posRows.map((r) => `position ${r.id} | ${r.speaker} | ${r.show} | ${r.episode}: ${r.summary} (quote segments ${r.quote_segment_ids ?? "?"})`)].join("\n").slice(0, 7000);
-    const a = await once(() => gemini(env, "flash", `You are an assistant that answers ONLY from the library excerpts below. If they do not contain the answer, say not_in_library. Otherwise answer in two sentences, naming who said it, and cite the segment_id of ONE supporting verbatim excerpt.
+    const ctx = [...segs.map((s) => `segment_id ${s.segment_id} | ${s.speaker ?? "UNKNOWN"} | ${s.show} | ${s.episode}: ${String(s.text).slice(0, 1200)}`), ...posRows.map((r) => `position ${r.id} | ${r.speaker} | ${r.show} | ${r.episode}: ${r.summary} (quote segments ${r.quote_segment_ids ?? "?"})`)].join("\n").slice(0, 7000);
+    const a = await once(() => claude(env, "Answer only from the excerpts. Reply with JSON only.", `You are an assistant that answers ONLY from the library excerpts below. If they do not contain the answer, say not_in_library. Otherwise answer in two sentences, naming who said it, and cite the segment_id of ONE supporting verbatim excerpt.
 Question: ${x.q}
 Excerpts:
 ${ctx || "(nothing found)"}
-JSON only: {"not_in_library":true|false,"answer":"...","speaker":"name or null","cite_segment_id":123|null}`, 500));
-    await addSpend(env, "mcp", "flash", a.usd);
+JSON only: {"not_in_library":true|false,"answer":"...","speaker":"name or null","cite_segment_id":123|null}`, 1500));
+    await addSpend(env, "mcp", "sonnet", a.usd);
     const ans = parseJson(a.text) ?? {};
     const rec: any = { key: x.key, question: x.q, answer: ans, returned_segments: segs.map((s) => s.segment_id), returned_positions: posRows.map((r) => r.id) };
     if (x.src) {
