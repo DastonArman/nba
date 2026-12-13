@@ -261,7 +261,8 @@ JSON only: {"questions":["...","(50 total, in order)"],"traps":["... (15)"]}`, 7
     try { sc = await runKbTool(env, "search_corpus", { query: x.q, limit: 6 }) } catch (e) { sc = { error: String(e) }; }
     const segs: any[] = [...(sc?.segments?.results ?? [])];
     const posRows: any[] = (sc?.ranked ?? []).filter((r: any) => r.kind === "position");
-    const ctx = [...segs.map((s) => `segment_id ${s.segment_id} | ${s.speaker ?? "UNKNOWN"} | ${s.show} | ${s.episode}: ${String(s.text).slice(0, 1200)}`), ...posRows.map((r) => `position ${r.id} | ${r.speaker} | ${r.show} | ${r.episode}: ${r.summary} (quote segments ${r.quote_segment_ids ?? "?"})`)].join("\n").slice(0, 7000);
+    // S1 (Dec 13): ranked position hits carry their quote window + header (no summaries); they come first, then keyword segments
+    const ctx = [...posRows.map((r) => `${r.header}\n${r.text ?? ""}`), ...segs.map((s) => `segment_id ${s.segment_id} | ${s.speaker ?? "UNKNOWN"} | ${s.show} | ${s.episode}: ${String(s.text).slice(0, 1200)}`)].join("\n\n").slice(0, 14000);
     const a = await once(() => claude(env, "Answer only from the excerpts. Reply with JSON only.", `You are an assistant that answers ONLY from the library excerpts below. If they do not contain the answer, say not_in_library. Otherwise answer in two sentences, naming who said it, and cite the segment_id of ONE supporting verbatim excerpt.
 Question: ${x.q}
 Excerpts:
@@ -277,11 +278,12 @@ JSON only: {"not_in_library":true|false,"answer":"...","speaker":"name or null",
       rec.right_speaker = !!cs && (cs.speaker ?? "") === x.src.speaker;
       rec.wrong_speaker_cite = !!cs && !!ans.speaker && !!cs.speaker && norm(String(ans.speaker)) !== norm(cs.speaker) && !norm(cs.speaker).includes(norm(String(ans.speaker))) && !norm(String(ans.speaker)).includes(norm(cs.speaker));
       rec.source_in_results = (x.src.seg && (rec.returned_segments.includes(x.src.seg))) || rec.returned_positions.includes(x.src.id);
-      if (cs && rec.same_episode) {
+      if (cs && (rec.same_episode || rec.right_speaker)) {
         const g = await once(() => gemini(env, "pro", `Does this verbatim quote support this stated take?\nTake: ${x.src.summary}\nQuote: ${String(cs.text).slice(0, 1500)}\nJSON only: {"supports":"yes"|"no"}`, 120));
-        await addSpend(env, "mcp", "pro", g.usd); rec.supports = parseJson(g.text)?.supports === "yes";
-      } else rec.supports = false;
+        await addSpend(env, "mcp", "pro", g.usd); rec.supports_any = parseJson(g.text)?.supports === "yes"; rec.supports = rec.supports_any && rec.same_episode;
+      } else { rec.supports = false; rec.supports_any = false; }
       rec.right = !ans.not_in_library && rec.same_episode && rec.right_speaker && rec.supports;
+      rec.relaxed_right = !ans.not_in_library && rec.right_speaker && rec.supports_any; // same speaker, quote supports the take, any episode (evergreen opinions)
       rec.miss_class = rec.right ? null : (rec.source_in_results ? "answer_writing" : "retrieval");
     } else rec.trap_ok = ans.not_in_library === true;
     await putR(env, `s0:mcp:${x.key}`, rec);

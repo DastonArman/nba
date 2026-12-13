@@ -95,7 +95,7 @@ async function searchCorpus(env: Env, a: any) {
   if (terms.length && !a.speaker) { try { blocks = (await env.DB.prepare(`SELECT b.id block_id, b.item_id, b.title, b.outline, b.tone, i.title episode, i.published_at, s.name show FROM topic_blocks_fts JOIN topic_blocks b ON b.id = topic_blocks_fts.rowid JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE topic_blocks_fts MATCH ? AND ${await visibleCond(env, "i")} ORDER BY bm25(topic_blocks_fts) LIMIT 5`).bind(match).all<any>()).results; } catch { /* no blocks yet */ } }
   // Stage 0 card (Dec 13): plan retrieval fix = rank fusion k=60 over keyword (FTS5 blocks) + Vectorize top 20; wider list, 12 fused results
   const hits = a.speaker ? [] : await meaningHits(env, query, 20);
-  const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)], 60).slice(0, 12) : [];
+  const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)], 60).slice(0, 8) : [];
   const ranked = await resolveRanked(env, fused);
   return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: seg.returned, fallback: seg.fallback, results: seg.results.map((r) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link })) }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
 }
@@ -156,5 +156,38 @@ async function resolveRanked(env: Env, fused: { key: string; score: number; in: 
   await run("block", "SELECT b.id, b.item_id, b.title, b.outline, i.title episode, substr(i.published_at,1,10) published, s.name show FROM topic_blocks b JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE b.id IN (SELECT value FROM json_each(?))", "b");
   await run("position", "SELECT p.id, p.item_id, p.speaker, p.summary, p.polarity, p.status, i.title episode, substr(i.published_at,1,10) published, s.name show, (SELECT group_concat(q.segment_id) FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis') quote_segment_ids FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.status != 'held' AND p.id IN (SELECT value FROM json_each(?))", "p");
   await run("digest", "SELECT d.item_id id, d.item_id, d.summary, d.tone, i.title episode, substr(i.published_at,1,10) published, s.name show FROM episode_digests d JOIN items i ON i.id = d.item_id JOIN sources s ON s.id = i.source_id WHERE d.item_id IN (SELECT value FROM json_each(?))", "d");
-  return fused.map((f) => ({ score: +f.score.toFixed(4), matched: f.in.map((x) => (x === 0 ? "keyword" : "meaning")), ...(rows.get(f.key) ?? { kind: "unknown", id: f.key }) }));
+  return enrichRanked(env, fused.map((f) => ({ score: +f.score.toFixed(4), matched: f.in.map((x) => (x === 0 ? "keyword" : "meaning")), ...(rows.get(f.key) ?? { kind: "unknown", id: f.key }) })));
+}
+
+/** Stage 0 fix S1 (Dec 13): answer-facing ranked hits carry the quote text, not just segment ids.
+ *  Position hits get a +-500-char sentence window around the thesis quote (whole turn when <= 1,100 chars), ~250 chars of the previous turn when the
+ *  primary entity is not named in the turn, and a header "[rank] show | episode | date | speaker | segment id". Position summaries are not returned. */
+export function sentWindow(turn: string, quote: string, full = 1100, half = 500): string {
+  if (turn.length <= full) return turn;
+  const at = Math.max(0, quote ? turn.toLowerCase().indexOf(quote.toLowerCase().slice(0, 60)) : 0);
+  let s = Math.max(0, at - half), e = Math.min(turn.length, at + quote.length + half);
+  if (s > 0) { const m = turn.slice(s, s + 120).search(/[.?!]\s/); if (m >= 0) s += m + 2; }
+  if (e < turn.length) { const tail = turn.slice(Math.max(0, e - 120), e), k = Math.max(tail.lastIndexOf(". "), tail.lastIndexOf("? "), tail.lastIndexOf("! ")); if (k >= 0) e = e - Math.min(120, e) + k + 1; }
+  return (s > 0 ? "… " : "") + turn.slice(s, e).trim() + (e < turn.length ? " …" : "");
+}
+async function enrichRanked(env: Env, ranked: any[]) {
+  const out: any[] = [];
+  for (let i = 0; i < ranked.length; i++) {
+    const r = { ...ranked[i] }, rank = i + 1;
+    if (r.kind === "position") {
+      const q = await env.DB.prepare("SELECT q.quote, g.id seg, g.item_id, g.idx, g.speaker, g.text FROM position_quotes q JOIN segments g ON g.id = q.segment_id WHERE q.position_id = ? ORDER BY (q.role = 'thesis') DESC LIMIT 1").bind(r.id).first<any>();
+      delete r.summary; delete r.polarity;
+      if (q) {
+        const ent = (await env.DB.prepare("SELECT entity FROM position_entities WHERE position_id = ? AND role = 'primary' LIMIT 1").bind(r.id).first<{ entity: string }>())?.entity ?? "";
+        const low = String(q.text).toLowerCase(), named = !ent || ent.split(" ").some((w) => w.length >= 4 && low.includes(w));
+        let text = sentWindow(String(q.text), String(q.quote));
+        if (!named) { const prev = await env.DB.prepare("SELECT speaker, text FROM segments WHERE item_id = ? AND idx < ? AND kind != 'ad' ORDER BY idx DESC LIMIT 1").bind(q.item_id, q.idx).first<any>(); if (prev) text = `[previous turn, ${prev.speaker ?? "UNKNOWN"}] …${String(prev.text).slice(-250)}\n${text}`; }
+        r.text = text; r.segment_id = q.seg; r.speaker = q.speaker ?? r.speaker;
+      }
+    }
+    r.rank = rank;
+    r.header = `[${rank}] ${r.show ?? ""} | ${r.episode ?? ""} | ${r.published ?? ""} | ${r.speaker ?? ""} | segment ${r.segment_id ?? ""}`.replace(/ \| segment $/, "");
+    out.push(r);
+  }
+  return out;
 }
