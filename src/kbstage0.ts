@@ -355,3 +355,62 @@ export const STAGE0_HANDLER: Handler = {
     return { result: { action, gate: P.gate }, usd: 0 };
   },
 };
+
+// ---------------------------------------------------------------- Stage 1 audit (locked plan: 40 turns + 30 positions, Stage 0 bars)
+// Same judges as Stage 0 (Sonnet + Flash on turns, Flash + gpt-oss on summaries) over the Stage 1 set: live episodes in tranches 7 (Stage 0) and 10+ (Stage 1).
+const S1_ITEMS = `SELECT d.item_id FROM kb_done_items d JOIN items i ON i.id = d.item_id WHERE i.ep_status = 'live' AND (d.tranche = 7 OR d.tranche >= 10)`;
+async function s1Speaker(env: Env): Promise<number> {
+  const rows = (await env.DB.prepare(`SELECT g.id, g.item_id, g.idx, g.speaker, g.probably, g.text, ${SHOW_CASE} show FROM segments g JOIN items i ON i.id = g.item_id JOIN sources s ON s.id = i.source_id
+    WHERE g.item_id IN (${S1_ITEMS}) AND g.kind = 'analysis' AND length(g.text) BETWEEN 120 AND 1500`).all<any>()).results;
+  const by: Record<string, any[]> = {}; for (const r of rows) (by[r.show] ??= []).push(r);
+  const sample = Object.values(by).flatMap((v) => v.sort((a, b) => hash(`s1spk${a.id}`) - hash(`s1spk${b.id}`)).slice(0, 8));
+  const have = new Set((await env.DB.prepare("SELECT substr(key, 12) k FROM kb_report WHERE key LIKE 's1:speaker:%' AND json_extract(value,'$.flash') IS NOT NULL AND json_extract(value,'$.sonnet') IS NOT NULL").all<{ k: string }>()).results.map((r) => r.k));
+  const todo = sample.filter((t) => !have.has(String(t.id))).slice(0, 20);
+  await pool(todo, async (t) => {
+    const p = await speakerPrompt(env, t);
+    const [a, b] = await Promise.all([once(() => claude(env, "You audit speaker labels. Reply with JSON only.", p, 500)), once(() => gemini(env, "flash", p, 250))]);
+    await addSpend(env, "s1speaker", "sonnet", a.usd); await addSpend(env, "s1speaker", "flash", b.usd);
+    await putR(env, `s1:speaker:${t.id}`, { id: t.id, item_id: t.item_id, show: t.show, speaker: t.speaker, sonnet: parseJson(a.text), flash: parseJson(b.text) });
+  });
+  return todo.length;
+}
+async function s1Overreach(env: Env): Promise<number> {
+  const rows = (await env.DB.prepare(`SELECT p.id, ${SHOW_CASE} show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.variant = 'main' AND p.status != 'held' AND p.item_id IN (${S1_ITEMS}) AND EXISTS (SELECT 1 FROM position_quotes q WHERE q.position_id = p.id)`).all<any>()).results;
+  const by: Record<string, any[]> = {}; for (const r of rows) (by[r.show] ??= []).push(r);
+  const sample = Object.values(by).flatMap((v) => v.sort((a, b) => hash(`s1ov${a.id}`) - hash(`s1ov${b.id}`)).slice(0, 6));
+  const have = new Set((await env.DB.prepare("SELECT substr(key, 14) k FROM kb_report WHERE key LIKE 's1:overreach:%'").all<{ k: string }>()).results.map((r) => r.k));
+  const todo = sample.filter((r) => !have.has(String(r.id))).slice(0, 20);
+  await pool(todo, async (r) => {
+    const inp = await loadInput(env, r.id); if (!inp) { await putR(env, `s1:overreach:${r.id}`, { id: r.id, show: r.show, skip: true }); return; }
+    const p = overreachPrompt(inp);
+    const [a, b] = await Promise.all([once(() => gemini(env, "flash", p, 300)), once(() => oss(env, "You audit summaries. Reply with JSON only.", p, 600))]);
+    await addSpend(env, "s1overreach", "flash", a.usd);
+    await putR(env, `s1:overreach:${r.id}`, { id: r.id, show: r.show, pro: parseJson(a.text), oss: parseJson(b.text) });
+  });
+  return todo.length;
+}
+export async function stage1Report(env: Env) {
+  const sp = (await env.DB.prepare("SELECT value FROM kb_report WHERE key LIKE 's1:speaker:%'").all<{ value: string }>()).results.map((r) => JSON.parse(r.value));
+  const per: any = {};
+  for (const r of sp) { const p = (per[r.show] ??= { n: 0, both_wrong: 0, either_wrong: 0, cannot_tell: 0, wrong_ids: [] as number[] }); p.n++; const a = r.sonnet?.verdict, b = r.flash?.verdict;
+    if (a === "cannot_tell" && b === "cannot_tell") { p.cannot_tell++; continue; }
+    if (a === "wrong" && b === "wrong") { p.both_wrong++; p.either_wrong++; p.wrong_ids.push(r.id); } else if (a === "wrong" || b === "wrong") { p.either_wrong++; p.wrong_ids.push(r.id); } }
+  const ov = (await env.DB.prepare("SELECT value FROM kb_report WHERE key LIKE 's1:overreach:%'").all<{ value: string }>()).results.map((r) => JSON.parse(r.value)).filter((r) => !r.skip);
+  const y = (r: any, k: string) => r[k]?.overreach === "yes";
+  const out = {
+    generated_at: new Date().toISOString(),
+    wrong_speaker: { turns: sp.length, both_wrong: Object.values<any>(per).reduce((a, p) => a + p.both_wrong, 0), either_wrong: Object.values<any>(per).reduce((a, p) => a + p.either_wrong, 0), bar: "1 or fewer of 40 both judges wrong", per_show: per },
+    overreach: { audited: ov.length, flash: ov.filter((r) => y(r, "pro")).length, oss: ov.filter((r) => y(r, "oss")).length, both: ov.filter((r) => y(r, "pro") && y(r, "oss")).length, bar: "Stage 0 bar: both-agree 10% or less (accepted 15% on Dec 13); 30 positions is a small sample" },
+  };
+  await putR(env, "s1:report", out); return out;
+}
+export const STAGE1_HANDLER: Handler = {
+  estimate: () => 0,
+  async run(env) {
+    let n = await s1Speaker(env); let which = "speaker";
+    if (!n) { n = await s1Overreach(env); which = "overreach"; }
+    if (n) await enqueue(env, "kb_stage1", "main", `${now()}-${Math.random().toString(36).slice(2, 6)}`, {}, { run_after: now() + 20 });
+    else await stage1Report(env);
+    return { result: { which, items: n }, usd: 0 };
+  },
+};

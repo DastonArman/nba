@@ -12,9 +12,10 @@ import { E2E_HANDLER, e2eReport } from "./kbe2e";
 import { INTAKE_HANDLER, intakeStep } from "./kbintake";
 import { EMBED_HANDLER, embedBatch, embedStatus } from "./kbembed";
 import { JUDGE_HANDLER, judgeStatus } from "./kbjudge";
+import { STAGE1_HANDLER } from "./kbstage0";
 import { promoteStep, putArtifact, getArtifact, ARTIFACT_KINDS, MAX_ARTIFACT_BYTES } from "./kbchange";
 import { runKbTool } from "./kbtools";
-const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER };
+const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER, kb_stage1: STAGE1_HANDLER };
 import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
