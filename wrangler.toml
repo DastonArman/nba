@@ -21,3 +21,8 @@ crons = ["* * * * *"]
 [ai]
 binding = "AI"
 # Secrets (set once, never committed): APP_PASSWORD, SESSION_SECRET, INGEST_TOKEN
+
+# Meaning index for search (embeddings of positions, blocks, digests). Created Dec 6; live binding name VEC.
+[[vectorize]]
+binding = "VEC"
+index_name = "nba-kb-meaning"
