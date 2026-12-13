@@ -15,7 +15,8 @@ import { JUDGE_HANDLER, judgeStatus } from "./kbjudge";
 import { STAGE1_HANDLER } from "./kbstage0";
 import { promoteStep, putArtifact, getArtifact, ARTIFACT_KINDS, MAX_ARTIFACT_BYTES } from "./kbchange";
 import { runKbTool } from "./kbtools";
-const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER, kb_stage1: STAGE1_HANDLER };
+const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER, kb_stage1: STAGE1_HANDLER, kb_passages: PASSAGE_HANDLER };
+import { PASSAGE_HANDLER } from "./kbpassages";
 import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 

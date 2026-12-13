@@ -1,5 +1,6 @@
 import { visibleCond } from "./kbchange";
 import { meaningHits, rrf } from "./kbembed";
+import { passageLists, type PassageHit } from "./kbpassages";
 import type { Env } from "./ingest";
 import { searchSegments, expandTerms } from "./contract";
 import { searchTerms } from "./ask";
@@ -87,9 +88,26 @@ async function queryPositions(env: Env, a: any) {
   return { coverage: await coverage(env), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results };
 }
 
+/** Fuse whole-turn keyword ranking with passage keyword and passage meaning rankings (RRF k=60); return the best verbatim passage of each turn. */
+async function fuseSegments(env: Env, seg: any, pl: { kw: PassageHit[]; vec: PassageHit[] }, limit: number) {
+  const segIds: number[] = seg.results.filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
+  const uniq = (l: PassageHit[]) => [...new Set(l.map((h) => h.seg_id))].map(String);
+  if (!segIds.length && !pl.kw.length && !pl.vec.length) return seg.results.map((r: any) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link }));
+  const order = rrf([segIds.map(String), uniq(pl.kw), uniq(pl.vec)], 60).slice(0, limit).map((r) => Number(r.key));
+  const best = new Map<number, PassageHit>(); for (const h of [...pl.vec, ...pl.kw]) if (!best.has(h.seg_id)) best.set(h.seg_id, h);
+  const rows = (await env.DB.prepare("SELECT sg.id, sg.text, sg.speaker, sg.probably, sg.start_s, i.title, i.url, i.published_at, s.name show FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(order)).all<any>()).results;
+  const by = new Map<number, any>(rows.map((r) => [r.id, r]));
+  return order.map((id) => by.get(id) && ((r) => {
+    const p = best.get(id), long = String(r.text).length > 1100;
+    return { segment_id: id, speaker: r.speaker ?? null, probably: !!r.probably, text: long ? (p ? p.text : String(r.text).slice(0, 900)) : r.text, passage_of_long_turn: long, turn_chars: String(r.text).length, show: r.show, episode: r.title, published: String(r.published_at).slice(0, 10), link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url };
+  })(by.get(id))).filter(Boolean);
+}
+
 async function searchCorpus(env: Env, a: any) {
   const query = String(a.query ?? "").trim().slice(0, 300); if (!query) throw new Error("query is required");
-  const seg = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, speaker: a.speaker ? String(a.speaker) : undefined, limit: Math.min(Math.max(+a.limit || 6, 1), 10) });
+  const limit = Math.min(Math.max(+a.limit || 6, 1), 10), filt = { show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, speaker: a.speaker ? String(a.speaker) : undefined };
+  const seg = await searchSegments(env, { query, ...filt, limit: 10 });
+  const pl = await passageLists(env, query, filt);
   const terms = await expandTerms(env, searchTerms(query)), match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
   let blocks: any[] = [];
   if (terms.length && !a.speaker) { try { blocks = (await env.DB.prepare(`SELECT b.id block_id, b.item_id, b.title, b.outline, b.tone, i.title episode, i.published_at, s.name show FROM topic_blocks_fts JOIN topic_blocks b ON b.id = topic_blocks_fts.rowid JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE topic_blocks_fts MATCH ? AND ${await visibleCond(env, "i")} ORDER BY bm25(topic_blocks_fts) LIMIT 5`).bind(match).all<any>()).results; } catch { /* no blocks yet */ } }
@@ -103,7 +121,8 @@ async function searchCorpus(env: Env, a: any) {
   }
   const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)], 60).slice(0, 8) : [];
   const ranked = await resolveRanked(env, fused);
-  return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: seg.returned, fallback: seg.fallback, results: seg.results.map((r) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link })) }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
+  const segs = await fuseSegments(env, seg, pl, limit);
+  return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: segs.length, fallback: seg.fallback, passages: "text is the best-matching verbatim passage of the turn; get_context(segment_id) returns the full turn", results: segs }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
 }
 
 async function getContext(env: Env, a: any) {
