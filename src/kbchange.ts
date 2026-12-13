@@ -84,14 +84,16 @@ export async function relabelInPlace(env: Env, itemId: number, segsIn: SegIn[]):
 
 // ---------------------------------------------------------------- F3
 /** Removes an item and everything derived from it, in an order that never leaves a quote pointing at a deleted segment. Returns the vector ids to delete. */
+const ensureDone = (env: Env) => env.DB.prepare("CREATE TABLE IF NOT EXISTS kb_done_items (item_id INTEGER PRIMARY KEY, tranche INTEGER NOT NULL, done_at INTEGER NOT NULL)").run(); // same shape as kbintake; fresh databases have not run intake yet
 export async function deleteItemFully(env: Env, itemId: number): Promise<string[]> {
+  await ensureDone(env);
   let vecs: string[] = [];
   try { vecs = (await env.DB.prepare("SELECT vec_id FROM kb_embedded WHERE item_id = ?").bind(itemId).all<{ vec_id: string }>()).results.map((r) => r.vec_id); } catch { /* embed table missing */ }
   const sqls = [
     "DELETE FROM reactions WHERE position_id IN (SELECT id FROM positions WHERE item_id = ?1)",
     "DELETE FROM position_quotes WHERE position_id IN (SELECT id FROM positions WHERE item_id = ?1)",
     "DELETE FROM positions WHERE item_id = ?1",
-    "INSERT INTO topic_blocks_fts(topic_blocks_fts, rowid, title, outline) SELECT 'delete', id, title, COALESCE(outline,'') FROM topic_blocks WHERE item_id = ?1",
+    "INSERT INTO topic_blocks_fts(topic_blocks_fts, rowid, title, outline) SELECT 'delete', id, title, COALESCE(outline,'') FROM topic_blocks WHERE item_id = ?1 AND id IN (SELECT id FROM topic_blocks_fts_docsize)",
     "DELETE FROM topic_blocks WHERE item_id = ?1",
     "DELETE FROM episode_digests WHERE item_id = ?1",
     "DELETE FROM kb_embedded WHERE item_id = ?1",
@@ -126,6 +128,7 @@ export async function stageShadow(env: Env, live: { id: number; external_id: str
 
 export interface Gates { done: boolean; digest: boolean; main_positions: number; quoteless: number; orphan_quotes: number; no_primary_entity: number; unstamped: number; pass: boolean }
 export async function runGates(env: Env, shadowId: number): Promise<Gates> {
+  await ensureDone(env);
   const n = async (sql: string) => (await env.DB.prepare(sql).bind(shadowId).first<{ n: number }>())?.n ?? 0;
   const done = (await n("SELECT COUNT(*) n FROM kb_done_items WHERE item_id = ?1 AND tranche > 0")) > 0;
   const digest = (await n("SELECT COUNT(*) n FROM episode_digests WHERE item_id = ?1")) > 0;
@@ -147,6 +150,7 @@ export async function vectorParity(env: Env, shadowId: number): Promise<{ ok: bo
 const ALERT_AFTER_S = 2 * 3600;
 /** One pass over open builds: staging -> (gates) -> pending_vec -> (vector parity) -> live, then the old item is deleted. Safe to call repeatedly. */
 export async function promoteStep(env: Env): Promise<{ build_id: string; status: string; detail?: unknown }[]> {
+  await ensureDone(env);
   const out: { build_id: string; status: string; detail?: unknown }[] = [];
   let builds: any[] = [];
   try { builds = (await env.DB.prepare("SELECT * FROM kb_builds WHERE status IN ('staging','pending_vec') ORDER BY created_at").all<any>()).results; } catch { return out; }
