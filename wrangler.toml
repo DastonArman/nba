@@ -26,3 +26,8 @@ binding = "AI"
 [[vectorize]]
 binding = "VEC"
 index_name = "nba-kb-meaning"
+
+# Passage meaning index (sub-turn passages for long turns). Created Dec 13; binding VECW.
+[[vectorize]]
+binding = "VECW"
+index_name = "nba-kb-passages"
