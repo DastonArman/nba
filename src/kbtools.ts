@@ -94,22 +94,32 @@ async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { 
   const uniq = (l: PassageHit[]) => [...new Set(l.map((h) => h.seg_id))].map(String);
   const segSIds: number[] = (segS?.results ?? []).filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   if (!segIds.length && !pl.kw.length && !pl.vec.length) return seg.results.map((r: any) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link }));
-  const fused30 = rrf([segIds.map(String), uniq(pl.kw), uniq(pl.vec), segSIds.map(String), uniq(pl.kwS), uniq(pl.vecS)], 60).slice(0, 30).map((r) => Number(r.key));
+  const fusedAll = rrf([segIds.map(String), uniq(pl.kw), uniq(pl.vec), segSIds.map(String), uniq(pl.kwS), uniq(pl.vecS)], 60).slice(0, 50).map((r) => Number(r.key));
   const best = new Map<number, PassageHit>(); for (const h of [...pl.vecS, ...pl.vec, ...pl.kwS, ...pl.kw]) if (!best.has(h.seg_id)) best.set(h.seg_id, h);
-  // Dec 14: cross-encoder rerank of the top 30 passages (Workers AI bge-reranker-base), blended with the fused order by RRF.
-  // Offline on 100 questions: fresh 50 top-8 39 -> 44, same 50 34 -> 34. Falls back to the fused order if the model call fails.
-  let order = fused30.slice(0, limit);
-  try {
-    const ai = (env as any).AI, query = String(qtext ?? "");
-    if (ai && query && fused30.length > 1) {
-      const need = fused30.filter((id) => !best.has(id));
+  let order = fusedAll.slice(0, limit);
+  const ai = (env as any).AI, query = String(qtext ?? "");
+  if (ai && query && fusedAll.length > 1) {
+    try {
+      const need = fusedAll.filter((id) => !best.has(id));
       if (need.length) for (const r of (await env.DB.prepare("SELECT seg_id, id, text FROM passages WHERE seg_id IN (SELECT value FROM json_each(?)) AND off = 0").bind(JSON.stringify(need)).all<any>()).results) best.set(r.seg_id, { passage_id: r.id, seg_id: r.seg_id, text: r.text, via: "kw" });
-      const cand = fused30.filter((id) => best.has(id));
-      const rr = await ai.run("@cf/baai/bge-reranker-base", { query: query.slice(0, 500), contexts: cand.map((id) => ({ text: best.get(id)!.text.slice(0, 1500) })), top_k: cand.length });
-      const ranked: number[] = [...(rr?.response ?? [])].sort((a: any, b: any) => b.score - a.score).map((x: any) => cand[x.id]).filter((x: any) => x != null);
-      if (ranked.length) order = rrf([fused30.map(String), ranked.map(String)], 60).slice(0, limit).map((r) => Number(r.key));
-    }
-  } catch { /* reranker unavailable: fused order */ }
+      const cand = fusedAll.filter((id) => best.has(id));
+      // Dec 14 (Daston: test AI rerank): listwise rerank of the top 50 by gpt-oss-120b on Workers AI (about $0.002 per search).
+      // Offline on 100 questions: fresh 50 top-8 40 -> 46, same 50 33 -> 39. The model's picks go first, the fused order fills the rest.
+      const prompt = `You rank podcast transcript passages for a question. Question: ${query.slice(0, 300)}\nPassages:\n` + cand.map((id, k) => `[${k + 1}] ${best.get(id)!.text.slice(0, 450).replace(/\s+/g, " ")}`).join("\n") + "\n\nList the numbers of the passages that directly answer the question, best first, at most 8. Output only a JSON array of numbers.";
+      const out = await ai.run("@cf/openai/gpt-oss-120b", { input: prompt, reasoning: { effort: "low" }, max_output_tokens: 700 });
+      const txt = (out?.output ?? []).filter((o: any) => o.type === "message").map((o: any) => (o.content ?? []).map((c: any) => c.text).join("")).join("");
+      const m = txt.match(/\[[\d,\s]*\]/);
+      const picked: number[] = m ? [...new Set<number>((JSON.parse(m[0]) as number[]).map((n) => cand[n - 1]).filter((x) => x != null))] : [];
+      if (picked.length) order = [...picked, ...cand.filter((id) => !picked.includes(id))].slice(0, limit);
+      else {
+        // model gave nothing usable: cross-encoder blend over the top 30, else the fused order
+        const c30 = cand.slice(0, 30);
+        const rr = await ai.run("@cf/baai/bge-reranker-base", { query: query.slice(0, 500), contexts: c30.map((id) => ({ text: best.get(id)!.text.slice(0, 1500) })), top_k: c30.length });
+        const ranked: number[] = [...(rr?.response ?? [])].sort((a: any, b: any) => b.score - a.score).map((x: any) => c30[x.id]).filter((x: any) => x != null);
+        if (ranked.length) order = rrf([c30.map(String), ranked.map(String)], 60).slice(0, limit).map((r) => Number(r.key));
+      }
+    } catch { /* rerankers unavailable: fused order */ }
+  }
   const rows = (await env.DB.prepare("SELECT sg.id, sg.text, sg.speaker, sg.probably, sg.start_s, i.title, i.url, i.published_at, s.name show FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(order)).all<any>()).results;
   const by = new Map<number, any>(rows.map((r) => [r.id, r]));
   return order.map((id) => by.get(id) && ((r) => {

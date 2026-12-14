@@ -101,7 +101,7 @@ export async function passageLists(env: Env, query: string, f: { show?: string; 
   const terms = await expandTerms(env, searchTerms(query));
   if (terms.length) {
     const match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
-    try { kw = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE passages_fts MATCH ? AND ${where.join(" AND ")} ORDER BY bm25(passages_fts) LIMIT 40`).bind(match, ...args).all<any>()).results.map((r) => ({ ...r, via: "kw" as const })); } catch { /* passages not migrated */ }
+    try { kw = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE passages_fts MATCH ? AND ${where.join(" AND ")} ORDER BY bm25(passages_fts) LIMIT 60`).bind(match, ...args).all<any>()).results.map((r) => ({ ...r, via: "kw" as const })); } catch { /* passages not migrated */ }
   }
   let vecs: PassageHit[] = [];
   const ai = (env as any).AI, vec = (env as any).VECW;
@@ -121,7 +121,7 @@ export async function passageLists(env: Env, query: string, f: { show?: string; 
   let kwS: PassageHit[] = [];
   if (speakers.length) {
     const terms2 = await expandTerms(env, searchTerms(query));
-    if (terms2.length) { try { kwS = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE passages_fts MATCH ? AND ${where.join(" AND ")} AND sg.speaker IN (SELECT value FROM json_each(?)) ORDER BY bm25(passages_fts) LIMIT 40`).bind(terms2.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR "), ...args, JSON.stringify(speakers)).all<any>()).results.map((r) => ({ ...r, via: "kw" as const })); } catch { /* not migrated */ } }
+    if (terms2.length) { try { kwS = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE passages_fts MATCH ? AND ${where.join(" AND ")} AND sg.speaker IN (SELECT value FROM json_each(?)) ORDER BY bm25(passages_fts) LIMIT 60`).bind(terms2.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR "), ...args, JSON.stringify(speakers)).all<any>()).results.map((r) => ({ ...r, via: "kw" as const })); } catch { /* not migrated */ } }
   }
-  return { kw, vec: vecs.slice(0, 50), kwS, vecS: vecs.filter((h: any) => spk.has(h.speaker)), speakers };
+  return { kw, vec: vecs.slice(0, 100), kwS, vecS: vecs.filter((h: any) => spk.has(h.speaker)), speakers };
 }
