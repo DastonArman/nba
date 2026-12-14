@@ -18,11 +18,12 @@ export async function runMonitors(env: Env): Promise<{ date: string; alerts: str
   // availability / freshness: live episodes with turns but no passages, no digest, or passages not yet in the meaning index
   const f = await one<any>(`SELECT
       (SELECT COUNT(*) FROM items i WHERE i.ep_status = 'live' AND EXISTS (SELECT 1 FROM segments g WHERE g.item_id = i.id AND g.kind != 'ad') AND NOT EXISTS (SELECT 1 FROM passages p WHERE p.item_id = i.id)) no_passages,
-      (SELECT COUNT(*) FROM items i WHERE i.ep_status = 'live' AND i.id IN (${done}) AND NOT EXISTS (SELECT 1 FROM episode_digests d WHERE d.item_id = i.id)) no_digest,
+      (SELECT COUNT(*) FROM items i WHERE i.ep_status = 'live' AND i.id IN (${done}) AND NOT EXISTS (SELECT 1 FROM episode_digests d WHERE d.item_id = i.id) AND NOT EXISTS (SELECT 1 FROM kb_gate_log l WHERE l.item_id = i.id AND l.stage = 'p3' AND l.reason = 'digest rejected')) no_digest,
+      (SELECT COUNT(*) FROM items i WHERE i.ep_status = 'live' AND i.id IN (${done}) AND NOT EXISTS (SELECT 1 FROM episode_digests d WHERE d.item_id = i.id) AND EXISTS (SELECT 1 FROM kb_gate_log l WHERE l.item_id = i.id AND l.stage = 'p3' AND l.reason = 'digest rejected')) digest_rejected_by_gate,
       (SELECT COUNT(*) FROM passages p JOIN items i ON i.id = p.item_id WHERE i.ep_status = 'live' AND p.embedded = 0) passages_unembedded,
       (SELECT COUNT(*) FROM topic_blocks b JOIN items i ON i.id = b.item_id WHERE i.ep_status = 'live' AND NOT EXISTS (SELECT 1 FROM kb_embedded e WHERE e.vec_id = 'b' || b.id)) blocks_unembedded`, NEW_PATH_TRANCHE);
   checks.freshness = f;
-  if (f.no_passages > 0 || f.no_digest > 0) alerts.push(`missing episodes: ${f.no_passages} live without passages, ${f.no_digest} extracted without digest (re-enqueue)`);
+  if (f.no_passages > 0 || f.no_digest > 0) alerts.push(`missing episodes: ${f.no_passages} live without passages, ${f.no_digest} extracted without digest and without a gate rejection (re-enqueue)`);
   if (f.passages_unembedded > 500 || f.blocks_unembedded > 200) alerts.push(`embedding backlog: ${f.passages_unembedded} passages, ${f.blocks_unembedded} blocks`);
 
   // correctness / write integrity on the current pipeline's episodes: no quote-less position, no quote pointing at another speaker or a missing turn
