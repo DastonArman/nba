@@ -89,13 +89,27 @@ async function queryPositions(env: Env, a: any) {
 }
 
 /** Fuse whole-turn keyword ranking with passage keyword and passage meaning rankings (RRF k=60); return the best verbatim passage of each turn. */
-async function fuseSegments(env: Env, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number) {
+async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number) {
   const segIds: number[] = seg.results.filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   const uniq = (l: PassageHit[]) => [...new Set(l.map((h) => h.seg_id))].map(String);
   const segSIds: number[] = (segS?.results ?? []).filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   if (!segIds.length && !pl.kw.length && !pl.vec.length) return seg.results.map((r: any) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link }));
-  const order = rrf([segIds.map(String), uniq(pl.kw), uniq(pl.vec), segSIds.map(String), uniq(pl.kwS), uniq(pl.vecS)], 60).slice(0, limit).map((r) => Number(r.key));
+  const fused30 = rrf([segIds.map(String), uniq(pl.kw), uniq(pl.vec), segSIds.map(String), uniq(pl.kwS), uniq(pl.vecS)], 60).slice(0, 30).map((r) => Number(r.key));
   const best = new Map<number, PassageHit>(); for (const h of [...pl.vecS, ...pl.vec, ...pl.kwS, ...pl.kw]) if (!best.has(h.seg_id)) best.set(h.seg_id, h);
+  // Dec 14: cross-encoder rerank of the top 30 passages (Workers AI bge-reranker-base), blended with the fused order by RRF.
+  // Offline on 100 questions: fresh 50 top-8 39 -> 44, same 50 34 -> 34. Falls back to the fused order if the model call fails.
+  let order = fused30.slice(0, limit);
+  try {
+    const ai = (env as any).AI, query = String(qtext ?? "");
+    if (ai && query && fused30.length > 1) {
+      const need = fused30.filter((id) => !best.has(id));
+      if (need.length) for (const r of (await env.DB.prepare("SELECT seg_id, id, text FROM passages WHERE seg_id IN (SELECT value FROM json_each(?)) AND off = 0").bind(JSON.stringify(need)).all<any>()).results) best.set(r.seg_id, { passage_id: r.id, seg_id: r.seg_id, text: r.text, via: "kw" });
+      const cand = fused30.filter((id) => best.has(id));
+      const rr = await ai.run("@cf/baai/bge-reranker-base", { query: query.slice(0, 500), contexts: cand.map((id) => ({ text: best.get(id)!.text.slice(0, 1500) })), top_k: cand.length });
+      const ranked: number[] = [...(rr?.response ?? [])].sort((a: any, b: any) => b.score - a.score).map((x: any) => cand[x.id]).filter((x: any) => x != null);
+      if (ranked.length) order = rrf([fused30.map(String), ranked.map(String)], 60).slice(0, limit).map((r) => Number(r.key));
+    }
+  } catch { /* reranker unavailable: fused order */ }
   const rows = (await env.DB.prepare("SELECT sg.id, sg.text, sg.speaker, sg.probably, sg.start_s, i.title, i.url, i.published_at, s.name show FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(order)).all<any>()).results;
   const by = new Map<number, any>(rows.map((r) => [r.id, r]));
   return order.map((id) => by.get(id) && ((r) => {
@@ -123,7 +137,7 @@ async function searchCorpus(env: Env, a: any) {
   }
   const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)], 60).slice(0, 8) : [];
   const ranked = await resolveRanked(env, fused);
-  const segs = await fuseSegments(env, seg, segS, pl, limit);
+  const segs = await fuseSegments(env, query, seg, segS, pl, limit);
   return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: segs.length, fallback: seg.fallback, passages: "text is the best-matching verbatim passage of the turn; get_context(segment_id) returns the full turn", results: segs }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
 }
 

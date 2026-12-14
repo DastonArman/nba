@@ -46,9 +46,9 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   const size = await setting(env, "kb_tranche_size", 30), minBatch = await setting(env, "kb_tranche_min", 10);
   const cands = (await env.DB.prepare(
     `SELECT i.id AS item_id, s.name AS show FROM items i JOIN sources s ON s.id = i.source_id JOIN segments g ON g.item_id = i.id
-     WHERE i.id NOT IN (SELECT item_id FROM kb_done_items)
+     WHERE i.id NOT IN (SELECT item_id FROM kb_done_items) AND i.ep_status = 'live' AND s.name NOT IN (SELECT value FROM json_each(?))
      GROUP BY i.id HAVING COUNT(*) >= 8 AND SUM(CASE WHEN g.kind != 'ad' AND g.speaker IS NOT NULL THEN LENGTH(g.text) ELSE 0 END) * 1.0 / MAX(1, SUM(CASE WHEN g.kind != 'ad' THEN LENGTH(g.text) ELSE 0 END)) >= 0.9 AND SUM(g.probably) * 1.0 / COUNT(*) <= 0.05
-     ORDER BY i.published_at DESC LIMIT ?`).bind(size).all<{ item_id: number; show: string }>()).results;
+     ORDER BY i.published_at DESC LIMIT ?`).bind(JSON.stringify(NOT_ONBOARDED), size).all<{ item_id: number; show: string }>()).results;
   if (!cands.length) return { action: "idle: no labeled episodes waiting" };
   const lastStart = await setting(env, "intake_last_start", 0);
   if (cands.length < minBatch && t - lastStart < 6 * 3600) return { action: `waiting: ${cands.length} labeled episodes, tranche starts at ${minBatch} or after 6h` };
@@ -57,7 +57,9 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   const est = cands.length * EST_PER_EP;
   if ((await spend(monthStart)) + est > (await setting(env, "monthly_cap_usd", 0))) return { action: `monthly cap: ${cands.length} eps would cost about $${est.toFixed(2)}` };
   if ((await spend(dayStart)) + est > (await setting(env, "daily_cap_usd", 0))) return { action: `daily cap: ${cands.length} eps would cost about $${est.toFixed(2)}` };
-  const tr = (await setting(env, "intake_tranche", 0)) + 1, n = await setting(env, "intake_next_n", 400);
+  const tr = (await setting(env, "intake_tranche", 0)) + 1; let n = await setting(env, "intake_next_n", 400);
+  // Dec 13 bug: a reused job slot made enqueue() a no-op and the tranche read an old "all stages complete" as done. Take the first free slot.
+  for (let k = 0; k < 200 && await env.DB.prepare("SELECT 1 x FROM jobs WHERE id = ?").bind(`kb_advance:test1:${String(n).padStart(4, "0")}`).first(); k++) n += 1;
   const stmts = ["p1", "p2", "p3"].flatMap((p) => [
     env.DB.prepare("UPDATE kb_batches SET pass = ? WHERE pass = ?").bind(`a${tr - 1}_${p}`, p),
     env.DB.prepare("UPDATE kb_results SET pass = ? WHERE pass = ?").bind(`a${tr - 1}_${p}`, p),
@@ -69,6 +71,9 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   await enqueue(env, "kb_advance", "test1", String(n).padStart(4, "0"), { n }, { run_after: t });
   return { action: `tranche ${tr} started: ${cands.length} eps, chain from slot ${n}`, fast: true };
 }
+
+/** Shows not yet through the per-show onboarding gate (Stage 3). Intake never extracts them; their episodes stay hidden (ep_status retired). */
+export const NOT_ONBOARDED = ["The Ringer NBA Show", "The ALL NBA Podcast", "Locked On Warriors", "TrueHoop TV"];
 
 /** Every 10 minutes (1 minute right after a tranche changes state). Makes no model calls itself. */
 export const INTAKE_HANDLER: Handler = {
