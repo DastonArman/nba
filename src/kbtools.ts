@@ -86,24 +86,25 @@ async function queryPositions(env: Env, a: any) {
     ...(r.judge_entailed === "partial" ? { note: "summary may overstate; rely on the quotes" } : {}),
     quotes: qs.filter((q) => q.position_id === r.id).map((q) => ({ segment_id: q.segment_id, speaker: q.speaker, role: q.role, text: q.quote, link: link(r.url, q.start_s) })) }));
   const counter_views = a.entity && !a.polarity && results.length ? await counterViews(env, a, page, w.slice(0, 2)) : [];
-  return { coverage: await coverage(env), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results, ...(counter_views.length ? { counter_views, counter_views_note: "Positions on the same entity with the OPPOSITE polarity to most of the results above. Report dissent next to the take it disputes; do not drop it." } : {}) };
+  return { coverage: await coverage(env), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results, ...(counter_views.length ? { counter_views, counter_views_note: "Positions on the same entity and facet, in the same date range, that do NOT share the stance of most results above (opposite or mixed, hedged included). Report dissent next to the take it disputes; do not drop it." } : {}) };
 }
 
 /** Dissent pass: when the page leans one way on an entity, fetch up to 3 firm opposite-polarity positions (same entity, speaker and date filters) so the answer can show the other side. Adds a field only; never changes the main results. */
 async function counterViews(env: Env, a: any, page: any[], baseW: string[]) {
-  const pos = page.filter((r) => r.polarity === "positive" && r.polarity_basis === "firm").length, neg = page.filter((r) => r.polarity === "negative" && r.polarity_basis === "firm").length;
+  const pos = page.filter((r) => r.polarity === "positive").length, neg = page.filter((r) => r.polarity === "negative").length;
   if (pos === neg) return [];
-  const opp = pos > neg ? "negative" : "positive";
-  const w = [...baseW, "p.status != 'held'", "p.polarity = ?", "p.polarity_basis = 'firm'", `p.id NOT IN (SELECT value FROM json_each(?))`], b: unknown[] = [];
-  const pats = await nameLikes(env, String(a.entity)); w.push(`p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)})`);
-  if (a.speaker) { w.push("lower(p.speaker) LIKE ?"); }
-  if (a.since) w.push("p.said_at >= ?");
-  const binds: unknown[] = [opp, JSON.stringify(page.map((r) => r.id)), ...pats]; if (a.speaker) binds.push(like(String(a.speaker))); if (a.since) binds.push(String(a.since));
-  void b;
-  const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.attributed_source, p.summary, p.said_at, p.polarity, i.title episode, s.name show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")} ORDER BY p.said_at DESC LIMIT 3`).bind(...binds).all<any>()).results;
+  const dominant = pos > neg ? "positive" : "negative";
+  const facets = [...new Set(page.map((r) => r.facet).filter(Boolean))], dates = page.map((r) => String(r.said_at)).sort();
+  if (!facets.length) return [];
+  // Same entity AND same facet as the main results, inside their date range (+/- 7 days), not the dominant polarity (opposite or mixed, hedged takes included), not already shown.
+  const w = [...baseW, "p.status != 'held'", "p.polarity != ?", "p.id NOT IN (SELECT value FROM json_each(?))", "p.facet IN (SELECT value FROM json_each(?))", "p.said_at >= date(?, '-7 days')", "p.said_at <= date(?, '+7 days')"];
+  const pats = await nameLikes(env, String(a.entity)); w.push(`p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)} AND role = 'primary')`);
+  const binds: unknown[] = [dominant, JSON.stringify(page.map((r) => r.id)), JSON.stringify(facets), dates[0], dates[dates.length - 1], ...pats];
+  if (a.speaker) { w.push("lower(p.speaker) LIKE ?"); binds.push(like(String(a.speaker))); }
+  const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.attributed_source, p.summary, p.said_at, p.polarity, p.polarity_basis, p.facet, i.title episode, s.name show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")} ORDER BY CASE p.polarity_basis WHEN 'firm' THEN 0 ELSE 1 END, p.said_at DESC LIMIT 3`).bind(...binds).all<any>()).results;
   if (!rows.length) return [];
   const qs = (await env.DB.prepare("SELECT q.position_id, q.segment_id, q.quote, q.role FROM position_quotes q WHERE q.position_id IN (SELECT value FROM json_each(?)) ORDER BY q.position_id, q.role").bind(JSON.stringify(rows.map((r) => r.id))).all<any>()).results;
-  return rows.map((r) => ({ position_id: r.id, speaker: r.speaker, attributed_source: r.attributed_source, polarity: r.polarity, summary: r.summary, said_at: r.said_at, show: r.show, episode: r.episode, quotes: qs.filter((q) => q.position_id === r.id).slice(0, 2).map((q) => ({ segment_id: q.segment_id, role: q.role, text: q.quote })) }));
+  return rows.map((r) => ({ position_id: r.id, speaker: r.speaker, attributed_source: r.attributed_source, stance: r.polarity_basis === "firm" ? r.polarity : "leaning_" + r.polarity, facet: r.facet, summary: r.summary, said_at: r.said_at, show: r.show, episode: r.episode, quotes: qs.filter((q) => q.position_id === r.id).slice(0, 2).map((q) => ({ segment_id: q.segment_id, role: q.role, text: q.quote })) }));
 }
 
 /** Hard cap on the listwise AI rerank (observed 4.9s and 7.6s on search_corpus, everything else under 0.5s). On timeout the fused order is used, same as any rerank error. */
