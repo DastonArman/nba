@@ -116,7 +116,17 @@ export async function getCalibration(env: Env): Promise<Calibration | null> {
 }
 
 // ---------- scoring one replay item ----------
-export function segIdsIn(trace: { result: string }[]): number[] { const s = new Set<number>(); for (const t of trace) for (const m of String(t.result).matchAll(/"segment_id":(\d+)/g)) s.add(+m[1]); return [...s]; }
+/** Segment ids a tool result carried, in every shape the library returns them: "segment_id":N, "id":"seg_N" (search_segments), "quote_segment_ids":"a,b" (ranked positions). */
+export function segIdsIn(trace: { result: string }[]): number[] {
+  const s = new Set<number>();
+  for (const t of trace) {
+    const r = String(t.result);
+    for (const m of r.matchAll(/"segment_id":(\d+)/g)) s.add(+m[1]);
+    for (const m of r.matchAll(/"id":"seg_c?(\d+)"/g)) s.add(+m[1]);
+    for (const m of r.matchAll(/"quote_segment_ids":"([\d,]+)"/g)) for (const x of m[1].split(",")) if (x) s.add(+x);
+  }
+  return [...s];
+}
 export function classify(i: { ret_miss: boolean; plan_tool: boolean; cite: boolean; distort: boolean | null; omit: boolean | null; policy: boolean }): string {
   if (i.ret_miss) return "RET_MISS"; if (i.plan_tool) return "PLAN_TOOL"; if (i.cite) return "CITE"; if (i.distort) return "SYN_DISTORT"; if (i.omit) return "SYN_OMIT"; if (i.policy) return "POLICY"; return "PASS";
 }

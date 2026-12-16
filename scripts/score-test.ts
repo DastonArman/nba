@@ -23,4 +23,5 @@ ok(Math.abs(costOf("claude-haiku-5-5", 1e6, 1e6) - 0.6) < 1e-9 && estimateUsd("c
 const r = parseResponse({ content: [{ type: "mcp_tool_use", id: "t1", name: "get_evidence", input: { query: "x" } }, { type: "mcp_tool_result", tool_use_id: "t1", content: [{ type: "text", text: '{"hits":[{"segment_id":42}]}' }] }, { type: "text", text: "Answer." }], usage: { input_tokens: 10, output_tokens: 5 } });
 ok(r.answer === "Answer." && r.trace.length === 1 && segIdsIn(r.trace).join() === "42" && r.in_tok === 10, "parse Messages response with MCP blocks");
 ok(evidenceRank({ hits: [{ segment_id: 1 }, { segment_id: 2 }] }, 2).rank === 2 && legacyRank({ segments: { results: [] }, ranked: [{ segment_id: 9 }] }, 9).via === "ranked-only", "rank helpers");
+ok(segIdsIn([{ result: '{"results":[{"id":"seg_65608"}],"ranked":[{"quote_segment_ids":"66716,66717"}],"hits":[{"segment_id":42}]}' }]).sort().join() === "42,65608,66716,66717", "segment ids found in all three result shapes");
 process.exit(fails ? 1 : 0);
