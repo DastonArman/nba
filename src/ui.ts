@@ -10,7 +10,7 @@ export const fmtDate = (iso: string | null) =>
 const CSS = `
 :root{color-scheme:light dark;--bg:#f3eee3;--card:#fbf8f1;--fg:#2a2824;--mut:#6f6a5f;--line:#ddd5c4;--acc:#2f6b66;--acc2:#c4811c;--warn:#b4502d;--chip:#e6efec}
 @media(prefers-color-scheme:dark){:root{--bg:#191815;--card:#211f1b;--fg:#ebe7dc;--mut:#9d978a;--line:#34312a;--acc:#6fb3aa;--acc2:#e0a54a;--warn:#e8825a;--chip:#25332f}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{overflow-wrap:anywhere;margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,sans-serif}
 main{max-width:720px;margin:0 auto;padding:22px 18px 90px}
 h1,h2.serif{font:600 26px/1.2 ui-serif,Georgia,serif;margin:0 0 4px;letter-spacing:-.01em}
 h1{font-size:24px}h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:30px 0 8px;font-weight:600}
@@ -36,7 +36,7 @@ blockquote{margin:6px 0 0;padding-left:12px;border-left:3px solid var(--acc2);fo
 .ans p{margin:0 0 10px}.ans ul{margin:0 0 10px;padding-left:20px}.ans li{margin:3px 0}
 .chip{display:inline-block;font:12px/1.5 system-ui;padding:0 8px;margin:0 2px;border-radius:999px;background:var(--chip);color:var(--acc);text-decoration:none;white-space:nowrap;vertical-align:1px}
 .chip:hover{background:var(--acc);color:var(--bg)}
-.stat{font-size:13px;color:var(--mut);min-height:18px}
+.card{min-width:0;overflow:hidden}.stat{font-size:13px;color:var(--mut);min-height:18px}
 details.srcs{margin-top:10px;font-size:13px}details.srcs summary{cursor:pointer;color:var(--mut)}details.srcs li{margin:8px 0;list-style:none}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .row{display:flex;gap:8px;margin-top:8px;align-items:center}.row select{width:auto;padding:8px 12px;font-size:14px}.row .sp{flex:1}
