@@ -12,9 +12,9 @@ import { getSetting } from "./jobs";
  *  Resolves the entity in the question, runs keyword + meaning + position retrieval, reranks, dedupes, and returns
  *  6-8 verbatim hits (about 3-4k tokens), each led by the quote and carrying a ready citation line. Summaries are never returned as hits. */
 export const TOOLS_MODE_KEY = "tools_mode";
-/** Rollback switch: jobs_settings tools_mode = 'legacy' brings back the four old tools and hides get_evidence. Anything else = get_evidence. */
+/** Switch: jobs_settings tools_mode = 'evidence' exposes get_evidence and hides the four old search tools; anything else (default, or 'legacy') = the old tools. One setting rolls it back. */
 export async function toolsMode(env: Env): Promise<"evidence" | "legacy"> {
-  try { return (await getSetting(env, TOOLS_MODE_KEY)) === "legacy" ? "legacy" : "evidence"; } catch { return "evidence"; }
+  try { return (await getSetting(env, TOOLS_MODE_KEY)) === "evidence" ? "evidence" : "legacy"; } catch { return "legacy"; }
 }
 
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
