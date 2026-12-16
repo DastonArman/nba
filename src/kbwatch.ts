@@ -1,6 +1,6 @@
 import type { Env } from "./ingest";
 import { enqueue, type Handler } from "./jobs";
-import { ELIGIBLE_SQL, INTAKE_DDL, NOT_ONBOARDED } from "./kbintake";
+import { ELIGIBLE_SQL, INTAKE_DDL, notOnboarded } from "./kbintake";
 
 /**
  * Watchdog (Dec 16 2026, after the Dec 13-15 silent stall). Runs every 30 minutes, $0 (D1 reads, a few writes, one optional push).
@@ -91,7 +91,7 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   }
 
   // 2. extraction freshness: episodes intake would take, still waiting
-  const elig = (await env.DB.prepare(ELIGIBLE_SQL).bind(JSON.stringify(NOT_ONBOARDED)).all<{ item_id: number; ingested_at: string }>()).results;
+  const elig = (await env.DB.prepare(ELIGIBLE_SQL).bind(JSON.stringify(await notOnboarded(env))).all<{ item_id: number; ingested_at: string }>()).results;
   const oldest = elig.reduce((m, r) => (r.ingested_at < m ? r.ingested_at : m), "9999");
   const waitH = elig.length ? Math.round((t - Date.parse(oldest.replace(" ", "T") + "Z") / 1000) / H) : 0;
   const lastDone = (await one<any>("SELECT MAX(done_at) m FROM kb_done_items WHERE tranche > 0"))?.m ?? 0;

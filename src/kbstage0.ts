@@ -414,3 +414,95 @@ export const STAGE1_HANDLER: Handler = {
     return { result: { which, items: n }, usd: 0 };
   },
 };
+
+// ---------------------------------------------------------------- Stage 3 per-show onboarding gate (locked plan: 5 eps / 40 turns / 20 links)
+// Cloud-side half of the gate, run per show with the same judges as Stage 0 (turns: Sonnet + Gemini Flash, both must say wrong; links: Gemini Pro).
+// Mac-side half (lost speech, inserted text, mixed voices) comes from the Mac's per-episode files. Spend is capped by jobs_settings sg_cap_usd (default 6).
+// Shows come from jobs_settings sg_shows (JSON array of show names). Raw rows: kb_report sg:sample:<show>, sg:speaker:<id>, sg:names:<pos>|<entity>; summary: sg:report.
+const sgShows = async (env: Env): Promise<string[]> => { try { return JSON.parse(await setting(env, "sg_shows", "[]")); } catch { return []; } };
+async function sgSpent(env: Env): Promise<number> { return (await env.DB.prepare("SELECT COALESCE(SUM(usd),0) s FROM spend_ledger WHERE note LIKE 'showgate:%'").first<{ s: number }>())?.s ?? 0; }
+async function sgSpend(env: Env, what: string, model: string, usd: number) {
+  if (usd <= 0) return;
+  await env.DB.prepare("INSERT INTO spend_ledger (ts, job_id, kind, usd, vendor, model, note) VALUES (?,?,?,?,?,?,?)").bind(now(), "kb_showgate", "actual", usd, model === "sonnet" ? "anthropic" : "google", model, `showgate:${what}`).run();
+}
+/** 5 episodes per show: extracted episodes first (names need positions), then the rest by hash; only eps with 8+ turns. */
+async function sgSample(env: Env, show: string): Promise<number[]> {
+  const have = await getR(env, `sg:sample:${show}`); if (have) return have.items;
+  const rows = (await env.DB.prepare(`SELECT i.id, (i.id IN (SELECT item_id FROM kb_done_items WHERE tranche != -1)) done FROM items i JOIN sources s ON s.id = i.source_id
+    WHERE s.name = ? AND (SELECT COUNT(*) FROM segments g WHERE g.item_id = i.id) >= 8`).bind(show).all<{ id: number; done: number }>()).results;
+  const items = rows.sort((a, b) => b.done - a.done || hash(`sg${a.id}`) - hash(`sg${b.id}`)).slice(0, 5).map((r) => r.id);
+  await putR(env, `sg:sample:${show}`, { show, items }); return items;
+}
+async function sgSpeaker(env: Env, show: string): Promise<number> {
+  const items = await sgSample(env, show); if (!items.length) return 0;
+  const turns = (await env.DB.prepare(`SELECT g.id, g.item_id, g.idx, g.speaker, g.probably, g.text FROM segments g WHERE g.item_id IN (${items.join(",")}) AND g.kind = 'analysis' AND length(g.text) BETWEEN 120 AND 1500`).all<any>()).results
+    .sort((a, b) => hash(`sgspk${a.id}`) - hash(`sgspk${b.id}`)).slice(0, 40);
+  const have = new Set((await env.DB.prepare("SELECT substr(key, 12) k FROM kb_report WHERE key LIKE 'sg:speaker:%' AND json_extract(value,'$.flash') IS NOT NULL AND json_extract(value,'$.sonnet') IS NOT NULL").all<{ k: string }>()).results.map((r) => r.k));
+  const todo = turns.filter((t) => !have.has(String(t.id))).slice(0, 20);
+  await pool(todo, async (t) => {
+    const p = await speakerPrompt(env, { ...t, show });
+    const [a, b] = await Promise.all([once(() => claude(env, "You audit speaker labels. Reply with JSON only.", p, 500)), once(() => gemini(env, "flash", p, 250))]);
+    await sgSpend(env, "speaker", "sonnet", a.usd); await sgSpend(env, "speaker", "flash", b.usd);
+    await putR(env, `sg:speaker:${t.id}`, { id: t.id, item_id: t.item_id, show, speaker: t.speaker, sonnet: parseJson(a.text), flash: parseJson(b.text) });
+  });
+  return todo.length;
+}
+async function sgNames(env: Env, show: string): Promise<number> {
+  const rows = (await env.DB.prepare(`SELECT pe.position_id, pe.entity, p.summary, p.speaker, (SELECT q.quote FROM position_quotes q WHERE q.position_id = p.id ORDER BY q.role LIMIT 1) quote
+    FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id
+    WHERE s.name = ? AND p.variant = 'main' AND pe.role = 'primary' AND p.item_id IN (SELECT item_id FROM kb_done_items WHERE tranche != -1)`).bind(show).all<any>()).results;
+  const sample = rows.sort((a, b) => hash(`sgnm${a.position_id}${a.entity}`) - hash(`sgnm${b.position_id}${b.entity}`)).slice(0, 20);
+  const have = new Set((await env.DB.prepare("SELECT substr(key, 10) k FROM kb_report WHERE key LIKE 'sg:names:%'").all<{ k: string }>()).results.map((r) => r.k));
+  const todo = sample.filter((r) => !have.has(`${r.position_id}|${r.entity}`));
+  await pool(todo, async (r) => {
+    const sg = await env.DB.prepare("SELECT s.item_id, s.idx FROM position_quotes q JOIN segments s ON s.id = q.segment_id WHERE q.position_id = ? ORDER BY q.role LIMIT 1").bind(r.position_id).first<any>();
+    const ctx = sg ? (await env.DB.prepare("SELECT speaker, substr(text, 1, 500) t FROM segments WHERE item_id = ? AND idx BETWEEN ? AND ? ORDER BY idx").bind(sg.item_id, sg.idx - 3, sg.idx + 2).all<any>()).results.map((x) => `${x.speaker}: ${x.t}`).join("\n") : "";
+    const g = await once(() => gemini(env, "pro", `A podcast summary was tagged with a linked entity. Decide whether the entity is the correct referent of what the position is about (right person, team or concept), judged from the summary, the verbatim quote and the surrounding turns. A bare surname, first name, city or pronoun counts as right only if the surrounding turns establish who is meant; if the turns do not name or clearly imply the entity, answer unclear. Names like "green", "young", "white", "smart", "car" can be ordinary words, not people: if the quote uses the word that way, the link is wrong.
+Entity: ${r.entity}
+Speaker: ${r.speaker}
+Summary: ${r.summary}
+Quote: ${(r.quote ?? "").slice(0, 700)}
+Surrounding turns:
+${ctx}
+JSON only: {"verdict":"right"|"wrong"|"unclear","reason":"short"}`, 300));
+    await sgSpend(env, "names", "pro", g.usd);
+    await putR(env, `sg:names:${r.position_id}|${r.entity}`, { position_id: r.position_id, entity: r.entity, show, v: parseJson(g.text) });
+  });
+  return todo.length;
+}
+export async function showGateReport(env: Env) {
+  const out: any = { generated_at: new Date().toISOString(), spent_usd: +(await sgSpent(env)).toFixed(3), bars: "wrong speaker: at most 1 of 40 with both judges wrong; names: at least 19 of 20 right; writes: 0 quote-less, 0 cross-episode; Mac half (lost, inserted, mixed, Unknown) reported separately", shows: {} as any };
+  for (const show of await sgShows(env)) {
+    const items: number[] = (await getR(env, `sg:sample:${show}`))?.items ?? [];
+    const sp = (await env.DB.prepare("SELECT value FROM kb_report WHERE key LIKE 'sg:speaker:%'").all<{ value: string }>()).results.map((r) => JSON.parse(r.value)).filter((r) => r.show === show);
+    const s = { n: sp.length, both_wrong: 0, either_wrong: 0, disagree: 0, cannot_tell: 0, wrong_ids: [] as number[] };
+    for (const r of sp) {
+      const a = r.sonnet?.verdict, b = r.flash?.verdict;
+      if (a === "cannot_tell" && b === "cannot_tell") { s.cannot_tell++; continue; }
+      if (a === "wrong" && b === "wrong") { s.both_wrong++; s.either_wrong++; s.wrong_ids.push(r.id); }
+      else if (a === "wrong" || b === "wrong") { s.either_wrong++; s.disagree++; s.wrong_ids.push(r.id); }
+    }
+    const nm = (await env.DB.prepare("SELECT value FROM kb_report WHERE key LIKE 'sg:names:%'").all<{ value: string }>()).results.map((r) => JSON.parse(r.value)).filter((r) => r.show === show);
+    const n = { n: nm.length, right: nm.filter((r) => r.v?.verdict === "right").length, wrong: nm.filter((r) => r.v?.verdict === "wrong").length, unclear: nm.filter((r) => r.v?.verdict === "unclear").length, wrong_list: nm.filter((r) => r.v?.verdict === "wrong").map((r) => `${r.entity} (pos ${r.position_id})`) };
+    const w = await env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM positions p JOIN items i ON i.id = p.item_id JOIN sources so ON so.id = i.source_id WHERE so.name = ?1 AND p.variant = 'main' AND p.status != 'held' AND p.item_id IN (SELECT item_id FROM kb_done_items WHERE tranche != -1) AND NOT EXISTS (SELECT 1 FROM position_quotes q WHERE q.position_id = p.id)) quote_less,
+      (SELECT COUNT(DISTINCT q.position_id) FROM position_quotes q JOIN positions p ON p.id = q.position_id JOIN segments sg ON sg.id = q.segment_id JOIN items i ON i.id = p.item_id JOIN sources so ON so.id = i.source_id WHERE so.name = ?1 AND sg.item_id != p.item_id) cross_episode`).bind(show).first<any>();
+    out.shows[show] = { sample_items: items, speaker: { ...s, pass: s.n >= 30 && s.both_wrong <= 1 }, names: { ...n, pass: n.n >= 20 ? n.right >= 19 : null }, writes: { ...w, pass: !w.quote_less && !w.cross_episode } };
+  }
+  await putR(env, "sg:report", out); return out;
+}
+export const SHOWGATE_HANDLER: Handler = {
+  estimate: () => 0,
+  async run(env) {
+    const cap = +(await setting(env, "sg_cap_usd", "6"));
+    if ((await sgSpent(env)) >= cap) { await showGateReport(env); return { result: { stopped: `show gate spend reached $${cap}` }, usd: 0 }; }
+    let n = 0, which = "";
+    for (const show of await sgShows(env)) {
+      n = await sgSpeaker(env, show); which = `speaker ${show}`; if (n) break;
+      n = await sgNames(env, show); which = `names ${show}`; if (n) break;
+    }
+    if (n) await enqueue(env, "kb_showgate", "main", `${now()}-${Math.random().toString(36).slice(2, 6)}`, {}, { run_after: now() + 20 });
+    else await showGateReport(env);
+    return { result: { which, items: n }, usd: 0 };
+  },
+};

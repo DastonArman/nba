@@ -1,6 +1,6 @@
 import type { Env } from "./ingest";
 import { enqueue, type Handler } from "./jobs";
-import { NOT_ONBOARDED } from "./kbintake";
+import { notOnboarded } from "./kbintake";
 import { pauseIntake } from "./kbwatch";
 
 /**
@@ -36,7 +36,7 @@ export async function runMonitors(env: Env): Promise<{ date: string; alerts: str
   if (w.quote_less || w.cross_episode_quotes || w.wrong_speaker_quotes) alerts.push(`write integrity: ${w.quote_less} quote-less, ${w.cross_episode_quotes} cross-episode quotes, ${w.wrong_speaker_quotes} wrong-speaker quotes (halt intake)`);
 
   // hidden shows must stay out of readers
-  const marks = JSON.stringify(NOT_ONBOARDED);
+  const marks = JSON.stringify(await notOnboarded(env));
   const leak = await one<any>("SELECT COUNT(*) n FROM items i JOIN sources s ON s.id = i.source_id WHERE i.ep_status = 'live' AND s.name IN (SELECT value FROM json_each(?))", marks);
   checks.hidden_show_live_eps = leak.n;
   if (leak.n) alerts.push(`${leak.n} live episodes of shows that are not onboarded (halt intake)`);
