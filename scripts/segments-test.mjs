@@ -58,5 +58,16 @@ ok(s.returned === 1 && s.results[0].speaker.name === "Ben Taylor", "new label se
 // cap
 r = await ingest({ items: [ep, ep, ep, ep] });
 ok(r.status === 400, "more than 3 items per call refused");
+// relayed quotes + exclude_segment_ids (Dec 16 audit: Lowe relaying Doc Rivers was credited to Lowe)
+r = await ingest({ items: [{ source: "The Zach Lowe Show", external_id: "pod:seg-test-relay", title: "Relay test", url: "https://example.com/ep-relay", published_at: "2026-11-30T12:00:00Z", via: "whisper", segments: [
+  { start: 5, speaker: "Zach Lowe", kind: "analysis", text: "Doc Rivers talked about this on a podcast. Giannis is screening a little bit more on the ball than he was at the start." },
+  { start: 40, speaker: "Zach Lowe", kind: "analysis", text: "Giannis is screening more on the ball and the Heat look different." } ] }] });
+ok(r.status === 200, "relay test episode ingested");
+s = await search({ query: "Giannis screening ball" });
+const rel = s.results.find((x) => /Doc Rivers/.test(x.text)), own = s.results.find((x) => !/Doc Rivers/.test(x.text));
+ok(rel && rel.relaying === "Doc Rivers" && own && own.relaying === null, "relay hint names the person being relayed; own take has none", JSON.stringify(s.results.map((x) => x.relaying)));
+const seenId = Number(String(rel.id).slice(4));
+s = await search({ query: "Giannis screening ball", exclude_segment_ids: [seenId] });
+ok(s.results.length >= 1 && s.results.every((x) => x.id !== rel.id), "exclude_segment_ids skips segments already seen");
 console.log(fails ? `${fails} FAILED` : "all passed");
 process.exit(fails ? 1 : 0);

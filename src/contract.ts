@@ -85,7 +85,16 @@ export async function expandTerms(env: Env, terms: string[]): Promise<string[]> 
   } catch { return terms; }
 }
 
-export interface SegmentParams extends SearchParams { speaker?: string; include_banter?: boolean }
+export interface SegmentParams extends SearchParams { speaker?: string; include_banter?: boolean; exclude_segment_ids?: number[] }
+
+/** Heuristic: a turn that relays someone else's words ("Doc Rivers talked about this on ...", "Shams reported that ..."). Returns the named person, or "someone else" when the pattern matches without a clear name. Hint only: read the turn before crediting the speaker. */
+const RELAY_RE = /\b((?:[A-Z][a-z'’.-]+)(?: [A-Z][a-z'’.-]+){0,2}) (?:talked about (?:this|that|it)|said|told|wrote|reported|mentioned|tweeted|posted|noted|texted|(?:was|were) saying) (?:this |that |on |in |to |about |earlier|last|the )/;
+const NOT_NAME = new Set(["I", "He", "She", "They", "We", "It", "You", "And", "But", "So", "Yeah", "Well", "Like", "Because", "Then", "Oh", "Okay", "Now", "Look"]);
+export function relayHint(text: string): string | null {
+  const m = RELAY_RE.exec(text); if (!m) return null;
+  const toks = m[1].trim().split(" "); while (toks.length && NOT_NAME.has(toks[0])) toks.shift();
+  return toks.length ? toks.join(" ") : null;
+}
 
 interface SegRow { id: number; text: string; speaker: string | null; probably: number; kind: string; start_s: number | null; title: string; url: string | null; published_at: string; show: string; bm: number | null }
 
@@ -109,14 +118,15 @@ export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelo
       `SELECT sg.id, sg.text, sg.speaker, sg.probably, sg.kind, sg.start_s, i.title, i.url, i.published_at, s.name show, bm25(segments_fts) bm
        FROM segments_fts JOIN segments sg ON sg.id = segments_fts.rowid JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id
        WHERE ${where.join(" AND ")} ORDER BY bm25(segments_fts) LIMIT ? OFFSET ?`,
-    ).bind(...args, limit + 1, offset).all<SegRow>()).results;
+    ).bind(...args, limit + 1 + (p.exclude_segment_ids?.length ?? 0), offset).all<SegRow>()).results;
+    if (p.exclude_segment_ids?.length) { const ex = new Set(p.exclude_segment_ids); segRows = segRows.filter((r) => !ex.has(r.id)); }
   } catch { /* segments table not migrated yet */ }
   if (segRows.length) {
     const more = segRows.length > limit;
     const results: SegmentResult[] = segRows.slice(0, limit).map((r) => ({
       id: `seg_${r.id}`, score: r.bm == null ? undefined : Math.round(-r.bm * 100) / 100, text: r.text,
       speaker: r.speaker ? { name: r.speaker, probably: !!r.probably, ratings: null, profile: null } : null,
-      relaying: null, show: r.show, episode: r.title, published: r.published_at.slice(0, 10),
+      relaying: relayHint(r.text), show: r.show, episode: r.title, published: r.published_at.slice(0, 10),
       link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url,
       kind: (r.kind === "report" ? "report" : "analysis"), entities: [], context_id: `ctx_seg_${r.id}`,
     }));
