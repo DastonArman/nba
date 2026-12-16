@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { checkSummary } from "./kbanswercheck";
 
 /** Usage log for the MCP library: one row per tool call. The server only sees tool calls, never the chat, so the
  *  optional `question` argument (filled in by the model) is the only way to capture the question itself. */
@@ -110,6 +111,15 @@ export async function usageDigest(env: Env, days = 30): Promise<Record<string, u
       const rs = (await env.DB.prepare("SELECT id, at, question, substr(answer,1,600) answer, why, usage_ids FROM usage_answers WHERE at >= ? ORDER BY id DESC LIMIT 10").bind(since).all<any>()).results;
       return { saved: n, recent: rs.map((r) => ({ id: r.id, date: iso(r.at), question: r.question, why: r.why, answer_start: r.answer, tool_calls: JSON.parse(r.usage_ids || "[]").length })) };
     })(),
+    log_answer_trial: await (async () => {
+      // Trial Dec 16-30 (his card): compliance = log_answer rows / question clusters (tool calls with gaps under 2 minutes). Under 70% at Dec 30 -> card to remove log_answer.
+      const from = Math.max(since, Date.parse("2026-12-16T00:00:00Z") / 1000);
+      const calls = (await env.DB.prepare("SELECT at FROM usage_log WHERE at >= ? ORDER BY at").bind(from).all<{ at: number }>()).results;
+      let clusters = 0, last = -1e9; for (const c of calls) { if (c.at - last >= 120) clusters++; last = c.at; }
+      const logged = (await env.DB.prepare("SELECT COUNT(*) n FROM usage_answers WHERE at >= ?").bind(from).first<{ n: number }>())?.n ?? 0;
+      return { trial_ends: "2026-12-30", clusters, log_answer_rows: logged, compliance_pct: clusters ? Math.min(100, Math.round((100 * logged) / clusters)) : null, rule: "under 70% on Dec 30: bring a card to remove log_answer" };
+    })(),
+    answer_checks: await checkSummary(env, since),
     by_tool: byTool,
     top_terms: [...termCount].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([term, n]) => ({ term, n })),
     empty_results: rows.filter((r) => r.empty).slice(0, 25).map((r) => ({ date: iso(r.at), tool: r.tool, text: r.text, args: r.args })),
