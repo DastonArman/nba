@@ -23,7 +23,7 @@ const put = (env: Env, key: string, v: number) => env.DB.prepare("INSERT OR REPL
 export async function intakeStep(env: Env): Promise<{ action: string; fast?: boolean }> {
   for (const d of INTAKE_DDL) await env.DB.prepare(d).run();
   const t = now();
-  if (await setting(env, "intake_paused", 0)) return { action: "paused (intake_paused=1)" };
+  if (await setting(env, "intake_paused", 0)) return { action: "paused (intake_paused=1; the watchdog alerts after 24h and resumes at intake_paused_until)" };
   if (!(await setting(env, "intake_seeded", 0))) {
     await env.DB.prepare("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) SELECT item_id, 0, ? FROM kb_test_items").bind(t).run();
     await put(env, "intake_seeded", 1); await put(env, "intake_tranche", 0); await put(env, "intake_open", 0); await put(env, "intake_next_n", 400);
@@ -45,10 +45,7 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   }
   const size = await setting(env, "kb_tranche_size", 30), minBatch = await setting(env, "kb_tranche_min", 10);
   const cands = (await env.DB.prepare(
-    `SELECT i.id AS item_id, s.name AS show FROM items i JOIN sources s ON s.id = i.source_id JOIN segments g ON g.item_id = i.id
-     WHERE i.id NOT IN (SELECT item_id FROM kb_done_items) AND i.ep_status = 'live' AND s.name NOT IN (SELECT value FROM json_each(?))
-     GROUP BY i.id HAVING COUNT(*) >= 8 AND SUM(CASE WHEN g.kind != 'ad' AND g.speaker IS NOT NULL THEN LENGTH(g.text) ELSE 0 END) * 1.0 / MAX(1, SUM(CASE WHEN g.kind != 'ad' THEN LENGTH(g.text) ELSE 0 END)) >= 0.9 AND SUM(g.probably) * 1.0 / COUNT(*) <= 0.05
-     ORDER BY i.published_at DESC LIMIT ?`).bind(JSON.stringify(NOT_ONBOARDED), size).all<{ item_id: number; show: string }>()).results;
+    `${ELIGIBLE_SQL} ORDER BY i.published_at DESC LIMIT ?`).bind(JSON.stringify(NOT_ONBOARDED), size).all<{ item_id: number; show: string }>()).results;
   if (!cands.length) return { action: "idle: no labeled episodes waiting" };
   const lastStart = await setting(env, "intake_last_start", 0);
   if (cands.length < minBatch && t - lastStart < 6 * 3600) return { action: `waiting: ${cands.length} labeled episodes, tranche starts at ${minBatch} or after 6h` };
@@ -71,6 +68,12 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   await enqueue(env, "kb_advance", "test1", String(n).padStart(4, "0"), { n }, { run_after: t });
   return { action: `tranche ${tr} started: ${cands.length} eps, chain from slot ${n}`, fast: true };
 }
+
+/** Episodes intake would extract: live, onboarded show (bind 1 = JSON list of NOT_ONBOARDED), not done, >= 8 turns, named speakers on >= 90% of non-ad text, probably <= 5%.
+ *  Shared with the watchdog so "waiting for extraction" means exactly what intake would pick up. */
+export const ELIGIBLE_SQL = `SELECT i.id AS item_id, s.name AS show, MIN(i.ingested_at) AS ingested_at FROM items i JOIN sources s ON s.id = i.source_id JOIN segments g ON g.item_id = i.id
+     WHERE i.id NOT IN (SELECT item_id FROM kb_done_items) AND i.ep_status = 'live' AND s.name NOT IN (SELECT value FROM json_each(?))
+     GROUP BY i.id HAVING COUNT(*) >= 8 AND SUM(CASE WHEN g.kind != 'ad' AND g.speaker IS NOT NULL THEN LENGTH(g.text) ELSE 0 END) * 1.0 / MAX(1, SUM(CASE WHEN g.kind != 'ad' THEN LENGTH(g.text) ELSE 0 END)) >= 0.9 AND SUM(g.probably) * 1.0 / COUNT(*) <= 0.05`;
 
 /** Shows not yet through the per-show onboarding gate (Stage 3). Intake never extracts them; their episodes stay hidden (ep_status retired). */
 export const NOT_ONBOARDED = ["The Ringer NBA Show", "The ALL NBA Podcast", "Locked On Warriors", "TrueHoop TV"];

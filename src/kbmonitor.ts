@@ -1,6 +1,7 @@
 import type { Env } from "./ingest";
 import { enqueue, type Handler } from "./jobs";
 import { NOT_ONBOARDED } from "./kbintake";
+import { pauseIntake } from "./kbwatch";
 
 /**
  * Daily monitors (locked plan, Stage 1 on). Read-only checks over D1 that write one report row (kb_report mon:<date>, mon:latest);
@@ -66,7 +67,7 @@ export async function runMonitors(env: Env): Promise<{ date: string; alerts: str
   checks.spend = { month_usd: +month.toFixed(2), monthly_cap: cap, today_usd: +today.toFixed(2), daily_cap: dcap };
   if (cap && month > 0.85 * cap) alerts.push(`spend ${month.toFixed(2)} is over 85% of the ${cap} monthly cap (throttle)`);
 
-  if (w.quote_less || w.cross_episode_quotes || w.wrong_speaker_quotes || leak.n) await env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('intake_paused', '1')").run();
+  if (w.quote_less || w.cross_episode_quotes || w.wrong_speaker_quotes || leak.n) await pauseIntake(env, `integrity: monitors ${day(t)} found ${w.quote_less} quote-less, ${w.cross_episode_quotes} cross-episode, ${w.wrong_speaker_quotes} wrong-speaker, ${leak.n} hidden-show live`);
   const rep = { date: day(t), at: new Date(t * 1000).toISOString(), alerts, checks };
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind("mon:" + day(t), JSON.stringify(rep)),
