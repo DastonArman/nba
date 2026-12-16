@@ -11,6 +11,8 @@ export type ClaimStatus = (typeof CLAIM_STATUS)[number];
 
 export interface Person { name: string; probably: boolean; ratings: Record<Strength, Grade> | null; profile: string | null }
 export interface SegmentResult {
+  /** BM25 relevance, higher = better (-bm25), rounded; additive field for usage logging and judging weak matches. */
+  score?: number;
   id: string; text: string;
   speaker: Person | null;     // null until diarization lands; never a guess without probably=true
   relaying: string | null;
@@ -85,7 +87,7 @@ export async function expandTerms(env: Env, terms: string[]): Promise<string[]> 
 
 export interface SegmentParams extends SearchParams { speaker?: string; include_banter?: boolean }
 
-interface SegRow { id: number; text: string; speaker: string | null; probably: number; kind: string; start_s: number | null; title: string; url: string | null; published_at: string; show: string }
+interface SegRow { id: number; text: string; speaker: string | null; probably: number; kind: string; start_s: number | null; title: string; url: string | null; published_at: string; show: string; bm: number | null }
 
 /** Segments first (speaker-credited, ads and banter off by default). Falls back to unattributed text chunks only when no segment matches. */
 export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelope<SegmentResult>> {
@@ -104,7 +106,7 @@ export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelo
   let segRows: SegRow[] = [];
   try {
     segRows = (await env.DB.prepare(
-      `SELECT sg.id, sg.text, sg.speaker, sg.probably, sg.kind, sg.start_s, i.title, i.url, i.published_at, s.name show
+      `SELECT sg.id, sg.text, sg.speaker, sg.probably, sg.kind, sg.start_s, i.title, i.url, i.published_at, s.name show, bm25(segments_fts) bm
        FROM segments_fts JOIN segments sg ON sg.id = segments_fts.rowid JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id
        WHERE ${where.join(" AND ")} ORDER BY bm25(segments_fts) LIMIT ? OFFSET ?`,
     ).bind(...args, limit + 1, offset).all<SegRow>()).results;
@@ -112,7 +114,7 @@ export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelo
   if (segRows.length) {
     const more = segRows.length > limit;
     const results: SegmentResult[] = segRows.slice(0, limit).map((r) => ({
-      id: `seg_${r.id}`, text: r.text,
+      id: `seg_${r.id}`, score: r.bm == null ? undefined : Math.round(-r.bm * 100) / 100, text: r.text,
       speaker: r.speaker ? { name: r.speaker, probably: !!r.probably, ratings: null, profile: null } : null,
       relaying: null, show: r.show, episode: r.title, published: r.published_at.slice(0, 10),
       link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url,
