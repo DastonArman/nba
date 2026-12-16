@@ -88,23 +88,24 @@ export async function getEvidence(env: Env, a: Record<string, any>): Promise<unk
   const meaningSegs: number[] = [];
   for (const id of posIds) { const r = byPos.get(id); if (r) { meaningSegs.push(r.segment_id); specs.push({ seg: r.segment_id, quote: r.quote, pos: { position_id: id, stance: r.polarity_basis === "firm" ? r.polarity : "leaning_" + r.polarity, reliable: r.polarity_basis === "firm" } }); } }
 
-  // 3. fuse lists (passage rerank counted twice: it is the strongest single signal), dedupe, cut
+  // 3. order: the AI-reranked passage list leads (weight 3), meaning-search positions add recall (weight 1). Entity positions are newest-first, not relevance-ranked,
+  //    so they never reorder anything: they only fill spare slots at the end. Only exact duplicates are dropped (adjacent turns can both be evidence).
   const posHits = await turnHits(env, specs.filter((s) => !excl.has(s.seg)));
-  const fused = rrf([passageHits.map((h) => String(h.segment_id)), passageHits.map((h) => String(h.segment_id)), meaningSegs.map(String), entityList.map(String)], 60).map((r) => Number(r.key)).filter((id) => !excl.has(id));
+  const pids = passageHits.map((h) => String(h.segment_id));
+  const fused = rrf([pids, pids, pids, meaningSegs.map(String)], 60).map((r) => Number(r.key)).filter((id) => !excl.has(id));
+  const order = [...fused, ...entityList.filter((id) => !fused.includes(id))];
   const pById = new Map<number, any>(passageHits.map((h) => [h.segment_id, h]));
   const posMeta = new Map(specs.map((s) => [s.seg, s.pos]));
-  const hits: any[] = [];
-  for (const id of fused) {
+  const hits: any[] = [], seen = new Set<number>();
+  for (const id of order) {
     if (hits.length >= limit) break;
+    if (seen.has(id)) continue;
     const p = pById.get(id), ph = posHits.get(id);
     const h: Hit | undefined = p ? { segment_id: id, text: p.text, speaker: p.speaker, probably: p.probably, show: p.show, episode: p.episode, published: p.published, link: p.link, relaying: p.relaying, turn_chars: p.turn_chars } : ph;
     if (!h || !String(h.text).trim()) continue;
-    // adjacent turns of one episode are the same moment: keep the best-ranked
-    const key = `${h.show}|${h.episode}`;
-    if (hits.some((x) => x._k === key && Math.abs(x.segment_id - id) <= 1)) continue;
-    hits.push({ _k: key, n: hits.length + 1, text: h.text, citation: cite(h), speaker: h.speaker, ...(h.probably ? { probably: true } : {}), show: h.show, episode: h.episode, published: h.published, link: h.link, segment_id: id, ...(h.relaying ? { relaying: h.relaying } : {}), ...(h.turn_chars > 1100 ? { excerpt_of_longer_turn: true } : {}), ...(posMeta.get(id) ? { position: posMeta.get(id) } : {}) });
+    seen.add(id);
+    hits.push({ n: hits.length + 1, text: h.text, citation: cite(h), speaker: h.speaker, ...(h.probably ? { probably: true } : {}), show: h.show, episode: h.episode, published: h.published, link: h.link, segment_id: id, ...(h.relaying ? { relaying: h.relaying } : {}), ...(h.turn_chars > 1100 ? { excerpt_of_longer_turn: true } : {}), ...(posMeta.get(id) ? { position: posMeta.get(id) } : {}) });
   }
-  for (const h of hits) delete h._k;
   const cov = await coverage(env);
   return {
     hits, ...(entityInfo ? { entity: entityInfo } : {}),
