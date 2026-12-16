@@ -58,10 +58,10 @@ async function evalOne(env: Env, run: string, q: any, mode: string) {
   const t0 = Date.now(); let out: any, err: string | null = null;
   try {
     const args: any = { query: q.question, ...(q.speaker ? { speaker: q.speaker } : {}) };
-    out = mode === "evidence" ? await getEvidence(env, args) : await runKbTool(env, "search_corpus", { ...args, limit: 8 });
+    out = mode.startsWith("evidence") ? await getEvidence(env, { ...args, ...(mode.includes(":") ? { rerank_variant: mode.split(":")[1] } : {}) }) : await runKbTool(env, "search_corpus", { ...args, limit: 8 });
   } catch (e) { err = String(e).slice(0, 200); }
-  const r = q.expected_seg ? (mode === "evidence" ? evidenceRank(out, q.expected_seg) : legacyRank(out, q.expected_seg)) : { rank: null, via: null };
-  const list: any[] = mode === "evidence" ? out?.hits ?? [] : [...(out?.segments?.results ?? []), ...(out?.ranked ?? [])];
+  const r = q.expected_seg ? (mode.startsWith("evidence") ? evidenceRank(out, q.expected_seg) : legacyRank(out, q.expected_seg)) : { rank: null, via: null };
+  const list: any[] = mode.startsWith("evidence") ? out?.hits ?? [] : [...(out?.segments?.results ?? []), ...(out?.ranked ?? [])];
   const top = list.slice(0, 5).map((h) => ({ seg: h.segment_id, who: h.speaker, show: h.show, text: snip(h.text) }));
   await env.DB.prepare("INSERT OR REPLACE INTO replay_eval (run, qid, mode, rank, via, n_hits, top, ms, err) VALUES (?,?,?,?,?,?,?,?,?)").bind(run, q.qid, mode, r.rank, r.via ? r.via + (out?.timings_ms ? ";" + JSON.stringify(out.timings_ms) : "") : out?.timings_ms ? ";" + JSON.stringify(out.timings_ms) : null, list.length, JSON.stringify(top), Date.now() - t0, err).run();
 }
@@ -69,11 +69,11 @@ async function evalOne(env: Env, run: string, q: any, mode: string) {
 export async function revalTick(env: Env): Promise<void> {
   const run = await getSetting(env, "reval_run"); if (!run || run === "0") return;
   await ensureReplay(env);
-  const modes = (await getSetting(env, "reval_modes")).split(",").filter((m) => m === "legacy" || m === "evidence"), sets = (await getSetting(env, "reval_sets")).split(",").filter(Boolean);
+  const modes = (await getSetting(env, "reval_modes")).split(",").filter((m) => m === "legacy" || m.startsWith("evidence")), sets = (await getSetting(env, "reval_sets")).split(",").filter(Boolean);
   if (!modes.length) return;
   const qs = (await env.DB.prepare("SELECT * FROM replay_qs WHERE active = 1 AND frozen IS NULL ORDER BY qid").all<any>()).results.filter((q) => !sets.length || sets[0] === "0" || sets.includes(q.set_name));
   const done = new Set((await env.DB.prepare("SELECT qid || '|' || mode k FROM replay_eval WHERE run = ?").bind(run).all<{ k: string }>()).results.map((r) => r.k));
   const todo: [any, string][] = []; for (const q of qs) for (const m of modes) if (!done.has(`${q.qid}|${m}`)) todo.push([q, m]);
   if (!todo.length) { await setSetting(env, "reval_run", "0"); return; }
-  await Promise.all(todo.slice(0, 4).map(([q, m]) => evalOne(env, run, q, m)));
+  await Promise.all(todo.slice(0, Math.min(12, Math.max(1, Number(await getSetting(env, "reval_n")) || 4))).map(([q, m]) => evalOne(env, run, q, m)));
 }
