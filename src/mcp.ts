@@ -33,7 +33,7 @@ const TOOLS = [
 ];
 
 /** Tool list by mode. 'evidence' (jobs_settings tools_mode=evidence): get_evidence, get_context, browse (with sources), flag_position, log_answer. Default / 'legacy': the old search tools + source_status. One setting rolls it back. */
-async function visibleTools(env: Env) {
+export async function visibleTools(env: Env) {
   if ((await toolsMode(env)) === "legacy") return [...[...TOOLS, ...KB_TOOLS].map(withQuestion), LOG_ANSWER_TOOL];
   const keep = (n: string) => KB_TOOLS.find((t) => t.name === n)!;
   const bro = keep("browse");
