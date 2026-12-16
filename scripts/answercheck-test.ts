@@ -14,4 +14,7 @@ ok(datesNear("on 2026-09-10 and Sept"). length === 1 && dateOk("2026-09-10", "20
 ok(datesNear("on March 18, 2026").join() === "2026-03-18", "month name date");
 ok(isTitle("Point Differential Day! ATL @ BOS; LAL @ SAS", ["Point Differential Day! ATL @ BOS; LAL @ SAS; MEM @ MIN"]) && !isTitle("I think Amen Thompson is the best young defender", ["Point Differential Day"]), "quoted episode titles are not treated as quotes");
 ok(titlesInTrace('{"episode":"Cup QFs: PHI @ ATL; SAS @ DAL","x":1}{"episode":"A \\"B\\" C"}').length === 2, "titles pulled from a tool result");
+const mixed = extractQuotes('He called it "a wild one" and later said "the Embiid thing is the biggest wild card for the Sixers" in the October episode (see "Brian Windhorst & The Hoop Collective" on Oct. 19, 2026).');
+ok(mixed.length === 2 && mixed[0].quote.startsWith("the Embiid thing") && mixed[1].quote.startsWith("Brian"), "straight quotes pair correctly: short quotes do not shift pairing", JSON.stringify(mixed.map((m) => m.quote)));
+ok(extractQuotes('Intro (Nov. 2, 2026).\n\n**Durability** is "the other half of the uncertainty about this team" for him.').length === 1, "text between two quotes is not a quote");
 process.exit(fails ? 1 : 0);
