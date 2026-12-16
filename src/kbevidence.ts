@@ -60,30 +60,39 @@ export async function getEvidence(env: Env, a: Record<string, any>): Promise<unk
   const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 3), 10);
   const filt = { show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, speaker: a.speaker ? String(a.speaker) : undefined };
   const excl = new Set<number>(Array.isArray(a.exclude_segment_ids) ? a.exclude_segment_ids.map(Number).filter(Number.isFinite).slice(0, 100) : []);
-  const entity = a.entity ? fold(String(a.entity)) : await detectEntity(env, query);
-
-  // 1. passages + keyword turns, fused and AI-reranked (existing pipeline)
-  const seg = await searchSegments(env, { query, ...filt, limit: 10 });
-  const pl = await passageLists(env, query, filt);
-  const segS = pl.speakers.length ? await searchSegments(env, { query, ...filt, speaker: pl.speakers[0], limit: 10 }) : null;
-  const passageHits: any[] = await fuseSegments(env, query, seg, segS, pl, 16, excl);
-
-  // 2. position hits: meaning search over positions (+ entity positions), each resolved to the speaker's own turn
+  const T0 = Date.now(), tm: Record<string, number> = {};
+  const tick = async <T,>(k: string, p: Promise<T>): Promise<T> => { const t = Date.now(); try { return await p; } finally { tm[k] = Date.now() - t; } };
+  const rv = await getSetting(env, "ev_rerank"), variant: "gpt50" | "gpt25" | "bge" = rv === "gpt25" ? "gpt25" : rv === "bge" ? "bge" : "gpt50";
+  // Independent steps run together: keyword turns, passage lists, meaning search over positions, entity detection.
+  const [seg, pl, meaningAll, entity] = await Promise.all([
+    tick("seg", searchSegments(env, { query, ...filt, limit: 10 })),
+    tick("passages", passageLists(env, query, filt)),
+    tick("meaning", meaningHits(env, query, 20)),
+    a.entity ? Promise.resolve(fold(String(a.entity))) : tick("entity", detectEntity(env, query)),
+  ]);
   const specs: { seg: number; quote?: string; pos?: any }[] = [];
-  const meaning = (await meaningHits(env, query, 20)).filter((h) => h.kind === "p");
+  const meaning = meaningAll.filter((h) => h.kind === "p");
   let posIds = meaning.map((h) => h.ref);
+  // 1. passages + keyword turns, fused and AI-reranked (existing pipeline); runs while the position/entity work below proceeds
+  const rerankP = tick("rerank", (async () => {
+    const segS = pl.speakers.length ? await searchSegments(env, { query, ...filt, speaker: pl.speakers[0], limit: 10 }) : null;
+    return fuseSegments(env, query, seg, segS, pl, 16, excl, variant);
+  })());
   if (filt.speaker && posIds.length) { const ok = new Set((await env.DB.prepare("SELECT id FROM positions WHERE id IN (SELECT value FROM json_each(?)) AND lower(speaker) LIKE ?").bind(JSON.stringify(posIds), like(filt.speaker)).all<{ id: number }>()).results.map((r) => r.id)); posIds = posIds.filter((id) => ok.has(id)); }
   let counter: any[] = [], entityInfo: any = null;
   const entityList: number[] = [];
-  if (entity) {
+  const entityP = tick("entity_work", (async () => {
+    if (!entity) return;
     const qp: any = await queryPositions(env, { entity, speaker: filt.speaker, since: filt.since, polarity: a.polarity, limit: 6 });
     counter = (qp.counter_views ?? []).slice(0, 3);
     for (const r of qp.results) { const q = r.quotes.find((x: any) => x.role === "thesis") ?? r.quotes[0]; if (q) { entityList.push(q.segment_id); specs.push({ seg: q.segment_id, quote: q.text, pos: { position_id: r.position_id, stance: r.stance.label, reliable: r.stance.reliable } }); } }
     const pats = await nameLikes(env, entity);
     const ents = (await env.DB.prepare(`SELECT COUNT(DISTINCT p.id) positions, COUNT(DISTINCT p.item_id) episodes, GROUP_CONCAT(DISTINCT p.speaker) speakers, MIN(p.said_at) first, MAX(p.said_at) last FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id WHERE p.variant='main' AND p.status != 'held' AND ${await visibleCond(env, "i")} AND (${pats.map(() => "pe.entity LIKE ?").join(" OR ")})`).bind(...pats).first<any>());
     entityInfo = { name: entity, positions: ents?.positions ?? 0, episodes: ents?.episodes ?? 0, speakers: String(ents?.speakers ?? "").split(",").filter(Boolean).slice(0, 8), first: String(ents?.first ?? "").slice(0, 10), last: String(ents?.last ?? "").slice(0, 10) };
-  }
+  })());
   const posQuote = posIds.length ? (await env.DB.prepare("SELECT q.position_id, q.segment_id, q.quote, p.polarity, p.polarity_basis FROM position_quotes q JOIN positions p ON p.id = q.position_id WHERE q.role = 'thesis' AND p.status != 'held' AND q.position_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(posIds)).all<any>()).results : [];
+  const [passageHits] = await Promise.all([rerankP, entityP]) as [any[], void];
+  tm.total = Date.now() - T0;
   const byPos = new Map(posQuote.map((r) => [r.position_id, r]));
   const meaningSegs: number[] = [];
   for (const id of posIds) { const r = byPos.get(id); if (r) { meaningSegs.push(r.segment_id); specs.push({ seg: r.segment_id, quote: r.quote, pos: { position_id: id, stance: r.polarity_basis === "firm" ? r.polarity : "leaning_" + r.polarity, reliable: r.polarity_basis === "firm" } }); } }
@@ -110,7 +119,7 @@ export async function getEvidence(env: Env, a: Record<string, any>): Promise<unk
   }
   const cov = await coverage(env);
   return {
-    hits, ...(entityInfo ? { entity: entityInfo } : {}),
+    hits, timings_ms: tm, ...(entityInfo ? { entity: entityInfo } : {}),
     ...(counter.length ? { dissent: counter.map((c: any) => ({ speaker: c.speaker, stance: c.polarity, citation: cite({ speaker: c.speaker, show: c.show, episode: c.episode, published: c.said_at }), quote: c.quotes?.[0]?.text ?? null, segment_id: c.quotes?.[0]?.segment_id ?? null })), dissent_note: "Report this dissent next to the take it disputes." } : {}),
     coverage: `${cov.episodes_with_positions} episodes with positions, ${String(cov.first ?? "").slice(0, 10)} to ${String(cov.last ?? "").slice(0, 10)}`,
     note: hits.length ? "Every hit is verbatim. Quote it, credit the speaker, cite with `citation`. If `relaying` is set, say who relayed it; read get_context before attributing. Excerpts of longer turns can drop the speaker's caveat: read get_context when it matters. Never claim someone did not say something because nothing was found." : "Nothing matched. The library can be incomplete: say so, and never claim someone did not say something because nothing was found.",
