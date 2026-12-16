@@ -6,7 +6,7 @@ import { searchTerms } from "./ask";
 import { visibleCond } from "./kbchange";
 import { cite } from "./kbcite";
 import { fuseSegments, queryPositions, nameLikes, sentWindow, fold, like, link, coverage } from "./kbtools";
-import { setting } from "./jobs";
+import { getSetting } from "./jobs";
 
 /** get_evidence: one front-door tool that replaces lookup_entity, query_positions, search_corpus and search_segments.
  *  Resolves the entity in the question, runs keyword + meaning + position retrieval, reranks, dedupes, and returns
@@ -14,7 +14,7 @@ import { setting } from "./jobs";
 export const TOOLS_MODE_KEY = "tools_mode";
 /** Rollback switch: jobs_settings tools_mode = 'legacy' brings back the four old tools and hides get_evidence. Anything else = get_evidence. */
 export async function toolsMode(env: Env): Promise<"evidence" | "legacy"> {
-  try { return (await setting(env, TOOLS_MODE_KEY)) === "legacy" ? "legacy" : "evidence"; } catch { return "evidence"; }
+  try { return (await getSetting(env, TOOLS_MODE_KEY)) === "legacy" ? "legacy" : "evidence"; } catch { return "evidence"; }
 }
 
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -102,7 +102,6 @@ export async function getEvidence(env: Env, a: Record<string, any>): Promise<unk
     // adjacent turns of one episode are the same moment: keep the best-ranked
     const key = `${h.show}|${h.episode}`;
     if (hits.some((x) => x._k === key && Math.abs(x.segment_id - id) <= 1)) continue;
-    void near;
     hits.push({ _k: key, n: hits.length + 1, text: h.text, citation: cite(h), speaker: h.speaker, ...(h.probably ? { probably: true } : {}), show: h.show, episode: h.episode, published: h.published, link: h.link, segment_id: id, ...(h.relaying ? { relaying: h.relaying } : {}), ...(h.turn_chars > 1100 ? { excerpt_of_longer_turn: true } : {}), ...(posMeta.get(id) ? { position: posMeta.get(id) } : {}) });
   }
   for (const h of hits) delete h._k;
