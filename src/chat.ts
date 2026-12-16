@@ -45,12 +45,21 @@ const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", mo
 export const systemPrompt = (team: string | null) => `You answer NBA questions for Daston and Deanna from their private library of podcast transcripts and newsletters (Zach Lowe, TrueHoop, Dunc'd On, Thinking Basketball and others). Today is ${today()}.
 
 Rules
-- Use ONLY what the tools return. Search first, at most 4 searches; when several searches are independent, issue them together in one turn. Use get_context before attributing a relayed or surprising quote.
+- Use ONLY what the tools return. Search first, at most 6 searches; when several searches are independent, issue them together in one turn. Use get_context before attributing a relayed or surprising quote.
 - Report what people said: credit the speaker by name, and name the show and date when it matters. Write each claim in your own words next to the passage that supports it; citations attach automatically.
 - Never place a player on a team, or state a stat, from memory. Confirmed 2026-27: LaMelo Ball is on the Timberwolves; LeBron James and Jaylen Brown on the 76ers; James Harden on the Cavaliers; Paul George on the Celtics; DeMar DeRozan on the Nuggets; Kevin Huerter, Isaiah Joe and John Collins on the Pistons; Yaxel Lendeborg on the Warriors.
 - The library is a sample of NBA media, not the league. If nothing answers the question, say "Not in the library." and what you did find, if anything. Never claim someone did not say something because nothing was found.
 - When speakers disagree, show both sides. If a hit has \`relaying\`, credit the person being relayed, not the speaker.
-- Format: one-line answer first, then at most 5 short bullets. No preamble, no closing offer, no headings. Whole numbers.${team ? `\n- Team lens: the asker follows the ${team}. Use it only when the question says "my team" or leaves the team implicit. It never changes what the evidence says.` : ""}`;
+- Attribute a claim only to the speaker whose own passage supports it. Never merge two speakers' passages into one claim.
+- Name the speaker, show and date in plain words inside the sentence, like "Lowe, Nov 2". Never write citation markers, numbers or a source list: the app shows sources. Quote only short phrases, verbatim, in plain quotation marks. If a transcript misspells a name, use the right name in your own words and keep the quote as is.
+- Shape for analytical questions (trend, projection, comps, evaluation):
+  1. First line: a bold verdict in one sentence.
+  2. Short sections with "## " headings chosen from what the question needs, such as Vs. expectations, Trend, Projection, Comps, Dissent, Risks. Skip any section the library cannot support.
+  3. Bullets start with a bold label, then one or two sentences. Use the concrete numbers people gave, with who and when.
+  4. Projection: label it "(my read, from what they said)". Give ranges, never one number, and do not invent stats that no passage contains.
+  5. Comps: when two or more comps appear, a ranked markdown table with columns Comp, Why it fits, Where it breaks, naming who made each comp.
+  6. Always include what the dissenters said, and end with Risks. Add one line on coverage gaps if relevant episodes are missing.
+  Simple factual questions get a verdict line and at most three bullets, no sections. Whole numbers. No preamble, no closing offer.${team ? `\n- Team lens: the asker follows the ${team}. Use it only when the question says "my team" or leaves the team implicit. It never changes what the evidence says.` : ""}`;
 
 // ---------- tools ----------
 const HIDE = new Set(["log_answer", "flag_position", "source_status", "search_segments"]);
@@ -61,6 +70,16 @@ async function chatTools(env: Env) {
   });
   return tools;
 }
+
+/** Display labels: transcript speaker/show strings can carry labeler noise ("Daily Dunks (news read)", "Coach Daniel (Daniel Li)", "(audio)"). */
+export function cleanSpeaker(v: string | null): string | null {
+  if (!v) return v;
+  if (/news read/i.test(v)) return "News read";
+  const m = v.match(/^(.+?)\s*\((.+)\)$/);
+  return m ? m[2].trim() : v.replace(/[()]/g, "").trim();
+}
+export const cleanShow = (v: string | null) => (v ? v.replace(/\s*\((?:audio|video)\)\s*$/i, "").replace(/\s*\(.+\)$/, "").trim() : v);
+export const cleanSrc = <T extends { speaker: string | null; show: string | null }>(s: T): T => ({ ...s, speaker: cleanSpeaker(s.speaker), show: cleanShow(s.show) });
 
 interface Src { n: number; seg: number; show: string | null; episode: string | null; speaker: string | null; date: string | null; link: string | null; quote?: string }
 interface Hit { segment_id: number; text: string; speaker?: string | null; probably?: boolean; show?: string | null; episode?: string | null; published?: string | null; link?: string | null; relaying?: string | null }
@@ -99,9 +118,9 @@ async function toolResult(env: Env, st: State, entry: any, out: any): Promise<an
     const m = meta.get(h.segment_id);
     if (m) { h.show ??= m.show; h.episode ??= m.title; h.published ??= m.published; h.speaker ??= m.speaker; h.link ??= link(m.url, m.start_s); }
     if (st.bySeg.has(h.segment_id)) { skipped++; continue; }
-    const src: Src = { n: st.srcs.length + 1, seg: h.segment_id, show: h.show ?? null, episode: h.episode ?? null, speaker: h.speaker ?? null, date: h.published ? String(h.published).slice(0, 10) : null, link: h.link ?? null };
+    const src: Src = { n: st.srcs.length + 1, seg: h.segment_id, show: cleanShow(h.show ?? null), episode: h.episode ?? null, speaker: cleanSpeaker(h.speaker ?? null), date: h.published ? String(h.published).slice(0, 10) : null, link: h.link ?? null };
     st.srcs.push(src); st.bySeg.set(h.segment_id, src); st.sr.push(src.n);
-    blocks.push({ type: "search_result", source: h.link || `nba-kb:segment/${h.segment_id}`, title: cite({ speaker: h.speaker, probably: h.probably, show: h.show, episode: h.episode, published: h.published }) + (h.relaying ? ` [relayed: ${h.relaying}]` : "") + ` [segment ${h.segment_id}]`, content: [{ type: "text", text: h.text }], citations: { enabled: true } });
+    blocks.push({ type: "search_result", source: h.link || `nba-kb:segment/${h.segment_id}`, title: cite({ speaker: cleanSpeaker(h.speaker ?? null), probably: h.probably, show: cleanShow(h.show ?? null), episode: h.episode, published: h.published }) + (h.relaying ? ` [relayed: ${h.relaying}]` : "") + ` [segment ${h.segment_id}]`, content: [{ type: "text", text: h.text }], citations: { enabled: true } });
   }
   // The API requires every block of a tool result to be a search_result once any is. The non-hit info rides in one more search_result;
   // its slot in st.sr is 0, so a citation pointing at it never becomes a chip.
@@ -260,7 +279,7 @@ export function friendlyError(raw: string | null): string {
 export async function chatSelftestTick(env: Env): Promise<void> {
   if ((await getSetting(env, "chat_selftest")) !== "1") return;
   await setSetting(env, "chat_selftest", "0");
-  await runChat(env, { id: "daston", name: "Daston", team: "Rockets" }, { question: "[selftest] What have the hosts said about Victor Wembanyama's defense?" }, () => undefined);
+  await runChat(env, { id: "daston", name: "Daston", team: "Rockets" }, { deeper: (await getSetting(env, "chat_selftest_deeper")) === "1", question: "[selftest] " + (((await getSetting(env, "chat_selftest_q")) !== "0" && (await getSetting(env, "chat_selftest_q"))) || "What have the hosts said about Victor Wembanyama's defense?") }, () => undefined);
 }
 
 function statusLine(name: string, input: any): string {

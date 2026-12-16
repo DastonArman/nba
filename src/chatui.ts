@@ -1,5 +1,5 @@
 import { USERS } from "./auth";
-import { friendlyError, type RunRow } from "./chat";
+import { cleanSrc, friendlyError, type RunRow } from "./chat";
 import { esc, nav, page } from "./ui";
 
 const whoName = (id: string) => USERS.find((u) => u.id === id)?.name ?? id;
@@ -17,16 +17,22 @@ function chip(s){const l=[s.show,s.speaker?last(s.speaker):"",short(s.date)].fil
  return s.link?'<a class="chip" target="_blank" rel="noopener" href="'+E(s.link)+'" title="'+E(s.quote||"")+'">'+E(l)+'</a>':'<span class="chip" title="'+E(s.quote||"")+'">'+E(l)+'</span>'}
 function md(text,S){
  let t=E(text);
- t=t.replace(/(?:⟦[\d,]+⟧[ \t]*)+/g,m=>{const ns=[...new Set((m.match(/\d+/g)||[]).map(Number))];return ns.map(n=>S[n]?chip(S[n]):"").join("")});
+ t=t.replace(/[ \t]*⟦[\d,]+⟧/g,"");
  const inl=x=>x.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g,"$1<em>$2</em>");
- const out=[];let ul=false;
- for(const raw of t.split("\n")){const l=raw.trim();
-  const b=l.match(/^(?:[-*•]|\d+\.)\s+(.*)$/);
-  if(b){if(!ul){out.push("<ul>");ul=true}out.push("<li>"+inl(b[1])+"</li>")}
+ const out=[],L=t.split("\n");let ul=false;
+ for(let i=0;i<L.length;i++){const l=L[i].trim();
+  const b=l.match(/^(?:[-*•]|\d+\.)\s+(.*)$/),h=l.match(/^#{1,4}\s+(.*)$/);
+  if(l.startsWith("|")&&L[i+1]&&/^\s*\|[\s:|-]+\|\s*$/.test(L[i+1])){if(ul){out.push("</ul>");ul=false}
+   const row=r=>r.trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim());const hd=row(l);i+=2;const rows=[];
+   while(i<L.length&&L[i].trim().startsWith("|")){rows.push(row(L[i]));i++}i--;
+   out.push('<div class="tw"><table><tr>'+hd.map(c=>"<th>"+inl(c)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(c=>"<td>"+inl(c)+"</td>").join("")+"</tr>").join("")+"</table></div>");continue}
+  if(h){if(ul){out.push("</ul>");ul=false}out.push("<h3>"+inl(h[1])+"</h3>")}
+  else if(b){if(!ul){out.push("<ul>");ul=true}out.push("<li>"+inl(b[1])+"</li>")}
   else{if(ul){out.push("</ul>");ul=false}if(l)out.push("<p>"+inl(l)+"</p>")}}
  if(ul)out.push("</ul>");return out.join("")}
-function srcList(S){const a=Object.values(S);if(!a.length)return"";
- return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b> · '+E(s.show||"")+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?'<blockquote>“'+E(s.quote)+'”</blockquote>':'')+'</li>').join("")+'</ul></details>'}
+const clock=l=>{const m=String(l||"").match(/[?&]t=(\d+)/);if(!m)return"";const x=+m[1],h=Math.floor(x/3600),mi=Math.floor(x%3600/60),se=x%60;return (h?h+":"+String(mi).padStart(2,"0"):mi)+":"+String(se).padStart(2,"0")};
+function srcList(S){const a=Object.values(S).sort((x,y)=>x.n-y.n);if(!a.length)return"";
+ return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b> · '+E(s.show||"")+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?'<blockquote>“'+E(s.quote)+'”</blockquote>':'')+(s.link?'<a class="open" target="_blank" rel="noopener" href="'+E(s.link)+'">Listen'+(clock(s.link)?' at '+clock(s.link):'')+'</a>':'')+'</li>').join("")+'</ul></details>'}
 function card(r){const d=document.createElement("div");d.className="card";
  d.innerHTML='<div class="who"><span class="tag"></span><span class="by"></span><span class="at"></span></div><div class="q"></div><div class="stat"></div><div class="ans"></div><div class="srcw"></div><div class="acts"></div>';
  $(".q",d).textContent=r.question||"";$(".tag",d).textContent=r.model||"";if(r.model==="Sonnet")$(".tag",d).classList.add("d2");
@@ -81,7 +87,7 @@ ${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q
 
 export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean }) {
   const first = runs[0];
-  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources) : [], error: r.status === "error" ? friendlyError(r.error) : r.status === "running" ? "Still running or interrupted." : "" }));
+  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], error: r.status === "error" ? friendlyError(r.error) : r.status === "running" ? "Still running or interrupted." : "" }));
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
 RUNS.forEach(r=>box.appendChild(card(r)));
