@@ -83,4 +83,5 @@ await tick(2);
 ok(anthropicCalls === before && sql(`SELECT status FROM replay_runs WHERE id='${run2}'`)[0].status === "capped", "hard cap stops spend: no API call, run marked capped");
 sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('eval_cap_usd','0')");
 const d = await api("digest", { run }); ok(d.rates && d.waterfall.PASS === 1 && d.canary.status === "ok" && d.needs_card === false, "digest: PASS 1, canary ok", JSON.stringify(d).slice(0, 300));
+sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('tools_mode','legacy')");
 process.stdout.write(""); mock.close(); process.exit(fails ? 1 : 0);
