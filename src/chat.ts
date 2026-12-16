@@ -45,7 +45,7 @@ const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", mo
 export const systemPrompt = (team: string | null) => `You answer NBA questions for Daston and Deanna from their private library of podcast transcripts and newsletters (Zach Lowe, TrueHoop, Dunc'd On, Thinking Basketball and others). Today is ${today()}.
 
 Rules
-- Use ONLY what the tools return. Search first, at most 4 searches. Use get_context before attributing a relayed or surprising quote.
+- Use ONLY what the tools return. Search first, at most 4 searches; when several searches are independent, issue them together in one turn. Use get_context before attributing a relayed or surprising quote.
 - Report what people said: credit the speaker by name, and name the show and date when it matters. Write each claim in your own words next to the passage that supports it; citations attach automatically.
 - Never place a player on a team, or state a stat, from memory. Confirmed 2026-27: LaMelo Ball is on the Timberwolves; LeBron James and Jaylen Brown on the 76ers; James Harden on the Cavaliers; Paul George on the Celtics; DeMar DeRozan on the Nuggets; Kevin Huerter, Isaiah Joe and John Collins on the Pistons; Yaxel Lendeborg on the Warriors.
 - The library is a sample of NBA media, not the league. If nothing answers the question, say "Not in the library." and what you did find, if anything. Never claim someone did not say something because nothing was found.
@@ -89,7 +89,7 @@ export function extractHits(out: any): { hits: Hit[]; rest: any } {
 
 interface State { srcs: Src[]; bySeg: Map<number, Src>; sr: number[]; trace: any[] }
 
-async function toolResult(env: Env, st: State, name: string, out: any): Promise<any[]> {
+async function toolResult(env: Env, st: State, entry: any, out: any): Promise<any[]> {
   const { hits, rest } = extractHits(out);
   const need = hits.filter((h) => !h.show || !h.published).map((h) => h.segment_id);
   const meta = await segMeta(env, need);
@@ -109,7 +109,7 @@ async function toolResult(env: Env, st: State, name: string, out: any): Promise<
   const noteText = (blocks.length || skipped ? `${blocks.length} new passages${skipped ? `, ${skipped} already shown earlier` : ""}.\n` : "") + (note.length > 4 ? note : "") || "No results.";
   blocks.push({ type: "search_result", source: "nba-kb:notes", title: "Library notes (not a quote)", content: [{ type: "text", text: noteText }], citations: { enabled: true } });
   st.sr.push(0);
-  st.trace[st.trace.length - 1].hits = hits.map((h) => ({ seg: h.segment_id, speaker: h.speaker, show: h.show, episode: h.episode, date: h.published, text: h.text.slice(0, 1200) }));
+  entry.hits = hits.map((h) => ({ seg: h.segment_id, speaker: h.speaker, show: h.show, episode: h.episode, date: h.published, text: h.text.slice(0, 1200) }));
   return blocks;
 }
 
@@ -198,7 +198,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
   const t0 = Date.now(), st: State = { srcs: [], bySeg: new Map(), sr: [], trace: [] };
   const cited = new Map<number, string>(), citations: any[] = [];
   let marked = "", reasoning = "", usd = 0, err: string | null = null;
-  const tot = { in: 0, out: 0, cr: 0, cw: 0 };
+  const tot = { in: 0, out: 0, cr: 0, cw: 0 }; let lastThink = 0;
   try {
     const tools = await chatTools(env);
     const ac = AbortSignal.timeout(150_000);
@@ -207,9 +207,10 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
       const body: any = { model, max_tokens: 8000, cache_control: { type: "ephemeral" }, system: systemPrompt(lens), messages,
         thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: deeper ? "high" : "medium" },
         ...(loop < MAX_LOOPS ? { tools } : {}) };
+      const tm = Date.now(); let ttft = 0;
       const r = await streamOnce(env, body, {
-        text: (d) => { marked += d; send({ t: "text", d }); },
-        thinking: (d) => { reasoning += d; },
+        text: (d) => { ttft ||= Date.now() - tm; marked += d; send({ t: "text", d }); },
+        thinking: (d) => { ttft ||= Date.now() - tm; reasoning += d; const t = Date.now(); if (t - lastThink > 500) { lastThink = t; send({ t: "status", d: "…" + reasoning.slice(-110).replace(/\s+/g, " ") }); } },
         cite: (c) => {
           const n = c?.type === "search_result_location" ? st.sr[c.search_result_index] : undefined;
           if (!n) return;
@@ -219,23 +220,20 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
           const m = MARK([n]); marked += m; send({ t: "text", d: m });
         },
       }, ac);
+      st.trace.push({ model_turn: loop, ms: Date.now() - tm, ttft_ms: ttft, out_tok: r.usage.out, stop: r.stop });
       tot.in += r.usage.in; tot.out += r.usage.out; tot.cr += r.usage.cr; tot.cw += r.usage.cw;
       if (r.stop === "refusal") { err = "The model declined this question."; break; }
       if (r.stop !== "tool_use") { if (r.stop === "max_tokens") err = "Answer was cut off."; break; }
       messages.push({ role: "assistant", content: r.content.filter((b) => !(b.type === "text" && !b.text)) });
-      const results: any[] = [];
-      for (const b of r.content.filter((x) => x.type === "tool_use")) {
-        send({ t: "status", d: statusLine(b.name, b.input) });
-        const tt = Date.now(); st.trace.push({ tool: b.name, input: b.input });
-        try {
-          const out = await runTool(env, b.name, b.input ?? {}, question);
-          const content = await toolResult(env, st, b.name, out);
-          st.trace[st.trace.length - 1].ms = Date.now() - tt;
-          results.push({ type: "tool_result", tool_use_id: b.id, content });
-        } catch (e) {
-          st.trace[st.trace.length - 1].error = String(e).slice(0, 200);
-          results.push({ type: "tool_result", tool_use_id: b.id, is_error: true, content: `Library error: ${String(e).slice(0, 200)}` });
-        }
+      const results: any[] = [], uses = r.content.filter((x) => x.type === "tool_use");
+      for (const b of uses) send({ t: "status", d: statusLine(b.name, b.input) });
+      // independent tool calls from one model turn run together; results are folded in order so source numbers stay stable
+      const outs = await Promise.all(uses.map(async (b) => { const tt = Date.now(); try { return { out: await runTool(env, b.name, b.input ?? {}, question), ms: Date.now() - tt } as any; } catch (e) { return { e, ms: Date.now() - tt } as any; } }));
+      for (let i = 0; i < uses.length; i++) {
+        const b = uses[i], o = outs[i], entry: any = { tool: b.name, input: b.input, ms: o.ms };
+        st.trace.push(entry);
+        if (o.e) { entry.error = String(o.e).slice(0, 200); results.push({ type: "tool_result", tool_use_id: b.id, is_error: true, content: `Library error: ${String(o.e).slice(0, 200)}` }); }
+        else results.push({ type: "tool_result", tool_use_id: b.id, content: await toolResult(env, st, entry, o.out) });
       }
       if (loop === MAX_LOOPS - 1) results.push({ type: "text", text: "Answer now with what you have." }); // the next call has no tools
       messages.push({ role: "user", content: results });
