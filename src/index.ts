@@ -1,3 +1,4 @@
+import { usageDigestTick } from "./kbusage";
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { answer } from "./ask";
@@ -259,6 +260,7 @@ export default {
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
+    ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
     ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(() => false).then(() => jobTick(env, ALL_HANDLERS)).catch(() => undefined));
   },
