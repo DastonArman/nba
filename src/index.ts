@@ -15,9 +15,10 @@ import { JUDGE_HANDLER, judgeStatus } from "./kbjudge";
 import { STAGE1_HANDLER } from "./kbstage0";
 import { promoteStep, putArtifact, getArtifact, ARTIFACT_KINDS, MAX_ARTIFACT_BYTES } from "./kbchange";
 import { runKbTool } from "./kbtools";
-const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER, kb_stage1: STAGE1_HANDLER, kb_passages: PASSAGE_HANDLER, kb_monitor: MONITOR_HANDLER };
+const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER, kb_stage1: STAGE1_HANDLER, kb_passages: PASSAGE_HANDLER, kb_monitor: MONITOR_HANDLER, kb_watch: WATCH_HANDLER };
 import { PASSAGE_HANDLER } from "./kbpassages";
 import { MONITOR_HANDLER } from "./kbmonitor";
+import { WATCH_HANDLER, recordHeartbeat, watchSlot } from "./kbwatch";
 import { mcpRoute } from "./mcp";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
@@ -146,6 +147,13 @@ export default {
       return new Response("not found", { status: 404 });
     }
 
+    if (url.pathname === "/api/heartbeat") { // Mac daily job reports start/ok/failed; a failure triggers the watchdog within a minute
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      const r = await recordHeartbeat(env, ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>);
+      return typeof r === "string" ? new Response(r, { status: 400 }) : Response.json({ ok: true, at: r.at });
+    }
+
     if (url.pathname === "/api/ingest-segments") {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
       if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
@@ -251,6 +259,7 @@ export default {
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
-    ctx.waitUntil(jobTick(env, ALL_HANDLERS).catch(() => undefined));
+    // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
+    ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(() => false).then(() => jobTick(env, ALL_HANDLERS)).catch(() => undefined));
   },
 } satisfies ExportedHandler<Env>;
