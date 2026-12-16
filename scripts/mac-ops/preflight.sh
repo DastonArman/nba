@@ -4,7 +4,8 @@
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH
 PREFLIGHT_PROBLEMS=""
 _p() { PREFLIGHT_PROBLEMS+="$1"$'\n'; }
-for t in node ffmpeg ffprobe yt-dlp curl python3; do command -v $t >/dev/null 2>&1 || _p "tool missing from PATH: $t"; done
+for t in node ffmpeg ffprobe curl python3; do command -v $t >/dev/null 2>&1 || _p "tool missing from PATH: $t"; done
+[[ -x ~/.local/share/nba-whisper/ytdlp/bin/yt-dlp ]] || _p "yt-dlp missing: ~/.local/share/nba-whisper/ytdlp/bin/yt-dlp (the prep step calls it by full path)"
 for py in ~/.local/share/nba-whisper/diar/venv/bin/python ~/.local/share/nba-whisper/nemo-try/v/bin/python ~/.local/share/nba-whisper/parakeet/bin/python ~/.local/share/nba-whisper/venv/bin/python; do
   [[ -x $py ]] || _p "python env missing: $py"; done
 [[ -s ~/.config/nba-whisper/token ]] || _p "Worker token missing: ~/.config/nba-whisper/token"
