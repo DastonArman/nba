@@ -45,7 +45,7 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   }
   const size = await setting(env, "kb_tranche_size", 30), minBatch = await setting(env, "kb_tranche_min", 10);
   const cands = (await env.DB.prepare(
-    `${ELIGIBLE_SQL} ORDER BY i.published_at DESC LIMIT ?`).bind(JSON.stringify(NOT_ONBOARDED), size).all<{ item_id: number; show: string }>()).results;
+    `${ELIGIBLE_SQL} ORDER BY i.published_at DESC LIMIT ?`).bind(JSON.stringify(await notOnboarded(env)), size).all<{ item_id: number; show: string }>()).results;
   if (!cands.length) return { action: "idle: no labeled episodes waiting" };
   const lastStart = await setting(env, "intake_last_start", 0);
   if (cands.length < minBatch && t - lastStart < 6 * 3600) return { action: `waiting: ${cands.length} labeled episodes, tranche starts at ${minBatch} or after 6h` };
@@ -77,6 +77,12 @@ export const ELIGIBLE_SQL = `SELECT i.id AS item_id, s.name AS show, MIN(i.inges
 
 /** Shows not yet through the per-show onboarding gate (Stage 3). Intake never extracts them; their episodes stay hidden (ep_status retired). */
 export const NOT_ONBOARDED = ["The Ringer NBA Show", "The ALL NBA Podcast", "Locked On Warriors", "TrueHoop TV"];
+/** Live list: jobs_settings.not_onboarded (JSON array of show names) overrides the default above, so a show passing its gate is onboarded with one SQL write, no deploy. */
+export async function notOnboarded(env: Env): Promise<string[]> {
+  const v = (await env.DB.prepare("SELECT value FROM jobs_settings WHERE key = 'not_onboarded'").first<{ value: string }>())?.value;
+  if (v) { try { const a = JSON.parse(v); if (Array.isArray(a)) return a.map(String); } catch { /* fall back to the default */ } }
+  return NOT_ONBOARDED;
+}
 
 /** Every 10 minutes (1 minute right after a tranche changes state). Makes no model calls itself. */
 export const INTAKE_HANDLER: Handler = {
