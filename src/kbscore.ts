@@ -148,7 +148,7 @@ export async function scoreItem(env: Env, run: any, item: any, q: any, cal: Cali
     const c = combine(v); distort = c.distort; omit = c.omit; reasons = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x ? { d: x.distort, o: x.omit, r: x.reason } : null]));
   }
   const policy = chk.absence.length > 0, category = classify({ ret_miss, plan_tool, cite, distort, omit, policy });
-  return { category, pass: category === "PASS", quotes_n: chk.quotes.length, quotes_bad: bad, flags, absence: chk.absence.length, distort, omit, ret_miss, judged: distort !== null, judges: reasons };
+  return { category, pass: category === "PASS", quotes_n: chk.quotes.length, quotes_bad: bad, bad_quotes: chk.quotes.filter((x) => !x.ok).slice(0, 4).map((x) => ({ q: x.quote.slice(0, 140), best: x.best })), flags, absence: chk.absence.length, distort, omit, ret_miss, judged: distort !== null, judges: reasons };
 }
 
 /** Cron: score up to 3 unscored items per tick; calibrate first when needed (needs a scored run to build mutations from, so the first pass is deterministic-only and is re-judged once calibrated). */
