@@ -1,4 +1,4 @@
-import { checkTick } from "./kbanswercheck";
+import { checkTick, checkAnswers } from "./kbanswercheck";
 import { usageDigestTick } from "./kbusage";
 import { hasSession, makeSessionCookie, safeEqual } from "./auth";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
@@ -180,6 +180,7 @@ export default {
       }
       if (op === "start" && req.method === "POST") return Response.json({ run: await createRun(env, { kind: String(d.kind ?? "adhoc"), model: d.model, sets: Array.isArray(d.sets) ? d.sets : ["dev", "lockbox"], note: d.note }) });
       if (op === "real" && req.method === "POST") return Response.json({ real_questions: await refreshRealSet(env) });
+      if (op === "check" && req.method === "POST") return Response.json(await checkAnswers(env, Number(d.max) || 60));
       if (op === "calibrate" && req.method === "POST") return Response.json(await calibrate(env));
       if (op === "digest" && req.method === "POST") return Response.json(await digest(env, String(d.run)));
       return new Response("not found", { status: 404 });
