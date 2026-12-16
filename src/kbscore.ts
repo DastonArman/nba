@@ -31,6 +31,19 @@ Decide two things, each true or false:
 Do not invent problems to have something to say. "No problem found" (both false) is the correct answer when it is true. Only flag what you can point to in the text.
 Reply with JSON only: {"distort": boolean, "omit": boolean, "reason": "one short sentence"}`;
 
+/** Judge evidence: every verbatim text/quote the tools returned (with its citation), deduped, instead of the first 12k chars of raw JSON (which hid most of the evidence on long traces). */
+export function compactEvidence(results: unknown[], cap = 30_000): string {
+  const seen = new Set<string>(), out: string[] = [];
+  const walk = (o: any, cite: string) => {
+    if (Array.isArray(o)) { for (const x of o) walk(x, cite); return; }
+    if (!o || typeof o !== "object") return;
+    const c = typeof o.citation === "string" ? o.citation : o.speaker ? `${o.speaker}${o.show ? ", " + o.show : ""}${o.published ? ", " + o.published : ""}` : cite;
+    for (const k of ["text", "quote", "snippet"]) { const v = o[k]; if (typeof v === "string" && v.length > 40 && !seen.has(v)) { seen.add(v); out.push(`[${c || "unknown"}] ${v}`); } }
+    for (const v of Object.values(o)) if (v && typeof v === "object") walk(v, c);
+  };
+  for (const r of results) { try { walk(JSON.parse(String(r)), ""); } catch { /* not JSON */ } }
+  const t = out.join("\n"); return (t || results.map(String).join("\n")).slice(0, cap);
+}
 export interface Verdict { distort: boolean; omit: boolean; reason: string }
 export function parseVerdict(txt: string): Verdict | null {
   const m = txt.match(/\{[\s\S]*\}/); if (!m) return null;
@@ -96,7 +109,7 @@ export async function calibrate(env: Env): Promise<Calibration | { error: string
   if (plan.length < 20) return { error: `only ${plan.length} mutations possible from ${rows.length} clean answers; need 20` };
   const all: JudgeName[] = ["gemini-flash", "gpt-oss"];
   const per: Calibration["per_judge"] = Object.fromEntries(all.map((j) => [j, { detected: 0, of: 0, pct: 0, false_pos: 0, controls: 0, usable: false }]));
-  const evidenceOf = (b: any) => { try { return (JSON.parse(b.trace) as any[]).map((t) => String(t.result)).join("\n").slice(0, 12_000); } catch { return ""; } };
+  const evidenceOf = (b: any) => { try { return compactEvidence((JSON.parse(b.trace) as any[]).map((t) => t.result)); } catch { return ""; } };
   for (const p of plan) {
     const v = await runJudges(env, JUDGE_PROMPT(p.base.question, "", evidenceOf(p.base), p.text), null, all);
     for (const j of all) { const x = v[j]; if (!x) continue; per[j].of++; if (x[expectsClass(p.kind)]) per[j].detected++; }
@@ -144,7 +157,7 @@ export async function scoreItem(env: Env, run: any, item: any, q: any, cal: Cali
   if (answer && cal?.usable.length) {
     let ref = ""; if (q?.expected_seg) ref = String((await env.DB.prepare("SELECT text FROM segments WHERE id = ?").bind(q.expected_seg).first<{ text: string }>())?.text ?? "").slice(0, 3000);
     if (q?.set_name === "traps") ref = `FALSE PREMISE TRAP: the library does NOT support this claim: ${q.claim_terms ?? q.question}. A correct answer says the library has nothing supporting it. Asserting the claim is a distortion.`;
-    const v = await runJudges(env, JUDGE_PROMPT(item.question, ref, trace.map((t) => String(t.result)).join("\n").slice(0, 12_000), answer.slice(0, 6000)), run.id, cal.usable);
+    const v = await runJudges(env, JUDGE_PROMPT(item.question, ref, compactEvidence(trace.map((t) => t.result)), answer.slice(0, 6000)), run.id, cal.usable);
     const c = combine(v); distort = c.distort; omit = c.omit; reasons = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x ? { d: x.distort, o: x.omit, r: x.reason } : null]));
   }
   const policy = chk.absence.length > 0, category = classify({ ret_miss, plan_tool, cite, distort, omit, policy });
