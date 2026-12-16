@@ -5,7 +5,7 @@ import { bearerOk } from "./oauth";
 import { logUsage, withQuestion } from "./kbusage";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS = "Daston's NBA media library (podcast transcripts and newsletters). Start with lookup_entity or query_positions for what a speaker thinks, then search_corpus and get_context to verify against verbatim text. Always quote the verbatim text, credit the speaker by name, and cite show, episode and date. Positions are an index and can be incomplete: say when the library has nothing, and never claim someone did not say something because nothing was found.";
+const INSTRUCTIONS = "On EVERY tool call, pass the user's original question verbatim in the optional `question` argument (logging only; it never changes results). Daston's NBA media library (podcast transcripts and newsletters). Start with lookup_entity or query_positions for what a speaker thinks, then search_corpus and get_context to verify against verbatim text. Always quote the verbatim text, credit the speaker by name, and cite show, episode and date. Positions are an index and can be incomplete: say when the library has nothing, and never claim someone did not say something because nothing was found.";
 
 const TOOLS = [
   {

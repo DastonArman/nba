@@ -6,11 +6,13 @@ export const USAGE_DDL = [
   `CREATE TABLE IF NOT EXISTS usage_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, tool TEXT NOT NULL, question TEXT, query TEXT, args TEXT, result_n INTEGER, result_ids TEXT, top_score REAL, ms INTEGER, empty INTEGER NOT NULL DEFAULT 0, error TEXT)`,
   `CREATE INDEX IF NOT EXISTS usage_log_at ON usage_log (at)`,
 ];
-export const QUESTION_PROP = { type: "string", maxLength: 300, description: "Optional: the user's original question in their own words, for usage logging only. Does not affect results." };
+/** Calls with no question arg inherit the most recent question logged within this window (marked q_src='inherited'). */
+export const INHERIT_S = 600;
+export const QUESTION_PROP = { type: "string", maxLength: 300, description: "Pass the user's original question verbatim on EVERY call (usage logging only; does not affect results)." };
 export const withQuestion = <T extends { inputSchema: any }>(t: T): T => ({ ...t, inputSchema: { ...t.inputSchema, properties: { ...(t.inputSchema.properties ?? {}), question: QUESTION_PROP } } });
 
 let ready: Promise<unknown> | undefined;
-const ensure = (env: Env) => (ready ??= (async () => { for (const d of USAGE_DDL) await env.DB.prepare(d).run(); })().catch((e) => { ready = undefined; throw e; }));
+const ensure = (env: Env) => (ready ??= (async () => { for (const d of USAGE_DDL) await env.DB.prepare(d).run(); await env.DB.prepare("ALTER TABLE usage_log ADD COLUMN q_src TEXT").run().catch(() => undefined); })().catch((e) => { ready = undefined; throw e; }));
 
 /** Summarize a tool result generically: count of hits, ids, best score. Walks arrays of objects only (depth <= 3). */
 export function summarize(out: unknown): { n: number; ids: (string | number)[]; top: number | null } {
@@ -34,12 +36,18 @@ export function summarize(out: unknown): { n: number; ids: (string | number)[]; 
 export async function logUsage(env: Env, tool: string, a: Record<string, unknown>, t0: number, out: unknown, err?: string): Promise<void> {
   try {
     await ensure(env);
-    const { question, ...rest } = a;
+    const { question: qArg, ...rest } = a;
+    const now = Math.floor(Date.now() / 1000);
+    let question = qArg ? String(qArg).slice(0, 300) : null, qSrc: string | null = question ? "arg" : null;
+    if (!question) {
+      const prev = await env.DB.prepare("SELECT question FROM usage_log WHERE question IS NOT NULL AND at >= ? ORDER BY id DESC LIMIT 1").bind(now - INHERIT_S).first<{ question: string }>();
+      if (prev) { question = prev.question; qSrc = "inherited"; }
+    }
     const q = String(a.query ?? a.name ?? a.entity ?? a.episode ?? "").slice(0, 300) || null;
     const s = err ? { n: 0, ids: [], top: null } : summarize(out);
     const empty = err ? 0 : s.n === 0 ? 1 : 0;
-    await env.DB.prepare("INSERT INTO usage_log (at, tool, question, query, args, result_n, result_ids, top_score, ms, empty, error) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-      .bind(Math.floor(Date.now() / 1000), tool, question ? String(question).slice(0, 300) : null, q, JSON.stringify(rest).slice(0, 1000), s.n, JSON.stringify(s.ids), s.top, Date.now() - t0, empty, err ? err.slice(0, 300) : null).run();
+    await env.DB.prepare("INSERT INTO usage_log (at, tool, question, query, args, result_n, result_ids, top_score, ms, empty, error, q_src) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(now, tool, question, q, JSON.stringify(rest).slice(0, 1000), s.n, JSON.stringify(s.ids), s.top, Date.now() - t0, empty, err ? err.slice(0, 300) : null, qSrc).run();
   } catch { /* logging must never break a tool call */ }
 }
 
@@ -51,7 +59,7 @@ const norm = (s: string) => words(s).sort().join(" ");
 export async function usageDigest(env: Env, days = 30): Promise<Record<string, unknown>> {
   await ensure(env);
   const since = Math.floor(Date.now() / 1000) - days * 86400;
-  const rows = (await env.DB.prepare("SELECT at, tool, COALESCE(question, query) text, query, args, result_n, top_score, ms, empty, error FROM usage_log WHERE at >= ? ORDER BY at DESC LIMIT 5000").bind(since).all<any>()).results;
+  const rows = (await env.DB.prepare("SELECT at, tool, COALESCE(question, query) text, q_src, query, args, result_n, top_score, ms, empty, error FROM usage_log WHERE at >= ? ORDER BY at DESC LIMIT 5000").bind(since).all<any>()).results;
   const byTool: Record<string, { calls: number; empty: number; errors: number; avg_ms: number }> = {};
   const termCount = new Map<string, number>(), rep = new Map<string, { text: string; n: number; last: number }>();
   for (const r of rows) {
@@ -66,7 +74,9 @@ export async function usageDigest(env: Env, days = 30): Promise<Record<string, u
   return {
     as_of: new Date().toISOString(), window_days: days, calls: rows.length,
     note: "The server sees tool calls only, not the chat. 'question' is filled by the model when it passes the optional question arg; otherwise text = the query/name argument.",
-    with_question_arg: rows.filter((r) => r.args != null && r.text).length && (await env.DB.prepare("SELECT COUNT(*) n FROM usage_log WHERE at >= ? AND question IS NOT NULL").bind(since).first<{ n: number }>())?.n,
+    question_coverage: (await env.DB.prepare("SELECT SUM(q_src='arg') passed_by_model, SUM(q_src='inherited') inherited, SUM(q_src IS NULL) none FROM usage_log WHERE at >= ?").bind(since).first<any>()) ?? null,
+    slow_calls: rows.filter((r) => (r.ms ?? 0) > 3000).sort((a, b) => b.ms - a.ms).slice(0, 10).map((r) => ({ date: iso(r.at), tool: r.tool, text: r.text, ms: r.ms })),
+    score_note: "top_score exists for search_segments (BM25, higher=better) and search_corpus (fused). query_positions is date-ordered with no relevance score; judge it by empty/result_n.",
     by_tool: byTool,
     top_terms: [...termCount].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([term, n]) => ({ term, n })),
     empty_results: rows.filter((r) => r.empty).slice(0, 25).map((r) => ({ date: iso(r.at), tool: r.tool, text: r.text, args: r.args })),
