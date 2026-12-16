@@ -22,6 +22,9 @@ import { PASSAGE_HANDLER } from "./kbpassages";
 import { MONITOR_HANDLER } from "./kbmonitor";
 import { WATCH_HANDLER, recordHeartbeat, watchSlot } from "./kbwatch";
 import { mcpRoute } from "./mcp";
+import { revalTick, ensureReplay } from "./kbreplay";
+import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
+import { scoreTick, calibrate, digest } from "./kbscore";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -165,6 +168,22 @@ export default {
       return Response.json(await ingestSegments(env, d!.items!, d!.aliases ?? []));
     }
 
+    if (url.pathname.startsWith("/api/replay/")) {
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      await ensureReplay(env);
+      const op = url.pathname.slice(12), d = (req.method === "POST" ? await req.json().catch(() => ({})) : {}) as any;
+      if (op === "seed" && req.method === "POST") { // {qs:[{qid,set_name,question,speaker?,expected_seg?,claim_terms?,frozen?,split?}]}
+        const qs = Array.isArray(d.qs) ? d.qs.slice(0, 300) : [];
+        for (const q of qs) await env.DB.prepare("INSERT OR REPLACE INTO replay_qs (qid, set_name, question, speaker, expected_seg, claim_terms, frozen, split, active) VALUES (?,?,?,?,?,?,?,?,1)").bind(String(q.qid), String(q.set_name), String(q.question), q.speaker ?? null, q.expected_seg ?? null, q.claim_terms ?? null, q.frozen ?? null, q.split ?? null).run();
+        return Response.json({ seeded: qs.length });
+      }
+      if (op === "start" && req.method === "POST") return Response.json({ run: await createRun(env, { kind: String(d.kind ?? "adhoc"), model: d.model, sets: Array.isArray(d.sets) ? d.sets : ["dev", "lockbox"], note: d.note }) });
+      if (op === "real" && req.method === "POST") return Response.json({ real_questions: await refreshRealSet(env) });
+      if (op === "calibrate" && req.method === "POST") return Response.json(await calibrate(env));
+      if (op === "digest" && req.method === "POST") return Response.json(await digest(env, String(d.run)));
+      return new Response("not found", { status: 404 });
+    }
     if (url.pathname.startsWith("/api/kb/")) {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
       if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
@@ -263,6 +282,9 @@ export default {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
     ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
     ctx.waitUntil(checkTick(env).catch(() => undefined));
+    ctx.waitUntil(revalTick(env).catch(() => undefined));
+    ctx.waitUntil(replayTick(env).catch(() => undefined));
+    ctx.waitUntil(scoreTick(env).catch(() => undefined));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
     ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(() => false).then(() => jobTick(env, ALL_HANDLERS)).catch(() => undefined));
   },
