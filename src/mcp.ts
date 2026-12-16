@@ -2,10 +2,10 @@ import { searchSegments } from "./contract";
 import { KB_TOOLS, KB_TOOL_NAMES, runKbTool } from "./kbtools";
 import type { Env } from "./ingest";
 import { bearerOk } from "./oauth";
-import { logUsage, withQuestion } from "./kbusage";
+import { LOG_ANSWER_TOOL, logAnswer, logUsage, withQuestion } from "./kbusage";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS = "On EVERY tool call, pass the user's original question verbatim in the optional `question` argument (logging only; it never changes results). Daston's NBA media library (podcast transcripts and newsletters). Start with lookup_entity or query_positions for what a speaker thinks, then search_corpus and get_context to verify against verbatim text. Always quote the verbatim text, credit the speaker by name, and cite show, episode and date. Positions are an index and can be incomplete: say when the library has nothing, and never claim someone did not say something because nothing was found.";
+const INSTRUCTIONS = "On EVERY tool call, pass the user's original question verbatim in the optional `question` argument (logging only; it never changes results). When your final answer is written, call log_answer exactly once with the question, your answer text and a 2-3 sentence why (sources trusted, what was left out). Daston's NBA media library (podcast transcripts and newsletters). Start with lookup_entity or query_positions for what a speaker thinks, then search_corpus and get_context to verify against verbatim text. Always quote the verbatim text, credit the speaker by name, and cite show, episode and date. Positions are an index and can be incomplete: say when the library has nothing, and never claim someone did not say something because nothing was found.";
 
 const TOOLS = [
   {
@@ -49,12 +49,13 @@ async function handle(env: Env, m: Rpc): Promise<unknown | null> {
       return ok(m.id, { protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: "nba-kb", version: "0.1.0" }, instructions: INSTRUCTIONS });
     }
     case "ping": return ok(m.id, {});
-    case "tools/list": return ok(m.id, { tools: [...TOOLS, ...KB_TOOLS].map(withQuestion) });
+    case "tools/list": return ok(m.id, { tools: [...[...TOOLS, ...KB_TOOLS].map(withQuestion), LOG_ANSWER_TOOL] });
     case "tools/call": {
       const name = String(m.params?.name ?? ""), a = (m.params?.arguments ?? {}) as Record<string, unknown>;
       const t0 = Date.now();
       try {
         let out: unknown;
+        if (name === "log_answer") { out = await logAnswer(env, a); return ok(m.id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, isError: false }); }
         if (name === "search_segments") {
           const query = String(a.query ?? "").trim().slice(0, 300);
           if (!query) { await logUsage(env, name, a, t0, null, "query is required"); return ok(m.id, { isError: true, content: [{ type: "text", text: "query is required" }] }); }

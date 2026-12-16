@@ -5,6 +5,7 @@ import type { Env } from "./ingest";
 export const USAGE_DDL = [
   `CREATE TABLE IF NOT EXISTS usage_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, tool TEXT NOT NULL, question TEXT, query TEXT, args TEXT, result_n INTEGER, result_ids TEXT, top_score REAL, ms INTEGER, empty INTEGER NOT NULL DEFAULT 0, error TEXT)`,
   `CREATE INDEX IF NOT EXISTS usage_log_at ON usage_log (at)`,
+  `CREATE TABLE IF NOT EXISTS usage_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, question TEXT, answer TEXT NOT NULL, why TEXT, usage_ids TEXT, ids_src TEXT)`,
 ];
 /** Calls with no question arg inherit the most recent question logged within this window (marked q_src='inherited'). */
 export const INHERIT_S = 600;
@@ -13,6 +14,33 @@ export const withQuestion = <T extends { inputSchema: any }>(t: T): T => ({ ...t
 
 let ready: Promise<unknown> | undefined;
 const ensure = (env: Env) => (ready ??= (async () => { for (const d of USAGE_DDL) await env.DB.prepare(d).run(); await env.DB.prepare("ALTER TABLE usage_log ADD COLUMN q_src TEXT").run().catch(() => undefined); })().catch((e) => { ready = undefined; throw e; }));
+
+export const LOG_ANSWER_TOOL = {
+  name: "log_answer",
+  description: "Call ONCE at the end of every answer, after the final answer is written. Saves the question, the final answer text, and a short 'why' for the owner's usage log. Never changes results.",
+  inputSchema: { type: "object", properties: {
+    question: { type: "string", maxLength: 500, description: "The user's question verbatim." },
+    answer: { type: "string", maxLength: 8000, description: "The final answer text you gave the user." },
+    why: { type: "string", maxLength: 1000, description: "2-3 sentences: which sources/speakers you trusted most and what you left out or could not find." },
+    usage_ids: { type: "array", items: { type: "integer" }, description: "Optional. Leave out; the server fills in this answer's tool calls." } }, required: ["question", "answer"] },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+};
+
+/** Save a finished answer. usage_ids default to every usage_log row since the previous answer (max 10 min back). */
+export async function logAnswer(env: Env, a: Record<string, unknown>): Promise<unknown> {
+  await ensure(env);
+  const answer = String(a.answer ?? "").trim(); if (!answer) throw new Error("answer is required");
+  const now = Math.floor(Date.now() / 1000);
+  let ids: number[] = Array.isArray(a.usage_ids) ? a.usage_ids.map(Number).filter(Number.isFinite).slice(0, 200) : [], src = "arg";
+  if (!ids.length) {
+    const prev = await env.DB.prepare("SELECT MAX(at) t FROM usage_answers").first<{ t: number | null }>();
+    const from = Math.max(now - INHERIT_S, prev?.t ?? 0);
+    ids = (await env.DB.prepare("SELECT id FROM usage_log WHERE at >= ? ORDER BY id LIMIT 200").bind(from).all<{ id: number }>()).results.map((r) => r.id); src = "auto";
+  }
+  let q = a.question ? String(a.question).slice(0, 500) : null;
+  const r = await env.DB.prepare("INSERT INTO usage_answers (at, question, answer, why, usage_ids, ids_src) VALUES (?,?,?,?,?,?)").bind(now, q, answer.slice(0, 8000), a.why ? String(a.why).slice(0, 1000) : null, JSON.stringify(ids), src).run();
+  return { saved: true, id: r.meta.last_row_id, usage_ids: ids.length };
+}
 
 /** Summarize a tool result generically: count of hits, ids, best score. Walks arrays of objects only (depth <= 3). */
 export function summarize(out: unknown): { n: number; ids: (string | number)[]; top: number | null } {
@@ -77,6 +105,11 @@ export async function usageDigest(env: Env, days = 30): Promise<Record<string, u
     question_coverage: (await env.DB.prepare("SELECT SUM(q_src='arg') passed_by_model, SUM(q_src='inherited') inherited, SUM(q_src IS NULL) none FROM usage_log WHERE at >= ?").bind(since).first<any>()) ?? null,
     slow_calls: rows.filter((r) => (r.ms ?? 0) > 3000).sort((a, b) => b.ms - a.ms).slice(0, 10).map((r) => ({ date: iso(r.at), tool: r.tool, text: r.text, ms: r.ms })),
     score_note: "top_score exists for search_segments (BM25, higher=better) and search_corpus (fused). query_positions is date-ordered with no relevance score; judge it by empty/result_n.",
+    answers: await (async () => {
+      const n = (await env.DB.prepare("SELECT COUNT(*) n FROM usage_answers WHERE at >= ?").bind(since).first<{ n: number }>())?.n ?? 0;
+      const rs = (await env.DB.prepare("SELECT id, at, question, substr(answer,1,600) answer, why, usage_ids FROM usage_answers WHERE at >= ? ORDER BY id DESC LIMIT 10").bind(since).all<any>()).results;
+      return { saved: n, recent: rs.map((r) => ({ id: r.id, date: iso(r.at), question: r.question, why: r.why, answer_start: r.answer, tool_calls: JSON.parse(r.usage_ids || "[]").length })) };
+    })(),
     by_tool: byTool,
     top_terms: [...termCount].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([term, n]) => ({ term, n })),
     empty_results: rows.filter((r) => r.empty).slice(0, 25).map((r) => ({ date: iso(r.at), tool: r.tool, text: r.text, args: r.args })),
