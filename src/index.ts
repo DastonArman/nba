@@ -1,8 +1,9 @@
 import { checkTick, checkAnswers } from "./kbanswercheck";
 import { usageDigestTick } from "./kbusage";
-import { hasSession, makeSessionCookie, safeEqual } from "./auth";
+import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
+import { chatBudget, chatStream, ensureChat, recentQuestions, runsOf, traceOf } from "./chat";
+import { accountPage, askPage, historyPage, questionPage } from "./chatui";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
-import { answer } from "./ask";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
 import { recordFact, expireClaims, type FactIn } from "./claims";
@@ -26,6 +27,7 @@ import { revalTick, ensureReplay } from "./kbreplay";
 import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
+const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
 interface ItemRow { id: number; title: string; author: string; published_at: string; source: string }
@@ -74,26 +76,6 @@ async function library(env: Env, q: string): Promise<Response> {
 ${list}${srcTable}<footer>Sources: your Gmail (Apps Script sync) and show transcripts. Text is for your own use only.</footer>`);
 }
 
-async function askPage(env: Env, q: string): Promise<Response> {
-  let body = "";
-  if (q) {
-    const { result: a, excerpts } = await answer(env, q);
-    const snap = (await env.DB.prepare("SELECT MAX(ingested_at) m, COUNT(*) n FROM items").first<{ m: string | null; n: number }>()) ?? { m: null, n: 0 };
-    if (a.status === "ok") {
-      body = a.claims.map((c) => `<div class="claim">${esc(c.claim)}<blockquote>“${esc(c.quote)}”</blockquote>
-<div class="meta">${esc(c.excerpt.source)}${c.excerpt.author && c.excerpt.author !== c.excerpt.source ? ` · ${esc(c.excerpt.author)}` : ""} · ${fmtDate(c.excerpt.published_at)} · <a href="/item/${c.excerpt.item_id}">${esc(c.excerpt.title)}</a>${c.excerpt.url ? ` · <a href="${esc(c.excerpt.url)}">original</a>` : ""}</div></div>`).join("");
-    } else if (a.status === "error") {
-      body = `<div class="none warn">Couldn't answer: ${esc(a.error)}</div>`;
-    } else {
-      body = `<div class="none"><b>Not in your library.</b><div class="meta">${a.retrieved ? `Found ${a.retrieved} loosely related excerpts, but none supported a quotable answer.` : "No excerpts matched."} Nothing outside your library is used.</div></div>`;
-    }
-    body += `<p class="meta">${a.retrieved} excerpts searched${a.dropped ? `, ${a.dropped} unverifiable claim${a.dropped === 1 ? "" : "s"} dropped` : ""}. Library snapshot: ${snap.n} items, last sync ${esc(snap.m ?? "never")} UTC. Model: ${esc(a.model)}. Every quote is checked word-for-word against the cited text.</p>`;
-    void excerpts;
-  }
-  return page("Ask", `${nav("ask")}<h1>Ask your library</h1><div class="sub">Answers come only from Lowe, TrueHoop and Dunc'd On items you've ingested.</div>
-<form class="s" method="get" action="/" onsubmit="var b=this.querySelector('button');b.textContent='Asking…';b.disabled=true"><input type="text" name="q" value="${esc(q)}" placeholder="What do people think of Wemby this season?" autofocus><button>Ask</button></form>${body}`);
-}
-
 async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
     `SELECT i.*, s.name source FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
@@ -105,7 +87,7 @@ async function itemPage(env: Env, id: number): Promise<Response> {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
 
     const oa = await oauthRoutes(req, env);
@@ -257,15 +239,63 @@ export default {
       return new Response("not found", { status: 404 });
     }
 
-    if (url.pathname === "/login" && req.method === "POST") {
-      const pw = String((await req.formData()).get("pw") ?? "");
-      if (env.APP_PASSWORD && safeEqual(pw, env.APP_PASSWORD)) {
-        return new Response(null, { status: 302, headers: { location: "/", "set-cookie": await makeSessionCookie(env.SESSION_SECRET) } });
+    if (url.pathname === "/api/chat/export" || url.pathname === "/api/chat/password") { // for the answer-quality loop and first-time setup; same token as the other ops routes
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      if (url.pathname === "/api/chat/password") {
+        const d = (await req.json().catch(() => null)) as { user?: string; password?: string } | null;
+        try { await setPassword(env, String(d?.user), String(d?.password)); return Response.json({ ok: true }); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
       }
-      return loginPage("Wrong password.");
+      await ensureChat(env);
+      const since = Number(url.searchParams.get("since")) || 0, lim = Math.min(Number(url.searchParams.get("limit")) || 50, 200);
+      return Response.json((await env.DB.prepare("SELECT * FROM chat_runs WHERE at >= ? AND status != 'running' ORDER BY id LIMIT ?").bind(since, lim).all()).results);
     }
 
-    if (!(await hasSession(req, env.SESSION_SECRET))) return loginPage();
+    if (url.pathname === "/login" && req.method === "POST") {
+      const f = await req.formData(), uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
+      const r = await checkLogin(env, uid, pw);
+      if (r.ok) return new Response(null, { status: 302, headers: { location: "/", "set-cookie": await makeSessionCookie(env.SESSION_SECRET, uid) } });
+      return loginPage(r.reason);
+    }
+    if (url.pathname === "/logout") return new Response(null, { status: 302, headers: { location: "/", "set-cookie": clearCookie() } });
+
+    const user = await sessionUser(req, env.SESSION_SECRET);
+    if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
+
+    if (url.pathname === "/api/chat" && req.method === "POST") {
+      if (!(req.headers.get("content-type") ?? "").includes("application/json")) return new Response("bad request", { status: 400 });
+      const d = (await req.json().catch(() => null)) as { question?: string; deeper?: boolean; qid?: number; lens?: string } | null;
+      if (!d) return new Response("bad request", { status: 400 });
+      let question = String(d.question ?? ""), qid = 0;
+      if (d.deeper) { // Go deeper re-asks the stored question, never client text
+        const first = await traceOf(env, Number(d.qid)) as { question?: string; qid?: number } | null;
+        if (!first?.question) return new Response("unknown question", { status: 404 });
+        question = first.question; qid = Number(first.qid);
+      }
+      return chatStream(env, ctx, user, { question, deeper: d.deeper === true, qid, lens: d.lens });
+    }
+    if (url.pathname === "/api/chat/budget") return Response.json(await chatBudget(env));
+    if (url.pathname === "/history") {
+      const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
+      const rows = await recentQuestions(env, q, before, 30);
+      return historyPage(rows.map((r) => ({ ...r, qid: r.qid })), q, rows.length === 30 ? rows[rows.length - 1].at : null);
+    }
+    const qm = url.pathname.match(/^\/q\/(\d+)$/);
+    if (qm) {
+      const runs = await runsOf(env, Number(qm[1]));
+      if (!runs.length) return page("Not found", `${nav("history")}<p>No such question.</p>`);
+      return questionPage(runs, await chatBudget(env));
+    }
+    if (url.pathname === "/account" && req.method === "GET") {
+      const has = await Promise.all(USERS.map(async (u) => ({ ...u, has: await hasPassword(env, u.id) })));
+      return accountPage(user, has, url.searchParams.get("m") ?? "");
+    }
+    if (url.pathname === "/account/password" && req.method === "POST") {
+      const f = await req.formData(), target = String(f.get("for") ?? ""), pw = String(f.get("pw") ?? "");
+      if (target !== user.id && user.id !== "daston") return new Response("forbidden", { status: 403 });
+      try { await setPassword(env, target, pw); } catch (e) { return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent(String(e).replace("Error: ", "")) } }); }
+      return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent("Saved.") } });
+    }
 
     const m = url.pathname.match(/^\/item\/(\d+)$/);
     if (m) return itemPage(env, Number(m[1]));
@@ -276,7 +306,10 @@ export default {
     }
     if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());
-    if (url.pathname === "/") return askPage(env, (url.searchParams.get("q") ?? "").trim().slice(0, 300));
+    if (url.pathname === "/") {
+      const recent = (await recentQuestions(env, "", 4e9, 5)).map((r) => ({ qid: r.qid, question: r.question, user_id: r.user_id, at: r.at }));
+      return askPage(user, recent, await chatBudget(env), TEAMS);
+    }
     return new Response("not found", { status: 404 });
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
