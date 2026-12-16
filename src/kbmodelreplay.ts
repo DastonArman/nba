@@ -78,7 +78,7 @@ export async function replayTick(env: Env): Promise<void> {
     const last = await env.DB.prepare("SELECT MAX(at) t FROM replay_runs WHERE kind='weekly'").first<{ t: number | null }>();
     if (!last?.t || Date.now() / 1000 - last.t > 6 * 86400) {
       await refreshRealSet(env);
-      await createRun(env, { kind: "weekly", sets: ["dev", "lockbox", "real", "canary"] });
+      await createRun(env, { kind: "weekly", sets: ["dev", "lockbox", "real", "canary", "audit"] });
     }
   }
   const run = await env.DB.prepare("SELECT * FROM replay_runs WHERE status = 'running' ORDER BY at LIMIT 1").first<any>();

@@ -18,7 +18,7 @@ const ensure = (env: Env) => (ready ??= (async () => { for (const d of USAGE_DDL
 
 export const LOG_ANSWER_TOOL = {
   name: "log_answer",
-  description: "Call ONCE at the end of every answer, after the final answer is written. Saves the question, the final answer text, and a short 'why' for the owner's usage log. Never changes results.",
+  description: "REQUIRED last step of EVERY answer: the reply is not complete until this is called, once, right after the final answer is written. Do not skip it, even for short answers. Saves the question, the final answer text, and a short 'why' for the owner's usage log. Never changes results.",
   inputSchema: { type: "object", properties: {
     question: { type: "string", maxLength: 500, description: "The user's question verbatim." },
     answer: { type: "string", maxLength: 8000, description: "The final answer text you gave the user." },
