@@ -11,12 +11,17 @@ const toks = (s: string) => norm(s).split(" ").filter(Boolean);
 
 /** Quoted spans in an answer: “…” or "…" with at least MIN_QUOTE_CHARS characters. Ellipsis and [...] split a quote into pieces that are checked separately. */
 export function extractQuotes(answer: string): { quote: string; pos: number; pieces: string[] }[] {
+  // Pair quote marks properly: curly pairs are explicit; straight marks pair 1st-2nd, 3rd-4th... so a closing mark is never read as an opening one. Spans over MIN chars only.
+  const spans: { q: string; pos: number }[] = [];
+  for (const m of answer.matchAll(/“([^”]*)”/g)) spans.push({ q: m[1], pos: m.index ?? 0 });
+  const straight = [...answer.matchAll(/"/g)].map((m) => m.index ?? 0);
+  for (let i = 0; i + 1 < straight.length; i += 2) spans.push({ q: answer.slice(straight[i] + 1, straight[i + 1]), pos: straight[i] });
   const out: { quote: string; pos: number; pieces: string[] }[] = [];
-  const re = /“([^”]{25,1200})”|"([^"]{25,1200})"/g; let m: RegExpExecArray | null;
-  while ((m = re.exec(answer))) {
-    const q = (m[1] ?? m[2]).trim();
-    const pieces = q.split(/\s*(?:…|\.\.\.|\[\s*(?:…|\.\.\.)?\s*\])\s*/).map((p) => p.replace(/\[[^\]]*\]/g, " ").trim()).filter((p) => toks(p).length >= 5);
-    if (pieces.length) out.push({ quote: q, pos: m.index, pieces });
+  for (const { q: raw, pos } of spans) {
+    const q = raw.trim();
+    if (q.length < MIN_QUOTE_CHARS || q.length > 1200 || /\n\s*\n/.test(q) || q.includes("**")) continue;
+    const pieces = q.split(/\s*(?:…|\.\.\.|\[\s*(?:…|\.\.\.)?\s*\])\s*/).map((p) => p.replace(/\[[^\]]*\]/g, " ").replace(/^>\s*/gm, "").trim()).filter((p) => toks(p).length >= 5);
+    if (pieces.length) out.push({ quote: q, pos, pieces });
   }
   return out;
 }

@@ -91,8 +91,10 @@ export async function getEvidence(env: Env, a: Record<string, any>): Promise<unk
   // 3. order: the AI-reranked passage list leads (weight 3), meaning-search positions add recall (weight 1). Entity positions are newest-first, not relevance-ranked,
   //    so they never reorder anything: they only fill spare slots at the end. Only exact duplicates are dropped (adjacent turns can both be evidence).
   const posHits = await turnHits(env, specs.filter((s) => !excl.has(s.seg)));
-  const pids = passageHits.map((h) => String(h.segment_id));
-  const fused = rrf([pids, pids, pids, meaningSegs.map(String)], 60).map((r) => Number(r.key)).filter((id) => !excl.has(id));
+  // top 5 = the reranked passage list unchanged (same as the legacy segments list); slots 6+ alternate remaining passages with meaning-search positions the passages missed
+  const pidNum = passageHits.map((h) => h.segment_id as number), top5 = pidNum.slice(0, 5), rest = pidNum.slice(5), only = meaningSegs.filter((id) => !pidNum.includes(id));
+  const mix: number[] = []; for (let i = 0; i < Math.max(rest.length, only.length); i++) { if (i < only.length) mix.push(only[i]); if (i < rest.length) mix.push(rest[i]); }
+  const fused = [...top5, ...mix].filter((id) => !excl.has(id));
   const order = [...fused, ...entityList.filter((id) => !fused.includes(id))];
   const pById = new Map<number, any>(passageHits.map((h) => [h.segment_id, h]));
   const posMeta = new Map(specs.map((s) => [s.seg, s.pos]));
