@@ -59,6 +59,7 @@ Rules
   4. Projection: label it "(my read, from what they said)". Give ranges, never one number, and do not invent stats that no passage contains.
   5. Comps: when two or more comps appear, a ranked markdown table with columns Comp, Why it fits, Where it breaks, naming who made each comp.
   6. Always include what the dissenters said, and end with Risks. Add one line on coverage gaps if relevant episodes are missing.
+  7. Any number or fact that no passage contains must be dropped or marked "outside the library" with its source and date. Keep a speaker's own caveat in the same sentence as their claim (for example "maybe that's not kind enough"). Do not characterize beyond the quote: report what was said, not what it implies. For "vs expectations" questions show each speaker's before and after with dates. Show dissent with dates. Own projection: short, labeled, ranges only, no invented percentages unless asked.
   Simple factual questions get a verdict line and at most three bullets, no sections. Whole numbers. No preamble, no closing offer.${team ? `\n- Team lens: the asker follows the ${team}. Use it only when the question says "my team" or leaves the team implicit. It never changes what the evidence says.` : ""}`;
 
 // ---------- tools ----------
