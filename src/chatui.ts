@@ -1,5 +1,5 @@
 import { USERS } from "./auth";
-import type { RunRow } from "./chat";
+import { friendlyError, type RunRow } from "./chat";
 import { esc, nav, page } from "./ui";
 
 const whoName = (id: string) => USERS.find((u) => u.id === id)?.name ?? id;
@@ -81,7 +81,7 @@ ${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q
 
 export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean }) {
   const first = runs[0];
-  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources) : [], error: r.status === "error" ? r.error ?? "Failed." : r.status === "running" ? "Still running or interrupted." : "" }));
+  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources) : [], error: r.status === "error" ? friendlyError(r.error) : r.status === "running" ? "Still running or interrupted." : "" }));
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
 RUNS.forEach(r=>box.appendChild(card(r)));

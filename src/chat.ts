@@ -1,5 +1,5 @@
 import type { Env } from "./ingest";
-import { getSetting } from "./jobs";
+import { getSetting, setSetting } from "./jobs";
 import { MODELS, PRICES } from "./kbreplay";
 import { getEvidence, toolsMode } from "./kbevidence";
 import { KB_TOOL_NAMES, link, runKbTool } from "./kbtools";
@@ -103,8 +103,12 @@ async function toolResult(env: Env, st: State, name: string, out: any): Promise<
     st.srcs.push(src); st.bySeg.set(h.segment_id, src); st.sr.push(src.n);
     blocks.push({ type: "search_result", source: h.link || `nba-kb:segment/${h.segment_id}`, title: cite({ speaker: h.speaker, probably: h.probably, show: h.show, episode: h.episode, published: h.published }) + (h.relaying ? ` [relayed: ${h.relaying}]` : "") + ` [segment ${h.segment_id}]`, content: [{ type: "text", text: h.text }], citations: { enabled: true } });
   }
+  // The API requires every block of a tool result to be a search_result once any is. The non-hit info rides in one more search_result;
+  // its slot in st.sr is 0, so a citation pointing at it never becomes a chip.
   const note = JSON.stringify(rest).slice(0, 5000);
-  blocks.push({ type: "text", text: (blocks.length || skipped ? `${blocks.length} new passages${skipped ? `, ${skipped} already shown earlier` : ""}.\n` : "") + (note.length > 4 ? note : "") || "No results." });
+  const noteText = (blocks.length || skipped ? `${blocks.length} new passages${skipped ? `, ${skipped} already shown earlier` : ""}.\n` : "") + (note.length > 4 ? note : "") || "No results.";
+  blocks.push({ type: "search_result", source: "nba-kb:notes", title: "Library notes (not a quote)", content: [{ type: "text", text: noteText }], citations: { enabled: true } });
+  st.sr.push(0);
   st.trace[st.trace.length - 1].hits = hits.map((h) => ({ seg: h.segment_id, speaker: h.speaker, show: h.show, episode: h.episode, date: h.published, text: h.text.slice(0, 1200) }));
   return blocks;
 }
@@ -244,7 +248,21 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
   if (plain && !err) { try { const r = (await logAnswer(env, { question, answer: plain, why: `web chat run ${id} (${user.id}, ${model}${deeper ? ", deeper" : ""})` })) as { id: number }; uaId = r.id; } catch { /* log only */ } }
   await env.DB.prepare(`UPDATE chat_runs SET status=?, answer=?, answer_plain=?, sources=?, citations=?, trace=?, reasoning=?, in_tok=?, out_tok=?, cache_read_tok=?, cache_write_tok=?, usd=?, ms=?, error=?, usage_answer_id=? WHERE id=?`)
     .bind(err ? "error" : "ok", marked, plain, JSON.stringify(srcs), JSON.stringify(citations).slice(0, 200_000), JSON.stringify(st.trace).slice(0, 900_000), reasoning.slice(0, 20_000), tot.in, tot.out, tot.cr, tot.cw, usd, Date.now() - t0, err, uaId, id).run();
-  if (err) send({ t: "error", d: err, id }); else send({ t: "done", id, qid, usd });
+  if (err) send({ t: "error", d: friendlyError(err), id }); else send({ t: "done", id, qid, usd });
+}
+
+/** Raw API/JSON errors stay in D1 (chat_runs.error); people see one short line. */
+export function friendlyError(raw: string | null): string {
+  const e = String(raw ?? "");
+  if (/^(The model declined|Answer was cut off)/.test(e)) return e;
+  return "Couldn't answer that just now. Try again in a minute.";
+}
+
+/** Cron hook: set jobs_settings chat_selftest=1 and the next minute runs one real question end to end (real Anthropic call, real library). Result is the newest chat_runs row with a [selftest] question. */
+export async function chatSelftestTick(env: Env): Promise<void> {
+  if ((await getSetting(env, "chat_selftest")) !== "1") return;
+  await setSetting(env, "chat_selftest", "0");
+  await runChat(env, { id: "daston", name: "Daston", team: "Rockets" }, { question: "[selftest] What have the hosts said about Victor Wembanyama's defense?" }, () => undefined);
 }
 
 function statusLine(name: string, input: any): string {
@@ -265,7 +283,7 @@ export async function recentQuestions(env: Env, q: string, before: number, limit
   await ensureChat(env);
   const like = q ? `%${q.replace(/[%_]/g, "")}%` : "%";
   return (await env.DB.prepare(`SELECT c.id, c.qid, c.user_id, c.question, c.at, c.model, c.status, substr(c.answer_plain,1,160) snip FROM chat_runs c
-    WHERE c.id = c.qid AND c.status != 'running' AND c.question LIKE ? AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(like, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
+    WHERE c.id = c.qid AND c.status != 'running' AND c.question NOT LIKE '[selftest]%' AND c.question LIKE ? AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(like, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
 }
 export async function runsOf(env: Env, qid: number): Promise<RunRow[]> {
   await ensureChat(env);

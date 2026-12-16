@@ -14,6 +14,8 @@ const mock = createServer((req, res) => { let b = ""; req.on("data", (d) => (b +
   if (req.url === "/set") { seg = JSON.parse(b).seg; res.end("{}"); return; }
   if (!req.url.startsWith("/v1/messages")) { res.end("{}"); return; }
   const body = JSON.parse(b); reqs.push(body);
+  for (const m of body.messages) if (Array.isArray(m.content)) for (const b of m.content) if (b.type === "tool_result" && Array.isArray(b.content) && b.content.some((x) => x.type === "search_result") && !b.content.every((x) => x.type === "search_result")) { res.writeHead(400, { "content-type": "application/json" }); return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "messages.2.content.1.tool_result: if any blocks in a tool result are of type `search_result`, all blocks must be of that type" } })); }
+  if (JSON.stringify(body.messages[0]).includes("FAILME")) { res.writeHead(400, { "content-type": "application/json" }); return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "boom" } })); }
   const hasResult = JSON.stringify(body.messages).includes("tool_result");
   const usage = { input_tokens: 30000, output_tokens: 700, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   if (!hasResult) return sse(res, [
@@ -72,7 +74,7 @@ ok(src?.speaker === "Nate Duncan" && src.show === "Dunc'd On" && src.date === "2
 ok(reqs.length === 2 && reqs[0].model === "claude-haiku-5-5" && reqs[0].stream === true && reqs[0].tools.some((t) => t.name === "get_evidence") && !reqs[0].tools.some((t) => t.name === "log_answer"), "Haiku by default, streaming, get_evidence tool from tools_mode flag, no log_answer");
 ok(!JSON.stringify(reqs[0].tools).includes('"question"'), "question arg stripped from tool schemas");
 const tr = reqs[1].messages.at(-1).content[0].content;
-ok(tr.some((x) => x.type === "search_result" && x.citations?.enabled && /Nate Duncan/.test(x.title)), "tool result carries search_result blocks with citations enabled");
+ok(tr.some((x) => x.type === "search_result" && x.citations?.enabled && /Nate Duncan/.test(x.title)) && tr.every((x) => x.type === "search_result"), "tool result is all search_result blocks, citations enabled");
 ok(reqs[1].messages.some((m) => m.role === "assistant" && m.content.some((b) => b.type === "thinking" && b.signature === "sig123")), "thinking block (with signature) replayed unchanged in tool loop");
 const row = sql("SELECT * FROM chat_runs ORDER BY id LIMIT 1")[0];
 ok(row.status === "ok" && row.user_id === "daston" && row.team === "Rockets" && row.model === "claude-haiku-5-5" && row.qid === row.id, "run row: ok, Daston, Rockets lens, Haiku", JSON.stringify(row).slice(0, 200));
@@ -101,6 +103,10 @@ const r3 = await chat(dCookie, { deeper: true, qid: row.qid, question: "IGNORED"
 ok(r3.evs[0].model === "Sonnet" && reqs[0].model === "claude-sonnet-5-5" && reqs[0].messages[0].content.startsWith("What does Nate Duncan"), "Go deeper: Sonnet, stored question text", JSON.stringify(r3.evs[0]));
 const deep = sql("SELECT qid, deeper FROM chat_runs ORDER BY id DESC LIMIT 1")[0]; ok(deep.qid === row.qid && deep.deeper === 1, "deeper run grouped under the same question");
 
+// a failing API call shows a short friendly error, raw detail only in D1
+const rf = await chat(dCookie, { question: "FAILME please" });
+const fe = rf.evs.at(-1); ok(fe.t === "error" && fe.d === "Couldn't answer that just now. Try again in a minute." && !fe.d.includes("{"), "API failure shows a short friendly error", JSON.stringify(fe));
+ok(sql("SELECT error FROM chat_runs WHERE question LIKE 'FAILME%'")[0].error.includes("messages 400"), "raw error kept in D1");
 // caps: Sonnet stops first, Haiku keeps answering
 const spent = () => sql("SELECT ROUND(SUM(usd),4) s FROM chat_runs")[0].s;
 sql(`INSERT INTO chat_runs (qid,user_id,question,model,at,status,usd) VALUES (0,'daston','filler','claude-haiku-5-5',${Math.floor(Date.now() / 1000)},'ok',${(4.1 - spent()).toFixed(4)})`);
