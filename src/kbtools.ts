@@ -4,9 +4,10 @@ import { passageLists, type PassageHit } from "./kbpassages";
 import type { Env } from "./ingest";
 import { searchSegments, expandTerms, relayHint } from "./contract";
 import { searchTerms } from "./ask";
+import { cite, BLOCK_NOTE } from "./kbcite";
 
 /** Position tools for Claude/Gemini over the knowledge layer. Positions are an INDEX into verbatim quotes: always quote, never rely on the summary alone. */
-const fold = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+export const fold = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const POS_NOTE = "Positions are an index to verbatim quotes and can differ between extraction runs: quote the verbatim text, credit the speaker, and never claim someone did not say something because no position was found. polarity is only reliable when reliable=true (firm takes); hedged takes are shown as 'leaning'.";
 
@@ -26,7 +27,7 @@ export const KB_TOOLS = [
 ];
 export const KB_TOOL_NAMES = new Set(KB_TOOLS.map((t) => t.name));
 
-const like = (s: string) => `%${fold(s).replace(/[%_]/g, "")}%`;
+export const like = (s: string) => `%${fold(s).replace(/[%_]/g, "")}%`;
 /** LIKE patterns for a name plus every misspelling/canonical form of its words (aliases table, built from the corpus). Stored quote text is never rewritten. */
 export async function nameLikes(env: Env, name: string): Promise<string[]> {
   const n = fold(name), toks = [...new Set(n.split(/\s+/).filter((t) => t.length >= 4))], pats = new Set([like(n)]);
@@ -42,8 +43,8 @@ export async function nameLikes(env: Env, name: string): Promise<string[]> {
   return [...pats].slice(0, 12);
 }
 const anyLike = (col: string, pats: string[]) => `(${pats.map(() => `${col} LIKE ?`).join(" OR ")})`;
-const link = (url: string | null, t: number | null) => (url && t != null ? `${url}${url.includes("?") ? "&" : "?"}t=${Math.floor(t)}` : url);
-async function coverage(env: Env) {
+export const link = (url: string | null, t: number | null) => (url && t != null ? `${url}${url.includes("?") ? "&" : "?"}t=${Math.floor(t)}` : url);
+export async function coverage(env: Env) {
   const vis = await visibleCond(env, "i");
   const c = await env.DB.prepare(`SELECT COUNT(DISTINCT p.item_id) episodes, COUNT(*) positions, MIN(p.said_at) first, MAX(p.said_at) last, SUM(p.status='held') held FROM positions p JOIN items i ON i.id = p.item_id WHERE p.variant='main' AND ${vis}`).first<any>();
   const t = await env.DB.prepare(`SELECT COUNT(*) n FROM items i WHERE ${vis} AND EXISTS (SELECT 1 FROM segments s WHERE s.item_id = i.id)`).first<{ n: number }>();
@@ -60,7 +61,7 @@ async function lookupEntity(env: Env, a: any) {
   return { coverage: await coverage(env), matches: m, by_speaker: roll, note: m.length ? POS_NOTE : "No position mentions this name. Try search_corpus for raw text; absence of positions is not proof nobody said it." };
 }
 
-async function queryPositions(env: Env, a: any) {
+export async function queryPositions(env: Env, a: any) {
   const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 1), 15), offset = (() => { try { const m = atob(String(a.cursor ?? "")).match(/^o:(\d{1,5})$/); return m ? +m[1] : 0; } catch { return 0; } })();
   const w = ["p.variant='main'", await visibleCond(env, "i")], b: unknown[] = [];
   if (a.include_held !== true) w.push("p.status != 'held'");
@@ -112,7 +113,7 @@ const RERANK_TIMEOUT_MS = 12000;
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 
 /** Fuse whole-turn keyword ranking with passage keyword and passage meaning rankings (RRF k=60); return the best verbatim passage of each turn. */
-async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number, exclude = new Set<number>()) {
+export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number, exclude = new Set<number>()) {
   const segIds: number[] = seg.results.filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   const uniq = (l: PassageHit[]) => [...new Set(l.map((h) => h.seg_id))].map(String);
   const segSIds: number[] = (segS?.results ?? []).filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
@@ -147,7 +148,7 @@ async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { 
   const by = new Map<number, any>(rows.map((r) => [r.id, r]));
   return order.map((id) => by.get(id) && ((r) => {
     const p = best.get(id), long = String(r.text).length > 1100;
-    return { segment_id: id, speaker: r.speaker ?? null, probably: !!r.probably, relaying: relayHint(String(r.text)), text: long ? (p ? p.text : String(r.text).slice(0, 900)) : r.text, passage_of_long_turn: long, turn_chars: String(r.text).length, show: r.show, episode: r.title, published: String(r.published_at).slice(0, 10), link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url };
+    return { segment_id: id, citation: cite({ speaker: r.speaker, probably: !!r.probably, show: r.show, episode: r.title, published: String(r.published_at) }), speaker: r.speaker ?? null, probably: !!r.probably, relaying: relayHint(String(r.text)), text: long ? (p ? p.text : String(r.text).slice(0, 900)) : r.text, passage_of_long_turn: long, turn_chars: String(r.text).length, show: r.show, episode: r.title, published: String(r.published_at).slice(0, 10), link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url };
   })(by.get(id))).filter(Boolean);
 }
 
@@ -172,7 +173,9 @@ async function searchCorpus(env: Env, a: any) {
   const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)], 60).slice(0, 8) : [];
   const ranked = await resolveRanked(env, fused);
   const segs = await fuseSegments(env, query, seg, segS, pl, limit, new Set<number>(excl));
-  return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: segs.length, fallback: seg.fallback, passages: "text is the best-matching verbatim passage of the turn; get_context(segment_id) returns the full turn", results: segs }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
+  const inRanked = new Set(ranked.filter((r: any) => r.kind === "block").map((r: any) => r.id));
+  const blocksOut = blocks.filter((b: any) => !inRanked.has(b.block_id)).map((b: any) => ({ kind: "block", block_id: b.block_id, title: b.title, outline_summary_not_a_quote: b.outline, tone: b.tone, show: b.show, episode: b.episode, published: String(b.published_at).slice(0, 10), citation: cite({ show: b.show, episode: b.episode, published: String(b.published_at) }) }));
+  return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: segs.length, fallback: seg.fallback, passages: "text is the best-matching verbatim passage of the turn; get_context(segment_id) returns the full turn", results: segs }, blocks: blocksOut, ...(blocksOut.length || ranked.some((r: any) => r.kind === "block") ? { block_note: BLOCK_NOTE } : {}) };
 }
 
 async function getContext(env: Env, a: any) {
@@ -231,7 +234,7 @@ async function resolveRanked(env: Env, fused: { key: string; score: number; in: 
   await run("block", "SELECT b.id, b.item_id, b.title, b.outline, i.title episode, substr(i.published_at,1,10) published, s.name show FROM topic_blocks b JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE b.id IN (SELECT value FROM json_each(?))", "b");
   await run("position", "SELECT p.id, p.item_id, p.speaker, p.summary, p.polarity, p.status, i.title episode, substr(i.published_at,1,10) published, s.name show, (SELECT group_concat(q.segment_id) FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis') quote_segment_ids FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.status != 'held' AND p.id IN (SELECT value FROM json_each(?))", "p");
   await run("digest", "SELECT d.item_id id, d.item_id, d.summary, d.tone, i.title episode, substr(i.published_at,1,10) published, s.name show FROM episode_digests d JOIN items i ON i.id = d.item_id JOIN sources s ON s.id = i.source_id WHERE d.item_id IN (SELECT value FROM json_each(?))", "d");
-  return enrichRanked(env, fused.map((f) => ({ score: +f.score.toFixed(4), matched: f.in.map((x) => (x === 0 ? "keyword" : "meaning")), ...(rows.get(f.key) ?? { kind: "unknown", id: f.key }) })));
+  return enrichRanked(env, fused.filter((f) => rows.has(f.key)).map((f) => ({ matched: f.in.map((x) => (x === 0 ? "keyword" : "meaning")), ...rows.get(f.key) })));
 }
 
 /** Stage 0 fix S1 (Dec 13): answer-facing ranked hits carry the quote text, not just segment ids.
@@ -258,9 +261,12 @@ async function enrichRanked(env: Env, ranked: any[]) {
         let text = sentWindow(String(q.text), String(q.quote));
         if (!named) { const prev = await env.DB.prepare("SELECT speaker, text FROM segments WHERE item_id = ? AND idx < ? AND kind != 'ad' ORDER BY idx DESC LIMIT 1").bind(q.item_id, q.idx).first<any>(); if (prev) text = `[previous turn, ${prev.speaker ?? "UNKNOWN"}] …${String(prev.text).slice(-250)}\n${text}`; }
         r.text = text; r.segment_id = q.seg; r.speaker = q.speaker ?? r.speaker;
-      }
+      } else continue; // position with no quote: nothing to cite, drop it
     }
+    if (r.kind === "block") { r.outline_summary_not_a_quote = r.outline; delete r.outline; }
+    if (r.kind === "digest") { r.summary_not_a_quote = r.summary; delete r.summary; }
     r.rank = rank;
+    r.citation = cite({ speaker: r.speaker, show: r.show, episode: r.episode, published: r.published });
     r.header = `[${rank}] ${r.show ?? ""} | ${r.episode ?? ""} | ${r.published ?? ""} | ${r.speaker ?? ""} | segment ${r.segment_id ?? ""}`.replace(/ \| segment $/, "");
     out.push(r);
   }
