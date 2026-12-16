@@ -113,7 +113,7 @@ const RERANK_TIMEOUT_MS = 12000;
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 
 /** Fuse whole-turn keyword ranking with passage keyword and passage meaning rankings (RRF k=60); return the best verbatim passage of each turn. */
-export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number, exclude = new Set<number>()) {
+export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number, exclude = new Set<number>(), variant: "gpt50" | "gpt25" | "bge" = "gpt50") {
   const segIds: number[] = seg.results.filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   const uniq = (l: PassageHit[]) => [...new Set(l.map((h) => h.seg_id))].map(String);
   const segSIds: number[] = (segS?.results ?? []).filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
@@ -126,11 +126,11 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
     try {
       const need = fusedAll.filter((id) => !best.has(id));
       if (need.length) for (const r of (await env.DB.prepare("SELECT seg_id, id, text FROM passages WHERE seg_id IN (SELECT value FROM json_each(?)) AND off = 0").bind(JSON.stringify(need)).all<any>()).results) best.set(r.seg_id, { passage_id: r.id, seg_id: r.seg_id, text: r.text, via: "kw" });
-      const cand = fusedAll.filter((id) => best.has(id));
+      const cand = fusedAll.filter((id) => best.has(id)).slice(0, variant === "gpt25" ? 25 : 50);
       // Dec 14 (Daston: test AI rerank): listwise rerank of the top 50 by gpt-oss-120b on Workers AI (about $0.002 per search).
       // Offline on 100 questions: fresh 50 top-8 40 -> 46, same 50 33 -> 39. The model's picks go first, the fused order fills the rest.
-      const prompt = `You rank podcast transcript passages for a question. Question: ${query.slice(0, 300)}\nPassages:\n` + cand.map((id, k) => `[${k + 1}] ${best.get(id)!.text.slice(0, 450).replace(/\s+/g, " ")}`).join("\n") + "\n\nList the numbers of the passages that directly answer the question, best first, at most 8. Output only a JSON array of numbers.";
-      const out = await withTimeout<any>(ai.run("@cf/openai/gpt-oss-120b", { input: prompt, reasoning: { effort: "low" }, max_output_tokens: 700 }), RERANK_TIMEOUT_MS);
+      const prompt = `You rank podcast transcript passages for a question. Question: ${query.slice(0, 300)}\nPassages:\n` + cand.map((id, k) => `[${k + 1}] ${best.get(id)!.text.slice(0, variant === "gpt25" ? 320 : 450).replace(/\s+/g, " ")}`).join("\n") + "\n\nList the numbers of the passages that directly answer the question, best first, at most 8. Output only a JSON array of numbers.";
+      const out = variant === "bge" ? null : await withTimeout<any>(ai.run("@cf/openai/gpt-oss-120b", { input: prompt, reasoning: { effort: "low" }, max_output_tokens: variant === "gpt25" ? 450 : 700 }), RERANK_TIMEOUT_MS);
       const txt = (out?.output ?? []).filter((o: any) => o.type === "message").map((o: any) => (o.content ?? []).map((c: any) => c.text).join("")).join("");
       const m = txt.match(/\[[\d,\s]*\]/);
       const picked: number[] = m ? [...new Set<number>((JSON.parse(m[0]) as number[]).map((n) => cand[n - 1]).filter((x) => x != null))] : [];

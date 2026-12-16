@@ -63,7 +63,7 @@ async function evalOne(env: Env, run: string, q: any, mode: string) {
   const r = q.expected_seg ? (mode === "evidence" ? evidenceRank(out, q.expected_seg) : legacyRank(out, q.expected_seg)) : { rank: null, via: null };
   const list: any[] = mode === "evidence" ? out?.hits ?? [] : [...(out?.segments?.results ?? []), ...(out?.ranked ?? [])];
   const top = list.slice(0, 5).map((h) => ({ seg: h.segment_id, who: h.speaker, show: h.show, text: snip(h.text) }));
-  await env.DB.prepare("INSERT OR REPLACE INTO replay_eval (run, qid, mode, rank, via, n_hits, top, ms, err) VALUES (?,?,?,?,?,?,?,?,?)").bind(run, q.qid, mode, r.rank, r.via, list.length, JSON.stringify(top), Date.now() - t0, err).run();
+  await env.DB.prepare("INSERT OR REPLACE INTO replay_eval (run, qid, mode, rank, via, n_hits, top, ms, err) VALUES (?,?,?,?,?,?,?,?,?)").bind(run, q.qid, mode, r.rank, r.via ? r.via + (out?.timings_ms ? ";" + JSON.stringify(out.timings_ms) : "") : out?.timings_ms ? ";" + JSON.stringify(out.timings_ms) : null, list.length, JSON.stringify(top), Date.now() - t0, err).run();
 }
 /** Cron step: while settings reval_run is set, run up to 4 pending (question, mode) pairs per tick. Start one by setting reval_run=<name> and reval_modes=legacy,evidence (and optional reval_sets). */
 export async function revalTick(env: Env): Promise<void> {
