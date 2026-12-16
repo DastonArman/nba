@@ -79,7 +79,7 @@ ok(reqs[1].messages.some((m) => m.role === "assistant" && m.content.some((b) => 
 const row = sql("SELECT * FROM chat_runs ORDER BY id LIMIT 1")[0];
 ok(row.status === "ok" && row.user_id === "daston" && row.team === "Rockets" && row.model === "claude-haiku-5-5" && row.qid === row.id, "run row: ok, Daston, Rockets lens, Haiku", JSON.stringify(row).slice(0, 200));
 ok(Math.abs(row.usd - (60000 * 0.1 + 800 * 0.5) / 1e6) < 1e-6 && row.in_tok === 60000, "cost computed from usage over both calls", String(row.usd));
-ok(JSON.parse(row.trace)[0].hits[0].text.includes("Kornet") && JSON.parse(row.sources).length === 1 && row.reasoning.includes("Plan"), "trace has tool call, hit text, sources, reasoning summary");
+ok(JSON.parse(row.trace).find((t) => t.tool).hits[0].text.includes("Kornet") && JSON.parse(row.trace).filter((t) => t.model_turn !== undefined).length === 2 && JSON.parse(row.sources).length === 1 && row.reasoning.includes("Plan"), "trace has tool call, hit text, sources, reasoning summary");
 ok(!row.answer_plain.includes("⟦") && row.answer_plain.includes("<b>x</b>"), "plain answer has no markers (and raw text kept)");
 const ua = sql("SELECT * FROM usage_answers ORDER BY id DESC LIMIT 1")[0]; ok(ua?.answer.startsWith("Duncan is high") && ua.usage_ids !== "[]", "mirrored into usage_answers with its tool calls (feeds quote checker)", JSON.stringify(ua).slice(0, 200));
 
