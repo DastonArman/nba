@@ -56,9 +56,13 @@ async function candidates(env: Env, piece: string, ids: number[]): Promise<Cand[
 }
 
 export interface QuoteResult { quote: string; best: number; ok: boolean; segment_id: number | null; speaker_flag?: string; date_flag?: string }
-export async function checkAnswer(env: Env, answer: string, seenIds: number[], speakers: string[]): Promise<{ quotes: QuoteResult[]; absence: string[] }> {
+/** Quoted spans that are really episode titles (the model quotes titles when citing) are not claims about what someone said. */
+export const isTitle = (quote: string, titles: string[]): boolean => { const n = norm(quote); return titles.some((t) => { const m = norm(t); return m === n || m.includes(n) || n.includes(m); }); };
+export const titlesInTrace = (text: string): string[] => [...new Set([...text.matchAll(/"episode":"((?:[^"\\]|\\.)+)"/g)].map((m) => m[1].replace(/\\"/g, '"')))];
+export async function checkAnswer(env: Env, answer: string, seenIds: number[], speakers: string[], titles: string[] = []): Promise<{ quotes: QuoteResult[]; absence: string[] }> {
   const quotes: QuoteResult[] = [];
   for (const q of extractQuotes(answer)) {
+    if (isTitle(q.quote, titles)) continue;
     let best = 1, seg: Cand | null = null;
     for (const piece of q.pieces) {
       let pb = 0, ps: Cand | null = null;
@@ -87,7 +91,8 @@ export async function checkAnswers(env: Env, max = 60): Promise<{ checked: numbe
     const uids: number[] = JSON.parse(r.usage_ids || "[]");
     const seen: number[] = [];
     if (uids.length) for (const u of (await env.DB.prepare("SELECT result_ids FROM usage_log WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(uids)).all<{ result_ids: string }>()).results) { try { for (const x of JSON.parse(u.result_ids || "[]")) if (typeof x === "number") seen.push(x); } catch { /* skip */ } }
-    const res = await checkAnswer(env, String(r.answer), seen.slice(0, 200), speakers);
+    const titles = seen.length ? (await env.DB.prepare("SELECT DISTINCT i.title FROM items i JOIN segments sg ON sg.item_id = i.id WHERE sg.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(seen.slice(0, 200))).all<{ title: string }>()).results.map((x) => x.title) : [];
+    const res = await checkAnswer(env, String(r.answer), seen.slice(0, 200), speakers, titles);
     await env.DB.prepare("INSERT OR REPLACE INTO answer_checks (answer_id, at, quotes_n, quotes_ok, detail) VALUES (?,?,?,?,?)").bind(r.id, Math.floor(Date.now() / 1000), res.quotes.length, res.quotes.filter((q) => q.ok).length, JSON.stringify(res).slice(0, 6000)).run();
   }
   return { checked: rows.length };

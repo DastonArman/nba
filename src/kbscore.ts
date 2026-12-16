@@ -1,6 +1,6 @@
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
-import { checkAnswer, absenceClaims } from "./kbanswercheck";
+import { checkAnswer, titlesInTrace } from "./kbanswercheck";
 import { ensureReplay, reserveEval, evalSpent, EVAL_CAP_USD } from "./kbreplay";
 
 /** Scoring, judges, waterfall taxonomy and the weekly digest (kb_report answer:weekly).
@@ -127,7 +127,7 @@ export async function scoreItem(env: Env, run: any, item: any, q: any, cal: Cali
   const search = trace.filter((t) => SEARCH_TOOLS.has(t.tool));
   const plan_tool = !frozen && (!search.length || search.every((t) => t.error || /"hits":\[\]|"returned":0/.test(t.result)));
   const ret_miss = !!(q?.expected_seg && !frozen && !ids.includes(q.expected_seg));
-  const chk = answer ? await checkAnswer(env, answer, ids, speakers) : { quotes: [], absence: [] };
+  const chk = answer ? await checkAnswer(env, answer, ids, speakers, titlesInTrace(trace.map((t) => String(t.result)).join("\n"))) : { quotes: [], absence: [] };
   const bad = chk.quotes.filter((x) => !x.ok).length, flags = chk.quotes.filter((x) => x.speaker_flag || x.date_flag).length;
   const cite = bad > 0 || flags > 0 || (!!answer && !/20\d\d/.test(answer));
   let distort: boolean | null = null, omit: boolean | null = null, reasons: unknown = null;
