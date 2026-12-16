@@ -443,7 +443,7 @@ async function sgSpeaker(env: Env, show: string): Promise<number> {
     const p = await speakerPrompt(env, { ...t, show });
     const [a, b] = await Promise.all([once(() => claude(env, "You audit speaker labels. Reply with JSON only.", p, 500)), once(() => gemini(env, "flash", p, 250))]);
     await sgSpend(env, "speaker", "sonnet", a.usd); await sgSpend(env, "speaker", "flash", b.usd);
-    await putR(env, `sg:speaker:${t.id}`, { id: t.id, item_id: t.item_id, show, speaker: t.speaker, sonnet: parseJson(a.text), flash: parseJson(b.text) });
+    await putR(env, `sg:speaker:${t.id}`, { id: t.id, item_id: t.item_id, show, speaker: t.speaker, sonnet: parseJson(a.text) ?? { verdict: "unparsed" }, flash: parseJson(b.text) ?? { verdict: "unparsed" } }); // never leave a null, or the same turn is re-judged forever and the next show never starts
   });
   return todo.length;
 }
