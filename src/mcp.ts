@@ -5,7 +5,7 @@ import { bearerOk } from "./oauth";
 import { LOG_ANSWER_TOOL, logAnswer, logUsage, withQuestion } from "./kbusage";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS = "On EVERY tool call, pass the user's original question verbatim in the optional `question` argument (logging only; it never changes results). When your final answer is written, call log_answer exactly once with the question, your answer text and a 2-3 sentence why (sources trusted, what was left out). Daston's NBA media library (podcast transcripts and newsletters). Start with lookup_entity or query_positions for what a speaker thinks, then search_corpus and get_context to verify against verbatim text. Always quote the verbatim text, credit the speaker by name, and cite show, episode and date. Positions are an index and can be incomplete: say when the library has nothing, and never claim someone did not say something because nothing was found.";
+const INSTRUCTIONS = "On EVERY tool call, pass the user's original question verbatim in the optional `question` argument (logging only; it never changes results). When your final answer is written, call log_answer exactly once with the question, your answer text and a 2-3 sentence why (sources trusted, what was left out). Daston's NBA media library (podcast transcripts and newsletters). Start with lookup_entity or query_positions for what a speaker thinks, then search_corpus and get_context to verify against verbatim text. Always quote the verbatim text, credit the speaker by name, and cite show, episode and date. If a turn relays someone else's words (the `relaying` field or `attributed_source` is set, or the turn says \"X said/talked about this on Y\"), credit the original person and say who relayed it; read get_context before attributing a relayed quote. When you report a stat or a take, also report any dissent the library holds on it (query_positions returns `counter_views`), and never trim a quote so that it drops the speaker's own caveat. If you search repeatedly, pass `exclude_segment_ids` with the segment ids you have already seen. Positions are an index and can be incomplete: say when the library has nothing, and never claim someone did not say something because nothing was found.";
 
 const TOOLS = [
   {
@@ -17,6 +17,7 @@ const TOOLS = [
       since: { type: "string", description: "Optional earliest publish date, YYYY-MM-DD." },
       speaker: { type: "string", description: "Optional speaker name filter, e.g. Nate Duncan. Only speaker-attributed episodes can match." },
       include_banter: { type: "boolean", description: "Also search banter segments (ads are never returned). Default false." },
+      exclude_segment_ids: { type: "array", items: { type: "integer" }, maxItems: 100, description: "Optional: segment ids you have already seen, to skip them." },
       limit: { type: "integer", minimum: 1, maximum: 20 }, cursor: { type: "string", description: "next cursor from a previous call" } }, required: ["query"] },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -59,7 +60,7 @@ async function handle(env: Env, m: Rpc): Promise<unknown | null> {
         if (name === "search_segments") {
           const query = String(a.query ?? "").trim().slice(0, 300);
           if (!query) { await logUsage(env, name, a, t0, null, "query is required"); return ok(m.id, { isError: true, content: [{ type: "text", text: "query is required" }] }); }
-          out = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, limit: Number(a.limit) || undefined, cursor: a.cursor ? String(a.cursor) : undefined, speaker: a.speaker ? String(a.speaker) : undefined, include_banter: a.include_banter === true });
+          out = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, limit: Number(a.limit) || undefined, cursor: a.cursor ? String(a.cursor) : undefined, speaker: a.speaker ? String(a.speaker) : undefined, include_banter: a.include_banter === true, exclude_segment_ids: Array.isArray(a.exclude_segment_ids) ? a.exclude_segment_ids.map(Number).filter(Number.isFinite).slice(0, 100) : undefined });
         } else if (name === "source_status") out = await sourceStatus(env);
         else if (KB_TOOL_NAMES.has(name)) out = await runKbTool(env, name, a);
         else return bad(m.id, -32602, `Unknown tool: ${name}`);

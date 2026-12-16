@@ -2,7 +2,7 @@ import { visibleCond } from "./kbchange";
 import { meaningHits, rrf } from "./kbembed";
 import { passageLists, type PassageHit } from "./kbpassages";
 import type { Env } from "./ingest";
-import { searchSegments, expandTerms } from "./contract";
+import { searchSegments, expandTerms, relayHint } from "./contract";
 import { searchTerms } from "./ask";
 
 /** Position tools for Claude/Gemini over the knowledge layer. Positions are an INDEX into verbatim quotes: always quote, never rely on the summary alone. */
@@ -16,7 +16,7 @@ export const KB_TOOLS = [
   { name: "query_positions", description: "List positions (a speaker's take on a subject) with verbatim quotes, newest first. Filter by entity, speaker, facet, date or polarity. Each result has the speaker, polarity with reliability, summary, episode, date and quotes with segment ids.",
     inputSchema: { type: "object", properties: { entity: { type: "string", maxLength: 80 }, speaker: { type: "string", maxLength: 60 }, facet: { type: "string", maxLength: 60 }, since: { type: "string", description: "YYYY-MM-DD" }, polarity: { type: "string", enum: ["positive", "negative", "mixed"] }, firm_only: { type: "boolean" }, include_held: { type: "boolean", description: "Also return positions that failed the automatic quote check (flagged held). Default false." }, limit: { type: "integer", minimum: 1, maximum: 15 }, cursor: { type: "string" } } }, annotations: RO },
   { name: "search_corpus", description: "Search verbatim transcript segments by keyword, plus topic blocks, positions and episode digests by keyword AND meaning (fused ranking in ranked, so paraphrases still hit). Use when positions miss: segments return exact words with speaker; verify ranked hits with get_context.",
-    inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 300 }, show: { type: "string" }, since: { type: "string" }, speaker: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 10 } }, required: ["query"] }, annotations: RO },
+    inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 300 }, show: { type: "string" }, since: { type: "string" }, speaker: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 10 }, exclude_segment_ids: { type: "array", items: { type: "integer" }, maxItems: 100, description: "Optional: segment ids you have already seen, to skip them." } }, required: ["query"] }, annotations: RO },
   { name: "get_context", description: "Read the turns around a segment id (from any other tool) to see the question or setup before a quote.",
     inputSchema: { type: "object", properties: { segment_id: { type: "integer" }, before: { type: "integer", minimum: 0, maximum: 8 }, after: { type: "integer", minimum: 0, maximum: 8 } }, required: ["segment_id"] }, annotations: RO },
   { name: "browse", description: "Episodes the knowledge layer has processed: kind 'episodes' lists them with summary and tone; pass episode (id or title words) for the full digest, takeaways with their positions, host disagreements and topic blocks.",
@@ -85,16 +85,38 @@ async function queryPositions(env: Env, a: any) {
     judge_status: r.status === "ok" && r.judge_entailed && r.judge_version !== "noquote" ? "verified" : "unverified",
     ...(r.judge_entailed === "partial" ? { note: "summary may overstate; rely on the quotes" } : {}),
     quotes: qs.filter((q) => q.position_id === r.id).map((q) => ({ segment_id: q.segment_id, speaker: q.speaker, role: q.role, text: q.quote, link: link(r.url, q.start_s) })) }));
-  return { coverage: await coverage(env), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results };
+  const counter_views = a.entity && !a.polarity && results.length ? await counterViews(env, a, page, w.slice(0, 2)) : [];
+  return { coverage: await coverage(env), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results, ...(counter_views.length ? { counter_views, counter_views_note: "Positions on the same entity with the OPPOSITE polarity to most of the results above. Report dissent next to the take it disputes; do not drop it." } : {}) };
 }
 
+/** Dissent pass: when the page leans one way on an entity, fetch up to 3 firm opposite-polarity positions (same entity, speaker and date filters) so the answer can show the other side. Adds a field only; never changes the main results. */
+async function counterViews(env: Env, a: any, page: any[], baseW: string[]) {
+  const pos = page.filter((r) => r.polarity === "positive" && r.polarity_basis === "firm").length, neg = page.filter((r) => r.polarity === "negative" && r.polarity_basis === "firm").length;
+  if (pos === neg) return [];
+  const opp = pos > neg ? "negative" : "positive";
+  const w = [...baseW, "p.status != 'held'", "p.polarity = ?", "p.polarity_basis = 'firm'", `p.id NOT IN (SELECT value FROM json_each(?))`], b: unknown[] = [];
+  const pats = await nameLikes(env, String(a.entity)); w.push(`p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)})`);
+  if (a.speaker) { w.push("lower(p.speaker) LIKE ?"); }
+  if (a.since) w.push("p.said_at >= ?");
+  const binds: unknown[] = [opp, JSON.stringify(page.map((r) => r.id)), ...pats]; if (a.speaker) binds.push(like(String(a.speaker))); if (a.since) binds.push(String(a.since));
+  void b;
+  const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.attributed_source, p.summary, p.said_at, p.polarity, i.title episode, s.name show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")} ORDER BY p.said_at DESC LIMIT 3`).bind(...binds).all<any>()).results;
+  if (!rows.length) return [];
+  const qs = (await env.DB.prepare("SELECT q.position_id, q.segment_id, q.quote, q.role FROM position_quotes q WHERE q.position_id IN (SELECT value FROM json_each(?)) ORDER BY q.position_id, q.role").bind(JSON.stringify(rows.map((r) => r.id))).all<any>()).results;
+  return rows.map((r) => ({ position_id: r.id, speaker: r.speaker, attributed_source: r.attributed_source, polarity: r.polarity, summary: r.summary, said_at: r.said_at, show: r.show, episode: r.episode, quotes: qs.filter((q) => q.position_id === r.id).slice(0, 2).map((q) => ({ segment_id: q.segment_id, role: q.role, text: q.quote })) }));
+}
+
+/** Hard cap on the listwise AI rerank (observed 4.9s and 7.6s on search_corpus, everything else under 0.5s). On timeout the fused order is used, same as any rerank error. */
+const RERANK_TIMEOUT_MS = 12000;
+const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+
 /** Fuse whole-turn keyword ranking with passage keyword and passage meaning rankings (RRF k=60); return the best verbatim passage of each turn. */
-async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number) {
+async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number, exclude = new Set<number>()) {
   const segIds: number[] = seg.results.filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   const uniq = (l: PassageHit[]) => [...new Set(l.map((h) => h.seg_id))].map(String);
   const segSIds: number[] = (segS?.results ?? []).filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   if (!segIds.length && !pl.kw.length && !pl.vec.length) return seg.results.map((r: any) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link }));
-  const fusedAll = rrf([segIds.map(String), uniq(pl.kw), uniq(pl.vec), segSIds.map(String), uniq(pl.kwS), uniq(pl.vecS)], 60).slice(0, 50).map((r) => Number(r.key));
+  const fusedAll = rrf([segIds.map(String), uniq(pl.kw), uniq(pl.vec), segSIds.map(String), uniq(pl.kwS), uniq(pl.vecS)], 60).map((r) => Number(r.key)).filter((id) => !exclude.has(id)).slice(0, 50);
   const best = new Map<number, PassageHit>(); for (const h of [...pl.vecS, ...pl.vec, ...pl.kwS, ...pl.kw]) if (!best.has(h.seg_id)) best.set(h.seg_id, h);
   let order = fusedAll.slice(0, limit);
   const ai = (env as any).AI, query = String(qtext ?? "");
@@ -106,7 +128,7 @@ async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { 
       // Dec 14 (Daston: test AI rerank): listwise rerank of the top 50 by gpt-oss-120b on Workers AI (about $0.002 per search).
       // Offline on 100 questions: fresh 50 top-8 40 -> 46, same 50 33 -> 39. The model's picks go first, the fused order fills the rest.
       const prompt = `You rank podcast transcript passages for a question. Question: ${query.slice(0, 300)}\nPassages:\n` + cand.map((id, k) => `[${k + 1}] ${best.get(id)!.text.slice(0, 450).replace(/\s+/g, " ")}`).join("\n") + "\n\nList the numbers of the passages that directly answer the question, best first, at most 8. Output only a JSON array of numbers.";
-      const out = await ai.run("@cf/openai/gpt-oss-120b", { input: prompt, reasoning: { effort: "low" }, max_output_tokens: 700 });
+      const out = await withTimeout<any>(ai.run("@cf/openai/gpt-oss-120b", { input: prompt, reasoning: { effort: "low" }, max_output_tokens: 700 }), RERANK_TIMEOUT_MS);
       const txt = (out?.output ?? []).filter((o: any) => o.type === "message").map((o: any) => (o.content ?? []).map((c: any) => c.text).join("")).join("");
       const m = txt.match(/\[[\d,\s]*\]/);
       const picked: number[] = m ? [...new Set<number>((JSON.parse(m[0]) as number[]).map((n) => cand[n - 1]).filter((x) => x != null))] : [];
@@ -124,13 +146,14 @@ async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { 
   const by = new Map<number, any>(rows.map((r) => [r.id, r]));
   return order.map((id) => by.get(id) && ((r) => {
     const p = best.get(id), long = String(r.text).length > 1100;
-    return { segment_id: id, speaker: r.speaker ?? null, probably: !!r.probably, text: long ? (p ? p.text : String(r.text).slice(0, 900)) : r.text, passage_of_long_turn: long, turn_chars: String(r.text).length, show: r.show, episode: r.title, published: String(r.published_at).slice(0, 10), link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url };
+    return { segment_id: id, speaker: r.speaker ?? null, probably: !!r.probably, relaying: relayHint(String(r.text)), text: long ? (p ? p.text : String(r.text).slice(0, 900)) : r.text, passage_of_long_turn: long, turn_chars: String(r.text).length, show: r.show, episode: r.title, published: String(r.published_at).slice(0, 10), link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url };
   })(by.get(id))).filter(Boolean);
 }
 
 async function searchCorpus(env: Env, a: any) {
   const query = String(a.query ?? "").trim().slice(0, 300); if (!query) throw new Error("query is required");
   const limit = Math.min(Math.max(+a.limit || 8, 1), 10), filt = { show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, speaker: a.speaker ? String(a.speaker) : undefined };
+  const excl = Array.isArray(a.exclude_segment_ids) ? a.exclude_segment_ids.map(Number).filter(Number.isFinite).slice(0, 100) : [];
   const seg = await searchSegments(env, { query, ...filt, limit: 10 });
   const pl = await passageLists(env, query, filt);
   const segS = pl.speakers.length ? await searchSegments(env, { query, ...filt, speaker: pl.speakers[0], limit: 10 }) : null; // a speaker named in the question gets its own ranking list
@@ -147,7 +170,7 @@ async function searchCorpus(env: Env, a: any) {
   }
   const fused = hits.length || blocks.length ? rrf([blocks.map((b: any) => "b" + b.block_id), hits.map((h) => h.key)], 60).slice(0, 8) : [];
   const ranked = await resolveRanked(env, fused);
-  const segs = await fuseSegments(env, query, seg, segS, pl, limit);
+  const segs = await fuseSegments(env, query, seg, segS, pl, limit, new Set<number>(excl));
   return { ranked, meaning: hits.length ? "on" : "off (keyword only)", segments: { returned: segs.length, fallback: seg.fallback, passages: "text is the best-matching verbatim passage of the turn; get_context(segment_id) returns the full turn", results: segs }, blocks: blocks.map((b) => ({ ...b, published_at: String(b.published_at).slice(0, 10) })) };
 }
 
