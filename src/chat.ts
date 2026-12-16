@@ -221,11 +221,13 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
   const tot = { in: 0, out: 0, cr: 0, cw: 0 }; let lastThink = 0;
   try {
     const tools = await chatTools(env);
+    // jobs_settings chat_effort_haiku / chat_effort_sonnet (low|medium|high) tune thinking depth without a deploy; defaults medium / high
+    const ev = await getSetting(env, deeper ? "chat_effort_sonnet" : "chat_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : deeper ? "high" : "medium";
     const ac = AbortSignal.timeout(150_000);
     const messages: any[] = [{ role: "user", content: question }];
     for (let loop = 0; loop <= MAX_LOOPS; loop++) {
       const body: any = { model, max_tokens: 8000, cache_control: { type: "ephemeral" }, system: systemPrompt(lens), messages,
-        thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: deeper ? "high" : "medium" },
+        thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: effort },
         ...(loop < MAX_LOOPS ? { tools } : {}) };
       const tm = Date.now(); let ttft = 0;
       const r = await streamOnce(env, body, {
@@ -240,7 +242,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
           const m = MARK([n]); marked += m; send({ t: "text", d: m });
         },
       }, ac);
-      st.trace.push({ model_turn: loop, ms: Date.now() - tm, ttft_ms: ttft, out_tok: r.usage.out, stop: r.stop });
+      st.trace.push({ model_turn: loop, effort, ms: Date.now() - tm, ttft_ms: ttft, out_tok: r.usage.out, stop: r.stop });
       tot.in += r.usage.in; tot.out += r.usage.out; tot.cr += r.usage.cr; tot.cw += r.usage.cw;
       if (r.stop === "refusal") { err = "The model declined this question."; break; }
       if (r.stop !== "tool_use") { if (r.stop === "max_tokens") err = "Answer was cut off."; break; }
