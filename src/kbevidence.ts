@@ -115,7 +115,7 @@ export async function getEvidence(env: Env, a: Record<string, any>): Promise<unk
     const h: Hit | undefined = p ? { segment_id: id, text: p.text, speaker: p.speaker, probably: p.probably, show: p.show, episode: p.episode, published: p.published, link: p.link, relaying: p.relaying, turn_chars: p.turn_chars } : ph;
     if (!h || !String(h.text).trim()) continue;
     seen.add(id);
-    hits.push({ n: hits.length + 1, text: h.text, citation: cite(h), speaker: h.speaker, ...(h.probably ? { probably: true } : {}), show: h.show, episode: h.episode, published: h.published, link: h.link, segment_id: id, ...(h.relaying ? { relaying: h.relaying } : {}), ...(h.turn_chars > 1100 ? { excerpt_of_longer_turn: true } : {}), ...(posMeta.get(id) ? { position: posMeta.get(id) } : {}) });
+    hits.push({ n: hits.length + 1, text: h.text, citation: cite(h), speaker: h.speaker, ...(h.probably ? { probably: true } : {}), show: h.show, episode: h.episode, published: h.published, link: h.link, segment_id: id, ...(p?.also_here ? { also_here: p.also_here } : {}), ...(h.relaying ? { relaying: h.relaying } : {}), ...(h.turn_chars > 1100 ? { excerpt_of_longer_turn: true } : {}), ...(posMeta.get(id) ? { position: posMeta.get(id) } : {}) });
   }
   const cov = await coverage(env);
   return {

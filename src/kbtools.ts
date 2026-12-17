@@ -111,7 +111,7 @@ async function counterViews(env: Env, a: any, page: any[], baseW: string[]) {
 /** Sponsor reads ("today's episode is brought to you by FanDuel ...") are host speech, so they match sports questions and crowd real answers (Q40: five FanDuel reads in the top 8).
  *  "Brought to you by", a promo code or an official-partner line, or two distinct sponsor markers, in one passage = a read. Reads sort after everything else (kept as a last resort), unless the question itself is about betting or sponsors. */
 const SPONSOR_MARK = /fanduel|draftkings|betmgm|sportsbook|promo code|brought to you by|presented by|new customers|terms (?:and conditions )?apply|21\+|gambling problem|1-800-gambler|download the [\w ]{0,20}app|casino/gi;
-const SPONSOR_STRONG = /brought to you by|promo code|official (?:beer|sportsbook|partner)|use code /i;
+const SPONSOR_STRONG = /brought to you by|promo code|official (?:beer|sportsbook|partner)|use code |gives fans more ways/i;
 export const isSponsorRead = (t: string) => SPONSOR_STRONG.test(String(t)) || new Set((String(t).match(SPONSOR_MARK) ?? []).map((m) => m.toLowerCase())).size >= 2;
 
 /** Hard cap on the listwise AI rerank (observed 4.9s and 7.6s on search_corpus, everything else under 0.5s). On timeout the fused order is used, same as any rerank error. */
@@ -132,7 +132,12 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
       const miss = fusedRaw.filter((id) => !best.has(id));
       const first = new Map<number, string>();
       if (miss.length) for (const r of (await env.DB.prepare("SELECT seg_id, text FROM passages WHERE seg_id IN (SELECT value FROM json_each(?)) AND off = 0").bind(JSON.stringify(miss)).all<any>()).results) first.set(r.seg_id, r.text);
-      const ad = (id: number) => isSponsorRead(best.get(id)?.text ?? first.get(id) ?? "");
+      // A short turn that is mostly sponsor copy (half or more of its passages read as a sponsor) is a read even when the best-matching window is the plain lead-in (Q40: 105555, 105652).
+      const frac = new Map<number, number>();
+      const sh = (await env.DB.prepare("SELECT p.seg_id, p.text FROM passages p JOIN segments g ON g.id = p.seg_id WHERE p.seg_id IN (SELECT value FROM json_each(?)) AND length(g.text) <= 3500").bind(JSON.stringify(fusedRaw)).all<any>()).results;
+      const cnt = new Map<number, [number, number]>(); for (const r of sh) { const c = cnt.get(r.seg_id) ?? [0, 0]; c[1]++; if (isSponsorRead(r.text)) c[0]++; cnt.set(r.seg_id, c); }
+      for (const [k, [a, b]] of cnt) frac.set(k, a / b);
+      const ad = (id: number) => isSponsorRead(best.get(id)?.text ?? first.get(id) ?? "") || (frac.get(id) ?? 0) >= 0.5;
       fusedAll = [...fusedRaw.filter((id) => !ad(id)), ...fusedRaw.filter(ad)];
     } catch { /* keep the fused order */ }
   }
