@@ -50,7 +50,7 @@ async function gemini(env: Env, tier: "pro" | "flash" | "flashlite", prompt: str
   const key = env.GEMINI_API_KEY; if (!key) throw new JobError("GEMINI_API_KEY missing", false);
   const model = tier === "pro" ? await setting(env, "s0_model_pro", "gemini-3.1-pro-preview") : tier === "flash" ? await setting(env, "s0_model_flash", "gemini-3.8-flash") : ((env as any).GEMINI_JUDGE_MODEL ?? "gemini-3.5-flash-lite");
   const r = await fetch(`${env.GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: max + 1500, thinkingConfig: { thinkingLevel: "low" } } }) });
-  if (!r.ok) throw new JobError(`gemini(${model}) ${r.status} ${(await r.text()).slice(0, 120)}`, [408, 429, 500, 502, 503, 504].includes(r.status));
+  if (!r.ok) { const body = (await r.text()).slice(0, 120); throw new JobError(`gemini(${model}) ${r.status} ${body}`, [408, 429, 500, 502, 503, 504].includes(r.status) || /location is not supported/i.test(body)); } // "User location" 400s come from the Worker's edge colo and pass on retry
   const j: any = await r.json(), u = j.usageMetadata ?? {};
   return { text: (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join(""), usd: ((u.promptTokenCount ?? 0) * PRICE[tier][0] + ((u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0)) * PRICE[tier][1]) / 1e6 };
 }
@@ -443,7 +443,7 @@ async function sgSpeaker(env: Env, show: string): Promise<number> {
     const p = await speakerPrompt(env, { ...t, show });
     const [a, b] = await Promise.all([once(() => claude(env, "You audit speaker labels. Reply with JSON only.", p, 500)), once(() => gemini(env, "flash", p, 250))]);
     await sgSpend(env, "speaker", "sonnet", a.usd); await sgSpend(env, "speaker", "flash", b.usd);
-    await putR(env, `sg:speaker:${t.id}`, { id: t.id, item_id: t.item_id, show, speaker: t.speaker, sonnet: parseJson(a.text), flash: parseJson(b.text) });
+    await putR(env, `sg:speaker:${t.id}`, { id: t.id, item_id: t.item_id, show, speaker: t.speaker, sonnet: parseJson(a.text) ?? { verdict: "unparsed" }, flash: parseJson(b.text) ?? { verdict: "unparsed" } }); // never leave a null, or the same turn is re-judged forever and the next show never starts
   });
   return todo.length;
 }
