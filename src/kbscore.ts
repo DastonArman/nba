@@ -1,7 +1,7 @@
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { checkAnswer, titlesInTrace } from "./kbanswercheck";
-import { ensureReplay, reserveEval, settleEval, costOf, MODELS, evalSpent, EVAL_CAP_USD } from "./kbreplay";
+import { ensureReplay, reserveEval, settleEval, costOf, MODELS, evalSpent, evalCap } from "./kbreplay";
 
 /** Scoring, judges, waterfall taxonomy and the weekly digest (kb_report answer:weekly).
  *  Judges: Gemini Flash (NOT Flash-Lite) + gpt-oss-120b, binary distortion / omission. A judge is only used after it detects >=90% of 20 planted mutations. */
@@ -238,7 +238,7 @@ export async function digest(env: Env, runId: string): Promise<Record<string, un
     rates, bars: BARS, bar_failures: fails, waterfall, canary: { quotes: canQ, bad: canBad, status: canary.length ? (canBad === 0 ? "ok" : "DRIFT: frozen-payload answers misquote; model or API changed") : "no canary set" },
     judges: cal ? { usable: cal.usable, detection: Object.fromEntries(Object.entries(cal.per_judge).map(([k, v]) => [k, `${v.pct}% (${v.detected}/${v.of})`])) } : "not calibrated: distortion and omission rates are not published",
     paired_flips: flips, fix_candidates, needs_card: fails.length > 0 || fix_candidates.length > 0,
-    spend: { month_usd: +(await evalSpent(env)).toFixed(3), cap_usd: EVAL_CAP_USD, run_usd: +Number(run.usd).toFixed(3) },
+    spend: { month_usd: +(await evalSpent(env)).toFixed(3), cap_usd: await evalCap(env), run_usd: +Number(run.usd).toFixed(3) },
     note: "Weekly Sunday digest. Post a fixes card only when needs_card is true and a fix is worth shipping.",
   };
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('answer:weekly', ?)").bind(JSON.stringify(d)).run();

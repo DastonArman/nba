@@ -27,10 +27,16 @@ export const REPLAY_DDL = [
 let ready: Promise<unknown> | undefined;
 export const ensureReplay = (env: Env) => (ready ??= (async () => { for (const d of REPLAY_DDL) await env.DB.prepare(d).run(); })().catch((e) => { ready = undefined; throw e; }));
 
+/** Monthly cap: $5 constant, lowered by eval_cap_usd, plus a one-time bonus only for the month it names (setting eval_cap_bonus="2026-12:1" = +$1 in Dec 2026, at most +$2). It expires on its own. */
+export async function evalCap(env: Env): Promise<number> {
+  const base = Math.min(EVAL_CAP_USD, Number(await getSetting(env, "eval_cap_usd")) || EVAL_CAP_USD);
+  const m = /^(\d{4}-\d{2}):(\d+(?:\.\d+)?)$/.exec(await getSetting(env, "eval_cap_bonus"));
+  return m && m[1] === new Date().toISOString().slice(0, 7) ? base + Math.min(2, Number(m[2])) : base;
+}
 /** Spend guard. Returns true and books `usd` when this month's eval spend plus usd stays within the cap; otherwise false and books nothing. */
 export async function reserveEval(env: Env, usd: number, runId: string | null, note: string): Promise<boolean> {
   await ensureReplay(env);
-  const cap = Math.min(EVAL_CAP_USD, Number(await getSetting(env, "eval_cap_usd")) || EVAL_CAP_USD);
+  const cap = await evalCap(env);
   const r = await env.DB.prepare("INSERT INTO eval_ledger (ts, run_id, usd, note) SELECT ?, ?, ?, ? WHERE (SELECT COALESCE(SUM(usd),0) FROM eval_ledger WHERE ts >= ?) + ? <= ?").bind(now(), runId, usd, note, monthStart(), usd, cap).run();
   return (r.meta.changes ?? 0) > 0;
 }
