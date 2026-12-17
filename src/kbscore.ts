@@ -69,9 +69,9 @@ async function sonnetJudge(env: Env, prompt: string, runId: string | null): Prom
   if (!env.ANTHROPIC_API_KEY) return null;
   const est = costOf(MODELS.sonnet, Math.ceil(prompt.length / 3.2) + 300, 200);
   if (!(await reserveEval(env, est, runId, "judge sonnet"))) return null;
-  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(60_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: MODELS.sonnet, max_tokens: 300, temperature: 0, messages: [{ role: "user", content: prompt }] }) });
+  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(60_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: MODELS.sonnet, max_tokens: 400, messages: [{ role: "user", content: prompt }] }) });
   const j: any = await res.json().catch(() => null);
-  if (!res.ok || !j) throw new Error(`sonnet judge ${res.status}`);
+  if (!res.ok || !j) throw new Error(`sonnet judge ${res.status}: ${JSON.stringify(j).slice(0, 200)}`);
   const actual = costOf(MODELS.sonnet, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0);
   if (Math.abs(actual - est) > 1e-6) await settleEval(env, runId, actual - est, "settle judge sonnet");
   return parseVerdict((j.content ?? []).map((c: any) => c.text ?? "").join(""));
@@ -83,7 +83,7 @@ export async function runJudges(env: Env, prompt: string, runId: string | null, 
       if (j === "gemini-flash") { if (!(await reserveEval(env, JUDGE_COST_EST, runId, "judge gemini"))) { out[j] = null; return; } out[j] = await geminiJudge(env, prompt); }
       else if (j === "sonnet") out[j] = await sonnetJudge(env, prompt, runId);
       else out[j] = await ossJudge(env, prompt);
-    } catch { out[j] = null; }
+    } catch (e) { out[j] = null; await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(`judge2:err:${j}`, String(e).slice(0, 300)).run().catch(() => {}); }
   }));
   return out;
 }
