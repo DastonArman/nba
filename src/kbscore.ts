@@ -1,7 +1,7 @@
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { checkAnswer, titlesInTrace } from "./kbanswercheck";
-import { ensureReplay, reserveEval, evalSpent, EVAL_CAP_USD } from "./kbreplay";
+import { ensureReplay, reserveEval, settleEval, costOf, MODELS, evalSpent, EVAL_CAP_USD } from "./kbreplay";
 
 /** Scoring, judges, waterfall taxonomy and the weekly digest (kb_report answer:weekly).
  *  Judges: Gemini Flash (NOT Flash-Lite) + gpt-oss-120b, binary distortion / omission. A judge is only used after it detects >=90% of 20 planted mutations. */
@@ -63,12 +63,25 @@ async function ossJudge(env: Env, prompt: string): Promise<Verdict | null> {
   const out = await ai.run("@cf/openai/gpt-oss-120b", { input: prompt, reasoning: { effort: "low" }, max_output_tokens: 600 });
   return parseVerdict((out?.output ?? []).filter((o: any) => o.type === "message").map((o: any) => (o.content ?? []).map((c: any) => c.text).join("")).join(""));
 }
-export type JudgeName = "gemini-flash" | "gpt-oss";
+export type JudgeName = "gemini-flash" | "gpt-oss" | "sonnet";
+/** Sonnet 5.5 judge (plain Messages API, no tools). Reserve a conservative estimate, settle to the real token cost. */
+async function sonnetJudge(env: Env, prompt: string, runId: string | null): Promise<Verdict | null> {
+  if (!env.ANTHROPIC_API_KEY) return null;
+  const est = costOf(MODELS.sonnet, Math.ceil(prompt.length / 3.2) + 300, 200);
+  if (!(await reserveEval(env, est, runId, "judge sonnet"))) return null;
+  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(60_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: MODELS.sonnet, max_tokens: 300, temperature: 0, messages: [{ role: "user", content: prompt }] }) });
+  const j: any = await res.json().catch(() => null);
+  if (!res.ok || !j) throw new Error(`sonnet judge ${res.status}`);
+  const actual = costOf(MODELS.sonnet, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0);
+  if (Math.abs(actual - est) > 1e-6) await settleEval(env, runId, actual - est, "settle judge sonnet");
+  return parseVerdict((j.content ?? []).map((c: any) => c.text ?? "").join(""));
+}
 export async function runJudges(env: Env, prompt: string, runId: string | null, usable: JudgeName[]): Promise<Partial<Record<JudgeName, Verdict | null>>> {
   const out: Partial<Record<JudgeName, Verdict | null>> = {};
   await Promise.all(usable.map(async (j) => {
     try {
       if (j === "gemini-flash") { if (!(await reserveEval(env, JUDGE_COST_EST, runId, "judge gemini"))) { out[j] = null; return; } out[j] = await geminiJudge(env, prompt); }
+      else if (j === "sonnet") out[j] = await sonnetJudge(env, prompt, runId);
       else out[j] = await ossJudge(env, prompt);
     } catch { out[j] = null; }
   }));
@@ -107,7 +120,7 @@ export async function calibrate(env: Env): Promise<Calibration | { error: string
   const plan: { base: any; kind: MutKind; text: string }[] = []; const used = new Set<string>();
   for (const kind of MUT_PLAN) for (const b of rows) { if (used.has(b.qid + kind) || plan.some((p) => p.base.qid === b.qid)) continue; const t = mutate(String(b.answer), kind, speakers); if (t && t !== b.answer) { plan.push({ base: b, kind, text: t }); used.add(b.qid + kind); break; } }
   if (plan.length < 20) return { error: `only ${plan.length} mutations possible from ${rows.length} clean answers; need 20` };
-  const all: JudgeName[] = ["gemini-flash", "gpt-oss"];
+  const all: JudgeName[] = ["gemini-flash", "gpt-oss", "sonnet"];
   const per: Calibration["per_judge"] = Object.fromEntries(all.map((j) => [j, { detected: 0, of: 0, pct: 0, false_pos: 0, controls: 0, usable: false }]));
   const evidenceOf = (b: any) => { try { return compactEvidence((JSON.parse(b.trace) as any[]).map((t) => t.result)); } catch { return ""; } };
   for (const p of plan) {
