@@ -96,7 +96,11 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   const waitH = elig.length ? Math.round((t - Date.parse(oldest.replace(" ", "T") + "Z") / 1000) / H) : 0;
   const lastDone = (await one<any>("SELECT MAX(done_at) m FROM kb_done_items WHERE tranche > 0"))?.m ?? 0;
   checks.extraction = { waiting: elig.length, oldest_wait_h: waitH, hours_since_tranche_done: lastDone ? Math.round((t - lastDone) / H) : null };
-  if (elig.length && waitH > STALE_H) alerts.push({ key: "extract_stale", msg: `${elig.length} episodes waiting for extraction, oldest ${waitH}h`, fix: "Check intake: jobs kind kb_intake last result (paused? cap? stalled?). Paused -> see the pause alert; cap -> wait or raise caps by card; stalled -> the watchdog retries once, then see tranche alert." });
+  // a tranche that is running and was started recently is the fix in progress (e.g. a newly onboarded show's backlog), not a stall
+  const advBusy = (await one<any>("SELECT COUNT(*) n FROM jobs WHERE kind = 'kb_advance' AND status IN ('pending','running')"))?.n ?? 0;
+  const lastStart = Number(await getS(env, "intake_last_start")) || 0;
+  (checks.extraction as Record<string, unknown>).tranche_running = !!advBusy;
+  if (elig.length && waitH > STALE_H && !(advBusy && t - lastStart < 6 * H)) alerts.push({ key: "extract_stale", msg: `${elig.length} episodes waiting for extraction, oldest ${waitH}h`, fix: "Check intake: jobs kind kb_intake last result (paused? cap? stalled?). Paused -> see the pause alert; cap -> wait or raise caps by card; stalled -> the watchdog retries once, then see tranche alert." });
 
   // 3. ingest freshness (newest live episode)
   const ing = await one<any>("SELECT ROUND((julianday('now') - julianday(MAX(ingested_at))) * 24) h FROM items WHERE ep_status = 'live'");

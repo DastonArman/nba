@@ -27,6 +27,7 @@ const watch = async () => { // run exactly one watchdog pass through the real jo
 const keys = (rep) => rep.alerts.map((a) => a.key);
 
 await post("/api/kb/init");
+sql("DELETE FROM kb_done_items WHERE item_id IN (SELECT id FROM items WHERE external_id LIKE 'pod:w-%'); DELETE FROM segments WHERE item_id IN (SELECT id FROM items WHERE external_id LIKE 'pod:w-%'); DELETE FROM items WHERE external_id LIKE 'pod:w-%'"); // earlier runs leave a 31h-old episode
 sql("DELETE FROM jobs; DELETE FROM kb_report WHERE key LIKE 'watch%' OR key LIKE 'alert%' OR key LIKE 'hb:%' OR key LIKE 'mon:%'; DELETE FROM jobs_settings WHERE key LIKE 'intake_paused%' OR key = 'watch_first_run' OR key = 'intake_open' OR key = 'kill'");
 newPushes();
 
@@ -112,6 +113,10 @@ const id = sql(`SELECT id FROM items WHERE external_id = 'pod:w-${run}'`)[0].id;
 sql(`UPDATE items SET ingested_at = datetime('now', '-31 hours'), ep_status = 'live' WHERE id = ${id}`);
 r = await watch();
 ok(keys(r).includes("extract_stale") && r.checks.extraction.waiting >= 1, "eligible episode waiting 31h: alert", JSON.stringify(r.checks.extraction));
+sql(`INSERT INTO jobs (id, kind, target, slot, payload, status, max_attempts, run_after, created_at, updated_at) VALUES ('kb_advance:test1:0900', 'kb_advance', 'test1', '0900', '{"n":900}', 'pending', 3, ${now() + 3600}, ${now()}, ${now()}); INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('intake_last_start', '${now() - 3600}')`);
+r = await watch();
+ok(!keys(r).includes("extract_stale"), "tranche started 1h ago and running: no stale alert");
+sql("DELETE FROM jobs WHERE kind = 'kb_advance'; DELETE FROM jobs_settings WHERE key = 'intake_last_start'");
 sql(`INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) VALUES (${id}, -9, ${now()})`);
 r = await watch();
 ok(!keys(r).includes("extract_stale"), "parked (tranche -9) episodes do not alert");
