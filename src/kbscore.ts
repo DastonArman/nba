@@ -69,12 +69,15 @@ async function sonnetJudge(env: Env, prompt: string, runId: string | null): Prom
   if (!env.ANTHROPIC_API_KEY) return null;
   const est = costOf(MODELS.sonnet, Math.ceil(prompt.length / 3.2) + 300, 200);
   if (!(await reserveEval(env, est, runId, "judge sonnet"))) return null;
-  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(60_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: MODELS.sonnet, max_tokens: 400, messages: [{ role: "user", content: prompt }] }) });
+  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(90_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: MODELS.sonnet, max_tokens: 1200, messages: [{ role: "user", content: prompt }] }) });
   const j: any = await res.json().catch(() => null);
-  if (!res.ok || !j) throw new Error(`sonnet judge ${res.status}: ${JSON.stringify(j).slice(0, 200)}`);
+  if (!res.ok || !j) { await settleEval(env, runId, -est, "refund failed judge sonnet"); throw new Error(`sonnet judge ${res.status}: ${JSON.stringify(j).slice(0, 200)}`); }
   const actual = costOf(MODELS.sonnet, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0);
   if (Math.abs(actual - est) > 1e-6) await settleEval(env, runId, actual - est, "settle judge sonnet");
-  return parseVerdict((j.content ?? []).map((c: any) => c.text ?? "").join(""));
+  const text = (j.content ?? []).map((c: any) => c.text ?? "").join("");
+  const v = parseVerdict(text);
+  if (!v) await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('judge2:err:sonnet-parse', ?)").bind(`stop=${j.stop_reason} blocks=${(j.content ?? []).map((c: any) => c.type).join(",")} text=${text.slice(0, 250)}`).run().catch(() => {});
+  return v;
 }
 export async function runJudges(env: Env, prompt: string, runId: string | null, usable: JudgeName[]): Promise<Partial<Record<JudgeName, Verdict | null>>> {
   const out: Partial<Record<JudgeName, Verdict | null>> = {};
@@ -120,7 +123,7 @@ export async function calibrate(env: Env): Promise<Calibration | { error: string
   const plan: { base: any; kind: MutKind; text: string }[] = []; const used = new Set<string>();
   for (const kind of MUT_PLAN) for (const b of rows) { if (used.has(b.qid + kind) || plan.some((p) => p.base.qid === b.qid)) continue; const t = mutate(String(b.answer), kind, speakers); if (t && t !== b.answer) { plan.push({ base: b, kind, text: t }); used.add(b.qid + kind); break; } }
   if (plan.length < 20) return { error: `only ${plan.length} mutations possible from ${rows.length} clean answers; need 20` };
-  const all: JudgeName[] = ["gemini-flash", "gpt-oss", "sonnet"];
+  const only = (await getSetting(env, "judge_cal_only")) || "0"; const all: JudgeName[] = (["gemini-flash", "gpt-oss", "sonnet"] as JudgeName[]).filter((j) => only === "0" || only.split(",").includes(j));
   const per: Calibration["per_judge"] = Object.fromEntries(all.map((j) => [j, { detected: 0, of: 0, pct: 0, false_pos: 0, controls: 0, usable: false }]));
   const evidenceOf = (b: any) => { try { return compactEvidence((JSON.parse(b.trace) as any[]).map((t) => t.result)); } catch { return ""; } };
   for (const p of plan) {
