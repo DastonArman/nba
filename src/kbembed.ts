@@ -6,11 +6,11 @@ import { visibleCond } from "./kbchange";
  * Meaning search (Vectorize) on Workers Paid, sized to the INCLUDED allowances so it costs $0 extra.
  * Embeds episode digests, topic blocks and main positions (never raw segments) with bge-small-en-v1.5 (384 dims).
  * Allowances (pricing pages, Dec 8-9 2026): Vectorize 10M stored dims + 50M queried dims/month; Workers AI 10,000 neurons/day free,
- * bge-small = 1,841 neurons per million input tokens. Guards stop embedding at 9M stored dims or 8,000 estimated neurons/day.
+ * bge-small = 1,841 neurons per million input tokens. Guards stop embedding at 30M stored dims or 8,000 estimated neurons/day.
  */
 export const EMBED_MODEL = "@cf/baai/bge-small-en-v1.5";
 export const DIMS = 384;
-export const STORED_DIMS_CAP = 9_000_000;
+export const STORED_DIMS_CAP = 30_000_000; // Dec 17: raised from 9M on his card (Workers Paid: 10M included, then $0.05 per 100M stored dims)
 export const DAILY_NEURON_CAP = 8000;
 const NEURONS_PER_MTOK = 1841, SAFETY = 1.5, BATCH = 40, MAX_CHARS = 1500;
 
