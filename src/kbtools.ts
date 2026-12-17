@@ -108,6 +108,12 @@ async function counterViews(env: Env, a: any, page: any[], baseW: string[]) {
   return rows.map((r) => ({ position_id: r.id, speaker: r.speaker, attributed_source: r.attributed_source, stance: r.polarity_basis === "firm" ? r.polarity : "leaning_" + r.polarity, facet: r.facet, summary: r.summary, said_at: r.said_at, show: r.show, episode: r.episode, quotes: qs.filter((q) => q.position_id === r.id).slice(0, 2).map((q) => ({ segment_id: q.segment_id, role: q.role, text: q.quote })) }));
 }
 
+/** Sponsor reads ("today's episode is brought to you by FanDuel ...") are host speech, so they match sports questions and crowd real answers (Q40: five FanDuel reads in the top 8).
+ *  "Brought to you by", a promo code or an official-partner line, or two distinct sponsor markers, in one passage = a read. Reads sort after everything else (kept as a last resort), unless the question itself is about betting or sponsors. */
+const SPONSOR_MARK = /fanduel|draftkings|betmgm|sportsbook|promo code|brought to you by|presented by|new customers|terms (?:and conditions )?apply|21\+|gambling problem|1-800-gambler|download the [\w ]{0,20}app|casino/gi;
+const SPONSOR_STRONG = /brought to you by|promo code|official (?:beer|sportsbook|partner)|use code /i;
+export const isSponsorRead = (t: string) => SPONSOR_STRONG.test(String(t)) || new Set((String(t).match(SPONSOR_MARK) ?? []).map((m) => m.toLowerCase())).size >= 2;
+
 /** Hard cap on the listwise AI rerank (observed 4.9s and 7.6s on search_corpus, everything else under 0.5s). On timeout the fused order is used, same as any rerank error. */
 const RERANK_TIMEOUT_MS = 12000;
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
@@ -118,9 +124,19 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
   const uniq = (l: PassageHit[]) => [...new Set(l.map((h) => h.seg_id))].map(String);
   const segSIds: number[] = (segS?.results ?? []).filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   if (!segIds.length && !pl.kw.length && !pl.vec.length) return seg.results.map((r: any) => ({ segment_id: Number(String(r.id).replace(/^seg_c?/, "")), speaker: r.speaker?.name ?? null, probably: r.speaker?.probably ?? false, text: r.text, show: r.show, episode: r.episode, published: r.published, link: r.link }));
-  const fusedAll = rrf([segIds.map(String), uniq(pl.kw), uniq(pl.vec), segSIds.map(String), uniq(pl.kwS), uniq(pl.vecS)], 60).map((r) => Number(r.key)).filter((id) => !exclude.has(id)).slice(0, 50);
+  const fusedRaw = rrf([segIds.map(String), uniq(pl.kw), uniq(pl.vec), segSIds.map(String), uniq(pl.kwS), uniq(pl.vecS)], 60).map((r) => Number(r.key)).filter((id) => !exclude.has(id)).slice(0, 50);
   const best = new Map<number, PassageHit>(); for (const h of [...pl.vecS, ...pl.vec, ...pl.kwS, ...pl.kw]) if (!best.has(h.seg_id)) best.set(h.seg_id, h);
-  let order = fusedAll.slice(0, limit);
+  let fusedAll = fusedRaw;
+  if (!(String(qtext ?? "").match(SPONSOR_MARK)?.length)) {
+    try {
+      const miss = fusedRaw.filter((id) => !best.has(id));
+      const first = new Map<number, string>();
+      if (miss.length) for (const r of (await env.DB.prepare("SELECT seg_id, text FROM passages WHERE seg_id IN (SELECT value FROM json_each(?)) AND off = 0").bind(JSON.stringify(miss)).all<any>()).results) first.set(r.seg_id, r.text);
+      const ad = (id: number) => isSponsorRead(best.get(id)?.text ?? first.get(id) ?? "");
+      fusedAll = [...fusedRaw.filter((id) => !ad(id)), ...fusedRaw.filter(ad)];
+    } catch { /* keep the fused order */ }
+  }
+  let order = fusedAll.slice(0, limit + 10); // a few spare so folding adjacent turns can refill the page
   const ai = (env as any).AI, query = String(qtext ?? "");
   if (ai && query && fusedAll.length > 1) {
     try {
@@ -139,21 +155,24 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
       }
       const m = txt.match(/\[[\d,\s]*\]/);
       const picked: number[] = m ? [...new Set<number>((JSON.parse(m[0]) as number[]).map((n) => cand[n - 1]).filter((x) => x != null))] : [];
-      if (picked.length) order = [...picked, ...cand.filter((id) => !picked.includes(id))].slice(0, limit);
+      if (picked.length) order = [...picked, ...cand.filter((id) => !picked.includes(id))].slice(0, limit + 10);
       else {
         // model gave nothing usable: cross-encoder blend over the top 30, else the fused order
         const c30 = cand.slice(0, 30);
         const rr = await ai.run("@cf/baai/bge-reranker-base", { query: query.slice(0, 500), contexts: c30.map((id) => ({ text: best.get(id)!.text.slice(0, 1500) })), top_k: c30.length });
         const ranked: number[] = [...(rr?.response ?? [])].sort((a: any, b: any) => b.score - a.score).map((x: any) => c30[x.id]).filter((x: any) => x != null);
-        if (ranked.length) order = rrf([c30.map(String), ranked.map(String)], 60).slice(0, limit).map((r) => Number(r.key));
+        if (ranked.length) order = rrf([c30.map(String), ranked.map(String)], 60).slice(0, limit + 10).map((r) => Number(r.key));
       }
     } catch { /* rerankers unavailable: fused order */ }
   }
-  const rows = (await env.DB.prepare("SELECT sg.id, sg.text, sg.speaker, sg.probably, sg.start_s, i.title, i.url, i.published_at, s.name show FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(order)).all<any>()).results;
+  const rows = (await env.DB.prepare("SELECT sg.id, sg.item_id, sg.text, sg.speaker, sg.probably, sg.start_s, i.title, i.url, i.published_at, s.name show FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(order)).all<any>()).results;
   const by = new Map<number, any>(rows.map((r) => [r.id, r]));
-  return order.map((id) => by.get(id) && ((r) => {
+  // Fold turns of the same speaker in the same episode into one result (the best one leads, the rest ride along as also_here), so one long conversation cannot fill the page.
+  const lead = new Map<string, number>(), also = new Map<number, number[]>(), folded: number[] = [];
+  for (const id of order) { const r = by.get(id); if (!r) continue; const k = `${r.item_id}|${r.speaker ?? ""}`, l = lead.get(k); if (l !== undefined) { also.get(l)!.push(id); continue; } lead.set(k, id); also.set(id, []); folded.push(id); }
+  return folded.slice(0, limit).map((id) => by.get(id) && ((r) => {
     const p = best.get(id), long = String(r.text).length > 1100;
-    return { segment_id: id, citation: cite({ speaker: r.speaker, probably: !!r.probably, show: r.show, episode: r.title, published: String(r.published_at) }), speaker: r.speaker ?? null, probably: !!r.probably, relaying: relayHint(String(r.text)), text: long ? (p ? p.text : String(r.text).slice(0, 900)) : r.text, passage_of_long_turn: long, turn_chars: String(r.text).length, show: r.show, episode: r.title, published: String(r.published_at).slice(0, 10), link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url };
+    return { segment_id: id, citation: cite({ speaker: r.speaker, probably: !!r.probably, show: r.show, episode: r.title, published: String(r.published_at) }), speaker: r.speaker ?? null, probably: !!r.probably, relaying: relayHint(String(r.text)), text: long ? (p ? p.text : String(r.text).slice(0, 900)) : r.text, passage_of_long_turn: long, turn_chars: String(r.text).length, show: r.show, episode: r.title, published: String(r.published_at).slice(0, 10), link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, ...(also.get(id)?.length ? { also_here: also.get(id)!.slice(0, 3).map((sid) => ({ segment_id: sid, text: String(best.get(sid)?.text ?? by.get(sid).text).slice(0, 300) })) } : {}) };
   })(by.get(id))).filter(Boolean);
 }
 
