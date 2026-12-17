@@ -1,5 +1,6 @@
 import { hashSegments } from "./kbversion";
 import { hasDerived, relabelInPlace, stageShadow } from "./kbchange";
+import { notOnboarded } from "./kbintake";
 export interface Env {
   DB: D1Database;
   APP_PASSWORD: string;
@@ -149,6 +150,7 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
   let added = 0, replaced = 0, duplicate = 0, skipped = 0, segments = 0, relabeled = 0, staged = 0;
   const notes: unknown[] = [];
   const cache = new Map<string, number>();
+  const hidden = new Set(await notOnboarded(env));
   for (const it of items) {
     const pub = new Date(it.published_at);
     const segs = (it.segments ?? []).filter((s) => s && typeof s.text === "string" && s.text.trim());
@@ -208,6 +210,8 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
     ).bind(itemId, i, s.start ?? null, s.speaker ?? null, s.probably ? 1 : 0, s.conf ?? null, KINDS.has(s.kind ?? "") ? s.kind : "analysis", s.text.trim()));
     for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
     segments += stmts.length;
+    // Shows not yet through the onboarding gate stay hidden: the Mac re-posts them as live (Dec 14 and Dec 17 leaks), so retire on arrival.
+    if (hidden.has(it.source)) await env.DB.prepare("UPDATE items SET ep_status = 'retired' WHERE id = ? AND ep_status = 'live'").bind(itemId).run();
   }
   let aliasesSaved = 0;
   for (const a of aliases.slice(0, 200)) {
