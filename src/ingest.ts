@@ -1,6 +1,7 @@
 import { hashSegments } from "./kbversion";
 import { hasDerived, relabelInPlace, stageShadow } from "./kbchange";
 import { notOnboarded } from "./kbintake";
+import { addTextSegments } from "./kbtext";
 export interface Env {
   DB: D1Database;
   APP_PASSWORD: string;
@@ -76,6 +77,7 @@ export async function ingest(env: Env, msgs: InMessage[]) {
     const stmts = chunkText(body).map((t, i) =>
       env.DB.prepare("INSERT INTO chunks (item_id, idx, text) VALUES (?,?,?)").bind(itemId, i, t));
     for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+    await addTextSegments(env, itemId, name || src.name, body);
     added++;
   }
   return { added, duplicate, skipped, skippedSenders: [...skippedSenders] };
@@ -115,6 +117,7 @@ export async function ingestItems(env: Env, items: InItem[]) {
     const stmts = chunkText(body).map((t, i) =>
       env.DB.prepare("INSERT INTO chunks (item_id, idx, text) VALUES (?,?,?)").bind(ins.meta.last_row_id, i, t));
     for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+    await addTextSegments(env, ins.meta.last_row_id, it.author ?? it.source, body);
     added++;
   }
   return { added, duplicate, skipped };
