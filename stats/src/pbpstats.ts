@@ -27,7 +27,21 @@ export function parsePbp(j: any, kind: "Player" | "Team"): PbpRow[] {
 }
 
 /** historical: seasons before the live registry. Match by nba_id only (never bind a namesake by name); unknown ids become inactive players. */
-export interface PbpOpts { season: string; seasonType: "Regular Season" | "Playoffs"; createInactive?: boolean; historical?: boolean }
+/** The 500-row cut keeps the top players by minutes. Per-team fetches (TeamId=) return every player's stint with that team: add any player the base set lacks, summing stints (counts add). */
+export function mergeTeamStints(base: PbpRow[], stints: PbpRow[][]): { rows: PbpRow[]; added: number } {
+  const have = new Set(base.map(r => r.nba_id)); const extra = new Map<string, PbpRow>();
+  for (const st of stints) for (const r of st) {
+    if (have.has(r.nba_id)) continue;
+    const e = extra.get(r.nba_id);
+    if (!e) { extra.set(r.nba_id, { ...r, vals: { ...r.vals } }); continue; }
+    for (const [k, v] of Object.entries(r.vals)) e.vals[k] = (e.vals[k] ?? 0) + v;
+    if (r.sample > e.sample - r.sample) { e.team_abbr = r.team_abbr; e.team_nba_id = r.team_nba_id; }
+    e.sample += r.sample;
+  }
+  return { rows: [...base, ...extra.values()], added: extra.size };
+}
+
+export interface PbpOpts { season: string; seasonType: "Regular Season" | "Playoffs"; createInactive?: boolean; historical?: boolean; /** wait between per-team fetches (ms) */ gapMs?: number }
 /** PBPStats returned exactly this many player rows for past seasons Dec 9 (real seasons have 550+), so a count of exactly 500 is treated as a truncated payload. */
 export const CAP_SUSPECT = 500;
 export const phaseOf = (t: string) => (t === "Playoffs" ? "playoffs" : "regular");
@@ -63,8 +77,14 @@ export async function runPbpPlayers(env: { DB: D1Database }, getJson: (u: string
   const url = PBP + "/get-totals/nba?Season=" + o.season + "&SeasonType=" + encodeURIComponent(o.seasonType) + "&Type=Player";
   const fail = async (msg: string) => { await db.prepare("INSERT INTO snapshots(source,dataset,season,phase,split,fetched_at,url,row_count,status,note) VALUES('pbpstats','totals',?,?,'player',?,?,0,'rejected',?)").bind(o.season, phase, now, url, msg.slice(0, 300)).run(); return { ok: false, error: msg }; };
   try {
-    const rows = parsePbp(await getJson(url), "Player");
+    let rows = parsePbp(await getJson(url), "Player");
     if (!rows.length) return await fail("contract: empty payload");
+    let completed = 0;
+    if (rows.length === CAP_SUSPECT) { // cut at 500 by minutes: complete with one fetch per team
+      const ids = [...new Set(rows.map(r => r.team_nba_id).filter(Boolean))]; const stints: PbpRow[][] = [];
+      for (const id of ids) { stints.push(parsePbp(await getJson(url + "&TeamId=" + id), "Player")); if (o.gapMs) await new Promise(r => setTimeout(r, o.gapMs)); }
+      const m = mergeTeamStints(rows, stints); rows = m.rows; completed = m.added;
+    }
     // traded players are one combined row, so games can exceed 82 (Buddy Hield: 84 in 2023-24); 100 is a sanity ceiling
     for (const r of rows) {
       if (r.vals.GamesPlayed > 100 || r.vals.Minutes < 0 || r.vals.Minutes > 60 * r.vals.GamesPlayed + 1) return await fail("contract: out of range for " + r.name);
@@ -87,8 +107,8 @@ export async function runPbpPlayers(env: { DB: D1Database }, getJson: (u: string
       stmts.push(db.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES('pbpstats','totals',?,?,'player','player',?,?,?,?) ON CONFLICT(source,dataset,season,phase,split,entity_kind,entity_id) DO UPDATE SET vals=excluded.vals,row_hash=excluded.row_hash,snapshot_id=excluded.snapshot_id").bind(o.season, phase, pid, v, h, sid));
     }
     for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
-    if (rows.length === CAP_SUSPECT && phase === "regular") await db.prepare("UPDATE snapshots SET note='capped_at_500: likely truncated payload' WHERE snapshot_id=?").bind(sid).run();
-    return { ok: true, season: o.season, phase, rows: rows.length, capped: rows.length === CAP_SUSPECT && phase === "regular", changed, unresolved: rs.unresolved, created: rs.created, teamMismatch: rs.teamMismatch };
+    if (completed) await db.prepare("UPDATE snapshots SET note=? WHERE snapshot_id=?").bind("completed past the 500-row cut with per-team fetches: +" + completed + " players", sid).run();
+    return { ok: true, season: o.season, phase, rows: rows.length, completed, changed, unresolved: rs.unresolved, created: rs.created, teamMismatch: rs.teamMismatch };
   } catch (e: any) { return await fail(String(e.message)); }
 }
 

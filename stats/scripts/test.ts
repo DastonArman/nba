@@ -11,6 +11,8 @@ import { runEpm, parseEpm } from "../src/epm";
 import { runDarko, parseDarko, DARKO_KEYS } from "../src/darko";
 import { queryPlayer, queryHistory, pctRank, qualifiedIds, disagreement } from "../src/query";
 import { queryStats, QUERY_STATS_TOOL } from "../../src/kbstats";
+import { runPbpTeams, runPbpLineups } from "../src/team";
+import { queryTeam, onOff, ratings, factors } from "../src/teamquery";
 import { DERIVED, SOURCE_METRICS, seedTiers } from "../src/derive";
 
 let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
@@ -168,12 +170,57 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   ok(seasonRange("2000-01", "2003-04").join() === "2000-01,2001-02,2002-03,2003-04" && seasonRange("1999-00", "2000-01")[0] === "1999-00", "seasonRange labels incl. century rollover");
   hdb.raw.prepare("INSERT INTO players(name,name_norm,espn_id,nba_id,active,updated_at) VALUES('Marcus Williams','marcus williams','e1','1111',1,'t')").run();
   const mkrows = (n: number) => Array.from({ length: n }, (_, i) => ({ EntityId: i === 0 ? "2222" : String(5000 + i), TeamId: "1", Name: i === 0 ? "Marcus Williams" : "Old Guy " + i, TeamAbbreviation: "SEA", Minutes: 300, GamesPlayed: 30, Points: 100, Assists: 5, Rebounds: 6 }));
-  const r1: any = await runPbpPlayers(henv, async () => ({ multi_row_table_data: mkrows(500) }), { season: "2000-01", seasonType: "Regular Season", historical: true }, "2026-12-18T10:00:00Z");
-  ok(r1.ok && r1.capped === true && r1.created === 500, "backfill: historical namesake gets own inactive row, never bound to the active player");
-  ok(hdb.raw.prepare("SELECT COUNT(*) n FROM players WHERE name='Marcus Williams'").get().n === 2 && hdb.raw.prepare("SELECT nba_id n FROM players WHERE active=1").get().n === "1111", "backfill: active player untouched");
-  ok(String(hdb.raw.prepare("SELECT note n FROM snapshots WHERE status='ok' ORDER BY snapshot_id DESC LIMIT 1").get().n).startsWith("capped_at_500"), "cap guard: exactly 500 rows flagged on the snapshot");
+  const tm = (id: string, nm: string, min: number, team = "T1") => ({ EntityId: id, TeamId: team, Name: nm, TeamAbbreviation: "SEA", Minutes: min, GamesPlayed: 5, Points: 10, Assists: 1, Rebounds: 1 });
+  const mkBase = mkrows(500);
+  // the per-team call returns the team's stints; two stints of the same cut player must be summed
+  const getJ = async (u: string) => /TeamId=/.test(u) ? { multi_row_table_data: [tm("9991", "Cut Player", 30, "1"), tm("9991", "Cut Player", 20, "2"), { ...mkBase[1], Minutes: 300 }] } : { multi_row_table_data: mkBase };
+  const r1: any = await runPbpPlayers(henv, getJ, { season: "2000-01", seasonType: "Regular Season", historical: true }, "2026-12-18T10:00:00Z");
+  ok(r1.ok && r1.completed === 1 && r1.rows === 501, "cap fix: exactly-500 payload completed with per-team stints (+1 player)");
+  ok(hdb.raw.prepare("SELECT COUNT(*) n FROM players WHERE name='Marcus Williams'").get().n === 2 && hdb.raw.prepare("SELECT nba_id n FROM players WHERE active=1").get().n === "1111", "backfill: historical namesake gets own inactive row; active player untouched");
+  const cp = hdb.raw.prepare("SELECT l.vals v FROM stat_latest l JOIN players p ON p.player_id=l.entity_id WHERE p.nba_id='9991'").get();
+  ok(JSON.parse(cp.v).Minutes === 50 && JSON.parse(cp.v).GamesPlayed === 10, "cap fix: stints summed (30+20 min, 5+5 GP)");
+  ok(String(hdb.raw.prepare("SELECT note n FROM snapshots WHERE status='ok' ORDER BY snapshot_id DESC LIMIT 1").get().n).includes("+1 players"), "cap fix: snapshot note records the completion");
   const r2: any = await runPbpPlayers(henv, async () => ({ multi_row_table_data: mkrows(560) }), { season: "2000-01", seasonType: "Regular Season", historical: true }, "2026-12-19T10:00:00Z");
-  ok(r2.ok && r2.capped === false && r2.rows === 560, "backfill: a full 560-row season is not flagged");
+  ok(r2.ok && r2.completed === 0 && r2.rows === 560, "a full 560-row season needs no completion");
+}
+
+// ---- team feeds, on/off, lineups ----
+{
+  const tdb = makeDb(readFileSync("migrations/0001_init.sql", "utf8") + readFileSync("migrations/0003_tier.sql", "utf8") + readFileSync("migrations/0004_lineups.sql", "utf8")); const tenv: any = { DB: tdb };
+  const now = "2026-12-18T10:00:00Z";
+  for (let i = 1; i <= 30; i++) tdb.raw.prepare("INSERT INTO teams(espn_id,abbr,name,updated_at) VALUES(?,?,?,?)").run(String(i), "T" + i, "City" + i + " Team" + i, now);
+  const teamRow = (i: number, opp = false) => ({ TeamId: "16100" + i, EntityId: "16100" + i, Name: "T" + i, TeamAbbreviation: "T" + i, GamesPlayed: 25, SecondsPlayed: 25 * 2880, OffPoss: 2500, DefPoss: 2500,
+    Points: opp ? 2500 * (1.1 - i * 0.002) : 2500 * (1.1 + i * 0.002), OpponentPoints: opp ? 2500 * (1.1 + i * 0.002) : 2500 * (1.1 - i * 0.002), PlusMinus: 0,
+    FG2A: 1300, FG2M: 700, FG3A: 900, FG3M: 330, FTA: 500, Turnovers: 330, OffRebounds: 280, DefRebounds: 800, TotalPoss: 5000 });
+  const pj = (rows: any[]) => ({ multi_row_table_data: rows });
+  const tg = async (u: string) => pj(Array.from({ length: 30 }, (_, k) => teamRow(k + 1, /Type=Opponent/.test(u))));
+  let rt: any = await runPbpTeams(tenv, tg, { season: "2026-27", seasonType: "Regular Season" }, now);
+  ok(rt.ok && rt.resolved === 30 && tdb.raw.prepare("SELECT COUNT(*) n FROM teams WHERE nba_id IS NOT NULL").get().n === 30, "teams: 30 team + opponent tables stored, nba_id learned from ESPN abbreviation");
+  rt = await runPbpTeams(tenv, async (u: string) => pj(Array.from({ length: 30 }, (_, k) => ({ ...teamRow(k + 1, /Type=Opponent/.test(u)), Points: /Type=Opponent/.test(u) ? 99999 : teamRow(k + 1).Points }))), { season: "2026-27", seasonType: "Regular Season" }, "2026-12-19T10:00:00Z");
+  ok(rt.ok === false && /mismatch/.test(rt.error), "teams: opponent table that disagrees with team table is rejected");
+  const R = ratings({ OffPoss: 100, DefPoss: 100, Points: 115, OpponentPoints: 110, SecondsPlayed: 2880 } as any);
+  ok(Math.abs(R.net! - 5) < 1e-9 && Math.abs(R.pace! - 100) < 1e-9, "ratings: net per 100 and pace per 48");
+  const f = factors({ FG2M: 10, FG2A: 20, FG3M: 5, FG3A: 10, FTA: 10, Turnovers: 5, OffRebounds: 10, DefRebounds: 30 } as any, { FG2M: 0, FG2A: 10, FG3M: 0, FG3A: 10, FTA: 0, Turnovers: 5, OffRebounds: 10, DefRebounds: 30 } as any);
+  ok(Math.abs(f.off.efg! - (17.5 / 30) * 100) < 1e-9 && Math.abs(f.off.oreb! - 25) < 1e-9 && Math.abs(f.def.dreb! - 75) < 1e-9, "four factors: eFG, OREB%, DREB%");
+  const t: any = { GamesPlayed: 25, SecondsPlayed: 72000, OffPoss: 2500, DefPoss: 2500, Points: 2900, OpponentPoints: 2700, PlusMinus: 200 };
+  const p: any = { GamesPlayed: 25, Minutes: 800, OffPoss: 1500, DefPoss: 1500, OpponentPoints: 1560, PlusMinus: 180 };
+  const oo = onOff(p, t)!;
+  ok(Math.abs(oo.on - 12) < 1e-9 && Math.abs(oo.off - (((2900 - 1740) / 1000 - (2700 - 1560) / 1000) * 100)) < 1e-9, "on/off: on = +12 per 100, off = team minus on");
+  ok(onOff({ ...p, OffPoss: 3000 }, t) === null && onOff({ ...p, GamesPlayed: 30 }, t) === null, "on/off: impossible stint (traded player) returns null, not a guess");
+  // lineups
+  const lg = async (u: string) => pj([{ EntityId: "1-2-3-4-5", Name: "A, B, C, D, E", OffPoss: 400, DefPoss: 400, Points: 460, OpponentPoints: 420, Minutes: 300, SecondsPlayed: 18000 }, { EntityId: "1-2-3-4-6", Name: "A, B, C, D, F", OffPoss: 60, DefPoss: 60, Points: 70, OpponentPoints: 60, Minutes: 40 }]);
+  const rl: any = await runPbpLineups(tenv, lg, { season: "2026-27", seasonType: "Regular Season" }, now);
+  ok(rl.ok && rl.kept === 30, "lineups: only lineups with >= 100 possessions kept (1 per team)");
+  // wire a roster + player rows for team 1 and query
+  tdb.raw.prepare("INSERT INTO players(player_id,name,name_norm,team_espn_id,active,updated_at) VALUES(501,'Big Guy','big guy','1',1,?)").run(now);
+  tdb.raw.prepare("INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES(900,'pbpstats','totals','2026-27','regular','player','2026-12-18',?,'u',1,'ok')").run(now);
+  tdb.raw.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES('pbpstats','totals','2026-27','regular','player','player',501,?,'h',900)").run(JSON.stringify({ ...p, Points: 500, Assists: 1, Rebounds: 1, FG2A: 1, FG3A: 1, FTA: 1 }));
+  tdb.raw.prepare("UPDATE stat_latest SET vals=? WHERE entity_kind='team' AND entity_id=1 AND split='team'").run(JSON.stringify({ ...teamRow(1), Points: 2900, OpponentPoints: 2700, PlusMinus: 200 }));
+  const q: any = await queryTeam(tdb, { team: "T1" }, new Date("2026-12-18"));
+  ok(q.ok && q.ratings[0].label === "Net rating" && q.as_of && q.url && q.games === 25, "queryTeam: ratings block with as-of date, url, games");
+  ok(q.four_factors.offense.length === 4 && q.four_factors.defense.length === 4 && q.lineups.length === 1 && q.lineups[0].possessions === 400, "queryTeam: four factors both sides + lineups >= 100 poss");
+  ok(q.on_off.length === 1 && /min\)/.test(q.on_off[0].display) && q.on_off[0].minutes_on === 800, "queryTeam: on/off carries minutes on and off");
+  ok(/noise|net rating/i.test(q.noise) && (await queryTeam(tdb, { team: "Nowhere" }) as any).ok === false, "queryTeam: noise tag; unknown team is an error");
 }
 
 // ---- tiers + query (Broad 24) ----
@@ -199,12 +246,17 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   ok(q.ok && q.blocks.length === 3 && pbp && q.blocks.every((b: any) => b.as_of && b.url), "query: one block per source, each with as_of + url");
   const ts = pbp.metrics.find((m: any) => m.key === "ts_pct");
   ok(Math.abs(ts.value - (640 / (2 * (280 + 0.44 * 80)) * 100)) < 0.01 && ts.display === "102%", "query: TS% computed from raw counts, whole-number display");
-  ok(pbp.metrics.length === 24, "query: broad set returns all 24 derived PBPStats values (13 core + 11 detail; EPM/DARKO paired values come as their own blocks) (shown " + pbp.metrics.length + ")");
+  ok(pbp.metrics.length === 25, "query: broad set returns the 24 derived values plus TS vs league (shown " + pbp.metrics.length + ")");
   ok(pbp.metrics.find((m: any) => m.key === "ts_pct").pct_rank === 96, "query: percentile among qualified players (top of 12 = 96)");
   ok(pbp.metrics.find((m: any) => m.key === "tov100").pct_rank !== null && pbp.qualified === true, "query: lower-is-better metric ranked");
   const epm = q.blocks.find((b: any) => b.source === "Dunks & Threes");
   ok(epm.metrics.find((m: any) => m.key === "tot").display === "+6.8", "query: EPM at one decimal with sign");
   ok(typeof q.flag === "string" && /defense/.test(q.flag) && /EPM -0\.4 vs DARKO \+0\.8/.test(q.flag), "query: EPM vs DARKO disagreement flagged, never averaged: " + q.flag);
+  const tsr = pbp.metrics.find((m: any) => m.key === "ts_rel");
+  ok(tsr && /league TS/.test(tsr.note) && tsr.pct_rank === 96, "display rules: TS relative to league average (qualified pooled TS)");
+  ok(pbp.metrics.find((m: any) => m.key === "rim_fg").noise?.includes("small-sample") && pbp.metrics.find((m: any) => m.key === "fg3a_share").stat_type === "style" && pbp.metrics.find((m: any) => m.key === "rim_fg").attempts === 90, "display rules: noise tag by stat type + attempts behind a percentage");
+  ok(pbp.metrics.some((m: any) => m.key === "pts75" && m.label === "Points per 75 poss") && pbp.sample.minutes === 720 && pbp.sample.games === 25, "display rules: points per 75 and sample minutes/games on the block");
+  ok(/^EPM \+6\.8 \(2026-12-17\) vs DARKO \+6\.5 \(2026-12-15\); spread 0\.3\. Context only/.test(q.context_line), "display rules: EPM/DARKO context line with spread, 1 decimal: " + q.context_line);
   const nq: any = await queryPlayer(qdb, { name: "Bench Guy" }, new Date("2026-12-17"));
   ok(nq.blocks[0].qualified === false && nq.blocks[0].metrics.every((m: any) => m.pct_rank === null), "query: non-qualified player gets values but no percentile");
   const core: any = await queryPlayer(qdb, { name: "Star 3", tier: "core" }, new Date("2026-12-17"));
@@ -217,7 +269,7 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   const h: any = await queryHistory(qdb, { player_id: 12, source: "pbpstats", key: "ts_pct" });
   ok(h.ok && h.points.length === 1 && h.points[0].x === "2026-27", "history: season arc from stat_latest");
   const tool: any = await queryStats({ STATS_DB: qdb } as any, { player: "Star 12", tier: "core" });
-  ok(tool.blocks.length === 3 && tool.blocks[0].values.some((l: string) => /^True shooting %: 102% \(\d+(st|nd|rd|th) pct\)$/.test(l)) && /EPM/.test(tool.flag), "tool: compact lines, one block per source, flag carried");
+  ok(tool.blocks.length === 3 && tool.blocks[0].values.some((l: string) => /^True shooting %: 102% \(\d+(st|nd|rd|th) pct\) \[\d+ att\] \{efficiency\}$/.test(l)) && /EPM/.test(tool.flag), "tool: compact lines, one block per source, flag carried");
   ok((await queryStats({ STATS_DB: qdb } as any, { player: "Nobody Here" }) as any).error && QUERY_STATS_TOOL.name === "query_stats", "tool: unknown player returns error");
   ok(disagreement([]) === null, "disagreement: needs both models");
 }

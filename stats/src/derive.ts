@@ -3,12 +3,12 @@ export type Vals = Record<string, number | null | undefined>;
 export type Tier = "core" | "detail";
 export interface Derived {
   key: string; label: string; tier: Tier; source: "pbpstats" | "dunksandthrees" | "darko";
-  unit: "pct" | "per100" | "num" | "rate" | "pts100";
+  unit: "pct" | "per100" | "num" | "rate" | "pts100" | "pts75";
   /** 1-decimal exception applies to EPM/DARKO only; percentages and rates are whole numbers. */
   dec: number; higherBetter: boolean; note?: string;
   calc: (v: Vals) => number | null;
 }
-const n = (x: number | null | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
+export const n = (x: number | null | undefined) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
 const div = (a: number, b: number): number | null => (b > 0 ? a / b : null);
 const per100 = (num: number, poss: number) => div(num * 100, poss);
 
@@ -16,7 +16,7 @@ export const DERIVED: Derived[] = [
   // ---- core (pbpstats; EPM and DARKO are source metrics, see SOURCE_METRICS) ----
   { key: "mpg", label: "Minutes per game", tier: "core", source: "pbpstats", unit: "num", dec: 1, higherBetter: true, calc: v => div(n(v.Minutes), n(v.GamesPlayed)) },
   { key: "ts_pct", label: "True shooting %", tier: "core", source: "pbpstats", unit: "pct", dec: 0, higherBetter: true, calc: v => { const d = 2 * (n(v.FG2A) + n(v.FG3A) + 0.44 * n(v.FTA)); return d > 0 ? (n(v.Points) / d) * 100 : null; } },
-  { key: "pts100", label: "Points per 100 poss", tier: "core", source: "pbpstats", unit: "pts100", dec: 0, higherBetter: true, calc: v => per100(n(v.Points), n(v.OffPoss)) },
+  { key: "pts75", label: "Points per 75 poss", tier: "core", source: "pbpstats", unit: "pts75", dec: 0, higherBetter: true, calc: v => div(n(v.Points) * 75, n(v.OffPoss)) },
   { key: "rim_fg", label: "Rim FG %", tier: "core", source: "pbpstats", unit: "pct", dec: 0, higherBetter: true, calc: v => pct(n(v.AtRimFGM), n(v.AtRimFGA)) },
   { key: "rim_share", label: "Rim share of FGA", tier: "core", source: "pbpstats", unit: "pct", dec: 0, higherBetter: true, calc: v => pct(n(v.AtRimFGA), n(v.FG2A) + n(v.FG3A)) },
   { key: "floater_fg", label: "Floater-range FG % (short mid, ~4-14 ft)", tier: "core", source: "pbpstats", unit: "pct", dec: 0, higherBetter: true, note: "PBPStats short mid-range, not tracked floaters", calc: v => pct(n(v.ShortMidRangeFGM), n(v.ShortMidRangeFGA)) },
@@ -69,3 +69,19 @@ export async function seedTiers(db: D1Database) {
   for (const s of SOURCE_METRICS) st.push(db.prepare("UPDATE metrics SET tier=? WHERE metric_key=?").bind(s.tier, s.source + "." + s.key));
   for (let i = 0; i < st.length; i += 50) await db.batch(st.slice(i, i + 50));
 }
+
+export type StatType = "style" | "efficiency" | "impact" | "volume";
+/** Stat type drives the noise tag (Analytics Gold rules, Dec 18): style/usage stabilize fast; player shooting % is small-sample until about a season; per-100 rates in between. */
+export const TYPE: Record<string, StatType> = {
+  mpg: "volume", rim_share: "style", fg3a_share: "style", unast2_share: "style", ft_rate: "style", ast100: "style", oreb100: "style", dreb100: "style", fouls_drawn100: "style", rim_ast100: "style", ast_pts100: "style",
+  pts75: "volume", ts_pct: "efficiency", ts_rel: "efficiency", rim_fg: "efficiency", floater_fg: "efficiency", fg3_pct: "efficiency", corner3_pct: "efficiency", longmid_fg: "efficiency", arc3_pct: "efficiency",
+  tov100: "style", badpass_tov100: "style", lostball_tov100: "style", stlblk100: "impact", shots_blocked_rate: "style" };
+export const NOISE: Record<StatType, string> = {
+  style: "Style/shot-mix numbers stabilize quickly (a few weeks).",
+  volume: "Role and scoring volume are fairly stable; points are a volume stat, so read them with TS.",
+  efficiency: "Shooting percentages are small-sample until about a full season; treat early-season gaps as noise.",
+  impact: "Steals and blocks are noisy and role-dependent; do not read them as defensive impact." };
+/** Attempts behind a percentage, so the answer can show sample size. */
+export const ATTEMPTS: Record<string, (v: Vals) => number> = {
+  rim_fg: v => n(v.AtRimFGA), floater_fg: v => n(v.ShortMidRangeFGA), fg3_pct: v => n(v.FG3A), corner3_pct: v => n(v.Corner3FGA), arc3_pct: v => n(v.Arc3FGA), longmid_fg: v => n(v.LongMidRangeFGA),
+  ts_pct: v => n(v.FG2A) + n(v.FG3A) + 0.44 * n(v.FTA) };

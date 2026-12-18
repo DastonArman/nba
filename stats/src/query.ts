@@ -1,9 +1,9 @@
-import { DERIVED, SOURCE_METRICS, type Tier } from "./derive";
+import { DERIVED, SOURCE_METRICS, TYPE, NOISE, ATTEMPTS, n as nn, type Tier } from "./derive";
 import { normName } from "./norm";
 
 type Row = { entity_id: number; vals: string; snapshot_id: number };
-export interface Metric { key: string; label: string; value: number | null; display: string; unit: string; pct_rank: number | null; tier: string; note?: string }
-export interface Block { source: string; model: string; dataset: string; season: string; phase: string; as_of: string | null; fetched_at: string | null; url: string; metrics: Metric[]; qualified?: boolean; flag?: string }
+export interface Metric { key: string; label: string; value: number | null; display: string; unit: string; pct_rank: number | null; tier: string; note?: string; stat_type?: string; noise?: string; attempts?: number }
+export interface Block { sample?: { minutes: number; games: number }; source: string; model: string; dataset: string; season: string; phase: string; as_of: string | null; fetched_at: string | null; url: string; metrics: Metric[]; qualified?: boolean; flag?: string }
 export interface Opts { player_id?: number; name?: string; season?: string; phase?: "regular" | "playoffs"; tier?: "core" | "broad"; keys?: string[] }
 
 const SRC = {
@@ -63,6 +63,15 @@ export async function queryPlayer(db: D1Database, o: Opts, now = new Date()) {
       b.metrics.push({ key: d.key, label: d.label, value: v === null ? null : Math.round(v * 100) / 100, display: fmt(v, d.dec, d.unit), unit: d.unit, tier: d.tier, note: d.note,
         pct_rank: v !== null && b.qualified && dist[i].length ? pctRank(dist[i], v, d.higherBetter) : null });
     });
+    b.sample = { minutes: Math.round(nn(mine.vals.Minutes)), games: nn(mine.vals.GamesPlayed) };
+    // TS relative to the league (qualified players' pooled TS): points above/below average efficiency
+    const q = pb.rows.filter(r => qual.has(r.entity_id)), lgDen = q.reduce((a, r) => a + 2 * (nn(r.vals.FG2A) + nn(r.vals.FG3A) + 0.44 * nn(r.vals.FTA)), 0), lgTs = lgDen > 0 ? (q.reduce((a, r) => a + nn(r.vals.Points), 0) / lgDen) * 100 : null;
+    const tsD = DERIVED.find(d => d.key === "ts_pct")!, tsV = tsD.calc(mine.vals as any);
+    if (lgTs !== null && tsV !== null && want("ts_rel", "core")) {
+      const rel = tsV - lgTs, relDist = q.map(r => tsD.calc(r.vals as any)).filter((x): x is number => x !== null).map(x => x - lgTs);
+      b.metrics.push({ key: "ts_rel", label: "TS vs league average (pct points)", value: Math.round(rel * 100) / 100, display: (rel > 0 ? "+" : "") + Math.round(rel), unit: "pct_pts", tier: "core", note: `league TS ${Math.round(lgTs)}%`, pct_rank: b.qualified ? pctRank(relDist, rel, true) : null });
+    }
+    for (const m of b.metrics) { const ty = TYPE[m.key]; if (ty) { m.stat_type = ty; m.noise = NOISE[ty]; } const at = ATTEMPTS[m.key]; if (at) m.attempts = Math.round(at(mine.vals as any)); }
     blocks.push(b);
   }
   for (const source of ["dunksandthrees", "darko"] as const) {
@@ -80,8 +89,17 @@ export async function queryPlayer(db: D1Database, o: Opts, now = new Date()) {
     blocks.push(b);
   }
   const flag = disagreement(blocks);
+  const context_line = impactContext(blocks);
   if (flag) for (const b of blocks) if (b.source !== "PBPStats") b.flag = flag;
-  return { ok: true as const, player: f.player, season, phase, blocks, flag, notes: ["Each source is its own block; values are never averaged or merged.", "Percentiles are among qualified players (minutes >= 14 x league max games so far).", "EPM and DARKO are separate models; EPM/DARKO shown to 1 decimal, percentages whole."] };
+  return { ok: true as const, player: f.player, season, phase, blocks, flag, context_line, notes: ["Each source is its own block; values are never averaged or merged.", "Percentiles are among qualified players (minutes >= 14 x league max games so far).", "EPM and DARKO are separate models; EPM/DARKO shown to 1 decimal, percentages whole."] };
+}
+
+/** One context line for the two impact models, one decimal, with the spread. Context only: never the headline verdict, never averaged. */
+export function impactContext(blocks: Block[]): string | null {
+  const e = blocks.find(b => b.source === "Dunks & Threes"), d = blocks.find(b => b.source === "DARKO"); if (!e || !d) return null;
+  const a = e.metrics.find(m => m.key === "tot")?.value, c = d.metrics.find(m => m.key === "dpm")?.value; if (a == null || c == null) return null;
+  const f = (x: number) => (x > 0 ? "+" : "") + x.toFixed(1);
+  return `EPM ${f(a)} (${e.as_of}) vs DARKO ${f(c)} (${d.as_of}); spread ${Math.abs(a - c).toFixed(1)}. Context only, not a verdict; these are separate models.`;
 }
 
 /** Flag EPM vs DARKO gaps: any of total/offense/defense differing by >= 0.8. Reported, never resolved. */

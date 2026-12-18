@@ -8,6 +8,8 @@ import { runDarko, seedDarkoMetrics } from "./darko";
 import { runEpm, seedEpmMetrics } from "./epm";
 import { queryPlayer, queryHistory } from "./query";
 import { seedTiers } from "./derive";
+import { runPbpTeams, runPbpLineups } from "./team";
+import { queryTeam } from "./teamquery";
 
 export interface Env { DB: D1Database; STATS_TOKEN: string }
 
@@ -113,6 +115,7 @@ export default {
       return json(await queryPlayer(env.DB, { player_id: pid ? +pid : undefined, name: q.get("name") ?? undefined, season: q.get("season") ?? undefined,
         phase: q.get("phase") === "playoffs" ? "playoffs" : "regular", tier: q.get("tier") === "core" ? "core" : "broad", keys: q.get("keys")?.split(",").filter(Boolean) }));
     }
+    if (u.pathname === "/query-team") { const q = u.searchParams; return json(await queryTeam(env.DB, { team: q.get("team") ?? "", season: q.get("season") ?? undefined, phase: q.get("phase") === "playoffs" ? "playoffs" : "regular" })); }
     if (u.pathname === "/history") {
       const q = u.searchParams; const src = q.get("source") as "pbpstats" | "dunksandthrees" | "darko";
       if (!["pbpstats", "dunksandthrees", "darko"].includes(src) || !q.get("player_id") || !q.get("key")) return json({ error: "need player_id, source, key" }, 400);
@@ -126,16 +129,24 @@ export default {
       await seedMetrics(env.DB);
       const season = u.searchParams.get("season") ?? currentSeason();
       const seasonType = u.searchParams.get("type") === "playoffs" ? "Playoffs" : "Regular Season";
-      return json(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: u.searchParams.get("create") === "1" }));
+      return json(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: u.searchParams.get("create") === "1", gapMs: 2000 }));
     }
     if (u.pathname === "/run/pbp-backfill") { // seasons from..to (default 3 past seasons), regular+playoffs, 3 s apart (PBPStats politeness); max 3 seasons per call
       await seedMetrics(env.DB); const out: unknown[] = [];
       const from = u.searchParams.get("from"), to = u.searchParams.get("to");
       const seasons = from ? seasonRange(from, to ?? from).slice(0, 3) : ["2025-26", "2024-25", "2023-24"];
       for (const season of seasons) for (const seasonType of ["Regular Season", "Playoffs"] as const) {
-        out.push(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: true, historical: !!from && +season.slice(0, 4) < 2023 })); await new Promise(r => setTimeout(r, 3000));
+        out.push(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: true, historical: !!from && +season.slice(0, 4) < 2023, gapMs: 2000 })); await new Promise(r => setTimeout(r, 3000));
       }
       return json(out);
+    }
+    if (u.pathname === "/run/pbp-teams") {
+      const season = u.searchParams.get("season") ?? currentSeason(); const seasonType = u.searchParams.get("type") === "playoffs" ? "Playoffs" : "Regular Season";
+      return json(await runPbpTeams(env, getJson, { season, seasonType }));
+    }
+    if (u.pathname === "/run/pbp-lineups") {
+      const season = u.searchParams.get("season") ?? currentSeason(); const seasonType = u.searchParams.get("type") === "playoffs" ? "Playoffs" : "Regular Season";
+      return json(await runPbpLineups(env, getJson, { season, seasonType, gapMs: 2000 }));
     }
     if (u.pathname === "/run/darko") { await seedDarkoMetrics(env.DB); return json(await runDarko(env, getText, currentSeason())); }
     if (u.pathname === "/run/epm") { await seedEpmMetrics(env.DB); return json(await runEpm(env, getText, currentSeason())); }
@@ -151,10 +162,12 @@ export default {
   },
   async scheduled(e: ScheduledController, env: Env) {
     if (e.cron === "30 10 * * *") { await runEspn(env); await runBoxscores(env, getJson, etDate(-1));
-      await runPbpPlayers(env, getJson, { season: currentSeason(), seasonType: "Regular Season" });
+      await runPbpPlayers(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 });
       await runDarko(env, getText, currentSeason());
       await runEpm(env, getText, currentSeason());
+      await runPbpTeams(env, getJson, { season: currentSeason(), seasonType: "Regular Season" });
     }
+    if (e.cron === "30 22 * * *") await runPbpLineups(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 });
     await runInjuries(env, getJson);
   },
 };
