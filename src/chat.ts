@@ -1,0 +1,315 @@
+import type { Env } from "./ingest";
+import { getSetting, setSetting } from "./jobs";
+import { MODELS, PRICES } from "./kbreplay";
+import { getEvidence, toolsMode } from "./kbevidence";
+import { KB_TOOL_NAMES, link, runKbTool } from "./kbtools";
+import { cite } from "./kbcite";
+import { logAnswer, logUsage } from "./kbusage";
+import { visibleTools } from "./mcp";
+import { visibleCond } from "./kbchange";
+import type { UserId } from "./auth";
+
+/** Website chat (Phase 1). Messages API (Haiku 5.5 by default, Sonnet 5.5 only on "Go deeper"), tools run in process,
+ *  hits go back as search_result blocks so the API's native citations come out as source chips. Everything is traced in D1
+ *  and mirrored into usage_log / usage_answers so the answer-quality loop and the quote checker see website answers too. */
+export const CHAT_CAP_USD = 6;
+/** Sonnet stops first: once the month's chat spend reaches this share of the cap only Haiku answers. */
+export const SONNET_STOP_FRAC = 2 / 3;
+const EST = { haiku: 0.03, sonnet: 0.25 }; // reserved before the call, replaced by the real cost after
+const MAX_LOOPS = 5;
+const NBA_TEAMS = ["Hawks", "Celtics", "Nets", "Hornets", "Bulls", "Cavaliers", "Mavericks", "Nuggets", "Pistons", "Warriors", "Rockets", "Pacers", "Clippers", "Lakers", "Grizzlies", "Heat", "Bucks", "Timberwolves", "Pelicans", "Knicks", "Thunder", "Magic", "76ers", "Suns", "Trail Blazers", "Kings", "Spurs", "Raptors", "Jazz", "Wizards"];
+
+export const CHAT_DDL = [
+  `CREATE TABLE IF NOT EXISTS chat_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid INTEGER NOT NULL DEFAULT 0, user_id TEXT NOT NULL, team TEXT, question TEXT NOT NULL,
+    model TEXT NOT NULL, deeper INTEGER NOT NULL DEFAULT 0, tools_mode TEXT, at INTEGER NOT NULL, status TEXT NOT NULL, answer TEXT, answer_plain TEXT, sources TEXT, citations TEXT,
+    trace TEXT, reasoning TEXT, in_tok INTEGER, out_tok INTEGER, cache_read_tok INTEGER, cache_write_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, usage_answer_id INTEGER)`,
+  "CREATE INDEX IF NOT EXISTS chat_runs_at ON chat_runs (at)",
+  "CREATE INDEX IF NOT EXISTS chat_runs_qid ON chat_runs (qid)",
+];
+let ready: Promise<unknown> | undefined;
+export const ensureChat = (env: Env) => (ready ??= (async () => { for (const d of CHAT_DDL) await env.DB.prepare(d).run(); })().catch((e) => { ready = undefined; throw e; }));
+
+const monthStart = () => { const d = new Date(); return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000); };
+export async function chatBudget(env: Env) {
+  await ensureChat(env);
+  const cap = Math.min(CHAT_CAP_USD, Number(await getSetting(env, "chat_cap_usd")) || CHAT_CAP_USD);
+  const spent = (await env.DB.prepare("SELECT COALESCE(SUM(usd),0) s FROM chat_runs WHERE at >= ?").bind(monthStart()).first<{ s: number }>())?.s ?? 0;
+  return { cap, spent, sonnet_ok: spent + EST.sonnet <= cap * SONNET_STOP_FRAC, haiku_ok: spent + EST.haiku <= cap };
+}
+export const costOf = (model: string, u: { in: number; out: number; cr: number; cw: number }) => {
+  const p = PRICES[model] ?? PRICES[MODELS.sonnet];
+  return (u.in * p.in + u.cw * p.in * 1.25 + u.cr * p.in * 0.1 + u.out * p.out) / 1e6;
+};
+
+const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/New_York" });
+export const systemPrompt = (team: string | null) => `You answer NBA questions for Daston and Deanna from their private library of podcast transcripts and newsletters (Zach Lowe, TrueHoop, Dunc'd On, Thinking Basketball and others). Today is ${today()}.
+
+Rules
+- Use ONLY what the tools return. Search first, at most 6 searches; when several searches are independent, issue them together in one turn. Use get_context before attributing a relayed or surprising quote.
+- Report what people said: credit the speaker by name, and name the show and date when it matters. Write each claim in your own words next to the passage that supports it; citations attach automatically.
+- Never place a player on a team, or state a stat, from memory. Confirmed 2026-27: LaMelo Ball is on the Timberwolves; LeBron James and Jaylen Brown on the 76ers; James Harden on the Cavaliers; Paul George on the Celtics; DeMar DeRozan on the Nuggets; Kevin Huerter, Isaiah Joe and John Collins on the Pistons; Yaxel Lendeborg on the Warriors.
+- The library is a sample of NBA media, not the league. If nothing answers the question, say "Not in the library." and what you did find, if anything. Never claim someone did not say something because nothing was found.
+- When speakers disagree, show both sides. If a hit has \`relaying\`, credit the person being relayed, not the speaker.
+- Attribute a claim only to the speaker whose own passage supports it. Never merge two speakers' passages into one claim.
+- Name the speaker, show and date in plain words inside the sentence, like "Lowe, Nov 2". Never write citation markers, numbers or a source list: the app shows sources. Quote only short phrases, verbatim, in plain quotation marks. If a transcript misspells a name, use the right name in your own words and keep the quote as is.
+- Shape for analytical questions (trend, projection, comps, evaluation):
+  1. First line: a bold verdict in one sentence.
+  2. Short sections with "## " headings chosen from what the question needs, such as Vs. expectations, Trend, Projection, Comps, Dissent, Risks. Skip any section the library cannot support.
+  3. Bullets start with a bold label, then one or two sentences. Use the concrete numbers people gave, with who and when.
+  4. Projection: label it "(my read, from what they said)". Give ranges, never one number, and do not invent stats that no passage contains.
+  5. Comps: when two or more comps appear, a ranked markdown table with columns Comp, Why it fits, Where it breaks, naming who made each comp.
+  6. Always include what the dissenters said, and end with Risks. Add one line on coverage gaps if relevant episodes are missing.
+  7. Any number or fact that no passage contains must be dropped or marked "outside the library" with its source and date. Keep a speaker's own caveat in the same sentence as their claim (for example "maybe that's not kind enough"). Do not characterize beyond the quote: report what was said, not what it implies. For "vs expectations" questions show each speaker's before and after with dates. Show dissent with dates. Own projection: short, labeled, ranges only, no invented percentages unless asked.
+  Simple factual questions get a verdict line and at most three bullets, no sections. Whole numbers. No preamble, no closing offer.${team ? `\n- Team lens: the asker follows the ${team}. Use it only when the question says "my team" or leaves the team implicit. It never changes what the evidence says.` : ""}`;
+
+// ---------- tools ----------
+const HIDE = new Set(["log_answer", "flag_position", "source_status", "search_segments"]);
+async function chatTools(env: Env) {
+  const tools = (await visibleTools(env)).filter((t: any) => !HIDE.has(t.name)).map((t: any) => {
+    const { question: _q, ...props } = t.inputSchema?.properties ?? {};
+    return { name: t.name, description: t.description, input_schema: { ...t.inputSchema, properties: props } };
+  });
+  return tools;
+}
+
+/** Display labels: transcript speaker/show strings can carry labeler noise ("Daily Dunks (news read)", "Coach Daniel (Daniel Li)", "(audio)"). */
+export function cleanSpeaker(v: string | null): string | null {
+  if (!v) return v;
+  if (/news read/i.test(v)) return "News read";
+  const m = v.match(/^(.+?)\s*\((.+)\)$/);
+  return m ? m[2].trim() : v.replace(/[()]/g, "").trim();
+}
+export const cleanShow = (v: string | null) => (v ? v.replace(/\s*\((?:audio|video)\)\s*$/i, "").replace(/\s*\(.+\)$/, "").trim() : v);
+export const cleanSrc = <T extends { speaker: string | null; show: string | null }>(s: T): T => ({ ...s, speaker: cleanSpeaker(s.speaker), show: cleanShow(s.show) });
+
+interface Src { n: number; seg: number; show: string | null; episode: string | null; speaker: string | null; date: string | null; link: string | null; quote?: string }
+interface Hit { segment_id: number; text: string; speaker?: string | null; probably?: boolean; show?: string | null; episode?: string | null; published?: string | null; link?: string | null; relaying?: string | null }
+
+async function segMeta(env: Env, ids: number[]): Promise<Map<number, any>> {
+  const out = new Map<number, any>(); if (!ids.length) return out;
+  const rows = (await env.DB.prepare(`SELECT sg.id, sg.speaker, sg.probably, sg.start_s, i.title, i.url, substr(i.published_at,1,10) published, s.name show FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.id IN (SELECT value FROM json_each(?)) AND ${await visibleCond(env, "i")}`).bind(JSON.stringify(ids)).all<any>()).results;
+  for (const r of rows) out.set(r.id, r);
+  return out;
+}
+
+/** Pulls every verbatim passage out of any tool result shape; the rest of the result stays as plain text. */
+export function extractHits(out: any): { hits: Hit[]; rest: any } {
+  const hits: Hit[] = [], rest: any = { ...(out ?? {}) };
+  const add = (h: any, over: Partial<Hit> = {}) => { if (h && h.segment_id != null && typeof h.text === "string" && h.text.trim()) hits.push({ segment_id: Number(h.segment_id), text: h.text, speaker: h.speaker ?? null, probably: !!h.probably, show: h.show ?? null, episode: h.episode ?? null, published: h.published ?? null, link: h.link ?? null, relaying: h.relaying ?? null, ...over }); };
+  if (Array.isArray(out?.hits)) { out.hits.forEach((h: any) => add(h)); delete rest.hits; }
+  if (Array.isArray(out?.dissent)) { out.dissent.forEach((d: any) => add({ segment_id: d.segment_id, text: d.quote, speaker: d.speaker })); delete rest.dissent; }
+  if (Array.isArray(out?.segments?.results)) { out.segments.results.forEach((h: any) => add(h)); rest.segments = { ...out.segments, results: undefined }; }
+  if (Array.isArray(out?.ranked)) { out.ranked.forEach((h: any) => add(h)); rest.ranked = out.ranked.filter((h: any) => !(h.segment_id != null && h.text)).map((h: any) => ({ ...h, text: undefined })); }
+  if (Array.isArray(out?.results)) { for (const r of out.results) for (const q of r.quotes ?? []) add({ ...q, show: r.show, episode: r.episode, published: String(r.said_at ?? "").slice(0, 10) }); delete rest.results; }
+  if (Array.isArray(out?.counter_views)) { for (const c of out.counter_views) for (const q of c.quotes ?? []) add({ ...q, show: c.show, episode: c.episode, published: String(c.said_at ?? "").slice(0, 10) }); delete rest.counter_views; }
+  if (Array.isArray(out?.turns)) { out.turns.forEach((t: any) => add(t)); delete rest.turns; }
+  const seen = new Set<number>(), uniq = hits.filter((h) => !seen.has(h.segment_id) && seen.add(h.segment_id)).slice(0, 12);
+  return { hits: uniq, rest };
+}
+
+interface State { srcs: Src[]; bySeg: Map<number, Src>; sr: number[]; trace: any[] }
+
+async function toolResult(env: Env, st: State, entry: any, out: any): Promise<any[]> {
+  const { hits, rest } = extractHits(out);
+  const need = hits.filter((h) => !h.show || !h.published).map((h) => h.segment_id);
+  const meta = await segMeta(env, need);
+  const blocks: any[] = [];
+  let skipped = 0;
+  for (const h of hits) {
+    const m = meta.get(h.segment_id);
+    if (m) { h.show ??= m.show; h.episode ??= m.title; h.published ??= m.published; h.speaker ??= m.speaker; h.link ??= link(m.url, m.start_s); }
+    if (st.bySeg.has(h.segment_id)) { skipped++; continue; }
+    const src: Src = { n: st.srcs.length + 1, seg: h.segment_id, show: cleanShow(h.show ?? null), episode: h.episode ?? null, speaker: cleanSpeaker(h.speaker ?? null), date: h.published ? String(h.published).slice(0, 10) : null, link: h.link ?? null };
+    st.srcs.push(src); st.bySeg.set(h.segment_id, src); st.sr.push(src.n);
+    blocks.push({ type: "search_result", source: h.link || `nba-kb:segment/${h.segment_id}`, title: cite({ speaker: cleanSpeaker(h.speaker ?? null), probably: h.probably, show: cleanShow(h.show ?? null), episode: h.episode, published: h.published }) + (h.relaying ? ` [relayed: ${h.relaying}]` : "") + ` [segment ${h.segment_id}]`, content: [{ type: "text", text: h.text }], citations: { enabled: true } });
+  }
+  // The API requires every block of a tool result to be a search_result once any is. The non-hit info rides in one more search_result;
+  // its slot in st.sr is 0, so a citation pointing at it never becomes a chip.
+  const note = JSON.stringify(rest).slice(0, 5000);
+  const noteText = (blocks.length || skipped ? `${blocks.length} new passages${skipped ? `, ${skipped} already shown earlier` : ""}.\n` : "") + (note.length > 4 ? note : "") || "No results.";
+  blocks.push({ type: "search_result", source: "nba-kb:notes", title: "Library notes (not a quote)", content: [{ type: "text", text: noteText }], citations: { enabled: true } });
+  st.sr.push(0);
+  entry.hits = hits.map((h) => ({ seg: h.segment_id, speaker: h.speaker, show: h.show, episode: h.episode, date: h.published, text: h.text.slice(0, 1200) }));
+  return blocks;
+}
+
+async function runTool(env: Env, name: string, input: Record<string, unknown>, question: string): Promise<unknown> {
+  const t0 = Date.now(); let out: unknown;
+  try {
+    if (name === "get_evidence") out = await getEvidence(env, input);
+    else if (KB_TOOL_NAMES.has(name) && name !== "flag_position") out = await runKbTool(env, name, input);
+    else throw new Error(`Unknown tool: ${name}`);
+    await logUsage(env, name, { ...input, question }, t0, out);
+    return out;
+  } catch (e) { await logUsage(env, name, { ...input, question }, t0, null, String(e)); throw e; }
+}
+
+// ---------- Anthropic streaming ----------
+const MARK = (ns: number[]) => `⟦${[...new Set(ns)].join(",")}⟧`;
+export const stripMarks = (s: string) => s.replace(/⟦[\d,]+⟧/g, "").replace(/ +([.,;:!?])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+
+interface Streamed { content: any[]; stop: string | null; usage: { in: number; out: number; cr: number; cw: number } }
+async function streamOnce(env: Env, body: unknown, on: { text: (d: string) => void; cite: (c: any) => void; thinking: (d: string) => void }, signal: AbortSignal): Promise<Streamed> {
+  if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY not set");
+  let res: Response | undefined, lastErr = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal, headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ ...(body as object), stream: true }) });
+    if (res.ok) break;
+    lastErr = `messages ${res.status}: ${(await res.text()).slice(0, 300)}`;
+    if (![408, 429, 500, 502, 503, 529].includes(res.status)) throw new Error(lastErr);
+    await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+  }
+  if (!res?.ok || !res.body) throw new Error(lastErr || "no response");
+  const blocks: any[] = [], usage = { in: 0, out: 0, cr: 0, cw: 0 }; let stop: string | null = null, buf = "";
+  const rd = res.body.getReader(), dec = new TextDecoder();
+  const handle = (ev: any) => {
+    switch (ev.type) {
+      case "message_start": { const u = ev.message?.usage ?? {}; usage.in = u.input_tokens ?? 0; usage.cr = u.cache_read_input_tokens ?? 0; usage.cw = u.cache_creation_input_tokens ?? 0; usage.out = u.output_tokens ?? 0; break; }
+      case "content_block_start": { const b = ev.content_block ?? {}; blocks[ev.index] = b.type === "text" ? { type: "text", text: "" } : b.type === "tool_use" ? { type: "tool_use", id: b.id, name: b.name, input: {}, _json: "" } : b.type === "thinking" ? { type: "thinking", thinking: b.thinking ?? "", signature: b.signature ?? "" } : { ...b }; break; }
+      case "content_block_delta": {
+        const b = blocks[ev.index], d = ev.delta ?? {}; if (!b) break;
+        if (d.type === "text_delta") { b.text += d.text; on.text(d.text); }
+        else if (d.type === "citations_delta") { (b.citations ??= []).push(d.citation); on.cite(d.citation); }
+        else if (d.type === "thinking_delta") { b.thinking += d.thinking; on.thinking(d.thinking); }
+        else if (d.type === "signature_delta") b.signature = (b.signature ?? "") + d.signature;
+        else if (d.type === "input_json_delta") b._json += d.partial_json;
+        break;
+      }
+      case "content_block_stop": { const b = blocks[ev.index]; if (b?.type === "tool_use") { try { b.input = b._json ? JSON.parse(b._json) : {}; } catch { b.input = {}; } delete b._json; } break; }
+      case "message_delta": { stop = ev.delta?.stop_reason ?? stop; if (ev.usage?.output_tokens != null) usage.out = ev.usage.output_tokens; break; }
+      case "error": throw new Error(`stream error: ${ev.error?.type}: ${String(ev.error?.message ?? "").slice(0, 200)}`);
+    }
+  };
+  for (;;) {
+    const { value, done } = await rd.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+      const data = chunk.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
+      if (data) { try { handle(JSON.parse(data)); } catch (e) { if (String(e).includes("stream error")) throw e; } }
+    }
+  }
+  return { content: blocks.filter(Boolean), stop, usage };
+}
+
+// ---------- the run ----------
+export interface AskIn { question: string; deeper?: boolean; qid?: number; lens?: string | null }
+type Send = (o: Record<string, unknown>) => void;
+
+export async function runChat(env: Env, user: { id: UserId; name: string; team: string }, a: AskIn, send: Send): Promise<void> {
+  await ensureChat(env);
+  const question = String(a.question ?? "").trim().slice(0, 500);
+  if (question.length < 3) { send({ t: "error", d: "Ask a question." }); return; }
+  const deeper = a.deeper === true, model = deeper ? MODELS.sonnet : MODELS.haiku;
+  const lens = a.lens === "none" ? null : NBA_TEAMS.includes(String(a.lens)) ? String(a.lens) : user.team;
+  const mode = await toolsMode(env), est = deeper ? EST.sonnet : EST.haiku;
+  const cap = (await chatBudget(env)).cap, limit = deeper ? cap * SONNET_STOP_FRAC : cap, now = Math.floor(Date.now() / 1000);
+  // atomic reservation: the row exists only if this month's spend plus the estimate stays under the limit
+  const ins = await env.DB.prepare(`INSERT INTO chat_runs (qid, user_id, team, question, model, deeper, tools_mode, at, status, usd)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'running', ? WHERE (SELECT COALESCE(SUM(usd),0) FROM chat_runs WHERE at >= ?) + ? <= ?`)
+    .bind(a.qid ?? 0, user.id, lens, question, model, deeper ? 1 : 0, mode, now, est, monthStart(), est, limit).run();
+  if (!(ins.meta.changes > 0)) { send({ t: "error", code: "cap", d: deeper ? "Go deeper is off for the rest of this month." : "The monthly chat budget is used up." }); return; }
+  const id = Number(ins.meta.last_row_id);
+  if (!a.qid) await env.DB.prepare("UPDATE chat_runs SET qid = id WHERE id = ?").bind(id).run();
+  const qid = a.qid || id;
+  send({ t: "start", id, qid, model: deeper ? "Sonnet" : "Haiku", who: user.name });
+
+  const t0 = Date.now(), st: State = { srcs: [], bySeg: new Map(), sr: [], trace: [] };
+  const cited = new Map<number, string>(), citations: any[] = [];
+  let marked = "", reasoning = "", usd = 0, err: string | null = null;
+  const tot = { in: 0, out: 0, cr: 0, cw: 0 }; let lastThink = 0;
+  try {
+    const tools = await chatTools(env);
+    // jobs_settings chat_effort_haiku / chat_effort_sonnet (low|medium|high) tune thinking depth without a deploy; defaults medium / high
+    const ev = await getSetting(env, deeper ? "chat_effort_sonnet" : "chat_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : deeper ? "high" : "medium";
+    const ac = AbortSignal.timeout(150_000);
+    const messages: any[] = [{ role: "user", content: question }];
+    for (let loop = 0; loop <= MAX_LOOPS; loop++) {
+      const body: any = { model, max_tokens: 8000, cache_control: { type: "ephemeral" }, system: systemPrompt(lens), messages,
+        thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: effort },
+        ...(loop < MAX_LOOPS ? { tools } : {}) };
+      const tm = Date.now(); let ttft = 0;
+      const r = await streamOnce(env, body, {
+        text: (d) => { ttft ||= Date.now() - tm; marked += d; send({ t: "text", d }); },
+        thinking: (d) => { ttft ||= Date.now() - tm; reasoning += d; const t = Date.now(); if (t - lastThink > 500) { lastThink = t; send({ t: "status", d: "…" + reasoning.slice(-110).replace(/\s+/g, " ") }); } },
+        cite: (c) => {
+          const n = c?.type === "search_result_location" ? st.sr[c.search_result_index] : undefined;
+          if (!n) return;
+          const s = st.srcs[n - 1];
+          if (!cited.has(n)) { cited.set(n, String(c.cited_text ?? "")); send({ t: "src", s: { ...s, quote: String(c.cited_text ?? "").slice(0, 600) } }); }
+          citations.push({ n, cited_text: c.cited_text, source: c.source, title: c.title });
+          const m = MARK([n]); marked += m; send({ t: "text", d: m });
+        },
+      }, ac);
+      st.trace.push({ model_turn: loop, effort, ms: Date.now() - tm, ttft_ms: ttft, out_tok: r.usage.out, stop: r.stop });
+      tot.in += r.usage.in; tot.out += r.usage.out; tot.cr += r.usage.cr; tot.cw += r.usage.cw;
+      if (r.stop === "refusal") { err = "The model declined this question."; break; }
+      if (r.stop !== "tool_use") { if (r.stop === "max_tokens") err = "Answer was cut off."; break; }
+      messages.push({ role: "assistant", content: r.content.filter((b) => !(b.type === "text" && !b.text)) });
+      const results: any[] = [], uses = r.content.filter((x) => x.type === "tool_use");
+      for (const b of uses) send({ t: "status", d: statusLine(b.name, b.input) });
+      // independent tool calls from one model turn run together; results are folded in order so source numbers stay stable
+      const outs = await Promise.all(uses.map(async (b) => { const tt = Date.now(); try { return { out: await runTool(env, b.name, b.input ?? {}, question), ms: Date.now() - tt } as any; } catch (e) { return { e, ms: Date.now() - tt } as any; } }));
+      for (let i = 0; i < uses.length; i++) {
+        const b = uses[i], o = outs[i], entry: any = { tool: b.name, input: b.input, ms: o.ms };
+        st.trace.push(entry);
+        if (o.e) { entry.error = String(o.e).slice(0, 200); results.push({ type: "tool_result", tool_use_id: b.id, is_error: true, content: `Library error: ${String(o.e).slice(0, 200)}` }); }
+        else results.push({ type: "tool_result", tool_use_id: b.id, content: await toolResult(env, st, entry, o.out) });
+      }
+      if (loop === MAX_LOOPS - 1) results.push({ type: "text", text: "Answer now with what you have." }); // the next call has no tools
+      messages.push({ role: "user", content: results });
+    }
+  } catch (e) { err = String(e).slice(0, 300); }
+
+  usd = costOf(model, tot);
+  const plain = stripMarks(marked), srcs = st.srcs.filter((s) => cited.has(s.n)).map((s) => ({ ...s, quote: cited.get(s.n)!.slice(0, 600) }));
+  let uaId: number | null = null;
+  if (plain && !err) { try { const r = (await logAnswer(env, { question, answer: plain, why: `web chat run ${id} (${user.id}, ${model}${deeper ? ", deeper" : ""})` })) as { id: number }; uaId = r.id; } catch { /* log only */ } }
+  await env.DB.prepare(`UPDATE chat_runs SET status=?, answer=?, answer_plain=?, sources=?, citations=?, trace=?, reasoning=?, in_tok=?, out_tok=?, cache_read_tok=?, cache_write_tok=?, usd=?, ms=?, error=?, usage_answer_id=? WHERE id=?`)
+    .bind(err ? "error" : "ok", marked, plain, JSON.stringify(srcs), JSON.stringify(citations).slice(0, 200_000), JSON.stringify(st.trace).slice(0, 900_000), reasoning.slice(0, 20_000), tot.in, tot.out, tot.cr, tot.cw, usd, Date.now() - t0, err, uaId, id).run();
+  if (err) send({ t: "error", d: friendlyError(err), id }); else send({ t: "done", id, qid, usd });
+}
+
+/** Raw API/JSON errors stay in D1 (chat_runs.error); people see one short line. */
+export function friendlyError(raw: string | null): string {
+  const e = String(raw ?? "");
+  if (/^(The model declined|Answer was cut off)/.test(e)) return e;
+  return "Couldn't answer that just now. Try again in a minute.";
+}
+
+/** Cron hook: set jobs_settings chat_selftest=1 and the next minute runs one real question end to end (real Anthropic call, real library). Result is the newest chat_runs row with a [selftest] question. */
+export async function chatSelftestTick(env: Env): Promise<void> {
+  if ((await getSetting(env, "chat_selftest")) !== "1") return;
+  await setSetting(env, "chat_selftest", "0");
+  await runChat(env, { id: "daston", name: "Daston", team: "Rockets" }, { deeper: (await getSetting(env, "chat_selftest_deeper")) === "1", question: "[selftest] " + (((await getSetting(env, "chat_selftest_q")) !== "0" && (await getSetting(env, "chat_selftest_q"))) || "What have the hosts said about Victor Wembanyama's defense?") }, () => undefined);
+}
+
+function statusLine(name: string, input: any): string {
+  const q = String(input?.query ?? input?.name ?? input?.entity ?? input?.episode ?? "").slice(0, 60);
+  return name === "get_context" ? "Reading the surrounding turns" : name === "browse" ? "Browsing episodes" : q ? `Searching: ${q}` : "Searching";
+}
+
+export function chatStream(env: Env, ctx: ExecutionContext, user: { id: UserId; name: string; team: string }, a: AskIn): Response {
+  const { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder();
+  const send: Send = (o) => { w.write(enc.encode(`data: ${JSON.stringify(o)}\n\n`)).catch(() => undefined); };
+  ctx.waitUntil(runChat(env, user, a, send).catch((e) => send({ t: "error", d: String(e).slice(0, 200) })).finally(() => w.close().catch(() => undefined)));
+  return new Response(readable, { headers: { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" } });
+}
+
+// ---------- reads for pages ----------
+export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null }
+export async function recentQuestions(env: Env, q: string, before: number, limit = 30) {
+  await ensureChat(env);
+  const like = q ? `%${q.replace(/[%_]/g, "")}%` : "%";
+  return (await env.DB.prepare(`SELECT c.id, c.qid, c.user_id, c.question, c.at, c.model, c.status, substr(c.answer_plain,1,160) snip FROM chat_runs c
+    WHERE c.id = c.qid AND c.status != 'running' AND c.question NOT LIKE '[selftest]%' AND c.question LIKE ? AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(like, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
+}
+export async function runsOf(env: Env, qid: number): Promise<RunRow[]> {
+  await ensureChat(env);
+  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results;
+}
+export async function traceOf(env: Env, id: number) {
+  await ensureChat(env);
+  return env.DB.prepare("SELECT * FROM chat_runs WHERE id = ?").bind(id).first();
+}

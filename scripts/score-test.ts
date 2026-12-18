@@ -1,0 +1,27 @@
+// Unit tests for replay scoring helpers. Run: npm run test:score
+import { parseVerdict, combine, mutate, classify, paired, segIdsIn, MUT_PLAN, expectsClass } from "../src/kbscore";
+import { parseResponse, estimateUsd } from "../src/kbmodelreplay";
+import { costOf, evidenceRank, legacyRank } from "../src/kbreplay";
+let fails = 0;
+const ok = (c: boolean, m: string) => { if (!c) { fails++; console.error("FAIL", m); } else console.log("ok  ", m); };
+ok(parseVerdict('x {"distort": true, "omit": false, "reason": "r"} y')?.distort === true && parseVerdict("nope") === null && parseVerdict('{"distort":"yes"}') === null, "verdict parsing");
+const v = (d: boolean, o: boolean) => ({ distort: d, omit: o, reason: "" });
+ok(combine({ "gemini-flash": v(true, false), "gpt-oss": v(true, false) }).distort === true && combine({ "gemini-flash": v(true, false), "gpt-oss": v(false, false) }).distort === false && combine({}).distort === null, "failure needs all usable judges to agree");
+const a = "Nate Duncan said Amen Thompson is the best young defender. He has improved a lot, but only in 12 games. Danny Leroux is more skeptical about it. The numbers were solid.";
+ok(mutate(a, "number", [])!.includes("22") || mutate(a, "number", [])!.includes("12") === false, "number mutated");
+ok(/is not the best|is not /.test(mutate(a, "negate", [])!), "negation inserted");
+ok(mutate(a, "polarity", [])!.includes("worst"), "polarity swapped");
+ok(!mutate(a, "speaker", ["Nate Duncan", "Zach Lowe"])!.includes("Nate Duncan"), "speaker swapped");
+ok(mutate(a, "add", [])!.length > a.length && mutate(a, "omit", [])!.length < a.length, "add and omit change length the right way");
+ok(MUT_PLAN.length === 20 && MUT_PLAN.filter((k) => expectsClass(k) === "omit").length === 6, "20-mutation plan: 14 distort, 6 omit");
+const base = { ret_miss: false, plan_tool: false, cite: false, distort: false, omit: false, policy: false };
+ok(classify({ ...base, ret_miss: true, cite: true, distort: true }) === "RET_MISS" && classify({ ...base, cite: true, distort: true }) === "CITE" && classify({ ...base, omit: true, policy: true }) === "SYN_OMIT" && classify(base) === "PASS", "waterfall order: retrieval first, then tool, cite, distort, omit, policy");
+const A = Object.fromEntries(Array.from({ length: 10 }, (_, i) => ["q" + i, { pass: i < 3, quotes_bad: 0 }])), B = Object.fromEntries(Array.from({ length: 10 }, (_, i) => ["q" + i, { pass: i < 10 ? i !== 0 : false, quotes_bad: 0 }]));
+const p = paired(A, B); ok(p.up === 7 && p.down === 1 && p.net === 6 && p.promote, "paired flips: net +6, 0 quote regressions promotes");
+ok(!paired(A, Object.fromEntries(Object.entries(B).map(([k, x]) => [k, { ...x, quotes_bad: k === "q5" ? 1 : 0 }]))).promote, "a quote regression blocks promotion");
+ok(Math.abs(costOf("claude-haiku-5-5", 1e6, 1e6) - 0.6) < 1e-9 && estimateUsd("claude-haiku-5-5") < 0.02 && estimateUsd("claude-sonnet-5-5") > 0.1, "price math");
+const r = parseResponse({ content: [{ type: "mcp_tool_use", id: "t1", name: "get_evidence", input: { query: "x" } }, { type: "mcp_tool_result", tool_use_id: "t1", content: [{ type: "text", text: '{"hits":[{"segment_id":42}]}' }] }, { type: "text", text: "Answer." }], usage: { input_tokens: 10, output_tokens: 5 } });
+ok(r.answer === "Answer." && r.trace.length === 1 && segIdsIn(r.trace).join() === "42" && r.in_tok === 10, "parse Messages response with MCP blocks");
+ok(evidenceRank({ hits: [{ segment_id: 1 }, { segment_id: 2 }] }, 2).rank === 2 && legacyRank({ segments: { results: [] }, ranked: [{ segment_id: 9 }] }, 9).via === "ranked-only", "rank helpers");
+ok(segIdsIn([{ result: '{"results":[{"id":"seg_65608"}],"ranked":[{"quote_segment_ids":"66716,66717"}],"hits":[{"segment_id":42}]}' }]).sort().join() === "42,65608,66716,66717", "segment ids found in all three result shapes");
+process.exit(fails ? 1 : 0);

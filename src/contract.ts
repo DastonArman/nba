@@ -1,3 +1,4 @@
+import { visibleCond } from "./kbchange";
 import type { Env } from "./ingest";
 import { searchTerms } from "./ask";
 
@@ -10,6 +11,8 @@ export type ClaimStatus = (typeof CLAIM_STATUS)[number];
 
 export interface Person { name: string; probably: boolean; ratings: Record<Strength, Grade> | null; profile: string | null }
 export interface SegmentResult {
+  /** BM25 relevance, higher = better (-bm25), rounded; additive field for usage logging and judging weak matches. */
+  score?: number;
   id: string; text: string;
   speaker: Person | null;     // null until diarization lands; never a guess without probably=true
   relaying: string | null;
@@ -40,12 +43,12 @@ export interface Envelope<T> {
   as_of: string | null;
   searched: number; returned: number;
   next: string | null;
-  fallback: "segments" | null;  // set when structured claims were empty and text search answered instead
+  fallback: "segments" | "chunks" | null;  // "segments": claims empty, text search answered; "chunks": no speaker-attributed segment matched, unattributed text answered
   pending: string[];            // honest gaps: sources still processing
   results: T[];
 }
 export const DEFAULT_LIMIT = 8, MAX_LIMIT = 20;
-export interface SearchParams { query: string; show?: string; since?: string; limit?: number; cursor?: string }
+export interface SearchParams { query: string; show?: string; since?: string; limit?: number; cursor?: string; as_of?: string }
 
 export const clampLimit = (n?: number) => Math.min(Math.max(Math.floor(n ?? DEFAULT_LIMIT) || DEFAULT_LIMIT, 1), MAX_LIMIT);
 export const encodeCursor = (offset: number) => btoa(`o:${offset}`);
@@ -69,35 +72,91 @@ async function meta(env: Env) {
   return { as_of: snap?.m ?? null, pending: await pendingNotes(env) };
 }
 
-export async function searchSegments(env: Env, p: SearchParams): Promise<Envelope<SegmentResult>> {
+/** Expand each term with its known aliases, both directions (e.g. coronet <-> kornet). */
+export async function expandTerms(env: Env, terms: string[]): Promise<string[]> {
+  if (!terms.length) return terms;
+  const ph = terms.map(() => "?").join(",");
+  try {
+    const rows = (await env.DB.prepare(`SELECT alias, canonical FROM aliases WHERE alias IN (${ph}) OR canonical IN (${ph})`)
+      .bind(...terms, ...terms).all<{ alias: string; canonical: string }>()).results;
+    const out = new Set(terms);
+    for (const r of rows) { out.add(r.alias); out.add(r.canonical); }
+    return [...out].slice(0, 24);
+  } catch { return terms; }
+}
+
+export interface SegmentParams extends SearchParams { speaker?: string; include_banter?: boolean; exclude_segment_ids?: number[] }
+
+/** Heuristic: a turn that relays someone else's words ("Doc Rivers talked about this on ...", "Shams reported that ..."). Returns the named person, or "someone else" when the pattern matches without a clear name. Hint only: read the turn before crediting the speaker. */
+const RELAY_RE = /\b((?:[A-Z][a-z'’.-]+)(?: [A-Z][a-z'’.-]+){0,2}) (?:talked about (?:this|that|it)|said|told|wrote|reported|mentioned|tweeted|posted|noted|texted|(?:was|were) saying) (?:this |that |on |in |to |about |earlier|last|the )/;
+const NOT_NAME = new Set(["I", "He", "She", "They", "We", "It", "You", "And", "But", "So", "Yeah", "Well", "Like", "Because", "Then", "Oh", "Okay", "Now", "Look"]);
+export function relayHint(text: string): string | null {
+  const m = RELAY_RE.exec(text); if (!m) return null;
+  const toks = m[1].trim().split(" "); while (toks.length && NOT_NAME.has(toks[0])) toks.shift();
+  return toks.length ? toks.join(" ") : null;
+}
+
+interface SegRow { id: number; text: string; speaker: string | null; probably: number; kind: string; start_s: number | null; title: string; url: string | null; published_at: string; show: string; bm: number | null }
+
+/** Segments first (speaker-credited, ads and banter off by default). Falls back to unattributed text chunks only when no segment matches. */
+export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelope<SegmentResult>> {
   const limit = clampLimit(p.limit), offset = decodeCursor(p.cursor);
   const base = await meta(env);
-  const terms = searchTerms(p.query);
+  const terms = await expandTerms(env, searchTerms(p.query));
   const empty = { ...base, searched: 0, returned: 0, next: null, fallback: null, results: [] };
   if (!terms.length) return empty;
   const match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
-  const where = ["chunks_fts MATCH ?"], args: unknown[] = [match];
+
+  const where = ["segments_fts MATCH ?", await visibleCond(env, "i")], args: unknown[] = [match];
+  if (!p.include_banter) where.push("sg.kind NOT IN ('ad', 'banter')"); else where.push("sg.kind != 'ad'");
   if (p.show) { where.push("lower(s.name) LIKE ?"); args.push(`%${p.show.toLowerCase()}%`); }
   if (p.since) { where.push("i.published_at >= ?"); args.push(p.since); }
+  if (p.speaker) { where.push("lower(sg.speaker) LIKE ?"); args.push(`%${p.speaker.toLowerCase()}%`); }
+  let segRows: SegRow[] = [];
+  try {
+    segRows = (await env.DB.prepare(
+      `SELECT sg.id, sg.text, sg.speaker, sg.probably, sg.kind, sg.start_s, i.title, i.url, i.published_at, s.name show, bm25(segments_fts) bm
+       FROM segments_fts JOIN segments sg ON sg.id = segments_fts.rowid JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id
+       WHERE ${where.join(" AND ")} ORDER BY bm25(segments_fts) LIMIT ? OFFSET ?`,
+    ).bind(...args, limit + 1 + (p.exclude_segment_ids?.length ?? 0), offset).all<SegRow>()).results;
+    if (p.exclude_segment_ids?.length) { const ex = new Set(p.exclude_segment_ids); segRows = segRows.filter((r) => !ex.has(r.id)); }
+  } catch { /* segments table not migrated yet */ }
+  if (segRows.length) {
+    const more = segRows.length > limit;
+    const results: SegmentResult[] = segRows.slice(0, limit).map((r) => ({
+      id: `seg_${r.id}`, score: r.bm == null ? undefined : Math.round(-r.bm * 100) / 100, text: r.text,
+      speaker: r.speaker ? { name: r.speaker, probably: !!r.probably, ratings: null, profile: null } : null,
+      relaying: relayHint(r.text), show: r.show, episode: r.title, published: r.published_at.slice(0, 10),
+      link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url,
+      kind: (r.kind === "report" ? "report" : "analysis"), entities: [], context_id: `ctx_seg_${r.id}`,
+    }));
+    return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: null, results };
+  }
+  if (p.speaker) return empty; // chunks carry no speaker, so a speaker filter cannot be answered from them
+
+  const cw = ["chunks_fts MATCH ?", await visibleCond(env, "i")], ca: unknown[] = [match];
+  if (p.show) { cw.push("lower(s.name) LIKE ?"); ca.push(`%${p.show.toLowerCase()}%`); }
+  if (p.since) { cw.push("i.published_at >= ?"); ca.push(p.since); }
   const rows = (await env.DB.prepare(
     `SELECT c.id chunk_id, c.text, i.title, i.url, i.published_at, s.name show
      FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid JOIN items i ON i.id = c.item_id JOIN sources s ON s.id = i.source_id
-     WHERE ${where.join(" AND ")} ORDER BY bm25(chunks_fts) LIMIT ? OFFSET ?`,
-  ).bind(...args, limit + 1, offset).all<{ chunk_id: number; text: string; title: string; url: string | null; published_at: string; show: string }>()).results;
+     WHERE ${cw.join(" AND ")} AND NOT EXISTS (SELECT 1 FROM segments x WHERE x.item_id = i.id) ORDER BY bm25(chunks_fts) LIMIT ? OFFSET ?`,
+  ).bind(...ca, limit + 1, offset).all<{ chunk_id: number; text: string; title: string; url: string | null; published_at: string; show: string }>()).results;
   const more = rows.length > limit;
   const results: SegmentResult[] = rows.slice(0, limit).map((r) => ({
-    id: `seg_${r.chunk_id}`, text: r.text, speaker: null, relaying: null, show: r.show, episode: r.title,
+    id: `seg_c${r.chunk_id}`, text: r.text, speaker: null, relaying: null, show: r.show, episode: r.title,
     published: r.published_at.slice(0, 10), link: r.url, kind: "content", entities: [], context_id: `ctx_${r.chunk_id}`,
   }));
-  return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: null, results };
+  return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: results.length ? "chunks" : null, results };
 }
 
-/** Structured claims first. The claims table is owned by the data-model work; until it exists this falls back to text search. */
+/** Fact claims first (as-of filtered); falls back to text search when none match. */
 export async function searchClaims(env: Env, p: SearchParams): Promise<Envelope<ClaimResult | SegmentResult>> {
-  const has = await env.DB.prepare("SELECT 1 x FROM sqlite_master WHERE type='table' AND name='claims'").first();
-  if (has) {
-    // TODO(data-model): query claims here, rank with rankClaims, return Envelope<ClaimResult>.
-  }
+  try {
+    const { searchFacts } = await import("./claims");
+    const f = await searchFacts(env, p);
+    if (f) return f;
+  } catch { /* claims table not migrated yet */ }
   const seg = await searchSegments(env, p);
   return { ...seg, fallback: "segments" };
 }
