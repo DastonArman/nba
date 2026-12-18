@@ -31,3 +31,9 @@ index_name = "nba-kb-meaning"
 [[vectorize]]
 binding = "VECW"
 index_name = "nba-kb-passages"
+
+# Stats database (separate D1, written only by the nba-stats Worker). Read-only use here: query_stats tool.
+[[d1_databases]]
+binding = "STATS_DB"
+database_name = "nba-stats"
+database_id = "d6072210-51d8-457f-a9cc-2b246a30f150"

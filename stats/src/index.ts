@@ -1,0 +1,173 @@
+import { ESPN, parseRoster, parseTeams } from "./espn";
+import { markUnresolved, upsertRoster, upsertTeams } from "./registry";
+import { sha } from "./norm";
+import { runInjuries } from "./injuries";
+import { runBoxscores } from "./boxscore";
+import { runPbpPlayers, seedMetrics } from "./pbpstats";
+import { runDarko, seedDarkoMetrics } from "./darko";
+import { runEpm, seedEpmMetrics } from "./epm";
+import { queryPlayer, queryHistory } from "./query";
+import { seedTiers } from "./derive";
+import { runPbpTeams, runPbpLineups } from "./team";
+import { queryTeam } from "./teamquery";
+
+export interface Env { DB: D1Database; STATS_TOKEN: string }
+
+const UA = "nba-stats-personal/0.1";
+export async function getText(url: string) {
+  const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html,application/json" } });
+  if (!r.ok) throw new Error(url + " -> HTTP " + r.status);
+  return r.text();
+}
+export async function getJson(url: string) {
+  const r = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" } });
+  if (!r.ok) throw new Error(`${url} -> HTTP ${r.status}`);
+  return r.json();
+}
+
+/** Day-1 ESPN ingest: teams + 30 rosters. Contract checks first; a failing snapshot is recorded as rejected and changes nothing else. */
+export async function runEspn(env: Env, now = new Date().toISOString()) {
+  const db = env.DB;
+  const teamsUrl = `${ESPN}/teams`;
+  let snapUrl = teamsUrl;
+  try {
+    const teams = parseTeams(await getJson(teamsUrl));
+    if (teams.length !== 30) throw new Error(`contract: expected 30 teams, got ${teams.length}`);
+    const rosters: Record<string, ReturnType<typeof parseRoster>> = {};
+    for (const t of teams) {
+      snapUrl = `${ESPN}/teams/${t.espn_id}/roster`;
+      const ps = parseRoster(await getJson(snapUrl));
+      if (ps.length < 10 || ps.length > 25) throw new Error(`contract: ${t.abbr} roster size ${ps.length}`);
+      rosters[t.espn_id] = ps;
+    }
+    const total = Object.values(rosters).reduce((a, r) => a + r.length, 0);
+    const last = await db.prepare(`SELECT row_count FROM snapshots WHERE source='espn' AND dataset='rosters' AND status='ok' ORDER BY snapshot_id DESC LIMIT 1`).first<{ row_count: number }>();
+    if (last && Math.abs(total - last.row_count) / last.row_count > 0.15) throw new Error(`contract: row count ${total} vs last ${last.row_count} (>15%)`);
+    await upsertTeams(db, teams, now);
+    for (const t of teams) await upsertRoster(db, t.espn_id, rosters[t.espn_id], now);
+    // ESPN is the registry source: every roster player has an espn_id, so all resolve by construction.
+    const checksum = await sha(JSON.stringify(rosters));
+    await db.prepare(`INSERT INTO snapshots(source,dataset,source_as_of,fetched_at,url,row_count,checksum,status) VALUES('espn','rosters',?,?,?,?,?,'ok')`)
+      .bind(now.slice(0, 10), now, teamsUrl, total, checksum).run();
+    return { ok: true, teams: teams.length, players: total };
+  } catch (e: any) {
+    await db.prepare(`INSERT INTO snapshots(source,dataset,fetched_at,url,row_count,status,note) VALUES('espn','rosters',?,?,0,'rejected',?)`)
+      .bind(now, snapUrl, String(e.message).slice(0, 300)).run();
+    return { ok: false, error: String(e.message) };
+  }
+}
+
+/** Reachability probe: can the Worker reach each host, how fast, how big. No secrets, read-only GETs, 1 request per host. */
+const PROBES: [string, string][] = [
+  ["espn", `${ESPN}/teams`],
+  ["espn_scoreboard", `${ESPN}/scoreboard`],
+  ["pbpstats", "https://api.pbpstats.com/get-totals/nba?Season=2025-26&SeasonType=Regular%20Season&Type=Player"],
+  ["darko", "https://darko.app/"],
+  ["dunksandthrees", "https://dunksandthrees.com/epm"],
+];
+export async function probe() {
+  const out: any[] = [];
+  for (const [name, url] of PROBES) {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(url, { headers: { "user-agent": UA } });
+      const body = await r.text();
+      out.push({ name, url, status: r.status, ms: Date.now() - t0, bytes: body.length, ctype: r.headers.get("content-type"), head: body.slice(0, 120) });
+    } catch (e: any) { out.push({ name, url, error: String(e.message), ms: Date.now() - t0 }); }
+  }
+  return out;
+}
+
+/** NBA season string, e.g. "2026-27" (season rolls over in October). */
+export function currentSeason(now = new Date()): string {
+  const y = now.getUTCFullYear(), start = now.getUTCMonth() >= 9 ? y : y - 1;
+  return start + "-" + String(start + 1).slice(2);
+}
+
+/** "2000-01".."2003-04" -> every season label, oldest first. */
+export function seasonRange(from: string, to: string): string[] {
+  const a = +from.slice(0, 4), b = +to.slice(0, 4), out: string[] = [];
+  for (let y = a; y <= b && out.length < 60; y++) out.push(y + "-" + String((y + 1) % 100).padStart(2, "0"));
+  return out;
+}
+
+/** YYYYMMDD in America/New_York, offset by N days. */
+export function etDate(offsetDays: number, now = Date.now()): string {
+  const f = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+  return f.format(new Date(now + offsetDays * 86400000)).replace(/-/g, "");
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const u = new URL(req.url);
+    const json = (o: unknown, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { "content-type": "application/json" } });
+    if (u.pathname === "/health") return json({ ok: true });
+    if (req.headers.get("authorization") !== `Bearer ${env.STATS_TOKEN}` || !env.STATS_TOKEN) return json({ error: "unauthorized" }, 401);
+    if (u.pathname === "/peek") { // recon helper: token-locked, allowlisted hosts, returns a slice of the raw body
+      const t = u.searchParams.get("u") ?? "";
+      if (!/^https:\/\/(site\.api\.espn\.com|api\.pbpstats\.com|darko\.app|dunksandthrees\.com)\//.test(t)) return json({ error: "host not allowed" }, 400);
+      const off = +(u.searchParams.get("off") ?? 0), max = +(u.searchParams.get("max") ?? 6000);
+      const r = await fetch(t, { headers: { "user-agent": UA } });
+      return new Response((await r.text()).slice(off, off + max), { status: r.status, headers: { "content-type": "text/plain" } });
+    }
+    if (u.pathname === "/query") { // read-only: one block per source, never blended
+      const q = u.searchParams; const pid = q.get("player_id");
+      return json(await queryPlayer(env.DB, { player_id: pid ? +pid : undefined, name: q.get("name") ?? undefined, season: q.get("season") ?? undefined,
+        phase: q.get("phase") === "playoffs" ? "playoffs" : "regular", tier: q.get("tier") === "core" ? "core" : "broad", keys: q.get("keys")?.split(",").filter(Boolean) }));
+    }
+    if (u.pathname === "/query-team") { const q = u.searchParams; return json(await queryTeam(env.DB, { team: q.get("team") ?? "", season: q.get("season") ?? undefined, phase: q.get("phase") === "playoffs" ? "playoffs" : "regular" })); }
+    if (u.pathname === "/history") {
+      const q = u.searchParams; const src = q.get("source") as "pbpstats" | "dunksandthrees" | "darko";
+      if (!["pbpstats", "dunksandthrees", "darko"].includes(src) || !q.get("player_id") || !q.get("key")) return json({ error: "need player_id, source, key" }, 400);
+      return json(await queryHistory(env.DB, { player_id: +q.get("player_id")!, source: src, key: q.get("key")!, phase: q.get("phase") ?? undefined }));
+    }
+    if (u.pathname === "/run/tiers") { await seedMetrics(env.DB); await seedDarkoMetrics(env.DB); await seedEpmMetrics(env.DB); await seedTiers(env.DB); return json({ ok: true }); }
+    if (u.pathname === "/probe") return json(await probe());
+    if (u.pathname === "/run/injuries") return json(await runInjuries(env, getJson));
+    if (u.pathname === "/run/box") return json(await runBoxscores(env, getJson, u.searchParams.get("date") ?? etDate(-1)));
+    if (u.pathname === "/run/pbp") {
+      await seedMetrics(env.DB);
+      const season = u.searchParams.get("season") ?? currentSeason();
+      const seasonType = u.searchParams.get("type") === "playoffs" ? "Playoffs" : "Regular Season";
+      return json(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: u.searchParams.get("create") === "1", gapMs: 2000 }));
+    }
+    if (u.pathname === "/run/pbp-backfill") { // seasons from..to (default 3 past seasons), regular+playoffs, 3 s apart (PBPStats politeness); max 3 seasons per call
+      await seedMetrics(env.DB); const out: unknown[] = [];
+      const from = u.searchParams.get("from"), to = u.searchParams.get("to");
+      const seasons = from ? seasonRange(from, to ?? from).slice(0, 3) : ["2025-26", "2024-25", "2023-24"];
+      for (const season of seasons) for (const seasonType of ["Regular Season", "Playoffs"] as const) {
+        out.push(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: true, historical: !!from && +season.slice(0, 4) < 2023, gapMs: 2000 })); await new Promise(r => setTimeout(r, 3000));
+      }
+      return json(out);
+    }
+    if (u.pathname === "/run/pbp-teams") {
+      const season = u.searchParams.get("season") ?? currentSeason(); const seasonType = u.searchParams.get("type") === "playoffs" ? "Playoffs" : "Regular Season";
+      return json(await runPbpTeams(env, getJson, { season, seasonType }));
+    }
+    if (u.pathname === "/run/pbp-lineups") {
+      const season = u.searchParams.get("season") ?? currentSeason(); const seasonType = u.searchParams.get("type") === "playoffs" ? "Playoffs" : "Regular Season";
+      return json(await runPbpLineups(env, getJson, { season, seasonType, gapMs: 2000 }));
+    }
+    if (u.pathname === "/run/darko") { await seedDarkoMetrics(env.DB); return json(await runDarko(env, getText, currentSeason())); }
+    if (u.pathname === "/run/epm") { await seedEpmMetrics(env.DB); return json(await runEpm(env, getText, currentSeason())); }
+    if (u.pathname === "/run/espn") return json(await runEspn(env));
+    if (u.pathname === "/status") {
+      const [snaps, pl, unres] = await Promise.all([
+        env.DB.prepare(`SELECT source,dataset,status,row_count,fetched_at,note FROM snapshots ORDER BY snapshot_id DESC LIMIT 10`).all(),
+        env.DB.prepare(`SELECT COUNT(*) n, SUM(team_espn_id IS NOT NULL) rostered FROM players`).first(),
+        env.DB.prepare(`SELECT COUNT(*) n FROM id_unresolved`).first()]);
+      return json({ snapshots: snaps.results, players: pl, unresolved: unres });
+    }
+    return json({ error: "not found" }, 404);
+  },
+  async scheduled(e: ScheduledController, env: Env) {
+    if (e.cron === "30 10 * * *") { await runEspn(env); await runBoxscores(env, getJson, etDate(-1));
+      await runPbpPlayers(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 });
+      await runDarko(env, getText, currentSeason());
+      await runEpm(env, getText, currentSeason());
+      await runPbpTeams(env, getJson, { season: currentSeason(), seasonType: "Regular Season" });
+    }
+    if (e.cron === "30 22 * * *") await runPbpLineups(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 });
+    await runInjuries(env, getJson);
+  },
+};
