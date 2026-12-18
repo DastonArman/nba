@@ -10,6 +10,7 @@ import { runPbpPlayers, KEEP } from "../src/pbpstats";
 import { runEpm, parseEpm } from "../src/epm";
 import { runDarko, parseDarko, DARKO_KEYS } from "../src/darko";
 import { queryPlayer, queryHistory, pctRank, qualifiedIds, disagreement } from "../src/query";
+import { queryStats, QUERY_STATS_TOOL } from "../../src/kbstats";
 import { DERIVED, SOURCE_METRICS, seedTiers } from "../src/derive";
 
 let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
@@ -201,6 +202,9 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   ok(qualifiedIds([{ entity_id: 1, vals: { Minutes: 400, GamesPlayed: 28 } }, { entity_id: 2, vals: { Minutes: 100, GamesPlayed: 10 } }]).size === 1, "qualified: 14 min x max GP cutoff");
   const h: any = await queryHistory(qdb, { player_id: 12, source: "pbpstats", key: "ts_pct" });
   ok(h.ok && h.points.length === 1 && h.points[0].x === "2026-27", "history: season arc from stat_latest");
+  const tool: any = await queryStats({ STATS_DB: qdb } as any, { player: "Star 12", tier: "core" });
+  ok(tool.blocks.length === 3 && tool.blocks[0].values.some((l: string) => /^True shooting %: 102% \(\d+(st|nd|rd|th) pct\)$/.test(l)) && /EPM/.test(tool.flag), "tool: compact lines, one block per source, flag carried");
+  ok((await queryStats({ STATS_DB: qdb } as any, { player: "Nobody Here" }) as any).error && QUERY_STATS_TOOL.name === "query_stats", "tool: unknown player returns error");
   ok(disagreement([]) === null, "disagreement: needs both models");
 }
 

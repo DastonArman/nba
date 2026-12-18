@@ -3,6 +3,7 @@ import { KB_TOOLS, KB_TOOL_NAMES, runKbTool } from "./kbtools";
 import type { Env } from "./ingest";
 import { bearerOk } from "./oauth";
 import { GET_EVIDENCE_TOOL, getEvidence, toolsMode } from "./kbevidence";
+import { QUERY_STATS_TOOL, queryStats } from "./kbstats";
 import { LOG_ANSWER_TOOL, logAnswer, logUsage, withQuestion } from "./kbusage";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -34,14 +35,15 @@ const TOOLS = [
 
 /** Tool list by mode. 'evidence' (jobs_settings tools_mode=evidence): get_evidence, get_context, browse (with sources), flag_position, log_answer. Default / 'legacy': the old search tools + source_status. One setting rolls it back. */
 export async function visibleTools(env: Env) {
-  if ((await toolsMode(env)) === "legacy") return [...[...TOOLS, ...KB_TOOLS].map(withQuestion), LOG_ANSWER_TOOL];
+  const stats = env.STATS_DB ? [withQuestion(QUERY_STATS_TOOL)] : [];
+  if ((await toolsMode(env)) === "legacy") return [...[...TOOLS, ...KB_TOOLS].map(withQuestion), ...stats, LOG_ANSWER_TOOL];
   const keep = (n: string) => KB_TOOLS.find((t) => t.name === n)!;
   const bro = keep("browse");
   const browse = { ...bro, description: "Episodes the library has processed, or one episode in full. No arguments lists recent episodes with summary and tone; `episode` (id or title words) returns its digest, takeaways with positions, host disagreements and topic blocks (summaries, not quotes); `sources: true` lists the sources with item counts, newest item date and queue. Do not use it to find what someone said: that is get_evidence. Example: browse({episode: \"Dunc'd On Heat\"}).",
     inputSchema: { ...bro.inputSchema, properties: { ...(bro.inputSchema as any).properties, sources: { type: "boolean", description: "List sources and freshness instead of episodes." } } } };
   const ctx = { ...keep("get_context"), description: "Read the turns around a segment id (from get_evidence) to see the question or setup before a quote and who is speaking. Use it before attributing a relayed or surprising quote. Do not use it to search. Example: get_context({segment_id: 123456, before: 2, after: 2})." };
   const flag = { ...keep("flag_position"), description: "Report a stored position whose summary contradicts its quote so it is re-extracted. Rare; do not use it for ordinary answers. Does not change text. Example: flag_position({position_id: 77, reason: \"summary says negative, quote is positive\"})." };
-  return [withQuestion(GET_EVIDENCE_TOOL), withQuestion(ctx), withQuestion(browse), withQuestion(flag), LOG_ANSWER_TOOL];
+  return [withQuestion(GET_EVIDENCE_TOOL), withQuestion(ctx), withQuestion(browse), withQuestion(flag), ...stats, LOG_ANSWER_TOOL];
 }
 
 async function sourceStatus(env: Env) {
@@ -78,6 +80,7 @@ async function handle(env: Env, m: Rpc): Promise<unknown | null> {
           if (!query) { await logUsage(env, name, a, t0, null, "query is required"); return ok(m.id, { isError: true, content: [{ type: "text", text: "query is required" }] }); }
           out = await searchSegments(env, { query, show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, limit: Number(a.limit) || undefined, cursor: a.cursor ? String(a.cursor) : undefined, speaker: a.speaker ? String(a.speaker) : undefined, include_banter: a.include_banter === true, exclude_segment_ids: Array.isArray(a.exclude_segment_ids) ? a.exclude_segment_ids.map(Number).filter(Number.isFinite).slice(0, 100) : undefined });
         } else if (name === "get_evidence") out = await getEvidence(env, a);
+        else if (name === "query_stats") out = await queryStats(env, a);
         else if (name === "source_status" || (name === "browse" && a.sources === true)) out = await sourceStatus(env);
         else if (KB_TOOL_NAMES.has(name)) out = await runKbTool(env, name, a);
         else return bad(m.id, -32602, `Unknown tool: ${name}`);

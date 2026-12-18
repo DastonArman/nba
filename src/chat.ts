@@ -2,6 +2,7 @@ import type { Env } from "./ingest";
 import { getSetting, setSetting } from "./jobs";
 import { MODELS, PRICES } from "./kbreplay";
 import { getEvidence, toolsMode } from "./kbevidence";
+import { queryStats } from "./kbstats";
 import { KB_TOOL_NAMES, link, runKbTool } from "./kbtools";
 import { cite } from "./kbcite";
 import { logAnswer, logUsage } from "./kbusage";
@@ -137,6 +138,7 @@ async function runTool(env: Env, name: string, input: Record<string, unknown>, q
   const t0 = Date.now(); let out: unknown;
   try {
     if (name === "get_evidence") out = await getEvidence(env, input);
+    else if (name === "query_stats") out = await queryStats(env, input);
     else if (KB_TOOL_NAMES.has(name) && name !== "flag_position") out = await runKbTool(env, name, input);
     else throw new Error(`Unknown tool: ${name}`);
     await logUsage(env, name, { ...input, question }, t0, out);
