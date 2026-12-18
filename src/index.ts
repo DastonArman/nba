@@ -1,6 +1,7 @@
-import { iscTick } from "./kbbsky";
+import { iscTick, bskyTick } from "./kbbsky";
 import { hoopsTick } from "./kbhoops";
 import { checkTick, checkAnswers } from "./kbanswercheck";
+import { playbookTick, playbookCheck, playbookSummary } from "./kbplaybook";
 import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
 import { chatSelftestTick, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, traceOf } from "./chat";
@@ -165,6 +166,7 @@ export default {
       if (op === "start" && req.method === "POST") return Response.json({ run: await createRun(env, { kind: String(d.kind ?? "adhoc"), model: d.model, sets: Array.isArray(d.sets) ? d.sets : ["dev", "lockbox"], note: d.note }) });
       if (op === "real" && req.method === "POST") return Response.json({ real_questions: await refreshRealSet(env) });
       if (op === "check" && req.method === "POST") return Response.json(await checkAnswers(env, Number(d.max) || 60));
+      if (op === "playbook" && req.method === "POST") { const c = await playbookCheck(env, Number(d.max) || 100); return Response.json({ ...c, summary: await playbookSummary(env, Math.floor(Date.now() / 1000) - (Number(d.days) || 7) * 86400) }); }
       if (op === "calibrate" && req.method === "POST") return Response.json(await calibrate(env));
       if (op === "digest" && req.method === "POST") return Response.json(await digest(env, String(d.run)));
       return new Response("not found", { status: 404 });
@@ -319,11 +321,13 @@ export default {
     ctx.waitUntil(chatSelftestTick(env).catch(() => undefined));
     ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
     ctx.waitUntil(checkTick(env).catch(() => undefined));
+    ctx.waitUntil(playbookTick(env).catch(() => undefined));
     ctx.waitUntil(revalTick(env).catch(() => undefined));
     ctx.waitUntil(replayTick(env).catch(() => undefined));
     ctx.waitUntil(scoreTick(env).catch(() => undefined));
     ctx.waitUntil(iscTick(env).catch(() => undefined));
     ctx.waitUntil(hoopsTick(env).catch(() => undefined));
+    ctx.waitUntil(bskyTick(env).catch(() => undefined));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
     ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(() => false).then(() => jobTick(env, ALL_HANDLERS)).catch(() => undefined));
   },
