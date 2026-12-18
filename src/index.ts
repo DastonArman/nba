@@ -1,4 +1,5 @@
 import { iscTick } from "./kbbsky";
+import { hoopsTick } from "./kbhoops";
 import { checkTick, checkAnswers } from "./kbanswercheck";
 import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
@@ -322,6 +323,7 @@ export default {
     ctx.waitUntil(replayTick(env).catch(() => undefined));
     ctx.waitUntil(scoreTick(env).catch(() => undefined));
     ctx.waitUntil(iscTick(env).catch(() => undefined));
+    ctx.waitUntil(hoopsTick(env).catch(() => undefined));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
     ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(() => false).then(() => jobTick(env, ALL_HANDLERS)).catch(() => undefined));
   },
