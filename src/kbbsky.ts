@@ -60,7 +60,7 @@ export async function iscTick(env: Env, fetcher: typeof fetch = fetch, nowS = Ma
  * Only the account's own top-level posts: no reposts, no replies. NBA filter on all but all-NBA accounts.
  * Source name "Bluesky: <name>" and author = the person, so ratings (source_ratings.person) apply to the quotes.
  */
-export interface BskyAccount { handle: string; name: string; allNba?: boolean }
+export interface BskyAccount { handle: string; name: string; allNba?: boolean; via?: string }
 export const BSKY_ACCOUNTS: BskyAccount[] = [
   { handle: "nateduncannba.bsky.social", name: "Nate Duncan" },
   { handle: "derekbodner.bsky.social", name: "Derek Bodner" },
@@ -72,6 +72,9 @@ export const BSKY_ACCOUNTS: BskyAccount[] = [
   { handle: "yossigozlan.bsky.social", name: "Yossi Gozlan" },
   { handle: "danfavale.bsky.social", name: "Dan Favale" },
   { handle: "hardwoodknocksnba.bsky.social", name: "Hardwood Knocks", allNba: true },
+  // News breakers: factual reporting only (signings, trades, injuries), not analysis. via "insider-news" tags the source kind.
+  // Checked Dec 18: Scotto active. Haynes (quiet since May 2025) and the Shams accounts (quiet since Feb 2025, unverified) skipped; Shams arrives via Hoops Rumors.
+  { handle: "mikeascotto.bsky.social", name: "Michael Scotto", allNba: true, via: "insider-news" },
   // Hoops Rumors (@hoopsrumors) posts empty-text link cards only; cover it through its RSS feed instead.
 ];
 const BSKY_API = "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed";
@@ -98,7 +101,7 @@ export function parseBskyFeed(rows: FeedRow[], acct: BskyAccount): InItem[] {
       published_at: d.toISOString(),
       body: text,
       author: acct.name,
-      via: "bluesky",
+      via: acct.via ?? "bluesky",
     });
   }
   return out;

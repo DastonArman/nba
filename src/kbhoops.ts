@@ -1,0 +1,63 @@
+import { ingestItems, type Env, type InItem } from "./ingest";
+
+/**
+ * Hoops Rumors (NBA transactions and rumors wire) via its public RSS feed. Added Dec 18 2026 on Daston's card.
+ * robots.txt (checked Dec 18): /feed not disallowed, Crawl-delay 1s. We poll one URL every 3h.
+ * Text only: becomes searchable passages like the Bluesky route, no position extraction.
+ * Paywalled/teaser items (very short body or a subscribe prompt) are skipped, never stored as if complete.
+ * Note: the feed only carries the newest ~10-25 items, so there is no 90-day backfill from it.
+ */
+export const HOOPS_FEED = "https://www.hoopsrumors.com/feed";
+export const HOOPS_SOURCE = "Hoops Rumors";
+const EVERY_S = 3 * 3600;
+const MIN_BODY = 200;
+const TEASER_RE = /\b(subscribe|subscribers? only|members? only|sign in to read|continue reading)\b/i;
+
+const unxml = (s: string) => s
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&#8217;|&apos;/g, "'").replace(/&amp;/g, "&");
+const tag = (block: string, name: string) => {
+  const m = block.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, "i"));
+  return m ? m[1] : "";
+};
+const text = (html: string) => unxml(unxml(html).replace(/<\/p>/gi, "\n\n").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""))
+  .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+
+export function parseHoopsFeed(xml: string): { items: InItem[]; skippedTeasers: number } {
+  const items: InItem[] = [];
+  let skippedTeasers = 0;
+  for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
+    const b = m[0];
+    const title = text(tag(b, "title"));
+    const link = text(tag(b, "link"));
+    const guid = text(tag(b, "guid")) || link;
+    const d = new Date(text(tag(b, "pubDate")));
+    const body = text(tag(b, "content:encoded") || tag(b, "description"))
+      .replace(/The post .* appeared first on .*\.?\s*$/i, "").trim();
+    if (!title || !guid || isNaN(d.getTime())) continue;
+    if (body.length < MIN_BODY || TEASER_RE.test(body)) { skippedTeasers++; continue; }
+    items.push({
+      source: HOOPS_SOURCE,
+      external_id: `hoops:${guid}`,
+      title,
+      url: link || null,
+      published_at: d.toISOString(),
+      body,
+      author: text(tag(b, "dc:creator")) || HOOPS_SOURCE,
+      via: "hoopsrumors-rss",
+    });
+  }
+  return { items, skippedTeasers };
+}
+
+export async function hoopsTick(env: Env, fetcher: typeof fetch = fetch, nowS = Math.floor(Date.now() / 1000)) {
+  const last = Number((await env.DB.prepare("SELECT value FROM jobs_settings WHERE key = 'hoops_last'").first<{ value: string }>())?.value ?? 0);
+  if (nowS - last < EVERY_S) return { skipped: true };
+  const r = await fetcher(HOOPS_FEED, { headers: { "user-agent": "nba-kb/1.0 (personal RSS reader)" } });
+  if (!r.ok) throw new Error(`hoops feed HTTP ${r.status}`);
+  const { items, skippedTeasers } = parseHoopsFeed(await r.text());
+  const res = await ingestItems(env, items);
+  await env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('hoops_last', ?)").bind(String(nowS)).run();
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('hoops:last', ?)").bind(JSON.stringify({ at: nowS, seen: items.length, skippedTeasers, ...res })).run();
+  return res;
+}
