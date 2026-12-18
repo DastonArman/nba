@@ -1,5 +1,6 @@
 import type { Env } from "./ingest";
 import { enqueue, type Handler } from "./jobs";
+import { promoteStep } from "./kbchange";
 
 /**
  * Tranche intake (Workers Paid, Dec 9 2026). Keeps the knowledge layer fed as the Mac posts labeled episodes:
@@ -28,6 +29,8 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
     await env.DB.prepare("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) SELECT item_id, 0, ? FROM kb_test_items").bind(t).run();
     await put(env, "intake_seeded", 1); await put(env, "intake_tranche", 0); await put(env, "intake_open", 0); await put(env, "intake_next_n", 400);
   }
+  // staged shadow builds (re-posted transcripts) are extracted like live episodes; once a shadow passes its gates and has vectors this swaps it in. No model calls.
+  try { await promoteStep(env); } catch { /* kb_builds missing or a build errored: next tick retries */ }
   const busy = await env.DB.prepare("SELECT COUNT(*) n FROM jobs WHERE kind = 'kb_advance' AND status IN ('pending','running')").first<{ n: number }>();
   if ((busy?.n ?? 0) > 0) return { action: `busy: tranche ${await setting(env, "intake_open", 0)} running` };
   const open = await setting(env, "intake_open", 0);
@@ -69,10 +72,10 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   return { action: `tranche ${tr} started: ${cands.length} eps, chain from slot ${n}`, fast: true };
 }
 
-/** Episodes intake would extract: live, onboarded show (bind 1 = JSON list of NOT_ONBOARDED), not done, >= 8 turns (or a single-narrator read: one named speaker, any turn count; his Dec 17 card), named speakers on >= 90% of non-ad text, probably <= 5%.
+/** Episodes intake would extract: live (or a staged shadow build of a re-posted transcript, Dec 18), onboarded show (bind 1 = JSON list of NOT_ONBOARDED), not done, >= 8 turns (or a single-narrator read: one named speaker, any turn count; his Dec 17 card), named speakers on >= 90% of non-ad text, probably <= 5%.
  *  Shared with the watchdog so "waiting for extraction" means exactly what intake would pick up. */
 export const ELIGIBLE_SQL = `SELECT i.id AS item_id, s.name AS show, MIN(i.ingested_at) AS ingested_at FROM items i JOIN sources s ON s.id = i.source_id JOIN segments g ON g.item_id = i.id
-     WHERE i.id NOT IN (SELECT item_id FROM kb_done_items) AND i.ep_status = 'live' AND s.name NOT IN (SELECT value FROM json_each(?))
+     WHERE i.id NOT IN (SELECT item_id FROM kb_done_items) AND (i.ep_status = 'live' OR (i.ep_status = 'staging' AND EXISTS (SELECT 1 FROM kb_builds b WHERE b.shadow_item_id = i.id AND b.status = 'staging'))) AND s.name NOT IN (SELECT value FROM json_each(?))
      GROUP BY i.id HAVING (COUNT(*) >= 8 OR COUNT(DISTINCT g.speaker) = 1) AND SUM(CASE WHEN g.kind != 'ad' AND g.speaker IS NOT NULL THEN LENGTH(g.text) ELSE 0 END) * 1.0 / MAX(1, SUM(CASE WHEN g.kind != 'ad' THEN LENGTH(g.text) ELSE 0 END)) >= 0.9 AND SUM(g.probably) * 1.0 / COUNT(*) <= 0.05`;
 
 /** Shows not yet through the per-show onboarding gate (Stage 3). Intake never extracts them; their episodes stay hidden (ep_status retired). */
