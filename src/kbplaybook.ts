@@ -10,7 +10,7 @@ import type { Env } from "./ingest";
 export const PLAYBOOK_DDL = ["CREATE TABLE IF NOT EXISTS playbook_checks (answer_id INTEGER PRIMARY KEY, at INTEGER NOT NULL, applicable INTEGER NOT NULL, passed INTEGER NOT NULL, detail TEXT)"];
 export const PLAYBOOK_BAR = 90;
 
-export type CheckId = "PB_MODEL" | "PB_DATE" | "PB_BLEND" | "PB_ONENUM" | "PB_ONOFF" | "PB_SAMPLE" | "PB_SCORING" | "PB_LUCK" | "PB_DEFENSE" | "PB_PLAYOFF" | "PB_SPREAD" | "PB_LABEL";
+export type CheckId = "PB_MODEL" | "PB_DATE" | "PB_BLEND" | "PB_ONENUM" | "PB_ONOFF" | "PB_SAMPLE" | "PB_SCORING" | "PB_LUCK" | "PB_DEFENSE" | "PB_PLAYOFF" | "PB_SPREAD" | "PB_LABEL" | "PB_PREDICT";
 export interface CheckResult { id: CheckId; pass: boolean; detail?: string }
 export interface PlaybookResult { stats: boolean; checks: CheckResult[] }
 
@@ -69,7 +69,9 @@ export function lintAnswer(answer: string, opts: { date?: string; statSources?: 
   // P4 shooting percentages need a sample marker.
   ss.forEach((s, i) => { if (stat[i] && /\b(?:3P%|three[- ]point percentage|3-point percentage|FG%|field goal percentage|from three|from deep|mid-range|free throw percentage|FT%|shooting \d+(?:\.\d+)?%|\d+(?:\.\d+)?% (?:from|on|shooting))/i.test(s)) add("PB_SAMPLE", near(ss, i, SAMPLE), s); });
   // P5 scoring as volume plus relative efficiency: points per game alone fails.
-  if (statSs.some((s) => /\b(?:points per game|ppg|\d+(?:\.\d+)? points a game)\b/i.test(s))) add("PB_SCORING", /\b(?:true shooting|TS%?|efficien\w*|per 75|per 100|eFG)\b/i.test(own), "points per game without efficiency");
+  // (Gemini review: scope to the answer's own evaluation; a PPG figure relayed from an analyst is not forced into per-75.)
+  const ppgOwn = statSs.some((s) => /\b(?:points per game|ppg|\d+(?:\.\d+)? points a game)\b/i.test(s) && !/\b(?:said|says|noted|cited|argued)\b/i.test(s));
+  if (ppgOwn) add("PB_SCORING", /\b(?:true shooting|TS%?|efficien\w*|per 75|per 100|eFG)\b/i.test(own), "points per game without efficiency");
   // P6 hot shooting gets a luck/regression note.
   const hot = ss.find((s, i) => stat[i] && /\b(?:4[3-9]|[5-9]\d)(?:\.\d+)?%\s*(?:from three|from 3|from deep|on (?:open |wide[- ]open )?threes|3P)/i.test(s));
   if (hot) add("PB_LUCK", /\b(?:luck|lucky|regress\w*|unsustainable|variance|noise|noisy|sample|stabiliz\w*|hot streak|won't last)\b/i.test(own), hot);
@@ -79,6 +81,9 @@ export function lintAnswer(answer: string, opts: { date?: string; statSources?: 
   ss.forEach((s, i) => { if (stat[i] && /\b(?:playoffs?|postseason)\b/i.test(s)) add("PB_PLAYOFF", near(ss, i, SAMPLE) || /\bregular season\b/i.test(own), s); });
   // P9 show the spread when the stats tool returned several sources.
   if (opts.statSources && new Set(opts.statSources).size >= 2 && allInOne.length) add("PB_SPREAD", allInOne.length >= 2, `query_stats returned ${opts.statSources.join(", ")} but the answer shows ${allInOne.join(", ")}`);
+  // P11 predictive vs descriptive (Gemini review): DARKO and predictive EPM estimate true talent going forward; they are not a season-award verdict.
+  const pred = statSs.find((x) => /\b(?:DARKO|DPM|predictive EPM)\b/i.test(x) && /\b(?:MVP|best season|season so far|deserves? (?:the )?award|all-NBA|won the year)\b/i.test(x));
+  if (pred) add("PB_PREDICT", false, `predictive metric used as a season verdict: ${pred}`);
   // P10 the answer's own stats carry a source label: a stats source, or (for a number relayed from the library) the analyst who said it.
   const names = [...new Set((opts.speakers ?? []).flatMap((n) => [n, n.split(" ").slice(-1)[0]]).filter((n) => n.length >= 4))];
   const attributed = (x: string) => /\b(?:said|says|noted|cited|argued)\b/i.test(x) || /\bper [A-Z]/.test(x) || names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(x));

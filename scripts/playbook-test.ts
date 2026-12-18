@@ -35,6 +35,7 @@ const planted: [string, string][] = [
   ["PB_DEFENSE", `Outside the library (DARKO, as of Dec 17): his defensive DPM is +3.5, best among guards, so he is the best perimeter defender.`],
   ["PB_PLAYOFF", `Outside the library (NBA.com, as of Jun 20): in the playoffs his true shooting fell to 54%. He shrinks when it matters.`],
   ["PB_SPREAD", `Outside the library (Dunks & Threes, as of Dec 17): his EPM is +5.1, and Taylor said "he's a level below that, and I still think that's" true.`],
+  ["PB_PREDICT", `Outside the library (DARKO, as of Dec 17): his DPM of +7.1 is first, so he should be MVP. Taylor called him "a level below that" earlier.`],
   ["PB_LABEL", `As of Dec 17 his EPM is +5.1 and LEBRON is +4.2, a gap of about a point.`],
   ["PB_LABEL", `Through Dec 17, the Spurs are +14 per 100 with Castle on the floor in 412 minutes, a noisy sample.`],
 ];
@@ -46,6 +47,7 @@ const sp = ["Danny Leroux", "Nate Duncan", "Ben Taylor"];
 ok(lintAnswer(`Leroux said neither has been efficient, both in the 55% true shooting range (Nov 30).`, { speakers: sp }).checks.every((c) => c.pass), "a stat relayed from a named analyst counts as labeled");
 ok(lintAnswer(`Avdija has 40.6% 3P on 30% usage so far (Duncan 11/30, caveat on shooting).`, { speakers: sp }).checks.find((c) => c.id === "PB_LABEL")?.pass === true, "surname attribution counts");
 ok(lintAnswer(`Their underlying numbers (about +3 net rating) look like a 16-17 win team as of Dec 17.`, { speakers: sp }).checks.find((c) => c.id === "PB_LABEL")?.pass === false, "an unattributed team stat still needs a source");
+ok(lintAnswer(`Nate Duncan said he averages 31 points per game as of Dec 17 (Dunc'd On).`, { speakers: sp }).checks.every((c) => c.id !== "PB_SCORING"), "PPG relayed from an analyst is not forced into per-75");
 ok(stripQuotes(`a “b c” d "e f" g`).replace(/\s+/g, " ") === "a d g", "quotes stripped");
 
 let fa = 0;
