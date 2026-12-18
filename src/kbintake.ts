@@ -69,11 +69,11 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
   return { action: `tranche ${tr} started: ${cands.length} eps, chain from slot ${n}`, fast: true };
 }
 
-/** Episodes intake would extract: live, onboarded show (bind 1 = JSON list of NOT_ONBOARDED), not done, >= 8 turns, named speakers on >= 90% of non-ad text, probably <= 5%.
+/** Episodes intake would extract: live, onboarded show (bind 1 = JSON list of NOT_ONBOARDED), not done, >= 8 turns (or a single-narrator read: one named speaker, any turn count; his Dec 17 card), named speakers on >= 90% of non-ad text, probably <= 5%.
  *  Shared with the watchdog so "waiting for extraction" means exactly what intake would pick up. */
 export const ELIGIBLE_SQL = `SELECT i.id AS item_id, s.name AS show, MIN(i.ingested_at) AS ingested_at FROM items i JOIN sources s ON s.id = i.source_id JOIN segments g ON g.item_id = i.id
      WHERE i.id NOT IN (SELECT item_id FROM kb_done_items) AND i.ep_status = 'live' AND s.name NOT IN (SELECT value FROM json_each(?))
-     GROUP BY i.id HAVING COUNT(*) >= 8 AND SUM(CASE WHEN g.kind != 'ad' AND g.speaker IS NOT NULL THEN LENGTH(g.text) ELSE 0 END) * 1.0 / MAX(1, SUM(CASE WHEN g.kind != 'ad' THEN LENGTH(g.text) ELSE 0 END)) >= 0.9 AND SUM(g.probably) * 1.0 / COUNT(*) <= 0.05`;
+     GROUP BY i.id HAVING (COUNT(*) >= 8 OR COUNT(DISTINCT g.speaker) = 1) AND SUM(CASE WHEN g.kind != 'ad' AND g.speaker IS NOT NULL THEN LENGTH(g.text) ELSE 0 END) * 1.0 / MAX(1, SUM(CASE WHEN g.kind != 'ad' THEN LENGTH(g.text) ELSE 0 END)) >= 0.9 AND SUM(g.probably) * 1.0 / COUNT(*) <= 0.05`;
 
 /** Shows not yet through the per-show onboarding gate (Stage 3). Intake never extracts them; their episodes stay hidden (ep_status retired). */
 export const NOT_ONBOARDED = ["The Ringer NBA Show", "The ALL NBA Podcast", "Locked On Warriors", "TrueHoop TV"];

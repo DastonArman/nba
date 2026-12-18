@@ -21,13 +21,20 @@ export function textSegments(body: string): string[] {
   return out;
 }
 
-export async function addTextSegments(env: Env, itemId: number, author: string, body: string): Promise<number> {
+/** Newsletters sent under a brand name are written by one person; positions need a real holder, not "TrueHoop". */
+const NEWSLETTER_AUTHORS: Record<string, string> = { "Dunc'd On Prime": "Nate Duncan", "TrueHoop": "Henry Abbott" };
+/** Event notices and other promos carry no takes; they stay searchable but are never extracted. */
+export const isPromoPost = (title: string) => /going live|^\s*🗓/i.test(title);
+export const newsletterAuthor = (a: string) => NEWSLETTER_AUTHORS[a] ?? a;
+
+/** `extract` false (default) marks the item done under tranche -8 so intake skips it; true leaves it for intake (single-narrator eligibility). */
+export async function addTextSegments(env: Env, itemId: number, author: string, body: string, extract = false): Promise<number> {
   const segs = textSegments(body);
   if (!segs.length) return 0;
   const stmts = segs.map((t, i) => env.DB.prepare(
     "INSERT INTO segments (item_id, idx, start_s, speaker, probably, conf, kind, text) VALUES (?,?,NULL,?,0,NULL,'analysis',?)",
   ).bind(itemId, i, author, t));
   for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
-  await env.DB.prepare("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) VALUES (?, -8, ?)").bind(itemId, Math.floor(Date.now() / 1000)).run();
+  if (!extract) await env.DB.prepare("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) VALUES (?, -8, ?)").bind(itemId, Math.floor(Date.now() / 1000)).run();
   return segs.length;
 }
