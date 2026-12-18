@@ -6,6 +6,8 @@ import { runBoxscores } from "./boxscore";
 import { runPbpPlayers, seedMetrics } from "./pbpstats";
 import { runDarko, seedDarkoMetrics } from "./darko";
 import { runEpm, seedEpmMetrics } from "./epm";
+import { queryPlayer, queryHistory } from "./query";
+import { seedTiers } from "./derive";
 
 export interface Env { DB: D1Database; STATS_TOKEN: string }
 
@@ -99,6 +101,17 @@ export default {
       const r = await fetch(t, { headers: { "user-agent": UA } });
       return new Response((await r.text()).slice(off, off + max), { status: r.status, headers: { "content-type": "text/plain" } });
     }
+    if (u.pathname === "/query") { // read-only: one block per source, never blended
+      const q = u.searchParams; const pid = q.get("player_id");
+      return json(await queryPlayer(env.DB, { player_id: pid ? +pid : undefined, name: q.get("name") ?? undefined, season: q.get("season") ?? undefined,
+        phase: q.get("phase") === "playoffs" ? "playoffs" : "regular", tier: q.get("tier") === "core" ? "core" : "broad", keys: q.get("keys")?.split(",").filter(Boolean) }));
+    }
+    if (u.pathname === "/history") {
+      const q = u.searchParams; const src = q.get("source") as "pbpstats" | "dunksandthrees" | "darko";
+      if (!["pbpstats", "dunksandthrees", "darko"].includes(src) || !q.get("player_id") || !q.get("key")) return json({ error: "need player_id, source, key" }, 400);
+      return json(await queryHistory(env.DB, { player_id: +q.get("player_id")!, source: src, key: q.get("key")!, phase: q.get("phase") ?? undefined }));
+    }
+    if (u.pathname === "/run/tiers") { await seedMetrics(env.DB); await seedDarkoMetrics(env.DB); await seedEpmMetrics(env.DB); await seedTiers(env.DB); return json({ ok: true }); }
     if (u.pathname === "/probe") return json(await probe());
     if (u.pathname === "/run/injuries") return json(await runInjuries(env, getJson));
     if (u.pathname === "/run/box") return json(await runBoxscores(env, getJson, u.searchParams.get("date") ?? etDate(-1)));

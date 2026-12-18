@@ -9,6 +9,8 @@ import { etDate, currentSeason } from "../src/index";
 import { runPbpPlayers, KEEP } from "../src/pbpstats";
 import { runEpm, parseEpm } from "../src/epm";
 import { runDarko, parseDarko, DARKO_KEYS } from "../src/darko";
+import { queryPlayer, queryHistory, pctRank, qualifiedIds, disagreement } from "../src/query";
+import { DERIVED, SOURCE_METRICS, seedTiers } from "../src/derive";
 
 let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 const db = makeDb(readFileSync("migrations/0001_init.sql", "utf8"));
@@ -158,5 +160,48 @@ re = await runEpm(env, async () => epmHtml(350, true), "2026-27", "2026-12-27T10
 ok(re.ok === false && /off\+def/.test(re.error), "epm: off+def must equal tot");
 re = await runEpm(env, async () => "<html></html>", "2026-27", "2026-12-28T10:00:00Z");
 ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected");
+
+// ---- tiers + query (Broad 24) ----
+{
+  const qdb = makeDb(readFileSync("migrations/0001_init.sql", "utf8") + readFileSync("migrations/0003_tier.sql", "utf8"));
+  const now = "2026-12-17T10:00:00Z";
+  ok(DERIVED.filter(d => d.tier === "core").length + SOURCE_METRICS.filter(m => m.tier === "core").length === 20, "catalog: core = 13 derived + 7 source-model values (14 metrics, EPM/DARKO off+def paired)");
+  await seedTiers(qdb);
+  ok(qdb.raw.prepare("SELECT COUNT(*) n FROM metrics WHERE tier='detail'").get().n >= 10, "registry: tier column populated for detail metrics");
+  for (let i = 1; i <= 12; i++) qdb.raw.prepare("INSERT INTO players(player_id,name,name_norm,active,updated_at) VALUES(?,?,?,1,?)").run(i, "Star " + i, "star " + i, now);
+  const rowFor = (i: number) => ({ Minutes: 600 + i * 10, GamesPlayed: 25, Points: 400 + i * 20, FG2A: 200, FG2M: 110, FG3A: 80, FG3M: 30, FTA: 80, AtRimFGA: 90, AtRimFGM: 45 + i, ShortMidRangeFGA: 40, ShortMidRangeFGM: 14, Turnovers: 60 + i, Assists: 100, OffPoss: 1000, DefPoss: 1000, Steals: 20, Blocks: 10, PtsUnassisted2s: 120, PtsAssisted2s: 100 });
+  qdb.raw.prepare("INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES(1,'pbpstats','totals','2026-27','regular','player','2026-12-17',?,'u1',12,'ok'),(2,'dunksandthrees','epm','2026-27','regular','all','2026-12-17',?,'u2',12,'ok'),(3,'darko','dpm','2026-27','regular','all','2026-12-15',?,'u3',12,'ok')").run(now, now, now);
+  const ins = qdb.raw.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES(?,?,?, 'regular',?,'player',?,?,'h',?)");
+  for (let i = 1; i <= 12; i++) {
+    ins.run("pbpstats", "totals", "2026-27", "player", i, JSON.stringify(rowFor(i)), 1);
+    ins.run("dunksandthrees", "epm", "2026-27", "all", i, JSON.stringify({ tot: i - 5.2, off: i - 6, def: 0.8 - 1 + (i === 12 ? -0.2 : 0), p_usg: 0.2 }), 2);
+    ins.run("darko", "dpm", "2026-27", "all", i, JSON.stringify({ dpm: i - 5.5, o_dpm: i - 6.5, d_dpm: i === 12 ? 0.8 : -0.2 }), 3);
+  }
+  ins.run("pbpstats", "totals", "2026-27", "player", 99, JSON.stringify({ ...rowFor(1), Minutes: 50, GamesPlayed: 3 }), 1);
+  qdb.raw.prepare("INSERT INTO players(player_id,name,name_norm,active,updated_at) VALUES(99,'Bench Guy','bench guy',1,?)").run(now);
+  const q: any = await queryPlayer(qdb, { name: "Star 12" }, new Date("2026-12-17"));
+  const pbp = q.blocks.find((b: any) => b.source === "PBPStats");
+  ok(q.ok && q.blocks.length === 3 && pbp && q.blocks.every((b: any) => b.as_of && b.url), "query: one block per source, each with as_of + url");
+  const ts = pbp.metrics.find((m: any) => m.key === "ts_pct");
+  ok(Math.abs(ts.value - (640 / (2 * (280 + 0.44 * 80)) * 100)) < 0.01 && ts.display === "102%", "query: TS% computed from raw counts, whole-number display");
+  ok(pbp.metrics.length === 24, "query: broad set returns all 24 derived PBPStats values (13 core + 11 detail; EPM/DARKO paired values come as their own blocks) (shown " + pbp.metrics.length + ")");
+  ok(pbp.metrics.find((m: any) => m.key === "ts_pct").pct_rank === 96, "query: percentile among qualified players (top of 12 = 96)");
+  ok(pbp.metrics.find((m: any) => m.key === "tov100").pct_rank !== null && pbp.qualified === true, "query: lower-is-better metric ranked");
+  const epm = q.blocks.find((b: any) => b.source === "Dunks & Threes");
+  ok(epm.metrics.find((m: any) => m.key === "tot").display === "+6.8", "query: EPM at one decimal with sign");
+  ok(typeof q.flag === "string" && /defense/.test(q.flag) && /EPM -0\.4 vs DARKO \+0\.8/.test(q.flag), "query: EPM vs DARKO disagreement flagged, never averaged: " + q.flag);
+  const nq: any = await queryPlayer(qdb, { name: "Bench Guy" }, new Date("2026-12-17"));
+  ok(nq.blocks[0].qualified === false && nq.blocks[0].metrics.every((m: any) => m.pct_rank === null), "query: non-qualified player gets values but no percentile");
+  const core: any = await queryPlayer(qdb, { name: "Star 3", tier: "core" }, new Date("2026-12-17"));
+  ok(core.blocks[0].metrics.every((m: any) => m.tier === "core"), "query: tier=core returns core only");
+  const by: any = await queryPlayer(qdb, { name: "Star 3", keys: ["x_pts_100", "fg3_pct"] }, new Date("2026-12-17"));
+  ok(by.blocks.some((b: any) => b.metrics.some((m: any) => m.key === "fg3_pct")), "query: hidden/explicit keys by name");
+  ok((await queryPlayer(qdb, { name: "Nobody" } as any, new Date("2026-12-17")) as any).ok === false, "query: unknown player is an error, no guess");
+  ok(pctRank([1, 2, 3, 4], 4, true) === 88 && pctRank([1, 2, 3, 4], 4, false) === 13, "pctRank: higher/lower-is-better");
+  ok(qualifiedIds([{ entity_id: 1, vals: { Minutes: 400, GamesPlayed: 28 } }, { entity_id: 2, vals: { Minutes: 100, GamesPlayed: 10 } }]).size === 1, "qualified: 14 min x max GP cutoff");
+  const h: any = await queryHistory(qdb, { player_id: 12, source: "pbpstats", key: "ts_pct" });
+  ok(h.ok && h.points.length === 1 && h.points[0].x === "2026-27", "history: season arc from stat_latest");
+  ok(disagreement([]) === null, "disagreement: needs both models");
+}
 
 console.log(fails ? `${fails} FAILED` : "ALL PASS"); process.exit(fails ? 1 : 0);
