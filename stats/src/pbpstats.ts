@@ -26,11 +26,14 @@ export function parsePbp(j: any, kind: "Player" | "Team"): PbpRow[] {
   });
 }
 
-export interface PbpOpts { season: string; seasonType: "Regular Season" | "Playoffs"; createInactive?: boolean }
+/** historical: seasons before the live registry. Match by nba_id only (never bind a namesake by name); unknown ids become inactive players. */
+export interface PbpOpts { season: string; seasonType: "Regular Season" | "Playoffs"; createInactive?: boolean; historical?: boolean }
+/** PBPStats returned exactly this many player rows for past seasons Dec 9 (real seasons have 550+), so a count of exactly 500 is treated as a truncated payload. */
+export const CAP_SUSPECT = 500;
 export const phaseOf = (t: string) => (t === "Playoffs" ? "playoffs" : "regular");
 
 /** Resolve PBPStats players to registry ids: nba_id first, then unique normalized name (team breaks ties). Team mismatch is only counted, ESPN wins. */
-export async function resolveAll(db: D1Database, rows: PbpRow[], now: string, createInactive: boolean, source = "pbpstats") {
+export async function resolveAll(db: D1Database, rows: PbpRow[], now: string, createInactive: boolean, source = "pbpstats", historical = false) {
   const reg = (await db.prepare("SELECT p.player_id,p.name_norm,p.nba_id,t.abbr FROM players p LEFT JOIN teams t ON t.espn_id=p.team_espn_id").all<{ player_id: number; name_norm: string; nba_id: string | null; abbr: string | null }>()).results;
   const byNba = new Map(reg.filter(r => r.nba_id).map(r => [r.nba_id!, r.player_id]));
   const byName = new Map<string, typeof reg>();
@@ -38,14 +41,15 @@ export async function resolveAll(db: D1Database, rows: PbpRow[], now: string, cr
   const map = new Map<string, number>(); const stmts: D1PreparedStatement[] = []; let unresolved = 0, created = 0, teamMismatch = 0;
   for (const r of rows) {
     let pid = byNba.get(r.nba_id);
-    if (!pid) {
+    if (!pid && !historical) {
       const c = (byName.get(normName(r.name)) ?? []).filter(x => !x.nba_id);
       const pick = c.length === 1 ? c[0] : c.filter(x => x.abbr && ab(x.abbr) === ab(r.team_abbr)).length === 1 ? c.find(x => x.abbr && ab(x.abbr) === ab(r.team_abbr)) : undefined;
       if (pick) { pid = pick.player_id; stmts.push(db.prepare("UPDATE players SET nba_id=?, updated_at=? WHERE player_id=? AND nba_id IS NULL").bind(r.nba_id, now, pid)); byNba.set(r.nba_id, pid); if (pick.abbr && ab(pick.abbr) !== ab(r.team_abbr)) teamMismatch++; }
     }
-    if (!pid && createInactive && !(byName.get(normName(r.name)) ?? []).length) {
+    if (!pid && createInactive && (historical || !(byName.get(normName(r.name)) ?? []).length)) {
       const res = await db.prepare("INSERT INTO players(name,name_norm,nba_id,active,updated_at) VALUES(?,?,?,0,?)").bind(r.name, normName(r.name), r.nba_id, now).run() as any;
       pid = res.meta.last_row_id as number; created++; byNba.set(r.nba_id, pid);
+      byName.set(normName(r.name), [...(byName.get(normName(r.name)) ?? []), { player_id: pid, name_norm: normName(r.name), nba_id: r.nba_id, abbr: null }]);
     }
     if (pid) map.set(r.nba_id, pid);
     else { unresolved++; stmts.push(db.prepare("INSERT INTO id_unresolved(source,source_key,name,team_hint,first_seen,last_tried,tries,reason) VALUES(?,?,?,?,?,?,1,'no_unique_match') ON CONFLICT(source,source_key) DO UPDATE SET last_tried=excluded.last_tried,tries=tries+1").bind(source, r.nba_id, r.name, r.team_abbr, now, now)); }
@@ -67,7 +71,7 @@ export async function runPbpPlayers(env: { DB: D1Database }, getJson: (u: string
     }
     const last = await db.prepare("SELECT row_count FROM snapshots WHERE source='pbpstats' AND dataset='totals' AND season=? AND phase=? AND split='player' AND status='ok' ORDER BY snapshot_id DESC LIMIT 1").bind(o.season, phase).first<{ row_count: number }>();
     if (last && Math.abs(rows.length - last.row_count) / last.row_count > 0.15 && rows.length < last.row_count) return await fail("contract: row count " + rows.length + " vs last " + last.row_count);
-    const rs = await resolveAll(db, rows, now, !!o.createInactive);
+    const rs = await resolveAll(db, rows, now, !!o.createInactive || !!o.historical, "pbpstats", !!o.historical);
     const sig = rows.filter(r => r.sample >= 50);
     const idRate = sig.length ? sig.filter(r => rs.map.has(r.nba_id)).length / sig.length : 1;
     if (idRate < 0.99) return await fail("contract: only " + Math.round(idRate * 100) + "% of players with >=50 min resolved (unresolved queued)");
@@ -83,7 +87,8 @@ export async function runPbpPlayers(env: { DB: D1Database }, getJson: (u: string
       stmts.push(db.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES('pbpstats','totals',?,?,'player','player',?,?,?,?) ON CONFLICT(source,dataset,season,phase,split,entity_kind,entity_id) DO UPDATE SET vals=excluded.vals,row_hash=excluded.row_hash,snapshot_id=excluded.snapshot_id").bind(o.season, phase, pid, v, h, sid));
     }
     for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
-    return { ok: true, season: o.season, phase, rows: rows.length, changed, unresolved: rs.unresolved, created: rs.created, teamMismatch: rs.teamMismatch };
+    if (rows.length === CAP_SUSPECT && phase === "regular") await db.prepare("UPDATE snapshots SET note='capped_at_500: likely truncated payload' WHERE snapshot_id=?").bind(sid).run();
+    return { ok: true, season: o.season, phase, rows: rows.length, capped: rows.length === CAP_SUSPECT && phase === "regular", changed, unresolved: rs.unresolved, created: rs.created, teamMismatch: rs.teamMismatch };
   } catch (e: any) { return await fail(String(e.message)); }
 }
 

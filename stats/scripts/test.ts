@@ -5,7 +5,7 @@ import { resolvePlayer } from "../src/registry";
 import { normName } from "../src/norm";
 import { runInjuries } from "../src/injuries";
 import { runBoxscores } from "../src/boxscore";
-import { etDate, currentSeason } from "../src/index";
+import { etDate, currentSeason, seasonRange } from "../src/index";
 import { runPbpPlayers, KEEP } from "../src/pbpstats";
 import { runEpm, parseEpm } from "../src/epm";
 import { runDarko, parseDarko, DARKO_KEYS } from "../src/darko";
@@ -161,6 +161,20 @@ re = await runEpm(env, async () => epmHtml(350, true), "2026-27", "2026-12-27T10
 ok(re.ok === false && /off\+def/.test(re.error), "epm: off+def must equal tot");
 re = await runEpm(env, async () => "<html></html>", "2026-27", "2026-12-28T10:00:00Z");
 ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected");
+
+// ---- historical backfill + cap guard ----
+{
+  const hdb = makeDb(readFileSync("migrations/0001_init.sql", "utf8")); const henv: any = { DB: hdb };
+  ok(seasonRange("2000-01", "2003-04").join() === "2000-01,2001-02,2002-03,2003-04" && seasonRange("1999-00", "2000-01")[0] === "1999-00", "seasonRange labels incl. century rollover");
+  hdb.raw.prepare("INSERT INTO players(name,name_norm,espn_id,nba_id,active,updated_at) VALUES('Marcus Williams','marcus williams','e1','1111',1,'t')").run();
+  const mkrows = (n: number) => Array.from({ length: n }, (_, i) => ({ EntityId: i === 0 ? "2222" : String(5000 + i), TeamId: "1", Name: i === 0 ? "Marcus Williams" : "Old Guy " + i, TeamAbbreviation: "SEA", Minutes: 300, GamesPlayed: 30, Points: 100, Assists: 5, Rebounds: 6 }));
+  const r1: any = await runPbpPlayers(henv, async () => ({ multi_row_table_data: mkrows(500) }), { season: "2000-01", seasonType: "Regular Season", historical: true }, "2026-12-18T10:00:00Z");
+  ok(r1.ok && r1.capped === true && r1.created === 500, "backfill: historical namesake gets own inactive row, never bound to the active player");
+  ok(hdb.raw.prepare("SELECT COUNT(*) n FROM players WHERE name='Marcus Williams'").get().n === 2 && hdb.raw.prepare("SELECT nba_id n FROM players WHERE active=1").get().n === "1111", "backfill: active player untouched");
+  ok(String(hdb.raw.prepare("SELECT note n FROM snapshots WHERE status='ok' ORDER BY snapshot_id DESC LIMIT 1").get().n).startsWith("capped_at_500"), "cap guard: exactly 500 rows flagged on the snapshot");
+  const r2: any = await runPbpPlayers(henv, async () => ({ multi_row_table_data: mkrows(560) }), { season: "2000-01", seasonType: "Regular Season", historical: true }, "2026-12-19T10:00:00Z");
+  ok(r2.ok && r2.capped === false && r2.rows === 560, "backfill: a full 560-row season is not flagged");
+}
 
 // ---- tiers + query (Broad 24) ----
 {

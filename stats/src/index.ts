@@ -82,6 +82,13 @@ export function currentSeason(now = new Date()): string {
   return start + "-" + String(start + 1).slice(2);
 }
 
+/** "2000-01".."2003-04" -> every season label, oldest first. */
+export function seasonRange(from: string, to: string): string[] {
+  const a = +from.slice(0, 4), b = +to.slice(0, 4), out: string[] = [];
+  for (let y = a; y <= b && out.length < 60; y++) out.push(y + "-" + String((y + 1) % 100).padStart(2, "0"));
+  return out;
+}
+
 /** YYYYMMDD in America/New_York, offset by N days. */
 export function etDate(offsetDays: number, now = Date.now()): string {
   const f = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -121,10 +128,12 @@ export default {
       const seasonType = u.searchParams.get("type") === "playoffs" ? "Playoffs" : "Regular Season";
       return json(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: u.searchParams.get("create") === "1" }));
     }
-    if (u.pathname === "/run/pbp-backfill") { // 3 past seasons x regular+playoffs, 2 s apart (PBPStats politeness)
+    if (u.pathname === "/run/pbp-backfill") { // seasons from..to (default 3 past seasons), regular+playoffs, 3 s apart (PBPStats politeness); max 3 seasons per call
       await seedMetrics(env.DB); const out: unknown[] = [];
-      for (const season of ["2025-26", "2024-25", "2023-24"]) for (const seasonType of ["Regular Season", "Playoffs"] as const) {
-        out.push(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: true })); await new Promise(r => setTimeout(r, 2000));
+      const from = u.searchParams.get("from"), to = u.searchParams.get("to");
+      const seasons = from ? seasonRange(from, to ?? from).slice(0, 3) : ["2025-26", "2024-25", "2023-24"];
+      for (const season of seasons) for (const seasonType of ["Regular Season", "Playoffs"] as const) {
+        out.push(await runPbpPlayers(env, getJson, { season, seasonType, createInactive: true, historical: !!from && +season.slice(0, 4) < 2023 })); await new Promise(r => setTimeout(r, 3000));
       }
       return json(out);
     }
