@@ -72,7 +72,7 @@ export const BSKY_ACCOUNTS: BskyAccount[] = [
   { handle: "yossigozlan.bsky.social", name: "Yossi Gozlan" },
   { handle: "danfavale.bsky.social", name: "Dan Favale" },
   { handle: "hardwoodknocksnba.bsky.social", name: "Hardwood Knocks", allNba: true },
-  { handle: "hoopsrumors.bsky.social", name: "Hoops Rumors", allNba: true },
+  // Hoops Rumors (@hoopsrumors) posts empty-text link cards only; cover it through its RSS feed instead.
 ];
 const BSKY_API = "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed";
 const MIN_CHARS = 25;
