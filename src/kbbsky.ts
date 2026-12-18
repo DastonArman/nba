@@ -54,3 +54,73 @@ export async function iscTick(env: Env, fetcher: typeof fetch = fetch, nowS = Ma
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('isc:last', ?)").bind(JSON.stringify({ at: nowS, seen: items.length, ...res })).run();
   return res;
 }
+
+/**
+ * Rated analysts + chosen-show accounts on Bluesky (added Dec 18 2026, Daston's card). Public AppView API, keyless.
+ * Only the account's own top-level posts: no reposts, no replies. NBA filter on all but all-NBA accounts.
+ * Source name "Bluesky: <name>" and author = the person, so ratings (source_ratings.person) apply to the quotes.
+ */
+export interface BskyAccount { handle: string; name: string; allNba?: boolean }
+export const BSKY_ACCOUNTS: BskyAccount[] = [
+  { handle: "nateduncannba.bsky.social", name: "Nate Duncan" },
+  { handle: "derekbodner.bsky.social", name: "Derek Bodner" },
+  { handle: "blakemurphy.bsky.social", name: "Blake Murphy" },
+  { handle: "chrisherrington.bsky.social", name: "Chris Herrington" },
+  { handle: "caitlinmaycooper.bsky.social", name: "Caitlin Cooper" },
+  { handle: "howardbeck.bsky.social", name: "Howard Beck" },
+  { handle: "nekiasnba.bsky.social", name: "Nekias Duncan" },
+  { handle: "yossigozlan.bsky.social", name: "Yossi Gozlan" },
+  { handle: "danfavale.bsky.social", name: "Dan Favale" },
+  { handle: "hardwoodknocksnba.bsky.social", name: "Hardwood Knocks", allNba: true },
+  { handle: "hoopsrumors.bsky.social", name: "Hoops Rumors", allNba: true },
+];
+const BSKY_API = "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed";
+const MIN_CHARS = 25;
+
+interface FeedRow { post: { uri: string; author: { handle: string }; record?: { text?: string; createdAt?: string; reply?: unknown } }; reason?: unknown }
+
+export function parseBskyFeed(rows: FeedRow[], acct: BskyAccount): InItem[] {
+  const out: InItem[] = [];
+  for (const r of rows) {
+    const p = r.post;
+    if (r.reason || p.author.handle !== acct.handle || p.record?.reply) continue; // reposts, pins by others, replies
+    const text = (p.record?.text ?? "").replace(/[ \t]+/g, " ").trim();
+    const d = new Date(p.record?.createdAt ?? "");
+    if (text.length < MIN_CHARS || isNaN(d.getTime())) continue;
+    if (!acct.allNba && !NBA_RE.test(text) && !TEAM_RE.test(text)) continue;
+    const rkey = p.uri.split("/").pop();
+    const first = text.split("\n")[0].trim();
+    out.push({
+      source: `Bluesky: ${acct.name}`,
+      external_id: `bsky:${p.uri}`,
+      title: first.length > 90 ? first.slice(0, 87) + "..." : first,
+      url: `https://bsky.app/profile/${acct.handle}/post/${rkey}`,
+      published_at: d.toISOString(),
+      body: text,
+      author: acct.name,
+      via: "bluesky",
+    });
+  }
+  return out;
+}
+const TEAM_RE = /\b(Rockets|Warriors|Lakers|Celtics|Knicks|Nets|Sixers|76ers|Spurs|Wemby|Thunder|Nuggets|Jokic|Cavs|Cavaliers|Heat|Bucks|Suns|Mavs|Mavericks|Pistons|Raptors|Clippers|Kings|Pacers|Magic|Hawks|Hornets|Wizards|Bulls|Grizzlies|Pelicans|Jazz|Blazers|Timberwolves|Wolves|playoffs?|draft|free agen\w+|salary cap|luxury tax|apron)\b/i;
+
+export async function bskyTick(env: Env, fetcher: typeof fetch = fetch, nowS = Math.floor(Date.now() / 1000)) {
+  const last = Number((await env.DB.prepare("SELECT value FROM jobs_settings WHERE key = 'bsky_last'").first<{ value: string }>())?.value ?? 0);
+  if (nowS - last < EVERY_S) return { skipped: true };
+  const total = { added: 0, duplicate: 0, skipped: 0 };
+  const errors: string[] = [];
+  for (const a of BSKY_ACCOUNTS) {
+    try {
+      const r = await fetcher(`${BSKY_API}?actor=${a.handle}&filter=posts_no_replies&limit=50`, { headers: { "user-agent": "nba-kb/1.0 (personal reader)" } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = (await r.json()) as { feed?: FeedRow[] };
+      const res = await ingestItems(env, parseBskyFeed(j.feed ?? [], a));
+      total.added += res.added; total.duplicate += res.duplicate; total.skipped += res.skipped;
+    } catch (e) { errors.push(`${a.handle}: ${(e as Error).message}`); }
+  }
+  // only mark the run done if at least one account worked, so a full outage retries next cron
+  if (errors.length < BSKY_ACCOUNTS.length) await env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('bsky_last', ?)").bind(String(nowS)).run();
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('bsky:last', ?)").bind(JSON.stringify({ at: nowS, ...total, errors })).run();
+  return { ...total, errors };
+}
