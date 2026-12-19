@@ -11,7 +11,7 @@ const SRC = {
   dunksandthrees: { dataset: "epm", split: "all", model: "Dunks & Threes EPM (Estimated Plus-Minus)" },
   darko: { dataset: "dpm", split: "all", model: "DARKO DPM (Daily Plus-Minus)" },
 } as const;
-const fmt = (v: number | null, dec: number, unit: string) => v === null ? "n/a" : unit === "pct" ? Math.round(v) + "%" : (dec === 1 && v > 0 ? "+" : "") + (dec === 0 ? String(Math.round(v)) : v.toFixed(dec));
+const fmt = (v: number | null, dec: number, unit: string, signed = true) => v === null ? "n/a" : unit === "pct" ? Math.round(v) + "%" : (signed && dec === 1 && v > 0 ? "+" : "") + (dec === 0 ? String(Math.round(v)) : v.toFixed(dec));
 
 export function currentSeasonOf(now = new Date()): string { const y = now.getUTCFullYear(), s = now.getUTCMonth() >= 9 ? y : y - 1; return s + "-" + String(s + 1).slice(2); }
 
@@ -60,7 +60,7 @@ export async function queryPlayer(db: D1Database, o: Opts, now = new Date()) {
     DERIVED.forEach((d, i) => {
       if (!want(d.key, d.tier)) return;
       const v = d.calc(mine.vals as any);
-      b.metrics.push({ key: d.key, label: d.label, value: v === null ? null : Math.round(v * 100) / 100, display: fmt(v, d.dec, d.unit), unit: d.unit, tier: d.tier, note: d.note,
+      b.metrics.push({ key: d.key, label: d.label, value: v === null ? null : Math.round(v * 100) / 100, display: fmt(v, d.dec, d.unit, false), unit: d.unit, tier: d.tier, note: d.note,
         pct_rank: v !== null && b.qualified && dist[i].length ? pctRank(dist[i], v, d.higherBetter) : null });
     });
     b.sample = { minutes: Math.round(nn(mine.vals.Minutes)), games: nn(mine.vals.GamesPlayed) };

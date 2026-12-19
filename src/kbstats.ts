@@ -1,5 +1,5 @@
 import type { Env } from "./ingest";
-import { queryPlayer } from "../stats/src/query";
+import { queryPlayer, queryHistory, findPlayer } from "../stats/src/query";
 import { queryTeam } from "../stats/src/teamquery";
 
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -11,6 +11,7 @@ export const QUERY_STATS_TOOL = {
     team: { type: "string", maxLength: 40, description: "Team name or abbreviation, e.g. Rockets or HOU. Use instead of player." },
     season: { type: "string", description: "e.g. 2026-27. Default: current season." },
     phase: { type: "string", enum: ["regular", "playoffs"] },
+    history: { type: "object", description: "For over-time asks about one player: {source: pbpstats|dunksandthrees|darko, key: metric key e.g. rim_fg, ts_pct, tot}. Returns the series (PBPStats by season back to 2000-01, EPM/DARKO by date) plus a chart hint. Draw a simple line chart from it; never a pie.", properties: { source: { type: "string", enum: ["pbpstats", "dunksandthrees", "darko"] }, key: { type: "string" } }, required: ["source", "key"] },
     tier: { type: "string", enum: ["broad", "core"], description: "broad (default, 24 metrics) or core (14)." },
     metrics: { type: "array", items: { type: "string" }, maxItems: 30, description: "Optional metric keys, e.g. rim_fg, ts_pct, tot, dpm, x_pts_100. Overrides tier." } } },
   annotations: RO,
@@ -24,6 +25,15 @@ export async function queryStats(env: Env, a: any) {
     return t.ok ? t : { error: t.error };
   }
   if (!a.player) throw new Error("pass player or team");
+  if (a.history) {
+    const f: any = await findPlayer(env.STATS_DB, { name: String(a.player) });
+    if (!f.ok) return { error: f.error, candidates: f.candidates };
+    const h: any = await queryHistory(env.STATS_DB, { player_id: f.player.player_id, source: a.history.source, key: String(a.history.key), phase: a.phase === "playoffs" ? "playoffs" : "regular" });
+    if (!h.ok) return { error: h.error };
+    const pts = h.points.filter((p: any) => p.y !== null && p.y !== undefined);
+    return { player: f.player.name, source: h.source, metric: h.label, points: pts.map((p: any) => `${p.x}: ${Math.round(p.y * 10) / 10}`),
+      chart: { type: "line", x: a.history.source === "pbpstats" ? "season" : "date", y: h.label, n: pts.length, note: "Simple line chart, label the source and keep sample-size caveats (shooting % is noisy in short seasons)." }, ...(h.note ? { note: h.note } : {}) };
+  }
   const r: any = await queryPlayer(env.STATS_DB, { name: String(a.player ?? ""), season: a.season ? String(a.season) : undefined,
     phase: a.phase === "playoffs" ? "playoffs" : "regular", tier: a.tier === "core" ? "core" : "broad", keys: Array.isArray(a.metrics) ? a.metrics.map(String).slice(0, 30) : undefined });
   if (!r.ok) return { error: r.error, candidates: r.candidates };
