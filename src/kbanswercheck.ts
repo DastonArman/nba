@@ -1,3 +1,4 @@
+import { glossaryHits } from "./kbglossary";
 import type { Env } from "./ingest";
 
 /** Nightly deterministic checker on log_answer text: every quoted span must be (near-)verbatim in the stored transcript,
@@ -64,7 +65,7 @@ export interface QuoteResult { quote: string; best: number; ok: boolean; segment
 /** Quoted spans that are really episode titles (the model quotes titles when citing) are not claims about what someone said. */
 export const isTitle = (quote: string, titles: string[]): boolean => { const n = norm(quote); return titles.some((t) => { const m = norm(t); return m === n || m.includes(n) || n.includes(m); }); };
 export const titlesInTrace = (text: string): string[] => [...new Set([...text.matchAll(/"episode":"((?:[^"\\]|\\.)+)"/g)].map((m) => m[1].replace(/\\"/g, '"')))];
-export async function checkAnswer(env: Env, answer: string, seenIds: number[], speakers: string[], titles: string[] = []): Promise<{ quotes: QuoteResult[]; absence: string[] }> {
+export async function checkAnswer(env: Env, answer: string, seenIds: number[], speakers: string[], titles: string[] = []): Promise<{ quotes: QuoteResult[]; absence: string[]; asr: string[] }> {
   const quotes: QuoteResult[] = [];
   for (const q of extractQuotes(answer)) {
     if (isTitle(q.quote, titles)) continue;
@@ -83,7 +84,7 @@ export async function checkAnswer(env: Env, answer: string, seenIds: number[], s
     }
     quotes.push(r);
   }
-  return { quotes, absence: absenceClaims(answer) };
+  return { quotes, absence: absenceClaims(answer), asr: glossaryHits(answer) };
 }
 
 /** Process up to `max` unchecked answers. Called nightly (and safe to call any time). */
@@ -109,10 +110,10 @@ export async function checkSummary(env: Env, since: number): Promise<Record<stri
     await env.DB.prepare(CHECK_DDL[0]).run();
     const t = await env.DB.prepare("SELECT COUNT(*) answers, SUM(quotes_n) quotes, SUM(quotes_ok) ok FROM answer_checks WHERE at >= ?").bind(since).first<any>();
     const rows = (await env.DB.prepare("SELECT answer_id, detail FROM answer_checks WHERE at >= ? ORDER BY answer_id DESC LIMIT 200").bind(since).all<any>()).results;
-    const bad: any[] = [], flags: any[] = []; let absence = 0, speakerF = 0, dateF = 0;
-    for (const r of rows) { let d: any; try { d = JSON.parse(r.detail); } catch { continue; } absence += d.absence?.length ?? 0;
+    const bad: any[] = [], flags: any[] = []; let absence = 0, speakerF = 0, dateF = 0, asrN = 0; const asrEx: any[] = [];
+    for (const r of rows) { let d: any; try { d = JSON.parse(r.detail); } catch { continue; } absence += d.absence?.length ?? 0; if (d.asr?.length) { asrN++; if (asrEx.length < 5) asrEx.push({ answer_id: r.answer_id, forms: d.asr }); }
       for (const q of d.quotes ?? []) { if (!q.ok && bad.length < 8) bad.push({ answer_id: r.answer_id, best: q.best, quote: q.quote }); if (q.speaker_flag) { speakerF++; if (flags.length < 8) flags.push({ answer_id: r.answer_id, flag: q.speaker_flag }); } if (q.date_flag) { dateF++; if (flags.length < 8) flags.push({ answer_id: r.answer_id, flag: q.date_flag }); } } }
-    return { answers_checked: t?.answers ?? 0, quotes: t?.quotes ?? 0, quote_pass_rate: t?.quotes ? Math.round((100 * t.ok) / t.quotes) : null, bar: 95, speaker_flags: speakerF, date_flags: dateF, absence_claims: absence, failing_quotes: bad, flags };
+    return { answers_checked: t?.answers ?? 0, quotes: t?.quotes ?? 0, quote_pass_rate: t?.quotes ? Math.round((100 * t.ok) / t.quotes) : null, bar: 95, speaker_flags: speakerF, date_flags: dateF, absence_claims: absence, asr_misspellings: asrN, asr_examples: asrEx, failing_quotes: bad, flags };
   } catch (e) { return { error: String(e).slice(0, 120) }; }
 }
 

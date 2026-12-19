@@ -46,7 +46,7 @@ names = (await rpc("tools/list", {})).result.tools.map((x) => x.name);
 const WIRED = names.includes("get_evidence");
 if (!WIRED) console.log("SKIP evidence-mode checks (get_evidence not wired into the tool list yet)");
 else {
-ok(names.includes("get_evidence") && names.includes("log_answer") && !names.includes("search_corpus") && !names.includes("lookup_entity") && names.length === 5, "evidence mode: 5 tools", names.join());
+ok(names.includes("get_evidence") && names.includes("log_answer") && !names.includes("search_corpus") && !names.includes("lookup_entity") && names.length === 6, "evidence mode: 6 tools (incl. query_stats)", names.join());
 ok((await rpc("tools/call", { name: "search_corpus", arguments: { query: "rim" } })).error?.message.includes("get_evidence"), "old tool refused in evidence mode with a pointer");
 const ev = await call("get_evidence", { query: "Kornet rim protector", question: "q" });
 ok(ev.hits?.length >= 1 && ev.hits[0].segment_id === seg && /Nate Duncan, Dunc'd On, "Segment test episode", 2026-11-28/.test(ev.hits[0].citation), "get_evidence returns the verbatim hit with a citation line", JSON.stringify(ev).slice(0, 300));
@@ -84,4 +84,18 @@ ok(anthropicCalls === before && sql(`SELECT status FROM replay_runs WHERE id='${
 sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('eval_cap_usd','0')");
 const d = await api("digest", { run }); ok(d.rates && d.waterfall.PASS === 1 && d.canary.status === "ok" && d.needs_card === false, "digest: PASS 1, canary ok", JSON.stringify(d).slice(0, 300));
 sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('tools_mode','legacy')");
+// glossary: ingest corrects new text; the sweep fixes stored rows (segments + FTS + passages), logs the old text, and is idempotent
+const ep2 = { source: "Test Show", external_id: "gloss-test-1", title: "Glossary test episode", published_at: "2026-11-30T12:00:00Z", url: "https://example.com/g", segments: [{ start: 1, speaker: "Nate Duncan", kind: "analysis", text: "Everyone wants size in the Wembe world and Victor Wembenyama is huge." }] };
+await fetch(`${BASE}/api/ingest-segments`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ items: [ep2] }) });
+const g = sql("SELECT id, item_id, text FROM segments WHERE text LIKE '%size in the Wemb%' ORDER BY id DESC LIMIT 1")[0];
+ok(g.text.includes("Wemby world") && g.text.includes("Wembanyama is huge"), "ingest corrects mangled names in new text", g.text);
+sql(`UPDATE segments SET text = 'Legacy row: the Wimbenyama and Wembe takes.' WHERE id = ${g.id}; INSERT INTO passages (seg_id, item_id, off, text) VALUES (${g.id}, ${g.item_id}, 0, 'Legacy row: the Wimbenyama and Wembe takes.')`);
+sql("INSERT INTO segments_fts(segments_fts, rowid, text) VALUES ('delete', " + g.id + ", '" + g.text.replace(/'/g, "''") + "')");
+sql("INSERT INTO segments_fts(rowid, text) VALUES (" + g.id + ", 'Legacy row: the Wimbenyama and Wembe takes.')");
+sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('glossary_sweep','1')");
+await tick(8);
+const gs = sql(`SELECT text FROM segments WHERE id = ${g.id}`)[0].text, gp = sql(`SELECT text FROM passages WHERE seg_id = ${g.id}`)[0].text;
+ok(gs === "Legacy row: the Wembanyama and Wemby takes." && gp === gs, "sweep fixes segment and passage text", gs + " | " + gp);
+ok(sql("SELECT COUNT(*) n FROM segments_fts WHERE segments_fts MATCH 'Wembe'")[0].n === 0 && sql("SELECT COUNT(*) n FROM segments_fts WHERE segments_fts MATCH 'Wemby'")[0].n >= 1, "full-text index follows the fixed text");
+ok(sql("SELECT COUNT(*) n FROM glossary_log WHERE old LIKE '%Wembe%'")[0].n >= 2 && sql("SELECT value FROM jobs_settings WHERE key='glossary_sweep'")[0].value === "0", "old text logged, sweep switched itself off");
 process.stdout.write(""); mock.close(); process.exit(fails ? 1 : 0);

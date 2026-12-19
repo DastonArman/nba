@@ -1,3 +1,4 @@
+import { applyGlossary } from "./kbglossary";
 import { hashSegments } from "./kbversion";
 import { hasDerived, relabelInPlace, stageShadow } from "./kbchange";
 import { notOnboarded } from "./kbintake";
@@ -167,7 +168,7 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
       cache.set(it.source, sid);
     }
     // body keeps the item page and old search working: speaker-prefixed text, ads removed
-    const body = segs.filter((s) => s.kind !== "ad").map((s) => (s.speaker ? `[${s.speaker}${s.probably ? " (probably)" : ""}] ` : "") + s.text.trim()).join("\n\n");
+    const body = segs.filter((s) => s.kind !== "ad").map((s) => (s.speaker ? `[${s.speaker}${s.probably ? " (probably)" : ""}] ` : "") + applyGlossary(s.text.trim()).text).join("\n\n");
     const existing = await env.DB.prepare("SELECT id FROM items WHERE external_id = ?").bind(it.external_id).first<{ id: number }>();
     let itemId: number;
     if (existing && !it.replace) { duplicate++; continue; }
@@ -211,7 +212,7 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
     }
     const stmts = segs.map((s, i) => env.DB.prepare(
       "INSERT INTO segments (item_id, idx, start_s, speaker, probably, conf, kind, text) VALUES (?,?,?,?,?,?,?,?)",
-    ).bind(itemId, i, s.start ?? null, s.speaker ?? null, s.probably ? 1 : 0, s.conf ?? null, KINDS.has(s.kind ?? "") ? s.kind : "analysis", s.text.trim()));
+    ).bind(itemId, i, s.start ?? null, s.speaker ?? null, s.probably ? 1 : 0, s.conf ?? null, KINDS.has(s.kind ?? "") ? s.kind : "analysis", applyGlossary(s.text.trim()).text));
     for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
     segments += stmts.length;
     // Shows not yet through the onboarding gate stay hidden: the Mac re-posts them as live (Dec 14 and Dec 17 leaks), so retire on arrival.
