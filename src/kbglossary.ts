@@ -6,7 +6,7 @@ import { getSetting, setSetting } from "./jobs";
 const rule = (words: string[], to: string): [RegExp, string] => [new RegExp(`\\b(?:${words.join("|")})\\b`, "gi"), to];
 export const GLOSSARY: [RegExp, string][] = [
   // full name first (longer forms), so nickname rules never see a half-fixed word
-  rule(["Wembenyama", "Wembany", "Wembeny", "Wimbyama", "Wimbanyama", "Wimbenyama", "Wembedyama", "Wimbaniama", "Wimbignan", "Wembeleama", "Wimbanyam", "Wembeama", "Wimbunyama", "Wembiama", "Wemby-?Yama", "Wembe-?Yama"], "Wembanyama"),
+  rule(["Wembenyama", "Wembany", "Wembeny", "Wimbyama", "Wimbanyama", "Wimbenyama", "Wembedyama", "Wimbaniama", "Wimbignan", "Wembeleama", "Wimbanyam", "Wembeama", "Wimbunyama", "Wembiama", "Wemby[- ]?Yama", "Wembe-?Yama", "Wimbayama", "Wimbeny", "Wimbany"], "Wembanyama"),
   rule(["Wembe", "Wimby", "Wemmy"], "Wemby"),
 ];
 /** Prefilters for the sweep (SQLite LIKE is case-insensitive for ASCII). */
