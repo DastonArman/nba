@@ -10,7 +10,7 @@ export const GLOSSARY: [RegExp, string][] = [
   rule(["Wembe", "Wimby", "Wemmy"], "Wemby"),
 ];
 /** Prefilters for the sweep (SQLite LIKE is case-insensitive for ASCII). */
-export const GLOSSARY_LIKES = ["%wembe%", "%wimb%", "%wemmy%", "%wembany%", "%wembi%", "%wembeleama%"];
+export const GLOSSARY_LIKES = ["%wembe%", "%wimb%", "%wemmy%", "%wembany%", "%wembi%", "%wembeleama%", "%wemby-yama%", "%wemby yama%"];
 
 const keepCase = (m: string, to: string) => (m[0] === m[0].toLowerCase() && m[0] !== m[0].toUpperCase() ? to[0].toLowerCase() + to.slice(1) : to);
 export function applyGlossary(text: string): { text: string; changes: [string, string][] } {

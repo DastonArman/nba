@@ -13,4 +13,6 @@ ok(fx(clean) === clean, "correct words and neighbours are untouched");
 ok(applyGlossary("Wembe Wimby").changes.length === 2 && applyGlossary(clean).changes.length === 0, "change list");
 ok(glossaryHits("quoted Wembe here").join() === "Wembe" && glossaryHits(clean).length === 0, "hits detects only mangled forms");
 ok(fx(fx("Wembe Wembenyama")) === fx("Wembe Wembenyama"), "idempotent");
+import { GLOSSARY_LIKES } from "../src/kbglossary";
+ok(["Wemby-Yama", "Wembe", "Wimby"].every((w) => GLOSSARY_LIKES.some((l) => w.toLowerCase().includes(l.replace(/%/g, "")))), "sweep prefilters cover every rule trigger");
 if (fails) { console.error(fails + " failed"); process.exit(1); } else console.log("glossary: all passed");
