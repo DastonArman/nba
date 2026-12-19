@@ -168,7 +168,7 @@ export async function scoreItem(env: Env, run: any, item: any, q: any, cal: Cali
   const ret_miss = !!(q?.expected_seg && !frozen && !ids.includes(q.expected_seg));
   const chk = answer ? await checkAnswer(env, answer, ids, speakers, titlesInTrace(trace.map((t) => String(t.result)).join("\n"))) : { quotes: [], absence: [] };
   const bad = chk.quotes.filter((x) => !x.ok).length, flags = chk.quotes.filter((x) => x.speaker_flag || x.date_flag).length;
-  const cite = bad > 0 || flags > 0 || (!!answer && !/20\d\d/.test(answer));
+  const asr = (chk as any).asr ?? [], cite = bad > 0 || flags > 0 || asr.length > 0 || (!!answer && !/20\d\d/.test(answer));
   let distort: boolean | null = null, omit: boolean | null = null, reasons: unknown = null;
   if (answer && cal?.usable.length) {
     let ref = ""; if (q?.expected_seg) ref = String((await env.DB.prepare("SELECT text FROM segments WHERE id = ?").bind(q.expected_seg).first<{ text: string }>())?.text ?? "").slice(0, 3000);
@@ -177,7 +177,7 @@ export async function scoreItem(env: Env, run: any, item: any, q: any, cal: Cali
     const c = combine(v); distort = c.distort; omit = c.omit; reasons = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x ? { d: x.distort, o: x.omit, r: x.reason } : null]));
   }
   const policy = chk.absence.length > 0, category = classify({ ret_miss, plan_tool, cite, distort, omit, policy });
-  return { category, pass: category === "PASS", quotes_n: chk.quotes.length, quotes_bad: bad, flag_detail: chk.quotes.filter((x) => x.speaker_flag || x.date_flag).slice(0, 3).map((x) => ({ q: x.quote.slice(0, 80), f: x.speaker_flag || x.date_flag })), bad_quotes: chk.quotes.filter((x) => !x.ok).slice(0, 4).map((x) => ({ q: x.quote.slice(0, 140), best: x.best })), flags, absence: chk.absence.length, distort, omit, ret_miss, judged: distort !== null, judges: reasons };
+  return { category, pass: category === "PASS", quotes_n: chk.quotes.length, quotes_bad: bad, flag_detail: chk.quotes.filter((x) => x.speaker_flag || x.date_flag).slice(0, 3).map((x) => ({ q: x.quote.slice(0, 80), f: x.speaker_flag || x.date_flag })), bad_quotes: chk.quotes.filter((x) => !x.ok).slice(0, 4).map((x) => ({ q: x.quote.slice(0, 140), best: x.best })), flags, asr, absence: chk.absence.length, distort, omit, ret_miss, judged: distort !== null, judges: reasons };
 }
 
 /** Cron: score up to 3 unscored items per tick; calibrate first when needed (needs a scored run to build mutations from, so the first pass is deterministic-only and is re-judged once calibrated). */

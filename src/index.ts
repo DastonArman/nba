@@ -1,6 +1,7 @@
 import { iscTick, bskyTick } from "./kbbsky";
 import { hoopsTick } from "./kbhoops";
 import { checkTick, checkAnswers } from "./kbanswercheck";
+import { glossaryTick } from "./kbglossary";
 import { playbookTick, playbookCheck, playbookSummary } from "./kbplaybook";
 import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
@@ -325,6 +326,7 @@ export default {
     ctx.waitUntil(revalTick(env).catch(() => undefined));
     ctx.waitUntil(replayTick(env).catch(() => undefined));
     ctx.waitUntil(scoreTick(env).catch(() => undefined));
+    ctx.waitUntil(glossaryTick(env).catch(() => undefined));
     ctx.waitUntil(iscTick(env).catch(() => undefined));
     ctx.waitUntil(hoopsTick(env).catch(() => undefined));
     ctx.waitUntil(bskyTick(env).catch(() => undefined));
