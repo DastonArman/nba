@@ -12,6 +12,7 @@ import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whi
 import { searchClaims, searchSegments } from "./contract";
 import { recordFact, expireClaims, type FactIn } from "./claims";
 import { adminPage } from "./admin";
+import { explorePage } from "./explore";
 import { oauthRoutes } from "./oauth";
 import { enqueue, setSetting, status as jobStatus, tick as jobTick, HANDLERS } from "./jobs";
 import { KB_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
@@ -309,6 +310,7 @@ export default {
       const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
+    if (url.pathname === "/explore") return explorePage(env, url.searchParams);
     if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());
     if (url.pathname === "/") {
