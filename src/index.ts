@@ -32,6 +32,7 @@ import { revalTick, ensureReplay } from "./kbreplay";
 import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
+import { boardFragment, gameFragment, gamePage, gamesPage, startGame } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -310,12 +311,22 @@ export default {
       const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
+    const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: async () => (await chatBudget(env)).haiku_ok };
+    if (url.pathname === "/games") return gamesPage(env);
+    const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
+    if (gm) return gamePage(env, gm[1], liveOpts);
+    const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    if (url.pathname === "/api/live/board") return frag(await boardFragment(env));
+    const ls = url.pathname.match(/^\/api\/live\/start\/(\d{6,12})$/);
+    if (ls && req.method === "POST") { await startGame(env, ls[1], user.id); return Response.json({ ok: true }); }
+    const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
+    if (lg) return frag(await gameFragment(env, lg[1], liveOpts));
     if (url.pathname === "/explore") return explorePage(env, url.searchParams);
     if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());
     if (url.pathname === "/") {
       const recent = (await recentQuestions(env, "", 4e9, 5)).map((r) => ({ qid: r.qid, question: r.question, user_id: r.user_id, at: r.at }));
-      return askPage(user, recent, await chatBudget(env), TEAMS);
+      return askPage(user, recent, await chatBudget(env), TEAMS, await boardFragment(env));
     }
     return new Response("not found", { status: 404 });
   },
