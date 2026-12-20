@@ -14,7 +14,7 @@ export const TEAM_W: Record<string, { w: number; label: string }> = {
   "9": { w: 50, label: "Warriors" }, "18": { w: 45, label: "Knicks" }, "20": { w: 35, label: "Sixers" }, "10": { w: 20, label: "Rockets" }, "24": { w: 10, label: "Spurs" },
 };
 const NATIONAL = /^(ESPN|ESPN2|ABC|NBC|Peacock|Prime Video|Prime|Amazon Prime|NBA TV|TNT|truTV|Max)$/i;
-const NY_LOCAL = /^(MSG|MSG\+|MSGSN|YES|YES Network)$/i;
+const NY_LOCAL = /\b(MSG|YES)\b/i; // ESPN writes e.g. "MSG", "DAZN (YES)"
 const NY_TEAMS = new Set(["18", "17"]); // Knicks, Nets
 
 export interface StarRow { name_norm: string; team_espn_id: string | null; status: string | null }
@@ -27,7 +27,7 @@ export function tvChips(g: Pick<GameRow, "tv" | "home" | "away">): Tv {
   const ny = g.tv.filter((n) => NY_LOCAL.test(n.trim()));
   const nyGame = NY_TEAMS.has(g.home.id) || NY_TEAMS.has(g.away.id);
   if (national.length) return { chips: [...new Set(national.map((n) => (/prime/i.test(n) ? "Prime" : n)))], cantWatch: false, national: true };
-  if (nyGame) return { chips: ny.length ? ny : ["MSG/YES"], cantWatch: true, national: false };
+  if (nyGame) return { chips: ny.length ? [...new Set(ny.map((n) => n.match(NY_LOCAL)![1].toUpperCase()))] : ["MSG/YES"], cantWatch: true, national: false };
   return { chips: ["League Pass"], cantWatch: false, national: false };
 }
 
