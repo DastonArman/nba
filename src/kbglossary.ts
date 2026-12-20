@@ -8,9 +8,10 @@ export const GLOSSARY: [RegExp, string][] = [
   // full name first (longer forms), so nickname rules never see a half-fixed word
   rule(["Wembenyama", "Wembany", "Wembeny", "Wimbyama", "Wimbanyama", "Wimbenyama", "Wembedyama", "Wimbaniama", "Wimbignan", "Wembeleama", "Wimbanyam", "Wembeama", "Wimbunyama", "Wembiama", "Wemby[- ]?Yama", "Wembe-?Yama", "Wimbayama", "Wimbeny", "Wimbany"], "Wembanyama"),
   rule(["Wembe", "Wimby", "Wemmy"], "Wemby"),
+  rule(["Yaxl", "Yaxle", "Yaxal", "Yaksel", "Yaxell"], "Yaxel"),
 ];
 /** Prefilters for the sweep (SQLite LIKE is case-insensitive for ASCII). */
-export const GLOSSARY_LIKES = ["%wembe%", "%wimb%", "%wemmy%", "%wembany%", "%wembi%", "%wembeleama%", "%wemby-yama%", "%wemby yama%"];
+export const GLOSSARY_LIKES = ["%wembe%", "%wimb%", "%wemmy%", "%wembany%", "%wembi%", "%wembeleama%", "%wemby-yama%", "%wemby yama%", "%yaxl%", "%yaxal%", "%yaksel%", "%yaxell%"];
 
 const keepCase = (m: string, to: string) => (m[0] === m[0].toLowerCase() && m[0] !== m[0].toUpperCase() ? to[0].toLowerCase() + to.slice(1) : to);
 export function applyGlossary(text: string): { text: string; changes: [string, string][] } {
