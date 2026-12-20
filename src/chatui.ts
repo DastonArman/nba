@@ -18,7 +18,7 @@ function chip(s){const l=[s.show,s.speaker?last(s.speaker):"",short(s.date)].fil
  return s.link?'<a class="chip" target="_blank" rel="noopener" href="'+E(s.link)+'" title="'+E(s.quote||"")+'">'+E(l)+'</a>':'<span class="chip" title="'+E(s.quote||"")+'">'+E(l)+'</span>'}
 function md(text,S){
  let t=E(text);
- t=t.replace(/[ \t]*⟦[\d,]+⟧/g,"");
+ t=t.replace(/⟦[\d,]+⟧/g,"").replace(/[ \t]+([.,;:!?])/g,"$1").replace(/[ \t]{2,}/g," ");
  const inl=x=>x.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g,"$1<em>$2</em>");
  const out=[],L=t.split("\n");let ul=false;
  for(let i=0;i<L.length;i++){const l=L[i].trim();

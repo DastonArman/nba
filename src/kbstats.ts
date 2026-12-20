@@ -42,7 +42,7 @@ export async function queryStats(env: Env, a: any) {
     player: r.player.name, team: r.player.team ?? null, season: r.season, phase: r.phase,
     blocks: r.blocks.map((b: any) => ({ source: b.source, model: b.model, as_of: b.as_of, url: b.url, ...(b.qualified === false ? { not_qualified: "below the minutes cutoff, so no percentiles" } : {}),
       ...(b.sample ? { sample: `${b.sample.minutes} min in ${b.sample.games} games` } : {}),
-      values: b.metrics.map((m: any) => `${m.label}: ${m.display}${m.pct_rank != null ? ` (${ord(m.pct_rank)} pct)` : ""}${m.attempts != null ? ` [${m.attempts} att]` : ""}${m.note ? ` [${m.note}]` : ""}${m.stat_type ? ` {${m.stat_type}}` : ""}`),
+      values: b.metrics.map((m: any) => `${m.label}: ${m.display}${m.pct_rank != null ? `, ${ord(m.pct_rank)} percentile` : ""}${m.attempts != null ? `, on ${m.attempts} attempts` : ""}${m.note ? `; ${m.note}` : ""}${m.stat_type ? ` (stat type: ${m.stat_type})` : ""}`),
       ...(b.metrics.some((m: any) => m.noise) ? { noise_by_type: Object.fromEntries(b.metrics.filter((m: any) => m.noise).map((m: any) => [m.stat_type, m.noise])) } : {}) })),
     ...(r.context_line ? { context_line: r.context_line } : {}), ...(r.flag ? { flag: r.flag } : {}), notes: r.notes,
   };
