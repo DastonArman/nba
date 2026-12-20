@@ -8,8 +8,7 @@ export const fmtDate = (iso: string | null) =>
 
 /** Calm mid-century: warm paper, teal ink accent, mustard highlight, serif headings, generous rounding. */
 const CSS = `
-:root{color-scheme:light dark;--bg:#f3eee3;--card:#fbf8f1;--fg:#2a2824;--mut:#6f6a5f;--line:#ddd5c4;--acc:#2f6b66;--acc2:#c4811c;--warn:#b4502d;--chip:#e6efec}
-@media(prefers-color-scheme:dark){:root{--bg:#191815;--card:#211f1b;--fg:#ebe7dc;--mut:#9d978a;--line:#34312a;--acc:#6fb3aa;--acc2:#e0a54a;--warn:#e8825a;--chip:#25332f}}
+:root{color-scheme:light;--bg:#f7f3ea;--card:#fffdf8;--fg:#1f1b16;--mut:#6e655a;--line:#e7dfd1;--acc:#b5541c;--acc2:#d08a4e;--warn:#b42318;--live:#b42318;--chip:#f3e3d3}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{overflow-wrap:anywhere;margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,sans-serif}
 main{max-width:720px;margin:0 auto;padding:22px 18px 90px}
 h1,h2.serif{font:600 26px/1.2 ui-serif,Georgia,serif;margin:0 0 4px;letter-spacing:-.01em}
@@ -21,12 +20,12 @@ td,th{padding:7px 8px 7px 0;border-bottom:1px solid var(--line)}td.n,th.n{text-a
 form.s{display:flex;gap:8px;margin:18px 0 0}
 input[type=text],input[type=password],select,textarea{width:100%;padding:11px 13px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit}
 textarea{resize:vertical;min-height:58px}
-button,.btn{padding:10px 18px;border:0;border-radius:999px;background:var(--acc);color:var(--bg);font:600 14px system-ui;cursor:pointer;text-decoration:none;display:inline-block}
+button,.btn{padding:10px 18px;border:0;border-radius:999px;background:var(--acc);color:#fff;font:600 14px system-ui;cursor:pointer;text-decoration:none;display:inline-block}
 button.ghost,.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:default}
 .item{padding:12px 0;border-bottom:1px solid var(--line)}.item a.t{font-size:17px;text-decoration:none}
 .snip{font-size:14px;color:var(--mut);margin-top:4px}mark{background:#f3d9a4;color:#000;border-radius:2px}
 .nav{display:flex;align-items:center;gap:16px;font:14px system-ui;margin-bottom:26px;overflow-x:auto}.nav a{text-decoration:none;color:var(--mut);white-space:nowrap;overflow-wrap:normal}.nav a.on{color:var(--fg);font-weight:600}
-.nav .mk{width:14px;height:14px;border-radius:50%;background:var(--acc2);box-shadow:7px 0 0 -2px var(--acc);margin-right:10px}.nav .sp{flex:1}
+.nav .mk{width:14px;height:14px;border-radius:50%;background:var(--acc);margin-right:4px}.nav .sp{flex:1}
 blockquote{margin:6px 0 0;padding-left:12px;border-left:3px solid var(--acc2);font-size:14px;color:var(--mut)}.claim{padding:14px 0;border-bottom:1px solid var(--line)}.none{padding:16px;border:1px solid var(--line);border-radius:12px}
 .scroll{overflow-x:auto}.body{white-space:pre-wrap}.warn{color:var(--warn)}footer{margin-top:40px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:14px 0}
@@ -35,7 +34,7 @@ blockquote{margin:6px 0 0;padding-left:12px;border-left:3px solid var(--acc2);fo
 .q{font:600 19px/1.3 ui-serif,Georgia,serif;margin:0 0 10px}
 .ans h3{font:600 12px system-ui;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin:18px 0 6px}.ans .tw{overflow-x:auto;margin:6px 0 12px}.ans table{font-size:13px;min-width:480px}.ans th{padding-right:10px}.ans p{margin:0 0 10px}.ans ul{margin:0 0 10px;padding-left:20px}.ans li{margin:3px 0}
 .chip{display:inline-block;font:12px/1.5 system-ui;padding:0 8px;margin:0 2px;border-radius:999px;background:var(--chip);color:var(--acc);text-decoration:none;white-space:nowrap;vertical-align:1px}
-.chip:hover{background:var(--acc);color:var(--bg)}
+.chip:hover{background:var(--acc);color:#fff}
 .card{min-width:0;overflow:hidden}.stat{font-size:13px;color:var(--mut);min-height:18px}
 details.srcs{margin-top:10px;font-size:13px}details.srcs summary{cursor:pointer;color:var(--mut)}details.srcs li{margin:12px 0;list-style:none}details.srcs a.open{display:inline-block;margin-top:6px;font-size:12px;color:var(--acc)}details.srcs ul{padding-left:0}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}

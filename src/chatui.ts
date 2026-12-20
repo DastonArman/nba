@@ -1,6 +1,7 @@
 import { USERS } from "./auth";
 import { cleanSrc, friendlyError, type RunRow } from "./chat";
 import { esc, nav, page } from "./ui";
+import { LIVE_CSS, POLL } from "./live";
 
 const whoName = (id: string) => USERS.find((u) => u.id === id)?.name ?? id;
 const when = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
@@ -70,22 +71,23 @@ const starters = (team: string) => [
   "What changed in people's minds about a contender this month?",
 ];
 
-export function askPage(user: { id: string; name: string; team: string }, recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean }, teams: string[]) {
-  const opts = [...new Set([user.team, ...teams])].map((t) => `<option ${t === user.team ? "selected" : ""}>${esc(t)}</option>`).join("") + `<option value="none">No lens</option>`;
+export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean }, _teams: string[], board = "") {
   const script = JS + String.raw`
-document.querySelectorAll(".st").forEach(b=>b.onclick=()=>{$("#q").value=b.textContent;$("#f").requestSubmit();$("#st").remove()});
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");const deeperOk=${budget.sonnet_ok};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)return;btn.disabled=true;
  const c=card({question:text,model:"Haiku",who:${JSON.stringify(user.name)}});box.prepend(c);
- ask({question:text,lens:$("#lens").value},c,ev=>{deeperBtn(c,ev.qid,box,deeperOk);const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)}).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
-q.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey))form.requestSubmit()});`;
-  return page("Ask", `${nav("ask")}<h1>Ask the library</h1><p class="sub">Answers come only from the shows you follow.</p>
-<form id="f"><textarea id="q" rows="2" placeholder="What are people saying about…" autofocus></textarea>
-<div class="row"><select id="lens" aria-label="Team lens">${opts}</select><span class="sp"></span>${budget.haiku_ok ? `<button id="go">Ask</button>` : `<span class="warn">Budget used up this month.</span>`}</div></form>
-<div class="starters" id="st"><div class="meta">Try</div>${starters(user.team).map((t) => `<button type="button" class="ghost st">${esc(t)}</button>`).join("")}</div>
+ ask({question:text},c,ev=>{deeperBtn(c,ev.qid,box,deeperOk);const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)}).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
+q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});` + (board ? POLL : "");
+  return page("Ask", `${nav("ask")}<div class="hero"><h1>Ask the library</h1>
+<form id="f" class="askbox"><textarea id="q" rows="1" placeholder="What are people saying about…" autofocus></textarea>${budget.haiku_ok ? `<button id="go">Ask</button>` : `<span class="warn">Budget used up this month.</span>`}</form>
+<p class="sub">Answers come only from the shows you follow. <a href="/history">Past questions</a></p></div>
 <div id="out"></div>
-${recent.length ? `<h2>Recent</h2><div class="hist">${recent.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div><div class="meta">${esc(whoName(r.user_id))} · ${when(r.at)}</div></a>`).join("")}</div>` : ""}`, { script });
+${board ? `<section class="tonight"><div id="live" data-src="/api/live/board">${board}</div></section>` : ""}`, { script, css: LIVE_CSS + HOME_CSS });
 }
+const HOME_CSS = `.hero{text-align:center;padding:40px 0 18px}.hero h1{font-size:30px;margin-bottom:18px}.hero .sub{margin-top:10px}
+.askbox{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 6px;box-shadow:0 1px 3px #0000000d;text-align:left}
+.askbox textarea{border:0;background:transparent;min-height:44px;resize:none;padding:10px;font-size:16px}.askbox textarea:focus{outline:none}.askbox:focus-within{border-color:var(--acc)}
+.askbox button{flex:none;border-radius:12px}.tonight{margin-top:34px}#out .card:first-child{margin-top:8px}`;
 
 export function historyPage(rows: { qid: number; user_id: string; question: string; at: number; model: string; snip: string | null; status: string }[], q: string, next: number | null) {
   return page("History", `${nav("history")}<h1>History</h1><p class="sub">Everything either of you has asked.</p>

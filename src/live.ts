@@ -8,6 +8,7 @@
 import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
 import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
+import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -51,7 +52,6 @@ const periodName = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}
 export interface Side { id: string; abbr: string; name: string; short: string; score: number; record: string; color: string }
 export interface GameRow { id: string; state: "pre" | "in" | "post"; detail: string; start: string; away: Side; home: Side; tv: string[] }
 
-const TV_KEEP = /League Pass|ESPN|ABC|NBC|Peacock|Prime|NBA TV|TNT|truTV|Max/i;
 function side(c: any): Side {
   const t = c?.team ?? {};
   const rec = (c?.records ?? c?.record ?? []).find((r: any) => (r.type ?? "total") === "total") ?? (c?.records ?? c?.record ?? [])[0];
@@ -62,7 +62,7 @@ function tvOf(comp: any): string[] {
   const names = new Set<string>();
   for (const b of comp?.broadcasts ?? []) for (const n of b.names ?? []) names.add(String(n));
   for (const g of comp?.geoBroadcasts ?? []) if (g?.media?.shortName) names.add(String(g.media.shortName));
-  return [...names].filter((n) => TV_KEEP.test(n)).slice(0, 3);
+  return [...names].filter((n) => n.trim()).slice(0, 6);
 }
 export function parseScoreboard(sb: any): GameRow[] {
   const out: GameRow[] = [];
@@ -77,11 +77,10 @@ export function parseScoreboard(sb: any): GameRow[] {
   }
   return out;
 }
-/** Lens team first, then live, then upcoming by tip, then finals. */
-export function sortBoard(games: GameRow[], lens: string): GameRow[] {
-  const mine = (g: GameRow) => !!lens && [g.home, g.away].some((s) => s.name.includes(lens) || s.short === lens);
-  const rank = (g: GameRow) => (mine(g) ? 0 : g.state === "in" ? 1 : g.state === "pre" ? 2 : 3);
-  return [...games].sort((a, b) => rank(a) - rank(b) || a.start.localeCompare(b.start));
+/** Live first, then upcoming best watch score first (tip time breaks ties), then finals. */
+export function sortBoard(games: GameRow[], score: (g: GameRow) => number = () => 0): GameRow[] {
+  const rank = (g: GameRow) => (g.state === "in" ? 0 : g.state === "pre" ? 1 : 2);
+  return [...games].sort((a, b) => rank(a) - rank(b) || score(b) - score(a) || a.start.localeCompare(b.start));
 }
 
 /* ---------- one game ---------- */
@@ -276,6 +275,14 @@ export const LIVE_CSS = `
 .gm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none}
 .gm .t{font-size:16px}.gm .t b{font-variant-numeric:tabular-nums}.gm .r{text-align:right;font-size:13px;color:var(--mut)}.gm .r.lv{color:var(--warn)}
 .gm .tv{grid-column:1/-1;font-size:12px;color:var(--mut)}.mine{font-size:11px;font-weight:700;color:var(--acc);background:var(--chip);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:2px}
+.bh{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 2px 8px}
+.gr{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px}
+.gr .wh{font-size:13px;color:var(--mut);white-space:nowrap}.gr .lvt{color:var(--live);font-weight:600}
+.gr .tms{font-size:15px;line-height:1.35}.gr .tms .n{font-variant-numeric:tabular-nums}.gr .tms small{color:var(--mut);font-size:12px;margin-left:6px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.tvc{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--fg);white-space:nowrap}.tvc.bad{background:#fde2e0;color:#9f1d14}
+.gr .rt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.wt{font-size:11px;border:1px solid;border-radius:999px;padding:1px 7px;white-space:nowrap;cursor:help}.wt.must{color:var(--acc);border-color:var(--acc)}.wt.may,.wt.skip{color:var(--mut);border-color:var(--line)}
+.op{font-size:13px;font-weight:600;color:var(--acc);text-decoration:none}
+.startbox{text-align:center;padding:10px 0}.startbox button{padding:12px 34px;font-size:16px}.startbox .sub{max-width:420px;margin:10px auto 0}
 details.more summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14px;padding:6px 0}
 `;
 
@@ -314,7 +321,7 @@ function fullBox(g: LiveGame): string {
 
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, pre = ""): string {
-  const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${esc(periodName(g.period))} ${esc(g.clock)}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(g.tv.join(" · "))}`;
+  const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${esc(periodName(g.period))} ${esc(g.clock)}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const team = (s: "home" | "away") => `<div class="tm"><i style="color:${g[s].color}">${g.state === "pre" ? "&nbsp;" : g[s].score}</i>${esc(g[s].abbr)}<small>${esc(g[s].record)}</small></div>`;
   let body = "";
   if (g.state === "pre") {
@@ -330,34 +337,69 @@ export function renderGame(g: LiveGame, pre = ""): string {
   return `<div class="gl" data-state="${g.state}"><div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}</div>${g.state === "pre" ? pre + body : body + pre}<div class="src">${cite}</div></div>`;
 }
 
-export function renderBoard(games: GameRow[], lens: string, night: string, fetchedAt: number): string {
+export function renderBoard(games: GameRow[], night: string, fetchedAt: number, stars: StarRow[] = []): string {
   const d = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-  if (!games.length) return `<p class="sub">No games on ${esc(d)}.</p>`;
-  const rows = sortBoard(games, lens).map((g) => {
-    const mine = !!lens && [g.home, g.away].some((s) => s.name.includes(lens));
-    const score = g.state === "pre" ? `${esc(g.away.abbr)} @ ${esc(g.home.abbr)}` : `${esc(g.away.abbr)} <b>${g.away.score}</b> @ ${esc(g.home.abbr)} <b>${g.home.score}</b>`;
-    const right = g.state === "pre" ? esc(tipET(g.start)) : esc(g.detail);
-    return `<a class="gm" href="/game/${esc(g.id)}"><span class="t">${score}${mine ? `<span class="mine">Your team</span>` : ""}</span><span class="r${g.state === "in" ? " lv" : ""}">${right}</span>${g.tv.length ? `<span class="tv">${esc(g.tv.join(" · "))}</span>` : ""}</a>`;
+  if (!games.length) return `<div data-state="post"><p class="sub">No games on ${esc(d)}.</p></div>`;
+  const info = new Map(games.map((g) => { const tv = tvChips(g); return [g.id, { tv, w: watchScore(g, stars, tv) }]; }));
+  const rows = sortBoard(games, (g) => info.get(g.id)!.w.score).map((g) => {
+    const { tv, w } = info.get(g.id)!;
+    const tm = (s: "away" | "home") => `<b>${esc(g[s].abbr)}</b>${g.state === "pre" ? "" : ` <b class="n">${g[s].score}</b>`}<small>${esc(g[s].record)}</small>`;
+    const when = g.state === "pre" ? esc(tipET(g.start).replace(/\s*ET$/, "")) : g.state === "in" ? `<span class="lvt">${esc(g.detail)}</span>` : esc(g.detail || "Final");
+    const chips = tv.chips.map((c) => `<span class="tvc${tv.cantWatch ? " bad" : ""}">${esc(c)}</span>`).join("") + (tv.cantWatch ? `<span class="tvc bad">Can't watch</span>` : "");
+    const tier = `<span class="wt ${w.tier === "Must watch" ? "must" : w.tier === "Maybe" ? "may" : "skip"}" title="${esc(w.why.join(", ") || "No tracked teams or players")}">${w.tier} ${w.score}</span>`;
+    return `<div class="gr"><div class="wh">${when}</div><div class="mt"><div class="tms"><div>${tm("away")}</div><div>${tm("home")}</div></div><div class="chips">${chips}</div></div><div class="rt">${tier}<a class="op" href="/game/${esc(g.id)}">Open</a></div></div>`;
   }).join("");
-  return `<div data-state="${games.some((g) => g.state !== "post") ? "in" : "post"}"><p class="sub">${esc(d)}</p>${rows}<p class="src">ESPN scoreboard, updated ${ago(fetchedAt)}.</p></div>`;
+  return `<div data-state="${games.some((g) => g.state !== "post") ? "in" : "post"}"><div class="bh">Tonight · ${esc(d)} · ET</div>${rows}<p class="src">ESPN scoreboard, updated ${ago(fetchedAt)}. Watch score is a rough seed (teams and players you like or skip, national TV, injuries from ESPN); hover a badge for the math.</p></div>`;
 }
 
-const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
+export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
 const tick=async()=>{if(document.hidden||el.firstElementChild?.dataset.state==="post")return;try{const r=await fetch(src,{cache:"no-store"});if(r.ok)el.innerHTML=await r.text()}catch(e){}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
 setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()})}`;
 
 const errBox = (e: unknown) => `<div data-state="in"><div class="err">ESPN didn't answer (${esc(String((e as Error)?.message ?? e))}). Trying again in 20s. Nothing shown is guessed.</div></div>`;
 
-export async function boardFragment(env: Env, lens: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<string> {
-  void env;
-  const night = nightOf(now);
-  try { return renderBoard(parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${night}`, fetcher, now.getTime())), lens, night, now.getTime()); }
-  catch (e) { return errBox(e); }
+let starCache: { at: number; rows: StarRow[] } | null = null;
+async function stars(env: Env, now: number): Promise<StarRow[]> {
+  if (starCache && now - starCache.at < 600_000) return starCache.rows;
+  const rows = await loadStars(env.STATS_DB).catch(() => starCache?.rows ?? []);
+  starCache = { at: now, rows };
+  return rows;
 }
+export async function boardFragment(env: Env, fetcher: typeof fetch = fetch, now = new Date()): Promise<string> {
+  const night = nightOf(now);
+  try {
+    const [sb, st] = await Promise.all([espnJson(`${ESPN}/scoreboard?dates=${night}`, fetcher, now.getTime()), stars(env, now.getTime())]);
+    return renderBoard(parseScoreboard(sb), night, now.getTime(), st);
+  } catch (e) { return errBox(e); }
+}
+
+/* ---------- Start: nothing per-game is fetched or written until someone taps Start (shared by both users) ---------- */
+const STARTED_DDL = "CREATE TABLE IF NOT EXISTS live_started (event_id TEXT PRIMARY KEY, started_by TEXT NOT NULL, at INTEGER NOT NULL)";
+export async function isStarted(env: Env, id: string): Promise<boolean> {
+  await env.DB.prepare(STARTED_DDL).run();
+  return !!(await env.DB.prepare("SELECT 1 x FROM live_started WHERE event_id = ?").bind(id).first());
+}
+export async function startGame(env: Env, id: string, user: string, now = new Date()): Promise<void> {
+  await env.DB.prepare(STARTED_DDL).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO live_started (event_id, started_by, at) VALUES (?, ?, ?)").bind(id, user, Math.floor(now.getTime() / 1000)).run();
+}
+/** Before Start: only the scoreboard row (shared, cached 15s with the homepage). */
+async function basicsFragment(id: string, fetcher: typeof fetch, now: Date): Promise<string> {
+  let g: GameRow | undefined;
+  try { g = parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${nightOf(now)}`, fetcher, now.getTime())).find((x) => x.id === id); } catch { /* basics are optional */ }
+  const tv = g ? tvChips(g) : null;
+  const team = (s: "home" | "away") => g ? `<div class="tm"><i style="color:${g[s].color}">${g.state === "pre" ? "&nbsp;" : g[s].score}</i>${esc(g[s].abbr)}<small>${esc(g[s].record)}</small></div>` : "";
+  const status = !g ? "" : g.state === "in" ? `<span class="lv">LIVE</span><b>${esc(g.detail)}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tv!.chips.join(" · "))}`;
+  return `<div class="gl" data-state="idle">${g ? `<div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}</div>` : `<p class="sub">This game isn't on tonight's board.</p>`}
+<div class="startbox"><button type="button" onclick="this.disabled=true;fetch('/api/live/start/${esc(id)}',{method:'POST'}).then(()=>location.reload())">Start</button>
+<p class="sub">Loads the live stats and writes the pregame read. Nothing else runs for this game until then. Starting it starts it for both of you.</p></div></div>`;
+}
+
 /** Opening a game is the opt-in: the first open before or during the game queues the pregame read (Haiku, saved once). Finished games never build one. */
 export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean> } = {}): Promise<string> {
   const now = opts.now ?? new Date();
+  if (!(await isStarted(env, id).catch(() => false))) return basicsFragment(id, opts.fetcher ?? fetch, now);
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
     let pre = "";
@@ -372,8 +414,8 @@ export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeo
   } catch (e) { return errBox(e); }
 }
 
-export async function gamesPage(env: Env, user: { team: string }) {
-  const frag = await boardFragment(env, user.team);
+export async function gamesPage(env: Env) {
+  const frag = await boardFragment(env);
   return page("Games", `${nav("games")}<h1>Tonight</h1><div id="live" data-src="/api/live/board">${frag}</div>`, { css: LIVE_CSS, script: POLL });
 }
 export async function gamePage(env: Env, id: string, opts: Parameters<typeof gameFragment>[2] = {}) {

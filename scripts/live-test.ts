@@ -1,6 +1,7 @@
 /** Tests for the live game view parsers and renderers (src/live.ts). Run: npm run test:live
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
 import { parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline } from "../src/live";
+import { watchScore, tvChips } from "../src/watch";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -66,7 +67,7 @@ const ph = renderGame(pre, `<details class="more pre" open><summary>Pregame read
 ok(pre.players.length === 0 && pre.injuries.length === 1 && pre.injuries[0].name === "J. Morant", "pregame injuries filtered");
 ok(ph.indexOf("Pregame read") < ph.indexOf("Injury report"), "pregame read leads before tip");
 ok(renderGame(g, "PRE").indexOf("PRE") > renderGame(g, "PRE").indexOf("Top 3 each"), "pregame read folds below during the game");
-ok(ph.includes("League Pass") && !ph.includes("Space City"), "TV chips filtered");
+ok(ph.includes("League Pass") && !ph.includes("Space City"), "TV: local-only game shows League Pass");
 
 // scoreboard
 const sb = { events: [
@@ -75,10 +76,26 @@ const sb = { events: [
   { id: "3", date: "2026-12-20T01:00Z", competitions: [{ status: { type: { state: "in", shortDetail: "Q2 4:00" } }, competitors: [team("10", "HOU", "Houston Rockets", "Rockets", "ce1141", true, 50, ""), team("29", "MEM", "Memphis Grizzlies", "Grizzlies", "5d76a9", false, 48, "")] }] },
   { id: "4", date: "2026-12-20T00:30Z", competitions: [{ status: { type: { state: "pre" } }, competitors: [team("5", "CLE", "Cleveland Cavaliers", "Cavaliers", "860038", true, 0, ""), team("6", "DET", "Detroit Pistons", "Pistons", "c8102e", false, 0, "")] }] }] };
 const rows = parseScoreboard(sb);
-ok(sortBoard(rows, "Warriors").map((r) => r.id).join() === "2,3,4,1", "Warriors lens pinned, then live, pre, final");
-ok(sortBoard(rows, "Rockets").map((r) => r.id).join() === "3,4,2,1", "Rockets lens pinned");
-const bh = renderBoard(rows, "Rockets", "20261219", 0);
-ok(bh.includes("Your team") && bh.includes('href="/game/3"') && bh.includes("Sat, Dec 19"), "board render");
+ok(sortBoard(rows).map((r) => r.id).join() === "3,4,2,1", "live, then pre by tip, then final");
+ok(sortBoard(rows, (g) => (g.id === "2" ? 50 : 0)).map((r) => r.id).join() === "3,2,4,1", "pre sorted by watch score");
+const stars = [{ name_norm: "stephen curry", team_espn_id: "9", status: null }, { name_norm: "luka doncic", team_espn_id: "13", status: "Out" }, { name_norm: "kevin durant", team_espn_id: "10", status: null }];
+const bh = renderBoard(rows, "20261219", 0, stars);
+ok(bh.includes('href="/game/3"') && bh.includes("Sat, Dec 19") && !bh.includes("Your team"), "board render, no lens pin");
+ok(bh.indexOf('href="/game/2"') < bh.indexOf('href="/game/4"'), "GS-LAL ranks above CLE-DET");
+// watch score: Warriors 50 + Curry 55 + Luka out (disliked) +10 = 115, League Pass (no national)
+const w2 = watchScore(rows[1], stars, tvChips(rows[1]));
+ok(w2.score === 115 && w2.tier === "Must watch" && w2.why.includes("Luka Doncic out +10"), `watch GS-LAL ${w2.score} ${w2.why}`);
+const w3 = watchScore(rows[2], stars, tvChips(rows[2]));
+ok(w3.score === 10 && w3.tier === "Skip", `watch HOU-MEM ${w3.score}`); // Rockets 20, Durant -10
+ok(watchScore({ ...rows[1], state: "post" }, [{ name_norm: "stephen curry", team_espn_id: "9", status: "Out" }], tvChips(rows[1])).score === 105, "finished games ignore injuries");
+// TV: national beats local; Knicks/Nets with only MSG/YES = can't watch
+const nyk = (tv: string[]) => ({ tv, home: { id: "18" } as any, away: { id: "2" } as any });
+ok(JSON.stringify(tvChips(nyk(["MSG", "NBC Sports Boston"]))) === JSON.stringify({ chips: ["MSG"], cantWatch: true, national: false }), "MSG-only Knicks game flagged");
+ok(tvChips(nyk(["ESPN", "MSG"])).cantWatch === false && tvChips(nyk(["ESPN", "MSG"])).chips.join() === "ESPN", "national Knicks game watchable");
+ok(tvChips({ tv: ["Prime Video", "FanDuel SN"], home: { id: "1" } as any, away: { id: "2" } as any }).chips.join() === "Prime", "Prime normalized");
+ok(tvChips({ tv: ["Space City Home Network"], home: { id: "10" } as any, away: { id: "29" } as any }).chips.join() === "League Pass", "local-only = League Pass");
+const nb = renderBoard([{ ...rows[3], home: { ...rows[3].home, id: "18", abbr: "NYK" }, tv: ["MSG"] }], "20261219", 0);
+ok(nb.includes("Can't watch") && nb.includes("Blacked out −20"), "board shows blackout flag + math");
 
 // time helpers
 ok(nightOf(new Date("2026-12-20T04:50:00Z")) === "20261219", "11:50 PM ET is Dec 19 night");
