@@ -62,9 +62,10 @@ ok(renderGame(f).includes('data-state="post"') && renderGame(f).includes("What m
 
 // pregame: no score, injuries Out only
 const pre = parseSummary(summary("pre"), base);
-const ph = renderGame(pre, [{ speaker: "Zach Lowe", show: "The Zach Lowe Show", published: "2026-12-17", text: "Houston's size is a <problem>.", link: "https://example.com/ep?t=60" }]);
+const ph = renderGame(pre, `<details class="more pre" open><summary>Pregame read</summary>x</details>`);
 ok(pre.players.length === 0 && pre.injuries.length === 1 && pre.injuries[0].name === "J. Morant", "pregame injuries filtered");
-ok(ph.includes("What your shows said this week (1)") && ph.includes("Zach Lowe, The Zach Lowe Show, Dec 17") && ph.includes("&lt;problem&gt;"), "takes render + escape");
+ok(ph.indexOf("Pregame read") < ph.indexOf("Injury report"), "pregame read leads before tip");
+ok(renderGame(g, "PRE").indexOf("PRE") > renderGame(g, "PRE").indexOf("Top 3 each"), "pregame read folds below during the game");
 ok(ph.includes("League Pass") && !ph.includes("Space City"), "TV chips filtered");
 
 // scoreboard

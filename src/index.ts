@@ -311,13 +311,14 @@ export default {
       const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
+    const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: async () => (await chatBudget(env)).haiku_ok };
     if (url.pathname === "/games") return gamesPage(env, user);
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
-    if (gm) return gamePage(env, gm[1]);
+    if (gm) return gamePage(env, gm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
     if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.team));
     const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
-    if (lg) return frag(await gameFragment(env, lg[1]));
+    if (lg) return frag(await gameFragment(env, lg[1], liveOpts));
     if (url.pathname === "/explore") return explorePage(env, url.searchParams);
     if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/library") return library(env, (url.searchParams.get("q") ?? "").trim());

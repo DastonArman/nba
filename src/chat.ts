@@ -9,6 +9,7 @@ import { logAnswer, logUsage } from "./kbusage";
 import { visibleTools } from "./mcp";
 import { visibleCond } from "./kbchange";
 import type { UserId } from "./auth";
+import { liveReadSpend } from "./livepre";
 
 /** Website chat (Phase 1). Messages API (Haiku 5.5 by default, Sonnet 5.5 only on "Go deeper"), tools run in process,
  *  hits go back as search_result blocks so the API's native citations come out as source chips. Everything is traced in D1
@@ -34,7 +35,7 @@ const monthStart = () => { const d = new Date(); return Math.floor(Date.UTC(d.ge
 export async function chatBudget(env: Env) {
   await ensureChat(env);
   const cap = Math.min(CHAT_CAP_USD, Number(await getSetting(env, "chat_cap_usd")) || CHAT_CAP_USD);
-  const spent = (await env.DB.prepare("SELECT COALESCE(SUM(usd),0) s FROM chat_runs WHERE at >= ?").bind(monthStart()).first<{ s: number }>())?.s ?? 0;
+  const spent = ((await env.DB.prepare("SELECT COALESCE(SUM(usd),0) s FROM chat_runs WHERE at >= ?").bind(monthStart()).first<{ s: number }>())?.s ?? 0) + await liveReadSpend(env, monthStart()); // pregame reads share the site cap
   return { cap, spent, sonnet_ok: spent + EST.sonnet <= cap * SONNET_STOP_FRAC, haiku_ok: spent + EST.haiku <= cap };
 }
 export const costOf = (model: string, u: { in: number; out: number; cr: number; cw: number }) => {

@@ -1,12 +1,13 @@
 /**
  * Live game view ("Glance"): tonight's games list + one calm page per game.
  * Live data comes only from ESPN's keyless site API (the NBA's own CDN blocks cloud egress).
- * Season baselines come from the nba-stats D1 (PBPStats totals). Pregame takes come from the library (getEvidence), cached once per game.
+ * Season baselines come from the nba-stats D1 (PBPStats totals). The pregame read (src/livepre.ts) is built once, on the first open.
+ * Nothing here runs on a schedule: opening a page is the only trigger.
  * Pure parsers/renderers are exported for scripts/live-test.ts.
  */
 import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
-import { getEvidence } from "./kbevidence";
+import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -247,35 +248,12 @@ export async function loadGame(env: Env, id: string, fetcher: typeof fetch = fet
   return g;
 }
 
-/* ---------- pregame takes (library), fetched once per game and stored ---------- */
-export interface Take { speaker: string; show: string; published: string; text: string; link: string | null }
-async function ensureTakes(env: Env) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS live_takes (event_id TEXT PRIMARY KEY, at TEXT NOT NULL, takes TEXT NOT NULL)").run(); }
 export function trimQuote(t: string, max = 260): string {
   const s = t.replace(/\s+/g, " ").trim();
   if (s.length <= max) return s;
   const cut = s.slice(0, max), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
   return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")) + " …";
 }
-export async function pregameTakes(env: Env, g: { id: string; home: Side; away: Side }, now = new Date()): Promise<Take[]> {
-  await ensureTakes(env);
-  const have = await env.DB.prepare("SELECT takes FROM live_takes WHERE event_id = ?").bind(g.id).first<{ takes: string }>();
-  if (have) return JSON.parse(have.takes);
-  const since = new Date(now.getTime() - 7 * 86400_000).toISOString().slice(0, 10);
-  const takes: Take[] = [], seen = new Set<number>();
-  let failed = false;
-  for (const s of [g.away, g.home]) {
-    const r: any = await getEvidence(env, { query: s.name, since, limit: 3 }).catch(() => { failed = true; return null; });
-    for (const h of (r?.hits ?? []).slice(0, 2)) {
-      if (seen.has(h.segment_id) || !h.speaker) continue;
-      seen.add(h.segment_id);
-      takes.push({ speaker: String(h.speaker), show: String(h.show), published: String(h.published ?? ""), text: trimQuote(String(h.text)), link: h.link ?? null });
-    }
-  }
-  if (failed) return takes; // retry on the next load instead of caching a gap
-  await env.DB.prepare("INSERT OR REPLACE INTO live_takes (event_id, at, takes) VALUES (?, ?, ?)").bind(g.id, now.toISOString(), JSON.stringify(takes)).run();
-  return takes;
-}
-
 /* ---------- rendering ---------- */
 export const LIVE_CSS = `
 .gl{display:flex;flex-direction:column;gap:12px}
@@ -334,15 +312,8 @@ function fullBox(g: LiveGame): string {
   return `<details class="more"><summary>Full box score</summary>${ls}${t("away")}${t("home")}</details>`;
 }
 
-function takesHtml(takes: Take[]): string {
-  if (!takes.length) return "";
-  const date = (d: string) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "");
-  return `<details class="more tk"><summary>What your shows said this week (${takes.length})</summary>${takes.map((t) =>
-    `<p>“${esc(t.text)}”</p><div class="by">${esc(t.speaker)}, ${esc(t.show)}, ${esc(date(t.published))}${t.link ? ` · <a href="${esc(t.link)}" rel="noopener">Listen</a>` : ""}</div>`).join("")}<p class="src">From your library, past 7 days. Fetched once before tip.</p></details>`;
-}
-
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, takes: Take[] = []): string {
+export function renderGame(g: LiveGame, pre = ""): string {
   const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${esc(periodName(g.period))} ${esc(g.clock)}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(g.tv.join(" · "))}`;
   const team = (s: "home" | "away") => `<div class="tm"><i style="color:${g[s].color}">${g.state === "pre" ? "&nbsp;" : g[s].score}</i>${esc(g[s].abbr)}<small>${esc(g[s].record)}</small></div>`;
   let body = "";
@@ -355,8 +326,8 @@ export function renderGame(g: LiveGame, takes: Take[] = []): string {
     body = `${wpSvg(g)}<div class="bx"><div class="lab">${g.state === "in" ? "What matters right now" : "What mattered"}</div>${mo}</div>
 <div class="bx"><div class="lab">Top 3 each</div>${tops}</div>${fullBox(g)}`;
   }
-  const cite = `ESPN ${g.state === "in" ? "live" : "box score"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win % = ESPN model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
-  return `<div class="gl" data-state="${g.state}"><div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}</div>${body}${takesHtml(takes)}<div class="src">${cite}</div></div>`;
+  const cite = `ESPN ${g.state === "in" ? "live" : g.state === "post" ? "box score" : "game data"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win % = ESPN model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
+  return `<div class="gl" data-state="${g.state}"><div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}</div>${g.state === "pre" ? pre + body : body + pre}<div class="src">${cite}</div></div>`;
 }
 
 export function renderBoard(games: GameRow[], lens: string, night: string, fetchedAt: number): string {
@@ -384,11 +355,20 @@ export async function boardFragment(env: Env, lens: string, fetcher: typeof fetc
   try { return renderBoard(parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${night}`, fetcher, now.getTime())), lens, night, now.getTime()); }
   catch (e) { return errBox(e); }
 }
-export async function gameFragment(env: Env, id: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<string> {
+/** Opening a game is the opt-in: the first open before or during the game queues the pregame read (Haiku, saved once). Finished games never build one. */
+export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean> } = {}): Promise<string> {
+  const now = opts.now ?? new Date();
   try {
-    const g = await loadGame(env, id, fetcher, now);
-    const takes = await pregameTakes(env, g, now).catch(() => []);
-    return renderGame(g, takes);
+    const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
+    let pre = "";
+    const st = await storedRead(env, id).catch(() => null);
+    if (st?.status === "ok" && st.read) pre = renderRead(st.read, g, g.state === "pre");
+    else if (st?.status === "building" && now.getTime() / 1000 - st.at < 120) pre = `<div class="src">Writing the pregame read. It shows up on the next refresh.</div>`;
+    else if (g.state !== "post" && opts.waitUntil && opts.budgetOk && (st?.status !== "failed" || now.getTime() / 1000 - st.at > 600)) {
+      opts.waitUntil(buildRead(env, g, opts.budgetOk, now));
+      pre = `<div class="src">Writing the pregame read. It shows up on the next refresh.</div>`;
+    } else if (st?.status === "failed" && g.state !== "post") pre = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
+    return renderGame(g, pre);
   } catch (e) { return errBox(e); }
 }
 
@@ -396,7 +376,7 @@ export async function gamesPage(env: Env, user: { team: string }) {
   const frag = await boardFragment(env, user.team);
   return page("Games", `${nav("games")}<h1>Tonight</h1><div id="live" data-src="/api/live/board">${frag}</div>`, { css: LIVE_CSS, script: POLL });
 }
-export async function gamePage(env: Env, id: string) {
-  const frag = await gameFragment(env, id);
-  return page("Game", `${nav("games")}<p class="sub"><a href="/games">← Tonight</a></p><div id="live" data-src="/api/live/game/${esc(id)}">${frag}</div>`, { css: LIVE_CSS, script: POLL });
+export async function gamePage(env: Env, id: string, opts: Parameters<typeof gameFragment>[2] = {}) {
+  const frag = await gameFragment(env, id, opts);
+  return page("Game", `${nav("games")}<p class="sub"><a href="/games">← Tonight</a></p><div id="live" data-src="/api/live/game/${esc(id)}">${frag}</div>`, { css: LIVE_CSS + READ_CSS, script: POLL });
 }
