@@ -278,9 +278,9 @@ export const LIVE_CSS = `
 .bh{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 2px 8px}
 .gr{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px}
 .gr .wh{font-size:13px;color:var(--mut);white-space:nowrap}.gr .lvt{color:var(--live);font-weight:600}
-.gr .tms{font-size:15px;line-height:1.35}.gr .tms .n{font-variant-numeric:tabular-nums}.gr .tms small{color:var(--mut);font-size:12px;margin-left:6px}
+.gr .tms{font-size:15px;line-height:1.35}.gr .tms>div{white-space:nowrap}.gr .tms .n{font-variant-numeric:tabular-nums}.gr .tms small{color:var(--mut);font-size:12px;margin-left:6px}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.tvc{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--fg);white-space:nowrap}.tvc.bad{background:#fde2e0;color:#9f1d14}
-.gr .rt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.wt{font-size:11px;border:1px solid;border-radius:999px;padding:1px 7px;white-space:nowrap;cursor:help}.wt.must{color:var(--acc);border-color:var(--acc)}.wt.may,.wt.skip{color:var(--mut);border-color:var(--line)}
+.gr .rt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.wt{font-size:11px;text-align:right}.wt summary{list-style:none;cursor:pointer;border:1px solid;border-radius:999px;padding:1px 8px;white-space:nowrap;display:inline-block}.wt summary::-webkit-details-marker{display:none}.wt{position:relative}.wt .why{position:absolute;right:0;top:calc(100% + 4px);z-index:5;width:210px;font-size:12px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:0 4px 14px #0000001a;white-space:normal;text-align:left}.wt.must summary{color:var(--acc);border-color:var(--acc)}.wt.may summary,.wt.skip summary{color:var(--mut);border-color:var(--line)}
 .op{font-size:13px;font-weight:600;color:var(--acc);text-decoration:none}
 .startbox{text-align:center;padding:10px 0}.startbox button{padding:12px 34px;font-size:16px}.startbox .sub{max-width:420px;margin:10px auto 0}
 details.more summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14px;padding:6px 0}
@@ -341,15 +341,18 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   const d = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   if (!games.length) return `<div data-state="post"><p class="sub">No games on ${esc(d)}.</p></div>`;
   const info = new Map(games.map((g) => { const tv = tvChips(g); return [g.id, { tv, w: watchScore(g, stars, tv) }]; }));
-  const rows = sortBoard(games, (g) => info.get(g.id)!.w.score).map((g) => {
+  const sorted = sortBoard(games, (g) => info.get(g.id)!.w.score);
+  const best = [...games].filter((g) => g.state !== "post").sort((a, b) => info.get(b.id)!.w.score - info.get(a.id)!.w.score)[0]?.id;
+  const rows = sorted.map((g) => {
     const { tv, w } = info.get(g.id)!;
     const tm = (s: "away" | "home") => `<b>${esc(g[s].abbr)}</b>${g.state === "pre" ? "" : ` <b class="n">${g[s].score}</b>`}<small>${esc(g[s].record)}</small>`;
     const when = g.state === "pre" ? esc(tipET(g.start).replace(/\s*ET$/, "")) : g.state === "in" ? `<span class="lvt">${esc(g.detail)}</span>` : esc(g.detail || "Final");
     const chips = tv.chips.map((c) => `<span class="tvc${tv.cantWatch ? " bad" : ""}">${esc(c)}</span>`).join("") + (tv.cantWatch ? `<span class="tvc bad">Can't watch</span>` : "");
-    const tier = `<span class="wt ${w.tier === "Must watch" ? "must" : w.tier === "Maybe" ? "may" : "skip"}" title="${esc(w.why.join(", ") || "No tracked teams or players")}">${w.tier} ${w.score}</span>`;
+    const label = w.tier === "Skip" ? "Low interest" : w.tier;
+    const tier = g.state === "post" ? "" : `<details class="wt ${w.tier === "Must watch" || (g.id === best && games.length > 1) ? "must" : w.tier === "Maybe" ? "may" : "skip"}"><summary>${g.id === best && games.length > 1 ? "Best tonight" : label}</summary><div class="why">${esc(w.why.join(", ") || "No teams or players you follow")} (score ${w.score})</div></details>`;
     return `<div class="gr"><div class="wh">${when}</div><div class="mt"><div class="tms"><div>${tm("away")}</div><div>${tm("home")}</div></div><div class="chips">${chips}</div></div><div class="rt">${tier}<a class="op" href="/game/${esc(g.id)}">Open</a></div></div>`;
   }).join("");
-  return `<div data-state="${games.some((g) => g.state !== "post") ? "in" : "post"}"><div class="bh">Tonight · ${esc(d)} · ET</div>${rows}<p class="src">ESPN scoreboard, updated ${ago(fetchedAt)}. Watch score is a rough seed (teams and players you like or skip, national TV, injuries from ESPN); hover a badge for the math.</p></div>`;
+  return `<div data-state="${games.some((g) => g.state !== "post") ? "in" : "post"}"><div class="bh">Tonight · ${esc(d)} · ET</div>${rows}<p class="src">ESPN scoreboard, updated ${ago(fetchedAt)}. Watch labels are a rough first pass from the teams and players you like or skip, national TV, and ESPN injuries. Tap one to see why.</p></div>`;
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
@@ -366,11 +369,19 @@ async function stars(env: Env, now: number): Promise<StarRow[]> {
   starCache = { at: now, rows };
   return rows;
 }
+const etHour = (d: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(d);
+const nextDay = (ymd: string) => { const d = new Date(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10).replace(/-/g, ""); };
 export async function boardFragment(env: Env, fetcher: typeof fetch = fetch, now = new Date()): Promise<string> {
   const night = nightOf(now);
   try {
     const [sb, st] = await Promise.all([espnJson(`${ESPN}/scoreboard?dates=${night}`, fetcher, now.getTime()), stars(env, now.getTime())]);
-    return renderBoard(parseScoreboard(sb), night, now.getTime(), st);
+    let games = parseScoreboard(sb), day = night;
+    if (games.length && games.every((g) => g.state === "post") && etHour(now) < 12) {
+      day = nextDay(night);
+      const nx = parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${day}`, fetcher, now.getTime()));
+      if (nx.length) games = nx; else day = night;
+    }
+    return renderBoard(games, day, now.getTime(), st);
   } catch (e) { return errBox(e); }
 }
 
@@ -416,7 +427,7 @@ export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeo
 
 export async function gamesPage(env: Env) {
   const frag = await boardFragment(env);
-  return page("Games", `${nav("games")}<h1>Tonight</h1><div id="live" data-src="/api/live/board">${frag}</div>`, { css: LIVE_CSS, script: POLL });
+  return page("Games", `${nav("games")}<div id="live" data-src="/api/live/board">${frag}</div>`, { css: LIVE_CSS, script: POLL });
 }
 export async function gamePage(env: Env, id: string, opts: Parameters<typeof gameFragment>[2] = {}) {
   const frag = await gameFragment(env, id, opts);

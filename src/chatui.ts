@@ -89,10 +89,12 @@ const HOME_CSS = `.hero{text-align:center;padding:40px 0 18px}.hero h1{font-size
 .askbox textarea{border:0;background:transparent;min-height:44px;resize:none;padding:10px;font-size:16px}.askbox textarea:focus{outline:none}.askbox:focus-within{border-color:var(--acc)}
 .askbox button{flex:none;border-radius:12px}.tonight{margin-top:34px}#out .card:first-child{margin-top:8px}`;
 
+/** Snippets are cut from the markdown answer: drop the markup so "**" and "- " never show. */
+export const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/(^|\s)[-•]\s+/g, "$1").replace(/\s+/g, " ").trim();
 export function historyPage(rows: { qid: number; user_id: string; question: string; at: number; model: string; snip: string | null; status: string }[], q: string, next: number | null) {
   return page("History", `${nav("history")}<h1>History</h1><p class="sub">Everything either of you has asked.</p>
 <form class="s" method="get" action="/history"><input type="text" name="q" value="${esc(q)}" placeholder="Search questions"><button>Search</button></form>
-<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(r.snip)}…</div>` : ""}<div class="meta"><span class="tag">${esc(whoName(r.user_id))}</span> ${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="meta">Nothing yet.</p>`}</div>
+<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta"><span class="tag">${esc(whoName(r.user_id))}</span> ${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="meta">Nothing yet.</p>`}</div>
 ${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q)}&` : ""}before=${next}">Older</a></p>` : ""}`);
 }
 
