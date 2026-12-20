@@ -1,6 +1,6 @@
 /** Tests for the live game view parsers and renderers (src/live.ts). Run: npm run test:live
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
-import { parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline } from "../src/live";
+import { boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline } from "../src/live";
 import { watchScore, tvChips } from "../src/watch";
 
 let fails = 0, n = 0;
@@ -97,6 +97,9 @@ ok(tvChips({ tv: ["Prime Video", "FanDuel SN"], home: { id: "1" } as any, away: 
 ok(tvChips({ tv: ["Space City Home Network"], home: { id: "10" } as any, away: { id: "29" } as any }).chips.join() === "League Pass", "local-only = League Pass");
 const nb = renderBoard([{ ...rows[3], home: { ...rows[3].home, id: "18", abbr: "NYK" }, tv: ["MSG"] }], "20261219", 0);
 ok(nb.includes("Can't watch") && nb.includes("Blacked out −20"), "board shows blackout flag + math");
+ok(nb.includes("<summary>Low interest</summary>") && !/Skip \d|Skip -/.test(nb), "plain label, no raw score on the chip");
+const fin = renderBoard([rows[0]], "20261219", 0);
+ok(!fin.includes('class="wt'), "no watch label on finals");
 
 // time helpers
 ok(nightOf(new Date("2026-12-20T04:50:00Z")) === "20261219", "11:50 PM ET is Dec 19 night");
@@ -111,6 +114,10 @@ ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "sho
   const fake = (async () => { calls++; return new Response(JSON.stringify({ x: 1 }), { status: 200 }); }) as unknown as typeof fetch;
   await espnJson("u1", fake, 0); await espnJson("u1", fake, 10_000); await espnJson("u1", fake, 16_000);
   ok(calls === 2, `cache 15s (${calls} calls)`);
+  const finals = { events: [sb.events[0]] }, next = { events: [sb.events[1]] };
+  const roll = (async (u: string) => new Response(JSON.stringify(String(u).includes("20261220") ? next : finals))) as unknown as typeof fetch;
+  const rb = await boardFragment({} as any, roll, new Date("2026-12-20T05:45:00Z"));
+  ok(rb.includes('href="/game/2"') && rb.includes("Sun, Dec 20") && !rb.includes('href="/game/1"'), "after midnight with all finals, board shows the next slate");
   const bad = (async () => new Response("no", { status: 503 })) as unknown as typeof fetch;
   let threw = false; try { await espnJson("u2", bad, 0); } catch { threw = true; }
   ok(threw, "ESPN error throws (page shows banner, never guesses)");

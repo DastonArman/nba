@@ -21,6 +21,7 @@ form.s{display:flex;gap:8px;margin:18px 0 0}
 input[type=text],input[type=password],select,textarea{width:100%;padding:11px 13px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit}
 textarea{resize:vertical;min-height:58px}
 button,.btn{padding:10px 18px;border:0;border-radius:999px;background:var(--acc);color:#fff;font:600 14px system-ui;cursor:pointer;text-decoration:none;display:inline-block}
+button,.btn,.chip,.tag,.tvc,.wt,.op{white-space:nowrap;overflow-wrap:normal;word-break:normal;flex:none}
 button.ghost,.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:default}
 .item{padding:12px 0;border-bottom:1px solid var(--line)}.item a.t{font-size:17px;text-decoration:none}
 .snip{font-size:14px;color:var(--mut);margin-top:4px}mark{background:#f3d9a4;color:#000;border-radius:2px}
@@ -44,8 +45,8 @@ details.srcs{margin-top:10px;font-size:13px}details.srcs summary{cursor:pointer;
 .pick{display:flex;gap:8px;margin:10px 0}.pick label{flex:1;text-align:center;padding:10px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:var(--card)}
 .pick input{display:none}.pick input:checked+span{color:var(--acc);font-weight:700}.pick label:has(input:checked){border-color:var(--acc)}`;
 
-export const nav = (on: "ask" | "games" | "explore" | "history" | "library" | "account") =>
-  `<div class="nav"><span class="mk"></span><a href="/" class="${on === "ask" ? "on" : ""}">Ask</a><a href="/games" class="${on === "games" ? "on" : ""}">Games</a><a href="/explore" class="${on === "explore" ? "on" : ""}">Explore</a><a href="/history" class="${on === "history" ? "on" : ""}">History</a><a href="/library" class="${on === "library" ? "on" : ""}">Library</a><span class="sp"></span><a href="/account" class="${on === "account" ? "on" : ""}">Account</a></div>`;
+export const nav = (on: "ask" | "games" | "history" | "account" | "none") =>
+  `<div class="nav"><span class="mk"></span><a href="/" class="${on === "ask" ? "on" : ""}">Ask</a><a href="/games" class="${on === "games" ? "on" : ""}">Games</a><a href="/history" class="${on === "history" ? "on" : ""}">History</a><span class="sp"></span><a href="/account" class="${on === "account" ? "on" : ""}">Account</a></div>`;
 
 export const page = (title: string, inner: string, extra: { script?: string; css?: string } = {}) =>
   new Response(
