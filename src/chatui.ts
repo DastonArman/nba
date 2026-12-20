@@ -63,9 +63,17 @@ function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("b
  $(".acts",d).appendChild(b)}
 `;
 
+const starters = (team: string) => [
+  `What are analysts saying about the ${team} this week?`,
+  `Where do analysts disagree about the ${team}?`,
+  "Who is most bullish on Victor Wembanyama, and why?",
+  "What changed in people's minds about a contender this month?",
+];
+
 export function askPage(user: { id: string; name: string; team: string }, recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean }, teams: string[]) {
   const opts = [...new Set([user.team, ...teams])].map((t) => `<option ${t === user.team ? "selected" : ""}>${esc(t)}</option>`).join("") + `<option value="none">No lens</option>`;
   const script = JS + String.raw`
+document.querySelectorAll(".st").forEach(b=>b.onclick=()=>{$("#q").value=b.textContent;$("#f").requestSubmit();$("#st").remove()});
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");const deeperOk=${budget.sonnet_ok};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)return;btn.disabled=true;
  const c=card({question:text,model:"Haiku",who:${JSON.stringify(user.name)}});box.prepend(c);
@@ -74,6 +82,7 @@ q.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey))form
   return page("Ask", `${nav("ask")}<h1>Ask the library</h1><p class="sub">Answers come only from the shows you follow.</p>
 <form id="f"><textarea id="q" rows="2" placeholder="What are people saying about…" autofocus></textarea>
 <div class="row"><select id="lens" aria-label="Team lens">${opts}</select><span class="sp"></span>${budget.haiku_ok ? `<button id="go">Ask</button>` : `<span class="warn">Budget used up this month.</span>`}</div></form>
+<div class="starters" id="st"><div class="meta">Try</div>${starters(user.team).map((t) => `<button type="button" class="ghost st">${esc(t)}</button>`).join("")}</div>
 <div id="out"></div>
 ${recent.length ? `<h2>Recent</h2><div class="hist">${recent.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div><div class="meta">${esc(whoName(r.user_id))} · ${when(r.at)}</div></a>`).join("")}</div>` : ""}`, { script });
 }

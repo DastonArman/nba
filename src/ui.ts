@@ -41,6 +41,7 @@ details.srcs{margin-top:10px;font-size:13px}details.srcs summary{cursor:pointer;
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .row{display:flex;gap:8px;margin-top:8px;align-items:center}.row select{width:auto;padding:8px 12px;font-size:14px}.row .sp{flex:1}
 .hist a{display:block;text-decoration:none;padding:12px 0;border-bottom:1px solid var(--line)}.hist .t{font:600 16px/1.35 ui-serif,Georgia,serif}
+.starters{display:flex;flex-direction:column;gap:8px;margin-top:16px;align-items:flex-start}.starters button.st{text-align:left;font-weight:500;border-radius:14px}
 .pick{display:flex;gap:8px;margin:10px 0}.pick label{flex:1;text-align:center;padding:10px;border:1px solid var(--line);border-radius:12px;cursor:pointer;background:var(--card)}
 .pick input{display:none}.pick input:checked+span{color:var(--acc);font-weight:700}.pick label:has(input:checked){border-color:var(--acc)}`;
 
