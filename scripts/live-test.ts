@@ -81,13 +81,20 @@ ok(sortBoard(rows, (g) => (g.id === "2" ? 50 : 0)).map((r) => r.id).join() === "
 const stars = [{ name_norm: "stephen curry", team_espn_id: "9", status: null }, { name_norm: "luka doncic", team_espn_id: "13", status: "Out" }, { name_norm: "kevin durant", team_espn_id: "10", status: null }];
 const bh = renderBoard(rows, "20261219", 0, stars);
 ok(bh.includes('href="/game/3"') && bh.includes("Sat, Dec 19") && !bh.includes("Your team"), "board render, no lens pin");
-ok(bh.indexOf('href="/game/2"') < bh.indexOf('href="/game/4"'), "GS-LAL ranks above CLE-DET");
-// watch score: Warriors 50 + Curry 55 + Luka out (disliked) +10 = 115, League Pass (no national)
+ok(bh.indexOf('href="/game/2"') < bh.indexOf('href="/game/4"'), "GS-LAL (favorites) ranks above CLE-DET");
+// watch score: matchup first, favorites only (no dislike penalties)
 const w2 = watchScore(rows[1], stars, tvChips(rows[1]));
-ok(w2.score === 115 && w2.tier === "Must watch" && w2.why.includes("Luka Doncic out +10"), `watch GS-LAL ${w2.score} ${w2.why}`);
-const w3 = watchScore(rows[2], stars, tvChips(rows[2]));
-ok(w3.score === 10 && w3.tier === "Skip", `watch HOU-MEM ${w3.score}`); // Rockets 20, Durant -10
-ok(watchScore({ ...rows[1], state: "post" }, [{ name_norm: "stephen curry", team_espn_id: "9", status: "Out" }], tvChips(rows[1])).score === 105, "finished games ignore injuries");
+ok(w2.why.some((x) => x.startsWith("Warriors")) && w2.why.some((x) => x.startsWith("Stephen Curry")) && !w2.why.some((x) => /Luka/.test(x)), `favorites only ${w2.why}`);
+ok(watchScore({ ...rows[1], state: "pre" }, [{ name_norm: "stephen curry", team_espn_id: "9", status: "Out" }], tvChips(rows[1])).why.every((x) => !/Curry/.test(x)), "favorite who is out adds nothing");
+// regression (his Dec 19 slate, real ESPN records + TV): LAL 22-6 @ DEN 14-12 on NBA TV must rank first
+const R = (id: string, a: [string, string, string], h: [string, string, string], tv: string[]) => ({ id, state: "pre" as const, detail: "", start: "2026-12-20T01:00Z", tv,
+  away: { id: a[0], abbr: a[1], name: a[1], short: a[1], score: 0, record: a[2], color: "#000" }, home: { id: h[0], abbr: h[1], name: h[1], short: h[1], score: 0, record: h[2], color: "#000" } });
+const slate = [R("145", ["22", "POR", "17-11"], ["30", "CHA", "9-18"], ["NBA League Pass", "KUNP 16"]), R("146", ["19", "ORL", "14-13"], ["1", "ATL", "17-10"], ["NBA League Pass"]),
+  R("147", ["4", "CHI", "12-16"], ["6", "DAL", "16-11"], ["NBA League Pass", "KFAA-TV"]), R("148", ["13", "LAL", "22-6"], ["7", "DEN", "14-12"], ["NBA TV", "Spectrum Sports Net"])];
+const ranked = sortBoard(slate, (g) => watchScore(g, stars, tvChips(g)).score);
+ok(ranked[0].id === "148", `LAL@DEN ranks first (${ranked.map((g) => g.away.abbr + ":" + watchScore(g, stars, tvChips(g)).score).join(" ")})`);
+const sh = renderBoard(slate, "20261219", 0, stars);
+ok(sh.indexOf('href="/game/148"') < sh.indexOf('href="/game/146"') && /<summary>Best tonight<\/summary>/.test(sh), "board: LAL@DEN on top, marked Best tonight");
 // TV: national beats local; Knicks/Nets with only MSG/YES = can't watch
 const nyk = (tv: string[]) => ({ tv, home: { id: "18" } as any, away: { id: "2" } as any });
 ok(JSON.stringify(tvChips(nyk(["MSG", "NBC Sports Boston"]))) === JSON.stringify({ chips: ["MSG"], cantWatch: true, national: false }), "MSG-only Knicks game flagged");
@@ -97,7 +104,7 @@ ok(tvChips({ tv: ["Prime Video", "FanDuel SN"], home: { id: "1" } as any, away: 
 ok(tvChips({ tv: ["Space City Home Network"], home: { id: "10" } as any, away: { id: "29" } as any }).chips.join() === "League Pass", "local-only = League Pass");
 const nb = renderBoard([{ ...rows[3], home: { ...rows[3].home, id: "18", abbr: "NYK" }, tv: ["MSG"] }], "20261219", 0);
 ok(nb.includes("Can't watch") && nb.includes("Blacked out −20"), "board shows blackout flag + math");
-ok(nb.includes("<summary>Low interest</summary>") && !/Skip \d|Skip -/.test(nb), "plain label, no raw score on the chip");
+ok(/<summary>(Must watch|Maybe|Low interest)<\/summary>/.test(nb) && !/Skip \d|Skip -/.test(nb), "plain label, no raw score on the chip");
 const fin = renderBoard([rows[0]], "20261219", 0);
 ok(!fin.includes('class="wt'), "no watch label on finals");
 

@@ -341,13 +341,15 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   const d = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   if (!games.length) return `<div data-state="post"><p class="sub">No games on ${esc(d)}.</p></div>`;
   const info = new Map(games.map((g) => { const tv = tvChips(g); return [g.id, { tv, w: watchScore(g, stars, tv) }]; }));
-  const rows = sortBoard(games, (g) => info.get(g.id)!.w.score).map((g) => {
+  const sorted = sortBoard(games, (g) => info.get(g.id)!.w.score);
+  const best = [...games].filter((g) => g.state !== "post").sort((a, b) => info.get(b.id)!.w.score - info.get(a.id)!.w.score)[0]?.id;
+  const rows = sorted.map((g) => {
     const { tv, w } = info.get(g.id)!;
     const tm = (s: "away" | "home") => `<b>${esc(g[s].abbr)}</b>${g.state === "pre" ? "" : ` <b class="n">${g[s].score}</b>`}<small>${esc(g[s].record)}</small>`;
     const when = g.state === "pre" ? esc(tipET(g.start).replace(/\s*ET$/, "")) : g.state === "in" ? `<span class="lvt">${esc(g.detail)}</span>` : esc(g.detail || "Final");
     const chips = tv.chips.map((c) => `<span class="tvc${tv.cantWatch ? " bad" : ""}">${esc(c)}</span>`).join("") + (tv.cantWatch ? `<span class="tvc bad">Can't watch</span>` : "");
     const label = w.tier === "Skip" ? "Low interest" : w.tier;
-    const tier = g.state === "post" ? "" : `<details class="wt ${w.tier === "Must watch" ? "must" : w.tier === "Maybe" ? "may" : "skip"}"><summary>${label}</summary><div class="why">${esc(w.why.join(", ") || "No teams or players you follow")} (score ${w.score})</div></details>`;
+    const tier = g.state === "post" ? "" : `<details class="wt ${w.tier === "Must watch" || (g.id === best && games.length > 1) ? "must" : w.tier === "Maybe" ? "may" : "skip"}"><summary>${g.id === best && games.length > 1 ? "Best tonight" : label}</summary><div class="why">${esc(w.why.join(", ") || "No teams or players you follow")} (score ${w.score})</div></details>`;
     return `<div class="gr"><div class="wh">${when}</div><div class="mt"><div class="tms"><div>${tm("away")}</div><div>${tm("home")}</div></div><div class="chips">${chips}</div></div><div class="rt">${tier}<a class="op" href="/game/${esc(g.id)}">Open</a></div></div>`;
   }).join("");
   return `<div data-state="${games.some((g) => g.state !== "post") ? "in" : "post"}"><div class="bh">Tonight · ${esc(d)} · ET</div>${rows}<p class="src">ESPN scoreboard, updated ${ago(fetchedAt)}. Watch labels are a rough first pass from the teams and players you like or skip, national TV, and ESPN injuries. Tap one to see why.</p></div>`;
