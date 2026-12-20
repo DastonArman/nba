@@ -1,0 +1,100 @@
+/** Tests for the live game view parsers and renderers (src/live.ts). Run: npm run test:live
+ *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
+import { parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline } from "../src/live";
+
+let fails = 0, n = 0;
+const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
+
+const LABELS = ["MIN", "PTS", "FG", "3PT", "FT", "REB", "AST", "TO", "STL", "BLK", "OREB", "DREB", "PF", "+/-"];
+const P = (id: string, name: string, min: number, pts: number, fg: string, tp: string, reb: number, ast: number, to: number, pf: number, pm: string) =>
+  ({ athlete: { id, displayName: name, shortName: name }, stats: [String(min), String(pts), fg, tp, "0-0", String(reb), String(ast), String(to), "0", "0", "0", String(reb), String(pf), pm] });
+const hou = [P("1", "A. Sengun", 24, 15, "6-10", "1-1", 4, 5, 1, 2, "+12"), P("2", "M. Smart", 16, 12, "4-6", "4-5", 0, 2, 0, 1, "+4"), P("3", "K. Durant", 20, 10, "4-5", "0-1", 1, 2, 1, 1, "+14"),
+  P("4", "A. Thompson", 22, 9, "4-7", "1-2", 3, 3, 1, 2, "+9"), P("5", "T. Eason", 18, 9, "3-5", "2-3", 5, 1, 0, 2, "+15"), P("6", "J. Smith Jr.", 20, 7, "3-8", "1-3", 4, 1, 0, 1, "+8"),
+  P("7", "R. Sheppard", 14, 6, "2-6", "0-2", 1, 1, 1, 0, "+7"), P("8", "F. VanVleet", 19, 4, "2-8", "0-4", 2, 5, 0, 1, "+10"), P("9", "C. Capela", 9, 2, "1-2", "0-0", 4, 0, 0, 1, "+3")];
+const mem = [P("21", "C. Spencer", 20, 16, "5-7", "2-3", 3, 2, 3, 1, "-6"), P("22", "T. Hendricks", 17, 9, "3-8", "2-4", 2, 1, 0, 2, "-10"), P("23", "J. Grant", 16, 8, "3-6", "0-2", 1, 1, 0, 1, "-8"),
+  P("24", "S. Pippen Jr.", 14, 8, "3-5", "1-2", 1, 2, 1, 1, "-4"), P("25", "C. Coward", 18, 7, "3-9", "1-4", 4, 0, 3, 2, "-12"), P("26", "J. Small", 15, 6, "2-5", "2-3", 2, 3, 2, 1, "-11"),
+  P("27", "Z. Edey <img>", 13, 5, "2-3", "1-1", 4, 0, 1, 4, "-9"), P("28", "J. Wells", 18, 0, "0-8", "0-6", 3, 0, 1, 1, "-11"), P("29", "I. Stewart", 12, 2, "1-3", "0-1", 3, 0, 1, 2, "-3")];
+// Scoring plays: back and forth to 63-61 (Q3 9:40), then HOU 11-0
+const plays: any[] = [];
+let h = 0, a = 0, k = 0;
+const add = (team: "10" | "29", v: number, period: number, clock: string) => { if (team === "10") h += v; else a += v; plays.push({ id: String(++k), scoringPlay: true, scoreValue: v, team: { id: team }, period: { number: period }, clock: { displayValue: clock }, homeScore: String(h), awayScore: String(a) }); };
+for (let i = 0; i < 31; i++) { add(i % 2 ? "10" : "29", 2, 1 + Math.floor(i / 11), "5:00"); }
+while (h < 63 || a < 59) { if (h < 63) add("10", 1, 3, "10:30"); if (a < 59) add("29", 1, 3, "10:00"); } add("29", 2, 3, "9:45");
+plays.push({ id: "x", scoringPlay: false, text: "Edey foul", period: { number: 3 }, clock: { displayValue: "9:50" } });
+add("10", 2, 3, "9:40"); add("10", 3, 3, "8:55"); add("10", 2, 3, "8:20"); add("10", 1, 3, "7:30"); add("10", 3, 3, "6:12");
+const team = (id: string, abbr: string, name: string, short: string, color: string, home: boolean, score: number, rec: string) =>
+  ({ homeAway: home ? "home" : "away", score: String(score), team: { id, abbreviation: abbr, displayName: name, shortDisplayName: short, color }, record: [{ type: "total", summary: rec }], linescores: [{ displayValue: "22" }, { displayValue: "30" }, { displayValue: "22" }] });
+const summary = (state: string) => ({
+  header: { id: "401910140", competitions: [{ date: "2026-12-19T00:00Z", status: { period: 3, displayClock: "6:12", type: { state, shortDetail: state === "post" ? "Final" : "6:12 - 3rd" } },
+    competitors: [team("10", "HOU", "Houston Rockets", "Rockets", "ce1141", true, h, "18-8"), team("29", "MEM", "Memphis Grizzlies", "Grizzlies", "5d76a9", false, a, "11-16")], broadcasts: [{ names: ["NBA League Pass", "Space City Home Network"] }] }] },
+  boxscore: { players: [{ team: { id: "10" }, statistics: [{ labels: LABELS, athletes: hou }] }, { team: { id: "29" }, statistics: [{ labels: LABELS, athletes: [...mem, { athlete: { id: "30", shortName: "DNP Guy" }, didNotPlay: true, stats: [] }] }] }] },
+  plays, winprobability: [0.5, 0.45, 0.6, 0.55, 0.7, 0.86].map((x) => ({ homeWinPercentage: x })),
+  injuries: [{ team: { id: "29" }, injuries: [{ athlete: { shortName: "J. Morant" }, status: "Out" }, { athlete: { shortName: "Probable Guy" }, status: "Day-To-Day" }] }],
+});
+
+ok(h === 74 && a === 61, `fixture score ${h}-${a}`);
+const base = new Map<string, Baseline>([["2", { ppg: 6.7, fg: 34, tp: 28, tpa: 86, gp: 21 }], ["1", { ppg: 21, fg: 55, tp: 30, tpa: 40, gp: 25 }]]);
+const g = parseSummary(summary("in"), base, 1000);
+ok(g.state === "in" && g.home.abbr === "HOU" && g.home.score === 74 && g.away.score === 61, "score + sides");
+ok(g.home.record === "18-8" && g.home.color === "#ce1141", "record + color");
+ok(g.players.length === 18, `DNP skipped (${g.players.length})`);
+ok(top3(g.players, "home").map((p) => p.name).join() === "A. Sengun,M. Smart,K. Durant", "top 3 HOU");
+ok(top3(g.players, "away")[0].name === "C. Spencer", "top MEM");
+const kinds = g.moments.map((m) => m.kind);
+console.log("moments:", g.moments.map((m) => m.html.replace(/<[^>]+>/g, "")));
+ok(g.moments.length === 3, "3 moments");
+ok(g.moments[0].kind === "run" && /11-0 run/.test(g.moments[0].html) && /Q3 9:40/.test(g.moments[0].html), "11-0 run since Q3 9:40");
+ok(g.moments.some((m) => /Smart.*(4-5 from 3.*season 28%|on pace for 19 \(season 7\))/.test(m.html)), "Smart vs season");
+ok(g.moments.filter((m) => /Smart/.test(m.html)).length === 1, "one moment per player");
+void kinds;
+ok(g.moments.some((m) => m.kind === "fouls" && /Edey &lt;img&gt; <b>4 fouls<\/b> in Q3/.test(m.html)) || g.moments.some((m) => m.kind === "cold"), "fouls or cold present");
+const html = renderGame(g);
+ok(!html.includes("<img>") && html.includes("&lt;img&gt;"), "names escaped");
+ok(html.includes("HOU 86%"), "win % label");
+ok(html.includes('data-state="in"') && html.includes("Full box score") && html.includes("PBPStats") === false, "live render, no PBPStats cite without as-of");
+g.baseAsOf = "2026-12-19";
+ok(renderGame(g).includes("Season numbers: PBPStats, as of 2026-12-19"), "baseline cite");
+
+// final: no runs or foul trouble, blown-lead wording
+const f = parseSummary(summary("post"), base);
+ok(f.state === "post" && !f.moments.some((m) => m.kind === "run" || m.kind === "fouls"), "final has no run/foul moments");
+ok(renderGame(f).includes('data-state="post"') && renderGame(f).includes("What mattered"), "final render");
+
+// pregame: no score, injuries Out only
+const pre = parseSummary(summary("pre"), base);
+const ph = renderGame(pre, [{ speaker: "Zach Lowe", show: "The Zach Lowe Show", published: "2026-12-17", text: "Houston's size is a <problem>.", link: "https://example.com/ep?t=60" }]);
+ok(pre.players.length === 0 && pre.injuries.length === 1 && pre.injuries[0].name === "J. Morant", "pregame injuries filtered");
+ok(ph.includes("What your shows said this week (1)") && ph.includes("Zach Lowe, The Zach Lowe Show, Dec 17") && ph.includes("&lt;problem&gt;"), "takes render + escape");
+ok(ph.includes("League Pass") && !ph.includes("Space City"), "TV chips filtered");
+
+// scoreboard
+const sb = { events: [
+  { id: "1", date: "2026-12-20T00:00Z", competitions: [{ status: { type: { state: "post", shortDetail: "Final" } }, competitors: [team("1", "ATL", "Atlanta Hawks", "Hawks", "c8102e", true, 100, ""), team("2", "BOS", "Boston Celtics", "Celtics", "007a33", false, 90, "")] }] },
+  { id: "2", date: "2026-12-20T03:00Z", competitions: [{ status: { type: { state: "pre", shortDetail: "10:00 PM" } }, competitors: [team("9", "GS", "Golden State Warriors", "Warriors", "1d428a", true, 0, ""), team("13", "LAL", "Los Angeles Lakers", "Lakers", "552583", false, 0, "")] }] },
+  { id: "3", date: "2026-12-20T01:00Z", competitions: [{ status: { type: { state: "in", shortDetail: "Q2 4:00" } }, competitors: [team("10", "HOU", "Houston Rockets", "Rockets", "ce1141", true, 50, ""), team("29", "MEM", "Memphis Grizzlies", "Grizzlies", "5d76a9", false, 48, "")] }] },
+  { id: "4", date: "2026-12-20T00:30Z", competitions: [{ status: { type: { state: "pre" } }, competitors: [team("5", "CLE", "Cleveland Cavaliers", "Cavaliers", "860038", true, 0, ""), team("6", "DET", "Detroit Pistons", "Pistons", "c8102e", false, 0, "")] }] }] };
+const rows = parseScoreboard(sb);
+ok(sortBoard(rows, "Warriors").map((r) => r.id).join() === "2,3,4,1", "Warriors lens pinned, then live, pre, final");
+ok(sortBoard(rows, "Rockets").map((r) => r.id).join() === "3,4,2,1", "Rockets lens pinned");
+const bh = renderBoard(rows, "Rockets", "20261219", 0);
+ok(bh.includes("Your team") && bh.includes('href="/game/3"') && bh.includes("Sat, Dec 19"), "board render");
+
+// time helpers
+ok(nightOf(new Date("2026-12-20T04:50:00Z")) === "20261219", "11:50 PM ET is Dec 19 night");
+ok(nightOf(new Date("2026-12-20T12:00:00Z")) === "20261220", "7 AM ET is Dec 20");
+ok(seasonOf(new Date("2026-12-20T12:00:00Z")) === "2026-27" && seasonOf(new Date("2027-04-01T12:00:00Z")) === "2026-27", "season");
+ok(Math.abs(elapsedFrac(3, "6:12") - (1440 + 348) / 2880) < 1e-9 && elapsedFrac(5, "2:00") === 1, "elapsed");
+ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "short", "trimQuote");
+
+// cache: second call inside 15s does not refetch; error status throws
+(async () => {
+  let calls = 0;
+  const fake = (async () => { calls++; return new Response(JSON.stringify({ x: 1 }), { status: 200 }); }) as unknown as typeof fetch;
+  await espnJson("u1", fake, 0); await espnJson("u1", fake, 10_000); await espnJson("u1", fake, 16_000);
+  ok(calls === 2, `cache 15s (${calls} calls)`);
+  const bad = (async () => new Response("no", { status: 503 })) as unknown as typeof fetch;
+  let threw = false; try { await espnJson("u2", bad, 0); } catch { threw = true; }
+  ok(threw, "ESPN error throws (page shows banner, never guesses)");
+  console.log(`${n - fails}/${n} passed`);
+  if (fails) process.exit(1);
+})();

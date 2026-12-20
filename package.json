@@ -11,7 +11,8 @@
     "test:glossary": "esbuild scripts/glossary-test.ts --bundle --platform=node --outfile=/tmp/glossary-test.cjs --log-level=error && node /tmp/glossary-test.cjs",
     "test:score": "esbuild scripts/score-test.ts --bundle --platform=node --outfile=/tmp/score-test.cjs --log-level=error && node /tmp/score-test.cjs",
     "test:answercheck": "esbuild scripts/answercheck-test.ts --bundle --platform=node --outfile=/tmp/answercheck-test.cjs --log-level=error && node /tmp/answercheck-test.cjs",
-    "test:playbook": "esbuild scripts/playbook-test.ts --bundle --platform=node --outfile=/tmp/playbook-test.cjs --log-level=error && node /tmp/playbook-test.cjs"
+    "test:playbook": "esbuild scripts/playbook-test.ts --bundle --platform=node --outfile=/tmp/playbook-test.cjs --log-level=error && node /tmp/playbook-test.cjs",
+    "test:live": "esbuild scripts/live-test.ts --bundle --platform=node --outfile=/tmp/live-test.cjs --log-level=error && node /tmp/live-test.cjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250101.0",
