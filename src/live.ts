@@ -60,7 +60,7 @@ function side(c: any): Side {
 }
 function tvOf(comp: any): string[] {
   const names = new Set<string>();
-  for (const b of comp?.broadcasts ?? []) for (const n of b.names ?? []) names.add(String(n));
+  for (const b of comp?.broadcasts ?? []) { for (const n of b.names ?? []) names.add(String(n)); if (b.media?.shortName) names.add(String(b.media.shortName)); }
   for (const g of comp?.geoBroadcasts ?? []) if (g?.media?.shortName) names.add(String(g.media.shortName));
   return [...names].filter((n) => n.trim()).slice(0, 6);
 }
@@ -423,6 +423,16 @@ export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeo
     } else if (st?.status === "failed" && g.state !== "post") pre = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
     return renderGame(g, pre);
   } catch (e) { return errBox(e); }
+}
+
+/** Cron hook: jobs_settings live_read_build=<event id> rebuilds that game's pregame read once (real Haiku call), then clears itself. */
+export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): Promise<void> {
+  const id = (await env.DB.prepare("SELECT value FROM jobs_settings WHERE key='live_read_build'").first<{ value: string }>().catch(() => null))?.value;
+  if (!id || id === "0") return;
+  await env.DB.prepare("UPDATE jobs_settings SET value='0' WHERE key='live_read_build'").run();
+  const g = await loadGame(env, id);
+  await env.DB.prepare("DELETE FROM live_reads WHERE event_id = ? AND status <> 'ok'").bind(id).run();
+  await buildRead(env, g, budgetOk);
 }
 
 export async function gamesPage(env: Env) {

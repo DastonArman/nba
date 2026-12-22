@@ -99,6 +99,8 @@ ok(sh.indexOf('href="/game/148"') < sh.indexOf('href="/game/146"') && /<summary>
 const nyk = (tv: string[]) => ({ tv, home: { id: "18" } as any, away: { id: "2" } as any });
 ok(JSON.stringify(tvChips(nyk(["MSG", "NBC Sports Boston"]))) === JSON.stringify({ chips: ["MSG"], cantWatch: true, national: false }), "MSG-only Knicks game flagged");
 ok(JSON.stringify(tvChips({ tv: ["NBA League Pass", "MNMT", "DAZN (YES)"], home: { id: "17" } as any, away: { id: "27" } as any })) === JSON.stringify({ chips: ["YES"], cantWatch: true, national: false }), "real ESPN Nets payload: DAZN (YES) only = can't watch");
+ok(JSON.stringify(tvChips({ tv: ["NBCSN"], home: { id: "5" } as any, away: { id: "18" } as any })) === JSON.stringify({ chips: ["Peacock"], cantWatch: false, national: true }), "real Dec 21 NY@CLE: NBCSN = Peacock, watchable");
+ok(parseSummary({ header: { id: "1", competitions: [{ status: { type: { state: "pre" } }, competitors: [{ homeAway: "home", team: { id: "13" } }, { homeAway: "away", team: { id: "11" } }], broadcasts: [{ market: { type: "National" }, media: { shortName: "NBA TV" } }] }] } }, new Map()).tv.includes("NBA TV"), "summary broadcasts (media.shortName) are read, like the scoreboard");
 ok(tvChips(nyk(["ESPN", "MSG"])).cantWatch === false && tvChips(nyk(["ESPN", "MSG"])).chips.join() === "ESPN", "national Knicks game watchable");
 ok(tvChips({ tv: ["Prime Video", "FanDuel SN"], home: { id: "1" } as any, away: { id: "2" } as any }).chips.join() === "Prime", "Prime normalized");
 ok(tvChips({ tv: ["Space City Home Network"], home: { id: "10" } as any, away: { id: "29" } as any }).chips.join() === "League Pass", "local-only = League Pass");
