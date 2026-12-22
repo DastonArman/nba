@@ -120,6 +120,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
   const at = Math.floor(Date.now() / 1000);
   await env.DB.prepare("UPDATE taste_runs SET status = 'running', at = ? WHERE id IN (SELECT value FROM json_each(?)) AND status = 'queued'").bind(at, JSON.stringify(rows.map((r) => r.id))).run();
   // one at a time: several research runs in one cron call hang on the connection limit
+  const ev = await getSetting(env, "taste_effort"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium"; // an unset setting reads as "0"
   for (const r of rows) {
     const t0 = Date.now(); let usd = 0;
     try {
@@ -131,7 +132,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
       }
       if (r.arm === "pack") { await env.DB.prepare("UPDATE taste_runs SET status='ok', ms=? WHERE id=?").bind(Date.now() - t0, r.id).run(); continue; }
       const pack = JSON.parse(row.pack) as AnswerPack, model = r.arm === "sonnet" ? SONNET : MODELS.haiku;
-      const w = await writeOnce(env, model, pack, r.question, (await getSetting(env, "taste_effort")) || "medium", await styleFor(env, r.sver)); usd = w.usd;
+      const w = await writeOnce(env, model, pack, r.question, effort, await styleFor(env, r.sver)); usd = w.usd;
       const g = await guardAnswer(w.text, pack, await turnTexts(env, pack), r.question, await judgeFor(env)), srcs = sourcesFor(pack, w.cited, g);
       await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, sources=?, guard=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(g.text, w.text, JSON.stringify(srcs), JSON.stringify(g.log), JSON.stringify(metricsOf(pack, g, srcs)), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run();
     } catch (e) { await env.DB.prepare("UPDATE taste_runs SET status='error', error=?, usd=?, ms=? WHERE id=?").bind(String(e).slice(0, 400), usd, Date.now() - t0, r.id).run(); }
