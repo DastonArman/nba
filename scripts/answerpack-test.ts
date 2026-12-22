@@ -1,11 +1,13 @@
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { chartFor, chartNote, chartSvg } from "../src/answerchart";
 import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
+import { stamp } from "../src/answerstamp";
+import { lastGames, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { passageBlock, pickBriefs, buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
 
@@ -95,13 +97,38 @@ const main = async () => {
   const items = [{ what: "starts", segs: [1] }, { what: "invented hit", segs: [1] }, { what: "seen, unused", segs: [] }, { what: "trimmed", segs: [9] }, { what: "never found", segs: [77] }];
   const gr = causes(items, [{ n: 1, answer_words: "he now starts at center", passage: 1, in_notes: false }, { n: 2, answer_words: "he leads the league in blocks", passage: 0, in_notes: false }, { n: 3, answer_words: "", passage: 2, in_notes: false }], ans, cp);
   ok(gr.map((x) => x.cause).join() === "ok,trimmed,writer,trimmed,search", "each miss gets one cause, claimed hits are checked", gr); ok(tally(gr, 1).ok === 1 && tally(gr, 1).stale === 1, "tally");
-  ok(staleOf([{ was: "out", now: "back" }], [{ n: 1, answer_words: "He is hurt" }, { n: 1, answer_words: "not in the answer" }, { n: 5, answer_words: "He is hurt" }], ans).length === 1, "stale only with words in the answer");
+  { const o = [{ was: "Harden was shooting terribly", now: "He has perked up" }], a = "- Harden is shooting terribly from everywhere\n- On Nov 11 Harden was shooting terribly"; ok(staleOf(o, [{ n: 1, answer_words: "Harden is shooting terribly from everywhere" }, { n: 1, answer_words: "On Nov 11 Harden was shooting terribly" }, { n: 1, answer_words: "not in the answer" }, { n: 5, answer_words: "Harden is shooting terribly" }], a).length === 1, "stale: undated, on the same subject, and really in the answer"); }
   ok(sortsNoise("why", "He now starts at center", ans) === true && sortsNoise("why", "", ans) === false && sortsNoise("rank", "", ans) === null, "noise against lasting is asked of why and check-in");
   ok(cleanPlan({ kind: "why", teams: ["Houston Rockets"], queries: ["a", "b"] }, "Why are the Rockets good?").queries.length === 3 && cleanPlan({ kind: "rank", queries: ["a"] }, "top 10 players").queries.length === 1, "will-it-last search added");
   { const pp: any = { passages: [{ seg: 5, text: "Good team." }] }, rm = readMarks("Good [1]. Third best. [stats] Hurt [ESPN injury report]. He [sic] stays.", pp); ok(rm.text === "Good. Third best. Hurt. He [sic] stays." && rm.cited.size === 1, "made-up labels are stripped", rm.text);
     let o = ""; const mf = markFilter((d) => (o += d)); for (const d of ["Good [st", "ats] now", " [1", "] ok [sic] end"]) mf.push(d); mf.end(); ok(o === "Good now ok [sic] end", "labels never flash while streaming", o); }
   r = await g("Shea is at 33%. Shea Serrano wrote it."); ok(r.text === "Shai is at 33%. Shea Serrano wrote it.", "Shai spelled right", r.text);
   const svg = chartSvg({ form: "cols", title: "<b>x</b>", pts: [{ x: "a", y: -0.2 }, { x: "b", y: 3 }], unit: "", dec: 0, source: "S", as_of: "2026-12-21" }); ok(!/<b>x/.test(svg) && /through Dec 21/.test(svg) && !/>-0</.test(svg) && !/NaN/.test(svg), "drawing is escaped and clean", svg);
+  // dates and credit, from the round 2 answers read on Dec 22 2026
+  { const P = (speaker: string, date: string, text: string, o: any = {}) => ({ seg: 1, speaker, date, text, before: null, relayed: null, probably: false, episode: "", ...o });
+    const pp: any = { built: "2026-12-22T03:00:00Z", passages: [P("Tim MacMahon", "2026-12-07", "Paul George has exceeded expectations."), P("Brian Windhorst", "2026-11-11", "Harden is shooting 36%."), P("Rory Maher", "2026-12-18", "William Guillory views Capela as most likely to be dealt."), P("Zach Lowe", "2026-12-18", "He has perked up."), P("William Guillory", "2026-12-20", "x"), P("Nate Duncan", "2026-12-16", "a"), P("Nekias Duncan", "2026-12-16", "b")] };
+    const st = (x: string) => stamp(x, pp).text;
+    ok(st("- **George:** Brian Windhorst said Dec 7 he beat expectations. [1]") === "- **George:** Tim MacMahon said Dec 7 he beat expectations. [1]", "credit goes to who said it", st("- **George:** Brian Windhorst said Dec 7 he beat expectations. [1]"));
+    ok(st("- Windhorst said Harden is shooting 36%. [2]") === "- Windhorst said Harden is shooting 36% (Nov 11). [2]", "an old take gets its date", st("- Windhorst said Harden is shooting 36%. [2]"));
+    ok(st('- He called it "a real mess." [2]') === '- He called it "a real mess." (Nov 11) [2]', "date after a quote", st('- He called it "a real mess." [2]'));
+    ok(st("Windhorst said on Nov 11 it was 36%. [2] He expected worse. [2]") === "Windhorst said on Nov 11 it was 36%. [2] He expected worse. [2]", "a dated line stays as it is");
+    ok(st("## Nov 1 to Nov 20: cold\n- He shot 36%. [2]") === "## Nov 1 to Nov 20: cold\n- He shot 36%. [2]", "a dated section covers its bullets");
+    ok(st("- William Guillory said Capela may go. [3]") === "- William Guillory said Capela may go. [3]", "a relayed view keeps its owner"); ok(st("- Lowe said he is better. [4]") === "- Lowe said he is better. [4]", "a fresh take is left alone");
+    ok(st("- Duncan said so. [7]") === "- Duncan said so. [7]", "shared last names are left alone"); ok(st("- Lowe and Windhorst agree he is better. [4][2]") === "- Lowe and Windhorst agree he is better. [4][2]", "two people, one fresh"); }
+  { const pp: any = { ...base, passages: [{ ...base.passages[0], text: "Just like he looks completely comatose at times on defense, and that's an intractable problem. But a nice win for the Cavs." }] };
+    const gg = await guardAnswer('- Lowe said Harden can look "completely comatose at times on defense, and that\'s an intractable problem" some nights.', pp, new Map([[pp.passages[0].seg, pp.passages[0].text]]), "q", null); ok(!gg.text.includes("nice win"), "a quote inside a sentence is never lengthened", gg.text); }
+  { const ent = (n: string, a: string, rec: string, seed: string) => ({ team: { displayName: n, abbreviation: a }, stats: [["total", rec], ["playoffseed", seed], ["streak", "W2"], ["lasttengames", "4-6"]].map(([type, displayValue]) => ({ type, displayValue })) });
+    const S = { children: [{ name: "Eastern Conference", standings: { entries: [ent("Cleveland Cavaliers", "CLE", "13-17", "8"), ...Array.from({ length: 14 }, (_, i) => ent(`E${i}`, `E${i}`, "10-10", "1"))] } }, { name: "Western Conference", standings: { entries: Array.from({ length: 15 }, (_, i) => ent(`W${i}`, `W${i}`, "10-10", "2")) } }] };
+    const ev = (date: string, home: [string, string, boolean], away: [string, string, boolean], completed = true) => ({ date, competitions: [{ status: { type: { completed } }, competitors: [["home", home], ["away", away]].map(([homeAway, [a, sc, winner]]: any) => ({ homeAway, team: { abbreviation: a }, score: { displayValue: sc }, winner })) }] });
+    const G = { events: [ev("2026-12-20T23:00Z", ["CLE", "119", true], ["UTAH", "115", false]), ev("2026-12-22T00:00Z", ["CLE", "107", true], ["NY", "100", false]), ev("2026-12-23T00:00Z", ["SA", "", false], ["CLE", "", false], false)] };
+    ok(parseStandings(S).length === 30 && lastGames(G, "CLE")[0] === "Dec 21: beat NY 107-100 at home", "tip times in UTC land on the New York date", lastGames(G, "CLE"));
+    const nn = (await nowNote(["Cleveland Cavaliers"], async (u) => (u.includes("standings") ? S : G)))!; ok(nn.text.startsWith("Cleveland Cavaliers: 13-17, 8th in the East, 4-6 in the last ten, streak W2. Latest games: Dec 21: beat NY"), "current record note", nn.text);
+    ok((await nowNote([], async () => S))!.text.includes("Eastern:") && (await nowNote(["Cleveland Cavaliers"], async (u) => { if (u.includes("standings")) return S; throw new Error("x"); }))!.text.includes("13-17"), "league note, and the record survives a failed schedule"); }
+  ok(sortsNoise("why", "Looks lasting", "- **Looks lasting:** the defense") === true, "two words can sort noise");
+  { const T = (seg: number, d: string, score: number, role = "primary") => ({ seg, d, score, role }), b = pickBriefs([T(1, "2026-12-20", 9), T(2, "2026-12-19", 8), T(3, "2026-12-18", 7), T(4, "2026-10-28", 1), T(5, "2026-12-20", 9, "context"), T(1, "2026-12-20", 5)], new Set([2]), 2);
+    ok(b.map((x) => x.seg).join() === "1,4", "one-line takes: every half-month gets a share, nothing twice", b);
+    const one = { ...base.passages[0], gist: "Now believes in them." }, line = passageBlock(one, 6); ok(/^\[7\] .*: Now believes in them\.$/.test(line) && !line.includes('""'), "one line per brief take", line);
+    ok(packHeader({ ...base, passages: [...base.passages, one] }).includes("1 more takes in one line each"), "header explains the one-line takes"); }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
 main();

@@ -13,7 +13,7 @@ import { cleanShow, cleanSpeaker } from "./kbnames";
 import type { Chart } from "./answerchart";
 
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
-export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number }
+export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number ; gist?: string }
 export interface Subject { name: string; kind: "player" | "team"; entity: string; turns: number; episodes: number; turns14: number; episodes14: number; last: string | null; rated14: string[] }
 export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[] }
 export interface Deps { qk: Q; visible: string; search: (query: string, o: { since?: string; speaker?: string; strong: boolean }) => Promise<{ seg: number; quote?: string }[]>; stats: (a: { player?: string; team?: string }) => Promise<any>; qs: Q | null; now?: Date }
@@ -121,7 +121,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const now = d.now ?? new Date(), start = seasonStart(now), d14 = iso(new Date(now.getTime() - 14 * DAY)), ms: Record<string, number> = {};
   const tick = async <T,>(k: string, p: Promise<T>): Promise<T> => { const t = Date.now(); try { return await p; } finally { ms[k] = Date.now() - t; } };
   const R = ratingsFrom(await d.qk("SELECT person, strength, rating FROM source_ratings"));
-  const wants: Want[] = [], used = new Set<number>(), notes: AnswerPack["notes"] = [];
+  const wants: Want[] = [], briefs: Pos[] = [], used = new Set<number>(), notes: AnswerPack["notes"] = [];
   const add = (ps: Pos[], why: string, bonus = 0) => { for (const p of ps) wants.push({ seg: p.seg, quote: p.quote, why, score: p.score + bonus, relayed: p.relayed }); };
   const load = async (sql: string, binds: unknown[]): Promise<Pos[]> => (await d.qk(sql, binds)).map((r) => { const t = tierOf(R, r.speaker, plan.topic).tier, p = { ...r, tier: t, score: 0 } as Pos; p.score = scorePos(p, plan); return p; });
 
@@ -137,6 +137,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const perSubject = tick("positions", (async () => {
     for (const s of leagueWide ? [] : named) {
       const all = await load(`${POS_SQL(d.visible)} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(s.entities), since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
+      if (!person) briefs.push(...all);
       const scale = named.length > 1 ? 0.6 : 1, n = (k: number) => Math.max(2, Math.round(k * scale));
       if (plan.kind === "didhe") {
         add(pickPos(all, n(person ? 20 : 10), person ? 99 : 2, used), person ? `${person} on ${s.name}` : `on ${s.name}`, 1);
@@ -188,7 +189,19 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   let chars = 0, dropped = 0; const kept: Passage[] = [], dropped_segs: number[] = [];
   for (const p of passages) { const c = p.text.length + (p.before?.length ?? 0) + 160; if (chars + c > PACK_CHARS) { dropped++; dropped_segs.push(p.seg); continue; } chars += c; kept.push(p); }
   kept.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx);
+  // everything else said, one line each: what the ten best passages leave out is mostly here (round 2: 7 of 7 must-know points missed on a "who changed their mind" question)
+  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "didhe" ? 140 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
+  for (const x of lines.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx)) { const p = brief.find((y) => y.seg === x.seg)!; kept.push({ ...x, text: p.quote, before: null, gist: p.summary }); chars += p.summary.length + 90; }
   return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms };
+}
+
+/** One take per turn, the same share from each half-month so a loud week can't crowd out the rest, the best rated voices first. */
+export function pickBriefs<T extends { seg: number; d: string; score: number; role: string }>(all: T[], have: Set<number>, n: number): T[] {
+  const by = new Map<string, T[]>(), seen = new Set(have), out: T[] = [];
+  for (const p of [...all].sort((a, b) => b.score - a.score)) { if (p.role === "context" || seen.has(p.seg)) continue; seen.add(p.seg); const k = `${p.d.slice(0, 7)}${+p.d.slice(8, 10) > 15}`; by.set(k, [...(by.get(k) ?? []), p]); }
+  const groups = [...by.values()].sort((a, b) => b[0].d.localeCompare(a[0].d));
+  for (let i = 0; out.length < n && groups.some((g) => g[i]); i++) for (const g of groups) if (g[i] && out.length < n) out.push(g[i]);
+  return out;
 }
 
 /** Speakers whose first and latest firm views lean opposite ways, as [first, latest] pairs, best rated first. */
@@ -248,14 +261,19 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
 }
 
 /** So little was said that the answer has to rest on the stats (Daston, Dec 22 2026: say so, then use stats). Code decides, never the writer. */
-export const isThin = (p: AnswerPack) => p.passages.length < 6;
+export const isThin = (p: AnswerPack) => full(p).length < 6;
+const full = (p: AnswerPack) => p.passages.filter((x) => !x.gist);
 /** The text block that leads the evidence: what day it is, what was covered, the numbers. */
 export function packHeader(p: AnswerPack): string {
-  const L = [`Research for this question. Season started ${p.season_start}. ${p.passages.length} passages follow, oldest first, from ${p.passages[0]?.date ?? "n/a"} to ${p.passages[p.passages.length - 1]?.date ?? "n/a"}.`];
+  const L = [`Research for this question. Season started ${p.season_start}. ${full(p).length} passages come first, oldest first, from ${full(p)[0]?.date ?? "n/a"} to ${full(p)[full(p).length - 1]?.date ?? "n/a"}.${full(p).length < p.passages.length ? ` Then ${p.passages.length - full(p).length} more takes in one line each: use them to see what you would otherwise miss and who moved. They are summaries, so paraphrase them and never put them in quotation marks.` : ""}`];
   for (const s of p.subjects) L.push(`${s.name}: mentioned ${s.turns} times in ${s.episodes} episodes this season, ${s.turns14} times in ${s.episodes14} episodes in the last 14 days (latest ${s.last ?? "none"}).${s.rated14.length ? ` Gold or Expert voices in the last 14 days: ${s.rated14.join(", ")}.` : ""}`);
   if (isThin(p)) L.push("The shows have said very little about this. Right after the verdict write one plain sentence: 'Your shows have barely covered this, so this leans on the stats.' Then answer from the stats below.");
+  const week = new Date(Date.parse(p.built) - 7 * DAY).toISOString().slice(0, 10), fresh = p.passages.map((x, i) => [i + 1, x] as const).filter(([, x]) => !x.gist && x.date >= week).sort((a, b) => b[1].tier - a[1].tier || b[1].date.localeCompare(a[1].date)).slice(0, 14).map(([i]) => i).sort((a, b) => a - b);
+  if (fresh.length && fresh.length < p.passages.length) L.push(`The last seven days: ${fresh.map((i) => `[${i}]`).join(" ")}. Read these twice. Where one of them disagrees with an older passage, the older one is history.`);
   for (const n of p.notes) L.push(`## ${n.title}\n${n.text}`);
   return L.join("\n\n");
 }
 export const passageTitle = (p: Passage) => `${p.speaker ?? "Unknown speaker"}${p.probably ? " (probably)" : ""}${p.rated ? ` [${p.rated}]` : ""}, ${p.show ?? ""}, ${p.date}, "${p.episode ?? ""}"${p.relayed ? ` [relaying ${p.relayed}]` : ""}`;
+/** One line for a brief take, title and text for a full passage. */
+export const passageBlock = (p: Passage, i: number) => (p.gist ? `[${i + 1}] ${passageTitle({ ...p, episode: null }).replace(/, ""/, "")}: ${p.gist}` : `[${i + 1}] ${passageTitle(p)}\n${passageText(p)}`);
 export const passageText = (p: Passage) => (p.before ? `(just before, ${p.before.replace(/\s+/g, " ")})\n` : "") + p.text;

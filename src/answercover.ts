@@ -8,7 +8,7 @@
  */
 import type { Env } from "./ingest";
 import type { AnswerPack } from "./answerpack";
-import { fold, FOLD_SQL, passageText, passageTitle } from "./answerpack";
+import { fold, FOLD_SQL, passageBlock, passageTitle } from "./answerpack";
 import { visibleCond } from "./kbchange";
 
 export interface Must { what: string; segs: number[] }
@@ -76,7 +76,7 @@ ${old.map((x, i) => `${i + 1}. No longer true: ${x.was} Now: ${x.now}`).join("\n
 ${answer}
 </answer>
 <research>
-${pack.passages.map((p, i) => `[${i + 1}] ${passageTitle(p)}\n${passageText(p)}`).join("\n\n")}
+${pack.passages.map(passageBlock).join("\n\n")}
 </research>
 <notes>
 ${notesOf(pack)}
@@ -84,18 +84,26 @@ ${notesOf(pack)}
 export const notesOf = (pack: AnswerPack) => pack.notes.map((n) => `${n.title}\n${n.text}`).join("\n\n");
 
 const flat = (s: string) => fold(s).replace(/[*_#]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+/** Are these words in the answer? Exactly, or nearly all of them in one line: the grader tidies what it copies. */
+const inAnswer = (words: string, answer: string, min = 3): boolean => {
+  const w = flat(words).split(" ").filter(Boolean); if (w.length < min) return false; if (flat(answer).includes(w.join(" "))) return true;
+  return w.length >= 6 && answer.split("\n").some((l) => { const have = new Set(flat(l).split(" ")); return w.filter((x) => have.has(x)).length / w.length >= 0.85; });
+};
 /** The model points, code decides: words it can't find in the answer are not a hit. */
 export function causes(items: Must[], got: { n: number; answer_words: string; passage: number; in_notes: boolean }[], answer: string, pack: AnswerPack): Graded[] {
-  const a = flat(answer), have = new Set(pack.passages.map((p) => p.seg)), lost = new Set(pack.dropped_segs ?? []);
+  const have = new Set(pack.passages.map((p) => p.seg)), lost = new Set(pack.dropped_segs ?? []);
   return items.map((x, i) => {
-    const g = got.find((y) => y.n === i + 1), w = flat(g?.answer_words ?? "");
-    if (w.split(" ").length >= 3 && a.includes(w)) return { what: x.what, cause: "ok", where: g!.answer_words };
+    const g = got.find((y) => y.n === i + 1);
+    if (inAnswer(g?.answer_words ?? "", answer)) return { what: x.what, cause: "ok", where: g!.answer_words };
     if ((g && g.passage >= 1 && g.passage <= pack.passages.length) || g?.in_notes) return { what: x.what, cause: "writer", where: g!.passage ? passageTitle(pack.passages[g!.passage - 1]) : "notes" };
     return { what: x.what, cause: x.segs.some((s) => have.has(s) || lost.has(s)) ? "trimmed" : "search", where: null };
   });
 }
+/** A line that carries its date is history told as history, and a line about something else is not the old claim (3 of the first 3 flags were one of these). */
+const DATE = /\b(?:Oct|Nov|Dec|Jan|Feb|Mar|Apr|May|Jun|Sep)[a-z]* \d{1,2}\b/, stem = (t: string) => new Set(flat(t).split(" ").filter((w) => w.length > 3).map((w) => w.slice(0, 5)));
+const shared = (a: string, b: string) => { const y = stem(b); return [...stem(a)].filter((w) => y.has(w)).length; };
 /** Out-of-date claims, the miss he said would bother him most. Again only with words code can find in the answer. */
-export const staleOf = (old: Old[], got: { n: number; answer_words: string }[], answer: string) => got.filter((x) => old[x.n - 1] && flat(x.answer_words).split(" ").length >= 3 && flat(answer).includes(flat(x.answer_words))).map((x) => ({ ...old[x.n - 1], said: x.answer_words }));
+export const staleOf = (old: Old[], got: { n: number; answer_words: string }[], answer: string) => got.filter((x) => old[x.n - 1] && inAnswer(x.answer_words, answer) && !DATE.test(x.answer_words) && shared(old[x.n - 1].was, x.answer_words) >= 2).map((x) => ({ ...old[x.n - 1], said: x.answer_words }));
 /** Did the answer sort noise from what will last? Asked of the kinds where it matters. null = not that kind of question. */
-export const sortsNoise = (kind: string, words: string, answer: string): boolean | null => (kind === "why" || kind === "checkin" ? flat(words).split(" ").length >= 3 && flat(answer).includes(flat(words)) : null);
+export const sortsNoise = (kind: string, words: string, answer: string): boolean | null => (kind === "why" || kind === "checkin" ? inAnswer(words, answer, 2) : null);
 export const tally = (g: Graded[], stale = 0, noise: boolean | null = null) => ({ stale, noise, items: g.length, ok: g.filter((x) => x.cause === "ok").length, writer: g.filter((x) => x.cause === "writer").length, trimmed: g.filter((x) => x.cause === "trimmed").length, search: g.filter((x) => x.cause === "search").length });

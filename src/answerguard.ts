@@ -116,7 +116,8 @@ export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<n
     if (v === "reverses" && dropAt(x.q, true)) { log.push({ quote: x.q, seg: x.p.seg, action: "dropped", why: "the surrounding words say the opposite" }); continue; }
     // a few words worked into a sentence can't be lengthened without breaking it
     const starts = locate(x.q.split(/\s+/).slice(0, 4).join(" "), [x.sents[x.loc.a]]) && norm(x.sents[x.loc.a]).toLowerCase().replace(/[^a-z0-9]+/g, "").startsWith(norm(x.q).toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20));
-    if (!starts || words(x.q) < 6) { log.push({ quote: x.q, seg: x.p.seg, action: "ok", why: `caveat nearby (${v})` }); continue; }
+    const k = quotesIn(text).find((y) => y.q === x.q), alone = !!k && /(?:^|\n|[:,]|\b(?:said|says|wrote|writes|added))\s*$/.test(text.slice(0, k.at)) && /^[.,;]?\s*(?:$|\n|\(|[A-Z])/.test(text.slice(k.end)); // "he can look "..." at times" has no room for a longer quote
+    if (!starts || !alone || words(x.q) < 6) { log.push({ quote: x.q, seg: x.p.seg, action: "ok", why: `caveat nearby (${v})` }); continue; }
     // lengthen to whole sentences plus the one that carries the caveat
     let full = x.sents.slice(x.loc.a, x.loc.b + 2).join(" ");
     if (words(full) > 75) full = x.sents.slice(x.loc.a, x.loc.b + 1).join(" ");
