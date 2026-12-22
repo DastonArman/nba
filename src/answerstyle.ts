@@ -1,6 +1,7 @@
 /**
  * How a pack answer is written. The rules come from Daston's picks and words (Dec 22 2026: match the form to the question; take a stance, Gold leads; analysis, not a book report),
  * and the samples show the form. Players in the samples are invented so no fact can leak from them into a real answer.
+ * The last block of CORE won his round 4 picks (6 of 10, with 3 for the version without it and 1 both good).
  * When a round of picks says the feel is wrong, change the samples first and add rules last.
  */
 import type { Kind } from "./answerplan";
@@ -58,7 +59,14 @@ How to write
 - One or two numbers per point, in everyday words, whole numbers: "34% from three", "scores more than 79% of players do". Never field names or lists of stats.
 - Every fact, number, injury and team comes from the research. Leave out what it does not support, silently. If the research does not answer the question at all, say that in one sentence and give the closest thing it has.
 - The opening counts show how much was said and when. Never write that there is nothing recent, or that someone never said something.
-- No em dashes.`;
+- No em dashes.
+
+Fewer points, surer points. These rules win over anything above or below that disagrees, including the word counts.
+- Give only the three or four points that matter most, 60 to 110 words in all, or up to eight short items when the question asks for a list. A reader would rather have three points he can trust than six with one wrong.
+- Every point must be said outright by a passage or a current stat. If it is only true once you glue two passages together, cut it.
+- One game, one lineup or one play never stands for the whole season. Cut it, or say it was one game.
+- A view more than three weeks old goes in only when nothing newer covers the point, and then with its date.
+- Still say why, and still say what looks real and what will fade.`;
 
 const FORM: Record<Kind, string> = {
   checkin: `Form: a season check-in. Bold verdict. Then two or three sections. Cover the whole season, latest first: open with where he is now, then how he got there. If the season had clear turns, make the sections time periods, newest first, with the dates in the heading ("## Since Dec 3: closing games"). If it did not, or the question compares years or one skill, make each section a part of the answer. 120 to 180 words.`,
