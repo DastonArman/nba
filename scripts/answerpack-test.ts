@@ -2,13 +2,13 @@
 import { chartFor, chartNote, chartSvg } from "../src/answerchart";
 import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
 import { noLabels, stamp } from "../src/answerstamp";
-import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen } from "../src/answercheck";
+import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen, quoted } from "../src/answercheck";
 import { injuryLine, lastGames, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
@@ -137,7 +137,8 @@ const main = async () => {
   ok(sortsNoise("why", "Looks lasting", "- **Looks lasting:** the defense") === true, "two words can sort noise");
   { const T = (seg: number, d: string, score: number, role = "primary") => ({ seg, d, score, role }), b = pickBriefs([T(1, "2026-12-20", 9), T(2, "2026-12-19", 8), T(3, "2026-12-18", 7), T(4, "2026-10-28", 1), T(5, "2026-12-20", 9, "context"), T(1, "2026-12-20", 5)], new Set([2]), 2);
     ok(b.map((x) => x.seg).join() === "1,4", "one-line takes: every half-month gets a share, nothing twice", b);
-    const one = { ...base.passages[0], gist: "Now believes in them." }, line = passageBlock(one, 6); ok(/^\[7\] .*: Now believes in them\.$/.test(line) && !line.includes('""'), "one line per brief take", line);
+    const one = { ...base.passages[0], gist: "Now believes in them." }, line = passageBlock(one, 6); ok(/^\[7\] .*: Now believes in them\.$/.test(line) && !line.includes('""'), "one line per brief take", line); { const w = passageBlock({ ...base.passages[0], text: "He is great.", before: null, short: "Praises Maxey. (about tyrese maxey)" }, 0); ok(w.endsWith("In short: Praises Maxey. (about tyrese maxey)\nExact words: He is great."), "who a passage is about sits next to the words", w); }
+      { const m = await inShort({ qk: async () => [1, 1, 1, 1, 1].map((seg, i) => ({ seg, s: `S${i}.`, e: i ? null : "tyrese maxey" })) } as any, [1, 2]); ok(m.get(1) === "S0. (about tyrese maxey) | S1. | S2. | S3." && !m.has(2), "at most four summaries a passage", m.get(1)); };
     ok(packHeader({ ...base, passages: [...base.passages, one] }).includes("1 more takes in one line each"), "header explains the one-line takes"); }
   { const P = (text: string, date: string) => ({ ...base.passages[0], text, date }), src = [P("The defense switches everything and gives up blow-bys.", "2026-11-01"), P("He tore his knee and is out for the year after surgery.", "2026-11-05"), P("Their rim protection and drop coverage are the best defense in the East.", "2026-12-01"), P("Hello and welcome.", "2026-12-02")];
     const why: any = { ...base, plan: { ...base.plan, kind: "why" }, passages: src }, g = byTheme(why);
@@ -166,6 +167,9 @@ const main = async () => {
       ok(noCase(c("reversed", "Washington got in foul trouble"), "- x [1]", "So, Washington got in foul trouble.", false) === null && noCase(c("reversed", "Wemby got in foul trouble"), "- x [1]", "So, Washington got in foul trouble.", false) !== null, "a change needs words that are really there");
       ok(noCase(c("not_in_evidence"), "**v** [1]", "", true) !== null && noCase(c("not_in_evidence"), "- x", "", false) !== null && noCase(c("not_in_evidence"), "- x [1]", "", false) === null && noCase(c("too_strong", "a b c d"), "## H", "a b c d", false) !== null, "not finding something never rewrites the verdict or a line with no mark");
       ok(reopen("2. **Luka**: x", "**2. Luka**: y") === "2. **Luka**: y" && reopen("- **A:** x", "**A:** y") === "- **A:** y" && reopen("2. **Luka**: x", "2. **Luka**: y") === "2. **Luka**: y", "a list number is never doubled", reopen("2. **Luka**: x", "**2. Luka**: y"));
+      ok(quoted("they were just not doing any switching at all", "they were just not doing, um, any switching at all, so") && quoted("offensive rating 122.1 ... pct_rank 98 , label", "label : Offensive rating , value :122.1, display : 122 , pct_rank :98 , label : Defensive") === false && quoted("stats: Offensive rating value 122.1 display 122", "label : Offensive rating , value :122.1, display : 122 , pct_rank :98"), "nearly exact proof counts, stat labels too");
+      ok(!quoted("Wemby got in foul trouble", "So, Washington got in foul trouble.") && !quoted("the Thunder never switch on Shai at all", "they were just not doing any switching at all"), "made-up proof still fails");
+      ok(refuse("7. **Shai**: his drives fell.", "7. Early on his drives fell.", "", false) === "lost its bold start", "a fix keeps the name in bold");
       ok(refuse("- He ranks behind Luka.", "- He ranks behind Luka, though the reason is not stated in the sources.", "", false) !== null, "a fix never mentions the sources"); }
     ok(refuse("- He is good.", "- The passage does not say he is good.", "", false) !== null, "a fix never talks about the check"); }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);

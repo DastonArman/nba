@@ -10,7 +10,7 @@ import { passageBlock } from "./answerpack";
 export const KINDS = ["none", "wrong_person", "reversed", "out_of_date", "wrong_unit", "too_strong", "already_played", "not_in_evidence"] as const;
 export interface LineCheck { n: number; evidence: string; kind: (typeof KINDS)[number]; proof: string; problem: string; fix: string }
 export type AskChecker = (system: string, user: string, schema: object) => Promise<{ data: any; usd: number }>;
-export interface Checked { text: string; log: { line: string; problem: string; fix: string; used: boolean; why?: string }[]; usd: number; failed: number; parts: number }
+export interface Checked { text: string; log: { line: string; problem: string; proof?: string; fix: string; used: boolean; why?: string }[]; usd: number; failed: number; parts: number }
 
 const PARTS = 4, PART_MS = 20_000, EXTRA = 5;
 const line = { type: "object", additionalProperties: false, required: ["n", "evidence", "kind", "proof", "problem", "fix"], properties: { n: { type: "integer" }, evidence: { type: "string" }, kind: { type: "string", enum: [...KINDS] }, proof: { type: "string" }, problem: { type: "string" }, fix: { type: "string" } } };
@@ -29,14 +29,14 @@ What counts as a problem
 - wrong_person: the wrong person or team. A list show moves from player to player: a number belongs to the name nearest before it in the passage, so read back and find that name.
 - reversed: turned around. Check who did what to whom: who got in foul trouble, who is being hidden, who is blamed.
 - out_of_date: a number, slump, record or injury someone mentioned weeks ago, written as if it were true now. Use the current stat, or say when it was.
-- wrong_unit: per game against per 100 possessions, a team's record against the record with one player on the floor, a percentile against a rank.
+- wrong_unit: per game against per 100 possessions, a team's record against the record with one player on the floor, a percentile against a rank: 98th percentile is not first.
 - too_strong: clearly stronger than the source: "maybe" became a fact, one person became "most analysts", one lineup became a pattern, "usually" for less than half.
 - already_played: a game that has been played, written as still to come. A player who is likely out for the season, written as if a return is near.
 - not_in_evidence: a number, an injury, or a view given to a named person, in a line with a mark, that the marked passage and the stats do not have.
 
 What is not a problem
 - A claim with no mark that you simply can't find. You see part of the research, so not finding it proves nothing. Change it only when something here contradicts it.
-- The first bold line summing up the rest, as long as it agrees with the lines under it. If they say his view improved, the first line may too.
+- The first bold line summing up the rest, as long as it agrees with the lines under it. If they say his view improved, the first line may too. When it says the opposite of a line under it or of a source, that is reversed, not too_strong: fix it.
 - A conclusion that follows from the other lines, a fair paraphrase, a rounded number, or a missing date on an old view (dates are added later).
 - An opinion stated without the name of the person who holds it. Never add a name or "X said" to a line that has none. When a view needs softening, write "it looks like" or "this is debated".
 - Wording, style, or labels you would have picked differently. Do not make a clear line vaguer.
@@ -74,22 +74,31 @@ export function oldNumbers(line: string, pack: AnswerPack): string[] {
   return [...new Set(numbers(line))].filter((n) => (/[-.]/.test(n) || +n >= 10) && !now.has(n)).flatMap((n) => { const has = ps.filter((p) => numbers(p.gist ?? p.text).includes(n)), d = has.map((p) => p.date).sort().pop(); return d && Date.parse(d) < from ? [`${n} was said on ${d} and is not in the current stats`] : []; });
 }
 
-const plain = (t: string) => t.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9.%'-]+/g, " ").trim();
+const plain = (t: string) => t.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9.%'-]+/g, " ").replace(/(^| )[.'-]+|[.'-]+(?= |$)/g, "$1").replace(/ +/g, " ").trim();
 /** Is there reason to touch the line at all? The first live round changed 45 lines in ten answers, a few of them for the worse, so a change now needs words from the evidence that code can find. */
 export function noCase(c: LineCheck, before: string, evidence: string, first: boolean): string | null {
   if (c.kind === "not_in_evidence") return first ? "the verdict sums up the rest" : marksIn(before).length ? null : "no mark to check against";
   if (c.kind === "too_strong" && (first || /^#{1,4}\s/.test(before))) return "a verdict or heading is not softened";
   const proof = plain(c.proof ?? ""); if (proof.split(" ").length < 3) return "no proof given";
-  return plain(evidence).includes(proof) ? null : "the proof is not in the evidence";
+  return quoted(c.proof, evidence) ? null : "the proof is not in the evidence";
+}
+/** Are the proof words really there? Whole, or nearly: a checker drops an "um", skips with "..." or copies a stat without its label, so most of its three-word runs must be found (Dec 22: exact matching threw out more good fixes than bad ones). */
+export function quoted(proof: string, evidence: string): boolean {
+  const hay = ` ${plain(evidence)} `, bits = proof.replace(/^\s*(?:\[\d+\]|stats?:|chart:)\s*/i, "").split(/\.{3}|\u2026|\s\|\s/).map(plain).filter(Boolean);
+  if (bits.length && bits.every((b) => b.split(" ").length >= 3 && hay.includes(` ${b} `))) return true;
+  const runs = bits.flatMap((b) => { const w = b.split(" "); return w.slice(2).map((_, i) => ` ${w.slice(i, i + 3).join(" ")} `); });
+  return runs.length >= 2 && runs.filter((x) => hay.includes(x)).length >= runs.length * 0.7;
 }
 /** The fix with the line's own bullet or number in front, once. A checker once sent back "**2. Name**" for "2. **Name**". */
 export const reopen = (before: string, fix: string): string => { const o = opener(before), f = fix.trim(), body = f.slice(opener(f).length); return o + (/\d/.test(o) ? body.replace(/^(\*\*)?\d{1,2}\.\s+/, "$1") : body); };
+const boldStart = (t: string) => t.slice(opener(t).length).startsWith("**");
 
 /** Code has the last word on a fix. Returns why it was refused, or null. */
 export function refuse(before: string, fix: string, evidence: string, first: boolean): string | null {
   if (/^DELETE\b/.test(fix.trim())) return first ? "the verdict stays" : null;
   if (/\n/.test(fix.trim())) return "more than one line";
   if (fix.length > Math.max(before.length * 1.5, before.length + 60)) return "longer than the line";
+  if (boldStart(before) && !boldStart(fix)) return "lost its bold start";
   const talk = /\b(?:passages?|evidence|draft|the sources?|not (?:stated|supported|provided))\b/i; if (talk.test(fix) && !talk.test(before)) return "talks about the check";
   const seen = new Set([...numbers(before), ...numbers(evidence).flatMap((n) => (/^[\d.]+$/.test(n) ? [n, String(Math.round(+n)), String(Math.floor(+n))] : [n, ...n.split("-")]))]);
   const odd = numbers(fix).find((n) => !seen.has(n)); if (odd) return `number ${odd} is not in the evidence`;
@@ -108,7 +117,7 @@ export async function checkDraft(draft: string, pack: AnswerPack, question: stri
         const i = c.n - 1; if (!part.includes(i) || c.kind === "none" || !c.fix?.trim()) continue;
         const before = draft.split("\n")[i], gone = /^DELETE\b/.test(c.fix.trim()), fix = gone ? "" : reopen(before, c.fix);
         if (fix === before) continue;
-        const why = noCase(c, before, evidence, i === first) ?? refuse(before, gone ? "DELETE" : fix, evidence, i === first); out.log.push({ line: before, problem: c.problem, fix: gone ? "DELETE" : fix, used: !why, ...(why ? { why } : {}) });
+        const why = noCase(c, before, evidence, i === first) ?? refuse(before, gone ? "DELETE" : fix, evidence, i === first); out.log.push({ line: before, problem: c.problem, proof: c.proof, fix: gone ? "DELETE" : fix, used: !why, ...(why ? { why } : {}) });
         if (!why) lines[i] = gone ? "\u0000" : fix;
       }
     } catch { out.failed++; } finally { if (timer) clearTimeout(timer); } // a part that fails keeps its lines as written
