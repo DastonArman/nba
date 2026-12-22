@@ -232,6 +232,9 @@ const main = async () => {
     const a = await pickAndWrite(env(good), pk, "Would Deanna like Daston's team?", "today", null, {}, undefined, pick);
     ok(a.tries === 1 && a.usd > 0.004 && a.pack.passages.length === 6 && !/daston|deanna/i.test(JSON.stringify(sent)), "Terra gets the picked passages and no reader names", a.usd);
     ok((await pickAndWrite(env(blank, good), pk, "q", "today", null, {}, undefined, pick)).tries === 2, "a blank answer is tried once more");
+    sent.length = 0; const std = await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, pick), fast = await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, pick, { fast: true });
+    ok(!("service_tier" in sent[0]) && sent[1].service_tier === "fast" && Math.abs(fast.usd - 0.004 - 2 * (std.usd - 0.004)) < 1e-9, "the fast tier is asked for only when wanted, and counted at twice the price", sent.map((x) => x.service_tier));
+    const slow: any = { AI: { run: () => new Promise((r) => setTimeout(() => r(good), 60)) } }; ok(await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 10 }).then(() => false, (e) => String(e).includes("timed out")) && (await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 900 })).tries === 1, "the wait limit can be set");
     const bad = await pickAndWrite(env(blank, new Error("down")), pk, "q", "today", null, {}, undefined, pick).then(() => null, (e) => e);
     ok(bad && bad.usd > 0.004, "two failures raise an error that carries the cost", bad);
     ok((await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, (async () => { throw new Error("x"); }) as any)).pack.passages.length === PICK_MAX, "a failed pick still gets an answer"); }

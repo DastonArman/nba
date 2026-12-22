@@ -203,7 +203,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
         await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ items: g, stale }), JSON.stringify(tally(g, stale.length, sortsNoise(pk.plan.kind, String(data.lasting_words ?? ""), a.answer))), usd, Date.now() - t0, r.id).run(); continue;
       }
       if (r.arm === "terra") { // the live writer, and no fallback here: a failure should show
-        const w = await pickAndWrite(env, JSON.parse(row.pack) as AnswerPack, r.question, today(), null, await styleFor(env, r.sver)); usd = w.usd;
+        const w = await pickAndWrite(env, JSON.parse(row.pack) as AnswerPack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, fast: (await getSetting(env, "taste_tier")) === "fast" }); usd = w.usd;
         const { text: raw, cited } = readMarks(stamp(w.text, w.pack).text, w.pack), g = await guardAnswer(raw, w.pack, await turnTexts(env, w.pack), r.question, await judgeFor(env)), srcs = sourcesFor(w.pack, cited, g);
         await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, sources=?, guard=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(g.text, raw, JSON.stringify(srcs), JSON.stringify(g.log), JSON.stringify({ ...metricsOf(w.pack, g, srcs), written: w.text, picked: w.pack.passages.map((p) => p.seg), pick_ms: w.pickMs, write_ms: w.writeMs, tries: w.tries }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run(); continue;
       }
