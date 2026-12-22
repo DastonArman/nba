@@ -6,7 +6,7 @@
 import type { Env } from "./ingest";
 import { injuryFull } from "./answernow";
 import { asksInjury } from "./answerplan";
-import { fold, recoveryNews, resolveSubject, seasonStart, type Q } from "./answerpack";
+import { fold, recoveryNews, resolveSubject, seasonStart, WHEN, type Named, type Q } from "./answerpack";
 
 export interface HurtRow { name: string; team: string | null; status: string; c: string | null; lc: string | null; ra: string | null; seen: string }
 /** Hurt players named in the text: the full name, or a last name only one of them has. */
@@ -21,10 +21,22 @@ export async function injuryExtras(qs: Q, qk: Q, visible: string, question: stri
   const report = hurt.map((r) => `${r.name} (${r.team ?? "no team"}): ${r.status}. ${injuryFull(r.c, r.lc, now, r.ra)} Still ESPN's latest on ${r.seen}.`), news: { segment_id: number; text: string }[] = [];
   if (asksInjury(question)) for (const r of hurt.slice(0, 2)) {
     const s = await resolveSubject(qk, r.name, "player"); if (!s) continue;
-    const got = await recoveryNews({ qk, visible }, s, seasonStart(now), 8), text = new Map((await qk("SELECT id, text FROM segments WHERE id IN (SELECT value FROM json_each(?))", [JSON.stringify(got.map((x) => x.seg))])).map((x) => [Number(x.id), String(x.text)]));
-    for (const x of got) if (text.has(x.seg)) news.push({ segment_id: x.seg, text: `${x.asked ? `(Replying to: "${x.asked}") ` : ""}${around(text.get(x.seg)!, x.quote)}` });
+    const start = seasonStart(now), [dated, said] = await Promise.all([datedCalls(qk, visible, s, start), recoveryNews({ qk, visible }, s, start, 8)]), had = new Set(dated.map((x) => x.seg));
+    const got: { seg: number; quote: string; lead: string }[] = [...dated, ...said.filter((x) => !had.has(x.seg)).map((x) => ({ seg: x.seg, quote: x.quote, lead: x.asked ? `(Replying to: "${x.asked}") ` : "" }))].slice(0, 8);
+    const text = new Map((await qk("SELECT id, text FROM segments WHERE id IN (SELECT value FROM json_each(?))", [JSON.stringify(got.map((x) => x.seg))])).map((x) => [Number(x.id), String(x.text)]));
+    for (const x of got) if (text.has(x.seg)) news.push({ segment_id: x.seg, text: `${x.lead}${around(text.get(x.seg)!, x.quote)}` });
   }
   return { report, news };
+}
+/**
+ * The newest indexed takes on his injury that put a time on it. The index knows who a nickname means: "When is the Ant-Man returning?" "I would guess mid to late January"
+ * (Zach Lowe, Dec 17 2026) has no "Edwards" anywhere, so the text search above cannot find it.
+ */
+async function datedCalls(qk: Q, visible: string, s: Named, start: string): Promise<{ seg: number; quote: string; lead: string }[]> {
+  const rows = await qk(`SELECT q.segment_id seg, q.quote, p.summary FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis'
+    WHERE p.variant = 'main' AND p.status != 'held' AND ${visible} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? AND p.facet LIKE '%injur%' ORDER BY p.said_at DESC LIMIT 60`, [JSON.stringify(s.entities), start]);
+  const seen = new Set<number>();
+  return rows.filter((r) => String(r.summary).match(WHEN) && !seen.has(Number(r.seg)) && seen.add(Number(r.seg))).slice(0, 4).map((r) => ({ seg: Number(r.seg), quote: String(r.quote), lead: `(In short: ${r.summary}) ` }));
 }
 const around = (text: string, quote: string) => { const i = Math.max(0, text.indexOf(quote)), a = Math.max(0, i - 300); return text.slice(a ? text.indexOf(" ", a) + 1 : 0, i + quote.length + 600); };
 /** Adds the report and the news to a search result. A failure or a slow read leaves the search as it was. */
