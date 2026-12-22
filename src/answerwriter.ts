@@ -1,0 +1,78 @@
+/**
+ * How the new chat writes (Daston's card, Dec 22 2026): Haiku picks the passages, GPT-6.1 Terra writes from them plus the stats and checked facts.
+ * On ten questions Terra made 1 mistake and Haiku 14, so nothing re-reads its draft. If Terra fails, is cut off or comes back blank, the caller falls back to the Haiku writer and its check.
+ * Terra runs through Cloudflare's AI binding and is billed to his Cloudflare credits. Names of the two readers are taken out of everything sent to it.
+ */
+import type { Env } from "./ingest";
+import { getSetting } from "./jobs";
+import { callHaiku } from "./livepre";
+import { packHeader, passageBlock, type AnswerPack } from "./answerpack";
+import { byTheme, GROUPED } from "./answertheme";
+import { packSystem, type StyleOver } from "./answerstyle";
+import { costOf, readChat, WRITERS, type Reply } from "./writertest";
+
+export const PICK_MAX = 25;
+const PICK_MIN = 5, PICK_MS = 25_000, WRITE_MS = 50_000, RETRY_BEFORE_MS = 20_000, MAX_OUT = 8000;
+
+const PICK_SYSTEM = `You choose the evidence for an NBA answer. Another writer will write the answer and will see only the passages you choose, plus the stats and notes. You do not write the answer.
+
+You get numbered passages from podcasts and newsletters, then stats and notes, then the question.
+
+How to choose
+1. Work out the three to six things a full answer turns on: where things stand now, the real causes, what the best analysts conclude, what could change it, and the strongest case against the likely verdict.
+2. For each, choose the passages that show it best. Prefer Gold and Expert voices, and prefer recent passages over older ones about the same thing.
+3. Keep a passage that disagrees with the likely verdict, and keep the older passage when the change over time is the point.
+4. Skip repeats, jokes, passing mentions, and passages about someone else.
+5. For a ranking or a list of players, cover each player who belongs on it. For a question about what one person thinks, cover each part of that person's view, first and latest. For a question about who changed their mind, keep both the early and the late passage of each person. For an injury, keep every passage that gives a return date, a setback or a sign of progress, and the first estimate.
+
+Choose 20 to ${PICK_MAX} passages. If fewer than 20 are useful, choose fewer. At least 12 must be full passages, not one-line takes, when that many are useful.
+
+Give the passage numbers, most important first.`;
+const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["passages"], properties: { passages: { type: "array", items: { type: "integer" } } } };
+
+const userText = (pack: AnswerPack, question: string) => [pack.passages.map(passageBlock).join("\n\n"), packHeader(pack), `Question: ${question}`].join("\n\n");
+
+/** The pack with only the chosen passages, in their old order, regrouped so the numbers and ranges match. A pick that is nearly empty falls back to the best-scored passages. */
+export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
+  let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, PICK_MAX);
+  if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, PICK_MAX).map(([, n]) => n);
+  const keep = new Set(at);
+  return byTheme({ ...pack, passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
+}
+
+/** Nothing sent outside names the two readers. */
+export const noReaders = (s: string) => s.replace(/for Daston and Deanna/g, "for two fans").replace(/\bDaston trusts\b/g, "the readers trust").replace(/\b(?:Daston|Deanna)\b/gi, "the reader");
+
+const timed = <T>(p: Promise<T>, ms: number): Promise<T> => { let t: ReturnType<typeof setTimeout>; return Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("timed out")), ms); })]).finally(() => clearTimeout(t)); };
+export const whole = (r: Reply) => r.stop === "stop" && r.text.trim().length > 40;
+
+export interface Written { text: string; pack: AnswerPack; usd: number; inTok: number; outTok: number; pickMs: number; writeMs: number; tries: number }
+/** An error carries what was already spent, so the budget stays honest. */
+const failed = (why: string, usd: number) => Object.assign(new Error(why), { usd });
+
+export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await getSetting(env, "pack_writer")) === "haiku" || !(env as any).AI ? "haiku" : "terra");
+
+export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku): Promise<Written> {
+  const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw failed("no AI binding", 0);
+  let usd = 0, pack = full; const t0 = Date.now();
+  if (full.passages.length > PICK_MAX) {
+    on("pick");
+    try { const r = await timed(ask(env, PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
+    catch { pack = keepPicked(full, []); }
+  }
+  const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
+  on("write");
+  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra };
+  let why = "", inTok = 0, outTok = 0;
+  for (let tries = 1; tries <= 2; tries++) {
+    // a second try only when the first failed fast: nobody should wait through two slow ones
+    if (tries > 1 && Date.now() - t1 > RETRY_BEFORE_MS) break;
+    try {
+      const r = readChat(await timed(ai.run(w.model, input, { gateway: { id: "default" } }), WRITE_MS));
+      usd += costOf("terra", r.inTok, r.outTok); inTok += r.inTok; outTok += r.outTok;
+      if (whole(r)) return { text: r.text, pack, usd, inTok, outTok, pickMs, writeMs: Date.now() - t1, tries };
+      why = `stopped: ${r.stop}, ${r.text.trim().length} characters`;
+    } catch (e) { why = String(e).slice(0, 200); if (why.includes("timed out")) usd += costOf("terra", 15_000, 1000); } // it may still be billed
+  }
+  throw failed(`terra: ${why}`, usd);
+}

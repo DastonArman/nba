@@ -1,3 +1,5 @@
+import { keepPicked, pickAndWrite, PICK_MAX } from "../src/answerwriter";
+import { GROUPED } from "../src/answertheme";
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { coverage, queryPositions } from "../src/kbtools";
 import { chartFor, chartNote, chartSvg } from "../src/answerchart";
@@ -217,6 +219,20 @@ const main = async () => {
     ok(seen.filter((x) => x.includes("IN (SELECT position_id")).every((x) => x.includes("+p.id IN (SELECT position_id")) && seen.some((x) => x.includes("+p.id IN")), "matching ids are not looked up once per episode");
     const b: any = await queryPositions(env, {}), c: any = await coverage(env);
     ok(counts() === 1 && b.coverage.positions === 8 && c.positions === 8, "the library is counted once, then remembered", counts()); }
+  // Terra writes from Haiku's pick
+  { const P = (i: number): any => ({ seg: i, item: 1, idx: i, speaker: "A", show: "S", episode: "E", date: "2026-12-01", link: null, text: `line ${i} about defense`, before: null, tier: 0, rated: "", why: "", probably: false, relayed: null, score: i });
+    const pk: any = byTheme({ plan: { kind: "why" }, built: "2026-12-22T00:00:00Z", season_start: "2026-10-20", subjects: [], passages: Array.from({ length: 40 }, (_, i) => P(i)), notes: [{ title: "Stats", text: "x" }], chars: 0, dropped: 0, ms: {} } as any);
+    const good = { choices: [{ message: { content: "**They defend.** " + "x".repeat(60) + " [1]" }, finish_reason: "stop" }], usage: { prompt_tokens: 1000, completion_tokens: 100 } }, blank = { choices: [{ message: { content: "" }, finish_reason: "length" }], usage: { prompt_tokens: 1000, completion_tokens: 100 } };
+    const sent: any[] = [], env = (...rs: any[]): any => ({ AI: { run: async (_m: string, i: any) => { sent.push(i); const r = rs.shift(); if (r instanceof Error) throw r; return r; } } }), pick: any = async () => ({ data: { passages: [3, 9, 9, 1, 12, 20, 999, 40] }, usd: 0.004 });
+    const k = keepPicked(pk, [3, 9, 9, 1, 12, 20, 999, 40]);
+    ok(k.passages.length === 6 && k.notes.filter((x: any) => x.title === GROUPED).length === 1 && k.notes.find((x: any) => x.title === GROUPED)!.text.includes("to [6]"), "the pick keeps each passage once and renumbers the groups", k.notes);
+    ok(keepPicked(pk, []).passages.length === PICK_MAX, "an empty pick uses the best-scored passages");
+    const a = await pickAndWrite(env(good), pk, "Would Deanna like Daston's team?", "today", null, {}, undefined, pick);
+    ok(a.tries === 1 && a.usd > 0.004 && a.pack.passages.length === 6 && !/daston|deanna/i.test(JSON.stringify(sent)), "Terra gets the picked passages and no reader names", a.usd);
+    ok((await pickAndWrite(env(blank, good), pk, "q", "today", null, {}, undefined, pick)).tries === 2, "a blank answer is tried once more");
+    const bad = await pickAndWrite(env(blank, new Error("down")), pk, "q", "today", null, {}, undefined, pick).then(() => null, (e) => e);
+    ok(bad && bad.usd > 0.004, "two failures raise an error that carries the cost", bad);
+    ok((await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, (async () => { throw new Error("x"); }) as any)).pack.passages.length === PICK_MAX, "a failed pick still gets an answer"); }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
 main();
