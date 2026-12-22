@@ -18,7 +18,7 @@ const asOf = async (qs: Qs, source: string, dataset: string): Promise<string | n
 const DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:er|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection))\b/i;
 
 export async function chartFor(question: string, plan: Plan, subjects: string[], qs: Qs | null): Promise<Chart | null> {
-  if (!qs || plan.kind === "didhe") return null;
+  if (!qs || plan.kind === "didhe" || plan.kind === "injury") return null;
   const teams = subjects.filter((s) => TEAMS_FULL.includes(s)), players = subjects.filter((s) => !TEAMS_FULL.includes(s));
   if (players.length === 1 && !(teams.length > 1)) return playerChart(question, players[0], qs);
   if (players.length) return null;

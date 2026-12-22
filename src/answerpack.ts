@@ -6,7 +6,7 @@
  *  - exact mention counts are included, so the writer can never claim the library went quiet
  *  - passages carry the full thought around the quote (long windows plus the turn before a short reply)
  */
-import { injuryLine } from "./answernow";
+import { injuryFull, injuryLine } from "./answernow";
 import { plainRanks } from "./answerfacts";
 import type { Plan, Topic } from "./answerplan";
 import { TEAMS_FULL } from "./answerplan";
@@ -117,6 +117,32 @@ export function stretches(start: string, now: Date): { from: string; to: string 
   return [{ from: c[0], to: c[1] }, { from: c[1], to: c[2] }, { from: c[2], to: c[3] }, { from: c[3], to: end }];
 }
 
+// ---------- injury news ----------
+const WHEN = /\b(?:\d+|one|two|three|four|five|six|seven|eight|ten|several|few|couple(?: of)?)(?:[- ]to[- ]\w+|-\d+)?(?: more)?[- ](?:days?|weeks?|months?)\b|\b(?:timetable|timeline|re-?evaluat\w*|target(?:ing|ed)?|ramp\w*|basketball activit\w*|on-court|practic\w*|setback|cleared|week-to-week|day-to-day|progress\w*|out for the (?:season|year)|no rush|not rushing|january|february|march|april|christmas|new year|all-star break)\b/gi;
+const BODY = /\b(?:injur\w*|surger\w*|procedure|scope|rehab\w*|sidelined|knee|ankle|hamstring|calf|foot|achilles|groin|hip|hand|wrist|elbow|shoulder|concussion|return\w*|(?:com(?:e|es|ing)|get(?:s|ting)?|is|be) back)\b/gi;
+/** How much a turn says about this player's recovery, judged only near his name, and the sentence that says it best. */
+export function injuryNews(text: string, names: string[]): { score: number; quote: string } {
+  const ss = text.split(/(?<=[.!?])\s+/), low = names.map((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`)), kinds = (s: string, re: RegExp) => new Set((s.match(re) ?? []).map((x) => x.toLowerCase())).size;
+  let best = { score: 0, quote: "" };
+  ss.forEach((s, i) => { if (!low.some((re) => re.test(fold(s)))) return; const near = ss.slice(Math.max(0, i - 1), i + 3).join(" "), w = kinds(near, WHEN), b = kinds(near, BODY), score = b ? w * 2 + Math.min(b, 3) : 0; if (score > best.score) best = { score, quote: s }; });
+  return best;
+}
+const ASKS = /\b(?:when|how (?:long|soon|close)|back|return\w*|timetable|timeline|update)\b/i;
+/** "When is he returning?" "I would guess mid to late January": the reply never says his name, so it is read together with the turn that asked (Zach Lowe, Dec 17 2026, missed at first). */
+export function replyNews(text: string, next: string, names: string[]): { score: number; quote: string } | null {
+  const end = text.split(/(?<=[.!?])\s+/).slice(-6), low = fold(end.join(" ")); if (!end.some((x) => /\?["”]?$/.test(x.trim()) && ASKS.test(x)) || !names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(low))) return null;
+  const head = next.split(/(?<=[.!?])\s+/).slice(0, 4), hit = head.find((s) => s.match(WHEN)); return hit ? { score: 6, quote: hit } : null;
+}
+/** The newest things said about one player's recovery, plus the few older ones that say the most (the first estimate usually sits there). */
+export async function recoveryNews(d: Pick<Deps, "qk" | "visible">, s: Named, start: string, n: number): Promise<{ seg: number; quote: string; score: number; asked?: string }[]> {
+  const rows = await d.qk(`SELECT p.seg_id seg, sg.text, substr(i.published_at,1,10) d, nx.id nid, nx.text ntext FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id LEFT JOIN segments nx ON nx.item_id = sg.item_id AND nx.idx = sg.idx + 1 AND nx.kind != 'ad' WHERE passages_fts MATCH ? AND sg.kind != 'ad' AND ${d.visible} AND i.published_at >= ? ORDER BY i.published_at DESC LIMIT 500`,
+    [`(${await mentionMatch(s)}) AND (injur* OR surg* OR rehab* OR return* OR sidelined OR timetable OR timeline OR evaluated OR reevaluated OR week OR weeks OR month OR months OR healthy OR cleared OR knee OR ankle OR hamstring OR calf OR foot OR "come back" OR "comes back" OR "coming back" OR "gets back" OR "get back" OR "be back")`, start]);
+  const seen = new Set<number>(), names = [fold(s.name), fold(s.name).replace(/ (?:jr|sr|ii|iii)\.?$/, "").split(" ").pop()!, ...s.entities.map(fold)];
+  const xs = rows.filter((r) => !seen.has(r.seg) && seen.add(r.seg)).flatMap((r): { seg: number; d: string; score: number; quote: string; asked?: string }[] => { const a = r.nid ? replyNews(String(r.text), String(r.ntext), names) : null; return [...(a ? [{ seg: Number(r.nid), d: String(r.d), ...a, asked: String(r.text).slice(-300) }] : []), { seg: Number(r.seg), d: String(r.d), ...injuryNews(String(r.text), names) }]; }).filter((x) => x.score >= 3);
+  const fresh = xs.slice(0, Math.ceil(n * 0.7)), older = xs.slice(fresh.length).sort((a, b) => b.score - a.score).slice(0, n - fresh.length);
+  return [...fresh, ...older].map((x, i) => ({ seg: x.seg, quote: x.quote, score: 9 - i * 0.05, asked: x.asked }));
+}
+
 // ---------- the build ----------
 interface Want { seg: number; quote?: string; why: string; score: number; relayed?: string | null }
 export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> {
@@ -140,6 +166,13 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     for (const s of leagueWide ? [] : named) {
       const all = await load(`${POS_SQL(d.visible)} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(s.entities), since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
       if (!person) briefs.push(...all);
+      if (plan.kind === "injury") {
+        const hurt = s.kind === "team" && d.qs ? (await d.qs("SELECT p.name FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE t.name = ? ORDER BY (i.status = 'Out') DESC, i.reported_at DESC LIMIT 6", [s.name])).map((r) => String(r.name)) : [];
+        const who = hurt.length ? (await Promise.all(hurt.map((h) => resolveSubject(d.qk, h, "player")))).filter((x): x is Named => !!x) : [s];
+        for (const [x, news] of await Promise.all(who.map(async (x) => [x, await recoveryNews(d, x, start, hurt.length ? 6 : 26)] as const))) for (const w of news) if (!used.has(w.seg)) { used.add(w.seg); wants.push({ ...w, why: `${x.name}, recovery` }); }
+        add(pickPos(all.filter((p) => /injur|health/i.test(`${p.facet} ${p.summary}`)), 8, 2, used), "on the injury", 0);
+        continue;
+      }
       const scale = named.length > 1 ? 0.6 : 1, n = (k: number) => Math.max(2, Math.round(k * scale));
       if (plan.kind === "didhe") {
         add(pickPos(all, n(person ? 20 : 10), person ? 99 : 2, used), person ? `${person} on ${s.name}` : `on ${s.name}`, 1);
@@ -199,7 +232,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const short = await tick("short", inShort(d, kept.map((p) => p.seg))).catch(() => new Map<number, string>());
   for (const p of kept) { const x = short.get(p.seg); if (x) { p.short = x; chars += x.length + 24; } }
   // everything else said, one line each: what the ten best passages leave out is mostly here (round 2: 7 of 7 must-know points missed on a "who changed their mind" question)
-  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
+  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "injury" ? 0 : plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
   for (const x of lines.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx)) { const p = brief.find((y) => y.seg === x.seg)!; kept.push({ ...x, text: p.quote, before: null, gist: p.summary }); chars += p.summary.length + 90; }
   for (const p of kept) if (p.date < start) p.early = true; // an October pick or preview is not a finding
   return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms };
@@ -250,12 +283,12 @@ async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since
   for (let i = 0; i < wants.length; i += 80) for (const r of await d.qk(`SELECT sg.id, sg.item_id, sg.idx, sg.text, sg.speaker, sg.probably, sg.start_s, i.title, i.url, substr(i.published_at,1,10) d, s.name show,
       (SELECT COALESCE(x.speaker,'Unknown') || ': ' || substr(x.text, -400) FROM segments x WHERE x.item_id = sg.item_id AND x.idx < sg.idx AND x.kind != 'ad' ORDER BY x.idx DESC LIMIT 1) prev
       FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.id IN (SELECT value FROM json_each(?)) AND ${d.visible}`, [JSON.stringify(wants.slice(i, i + 80).map((w) => w.seg))])) by.set(r.id, r);
-  const wide = plan.kind === "didhe", out: Passage[] = [];
+  const wide = plan.kind === "didhe", ask = wide || plan.kind === "injury", out: Passage[] = [];
   for (const w of wants) {
     const r = by.get(w.seg); if (!r || r.d < since) continue; // meaning search can bring back last season
     const t = tierOf(R, r.speaker, plan.topic), text = sentWindow(String(r.text), w.quote ?? "", wide ? 3600 : 2400, wide ? 1600 : 1000);
     out.push({ seg: r.id, item: r.item_id, idx: r.idx, speaker: cleanSpeaker(r.speaker), show: cleanShow(r.show), episode: r.title, date: r.d, link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, text,
-      before: r.prev && (wide || r.text.length < 500) ? r.prev : null, tier: t.tier, rated: t.label, why: w.why, probably: !!r.probably, relayed: w.relayed ?? null, score: w.score });
+      before: r.prev && (ask || r.text.length < 500) ? r.prev : null, tier: t.tier, rated: t.label, why: w.why, probably: !!r.probably, relayed: w.relayed ?? null, score: w.score });
   }
   return out;
 }
@@ -281,12 +314,16 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
     // is he hurt right now? An answer that misses that is out of date (his worst kind of bad answer)
     const ps = named.filter((s) => s.kind === "player").map((s) => fold(s.name));
     if (ps.length) {
-      const hurt = (await d.qs("SELECT p.name, i.status, i.short_comment c, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id")).filter((r) => ps.includes(fold(r.name)));
-      notes.push({ title: "ESPN injury report on the players asked about. A line may name a game already played: write it as missed, never as the next game", text: hurt.length ? hurt.map((r) => `${r.name}: ${r.status}, ${injuryLine(String(r.c ?? "").slice(0, 300), d.now ?? new Date(), r.ra)} (as of ${r.d})`).join("\n") : "Not on the injury report." });
+      const hurt = (await d.qs("SELECT p.player_id id, p.name, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id")).filter((r) => ps.includes(fold(r.name)));
+      notes.push({ title: "ESPN injury report on the players asked about. A line may name a game already played: write it as missed, never as the next game", text: hurt.length ? hurt.map((r) => `${r.name}: ${r.status}, ${injuryFull(String(r.c ?? "").slice(0, 300), r.lc, d.now ?? new Date(), r.ra)} (still ESPN's latest on ${r.d})`).join("\n") : "Not on the injury report." });
+      if (plan.kind === "injury" && hurt.length) {
+        const past = await d.qs("SELECT player_id id, short_comment c, reported_at ra FROM injury_history WHERE kind = 'set' AND reported_at IS NOT NULL AND player_id IN (SELECT value FROM json_each(?)) ORDER BY reported_at DESC LIMIT 24", [JSON.stringify(hurt.map((r) => r.id))]).catch(() => []);
+        if (past.length > hurt.length) notes.push({ title: "Earlier ESPN reports on him, newest first", text: [...new Set(past.map((h) => `${hurt.find((r) => r.id === h.id)?.name}: ${injuryLine(h.c, d.now ?? new Date(), h.ra)}`))].join("\n") });
+      }
     }
     if (teams.length || plan.rank_pool === "injuries") {
-      const inj = await d.qs(`SELECT p.name, t.abbr, t.name team, i.status, i.short_comment c, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id ${teams.length ? "WHERE t.name IN (SELECT value FROM json_each(?))" : ""} ORDER BY t.abbr LIMIT 90`, teams.length ? [JSON.stringify(teams)] : []);
-      if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}. A line may name a game already played: write it as missed, never as the next game`, text: inj.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date(), r.ra)}`).join("\n") });
+      const inj = await d.qs(`SELECT p.name, t.abbr, t.name team, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id ${teams.length ? "WHERE t.name IN (SELECT value FROM json_each(?))" : ""} ORDER BY t.abbr LIMIT 90`, teams.length ? [JSON.stringify(teams)] : []);
+      if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}. A line may name a game already played: write it as missed, never as the next game`, text: inj.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${(plan.kind === "injury" ? injuryFull : (a: string, _: unknown, b: Date, c: string) => injuryLine(a, b, c))(String(r.c ?? "").slice(0, 200), r.lc, d.now ?? new Date(), r.ra)}`).join("\n") });
     }
   } catch { /* stats are optional */ }
 }

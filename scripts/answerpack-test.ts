@@ -4,12 +4,13 @@ import { chartFor, chartNote, chartSvg } from "../src/answerchart";
 import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
 import { noLabels, stamp } from "../src/answerstamp";
 import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen, quoted } from "../src/answercheck";
-import { injuryLine, lastGames, nowNote, parseStandings } from "../src/answernow";
+import { injuryFull, injuryLine, lastGames, nextGame, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { hurtIn, injuryExtras } from "../src/injuries";
 import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
 import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
@@ -66,6 +67,23 @@ const main = async () => {
   ok(pack.passages.length === 4 && pack.passages[0].date === "2026-10-28", "every stretch, oldest first", pack.passages.map((p) => p.seg)); ok(passageTitle(pack.passages[0]).includes("[Gold on basketball IQ]") && !passageTitle(pack.passages[0]).includes("(audio)"), "title", passageTitle(pack.passages[0]));
   ok(packHeader(pack).includes("2 times in 2 episodes in the last 14 days"), "header");
   for (const k of ["why", "rank", "catchup", "didhe", "other"] as const) { const p = await buildAnswerPack({ ...plan, kind: k, players: k === "rank" || k === "catchup" ? [] : plan.players, rank_pool: "players", rank_by: "best" }, deps); ok(p.passages.length >= 2, `${k} pack`, p.passages.length); }
+  // injury questions (Dec 22 2026: the live chat told Daston October news about Anthony Edwards)
+  { const P = (q: string, kind = "checkin", players = ["Ziggy Marlow"]) => cleanPlan({ kind, players, topic: "iq", queries: ["a b"], days: 7 }, q), im = P("What is the injury outlook on Ziggy Marlow");
+    ok(im.kind === "injury" && im.topic === "insider" && im.days === 0 && im.queries.length === 2, "an injury question is its own kind", im);
+    ok(P("When is Marlow coming back?").kind === "injury" && P("how long is he out").kind === "injury" && P("How has Marlow been since his return?").kind === "checkin" && P("Why are they winning with Marlow hurt?", "why").kind === "why" && P("How did the injury affect his shooting?").kind === "checkin", "only when the injury is the question");
+    ok(cleanPlan({ kind: "injury", queries: ["x"] }, "Which injuries matter right now?").rank_pool === "injuries", "no name means the league"); ok(planFallback("When will the Cavs get healthy, any timetable?").kind === "injury", "fallback");
+    const news = "I like him. Marlow (knee) could be back in late December, he is targeting January. Then the Hawks won.", a = injuryNews(news, ["marlow"]); ok(a.score >= 3 && a.quote.startsWith("Marlow (knee)") && injuryNews("Marlow had 30 this week. What a game.", ["marlow"]).score === 0 && injuryNews("Smith is out two weeks with a knee injury.", ["marlow"]).score === 0, "recovery news is about him", a);
+    ok(replyNews("Can't wait. When is Marlow returning? Have we heard?", "I would guess mid to late January, based on what I've heard. Kyrie left.", ["marlow"])?.quote.startsWith("I would guess") === true && replyNews("When is Smith returning?", "Maybe January.", ["marlow"]) === null && replyNews("Marlow is back.", "In January they play.", ["marlow"]) === null, "a reply that never says his name");
+    add(5, "2026-12-12", "Pod Host", "Marlow is out with a knee injury and could be back in two weeks, he has resumed on-court work.", "neutral", "ziggy marlow", "injury_status"); add(6, "2026-10-30", "Gold Guy", "Marlow will miss up to two months after knee surgery.", "negative", "ziggy marlow", "injury_status");
+    const R1 = { id: 9, name: "Ziggy Marlow", team: "Test", abbr: "TST", status: "Out", c: "Marlow (knee) has been ruled out for Monday's game.", lc: "Marlow remains without a firm timetable.", ra: "2026-12-20T22:56Z", d: "2026-12-22", seen: "2026-12-22" };
+    const qs = async (s: string) => (/injury_history/.test(s) ? [{ id: 9, c: "Marlow underwent surgery.", ra: "2026-10-29T18:00Z" }, { id: 9, c: "x", ra: "2026-12-20T22:56Z" }] : /injury_latest/.test(s) ? [R1] : []);
+    const ip = await buildAnswerPack(im, { ...deps, qs, search: async () => [] }), n = ip.notes.map((x) => x.text).join("\n"); ok(ip.passages.some((x) => x.seg === 5) && ip.passages.some((x) => x.seg === 6), "recovery news pulled", ip.passages.map((x) => x.seg));
+    ok(n.includes("without a firm timetable") && n.includes("reported Dec 20") && n.includes("underwent surgery. [reported Oct 29]"), "ESPN's full note and the earlier reports", n); ok(packSystem("injury", "Dec 22", null).includes("If nobody has given a return date"), "injury form");
+    const ex = await injuryExtras(qs, deps.qk, deps.visible, "what is the injury outlook on ziggy marlow", "", deps.now); ok(ex!.report[0].includes("without a firm timetable") && ex!.news[0].segment_id === 5 && ex!.news.length === 2, "the live chat gets the same", ex);
+    ok((await injuryExtras(qs, deps.qk, deps.visible, "How has Marlow played?", "", deps.now))!.news.length === 0 && (await injuryExtras(qs, deps.qk, deps.visible, "Who is good?", "", deps.now)) === null, "news only for injury questions, nothing for others");
+    ok(hurtIn([{ name: "Jalen Williams" }, { name: "Mark Williams" }, { name: "Jimmy Butler III" }], "Williams and Butler's knee").map((x) => x.name).join() === "Jimmy Butler III", "a shared last name is nobody");
+    ok(injuryFull("A", null, deps.now) === "A" && nextGame({ events: [{ date: "2026-12-24T01:00Z", competitions: [{ status: { type: { state: "pre" } }, competitors: [{ homeAway: "away", team: { abbreviation: "MIN" } }, { homeAway: "home", team: { abbreviation: "PHX" } }] }] }] }, "MIN", deps.now) === "Dec 23 at PHX", "next game");
+    db.exec("DELETE FROM position_entities WHERE position_id > 4; DELETE FROM position_quotes WHERE position_id > 4; DELETE FROM positions WHERE id > 4; DELETE FROM passages WHERE id > 4; DELETE FROM segments WHERE id > 4; DELETE FROM items WHERE id > 4; INSERT INTO passages_fts(passages_fts) VALUES('rebuild')"); }
   const cm = await buildAnswerPack({ ...plan, kind: "didhe" }, { ...deps, search: async () => [] }); ok(cm.passages.length === 4, "both sides of a changed mind", cm.passages.map((p) => p.why));
   ok(packSystem("checkin", "Dec 22", null).length < 14000, "prompt size", packSystem("checkin", "Dec 22", null).length);
 

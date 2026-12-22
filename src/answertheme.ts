@@ -29,7 +29,7 @@ export function themeOf(p: Pick<Passage, "text" | "gist">): string {
 
 /** Reorders the passages by subject, newest first inside each, and adds a note with the ranges. A ranking is about the players and a "did he say" is about the person, so those keep date order. */
 export function byTheme(pack: AnswerPack): AnswerPack {
-  if (pack.plan.kind === "rank" || pack.plan.kind === "didhe" || !pack.passages.length) return pack;
+  if (pack.plan.kind === "rank" || pack.plan.kind === "didhe" || pack.plan.kind === "injury" || !pack.passages.length) return pack;
   const groups = new Map<string, Passage[]>([...THEMES.map(([n]) => n), OTHER].map((n) => [n, []]));
   for (const p of pack.passages) groups.get(themeOf(p))!.push(p);
   const passages: Passage[] = [], lines: string[] = [];

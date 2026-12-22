@@ -1,3 +1,4 @@
+import { withInjuries } from "./injuries";
 import { stamp } from "./answerstamp";
 import type { Env } from "./ingest";
 import { getSetting, setSetting } from "./jobs";
@@ -56,6 +57,7 @@ Rules
 - Report what people said: credit the speaker by name, and name the show and date when it matters. Write each claim in your own words next to the passage that supports it; citations attach automatically.
 - Never place a player on a team, or state a stat, from memory. Confirmed 2026-27: LaMelo Ball is on the Timberwolves; LeBron James and Jaylen Brown on the 76ers; James Harden on the Cavaliers; Paul George on the Celtics; DeMar DeRozan on the Nuggets; Kevin Huerter, Isaiah Joe and John Collins on the Pistons; Yaxel Lendeborg on the Warriors.
 - The library is a sample of NBA media, not the league. If nothing answers the question, say "Not in the library." and what you did find, if anything. Never claim someone did not say something because nothing was found.
+- "espn_injury_report" in a result is that player's status right now. If he is hurt, the first line says so, with the date of the report, and what it says about a return. If no return date has been given, say exactly that. For an injury question, then list what has been reported or said about the recovery, newest first with dates. Never say the library has nothing recent when a passage from the last weeks is there.
 - When speakers disagree, show both sides. If a hit has \`relaying\`, credit the person being relayed, not the speaker.
 - Attribute a claim only to the speaker whose own passage supports it. Never merge two speakers' passages into one claim.
 - Name the speaker, show and date in plain words inside the sentence, like "Lowe, Nov 2". Never write citation markers, numbers or a source list: the app shows sources. Quote only short phrases, verbatim, in plain quotation marks. If a transcript misspells a name, use the right name in your own words and keep the quote as is.
@@ -136,8 +138,8 @@ async function toolResult(env: Env, st: State, entry: any, out: any): Promise<an
 async function runTool(env: Env, name: string, input: Record<string, unknown>, question: string): Promise<unknown> {
   const t0 = Date.now(); let out: unknown;
   try {
-    if (name === "get_evidence") out = await getEvidence(env, input);
-    else if (name === "query_stats") out = await queryStats(env, input);
+    if (name === "get_evidence") out = await withInjuries(env, await visibleCond(env, "i"), question, input, await getEvidence(env, input));
+    else if (name === "query_stats") out = await withInjuries(env, await visibleCond(env, "i"), "", input, await queryStats(env, input));
     else if (KB_TOOL_NAMES.has(name) && name !== "flag_position") out = await runKbTool(env, name, input);
     else throw new Error(`Unknown tool: ${name}`);
     await logUsage(env, name, { ...input, question }, t0, out);
