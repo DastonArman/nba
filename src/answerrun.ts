@@ -12,7 +12,7 @@ import { callHaiku } from "./livepre";
 import { cleanPlan, planFallback, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, packHeader, passageText, passageTitle, type AnswerPack, type Passage } from "./answerpack";
 import { packSystem } from "./answerstyle";
-import { guardAnswer, JUDGE_PROMPT, parseVerdicts, type Guarded, type Judge } from "./answerguard";
+import { guardAnswer, JUDGE_PROMPT, parseVerdicts, quoteContext, type Guarded, type Judge } from "./answerguard";
 
 export const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/New_York" });
 
@@ -81,6 +81,25 @@ async function writeOnce(env: Env, model: string, pack: AnswerPack, question: st
   const p = PRICES[model] ?? PRICES[MODELS.sonnet], inTok = j.usage?.input_tokens ?? 0, outTok = j.usage?.output_tokens ?? 0;
   if (j.stop_reason !== "end_turn") throw new Error(`stopped: ${j.stop_reason}`);
   return { text, cited, inTok, outTok, usd: (inTok * p.in + outTok * p.out) / 1e6 };
+}
+
+/** One-time check of the quote checker: kb_report taste:cal_set holds planted and clean items, jobs_settings taste_calibrate = 1 runs it. Bar: 18 of 20 planted caught, at most 2 of 20 clean flagged. */
+export async function calibrateTick(env: Env): Promise<void> {
+  if ((await getSetting(env, "taste_calibrate")) !== "1") return;
+  await setSetting(env, "taste_calibrate", "0");
+  const get = async (k: string) => (await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(k).first<{ value: string }>())?.value;
+  const set = JSON.parse((await get("taste:cal_set")) ?? "[]") as { pos: number; claim: string; quote: string; planted: number }[], judge = ossJudge(env); if (!set.length || !judge) return;
+  const texts = new Map((await env.DB.prepare("SELECT q.position_id id, g.text FROM position_quotes q JOIN segments g ON g.id = q.segment_id WHERE q.role = 'thesis' AND q.position_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(set.map((x) => x.pos))).all<{ id: number; text: string }>()).results.map((r) => [r.id, r.text]));
+  const out: unknown[] = []; let caught = 0, alarms = 0, errors = 0;
+  // groups of four, mixed, the size of a real answer
+  const order = set.map((x, i) => ({ x, k: (i * 7) % set.length })).sort((a, b) => a.k - b.k).map((o) => o.x);
+  const groups: (typeof set)[] = []; for (let i = 0; i < order.length; i += 4) groups.push(order.slice(i, i + 4));
+  await Promise.all(groups.map(async (g) => {
+    const items = g.map((x) => ({ x, c: quoteContext(x.quote, texts.get(x.pos) ?? "") }));
+    let v: string[] = []; try { v = await judge(items.map((i) => ({ claim: i.x.claim, quote: i.x.quote, context: i.c.context }))); } catch (e) { errors++; out.push({ error: String(e).slice(0, 120) }); }
+    items.forEach((i, k) => { const flag = i.c.cut || (v[k] != null && v[k] !== "preserves"); if (i.x.planted) caught += flag ? 1 : 0; else alarms += flag ? 1 : 0; out.push({ pos: i.x.pos, planted: i.x.planted, code: i.c.cut, model: v[k] ?? null, found: i.c.found }); });
+  }));
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:cal', ?)").bind(JSON.stringify({ at: new Date().toISOString(), caught, of: set.filter((x) => x.planted).length, alarms, clean: set.filter((x) => !x.planted).length, errors, out })).run();
 }
 
 /** Cron hook, idle unless rows are queued and jobs_settings taste_run = 1. Hard stop at the approved $6, and when December nears its cap. */

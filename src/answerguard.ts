@@ -33,6 +33,12 @@ export function locate(quote: string, sents: string[]): { a: number; b: number }
 }
 const TURN = /^(?:and |now,? |so,? )?(?:but|however|though|although|except|aside from|that said|then again|on the other hand|having said that)\b/i;
 const MIDTURN = /^[,;]?\s*(?:but|though|although|except|however)\b/i;
+/** The sentences around a quote, and whether the speaker turns right after it ("But...", "that said..."). */
+export function quoteContext(quote: string, turn: string): { found: boolean; cut: boolean; context: string; sents: string[]; loc: { a: number; b: number } | null } {
+  const sents = sentencesOf(turn), loc = locate(quote, sents); if (!loc) return { found: false, cut: false, context: turn.slice(0, 1500), sents, loc };
+  const tail = (sents[loc.b] ?? "").toLowerCase().split(norm(quote).toLowerCase().replace(/[.,;!?]+$/, "")).slice(1).join(" ");
+  return { found: true, cut: TURN.test(sents[loc.b + 1] ?? "") || MIDTURN.test(tail), context: sents.slice(Math.max(0, loc.a - 2), loc.b + 3).join(" ").slice(0, 2400), sents, loc };
+}
 const NOTHING_NEW = /\b(?:no|nothing|not any|isn't any|aren't any)\b[^.!?]{0,60}\b(?:passages?|coverage|mentions?|episodes?|recent|library|research)\b[^.!?]{0,60}\b(?:since|after|recent|later|past|library|newer|lately)\b|\b(?:library|research|coverage)\b[^.!?]{0,40}\b(?:stops|ends|runs out|goes quiet)\b/i;
 
 export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<number, string>, question: string, judge: Judge | null): Promise<Guarded> {
@@ -40,7 +46,7 @@ export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<n
   const log: GuardLog[] = [], segs = new Set<number>(), absence: string[] = []; let verbatim = 0, total = 0;
   const speakers = [...new Set(pack.passages.map((p) => p.speaker).filter((s): s is string => !!s))];
   const titles = new Set(pack.passages.map((p) => norm(p.episode ?? "").toLowerCase()));
-  const pending: { q: string; p: Passage; sents: string[]; loc: { a: number; b: number }; line: string }[] = [];
+  const pending: { q: string; p: Passage; sents: string[]; loc: { a: number; b: number }; line: string; ctx: ReturnType<typeof quoteContext> }[] = [];
   const lineOf = (at: number) => { const a = text.lastIndexOf("\n", at - 1) + 1, b = text.indexOf("\n", at); return { a, b: b < 0 ? text.length : b, s: text.slice(a, b < 0 ? text.length : b) }; };
   const isBullet = (l: string) => /^\s*[-*•]\s/.test(l);
   const replaceQuote = (q: string, by: string) => { const k = quotesIn(text).find((x) => x.q === q); if (k) text = text.slice(0, k.at) + by + text.slice(k.end); };
@@ -70,17 +76,14 @@ export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<n
     verbatim++; segs.add(best.p.seg);
     if (best.p.speaker && namedNear.length && !namedNear.includes(best.p.speaker) && !best.p.relayed) { dropAt(q, false); log.push({ quote: q, seg: best.p.seg, action: "dropped", why: `said by ${best.p.speaker}, answer credits ${namedNear[0]}` }); continue; }
     if (!loc) { log.push({ quote: q, seg: best.p.seg, action: "ok", why: "pieces" }); continue; }
-    pending.push({ q, p: best.p, sents, loc, line });
+    pending.push({ q, p: best.p, sents, loc, line, ctx: quoteContext(q, src) });
   }
 
   const flagged = new Map<string, Verdict>();
-  for (const x of pending) {
-    const next = x.sents[x.loc.b + 1] ?? "", last = x.sents[x.loc.b] ?? "", tail = last.toLowerCase().split(norm(x.q).toLowerCase().replace(/[.,;!?]+$/, "")).slice(1).join(" ");
-    if (TURN.test(next) || MIDTURN.test(tail)) flagged.set(x.q, "qualifies");
-  }
+  for (const x of pending) if (x.ctx.cut) flagged.set(x.q, "qualifies");
   if (judge && pending.length) {
     try {
-      const v = await judge(pending.map((x) => ({ claim: x.line.replace(/\*\*/g, ""), quote: x.q, context: x.sents.slice(Math.max(0, x.loc.a - 2), x.loc.b + 3).join(" ").slice(0, 1500) })));
+      const v = await judge(pending.map((x) => ({ claim: x.line.replace(/\*\*/g, ""), quote: x.q, context: x.ctx.context })));
       pending.forEach((x, i) => { if (v[i] === "reverses" || (v[i] === "qualifies" && !flagged.has(x.q))) flagged.set(x.q, v[i]); });
     } catch { /* the model check is extra: the code checks above still ran */ }
   }
