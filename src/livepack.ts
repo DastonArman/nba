@@ -115,7 +115,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
         (SELECT group_concat(r.rating || ' ' || r.strength, ',') FROM source_ratings r WHERE ${NAME("r.person")} = ${NAME("p.speaker")} AND lower(r.rating) IN ('gold','expert')) rated
       FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id
       WHERE i.ep_status = 'live' AND p.variant = 'main' AND p.status != 'held' AND p.said_at >= ?
-        AND p.id IN (SELECT position_id FROM position_entities WHERE ${FOLD_SQL("lower(entity)")} IN (SELECT value FROM json_each(?)))
+        AND +p.id IN (SELECT position_id FROM position_entities WHERE ${FOLD_SQL("lower(entity)")} IN (SELECT value FROM json_each(?)))
       ORDER BY COALESCE(tier, 2), CASE p.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, CASE p.polarity_basis WHEN 'firm' THEN 0 ELSE 1 END, p.said_at DESC LIMIT 60`, [since, JSON.stringify(names)]);
     const seen = new Set<string>(), perSpeaker = new Map<string, number>(); let took = 0;
     const good = (r: any) => (GOOD_FACET.test(String(r.facet ?? "")) ? 0 : 1);
