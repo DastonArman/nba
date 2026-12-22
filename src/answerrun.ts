@@ -99,11 +99,11 @@ export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare("
 const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
 async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string, over: StyleOver): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number }> {
   const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(180_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: 8000, system: packSystem(pack.plan.kind, today(), null, over), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
+    body: JSON.stringify({ model, max_tokens: 16000, system: packSystem(pack.plan.kind, today(), null, over), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
   if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const j: any = await res.json(), { text, cited } = readMarks((j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join(""), pack);
   const p = PRICES[model] ?? PRICES[MODELS.sonnet], inTok = j.usage?.input_tokens ?? 0, outTok = j.usage?.output_tokens ?? 0;
-  if (j.stop_reason !== "end_turn") throw new Error(`stopped: ${j.stop_reason}`);
+  if (j.stop_reason !== "end_turn") throw Object.assign(new Error(`stopped: ${j.stop_reason}`), { usd: (inTok * p.in + outTok * p.out) / 1e6 }); // a cut-off answer still costs money
   return { text, cited, inTok, outTok, usd: (inTok * p.in + outTok * p.out) / 1e6 };
 }
 
@@ -156,6 +156,6 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
       const w = await writeOnce(env, model, pack, r.question, effort, await styleFor(env, r.sver)); usd = w.usd;
       const g = await guardAnswer(w.text, pack, await turnTexts(env, pack), r.question, await judgeFor(env)), srcs = sourcesFor(pack, w.cited, g);
       await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, sources=?, guard=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(g.text, w.text, JSON.stringify(srcs), JSON.stringify(g.log), JSON.stringify(metricsOf(pack, g, srcs)), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run();
-    } catch (e) { await env.DB.prepare("UPDATE taste_runs SET status='error', error=?, usd=?, ms=? WHERE id=?").bind(String(e).slice(0, 400), usd, Date.now() - t0, r.id).run(); }
+    } catch (e) { await env.DB.prepare("UPDATE taste_runs SET status='error', error=?, usd=?, ms=? WHERE id=?").bind(String(e).slice(0, 400), usd || ((e as any)?.usd ?? 0), Date.now() - t0, r.id).run(); }
   }
 }

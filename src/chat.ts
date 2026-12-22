@@ -291,7 +291,7 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
   const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
   let marked = ""; const live = markFilter((d) => o.send({ t: "text", d }));
-  const r = await streamOnce(env, { model: o.model, max_tokens: 8000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(pack, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
+  const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(pack, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
     text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
   }, AbortSignal.timeout(150_000));
   live.end(); const { text: raw, cited } = readMarks(marked, pack);

@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
-import { unmarkedRuns } from "../src/answerguard";
+import { fixNames, unmarkedRuns } from "../src/answerguard";
 import { buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
@@ -21,6 +21,8 @@ const mk = { passages: [{ seg: 7, text: "Hello there. He is quick off the dribbl
 ok(rm.text === "He looks quick off the dribble. Fine. In [2026] he won." && [...rm.cited.keys()].join() === "7,8" && rm.cited.get(7)!.includes("quick off"), "marks read", rm);
 let seen = ""; const mf = markFilter((d) => (seen += d)); for (const c of "Good. [1][12] Next [a] one [3") mf.push(c); mf.end(); ok(seen === "Good. Next [a] one [3", "marks filtered while streaming", seen);
 ok(unmarkedRuns('He said that he was being double teamed every time he touches the ball. "he was being double teamed every time he touches the ball"', new Map([[1, "he was being double teamed every time he touches the ball"]])).length === 1, "unquoted runs counted once");
+const fx = (x: string) => fixNames(x, ["Sam Vecenie", "Nate Duncan", "Nekias Duncan", "Zach Lowe"], "sam vecenie nate duncan tim lowe is here");
+ok(fx("Nick Vecenie said. But Vecenie and Tim Lowe. Nick Duncan. Then Lowe left.") === "Sam Vecenie said. But Vecenie and Tim Lowe. Nick Duncan. Then Lowe left.", "wrong first names fixed, real people left alone", fx("Nick Vecenie said. But Vecenie and Tim Lowe. Nick Duncan. Then Lowe left."));
 // ratings: transcripts say "Steve Jones", the ratings say "Steve Jones Jr."
 const R = ratingsFrom([{ person: "Steve Jones Jr.", strength: "iq", rating: "Gold" }, { person: "Nate Duncan", strength: "trade_cap", rating: "Gold" }, { person: "Tim Legler", strength: "analytics", rating: "Average" }]);
 ok(tierOf(R, "Steve Jones", "iq").tier === 3, "Jr. matches"); ok(tierOf(R, "Nate Duncan", "iq").tier === 1, "gold elsewhere is not gold here"); ok(tierOf(R, "Tim Legler", "analytics").tier === 0, "average is average"); ok(personKey("Coach Daniel (Daniel Li)") === "daniel li", "label noise");
