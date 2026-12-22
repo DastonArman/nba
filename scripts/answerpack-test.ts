@@ -100,6 +100,7 @@ const main = async () => {
   ok(cleanPlan({ kind: "why", teams: ["Houston Rockets"], queries: ["a", "b"] }, "Why are the Rockets good?").queries.length === 3 && cleanPlan({ kind: "rank", queries: ["a"] }, "top 10 players").queries.length === 1, "will-it-last search added");
   { const pp: any = { passages: [{ seg: 5, text: "Good team." }] }, rm = readMarks("Good [1]. Third best. [stats] Hurt [ESPN injury report]. He [sic] stays.", pp); ok(rm.text === "Good. Third best. Hurt. He [sic] stays." && rm.cited.size === 1, "made-up labels are stripped", rm.text);
     let o = ""; const mf = markFilter((d) => (o += d)); for (const d of ["Good [st", "ats] now", " [1", "] ok [sic] end"]) mf.push(d); mf.end(); ok(o === "Good now ok [sic] end", "labels never flash while streaming", o); }
+  r = await g("Shea is at 33%. Shea Serrano wrote it."); ok(r.text === "Shai is at 33%. Shea Serrano wrote it.", "Shai spelled right", r.text);
   const svg = chartSvg({ form: "cols", title: "<b>x</b>", pts: [{ x: "a", y: -0.2 }, { x: "b", y: 3 }], unit: "", dec: 0, source: "S", as_of: "2026-12-21" }); ok(!/<b>x/.test(svg) && /through Dec 21/.test(svg) && !/>-0</.test(svg) && !/NaN/.test(svg), "drawing is escaped and clean", svg);
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };

@@ -66,6 +66,7 @@ export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<n
   let text = answer.replace(/⟦[\d,]+⟧/g, "").replace(/ +([,;:!?]|\.(?!\d))/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\s*—\s*/g, ", ").trim();
   const log: GuardLog[] = [], segs = new Set<number>(), absence: string[] = []; let verbatim = 0, total = 0;
   const speakers = [...new Set(pack.passages.map((p) => p.speaker).filter((s): s is string => !!s))];
+  text = text.replace(/\bShea\b(?! (?:Serrano|Stadium|butter))/g, "Shai"); // how the transcripts spell Shai Gilgeous-Alexander (577 turns)
   text = fixNames(text, speakers, pack.passages.map((p) => `${p.speaker ?? ""} ${p.show ?? ""} ${p.episode ?? ""} ${turns.get(p.seg) ?? p.text} ${p.before ?? ""}`).join(" ") + pack.notes.map((x) => x.text).join(" "));
   const titles = new Set(pack.passages.map((p) => norm(p.episode ?? "").toLowerCase()));
   const pending: { q: string; p: Passage; sents: string[]; loc: { a: number; b: number }; line: string; ctx: ReturnType<typeof quoteContext> }[] = [];
