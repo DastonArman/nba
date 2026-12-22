@@ -1,7 +1,7 @@
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn } from "../src/answerplan";
-import { buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
 
@@ -39,6 +39,11 @@ const plan = cleanPlan({ kind: "checkin", topic: "iq", players: ["Marlow"], quer
 const main = async () => {
   const pack = await buildAnswerPack(plan, deps);
   ok(pack.subjects[0]?.entity === "ziggy marlow", "last name resolves", pack.subjects); ok(pack.subjects[0]?.turns === 4 && pack.subjects[0]?.turns14 === 2 && pack.subjects[0]?.rated14[0] === "Gold Guy", "counts", pack.subjects);
+  // names as the live library stores them: a short stray entry, and transcript spellings of the same person
+  const names: Record<string, number> = { "nikola jokic": 489, jokic: 12, "jacoby walter": 36, "mark walter": 27, "darryn peterson": 235, "darian peterson": 4, "jeff peterson": 2 };
+  const nq = async (_s: string, b: unknown[] = []) => Object.entries(names).filter(([e]) => new RegExp("^" + String(b[0]).replace(/%/g, ".*") + "$").test(e)).sort((a, b) => b[1] - a[1]).map(([entity, k]) => ({ entity, n: k }));
+  ok((await resolveSubject(nq, "Jokic", "player"))?.entity === "nikola jokic", "most discussed spelling wins"); ok((await resolveSubject(nq, "Ja'Kobe Walter", "player"))?.entity === "jacoby walter" && sound("mark") !== sound("jacoby"), "found by sound");
+  ok((await resolveSubject(nq, "Darryn Peterson", "player"))?.entities.join() === "darryn peterson,darian peterson", "spellings merged, other people left out"); ok((await resolveSubject(nq, "Nobody Walter", "player")) === null, "no wrong-person fallback");
   ok(pack.passages.length === 4 && pack.passages[0].date === "2026-10-28", "every stretch, oldest first", pack.passages.map((p) => p.seg)); ok(passageTitle(pack.passages[0]).includes("[Gold on basketball IQ]") && !passageTitle(pack.passages[0]).includes("(audio)"), "title", passageTitle(pack.passages[0]));
   ok(packHeader(pack).includes("2 times in 2 episodes in the last 14 days"), "header");
   for (const k of ["why", "rank", "catchup", "didhe", "other"] as const) { const p = await buildAnswerPack({ ...plan, kind: k, players: k === "rank" || k === "catchup" ? [] : plan.players, rank_pool: "players", rank_by: "best" }, deps); ok(p.passages.length >= 2, `${k} pack`, p.passages.length); }

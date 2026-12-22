@@ -41,18 +41,29 @@ export function tierOf(r: Ratings, speaker: string | null, topic: Topic): { tier
 }
 
 // ---------- subjects ----------
-async function resolveSubject(qk: Q, name: string, kind: "player" | "team"): Promise<{ name: string; entity: string } | null> {
-  if (kind === "team") return { name, entity: name.toLowerCase() };
-  const n = name.toLowerCase().replace(/[‘’]/g, "'").replace(/[%_]/g, "").trim(); if (n.length < 3) return null;
-  const rows = await qk("SELECT entity, COUNT(*) n FROM position_entities WHERE entity LIKE ? GROUP BY entity ORDER BY (entity = ?) DESC, n DESC LIMIT 1", [`%${n}%`, n]);
-  if (rows[0]) return { name: rows[0].entity.replace(/\b[a-z]/g, (c: string) => c.toUpperCase()), entity: rows[0].entity };
-  const last = n.split(/\s+/).pop()!; if (last.length < 5) return null;
-  const r2 = await qk("SELECT entity, COUNT(*) n FROM position_entities WHERE entity LIKE ? GROUP BY entity ORDER BY n DESC LIMIT 1", [`% ${last}%`]);
-  return r2[0] ? { name, entity: r2[0].entity } : null;
+export interface Named { name: string; entity: string; entities: string[]; kind: "player" | "team" }
+/** Consonant sound of a first name, so transcript spellings meet: "ja'kobe" and "jacoby" are both "jkb". */
+export const sound = (w: string) => w.toLowerCase().replace(/[^a-z]/g, "").replace(/ph/g, "f").replace(/[cq]/g, "k").replace(/z/g, "s").replace(/(?!^)[aeiouyhw]/g, "").replace(/(.)\1+/g, "$1");
+const nameWords = (n: string) => n.split(/\s+/).filter((w) => !/^(jr|sr|ii|iii)\.?$/.test(w));
+/** The stored spelling with the most takes, plus its other spellings ("darian peterson" for Darryn Peterson). */
+export async function resolveSubject(qk: Q, name: string, kind: "player" | "team"): Promise<Named | null> {
+  if (kind === "team") { const e = name.toLowerCase(); return { name, kind, entity: e, entities: [e, e.endsWith("trail blazers") ? "blazers" : e.split(" ").pop()!] }; }
+  const n = name.toLowerCase().replace(/[‘’]/g, "'").replace(/[%_]/g, "").trim(), w = nameWords(n); if (n.length < 3 || !w.length) return null;
+  const last = w[w.length - 1], find = (pat: string) => qk("SELECT entity, COUNT(*) n FROM position_entities WHERE entity LIKE ? GROUP BY entity ORDER BY n DESC LIMIT 60", [pat]);
+  const direct = await find(`%${n}%`), whole = direct.filter((r) => ` ${r.entity} `.includes(` ${n} `));
+  // a full name has to match as written or by sound; a single name goes to whoever is discussed most
+  let main = (w.length > 1 ? whole.find((r) => r.entity === n) ?? whole[0] : whole[0])?.entity as string | undefined;
+  if (!main && w.length > 1) main = (await find(`% ${last}%`)).find((r) => { const x = nameWords(r.entity); return x.length > 1 && x[x.length - 1] === last && sound(x[0]) === sound(w[0]); })?.entity;
+  if (!main) return null;
+  const mw = nameWords(main), ml = mw[mw.length - 1];
+  const kin = mw.length > 1 ? (await find(`%${ml}%`)).filter((r) => { const x = nameWords(r.entity); return x[x.length - 1] === ml && x.length > 1 && sound(x[0]) === sound(mw[0]); }).map((r) => r.entity as string) : [];
+  const shown = w.length > 1 ? name : main.replace(/(^|[\s-])[a-z]/g, (c) => c.toUpperCase());
+  return { name: shown, kind, entity: main, entities: [...new Set([main, ...kin])] };
 }
 /** Search words that mean this subject and nobody else: the full name, plus a first or last name only one well-covered person owns. */
-async function mentionMatch(qk: Q, s: { entity: string; kind: "player" | "team" }): Promise<string> {
-  const w = s.entity.replace(/[^a-z0-9' ]+/g, " ").trim().split(/\s+/).filter((x) => !/^(jr|sr|ii|iii)$/.test(x)), t = new Set([`"${w.join(" ")}"`]);
+async function mentionMatch(qk: Q, s: Named): Promise<string> {
+  const w = s.entity.replace(/[^a-z0-9' ]+/g, " ").trim().split(/\s+/).filter((x) => !/^(jr|sr|ii|iii)$/.test(x)), t = new Set(s.kind === "team" ? [`"${w.join(" ")}"`] : s.entities.map((e) => `"${nameWords(e.replace(/[^a-z0-9' ]+/g, " ").trim()).join(" ")}"`));
+  if (s.kind === "player" && s.name.toLowerCase() !== s.entity) t.add(`"${s.name.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").trim()}"`);
   if (s.kind === "team") { t.add(`"${s.entity.endsWith("trail blazers") ? "blazers" : w[w.length - 1]}"`); const nick: Record<string, string> = { "cleveland cavaliers": "cavs", "dallas mavericks": "mavs", "minnesota timberwolves": "wolves", "philadelphia 76ers": "sixers", "oklahoma city thunder": "okc" }; if (nick[s.entity]) t.add(`"${nick[s.entity]}"`); }
   else for (const x of [w[0], w[w.length - 1]]) if (x.length >= 4) {
     const r = await qk("SELECT SUM(n) t, MAX(CASE WHEN entity = ? THEN n ELSE 0 END) mine FROM (SELECT entity, COUNT(*) n FROM position_entities WHERE entity LIKE ? OR entity LIKE ? OR entity = ? GROUP BY entity)", [s.entity, `${x} %`, `% ${x}%`, x]);
@@ -60,10 +71,10 @@ async function mentionMatch(qk: Q, s: { entity: string; kind: "player" | "team" 
   }
   return [...t].join(" OR ");
 }
-async function countMentions(d: Deps, s: { name: string; entity: string; kind: "player" | "team" }, start: string, d14: string, R: Ratings, topic: Topic): Promise<Subject> {
+async function countMentions(d: Deps, s: Named, start: string, d14: string, R: Ratings, topic: Topic): Promise<Subject> {
   const rows = await d.qk(`SELECT DISTINCT p.seg_id seg, p.item_id item, sg.speaker, substr(i.published_at,1,10) d FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id WHERE passages_fts MATCH ? AND sg.kind != 'ad' AND ${d.visible} AND i.published_at >= ?`, [await mentionMatch(d.qk, s), start]);
   const eps = (xs: any[]) => new Set(xs.map((x) => x.item)).size, rec = rows.filter((r) => r.d >= d14);
-  return { ...s, turns: rows.length, episodes: eps(rows), turns14: rec.length, episodes14: eps(rec), last: rows.reduce((m: string | null, r) => (!m || r.d > m ? r.d : m), null), rated14: [...new Set(rec.filter((r) => tierOf(R, r.speaker, topic).tier >= 2).map((r) => cleanSpeaker(r.speaker)!))] };
+  return { name: s.name, kind: s.kind, entity: s.entity, turns: rows.length, episodes: eps(rows), turns14: rec.length, episodes14: eps(rec), last: rows.reduce((m: string | null, r) => (!m || r.d > m ? r.d : m), null), rated14: [...new Set(rec.filter((r) => tierOf(R, r.speaker, topic).tier >= 2).map((r) => cleanSpeaker(r.speaker)!))] };
 }
 
 // ---------- positions ----------
@@ -100,7 +111,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const add = (ps: Pos[], why: string, bonus = 0) => { for (const p of ps) wants.push({ seg: p.seg, quote: p.quote, why, score: p.score + bonus, relayed: p.relayed }); };
   const load = async (sql: string, binds: unknown[]): Promise<Pos[]> => (await d.qk(sql, binds)).map((r) => { const t = tierOf(R, r.speaker, plan.topic).tier, p = { ...r, tier: t, score: 0 } as Pos; p.score = scorePos(p, plan); return p; });
 
-  const named = (await Promise.all([...plan.players.map((n) => resolveSubject(d.qk, n, "player").then((s) => s && { ...s, kind: "player" as const })), ...plan.teams.map((n) => resolveSubject(d.qk, n, "team").then((s) => s && { ...s, kind: "team" as const }))])).filter((x): x is { name: string; entity: string; kind: "player" | "team" } => !!x).slice(0, 4);
+  const named = (await Promise.all([...plan.players.map((n) => resolveSubject(d.qk, n, "player")), ...plan.teams.map((n) => resolveSubject(d.qk, n, "team"))])).filter((x): x is Named => !!x).slice(0, 4);
   const since = plan.days ? iso(new Date(now.getTime() - plan.days * DAY)) : plan.kind === "didhe" ? "2000-01-01" : start;
   const leagueWide = plan.kind === "rank" || (plan.kind === "catchup" && !named.length);
 
@@ -111,7 +122,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
 
   const perSubject = tick("positions", (async () => {
     for (const s of leagueWide ? [] : named) {
-      const all = await load(`${POS_SQL(d.visible)} AND pe.entity = ? AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [s.entity, since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
+      const all = await load(`${POS_SQL(d.visible)} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(s.entities), since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
       const scale = named.length > 1 ? 0.6 : 1, n = (k: number) => Math.max(2, Math.round(k * scale));
       if (plan.kind === "didhe") {
         add(pickPos(all, n(person ? 20 : 10), person ? 99 : 2, used), person ? `${person} on ${s.name}` : `on ${s.name}`, 1);
@@ -185,7 +196,7 @@ async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan): Prom
   return out;
 }
 
-async function statNotes(plan: Plan, named: { name: string; entity: string; kind: "player" | "team" }[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
+async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
   if (!leagueWide) for (const s of named.slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: trim(r) }); } catch { /* stats are optional */ } }
   if (!d.qs) return;
