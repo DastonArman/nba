@@ -6,6 +6,7 @@
  *  - exact mention counts are included, so the writer can never claim the library went quiet
  *  - passages carry the full thought around the quote (long windows plus the turn before a short reply)
  */
+import { injuryLine } from "./answernow";
 import type { Plan, Topic } from "./answerplan";
 import { TEAMS_FULL } from "./answerplan";
 import { sentWindow } from "./kbtools";
@@ -261,18 +262,18 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
     }
     if (leagueWide && (plan.rank_pool === "players" || plan.rank_pool === "rookies")) { // a December 10 take on a player hurt December 20 is out of date
       const out = await d.qs(ROTATION_HURT);
-      if (out.length) notes.push({ title: `Regular players on the ESPN injury report, ${out[0].d}. Anyone here you write about: say so. A line may name a game already played: write it as missed, never as the next game`, text: out.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${String(r.c ?? "").slice(0, 140)}`).join("\n") });
+      if (out.length) notes.push({ title: `Regular players on the ESPN injury report, ${out[0].d}. Anyone here you write about: say so. A line may name a game already played: write it as missed, never as the next game`, text: out.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date())}`).join("\n") });
     }
     const teams = named.filter((s) => s.kind === "team").map((s) => s.name);
     // is he hurt right now? An answer that misses that is out of date (his worst kind of bad answer)
     const ps = named.filter((s) => s.kind === "player").map((s) => fold(s.name));
     if (ps.length) {
       const hurt = (await d.qs("SELECT p.name, i.status, i.short_comment c, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id")).filter((r) => ps.includes(fold(r.name)));
-      notes.push({ title: "ESPN injury report on the players asked about. A line may name a game already played: write it as missed, never as the next game", text: hurt.length ? hurt.map((r) => `${r.name}: ${r.status}, ${String(r.c ?? "").slice(0, 300)} (as of ${r.d})`).join("\n") : "Not on the injury report." });
+      notes.push({ title: "ESPN injury report on the players asked about. A line may name a game already played: write it as missed, never as the next game", text: hurt.length ? hurt.map((r) => `${r.name}: ${r.status}, ${injuryLine(String(r.c ?? "").slice(0, 300), d.now ?? new Date())} (as of ${r.d})`).join("\n") : "Not on the injury report." });
     }
     if (teams.length || plan.rank_pool === "injuries") {
       const inj = await d.qs(`SELECT p.name, t.abbr, t.name team, i.status, i.short_comment c, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id ${teams.length ? "WHERE t.name IN (SELECT value FROM json_each(?))" : ""} ORDER BY t.abbr LIMIT 90`, teams.length ? [JSON.stringify(teams)] : []);
-      if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}. A line may name a game already played: write it as missed, never as the next game`, text: inj.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${String(r.c ?? "").slice(0, 160)}`).join("\n") });
+      if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}. A line may name a game already played: write it as missed, never as the next game`, text: inj.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date())}`).join("\n") });
     }
   } catch { /* stats are optional */ }
 }

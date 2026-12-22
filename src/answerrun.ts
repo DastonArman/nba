@@ -16,6 +16,7 @@ import { packSystem, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
 import { nowNote } from "./answernow";
 import { stamp } from "./answerstamp";
+import { checkDraft, type Checked } from "./answercheck";
 import { causes, GRADE_SCHEMA, gradePrompt, MUST_SCHEMA, mustPrompt, notesOf, sortsNoise, staleOf, tally, wideIndex, type Must, type Old } from "./answercover";
 import { guardAnswer, JUDGE_PROMPT, parseVerdicts, quoteContext, type Guarded, type Judge, sentencesOf } from "./answerguard";
 
@@ -120,15 +121,20 @@ const SONNET = "claude-sonnet-5-6";
 const EST: Record<string, number> = { haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03 };
 export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare("SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s").first<{ s: number }>(); return r?.s ?? 0; };
 
+/** The second look at a draft. On unless jobs_settings pack_check = "off". */
+export const checkOn = async (env: Env) => (await getSetting(env, "pack_check")) !== "off";
+export const factCheck = (env: Env, draft: string, pack: AnswerPack, question: string) => checkDraft(draft, pack, question, today(), (system, user, schema) => callHaiku(env, system, user, schema));
+
 const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
-async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string, over: StyleOver): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number }> {
+async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string, over: StyleOver): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number; written: string; check: Checked | null; checkMs: number }> {
   const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(180_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model, max_tokens: 16000, system: packSystem(pack.plan.kind, today(), null, over), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
   if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const j: any = await res.json(), { text, cited } = readMarks(stamp((j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join(""), pack).text, pack);
+  const j: any = await res.json(), written = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
   const p = PRICES[model] ?? PRICES[MODELS.sonnet], inTok = j.usage?.input_tokens ?? 0, outTok = j.usage?.output_tokens ?? 0;
   if (j.stop_reason !== "end_turn") throw Object.assign(new Error(`stopped: ${j.stop_reason}`), { usd: (inTok * p.in + outTok * p.out) / 1e6 }); // a cut-off answer still costs money
-  return { text, cited, inTok, outTok, usd: (inTok * p.in + outTok * p.out) / 1e6 };
+  const t0 = Date.now(), check = (await checkOn(env)) ? await factCheck(env, written, pack, question) : null, { text, cited } = readMarks(stamp(check?.text ?? written, pack).text, pack);
+  return { text, cited, inTok, outTok, usd: (inTok * p.in + outTok * p.out) / 1e6 + (check?.usd ?? 0), written, check, checkMs: Date.now() - t0 };
 }
 
 /** One-time check of the quote checker: kb_report taste:cal_set holds planted and clean items, jobs_settings taste_calibrate = 1 runs it. Bar: 18 of 20 planted caught, at most 2 of 20 clean flagged. */
@@ -192,7 +198,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
       const pack = JSON.parse(row.pack) as AnswerPack, model = r.arm === "sonnet" ? SONNET : MODELS.haiku;
       const w = await writeOnce(env, model, pack, r.question, effort, await styleFor(env, r.sver)); usd = w.usd;
       const g = await guardAnswer(w.text, pack, await turnTexts(env, pack), r.question, await judgeFor(env)), srcs = sourcesFor(pack, w.cited, g);
-      await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, sources=?, guard=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(g.text, w.text, JSON.stringify(srcs), JSON.stringify(g.log), JSON.stringify(metricsOf(pack, g, srcs)), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run();
+      await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, sources=?, guard=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(g.text, w.text, JSON.stringify(srcs), JSON.stringify(g.log), JSON.stringify({ ...metricsOf(pack, g, srcs), check: w.check ? { ms: w.checkMs, usd: w.check.usd, failed: w.check.failed, parts: w.check.parts, log: w.check.log } : null, written: w.written }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run();
     } catch (e) { await env.DB.prepare("UPDATE taste_runs SET status='error', error=?, usd=?, ms=? WHERE id=?").bind(String(e).slice(0, 400), usd || ((e as any)?.usd ?? 0), Date.now() - t0, r.id).run(); }
   }
 }

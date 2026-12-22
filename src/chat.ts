@@ -12,7 +12,7 @@ import { visibleCond } from "./kbchange";
 import type { UserId } from "./auth";
 import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
-import { judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
+import { checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
 import { chartSvg } from "./answerchart";
 import { guardAnswer } from "./answerguard";
@@ -292,13 +292,16 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
   const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
-  let marked = ""; const live = markFilter((d) => o.send({ t: "text", d }));
+  const checking = await checkOn(env); let marked = ""; const live = markFilter((d) => { if (!checking) o.send({ t: "text", d }); }); // a draft that is still to be checked is never shown
   const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(pack, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
     text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
   }, AbortSignal.timeout(150_000));
-  live.end(); const seen = readMarks(marked, pack).text, st = stamp(marked, pack), { text: raw, cited } = readMarks(st.text, pack);
+  live.end(); const seen = checking ? "" : readMarks(marked, pack).text, wrote = lap();
+  if (checking) o.send({ t: "status", d: "Checking every line against the sources" });
+  const second = checking && r.stop === "end_turn" ? await factCheck(env, marked, pack, o.question) : null, st = stamp(second?.text ?? marked, pack), { text: raw, cited } = readMarks(st.text, pack);
   o.tot.in += r.usage.in; o.tot.out += r.usage.out; o.tot.cr += r.usage.cr; o.tot.cw += r.usage.cw;
-  o.trace.push({ step: "write", effort, ms: lap(), out_tok: r.usage.out, stop: r.stop });
+  o.trace.push({ step: "write", effort, ms: wrote, out_tok: r.usage.out, stop: r.stop });
+  if (second) o.trace.push({ step: "factcheck", ms: lap(), usd: second.usd, failed: second.failed, log: second.log });
   const err = r.stop === "refusal" ? "The model declined this question." : r.stop === "max_tokens" ? "Answer was cut off." : null;
   const g = await guardAnswer(raw, pack, await turnTexts(env, pack), o.question, await judgeFor(env)), srcs = sourcesFor(pack, cited, g);
   o.trace.push({ step: "check", ms: lap(), log: g.log, stamped: st.log, metrics: metricsOf(pack, g, srcs) });
@@ -306,7 +309,7 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   for (const s of srcs) o.send({ t: "src", s });
   const chart = pack.chart && !err ? chartSvg(pack.chart) : null; if (chart) o.send({ t: "chart", d: chart });
   o.trace.push({ step: "chart", chart: pack.chart ?? null });
-  return { text: g.text, srcs, extraUsd: pl.usd, err };
+  return { text: g.text, srcs, extraUsd: pl.usd + (second?.usd ?? 0), err };
 }
 
 /** Raw API/JSON errors stay in D1 (chat_runs.error); people see one short line. */
