@@ -113,7 +113,7 @@ const deep = sql("SELECT qid, deeper FROM chat_runs ORDER BY id DESC LIMIT 1")[0
 
 // pack mode: research in code, one written answer, quotes checked, one switch back
 sql("CREATE TABLE IF NOT EXISTS source_ratings (person TEXT NOT NULL, strength TEXT NOT NULL, rating TEXT NOT NULL, PRIMARY KEY (person, strength))");
-sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_mode','pack')");
+sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_mode','pack'),('pack_writer','haiku')");
 reqs = [];
 const rp = await chat(dCookie, { question: "Is Kornet good at the rim?" }), pk = sql("SELECT answer, sources, trace, usd, error FROM chat_runs ORDER BY id DESC LIMIT 1")[0];
 ok(rp.evs.at(-1).t === "done" && !pk.error, "pack mode answers", JSON.stringify(rp.evs.at(-1)) + pk.error);

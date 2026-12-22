@@ -27,6 +27,7 @@ export function themeOf(p: Pick<Passage, "text" | "gist">): string {
   return best;
 }
 
+export const GROUPED = "How the evidence is grouped";
 /** Reorders the passages by subject, newest first inside each, and adds a note with the ranges. A ranking is about the players and a "did he say" is about the person, so those keep date order. */
 export function byTheme(pack: AnswerPack): AnswerPack {
   if (pack.plan.kind === "rank" || pack.plan.kind === "didhe" || pack.plan.kind === "injury" || !pack.passages.length) return pack;
@@ -39,5 +40,5 @@ export function byTheme(pack: AnswerPack): AnswerPack {
     passages.push(...ps.sort((a, b) => b.date.localeCompare(a.date) || a.item - b.item || a.idx - b.idx));
   }
   const text = `The passages above are grouped by subject, newest first inside each group:\n${lines.join("\n")}\nThe grouping is rough: a passage can bear on more than one point, so look across groups. Build each point from everything that bears on it, joined with the stats below.`;
-  return { ...pack, passages, notes: [{ title: "How the evidence is grouped", text }, ...pack.notes] };
+  return { ...pack, passages, notes: [{ title: GROUPED, text }, ...pack.notes] };
 }

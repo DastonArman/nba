@@ -17,26 +17,31 @@ import { chartFor, chartNote } from "./answerchart";
 import { nowNote } from "./answernow";
 import { factNotes } from "./answerfacts";
 import { stamp } from "./answerstamp";
+import { pickAndWrite } from "./answerwriter";
 import { checkDraft, type Checked } from "./answercheck";
 import { causes, GRADE_SCHEMA, gradePrompt, MUST_SCHEMA, mustPrompt, notesOf, sortsNoise, staleOf, tally, wideIndex, type Must, type Old } from "./answercover";
 import { guardAnswer, JUDGE_PROMPT, parseVerdicts, quoteContext, type Guarded, type Judge, sentencesOf } from "./answerguard";
 
 export const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/New_York" });
 
+/** A stuck call must never leave the reader waiting: twice on Dec 22 2026 a research run hung with no error. */
+const PLAN_MS = 12_000, SEARCH_MS = 15_000, RESEARCH_MS = 40_000;
+const within = <T>(ms: number, p: Promise<T>): Promise<T> => { let t: ReturnType<typeof setTimeout>; return Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error(`timed out after ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(t)); };
+
 export async function planQuestion(env: Env, question: string, team: string | null): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
   try {
-    const { data, usd } = await callHaiku(env, PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}\nQuestion: ${question}`, PLAN_SCHEMA);
+    const { data, usd } = await within(PLAN_MS, callHaiku(env, PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}\nQuestion: ${question}`, PLAN_SCHEMA));
     return { plan: cleanPlan(data, question), usd, fallback: false };
   } catch { return { plan: planFallback(question), usd: 0, fallback: true }; }
 }
 
 export async function researchFor(env: Env, plan: Plan, question = ""): Promise<AnswerPack> {
   const q = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
-  const pack = await buildAnswerPack(plan, {
+  const pack = await within(RESEARCH_MS, buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
-    search: async (query, o) => ((await getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong ? {} : { rerank_variant: "bge" }) }, false)) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
-  });
+    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong ? {} : { rerank_variant: "bge" }) }, false))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
+  }));
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
   const [chart, now, facts] = await Promise.all([
@@ -120,7 +125,7 @@ const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
 ];
 const SONNET = "claude-sonnet-5-6";
-const EST: Record<string, number> = { haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03 };
+const EST: Record<string, number> = { haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
 export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare("SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s").first<{ s: number }>(); return r?.s ?? 0; };
 
 /** The second look at a draft. On unless jobs_settings pack_check = "off". */
@@ -196,6 +201,11 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
         const { items, old } = JSON.parse(m.answer) as { items: Must[]; old: Old[] }, { data, usd: cost } = await callHaiku(env, "You check answers against a list of points.", gradePrompt(items, old, a.answer, pk), GRADE_SCHEMA); usd = cost;
         const g = causes(items, data.items ?? [], a.answer, pk), stale = staleOf(old, data.stale ?? [], a.answer);
         await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ items: g, stale }), JSON.stringify(tally(g, stale.length, sortsNoise(pk.plan.kind, String(data.lasting_words ?? ""), a.answer))), usd, Date.now() - t0, r.id).run(); continue;
+      }
+      if (r.arm === "terra") { // the live writer, and no fallback here: a failure should show
+        const w = await pickAndWrite(env, JSON.parse(row.pack) as AnswerPack, r.question, today(), null, await styleFor(env, r.sver)); usd = w.usd;
+        const { text: raw, cited } = readMarks(stamp(w.text, w.pack).text, w.pack), g = await guardAnswer(raw, w.pack, await turnTexts(env, w.pack), r.question, await judgeFor(env)), srcs = sourcesFor(w.pack, cited, g);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, sources=?, guard=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(g.text, raw, JSON.stringify(srcs), JSON.stringify(g.log), JSON.stringify({ ...metricsOf(w.pack, g, srcs), written: w.text, picked: w.pack.passages.map((p) => p.seg), pick_ms: w.pickMs, write_ms: w.writeMs, tries: w.tries }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run(); continue;
       }
       const pack = JSON.parse(row.pack) as AnswerPack, model = r.arm === "sonnet" ? SONNET : MODELS.haiku;
       const w = await writeOnce(env, model, pack, r.question, effort, await styleFor(env, r.sver)); usd = w.usd;
