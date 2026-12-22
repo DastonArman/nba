@@ -63,7 +63,7 @@ export function fixNames(text: string, speakers: string[], research: string): st
 const COMMON = new Set("But And So When While After Before Then Yet Even Only As If Since Because Though Although Still Also Later Both Neither What Where Why How Like Unlike For With By On In At To From Now Once Here There That This".split(" "));
 
 export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<number, string>, question: string, judge: Judge | null): Promise<Guarded> {
-  let text = answer.replace(/⟦[\d,]+⟧/g, "").replace(/ +([.,;:!?])/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\s*—\s*/g, ", ").trim();
+  let text = answer.replace(/⟦[\d,]+⟧/g, "").replace(/ +([,;:!?]|\.(?!\d))/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\s*—\s*/g, ", ").trim();
   const log: GuardLog[] = [], segs = new Set<number>(), absence: string[] = []; let verbatim = 0, total = 0;
   const speakers = [...new Set(pack.passages.map((p) => p.speaker).filter((s): s is string => !!s))];
   text = fixNames(text, speakers, pack.passages.map((p) => `${p.speaker ?? ""} ${p.show ?? ""} ${p.episode ?? ""} ${turns.get(p.seg) ?? p.text} ${p.before ?? ""}`).join(" ") + pack.notes.map((x) => x.text).join(" "));
@@ -113,6 +113,9 @@ export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<n
     const v = flagged.get(x.q);
     if (!v) { log.push({ quote: x.q, seg: x.p.seg, action: "ok", why: "" }); continue; }
     if (v === "reverses" && dropAt(x.q, true)) { log.push({ quote: x.q, seg: x.p.seg, action: "dropped", why: "the surrounding words say the opposite" }); continue; }
+    // a few words worked into a sentence can't be lengthened without breaking it
+    const starts = locate(x.q.split(/\s+/).slice(0, 4).join(" "), [x.sents[x.loc.a]]) && norm(x.sents[x.loc.a]).toLowerCase().replace(/[^a-z0-9]+/g, "").startsWith(norm(x.q).toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20));
+    if (!starts || words(x.q) < 6) { log.push({ quote: x.q, seg: x.p.seg, action: "ok", why: `caveat nearby (${v})` }); continue; }
     // lengthen to whole sentences plus the one that carries the caveat
     let full = x.sents.slice(x.loc.a, x.loc.b + 2).join(" ");
     if (words(full) > 75) full = x.sents.slice(x.loc.a, x.loc.b + 1).join(" ");

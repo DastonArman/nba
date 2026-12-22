@@ -65,6 +65,7 @@ const main = async () => {
   const src = "He gets into the paint. I think he is a star right now. But he cannot guard anybody, so I would not close with him. The lift is back.";
   const base = { ...pack, passages: [{ ...pack.passages[0], seg: 90, speaker: "Gold Guy", text: src, date: "2026-12-15" }, { ...pack.passages[1], seg: 91, speaker: "Pod Host", text: "The defense is a mess every night, and everybody knows it.", date: "2026-12-16" }] } as AnswerPack;
   const turns = new Map(base.passages.map((p) => [p.seg, p.text])); const g = (t: string, j: any = null) => guardAnswer(t, base, turns, "How has Marlow been?", j);
+  ok((await g("Even at a .500 pace, he fits.")).text.includes("a .500 pace"), "space before a decimal kept");
   let r = await g('He is good. Gold Guy said "I think he is a star right now."'); ok(/But he cannot guard anybody/.test(r.text) && r.log[0].action === "expanded", "dropped but is put back", r.text);
   r = await g('Pod Host said "The defense is a mess every night" on Test Pod.'); ok(r.log[0].action === "ok" && r.verbatim === 1 && r.segs[0] === 91, "clean quote stays", r.log);
   r = await g('Gold Guy said he is "an absolute lock to win everything" this year.'); ok(!r.text.includes('"') && r.log[0].action === "unquoted", "invented quote loses its marks", r.text);
