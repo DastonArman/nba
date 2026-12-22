@@ -1,3 +1,4 @@
+import { stamp } from "./answerstamp";
 import type { Env } from "./ingest";
 import { getSetting, setSetting } from "./jobs";
 import { MODELS, PRICES } from "./kbreplay";
@@ -295,13 +296,13 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(pack, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
     text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
   }, AbortSignal.timeout(150_000));
-  live.end(); const { text: raw, cited } = readMarks(marked, pack);
+  live.end(); const seen = readMarks(marked, pack).text, st = stamp(marked, pack), { text: raw, cited } = readMarks(st.text, pack);
   o.tot.in += r.usage.in; o.tot.out += r.usage.out; o.tot.cr += r.usage.cr; o.tot.cw += r.usage.cw;
   o.trace.push({ step: "write", effort, ms: lap(), out_tok: r.usage.out, stop: r.stop });
   const err = r.stop === "refusal" ? "The model declined this question." : r.stop === "max_tokens" ? "Answer was cut off." : null;
   const g = await guardAnswer(raw, pack, await turnTexts(env, pack), o.question, await judgeFor(env)), srcs = sourcesFor(pack, cited, g);
-  o.trace.push({ step: "check", ms: lap(), log: g.log, metrics: metricsOf(pack, g, srcs) });
-  if (g.text !== raw) o.send({ t: "fix", d: g.text });
+  o.trace.push({ step: "check", ms: lap(), log: g.log, stamped: st.log, metrics: metricsOf(pack, g, srcs) });
+  if (g.text !== seen) o.send({ t: "fix", d: g.text });
   for (const s of srcs) o.send({ t: "src", s });
   const chart = pack.chart && !err ? chartSvg(pack.chart) : null; if (chart) o.send({ t: "chart", d: chart });
   o.trace.push({ step: "chart", chart: pack.chart ?? null });
