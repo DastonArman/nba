@@ -10,7 +10,7 @@ import { containment } from "./kbanswercheck";
 import { SAMPLE_NAMES } from "./answerstyle";
 
 export interface GuardLog { quote: string; seg: number | null; action: "ok" | "unquoted" | "expanded" | "dropped" | "respoken"; why: string }
-export interface Guarded { text: string; log: GuardLog[]; segs: number[]; quotes: number; verbatim: number; absence_dropped: string[]; numbers_unseen: string[]; leaked: string[] }
+export interface Guarded { text: string; log: GuardLog[]; segs: number[]; quotes: number; verbatim: number; unmarked: string[]; absence_dropped: string[]; numbers_unseen: string[]; leaked: string[] }
 export type Verdict = "preserves" | "qualifies" | "reverses";
 export type Judge = (items: { claim: string; quote: string; context: string }[]) => Promise<Verdict[]>;
 
@@ -40,6 +40,14 @@ export function quoteContext(quote: string, turn: string): { found: boolean; cut
   return { found: true, cut: TURN.test(sents[loc.b + 1] ?? "") || MIDTURN.test(tail), context: sents.slice(Math.max(0, loc.a - 2), loc.b + 3).join(" ").slice(0, 2400), sents, loc };
 }
 const NOTHING_NEW = /\b(?:no|nothing|not any|isn't any|aren't any)\b[^.!?]{0,60}\b(?:passages?|coverage|mentions?|episodes?|recent|library|research)\b[^.!?]{0,60}\b(?:since|after|recent|later|past|library|newer|lately)\b|\b(?:library|research|coverage)\b[^.!?]{0,40}\b(?:stops|ends|runs out|goes quiet)\b/i;
+
+/** Runs of nine or more words lifted from a passage with no quotation marks around them. Counted, not changed. */
+export function unmarkedRuns(text: string, turns: Map<number, string>): string[] {
+  const w = (s: string) => s.toLowerCase().replace(/[‘’']/g, "").match(/[a-z0-9]+/g) ?? [], grams = new Set<string>(), N = 9, out: string[] = [];
+  for (const t of turns.values()) { const x = w(t); for (let i = 0; i + N <= x.length; i++) grams.add(x.slice(i, i + N).join(" ")); }
+  for (const part of text.split(/[“"][^“”"\n]*[”"]|\n/)) { const x = w(part); let last = -N; for (let i = 0; i + N <= x.length; i++) { const k = x.slice(i, i + N).join(" "); if (!grams.has(k)) continue; if (i > last + 1) out.push(k); last = i; } }
+  return out;
+}
 
 export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<number, string>, question: string, judge: Judge | null): Promise<Guarded> {
   let text = answer.replace(/⟦[\d,]+⟧/g, "").replace(/ +([.,;:!?])/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\s*—\s*/g, ", ").trim();
@@ -103,7 +111,7 @@ export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<n
   const pool = new Set((pack.passages.map((p) => (turns.get(p.seg) ?? p.text) + p.date + (p.before ?? "")).join(" ") + pack.notes.map((n) => n.text).join(" ")).replace(/,(?=\d{3})/g, "").match(/\d+(?:\.\d+)?/g) ?? []);
   const whole = new Set([...pool].map((n) => String(Math.round(+n))));
   const numbers = [...new Set(text.replace(/^\s*\d+\.\s/gm, "").replace(/,(?=\d{3})/g, "").match(/\d+(?:\.\d+)?/g) ?? [])].filter((n) => !pool.has(n) && !whole.has(n) && +n > 12);
-  return { text: text.replace(/\n{3,}/g, "\n\n").trim(), log, segs: [...segs], quotes: total, verbatim, absence_dropped: absence, numbers_unseen: numbers, leaked: SAMPLE_NAMES.filter((n) => text.includes(n)) };
+  return { unmarked: unmarkedRuns(text, turns), text: text.replace(/\n{3,}/g, "\n\n").trim(), log, segs: [...segs], quotes: total, verbatim, absence_dropped: absence, numbers_unseen: numbers, leaked: SAMPLE_NAMES.filter((n) => text.includes(n)) };
 }
 
 export const JUDGE_PROMPT = (items: { claim: string; quote: string; context: string }[]) => `You check whether quotes keep their meaning. For each item, read the answer's sentence, the quote it uses, and the speaker's surrounding words.

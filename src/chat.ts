@@ -11,7 +11,7 @@ import { visibleCond } from "./kbchange";
 import type { UserId } from "./auth";
 import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
-import { judgeFor, metricsOf, packMessage, planQuestion, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
+import { judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
 import { guardAnswer } from "./answerguard";
 
@@ -290,11 +290,11 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   if (!pack.passages.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
   const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
-  const cited = new Map<number, string>(); let raw = "";
+  let marked = ""; const live = markFilter((d) => o.send({ t: "text", d }));
   const r = await streamOnce(env, { model: o.model, max_tokens: 8000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(pack, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
-    text: (d) => { raw += d; o.send({ t: "text", d }); }, thinking: o.onReason,
-    cite: (c) => { const p = c?.type === "search_result_location" ? pack.passages[c.search_result_index] : undefined; if (p && !cited.has(p.seg)) cited.set(p.seg, String(c.cited_text ?? "")); },
+    text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
   }, AbortSignal.timeout(150_000));
+  live.end(); const { text: raw, cited } = readMarks(marked, pack);
   o.tot.in += r.usage.in; o.tot.out += r.usage.out; o.tot.cr += r.usage.cr; o.tot.cw += r.usage.cw;
   o.trace.push({ step: "write", effort, ms: lap(), out_tok: r.usage.out, stop: r.stop });
   const err = r.stop === "refusal" ? "The model declined this question." : r.stop === "max_tokens" ? "Answer was cut off." : null;
