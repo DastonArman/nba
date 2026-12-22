@@ -55,7 +55,8 @@ async function turnHits(env: Env, specs: { seg: number; quote?: string }[]): Pro
   return out;
 }
 
-export async function getEvidence(env: Env, a: Record<string, any>): Promise<unknown> {
+/** withCoverage = false when the caller only wants the hits: an answer runs up to eight of these at once, and each count reads every position. */
+export async function getEvidence(env: Env, a: Record<string, any>, withCoverage = true): Promise<unknown> {
   const query = String(a.query ?? "").trim().slice(0, 300); if (!query) throw new Error("query is required");
   const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 3), 10);
   const filt = { show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, speaker: a.speaker ? String(a.speaker) : undefined };
@@ -83,7 +84,7 @@ export async function getEvidence(env: Env, a: Record<string, any>): Promise<unk
   const entityList: number[] = [];
   const entityP = tick("entity_work", (async () => {
     if (!entity) return;
-    const qp: any = await queryPositions(env, { entity, speaker: filt.speaker, since: filt.since, polarity: a.polarity, limit: 6 });
+    const qp: any = await queryPositions(env, { entity, speaker: filt.speaker, since: filt.since, polarity: a.polarity, limit: 6 }, false);
     counter = (qp.counter_views ?? []).slice(0, 3);
     for (const r of qp.results) { const q = r.quotes.find((x: any) => x.role === "thesis") ?? r.quotes[0]; if (q) { entityList.push(q.segment_id); specs.push({ seg: q.segment_id, quote: q.text, pos: { position_id: r.position_id, stance: r.stance.label, reliable: r.stance.reliable } }); } }
     const pats = await nameLikes(env, entity);
@@ -117,11 +118,11 @@ export async function getEvidence(env: Env, a: Record<string, any>): Promise<unk
     seen.add(id);
     hits.push({ n: hits.length + 1, text: h.text, citation: cite(h), speaker: h.speaker, ...(h.probably ? { probably: true } : {}), show: h.show, episode: h.episode, published: h.published, link: h.link, segment_id: id, ...(p?.also_here ? { also_here: p.also_here } : {}), ...(h.relaying ? { relaying: h.relaying } : {}), ...(h.turn_chars > 1100 ? { excerpt_of_longer_turn: true } : {}), ...(posMeta.get(id) ? { position: posMeta.get(id) } : {}) });
   }
-  const cov = await coverage(env);
+  const cov = withCoverage ? await coverage(env) : null;
   return {
     hits, timings_ms: tm, ...(entityInfo ? { entity: entityInfo } : {}),
     ...(counter.length ? { dissent: counter.map((c: any) => ({ speaker: c.speaker, stance: c.polarity, citation: cite({ speaker: c.speaker, show: c.show, episode: c.episode, published: c.said_at }), quote: c.quotes?.[0]?.text ?? null, segment_id: c.quotes?.[0]?.segment_id ?? null })), dissent_note: "Report this dissent next to the take it disputes." } : {}),
-    coverage: `${cov.episodes_with_positions} episodes with positions, ${String(cov.first ?? "").slice(0, 10)} to ${String(cov.last ?? "").slice(0, 10)}`,
+    ...(cov ? { coverage: `${cov.episodes_with_positions} episodes with positions, ${String(cov.first ?? "").slice(0, 10)} to ${String(cov.last ?? "").slice(0, 10)}` } : {}),
     note: hits.length ? "Every hit is verbatim. Quote it, credit the speaker, cite with `citation`. If `relaying` is set, say who relayed it; read get_context before attributing. Excerpts of longer turns can drop the speaker's caveat: read get_context when it matters. Never claim someone did not say something because nothing was found." : "Nothing matched. The library can be incomplete: say so, and never claim someone did not say something because nothing was found.",
   };
 }

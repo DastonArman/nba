@@ -72,10 +72,10 @@ export const PASSAGE_HANDLER: Handler = {
 };
 
 let spkCache: { at: number; owners: Map<string, Set<string>> } | null = null;
-/** Speakers named in a query by a unique first or last name token (e.g. "lowe", "nekias"), from speakers with 100+ live turns. */
+/** Speakers named in a query by a unique first or last name token (e.g. "lowe", "nekias"), from speakers with 100+ turns and a live episode. Counted on the speaker index alone: joining every turn to its episode took 0.1 to 1.3 s, and an answer asks this eight times at once. */
 export async function speakersIn(env: Env, query: string): Promise<string[]> {
   if (!spkCache || Date.now() - spkCache.at > 600_000) {
-    const rows = (await env.DB.prepare(`SELECT sg.speaker FROM segments sg JOIN items i ON i.id = sg.item_id WHERE ${await visibleCond(env, "i")} AND sg.speaker IS NOT NULL AND sg.speaker NOT LIKE 'Guest%' GROUP BY sg.speaker HAVING COUNT(*) >= 100`).all<{ speaker: string }>()).results;
+    const rows = (await env.DB.prepare(`SELECT x.speaker FROM (SELECT speaker FROM segments WHERE speaker IS NOT NULL AND speaker NOT LIKE 'Guest%' GROUP BY speaker HAVING COUNT(*) >= 100) x WHERE EXISTS (SELECT 1 FROM segments sg CROSS JOIN items i ON i.id = sg.item_id WHERE sg.speaker = x.speaker AND ${await visibleCond(env, "i")})`).all<{ speaker: string }>()).results;
     const owners = new Map<string, Set<string>>();
     for (const r of rows) for (const t of r.speaker.toLowerCase().split(/\s+/)) if (t.length >= 4) { if (!owners.has(t)) owners.set(t, new Set()); owners.get(t)!.add(r.speaker); }
     spkCache = { at: Date.now(), owners };

@@ -44,7 +44,13 @@ export async function nameLikes(env: Env, name: string): Promise<string[]> {
 }
 const anyLike = (col: string, pats: string[]) => `(${pats.map(() => `${col} LIKE ?`).join(" OR ")})`;
 export const link = (url: string | null, t: number | null) => (url && t != null ? `${url}${url.includes("?") ? "&" : "?"}t=${Math.floor(t)}` : url);
+let covCache: { at: number; v: Awaited<ReturnType<typeof countCoverage>> } | null = null;
+/** Library size and date range. Counting reads every position, so the answer is kept for 10 minutes. */
 export async function coverage(env: Env) {
+  if (!covCache || Date.now() - covCache.at > 600_000) covCache = { at: Date.now(), v: await countCoverage(env) };
+  return covCache.v;
+}
+async function countCoverage(env: Env) {
   const vis = await visibleCond(env, "i");
   const c = await env.DB.prepare(`SELECT COUNT(DISTINCT p.item_id) episodes, COUNT(*) positions, MIN(p.said_at) first, MAX(p.said_at) last, SUM(p.status='held') held FROM positions p JOIN items i ON i.id = p.item_id WHERE p.variant='main' AND ${vis}`).first<any>();
   const t = await env.DB.prepare(`SELECT COUNT(*) n FROM items i WHERE ${vis} AND EXISTS (SELECT 1 FROM segments s WHERE s.item_id = i.id)`).first<{ n: number }>();
@@ -57,15 +63,16 @@ async function lookupEntity(env: Env, a: any) {
   const m = (await env.DB.prepare(`SELECT pe.entity, COUNT(DISTINCT p.id) positions, COUNT(DISTINCT p.item_id) episodes, GROUP_CONCAT(DISTINCT p.speaker) speakers, MIN(p.said_at) first, MAX(p.said_at) last
     FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id WHERE p.variant='main' AND p.status != 'held' AND ${await visibleCond(env, "i")} AND ${cond} GROUP BY pe.entity ORDER BY positions DESC LIMIT 8`).bind(...pats).all<any>()).results;
   const roll = m.length ? (await env.DB.prepare(`SELECT p.speaker, SUM(p.polarity='positive' AND p.polarity_basis='firm') firm_positive, SUM(p.polarity='negative' AND p.polarity_basis='firm') firm_negative, SUM(p.polarity='mixed' AND p.polarity_basis='firm') firm_mixed, SUM(p.polarity_basis='soft') hedged, COUNT(*) total
-    FROM positions p JOIN items i ON i.id = p.item_id WHERE p.variant='main' AND p.status != 'held' AND ${await visibleCond(env, "i")} AND p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)}) GROUP BY p.speaker ORDER BY total DESC LIMIT 10`).bind(...pats).all<any>()).results : [];
+    FROM positions p JOIN items i ON i.id = p.item_id WHERE p.variant='main' AND p.status != 'held' AND ${await visibleCond(env, "i")} AND +p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)}) GROUP BY p.speaker ORDER BY total DESC LIMIT 10`).bind(...pats).all<any>()).results : [];
   return { coverage: await coverage(env), matches: m, by_speaker: roll, note: m.length ? POS_NOTE : "No position mentions this name. Try search_corpus for raw text; absence of positions is not proof nobody said it." };
 }
 
-export async function queryPositions(env: Env, a: any) {
+// "+p.id" below keeps SQLite from looking up every matching id once per episode: 1.7M rows read and 0.6 s without it, 0.1M and 0.02 s with it, same results (Dec 22 2026).
+export async function queryPositions(env: Env, a: any, withCoverage = true) {
   const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 1), 15), offset = (() => { try { const m = atob(String(a.cursor ?? "")).match(/^o:(\d{1,5})$/); return m ? +m[1] : 0; } catch { return 0; } })();
   const w = ["p.variant='main'", await visibleCond(env, "i")], b: unknown[] = [];
   if (a.include_held !== true) w.push("p.status != 'held'");
-  if (a.entity) { const pats = await nameLikes(env, String(a.entity)); w.push(`p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)})`); b.push(...pats); }
+  if (a.entity) { const pats = await nameLikes(env, String(a.entity)); w.push(`+p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)})`); b.push(...pats); }
   if (a.speaker) { w.push("lower(p.speaker) LIKE ?"); b.push(like(String(a.speaker))); }
   if (a.facet) { w.push("(p.facet LIKE ? OR lower(p.subfacet) LIKE ?)"); b.push(like(String(a.facet)).replace(/ /g, "_"), like(String(a.facet))); }
   if (a.since) { w.push("p.said_at >= ?"); b.push(String(a.since)); }
@@ -87,7 +94,7 @@ export async function queryPositions(env: Env, a: any) {
     ...(r.judge_entailed === "partial" ? { note: "summary may overstate; rely on the quotes" } : {}),
     quotes: qs.filter((q) => q.position_id === r.id).map((q) => ({ segment_id: q.segment_id, speaker: q.speaker, role: q.role, text: q.quote, link: link(r.url, q.start_s) })) }));
   const counter_views = a.entity && !a.polarity && results.length ? await counterViews(env, a, page, w.slice(0, 2)) : [];
-  return { coverage: await coverage(env), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results, ...(counter_views.length ? { counter_views, counter_views_note: "Positions on the same entity and facet, in the same date range, that do NOT share the stance of most results above (opposite or mixed, hedged included). Report dissent next to the take it disputes; do not drop it." } : {}) };
+  return { ...(withCoverage ? { coverage: await coverage(env) } : {}), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results, ...(counter_views.length ? { counter_views, counter_views_note: "Positions on the same entity and facet, in the same date range, that do NOT share the stance of most results above (opposite or mixed, hedged included). Report dissent next to the take it disputes; do not drop it." } : {}) };
 }
 
 /** Dissent pass: when the page leans one way on an entity, fetch up to 3 firm opposite-polarity positions (same entity, speaker and date filters) so the answer can show the other side. Adds a field only; never changes the main results. */
@@ -99,7 +106,7 @@ async function counterViews(env: Env, a: any, page: any[], baseW: string[]) {
   if (!facets.length) return [];
   // Same entity AND same facet as the main results, inside their date range (+/- 7 days), not the dominant polarity (opposite or mixed, hedged takes included), not already shown.
   const w = [...baseW, "p.status != 'held'", "p.polarity != ?", "p.id NOT IN (SELECT value FROM json_each(?))", "p.facet IN (SELECT value FROM json_each(?))", "p.said_at >= date(?, '-7 days')", "p.said_at <= date(?, '+7 days')"];
-  const pats = await nameLikes(env, String(a.entity)); w.push(`p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)} AND role = 'primary')`);
+  const pats = await nameLikes(env, String(a.entity)); w.push(`+p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)} AND role = 'primary')`);
   const binds: unknown[] = [dominant, JSON.stringify(page.map((r) => r.id)), JSON.stringify(facets), dates[0], dates[dates.length - 1], ...pats];
   if (a.speaker) { w.push("lower(p.speaker) LIKE ?"); binds.push(like(String(a.speaker))); }
   const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.attributed_source, p.summary, p.said_at, p.polarity, p.polarity_basis, p.facet, i.title episode, s.name show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")} ORDER BY CASE p.polarity_basis WHEN 'firm' THEN 0 ELSE 1 END, p.said_at DESC LIMIT 3`).bind(...binds).all<any>()).results;

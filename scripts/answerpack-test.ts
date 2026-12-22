@@ -1,4 +1,5 @@
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
+import { coverage, queryPositions } from "../src/kbtools";
 import { chartFor, chartNote, chartSvg } from "../src/answerchart";
 import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
 import { noLabels, stamp } from "../src/answerstamp";
@@ -172,6 +173,13 @@ const main = async () => {
       ok(refuse("7. **Shai**: his drives fell.", "7. Early on his drives fell.", "", false) === "lost its bold start", "a fix keeps the name in bold");
       ok(refuse("- He ranks behind Luka.", "- He ranks behind Luka, though the reason is not stated in the sources.", "", false) !== null, "a fix never mentions the sources"); }
     ok(refuse("- He is good.", "- The passage does not say he is good.", "", false) !== null, "a fix never talks about the check"); }
+  // Dec 22: 4 of 10 answers failed with "D1 DB is overloaded", because every search in an answer repeated the same full reads of the library
+  { const seen: string[] = [], st: any = (sql: string) => ({ bind: () => st(sql), all: async () => { seen.push(sql); return { results: [] }; }, first: async () => { seen.push(sql); return { episodes: 3, positions: 9, held: 1, n: 4 }; } }), env: any = { DB: { prepare: st } }, counts = () => seen.filter((x) => x.includes("COUNT(DISTINCT p.item_id) episodes, COUNT(*) positions")).length;
+    const a: any = await queryPositions(env, { entity: "houston rockets" }, false);
+    ok(counts() === 0 && !("coverage" in a), "a search inside an answer does not count the library", counts());
+    ok(seen.filter((x) => x.includes("IN (SELECT position_id")).every((x) => x.includes("+p.id IN (SELECT position_id")) && seen.some((x) => x.includes("+p.id IN")), "matching ids are not looked up once per episode");
+    const b: any = await queryPositions(env, {}), c: any = await coverage(env);
+    ok(counts() === 1 && b.coverage.positions === 8 && c.positions === 8, "the library is counted once, then remembered", counts()); }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
 main();

@@ -34,7 +34,7 @@ export async function researchFor(env: Env, plan: Plan, question = ""): Promise<
   const pack = await buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
-    search: async (query, o) => ((await getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong ? {} : { rerank_variant: "bge" }) })) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
+    search: async (query, o) => ((await getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong ? {} : { rerank_variant: "bge" }) }, false)) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
   });
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
