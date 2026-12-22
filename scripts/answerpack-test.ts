@@ -1,4 +1,5 @@
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
+import { chartFor, chartSvg } from "../src/answerchart";
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
@@ -75,6 +76,19 @@ const main = async () => {
   r = await g("Marlow scores 88 a game, like Marlo Dent."); ok(r.numbers_unseen[0] === "88" && r.leaked.length === 1, "unseen number and sample leak noticed", r);
   ok(sentencesOf("One. Two? Three").length === 3 && locate("he is a star", sentencesOf(src))?.a === 1 && quotesIn('a "b c" "one two three"').length === 1, "helpers");
   ok(parseVerdicts('["preserves","reverses"]', 2)[1] === "reverses", "verdicts"); ok(changedMinds([]).length === 0, "no minds");
+  // ---- charts ----
+  const yr = (s: string, pts: number, opp: number, th = 30) => ({ season: s, vals: JSON.stringify({ GamesPlayed: 20, Points: pts, OffPoss: 1000, OpponentPoints: opp, DefPoss: 1000, FG2A: 50, FG3A: 100, FG3M: th }) });
+  const sql: string[] = [], fake = async (x: string) => { sql.push(x);
+    if (/FROM snapshots/.test(x)) return [{ d: "2026-12-21" }]; if (/FROM players WHERE/.test(x)) return [{ player_id: 1, name: "Nikola Jokić" }];
+    if (/entity_id=\?/.test(x)) return [yr("2026-27", 400, 1170), yr("2025-26", 300, 1100)]; if (/GROUP BY season/.test(x)) return ["2026-27", "2025-26", "2024-25"].map((y) => ({ season: y, Points: 230, OffPoss: 1000, OpponentPoints: 1140, DefPoss: 1000, FG3M: 36, FG3A: 100 }));
+    if (/team_totals/.test(x)) return Array.from({ length: 30 }, (_, i) => ({ name: i === 4 ? "Houston Rockets" : `T${i}`, abbr: i === 4 ? "HOU" : `T${i}`, vals: JSON.stringify({ Points: 1100 + i, OffPoss: 1000, OpponentPoints: 1110, DefPoss: 1000 }) })); return []; };
+  const pl = (kind: any) => cleanPlan({ kind, queries: ["a"] }, "x"), ch = (q: string, k: string, who: string[]) => chartFor(q, pl(k), who, fake);
+  let c = await ch("How is Jokic on defense?", "checkin", ["Nikola Jokic"]); ok(c?.form === "cols" || c?.form === "line", "defense chart", c); ok(Math.round(c!.other!.pts[0].y) === 114, "league average uses matching counts, not points per floor player", c!.other); ok(c!.pts[0].x === "25-26" && Math.round(c!.pts[1].y) === 117, "oldest season first", c!.pts);
+  c = await ch("How is Jokic doing?", "checkin", ["Nikola Jokic"]); ok(c?.pts.map((p) => p.y).join() === "15,20", "points per game by season", c);
+  c = await ch("Catch me up on the Rockets", "catchup", ["Houston Rockets"]); ok(c?.pts.length === 30 && c.pts.filter((p) => p.hi).length === 1 && c.pts.find((p) => p.hi)!.label === "HOU, 26th", "team among 30", c?.pts.find((p) => p.hi));
+  c = await ch("Is three-point shooting down?", "other", []); ok(c?.pts.length === 3 && c.unit === "%", "league threes", c);
+  ok((await ch("Did he say Jokic is washed?", "didhe", ["Nikola Jokic"])) === null && (await ch("What injuries matter?", "catchup", [])) === null && (await ch("x y z", "checkin", ["Nobody Here"])) === null, "no chart when none helps");
+  const svg = chartSvg({ form: "cols", title: "<b>x</b>", pts: [{ x: "a", y: -0.2 }, { x: "b", y: 3 }], unit: "", dec: 0, source: "S", as_of: "2026-12-21" }); ok(!/<b>x/.test(svg) && /through Dec 21/.test(svg) && !/>-0</.test(svg) && !/NaN/.test(svg), "drawing is escaped and clean", svg);
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
 main();

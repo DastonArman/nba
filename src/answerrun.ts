@@ -12,6 +12,7 @@ import { callHaiku } from "./livepre";
 import { cleanPlan, planFallback, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, packHeader, passageText, passageTitle, type AnswerPack, type Passage } from "./answerpack";
 import { packSystem, type StyleOver } from "./answerstyle";
+import { chartFor } from "./answerchart";
 import { guardAnswer, JUDGE_PROMPT, parseVerdicts, quoteContext, type Guarded, type Judge, sentencesOf } from "./answerguard";
 
 export const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/New_York" });
@@ -23,13 +24,16 @@ export async function planQuestion(env: Env, question: string, team: string | nu
   } catch { return { plan: planFallback(question), usd: 0, fallback: true }; }
 }
 
-export async function researchFor(env: Env, plan: Plan): Promise<AnswerPack> {
+export async function researchFor(env: Env, plan: Plan, question = ""): Promise<AnswerPack> {
   const q = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
-  return buildAnswerPack(plan, {
+  const pack = await buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
     search: async (query, o) => ((await getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong ? {} : { rerank_variant: "bge" }) })) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
   });
+  // a chart is extra: an answer never waits on it or fails because of it
+  if (question && env.STATS_DB) pack.chart = await Promise.race([chartFor(question, plan, pack.subjects.map((s) => s.name), q(env.STATS_DB)), new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
+  return pack;
 }
 
 /**
@@ -148,7 +152,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
       if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); continue; }
       let row = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>();
       if (!row) {
-        const pl = await planQuestion(env, r.question, null), pack = await researchFor(env, pl.plan), js = JSON.stringify(pack);
+        const pl = await planQuestion(env, r.question, null), pack = await researchFor(env, pl.plan, r.question), js = JSON.stringify(pack);
         await env.DB.prepare("INSERT OR REPLACE INTO taste_packs (qid, ver, at, question, pack, usd, ms) VALUES (?,?,?,?,?,?,?)").bind(r.qid, r.ver, at, r.question, js, pl.usd, Date.now() - t0).run(); row = { pack: js };
       }
       if (r.arm === "pack") { await env.DB.prepare("UPDATE taste_runs SET status='ok', ms=? WHERE id=?").bind(Date.now() - t0, r.id).run(); continue; }
