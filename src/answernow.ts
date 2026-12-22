@@ -38,10 +38,20 @@ const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "
  * An ESPN injury line, with what a reader needs spelled out. "Ruled out for Sunday's game" is history on a Monday, and "re-evaluated before the end of the
  * regular season" means the season is likely over. The writer missed both again and again (Dec 22 2026), so code says it.
  */
-export function injuryLine(comment: string | null | undefined, now: Date): string {
+export function injuryLine(comment: string | null | undefined, now: Date, reported?: string | null): string {
   const c = String(comment ?? ""), add: string[] = [], today = DOW.indexOf(now.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" }));
+  const at = reported ? Date.parse(reported) : NaN, old = Number.isFinite(at) ? Math.floor((now.getTime() - at) / DAY_MS) : 0;
   const m = c.match(new RegExp(`(?:\\b(?:for|to|in|return to|play in) )(${DOW.join("|")})'s (?:game|meeting|matchup|contest|tilt)`)) ?? c.match(new RegExp(`(?:won't|will not) play (?:on )?(${DOW.join("|")})\\b`));
-  if (m) { const ago = (today - DOW.indexOf(m[1]) + 7) % 7; if (ago >= 1 && ago <= 4) add.push("that game has been played, so this says nothing about the next one"); }
+  if (m) { const ago = (today - DOW.indexOf(m[1]) + 7) % 7; if ((ago >= 1 && ago <= 4) || old >= 7) add.push("that game has been played, so this says nothing about the next one"); }
   if (/re-?evaluated (?:before|near|at) the end of the (?:regular )?season/i.test(c)) add.push("likely out for the rest of the season");
+  if (Number.isFinite(at)) { const w = windowOf(c, at, now); add.push(`reported ${ET(new Date(at).toISOString())}${w ? `; ${w}` : ""}`); }
   return add.length ? `${c} [${add.join("; ")}]` : c;
+}
+const DAY_MS = 86400_000, WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"], NUM = `(\\d+|${WORDS.slice(1).join("|")})`;
+/** "8-10 weeks" counts from the day it was reported, not from today. On Dec 22 a line from Oct 31 was written as "8-10 more weeks" when he was nearly back. */
+function windowOf(c: string, at: number, now: Date): string | null {
+  const m = c.match(new RegExp(`\\b${NUM}(?:\\s*(?:-to-|-|to)\\s*${NUM})?\\s+(?:more |additional )?(day|week|month)s?\\b`, "i")); if (!m) return null;
+  const n = (x: string) => (/^\d+$/.test(x) ? +x : WORDS.indexOf(x.toLowerCase())), unit = { day: 1, week: 7, month: 30.4 }[m[3].toLowerCase() as "day" | "week" | "month"];
+  const from = at + n(m[1]) * unit * DAY_MS, to = m[2] ? at + n(m[2]) * unit * DAY_MS : from, d = (t: number) => ET(new Date(t).toISOString());
+  return `counting from then that is ${m[2] ? `${d(from)} to ${d(to)}` : `about ${d(from)}`}${to < now.getTime() - DAY_MS ? ", which has passed with no newer report" : ""}`;
 }

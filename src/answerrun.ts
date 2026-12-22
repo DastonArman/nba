@@ -15,6 +15,7 @@ import { byTheme } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
 import { nowNote } from "./answernow";
+import { factNotes } from "./answerfacts";
 import { stamp } from "./answerstamp";
 import { checkDraft, type Checked } from "./answercheck";
 import { causes, GRADE_SCHEMA, gradePrompt, MUST_SCHEMA, mustPrompt, notesOf, sortsNoise, staleOf, tally, wideIndex, type Must, type Old } from "./answercover";
@@ -38,11 +39,12 @@ export async function researchFor(env: Env, plan: Plan, question = ""): Promise<
   });
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
-  const [chart, now] = await Promise.all([
+  const [chart, now, facts] = await Promise.all([
     question && env.STATS_DB ? extra(chartFor(question, plan, pack.subjects.map((s) => s.name), q(env.STATS_DB))) : null,
     plan.kind === "didhe" ? null : extra(teamsAsked(env, pack).then((t) => (t.length || !pack.subjects.length ? nowNote(t) : null))),
+    env.STATS_DB ? extra(factNotes(q(env.STATS_DB), pack, question)) : null,
   ]);
-  pack.chart = chart; if (now) pack.notes.unshift(now);
+  pack.chart = chart; if (now) pack.notes.unshift(now); if (facts) pack.notes.unshift(...facts);
   if (pack.chart) pack.notes.push(chartNote(pack.chart));
   return byTheme(pack);
 }

@@ -10,6 +10,7 @@ import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
 import { inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
 import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
@@ -155,6 +156,20 @@ const main = async () => {
     ok(L("Queta (knee) is out for Sunday's game against the Pistons.").includes("has been played") && L("Adams (back) won't play Sunday in Toronto.").includes("has been played"), "yesterday's game is history");
     ok(!L("Brown has been ruled out for Monday's game.").includes("[") && !L("Tomlin is out for Tuesday's game.").includes("[") && !L("Holmgren had treatment Friday and will miss 8-10 weeks.").includes("["), "tonight and tomorrow are left alone, and so is a surgery day");
     ok(L("Wallace will be re-evaluated before the end of the regular season.").includes("likely out for the rest"), "a season-long absence is spelled out"); }
+  // facts settled in code, from the round 4 answers
+  { const now = new Date("2026-12-22T19:00:00Z"), L = (c: string, r: string) => injuryLine(c, now, r);
+    ok(L("Holmgren had treatment Friday and will miss at least 8-10 weeks.", "2026-10-31T01:02Z").includes("reported Oct 30; counting from then that is Dec 25 to Jan 8"), "a timeline counts from its report", L("Holmgren had treatment Friday and will miss at least 8-10 weeks.", "2026-10-31T01:02Z"));
+    ok(L("Cunningham (knee) will miss at least two more weeks.", "2026-12-10T20:24Z").includes("that is about Dec 24]") && L("He will be re-evaluated in 10-to-14 days.", "2026-12-15T18:49Z").includes("Dec 25 to Dec 29"), "more weeks and 10-to-14 days", L("He will be re-evaluated in 10-to-14 days.", "2026-12-15T18:49Z"));
+    ok(L("Prince will be re-evaluated in four weeks.", "2026-11-18T18:33Z").includes("which has passed"), "a window that is over says so"); ok(L("Fox is expected to miss several weeks.", "2026-12-14T17:28Z").endsWith("[reported Dec 14]"), "a vague timeline gets only its date"); ok(L("He is out for Monday's game.", "2026-12-07T17:00Z").includes("has been played"), "an old line about a game is history");
+    ok(ageOn("2004-01-04", now) === 22 && ageOn("2006-12-21", now) === 20 && ageOn("2006-12-23", now) === 19, "age is as of today");
+    ok(plainRanks("Net rating , pct_rank :92 , 8th percentile, 100th percentile") === "Net rating , rank : #3 of 30 teams , above 8% of regular players, at or near the top of the league", "percentiles in plain words", plainRanks("Net rating , pct_rank :92 , 8th percentile, 100th percentile"));
+    const W = { id: 1, name: "Franz Wagner", birth: "2001-08-27", abbr: "ORL", team: 9 }, e = (id: number, kind: string, status: string | null, c: string | null, seen: string) => ({ id, kind, status, c, seen });
+    const f1 = factLine(W, [e(1, "set", "Out", "Wagner (back) is out.", "2026-12-10T10:00:00Z"), e(2, "cleared", null, null, "2026-12-11T10:00:00Z"), e(3, "set", "Out", "Wagner won't return due to an ankle sprain.", "2026-12-13T10:30:00Z"), e(4, "set", "Out", "Wagner (ankle) is out for Monday's game.", "2026-12-21T22:00:00Z")], { played: 24, team: 28, asOf: "2026-12-21" }, now, "2026-12-09T15:00:00Z");
+    ok(f1 === "Franz Wagner (ORL): age 25. Played 24 of the team's 28 games through Dec 21. Now: Out, ankle (on the report since Dec 13). Over, not current: back.", "hurt now against hurt earlier", f1);
+    ok(factLine(W, [e(1, "set", "Out", "x (Jan. 3) (knee)", "2026-12-10T10:00:00Z"), e(2, "cleared", null, null, "2026-12-11T10:00:00Z")], null, now, "2026-12-09T15:00:00Z") === "Franz Wagner (ORL): age 25. Now: not on the injury report. Over, not current: knee.", "a healed injury is over");
+    const fq = async (sql: string) => (/FROM players/.test(sql) ? [W] : /MIN/.test(sql) ? [{ s: "2026-12-09T15:00:00Z" }] : []), fp: any = { ...base, season_start: "2026-10-20", subjects: [], passages: [{ ...base.passages[0], text: "Franz Wagner is great. Franz Wagner drives." }] };
+    const fn = await factNotes(fq, fp, "How does the new lottery change tanking?", now); ok(fn.length === 2 && fn[0].title === LOTTERY.title && fn[1].text.startsWith("Franz Wagner (ORL): age 25"), "fact notes", fn); ok((await factNotes(fq, { ...fp, passages: [] }, "Who is good?", now)).length === 0, "nothing to say, no note");
+    ok(passageTitle({ ...base.passages[0], early: true }).includes("(before this season started)") && !passageTitle(base.passages[0]).includes("before this season"), "a preseason view is labelled"); }
   { const D = "**They are bad.** [1]\n\n## 1. Defense\n- **Old slump:** He shoots 20%. [1]\n\n## 2. Luck\n- **Fine:** Bad luck. [1]", pk: any = { ...base, passages: [{ ...base.passages[0], text: "He was at 34 percent." }], notes: [] };
     const say = (f: Record<number, string>) => async (_s: string, u: string) => ({ usd: 0.001, data: { lines: Object.entries(f).filter(([k]) => u.split("Check only these lines:")[1].includes(`\n${k}: `)).map(([k, fix]) => ({ n: +k, evidence: "", kind: "out_of_date", proof: "was at 34 percent", problem: "x", fix })) } });
     const a = await checkDraft(D, pk, "q", "today", say({ 1: "DELETE", 4: "DELETE", 7: "**Fine:** He is at 34%. [1]" }));
