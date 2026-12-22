@@ -1,8 +1,8 @@
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { chartFor, chartNote, chartSvg } from "../src/answerchart";
 import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
-import { stamp } from "../src/answerstamp";
-import { checkDraft, partsOf, refuse } from "../src/answercheck";
+import { noLabels, stamp } from "../src/answerstamp";
+import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen } from "../src/answercheck";
 import { injuryLine, lastGames, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
@@ -150,7 +150,7 @@ const main = async () => {
     ok(!L("Brown has been ruled out for Monday's game.").includes("[") && !L("Tomlin is out for Tuesday's game.").includes("[") && !L("Holmgren had treatment Friday and will miss 8-10 weeks.").includes("["), "tonight and tomorrow are left alone, and so is a surgery day");
     ok(L("Wallace will be re-evaluated before the end of the regular season.").includes("likely out for the rest"), "a season-long absence is spelled out"); }
   { const D = "**They are bad.** [1]\n\n## 1. Defense\n- **Old slump:** He shoots 20%. [1]\n\n## 2. Luck\n- **Fine:** Bad luck. [1]", pk: any = { ...base, passages: [{ ...base.passages[0], text: "He was at 34 percent." }], notes: [] };
-    const say = (f: Record<number, string>) => async (_s: string, u: string) => ({ usd: 0.001, data: { lines: Object.entries(f).filter(([k]) => u.split("Check only these lines:")[1].includes(`\n${k}: `)).map(([k, fix]) => ({ n: +k, evidence: "", problem: "x", fix })) } });
+    const say = (f: Record<number, string>) => async (_s: string, u: string) => ({ usd: 0.001, data: { lines: Object.entries(f).filter(([k]) => u.split("Check only these lines:")[1].includes(`\n${k}: `)).map(([k, fix]) => ({ n: +k, evidence: "", kind: "out_of_date", proof: "was at 34 percent", problem: "x", fix })) } });
     const a = await checkDraft(D, pk, "q", "today", say({ 1: "DELETE", 4: "DELETE", 7: "**Fine:** He is at 34%. [1]" }));
     ok(a.text === "**They are bad.** [1]\n\n## 1. Luck\n- **Fine:** He is at 34%. [1]", "a dropped line takes its empty heading along, the verdict stays, the bullet mark is kept", a.text);
     ok(a.log.length === 3 && a.log.filter((x) => x.used).length === 2 && a.usd > 0, "every suggestion is logged", a.log);
@@ -158,6 +158,15 @@ const main = async () => {
     const c = await checkDraft(D, pk, "q", "today", async () => { throw new Error("down"); }); ok(c.text === D && c.failed === c.parts, "a failed check keeps the draft");
     const s = await checkDraft(D, pk, "q", "today", () => new Promise(() => undefined), 20); ok(s.text === D && s.failed === s.parts, "a slow check is not waited for");
     ok(partsOf(D.split("\n")).flat().join() === "0,2,3,5,6" && partsOf(D.split("\n")).every((p, i, all) => i === all.length - 1 || ![2, 5].includes(p[p.length - 1])), "every line is checked once, headings stay with their bullets", partsOf(D.split("\n")));
+    { const q: any = { ...pk, built: "2026-12-22T00:00:00Z", passages: [{ ...base.passages[0], date: "2026-12-14", text: "They are hitting 38.5% of threes, 19 a game, at 97 pace." }, { ...base.passages[0], date: "2026-12-20", text: "Now 41 percent." }], notes: [{ title: "s", text: "pace 96.5" }] };
+      ok(oldNumbers("- They hit 38.5% at a 97 pace. [1]", q).join() === "38.5 was said on 2026-12-14 and is not in the current stats" && !oldNumbers("- He hits 41%. [2]", q).length, "an old number is pointed out, a current one is not", oldNumbers("- They hit 38.5% at a 97 pace. [1]", q));
+      ok(evidenceFor("**Verdict.**", q, "- x [2]").includes("Now 41 percent"), "the verdict is checked against everything the answer cites");
+      ok(noLabels("one Gold voice doubts it; an Expert analyst agrees; Gold Coast") === "one top voice doubts it; a top analyst agrees; Gold Coast", "trust labels never reach the reader", noLabels("one Gold voice doubts it; an Expert analyst agrees")); }
+    { const c = (kind: any, proof = "") => ({ n: 1, evidence: "", kind, proof, problem: "x", fix: "y" });
+      ok(noCase(c("reversed", "Washington got in foul trouble"), "- x [1]", "So, Washington got in foul trouble.", false) === null && noCase(c("reversed", "Wemby got in foul trouble"), "- x [1]", "So, Washington got in foul trouble.", false) !== null, "a change needs words that are really there");
+      ok(noCase(c("not_in_evidence"), "**v** [1]", "", true) !== null && noCase(c("not_in_evidence"), "- x", "", false) !== null && noCase(c("not_in_evidence"), "- x [1]", "", false) === null && noCase(c("too_strong", "a b c d"), "## H", "a b c d", false) !== null, "not finding something never rewrites the verdict or a line with no mark");
+      ok(reopen("2. **Luka**: x", "**2. Luka**: y") === "2. **Luka**: y" && reopen("- **A:** x", "**A:** y") === "- **A:** y" && reopen("2. **Luka**: x", "2. **Luka**: y") === "2. **Luka**: y", "a list number is never doubled", reopen("2. **Luka**: x", "**2. Luka**: y"));
+      ok(refuse("- He ranks behind Luka.", "- He ranks behind Luka, though the reason is not stated in the sources.", "", false) !== null, "a fix never mentions the sources"); }
     ok(refuse("- He is good.", "- The passage does not say he is good.", "", false) !== null, "a fix never talks about the check"); }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
