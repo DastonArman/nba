@@ -37,6 +37,8 @@ export function seasonFor(now: Date): { season: string; prev: string } {
 const SKIP_FACET = /protect|draft|mock|expansion|hypothetical|fantasy|trade|redraft|cap_space|cap space|salary|contract|free.?agen|deal|owner|oversight|media|broadcast|conference|alignment|fan|carrying|officiat|award|all.?star|mvp|rookie|tank|lottery|ranking_of_others|business/i;
 // Topics that speak to how a team or player is actually playing go first.
 const GOOD_FACET = /perform|eval|offen|defen|injur|rotation|coach|schedule|conten|impact|role|approach|season|shoot|rebound|lineup|matchup|usage|efficien|power.?rank|playoff|form|health|minutes|pace|turnover/i;
+// Ratings say "Steve Jones Jr.", transcripts say "Steve Jones": compare names without the suffix (same rule as personKey in answerpack.ts).
+const NAME = (col: string) => `replace(replace(replace(lower(${col}), ' jr.', ''), ' jr', ''), ' sr.', '')`;
 // "Gold for basketball IQ": only the speaker's best tier, so the label stays short.
 function ratedLabel(rated: unknown): string {
   if (!rated) return "";
@@ -108,8 +110,8 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     const names = [g[s].name, ...top.filter((t) => t.side === s).map((t) => t.name)].map((x) => x.toLowerCase());
     const rows = await qk(`SELECT p.id, p.item_id, p.speaker, p.facet, p.polarity, p.polarity_basis, p.centrality, p.summary, p.said_at, s.name show, i.url,
         (SELECT q.quote FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis' LIMIT 1) quote,
-        (SELECT MIN(CASE lower(r.rating) WHEN 'gold' THEN 0 WHEN 'expert' THEN 1 ELSE 2 END) FROM source_ratings r WHERE lower(r.person) = lower(p.speaker)) tier,
-        (SELECT group_concat(r.rating || ' ' || r.strength, ',') FROM source_ratings r WHERE lower(r.person) = lower(p.speaker) AND lower(r.rating) IN ('gold','expert')) rated
+        (SELECT MIN(CASE lower(r.rating) WHEN 'gold' THEN 0 WHEN 'expert' THEN 1 ELSE 2 END) FROM source_ratings r WHERE ${NAME("r.person")} = ${NAME("p.speaker")}) tier,
+        (SELECT group_concat(r.rating || ' ' || r.strength, ',') FROM source_ratings r WHERE ${NAME("r.person")} = ${NAME("p.speaker")} AND lower(r.rating) IN ('gold','expert')) rated
       FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id
       WHERE i.ep_status = 'live' AND p.variant = 'main' AND p.status != 'held' AND p.said_at >= ?
         AND p.id IN (SELECT position_id FROM position_entities WHERE lower(entity) IN (SELECT value FROM json_each(?)))

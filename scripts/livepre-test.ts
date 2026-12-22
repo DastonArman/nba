@@ -57,6 +57,9 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   ok(/EPM \+3 \(Dunks & Threes/.test(txt), "pack: EPM with source");
   ok(/\[L1\] Tim Legler, The ALL NBA Podcast, Dec 18 .*rated Gold for basketball IQ/.test(txt) && !/Hypothetical/.test(txt) && !/Not live yet/.test(txt), "pack: takes rated, hypotheticals + unpublished skipped");
   ok(/record 19-7 \(ESPN\)/.test(txt), "pack: record from ESPN");
+  kb.exec("UPDATE source_ratings SET person = 'Tim Legler Jr.'");
+  ok(/rated Gold for basketball IQ/.test(packText(await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), pg)), "pack: a Jr. in the ratings still matches the transcript name");
+  kb.exec("UPDATE source_ratings SET person = 'Tim Legler'");
 
   // checker: keeps supported lines, drops invented numbers, unknown refs, unnamed speakers, fake quotes
   const chk = checkRead({ season: [{ side: "home", text: "Record 19-7.", refs: ["T-HOU"] }, { side: "away", text: "Record 30-1.", refs: ["T-MEM"] }],
