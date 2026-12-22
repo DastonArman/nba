@@ -7,6 +7,7 @@
  *  - passages carry the full thought around the quote (long windows plus the turn before a short reply)
  */
 import { injuryLine } from "./answernow";
+import { plainRanks } from "./answerfacts";
 import type { Plan, Topic } from "./answerplan";
 import { TEAMS_FULL } from "./answerplan";
 import { sentWindow } from "./kbtools";
@@ -14,7 +15,7 @@ import { cleanShow, cleanSpeaker } from "./kbnames";
 import type { Chart } from "./answerchart";
 
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
-export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number; gist?: string; short?: string }
+export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number; gist?: string; short?: string; early?: boolean }
 export interface Subject { name: string; kind: "player" | "team"; entity: string; turns: number; episodes: number; turns14: number; episodes14: number; last: string | null; rated14: string[] }
 export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[] }
 export interface Deps { qk: Q; visible: string; search: (query: string, o: { since?: string; speaker?: string; strong: boolean }) => Promise<{ seg: number; quote?: string }[]>; stats: (a: { player?: string; team?: string }) => Promise<any>; qs: Q | null; now?: Date }
@@ -200,6 +201,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   // everything else said, one line each: what the ten best passages leave out is mostly here (round 2: 7 of 7 must-know points missed on a "who changed their mind" question)
   const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
   for (const x of lines.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx)) { const p = brief.find((y) => y.seg === x.seg)!; kept.push({ ...x, text: p.quote, before: null, gist: p.summary }); chars += p.summary.length + 90; }
+  for (const p of kept) if (p.date < start) p.early = true; // an October pick or preview is not a finding
   return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms };
 }
 
@@ -259,12 +261,12 @@ async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since
 }
 
 const epm = async (d: Deps): Promise<any[]> => (d.qs ? await d.qs("SELECT p.name, t.abbr, json_extract(l.vals,'$.tot') v FROM stat_latest l JOIN players p ON p.player_id = l.entity_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees') AND json_extract(l.vals,'$.p_mp_48') >= 20 ORDER BY v DESC LIMIT 25") : []);
-const ROTATION_HURT = `SELECT p.name, t.abbr, i.status, i.short_comment c, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id
+const ROTATION_HURT = `SELECT p.name, t.abbr, i.status, i.short_comment c, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id
   JOIN stat_latest l ON l.entity_id = p.player_id AND l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees')
   WHERE json_extract(l.vals,'$.p_mp_48') >= 18 ORDER BY json_extract(l.vals,'$.tot') DESC LIMIT 60`;
 async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
-  if (!leagueWide) for (const s of named.slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: trim(r) }); } catch { /* stats are optional */ } }
+  if (!leagueWide) for (const s of named.slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
   if (!d.qs) return;
   try {
     if (leagueWide && plan.rank_pool !== "contracts" && plan.rank_pool !== "rookies" && plan.rank_pool !== "topics") {
@@ -273,18 +275,18 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
     }
     if (leagueWide && (plan.rank_pool === "players" || plan.rank_pool === "rookies")) { // a December 10 take on a player hurt December 20 is out of date
       const out = await d.qs(ROTATION_HURT);
-      if (out.length) notes.push({ title: `Regular players on the ESPN injury report, ${out[0].d}. Anyone here you write about: say so. A line may name a game already played: write it as missed, never as the next game`, text: out.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date())}`).join("\n") });
+      if (out.length) notes.push({ title: `Regular players on the ESPN injury report, ${out[0].d}. Anyone here you write about: say so. A line may name a game already played: write it as missed, never as the next game`, text: out.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date(), r.ra)}`).join("\n") });
     }
     const teams = named.filter((s) => s.kind === "team").map((s) => s.name);
     // is he hurt right now? An answer that misses that is out of date (his worst kind of bad answer)
     const ps = named.filter((s) => s.kind === "player").map((s) => fold(s.name));
     if (ps.length) {
-      const hurt = (await d.qs("SELECT p.name, i.status, i.short_comment c, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id")).filter((r) => ps.includes(fold(r.name)));
-      notes.push({ title: "ESPN injury report on the players asked about. A line may name a game already played: write it as missed, never as the next game", text: hurt.length ? hurt.map((r) => `${r.name}: ${r.status}, ${injuryLine(String(r.c ?? "").slice(0, 300), d.now ?? new Date())} (as of ${r.d})`).join("\n") : "Not on the injury report." });
+      const hurt = (await d.qs("SELECT p.name, i.status, i.short_comment c, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id")).filter((r) => ps.includes(fold(r.name)));
+      notes.push({ title: "ESPN injury report on the players asked about. A line may name a game already played: write it as missed, never as the next game", text: hurt.length ? hurt.map((r) => `${r.name}: ${r.status}, ${injuryLine(String(r.c ?? "").slice(0, 300), d.now ?? new Date(), r.ra)} (as of ${r.d})`).join("\n") : "Not on the injury report." });
     }
     if (teams.length || plan.rank_pool === "injuries") {
-      const inj = await d.qs(`SELECT p.name, t.abbr, t.name team, i.status, i.short_comment c, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id ${teams.length ? "WHERE t.name IN (SELECT value FROM json_each(?))" : ""} ORDER BY t.abbr LIMIT 90`, teams.length ? [JSON.stringify(teams)] : []);
-      if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}. A line may name a game already played: write it as missed, never as the next game`, text: inj.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date())}`).join("\n") });
+      const inj = await d.qs(`SELECT p.name, t.abbr, t.name team, i.status, i.short_comment c, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id ${teams.length ? "WHERE t.name IN (SELECT value FROM json_each(?))" : ""} ORDER BY t.abbr LIMIT 90`, teams.length ? [JSON.stringify(teams)] : []);
+      if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}. A line may name a game already played: write it as missed, never as the next game`, text: inj.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date(), r.ra)}`).join("\n") });
     }
   } catch { /* stats are optional */ }
 }
@@ -302,7 +304,7 @@ export function packHeader(p: AnswerPack): string {
   for (const n of p.notes) L.push(`## ${n.title}\n${n.text}`);
   return L.join("\n\n");
 }
-export const passageTitle = (p: Passage) => `${p.speaker ?? "Unknown speaker"}${p.probably ? " (probably)" : ""}${p.rated ? ` [${p.rated}]` : ""}, ${p.show ?? ""}, ${p.date}, "${p.episode ?? ""}"${p.relayed ? ` [relaying ${p.relayed}]` : ""}`;
+export const passageTitle = (p: Passage) => `${p.speaker ?? "Unknown speaker"}${p.probably ? " (probably)" : ""}${p.rated ? ` [${p.rated}]` : ""}, ${p.show ?? ""}, ${p.date}${p.early ? " (before this season started)" : ""}, "${p.episode ?? ""}"${p.relayed ? ` [relaying ${p.relayed}]` : ""}`;
 /** One line for a brief take, title and text for a full passage. */
 export const passageBlock = (p: Passage, i: number) => (p.gist ? `[${i + 1}] ${passageTitle({ ...p, episode: null }).replace(/, ""/, "")}: ${p.gist}` : `[${i + 1}] ${passageTitle(p)}\n${p.short ? `In short: ${p.short}\nExact words: ` : ""}${passageText(p)}`);
 export const passageText = (p: Passage) => (p.before ? `(just before, ${p.before.replace(/\s+/g, " ")})\n` : "") + p.text;
