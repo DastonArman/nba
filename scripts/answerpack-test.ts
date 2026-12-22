@@ -8,6 +8,7 @@ import { cleanPlan, planFallback, teamsIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
 import { passageBlock, pickBriefs, buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
 
@@ -129,6 +130,11 @@ const main = async () => {
     ok(b.map((x) => x.seg).join() === "1,4", "one-line takes: every half-month gets a share, nothing twice", b);
     const one = { ...base.passages[0], gist: "Now believes in them." }, line = passageBlock(one, 6); ok(/^\[7\] .*: Now believes in them\.$/.test(line) && !line.includes('""'), "one line per brief take", line);
     ok(packHeader({ ...base, passages: [...base.passages, one] }).includes("1 more takes in one line each"), "header explains the one-line takes"); }
+  { const P = (text: string, date: string) => ({ ...base.passages[0], text, date }), src = [P("The defense switches everything and gives up blow-bys.", "2026-11-01"), P("He tore his knee and is out for the year after surgery.", "2026-11-05"), P("Their rim protection and drop coverage are the best defense in the East.", "2026-12-01"), P("Hello and welcome.", "2026-12-02")];
+    const why: any = { ...base, plan: { ...base.plan, kind: "why" }, passages: src }, g = byTheme(why);
+    ok(themeOf(src[0]) === "How they defend" && themeOf(src[1]) === "Health and availability" && themeOf(src[3]) === "Everything else", "a passage lands under its subject", src.map(themeOf));
+    ok(g.passages.map((x) => x.date).join() === "2026-12-01,2026-11-01,2026-11-05,2026-12-02" && g.notes[0].text.includes("How they defend: [1] to [2]") && g.notes[0].text.includes("Everything else: [4] to [4]"), "research is grouped by subject, newest first, nothing lost", g.notes[0]);
+    ok(byTheme({ ...why, plan: { ...base.plan, kind: "rank" } }).passages === src, "a ranking keeps its order"); }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
 main();

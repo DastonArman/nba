@@ -11,6 +11,7 @@ import { visibleCond } from "./kbchange";
 import { callHaiku } from "./livepre";
 import { cleanPlan, planFallback, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, fold, packHeader, passageBlock, type AnswerPack, type Passage } from "./answerpack";
+import { byTheme } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
 import { nowNote } from "./answernow";
@@ -42,7 +43,7 @@ export async function researchFor(env: Env, plan: Plan, question = ""): Promise<
   ]);
   pack.chart = chart; if (now) pack.notes.unshift(now);
   if (pack.chart) pack.notes.push(chartNote(pack.chart));
-  return pack;
+  return byTheme(pack);
 }
 
 /** The teams a question is about: named outright, or the team of the player asked about. */
