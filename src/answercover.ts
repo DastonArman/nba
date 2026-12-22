@@ -89,12 +89,18 @@ const inAnswer = (words: string, answer: string, min = 3): boolean => {
   const w = flat(words).split(" ").filter(Boolean); if (w.length < min) return false; if (flat(answer).includes(w.join(" "))) return true;
   return w.length >= 6 && answer.split("\n").some((l) => { const have = new Set(flat(l).split(" ")); return w.filter((x) => have.has(x)).length / w.length >= 0.85; });
 };
+/** On a question about who thinks what, a point about a person is not made by an answer that never names them (Dec 22 2026: 7 of 7 given to an answer that left out three of the people). */
+const otherPerson = (what: string, answer: string, pack: AnswerPack): boolean => {
+  if (pack.plan?.kind !== "didhe") return false;
+  const who = pack.passages.map((p) => p.speaker).find((n) => !!n && /\s/.test(n) && fold(what).startsWith(fold(n))) ?? what.match(/^[A-Z][a-z]+ [A-Z][a-zA-Z'-]+/)?.[0];
+  return !!who && !fold(answer).includes(fold(who).split(" ").pop()!);
+};
 /** The model points, code decides: words it can't find in the answer are not a hit. */
 export function causes(items: Must[], got: { n: number; answer_words: string; passage: number; in_notes: boolean }[], answer: string, pack: AnswerPack): Graded[] {
   const have = new Set(pack.passages.map((p) => p.seg)), lost = new Set(pack.dropped_segs ?? []);
   return items.map((x, i) => {
     const g = got.find((y) => y.n === i + 1);
-    if (inAnswer(g?.answer_words ?? "", answer)) return { what: x.what, cause: "ok", where: g!.answer_words };
+    if (inAnswer(g?.answer_words ?? "", answer) && !otherPerson(x.what, answer, pack)) return { what: x.what, cause: "ok", where: g!.answer_words };
     if ((g && g.passage >= 1 && g.passage <= pack.passages.length) || g?.in_notes) return { what: x.what, cause: "writer", where: g!.passage ? passageTitle(pack.passages[g!.passage - 1]) : "notes" };
     return { what: x.what, cause: x.segs.some((s) => have.has(s) || lost.has(s)) ? "trimmed" : "search", where: null };
   });
