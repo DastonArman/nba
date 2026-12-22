@@ -168,6 +168,7 @@ export default {
       await runPbpTeams(env, getJson, { season: currentSeason(), seasonType: "Regular Season" });
     }
     if (e.cron === "30 22 * * *") await runPbpLineups(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 });
+    if (e.cron === "45 6 * * *") await runBoxscores(env, getJson, etDate(-1)); // 1:45 AM ET: last night's finals, so they are answerable before the 5:30 AM run
     await runInjuries(env, getJson);
   },
 };
