@@ -25,17 +25,18 @@ export async function liveReadSpend(env: Env, since: number): Promise<number> {
 
 const qOf = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
 
-export async function callHaiku(env: Env, system: string, user: string, schema: object = READ_SCHEMA): Promise<{ data: any; usd: number }> {
+export async function callHaiku(env: Env, system: string, user: string, schema: object = READ_SCHEMA, o: { model?: string; think?: boolean } = {}): Promise<{ data: any; usd: number }> {
+  const model = o.model ?? MODELS.haiku;
   if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY not set");
   const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, {
     method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: MODELS.haiku, max_tokens: 8000, system, thinking: { type: "disabled" }, output_config: { effort: "low", format: { type: "json_schema", schema } }, messages: [{ role: "user", content: user }] }),
+    body: JSON.stringify({ model, max_tokens: 8000, system, thinking: { type: o.think ? "adaptive" : "disabled" }, output_config: { effort: o.think ? "medium" : "low", format: { type: "json_schema", schema } }, messages: [{ role: "user", content: user }] }),
   });
   if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const j: any = await res.json();
   if (j.stop_reason === "refusal") throw new Error("model declined");
   const text = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
-  const p = PRICES[MODELS.haiku], u = j.usage ?? {};
+  const p = PRICES[model], u = j.usage ?? {};
   const usd = (((u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) * 1.25 + (u.cache_read_input_tokens ?? 0) * 0.1) * p.in + (u.output_tokens ?? 0) * p.out) / 1e6;
   if (j.stop_reason === "max_tokens") throw new Error(`cut off at ${u.output_tokens} output tokens`);
   if (!text.trim()) throw new Error(`empty reply (stop ${j.stop_reason}, blocks ${(j.content ?? []).map((b: any) => b.type).join(",")})`);

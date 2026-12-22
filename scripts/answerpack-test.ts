@@ -1,8 +1,10 @@
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
+import { chartFor, chartNote, chartSvg } from "../src/answerchart";
+import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
-import { unmarkedRuns } from "../src/answerguard";
+import { fixNames, unmarkedRuns } from "../src/answerguard";
 import { buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
@@ -21,6 +23,8 @@ const mk = { passages: [{ seg: 7, text: "Hello there. He is quick off the dribbl
 ok(rm.text === "He looks quick off the dribble. Fine. In [2026] he won." && [...rm.cited.keys()].join() === "7,8" && rm.cited.get(7)!.includes("quick off"), "marks read", rm);
 let seen = ""; const mf = markFilter((d) => (seen += d)); for (const c of "Good. [1][12] Next [a] one [3") mf.push(c); mf.end(); ok(seen === "Good. Next [a] one [3", "marks filtered while streaming", seen);
 ok(unmarkedRuns('He said that he was being double teamed every time he touches the ball. "he was being double teamed every time he touches the ball"', new Map([[1, "he was being double teamed every time he touches the ball"]])).length === 1, "unquoted runs counted once");
+const fx = (x: string) => fixNames(x, ["Sam Vecenie", "Nate Duncan", "Nekias Duncan", "Zach Lowe"], "sam vecenie nate duncan tim lowe is here");
+ok(fx("Nick Vecenie said. But Vecenie and Tim Lowe. Nick Duncan. Then Lowe left.") === "Sam Vecenie said. But Vecenie and Tim Lowe. Nick Duncan. Then Lowe left.", "wrong first names fixed, real people left alone", fx("Nick Vecenie said. But Vecenie and Tim Lowe. Nick Duncan. Then Lowe left."));
 // ratings: transcripts say "Steve Jones", the ratings say "Steve Jones Jr."
 const R = ratingsFrom([{ person: "Steve Jones Jr.", strength: "iq", rating: "Gold" }, { person: "Nate Duncan", strength: "trade_cap", rating: "Gold" }, { person: "Tim Legler", strength: "analytics", rating: "Average" }]);
 ok(tierOf(R, "Steve Jones", "iq").tier === 3, "Jr. matches"); ok(tierOf(R, "Nate Duncan", "iq").tier === 1, "gold elsewhere is not gold here"); ok(tierOf(R, "Tim Legler", "analytics").tier === 0, "average is average"); ok(personKey("Coach Daniel (Daniel Li)") === "daniel li", "label noise");
@@ -63,6 +67,7 @@ const main = async () => {
   const src = "He gets into the paint. I think he is a star right now. But he cannot guard anybody, so I would not close with him. The lift is back.";
   const base = { ...pack, passages: [{ ...pack.passages[0], seg: 90, speaker: "Gold Guy", text: src, date: "2026-12-15" }, { ...pack.passages[1], seg: 91, speaker: "Pod Host", text: "The defense is a mess every night, and everybody knows it.", date: "2026-12-16" }] } as AnswerPack;
   const turns = new Map(base.passages.map((p) => [p.seg, p.text])); const g = (t: string, j: any = null) => guardAnswer(t, base, turns, "How has Marlow been?", j);
+  ok((await g("Even at a .500 pace, he fits.")).text.includes("a .500 pace"), "space before a decimal kept");
   let r = await g('He is good. Gold Guy said "I think he is a star right now."'); ok(/But he cannot guard anybody/.test(r.text) && r.log[0].action === "expanded", "dropped but is put back", r.text);
   r = await g('Pod Host said "The defense is a mess every night" on Test Pod.'); ok(r.log[0].action === "ok" && r.verbatim === 1 && r.segs[0] === 91, "clean quote stays", r.log);
   r = await g('Gold Guy said he is "an absolute lock to win everything" this year.'); ok(!r.text.includes('"') && r.log[0].action === "unquoted", "invented quote loses its marks", r.text);
@@ -72,6 +77,31 @@ const main = async () => {
   r = await g("Marlow scores 88 a game, like Marlo Dent."); ok(r.numbers_unseen[0] === "88" && r.leaked.length === 1, "unseen number and sample leak noticed", r);
   ok(sentencesOf("One. Two? Three").length === 3 && locate("he is a star", sentencesOf(src))?.a === 1 && quotesIn('a "b c" "one two three"').length === 1, "helpers");
   ok(parseVerdicts('["preserves","reverses"]', 2)[1] === "reverses", "verdicts"); ok(changedMinds([]).length === 0, "no minds");
+  // ---- charts ----
+  const yr = (s: string, pts: number, opp: number, th = 30) => ({ season: s, vals: JSON.stringify({ GamesPlayed: 20, Points: pts, OffPoss: 1000, OpponentPoints: opp, DefPoss: 1000, FG2A: 50, FG3A: 100, FG3M: th }) });
+  const sql: string[] = [], fake = async (x: string) => { sql.push(x);
+    if (/FROM snapshots/.test(x)) return [{ d: "2026-12-21" }]; if (/FROM players WHERE/.test(x)) return [{ player_id: 1, name: "Nikola Jokić" }];
+    if (/entity_id=\?/.test(x)) return [yr("2026-27", 400, 1170), yr("2025-26", 300, 1100)]; if (/GROUP BY season/.test(x)) return ["2026-27", "2025-26", "2024-25"].map((y) => ({ season: y, Points: 230, OffPoss: 1000, OpponentPoints: 1140, DefPoss: 1000, FG3M: 36, FG3A: 100 }));
+    if (/team_totals/.test(x)) return Array.from({ length: 30 }, (_, i) => ({ name: i === 4 ? "Houston Rockets" : `T${i}`, abbr: i === 4 ? "HOU" : `T${i}`, vals: JSON.stringify({ Points: 1100 + i, OffPoss: 1000, OpponentPoints: 1110, DefPoss: 1000 }) })); return []; };
+  const pl = (kind: any) => cleanPlan({ kind, queries: ["a"] }, "x"), ch = (q: string, k: string, who: string[]) => chartFor(q, pl(k), who, fake);
+  let c = await ch("How is Jokic on defense?", "checkin", ["Nikola Jokic"]); ok(c?.form === "cols" || c?.form === "line", "defense chart", c); ok(Math.round(c!.other!.pts[0].y) === 114, "league average uses matching counts, not points per floor player", c!.other); ok(c!.pts[0].x === "25-26" && Math.round(c!.pts[1].y) === 117, "oldest season first", c!.pts);
+  c = await ch("How is Jokic doing?", "checkin", ["Nikola Jokic"]); ok(c?.pts.map((p) => p.y).join() === "15,20", "points per game by season", c);
+  c = await ch("Catch me up on the Rockets", "catchup", ["Houston Rockets"]); ok(c?.pts.length === 30 && c.pts.filter((p) => p.hi).length === 1 && c.pts.find((p) => p.hi)!.label === "HOU, 26th", "team among 30", c?.pts.find((p) => p.hi));
+  c = await ch("Is three-point shooting down?", "other", []); ok(c?.pts.length === 3 && c.unit === "%", "league threes", c);
+  ok((await ch("Did he say Jokic is washed?", "didhe", ["Nikola Jokic"])) === null && (await ch("What injuries matter?", "catchup", [])) === null && (await ch("x y z", "checkin", ["Nobody Here"])) === null, "no chart when none helps");
+  const cn = chartNote({ form: "line", title: "T", name: "With him", pts: [{ x: "25-26", y: 110.4 }], other: { name: "League", pts: [{ x: "25-26", y: 114 }] }, unit: "", dec: 0, source: "S", as_of: null }); ok(/With him: 25-26 110\. League: 25-26 114\./.test(cn.text), "writer is told what the chart shows", cn);
+  // ---- coverage ----
+  const cp: any = { passages: [{ seg: 1, speaker: "A", show: "B", date: "2026-12-01", text: "x" }, { seg: 2, speaker: "A", show: "B", date: "2026-12-02", text: "y" }], dropped_segs: [9], notes: [] }, ans = "**He is hurt.**\n- **Role:** He now starts at center for them.";
+  const items = [{ what: "starts", segs: [1] }, { what: "invented hit", segs: [1] }, { what: "seen, unused", segs: [] }, { what: "trimmed", segs: [9] }, { what: "never found", segs: [77] }];
+  const gr = causes(items, [{ n: 1, answer_words: "he now starts at center", passage: 1, in_notes: false }, { n: 2, answer_words: "he leads the league in blocks", passage: 0, in_notes: false }, { n: 3, answer_words: "", passage: 2, in_notes: false }], ans, cp);
+  ok(gr.map((x) => x.cause).join() === "ok,trimmed,writer,trimmed,search", "each miss gets one cause, claimed hits are checked", gr); ok(tally(gr, 1).ok === 1 && tally(gr, 1).stale === 1, "tally");
+  ok(staleOf([{ was: "out", now: "back" }], [{ n: 1, answer_words: "He is hurt" }, { n: 1, answer_words: "not in the answer" }, { n: 5, answer_words: "He is hurt" }], ans).length === 1, "stale only with words in the answer");
+  ok(sortsNoise("why", "He now starts at center", ans) === true && sortsNoise("why", "", ans) === false && sortsNoise("rank", "", ans) === null, "noise against lasting is asked of why and check-in");
+  ok(cleanPlan({ kind: "why", teams: ["Houston Rockets"], queries: ["a", "b"] }, "Why are the Rockets good?").queries.length === 3 && cleanPlan({ kind: "rank", queries: ["a"] }, "top 10 players").queries.length === 1, "will-it-last search added");
+  { const pp: any = { passages: [{ seg: 5, text: "Good team." }] }, rm = readMarks("Good [1]. Third best. [stats] Hurt [ESPN injury report]. He [sic] stays.", pp); ok(rm.text === "Good. Third best. Hurt. He [sic] stays." && rm.cited.size === 1, "made-up labels are stripped", rm.text);
+    let o = ""; const mf = markFilter((d) => (o += d)); for (const d of ["Good [st", "ats] now", " [1", "] ok [sic] end"]) mf.push(d); mf.end(); ok(o === "Good now ok [sic] end", "labels never flash while streaming", o); }
+  r = await g("Shea is at 33%. Shea Serrano wrote it."); ok(r.text === "Shai is at 33%. Shea Serrano wrote it.", "Shai spelled right", r.text);
+  const svg = chartSvg({ form: "cols", title: "<b>x</b>", pts: [{ x: "a", y: -0.2 }, { x: "b", y: 3 }], unit: "", dec: 0, source: "S", as_of: "2026-12-21" }); ok(!/<b>x/.test(svg) && /through Dec 21/.test(svg) && !/>-0</.test(svg) && !/NaN/.test(svg), "drawing is escaped and clean", svg);
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
 main();

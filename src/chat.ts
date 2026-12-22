@@ -13,6 +13,7 @@ import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
 import { judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
+import { chartSvg } from "./answerchart";
 import { guardAnswer } from "./answerguard";
 
 /** Website chat (Phase 1). Messages API (Haiku 5.5 by default, Sonnet 5.5 only on "Go deeper"), tools run in process,
@@ -285,13 +286,13 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   const pl = await planQuestion(env, o.question, o.lens); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
   const who = [...pl.plan.players, ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
-  const pack = await researchFor(env, pl.plan);
+  const pack = await researchFor(env, pl.plan, o.question);
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
-  if (!pack.passages.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
+  if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
   const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
   let marked = ""; const live = markFilter((d) => o.send({ t: "text", d }));
-  const r = await streamOnce(env, { model: o.model, max_tokens: 8000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(pack, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
+  const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(pack, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
     text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
   }, AbortSignal.timeout(150_000));
   live.end(); const { text: raw, cited } = readMarks(marked, pack);
@@ -302,6 +303,8 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   o.trace.push({ step: "check", ms: lap(), log: g.log, metrics: metricsOf(pack, g, srcs) });
   if (g.text !== raw) o.send({ t: "fix", d: g.text });
   for (const s of srcs) o.send({ t: "src", s });
+  const chart = pack.chart && !err ? chartSvg(pack.chart) : null; if (chart) o.send({ t: "chart", d: chart });
+  o.trace.push({ step: "chart", chart: pack.chart ?? null });
   return { text: g.text, srcs, extraUsd: pl.usd, err };
 }
 
@@ -332,7 +335,7 @@ export function chatStream(env: Env, ctx: ExecutionContext, user: { id: UserId; 
 }
 
 // ---------- reads for pages ----------
-export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null }
+export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null }
 export async function recentQuestions(env: Env, q: string, before: number, limit = 30) {
   await ensureChat(env);
   const like = q ? `%${q.replace(/[%_]/g, "")}%` : "%";
@@ -341,7 +344,7 @@ export async function recentQuestions(env: Env, q: string, before: number, limit
 }
 export async function runsOf(env: Env, qid: number): Promise<RunRow[]> {
   await ensureChat(env);
-  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results;
+  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results;
 }
 export async function traceOf(env: Env, id: number) {
   await ensureChat(env);

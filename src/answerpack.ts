@@ -10,11 +10,12 @@ import type { Plan, Topic } from "./answerplan";
 import { TEAMS_FULL } from "./answerplan";
 import { sentWindow } from "./kbtools";
 import { cleanShow, cleanSpeaker } from "./kbnames";
+import type { Chart } from "./answerchart";
 
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number }
 export interface Subject { name: string; kind: "player" | "team"; entity: string; turns: number; episodes: number; turns14: number; episodes14: number; last: string | null; rated14: string[] }
-export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number> }
+export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[] }
 export interface Deps { qk: Q; visible: string; search: (query: string, o: { since?: string; speaker?: string; strong: boolean }) => Promise<{ seg: number; quote?: string }[]>; stats: (a: { player?: string; team?: string }) => Promise<any>; qs: Q | null; now?: Date }
 
 /** 80,000 tokens is the ceiling (Haiku's price is 5x above 100,000). About 3.6 characters a token, so this stays near 55,000. */
@@ -184,10 +185,10 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
 
   const passages = await tick("text", passagesFor(d, wants, R, plan, since));
   passages.sort((a, b) => b.score - a.score);
-  let chars = 0, dropped = 0; const kept: Passage[] = [];
-  for (const p of passages) { const c = p.text.length + (p.before?.length ?? 0) + 160; if (chars + c > PACK_CHARS) { dropped++; continue; } chars += c; kept.push(p); }
+  let chars = 0, dropped = 0; const kept: Passage[] = [], dropped_segs: number[] = [];
+  for (const p of passages) { const c = p.text.length + (p.before?.length ?? 0) + 160; if (chars + c > PACK_CHARS) { dropped++; dropped_segs.push(p.seg); continue; } chars += c; kept.push(p); }
   kept.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx);
-  return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, ms };
+  return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms };
 }
 
 /** Speakers whose first and latest firm views lean opposite ways, as [first, latest] pairs, best rated first. */
@@ -216,6 +217,9 @@ async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since
 }
 
 const epm = async (d: Deps): Promise<any[]> => (d.qs ? await d.qs("SELECT p.name, t.abbr, json_extract(l.vals,'$.tot') v FROM stat_latest l JOIN players p ON p.player_id = l.entity_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees') AND json_extract(l.vals,'$.p_mp_48') >= 20 ORDER BY v DESC LIMIT 25") : []);
+const ROTATION_HURT = `SELECT p.name, t.abbr, i.status, i.short_comment c, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id
+  JOIN stat_latest l ON l.entity_id = p.player_id AND l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees')
+  WHERE json_extract(l.vals,'$.p_mp_48') >= 18 ORDER BY json_extract(l.vals,'$.tot') DESC LIMIT 60`;
 async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
   if (!leagueWide) for (const s of named.slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: trim(r) }); } catch { /* stats are optional */ } }
@@ -225,7 +229,17 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
       const ep = await epm(d);
       if (ep.length) notes.push({ title: "EPM leaders (Dunks & Threes, one all-in-one model, context only)", text: ep.map((r, i) => `${i + 1}. ${r.name} (${r.abbr}) ${r.v > 0 ? "+" : ""}${Math.round(r.v)}`).join("; ") });
     }
+    if (leagueWide && (plan.rank_pool === "players" || plan.rank_pool === "rookies")) { // a December 10 take on a player hurt December 20 is out of date
+      const out = await d.qs(ROTATION_HURT);
+      if (out.length) notes.push({ title: `Regular players on the ESPN injury report, ${out[0].d}. Anyone here you write about: say so`, text: out.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${String(r.c ?? "").slice(0, 140)}`).join("\n") });
+    }
     const teams = named.filter((s) => s.kind === "team").map((s) => s.name);
+    // is he hurt right now? An answer that misses that is out of date (his worst kind of bad answer)
+    const ps = named.filter((s) => s.kind === "player").map((s) => fold(s.name));
+    if (ps.length) {
+      const hurt = (await d.qs("SELECT p.name, i.status, i.short_comment c, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id")).filter((r) => ps.includes(fold(r.name)));
+      notes.push({ title: "ESPN injury report on the players asked about", text: hurt.length ? hurt.map((r) => `${r.name}: ${r.status}, ${String(r.c ?? "").slice(0, 300)} (as of ${r.d})`).join("\n") : "Not on the injury report." });
+    }
     if (teams.length || plan.rank_pool === "injuries") {
       const inj = await d.qs(`SELECT p.name, t.abbr, t.name team, i.status, i.short_comment c, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id ${teams.length ? "WHERE t.name IN (SELECT value FROM json_each(?))" : ""} ORDER BY t.abbr LIMIT 90`, teams.length ? [JSON.stringify(teams)] : []);
       if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}`, text: inj.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${String(r.c ?? "").slice(0, 160)}`).join("\n") });
@@ -233,10 +247,13 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
   } catch { /* stats are optional */ }
 }
 
+/** So little was said that the answer has to rest on the stats (Daston, Dec 22 2026: say so, then use stats). Code decides, never the writer. */
+export const isThin = (p: AnswerPack) => p.passages.length < 6;
 /** The text block that leads the evidence: what day it is, what was covered, the numbers. */
 export function packHeader(p: AnswerPack): string {
   const L = [`Research for this question. Season started ${p.season_start}. ${p.passages.length} passages follow, oldest first, from ${p.passages[0]?.date ?? "n/a"} to ${p.passages[p.passages.length - 1]?.date ?? "n/a"}.`];
   for (const s of p.subjects) L.push(`${s.name}: mentioned ${s.turns} times in ${s.episodes} episodes this season, ${s.turns14} times in ${s.episodes14} episodes in the last 14 days (latest ${s.last ?? "none"}).${s.rated14.length ? ` Gold or Expert voices in the last 14 days: ${s.rated14.join(", ")}.` : ""}`);
+  if (isThin(p)) L.push("The shows have said very little about this. Right after the verdict write one plain sentence: 'Your shows have barely covered this, so this leans on the stats.' Then answer from the stats below.");
   for (const n of p.notes) L.push(`## ${n.title}\n${n.text}`);
   return L.join("\n\n");
 }

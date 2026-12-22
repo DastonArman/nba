@@ -49,10 +49,25 @@ export function unmarkedRuns(text: string, turns: Map<number, string>): string[]
   return out;
 }
 
+/** "Nick Vecenie" for Sam Vecenie: a full name nobody in the research has, whose last name belongs to exactly one speaker, becomes that speaker. */
+export function fixNames(text: string, speakers: string[], research: string): string {
+  const known = research.toLowerCase(), byLast = new Map<string, Set<string>>();
+  for (const s of speakers) { const w = s.split(/\s+/); if (w.length === 2) byLast.set(w[1], (byLast.get(w[1]) ?? new Set()).add(s)); }
+  return text.replace(/\b([A-Z][a-z]+) ([A-Z][A-Za-z'-]+)\b/g, (m, first: string, last: string, at: number) => {
+    const own = byLast.get(last.replace(/'s$/, "")); if (!own || own.size !== 1 || known.includes(`${first} ${last.replace(/'s$/, "")}`.toLowerCase())) return m;
+    const [sp] = own, [sf] = sp.split(" "); if (/(?:^|[.!?"”:]\s*|\n)$/.test(text.slice(0, at)) && COMMON.has(first)) return m;
+    return `${sf} ${last}`;
+  });
+}
+/** Words that open a sentence right before a last name used alone: "But Duncan said". */
+const COMMON = new Set("But And So When While After Before Then Yet Even Only As If Since Because Though Although Still Also Later Both Neither What Where Why How Like Unlike For With By On In At To From Now Once Here There That This".split(" "));
+
 export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<number, string>, question: string, judge: Judge | null): Promise<Guarded> {
-  let text = answer.replace(/⟦[\d,]+⟧/g, "").replace(/ +([.,;:!?])/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\s*—\s*/g, ", ").trim();
+  let text = answer.replace(/⟦[\d,]+⟧/g, "").replace(/ +([,;:!?]|\.(?!\d))/g, "$1").replace(/[ \t]{2,}/g, " ").replace(/\s*—\s*/g, ", ").trim();
   const log: GuardLog[] = [], segs = new Set<number>(), absence: string[] = []; let verbatim = 0, total = 0;
   const speakers = [...new Set(pack.passages.map((p) => p.speaker).filter((s): s is string => !!s))];
+  text = text.replace(/\bShea\b(?! (?:Serrano|Stadium|butter))/g, "Shai"); // how the transcripts spell Shai Gilgeous-Alexander (577 turns)
+  text = fixNames(text, speakers, pack.passages.map((p) => `${p.speaker ?? ""} ${p.show ?? ""} ${p.episode ?? ""} ${turns.get(p.seg) ?? p.text} ${p.before ?? ""}`).join(" ") + pack.notes.map((x) => x.text).join(" "));
   const titles = new Set(pack.passages.map((p) => norm(p.episode ?? "").toLowerCase()));
   const pending: { q: string; p: Passage; sents: string[]; loc: { a: number; b: number }; line: string; ctx: ReturnType<typeof quoteContext> }[] = [];
   const lineOf = (at: number) => { const a = text.lastIndexOf("\n", at - 1) + 1, b = text.indexOf("\n", at); return { a, b: b < 0 ? text.length : b, s: text.slice(a, b < 0 ? text.length : b) }; };
@@ -99,6 +114,9 @@ export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<n
     const v = flagged.get(x.q);
     if (!v) { log.push({ quote: x.q, seg: x.p.seg, action: "ok", why: "" }); continue; }
     if (v === "reverses" && dropAt(x.q, true)) { log.push({ quote: x.q, seg: x.p.seg, action: "dropped", why: "the surrounding words say the opposite" }); continue; }
+    // a few words worked into a sentence can't be lengthened without breaking it
+    const starts = locate(x.q.split(/\s+/).slice(0, 4).join(" "), [x.sents[x.loc.a]]) && norm(x.sents[x.loc.a]).toLowerCase().replace(/[^a-z0-9]+/g, "").startsWith(norm(x.q).toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 20));
+    if (!starts || words(x.q) < 6) { log.push({ quote: x.q, seg: x.p.seg, action: "ok", why: `caveat nearby (${v})` }); continue; }
     // lengthen to whole sentences plus the one that carries the caveat
     let full = x.sents.slice(x.loc.a, x.loc.b + 2).join(" ");
     if (words(full) > 75) full = x.sents.slice(x.loc.a, x.loc.b + 1).join(" ");
