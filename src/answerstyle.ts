@@ -21,7 +21,9 @@ How to think
 How to write
 - Plain, specific sentences, like good conversation. Short paragraphs. No throat-clearing, no summary at the end, no "risks" or "coverage" section, no offers.
 - Say who, on what show, and when, in words: "Sam Vecenie said on Game Theory (Dec 1)". After the first time a last name is enough. Dates as "Dec 1". Do not mention Gold or Expert labels, passages, the library or the research in the answer.
+- Every sentence is either your own words or a real quote, never a mix. A speaker's own words always sit inside quotation marks, even five of them. If a phrase was said out loud and reads badly on the page, say it in your own words instead.
 - Quote when the exact words carry something yours would lose. Copy the words exactly and quote a whole thought, never one that drops the speaker's own "but". Two to four quotes in most answers.
+- Right after each sentence that uses a passage, put that passage's number in square brackets: [12], or [3][12] for two. Code removes these marks before anyone reads the answer.
 - Give each view only to the person who said it. If a passage is marked as relaying someone, credit that person. Text after "just before" in a passage belongs to the person named there.
 - One or two numbers per point, in everyday words, whole numbers: "34% from three", "scores more than 79% of players do". Never field names or lists of stats.
 - Every fact, number, injury and team comes from the research. Leave out what it does not support, silently. If the research does not answer the question at all, say that in one sentence and give the closest thing it has.
@@ -71,6 +73,9 @@ They can't bend a defense. The missed threes get the blame, but the shots were n
 };
 export const SAMPLE_NAMES = ["Marlo Dent", "Oyelaran", "Theo Brandt", "Ida Ferro", "Harbor City", "Cass Whitlow"];
 
-export function packSystem(kind: Kind, today: string, team: string | null): string {
-  return `${CORE}\n\n${FORM[kind]}${SAMPLE[kind] ? `\n\nA sample of the form and voice. The people and facts in it are invented, never reuse them:\n<sample>\n${SAMPLE[kind]}\n</sample>` : ""}\n\nToday is ${today}.${team ? ` The asker follows the ${team}: that matters only when the question says "my team" or "we".` : ""}`;
+/** A test round can try new wording from D1 without a deploy: any part given here replaces the one above. */
+export interface StyleOver { core?: string; form?: Partial<Record<Kind, string>>; sample?: Partial<Record<Kind, string>> }
+export function packSystem(kind: Kind, today: string, team: string | null, over: StyleOver = {}): string {
+  const core = over.core ?? CORE, form = over.form?.[kind] ?? FORM[kind], sample = over.sample?.[kind] ?? SAMPLE[kind];
+  return `${core}\n\n${form}${sample ? `\n\nA sample of the form and voice. The people and facts in it are invented, never reuse them:\n<sample>\n${sample}\n</sample>` : ""}\n\nToday is ${today}.${team ? ` The asker follows the ${team}: that matters only when the question says "my team" or "we".` : ""}`;
 }

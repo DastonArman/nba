@@ -41,9 +41,16 @@ const arr = (v: unknown, n: number) => (Array.isArray(v) ? [...new Set(v.map((x)
 export function cleanPlan(p: any, question: string): Plan {
   const kinds: Kind[] = ["checkin", "why", "rank", "catchup", "didhe", "other"], topics: Topic[] = ["iq", "trade_cap", "insider", "off_court", "analytics"];
   const teams = arr(p?.teams, 3).map((t) => TEAMS_FULL.find((x) => x.toLowerCase() === t.toLowerCase()) ?? teamsIn(t)[0]).filter(Boolean) as string[];
-  const queries = arr(p?.queries, 4).map((q) => q.slice(0, 120));
-  return { kind: kinds.includes(p?.kind) ? p.kind : "other", topic: topics.includes(p?.topic) ? p.topic : "iq", players: arr(p?.players, 3), teams: [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: arr(p?.people, 2),
-    queries: queries.length ? queries : [question.slice(0, 200)], focus: arr(p?.focus, 6).map((x) => x.toLowerCase()).filter((x) => /^[a-z-]{3,}$/.test(x)), days: Math.min(Math.max(Math.floor(Number(p?.days) || 0), 0), 120),
+  const queries = arr(p?.queries, 4).map((q) => q.slice(0, 120)), q = question.toLowerCase(), players = arr(p?.players, 3);
+  let kind: Kind = kinds.includes(p?.kind) ? p.kind : "other", topic: Topic = topics.includes(p?.topic) ? p.topic : "iq", days = Math.min(Math.max(Math.floor(Number(p?.days) || 0), 0), 120);
+  // "What is wrong with him" is about how he plays unless the question itself says otherwise
+  if (["checkin", "why", "rank", "catchup"].includes(kind) && !/\bstats?\b|numbers|analytic|metric|percent|injur|hurt|trade|contract|extension|cap\b|owner|report|rumor/.test(q)) topic = "iq";
+  // the season story needs the whole season unless the question names a window
+  if (!/\b(today|tonight|yesterday|weeks?|months?|days?|lately|recently|right now|since|december|november|october)\b/.test(q)) days = 0;
+  if (kind === "checkin" && !players.length) kind = teamsIn(question).length ? "catchup" : "other";
+  const names = new Set([...players, ...teams].join(" ").toLowerCase().split(/[^a-z]+/));
+  return { kind, topic, players, teams: kind === "checkin" ? [] : [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: arr(p?.people, 2),
+    queries: queries.length ? queries : [question.slice(0, 200)], focus: arr(p?.focus, 6).map((x) => x.toLowerCase()).filter((x) => /^[a-z-]{3,}$/.test(x) && !names.has(x)), days,
     rank_by: p?.rank_by === "best" || p?.rank_by === "worst" ? p.rank_by : null, rank_pool: ["players", "teams", "contracts", "rookies", "injuries", "topics"].includes(p?.rank_pool) ? p.rank_pool : null };
 }
 export function planFallback(question: string): Plan {

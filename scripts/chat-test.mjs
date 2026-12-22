@@ -17,12 +17,12 @@ const mock = createServer((req, res) => { let b = ""; req.on("data", (d) => (b +
   for (const m of body.messages) if (Array.isArray(m.content)) for (const b of m.content) if (b.type === "tool_result" && Array.isArray(b.content) && b.content.some((x) => x.type === "search_result") && !b.content.every((x) => x.type === "search_result")) { res.writeHead(400, { "content-type": "application/json" }); return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "messages.2.content.1.tool_result: if any blocks in a tool result are of type `search_result`, all blocks must be of that type" } })); }
   if (JSON.stringify(body.messages[0]).includes("FAILME")) { res.writeHead(400, { "content-type": "application/json" }); return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "boom" } })); }
   if (!body.stream) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ kind: "other", topic: "iq", players: ["Kornet"], teams: ["San Antonio Spurs"], people: [], queries: ["Kornet rim protector"], focus: ["rim"], days: 0, rank_by: "none", rank_pool: "none" }) }], usage: { input_tokens: 700, output_tokens: 90 } })); }
-  const packed = Array.isArray(body.messages[0].content) && body.messages[0].content.filter((x) => x.type === "search_result");
-  if (packed) { const k = packed.findIndex((x) => x.content[0].text.includes("Kornet")); return sse(res, [
+  const packed = Array.isArray(body.messages[0].content) && body.messages[0].content[0].text;
+  if (packed) { const k = +packed.slice(0, packed.indexOf(QUOTE.slice(0, 20))).match(/\[(\d+)\] [^\n]*\n[^\n]*$/)[1]; return sse(res, [
     { type: "message_start", message: { usage: { input_tokens: 20000, output_tokens: 1 } } },
     { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
     { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: `Kornet is the real thing. Nate Duncan said "${QUOTE}" on Dunc'd On. There is nothing recent in the library on him. Someone called him "a total fraud on that end" too.` } },
-    { type: "content_block_delta", index: 0, delta: { type: "citations_delta", citation: { type: "search_result_location", cited_text: QUOTE, source: "x", title: "x", search_result_index: k, start_block_index: 0, end_block_index: 1 } } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: ` [${k}` } }, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "]" } },
     { type: "content_block_stop", index: 0 }, { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 300 } }, { type: "message_stop" }]); }
   const hasResult = JSON.stringify(body.messages).includes("tool_result");
   const usage = { input_tokens: 30000, output_tokens: 700, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
@@ -117,7 +117,7 @@ sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_mode','pack'
 reqs = [];
 const rp = await chat(dCookie, { question: "Is Kornet good at the rim?" }), pk = sql("SELECT answer, sources, trace, usd, error FROM chat_runs ORDER BY id DESC LIMIT 1")[0];
 ok(rp.evs.at(-1).t === "done" && !pk.error, "pack mode answers", JSON.stringify(rp.evs.at(-1)) + pk.error);
-ok(reqs.length === 2 && !reqs[1].tools && reqs[1].messages[0].content[0].type === "search_result", "pack mode: one plan call, one writing call, no tools", reqs.length);
+ok(reqs.length === 2 && !reqs[1].tools && /^\[1\] /.test(reqs[1].messages[0].content[0].text), "pack mode: one plan call, one writing call, no tools", reqs.length);
 const fixEv = rp.evs.find((e) => e.t === "fix"); ok(fixEv && fixEv.d === pk.answer && fixEv.d.includes(`"${QUOTE}"`) && !fixEv.d.includes('"a total fraud'), "checked text replaces the stream and is what gets saved", pk.answer);
 ok(JSON.parse(pk.sources).length === 1 && JSON.parse(pk.trace).some((x) => x.step === "check") && pk.usd > 0, "sources, trace and cost saved", pk.sources);
 sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_mode','tools')");

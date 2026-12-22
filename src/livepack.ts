@@ -1,8 +1,9 @@
+import { fold, FOLD_SQL } from "./answerpack";
 /**
  * Evidence pack for the pregame read. Everything Haiku may use is fetched and formatted here, with an id per fact
  * ([T-HOU] team, [I-HOU] injuries, [P3] player, [L5] library take), so the model only synthesizes and the checker
  * can verify every number, name and quote against the ids each line cites.
- * Self-contained on purpose (no imports): the same code runs in the Worker and, bundled, in offline sample runs.
+ * No Worker bindings on purpose: the same code runs in the Worker and, bundled, in offline sample runs.
  */
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 type V = Record<string, number>;
@@ -37,6 +38,8 @@ export function seasonFor(now: Date): { season: string; prev: string } {
 const SKIP_FACET = /protect|draft|mock|expansion|hypothetical|fantasy|trade|redraft|cap_space|cap space|salary|contract|free.?agen|deal|owner|oversight|media|broadcast|conference|alignment|fan|carrying|officiat|award|all.?star|mvp|rookie|tank|lottery|ranking_of_others|business/i;
 // Topics that speak to how a team or player is actually playing go first.
 const GOOD_FACET = /perform|eval|offen|defen|injur|rotation|coach|schedule|conten|impact|role|approach|season|shoot|rebound|lineup|matchup|usage|efficien|power.?rank|playoff|form|health|minutes|pace|turnover/i;
+// Ratings say "Steve Jones Jr.", transcripts say "Steve Jones": compare names without the suffix (same rule as personKey in answerpack.ts).
+const NAME = (col: string) => `replace(replace(replace(lower(${col}), ' jr.', ''), ' jr', ''), ' sr.', '')`;
 // "Gold for basketball IQ": only the speaker's best tier, so the label stays short.
 function ratedLabel(rated: unknown): string {
   if (!rated) return "";
@@ -105,14 +108,14 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   // ---- library takes: analyst positions on each team or its top 3 players, best-rated voices first ----
   let ln = 0;
   for (const s of ["away", "home"] as const) {
-    const names = [g[s].name, ...top.filter((t) => t.side === s).map((t) => t.name)].map((x) => x.toLowerCase());
+    const names = [g[s].name, ...top.filter((t) => t.side === s).map((t) => t.name)].map(fold);
     const rows = await qk(`SELECT p.id, p.item_id, p.speaker, p.facet, p.polarity, p.polarity_basis, p.centrality, p.summary, p.said_at, s.name show, i.url,
         (SELECT q.quote FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis' LIMIT 1) quote,
-        (SELECT MIN(CASE lower(r.rating) WHEN 'gold' THEN 0 WHEN 'expert' THEN 1 ELSE 2 END) FROM source_ratings r WHERE lower(r.person) = lower(p.speaker)) tier,
-        (SELECT group_concat(r.rating || ' ' || r.strength, ',') FROM source_ratings r WHERE lower(r.person) = lower(p.speaker) AND lower(r.rating) IN ('gold','expert')) rated
+        (SELECT MIN(CASE lower(r.rating) WHEN 'gold' THEN 0 WHEN 'expert' THEN 1 ELSE 2 END) FROM source_ratings r WHERE ${NAME("r.person")} = ${NAME("p.speaker")}) tier,
+        (SELECT group_concat(r.rating || ' ' || r.strength, ',') FROM source_ratings r WHERE ${NAME("r.person")} = ${NAME("p.speaker")} AND lower(r.rating) IN ('gold','expert')) rated
       FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id
       WHERE i.ep_status = 'live' AND p.variant = 'main' AND p.status != 'held' AND p.said_at >= ?
-        AND p.id IN (SELECT position_id FROM position_entities WHERE lower(entity) IN (SELECT value FROM json_each(?)))
+        AND p.id IN (SELECT position_id FROM position_entities WHERE ${FOLD_SQL("lower(entity)")} IN (SELECT value FROM json_each(?)))
       ORDER BY COALESCE(tier, 2), CASE p.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, CASE p.polarity_basis WHEN 'firm' THEN 0 ELSE 1 END, p.said_at DESC LIMIT 60`, [since, JSON.stringify(names)]);
     const seen = new Set<string>(), perSpeaker = new Map<string, number>(); let took = 0;
     const good = (r: any) => (GOOD_FACET.test(String(r.facet ?? "")) ? 0 : 1);
