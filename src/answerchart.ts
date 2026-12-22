@@ -70,6 +70,13 @@ async function bestPlayers(qs: Qs): Promise<Chart | null> {
 }
 const ordinal = (i: number) => `${i}${i % 100 > 10 && i % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][i % 10] ?? "th"}`;
 
+/** What the chart shows, for the writer, so the words never contradict it ("no past seasons to compare" above a ten-season chart did happen). */
+export function chartNote(c: Chart): { title: string; text: string } {
+  const f = (p: Point) => `${p.x} ${p.y.toFixed(c.dec)}${c.unit}`, hi = c.pts.filter((p) => p.hi && p.label);
+  const main = hi.length ? hi.map((p) => `${p.label}: ${p.y.toFixed(1)}${c.unit}`).join("; ") : c.pts.map(f).join(", ");
+  return { title: "Chart shown under your answer", text: `${c.title}. ${c.name ? `${c.name}: ` : ""}${main}.${c.other ? ` ${c.other.name}: ${c.other.pts.map(f).join(", ")}.` : ""}${c.note ? ` ${c.note}` : ""} Source: ${c.source}. The reader sees it, so use what it shows if it matters, don't list its numbers, and never say this comparison is missing.` };
+}
+
 // ---------- drawing ----------
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const niceDate = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : null);

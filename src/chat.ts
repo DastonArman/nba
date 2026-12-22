@@ -288,7 +288,7 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
   const pack = await researchFor(env, pl.plan, o.question);
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
-  if (!pack.passages.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
+  if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
   const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
   let marked = ""; const live = markFilter((d) => o.send({ t: "text", d }));

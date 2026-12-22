@@ -12,7 +12,8 @@ import { callHaiku } from "./livepre";
 import { cleanPlan, planFallback, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, packHeader, passageText, passageTitle, type AnswerPack, type Passage } from "./answerpack";
 import { packSystem, type StyleOver } from "./answerstyle";
-import { chartFor } from "./answerchart";
+import { chartFor, chartNote } from "./answerchart";
+import { causes, GRADE_SCHEMA, gradePrompt, MUST_SCHEMA, mustPrompt, notesOf, sortsNoise, staleOf, tally, wideIndex, type Must, type Old } from "./answercover";
 import { guardAnswer, JUDGE_PROMPT, parseVerdicts, quoteContext, type Guarded, type Judge, sentencesOf } from "./answerguard";
 
 export const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/New_York" });
@@ -33,6 +34,7 @@ export async function researchFor(env: Env, plan: Plan, question = ""): Promise<
   });
   // a chart is extra: an answer never waits on it or fails because of it
   if (question && env.STATS_DB) pack.chart = await Promise.race([chartFor(question, plan, pack.subjects.map((s) => s.name), q(env.STATS_DB)), new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
+  if (pack.chart) pack.notes.push(chartNote(pack.chart));
   return pack;
 }
 
@@ -97,7 +99,7 @@ const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
 ];
 const SONNET = "claude-sonnet-5-6";
-const EST: Record<string, number> = { haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02 };
+const EST: Record<string, number> = { haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03 };
 export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare("SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s").first<{ s: number }>(); return r?.s ?? 0; };
 
 const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
@@ -138,7 +140,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
   const per = Math.min(Number(await getSetting(env, "taste_per_tick")) || 1, 6);
   // a run the platform killed stays "running" forever, so call it failed and say so
   await env.DB.prepare("UPDATE taste_runs SET status = 'error', error = 'timed out' WHERE status = 'running' AND at < ?").bind(Math.floor(Date.now() / 1000) - 900).run();
-  const rows = (await env.DB.prepare("SELECT * FROM taste_runs WHERE status = 'queued' ORDER BY CASE arm WHEN 'pack' THEN 0 ELSE 1 END, id LIMIT ?").bind(per).all<any>()).results;
+  const rows = (await env.DB.prepare("SELECT * FROM taste_runs WHERE status = 'queued' ORDER BY CASE WHEN arm = 'pack' THEN 0 WHEN arm = 'must' THEN 1 WHEN arm LIKE 'grade%' THEN 3 ELSE 2 END, id LIMIT ?").bind(per).all<any>()).results;
   if (!rows.length) { await setSetting(env, "taste_run", "0"); return; }
   const need = rows.reduce((a, r) => a + (EST[r.arm] ?? 0.2), 0);
   if ((await tasteSpent(env)) + need > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
@@ -156,6 +158,19 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
         await env.DB.prepare("INSERT OR REPLACE INTO taste_packs (qid, ver, at, question, pack, usd, ms) VALUES (?,?,?,?,?,?,?)").bind(r.qid, r.ver, at, r.question, js, pl.usd, Date.now() - t0).run(); row = { pack: js };
       }
       if (r.arm === "pack") { await env.DB.prepare("UPDATE taste_runs SET status='ok', ms=? WHERE id=?").bind(Date.now() - t0, r.id).run(); continue; }
+      if (r.arm === "must") { // written from the wide index only: no answer and none of the chat's passages are read here
+        const pk = JSON.parse(row.pack) as AnswerPack, wide = await wideIndex(env, pk), seg = new Map(wide.map((w) => [w.id, w.seg]));
+        const { data, usd: cost } = await callHaiku(env, "You decide what an answer about the NBA must not leave out.", mustPrompt(r.question, today(), wide.map((w) => w.line), notesOf(pk)), MUST_SCHEMA, { model: SONNET, think: true }); usd = cost;
+        const items: Must[] = (data.items ?? []).slice(0, 8).map((x: any) => ({ what: String(x.what), segs: (x.ids ?? []).map((i: number) => seg.get(i)).filter((s: any) => s != null) }));
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ items, old: (data.overtaken ?? []).slice(0, 4) }), JSON.stringify({ index_rows: wide.length }), usd, Date.now() - t0, r.id).run(); continue;
+      }
+      if (String(r.arm).startsWith("grade")) { // one list per question, shared by every version of the answer
+        const pk = JSON.parse(row.pack) as AnswerPack, get = (arm: string, ver: string | null) => env.DB.prepare(`SELECT answer FROM taste_runs WHERE qid = ? AND arm = ? AND status = 'ok' ${ver ? "AND ver = ?" : ""} ORDER BY id DESC LIMIT 1`).bind(r.qid, arm, ...(ver ? [ver] : [])).first<{ answer: string }>();
+        const m = await get("must", null), a = await get(r.arm === "grade_sonnet" ? "sonnet" : "haiku", r.ver); if (!m || !a) throw new Error("needs a must list and an answer first");
+        const { items, old } = JSON.parse(m.answer) as { items: Must[]; old: Old[] }, { data, usd: cost } = await callHaiku(env, "You check answers against a list of points.", gradePrompt(items, old, a.answer, pk), GRADE_SCHEMA); usd = cost;
+        const g = causes(items, data.items ?? [], a.answer, pk), stale = staleOf(old, data.stale ?? [], a.answer);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ items: g, stale }), JSON.stringify(tally(g, stale.length, sortsNoise(pk.plan.kind, String(data.lasting_words ?? ""), a.answer))), usd, Date.now() - t0, r.id).run(); continue;
+      }
       const pack = JSON.parse(row.pack) as AnswerPack, model = r.arm === "sonnet" ? SONNET : MODELS.haiku;
       const w = await writeOnce(env, model, pack, r.question, effort, await styleFor(env, r.sver)); usd = w.usd;
       const g = await guardAnswer(w.text, pack, await turnTexts(env, pack), r.question, await judgeFor(env)), srcs = sourcesFor(pack, w.cited, g);

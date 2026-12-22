@@ -25,9 +25,9 @@ export const PLAN_SYSTEM = `You plan the research for one NBA question. A search
 
 kind:
 - checkin: how is one player doing, or what is happening with him.
-- why: why a team (or a situation) is the way it is.
+- why: why a team, a player's change or a situation is the way it is. Also "what happened to X", "what is wrong with X", "what is going on with X", "are they falling apart", when X is a team.
 - rank: an ordered list of players, teams or contracts.
-- catchup: a recap, what did I miss, the story of a team or of the league.
+- catchup: a recap, what did I miss, the story of a team or of the league, when nothing in the question asks for a cause.
 - didhe: what a named commentator thinks or said, whether anyone said something, whether anyone changed their mind.
 - other: trades, comparisons, rules, tactics, league trends, anything else.
 topic, the expertise that matters most: iq (how players and teams play), trade_cap (trades, contracts, cap), insider (reported news, injury status), off_court (business, league policy, personalities), analytics (what the numbers mean).
@@ -48,9 +48,11 @@ export function cleanPlan(p: any, question: string): Plan {
   // the season story needs the whole season unless the question names a window
   if (!/\b(today|tonight|yesterday|weeks?|months?|days?|lately|recently|right now|since|december|november|october)\b/.test(q)) days = 0;
   if (kind === "checkin" && !players.length) kind = teamsIn(question).length ? "catchup" : "other";
+  // whether it will last is what his best analysts are for, so it always gets its own search (Daston, Dec 22 2026)
+  const about = players[0] ?? teams[0] ?? teamsIn(question)[0], lasts = (kind === "why" || kind === "checkin") && about ? [`${about} sustainable or shooting luck and small sample`] : [];
   const names = new Set([...players, ...teams].join(" ").toLowerCase().split(/[^a-z]+/));
   return { kind, topic, players, teams: kind === "checkin" ? [] : [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: arr(p?.people, 2),
-    queries: queries.length ? queries : [question.slice(0, 200)], focus: arr(p?.focus, 6).map((x) => x.toLowerCase()).filter((x) => /^[a-z-]{3,}$/.test(x) && !names.has(x)), days,
+    queries: [...(queries.length ? queries : [question.slice(0, 200)]), ...lasts], focus: arr(p?.focus, 6).map((x) => x.toLowerCase()).filter((x) => /^[a-z-]{3,}$/.test(x) && !names.has(x)), days,
     rank_by: p?.rank_by === "best" || p?.rank_by === "worst" ? p.rank_by : null, rank_pool: ["players", "teams", "contracts", "rookies", "injuries", "topics"].includes(p?.rank_pool) ? p.rank_pool : null };
 }
 export function planFallback(question: string): Plan {
