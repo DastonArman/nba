@@ -2,7 +2,7 @@
 import { chartFor, chartNote, chartSvg } from "../src/answerchart";
 import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
 import { noLabels, stamp } from "../src/answerstamp";
-import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen } from "../src/answercheck";
+import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen, quoted } from "../src/answercheck";
 import { injuryLine, lastGames, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
@@ -167,6 +167,9 @@ const main = async () => {
       ok(noCase(c("reversed", "Washington got in foul trouble"), "- x [1]", "So, Washington got in foul trouble.", false) === null && noCase(c("reversed", "Wemby got in foul trouble"), "- x [1]", "So, Washington got in foul trouble.", false) !== null, "a change needs words that are really there");
       ok(noCase(c("not_in_evidence"), "**v** [1]", "", true) !== null && noCase(c("not_in_evidence"), "- x", "", false) !== null && noCase(c("not_in_evidence"), "- x [1]", "", false) === null && noCase(c("too_strong", "a b c d"), "## H", "a b c d", false) !== null, "not finding something never rewrites the verdict or a line with no mark");
       ok(reopen("2. **Luka**: x", "**2. Luka**: y") === "2. **Luka**: y" && reopen("- **A:** x", "**A:** y") === "- **A:** y" && reopen("2. **Luka**: x", "2. **Luka**: y") === "2. **Luka**: y", "a list number is never doubled", reopen("2. **Luka**: x", "**2. Luka**: y"));
+      ok(quoted("they were just not doing any switching at all", "they were just not doing, um, any switching at all, so") && quoted("offensive rating 122.1 ... pct_rank 98 , label", "label : Offensive rating , value :122.1, display : 122 , pct_rank :98 , label : Defensive") === false && quoted("stats: Offensive rating value 122.1 display 122", "label : Offensive rating , value :122.1, display : 122 , pct_rank :98"), "nearly exact proof counts, stat labels too");
+      ok(!quoted("Wemby got in foul trouble", "So, Washington got in foul trouble.") && !quoted("the Thunder never switch on Shai at all", "they were just not doing any switching at all"), "made-up proof still fails");
+      ok(refuse("7. **Shai**: his drives fell.", "7. Early on his drives fell.", "", false) === "lost its bold start", "a fix keeps the name in bold");
       ok(refuse("- He ranks behind Luka.", "- He ranks behind Luka, though the reason is not stated in the sources.", "", false) !== null, "a fix never mentions the sources"); }
     ok(refuse("- He is good.", "- The passage does not say he is good.", "", false) !== null, "a fix never talks about the check"); }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
