@@ -1,6 +1,6 @@
 /** Tests for the live game view parsers and renderers (src/live.ts). Run: npm run test:live
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
-import { boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline } from "../src/live";
+import { boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments } from "../src/live";
 import { watchScore, tvChips } from "../src/watch";
 
 let fails = 0, n = 0;
@@ -66,7 +66,20 @@ const pre = parseSummary(summary("pre"), base);
 const ph = renderGame(pre, `<details class="more pre" open><summary>Pregame read</summary>x</details>`);
 ok(pre.players.length === 0 && pre.injuries.length === 1 && pre.injuries[0].name === "J. Morant", "pregame injuries filtered");
 ok(ph.indexOf("Pregame read") < ph.indexOf("Injury report"), "pregame read leads before tip");
-ok(renderGame(g, "PRE").indexOf("PRE") > renderGame(g, "PRE").indexOf("Top 3 each"), "pregame read folds below during the game");
+{ const r = renderGame(g, "PRE"); ok(r.indexOf("Chance of winning") > 0 && r.indexOf("PRE") > r.indexOf("Chance of winning") && r.indexOf("PRE") < r.indexOf("Top players"), "L1 order: why, win line, pregame read, top players"); }
+{ const sd = (id: string, abbr: string) => ({ id, abbr, name: abbr, short: abbr, score: 50, record: "", color: "#000" });
+  const pl = [{ id: "p", name: "A. B", side: "home" as const, min: 20, pts: 15, reb: 0, ast: 0, to: 0, pf: 0, fgm: 5, fga: 8, tpm: 5, tpa: 6, pm: 0 },
+    { id: "q", name: "C. D", side: "away" as const, min: 20, pts: 4, reb: 0, ast: 0, to: 0, pf: 0, fgm: 2, fga: 10, tpm: 0, tpa: 3, pm: 0 }];
+  const bs = new Map<string, Baseline>([["p", { ppg: 20, fg: 45, tp: 35, tpa: 100, gp: 20 }], ["q", { ppg: 12, fg: 47, tp: 34, tpa: 80, gp: 20 }]]);
+  const lv = pickMoments({ state: "in", period: 3, clock: "5:00", home: sd("1", "H"), away: sd("2", "A") }, [], pl, bs);
+  ok(lv.find((m) => m.kind === "hot")?.call === "likely to cool", "live hot vs season: likely to cool");
+  ok(lv.find((m) => m.kind === "cold")?.call === "likely to warm up", "live cold vs season: likely to warm up");
+  const ps = pickMoments({ state: "post", period: 4, clock: "0.0", home: sd("1", "H"), away: sd("2", "A") }, [], pl, bs);
+  ok(ps.length > 0 && !ps.some((m) => m.call), "final: same facts, no calls"); }
+ok(!f.moments.some((m) => m.call), "no calls after the final");
+ok(whyRow({ side: "home", kind: "hot", pri: 1, html: "X <b>5-6</b>", call: "likely to cool" }).includes('<td class="k">Shooting<em>likely to cool</em></td>'), "why row: tag + red call");
+ok(!whyRow({ side: "home", kind: "run", pri: 1, html: "HOU run" }).includes("<em>"), "why row: no call, no red");
+ok(/clip-path="url\(#wpu\)"/.test(renderGame(g)) && renderGame(g).includes("HOU above"), "win line shaded by team side");
 ok(ph.includes("League Pass") && !ph.includes("Space City"), "TV: local-only game shows League Pass");
 
 // scoreboard
