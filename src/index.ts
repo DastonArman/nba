@@ -31,7 +31,7 @@ import { revalTick, ensureReplay } from "./kbreplay";
 import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
-import { boardFragment, gameFragment, gamePage, gamesPage, startGame } from "./live";
+import { boardFragment, gameFragment, gamePage, gamesPage, liveReadTick, startGame } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
 interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
@@ -292,6 +292,7 @@ export default {
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
     ctx.waitUntil(chatSelftestTick(env).catch(() => undefined));
+    ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(() => undefined));
     ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
     ctx.waitUntil(checkTick(env).catch(() => undefined));
     ctx.waitUntil(playbookTick(env).catch(() => undefined));
