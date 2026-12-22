@@ -126,7 +126,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const load = async (sql: string, binds: unknown[]): Promise<Pos[]> => (await d.qk(sql, binds)).map((r) => { const t = tierOf(R, r.speaker, plan.topic).tier, p = { ...r, tier: t, score: 0 } as Pos; p.score = scorePos(p, plan); return p; });
 
   const named = (await Promise.all([...plan.players.map((n) => resolveSubject(d.qk, n, "player")), ...plan.teams.map((n) => resolveSubject(d.qk, n, "team"))])).filter((x): x is Named => !!x).slice(0, 4);
-  const since = plan.days ? iso(new Date(now.getTime() - plan.days * DAY)) : plan.kind === "didhe" ? "2000-01-01" : start;
+  const since = plan.days ? iso(new Date(now.getTime() - plan.days * DAY)) : plan.kind === "didhe" ? (plan.people.length ? "2000-01-01" : iso(new Date(Date.parse(start) - 45 * DAY))) : start; // one person: everything he ever said; "has anyone": this season and the weeks before it, or last spring's views pass for a change of mind
   const leagueWide = plan.kind === "rank" || (plan.kind === "catchup" && !named.length);
 
   // searches: the strong rerank only on the first query, cheap order on the rest
