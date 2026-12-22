@@ -1,0 +1,113 @@
+/**
+ * Runs a pack answer end to end: plan -> research -> write -> check quotes. Used by the website chat when jobs_settings chat_mode = 'pack',
+ * and by the taste test queue (table taste_runs), where every arm can be handed the same saved research.
+ */
+import type { Env } from "./ingest";
+import { getSetting, setSetting } from "./jobs";
+import { MODELS, PRICES } from "./kbreplay";
+import { getEvidence } from "./kbevidence";
+import { queryStats } from "./kbstats";
+import { visibleCond } from "./kbchange";
+import { callHaiku } from "./livepre";
+import { cleanPlan, planFallback, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
+import { buildAnswerPack, packHeader, passageText, passageTitle, type AnswerPack, type Passage } from "./answerpack";
+import { packSystem } from "./answerstyle";
+import { guardAnswer, JUDGE_PROMPT, parseVerdicts, type Guarded, type Judge } from "./answerguard";
+
+export const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/New_York" });
+
+export async function planQuestion(env: Env, question: string, team: string | null): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
+  try {
+    const { data, usd } = await callHaiku(env, PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}\nQuestion: ${question}`, PLAN_SCHEMA);
+    return { plan: cleanPlan(data, question), usd, fallback: false };
+  } catch { return { plan: planFallback(question), usd: 0, fallback: true }; }
+}
+
+export async function researchFor(env: Env, plan: Plan): Promise<AnswerPack> {
+  const q = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
+  return buildAnswerPack(plan, {
+    qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
+    stats: (a) => queryStats(env, a),
+    search: async (query, o) => ((await getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong ? {} : { rerank_variant: "bge" }) })) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
+  });
+}
+
+/** Evidence as native search results (so citations come back), then the header with counts and stats, then the question. */
+export const packMessage = (pack: AnswerPack, question: string) => [{ role: "user", content: [
+  ...pack.passages.map((p) => ({ type: "search_result", source: p.link || `nba-kb:segment/${p.seg}`, title: passageTitle(p), content: [{ type: "text", text: passageText(p) }], citations: { enabled: true } })),
+  { type: "text", text: packHeader(pack) }, { type: "text", text: `Question: ${question}` }] }];
+
+export async function turnTexts(env: Env, pack: AnswerPack): Promise<Map<number, string>> {
+  const m = new Map<number, string>();
+  for (let i = 0; i < pack.passages.length; i += 80) for (const r of (await env.DB.prepare("SELECT id, text FROM segments WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(pack.passages.slice(i, i + 80).map((p) => p.seg))).all<{ id: number; text: string }>()).results) m.set(r.id, r.text);
+  return m;
+}
+export const ossJudge = (env: Env): Judge | null => (env as any).AI ? async (items) => {
+  const out: any = await Promise.race([(env as any).AI.run("@cf/openai/gpt-oss-120b", { input: JUDGE_PROMPT(items), reasoning: { effort: "low" }, max_output_tokens: 2500 }), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))]);
+  return parseVerdicts((out?.output ?? []).filter((o: any) => o.type === "message").map((o: any) => (o.content ?? []).map((c: any) => c.text).join("")).join(""), items.length);
+} : null;
+
+export interface PackSource { n: number; seg: number; show: string | null; episode: string | null; speaker: string | null; date: string; link: string | null; quote: string }
+const srcOf = (p: Passage, n: number, quote: string): PackSource => ({ n, seg: p.seg, show: p.show, episode: p.episode, speaker: p.speaker, date: p.date, link: p.link, quote: quote.slice(0, 600) });
+/** Sources shown under the answer: passages the model cited plus every passage a checked quote came from. */
+export function sourcesFor(pack: AnswerPack, cited: Map<number, string>, g: Guarded): PackSource[] {
+  const out: PackSource[] = [], by = new Map(pack.passages.map((p) => [p.seg, p])), qOf = new Map(g.log.filter((l) => l.seg != null && l.action !== "dropped" && l.action !== "unquoted").map((l) => [l.seg!, l.quote]));
+  for (const seg of new Set([...g.segs, ...cited.keys()])) { const p = by.get(seg); if (p) out.push(srcOf(p, out.length + 1, qOf.get(seg) ?? cited.get(seg) ?? "")); }
+  return out;
+}
+/** Checks that need no opinion: is the takeaway backed by a trusted voice, how long is it, what did the quote check change. */
+export function metricsOf(pack: AnswerPack, g: Guarded, srcs: PackSource[]) {
+  const tiers = new Map(pack.passages.map((p) => [p.seg, p.tier])), head = g.text.split(/\n\s*\n/).slice(0, 3).join(" ").toLowerCase();
+  const trusted = [...new Set(pack.passages.filter((p) => p.tier >= 2 && p.speaker).map((p) => p.speaker!))];
+  return { words: g.text.split(/\s+/).length, quotes: g.quotes, verbatim: g.verbatim, changed: g.log.filter((l) => l.action !== "ok").length, passages: pack.passages.length, trusted_available: trusted.length, trusted_cited: srcs.filter((s) => (tiers.get(s.seg) ?? 0) >= 2).length, trusted_up_front: trusted.some((t) => head.includes(t.toLowerCase().split(" ").pop()!)), numbers_unseen: g.numbers_unseen, leaked: g.leaked, absence_dropped: g.absence_dropped.length };
+}
+
+// ---------- taste test queue ----------
+export const TASTE_CAP_USD = 6;
+const DDL = [
+  "CREATE TABLE IF NOT EXISTS taste_packs (qid TEXT NOT NULL, ver TEXT NOT NULL, at INTEGER NOT NULL, question TEXT NOT NULL, pack TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, ms INTEGER, PRIMARY KEY (qid, ver))",
+  "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
+];
+const SONNET = "claude-sonnet-5-6";
+const EST: Record<string, number> = { haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02 };
+export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare("SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s").first<{ s: number }>(); return r?.s ?? 0; };
+
+async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number }> {
+  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(180_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model, max_tokens: 8000, system: packSystem(pack.plan.kind, today(), null), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
+  if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const j: any = await res.json(), cited = new Map<number, string>(); let text = "";
+  for (const b of j.content ?? []) if (b.type === "text") { text += b.text; for (const c of b.citations ?? []) { const p = pack.passages[c.search_result_index]; if (p && !cited.has(p.seg)) cited.set(p.seg, String(c.cited_text ?? "")); } }
+  const p = PRICES[model] ?? PRICES[MODELS.sonnet], inTok = j.usage?.input_tokens ?? 0, outTok = j.usage?.output_tokens ?? 0;
+  if (j.stop_reason !== "end_turn") throw new Error(`stopped: ${j.stop_reason}`);
+  return { text, cited, inTok, outTok, usd: (inTok * p.in + outTok * p.out) / 1e6 };
+}
+
+/** Cron hook, idle unless rows are queued and jobs_settings taste_run = 1. Hard stop at the approved $6, and when December nears its cap. */
+export async function tasteTick(env: Env, runOld: (question: string) => Promise<{ text: string; sources: string; usd: number }>): Promise<void> {
+  if ((await getSetting(env, "taste_run")) !== "1") return;
+  for (const s of DDL) await env.DB.prepare(s).run();
+  const per = Math.min(Number(await getSetting(env, "taste_per_tick")) || 3, 6);
+  const rows = (await env.DB.prepare("SELECT * FROM taste_runs WHERE status = 'queued' ORDER BY CASE arm WHEN 'pack' THEN 0 ELSE 1 END, id LIMIT ?").bind(per).all<any>()).results;
+  if (!rows.length) { await setSetting(env, "taste_run", "0"); return; }
+  const need = rows.reduce((a, r) => a + (EST[r.arm] ?? 0.2), 0);
+  if ((await tasteSpent(env)) + need > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
+  const at = Math.floor(Date.now() / 1000);
+  await env.DB.prepare("UPDATE taste_runs SET status = 'running', at = ? WHERE id IN (SELECT value FROM json_each(?)) AND status = 'queued'").bind(at, JSON.stringify(rows.map((r) => r.id))).run();
+  await Promise.all(rows.map(async (r) => {
+    const t0 = Date.now(); let usd = 0;
+    try {
+      if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); return; }
+      let row = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>();
+      if (!row) {
+        const pl = await planQuestion(env, r.question, null), pack = await researchFor(env, pl.plan), js = JSON.stringify(pack);
+        await env.DB.prepare("INSERT OR REPLACE INTO taste_packs (qid, ver, at, question, pack, usd, ms) VALUES (?,?,?,?,?,?,?)").bind(r.qid, r.ver, at, r.question, js, pl.usd, Date.now() - t0).run(); row = { pack: js };
+      }
+      if (r.arm === "pack") { await env.DB.prepare("UPDATE taste_runs SET status='ok', ms=? WHERE id=?").bind(Date.now() - t0, r.id).run(); return; }
+      const pack = JSON.parse(row.pack) as AnswerPack, model = r.arm === "sonnet" ? SONNET : MODELS.haiku;
+      const w = await writeOnce(env, model, pack, r.question, (await getSetting(env, "taste_effort")) || "medium"); usd = w.usd;
+      const g = await guardAnswer(w.text, pack, await turnTexts(env, pack), r.question, ossJudge(env)), srcs = sourcesFor(pack, w.cited, g);
+      await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, sources=?, guard=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(g.text, w.text, JSON.stringify(srcs), JSON.stringify(g.log), JSON.stringify(metricsOf(pack, g, srcs)), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run();
+    } catch (e) { await env.DB.prepare("UPDATE taste_runs SET status='error', error=?, usd=?, ms=? WHERE id=?").bind(String(e).slice(0, 400), usd, Date.now() - t0, r.id).run(); }
+  }));
+}

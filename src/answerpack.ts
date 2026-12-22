@@ -1,0 +1,213 @@
+/**
+ * Step 2 of a pack answer: the research. Everything the writer may use is fetched here with fixed steps per kind of question,
+ * so coverage no longer depends on how many searches the model feels like running.
+ *  - every stretch of the season is searched on its own, so one loud week cannot crowd out the rest
+ *  - Daston's source ratings are matched to the question's topic and printed on every passage
+ *  - exact mention counts are included, so the writer can never claim the library went quiet
+ *  - passages carry the full thought around the quote (long windows plus the turn before a short reply)
+ */
+import type { Plan, Topic } from "./answerplan";
+import { TEAMS_FULL } from "./answerplan";
+import { sentWindow } from "./kbtools";
+import { cleanShow, cleanSpeaker } from "./kbnames";
+
+export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
+export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number }
+export interface Subject { name: string; kind: "player" | "team"; entity: string; turns: number; episodes: number; turns14: number; episodes14: number; last: string | null; rated14: string[] }
+export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number> }
+export interface Deps { qk: Q; visible: string; search: (query: string, o: { since?: string; speaker?: string; strong: boolean }) => Promise<{ seg: number; quote?: string }[]>; stats: (a: { player?: string; team?: string }) => Promise<any>; qs: Q | null; now?: Date }
+
+/** 80,000 tokens is the ceiling (Haiku's price is 5x above 100,000). About 3.6 characters a token, so this stays near 55,000. */
+export const PACK_CHARS = 200_000;
+const DAY = 86400_000, iso = (d: Date) => d.toISOString().slice(0, 10);
+export const seasonStart = (now: Date) => `${now.getUTCMonth() >= 8 ? now.getUTCFullYear() : now.getUTCFullYear() - 1}-10-20`;
+const LABEL: Record<Topic, string> = { iq: "basketball IQ", trade_cap: "trades and cap", insider: "insider news", off_court: "off-court", analytics: "analytics" };
+
+// ---------- ratings ----------
+/** "Steve Jones Jr." in the ratings is "Steve Jones" in the transcripts: compare names without suffixes or punctuation. */
+export const personKey = (n: string | null) => (cleanSpeaker(n) ?? "").toLowerCase().replace(/[^a-z ]+/g, "").replace(/\s+(jr|sr|ii|iii)$/, "").trim();
+export type Ratings = Map<string, Partial<Record<Topic, string>>>;
+export function ratingsFrom(rows: { person: string; strength: Topic; rating: string }[]): Ratings {
+  const m: Ratings = new Map();
+  for (const r of rows) { if (/show-level/.test(r.person)) continue; const k = personKey(r.person); m.set(k, { ...(m.get(k) ?? {}), [r.strength]: r.rating }); }
+  return m;
+}
+/** 3 = Gold on this topic, 2 = Expert on this topic, 1 = rated Gold or Expert on something else, 0 = everyone else. The label only ever names the level on this topic. */
+export function tierOf(r: Ratings, speaker: string | null, topic: Topic): { tier: number; label: string } {
+  const x = r.get(personKey(speaker)); if (!x) return { tier: 0, label: "" };
+  if (x[topic] === "Gold") return { tier: 3, label: `Gold on ${LABEL[topic]}` };
+  if (x[topic] === "Expert") return { tier: 2, label: `Expert on ${LABEL[topic]}` };
+  return { tier: x[topic] ? 0 : Object.values(x).some((v) => v === "Gold" || v === "Expert") ? 1 : 0, label: "" };
+}
+
+// ---------- subjects ----------
+async function resolveSubject(qk: Q, name: string, kind: "player" | "team"): Promise<{ name: string; entity: string } | null> {
+  if (kind === "team") return { name, entity: name.toLowerCase() };
+  const n = name.toLowerCase().replace(/[‘’]/g, "'").replace(/[%_]/g, "").trim(); if (n.length < 3) return null;
+  const rows = await qk("SELECT entity, COUNT(*) n FROM position_entities WHERE entity LIKE ? GROUP BY entity ORDER BY (entity = ?) DESC, n DESC LIMIT 1", [`%${n}%`, n]);
+  if (rows[0]) return { name: rows[0].entity.replace(/\b[a-z]/g, (c: string) => c.toUpperCase()), entity: rows[0].entity };
+  const last = n.split(/\s+/).pop()!; if (last.length < 5) return null;
+  const r2 = await qk("SELECT entity, COUNT(*) n FROM position_entities WHERE entity LIKE ? GROUP BY entity ORDER BY n DESC LIMIT 1", [`% ${last}%`]);
+  return r2[0] ? { name, entity: r2[0].entity } : null;
+}
+/** Search words that mean this subject and nobody else: the full name, plus a first or last name only one well-covered person owns. */
+async function mentionMatch(qk: Q, s: { entity: string; kind: "player" | "team" }): Promise<string> {
+  const w = s.entity.replace(/[^a-z0-9' ]+/g, " ").trim().split(/\s+/).filter((x) => !/^(jr|sr|ii|iii)$/.test(x)), t = new Set([`"${w.join(" ")}"`]);
+  if (s.kind === "team") { t.add(`"${s.entity.endsWith("trail blazers") ? "blazers" : w[w.length - 1]}"`); const nick: Record<string, string> = { "cleveland cavaliers": "cavs", "dallas mavericks": "mavs", "minnesota timberwolves": "wolves", "philadelphia 76ers": "sixers", "oklahoma city thunder": "okc" }; if (nick[s.entity]) t.add(`"${nick[s.entity]}"`); }
+  else for (const x of [w[0], w[w.length - 1]]) if (x.length >= 4) {
+    const r = await qk("SELECT SUM(n) t, MAX(CASE WHEN entity = ? THEN n ELSE 0 END) mine FROM (SELECT entity, COUNT(*) n FROM position_entities WHERE entity LIKE ? OR entity LIKE ? OR entity = ? GROUP BY entity)", [s.entity, `${x} %`, `% ${x}%`, x]);
+    if (r[0]?.t && r[0].mine / r[0].t >= 0.85) t.add(`"${x}"`);
+  }
+  return [...t].join(" OR ");
+}
+async function countMentions(d: Deps, s: { name: string; entity: string; kind: "player" | "team" }, start: string, d14: string, R: Ratings, topic: Topic): Promise<Subject> {
+  const rows = await d.qk(`SELECT DISTINCT p.seg_id seg, p.item_id item, sg.speaker, substr(i.published_at,1,10) d FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id WHERE passages_fts MATCH ? AND sg.kind != 'ad' AND ${d.visible} AND i.published_at >= ?`, [await mentionMatch(d.qk, s), start]);
+  const eps = (xs: any[]) => new Set(xs.map((x) => x.item)).size, rec = rows.filter((r) => r.d >= d14);
+  return { ...s, turns: rows.length, episodes: eps(rows), turns14: rec.length, episodes14: eps(rec), last: rows.reduce((m: string | null, r) => (!m || r.d > m ? r.d : m), null), rated14: [...new Set(rec.filter((r) => tierOf(R, r.speaker, topic).tier >= 2).map((r) => cleanSpeaker(r.speaker)!))] };
+}
+
+// ---------- positions ----------
+interface Pos { id: number; item: number; speaker: string; facet: string; polarity: string; basis: string; centrality: string; act: string; words: number; summary: string; d: string; seg: number; quote: string; role: string; entity: string; relayed: string | null; tier: number; score: number }
+const POS_SQL = (vis: string) => `SELECT p.id, p.item_id item, p.speaker, p.facet, p.polarity, p.polarity_basis basis, p.centrality, p.speech_act act, p.word_count words, p.summary, substr(p.said_at,1,10) d, q.segment_id seg, q.quote, pe.role, pe.entity, CASE p.holder_kind WHEN 'source' THEN COALESCE(p.holder, p.attributed_source) ELSE NULL END relayed
+  FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis' WHERE p.variant = 'main' AND p.status != 'held' AND ${vis}`;
+const BY_TOPIC: Record<Topic, RegExp> = { iq: /eval|scheme|defen|offen|rotation|coach|lineup|shoot|shot|role|outlook|perform|identity|develop|rebound|pass/i, trade_cap: /trade|contract|cap|roster|front_office|draft|value/i, insider: /injur|status|rumor|report|trade_market/i, off_court: /owner|media|league|officiat|business|lottery|schedule|tank/i, analytics: /shoot|shot|eval|perform|effic|offen|defen/i };
+function scorePos(p: Pos, plan: Plan): number {
+  const text = `${p.facet} ${p.summary} ${p.quote}`.toLowerCase();
+  return p.tier * 1.5 + (p.centrality === "headline" ? 1.5 : p.centrality === "segment" ? 1 : 0) + (p.role === "primary" ? 1.5 : 0) + (p.basis === "firm" ? 0.5 : 0) + (BY_TOPIC[plan.topic].test(p.facet) ? 1 : 0)
+    + Math.min(2, plan.focus.filter((f) => text.includes(f)).length) * 1.5 + Math.min(p.words, 400) / 400 - (p.act === "genuine" ? 0 : 1);
+}
+/** Best positions of a list with variety: one per turn, at most `per` per speaker. */
+export function pickPos<T extends { seg: number; speaker: string; score: number }>(xs: T[], n: number, per: number, used: Set<number>): T[] {
+  const cnt = new Map<string, number>(), out: T[] = [];
+  for (const x of [...xs].sort((a, b) => b.score - a.score)) { if (out.length >= n) break; const c = cnt.get(x.speaker) ?? 0; if (used.has(x.seg) || c >= per) continue; used.add(x.seg); cnt.set(x.speaker, c + 1); out.push(x); }
+  return out;
+}
+/** Season so far in three equal stretches, then the last 14 days on their own. */
+export function stretches(start: string, now: Date): { from: string; to: string }[] {
+  const a = Date.parse(start), b = now.getTime() - 14 * DAY, end = iso(new Date(now.getTime() + DAY));
+  if (b - a < 21 * DAY) return b > a ? [{ from: start, to: iso(new Date(b)) }, { from: iso(new Date(b)), to: end }] : [{ from: start, to: end }];
+  const c = [0, 1, 2, 3].map((k) => iso(new Date(a + ((b - a) * k) / 3)));
+  return [{ from: c[0], to: c[1] }, { from: c[1], to: c[2] }, { from: c[2], to: c[3] }, { from: c[3], to: end }];
+}
+
+// ---------- the build ----------
+interface Want { seg: number; quote?: string; why: string; score: number; relayed?: string | null }
+export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> {
+  const now = d.now ?? new Date(), start = seasonStart(now), d14 = iso(new Date(now.getTime() - 14 * DAY)), ms: Record<string, number> = {};
+  const tick = async <T,>(k: string, p: Promise<T>): Promise<T> => { const t = Date.now(); try { return await p; } finally { ms[k] = Date.now() - t; } };
+  const R = ratingsFrom(await d.qk("SELECT person, strength, rating FROM source_ratings"));
+  const wants: Want[] = [], used = new Set<number>(), notes: AnswerPack["notes"] = [];
+  const add = (ps: Pos[], why: string, bonus = 0) => { for (const p of ps) wants.push({ seg: p.seg, quote: p.quote, why, score: p.score + bonus, relayed: p.relayed }); };
+  const load = async (sql: string, binds: unknown[]): Promise<Pos[]> => (await d.qk(sql, binds)).map((r) => { const t = tierOf(R, r.speaker, plan.topic).tier, p = { ...r, tier: t, score: 0 } as Pos; p.score = scorePos(p, plan); return p; });
+
+  const named = (await Promise.all([...plan.players.map((n) => resolveSubject(d.qk, n, "player").then((s) => s && { ...s, kind: "player" as const })), ...plan.teams.map((n) => resolveSubject(d.qk, n, "team").then((s) => s && { ...s, kind: "team" as const }))])).filter((x): x is { name: string; entity: string; kind: "player" | "team" } => !!x).slice(0, 4);
+  const since = plan.days ? iso(new Date(now.getTime() - plan.days * DAY)) : plan.kind === "didhe" ? "2000-01-01" : start;
+  const leagueWide = plan.kind === "rank" || (plan.kind === "catchup" && !named.length);
+
+  // searches: the strong rerank only on the first query, cheap order on the rest
+  const person = plan.kind === "didhe" ? plan.people[0] : undefined;
+  const searches = tick("search", Promise.all(plan.queries.map((q, i) => d.search(q, { since, speaker: person, strong: i === 0 }).catch(() => []))));
+  const counts = tick("counts", Promise.all(named.map((s) => countMentions(d, s, start, d14, R, plan.topic))));
+
+  const perSubject = tick("positions", (async () => {
+    for (const s of leagueWide ? [] : named) {
+      const all = await load(`${POS_SQL(d.visible)} AND pe.entity = ? AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [s.entity, since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
+      const scale = named.length > 1 ? 0.6 : 1, n = (k: number) => Math.max(2, Math.round(k * scale));
+      if (plan.kind === "didhe") {
+        add(pickPos(all, n(person ? 20 : 10), person ? 99 : 2, used), person ? `${person} on ${s.name}` : `on ${s.name}`, 1);
+        if (!person) for (const c of changedMinds(all).slice(0, 6)) { for (const p of c) if (!used.has(p.seg)) { used.add(p.seg); add([p], `${cleanSpeaker(p.speaker)}, earliest and latest view`, 2); } }
+        continue;
+      }
+      const st = plan.days ? [{ from: since, to: "9999" }] : stretches(start, now);
+      st.forEach((b, i) => { const lastOne = i === st.length - 1; add(pickPos(all.filter((p) => p.d >= b.from && p.d < b.to), n(lastOne ? 12 : plan.kind === "checkin" || plan.kind === "catchup" ? 6 : 4), 2, used), lastOne ? "last two weeks" : `stretch from ${b.from}`, lastOne ? 1.5 : 0.5); });
+      // the best counterpoint: rated voices who lean the other way from the majority of the last six weeks
+      const d45 = iso(new Date(now.getTime() - 45 * DAY)), rec = all.filter((p) => p.d >= d45 && p.role === "primary"), pos = rec.filter((p) => p.polarity === "positive").length, neg = rec.filter((p) => p.polarity === "negative").length;
+      const other = pos >= neg ? "negative" : "positive";
+      add(pickPos(rec.filter((p) => p.polarity === other), 4, 1, used), "counterpoint", 1);
+    }
+  })());
+
+  const pool = leagueWide ? tick("pool", (async () => {
+    const from = plan.days ? since : plan.kind === "catchup" ? iso(new Date(now.getTime() - 30 * DAY)) : iso(new Date(now.getTime() - 60 * DAY));
+    const rp = plan.rank_pool, facet = rp === "contracts" ? "p.facet LIKE '%contract%'" : rp === "injuries" ? "p.facet LIKE '%injur%'" : rp === "rookies" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%rookie%' OR p.facet = 'player_eval')" : plan.kind === "rank" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%eval%' OR p.facet LIKE '%rank%' OR p.facet LIKE '%outlook%' OR p.facet LIKE '%value%')" : "p.centrality IN ('headline','segment')";
+    let rows = await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.said_at >= ? AND ${facet} ORDER BY (p.centrality = 'headline') DESC, p.said_at DESC LIMIT 9000`, [from]);
+    const teams = new Set(TEAMS_FULL.map((t) => t.toLowerCase()));
+    if (plan.kind === "rank" && rp !== "teams" && rp !== "topics") rows = rows.filter((p) => !teams.has(p.entity));
+    if (rp === "teams") rows = rows.filter((p) => teams.has(p.entity));
+    if (rp === "rookies" && d.qs) { const season = `${start.slice(0, 4)}-${String((+start.slice(0, 4) + 1) % 100).padStart(2, "0")}`; const vets = new Set((await d.qs("SELECT DISTINCT lower(p.name) n FROM players p JOIN stat_latest l ON l.entity_id = p.player_id AND l.entity_kind = 'player' AND l.source = 'pbpstats' AND l.season < ?", [season])).map((r) => r.n)); rows = rows.filter((p) => !vets.has(p.entity) && (/rookie/i.test(p.facet + p.summary + p.quote) || rows.some((x) => x.entity === p.entity && /rookie/i.test(x.summary)))); }
+    const g = new Map<string, { e: string; eps: Set<number>; sp: Set<string>; pos: Set<string>; neg: Set<string>; rated: Set<string>; ps: Pos[]; s: number }>();
+    const want = plan.rank_by === "worst" ? "negative" : "positive";
+    for (const p of rows) {
+      const x = g.get(p.entity) ?? { e: p.entity, eps: new Set(), sp: new Set(), pos: new Set(), neg: new Set(), rated: new Set(), ps: [], s: 0 }; g.set(p.entity, x);
+      x.eps.add(p.item); x.sp.add(p.speaker); x.ps.push(p); if (p.polarity === "positive") x.pos.add(p.speaker); if (p.polarity === "negative") x.neg.add(p.speaker); if (p.tier >= 2) x.rated.add(cleanSpeaker(p.speaker)!);
+    }
+    for (const x of g.values()) x.s = plan.kind === "rank" && rp !== "injuries" ? [...(want === "positive" ? x.pos : x.neg)].reduce((a, sp) => a + 1 + tierOf(R, sp, plan.topic).tier, 0) - 0.5 * (want === "positive" ? x.neg : x.pos).size : x.eps.size + 2 * x.rated.size;
+    const top = [...g.values()].sort((a, b) => b.s - a.s).slice(0, plan.kind === "rank" ? 24 : 16);
+    const name = (e: string) => e.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    notes.push({ title: `Who the library talks about since ${from}`, text: top.map((x) => `${name(x.e)}: ${x.eps.size} episodes; ${x.pos.size} speakers positive, ${x.neg.size} negative${x.rated.size ? `; rated voices: ${[...x.rated].slice(0, 6).join(", ")}` : ""}`).join("\n") });
+    top.slice(0, 16).forEach((x, i) => { const lean = plan.kind === "rank" && rp !== "injuries" ? x.ps.filter((p) => p.polarity === want) : x.ps; const got = pickPos(lean.length ? lean : x.ps, i < 10 ? 2 : 1, 1, used); add(got, name(x.e), 3 - i * 0.1); const opp = pickPos(x.ps.filter((p) => p.polarity !== want && p.tier >= 2), i < 8 && plan.kind === "rank" ? 1 : 0, 1, used); add(opp, `${name(x.e)}, other side`); });
+  })()) : Promise.resolve();
+
+  const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes));
+  const [found, subjects] = await Promise.all([searches, counts, perSubject, pool, stats]) as [{ seg: number; quote?: string }[][], Subject[], void, void, void];
+  found.forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${plan.queries[qi]}`, score: 5.5 - i * 0.35 }); } }));
+
+  const passages = await tick("text", passagesFor(d, wants, R, plan));
+  passages.sort((a, b) => b.score - a.score);
+  let chars = 0, dropped = 0; const kept: Passage[] = [];
+  for (const p of passages) { const c = p.text.length + (p.before?.length ?? 0) + 160; if (chars + c > PACK_CHARS) { dropped++; continue; } chars += c; kept.push(p); }
+  kept.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx);
+  return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, ms };
+}
+
+/** Speakers whose first and latest firm views lean opposite ways, as [first, latest] pairs, best rated first. */
+export function changedMinds(all: Pos[]): [Pos, Pos][] {
+  const by = new Map<string, Pos[]>();
+  for (const p of all) if (p.role === "primary" && p.basis === "firm" && p.act === "genuine" && (p.polarity === "positive" || p.polarity === "negative")) by.set(p.speaker, [...(by.get(p.speaker) ?? []), p]);
+  const out: [Pos, Pos][] = [];
+  for (const xs of by.values()) { xs.sort((a, b) => a.d.localeCompare(b.d)); const f = xs[0], l = xs[xs.length - 1]; if (xs.length >= 2 && f.polarity !== l.polarity && Date.parse(l.d) - Date.parse(f.d) >= 10 * DAY) out.push([f, l]); }
+  return out.sort((a, b) => b[1].tier - a[1].tier);
+}
+
+async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan): Promise<Passage[]> {
+  if (!wants.length) return [];
+  const by = new Map<number, any>();
+  for (let i = 0; i < wants.length; i += 80) for (const r of await d.qk(`SELECT sg.id, sg.item_id, sg.idx, sg.text, sg.speaker, sg.probably, sg.start_s, i.title, i.url, substr(i.published_at,1,10) d, s.name show,
+      (SELECT COALESCE(x.speaker,'Unknown') || ': ' || substr(x.text, -400) FROM segments x WHERE x.item_id = sg.item_id AND x.idx < sg.idx AND x.kind != 'ad' ORDER BY x.idx DESC LIMIT 1) prev
+      FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.id IN (SELECT value FROM json_each(?)) AND ${d.visible}`, [JSON.stringify(wants.slice(i, i + 80).map((w) => w.seg))])) by.set(r.id, r);
+  const wide = plan.kind === "didhe", out: Passage[] = [];
+  for (const w of wants) {
+    const r = by.get(w.seg); if (!r) continue;
+    const t = tierOf(R, r.speaker, plan.topic), text = sentWindow(String(r.text), w.quote ?? "", wide ? 3600 : 2400, wide ? 1600 : 1000);
+    out.push({ seg: r.id, item: r.item_id, idx: r.idx, speaker: cleanSpeaker(r.speaker), show: cleanShow(r.show), episode: r.title, date: r.d, link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, text,
+      before: r.prev && (wide || r.text.length < 500) ? r.prev : null, tier: t.tier, rated: t.label, why: w.why, probably: !!r.probably, relayed: w.relayed ?? null, score: w.score });
+  }
+  return out;
+}
+
+async function statNotes(plan: Plan, named: { name: string; entity: string; kind: "player" | "team" }[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
+  const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
+  if (!leagueWide) for (const s of named.slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: trim(r) }); } catch { /* stats are optional */ } }
+  if (!d.qs) return;
+  try {
+    if (leagueWide && plan.rank_pool !== "contracts" && plan.rank_pool !== "topics") {
+      const ep = await d.qs("SELECT p.name, t.abbr, json_extract(l.vals,'$.tot') v FROM stat_latest l JOIN players p ON p.player_id = l.entity_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees') AND json_extract(l.vals,'$.p_mp_48') >= 20 ORDER BY v DESC LIMIT 25");
+      if (ep.length) notes.push({ title: "EPM leaders (Dunks & Threes, one all-in-one model, context only)", text: ep.map((r, i) => `${i + 1}. ${r.name} (${r.abbr}) ${r.v > 0 ? "+" : ""}${Math.round(r.v)}`).join("; ") });
+    }
+    const teams = named.filter((s) => s.kind === "team").map((s) => s.name);
+    if (teams.length || plan.rank_pool === "injuries") {
+      const inj = await d.qs(`SELECT p.name, t.abbr, t.name team, i.status, i.short_comment c, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id ${teams.length ? "WHERE t.name IN (SELECT value FROM json_each(?))" : ""} ORDER BY t.abbr LIMIT 90`, teams.length ? [JSON.stringify(teams)] : []);
+      if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}`, text: inj.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${String(r.c ?? "").slice(0, 160)}`).join("\n") });
+    }
+  } catch { /* stats are optional */ }
+}
+
+/** The text block that leads the evidence: what day it is, what was covered, the numbers. */
+export function packHeader(p: AnswerPack): string {
+  const L = [`Research for this question. Season started ${p.season_start}. ${p.passages.length} passages follow, oldest first, from ${p.passages[0]?.date ?? "n/a"} to ${p.passages[p.passages.length - 1]?.date ?? "n/a"}.`];
+  for (const s of p.subjects) L.push(`${s.name}: mentioned ${s.turns} times in ${s.episodes} episodes this season, ${s.turns14} times in ${s.episodes14} episodes in the last 14 days (latest ${s.last ?? "none"}).${s.rated14.length ? ` Gold or Expert voices in the last 14 days: ${s.rated14.join(", ")}.` : ""}`);
+  for (const n of p.notes) L.push(`## ${n.title}\n${n.text}`);
+  return L.join("\n\n");
+}
+export const passageTitle = (p: Passage) => `${p.speaker ?? "Unknown speaker"}${p.probably ? " (probably)" : ""}${p.rated ? ` [${p.rated}]` : ""}, ${p.show ?? ""}, ${p.date}, "${p.episode ?? ""}"${p.relayed ? ` [relaying ${p.relayed}]` : ""}`;
+export const passageText = (p: Passage) => (p.before ? `(just before, ${p.before.replace(/\s+/g, " ")})\n` : "") + p.text;

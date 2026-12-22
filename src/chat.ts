@@ -10,6 +10,10 @@ import { visibleTools } from "./mcp";
 import { visibleCond } from "./kbchange";
 import type { UserId } from "./auth";
 import { liveReadSpend } from "./livepre";
+import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
+import { metricsOf, ossJudge, packMessage, planQuestion, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
+import { packSystem } from "./answerstyle";
+import { guardAnswer } from "./answerguard";
 
 /** Website chat (Phase 1). Messages API (Haiku 5.5 by default, Sonnet 5.5 only on "Go deeper"), tools run in process,
  *  hits go back as search_result blocks so the API's native citations come out as source chips. Everything is traced in D1
@@ -43,7 +47,6 @@ export const costOf = (model: string, u: { in: number; out: number; cr: number; 
   return (u.in * p.in + u.cw * p.in * 1.25 + u.cr * p.in * 0.1 + u.out * p.out) / 1e6;
 };
 
-const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/New_York" });
 export const systemPrompt = (team: string | null) => `You answer NBA questions for Daston and Deanna from their private library of podcast transcripts and newsletters (Zach Lowe, TrueHoop, Dunc'd On, Thinking Basketball and others). Today is ${today()}.
 
 Rules
@@ -75,15 +78,7 @@ async function chatTools(env: Env) {
   return tools;
 }
 
-/** Display labels: transcript speaker/show strings can carry labeler noise ("Daily Dunks (news read)", "Coach Daniel (Daniel Li)", "(audio)"). */
-export function cleanSpeaker(v: string | null): string | null {
-  if (!v) return v;
-  if (/news read/i.test(v)) return "News read";
-  const m = v.match(/^(.+?)\s*\((.+)\)$/);
-  return m ? m[2].trim() : v.replace(/[()]/g, "").trim();
-}
-export const cleanShow = (v: string | null) => (v ? v.replace(/\s*\((?:audio|video)\)\s*$/i, "").replace(/\s*\(.+\)$/, "").trim() : v);
-export const cleanSrc = <T extends { speaker: string | null; show: string | null }>(s: T): T => ({ ...s, speaker: cleanSpeaker(s.speaker), show: cleanShow(s.show) });
+export { cleanSpeaker, cleanShow, cleanSrc };
 
 interface Src { n: number; seg: number; show: string | null; episode: string | null; speaker: string | null; date: string | null; link: string | null; quote?: string }
 interface Hit { segment_id: number; text: string; speaker?: string | null; probably?: boolean; show?: string | null; episode?: string | null; published?: string | null; link?: string | null; relaying?: string | null }
@@ -201,7 +196,7 @@ async function streamOnce(env: Env, body: unknown, on: { text: (d: string) => vo
 export interface AskIn { question: string; deeper?: boolean; qid?: number; lens?: string | null }
 type Send = (o: Record<string, unknown>) => void;
 
-export async function runChat(env: Env, user: { id: UserId; name: string; team: string }, a: AskIn, send: Send): Promise<void> {
+export async function runChat(env: Env, user: { id: UserId; name: string; team: string }, a: AskIn, send: Send, force?: "pack" | "tools"): Promise<void> {
   await ensureChat(env);
   const question = String(a.question ?? "").trim().slice(0, 500);
   if (question.length < 3) { send({ t: "error", d: "Ask a question." }); return; }
@@ -223,7 +218,12 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
   const cited = new Map<number, string>(), citations: any[] = [];
   let marked = "", reasoning = "", usd = 0, err: string | null = null;
   const tot = { in: 0, out: 0, cr: 0, cw: 0 }; let lastThink = 0;
+  let packed: { text: string; srcs: PackSource[] } | null = null;
   try {
+    if ((force ?? (await chatMode(env))) === "pack") {
+      const r = await runPack(env, { question, lens, model, deeper, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
+      packed = { text: r.text, srcs: r.srcs }; usd = r.extraUsd; marked = r.text; err = r.err;
+    } else {
     const tools = await chatTools(env);
     // jobs_settings chat_effort_haiku / chat_effort_sonnet (low|medium|high) tune thinking depth without a deploy; defaults medium / high
     const ev = await getSetting(env, deeper ? "chat_effort_sonnet" : "chat_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : deeper ? "high" : "medium";
@@ -264,15 +264,45 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
       if (loop === MAX_LOOPS - 1) results.push({ type: "text", text: "Answer now with what you have." }); // the next call has no tools
       messages.push({ role: "user", content: results });
     }
+    }
   } catch (e) { err = String(e).slice(0, 300); }
 
-  usd = costOf(model, tot);
-  const plain = stripMarks(marked), srcs = st.srcs.filter((s) => cited.has(s.n)).map((s) => ({ ...s, quote: cited.get(s.n)!.slice(0, 600) }));
+  usd += costOf(model, tot);
+  const plain = stripMarks(marked), srcs = packed ? packed.srcs : st.srcs.filter((s) => cited.has(s.n)).map((s) => ({ ...s, quote: cited.get(s.n)!.slice(0, 600) }));
   let uaId: number | null = null;
   if (plain && !err) { try { const r = (await logAnswer(env, { question, answer: plain, why: `web chat run ${id} (${user.id}, ${model}${deeper ? ", deeper" : ""})` })) as { id: number }; uaId = r.id; } catch { /* log only */ } }
   await env.DB.prepare(`UPDATE chat_runs SET status=?, answer=?, answer_plain=?, sources=?, citations=?, trace=?, reasoning=?, in_tok=?, out_tok=?, cache_read_tok=?, cache_write_tok=?, usd=?, ms=?, error=?, usage_answer_id=? WHERE id=?`)
     .bind(err ? "error" : "ok", marked, plain, JSON.stringify(srcs), JSON.stringify(citations).slice(0, 200_000), JSON.stringify(st.trace).slice(0, 900_000), reasoning.slice(0, 20_000), tot.in, tot.out, tot.cr, tot.cw, usd, Date.now() - t0, err, uaId, id).run();
   if (err) send({ t: "error", d: friendlyError(err), id }); else send({ t: "done", id, qid, usd });
+}
+
+/** 'pack' = fixed research steps, then one written answer, then the quote check. Anything else = the tool loop above. One setting switches back. */
+export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await getSetting(env, "chat_mode")) === "pack" ? "pack" : "tools");
+
+async function runPack(env: Env, o: { question: string; lens: string | null; model: string; deeper: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
+  let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
+  o.send({ t: "status", d: "Working out what to look up" });
+  const pl = await planQuestion(env, o.question, o.lens); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
+  const who = [...pl.plan.players, ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
+  o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
+  const pack = await researchFor(env, pl.plan);
+  o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
+  if (!pack.passages.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
+  o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
+  const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
+  const cited = new Map<number, string>(); let raw = "";
+  const r = await streamOnce(env, { model: o.model, max_tokens: 8000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(pack, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
+    text: (d) => { raw += d; o.send({ t: "text", d }); }, thinking: o.onReason,
+    cite: (c) => { const p = c?.type === "search_result_location" ? pack.passages[c.search_result_index] : undefined; if (p && !cited.has(p.seg)) cited.set(p.seg, String(c.cited_text ?? "")); },
+  }, AbortSignal.timeout(150_000));
+  o.tot.in += r.usage.in; o.tot.out += r.usage.out; o.tot.cr += r.usage.cr; o.tot.cw += r.usage.cw;
+  o.trace.push({ step: "write", effort, ms: lap(), out_tok: r.usage.out, stop: r.stop });
+  const err = r.stop === "refusal" ? "The model declined this question." : r.stop === "max_tokens" ? "Answer was cut off." : null;
+  const g = await guardAnswer(raw, pack, await turnTexts(env, pack), o.question, ossJudge(env)), srcs = sourcesFor(pack, cited, g);
+  o.trace.push({ step: "check", ms: lap(), log: g.log, metrics: metricsOf(pack, g, srcs) });
+  if (g.text !== raw) o.send({ t: "fix", d: g.text });
+  for (const s of srcs) o.send({ t: "src", s });
+  return { text: g.text, srcs, extraUsd: pl.usd, err };
 }
 
 /** Raw API/JSON errors stay in D1 (chat_runs.error); people see one short line. */
@@ -316,4 +346,12 @@ export async function runsOf(env: Env, qid: number): Promise<RunRow[]> {
 export async function traceOf(env: Env, id: number) {
   await ensureChat(env);
   return env.DB.prepare("SELECT * FROM chat_runs WHERE id = ?").bind(id).first();
+}
+
+/** One answer from the tool loop for the side-by-side test, stored as a [selftest] run so it never shows in History. */
+export async function oldAnswer(env: Env, question: string): Promise<{ text: string; sources: string; usd: number }> {
+  let id = 0; await runChat(env, { id: "daston", name: "Daston", team: "Rockets" }, { question: "[selftest] " + question, lens: "none" }, (o) => { if (o.t === "start") id = Number(o.id); }, "tools");
+  const r = await env.DB.prepare("SELECT answer_plain, sources, usd, error FROM chat_runs WHERE id = ?").bind(id).first<any>();
+  if (!r || r.error) throw new Error(r?.error ?? "no run");
+  return { text: r.answer_plain, sources: r.sources, usd: r.usd };
 }

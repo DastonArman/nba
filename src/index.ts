@@ -5,7 +5,8 @@ import { glossaryTick } from "./kbglossary";
 import { playbookTick, playbookCheck, playbookSummary } from "./kbplaybook";
 import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
-import { chatSelftestTick, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, traceOf } from "./chat";
+import { tasteTick } from "./answerrun";
+import { chatSelftestTick, oldAnswer, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, traceOf } from "./chat";
 import { accountPage, askPage, historyPage, questionPage } from "./chatui";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
@@ -292,6 +293,7 @@ export default {
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv));
     ctx.waitUntil(chatSelftestTick(env).catch(() => undefined));
+    ctx.waitUntil(tasteTick(env, (q) => oldAnswer(env, q)).catch(() => undefined));
     ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(() => undefined));
     ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
     ctx.waitUntil(checkTick(env).catch(() => undefined));
