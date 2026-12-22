@@ -115,6 +115,9 @@ const main = async () => {
     ok(st("Windhorst said on Nov 11 it was 36%. [2] He expected worse. [2]") === "Windhorst said on Nov 11 it was 36%. [2] He expected worse. [2]", "a dated line stays as it is");
     ok(st("## Nov 1 to Nov 20: cold\n- He shot 36%. [2]") === "## Nov 1 to Nov 20: cold\n- He shot 36%. [2]", "a dated section covers its bullets");
     ok(st("- William Guillory said Capela may go. [3]") === "- William Guillory said Capela may go. [3]", "a relayed view keeps its owner"); ok(st("- Lowe said he is better. [4]") === "- Lowe said he is better. [4]", "a fresh take is left alone");
+    pp.notes = [{ title: "Season", text: "Points allowed per 100: 117.2. Record 13-17. Rank 28." }];
+    ok(st("- They allow 117 per 100. [2]") === "- They allow 117 per 100. [2]" && st("- At 13-17 they are sinking. [2]") === "- At 13-17 they are sinking. [2]", "a current stat never gets an old date", st("- They allow 117 per 100. [2]"));
+    ok(st("- He is shooting 36%. [2]") === "- He is shooting 36% (Nov 11). [2]", "a number from the old take still gets its date"); pp.notes = [];
     ok(st("- Duncan said so. [7]") === "- Duncan said so. [7]", "shared last names are left alone"); ok(st("- Lowe and Windhorst agree he is better. [4][2]") === "- Lowe and Windhorst agree he is better. [4][2]", "two people, one fresh"); }
   { const pp: any = { ...base, passages: [{ ...base.passages[0], text: "Just like he looks completely comatose at times on defense, and that's an intractable problem. But a nice win for the Cavs." }] };
     const gg = await guardAnswer('- Lowe said Harden can look "completely comatose at times on defense, and that\'s an intractable problem" some nights.', pp, new Map([[pp.passages[0].seg, pp.passages[0].text]]), "q", null); ok(!gg.text.includes("nice win"), "a quote inside a sentence is never lengthened", gg.text); }
