@@ -45,12 +45,14 @@ export async function researchFor(env: Env, plan: Plan, question = ""): Promise<
 export const packMessage = (pack: AnswerPack, question: string) => [{ role: "user", content: [
   { type: "text", text: pack.passages.map((p, i) => `[${i + 1}] ${passageTitle(p)}\n${passageText(p)}`).join("\n\n") },
   { type: "text", text: packHeader(pack) }, { type: "text", text: `Question: ${question}` }] }];
-const MARK = /\s?\[\d{1,3}(?:\s*,\s*\d{1,3})*\]/g;
+/** [12] marks, and the labels the writer sometimes makes up for the notes, like [stats] or [ESPN injury report]. */
+const MARK = /\s?\[(?:\d{1,3}(?:\s*,\s*\d{1,3})*|(?:stats?|notes?|chart|espn|injur|pbp|dunks|darko|epm)[^\]\n]{0,60})\]/gi;
 /** Takes the [12] marks out of the finished text. For each passage marked, keeps the part of it that best matches the sentence, to show under Sources. */
 export function readMarks(raw: string, pack: AnswerPack): { text: string; cited: Map<number, string> } {
   const cited = new Map<number, string>(), key = (t: string) => new Set(t.toLowerCase().match(/[a-z0-9']{4,}/g) ?? []);
   for (const m of raw.matchAll(MARK)) {
     const before = raw.slice(0, m.index).replace(MARK, ""), want = key(sentencesOf(before.slice(before.lastIndexOf("\n") + 1)).pop() ?? "");
+    if (/[a-z]/i.test(m[0])) continue;
     for (const n of m[0].match(/\d+/g)!) {
       const p = pack.passages[+n - 1]; if (!p || cited.has(p.seg)) continue;
       const ss = sentencesOf(p.text), hit = ss.map((x) => [...key(x)].filter((w) => want.has(w)).length), at = hit.indexOf(Math.max(...hit));
@@ -62,7 +64,7 @@ export function readMarks(raw: string, pack: AnswerPack): { text: string; cited:
 /** The same for text still arriving: holds back anything that could be the start of a mark. */
 export function markFilter(out: (d: string) => void): { push: (d: string) => void; end: () => void } {
   let buf = "";
-  return { push: (d) => { buf = (buf + d).replace(MARK, ""); const k = buf.search(/\s?(?:\[[\d,\s]*)?$/), send = buf.slice(0, k); buf = buf.slice(k); if (send) out(send); }, end: () => { if (buf) out(buf); buf = ""; } };
+  return { push: (d) => { buf = (buf + d).replace(MARK, ""); const k = buf.search(/\s?(?:\[[^\]\n]{0,70})?$/), send = buf.slice(0, k); buf = buf.slice(k); if (send) out(send); }, end: () => { if (buf) out(buf); buf = ""; } };
 }
 
 export async function turnTexts(env: Env, pack: AnswerPack): Promise<Map<number, string>> {
