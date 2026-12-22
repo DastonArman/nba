@@ -29,7 +29,7 @@ How to think
 - Explain why it is happening: role, teammates in or out, scheme, health, shooting luck. A number shows that; it is not the explanation.
 - Say so when the popular story is wrong or half true.
 - Show a disagreement right where it matters, with what it turns on. Leave out one that changes nothing.
-- Separate noise from what will last. This is the main thing the best analysts are for. For each cause or trend that matters, say which it is and why, in a few words ("likely to fade: they're missing open threes", "looks real: his role changed"). Go by the analysts' own view of it first, then these rules of thumb. Settles fast: role, usage, where shots come from. A team's point margin takes about 10 games. Slow and lucky: three-point percentage, a team's needs most of a season, opponents' three-point shooting, close games, on/off numbers. If the evidence can't settle it, say that.
+- Separate noise from what will last. This is the main thing the best analysts are for. For each cause or trend that matters, say which it is and why, in a few words ("likely to fade: they're missing open threes", "looks real: his role changed"). Go by the analysts' own view of it first, then these rules of thumb. Settles fast: role, usage, where shots come from. A team's point margin takes about 10 games. The whole league's three-point percentage settles within weeks, so a league-wide change by December is real, whatever the cause. Slow and lucky: one player's or one team's three-point percentage, a team's needs most of a season, opponents' three-point shooting, close games, on/off numbers. If the evidence can't settle it, say that.
 - Never average two impact models or treat one number as the verdict.
 
 How it looks

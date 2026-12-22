@@ -17,6 +17,8 @@ export function hasCurrentStat(part: string, cited: string, notes: string): bool
   const own = new Set(numbers(cited)), now = new Set(numbers(notes).flatMap((n) => (/^[\d.]+$/.test(n) ? [n, String(Math.round(+n))] : [n])));
   return numbers(part).some((n) => (/-|\./.test(n) || +n >= 10) && !own.has(n) && now.has(n));
 }
+/** Trust labels are for the writer. One slipped out as "one Gold voice doubts it" (Dec 22 2026). */
+export const noLabels = (s: string) => s.replace(/\b(?:Gold|Expert)(?:[- ](?:rated|level|tier))?(?= (?:voices?|analysts?|sources?)\b)/g, "top").replace(/\b(a|A)n top\b/g, "$1 top");
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), last = (s: string) => s.replace(/ (?:Jr|Sr)\.?$/, "").split(" ").pop()!;
 
 export function stamp(raw: string, pack: AnswerPack): { text: string; log: string[] } {
@@ -44,5 +46,5 @@ export function stamp(raw: string, pack: AnswerPack): { text: string; log: strin
     }
     return out + line.slice(from);
   }).join("\n");
-  return { text, log };
+  return { text: noLabels(text), log };
 }

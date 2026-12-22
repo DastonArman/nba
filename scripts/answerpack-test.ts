@@ -1,8 +1,8 @@
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { chartFor, chartNote, chartSvg } from "../src/answerchart";
 import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
-import { stamp } from "../src/answerstamp";
-import { checkDraft, partsOf, refuse } from "../src/answercheck";
+import { noLabels, stamp } from "../src/answerstamp";
+import { checkDraft, evidenceFor, oldNumbers, partsOf, refuse } from "../src/answercheck";
 import { injuryLine, lastGames, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
@@ -158,6 +158,10 @@ const main = async () => {
     const c = await checkDraft(D, pk, "q", "today", async () => { throw new Error("down"); }); ok(c.text === D && c.failed === c.parts, "a failed check keeps the draft");
     const s = await checkDraft(D, pk, "q", "today", () => new Promise(() => undefined), 20); ok(s.text === D && s.failed === s.parts, "a slow check is not waited for");
     ok(partsOf(D.split("\n")).flat().join() === "0,2,3,5,6" && partsOf(D.split("\n")).every((p, i, all) => i === all.length - 1 || ![2, 5].includes(p[p.length - 1])), "every line is checked once, headings stay with their bullets", partsOf(D.split("\n")));
+    { const q: any = { ...pk, built: "2026-12-22T00:00:00Z", passages: [{ ...base.passages[0], date: "2026-12-14", text: "They are hitting 38.5% of threes, 19 a game, at 97 pace." }, { ...base.passages[0], date: "2026-12-20", text: "Now 41 percent." }], notes: [{ title: "s", text: "pace 96.5" }] };
+      ok(oldNumbers("- They hit 38.5% at a 97 pace. [1]", q).join() === "38.5 was said on 2026-12-14 and is not in the current stats" && !oldNumbers("- He hits 41%. [2]", q).length, "an old number is pointed out, a current one is not", oldNumbers("- They hit 38.5% at a 97 pace. [1]", q));
+      ok(evidenceFor("**Verdict.**", q, "- x [2]").includes("Now 41 percent"), "the verdict is checked against everything the answer cites");
+      ok(noLabels("one Gold voice doubts it; an Expert analyst agrees; Gold Coast") === "one top voice doubts it; a top analyst agrees; Gold Coast", "trust labels never reach the reader", noLabels("one Gold voice doubts it; an Expert analyst agrees")); }
     ok(refuse("- He is good.", "- The passage does not say he is good.", "", false) !== null, "a fix never talks about the check"); }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
