@@ -142,6 +142,10 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
       if (plan.kind === "didhe") {
         add(pickPos(all, n(person ? 20 : 10), person ? 99 : 2, used), person ? `${person} on ${s.name}` : `on ${s.name}`, 1);
         if (!person) for (const c of changedMinds(all).slice(0, 6)) { for (const p of c) if (!used.has(p.seg)) { used.add(p.seg); add([p], `${cleanSpeaker(p.speaker)}, earliest and latest view`, 2); } }
+        if (!person) {
+          const views = viewsOverTime(all, iso(new Date(Date.parse(start) - 45 * DAY)));
+          if (views.length) notes.push({ title: `Each person's first and latest view of ${s.name} this season, best trusted first. Many did not change: compare the two lines before you say someone did`, text: views.map(([a, b]) => `${cleanSpeaker(a.speaker)}: ${a.d}: ${a.summary} || ${b.d}: ${b.summary}`).join("\n") });
+        }
         continue;
       }
       const st = plan.days ? [{ from: since, to: "9999" }] : stretches(start, now);
@@ -190,7 +194,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   for (const p of passages) { const c = p.text.length + (p.before?.length ?? 0) + 160; if (chars + c > PACK_CHARS) { dropped++; dropped_segs.push(p.seg); continue; } chars += c; kept.push(p); }
   kept.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx);
   // everything else said, one line each: what the ten best passages leave out is mostly here (round 2: 7 of 7 must-know points missed on a "who changed their mind" question)
-  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "didhe" ? 140 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
+  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
   for (const x of lines.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx)) { const p = brief.find((y) => y.seg === x.seg)!; kept.push({ ...x, text: p.quote, before: null, gist: p.summary }); chars += p.summary.length + 90; }
   return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms };
 }
@@ -211,6 +215,19 @@ export function changedMinds(all: Pos[]): [Pos, Pos][] {
   const out: [Pos, Pos][] = [];
   for (const xs of by.values()) { xs.sort((a, b) => a.d.localeCompare(b.d)); const f = xs[0], l = xs[xs.length - 1]; if (xs.length >= 2 && f.polarity !== l.polarity && Date.parse(l.d) - Date.parse(f.d) >= 10 * DAY) out.push([f, l]); }
   return out.sort((a, b) => b[1].tier - a[1].tier);
+}
+
+/** First and latest own view of each person since a date, at least two weeks apart, whatever way they lean: a doubter who softened never flips from negative to positive in the index. */
+export function viewsOverTime(all: Pos[], from: string, n = 14): [Pos, Pos][] {
+  const by = new Map<string, Pos[]>();
+  for (const p of all) if (p.role === "primary" && p.act === "genuine" && p.d >= from && personKey(p.speaker)) { const k = personKey(p.speaker); by.set(k, [...(by.get(k) ?? []), p]); }
+  const out: [Pos, Pos][] = [], heavy = (p: Pos) => (p.centrality === "headline" ? 2 : p.centrality === "segment" ? 1 : 0);
+  for (const xs of by.values()) {
+    const days = [...new Set(xs.map((p) => p.d))].sort(), a = days[0], b = days[days.length - 1]; if (Date.parse(b) - Date.parse(a) < 14 * DAY) continue;
+    const main = (d: string) => xs.filter((p) => p.d === d).sort((x, y) => heavy(y) - heavy(x) || y.score - x.score)[0]; // the widest view of that day, not a side remark
+    out.push([main(a), main(b)]);
+  }
+  return out.sort((x, y) => y[1].tier - x[1].tier || by.get(personKey(y[1].speaker))!.length - by.get(personKey(x[1].speaker))!.length).slice(0, n);
 }
 
 async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since: string): Promise<Passage[]> {

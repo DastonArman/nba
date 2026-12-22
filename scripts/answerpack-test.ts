@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { passageBlock, pickBriefs, buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
@@ -80,6 +80,9 @@ const main = async () => {
   r = await g("Marlow scores 88 a game, like Marlo Dent."); ok(r.numbers_unseen[0] === "88" && r.leaked.length === 1, "unseen number and sample leak noticed", r);
   ok(sentencesOf("One. Two? Three").length === 3 && locate("he is a star", sentencesOf(src))?.a === 1 && quotesIn('a "b c" "one two three"').length === 1, "helpers");
   ok(parseVerdicts('["preserves","reverses"]', 2)[1] === "reverses", "verdicts"); ok(changedMinds([]).length === 0, "no minds");
+  { const V = (speaker: string, d: string, summary: string, o: any = {}) => ({ speaker, d, summary, role: "primary", act: "genuine", centrality: "segment", tier: 1, score: 1, polarity: "positive", ...o });
+    const v = viewsOverTime([V("Al Fan", "2026-10-08", "doubts them"), V("Al Fan", "2026-12-18", "believes now", { centrality: "headline" }), V("Al Fan", "2026-12-18", "likes the bench"), V("Bo Gold", "2026-10-20", "a", { tier: 3 }), V("Bo Gold", "2026-12-01", "b", { tier: 3 }), V("Cy One", "2026-12-01", "c"), V("Cy One", "2026-12-08", "d"), V("Di Old", "2026-04-01", "e"), V("Di Old", "2026-12-01", "f")] as any, "2026-09-05");
+    ok(v.length === 2 && v[0][0].speaker === "Bo Gold" && v[1][0].summary === "doubts them" && v[1][1].summary === "believes now", "first and latest view, trusted first, last season and one-week gaps left out", v.map((x) => x.map((y) => y.summary))); }
   // ---- charts ----
   const yr = (s: string, pts: number, opp: number, th = 30) => ({ season: s, vals: JSON.stringify({ GamesPlayed: 20, Points: pts, OffPoss: 1000, OpponentPoints: opp, DefPoss: 1000, FG2A: 50, FG3A: 100, FG3M: th }) });
   const sql: string[] = [], fake = async (x: string) => { sql.push(x);
