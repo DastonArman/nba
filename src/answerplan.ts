@@ -44,7 +44,7 @@ export function cleanPlan(p: any, question: string): Plan {
   const queries = arr(p?.queries, 4).map((q) => q.slice(0, 120)), q = question.toLowerCase(), players = arr(p?.players, 3);
   let kind: Kind = kinds.includes(p?.kind) ? p.kind : "other", topic: Topic = topics.includes(p?.topic) ? p.topic : "iq", days = Math.min(Math.max(Math.floor(Number(p?.days) || 0), 0), 120);
   // "What is wrong with him" is about how he plays unless the question itself says otherwise
-  if ((kind === "checkin" || kind === "why" || kind === "rank") && !/\bstats?\b|numbers|analytic|metric|percent|injur|hurt|trade|contract|extension|cap\b|owner|report|rumor/.test(q)) topic = "iq";
+  if (["checkin", "why", "rank", "catchup"].includes(kind) && !/\bstats?\b|numbers|analytic|metric|percent|injur|hurt|trade|contract|extension|cap\b|owner|report|rumor/.test(q)) topic = "iq";
   // the season story needs the whole season unless the question names a window
   if (!/\b(today|tonight|yesterday|weeks?|months?|days?|lately|recently|right now|since|december|november|october)\b/.test(q)) days = 0;
   if (kind === "checkin" && !players.length) kind = teamsIn(question).length ? "catchup" : "other";
