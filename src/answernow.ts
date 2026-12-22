@@ -13,6 +13,12 @@ export function parseStandings(j: any): Standing[] {
   })).filter((s: Standing) => s.name && /^\d+-\d+$/.test(s.record));
 }
 const ET = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+/** "Dec 23 at PHX": the first game that has not been played, so "day to day" has a date to attach to. */
+export function nextGame(j: any, abbr: string, now = new Date()): string | null {
+  const e = ((j?.events ?? []) as any[]).filter((x) => x.competitions?.[0]?.status?.type?.state === "pre" && Date.parse(x.date) > now.getTime()).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
+  const cs = e?.competitions[0].competitors ?? [], me = cs.find((c: any) => c.team?.abbreviation === abbr), op = cs.find((c: any) => c !== me);
+  return me && op ? `${ET(e.date)} ${me.homeAway === "home" ? "against" : "at"} ${op.team.abbreviation}` : null;
+}
 /** "Dec 21: beat NY 107-100 at home", latest first. Tip times are UTC, so the date is turned into the date in New York. */
 export function lastGames(j: any, abbr: string, n = 5): string[] {
   return ((j?.events ?? []) as any[]).filter((e) => e.competitions?.[0]?.status?.type?.completed).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, n).flatMap((e) => {
@@ -27,8 +33,8 @@ export async function nowNote(teams: string[], get: (url: string) => Promise<any
   const mine = teams.map((t) => all.find((s) => s.name.toLowerCase() === t.toLowerCase())).filter((s): s is Standing => !!s).slice(0, 2), rule = "These are current. A record, rank or streak someone said on a show is not.";
   if (!mine.length) return { title: "Records right now (ESPN)", text: `${["Eastern", "Western"].map((c) => `${c}: ${all.filter((s) => s.conf === c).sort((a, b) => a.seed - b.seed).map((s) => `${s.seed}. ${s.abbr} ${s.record}`).join(", ")}`).join("\n")}\n${rule}` };
   const lines = await Promise.all(mine.map(async (s) => {
-    const games = await get(`${ESPN}/teams/${s.abbr.toLowerCase()}/schedule`).then((j) => lastGames(j, s.abbr)).catch(() => []);
-    return `${s.name}: ${s.record}, ${s.seed}${["th", "st", "nd", "rd"][s.seed % 10 < 4 && Math.floor(s.seed / 10) !== 1 ? s.seed % 10 : 0]} in the ${s.conf.replace("ern", "")}, ${s.last10} in the last ten, streak ${s.streak}.${games.length ? ` Latest games: ${games.join("; ")}.` : ""}`;
+    const [games, next] = await get(`${ESPN}/teams/${s.abbr.toLowerCase()}/schedule`).then((j) => [lastGames(j, s.abbr), nextGame(j, s.abbr)] as const).catch(() => [[], null] as const);
+    return `${s.name}: ${s.record}, ${s.seed}${["th", "st", "nd", "rd"][s.seed % 10 < 4 && Math.floor(s.seed / 10) !== 1 ? s.seed % 10 : 0]} in the ${s.conf.replace("ern", "")}, ${s.last10} in the last ten, streak ${s.streak}.${games.length ? ` Latest games: ${games.join("; ")}.` : ""}${next ? ` Next game: ${next}.` : ""}`;
   }));
   return { title: "Record and results right now (ESPN)", text: `${lines.join("\n")}\n${rule}` };
 }
@@ -47,6 +53,12 @@ export function injuryLine(comment: string | null | undefined, now: Date, report
   if (Number.isFinite(at)) { const w = windowOf(c, at, now); add.push(`reported ${ET(new Date(at).toISOString())}${w ? `; ${w}` : ""}`); }
   return add.length ? `${c} [${add.join("; ")}]` : c;
 }
+/**
+ * ESPN sends two texts: a one-line headline, and a note that says where the recovery stands ("without a firm timetable, week-to-week"). Until Dec 22 2026 only the
+ * headline reached the writer, so an answer on Anthony Edwards could not say that no return date had been given.
+ */
+export const injuryFull = (short: string | null | undefined, long: string | null | undefined, now: Date, reported?: string | null): string =>
+  `${injuryLine(short, now, reported)}${long ? ` ESPN's fuller note from the same report: ${long}` : ""}`;
 const DAY_MS = 86400_000, WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"], NUM = `(\\d+|${WORDS.slice(1).join("|")})`;
 /** "8-10 weeks" counts from the day it was reported, not from today. On Dec 22 a line from Oct 31 was written as "8-10 more weeks" when he was nearly back. */
 function windowOf(c: string, at: number, now: Date): string | null {

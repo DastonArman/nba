@@ -117,7 +117,7 @@ sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_mode','pack'
 reqs = [];
 const rp = await chat(dCookie, { question: "Is Kornet good at the rim?" }), pk = sql("SELECT answer, sources, trace, usd, error FROM chat_runs ORDER BY id DESC LIMIT 1")[0];
 ok(rp.evs.at(-1).t === "done" && !pk.error, "pack mode answers", JSON.stringify(rp.evs.at(-1)) + pk.error);
-ok(reqs.length === 2 && !reqs[1].tools && /^\[1\] /.test(reqs[1].messages[0].content[0].text), "pack mode: one plan call, one writing call, no tools", reqs.length);
+ok(reqs.length === 3 && !reqs[1].tools && /^\[1\] /.test(reqs[1].messages[0].content[0].text), "pack mode: one plan call, one writing call, one check call, no tools", reqs.length);
 const fixEv = rp.evs.find((e) => e.t === "fix"); ok(fixEv && fixEv.d === pk.answer && fixEv.d.includes(`"${QUOTE}"`) && !fixEv.d.includes('"a total fraud'), "checked text replaces the stream and is what gets saved", pk.answer);
 ok(JSON.parse(pk.sources).length === 1 && JSON.parse(pk.trace).some((x) => x.step === "check") && pk.usd > 0, "sources, trace and cost saved", pk.sources);
 sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_mode','tools')");
