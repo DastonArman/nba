@@ -31,13 +31,21 @@ kind:
 - didhe: what a named commentator thinks or said, whether anyone said something, whether anyone changed their mind.
 - other: trades, comparisons, rules, tactics, league trends, anything else.
 topic, the expertise that matters most: iq (how players and teams play), trade_cap (trades, contracts, cap), insider (reported news, injury status), off_court (business, league policy, personalities), analytics (what the numbers mean).
-players: NBA players the question is about, as written in the question, corrected to a full name only when you are sure. teams: full team names. people: media voices named (hosts, analysts), never players.
+players: NBA players the question is about, as written in the question, corrected to a full name only when you are sure. teams: full team names. people: media voices named in the question (hosts, analysts), spelled as the question spells them, never swapped for someone else, never players.
 queries: 3 or 4 different searches, 4 to 10 words each, phrased the way a host would say it out loud. Cover different angles: the cause, the most recent change, the opposite view. Do not guess facts, trades or injuries.
 focus: up to 6 single lowercase words that a passage on exactly this question would contain, not names.
 days: how far back matters: 0 for the whole season, 30 for "last month", 7 for "this week".
 rank_by and rank_pool: only for rank and league-wide catchup questions, otherwise "none".`;
 
 const arr = (v: unknown, n: number) => (Array.isArray(v) ? [...new Set(v.map((x) => String(x).trim()).filter(Boolean))].slice(0, n) : []);
+/** Only voices the question itself names. The planner once turned Vecenie into Jonathan Givony, and the answer then said Vecenie was not in the library (Dec 22 2026). */
+export function peopleIn(people: string[], question: string): string[] {
+  const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’]s\b/g, "").replace(/[^a-z ]+/g, " ").split(" ").filter((w) => w.length > 2), asked = plain(question);
+  const near = (a: string, b: string) => a === b || (a.length > 4 && b.length > 4 && a[0] === b[0] && Math.abs(a.length - b.length) < 3 && [...new Set(a)].filter((c) => b.includes(c)).length >= new Set(a).size - 1);
+  const kept = people.filter((x) => plain(x).some((w) => asked.some((q) => near(w, q)))); if (kept.length || !people.length) return kept;
+  const m = question.match(/\b(?:do|does|did|has|is|was)\s+((?:[A-Z][\w.'’-]+\s?){1,3})\s*(?:really |actually |still |ever )?(?:think|say|said|believe|feel|like|want|change|worried|high|low|wrong|right)/);
+  return m ? [m[1].trim()] : [];
+}
 export function cleanPlan(p: any, question: string): Plan {
   const kinds: Kind[] = ["checkin", "why", "rank", "catchup", "didhe", "other"], topics: Topic[] = ["iq", "trade_cap", "insider", "off_court", "analytics"];
   const teams = arr(p?.teams, 3).map((t) => TEAMS_FULL.find((x) => x.toLowerCase() === t.toLowerCase()) ?? teamsIn(t)[0]).filter(Boolean) as string[];
@@ -51,7 +59,7 @@ export function cleanPlan(p: any, question: string): Plan {
   // whether it will last is what his best analysts are for, so it always gets its own search (Daston, Dec 22 2026)
   const about = players[0] ?? teams[0] ?? teamsIn(question)[0], lasts = (kind === "why" || kind === "checkin") && about ? [`${about} sustainable or shooting luck and small sample`] : [];
   const names = new Set([...players, ...teams].join(" ").toLowerCase().split(/[^a-z]+/));
-  return { kind, topic, players, teams: kind === "checkin" ? [] : [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: arr(p?.people, 2),
+  return { kind, topic, players, teams: kind === "checkin" ? [] : [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: peopleIn(arr(p?.people, 2), question),
     queries: [...(queries.length ? queries : [question.slice(0, 200)]), ...lasts], focus: arr(p?.focus, 6).map((x) => x.toLowerCase()).filter((x) => /^[a-z-]{3,}$/.test(x) && !names.has(x)), days,
     rank_by: p?.rank_by === "best" || p?.rank_by === "worst" ? p.rank_by : null, rank_pool: ["players", "teams", "contracts", "rookies", "injuries", "topics"].includes(p?.rank_pool) ? p.rank_pool : null };
 }

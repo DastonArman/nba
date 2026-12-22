@@ -4,7 +4,7 @@ import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
 import { stamp } from "../src/answerstamp";
 import { lastGames, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
-import { cleanPlan, planFallback, teamsIn } from "../src/answerplan";
+import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
 import { passageBlock, pickBriefs, buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
@@ -135,6 +135,7 @@ const main = async () => {
     ok(themeOf(src[0]) === "How they defend" && themeOf(src[1]) === "Health and availability" && themeOf(src[3]) === "Everything else", "a passage lands under its subject", src.map(themeOf));
     ok(g.passages.map((x) => x.date).join() === "2026-12-01,2026-11-01,2026-11-05,2026-12-02" && g.notes[0].text.includes("How they defend: [1] to [2]") && g.notes[0].text.includes("Everything else: [4] to [4]"), "research is grouped by subject, newest first, nothing lost", g.notes[0]);
     ok(byTheme({ ...why, plan: { ...base.plan, kind: "rank" } }).passages === src, "a ranking keeps its order"); }
+  ok(peopleIn(["Jonathan Givony"], "What does Vecenie think of Darryn Peterson?").join() === "Vecenie" && peopleIn(["Sam Vecenie"], "What does Vecenie think of Darryn Peterson?").join() === "Sam Vecenie" && peopleIn(["Zach Lowe"], "did zach low say the Cavs are done?").join() === "Zach Lowe" && !peopleIn([], "Has anyone changed their mind on the Rockets?").length, "the planner never swaps the person asked about");
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
 main();
