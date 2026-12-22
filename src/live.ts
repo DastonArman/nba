@@ -86,7 +86,7 @@ export function sortBoard(games: GameRow[], score: (g: GameRow) => number = () =
 /* ---------- one game ---------- */
 export interface PlayerLine { id: string; name: string; side: "home" | "away"; min: number; pts: number; reb: number; ast: number; to: number; pf: number; fgm: number; fga: number; tpm: number; tpa: number; pm: number }
 export interface Baseline { ppg: number; fg: number | null; tp: number | null; tpa: number; gp: number }
-export interface Moment { side: "home" | "away"; html: string; pri: number; kind: string; who?: string }
+export interface Moment { side: "home" | "away"; html: string; pri: number; kind: string; who?: string; call?: string }
 export interface LiveGame {
   id: string; state: "pre" | "in" | "post"; detail: string; period: number; clock: string; start: string;
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
@@ -171,14 +171,14 @@ export function pickMoments(g: { state: string; period: number; clock: string; h
     // 4. hot from three
     if (p.tpm >= 3 && p.tpa >= 4) {
       const gp = pct(p.tpm, p.tpa);
-      if (b?.tp != null && b.tpa >= 20 && gp - b.tp >= 25) out.push({ side: p.side, who: p.id, kind: "hot", pri: 70 + p.tpm, html: `${who} <b class="hot">${p.tpm}-${p.tpa} from 3</b>, season ${b.tp}%` });
+      if (b?.tp != null && b.tpa >= 20 && gp - b.tp >= 25) out.push({ side: p.side, who: p.id, kind: "hot", pri: 70 + p.tpm, html: `${who} <b class="hot">${p.tpm}-${p.tpa} from 3</b>, season ${b.tp}%`, ...(live ? { call: "likely to cool" } : {}) });
       else if (!b?.tp && p.tpm >= 5) out.push({ side: p.side, who: p.id, kind: "hot", pri: 70 + p.tpm, html: `${who} <b class="hot">${p.tpm}-${p.tpa} from 3</b>` });
     }
     // 5. foul trouble (live only)
     const limit = g.period <= 1 ? 2 : g.period === 2 ? 3 : g.period === 3 ? 4 : 5;
     if (live && p.pf >= limit) out.push({ side: p.side, who: p.id, kind: "fouls", pri: 60 + p.pf, html: `${who} <b>${p.pf} fouls</b> in ${periodName(g.period)}` });
     // 6. cold shooting
-    if (p.fga >= 8 && p.fgm / p.fga <= 0.25) out.push({ side: p.side, who: p.id, kind: "cold", pri: 50 + p.fga, html: `${who} <b>${p.fgm}-${p.fga} FG</b>${b?.fg != null ? `, season ${b.fg}%` : ""}` });
+    if (p.fga >= 8 && p.fgm / p.fga <= 0.25) out.push({ side: p.side, who: p.id, kind: "cold", pri: 50 + p.fga, html: `${who} <b>${p.fgm}-${p.fga} FG</b>${b?.fg != null ? `, season ${b.fg}%` : ""}`, ...(live && b?.fg != null && b.fg >= 40 ? { call: "likely to warm up" } : {}) });
   }
   out.sort((a, b) => b.pri - a.pri);
   const kinds = new Map<string, number>(), pick: Moment[] = [];
@@ -256,46 +256,65 @@ export function trimQuote(t: string, max = 260): string {
 /* ---------- rendering ---------- */
 export const LIVE_CSS = `
 .gl{display:flex;flex-direction:column;gap:12px}
-.sc{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;margin-top:4px}
-.tm{font-weight:700;font-size:14px}.tm i{display:block;font-style:normal;font:600 44px/1 ui-serif,Georgia,serif}.tm small{display:block;font-weight:400;color:var(--mut);font-size:12px}
-.clk{font-size:13px;color:var(--mut)}.clk b{display:block;color:var(--fg);font-size:16px}.lv{color:var(--warn);font-weight:700;font-size:12px}
-.wpr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}.wp{display:block;width:100%;height:50px}.wpr b{font-size:15px}
-.bx{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
+.sc{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;background:var(--acc);color:#fff;padding:12px 6px;margin-top:4px}
+.tm{font-weight:700;font-size:13px;letter-spacing:.04em}.tm i{display:inline-block;font-style:normal;font:700 38px/1.05 "Helvetica Neue",Arial,system-ui;font-variant-numeric:tabular-nums;border-bottom:3px solid;padding:0 4px;margin-bottom:4px}
+.tm small{display:block;font-weight:400;opacity:.75;font-size:11px;letter-spacing:0}.tm .ab{display:block}
+.clk{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.9}.clk b{display:block;font-size:15px;letter-spacing:.02em}.lv{font-weight:700;font-size:11px}.lv:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;margin-right:5px;vertical-align:1px}
+.sec{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:6px 0 -6px}
+.why{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);padding:0 10px}.why table{font-size:14.5px}
+.why td{padding:9px 0;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.4}.why tr:last-child td{border-bottom:0}
+.why td.k{width:96px;padding-right:8px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);padding-top:11px}
+.why td.k em{display:block;font-style:normal;text-transform:none;letter-spacing:0;font-size:12px;margin-top:2px;color:var(--call)}
+.why .none{border:0;padding:10px 0;background:none;font-size:14px;color:var(--mut)}
+.wpw{background:var(--card);border:1px solid var(--line);padding:8px 10px 4px}.wpw .lab b{color:var(--fg)}
+.wp{display:block;width:100%;height:84px}
+.bx{background:var(--card);border:1px solid var(--line);padding:10px 12px}
 .lab{font-size:12px;color:var(--mut);margin-bottom:4px}
 .mo{display:flex;gap:9px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}.mo:first-of-type{border-top:0}
-.dt{flex:none;width:9px;height:9px;border-radius:50%;margin-top:7px}
+.dt{flex:none;width:9px;height:9px;border-radius:0;margin-top:7px}
 .pl{display:grid;grid-template-columns:minmax(0,1fr) auto 76px;gap:10px;padding:4px 0;font-size:15px}.pl span+span{color:var(--mut);font-variant-numeric:tabular-nums;text-align:right}
 .pl.sep{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
-.hot{color:var(--warn)}
-.ls{font-size:13px}.ls td,.ls th{padding:4px 6px;text-align:center}.ls td:first-child,.ls th:first-child{text-align:left}
+.hot{color:var(--fg)}
+.ls{font-size:13px;font-variant-numeric:tabular-nums}.ls td,.ls th{padding:4px 6px;text-align:center}.ls td:first-child,.ls th:first-child{text-align:left}
 .full,.ls{white-space:nowrap;overflow-wrap:normal}.full td,.full th{padding:5px 5px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}.full td:first-child,.full th:first-child{text-align:left}
 .src{font-size:12px;color:var(--mut)}
-.err{border:1px solid var(--warn);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px}
+.err{border:1px solid var(--warn);color:var(--warn);background:var(--card);padding:10px 12px;font-size:14px}
 .tk p{margin:8px 0 0;font-size:14px}.tk .by{font-size:13px;color:var(--mut)}
-.gm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none}
-.gm .t{font-size:16px}.gm .t b{font-variant-numeric:tabular-nums}.gm .r{text-align:right;font-size:13px;color:var(--mut)}.gm .r.lv{color:var(--warn)}
-.gm .tv{grid-column:1/-1;font-size:12px;color:var(--mut)}.mine{font-size:11px;font-weight:700;color:var(--acc);background:var(--chip);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:2px}
-.bh{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 2px 8px}
-.gr{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px}
-.gr .wh{font-size:13px;color:var(--mut);white-space:nowrap}.gr .lvt{color:var(--live);font-weight:600}
+.bh{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:0 2px 8px}
+.gr{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-top:0;padding:11px 12px}
+.bh+.gr{border-top:3px solid var(--acc)}
+.gr .wh{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);white-space:nowrap}.gr .lvt{color:var(--fg)}.gr .lvt:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-right:4px;vertical-align:1px}
 .gr .tms{font-size:15px;line-height:1.35}.gr .tms>div{white-space:nowrap}.gr .tms .n{font-variant-numeric:tabular-nums}.gr .tms small{color:var(--mut);font-size:12px;margin-left:6px}
-.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.tvc{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--fg);white-space:nowrap}.tvc.bad{background:#fde2e0;color:#9f1d14}
-.gr .rt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.wt{font-size:11px;text-align:right}.wt summary{list-style:none;cursor:pointer;border:1px solid;border-radius:999px;padding:1px 8px;white-space:nowrap;display:inline-block}.wt summary::-webkit-details-marker{display:none}.wt{position:relative}.wt .why{position:absolute;right:0;top:calc(100% + 4px);z-index:5;width:210px;font-size:12px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;box-shadow:0 4px 14px #0000001a;white-space:normal;text-align:left}.wt.must summary{color:var(--acc);border-color:var(--acc)}.wt.may summary,.wt.skip summary{color:var(--mut);border-color:var(--line)}
-.op{font-size:13px;font-weight:600;color:var(--acc);text-decoration:none}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.tvc{font-size:11px;padding:0 5px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}.tvc.bad{border-color:var(--warn);color:var(--warn);font-weight:700}
+.gr .rt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.wt{font-size:11px;text-align:right}.wt summary{list-style:none;cursor:pointer;border:1px solid;padding:0 6px;white-space:nowrap;display:inline-block;font-weight:700}.wt summary::-webkit-details-marker{display:none}.wt{position:relative}.wt .why{position:absolute;right:0;top:calc(100% + 4px);z-index:5;width:210px;font-size:12px;color:var(--fg);background:var(--card);border:1px solid var(--line);padding:8px 10px;box-shadow:0 4px 14px #0000001a;white-space:normal;text-align:left}.wt.must summary{color:var(--call);border-color:var(--call)}.wt.may summary,.wt.skip summary{color:var(--mut);border-color:var(--line)}
+.op{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--acc);text-decoration:none}
 .startbox{text-align:center;padding:10px 0}.startbox button{padding:12px 34px;font-size:16px}.startbox .sub{max-width:420px;margin:10px auto 0}
-details.more summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14px;padding:6px 0}
+details.more{background:var(--card);border:1px solid var(--line)}details.more>summary{cursor:pointer;font-weight:700;font-size:14px;padding:10px 12px;list-style:none;display:flex;justify-content:space-between}
+details.more>summary::-webkit-details-marker{display:none}details.more>summary:after{content:"+";color:var(--mut)}details.more[open]>summary:after{content:"–"}
+details.more>.inner{padding:0 12px 10px}
 `;
 
 const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
 
+/** Win line: home chance on top. Shaded in each team's color on its side of 50% (team colors mean only the team). */
 function wpSvg(g: LiveGame): string {
   if (g.wp.length < 2) return "";
-  const W = 300, H = 50, n = g.wp.length;
-  const pts = g.wp.map((v, i) => `${((i / (n - 1)) * W).toFixed(1)},${((1 - v) * (H - 6) + 3).toFixed(1)}`).join(" ");
+  const W = 300, H = 70, n = g.wp.length, mid = H / 2;
+  const pts = g.wp.map((v, i) => `${((i / (n - 1)) * W).toFixed(1)},${((1 - v) * H).toFixed(1)}`).join(" ");
   const last = g.wp[n - 1], lead = last >= 0.5 ? g.home : g.away, p = Math.round((last >= 0.5 ? last : 1 - last) * 100);
-  return `<div class="wpw"><div class="lab">Win chance, ${esc(g.home.abbr)} on top</div><div class="wpr"><svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Win chance: ${esc(lead.abbr)} ${p}%">
-<line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="var(--line)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
-<polyline fill="none" stroke="${lead.color}" stroke-width="2.2" vector-effect="non-scaling-stroke" points="${pts}"/></svg><b>${esc(lead.abbr)} ${p}%</b></div></div>`;
+  const area = `0,${mid} ${pts} ${W},${mid}`;
+  return `<div class="wpw"><div class="lab">Chance of winning, ESPN model · <b>${esc(lead.abbr)} ${p}%</b></div><svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Win chance: ${esc(lead.abbr)} ${p}%">
+<defs><clipPath id="wpu"><rect width="${W}" height="${mid}"/></clipPath><clipPath id="wpd"><rect y="${mid}" width="${W}" height="${mid}"/></clipPath></defs>
+<polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#wpu)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#wpd)"/>
+<line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="var(--mut)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${pts}"/></svg>
+<div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} above</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} below</span></div></div>`;
+}
+
+const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
+/** One why-row: kind tag on the left, the call (red) under it only when the rule actually makes one. */
+export function whyRow(m: Moment): string {
+  return `<tr><td class="k">${esc(KIND[m.kind] ?? m.kind)}${m.call ? `<em>${esc(m.call)}</em>` : ""}</td><td>${m.html}</td></tr>`;
 }
 
 function secondary(p: PlayerLine): string {
@@ -316,25 +335,27 @@ function fullBox(g: LiveGame): string {
   };
   const n = Math.max(g.lines.home.length, g.lines.away.length);
   const ls = n ? `<div class="scroll"><table class="ls"><tr><th></th>${Array.from({ length: n }, (_, i) => `<th>${periodName(i + 1)}</th>`).join("")}<th>T</th></tr>${(["away", "home"] as const).map((s) => `<tr><td>${esc(g[s].abbr)}</td>${g.lines[s].map((v) => `<td>${esc(v)}</td>`).join("")}<td><b>${g[s].score}</b></td></tr>`).join("")}</table></div>` : "";
-  return `<details class="more"><summary>Full box score</summary>${ls}${t("away")}${t("home")}</details>`;
+  return `<details class="more"><summary>Full box score</summary><div class="inner">${ls}${t("away")}${t("home")}</div></details>`;
 }
 
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, pre = ""): string {
   const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${esc(periodName(g.period))} ${esc(g.clock)}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
-  const team = (s: "home" | "away") => `<div class="tm"><i style="color:${g[s].color}">${g.state === "pre" ? "&nbsp;" : g[s].score}</i>${esc(g[s].abbr)}<small>${esc(g[s].record)}</small></div>`;
+  const team = (s: "home" | "away") => `<div class="tm"><i style="border-color:${g[s].color}">${g.state === "pre" ? esc(g[s].abbr) : g[s].score}</i>${g.state === "pre" ? "" : `<span class="ab">${esc(g[s].abbr)}</span>`}<small>${esc(g[s].record)}</small></div>`;
   let body = "";
   if (g.state === "pre") {
-    const inj = g.injuries.length ? g.injuries.map((i) => `<div class="mo"><span class="dt" style="background:${g[i.side].color}"></span><span>${esc(i.name)} <b>${esc(i.status)}</b></span></div>`).join("") : `<div class="src">No one listed out.</div>`;
-    body = `<div class="bx"><div class="lab">Injury report</div>${inj}</div>`;
+    const inj = g.injuries.length ? g.injuries.map((i) => `<tr><td class="k">${esc(g[i.side].abbr)}</td><td>${esc(i.name)} <b>${esc(i.status)}</b></td></tr>`).join("") : `<tr><td class="none" colspan="2">No one listed out.</td></tr>`;
+    body = `<div class="sec">Injury report</div><div class="why"><table>${inj}</table></div>`;
   } else {
-    const mo = g.moments.length ? g.moments.map((m) => `<div class="mo"><span class="dt" style="background:${g[m.side].color}"></span><span>${m.html}</span></div>`).join("") : `<div class="src">Nothing unusual yet.</div>`;
+    const mo = g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).map((s, k) => top3(g.players, s).map((p, i) => `<div class="pl${k && !i ? " sep" : ""}"><span><span class="dt" style="display:inline-block;margin:0 8px 1px 0;background:${g[s].color}"></span>${esc(p.name)}</span><span>${p.pts} pts</span><span>${esc(secondary(p))}</span></div>`).join("")).join("");
-    body = `${wpSvg(g)}<div class="bx"><div class="lab">${g.state === "in" ? "What matters right now" : "What mattered"}</div>${mo}</div>
-<div class="bx"><div class="lab">Top 3 each</div>${tops}</div>${fullBox(g)}`;
+    body = `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${mo}</table></div>${wpSvg(g)}`;
+    const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
+    body = body + "%%PRE%%" + players;
   }
   const cite = `ESPN ${g.state === "in" ? "live" : g.state === "post" ? "box score" : "game data"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win % = ESPN model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
-  return `<div class="gl" data-state="${g.state}"><div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}</div>${g.state === "pre" ? pre + body : body + pre}<div class="src">${cite}</div></div>`;
+  const main = g.state === "pre" ? pre + body : body.replace("%%PRE%%", pre);
+  return `<div class="gl" data-state="${g.state}"><div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}</div>${main}<div class="src">${cite}</div></div>`;
 }
 
 export function renderBoard(games: GameRow[], night: string, fetchedAt: number, stars: StarRow[] = []): string {

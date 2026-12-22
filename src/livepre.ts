@@ -88,14 +88,19 @@ const short = (n: string) => { const p = n.split(" "); return p.length > 1 && !/
 export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: boolean): string {
   if (r?.v !== 2) return "";
   const saved = new Date(r.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
-  const dot = (s: "home" | "away" | null) => `<span class="dt" style="background:${s ? g[s].color : "var(--mut)"}"></span>`;
-  const season = r.season.map((x) => `<div class="mo">${dot(x.side)}<span>${esc(x.text)}</span></div>`).join("");
-  const rot = (["away", "home"] as const).map((s) => r.players.filter((p) => p.side === s).map((p) => `<div class="mo">${dot(s)}<span><b>${esc(short(p.name))}</b> ${esc(p.text)}</span></div>`).join("")).join("");
-  const takes = r.takes.length ? `<details class="more"><summary>Quotes behind this (${r.takes.length})</summary>${r.takes.map((q) => `<p class="qt">“${esc(q.quote)}”</p><div class="by">${esc(q.speaker)}, ${esc(q.show)}, ${esc(q.date)}${q.link ? ` · <a href="${esc(q.link)}" rel="noopener">source</a>` : ""}</div>`).join("")}</details>` : "";
-  return `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary>
-${season ? `<div class="bx"><div class="lab">Season so far</div>${season}</div>` : ""}
-${r.storylines.length ? `<div class="bx"><div class="lab">Storylines tonight</div>${r.storylines.map((s) => `<div class="mo">${dot(null)}<span>${esc(s)}</span></div>`).join("")}</div>` : ""}
-${rot ? `<div class="bx"><div class="lab">Rotation check</div>${rot}</div>` : ""}${takes}
-<div class="src">Numbers: PBPStats${r.stats_as_of ? `, as of ${esc(r.stats_as_of)}` : ""}; EPM: Dunks &amp; Threes; DARKO; injuries: ESPN. Takes: your library, last 3 weeks. Written by Haiku from those and checked line by line against them, saved ${esc(saved)} ET.</div></details>`;
+  const tag = (s: "home" | "away" | null) => (s ? esc(g[s].abbr) : "Both");
+  const tbl = (label: string, rows: string) => (rows ? `<div class="rl">${label}</div><table class="rt">${rows}</table>` : "");
+  const season = r.season.map((x) => `<tr><td class="k">${tag(x.side)}</td><td>${esc(x.text)}</td></tr>`).join("");
+  const story = r.storylines.map((x) => `<tr><td class="k">Watch</td><td>${esc(x)}</td></tr>`).join("");
+  const rot = (["away", "home"] as const).map((s) => r.players.filter((p) => p.side === s).map((p) => `<tr><td class="k">${esc(g[s].abbr)}</td><td><b>${esc(short(p.name))}</b> ${esc(p.text)}</td></tr>`).join("")).join("");
+  const takes = r.takes.length ? `<details class="qs"><summary>Quotes behind this (${r.takes.length})</summary>${r.takes.map((q) => `<p class="qt">“${esc(q.quote)}”</p><div class="by">${esc(q.speaker)}, ${esc(q.show)}, ${esc(q.date)}${q.link ? ` · <a href="${esc(q.link)}" rel="noopener">source</a>` : ""}</div>`).join("")}</details>` : "";
+  return `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary><div class="inner">
+${tbl("Season so far", season)}${tbl("Storylines tonight", story)}${tbl("Rotation check", rot)}${takes}
+<div class="src">Numbers: PBPStats${r.stats_as_of ? `, as of ${esc(r.stats_as_of)}` : ""}; EPM: Dunks &amp; Threes; DARKO; injuries: ESPN. Takes: your library, last 3 weeks. Written by Haiku from those and checked line by line against them, saved ${esc(saved)} ET.</div></div></details>`;
 }
-export const READ_CSS = `.qt{margin:8px 0 0;font-size:14px}.by{font-size:13px;color:var(--mut)}details.pre>summary{font-size:15px}details.pre .bx{margin-top:10px}`;
+export const READ_CSS = `.qt{margin:8px 0 0;font-size:14px}.by{font-size:13px;color:var(--mut)}
+.pre .rl{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:6px 0 2px;border-bottom:3px solid var(--acc);padding-bottom:4px}
+.pre table.rt{font-size:14.5px;margin-bottom:10px}.pre .rt td{padding:8px 0;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.4}.pre .rt tr:last-child td{border-bottom:0}
+.pre .rt td.k{width:64px;padding-right:8px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding-top:10px}
+details.qs summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0}`;
+
