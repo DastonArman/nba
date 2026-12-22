@@ -11,7 +11,9 @@ let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n
 ok(teamsIn("Why are the Cavs and Blazers bad?").join() === "Portland Trail Blazers,Cleveland Cavaliers", "nicknames", teamsIn("Why are the Cavs and Blazers bad?"));
 ok(planFallback("Give me top 10 list of players this year only").kind === "rank", "fallback rank");
 ok(planFallback("Why is the Cavs defense so bad?").teams[0] === "Cleveland Cavaliers", "fallback team");
-ok(cleanPlan({ kind: "nope", queries: [], days: 9999 }, "hello there").kind === "other", "bad kind"); ok(cleanPlan({ days: 9999 }, "x y z").days === 120, "days capped");
+ok(cleanPlan({ kind: "nope", queries: [], days: 9999 }, "hello there").kind === "other", "bad kind"); ok(cleanPlan({ days: 9999 }, "in the last months").days === 120, "days capped");
+const jk = cleanPlan({ kind: "checkin", topic: "insider", players: ["Nikola Jokic"], teams: ["Denver Nuggets"], focus: ["jokic", "legs"], days: 30, queries: ["a b"] }, "What is wrong with Jokic");
+ok(jk.topic === "iq" && jk.days === 0 && !jk.teams.length && jk.focus.join() === "legs", "check-in covers the season and how he plays", jk); ok(cleanPlan({ kind: "catchup", days: 30 }, "What did I miss last month?").days === 30, "named window kept");
 // ratings: transcripts say "Steve Jones", the ratings say "Steve Jones Jr."
 const R = ratingsFrom([{ person: "Steve Jones Jr.", strength: "iq", rating: "Gold" }, { person: "Nate Duncan", strength: "trade_cap", rating: "Gold" }, { person: "Tim Legler", strength: "analytics", rating: "Average" }]);
 ok(tierOf(R, "Steve Jones", "iq").tier === 3, "Jr. matches"); ok(tierOf(R, "Nate Duncan", "iq").tier === 1, "gold elsewhere is not gold here"); ok(tierOf(R, "Tim Legler", "analytics").tier === 0, "average is average"); ok(personKey("Coach Daniel (Daniel Li)") === "daniel li", "label noise");
@@ -40,10 +42,10 @@ const main = async () => {
   const pack = await buildAnswerPack(plan, deps);
   ok(pack.subjects[0]?.entity === "ziggy marlow", "last name resolves", pack.subjects); ok(pack.subjects[0]?.turns === 4 && pack.subjects[0]?.turns14 === 2 && pack.subjects[0]?.rated14[0] === "Gold Guy", "counts", pack.subjects);
   // names as the live library stores them: a short stray entry, and transcript spellings of the same person
-  const names: Record<string, number> = { "nikola jokic": 489, jokic: 12, "jacoby walter": 36, "mark walter": 27, "darryn peterson": 235, "darian peterson": 4, "jeff peterson": 2 };
+  const names: Record<string, number> = { "nikola jovic": 30, "nikola jokić": 313, "yaxel lendeborg": 447, "yaxel lindeborg": 34, yaxel: 4, "anthony davis": 50, "anthony edwards": 60, "nikola jokic": 489, jokic: 12, "jacoby walter": 36, "mark walter": 27, "darryn peterson": 235, "darian peterson": 4, "jeff peterson": 2 };
   const nq = async (_s: string, b: unknown[] = []) => Object.entries(names).filter(([e]) => new RegExp("^" + String(b[0]).replace(/%/g, ".*") + "$").test(e)).sort((a, b) => b[1] - a[1]).map(([entity, k]) => ({ entity, n: k }));
   ok((await resolveSubject(nq, "Jokic", "player"))?.entity === "nikola jokic", "most discussed spelling wins"); ok((await resolveSubject(nq, "Ja'Kobe Walter", "player"))?.entity === "jacoby walter" && sound("mark") !== sound("jacoby"), "found by sound");
-  ok((await resolveSubject(nq, "Darryn Peterson", "player"))?.entities.join() === "darryn peterson,darian peterson", "spellings merged, other people left out"); ok((await resolveSubject(nq, "Nobody Walter", "player")) === null, "no wrong-person fallback");
+  ok((await resolveSubject(nq, "Darryn Peterson", "player"))?.entities.join() === "darryn peterson,darian peterson,darryn,peterson", "spellings merged, other people left out"); ok((await resolveSubject(nq, "Nobody Walter", "player")) === null, "no wrong-person fallback");
   ok(pack.passages.length === 4 && pack.passages[0].date === "2026-10-28", "every stretch, oldest first", pack.passages.map((p) => p.seg)); ok(passageTitle(pack.passages[0]).includes("[Gold on basketball IQ]") && !passageTitle(pack.passages[0]).includes("(audio)"), "title", passageTitle(pack.passages[0]));
   ok(packHeader(pack).includes("2 times in 2 episodes in the last 14 days"), "header");
   for (const k of ["why", "rank", "catchup", "didhe", "other"] as const) { const p = await buildAnswerPack({ ...plan, kind: k, players: k === "rank" || k === "catchup" ? [] : plan.players, rank_pool: "players", rank_by: "best" }, deps); ok(p.passages.length >= 2, `${k} pack`, p.passages.length); }

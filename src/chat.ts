@@ -11,7 +11,7 @@ import { visibleCond } from "./kbchange";
 import type { UserId } from "./auth";
 import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
-import { metricsOf, ossJudge, packMessage, planQuestion, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
+import { judgeFor, metricsOf, packMessage, planQuestion, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
 import { guardAnswer } from "./answerguard";
 
@@ -298,7 +298,7 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   o.tot.in += r.usage.in; o.tot.out += r.usage.out; o.tot.cr += r.usage.cr; o.tot.cw += r.usage.cw;
   o.trace.push({ step: "write", effort, ms: lap(), out_tok: r.usage.out, stop: r.stop });
   const err = r.stop === "refusal" ? "The model declined this question." : r.stop === "max_tokens" ? "Answer was cut off." : null;
-  const g = await guardAnswer(raw, pack, await turnTexts(env, pack), o.question, ossJudge(env)), srcs = sourcesFor(pack, cited, g);
+  const g = await guardAnswer(raw, pack, await turnTexts(env, pack), o.question, await judgeFor(env)), srcs = sourcesFor(pack, cited, g);
   o.trace.push({ step: "check", ms: lap(), log: g.log, metrics: metricsOf(pack, g, srcs) });
   if (g.text !== raw) o.send({ t: "fix", d: g.text });
   for (const s of srcs) o.send({ t: "src", s });

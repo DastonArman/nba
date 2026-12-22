@@ -71,6 +71,9 @@ They can't bend a defense. The missed threes get the blame, but the shots were n
 };
 export const SAMPLE_NAMES = ["Marlo Dent", "Oyelaran", "Theo Brandt", "Ida Ferro", "Harbor City", "Cass Whitlow"];
 
-export function packSystem(kind: Kind, today: string, team: string | null): string {
-  return `${CORE}\n\n${FORM[kind]}${SAMPLE[kind] ? `\n\nA sample of the form and voice. The people and facts in it are invented, never reuse them:\n<sample>\n${SAMPLE[kind]}\n</sample>` : ""}\n\nToday is ${today}.${team ? ` The asker follows the ${team}: that matters only when the question says "my team" or "we".` : ""}`;
+/** A test round can try new wording from D1 without a deploy: any part given here replaces the one above. */
+export interface StyleOver { core?: string; form?: Partial<Record<Kind, string>>; sample?: Partial<Record<Kind, string>> }
+export function packSystem(kind: Kind, today: string, team: string | null, over: StyleOver = {}): string {
+  const core = over.core ?? CORE, form = over.form?.[kind] ?? FORM[kind], sample = over.sample?.[kind] ?? SAMPLE[kind];
+  return `${core}\n\n${form}${sample ? `\n\nA sample of the form and voice. The people and facts in it are invented, never reuse them:\n<sample>\n${sample}\n</sample>` : ""}\n\nToday is ${today}.${team ? ` The asker follows the ${team}: that matters only when the question says "my team" or "we".` : ""}`;
 }

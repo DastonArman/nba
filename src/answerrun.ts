@@ -11,7 +11,7 @@ import { visibleCond } from "./kbchange";
 import { callHaiku } from "./livepre";
 import { cleanPlan, planFallback, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, packHeader, passageText, passageTitle, type AnswerPack, type Passage } from "./answerpack";
-import { packSystem } from "./answerstyle";
+import { packSystem, type StyleOver } from "./answerstyle";
 import { guardAnswer, JUDGE_PROMPT, parseVerdicts, quoteContext, type Guarded, type Judge } from "./answerguard";
 
 export const today = () => new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/New_York" });
@@ -42,7 +42,9 @@ export async function turnTexts(env: Env, pack: AnswerPack): Promise<Map<number,
   for (let i = 0; i < pack.passages.length; i += 80) for (const r of (await env.DB.prepare("SELECT id, text FROM segments WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(pack.passages.slice(i, i + 80).map((p) => p.seg))).all<{ id: number; text: string }>()).results) m.set(r.id, r.text);
   return m;
 }
-export const ossJudge = (env: Env): Judge | null => (env as any).AI ? async (items) => {
+/** The model half of the quote check caught 10 of 20 planted errors and flagged 5 of 20 good quotes (Dec 22 2026), so it stays off. The code half always runs. */
+export const judgeFor = async (env: Env): Promise<Judge | null> => ((await getSetting(env, "guard_judge")) === "1" ? ossJudge(env) : null);
+const ossJudge = (env: Env): Judge | null => (env as any).AI ? async (items) => {
   const out: any = await Promise.race([(env as any).AI.run("@cf/openai/gpt-oss-120b", { input: JUDGE_PROMPT(items), reasoning: { effort: "low" }, max_output_tokens: 2500 }), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))]);
   return parseVerdicts((out?.output ?? []).filter((o: any) => o.type === "message").map((o: any) => (o.content ?? []).map((c: any) => c.text).join("")).join(""), items.length);
 } : null;
@@ -72,9 +74,10 @@ const SONNET = "claude-sonnet-5-6";
 const EST: Record<string, number> = { haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02 };
 export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare("SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s").first<{ s: number }>(); return r?.s ?? 0; };
 
-async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number }> {
+const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
+async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string, over: StyleOver): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number }> {
   const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(180_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: 8000, system: packSystem(pack.plan.kind, today(), null), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
+    body: JSON.stringify({ model, max_tokens: 8000, system: packSystem(pack.plan.kind, today(), null, over), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
   if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const j: any = await res.json(), cited = new Map<number, string>(); let text = "";
   for (const b of j.content ?? []) if (b.type === "text") { text += b.text; for (const c of b.citations ?? []) { const p = pack.passages[c.search_result_index]; if (p && !cited.has(p.seg)) cited.set(p.seg, String(c.cited_text ?? "")); } }
@@ -106,27 +109,31 @@ export async function calibrateTick(env: Env): Promise<void> {
 export async function tasteTick(env: Env, runOld: (question: string) => Promise<{ text: string; sources: string; usd: number }>): Promise<void> {
   if ((await getSetting(env, "taste_run")) !== "1") return;
   for (const s of DDL) await env.DB.prepare(s).run();
-  const per = Math.min(Number(await getSetting(env, "taste_per_tick")) || 3, 6);
+  await env.DB.prepare("ALTER TABLE taste_runs ADD COLUMN sver TEXT").run().catch(() => undefined); // which style wording, null = the one in code
+  const per = Math.min(Number(await getSetting(env, "taste_per_tick")) || 1, 6);
+  // a run the platform killed stays "running" forever, so call it failed and say so
+  await env.DB.prepare("UPDATE taste_runs SET status = 'error', error = 'timed out' WHERE status = 'running' AND at < ?").bind(Math.floor(Date.now() / 1000) - 900).run();
   const rows = (await env.DB.prepare("SELECT * FROM taste_runs WHERE status = 'queued' ORDER BY CASE arm WHEN 'pack' THEN 0 ELSE 1 END, id LIMIT ?").bind(per).all<any>()).results;
   if (!rows.length) { await setSetting(env, "taste_run", "0"); return; }
   const need = rows.reduce((a, r) => a + (EST[r.arm] ?? 0.2), 0);
   if ((await tasteSpent(env)) + need > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
   const at = Math.floor(Date.now() / 1000);
   await env.DB.prepare("UPDATE taste_runs SET status = 'running', at = ? WHERE id IN (SELECT value FROM json_each(?)) AND status = 'queued'").bind(at, JSON.stringify(rows.map((r) => r.id))).run();
-  await Promise.all(rows.map(async (r) => {
+  // one at a time: several research runs in one cron call hang on the connection limit
+  for (const r of rows) {
     const t0 = Date.now(); let usd = 0;
     try {
-      if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); return; }
+      if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); continue; }
       let row = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>();
       if (!row) {
         const pl = await planQuestion(env, r.question, null), pack = await researchFor(env, pl.plan), js = JSON.stringify(pack);
         await env.DB.prepare("INSERT OR REPLACE INTO taste_packs (qid, ver, at, question, pack, usd, ms) VALUES (?,?,?,?,?,?,?)").bind(r.qid, r.ver, at, r.question, js, pl.usd, Date.now() - t0).run(); row = { pack: js };
       }
-      if (r.arm === "pack") { await env.DB.prepare("UPDATE taste_runs SET status='ok', ms=? WHERE id=?").bind(Date.now() - t0, r.id).run(); return; }
+      if (r.arm === "pack") { await env.DB.prepare("UPDATE taste_runs SET status='ok', ms=? WHERE id=?").bind(Date.now() - t0, r.id).run(); continue; }
       const pack = JSON.parse(row.pack) as AnswerPack, model = r.arm === "sonnet" ? SONNET : MODELS.haiku;
-      const w = await writeOnce(env, model, pack, r.question, (await getSetting(env, "taste_effort")) || "medium"); usd = w.usd;
-      const g = await guardAnswer(w.text, pack, await turnTexts(env, pack), r.question, ossJudge(env)), srcs = sourcesFor(pack, w.cited, g);
+      const w = await writeOnce(env, model, pack, r.question, (await getSetting(env, "taste_effort")) || "medium", await styleFor(env, r.sver)); usd = w.usd;
+      const g = await guardAnswer(w.text, pack, await turnTexts(env, pack), r.question, await judgeFor(env)), srcs = sourcesFor(pack, w.cited, g);
       await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, sources=?, guard=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(g.text, w.text, JSON.stringify(srcs), JSON.stringify(g.log), JSON.stringify(metricsOf(pack, g, srcs)), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run();
     } catch (e) { await env.DB.prepare("UPDATE taste_runs SET status='error', error=?, usd=?, ms=? WHERE id=?").bind(String(e).slice(0, 400), usd, Date.now() - t0, r.id).run(); }
-  }));
+  }
 }
