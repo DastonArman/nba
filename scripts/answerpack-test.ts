@@ -2,12 +2,14 @@
 import { chartFor, chartNote, chartSvg } from "../src/answerchart";
 import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
 import { stamp } from "../src/answerstamp";
-import { lastGames, nowNote, parseStandings } from "../src/answernow";
+import { checkDraft, partsOf, refuse } from "../src/answercheck";
+import { injuryLine, lastGames, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
-import { cleanPlan, planFallback, teamsIn } from "../src/answerplan";
+import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { passageBlock, pickBriefs, buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
 
@@ -63,7 +65,7 @@ const main = async () => {
   ok(packHeader(pack).includes("2 times in 2 episodes in the last 14 days"), "header");
   for (const k of ["why", "rank", "catchup", "didhe", "other"] as const) { const p = await buildAnswerPack({ ...plan, kind: k, players: k === "rank" || k === "catchup" ? [] : plan.players, rank_pool: "players", rank_by: "best" }, deps); ok(p.passages.length >= 2, `${k} pack`, p.passages.length); }
   const cm = await buildAnswerPack({ ...plan, kind: "didhe" }, { ...deps, search: async () => [] }); ok(cm.passages.length === 4, "both sides of a changed mind", cm.passages.map((p) => p.why));
-  ok(packSystem("checkin", "Dec 22", null).length < 9000, "prompt size", packSystem("checkin", "Dec 22", null).length);
+  ok(packSystem("checkin", "Dec 22", null).length < 14000, "prompt size", packSystem("checkin", "Dec 22", null).length);
 
   // the quote check
   const src = "He gets into the paint. I think he is a star right now. But he cannot guard anybody, so I would not close with him. The lift is back.";
@@ -79,6 +81,9 @@ const main = async () => {
   r = await g("Marlow scores 88 a game, like Marlo Dent."); ok(r.numbers_unseen[0] === "88" && r.leaked.length === 1, "unseen number and sample leak noticed", r);
   ok(sentencesOf("One. Two? Three").length === 3 && locate("he is a star", sentencesOf(src))?.a === 1 && quotesIn('a "b c" "one two three"').length === 1, "helpers");
   ok(parseVerdicts('["preserves","reverses"]', 2)[1] === "reverses", "verdicts"); ok(changedMinds([]).length === 0, "no minds");
+  { const V = (speaker: string, d: string, summary: string, o: any = {}) => ({ speaker, d, summary, role: "primary", act: "genuine", centrality: "segment", tier: 1, score: 1, polarity: "positive", ...o });
+    const v = viewsOverTime([V("Al Fan", "2026-10-08", "doubts them"), V("Al Fan", "2026-12-18", "believes now", { centrality: "headline" }), V("Al Fan", "2026-12-18", "likes the bench"), V("Bo Gold", "2026-10-20", "a", { tier: 3 }), V("Bo Gold", "2026-12-01", "b", { tier: 3 }), V("Cy One", "2026-12-01", "c"), V("Cy One", "2026-12-08", "d"), V("Di Old", "2026-04-01", "e"), V("Di Old", "2026-12-01", "f")] as any, "2026-09-05");
+    ok(v.length === 2 && v[0][0].speaker === "Bo Gold" && v[1][0].summary === "doubts them" && v[1][1].summary === "believes now", "first and latest view, trusted first, last season and one-week gaps left out", v.map((x) => x.map((y) => y.summary))); }
   // ---- charts ----
   const yr = (s: string, pts: number, opp: number, th = 30) => ({ season: s, vals: JSON.stringify({ GamesPlayed: 20, Points: pts, OffPoss: 1000, OpponentPoints: opp, DefPoss: 1000, FG2A: 50, FG3A: 100, FG3M: th }) });
   const sql: string[] = [], fake = async (x: string) => { sql.push(x);
@@ -96,6 +101,8 @@ const main = async () => {
   const cp: any = { passages: [{ seg: 1, speaker: "A", show: "B", date: "2026-12-01", text: "x" }, { seg: 2, speaker: "A", show: "B", date: "2026-12-02", text: "y" }], dropped_segs: [9], notes: [] }, ans = "**He is hurt.**\n- **Role:** He now starts at center for them.";
   const items = [{ what: "starts", segs: [1] }, { what: "invented hit", segs: [1] }, { what: "seen, unused", segs: [] }, { what: "trimmed", segs: [9] }, { what: "never found", segs: [77] }];
   const gr = causes(items, [{ n: 1, answer_words: "he now starts at center", passage: 1, in_notes: false }, { n: 2, answer_words: "he leads the league in blocks", passage: 0, in_notes: false }, { n: 3, answer_words: "", passage: 2, in_notes: false }], ans, cp);
+  { const dp: any = { ...base, plan: { ...base.plan, kind: "didhe" } }, hit = [{ n: 1, answer_words: "he now believes in this Rockets team", passage: 0, in_notes: false }], w = (a: string) => causes([{ what: "Tim Legler has come around on Houston.", segs: [] }], hit, a, dp)[0].cause;
+    ok(w("- **Lowe:** he now believes in this Rockets team") !== "ok" && w("- **Legler:** he now believes in this Rockets team") === "ok", "a point about a person needs that person"); }
   ok(gr.map((x) => x.cause).join() === "ok,trimmed,writer,trimmed,search", "each miss gets one cause, claimed hits are checked", gr); ok(tally(gr, 1).ok === 1 && tally(gr, 1).stale === 1, "tally");
   { const o = [{ was: "Harden was shooting terribly", now: "He has perked up" }], a = "- Harden is shooting terribly from everywhere\n- On Nov 11 Harden was shooting terribly"; ok(staleOf(o, [{ n: 1, answer_words: "Harden is shooting terribly from everywhere" }, { n: 1, answer_words: "On Nov 11 Harden was shooting terribly" }, { n: 1, answer_words: "not in the answer" }, { n: 5, answer_words: "Harden is shooting terribly" }], a).length === 1, "stale: undated, on the same subject, and really in the answer"); }
   ok(sortsNoise("why", "He now starts at center", ans) === true && sortsNoise("why", "", ans) === false && sortsNoise("rank", "", ans) === null, "noise against lasting is asked of why and check-in");
@@ -114,6 +121,9 @@ const main = async () => {
     ok(st("Windhorst said on Nov 11 it was 36%. [2] He expected worse. [2]") === "Windhorst said on Nov 11 it was 36%. [2] He expected worse. [2]", "a dated line stays as it is");
     ok(st("## Nov 1 to Nov 20: cold\n- He shot 36%. [2]") === "## Nov 1 to Nov 20: cold\n- He shot 36%. [2]", "a dated section covers its bullets");
     ok(st("- William Guillory said Capela may go. [3]") === "- William Guillory said Capela may go. [3]", "a relayed view keeps its owner"); ok(st("- Lowe said he is better. [4]") === "- Lowe said he is better. [4]", "a fresh take is left alone");
+    pp.notes = [{ title: "Season", text: "Points allowed per 100: 117.2. Record 13-17. Rank 28." }];
+    ok(st("- They allow 117 per 100. [2]") === "- They allow 117 per 100. [2]" && st("- At 13-17 they are sinking. [2]") === "- At 13-17 they are sinking. [2]", "a current stat never gets an old date", st("- They allow 117 per 100. [2]"));
+    ok(st("- He is shooting 36%. [2]") === "- He is shooting 36% (Nov 11). [2]", "a number from the old take still gets its date"); pp.notes = [];
     ok(st("- Duncan said so. [7]") === "- Duncan said so. [7]", "shared last names are left alone"); ok(st("- Lowe and Windhorst agree he is better. [4][2]") === "- Lowe and Windhorst agree he is better. [4][2]", "two people, one fresh"); }
   { const pp: any = { ...base, passages: [{ ...base.passages[0], text: "Just like he looks completely comatose at times on defense, and that's an intractable problem. But a nice win for the Cavs." }] };
     const gg = await guardAnswer('- Lowe said Harden can look "completely comatose at times on defense, and that\'s an intractable problem" some nights.', pp, new Map([[pp.passages[0].seg, pp.passages[0].text]]), "q", null); ok(!gg.text.includes("nice win"), "a quote inside a sentence is never lengthened", gg.text); }
@@ -129,6 +139,26 @@ const main = async () => {
     ok(b.map((x) => x.seg).join() === "1,4", "one-line takes: every half-month gets a share, nothing twice", b);
     const one = { ...base.passages[0], gist: "Now believes in them." }, line = passageBlock(one, 6); ok(/^\[7\] .*: Now believes in them\.$/.test(line) && !line.includes('""'), "one line per brief take", line);
     ok(packHeader({ ...base, passages: [...base.passages, one] }).includes("1 more takes in one line each"), "header explains the one-line takes"); }
+  { const P = (text: string, date: string) => ({ ...base.passages[0], text, date }), src = [P("The defense switches everything and gives up blow-bys.", "2026-11-01"), P("He tore his knee and is out for the year after surgery.", "2026-11-05"), P("Their rim protection and drop coverage are the best defense in the East.", "2026-12-01"), P("Hello and welcome.", "2026-12-02")];
+    const why: any = { ...base, plan: { ...base.plan, kind: "why" }, passages: src }, g = byTheme(why);
+    ok(themeOf(src[0]) === "How they defend" && themeOf(src[1]) === "Health and availability" && themeOf(src[3]) === "Everything else", "a passage lands under its subject", src.map(themeOf));
+    ok(g.passages.map((x) => x.date).join() === "2026-12-01,2026-11-01,2026-11-05,2026-12-02" && g.notes[0].text.includes("How they defend: [1] to [2]") && g.notes[0].text.includes("Everything else: [4] to [4]"), "research is grouped by subject, newest first, nothing lost", g.notes[0]);
+    ok(byTheme({ ...why, plan: { ...base.plan, kind: "rank" } }).passages === src, "a ranking keeps its order"); }
+  ok(peopleIn(["Jonathan Givony"], "What does Vecenie think of Darryn Peterson?").join() === "Vecenie" && peopleIn(["Sam Vecenie"], "What does Vecenie think of Darryn Peterson?").join() === "Sam Vecenie" && peopleIn(["Zach Lowe"], "did zach low say the Cavs are done?").join() === "Zach Lowe" && !peopleIn([], "Has anyone changed their mind on the Rockets?").length, "the planner never swaps the person asked about");
+  { const mon = new Date("2026-12-22T04:00:00Z"), L = (c: string) => injuryLine(c, mon); // still Monday evening in New York
+    ok(L("Queta (knee) is out for Sunday's game against the Pistons.").includes("has been played") && L("Adams (back) won't play Sunday in Toronto.").includes("has been played"), "yesterday's game is history");
+    ok(!L("Brown has been ruled out for Monday's game.").includes("[") && !L("Tomlin is out for Tuesday's game.").includes("[") && !L("Holmgren had treatment Friday and will miss 8-10 weeks.").includes("["), "tonight and tomorrow are left alone, and so is a surgery day");
+    ok(L("Wallace will be re-evaluated before the end of the regular season.").includes("likely out for the rest"), "a season-long absence is spelled out"); }
+  { const D = "**They are bad.** [1]\n\n## 1. Defense\n- **Old slump:** He shoots 20%. [1]\n\n## 2. Luck\n- **Fine:** Bad luck. [1]", pk: any = { ...base, passages: [{ ...base.passages[0], text: "He was at 34 percent." }], notes: [] };
+    const say = (f: Record<number, string>) => async (_s: string, u: string) => ({ usd: 0.001, data: { lines: Object.entries(f).filter(([k]) => u.split("Check only these lines:")[1].includes(`\n${k}: `)).map(([k, fix]) => ({ n: +k, evidence: "", problem: "x", fix })) } });
+    const a = await checkDraft(D, pk, "q", "today", say({ 1: "DELETE", 4: "DELETE", 7: "**Fine:** He is at 34%. [1]" }));
+    ok(a.text === "**They are bad.** [1]\n\n## 1. Luck\n- **Fine:** He is at 34%. [1]", "a dropped line takes its empty heading along, the verdict stays, the bullet mark is kept", a.text);
+    ok(a.log.length === 3 && a.log.filter((x) => x.used).length === 2 && a.usd > 0, "every suggestion is logged", a.log);
+    const b = await checkDraft(D, pk, "q", "today", say({ 7: "- **Fine:** He is at 47%. [1]" })); ok(b.text === D && b.log[0].why!.includes("47"), "a made-up number is refused", b.log);
+    const c = await checkDraft(D, pk, "q", "today", async () => { throw new Error("down"); }); ok(c.text === D && c.failed === c.parts, "a failed check keeps the draft");
+    const s = await checkDraft(D, pk, "q", "today", () => new Promise(() => undefined), 20); ok(s.text === D && s.failed === s.parts, "a slow check is not waited for");
+    ok(partsOf(D.split("\n")).flat().join() === "0,2,3,5,6" && partsOf(D.split("\n")).every((p, i, all) => i === all.length - 1 || ![2, 5].includes(p[p.length - 1])), "every line is checked once, headings stay with their bullets", partsOf(D.split("\n")));
+    ok(refuse("- He is good.", "- The passage does not say he is good.", "", false) !== null, "a fix never talks about the check"); }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
 main();

@@ -32,3 +32,16 @@ export async function nowNote(teams: string[], get: (url: string) => Promise<any
   }));
   return { title: "Record and results right now (ESPN)", text: `${lines.join("\n")}\n${rule}` };
 }
+
+const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/**
+ * An ESPN injury line, with what a reader needs spelled out. "Ruled out for Sunday's game" is history on a Monday, and "re-evaluated before the end of the
+ * regular season" means the season is likely over. The writer missed both again and again (Dec 22 2026), so code says it.
+ */
+export function injuryLine(comment: string | null | undefined, now: Date): string {
+  const c = String(comment ?? ""), add: string[] = [], today = DOW.indexOf(now.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" }));
+  const m = c.match(new RegExp(`(?:\\b(?:for|to|in|return to|play in) )(${DOW.join("|")})'s (?:game|meeting|matchup|contest|tilt)`)) ?? c.match(new RegExp(`(?:won't|will not) play (?:on )?(${DOW.join("|")})\\b`));
+  if (m) { const ago = (today - DOW.indexOf(m[1]) + 7) % 7; if (ago >= 1 && ago <= 4) add.push("that game has been played, so this says nothing about the next one"); }
+  if (/re-?evaluated (?:before|near|at) the end of the (?:regular )?season/i.test(c)) add.push("likely out for the rest of the season");
+  return add.length ? `${c} [${add.join("; ")}]` : c;
+}
