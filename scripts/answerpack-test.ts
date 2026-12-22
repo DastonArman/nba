@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
@@ -137,7 +137,8 @@ const main = async () => {
   ok(sortsNoise("why", "Looks lasting", "- **Looks lasting:** the defense") === true, "two words can sort noise");
   { const T = (seg: number, d: string, score: number, role = "primary") => ({ seg, d, score, role }), b = pickBriefs([T(1, "2026-12-20", 9), T(2, "2026-12-19", 8), T(3, "2026-12-18", 7), T(4, "2026-10-28", 1), T(5, "2026-12-20", 9, "context"), T(1, "2026-12-20", 5)], new Set([2]), 2);
     ok(b.map((x) => x.seg).join() === "1,4", "one-line takes: every half-month gets a share, nothing twice", b);
-    const one = { ...base.passages[0], gist: "Now believes in them." }, line = passageBlock(one, 6); ok(/^\[7\] .*: Now believes in them\.$/.test(line) && !line.includes('""'), "one line per brief take", line);
+    const one = { ...base.passages[0], gist: "Now believes in them." }, line = passageBlock(one, 6); ok(/^\[7\] .*: Now believes in them\.$/.test(line) && !line.includes('""'), "one line per brief take", line); { const w = passageBlock({ ...base.passages[0], text: "He is great.", before: null, short: "Praises Maxey. (about tyrese maxey)" }, 0); ok(w.endsWith("In short: Praises Maxey. (about tyrese maxey)\nExact words: He is great."), "who a passage is about sits next to the words", w); }
+      { const m = await inShort({ qk: async () => [1, 1, 1, 1, 1].map((seg, i) => ({ seg, s: `S${i}.`, e: i ? null : "tyrese maxey" })) } as any, [1, 2]); ok(m.get(1) === "S0. (about tyrese maxey) | S1. | S2. | S3." && !m.has(2), "at most four summaries a passage", m.get(1)); };
     ok(packHeader({ ...base, passages: [...base.passages, one] }).includes("1 more takes in one line each"), "header explains the one-line takes"); }
   { const P = (text: string, date: string) => ({ ...base.passages[0], text, date }), src = [P("The defense switches everything and gives up blow-bys.", "2026-11-01"), P("He tore his knee and is out for the year after surgery.", "2026-11-05"), P("Their rim protection and drop coverage are the best defense in the East.", "2026-12-01"), P("Hello and welcome.", "2026-12-02")];
     const why: any = { ...base, plan: { ...base.plan, kind: "why" }, passages: src }, g = byTheme(why);
