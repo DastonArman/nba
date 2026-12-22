@@ -20,17 +20,18 @@ function md(text,S){
  let t=E(text);
  t=t.replace(/⟦[\d,]+⟧/g,"").replace(/[ \t]+([.,;:!?])/g,"$1").replace(/[ \t]{2,}/g," ");
  const inl=x=>x.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g,"$1<em>$2</em>");
- const out=[],L=t.split("\n");let ul=false;
+ const out=[],L=t.split("\n");let ul=false;const end=()=>{if(ul){out.push("</"+ul+">");ul=false}};
  for(let i=0;i<L.length;i++){const l=L[i].trim();
-  const b=l.match(/^(?:[-*•]|\d+\.)\s+(.*)$/),h=l.match(/^#{1,4}\s+(.*)$/);
-  if(l.startsWith("|")&&L[i+1]&&/^\s*\|[\s:|-]+\|\s*$/.test(L[i+1])){if(ul){out.push("</ul>");ul=false}
+  const b=l.match(/^(?:[-*•]|(\d+)\.)\s+(.*)$/),h=l.match(/^#{1,4}\s+(.*)$/);
+  if(l.startsWith("|")&&L[i+1]&&/^\s*\|[\s:|-]+\|\s*$/.test(L[i+1])){end();
    const row=r=>r.trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim());const hd=row(l);i+=2;const rows=[];
    while(i<L.length&&L[i].trim().startsWith("|")){rows.push(row(L[i]));i++}i--;
    out.push('<div class="tw"><table><tr>'+hd.map(c=>"<th>"+inl(c)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr>"+r.map(c=>"<td>"+inl(c)+"</td>").join("")+"</tr>").join("")+"</table></div>");continue}
-  if(h){if(ul){out.push("</ul>");ul=false}out.push("<h3>"+inl(h[1])+"</h3>")}
-  else if(b){if(!ul){out.push("<ul>");ul=true}out.push("<li>"+inl(b[1])+"</li>")}
-  else{if(ul){out.push("</ul>");ul=false}if(l)out.push("<p>"+inl(l)+"</p>")}}
- if(ul)out.push("</ul>");return out.join("")}
+  if(h){end();out.push("<h3>"+inl(h[1])+"</h3>")}
+  else if(b){const k=b[1]?"ol":"ul";if(ul!==k){end();out.push(k==="ol"?'<ol start="'+b[1]+'">':"<ul>");ul=k}out.push("<li>"+inl(b[2])+"</li>")}
+  else if(!l&&ul==="ol"&&/^\s*\d+\.\s/.test(L[i+1]||""))continue;
+  else{end();if(l)out.push("<p>"+inl(l)+"</p>")}}
+ end();return out.join("")}
 const clock=l=>{const m=String(l||"").match(/[?&]t=(\d+)/);if(!m)return"";const x=+m[1],h=Math.floor(x/3600),mi=Math.floor(x%3600/60),se=x%60;return (h?h+":"+String(mi).padStart(2,"0"):mi)+":"+String(se).padStart(2,"0")};
 function srcList(S){const a=Object.values(S).sort((x,y)=>x.n-y.n);if(!a.length)return"";
  return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b> · '+E(s.show||"")+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?'<blockquote>“'+E(s.quote)+'”</blockquote>':'')+(s.link?'<a class="open" target="_blank" rel="noopener" href="'+E(s.link)+'">Listen'+(clock(s.link)?' at '+clock(s.link):'')+'</a>':'')+'</li>').join("")+'</ul></details>'}
@@ -56,6 +57,7 @@ async function ask(payload,d,onDone){
    else if(ev.t==="status")stat.textContent=ev.d;
    else if(ev.t==="src"){d._S[ev.s.n]=ev.s}
    else if(ev.t==="text"){d._t+=ev.d;stat.textContent="";if(!paint)paint=requestAnimationFrame(flush)}
+   else if(ev.t==="fix"){d._t=ev.d;d.paint()}
    else if(ev.t==="error"){stat.textContent=ev.d;stat.classList.add("warn");if(ev.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove())}
    else if(ev.t==="done"){d.paint();$(".srcw",d).innerHTML=srcList(d._S);d._done=ev;if(onDone)onDone(ev)}}}
  d.paint()}

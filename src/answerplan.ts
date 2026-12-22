@@ -1,0 +1,53 @@
+/**
+ * Step 1 of a pack answer: sort the question into one of six kinds and name what to look up.
+ * One small Haiku call returns the whole plan; planFallback covers a failed call so a question never dies here.
+ */
+export type Kind = "checkin" | "why" | "rank" | "catchup" | "didhe" | "other";
+export type Topic = "iq" | "trade_cap" | "insider" | "off_court" | "analytics";
+export interface Plan { kind: Kind; topic: Topic; players: string[]; teams: string[]; people: string[]; queries: string[]; focus: string[]; days: number; rank_by: "best" | "worst" | null; rank_pool: "players" | "teams" | "contracts" | "rookies" | "injuries" | "topics" | null }
+
+export const TEAMS_FULL = ["Atlanta Hawks", "Boston Celtics", "Brooklyn Nets", "Charlotte Hornets", "Chicago Bulls", "Cleveland Cavaliers", "Dallas Mavericks", "Denver Nuggets", "Detroit Pistons", "Golden State Warriors", "Houston Rockets", "Indiana Pacers", "Los Angeles Clippers", "Los Angeles Lakers", "Memphis Grizzlies", "Miami Heat", "Milwaukee Bucks", "Minnesota Timberwolves", "New Orleans Pelicans", "New York Knicks", "Oklahoma City Thunder", "Orlando Magic", "Philadelphia 76ers", "Phoenix Suns", "Portland Trail Blazers", "Sacramento Kings", "San Antonio Spurs", "Toronto Raptors", "Utah Jazz", "Washington Wizards"];
+const NICK: Record<string, string> = { cavs: "Cleveland Cavaliers", mavs: "Dallas Mavericks", wolves: "Minnesota Timberwolves", sixers: "Philadelphia 76ers", blazers: "Portland Trail Blazers", okc: "Oklahoma City Thunder", dubs: "Golden State Warriors", pels: "New Orleans Pelicans", griz: "Memphis Grizzlies", nugs: "Denver Nuggets" };
+/** Team names said in a question, by full name, last word or common nickname. */
+export function teamsIn(q: string): string[] {
+  const low = ` ${q.toLowerCase().replace(/[^a-z0-9 ]+/g, " ")} `, out: string[] = [];
+  for (const t of TEAMS_FULL) if (low.includes(` ${t.toLowerCase().split(" ").pop()} `)) out.push(t);
+  for (const [n, t] of Object.entries(NICK)) if (low.includes(` ${n} `) && !out.includes(t)) out.push(t);
+  return out;
+}
+
+const strs = { type: "array", items: { type: "string" } };
+export const PLAN_SCHEMA = { type: "object", additionalProperties: false, required: ["kind", "topic", "players", "teams", "people", "queries", "focus", "days", "rank_by", "rank_pool"], properties: {
+  kind: { type: "string", enum: ["checkin", "why", "rank", "catchup", "didhe", "other"] }, topic: { type: "string", enum: ["iq", "trade_cap", "insider", "off_court", "analytics"] },
+  players: strs, teams: strs, people: strs, queries: strs, focus: strs, days: { type: "integer" },
+  rank_by: { type: "string", enum: ["best", "worst", "none"] }, rank_pool: { type: "string", enum: ["players", "teams", "contracts", "rookies", "injuries", "topics", "none"] } } };
+export const PLAN_SYSTEM = `You plan the research for one NBA question. A search engine then looks through podcast transcripts and newsletters. You do not answer the question.
+
+kind:
+- checkin: how is one player doing, or what is happening with him.
+- why: why a team (or a situation) is the way it is.
+- rank: an ordered list of players, teams or contracts.
+- catchup: a recap, what did I miss, the story of a team or of the league.
+- didhe: what a named commentator thinks or said, whether anyone said something, whether anyone changed their mind.
+- other: trades, comparisons, rules, tactics, league trends, anything else.
+topic, the expertise that matters most: iq (how players and teams play), trade_cap (trades, contracts, cap), insider (reported news, injury status), off_court (business, league policy, personalities), analytics (what the numbers mean).
+players: NBA players the question is about, as written in the question, corrected to a full name only when you are sure. teams: full team names. people: media voices named (hosts, analysts), never players.
+queries: 3 or 4 different searches, 4 to 10 words each, phrased the way a host would say it out loud. Cover different angles: the cause, the most recent change, the opposite view. Do not guess facts, trades or injuries.
+focus: up to 6 single lowercase words that a passage on exactly this question would contain, not names.
+days: how far back matters: 0 for the whole season, 30 for "last month", 7 for "this week".
+rank_by and rank_pool: only for rank and league-wide catchup questions, otherwise "none".`;
+
+const arr = (v: unknown, n: number) => (Array.isArray(v) ? [...new Set(v.map((x) => String(x).trim()).filter(Boolean))].slice(0, n) : []);
+export function cleanPlan(p: any, question: string): Plan {
+  const kinds: Kind[] = ["checkin", "why", "rank", "catchup", "didhe", "other"], topics: Topic[] = ["iq", "trade_cap", "insider", "off_court", "analytics"];
+  const teams = arr(p?.teams, 3).map((t) => TEAMS_FULL.find((x) => x.toLowerCase() === t.toLowerCase()) ?? teamsIn(t)[0]).filter(Boolean) as string[];
+  const queries = arr(p?.queries, 4).map((q) => q.slice(0, 120));
+  return { kind: kinds.includes(p?.kind) ? p.kind : "other", topic: topics.includes(p?.topic) ? p.topic : "iq", players: arr(p?.players, 3), teams: [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: arr(p?.people, 2),
+    queries: queries.length ? queries : [question.slice(0, 200)], focus: arr(p?.focus, 6).map((x) => x.toLowerCase()).filter((x) => /^[a-z-]{3,}$/.test(x)), days: Math.min(Math.max(Math.floor(Number(p?.days) || 0), 0), 120),
+    rank_by: p?.rank_by === "best" || p?.rank_by === "worst" ? p.rank_by : null, rank_pool: ["players", "teams", "contracts", "rookies", "injuries", "topics"].includes(p?.rank_pool) ? p.rank_pool : null };
+}
+export function planFallback(question: string): Plan {
+  const q = question.toLowerCase();
+  const kind = /\b(top \d+|rank|best|worst|most improved)\b/.test(q) ? "rank" : /\b(catch me up|recap|did i miss|story of|last (week|month))\b/.test(q) ? "catchup" : /\b(did (he|she|anyone|they)|really say|think of|think about|changed? their mind)\b/.test(q) ? "didhe" : /^(why|what('s| is) (wrong|going on)|what happened)/.test(q) ? "why" : /^how (has|is|have)/.test(q) ? "checkin" : "other";
+  return cleanPlan({ kind, topic: /trade|contract|cap\b/.test(q) ? "trade_cap" : "iq", queries: [question], rank_pool: kind === "rank" ? "players" : null, days: /month/.test(q) ? 30 : /week/.test(q) ? 7 : 0 }, question);
+}

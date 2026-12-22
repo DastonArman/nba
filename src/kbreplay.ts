@@ -10,7 +10,7 @@ import { checkAnswer } from "./kbanswercheck";
  *  2. Model replay (Haiku 5.5 weekly, Sonnet 5.5 A/B only on request, at most monthly): Anthropic Messages API + MCP connector against the LIVE server,
  *     full tool trace stored. Every paid call goes through reserveEval(): HARD CAP $5/month for answer evals, enforced here in code. */
 export const EVAL_CAP_USD = 5;
-export const PRICES: Record<string, { in: number; out: number }> = { "claude-haiku-5-5": { in: 0.10, out: 0.50 }, "claude-sonnet-5-5": { in: 2, out: 10 } }; // USD per MTok, checked Dec 16 2026
+export const PRICES: Record<string, { in: number; out: number }> = { "claude-haiku-5-5": { in: 0.10, out: 0.50 }, "claude-sonnet-5-5": { in: 2, out: 10 }, "claude-sonnet-5-6": { in: 2, out: 10 } }; // USD per MTok, checked Dec 16 2026
 export const MODELS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5" };
 export const MCP_BETA = "mcp-client-2025-11-20";
 export const REPLAY_PREFIX = "[replay] ";

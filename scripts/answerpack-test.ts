@@ -1,0 +1,68 @@
+// Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
+import { DatabaseSync } from "node:sqlite";
+import { cleanPlan, planFallback, teamsIn } from "../src/answerplan";
+import { buildAnswerPack, changedMinds, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
+import { packSystem } from "../src/answerstyle";
+
+let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.error("FAIL", m, x); } };
+
+// planning
+ok(teamsIn("Why are the Cavs and Blazers bad?").join() === "Portland Trail Blazers,Cleveland Cavaliers", "nicknames", teamsIn("Why are the Cavs and Blazers bad?"));
+ok(planFallback("Give me top 10 list of players this year only").kind === "rank", "fallback rank");
+ok(planFallback("Why is the Cavs defense so bad?").teams[0] === "Cleveland Cavaliers", "fallback team");
+ok(cleanPlan({ kind: "nope", queries: [], days: 9999 }, "hello there").kind === "other", "bad kind"); ok(cleanPlan({ days: 9999 }, "x y z").days === 120, "days capped");
+// ratings: transcripts say "Steve Jones", the ratings say "Steve Jones Jr."
+const R = ratingsFrom([{ person: "Steve Jones Jr.", strength: "iq", rating: "Gold" }, { person: "Nate Duncan", strength: "trade_cap", rating: "Gold" }, { person: "Tim Legler", strength: "analytics", rating: "Average" }]);
+ok(tierOf(R, "Steve Jones", "iq").tier === 3, "Jr. matches"); ok(tierOf(R, "Nate Duncan", "iq").tier === 1, "gold elsewhere is not gold here"); ok(tierOf(R, "Tim Legler", "analytics").tier === 0, "average is average"); ok(personKey("Coach Daniel (Daniel Li)") === "daniel li", "label noise");
+// stretches cover the season with no gap
+const st = stretches("2026-10-20", new Date("2026-12-22T12:00:00Z")); ok(st.length === 4 && st.every((b, i) => i === 0 || b.from === st[i - 1].to) && st[3].from === "2026-12-08", "stretches", st);
+ok(stretches("2026-10-20", new Date("2026-10-28T00:00:00Z")).length === 1, "early season");
+
+// research on a small database
+const db = new DatabaseSync(":memory:");
+db.exec(`CREATE TABLE sources(id INTEGER PRIMARY KEY,name TEXT);CREATE TABLE items(id INTEGER PRIMARY KEY,source_id,title,url,published_at,ep_status);CREATE TABLE segments(id INTEGER PRIMARY KEY,item_id,idx,start_s,speaker,probably DEFAULT 0,kind DEFAULT 'analysis',text);
+CREATE TABLE passages(id INTEGER PRIMARY KEY,seg_id,item_id,off,text);CREATE VIRTUAL TABLE passages_fts USING fts5(text,content='passages',content_rowid='id');
+CREATE TABLE positions(id INTEGER PRIMARY KEY,item_id,variant,speaker,holder,holder_kind,attributed_source,facet,polarity,polarity_basis,centrality,speech_act,word_count,summary,said_at,status);CREATE TABLE position_entities(position_id,entity,role);CREATE TABLE position_quotes(position_id,segment_id,quote,role);CREATE TABLE source_ratings(person,strength,rating);
+INSERT INTO sources VALUES(1,'Test Pod (audio)');INSERT INTO source_ratings VALUES('Gold Guy','iq','Gold');`);
+const add = (id: number, d: string, sp: string, text: string, pol: string, ent = "ziggy marlow", facet = "player_eval") => {
+  db.prepare("INSERT INTO items VALUES(?,1,?,?,?,'live')").run(id, `Ep ${id}`, `https://x.test/${id}`, d); db.prepare("INSERT INTO segments(id,item_id,idx,start_s,speaker,text) VALUES(?,?,1,30,?,?)").run(id, id, sp, text);
+  db.prepare("INSERT INTO passages VALUES(?,?,?,0,?)").run(id, id, id, text); db.prepare("INSERT INTO passages_fts(rowid,text) VALUES(?,?)").run(id, text);
+  db.prepare("INSERT INTO positions VALUES(?,?,'main',?,NULL,'speaker',NULL,?,?,'firm','segment','genuine',50,?,?,'ok')").run(id, id, sp, facet, pol, "sum", d); db.prepare("INSERT INTO position_entities VALUES(?,?,'primary')").run(id, ent); db.prepare("INSERT INTO position_quotes VALUES(?,?,?,'thesis')").run(id, id, text.slice(0, 40));
+};
+add(1, "2026-10-28", "Gold Guy", "Ziggy Marlow is flying to start the year and nobody can stay in front of him.", "positive");
+add(2, "2026-11-20", "Pod Host", "Marlow has cratered since the point guard went down, he is shooting 34 percent.", "negative");
+add(3, "2026-12-15", "Gold Guy", "I was wrong early, Marlow is not a starter on a good team, but the last week was great.", "negative");
+add(4, "2026-12-18", "Pod Host", "Marlow is back. Twenty seven last night and the lift is back in the jumper.", "positive");
+const deps = { qk: async (s: string, b: unknown[] = []) => db.prepare(s).all(...(b as any[])) as any[], qs: null, visible: "i.ep_status = 'live'", search: async () => [{ seg: 4, quote: "Marlow is back." }], stats: async () => ({ error: "none" }), now: new Date("2026-12-22T12:00:00Z") };
+const plan = cleanPlan({ kind: "checkin", topic: "iq", players: ["Marlow"], queries: ["marlow slump", "marlow lately"], focus: ["jumper"] }, "How has Marlow been?");
+const main = async () => {
+  const pack = await buildAnswerPack(plan, deps);
+  ok(pack.subjects[0]?.entity === "ziggy marlow", "last name resolves", pack.subjects); ok(pack.subjects[0]?.turns === 4 && pack.subjects[0]?.turns14 === 2 && pack.subjects[0]?.rated14[0] === "Gold Guy", "counts", pack.subjects);
+  // names as the live library stores them: a short stray entry, and transcript spellings of the same person
+  const names: Record<string, number> = { "nikola jokic": 489, jokic: 12, "jacoby walter": 36, "mark walter": 27, "darryn peterson": 235, "darian peterson": 4, "jeff peterson": 2 };
+  const nq = async (_s: string, b: unknown[] = []) => Object.entries(names).filter(([e]) => new RegExp("^" + String(b[0]).replace(/%/g, ".*") + "$").test(e)).sort((a, b) => b[1] - a[1]).map(([entity, k]) => ({ entity, n: k }));
+  ok((await resolveSubject(nq, "Jokic", "player"))?.entity === "nikola jokic", "most discussed spelling wins"); ok((await resolveSubject(nq, "Ja'Kobe Walter", "player"))?.entity === "jacoby walter" && sound("mark") !== sound("jacoby"), "found by sound");
+  ok((await resolveSubject(nq, "Darryn Peterson", "player"))?.entities.join() === "darryn peterson,darian peterson", "spellings merged, other people left out"); ok((await resolveSubject(nq, "Nobody Walter", "player")) === null, "no wrong-person fallback");
+  ok(pack.passages.length === 4 && pack.passages[0].date === "2026-10-28", "every stretch, oldest first", pack.passages.map((p) => p.seg)); ok(passageTitle(pack.passages[0]).includes("[Gold on basketball IQ]") && !passageTitle(pack.passages[0]).includes("(audio)"), "title", passageTitle(pack.passages[0]));
+  ok(packHeader(pack).includes("2 times in 2 episodes in the last 14 days"), "header");
+  for (const k of ["why", "rank", "catchup", "didhe", "other"] as const) { const p = await buildAnswerPack({ ...plan, kind: k, players: k === "rank" || k === "catchup" ? [] : plan.players, rank_pool: "players", rank_by: "best" }, deps); ok(p.passages.length >= 2, `${k} pack`, p.passages.length); }
+  const cm = await buildAnswerPack({ ...plan, kind: "didhe" }, { ...deps, search: async () => [] }); ok(cm.passages.length === 4, "both sides of a changed mind", cm.passages.map((p) => p.why));
+  ok(packSystem("checkin", "Dec 22", null).length < 9000, "prompt size", packSystem("checkin", "Dec 22", null).length);
+
+  // the quote check
+  const src = "He gets into the paint. I think he is a star right now. But he cannot guard anybody, so I would not close with him. The lift is back.";
+  const base = { ...pack, passages: [{ ...pack.passages[0], seg: 90, speaker: "Gold Guy", text: src, date: "2026-12-15" }, { ...pack.passages[1], seg: 91, speaker: "Pod Host", text: "The defense is a mess every night, and everybody knows it.", date: "2026-12-16" }] } as AnswerPack;
+  const turns = new Map(base.passages.map((p) => [p.seg, p.text])); const g = (t: string, j: any = null) => guardAnswer(t, base, turns, "How has Marlow been?", j);
+  let r = await g('He is good. Gold Guy said "I think he is a star right now."'); ok(/But he cannot guard anybody/.test(r.text) && r.log[0].action === "expanded", "dropped but is put back", r.text);
+  r = await g('Pod Host said "The defense is a mess every night" on Test Pod.'); ok(r.log[0].action === "ok" && r.verbatim === 1 && r.segs[0] === 91, "clean quote stays", r.log);
+  r = await g('Gold Guy said he is "an absolute lock to win everything" this year.'); ok(!r.text.includes('"') && r.log[0].action === "unquoted", "invented quote loses its marks", r.text);
+  r = await g('Marlow is fun. Gold Guy said "The defense is a mess every night" last week. He scores.'); ok(!/mess/.test(r.text) && /Marlow is fun\./.test(r.text) && /He scores\./.test(r.text), "wrong speaker removed cleanly", r.text);
+  r = await g("Marlow is back. There is nothing in the library on him since mid-December. He scores 27."); ok(!/library/.test(r.text) && r.absence_dropped.length === 1 && /He scores 27/.test(r.text), "false nothing-recent dropped", r.text);
+  r = await g('- **Lift:** Gold Guy says "The lift is back."\n- Two', async () => ["reverses"]); ok(!/lift/i.test(r.text) && /- Two/.test(r.text), "reversed bullet dropped", r.text);
+  r = await g("Marlow scores 88 a game, like Marlo Dent."); ok(r.numbers_unseen[0] === "88" && r.leaked.length === 1, "unseen number and sample leak noticed", r);
+  ok(sentencesOf("One. Two? Three").length === 3 && locate("he is a star", sentencesOf(src))?.a === 1 && quotesIn('a "b c" "one two three"').length === 1, "helpers");
+  ok(parseVerdicts('["preserves","reverses"]', 2)[1] === "reverses", "verdicts"); ok(changedMinds([]).length === 0, "no minds");
+  console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
+};
+main();
