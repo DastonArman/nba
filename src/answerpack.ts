@@ -127,14 +127,20 @@ export function injuryNews(text: string, names: string[]): { score: number; quot
   ss.forEach((s, i) => { if (!low.some((re) => re.test(fold(s)))) return; const near = ss.slice(Math.max(0, i - 1), i + 3).join(" "), w = kinds(near, WHEN), b = kinds(near, BODY), score = b ? w * 2 + Math.min(b, 3) : 0; if (score > best.score) best = { score, quote: s }; });
   return best;
 }
+const ASKS = /\b(?:when|how (?:long|soon|close)|back|return\w*|timetable|timeline|update)\b/i;
+/** "When is he returning?" "I would guess mid to late January": the reply never says his name, so it is read together with the turn that asked (Zach Lowe, Dec 17 2026, missed at first). */
+export function replyNews(text: string, next: string, names: string[]): { score: number; quote: string } | null {
+  const end = text.split(/(?<=[.!?])\s+/).slice(-6), low = fold(end.join(" ")); if (!end.some((x) => /\?["”]?$/.test(x.trim()) && ASKS.test(x)) || !names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(low))) return null;
+  const head = next.split(/(?<=[.!?])\s+/).slice(0, 4), hit = head.find((s) => s.match(WHEN)); return hit ? { score: 6, quote: hit } : null;
+}
 /** The newest things said about one player's recovery, plus the few older ones that say the most (the first estimate usually sits there). */
-export async function recoveryNews(d: Pick<Deps, "qk" | "visible">, s: Named, start: string, n: number): Promise<{ seg: number; quote: string; score: number }[]> {
-  const rows = await d.qk(`SELECT p.seg_id seg, sg.text, substr(i.published_at,1,10) d FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id WHERE passages_fts MATCH ? AND sg.kind != 'ad' AND ${d.visible} AND i.published_at >= ? ORDER BY i.published_at DESC LIMIT 500`,
-    [`(${await mentionMatch(s)}) AND (injur* OR surg* OR rehab* OR return* OR sidelined OR timetable OR timeline OR evaluated OR reevaluated OR week OR weeks OR month OR months OR healthy OR cleared OR knee OR ankle OR hamstring OR calf OR foot OR "come back" OR "comes back" OR "coming back" OR "gets back" OR "be back")`, start]);
+export async function recoveryNews(d: Pick<Deps, "qk" | "visible">, s: Named, start: string, n: number): Promise<{ seg: number; quote: string; score: number; asked?: string }[]> {
+  const rows = await d.qk(`SELECT p.seg_id seg, sg.text, substr(i.published_at,1,10) d, nx.id nid, nx.text ntext FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id LEFT JOIN segments nx ON nx.item_id = sg.item_id AND nx.idx = sg.idx + 1 AND nx.kind != 'ad' WHERE passages_fts MATCH ? AND sg.kind != 'ad' AND ${d.visible} AND i.published_at >= ? ORDER BY i.published_at DESC LIMIT 500`,
+    [`(${await mentionMatch(s)}) AND (injur* OR surg* OR rehab* OR return* OR sidelined OR timetable OR timeline OR evaluated OR reevaluated OR week OR weeks OR month OR months OR healthy OR cleared OR knee OR ankle OR hamstring OR calf OR foot OR "come back" OR "comes back" OR "coming back" OR "gets back" OR "get back" OR "be back")`, start]);
   const seen = new Set<number>(), names = [fold(s.name), fold(s.name).replace(/ (?:jr|sr|ii|iii)\.?$/, "").split(" ").pop()!, ...s.entities.map(fold)];
-  const xs = rows.filter((r) => !seen.has(r.seg) && seen.add(r.seg)).map((r) => ({ seg: Number(r.seg), d: String(r.d), ...injuryNews(String(r.text), names) })).filter((x) => x.score >= 3);
+  const xs = rows.filter((r) => !seen.has(r.seg) && seen.add(r.seg)).flatMap((r): { seg: number; d: string; score: number; quote: string; asked?: string }[] => { const a = r.nid ? replyNews(String(r.text), String(r.ntext), names) : null; return [...(a ? [{ seg: Number(r.nid), d: String(r.d), ...a, asked: String(r.text).slice(-300) }] : []), { seg: Number(r.seg), d: String(r.d), ...injuryNews(String(r.text), names) }]; }).filter((x) => x.score >= 3);
   const fresh = xs.slice(0, Math.ceil(n * 0.7)), older = xs.slice(fresh.length).sort((a, b) => b.score - a.score).slice(0, n - fresh.length);
-  return [...fresh, ...older].map((x, i) => ({ seg: x.seg, quote: x.quote, score: 9 - i * 0.05 }));
+  return [...fresh, ...older].map((x, i) => ({ seg: x.seg, quote: x.quote, score: 9 - i * 0.05, asked: x.asked }));
 }
 
 // ---------- the build ----------
@@ -277,12 +283,12 @@ async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since
   for (let i = 0; i < wants.length; i += 80) for (const r of await d.qk(`SELECT sg.id, sg.item_id, sg.idx, sg.text, sg.speaker, sg.probably, sg.start_s, i.title, i.url, substr(i.published_at,1,10) d, s.name show,
       (SELECT COALESCE(x.speaker,'Unknown') || ': ' || substr(x.text, -400) FROM segments x WHERE x.item_id = sg.item_id AND x.idx < sg.idx AND x.kind != 'ad' ORDER BY x.idx DESC LIMIT 1) prev
       FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.id IN (SELECT value FROM json_each(?)) AND ${d.visible}`, [JSON.stringify(wants.slice(i, i + 80).map((w) => w.seg))])) by.set(r.id, r);
-  const wide = plan.kind === "didhe", out: Passage[] = [];
+  const wide = plan.kind === "didhe", ask = wide || plan.kind === "injury", out: Passage[] = [];
   for (const w of wants) {
     const r = by.get(w.seg); if (!r || r.d < since) continue; // meaning search can bring back last season
     const t = tierOf(R, r.speaker, plan.topic), text = sentWindow(String(r.text), w.quote ?? "", wide ? 3600 : 2400, wide ? 1600 : 1000);
     out.push({ seg: r.id, item: r.item_id, idx: r.idx, speaker: cleanSpeaker(r.speaker), show: cleanShow(r.show), episode: r.title, date: r.d, link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, text,
-      before: r.prev && (wide || r.text.length < 500) ? r.prev : null, tier: t.tier, rated: t.label, why: w.why, probably: !!r.probably, relayed: w.relayed ?? null, score: w.score });
+      before: r.prev && (ask || r.text.length < 500) ? r.prev : null, tier: t.tier, rated: t.label, why: w.why, probably: !!r.probably, relayed: w.relayed ?? null, score: w.score });
   }
   return out;
 }

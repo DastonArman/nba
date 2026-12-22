@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { hurtIn, injuryExtras } from "../src/injuries";
 import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
 import { byTheme, themeOf } from "../src/answertheme";
@@ -73,6 +73,7 @@ const main = async () => {
     ok(P("When is Marlow coming back?").kind === "injury" && P("how long is he out").kind === "injury" && P("How has Marlow been since his return?").kind === "checkin" && P("Why are they winning with Marlow hurt?", "why").kind === "why" && P("How did the injury affect his shooting?").kind === "checkin", "only when the injury is the question");
     ok(cleanPlan({ kind: "injury", queries: ["x"] }, "Which injuries matter right now?").rank_pool === "injuries", "no name means the league"); ok(planFallback("When will the Cavs get healthy, any timetable?").kind === "injury", "fallback");
     const news = "I like him. Marlow (knee) could be back in late December, he is targeting January. Then the Hawks won.", a = injuryNews(news, ["marlow"]); ok(a.score >= 3 && a.quote.startsWith("Marlow (knee)") && injuryNews("Marlow had 30 this week. What a game.", ["marlow"]).score === 0 && injuryNews("Smith is out two weeks with a knee injury.", ["marlow"]).score === 0, "recovery news is about him", a);
+    ok(replyNews("Can't wait. When is Marlow returning? Have we heard?", "I would guess mid to late January, based on what I've heard. Kyrie left.", ["marlow"])?.quote.startsWith("I would guess") === true && replyNews("When is Smith returning?", "Maybe January.", ["marlow"]) === null && replyNews("Marlow is back.", "In January they play.", ["marlow"]) === null, "a reply that never says his name");
     add(5, "2026-12-12", "Pod Host", "Marlow is out with a knee injury and could be back in two weeks, he has resumed on-court work.", "neutral", "ziggy marlow", "injury_status"); add(6, "2026-10-30", "Gold Guy", "Marlow will miss up to two months after knee surgery.", "negative", "ziggy marlow", "injury_status");
     const R1 = { id: 9, name: "Ziggy Marlow", team: "Test", abbr: "TST", status: "Out", c: "Marlow (knee) has been ruled out for Monday's game.", lc: "Marlow remains without a firm timetable.", ra: "2026-12-20T22:56Z", d: "2026-12-22", seen: "2026-12-22" };
     const qs = async (s: string) => (/injury_history/.test(s) ? [{ id: 9, c: "Marlow underwent surgery.", ra: "2026-10-29T18:00Z" }, { id: 9, c: "x", ra: "2026-12-20T22:56Z" }] : /injury_latest/.test(s) ? [R1] : []);

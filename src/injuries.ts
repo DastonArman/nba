@@ -22,7 +22,7 @@ export async function injuryExtras(qs: Q, qk: Q, visible: string, question: stri
   if (asksInjury(question)) for (const r of hurt.slice(0, 2)) {
     const s = await resolveSubject(qk, r.name, "player"); if (!s) continue;
     const got = await recoveryNews({ qk, visible }, s, seasonStart(now), 8), text = new Map((await qk("SELECT id, text FROM segments WHERE id IN (SELECT value FROM json_each(?))", [JSON.stringify(got.map((x) => x.seg))])).map((x) => [Number(x.id), String(x.text)]));
-    for (const x of got) if (text.has(x.seg)) news.push({ segment_id: x.seg, text: around(text.get(x.seg)!, x.quote) });
+    for (const x of got) if (text.has(x.seg)) news.push({ segment_id: x.seg, text: `${x.asked ? `(Replying to: "${x.asked}") ` : ""}${around(text.get(x.seg)!, x.quote)}` });
   }
   return { report, news };
 }
