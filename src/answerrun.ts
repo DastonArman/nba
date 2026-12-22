@@ -119,7 +119,7 @@ export function metricsOf(pack: AnswerPack, g: Guarded, srcs: PackSource[]) {
 }
 
 // ---------- taste test queue ----------
-export const TASTE_CAP_USD = 6;
+export const TASTE_CAP_USD = 6.5; // raised once from 6 on his card, Dec 22 2026, for the sealed 30
 const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_packs (qid TEXT NOT NULL, ver TEXT NOT NULL, at INTEGER NOT NULL, question TEXT NOT NULL, pack TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, ms INTEGER, PRIMARY KEY (qid, ver))",
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
@@ -163,7 +163,7 @@ export async function calibrateTick(env: Env): Promise<void> {
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:cal', ?)").bind(JSON.stringify({ at: new Date().toISOString(), caught, of: set.filter((x) => x.planted).length, alarms, clean: set.filter((x) => !x.planted).length, errors, out })).run();
 }
 
-/** Cron hook, idle unless rows are queued and jobs_settings taste_run = 1. Hard stop at the approved $6, and when December nears its cap. */
+/** Cron hook, idle unless rows are queued and jobs_settings taste_run = 1. Hard stop at the approved cap, and when December nears its cap. */
 export async function tasteTick(env: Env, runOld: (question: string) => Promise<{ text: string; sources: string; usd: number }>): Promise<void> {
   if ((await getSetting(env, "taste_run")) !== "1") return;
   for (const s of DDL) await env.DB.prepare(s).run();
