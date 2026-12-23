@@ -36,15 +36,6 @@ import { esc, fmtDate, loginPage, nav, page } from "./ui";
 import { boardFragment, gameFragment, gamePage, gamesPage, liveReadTick, startGame } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
-interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
-interface ItemRow { id: number; title: string; author: string; published_at: string; source: string }
-
-function ftsQuery(q: string): string | null {
-  const t = q.match(/[\p{L}\p{N}']+/gu);
-  return t && t.length ? t.map((w) => `"${w.replace(/"/g, "")}"`).join(" ") : null;
-}
-
-
 async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
     `SELECT i.*, s.name source FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,

@@ -1,8 +1,7 @@
 import type { Env } from "./ingest";
-import { rrf, meaningHits } from "./kbembed";
+import { meaningHits } from "./kbembed";
 import { passageLists } from "./kbpassages";
-import { searchSegments, expandTerms, relayHint } from "./contract";
-import { searchTerms } from "./ask";
+import { searchSegments, relayHint } from "./contract";
 import { visibleCond } from "./kbchange";
 import { cite } from "./kbcite";
 import { fuseSegments, queryPositions, nameLikes, sentWindow, fold, like, link, coverage } from "./kbtools";

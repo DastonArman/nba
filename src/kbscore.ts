@@ -184,8 +184,9 @@ export async function scoreItem(env: Env, run: any, item: any, q: any, cal: Cali
 export async function scoreTick(env: Env): Promise<void> {
   await ensureReplay(env);
   const cal = await getCalibration(env);
-  const speakers = (await env.DB.prepare("SELECT DISTINCT speaker FROM segments WHERE speaker IS NOT NULL AND speaker NOT LIKE 'Guest %' LIMIT 400").all<{ speaker: string }>()).results.map((r) => r.speaker);
   const rows = (await env.DB.prepare("SELECT i.*, r.id rid FROM replay_items i JOIN replay_runs r ON r.id = i.run_id WHERE i.answer IS NOT NULL AND (i.scored IS NULL OR (? = 1 AND json_extract(i.scored, '$.judged') = 0 AND r.at > ?)) ORDER BY r.at, i.qid LIMIT 3").bind(cal?.usable.length ? 1 : 0, Math.floor(Date.now() / 1000) - 14 * 86400).all<any>()).results;
+  // only when there is something to score: this runs every minute and the speaker list reads the whole segments index
+  const speakers = rows.length ? (await env.DB.prepare("SELECT DISTINCT speaker FROM segments WHERE speaker IS NOT NULL AND speaker NOT LIKE 'Guest %' LIMIT 400").all<{ speaker: string }>()).results.map((r) => r.speaker) : [];
   const touched = new Set<string>();
   for (const it of rows) {
     touched.add(it.run_id);
