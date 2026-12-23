@@ -214,13 +214,13 @@ export default {
 
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData(), uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
-      const r = await checkLogin(env, uid, pw);
+      const r = await checkLogin(env, req, uid, pw);
       if (r.ok) return new Response(null, { status: 302, headers: { location: "/", "set-cookie": await makeSessionCookie(env.SESSION_SECRET, uid) } });
       return loginPage(r.reason);
     }
     if (url.pathname === "/logout") return new Response(null, { status: 302, headers: { location: "/", "set-cookie": clearCookie() } });
 
-    const user = await sessionUser(req, env.SESSION_SECRET);
+    const user = await sessionUser(req, env);
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
 
     if (url.pathname === "/api/chat" && req.method === "POST") {
@@ -255,7 +255,8 @@ export default {
       const f = await req.formData(), target = String(f.get("for") ?? ""), pw = String(f.get("pw") ?? "");
       if (target !== user.id && user.id !== "daston") return new Response("forbidden", { status: 403 });
       try { await setPassword(env, target, pw); } catch (e) { return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent(String(e).replace("Error: ", "")) } }); }
-      return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent("Saved.") } });
+      // a new password ends that person's older sessions, so whoever changed their own gets a fresh one here
+      return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent("Saved."), ...(target === user.id ? { "set-cookie": await makeSessionCookie(env.SESSION_SECRET, target) } : {}) } });
     }
 
     const m = url.pathname.match(/^\/item\/(\d+)$/);
