@@ -8,6 +8,16 @@ import { ingestItems, type Env, type InItem } from "./ingest";
 export const ISC_FEED = "https://bsky.app/profile/instreetclothes.bsky.social/rss";
 export const ISC_SOURCE = "In Street Clothes";
 const EVERY_S = 6 * 3600;
+const RETRY_S = 15 * 60;
+
+/** A feed poll failed: record why (the watchdog alerts when a feed has not worked for a day) and try again in 15 minutes, not every minute. */
+export async function feedFailed(env: Env, feed: "isc" | "hoops" | "bsky", e: unknown, nowS = Math.floor(Date.now() / 1000)): Promise<void> {
+  const every = feed === "hoops" ? 3 * 3600 : EVERY_S;
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES (?, ?)").bind(`${feed}_last`, String(nowS - every + RETRY_S)),
+    env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(`${feed}:error`, JSON.stringify({ at: nowS, error: String((e as Error)?.message ?? e).slice(0, 300) })),
+  ]);
+}
 const NBA_RE = /\bNBA\b|\bbasketball\b|\bG[- ]League\b/i;
 
 const unxml = (s: string) => s
@@ -122,8 +132,8 @@ export async function bskyTick(env: Env, fetcher: typeof fetch = fetch, nowS = M
       total.added += res.added; total.duplicate += res.duplicate; total.skipped += res.skipped;
     } catch (e) { errors.push(`${a.handle}: ${(e as Error).message}`); }
   }
-  // only mark the run done if at least one account worked, so a full outage retries next cron
-  if (errors.length < BSKY_ACCOUNTS.length) await env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('bsky_last', ?)").bind(String(nowS)).run();
+  if (errors.length === BSKY_ACCOUNTS.length) throw new Error(`every account failed, first: ${errors[0]}`);
+  await env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('bsky_last', ?)").bind(String(nowS)).run();
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('bsky:last', ?)").bind(JSON.stringify({ at: nowS, ...total, errors })).run();
   return { ...total, errors };
 }

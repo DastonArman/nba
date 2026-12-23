@@ -2,7 +2,6 @@ import type { Env } from "./ingest";
 import { getSetting, setSetting } from "./jobs";
 import { runKbTool } from "./kbtools";
 import { getEvidence } from "./kbevidence";
-import { checkAnswer } from "./kbanswercheck";
 
 /** Answer-quality replay (Dec 16 plan). Two cheap layers:
  *  1. Retrieval eval ($0): runs the tool code directly on a fixed question set, in 'legacy' (search_corpus) and 'evidence' (get_evidence) modes,

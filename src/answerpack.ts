@@ -17,7 +17,7 @@ import type { Chart } from "./answerchart";
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number; gist?: string; short?: string; early?: boolean }
 export interface Subject { name: string; kind: "player" | "team"; entity: string; turns: number; episodes: number; turns14: number; episodes14: number; last: string | null; rated14: string[] }
-export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[] }
+export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[]; /** Decided on everything found, before a pick narrows it: a pick made mostly of one-line takes is not a quiet library. */ thin?: boolean }
 export interface Deps { qk: Q; visible: string; search: (query: string, o: { since?: string; speaker?: string; strong: boolean }) => Promise<{ seg: number; quote?: string }[]>; stats: (a: { player?: string; team?: string }) => Promise<any>; qs: Q | null; now?: Date }
 
 /** 80,000 tokens is the ceiling (Haiku's price is 5x above 100,000). About 3.6 characters a token, so this stays near 55,000. */
@@ -165,7 +165,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const perSubject = tick("positions", (async () => {
     for (const s of leagueWide ? [] : named) {
       const all = await load(`${POS_SQL(d.visible)} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(s.entities), since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
-      if (!person) briefs.push(...all);
+      briefs.push(...all); // one person too: the best-scored takes can leave out his newest (sealed test, Dec 23 2026)
       if (plan.kind === "injury") {
         const hurt = s.kind === "team" && d.qs ? (await d.qs("SELECT p.name FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE t.name = ? ORDER BY (i.status = 'Out') DESC, i.reported_at DESC LIMIT 6", [s.name])).map((r) => String(r.name)) : [];
         const who = hurt.length ? (await Promise.all(hurt.map((h) => resolveSubject(d.qk, h, "player")))).filter((x): x is Named => !!x) : [s];
@@ -175,6 +175,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
       }
       const scale = named.length > 1 ? 0.6 : 1, n = (k: number) => Math.max(2, Math.round(k * scale));
       if (plan.kind === "didhe") {
+        if (person) { const own = all.filter((p) => p.role === "primary" && p.act === "genuine"), last = new Set<number>(); for (const p of own) if (last.size < 4) last.add(p.seg); add(own.filter((p, i) => last.has(p.seg) && own.findIndex((x) => x.seg === p.seg) === i), `${person}, newest on ${s.name}`, 3); for (const x of last) used.add(x); }
         add(pickPos(all, n(person ? 20 : 10), person ? 99 : 2, used), person ? `${person} on ${s.name}` : `on ${s.name}`, 1);
         if (!person) for (const c of changedMinds(all).slice(0, 6)) { for (const p of c) if (!used.has(p.seg)) { used.add(p.seg); add([p], `${cleanSpeaker(p.speaker)}, earliest and latest view`, 2); } }
         if (!person) {
@@ -277,6 +278,8 @@ export function viewsOverTime(all: Pos[], from: string, n = 14): [Pos, Pos][] {
   return out.sort((x, y) => y[1].tier - x[1].tier || by.get(personKey(y[1].speaker))!.length - by.get(personKey(x[1].speaker))!.length).slice(0, n);
 }
 
+/** The library's dates are UTC and the reader's are Eastern: an episode posted after 7 PM looked like it came from tomorrow. */
+const todayET = (now: Date) => now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since: string): Promise<Passage[]> {
   if (!wants.length) return [];
   const by = new Map<number, any>();
@@ -286,8 +289,8 @@ async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since
   const wide = plan.kind === "didhe", ask = wide || plan.kind === "injury", out: Passage[] = [];
   for (const w of wants) {
     const r = by.get(w.seg); if (!r || r.d < since) continue; // meaning search can bring back last season
-    const t = tierOf(R, r.speaker, plan.topic), text = sentWindow(String(r.text), w.quote ?? "", wide ? 3600 : 2400, wide ? 1600 : 1000);
-    out.push({ seg: r.id, item: r.item_id, idx: r.idx, speaker: cleanSpeaker(r.speaker), show: cleanShow(r.show), episode: r.title, date: r.d, link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, text,
+    const t = tierOf(R, r.speaker, plan.topic), day = todayET(d.now ?? new Date()), text = sentWindow(String(r.text), w.quote ?? "", wide ? 3600 : 2400, wide ? 1600 : 1000);
+    out.push({ seg: r.id, item: r.item_id, idx: r.idx, speaker: cleanSpeaker(r.speaker), show: cleanShow(r.show), episode: r.title, date: r.d > day ? day : r.d, link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, text,
       before: r.prev && (ask || r.text.length < 500) ? r.prev : null, tier: t.tier, rated: t.label, why: w.why, probably: !!r.probably, relayed: w.relayed ?? null, score: w.score });
   }
   return out;
@@ -297,6 +300,19 @@ const epm = async (d: Deps): Promise<any[]> => (d.qs ? await d.qs("SELECT p.name
 const ROTATION_HURT = `SELECT p.name, t.abbr, i.status, i.short_comment c, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id
   JOIN stat_latest l ON l.entity_id = p.player_id AND l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees')
   WHERE json_extract(l.vals,'$.p_mp_48') >= 18 ORDER BY json_extract(l.vals,'$.tot') DESC LIMIT 60`;
+const TEAM_TOTALS = "SELECT t.name, l.vals, s.source_as_of d FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id LEFT JOIN snapshots s ON s.snapshot_id = l.snapshot_id WHERE l.source = 'pbpstats' AND l.dataset = 'team_totals' AND l.phase = 'regular' AND l.split = 'team' AND l.entity_kind = 'team' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'pbpstats' AND dataset = 'team_totals')";
+/** Where every team stands today. Without it a team ranking leaned on takes a month old (sealed test, Dec 23 2026). */
+export function teamTable(rows: { name: string; vals: string; d?: string | null }[]): { title: string; text: string } | null {
+  const all = rows.map((r) => { const v = JSON.parse(r.vals), off = (100 * v.Points) / v.OffPoss, def = (100 * v.OpponentPoints) / v.DefPoss; return { name: r.name, off, def, net: off - def }; }).filter((x) => Number.isFinite(x.net));
+  if (all.length < 25) return null;
+  const list = (k: "off" | "def" | "net", up: boolean) => [...all].sort((a, b) => (up ? b[k] - a[k] : a[k] - b[k])).map((x, i) => `${i + 1}. ${x.name} ${k === "net" && x[k] > 0 ? "+" : ""}${x[k].toFixed(1)}`).join("; ");
+  return { title: `Every team this season, points per 100 possessions (PBPStats${rows[0].d ? `, as of ${rows[0].d}` : ""}). These are current: an older take about a team's rank is history`, text: `Defense, points allowed, best first: ${list("def", false)}\nOffense, points scored, best first: ${list("off", true)}\nPoint margin, best first: ${list("net", true)}` };
+}
+/** The injury news of the last days, best players first. "What did I miss" left out a star's surgery and another's new injury (sealed test, Dec 23 2026). */
+export function hurtLately(rows: { name: string; abbr: string; status: string; c: string | null; ra: string | null }[], now: Date, days: number): { title: string; text: string } | null {
+  const from = iso(new Date(now.getTime() - days * DAY)), out = rows.filter((r) => r.status === "Out" && r.ra && String(r.ra).slice(0, 10) >= from && !/\b(?:out|ruled out) for \w+day's game/i.test(r.c ?? "")).slice(0, 12); // one missed game is not news
+  return out.length ? { title: `Injury news on regular players since ${from}, best players first (ESPN). A long absence for a star belongs in any catch-up. A line may name a game already played: write it as missed`, text: out.map((r) => `${r.name} (${r.abbr}): ${injuryLine(String(r.c ?? "").slice(0, 200), now, r.ra)}`).join("\n") } : null;
+}
 async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
   if (!leagueWide) for (const s of named.slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
@@ -310,6 +326,8 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
       const out = await d.qs(ROTATION_HURT);
       if (out.length) notes.push({ title: `Regular players on the ESPN injury report, ${out[0].d}. Anyone here you write about: say so. A line may name a game already played: write it as missed, never as the next game`, text: out.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date(), r.ra)}`).join("\n") });
     }
+    if (leagueWide && plan.rank_pool === "teams") { const t = teamTable(await d.qs(TEAM_TOTALS).catch(() => [])); if (t) notes.push(t); }
+    if (leagueWide && plan.kind === "catchup" && plan.rank_pool !== "injuries") { const t = hurtLately(await d.qs(ROTATION_HURT).catch(() => []), d.now ?? new Date(), plan.days || 14); if (t) notes.push(t); }
     const teams = named.filter((s) => s.kind === "team").map((s) => s.name);
     // is he hurt right now? An answer that misses that is out of date (his worst kind of bad answer)
     const ps = named.filter((s) => s.kind === "player").map((s) => fold(s.name));
@@ -329,7 +347,7 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
 }
 
 /** So little was said that the answer has to rest on the stats (Daston, Dec 22 2026: say so, then use stats). Code decides, never the writer. */
-export const isThin = (p: AnswerPack) => full(p).length < 6;
+export const isThin = (p: AnswerPack) => p.thin ?? full(p).length < 6;
 const full = (p: AnswerPack) => p.passages.filter((x) => !x.gist);
 /** The text block that leads the evidence: what day it is, what was covered, the numbers. */
 export function packHeader(p: AnswerPack): string {

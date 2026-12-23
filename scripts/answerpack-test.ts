@@ -1,4 +1,4 @@
-import { keepPicked, pickAndWrite, PICK_MAX } from "../src/answerwriter";
+import { keepPicked, pickAndWrite, PICK_MAX, spoken, withBackup } from "../src/answerwriter";
 import { GROUPED } from "../src/answertheme";
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { coverage, queryPositions } from "../src/kbtools";
@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { hurtIn, injuryExtras } from "../src/injuries";
 import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
 import { byTheme, themeOf } from "../src/answertheme";
@@ -89,6 +89,12 @@ const main = async () => {
     ok(injuryFull("A", null, deps.now) === "A" && nextGame({ events: [{ date: "2026-12-24T01:00Z", competitions: [{ status: { type: { state: "pre" } }, competitors: [{ homeAway: "away", team: { abbreviation: "MIN" } }, { homeAway: "home", team: { abbreviation: "PHX" } }] }] }] }, "MIN", deps.now) === "Dec 23 at PHX", "next game");
     db.exec("DELETE FROM position_entities WHERE position_id > 4; DELETE FROM position_quotes WHERE position_id > 4; DELETE FROM positions WHERE id > 4; DELETE FROM passages WHERE id > 4; DELETE FROM segments WHERE id > 4; DELETE FROM items WHERE id > 4; INSERT INTO passages_fts(passages_fts) VALUES('rebuild')"); }
   const cm = await buildAnswerPack({ ...plan, kind: "didhe" }, { ...deps, search: async () => [] }); ok(cm.passages.length === 4, "both sides of a changed mind", cm.passages.map((p) => p.why));
+  // Dec 23 sealed test: "did Duncan say the Warriors are for real" missed what he said that day; an episode posted at 7:21 PM ET was "dated after today"
+  { for (let i = 0; i < 26; i++) add(100 + i, "2026-11-0" + (1 + (i % 9)), "Gold Guy", `Marlow jumper note number ${i}, the jumper is real.`, "positive", "ziggy marlow", "player_eval", "jumper jumper"); add(140, "2026-12-23", "Gold Guy", "I can not imagine them winning with Marlow.", "negative", "ziggy marlow", "title_odds", "Doubts the title odds.");
+    const one = await buildAnswerPack({ ...plan, kind: "didhe", people: ["Gold Guy"] }, { ...deps, search: async () => [], now: new Date("2026-12-23T03:00:00Z") }), hit = one.passages.find((p) => p.seg === 140);
+    ok(hit !== undefined && !hit.gist && hit.why.includes("newest") && new Set(one.passages.map((p) => p.seg)).size === one.passages.length, "one person's newest view is always in", one.passages.map((p) => [p.seg, p.why]));
+    ok(hit?.date === "2026-12-22", "a date never runs past today in New York", hit?.date);
+    db.exec("DELETE FROM position_entities WHERE position_id > 4; DELETE FROM position_quotes WHERE position_id > 4; DELETE FROM positions WHERE id > 4; DELETE FROM passages WHERE id > 4; DELETE FROM segments WHERE id > 4; DELETE FROM items WHERE id > 4; INSERT INTO passages_fts(passages_fts) VALUES('rebuild')"); }
   ok(packSystem("checkin", "Dec 22", null).length < 14000, "prompt size", packSystem("checkin", "Dec 22", null).length);
 
   // the quote check
@@ -120,6 +126,8 @@ const main = async () => {
   c = await ch("Catch me up on the Rockets", "catchup", ["Houston Rockets"]); ok(c?.pts.length === 30 && c.pts.filter((p) => p.hi).length === 1 && c.pts.find((p) => p.hi)!.label === "HOU, 26th", "team among 30", c?.pts.find((p) => p.hi));
   c = await ch("Is three-point shooting down?", "other", []); ok(c?.pts.length === 3 && c.unit === "%", "league threes", c);
   ok((await ch("Did he say Jokic is washed?", "didhe", ["Nikola Jokic"])) === null && (await ch("What injuries matter?", "catchup", [])) === null && (await ch("x y z", "checkin", ["Nobody Here"])) === null, "no chart when none helps");
+  { const twelve = async (x: string) => /dunksandthrees/.test(x) && /FROM stat_latest/.test(x) ? Array.from({ length: 12 }, (_, i) => ({ name: `P${i}`, v: 12 - i })) : [], rk = (q: string) => chartFor(q, { ...pl("rank"), rank_pool: "players", rank_by: "best" } as any, [], twelve);
+    ok((await rk("Who are the best players this season?"))?.pts.length === 12 && (await rk("Best big men defenders this season?")) === null && (await rk("Top 5 rookies?")) === null && (await rk("Best defenders right now?")) === null, "the league-wide list never sits under a ranking of one group"); }
   const cn = chartNote({ form: "line", title: "T", name: "With him", pts: [{ x: "25-26", y: 110.4 }], other: { name: "League", pts: [{ x: "25-26", y: 114 }] }, unit: "", dec: 0, source: "S", as_of: null }); ok(/With him: 25-26 110\. League: 25-26 114\./.test(cn.text), "writer is told what the chart shows", cn);
   // ---- coverage ----
   const cp: any = { passages: [{ seg: 1, speaker: "A", show: "B", date: "2026-12-01", text: "x" }, { seg: 2, speaker: "A", show: "B", date: "2026-12-02", text: "y" }], dropped_segs: [9], notes: [] }, ans = "**He is hurt.**\n- **Role:** He now starts at center for them.";
@@ -221,6 +229,12 @@ const main = async () => {
     ok(seen.filter((x) => x.includes("IN (SELECT position_id")).every((x) => x.includes("+p.id IN (SELECT position_id")) && seen.some((x) => x.includes("+p.id IN")), "matching ids are not looked up once per episode");
     const b: any = await queryPositions(env, {}), c: any = await coverage(env);
     ok(counts() === 1 && b.coverage.positions === 8 && c.positions === 8, "the library is counted once, then remembered", counts()); }
+  // Dec 23 sealed test: "what did I miss" left out a star's surgery; a defense ranking used a month-old take
+  { const now = new Date("2026-12-23T20:00:00Z"), h = (name: string, status: string, c: string, ra: string) => ({ name, abbr: "TOR", status, c, ra });
+    const t = hurtLately([h("Star One", "Out", "One (knee) had surgery.", "2026-12-17T19:26Z"), h("Old News", "Out", "Out for the season.", "2026-10-30T00:00Z"), h("One Game", "Out", "Game (ankle) is out for Wednesday's game against the Heat.", "2026-12-22T00:00Z"), h("Maybe", "Day-To-Day", "x", "2026-12-22T00:00Z")], now, 7);
+    ok(t !== null && t.text.includes("Star One") && !/Old News|One Game|Maybe/.test(t.text) && hurtLately([], now, 7) === null, "a catch-up lists the week's real injuries", t);
+    const rows = Array.from({ length: 30 }, (_, i) => ({ name: `T${i}`, vals: JSON.stringify({ Points: 110 + i, OffPoss: 100, OpponentPoints: 125 - i, DefPoss: 100 }), d: "2026-12-23" })), tt = teamTable(rows);
+    ok(tt !== null && /Defense[^:]*: 1\. T29 96\.0/.test(tt.text) && /Offense[^:]*: 1\. T29 139\.0/.test(tt.text) && /Point margin[^:]*: 1\. T29 \+43\.0/.test(tt.text) && teamTable(rows.slice(0, 5)) === null, "a team ranking gets today's ratings", tt?.text.slice(0, 200)); }
   // Terra writes from Haiku's pick
   { const P = (i: number): any => ({ seg: i, item: 1, idx: i, speaker: "A", show: "S", episode: "E", date: "2026-12-01", link: null, text: `line ${i} about defense`, before: null, tier: 0, rated: "", why: "", probably: false, relayed: null, score: i });
     const pk: any = byTheme({ plan: { kind: "why" }, built: "2026-12-22T00:00:00Z", season_start: "2026-10-20", subjects: [], passages: Array.from({ length: 40 }, (_, i) => P(i)), notes: [{ title: "Stats", text: "x" }], chars: 0, dropped: 0, ms: {} } as any);
@@ -229,6 +243,18 @@ const main = async () => {
     const k = keepPicked(pk, [3, 9, 9, 1, 12, 20, 999, 40]);
     ok(k.passages.length === 6 && k.notes.filter((x: any) => x.title === GROUPED).length === 1 && k.notes.find((x: any) => x.title === GROUPED)!.text.includes("to [6]"), "the pick keeps each passage once and renumbers the groups", k.notes);
     ok(keepPicked(pk, []).passages.length === PICK_MAX, "an empty pick uses the best-scored passages");
+    // Dec 23 sealed test: 863 mentions of the Sixers, but the pick was mostly one-line takes, so the answer said "barely covered"
+    { const many: any = byTheme({ ...pk, passages: Array.from({ length: 40 }, (_, i) => (i < 20 ? P(i) : { ...P(i), gist: `take ${i}` })) } as any), few: any = byTheme({ ...pk, passages: [P(1), P(2), { ...P(3), gist: "take" }] } as any), says = (x: any) => packHeader(x).includes("barely covered");
+      ok(!says(keepPicked(many, [1, 2, 25, 26, 27, 28, 29, 30])) && says(few) && says(keepPicked(few, [1, 2, 3])), "a pick of one-line takes is not called a quiet library"); }
+    // Dec 23 sealed test: "first in offense since December 1" came from a wrong stored summary; the clip said one to seven
+    { const g: any = { ...pk, passages: [P(1), { ...P(2), text: "It's number one!", gist: "First since December 1." }] }, db = (f: () => any): any => ({ DB: { prepare: () => ({ bind: () => ({ all: async () => f() }) }) } });
+      const s = await spoken(db(() => ({ results: [{ id: 2, text: "It's number one! But from December 1st it's like from one to seven." }] })), g), l = passageBlock(s.passages[1], 1), down = await spoken(db(() => { throw new Error("busy"); }), g);
+      ok(l.includes("one to seven") && l.includes("In short: First since") && !s.passages[1].gist && s.passages[0] === g.passages[0] && down === g, "a picked one-line take is read in the speaker's own words", l); }
+    // a slow Terra never holds the reader up, and a quick one never costs a second answer
+    { const after = <T,>(ms: number, v: T, bad = false) => new Promise<T>((y, no) => setTimeout(() => (bad ? no(new Error(String(v))) : y(v)), ms)); let ran = 0;
+      const go = (ms: number, bad = false, b = 20, badB = false) => { ran = 0; return withBackup((began) => { began(); return after(ms, "T", bad); }, () => { ran++; return after(b, "H", badB); }, 30); };
+      const q1 = await go(5), n1 = ran, q2 = await go(200), n2 = ran, q3 = await go(5, true), q4 = await go(45, false, 200), q5 = await go(45, true), q6 = await go(60, false, 5, true), q7 = await go(60, true, 5, true).then(() => "ok", () => "failed");
+      ok(q1.got === "T" && n1 === 0 && q2.got === "H" && q2.both && n2 === 1 && q3.got === "H" && !q3.both && q3.error !== undefined && q4.got === "T" && q4.both && q5.got === "H" && q6.got === "T" && q7 === "failed", "a slow writer gets a backup, a quick one does not", [q1, q2, q3, q4, q5, q6, q7]); }
     const a = await pickAndWrite(env(good), pk, "Would Deanna like Daston's team?", "today", null, {}, undefined, pick);
     ok(a.tries === 1 && a.usd > 0.004 && a.pack.passages.length === 6 && !/daston|deanna/i.test(JSON.stringify(sent)), "Terra gets the picked passages and no reader names", a.usd);
     ok((await pickAndWrite(env(blank, good), pk, "q", "today", null, {}, undefined, pick)).tries === 2, "a blank answer is tried once more");

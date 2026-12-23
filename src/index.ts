@@ -1,4 +1,4 @@
-import { iscTick, bskyTick } from "./kbbsky";
+import { iscTick, bskyTick, feedFailed } from "./kbbsky";
 import { hoopsTick } from "./kbhoops";
 import { checkTick, checkAnswers } from "./kbanswercheck";
 import { glossaryTick } from "./kbglossary";
@@ -35,15 +35,6 @@ import { scoreTick, calibrate, digest } from "./kbscore";
 import { esc, fmtDate, loginPage, nav, page } from "./ui";
 import { boardFragment, gameFragment, gamePage, gamesPage, liveReadTick, startGame } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
-
-interface SourceRow { id: number; name: string; kind: string; items: number; latest: string | null; synced: string | null }
-interface ItemRow { id: number; title: string; author: string; published_at: string; source: string }
-
-function ftsQuery(q: string): string | null {
-  const t = q.match(/[\p{L}\p{N}']+/gu);
-  return t && t.length ? t.map((w) => `"${w.replace(/"/g, "")}"`).join(" ") : null;
-}
-
 
 async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
@@ -223,13 +214,13 @@ export default {
 
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData(), uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
-      const r = await checkLogin(env, uid, pw);
+      const r = await checkLogin(env, req, uid, pw);
       if (r.ok) return new Response(null, { status: 302, headers: { location: "/", "set-cookie": await makeSessionCookie(env.SESSION_SECRET, uid) } });
       return loginPage(r.reason);
     }
     if (url.pathname === "/logout") return new Response(null, { status: 302, headers: { location: "/", "set-cookie": clearCookie() } });
 
-    const user = await sessionUser(req, env.SESSION_SECRET);
+    const user = await sessionUser(req, env);
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
 
     if (url.pathname === "/api/chat" && req.method === "POST") {
@@ -264,7 +255,8 @@ export default {
       const f = await req.formData(), target = String(f.get("for") ?? ""), pw = String(f.get("pw") ?? "");
       if (target !== user.id && user.id !== "daston") return new Response("forbidden", { status: 403 });
       try { await setPassword(env, target, pw); } catch (e) { return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent(String(e).replace("Error: ", "")) } }); }
-      return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent("Saved.") } });
+      // a new password ends that person's older sessions, so whoever changed their own gets a fresh one here
+      return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent("Saved."), ...(target === user.id ? { "set-cookie": await makeSessionCookie(env.SESSION_SECRET, target) } : {}) } });
     }
 
     const m = url.pathname.match(/^\/item\/(\d+)$/);
@@ -305,9 +297,9 @@ export default {
     ctx.waitUntil(replayTick(env).catch(() => undefined));
     ctx.waitUntil(scoreTick(env).catch(() => undefined));
     ctx.waitUntil(glossaryTick(env).catch(() => undefined));
-    ctx.waitUntil(iscTick(env).catch(() => undefined));
-    ctx.waitUntil(hoopsTick(env).catch(() => undefined));
-    ctx.waitUntil(bskyTick(env).catch(() => undefined));
+    ctx.waitUntil(iscTick(env).catch((e) => feedFailed(env, "isc", e)));
+    ctx.waitUntil(hoopsTick(env).catch((e) => feedFailed(env, "hoops", e)));
+    ctx.waitUntil(bskyTick(env).catch((e) => feedFailed(env, "bsky", e)));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
     ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(() => false).then(() => jobTick(env, ALL_HANDLERS)).catch(() => undefined));
   },

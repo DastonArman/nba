@@ -15,7 +15,10 @@ const SUMS = ["Points", "OffPoss", "OpponentPoints", "DefPoss", "FG3M", "FG3A"].
 const PBP = "source='pbpstats' AND dataset='totals' AND phase='regular' AND split='player' AND entity_kind='player'";
 const asOf = async (qs: Qs, source: string, dataset: string): Promise<string | null> => { const r = (await qs("SELECT MAX(source_as_of) d FROM snapshots WHERE source=? AND dataset=? AND status='ok' AND season=(SELECT MAX(season) FROM snapshots WHERE source=? AND dataset=?)", [source, dataset, source, dataset]))[0]; return r?.d ? String(r.d).slice(0, 10) : null; };
 
-const DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:er|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection))\b/i;
+const DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:ers?|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection))\b/i;
+
+/** A ranking of one group: the league-wide list would put other players under it (guards under "best big men defenders", in the sealed test). */
+const GROUP = /\b(bigs?|big m[ae]n|centers?|forwards?|wings?|guards?|point guards?|rookies?|bench|sixth m[ae]n|shooters?|passers?|playmakers?|rebounders?|young|under \d+|(?:east|west)(?:ern)?)\b/i;
 
 export async function chartFor(question: string, plan: Plan, subjects: string[], qs: Qs | null): Promise<Chart | null> {
   if (!qs || plan.kind === "didhe" || plan.kind === "injury") return null;
@@ -24,7 +27,7 @@ export async function chartFor(question: string, plan: Plan, subjects: string[],
   if (players.length) return null;
   if (teams.length) return teamChart(question, teams, qs);
   if (THREE.test(question)) return leagueThrees(qs);
-  if ((plan.kind === "rank" || plan.kind === "catchup") && plan.rank_pool === "players" && plan.rank_by !== "worst" && /\b(best|top)\b/i.test(question)) return bestPlayers(qs);
+  if ((plan.kind === "rank" || plan.kind === "catchup") && plan.rank_pool === "players" && plan.rank_by !== "worst" && /\b(best|top)\b/i.test(question) && !DEF.test(question) && !GROUP.test(question)) return bestPlayers(qs);
   return null;
 }
 
