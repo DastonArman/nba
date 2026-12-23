@@ -17,15 +17,15 @@ export interface WhySide { id: string; abbr: string; name: string; short: string
 export interface ShotBase { m: number; a: number }
 export interface PlayerBase { three: ShotBase; rim: ShotBase; mid: ShotBase; ft: ShotBase; ppg: number; mpg: number; gp: number }
 /** Per-game team habits, so "tonight vs usual" is one multiplication by the share of the game played. */
-export interface TeamBase { to: number; oreb: number; fta: number; gp: number }
+export interface TeamBase { to: number; fta: number; gp: number }
 export interface LeagueBase { three: number; rim: number; mid: number; ft: number }
 export interface WhyBase { players: Map<string, PlayerBase>; teams: Map<string, TeamBase>; league: LeagueBase }
 export const LEAGUE_DEFAULT: LeagueBase = { three: 0.36, rim: 0.66, mid: 0.43, ft: 0.78 };
 
 type F = "threes" | "twos" | "mix" | "oreb" | "to" | "ftall";
 export interface WhyRow { side: HA; tag: string; fact: string; sub: string; call?: string; pts: number; key: string; f?: F }
-export interface SwingLabel { x: number; y: number; text: string; side: HA }
-export interface Why { verdict: string; cites: { f: F; side: HA }[]; rows: WhyRow[]; title: string; labels: SwingLabel[]; line: { x: number; p: number }[]; parts: Record<string, number>; margin: number }
+export interface SwingLabel { x: number; text: string; side: HA }
+export interface Why { verdict: string; cites: { f: F; side: HA }[]; rows: WhyRow[]; title: string; labels: SwingLabel[]; line: { x: number; p: number }[]; diff: { x: number; y: number }[]; parts: Record<string, number>; margin: number }
 
 /* ---------- plays ---------- */
 type Kind = "three" | "rim" | "mid" | "ft" | "to" | "oreb" | "dreb" | "foul" | "other";
@@ -153,7 +153,7 @@ export function explain(g: WhyInput): Why | null {
   // "All but over" needs a lead the clock can't give back: (lead - 3)^2 past half the seconds left. ESPN's model alone called a 14-point lead that got tied.
   const over = live && frac > 0.5 && am >= 7 && (am - 3) ** 2 > 0.5 * left && (sure >= 0.985 || am >= 25);
   const callable = live && !over && left >= 180;
-  const rows: WhyRow[] = [], usual = (s: HA, k: "to" | "oreb" | "fta") => { const t = base.teams.get(g[s].id); return t && t.gp >= 5 ? t[k] * Math.min(1.1, frac) : null; };
+  const rows: WhyRow[] = [], usual = (s: HA, k: "to" | "fta") => { const t = base.teams.get(g[s].id); return t && t.gp >= 5 ? t[k] * Math.min(1.1, frac) : null; };
   const push = (r: WhyRow) => { if (Math.abs(r.pts) > 0) rows.push(r); };
   const byNow = live ? "by now" : "in a game";
 
@@ -211,24 +211,24 @@ export function explain(g: WhyInput): Why | null {
 
   /* turnovers, offensive glass, free throws, shot mix */
   const team = (k: "to" | "oreb" | "ft" | "mix", mk: (s: HA, o: HA) => { fact: string; sub: string; tag: string } | null) => { const v = parts[k]; const s: HA = v > 0 ? "home" : "away", r = mk(s, other(s)); if (r) push({ side: s, key: k, f: k === "ft" ? "ftall" : k, pts: Math.abs(v), ...r }); };
-  const vsUsual = (s: HA, k: "to" | "oreb" | "fta", n: number) => { const u = usual(s, k); return u == null ? "" : Math.abs(n - u) < Math.max(1.5, 0.15 * u) ? ` About normal for ${W[s].n}.` : ` ${cap(W[s].n)} usually ${has(W[s], "has", "have")} about ${Math.round(u)} ${byNow}.`; };
+  const vsUsual = (s: HA, k: "to" | "fta", n: number) => { const u = usual(s, k); return u == null ? "" : Math.abs(n - u) < Math.max(1.5, 0.15 * u) ? "" : ` ${cap(W[s].n)} usually ${has(W[s], "has", "have")} about ${Math.round(u)} ${byNow}.`; };
   // the count favors one side but the points don't: say both instead of letting them contradict
-  const points = (s: HA, o: HA, x: Record<HA, number>, what: string, n: number) => { const t = `${g[s].abbr} ${x[s]}, ${g[o].abbr} ${x[o]}`; return x[s] < x[o] ? `${n} extra ${n === 1 ? "chance" : "chances"} for ${W[s].n}, but not more ${what}: ${t}.` : `${cap(what)}: ${t}.`; };
+  const points = (s: HA, o: HA, x: Record<HA, number>, what: string) => { const t = `${g[s].abbr} ${x[s]}, ${g[o].abbr} ${x[o]}`; return x[s] < x[o] ? `But ${what} say otherwise: ${t}.` : `${cap(what)}: ${t}.`; };
   team("to", (s, o) => { const a = box.teams[o].to, b = box.teams[s].to; if (a - b < 2) return null;
-    return { tag: "Turnovers", fact: `${N[o]} ${a} turnovers, ${N[s]} ${b}.`, sub: `${points(s, o, box.offTo, "points off turnovers", a - b)}${vsUsual(o, "to", a)}` }; });
+    return { tag: "Turnovers", fact: `${N[o]} ${a} turnovers, ${N[s]} ${b}.`, sub: `${points(s, o, box.offTo, "points off turnovers")}${vsUsual(o, "to", a)}` }; });
   team("oreb", (s, o) => { const a = box.teams[s].oreb, b = box.teams[o].oreb; if (a - b < 2) return null;
-    return { tag: "Rebounding", fact: `${N[s]} ${a} offensive rebounds, ${N[o]} ${b}.`, sub: `${points(s, o, box.second, "second-chance points", a - b)}${vsUsual(s, "oreb", a)}` }; });
+    return { tag: "Rebounding", fact: `${N[s]} ${a} offensive rebounds, ${N[o]} ${b}.`, sub: `${points(s, o, box.second, "second-chance points")}` }; });
   { // free throws: trips and makes together, since that is how anyone reads the line
     const v = parts.ft + parts.ftmake, s: HA = v > 0 ? "home" : "away", o = other(s), a = box.teams[s].ft, b = box.teams[o].ft;
     if (a.a + b.a >= 6 && (Math.abs(a.m - b.m) >= 4 || Math.abs(v) >= 3)) push({ side: s, key: "ft", f: "ftall", tag: "Free throws", pts: Math.max(Math.abs(v), 0.6 * Math.abs(a.m - b.m)), fact: `${N[s]} ${a.m} of ${a.a} at the line, ${N[o]} ${b.m} of ${b.a}.`,
       sub: b.a - b.m >= 5 && b.a >= a.a - 3 ? `${cap(W[o].n)} ${has(W[o], "is", "are")} getting there but missing.` : a.a > b.a ? vsUsual(s, "fta", a.a).trim() : "" });
   }
   team("mix", (s, o) => { const x = box.teams[s], y = box.teams[o], d3 = x.three.a - y.three.a, dr = x.rim.a - y.rim.a, dm = y.mid.a - x.mid.a;
-    if (Math.max(dm, d3, dr) < 2) return null;
-    const more = [dr > 0 ? `at the rim (${x.rim.a} to ${y.rim.a})` : "", d3 > 0 ? `from three (${x.three.a} to ${y.three.a})` : ""].filter(Boolean).join(" and ");
+    if (Math.max(dm, d3, dr) < 3) return null;
+    const more = [dr >= 3 ? `at the rim (${x.rim.a} to ${y.rim.a})` : "", d3 >= 3 ? `from three (${x.three.a} to ${y.three.a})` : ""].filter(Boolean).join(" and ");
     if (dm >= Math.max(d3, dr, 4)) return { tag: "Shot selection", fact: `${N[o]} ${y.mid.a} mid-range shots, ${N[s]} ${x.mid.a}.`, sub: more ? `${cap(W[s].n)} ${has(W[s], live ? "has" : "had", live ? "have" : "had")} more tries ${more}.` : "" };
     const by = dr >= d3 ? `${N[s]} ${x.rim.a} shots at the rim, ${N[o]} ${y.rim.a}.` : `${N[s]} ${x.three.a} threes taken, ${N[o]} ${y.three.a}.`;
-    return { tag: "Shot selection", fact: by, sub: dm > 0 ? `${cap(W[o].n)} ${has(W[o], live ? "has" : "had", live ? "have" : "had")} more from mid-range (${y.mid.a} to ${x.mid.a}).` : "" }; });
+    return { tag: "Shot selection", fact: by, sub: dm >= 3 ? `${cap(W[o].n)} ${has(W[o], live ? "has" : "had", live ? "have" : "had")} more from mid-range (${y.mid.a} to ${x.mid.a}).` : "" }; });
 
   /* one player far above his usual scoring, when his threes aren't already the story */
   for (const [id, p] of box.players) {
@@ -272,8 +272,10 @@ export function explain(g: WhyInput): Why | null {
   for (const r of cand) if (pick.length < 4) add(r);
   pick.sort((a, b) => b.pts - a.pts);
 
-  const line = winLine(g, evs);
-  return { verdict: V.text, cites: V.cites, rows: pick, ...lineTitle(g, evs, line, sc, W), line, parts, margin };
+  const line = winLine(g, evs), diff = [{ x: 0, y: 0 }]; // home margin after every basket
+  for (const e of sc) if (e.t >= diff[diff.length - 1].x) diff.push({ x: e.t, y: e.home - e.away });
+  diff.push({ x: Math.max(now, diff[diff.length - 1].x), y: margin });
+  return { verdict: V.text, cites: V.cites, rows: pick, ...lineTitle(g, evs, sc, W), line, diff, parts, margin };
 }
 
 /* ---------- verdict ---------- */
@@ -328,7 +330,7 @@ function winLine(g: WhyInput, evs: Ev[]): { x: number; p: number }[] {
   for (const w of g.wp) { const t = at.get(w.id); if (t != null && t >= (out[out.length - 1]?.x ?? 0)) out.push({ x: t, p: w.p }); } // ESPN logs some corrections late; drop them
   return out;
 }
-function lineTitle(g: WhyInput, evs: Ev[], line: { x: number; p: number }[], sc: Ev[], W: Record<HA, { n: string; pl: boolean }>): { title: string; labels: SwingLabel[] } {
+function lineTitle(g: WhyInput, evs: Ev[], sc: Ev[], W: Record<HA, { n: string; pl: boolean }>): { title: string; labels: SwingLabel[] } {
   const live = g.state === "in", cur = g.home.score - g.away.score, end = evs[evs.length - 1].t;
   let maxH = 0, maxA = 0, changes = 0, prev = 0, since = 0;
   for (const e of sc) { const d = e.home - e.away; maxH = Math.max(maxH, d); maxA = Math.max(maxA, -d); const s = Math.sign(d); if (s && prev && s !== prev) changes++; if (s && s !== prev) { since = e.t; prev = s; } }
@@ -344,18 +346,14 @@ function lineTitle(g: WhyInput, evs: Ev[], line: { x: number; p: number }[], sc:
   else if (mL - m >= 10 && mL >= 14) title = live ? `${poss({ n: cap(l.n) })} ${mL}-point lead is down to ${m}` : `${cap(l.n)} held on after leading by ${mL}`;
   else if (changes >= 8 && m <= 8) title = live ? `${changes} lead changes so far` : `${changes} lead changes before ${l.n} got away`;
   else if (hold && m >= 5 && end - hold > 240) title = live ? `${cap(l.n)} ${has(l, "has", "have")} led since ${pn(when(hold))}` : `${cap(l.n)} took the lead for good in ${pn(when(hold))}`;
-  else if (hold && end - hold <= 240 && end > 1000) title = `${cap(l.n)} ${live ? `just took the lead` : `only pulled ahead in the last ${Math.max(1, Math.ceil((end - hold) / 60))} minutes`}`;
+  else if (hold && end - hold <= 240 && end > 1000) { const n = Math.max(1, Math.ceil((end - hold) / 60)), back = sc.some((e) => e.t < hold && Math.sign(e.home - e.away) === Math.sign(cur)) ? "retook" : "took"; title = `${cap(l.n)} ${live ? `just ${back} the lead` : `${back} the lead for good in the last ${n > 1 ? `${n} minutes` : "minute"}`}`; }
   else title = m <= 5 ? "Neither side has pulled away" : `${cap(l.n)} ${has(l, "has", "have")} led since ${pn(when(hold || since))}`;
-  // labels: the one or two biggest separate runs, only when the line really moved
-  const labels: SwingLabel[] = [], val = (x: number) => { let v = line[0]?.p ?? 0.5; for (const q of line) { if (q.x > x) break; v = q.p; } return v; };
-  if (line.length > 20) {
-    let pool = sc.slice();
-    for (let k = 0; k < 2; k++) {
-      const r = bestRun(pool, 0, 420); if (!r) break;
-      const a = pool[r.i], b = pool[r.j], dv = val(b.t) - val(a.t - 1);
-      if (Math.abs(dv) >= 0.1 && Math.sign(dv) === (r.side === "home" ? 1 : -1)) labels.push({ x: (a.t + b.t) / 2, y: val((a.t + b.t) / 2), text: `${g[r.side].abbr} ${r.a}-${r.b} run`, side: r.side });
-      pool = pool.filter((e) => e.t < a.t - 420 || e.t > b.t + 200);
-    }
+  // labels: the one or two biggest separate runs
+  const labels: SwingLabel[] = []; let pool = sc.slice();
+  for (let k = 0; k < 2; k++) {
+    const r = bestRun(pool, 0, 420); if (!r) break;
+    const a = pool[r.i], b = pool[r.j]; labels.push({ x: (a.t + b.t) / 2, text: `${g[r.side].abbr} ${r.a}-${r.b} run`, side: r.side });
+    pool = pool.filter((e) => e.t < a.t - 420 || e.t > b.t + 200);
   }
   return { title, labels };
 }
@@ -365,7 +363,7 @@ const MOVE = 6;
 /**
  * What the page shows. Rechecking every basket made the verdict flip back and forth (4 of 10 changes undid the last one), so the
  * verdict and rows are read every 3 game minutes, at every quarter break, right away when the margin has moved 6+, the leader changed or a close game opened up (and the reverse), and on every play in the
- * last 3 minutes. The win line and its title are always current. Worked out from the clock alone, so every viewer sees the same read.
+ * last 3 minutes. The chart and its title are always current. Worked out from the clock alone, so every viewer sees the same read.
  */
 export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   const full = explain(g); if (!full || g.state !== "in") return full && { ...full, asOf: null };

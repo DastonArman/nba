@@ -246,7 +246,7 @@ export async function baselines(db: D1Database | undefined, espnIds: string[], s
   for (const r of tt) {
     const v = JSON.parse(r.vals) as Record<string, number>, gp = v.GamesPlayed ?? 0; if (!gp) continue;
     for (const k in v) L[k] = (L[k] ?? 0) + v[k];
-    why.teams.set(String(r.espn_id), { to: (v.Turnovers ?? 0) / gp, oreb: (v.OffRebounds ?? 0) / gp, fta: (v.FTA ?? 0) / gp, gp } satisfies TeamBase);
+    why.teams.set(String(r.espn_id), { to: (v.Turnovers ?? 0) / gp, fta: (v.FTA ?? 0) / gp, gp } satisfies TeamBase);
   }
   const share = (m: number, a: number, d: number) => (a > 500 ? m / a : d), D = LEAGUE_DEFAULT;
   why.league = { three: share(L.FG3M, L.FG3A, D.three), rim: share(L.AtRimFGM, L.AtRimFGA, D.rim), mid: share(L.ShortMidRangeFGM + L.LongMidRangeFGM, L.ShortMidRangeFGA + L.LongMidRangeFGA, D.mid), ft: share(L.FtPoints, L.FTA, D.ft) };
@@ -291,10 +291,11 @@ export const LIVE_CSS = `
 .sec .asof{float:right;font-weight:400;letter-spacing:0;text-transform:none;color:var(--mut)}
 .ct{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:15px;margin:4px 0 -6px}
 .wpb{position:relative;margin-top:4px}.wpb .an{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:700;line-height:13px;white-space:nowrap;text-shadow:0 0 3px var(--card),0 0 3px var(--card),0 0 3px var(--card)}
+.wpb .tn{position:absolute;left:0;transform:translateY(-100%);font-size:9.5px;line-height:11px;color:var(--mut)}
 .qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;transform:translateX(-50%)}
 .why .none{border:0;padding:10px 0;background:none;font-size:14px;color:var(--mut)}
 .wpw{background:var(--card);border:1px solid var(--line);padding:8px 10px 4px}.wpw .lab b{color:var(--fg)}
-.wp{display:block;width:100%;height:84px}
+.wp{display:block;width:100%}
 .bx{background:var(--card);border:1px solid var(--line);padding:10px 12px}
 .lab{font-size:12px;color:var(--mut);margin-bottom:4px}
 .mo{display:flex;gap:9px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}.mo:first-of-type{border-top:0}
@@ -323,34 +324,45 @@ details.more>.inner{padding:0 12px 10px}
 
 const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
 
-/** Win line: home chance on top, x = game clock. Shaded in each team's color on its side of 50% (team colors mean only the team). Labels sit on the runs that moved it. */
-function wpSvg(g: LiveGame): string {
-  if (g.wp.length < 2) return "";
-  const W = 300, H = 84, mid = H / 2, ln = g.why && g.why.line.length > 1 ? g.why.line : null;
+/**
+ * The game as one line, x = game clock, home above and away below, shaded in the team whose side it's on (team colors mean only the team).
+ * "margin" = score margin, basket by basket: the quarter-by-quarter story. "wp" = ESPN's win chance. Labels sit on the biggest runs.
+ */
+export function gameChart(g: LiveGame, view: "margin" | "wp" = "margin", titled = true): string {
+  const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" && !md) view = "wp";
+  if (view === "wp" && g.wp.length < 2) return "";
+  const M = view === "margin", W = 300, H = M ? 112 : 84, ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
   const end = ln ? Math.max(ln[ln.length - 1].x, g.state === "post" ? 2880 : 0) || 1 : 1;
-  const xy: [number, number][] = ln ? ln.map((q) => [(q.x / end) * W, (1 - q.p) * H]) : g.wp.map((v, i) => [(i / (g.wp.length - 1)) * W, (1 - v) * H]);
-  const pts = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" "), area = `${xy[0][0].toFixed(1)},${mid} ${pts} ${xy[xy.length - 1][0].toFixed(1)},${mid}`;
-  const last = g.wp[g.wp.length - 1], lead = last >= 0.5 ? g.home : g.away, p = Math.round((last >= 0.5 ? last : 1 - last) * 100);
+  // margin: each side gets the room it used, at least 6 points, plus a little air; win chance is always 0 to 100
+  const hi = M ? Math.max(6, ...md!.map((q) => q.y)) * 1.12 : 1, lo = M ? Math.max(6, ...md!.map((q) => -q.y)) * 1.12 : 0, yOf = (v: number) => ((hi - v) / (hi + lo)) * H, mid = M ? yOf(0) : H / 2;
+  const xy: [number, number][] = [];
+  if (!ln) g.wp.forEach((v, i) => xy.push([(i / (g.wp.length - 1)) * W, (1 - v) * H]));
+  else for (const q of ln) { const x = (q.x / end) * W; if (M && xy.length) xy.push([x, xy[xy.length - 1][1]]); xy.push([x, yOf(q.y)]); } // a margin holds until the next basket
+  const pts = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" "), area = `${xy[0][0].toFixed(1)},${mid.toFixed(1)} ${pts} ${xy[xy.length - 1][0].toFixed(1)},${mid.toFixed(1)}`;
   const breaks = ln ? [720, 1440, 2160, 2880].filter((t) => t < end - 60).map((t) => ({ x: t / end, l: t === 1440 ? "Half" : `End Q${t / 720}` })) : [];
-  // each label takes the spot near its run that covers the least line and no earlier label (a label is about 31% wide, 13px tall)
-  const put: [number, number][] = [];
-  const labels = ln ? [...g.why!.labels].sort((a, b) => a.x - b.x).map((l) => {
-    const c = Math.min(82, Math.max(18, (100 * l.x) / end)); let best = { x: c, top: mid + 3, n: Infinity };
-    for (const x of [c, c - 8, c + 8, c - 16]) for (const top of [mid + 3, mid - 16, mid + 15, mid - 28, mid + 27, mid - 40]) {
+  const tens = M ? [-40, -30, -20, -10, 10, 20, 30, 40].filter((v) => v < hi && v > -lo) : [];
+  // each label takes the spot nearest its run that covers the least line and no earlier label (a label is about 31% wide, 13px tall)
+  const put: [number, number][] = [], seen = Array.from({ length: 100 }, () => [Infinity, -Infinity]);
+  for (let i = 1; i < xy.length; i++) for (let k = Math.floor(xy[i - 1][0] / 3); k <= Math.min(99, Math.floor(xy[i][0] / 3)); k++) { seen[k][0] = Math.min(seen[k][0], xy[i - 1][1], xy[i][1]); seen[k][1] = Math.max(seen[k][1], xy[i - 1][1], xy[i][1]); }
+  const labels = ln ? [...w!.labels].sort((a, b) => a.x - b.x).map((l) => {
+    const c = Math.min(82, Math.max(18, (100 * l.x) / end)), at = seen[Math.min(99, Math.floor((100 * l.x) / end))], y0 = Number.isFinite(at[0]) ? (at[0] + at[1]) / 2 : mid; let best = { x: c, top: 0, n: Infinity };
+    for (const x of [c, c - 8, c + 8, c - 16, c + 16]) for (let top = 0; top <= H - 13; top += 3) {
       if (x < 17 || x > 83) continue;
-      const n = xy.filter(([a, b]) => Math.abs(a / 3 - x) < 16 && b > top - 1 && b < top + 14).length + (put.some(([a, b]) => Math.abs(a - x) < 33 && Math.abs(b - top) < 13) ? 1e4 : 0) + Math.abs(x - c) / 100;
+      const n = seen.filter(([a, b], k) => Math.abs(k - x) < 16 && b > top - 1 && a < top + 14).length + (put.some(([a, b]) => Math.abs(a - x) < 33 && Math.abs(b - top) < 14) ? 1e4 : 0) + (mid > top && mid < top + 13 ? 2 : 0) + Math.abs(x - c) / 20 + Math.abs(top + 6 - y0) / 30;
       if (n < best.n) best = { x, top, n };
     }
     put.push([best.x, best.top]);
     return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text)}</span>`; }).join("") : "";
-  const over = g.state === "post", head = over ? "Chance of winning, ESPN model" : `Chance of winning, ESPN model · <b>${esc(lead.abbr)} ${p}%</b>`;
-  return `${g.why ? `<p class="ct">${esc(g.why.title)}</p>` : ""}<div class="wpw"><div class="lab">${head}</div><div class="wpb"><svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Win chance: ${esc(lead.abbr)} ${p}%">
-<defs><clipPath id="wpu"><rect width="${W}" height="${mid}"/></clipPath><clipPath id="wpd"><rect y="${mid}" width="${W}" height="${mid}"/></clipPath></defs>
-<polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#wpu)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#wpd)"/>
-${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("")}<line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="var(--mut)" stroke-width="1" vector-effect="non-scaling-stroke"/>
-<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${labels}</div>
+  const live = g.state !== "post", last = g.wp[g.wp.length - 1] ?? 0.5, lead = last >= 0.5 ? g.home : g.away, p = Math.round((last >= 0.5 ? last : 1 - last) * 100), wp = live && g.wp.length > 1;
+  const head = M ? `Score margin${wp ? ` · ESPN's model: <b>${esc(lead.abbr)} ${p}%</b> to win` : ""}` : `Chance of winning, ESPN model${wp ? ` · <b>${esc(lead.abbr)} ${p}%</b>` : ""}`;
+  const k = `${M ? "m" : "w"}${g.id}-${Math.round(end)}`, hl = (y: number, c: string) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+  return `${w && titled ? `<p class="ct">${esc(w.title)}</p>` : ""}<div class="wpw"><div class="lab">${head}</div><div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
+<defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>
+<polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#${k}u)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#${k}d)"/>
+${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), "var(--line)")).join("")}${hl(mid, "var(--mut)")}
+<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${tens.filter((v) => yOf(v) > 10).map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${labels}</div>
 ${breaks.length ? `<div class="qt4">${breaks.map((b) => `<span style="left:${(100 * b.x).toFixed(1)}%">${b.l}</span>`).join("")}</div>` : ""}
-<div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} above</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} below</span></div></div>`;
+<div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} ${M ? "ahead above" : "above"}</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} ${M ? "ahead below" : "below"}</span></div></div>`;
 }
 
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
@@ -391,7 +403,7 @@ export function renderGame(g: LiveGame, pre = ""): string {
   } else {
     const w = g.why, mo = w ? whyTable(w.rows) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).map((s, k) => top3(g.players, s).map((p, i) => `<div class="pl${k && !i ? " sep" : ""}"><span><span class="dt" style="display:inline-block;margin:0 8px 1px 0;background:${g[s].color}"></span>${esc(p.name)}</span><span>${p.pts} pts</span><span>${esc(secondary(p))}</span></div>`).join("")).join("");
-    body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${wpSvg(g)}`;
+    body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${gameChart(g)}`;
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
     body = body + "%%PRE%%" + players;
   }

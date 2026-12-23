@@ -80,7 +80,7 @@ ok(ph.indexOf("Pregame read") < ph.indexOf("Injury report"), "pregame read leads
 ok(!f.moments.some((m) => m.call), "no calls after the final");
 ok(whyRow({ side: "home", kind: "hot", pri: 1, html: "X <b>5-6</b>", call: "likely to cool" }).includes('<td class="k">Shooting<em>likely to cool</em></td>'), "why row: tag + red call");
 ok(!whyRow({ side: "home", kind: "run", pri: 1, html: "HOU run" }).includes("<em>"), "why row: no call, no red");
-ok(/clip-path="url\(#wpu\)"/.test(renderGame(g)) && renderGame(g).includes("HOU above"), "win line shaded by team side");
+ok(/clip-path="url\(#w[^)]*u\)"/.test(renderGame(g)) && renderGame(g).includes("HOU above"), "no play-by-play: falls back to the win line, shaded by team side");
 ok(ph.includes("League Pass") && !ph.includes("Space City"), "TV: local-only game shows League Pass");
 
 // scoreboard
@@ -165,6 +165,7 @@ ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "sho
       if (m === 0 ? !/^Tied/.test(x.verdict) : !by || +by[1] !== Math.abs(m) || !x.verdict.slice(0, x.verdict.indexOf(by[0])).includes(lead)) wrong.push(`${p.homeScore}-${p.awayScore}: ${x.verdict}`);
     }
     Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
+  ok(html.includes("Score margin") && /url\(#m[^)]*u\)/.test(html) && !/url\(#w[^)]*u\)/.test(html) && w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "chart is the score margin over game time, ending at the current margin");
   J.header.competitions[0].status.type.state = "post";
   ok(!parseSummary(J, new Map(), 1).why!.rows.some((r) => /^likely/.test(r.call ?? "")), "no predictions after the final");
   ok(who({ id: "13", abbr: "LAL", name: "Los Angeles Lakers", short: "Lakers", score: 0 }).n === "the Lakers" && who({ id: "22", abbr: "POR", name: "Portland Trail Blazers", short: "Blazers", score: 0 }).n === "Portland", "team names in sentences");
