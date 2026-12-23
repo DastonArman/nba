@@ -118,7 +118,7 @@ export function stretches(start: string, now: Date): { from: string; to: string 
 }
 
 // ---------- injury news ----------
-const WHEN = /\b(?:\d+|one|two|three|four|five|six|seven|eight|ten|several|few|couple(?: of)?)(?:[- ]to[- ]\w+|-\d+)?(?: more)?[- ](?:days?|weeks?|months?)\b|\b(?:timetable|timeline|re-?evaluat\w*|target(?:ing|ed)?|ramp\w*|basketball activit\w*|on-court|practic\w*|setback|cleared|week-to-week|day-to-day|progress\w*|out for the (?:season|year)|no rush|not rushing|january|february|march|april|christmas|new year|all-star break)\b/gi;
+export const WHEN = /\b(?:\d+|one|two|three|four|five|six|seven|eight|ten|several|few|couple(?: of)?)(?:[- ]to[- ]\w+|-\d+)?(?: more)?[- ](?:days?|weeks?|months?)\b|\b(?:timetable|timeline|re-?evaluat\w*|target(?:ing|ed)?|ramp\w*|basketball activit\w*|on-court|practic\w*|setback|cleared|week-to-week|day-to-day|progress\w*|out for the (?:season|year)|no rush|not rushing|january|february|march|april|christmas|new year|all-star break)\b/gi;
 const BODY = /\b(?:injur\w*|surger\w*|procedure|scope|rehab\w*|sidelined|knee|ankle|hamstring|calf|foot|achilles|groin|hip|hand|wrist|elbow|shoulder|concussion|return\w*|(?:com(?:e|es|ing)|get(?:s|ting)?|is|be) back)\b/gi;
 /** How much a turn says about this player's recovery, judged only near his name, and the sentence that says it best. */
 export function injuryNews(text: string, names: string[]): { score: number; quote: string } {

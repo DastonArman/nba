@@ -52,9 +52,12 @@ const failed = (why: string, usd: number) => Object.assign(new Error(why), { usd
 
 export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await getSetting(env, "pack_writer")) === "haiku" || !(env as any).AI ? "haiku" : "terra");
 
-export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku): Promise<Written> {
+/** For test runs only; the site always uses the defaults. waitMs: a slow answer is timed instead of lost. fast: OpenAI's faster tier, which costs about twice as much. */
+export interface WriteOpt { waitMs?: number; fast?: boolean }
+
+export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<Written> {
   const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw failed("no AI binding", 0);
-  let usd = 0, pack = full; const t0 = Date.now();
+  let usd = 0, pack = full; const t0 = Date.now(), waitMs = opt.waitMs ?? WRITE_MS, price = (i: number, o: number) => costOf("terra", i, o) * (opt.fast ? 2 : 1);
   if (full.passages.length > PICK_MAX) {
     on("pick");
     try { const r = await timed(ask(env, PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
@@ -62,17 +65,17 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
-  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra };
+  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.fast ? { service_tier: "fast" } : {}) };
   let why = "", inTok = 0, outTok = 0;
   for (let tries = 1; tries <= 2; tries++) {
     // a second try only when the first failed fast: nobody should wait through two slow ones
     if (tries > 1 && Date.now() - t1 > RETRY_BEFORE_MS) break;
     try {
-      const r = readChat(await timed(ai.run(w.model, input, { gateway: { id: "default" } }), WRITE_MS));
-      usd += costOf("terra", r.inTok, r.outTok); inTok += r.inTok; outTok += r.outTok;
+      const r = readChat(await timed(ai.run(w.model, input, { gateway: { id: "default" } }), waitMs));
+      usd += price(r.inTok, r.outTok); inTok += r.inTok; outTok += r.outTok;
       if (whole(r)) return { text: r.text, pack, usd, inTok, outTok, pickMs, writeMs: Date.now() - t1, tries };
       why = `stopped: ${r.stop}, ${r.text.trim().length} characters`;
-    } catch (e) { why = String(e).slice(0, 200); if (why.includes("timed out")) usd += costOf("terra", 15_000, 1000); } // it may still be billed
+    } catch (e) { why = String(e).slice(0, 200); if (why.includes("timed out")) usd += price(15_000, 1000); } // it may still be billed
   }
   throw failed(`terra: ${why}`, usd);
 }
