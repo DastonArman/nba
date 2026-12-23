@@ -150,7 +150,8 @@ export function explain(g: WhyInput): Why | null {
   const W = { home: who(g.home), away: who(g.away) }, nm = (id: string) => last(g.names.get(id) ?? "?");
   const wpNow = g.wp.length ? g.wp[g.wp.length - 1].p : null;
   const sure = wpNow == null ? 0 : Math.max(wpNow, 1 - wpNow), am = Math.abs(margin);
-  const over = live && frac > 0.5 && (am >= 25 || (sure >= 0.985 && am >= 15) || (sure >= 0.99 && am >= 9 && frac > 0.92));
+  // "All but over" needs a lead the clock can't give back: (lead - 3)^2 past half the seconds left. ESPN's model alone called a 14-point lead that got tied.
+  const over = live && frac > 0.5 && am >= 7 && (am - 3) ** 2 > 0.5 * left && (sure >= 0.985 || am >= 25);
   const callable = live && !over && left >= 180;
   const rows: WhyRow[] = [], usual = (s: HA, k: "to" | "oreb" | "fta") => { const t = base.teams.get(g[s].id); return t && t.gp >= 5 ? t[k] * Math.min(1.1, frac) : null; };
   const push = (r: WhyRow) => { if (Math.abs(r.pts) > 0) rows.push(r); };
@@ -262,10 +263,11 @@ export function explain(g: WhyInput): Why | null {
   }
 
   /* pick: what the verdict names comes first, then biggest; at most 2 of a kind; always the other side's best case if it has one */
-  const V = verdict(g, parts, margin, frac, left, over, wpNow, W, resid3.map((x) => ({ side: x.p.side, d: x.d })));
+  const V = verdict(g, parts, margin, frac, left, over, wpNow, W, resid3.map((x) => ({ side: x.p.side, d: x.d })), (f, s) => rows.some((r) => r.f === f && r.side === s));
   const min = frac < 0.12 ? 5 : frac < 0.3 ? 2 : 3, cand = rows.filter((r) => r.pts >= min).sort((a, b) => b.pts - a.pts), pick: WhyRow[] = [], n = new Map<string, number>();
   const add = (r: WhyRow | undefined, must = false) => { if (!r || pick.includes(r) || pick.length >= 5) return; const c = n.get(r.tag) ?? 0; if (!must && c >= (r.tag === "Scoring" ? 1 : 2)) return; n.set(r.tag, c + 1); pick.push(r); };
-  for (const c of V.cites) add(cand.find((r) => r.f === c.f && r.side === c.side), true);
+  const bySize = [...rows].sort((a, b) => b.pts - a.pts);
+  for (const c of V.cites) add(bySize.find((r) => r.f === c.f && r.side === c.side), true);
   if (margin && !over) { const t: HA = margin > 0 ? "away" : "home"; add(cand.find((r) => r.side === t)); }
   for (const r of cand) if (pick.length < 4) add(r);
   pick.sort((a, b) => b.pts - a.pts);
@@ -276,7 +278,7 @@ export function explain(g: WhyInput): Why | null {
 
 /* ---------- verdict ---------- */
 const FACT: F[] = ["threes", "twos", "mix", "oreb", "to", "ftall"];
-function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac: number, left: number, over: boolean, wp: number | null, W: Record<HA, { n: string; pl: boolean }>, r3: { side: HA; d: number }[]): { text: string; cites: { f: F; side: HA }[] } {
+function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac: number, left: number, over: boolean, wp: number | null, W: Record<HA, { n: string; pl: boolean }>, r3: { side: HA; d: number }[], hasRow: (f: F, s: HA) => boolean): { text: string; cites: { f: F; side: HA }[] } {
   const cites: { f: F; side: HA }[] = [];
   const live = g.state === "in", L: HA = margin >= 0 ? "home" : "away", T = other(L), m = Math.abs(margin), sg = L === "home" ? 1 : -1;
   const p: Record<F, number> = { threes: raw.threes * sg, twos: raw.twos * sg, mix: raw.mix * sg, oreb: raw.oreb * sg, to: raw.to * sg, ftall: (raw.ft + raw.ftmake) * sg };
@@ -312,7 +314,8 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
   if (top3 && pct3 >= m && pct3 >= 5) return out(`${lead}, and ${phrase("threes", L)} ${are} the whole gap. ${rest <= -4 ? `The rest of the game ${live ? "favors" : "favored"} ${t.n}.` : `The rest ${is} about even.`}${model}`);
   if (top3 && pct3 >= 0.55 * m && pct3 >= 4) { const w = phrase("threes", L), o = up.find((x) => x.f !== "threes" && x.v >= 4), x = o ? phrase(o.f, L) : ""; return out(`${lead}, and ${w} ${live ? "explain" : "explained"} most of it.${x ? ` ${cap(x)} ${plural(x) ? are : is} the next biggest reason.` : ""}${model}`); }
   const enough = up.slice(0, 2).reduce((n, x) => n + x.v, 0) >= 0.45 * m; if (!enough) up.length = 0;
-  const why = up.length ? ` on ${list(up, L)}` : ", with no single big reason", k = dn[0] && dn[0].v >= 4 && (live || m < 15) ? phrase(dn[0].f, T) : "";
+  const small = up.length ? [] : rank(1, 2).filter((x) => hasRow(x.f, L));
+  const why = up.length ? ` on ${list(up, L)}` : small.length ? ` on small edges, led by ${list(small, L)}` : ", with no single big reason", k = dn[0] && dn[0].v >= 4 && (live || m < 15) ? phrase(dn[0].f, T) : "";
   const keep = k ? ` ${cap(k)} ${live ? `${plural(k) ? "are" : "is"} keeping ${t.n} in it` : `kept ${t.n} close`}.` : "";
   // big hot and cold nights that cancel are worth saying: the threes look loud but aren't the gap
   const loud = r3.reduce((n, x) => n + Math.max(0, Math.abs(x.d) - 3), 0), wash = !up.length && Math.abs(pct3) < 3 && loud >= 8 ? ` The hot and cold threes ${live ? "cancel" : "canceled"} out.` : "";
@@ -357,9 +360,11 @@ function lineTitle(g: WhyInput, evs: Ev[], line: { x: number; p: number }[], sc:
   return { title, labels };
 }
 
+/** Margin change that forces a new read between checkpoints. */
+const MOVE = 6;
 /**
  * What the page shows. Rechecking every basket made the verdict flip back and forth (4 of 10 changes undid the last one), so the
- * verdict and rows are read every 3 game minutes, at every quarter break, right away when the margin has moved 6+, and on every play in the
+ * verdict and rows are read every 3 game minutes, at every quarter break, right away when the margin has moved 6+, the leader changed or a close game opened up (and the reverse), and on every play in the
  * last 3 minutes. The win line and its title are always current. Worked out from the clock alone, so every viewer sees the same read.
  */
 export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
@@ -367,11 +372,14 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   const now = tOf(g.period, g.clock), cut = Math.floor(now / 180) * 180, len = g.period <= 4 ? 720 * g.period : 2880 + 300 * (g.period - 4);
   if (len - now <= 180 && g.period >= 4) return { ...full, asOf: null };
   const evs = g.evs.filter((e) => e.t <= cut), l = evs[evs.length - 1]; if (!l || cut < 180) return { ...full, asOf: null };
-  if (Math.abs(g.home.score - g.away.score - (l.home - l.away)) >= 6) return { ...full, asOf: null };
+  const cur = g.home.score - g.away.score, old = l.home - l.away, fresh = { ...full, asOf: null };
+  if (Math.abs(cur - old) >= MOVE || Math.sign(cur) !== Math.sign(old) || (Math.abs(old) <= 3 ? Math.abs(cur) > 5 : Math.abs(cur) <= 1)) return fresh;
   const ids = new Set(evs.map((e) => e.id)), brk = cut % 720 === 0 && cut <= 2880, period = cut < 2880 ? Math.floor(cut / 720) + (brk ? 0 : 1) : brk ? 4 : 5 + Math.floor((cut - 2880) / 300);
   const left = period <= 4 ? period * 720 - cut : 2880 + (period - 4) * 300 - cut, clock = mmss(left);
   const at = explain({ ...g, period, clock, evs, wp: g.wp.filter((w) => ids.has(w.id)), home: { ...g.home, score: l.home }, away: { ...g.away, score: l.away } });
-  return at ? { ...full, verdict: at.verdict, rows: at.rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: brk ? (now - cut < 1 ? null : period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` } : { ...full, asOf: null };
+  if (!at || (/whole gap/.test(at.verdict) && full.parts.threes * Math.sign(cur) < Math.abs(cur))) return fresh;
+  const verdict = at.verdict.replace(/\bby \d+/, `by ${Math.abs(cur)}`); // the lead is always the live one; only the reasons wait
+  return { ...full, verdict, rows: at.rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: now - cut < 1 ? null : brk ? (period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` };
 }
 
 export const whyTable = (rows: WhyRow[]) => rows.map((r) => `<tr><td class="k">${esc(r.tag)}${r.call ? `<em>${esc(r.call)}</em>` : ""}</td><td><b>${esc(r.fact)}</b>${r.sub ? ` <span>${esc(r.sub)}</span>` : ""}</td></tr>`).join("");

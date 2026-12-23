@@ -155,6 +155,16 @@ ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "sho
   ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
   const html = renderGame(gj);
   ok(html.includes('class="vd"') && html.includes("<em>likely to cool</em>") && html.includes('class="ct"') && html.indexOf('class="vd"') < html.indexOf('class="why"'), "page: verdict, tagged rows, titled win line");
+  { // replay every scoring play: the verdict may reuse an older read's reasons, but never an older lead or leader
+    const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st };
+    for (const p of J.plays.filter((p: any) => p.scoringPlay)) {
+      const i = J.plays.indexOf(p); st.period = p.period.number; st.displayClock = p.clock.displayValue;
+      const x = parseSummary({ ...J, plays: J.plays.slice(0, i + 1) }, new Map(), 1).why; if (!x) continue;
+      const m = p.homeScore - p.awayScore, by = x.verdict.match(/\bby (\d+)/), lead = m > 0 ? "Houston" : "Memphis";
+      if (/^Too early/.test(x.verdict)) continue;
+      if (m === 0 ? !/^Tied/.test(x.verdict) : !by || +by[1] !== Math.abs(m) || !x.verdict.slice(0, x.verdict.indexOf(by[0])).includes(lead)) wrong.push(`${p.homeScore}-${p.awayScore}: ${x.verdict}`);
+    }
+    Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
   J.header.competitions[0].status.type.state = "post";
   ok(!parseSummary(J, new Map(), 1).why!.rows.some((r) => /^likely/.test(r.call ?? "")), "no predictions after the final");
   ok(who({ id: "13", abbr: "LAL", name: "Los Angeles Lakers", short: "Lakers", score: 0 }).n === "the Lakers" && who({ id: "22", abbr: "POR", name: "Portland Trail Blazers", short: "Blazers", score: 0 }).n === "Portland", "team names in sentences");

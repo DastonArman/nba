@@ -332,10 +332,17 @@ function wpSvg(g: LiveGame): string {
   const pts = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" "), area = `${xy[0][0].toFixed(1)},${mid} ${pts} ${xy[xy.length - 1][0].toFixed(1)},${mid}`;
   const last = g.wp[g.wp.length - 1], lead = last >= 0.5 ? g.home : g.away, p = Math.round((last >= 0.5 ? last : 1 - last) * 100);
   const breaks = ln ? [720, 1440, 2160, 2880].filter((t) => t < end - 60).map((t) => ({ x: t / end, l: t === 1440 ? "Half" : `End Q${t / 720}` })) : [];
-  // labels sit just across the 50% mark from the line, where it usually isn't; a second one close by drops a row
-  let px = -99, row = 0;
-  const labels = ln ? [...g.why!.labels].sort((a, b) => a.x - b.x).map((l) => { const x = Math.min(82, Math.max(18, (100 * l.x) / end)), below = l.y >= 0.5; row = x - px < 38 ? 1 - row : 0; px = x;
-    return `<span class="an" style="left:${x.toFixed(1)}%;top:${mid + (below ? 3 + 13 * row : -16 - 13 * row)}px">${esc(l.text)}</span>`; }).join("") : "";
+  // each label takes the spot near its run that covers the least line and no earlier label (a label is about 31% wide, 13px tall)
+  const put: [number, number][] = [];
+  const labels = ln ? [...g.why!.labels].sort((a, b) => a.x - b.x).map((l) => {
+    const c = Math.min(82, Math.max(18, (100 * l.x) / end)); let best = { x: c, top: mid + 3, n: Infinity };
+    for (const x of [c, c - 8, c + 8, c - 16]) for (const top of [mid + 3, mid - 16, mid + 15, mid - 28, mid + 27, mid - 40]) {
+      if (x < 17 || x > 83) continue;
+      const n = xy.filter(([a, b]) => Math.abs(a / 3 - x) < 16 && b > top - 1 && b < top + 14).length + (put.some(([a, b]) => Math.abs(a - x) < 33 && Math.abs(b - top) < 13) ? 1e4 : 0) + Math.abs(x - c) / 100;
+      if (n < best.n) best = { x, top, n };
+    }
+    put.push([best.x, best.top]);
+    return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text)}</span>`; }).join("") : "";
   const over = g.state === "post", head = over ? "Chance of winning, ESPN model" : `Chance of winning, ESPN model · <b>${esc(lead.abbr)} ${p}%</b>`;
   return `${g.why ? `<p class="ct">${esc(g.why.title)}</p>` : ""}<div class="wpw"><div class="lab">${head}</div><div class="wpb"><svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Win chance: ${esc(lead.abbr)} ${p}%">
 <defs><clipPath id="wpu"><rect width="${W}" height="${mid}"/></clipPath><clipPath id="wpd"><rect y="${mid}" width="${W}" height="${mid}"/></clipPath></defs>
