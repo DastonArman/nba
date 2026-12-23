@@ -15,7 +15,7 @@ import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
 import { checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
-import { pickAndWrite, writerOf } from "./answerwriter";
+import { pickAndWrite, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
 import { chartSvg } from "./answerchart";
 import { guardAnswer } from "./answerguard";
 
@@ -294,29 +294,43 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
-  let extraUsd = pl.usd, marked = "", seen = "", err: string | null = null, st: ReturnType<typeof stamp> | null = null;
-  // Haiku picks the passages and Terra writes. Any failure falls through to the Haiku writer below, with its check.
+  type Draft = { by: "terra" | "haiku"; pack: typeof pack; st: ReturnType<typeof stamp>; seen: string; err: string | null };
+  let extraUsd = pl.usd;
+  const full = pack;
+  const terra = async (began: () => void): Promise<Draft> => {
+    const w = await pickAndWrite(env, full, o.question, today(), o.lens, {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); });
+    extraUsd += w.usd;
+    o.trace.push({ step: "write", writer: "terra", ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, picked: w.pack.passages.map((p) => p.seg) });
+    return { by: "terra", pack: w.pack, st: stamp(w.text, w.pack), seen: "", err: null };
+  };
+  const haiku = async (quiet: boolean): Promise<Draft> => {
+    const t0 = Date.now(); let marked = "";
+    const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
+    const checking = await checkOn(env), live = markFilter((d) => { if (!checking && !quiet) o.send({ t: "text", d }); }); // a draft that is still to be checked is never shown
+    const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(full, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
+      text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
+    }, AbortSignal.timeout(150_000));
+    live.end(); const wrote = Date.now() - t0;
+    o.tot.in += r.usage.in; o.tot.out += r.usage.out; o.tot.cr += r.usage.cr; o.tot.cw += r.usage.cw;
+    o.trace.push({ step: "write", writer: "haiku", effort, ms: wrote, out_tok: r.usage.out, stop: r.stop });
+    if (checking && !quiet) o.send({ t: "status", d: "Checking every line against the sources" });
+    const second = checking && r.stop === "end_turn" ? await factCheck(env, marked, full, o.question) : null; extraUsd += second?.usd ?? 0;
+    if (second) o.trace.push({ step: "factcheck", ms: Date.now() - t0 - wrote, usd: second.usd, failed: second.failed, log: second.log });
+    const err = r.stop === "refusal" ? "The model declined this question." : r.stop === "max_tokens" ? "Answer was cut off." : null;
+    if (quiet && err) throw new Error(err); // Terra is still writing and may yet finish
+    return { by: "haiku", pack: full, st: stamp(second?.text ?? marked, full), seen: checking || quiet ? "" : readMarks(marked, full).text, err };
+  };
+  // Haiku picks the passages and Terra writes. If Terra fails, Haiku writes instead, with its check; if Terra is only slow, both run and the first one done is shown.
+  let d: Draft;
   if (!o.deeper && (await writerOf(env)) === "terra") {
-    try {
-      const w = await pickAndWrite(env, pack, o.question, today(), o.lens, {}, (s) => o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }));
-      pack = w.pack; marked = w.text; extraUsd += w.usd; st = stamp(marked, pack);
-      o.trace.push({ step: "write", writer: "terra", ms: lap(), pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, picked: pack.passages.map((p) => p.seg) });
-    } catch (e) { extraUsd += (e as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", ms: lap(), error: String(e).slice(0, 200) }); }
-  }
-  if (!st) {
-  const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
-  const checking = await checkOn(env), live = markFilter((d) => { if (!checking) o.send({ t: "text", d }); }); // a draft that is still to be checked is never shown
-  const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(pack, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
-    text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
-  }, AbortSignal.timeout(150_000));
-  live.end(); seen = checking ? "" : readMarks(marked, pack).text; const wrote = lap();
-  if (checking) o.send({ t: "status", d: "Checking every line against the sources" });
-  const second = checking && r.stop === "end_turn" ? await factCheck(env, marked, pack, o.question) : null; st = stamp(second?.text ?? marked, pack); extraUsd += second?.usd ?? 0;
-  o.tot.in += r.usage.in; o.tot.out += r.usage.out; o.tot.cr += r.usage.cr; o.tot.cw += r.usage.cw;
-  o.trace.push({ step: "write", effort, ms: wrote, out_tok: r.usage.out, stop: r.stop });
-  if (second) o.trace.push({ step: "factcheck", ms: lap(), usd: second.usd, failed: second.failed, log: second.log });
-  err = r.stop === "refusal" ? "The model declined this question." : r.stop === "max_tokens" ? "Answer was cut off." : null;
-  }
+    let slow = false;
+    const r = await withBackup(terra, () => haiku(slow), SLOW_MS, () => { slow = true; });
+    if (r.error) { extraUsd += (r.error as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", error: String(r.error).slice(0, 200) }); }
+    if (r.both) { extraUsd += r.by === "backup" ? TERRA_EST : EST.haiku / 2; // the other one is billed too
+      o.trace.push({ step: "slow", shown: r.got.by }); }
+    d = r.got;
+  } else d = await haiku(false);
+  lap(); pack = d.pack; const { st, seen, err } = d;
   const { text: raw, cited } = readMarks(st.text, pack);
   const g = await guardAnswer(raw, pack, await turnTexts(env, pack), o.question, await judgeFor(env)), srcs = sourcesFor(pack, cited, g);
   o.trace.push({ step: "check", ms: lap(), log: g.log, stamped: st.log, metrics: metricsOf(pack, g, srcs) });
