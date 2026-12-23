@@ -165,7 +165,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const perSubject = tick("positions", (async () => {
     for (const s of leagueWide ? [] : named) {
       const all = await load(`${POS_SQL(d.visible)} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(s.entities), since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
-      if (!person) briefs.push(...all);
+      briefs.push(...all); // one person too: the best-scored takes can leave out his newest (sealed test, Dec 23 2026)
       if (plan.kind === "injury") {
         const hurt = s.kind === "team" && d.qs ? (await d.qs("SELECT p.name FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE t.name = ? ORDER BY (i.status = 'Out') DESC, i.reported_at DESC LIMIT 6", [s.name])).map((r) => String(r.name)) : [];
         const who = hurt.length ? (await Promise.all(hurt.map((h) => resolveSubject(d.qk, h, "player")))).filter((x): x is Named => !!x) : [s];
@@ -175,6 +175,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
       }
       const scale = named.length > 1 ? 0.6 : 1, n = (k: number) => Math.max(2, Math.round(k * scale));
       if (plan.kind === "didhe") {
+        if (person) { const own = all.filter((p) => p.role === "primary" && p.act === "genuine"), last = new Set<number>(); for (const p of own) if (last.size < 4) last.add(p.seg); add(own.filter((p, i) => last.has(p.seg) && own.findIndex((x) => x.seg === p.seg) === i), `${person}, newest on ${s.name}`, 3); for (const x of last) used.add(x); }
         add(pickPos(all, n(person ? 20 : 10), person ? 99 : 2, used), person ? `${person} on ${s.name}` : `on ${s.name}`, 1);
         if (!person) for (const c of changedMinds(all).slice(0, 6)) { for (const p of c) if (!used.has(p.seg)) { used.add(p.seg); add([p], `${cleanSpeaker(p.speaker)}, earliest and latest view`, 2); } }
         if (!person) {
@@ -277,6 +278,8 @@ export function viewsOverTime(all: Pos[], from: string, n = 14): [Pos, Pos][] {
   return out.sort((x, y) => y[1].tier - x[1].tier || by.get(personKey(y[1].speaker))!.length - by.get(personKey(x[1].speaker))!.length).slice(0, n);
 }
 
+/** The library's dates are UTC and the reader's are Eastern: an episode posted after 7 PM looked like it came from tomorrow. */
+const todayET = (now: Date) => now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since: string): Promise<Passage[]> {
   if (!wants.length) return [];
   const by = new Map<number, any>();
@@ -286,8 +289,8 @@ async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since
   const wide = plan.kind === "didhe", ask = wide || plan.kind === "injury", out: Passage[] = [];
   for (const w of wants) {
     const r = by.get(w.seg); if (!r || r.d < since) continue; // meaning search can bring back last season
-    const t = tierOf(R, r.speaker, plan.topic), text = sentWindow(String(r.text), w.quote ?? "", wide ? 3600 : 2400, wide ? 1600 : 1000);
-    out.push({ seg: r.id, item: r.item_id, idx: r.idx, speaker: cleanSpeaker(r.speaker), show: cleanShow(r.show), episode: r.title, date: r.d, link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, text,
+    const t = tierOf(R, r.speaker, plan.topic), day = todayET(d.now ?? new Date()), text = sentWindow(String(r.text), w.quote ?? "", wide ? 3600 : 2400, wide ? 1600 : 1000);
+    out.push({ seg: r.id, item: r.item_id, idx: r.idx, speaker: cleanSpeaker(r.speaker), show: cleanShow(r.show), episode: r.title, date: r.d > day ? day : r.d, link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, text,
       before: r.prev && (ask || r.text.length < 500) ? r.prev : null, tier: t.tier, rated: t.label, why: w.why, probably: !!r.probably, relayed: w.relayed ?? null, score: w.score });
   }
   return out;

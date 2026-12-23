@@ -89,6 +89,12 @@ const main = async () => {
     ok(injuryFull("A", null, deps.now) === "A" && nextGame({ events: [{ date: "2026-12-24T01:00Z", competitions: [{ status: { type: { state: "pre" } }, competitors: [{ homeAway: "away", team: { abbreviation: "MIN" } }, { homeAway: "home", team: { abbreviation: "PHX" } }] }] }] }, "MIN", deps.now) === "Dec 23 at PHX", "next game");
     db.exec("DELETE FROM position_entities WHERE position_id > 4; DELETE FROM position_quotes WHERE position_id > 4; DELETE FROM positions WHERE id > 4; DELETE FROM passages WHERE id > 4; DELETE FROM segments WHERE id > 4; DELETE FROM items WHERE id > 4; INSERT INTO passages_fts(passages_fts) VALUES('rebuild')"); }
   const cm = await buildAnswerPack({ ...plan, kind: "didhe" }, { ...deps, search: async () => [] }); ok(cm.passages.length === 4, "both sides of a changed mind", cm.passages.map((p) => p.why));
+  // Dec 23 sealed test: "did Duncan say the Warriors are for real" missed what he said that day; an episode posted at 7:21 PM ET was "dated after today"
+  { for (let i = 0; i < 26; i++) add(100 + i, "2026-11-0" + (1 + (i % 9)), "Gold Guy", `Marlow jumper note number ${i}, the jumper is real.`, "positive", "ziggy marlow", "player_eval", "jumper jumper"); add(140, "2026-12-23", "Gold Guy", "I can not imagine them winning with Marlow.", "negative", "ziggy marlow", "title_odds", "Doubts the title odds.");
+    const one = await buildAnswerPack({ ...plan, kind: "didhe", people: ["Gold Guy"] }, { ...deps, search: async () => [], now: new Date("2026-12-23T03:00:00Z") }), hit = one.passages.find((p) => p.seg === 140);
+    ok(hit !== undefined && !hit.gist && hit.why.includes("newest") && new Set(one.passages.map((p) => p.seg)).size === one.passages.length, "one person's newest view is always in", one.passages.map((p) => [p.seg, p.why]));
+    ok(hit?.date === "2026-12-22", "a date never runs past today in New York", hit?.date);
+    db.exec("DELETE FROM position_entities WHERE position_id > 4; DELETE FROM position_quotes WHERE position_id > 4; DELETE FROM positions WHERE id > 4; DELETE FROM passages WHERE id > 4; DELETE FROM segments WHERE id > 4; DELETE FROM items WHERE id > 4; INSERT INTO passages_fts(passages_fts) VALUES('rebuild')"); }
   ok(packSystem("checkin", "Dec 22", null).length < 14000, "prompt size", packSystem("checkin", "Dec 22", null).length);
 
   // the quote check
