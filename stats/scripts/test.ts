@@ -269,7 +269,7 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   const h: any = await queryHistory(qdb, { player_id: 12, source: "pbpstats", key: "ts_pct" });
   ok(h.ok && h.points.length === 1 && h.points[0].x === "2026-27", "history: season arc from stat_latest");
   const tool: any = await queryStats({ STATS_DB: qdb } as any, { player: "Star 12", tier: "core" });
-  ok(tool.blocks.length === 3 && tool.blocks[0].values.some((l: string) => /^True shooting %: 102% \(\d+(st|nd|rd|th) pct\) \[\d+ att\] \{efficiency\}$/.test(l)) && /EPM/.test(tool.flag), "tool: compact lines, one block per source, flag carried");
+  ok(tool.blocks.length === 3 && tool.blocks[0].values.some((l: string) => /^True shooting %: 102%, \d+(st|nd|rd|th) percentile, on \d+ attempts \(stat type: efficiency\)$/.test(l)) && /EPM/.test(tool.flag), "tool: compact lines, one block per source, flag carried");
   const hist: any = await queryStats({ STATS_DB: qdb } as any, { player: "Star 12", history: { source: "pbpstats", key: "ts_pct" } });
   ok(Array.isArray(hist.points) && hist.points.length >= 1 && hist.chart?.type === "line" && hist.chart.x === "season", "tool: history returns a series plus a line-chart hint");
   ok((await queryStats({ STATS_DB: qdb } as any, { player: "Nobody Here" }) as any).error && QUERY_STATS_TOOL.name === "query_stats", "tool: unknown player returns error");
