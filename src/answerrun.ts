@@ -171,12 +171,14 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
   const per = Math.min(Number(await getSetting(env, "taste_per_tick")) || 1, 6);
   // a run the platform killed stays "running" forever, so call it failed and say so
   await env.DB.prepare("UPDATE taste_runs SET status = 'error', error = 'timed out' WHERE status = 'running' AND at < ?").bind(Math.floor(Date.now() / 1000) - 900).run();
-  const rows = (await env.DB.prepare("SELECT * FROM taste_runs WHERE status = 'queued' ORDER BY CASE WHEN arm = 'pack' THEN 0 WHEN arm = 'must' THEN 1 WHEN arm LIKE 'grade%' THEN 3 ELSE 2 END, id LIMIT ?").bind(per).all<any>()).results;
+  let rows = (await env.DB.prepare("SELECT * FROM taste_runs WHERE status = 'queued' ORDER BY CASE WHEN arm = 'pack' THEN 0 WHEN arm = 'must' THEN 1 WHEN arm LIKE 'grade%' THEN 3 ELSE 2 END, id LIMIT ?").bind(per).all<any>()).results;
   if (!rows.length) { await setSetting(env, "taste_run", "0"); return; }
   const need = rows.reduce((a, r) => a + (EST[r.arm] ?? 0.2), 0);
   if ((await tasteSpent(env)) + need > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
   const at = Math.floor(Date.now() / 1000);
-  await env.DB.prepare("UPDATE taste_runs SET status = 'running', at = ? WHERE id IN (SELECT value FROM json_each(?)) AND status = 'queued'").bind(at, JSON.stringify(rows.map((r) => r.id))).run();
+  // two ticks can read the same rows: run only the ones this tick claimed, so no answer is ever paid for twice
+  const mine = new Set((await env.DB.prepare("UPDATE taste_runs SET status = 'running', at = ? WHERE id IN (SELECT value FROM json_each(?)) AND status = 'queued' RETURNING id").bind(at, JSON.stringify(rows.map((r) => r.id))).all<{ id: number }>()).results.map((r) => r.id));
+  rows = rows.filter((r) => mine.has(r.id));
   // one at a time: several research runs in one cron call hang on the connection limit
   const ev = await getSetting(env, "taste_effort"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium"; // an unset setting reads as "0"
   for (const r of rows) {
