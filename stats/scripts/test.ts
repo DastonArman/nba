@@ -274,6 +274,11 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   const hist: any = await queryStats({ STATS_DB: qdb } as any, { player: "Star 12", history: { source: "pbpstats", key: "ts_pct" } });
   ok(Array.isArray(hist.points) && hist.points.length >= 1 && hist.chart?.type === "line" && hist.chart.x === "season", "tool: history returns a series plus a line-chart hint");
   ok((await queryStats({ STATS_DB: qdb } as any, { player: "Nobody Here" }) as any).error && QUERY_STATS_TOOL.name === "query_stats", "tool: unknown player returns error");
+  const kdb = makeDb(readFileSync("../migrations/0015_entity_links.sql", "utf8"));
+  kdb.raw.prepare("INSERT INTO entity_links(entity,kind,stats_id,stats_name,method) VALUES('big star twelve','player',?,'Star 12','nickname')").run(12);
+  const viaLink: any = await queryStats({ STATS_DB: qdb, DB: kdb } as any, { player: "Big Star Twelve", tier: "core" });
+  ok(viaLink.player === "Star 12" && viaLink.blocks.length === 3, "tool: a library nickname with a stored link resolves to that player");
+  ok((await queryStats({ STATS_DB: qdb, DB: kdb } as any, { player: "Nobody Here" }) as any).error, "tool: unlinked unknown name still errors, no guess");
   ok(disagreement([]) === null, "disagreement: needs both models");
 }
 

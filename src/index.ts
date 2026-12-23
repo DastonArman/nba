@@ -3,6 +3,7 @@ import { hoopsTick } from "./kbhoops";
 import { checkTick, checkAnswers } from "./kbanswercheck";
 import { glossaryTick } from "./kbglossary";
 import { playbookTick, playbookCheck, playbookSummary } from "./kbplaybook";
+import { linkTick } from "./kblinks";
 import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
 import { calibrateTick, tasteTick } from "./answerrun";
@@ -301,6 +302,7 @@ export default {
     ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
     ctx.waitUntil(checkTick(env).catch(() => undefined));
     ctx.waitUntil(playbookTick(env).catch(() => undefined));
+    ctx.waitUntil(linkTick(env).catch(() => undefined));
     ctx.waitUntil(revalTick(env).catch(() => undefined));
     ctx.waitUntil(replayTick(env).catch(() => undefined));
     ctx.waitUntil(scoreTick(env).catch(() => undefined));
