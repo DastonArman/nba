@@ -208,8 +208,8 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
   const deeper = a.deeper === true, model = deeper ? MODELS.sonnet : MODELS.haiku;
   const lens = a.lens === "none" ? null : NBA_TEAMS.includes(String(a.lens)) ? String(a.lens) : user.team;
   const mode = await toolsMode(env), est = deeper ? EST.sonnet : EST.haiku;
-  const cap = (await chatBudget(env)).cap, limit = deeper ? cap * SONNET_STOP_FRAC : cap, now = Math.floor(Date.now() / 1000);
-  // atomic reservation: the row exists only if this month's spend plus the estimate stays under the limit
+  const cap = (await chatBudget(env)).cap, limit = (deeper ? cap * SONNET_STOP_FRAC : cap) - await liveReadSpend(env, monthStart()), now = Math.floor(Date.now() / 1000);
+  // atomic reservation: the row exists only if this month's spend (pregame reads included, taken off the limit above) plus the estimate stays under it
   const ins = await env.DB.prepare(`INSERT INTO chat_runs (qid, user_id, team, question, model, deeper, tools_mode, at, status, usd)
     SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'running', ? WHERE (SELECT COALESCE(SUM(usd),0) FROM chat_runs WHERE at >= ?) + ? <= ?`)
     .bind(a.qid ?? 0, user.id, lens, question, model, deeper ? 1 : 0, mode, now, est, monthStart(), est, limit).run();

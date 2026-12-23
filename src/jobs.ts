@@ -39,6 +39,12 @@ export const HANDLERS: Record<string, Handler> = {
 export async function getSetting(env: Env, key: string): Promise<string> {
   return (await env.DB.prepare("SELECT value FROM jobs_settings WHERE key = ?").bind(key).first<{ value: string }>())?.value ?? "0";
 }
+/** One holder at a time for work that can outlast the every-minute cron. Expires by itself if the holder is killed. Returns a release function, or null when taken. */
+export async function takeLease(env: Env, name: string, seconds: number): Promise<(() => Promise<unknown>) | null> {
+  const t = Math.floor(Date.now() / 1000), key = `lease:${name}`, until = `${t + seconds}:${crypto.randomUUID().slice(0, 8)}`;
+  const r = await env.DB.prepare("INSERT INTO jobs_settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2 WHERE CAST(jobs_settings.value AS INTEGER) < ?3").bind(key, until, t).run();
+  return r.meta.changes ? () => env.DB.prepare("DELETE FROM jobs_settings WHERE key = ? AND value = ?").bind(key, until).run() : null;
+}
 export async function setSetting(env: Env, key: string, value: string) {
   await env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES (?,?)").bind(key, value).run();
 }

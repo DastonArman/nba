@@ -1,5 +1,5 @@
 import type { Env } from "./ingest";
-import { getSetting } from "./jobs";
+import { getSetting, takeLease } from "./jobs";
 import { checkAnswer, titlesInTrace } from "./kbanswercheck";
 import { ensureReplay, reserveEval, settleEval, costOf, MODELS, evalSpent, evalCap } from "./kbreplay";
 
@@ -184,7 +184,20 @@ export async function scoreItem(env: Env, run: any, item: any, q: any, cal: Cali
 export async function scoreTick(env: Env): Promise<void> {
   await ensureReplay(env);
   const cal = await getCalibration(env);
-  const rows = (await env.DB.prepare("SELECT i.*, r.id rid FROM replay_items i JOIN replay_runs r ON r.id = i.run_id WHERE i.answer IS NOT NULL AND (i.scored IS NULL OR (? = 1 AND json_extract(i.scored, '$.judged') = 0 AND r.at > ?)) ORDER BY r.at, i.qid LIMIT 3").bind(cal?.usable.length ? 1 : 0, Math.floor(Date.now() / 1000) - 14 * 86400).all<any>()).results;
+  const due = async () => (await env.DB.prepare("SELECT i.*, r.id rid FROM replay_items i JOIN replay_runs r ON r.id = i.run_id WHERE i.answer IS NOT NULL AND (i.scored IS NULL OR (? = 1 AND json_extract(i.scored, '$.judged') = 0 AND r.at > ?)) ORDER BY r.at, i.qid LIMIT 3").bind(cal?.usable.length ? 1 : 0, Math.floor(Date.now() / 1000) - 14 * 86400).all<any>()).results;
+  // paid judges can outlast the minute between ticks: one scorer at a time, and look again once we hold the lease
+  const release = (await due()).length ? await takeLease(env, "score", 300) : null;
+  const rows = release ? await due() : [];
+  try { await scoreRows(env, cal, rows); } finally { await release?.(); }
+  // errored items need no scoring; close runs whose items are all scored
+  const runs = (await env.DB.prepare("SELECT id FROM replay_runs WHERE status = 'ran'").all<{ id: string }>()).results;
+  for (const r of runs) {
+    const left = (await env.DB.prepare("SELECT COUNT(*) n FROM replay_items WHERE run_id = ? AND scored IS NULL AND answer IS NOT NULL").bind(r.id).first<{ n: number }>())?.n ?? 0;
+    if (!left) { await env.DB.prepare("UPDATE replay_runs SET status = 'scored' WHERE id = ?").bind(r.id).run(); await digest(env, r.id); }
+  }
+  if (!cal && (await getSetting(env, "judge_calibrate")) === "1") { await calibrate(env); await setSettingZero(env); }
+}
+async function scoreRows(env: Env, cal: Awaited<ReturnType<typeof getCalibration>>, rows: any[]): Promise<void> {
   // only when there is something to score: this runs every minute and the speaker list reads the whole segments index
   const speakers = rows.length ? (await env.DB.prepare("SELECT DISTINCT speaker FROM segments WHERE speaker IS NOT NULL AND speaker NOT LIKE 'Guest %' LIMIT 400").all<{ speaker: string }>()).results.map((r) => r.speaker) : [];
   const touched = new Set<string>();
@@ -195,13 +208,6 @@ export async function scoreTick(env: Env): Promise<void> {
     await env.DB.prepare("UPDATE replay_items SET scored = ? WHERE run_id = ? AND qid = ?").bind(JSON.stringify(s), it.run_id, it.qid).run();
   }
   for (const id of touched) if ((await env.DB.prepare("SELECT status FROM replay_runs WHERE id = ?").bind(id).first<{ status: string }>())?.status === "scored") await digest(env, id);
-  // errored items need no scoring; close runs whose items are all scored
-  const runs = (await env.DB.prepare("SELECT id FROM replay_runs WHERE status = 'ran'").all<{ id: string }>()).results;
-  for (const r of runs) {
-    const left = (await env.DB.prepare("SELECT COUNT(*) n FROM replay_items WHERE run_id = ? AND scored IS NULL AND answer IS NOT NULL").bind(r.id).first<{ n: number }>())?.n ?? 0;
-    if (!left) { await env.DB.prepare("UPDATE replay_runs SET status = 'scored' WHERE id = ?").bind(r.id).run(); await digest(env, r.id); }
-  }
-  if (!cal && (await getSetting(env, "judge_calibrate")) === "1") { await calibrate(env); await setSettingZero(env); }
 }
 const setSettingZero = (env: Env) => env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('judge_calibrate','0')").run();
 

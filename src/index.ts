@@ -1,4 +1,4 @@
-import { iscTick, bskyTick } from "./kbbsky";
+import { iscTick, bskyTick, feedFailed } from "./kbbsky";
 import { hoopsTick } from "./kbhoops";
 import { checkTick, checkAnswers } from "./kbanswercheck";
 import { glossaryTick } from "./kbglossary";
@@ -297,9 +297,9 @@ export default {
     ctx.waitUntil(replayTick(env).catch(() => undefined));
     ctx.waitUntil(scoreTick(env).catch(() => undefined));
     ctx.waitUntil(glossaryTick(env).catch(() => undefined));
-    ctx.waitUntil(iscTick(env).catch(() => undefined));
-    ctx.waitUntil(hoopsTick(env).catch(() => undefined));
-    ctx.waitUntil(bskyTick(env).catch(() => undefined));
+    ctx.waitUntil(iscTick(env).catch((e) => feedFailed(env, "isc", e)));
+    ctx.waitUntil(hoopsTick(env).catch((e) => feedFailed(env, "hoops", e)));
+    ctx.waitUntil(bskyTick(env).catch((e) => feedFailed(env, "bsky", e)));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
     ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(() => false).then(() => jobTick(env, ALL_HANDLERS)).catch(() => undefined));
   },

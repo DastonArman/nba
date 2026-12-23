@@ -1,5 +1,5 @@
 import type { Env } from "./ingest";
-import { getSetting } from "./jobs";
+import { getSetting, takeLease } from "./jobs";
 import { sha256Hex } from "./oauth";
 import { MODELS, MCP_BETA, REPLAY_PREFIX, costOf, ensureReplay, reserveEval, settleEval } from "./kbreplay";
 
@@ -83,6 +83,13 @@ export async function replayTick(env: Env): Promise<void> {
   }
   const run = await env.DB.prepare("SELECT * FROM replay_runs WHERE status = 'running' ORDER BY at LIMIT 1").first<any>();
   if (!run) return;
+  // a question can take 110 s and the cron fires every 60 s: without this the next tick pays for the same question again
+  const release = await takeLease(env, "replay", 240);
+  if (!release) return;
+  try { await replayStep(env, run); } finally { await release(); }
+}
+
+async function replayStep(env: Env, run: any): Promise<void> {
   const sets = String(run.sets).split(",");
   const qs = (await env.DB.prepare("SELECT * FROM replay_qs WHERE active = 1 ORDER BY qid").all<any>()).results.filter((q) => sets.includes(q.set_name) || (q.split && sets.includes(q.split)));
   const done = new Set((await env.DB.prepare("SELECT qid FROM replay_items WHERE run_id = ?").bind(run.id).all<{ qid: string }>()).results.map((r) => r.qid));
