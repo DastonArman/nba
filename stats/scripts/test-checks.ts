@@ -6,6 +6,7 @@ import { catchUp, windowStart, jobState, MAX_ATTEMPTS } from "../src/daily";
 import { fillBoxDays, nextDay, daysBetween } from "../src/boxscore";
 import { crossCheckMinutes, tol } from "../src/check";
 import { freshness } from "../src/freshness";
+import { buildLinks } from "../src/links";
 
 let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 const schema = ["0001_init", "0002_injuries", "0003_tier", "0004_lineups", "0005_checks"].map(f => readFileSync(`migrations/${f}.sql`, "utf8")).join("\n");
@@ -107,5 +108,20 @@ const f2 = (id: string) => fr2.feeds.find(x => x.id === id)!;
 ok(f2("darko").status === "stale" && fr2.stale.some(s => /DARKO/.test(s)) && fr2.minutes_check !== null, "freshness: 3 days after the last fetch the feed is stale and listed; minutes check summary included");
 snap("darko", "dpm", "rejected", "2026-12-26T10:31:00Z", "all");
 ok((await freshness(db, new Date("2026-12-26T12:00:00Z"))).feeds.find(x => x.id === "darko")!.status === "failing", "freshness: stale and last try failed => failing");
+
+// ---- entity links ----
+const P = (id: number, name: string) => ({ player_id: id, name });
+const reg = [P(1, "Stephen Curry"), P(2, "Gary Payton II"), P(3, "Gary Payton"), P(4, "Jaren Jackson Jr."), P(5, "Jaren Jackson"), P(6, "Mikel Brown Jr."), P(7, "Luka Dončić"), P(8, "Cameron Boozer"), P(9, "Robert Williams III"), P(10, "Brandin Podziemski"), P(11, "Kevin Durant"), P(12, "Kevin Knox")];
+const tms = [{ team_id: 1, name: "Oklahoma City Thunder", abbr: "OKC" }, { team_id: 2, name: "LA Clippers", abbr: "LAC" }, { team_id: 3, name: "Los Angeles Lakers", abbr: "LAL" }, { team_id: 4, name: "Portland Trail Blazers", abbr: "POR" }, { team_id: 5, name: "Philadelphia 76ers", abbr: "PHI" }];
+const L = buildLinks(["kevin durant", "luka doncic", "steph curry", "cam boozer", "rob williams iii", "rob williams", "mike brown", "mike brown jr.", "gary payton ii", "gary payton", "jaren jackson jr.", "jaren jackson", "brandon podziemski", "durant", "adam silver", "oklahoma city thunder", "thunder", "los angeles clippers", "clippers", "sixers", "blazers", "nba"], reg, tms);
+const lk = (e: string) => L.links.find(l => l.entity === e);
+ok(lk("kevin durant")?.id === 11 && lk("luka doncic")?.id === 7, "links: exact name, accents folded");
+ok(lk("steph curry")?.id === 1 && lk("steph curry")?.method === "nickname" && lk("cam boozer")?.id === 8, "links: listed nicknames resolve (steph -> Stephen, cam -> Cameron)");
+ok(lk("rob williams iii")?.id === 9 && lk("rob williams")?.id === 9, "links: nickname with and without suffix");
+ok(!lk("mike brown") && !lk("mike brown jr."), "links: Mike Brown is NOT linked to Mikel Brown Jr. (a coach shares the name; mike is not on the nickname list)");
+ok(lk("gary payton ii")?.id === 2 && lk("jaren jackson jr.")?.id === 4, "links: suffixes keep Jr./Sr. and II apart");
+ok(!lk("gary payton") && !lk("jaren jackson") && L.ambiguous.includes("gary payton"), "links: a bare name shared by a Jr./Sr./II pair is left ambiguous, not guessed");
+ok(!lk("brandon podziemski") && !lk("durant") && !lk("adam silver") && !lk("nba"), "links: misspelling, bare surname, an exec and the league stay unlinked");
+ok(lk("oklahoma city thunder")?.kind === "team" && lk("thunder")?.id === 1 && lk("los angeles clippers")?.id === 2 && lk("clippers")?.id === 2 && lk("sixers")?.id === 5 && lk("blazers")?.id === 4, "links: teams by full name, nickname, LA/Los Angeles and common short forms");
 
 console.log(fails ? `${fails} FAILED` : "ALL PASS"); process.exit(fails ? 1 : 0);
