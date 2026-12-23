@@ -59,6 +59,7 @@ ok(c("SELECT team_espn_id t FROM players WHERE espn_id='1001'").t === "2", "reje
 
 // ---- injuries (synthetic shape fixture; real shape confirmed from live ESPN Dec 9) ----
 db.raw.exec(readFileSync("migrations/0002_injuries.sql", "utf8"));
+db.raw.exec(readFileSync("migrations/0005_checks.sql", "utf8"));
 await runEspn(env, "2026-12-13T10:00:00Z"); // restore sane roster snapshot after the rejected one
 const inj = (n: number, status: string, extra: any[] = []) => ({ timestamp: "2026-12-13T12:00Z", injuries: Array.from({ length: 30 }, (_, i) => ({ id: String(i + 1), injuries: i === 0 ? [{ status, date: "2026-12-12T10:00Z", shortComment: "ankle", athlete: { id: "1002", displayName: "P1_2" } }, ...extra] : [] })) });
 let feed: any = inj(1, "Out");
