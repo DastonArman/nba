@@ -297,6 +297,19 @@ const epm = async (d: Deps): Promise<any[]> => (d.qs ? await d.qs("SELECT p.name
 const ROTATION_HURT = `SELECT p.name, t.abbr, i.status, i.short_comment c, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id
   JOIN stat_latest l ON l.entity_id = p.player_id AND l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees')
   WHERE json_extract(l.vals,'$.p_mp_48') >= 18 ORDER BY json_extract(l.vals,'$.tot') DESC LIMIT 60`;
+const TEAM_TOTALS = "SELECT t.name, l.vals, s.source_as_of d FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id LEFT JOIN snapshots s ON s.snapshot_id = l.snapshot_id WHERE l.source = 'pbpstats' AND l.dataset = 'team_totals' AND l.phase = 'regular' AND l.split = 'team' AND l.entity_kind = 'team' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'pbpstats' AND dataset = 'team_totals')";
+/** Where every team stands today. Without it a team ranking leaned on takes a month old (sealed test, Dec 23 2026). */
+export function teamTable(rows: { name: string; vals: string; d?: string | null }[]): { title: string; text: string } | null {
+  const all = rows.map((r) => { const v = JSON.parse(r.vals), off = (100 * v.Points) / v.OffPoss, def = (100 * v.OpponentPoints) / v.DefPoss; return { name: r.name, off, def, net: off - def }; }).filter((x) => Number.isFinite(x.net));
+  if (all.length < 25) return null;
+  const list = (k: "off" | "def" | "net", up: boolean) => [...all].sort((a, b) => (up ? b[k] - a[k] : a[k] - b[k])).map((x, i) => `${i + 1}. ${x.name} ${k === "net" && x[k] > 0 ? "+" : ""}${x[k].toFixed(1)}`).join("; ");
+  return { title: `Every team this season, points per 100 possessions (PBPStats${rows[0].d ? `, as of ${rows[0].d}` : ""}). These are current: an older take about a team's rank is history`, text: `Defense, points allowed, best first: ${list("def", false)}\nOffense, points scored, best first: ${list("off", true)}\nPoint margin, best first: ${list("net", true)}` };
+}
+/** The injury news of the last days, best players first. "What did I miss" left out a star's surgery and another's new injury (sealed test, Dec 23 2026). */
+export function hurtLately(rows: { name: string; abbr: string; status: string; c: string | null; ra: string | null }[], now: Date, days: number): { title: string; text: string } | null {
+  const from = iso(new Date(now.getTime() - days * DAY)), out = rows.filter((r) => r.status === "Out" && r.ra && String(r.ra).slice(0, 10) >= from && !/\b(?:out|ruled out) for \w+day's game/i.test(r.c ?? "")).slice(0, 12); // one missed game is not news
+  return out.length ? { title: `Injury news on regular players since ${from}, best players first (ESPN). A long absence for a star belongs in any catch-up. A line may name a game already played: write it as missed`, text: out.map((r) => `${r.name} (${r.abbr}): ${injuryLine(String(r.c ?? "").slice(0, 200), now, r.ra)}`).join("\n") } : null;
+}
 async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
   if (!leagueWide) for (const s of named.slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
@@ -310,6 +323,8 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
       const out = await d.qs(ROTATION_HURT);
       if (out.length) notes.push({ title: `Regular players on the ESPN injury report, ${out[0].d}. Anyone here you write about: say so. A line may name a game already played: write it as missed, never as the next game`, text: out.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date(), r.ra)}`).join("\n") });
     }
+    if (leagueWide && plan.rank_pool === "teams") { const t = teamTable(await d.qs(TEAM_TOTALS).catch(() => [])); if (t) notes.push(t); }
+    if (leagueWide && plan.kind === "catchup" && plan.rank_pool !== "injuries") { const t = hurtLately(await d.qs(ROTATION_HURT).catch(() => []), d.now ?? new Date(), plan.days || 14); if (t) notes.push(t); }
     const teams = named.filter((s) => s.kind === "team").map((s) => s.name);
     // is he hurt right now? An answer that misses that is out of date (his worst kind of bad answer)
     const ps = named.filter((s) => s.kind === "player").map((s) => fold(s.name));

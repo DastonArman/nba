@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { hurtIn, injuryExtras } from "../src/injuries";
 import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
 import { byTheme, themeOf } from "../src/answertheme";
@@ -221,6 +221,12 @@ const main = async () => {
     ok(seen.filter((x) => x.includes("IN (SELECT position_id")).every((x) => x.includes("+p.id IN (SELECT position_id")) && seen.some((x) => x.includes("+p.id IN")), "matching ids are not looked up once per episode");
     const b: any = await queryPositions(env, {}), c: any = await coverage(env);
     ok(counts() === 1 && b.coverage.positions === 8 && c.positions === 8, "the library is counted once, then remembered", counts()); }
+  // Dec 23 sealed test: "what did I miss" left out a star's surgery; a defense ranking used a month-old take
+  { const now = new Date("2026-12-23T20:00:00Z"), h = (name: string, status: string, c: string, ra: string) => ({ name, abbr: "TOR", status, c, ra });
+    const t = hurtLately([h("Star One", "Out", "One (knee) had surgery.", "2026-12-17T19:26Z"), h("Old News", "Out", "Out for the season.", "2026-10-30T00:00Z"), h("One Game", "Out", "Game (ankle) is out for Wednesday's game against the Heat.", "2026-12-22T00:00Z"), h("Maybe", "Day-To-Day", "x", "2026-12-22T00:00Z")], now, 7);
+    ok(t !== null && t.text.includes("Star One") && !/Old News|One Game|Maybe/.test(t.text) && hurtLately([], now, 7) === null, "a catch-up lists the week's real injuries", t);
+    const rows = Array.from({ length: 30 }, (_, i) => ({ name: `T${i}`, vals: JSON.stringify({ Points: 110 + i, OffPoss: 100, OpponentPoints: 125 - i, DefPoss: 100 }), d: "2026-12-23" })), tt = teamTable(rows);
+    ok(tt !== null && /Defense[^:]*: 1\. T29 96\.0/.test(tt.text) && /Offense[^:]*: 1\. T29 139\.0/.test(tt.text) && /Point margin[^:]*: 1\. T29 \+43\.0/.test(tt.text) && teamTable(rows.slice(0, 5)) === null, "a team ranking gets today's ratings", tt?.text.slice(0, 200)); }
   // Terra writes from Haiku's pick
   { const P = (i: number): any => ({ seg: i, item: 1, idx: i, speaker: "A", show: "S", episode: "E", date: "2026-12-01", link: null, text: `line ${i} about defense`, before: null, tier: 0, rated: "", why: "", probably: false, relayed: null, score: i });
     const pk: any = byTheme({ plan: { kind: "why" }, built: "2026-12-22T00:00:00Z", season_start: "2026-10-20", subjects: [], passages: Array.from({ length: 40 }, (_, i) => P(i)), notes: [{ title: "Stats", text: "x" }], chars: 0, dropped: 0, ms: {} } as any);
