@@ -9,6 +9,7 @@ import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
 import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
+import { parsePlays, whyNow, whyTable, LEAGUE_DEFAULT, type Why, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -92,6 +93,8 @@ export interface LiveGame {
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
   players: PlayerLine[]; wp: number[]; moments: Moment[]; injuries: { side: "home" | "away"; name: string; status: string }[];
   baseAsOf: string | null; fetchedAt: number;
+  /** The read (src/livewhy.ts). Null when ESPN sends no usable play-by-play; the page then falls back to `moments`. */
+  why: (Why & { asOf: string | null }) | null;
 }
 
 const num = (s: unknown) => { const n = parseFloat(String(s ?? "")); return Number.isFinite(n) ? n : 0; };
@@ -187,7 +190,7 @@ export function pickMoments(g: { state: string; period: number; clock: string; h
   return pick;
 }
 
-export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Date.now()): LiveGame {
+export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Date.now(), whyBase: WhyBase = emptyBase()): LiveGame {
   const comp = j?.header?.competitions?.[0];
   if (!comp) throw new Error("ESPN summary has no header");
   const cs = comp.competitors ?? [];
@@ -208,16 +211,22 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
       if (/out|doubtful|questionable/i.test(status)) injuries.push({ side: s, name: String(i.athlete?.shortName ?? i.athlete?.displayName ?? "?"), status });
     }
   }
+  const names = new Map<string, string>();
+  for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) names.set(String(a.athlete.id), String(a.athlete.shortName ?? a.athlete.displayName ?? "?"));
+  const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
+  // the plays can trail the score box by a basket; the margin split only adds up on the plays' own score
+  const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: le.home }, away: { ...away, score: le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, base: whyBase });
   return {
-    id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
+    why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), injuries, baseAsOf: null, fetchedAt,
   };
 }
 
+const emptyBase = (): WhyBase => ({ players: new Map(), teams: new Map(), league: LEAGUE_DEFAULT });
 /** Season per-game baselines from nba-stats (PBPStats totals), keyed by ESPN athlete id. */
-export async function baselines(db: D1Database | undefined, espnIds: string[], season: string): Promise<{ map: Map<string, Baseline>; asOf: string | null }> {
-  const map = new Map<string, Baseline>(); if (!db || !espnIds.length) return { map, asOf: null };
+export async function baselines(db: D1Database | undefined, espnIds: string[], season: string): Promise<{ map: Map<string, Baseline>; asOf: string | null; why: WhyBase }> {
+  const map = new Map<string, Baseline>(), why = emptyBase(); if (!db || !espnIds.length) return { map, asOf: null, why };
   const rows = (await db.prepare(`SELECT p.espn_id, l.vals, s.source_as_of FROM players p
     JOIN stat_latest l ON l.entity_id = p.player_id AND l.entity_kind = 'player' AND l.source = 'pbpstats' AND l.dataset = 'totals' AND l.phase = 'regular' AND l.split = 'player' AND l.season = ?
     JOIN snapshots s ON s.snapshot_id = l.snapshot_id WHERE p.espn_id IN (SELECT value FROM json_each(?))`).bind(season, JSON.stringify(espnIds)).all<{ espn_id: string; vals: string; source_as_of: string }>()).results;
@@ -228,10 +237,22 @@ export async function baselines(db: D1Database | undefined, espnIds: string[], s
     const fgm = (v.FG2M ?? 0) + (v.FG3M ?? 0), fga = (v.FG2A ?? 0) + (v.FG3A ?? 0);
     map.set(String(r.espn_id), { ppg: (v.Points ?? 0) / gp, fg: fga >= 40 ? pct(fgm, fga) : null, tp: (v.FG3A ?? 0) >= 20 ? pct(v.FG3M ?? 0, v.FG3A ?? 0) : null, tpa: v.FG3A ?? 0, gp });
     if (!asOf || r.source_as_of > asOf) asOf = r.source_as_of;
+    const n = (k: string) => v[k] ?? 0;
+    why.players.set(String(r.espn_id), { three: { m: n("FG3M"), a: n("FG3A") }, rim: { m: n("AtRimFGM"), a: n("AtRimFGA") }, mid: { m: n("ShortMidRangeFGM") + n("LongMidRangeFGM"), a: n("ShortMidRangeFGA") + n("LongMidRangeFGA") }, ft: { m: n("FtPoints"), a: n("FTA") }, ppg: n("Points") / gp, mpg: n("Minutes") / gp, gp });
   }
-  return { map, asOf };
+  // team habits per game + league shooting by zone, all 30 teams
+  const tt = (await db.prepare("SELECT t.espn_id, l.vals FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.season=? AND l.phase='regular' AND l.split='team' AND l.entity_kind='team'").bind(season).all<{ espn_id: string; vals: string }>()).results;
+  const L: Record<string, number> = {};
+  for (const r of tt) {
+    const v = JSON.parse(r.vals) as Record<string, number>, gp = v.GamesPlayed ?? 0; if (!gp) continue;
+    for (const k in v) L[k] = (L[k] ?? 0) + v[k];
+    why.teams.set(String(r.espn_id), { to: (v.Turnovers ?? 0) / gp, oreb: (v.OffRebounds ?? 0) / gp, fta: (v.FTA ?? 0) / gp, gp } satisfies TeamBase);
+  }
+  const share = (m: number, a: number, d: number) => (a > 500 ? m / a : d), D = LEAGUE_DEFAULT;
+  why.league = { three: share(L.FG3M, L.FG3A, D.three), rim: share(L.AtRimFGM, L.AtRimFGA, D.rim), mid: share(L.ShortMidRangeFGM + L.LongMidRangeFGM, L.ShortMidRangeFGA + L.LongMidRangeFGA, D.mid), ft: share(L.FtPoints, L.FTA, D.ft) };
+  return { map, asOf, why };
 }
-const baseCache = new Map<string, { at: number; v: { map: Map<string, Baseline>; asOf: string | null } }>();
+const baseCache = new Map<string, { at: number; v: Awaited<ReturnType<typeof baselines>> }>();
 
 export async function loadGame(env: Env, id: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<LiveGame> {
   const j = await espnJson(`${ESPN}/summary?event=${encodeURIComponent(id)}`, fetcher, now.getTime());
@@ -239,10 +260,10 @@ export async function loadGame(env: Env, id: string, fetcher: typeof fetch = fet
   for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) ids.push(String(a.athlete.id));
   let b = baseCache.get(id);
   if (!b || now.getTime() - b.at > 600_000 || b.v.map.size === 0) {
-    b = { at: now.getTime(), v: await baselines(env.STATS_DB, ids, seasonOf(now)).catch(() => ({ map: new Map<string, Baseline>(), asOf: null })) };
+    b = { at: now.getTime(), v: await baselines(env.STATS_DB, ids, seasonOf(now)).catch(() => ({ map: new Map<string, Baseline>(), asOf: null, why: emptyBase() })) };
     baseCache.set(id, b);
   }
-  const g = parseSummary(j, b.v.map, now.getTime());
+  const g = parseSummary(j, b.v.map, now.getTime(), b.v.why);
   g.baseAsOf = b.v.asOf;
   return g;
 }
@@ -265,6 +286,12 @@ export const LIVE_CSS = `
 .why td{padding:9px 0;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.4}.why tr:last-child td{border-bottom:0}
 .why td.k{width:96px;padding-right:8px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);padding-top:11px}
 .why td.k em{display:block;font-style:normal;text-transform:none;letter-spacing:0;font-size:12px;margin-top:2px;color:var(--call)}
+.why td b+span{color:var(--mut)}
+.vd{font-family:Georgia,"Times New Roman",serif;font-size:20px;line-height:1.25;font-weight:700;margin:4px 0 -2px}
+.sec .asof{float:right;font-weight:400;letter-spacing:0;text-transform:none;color:var(--mut)}
+.ct{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:15px;margin:4px 0 -6px}
+.wpb{position:relative;margin-top:4px}.wpb .an{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:700;line-height:13px;white-space:nowrap;text-shadow:0 0 3px var(--card),0 0 3px var(--card),0 0 3px var(--card)}
+.qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;transform:translateX(-50%)}
 .why .none{border:0;padding:10px 0;background:none;font-size:14px;color:var(--mut)}
 .wpw{background:var(--card);border:1px solid var(--line);padding:8px 10px 4px}.wpw .lab b{color:var(--fg)}
 .wp{display:block;width:100%;height:84px}
@@ -296,18 +323,26 @@ details.more>.inner{padding:0 12px 10px}
 
 const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
 
-/** Win line: home chance on top. Shaded in each team's color on its side of 50% (team colors mean only the team). */
+/** Win line: home chance on top, x = game clock. Shaded in each team's color on its side of 50% (team colors mean only the team). Labels sit on the runs that moved it. */
 function wpSvg(g: LiveGame): string {
   if (g.wp.length < 2) return "";
-  const W = 300, H = 70, n = g.wp.length, mid = H / 2;
-  const pts = g.wp.map((v, i) => `${((i / (n - 1)) * W).toFixed(1)},${((1 - v) * H).toFixed(1)}`).join(" ");
-  const last = g.wp[n - 1], lead = last >= 0.5 ? g.home : g.away, p = Math.round((last >= 0.5 ? last : 1 - last) * 100);
-  const area = `0,${mid} ${pts} ${W},${mid}`;
-  return `<div class="wpw"><div class="lab">Chance of winning, ESPN model · <b>${esc(lead.abbr)} ${p}%</b></div><svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Win chance: ${esc(lead.abbr)} ${p}%">
+  const W = 300, H = 84, mid = H / 2, ln = g.why && g.why.line.length > 1 ? g.why.line : null;
+  const end = ln ? Math.max(ln[ln.length - 1].x, g.state === "post" ? 2880 : 0) || 1 : 1;
+  const xy: [number, number][] = ln ? ln.map((q) => [(q.x / end) * W, (1 - q.p) * H]) : g.wp.map((v, i) => [(i / (g.wp.length - 1)) * W, (1 - v) * H]);
+  const pts = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" "), area = `${xy[0][0].toFixed(1)},${mid} ${pts} ${xy[xy.length - 1][0].toFixed(1)},${mid}`;
+  const last = g.wp[g.wp.length - 1], lead = last >= 0.5 ? g.home : g.away, p = Math.round((last >= 0.5 ? last : 1 - last) * 100);
+  const breaks = ln ? [720, 1440, 2160, 2880].filter((t) => t < end - 60).map((t) => ({ x: t / end, l: t === 1440 ? "Half" : `End Q${t / 720}` })) : [];
+  // labels sit just across the 50% mark from the line, where it usually isn't; a second one close by drops a row
+  let px = -99, row = 0;
+  const labels = ln ? [...g.why!.labels].sort((a, b) => a.x - b.x).map((l) => { const x = Math.min(82, Math.max(18, (100 * l.x) / end)), below = l.y >= 0.5; row = x - px < 38 ? 1 - row : 0; px = x;
+    return `<span class="an" style="left:${x.toFixed(1)}%;top:${mid + (below ? 3 + 13 * row : -16 - 13 * row)}px">${esc(l.text)}</span>`; }).join("") : "";
+  const over = g.state === "post", head = over ? "Chance of winning, ESPN model" : `Chance of winning, ESPN model · <b>${esc(lead.abbr)} ${p}%</b>`;
+  return `${g.why ? `<p class="ct">${esc(g.why.title)}</p>` : ""}<div class="wpw"><div class="lab">${head}</div><div class="wpb"><svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Win chance: ${esc(lead.abbr)} ${p}%">
 <defs><clipPath id="wpu"><rect width="${W}" height="${mid}"/></clipPath><clipPath id="wpd"><rect y="${mid}" width="${W}" height="${mid}"/></clipPath></defs>
 <polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#wpu)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#wpd)"/>
-<line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="var(--mut)" stroke-width="1" vector-effect="non-scaling-stroke"/>
-<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${pts}"/></svg>
+${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("")}<line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="var(--mut)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${labels}</div>
+${breaks.length ? `<div class="qt4">${breaks.map((b) => `<span style="left:${(100 * b.x).toFixed(1)}%">${b.l}</span>`).join("")}</div>` : ""}
 <div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} above</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} below</span></div></div>`;
 }
 
@@ -347,9 +382,9 @@ export function renderGame(g: LiveGame, pre = ""): string {
     const inj = g.injuries.length ? g.injuries.map((i) => `<tr><td class="k">${esc(g[i.side].abbr)}</td><td>${esc(i.name)} <b>${esc(i.status)}</b></td></tr>`).join("") : `<tr><td class="none" colspan="2">No one listed out.</td></tr>`;
     body = `<div class="sec">Injury report</div><div class="why"><table>${inj}</table></div>`;
   } else {
-    const mo = g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
+    const w = g.why, mo = w ? whyTable(w.rows) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).map((s, k) => top3(g.players, s).map((p, i) => `<div class="pl${k && !i ? " sep" : ""}"><span><span class="dt" style="display:inline-block;margin:0 8px 1px 0;background:${g[s].color}"></span>${esc(p.name)}</span><span>${p.pts} pts</span><span>${esc(secondary(p))}</span></div>`).join("")).join("");
-    body = `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${mo}</table></div>${wpSvg(g)}`;
+    body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${wpSvg(g)}`;
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
     body = body + "%%PRE%%" + players;
   }

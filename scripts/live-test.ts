@@ -2,6 +2,7 @@
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
 import { boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments } from "../src/live";
 import { watchScore, tvChips } from "../src/watch";
+import { parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -129,6 +130,37 @@ ok(nightOf(new Date("2026-12-20T12:00:00Z")) === "20261220", "7 AM ET is Dec 20"
 ok(seasonOf(new Date("2026-12-20T12:00:00Z")) === "2026-27" && seasonOf(new Date("2027-04-01T12:00:00Z")) === "2026-27", "season");
 ok(Math.abs(elapsedFrac(3, "6:12") - (1440 + 348) / 2880) < 1e-9 && elapsedFrac(5, "2:00") === 1, "elapsed");
 ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "short", "trimQuote");
+
+// why engine: a small made-up game with known answers. Base rates: every shooter 36% from three, so 6 of 7 is loud.
+{ const mk = (rows: [string, string, number, string, boolean, number, string?][]) => { let H = 0, A = 0; return { header: { id: "9", competitions: [{ status: { period: rows[rows.length - 1][2], displayClock: rows[rows.length - 1][3], type: { state: "in" } }, competitors: [] as any[] }] }, boxscore: { players: [{ team: { id: "10" }, statistics: [{ labels: LABELS, athletes: hou }] }, { team: { id: "29" }, statistics: [{ labels: LABELS, athletes: mem }] }] },
+    plays: rows.map(([type, team, period, clock, made, pts, who], i) => { if (made) { if (team === "10") H += pts; else A += pts; } return { id: String(i), type: { text: type }, text: `${type} 25-foot`.replace("Layup Shot 25-foot", "Layup Shot 1-foot"), team: { id: team }, period: { number: period }, clock: { displayValue: clock }, scoringPlay: made, scoreValue: made ? pts : 0, shootingPlay: /Shot|Free/.test(type), pointsAttempted: /Shot|Free/.test(type) ? pts : 0, participants: who ? [{ athlete: { id: who } }] : [], homeScore: H, awayScore: A }; }), H: () => H, A: () => A }; };
+  const seq: [string, string, number, string, boolean, number, string?][] = [];
+  // Q1 to Q2: Smart (id 2) hits 6 of 7 threes, both teams trade layups, MEM grabs 3 extra boards
+  const clocks = ["11:30", "10:40", "9:50", "9:00", "8:10", "7:20", "6:30", "5:40", "4:50", "4:00", "3:10", "2:20"];
+  for (const q of [1, 2]) clocks.forEach((c, i) => { seq.push(["Layup Shot", "29", q, c, i % 3 !== 0, 2, "21"]); if (i % 4 === 0) seq.push(["Offensive Rebound", "29", q, c, false, 0, "27"], ["Layup Shot", "29", q, c, false, 2, "27"]); if (i % 4 === 3 && seq.filter((x) => x[6] === "2").length < 7) seq.push(["Jump Shot", "10", q, c, !(q === 1 && i === 3), 3, "2"]); else seq.push(["Layup Shot", "10", q, c, i % 3 !== 1, 2, "1"]); });
+  for (let i = 0; i < 3; i++) seq.push(["Jump Shot", "10", 3, `11:${50 - i * 10}`, true, 3, "2"]);
+  seq.push(["Layup Shot", "29", 3, "11:00", false, 2, "21"], ["Heave Jump Shot", "29", 3, "10:59", false, 3, "21"], ["Traveling", "29", 3, "10:50", false, 0, "21"]);
+  const J: any = mk(seq);
+  J.header.competitions[0].competitors = [team("10", "HOU", "Houston Rockets", "Rockets", "ce1141", true, J.H(), "18-8"), team("29", "MEM", "Memphis Grizzlies", "Grizzlies", "5d76a9", false, J.A(), "11-16")];
+  J.winprobability = J.plays.map((p: any, i: number) => ({ playId: p.id, homeWinPercentage: 0.5 + Math.min(0.3, i * 0.004) }));
+  const evs = parsePlays(J, "10"), bx = boxFrom(evs);
+  ok(!evs.some((e) => e.k === "three" && e.side === "away"), "missed heave is not an attempt");
+  ok(bx.teams.away.to === 1 && bx.teams.away.oreb === 6, `turnover + boards counted (${bx.teams.away.to}, ${bx.teams.away.oreb})`);
+  const gj = parseSummary(J, new Map(), 1), w = gj.why!;
+  const full = decompose(bx, { players: new Map(), teams: new Map(), league: LEAGUE_DEFAULT });
+  ok(Math.abs(Object.values(full).reduce((a, b) => a + b, 0) - (J.H() - J.A())) < 1e-9, "parts add up to the margin exactly");
+  ok(full.threes > 0 && full.oreb < 0, "threes favor HOU, the glass favors MEM");
+  ok(w.rows.some((r) => r.key === "p3:2" && r.call === "likely to cool"), `hot shooter called (${w.rows.map((r) => r.key + ":" + r.call)})`);
+  ok(w.cites.every((c) => w.rows.some((r) => r.f === c.f && r.side === c.side)), "every reason in the verdict has a row");
+  ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
+  const html = renderGame(gj);
+  ok(html.includes('class="vd"') && html.includes("<em>likely to cool</em>") && html.includes('class="ct"') && html.indexOf('class="vd"') < html.indexOf('class="why"'), "page: verdict, tagged rows, titled win line");
+  J.header.competitions[0].status.type.state = "post";
+  ok(!parseSummary(J, new Map(), 1).why!.rows.some((r) => /^likely/.test(r.call ?? "")), "no predictions after the final");
+  ok(who({ id: "13", abbr: "LAL", name: "Los Angeles Lakers", short: "Lakers", score: 0 }).n === "the Lakers" && who({ id: "22", abbr: "POR", name: "Portland Trail Blazers", short: "Blazers", score: 0 }).n === "Portland", "team names in sentences");
+  ok(Math.abs(tail(5, 8, 0.35) - 0.106) < 0.002, `binomial tail ${tail(5, 8, 0.35)}`);
+  J.plays = J.plays.slice(0, 5); J.header.competitions[0].status.type.state = "in";
+  const thin = parseSummary(J, new Map(), 1); ok(thin.why === null && renderGame(thin).includes("What matters right now"), "too few plays: falls back to the old moments"); }
 
 // cache: second call inside 15s does not refetch; error status throws
 (async () => {

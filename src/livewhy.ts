@@ -17,7 +17,7 @@ export interface WhySide { id: string; abbr: string; name: string; short: string
 export interface ShotBase { m: number; a: number }
 export interface PlayerBase { three: ShotBase; rim: ShotBase; mid: ShotBase; ft: ShotBase; ppg: number; mpg: number; gp: number }
 /** Per-game team habits, so "tonight vs usual" is one multiplication by the share of the game played. */
-export interface TeamBase { to: number; oreb: number; fta: number; tpa: number; rim: number; gp: number }
+export interface TeamBase { to: number; oreb: number; fta: number; gp: number }
 export interface LeagueBase { three: number; rim: number; mid: number; ft: number }
 export interface WhyBase { players: Map<string, PlayerBase>; teams: Map<string, TeamBase>; league: LeagueBase }
 export const LEAGUE_DEFAULT: LeagueBase = { three: 0.36, rim: 0.66, mid: 0.43, ft: 0.78 };
@@ -110,8 +110,8 @@ export function decompose(box: Box, b: WhyBase): Record<string, number> {
 /* ---------- words ---------- */
 /** "Cleveland leads" but "The Lakers lead": the two LA teams go by nickname. */
 export function who(s: WhySide): { n: string; pl: boolean } {
-  const city = s.name.endsWith(s.short) ? s.name.slice(0, -s.short.length).trim() : s.name.replace(/\s+\S+$/, "");
-  return !city || /^(LA|Los Angeles)$/i.test(city) ? { n: `the ${s.short}`, pl: true } : { n: city.replace(/ Trail$/, ""), pl: false };
+  const city = (s.name.endsWith(s.short) ? s.name.slice(0, -s.short.length) : s.name.replace(/\s+\S+$/, "")).trim().replace(/ Trail$/, "");
+  return !city || /^(LA|Los Angeles)$/i.test(city) ? { n: `the ${s.short}`, pl: true } : { n: city, pl: false };
 }
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const has = (w: { pl: boolean }, one: string, many: string) => (w.pl ? many : one);
@@ -152,7 +152,7 @@ export function explain(g: WhyInput): Why | null {
   const sure = wpNow == null ? 0 : Math.max(wpNow, 1 - wpNow), am = Math.abs(margin);
   const over = live && frac > 0.5 && (am >= 25 || (sure >= 0.985 && am >= 15) || (sure >= 0.99 && am >= 9 && frac > 0.92));
   const callable = live && !over && left >= 180;
-  const rows: WhyRow[] = [], usual = (s: HA, k: "to" | "oreb" | "fta" | "tpa" | "rim") => { const t = base.teams.get(g[s].id); return t && t.gp >= 5 ? t[k] * Math.min(1.1, frac) : null; };
+  const rows: WhyRow[] = [], usual = (s: HA, k: "to" | "oreb" | "fta") => { const t = base.teams.get(g[s].id); return t && t.gp >= 5 ? t[k] * Math.min(1.1, frac) : null; };
   const push = (r: WhyRow) => { if (Math.abs(r.pts) > 0) rows.push(r); };
   const byNow = live ? "by now" : "in a game";
 
@@ -211,11 +211,12 @@ export function explain(g: WhyInput): Why | null {
   /* turnovers, offensive glass, free throws, shot mix */
   const team = (k: "to" | "oreb" | "ft" | "mix", mk: (s: HA, o: HA) => { fact: string; sub: string; tag: string } | null) => { const v = parts[k]; const s: HA = v > 0 ? "home" : "away", r = mk(s, other(s)); if (r) push({ side: s, key: k, f: k === "ft" ? "ftall" : k, pts: Math.abs(v), ...r }); };
   const vsUsual = (s: HA, k: "to" | "oreb" | "fta", n: number) => { const u = usual(s, k); return u == null ? "" : Math.abs(n - u) < Math.max(1.5, 0.15 * u) ? ` About normal for ${W[s].n}.` : ` ${cap(W[s].n)} usually ${has(W[s], "has", "have")} about ${Math.round(u)} ${byNow}.`; };
-  const cash = (s: HA, x: Record<HA, number>) => (x[s] < x[other(s)] ? `${cap(W[s].n)} ${has(W[s], live ? "hasn't" : "didn't", live ? "haven't" : "didn't")} cash${live ? "ed" : ""} in. ` : "");
+  // the count favors one side but the points don't: say both instead of letting them contradict
+  const points = (s: HA, o: HA, x: Record<HA, number>, what: string, n: number) => { const t = `${g[s].abbr} ${x[s]}, ${g[o].abbr} ${x[o]}`; return x[s] < x[o] ? `${n} extra ${n === 1 ? "chance" : "chances"} for ${W[s].n}, but not more ${what}: ${t}.` : `${cap(what)}: ${t}.`; };
   team("to", (s, o) => { const a = box.teams[o].to, b = box.teams[s].to; if (a - b < 2) return null;
-    return { tag: "Turnovers", fact: `${N[o]} ${a} turnovers, ${N[s]} ${b}.`, sub: `${cash(s, box.offTo)}Points off turnovers: ${g[s].abbr} ${box.offTo[s]}, ${g[o].abbr} ${box.offTo[o]}.${vsUsual(o, "to", a)}` }; });
+    return { tag: "Turnovers", fact: `${N[o]} ${a} turnovers, ${N[s]} ${b}.`, sub: `${points(s, o, box.offTo, "points off turnovers", a - b)}${vsUsual(o, "to", a)}` }; });
   team("oreb", (s, o) => { const a = box.teams[s].oreb, b = box.teams[o].oreb; if (a - b < 2) return null;
-    return { tag: "Rebounding", fact: `${N[s]} ${a} offensive rebounds, ${N[o]} ${b}.`, sub: `${cash(s, box.second)}Second-chance points: ${g[s].abbr} ${box.second[s]}, ${g[o].abbr} ${box.second[o]}.${vsUsual(s, "oreb", a)}` }; });
+    return { tag: "Rebounding", fact: `${N[s]} ${a} offensive rebounds, ${N[o]} ${b}.`, sub: `${points(s, o, box.second, "second-chance points", a - b)}${vsUsual(s, "oreb", a)}` }; });
   { // free throws: trips and makes together, since that is how anyone reads the line
     const v = parts.ft + parts.ftmake, s: HA = v > 0 ? "home" : "away", o = other(s), a = box.teams[s].ft, b = box.teams[o].ft;
     if (a.a + b.a >= 6 && (Math.abs(a.m - b.m) >= 4 || Math.abs(v) >= 3)) push({ side: s, key: "ft", f: "ftall", tag: "Free throws", pts: Math.max(Math.abs(v), 0.6 * Math.abs(a.m - b.m)), fact: `${N[s]} ${a.m} of ${a.a} at the line, ${N[o]} ${b.m} of ${b.a}.`,
@@ -283,8 +284,8 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
   const phrase = (f: F, s: HA): string => { // the edge f, described as belonging to side s
     const o = other(s);
     cites.push({ f, side: s });
-    if (f === "threes") return res(s) >= -res(o) ? "hot three-point shooting" : `${poss(W[o])} cold three-point shooting`;
-    if (f === "twos") return "better shooting inside the arc";
+    if (f === "threes") return res(s) >= -res(o) ? "hot threes" : `${poss(W[o])} cold threes`;
+    if (f === "twos") return "better two-point shooting";
     if (f === "mix") return "better shot selection";
     if (f === "oreb") return "the offensive glass";
     if (f === "to") return `${poss(W[o])} turnovers`;
@@ -294,33 +295,34 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
   const list = (xs: { f: F }[], s: HA) => { const y = xs.slice(0, 2).map((x) => phrase(x.f, s)); return xs.slice(0, 2).map((x) => x.f).sort().join() === "threes,twos" ? "better shooting inside and out" : y.join(" and "); };
   const out = (text: string) => ({ text, cites });
   const l = W[L], t = W[T], lp = wp == null ? null : L === "home" ? wp : 1 - wp;
-  const model = !live || lp == null || frac > 0.9 ? "" : lp < 0.5 && m >= 3 ? ` ESPN's model still favors ${t.n} (${pc(1 - lp)}%).` : m <= 5 && Math.max(lp, 1 - lp) >= 0.78 && frac < 0.75 ? ` The score is close, but ESPN's model gives ${lp > 0.5 ? l.n : t.n} ${pc(Math.max(lp, 1 - lp))}%.` : "";
+  const model = !live || lp == null || frac > 0.9 ? "" : lp < 0.5 && m >= 3 ? ` ESPN's model still favors ${t.n} (${pc(1 - lp)}%).` : m <= 5 && Math.max(lp, 1 - lp) >= 0.78 && frac < 0.75 ? ` ESPN's model leans hard to ${lp > 0.5 ? l.n : t.n} (${pc(Math.max(lp, 1 - lp))}%).` : "";
   if (live && frac < 0.12) return out(`Too early to read much into it.${model}`);
   if (over) { const xs = rank(1, 5); return out(`${cap(l.n)} by ${m}, and it's all but over.${xs.length ? ` ${cap(list(xs, L))} did the damage.` : ""}`); }
   const up = rank(1, 3), dn = rank(-1, 3);
   const pct3 = p.threes, rest = m - pct3;
   if (live && m <= 3) {
     const head = m === 0 ? (left <= 300 ? `Tied with ${mmss(left)} left.` : "Tied.") : left <= 300 ? `${cap(l.n)} by ${m} with ${mmss(left)} left.` : `Close to even: ${l.n} by ${m}.`;
+    if (model && up[0]) return out(`${head.replace(/^Close to even: /, "").replace(/^(.)/, (c) => c.toUpperCase())}${model} ${cap(poss(l))} edge is ${phrase(up[0].f, L)}.`);
     const a = up[0] ? `${cap(poss(l))} edge is ${phrase(up[0].f, L)}` : "", b = dn[0] ? `${poss(t)} is ${phrase(dn[0].f, T)}` : "";
     return out(`${head}${a && b ? ` ${a}; ${b}.` : a ? ` ${a}.` : b ? ` ${cap(poss(t))} edge is ${phrase(dn[0].f, T)}.` : " Neither side has a real edge anywhere."}${model}`);
   }
   const lead = live ? `${cap(l.n)} ${has(l, "leads", "lead")} by ${m}` : `${cap(l.n)} won by ${m}`, is = live ? "is" : "was", are = live ? "are" : "were";
-  const plural = (x: string) => /turnovers|throws$/.test(x);
+  const plural = (x: string) => /(turnovers|throws|threes)$/.test(x);
   const top3 = pct3 >= Math.max(...FACT.map((f) => p[f])); // the threes only get top billing when nothing else is bigger
-  if (top3 && pct3 >= m && pct3 >= 5) return out(`${lead}, and ${phrase("threes", L)} ${is} the whole gap. ${rest <= -4 ? `The rest of the game ${live ? "favors" : "favored"} ${t.n}.` : `The rest ${is} about even.`}${model}`);
-  if (top3 && pct3 >= 0.55 * m && pct3 >= 4) { const w = phrase("threes", L), o = up.find((x) => x.f !== "threes" && x.v >= 4), x = o ? phrase(o.f, L) : ""; return out(`${lead}, and ${w} ${live ? "explains" : "explained"} most of it.${x ? ` ${cap(x)} ${plural(x) ? are : is} the next biggest reason.` : ""}${model}`); }
+  if (top3 && pct3 >= m && pct3 >= 5) return out(`${lead}, and ${phrase("threes", L)} ${are} the whole gap. ${rest <= -4 ? `The rest of the game ${live ? "favors" : "favored"} ${t.n}.` : `The rest ${is} about even.`}${model}`);
+  if (top3 && pct3 >= 0.55 * m && pct3 >= 4) { const w = phrase("threes", L), o = up.find((x) => x.f !== "threes" && x.v >= 4), x = o ? phrase(o.f, L) : ""; return out(`${lead}, and ${w} ${live ? "explain" : "explained"} most of it.${x ? ` ${cap(x)} ${plural(x) ? are : is} the next biggest reason.` : ""}${model}`); }
   const enough = up.slice(0, 2).reduce((n, x) => n + x.v, 0) >= 0.45 * m; if (!enough) up.length = 0;
   const why = up.length ? ` on ${list(up, L)}` : ", with no single big reason", k = dn[0] && dn[0].v >= 4 && (live || m < 15) ? phrase(dn[0].f, T) : "";
   const keep = k ? ` ${cap(k)} ${live ? `${plural(k) ? "are" : "is"} keeping ${t.n} in it` : `kept ${t.n} close`}.` : "";
   // big hot and cold nights that cancel are worth saying: the threes look loud but aren't the gap
-  const loud = r3.reduce((n, x) => n + Math.max(0, Math.abs(x.d) - 3), 0), wash = !up.length && Math.abs(pct3) < 3 && loud >= 8 ? ` The hot and cold three-point shooting ${live ? "cancels" : "canceled"} out.` : "";
+  const loud = r3.reduce((n, x) => n + Math.max(0, Math.abs(x.d) - 3), 0), wash = !up.length && Math.abs(pct3) < 3 && loud >= 8 ? ` The hot and cold threes ${live ? "cancel" : "canceled"} out.` : "";
   return out(`${lead}${why}.${keep}${wash}${model}`);
 }
 
 /* ---------- win line: x by game clock, title = its takeaway, labels on the swings ---------- */
 function winLine(g: WhyInput, evs: Ev[]): { x: number; p: number }[] {
   const at = new Map(evs.map((e) => [e.id, e.t])), out: { x: number; p: number }[] = [];
-  for (const w of g.wp) { const t = at.get(w.id); if (t != null) out.push({ x: t, p: w.p }); }
+  for (const w of g.wp) { const t = at.get(w.id); if (t != null && t >= (out[out.length - 1]?.x ?? 0)) out.push({ x: t, p: w.p }); } // ESPN logs some corrections late; drop them
   return out;
 }
 function lineTitle(g: WhyInput, evs: Ev[], line: { x: number; p: number }[], sc: Ev[], W: Record<HA, { n: string; pl: boolean }>): { title: string; labels: SwingLabel[] } {
@@ -369,9 +371,7 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   const ids = new Set(evs.map((e) => e.id)), brk = cut % 720 === 0 && cut <= 2880, period = cut < 2880 ? Math.floor(cut / 720) + (brk ? 0 : 1) : brk ? 4 : 5 + Math.floor((cut - 2880) / 300);
   const left = period <= 4 ? period * 720 - cut : 2880 + (period - 4) * 300 - cut, clock = mmss(left);
   const at = explain({ ...g, period, clock, evs, wp: g.wp.filter((w) => ids.has(w.id)), home: { ...g.home, score: l.home }, away: { ...g.away, score: l.away } });
-  return at ? { ...full, verdict: at.verdict, rows: at.rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: brk ? `End of ${pn(period)}` : `${pn(period)} ${clock}` } : { ...full, asOf: null };
+  return at ? { ...full, verdict: at.verdict, rows: at.rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: brk ? (now - cut < 1 ? null : period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` } : { ...full, asOf: null };
 }
 
-export function whyTable(w: Why): string {
-  return w.rows.map((r) => `<tr><td class="k">${esc(r.tag)}${r.call ? `<em>${esc(r.call)}</em>` : ""}</td><td><b>${esc(r.fact)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</td></tr>`).join("");
-}
+export const whyTable = (rows: WhyRow[]) => rows.map((r) => `<tr><td class="k">${esc(r.tag)}${r.call ? `<em>${esc(r.call)}</em>` : ""}</td><td><b>${esc(r.fact)}</b>${r.sub ? ` <span>${esc(r.sub)}</span>` : ""}</td></tr>`).join("");
