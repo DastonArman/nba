@@ -466,10 +466,8 @@ async function judge(env: Env, prompt: string): Promise<string> {
   const t = ((await r.json()) as any).candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
   return String(parseJson(t)?.verdict ?? "unclear");
 }
-const flip = (s: string) => (s === "bullish" ? "bearish" : s === "bearish" ? "bullish" : s === "neutral" ? "mixed" : "neutral");
 const blindPrompt = (subject: string, quotes: string) => `A basketball podcast speaker said the exact quotes below about "${subject}". Using ONLY the quotes, classify the speaker's stance toward the subject: "bullish" (positive), "bearish" (negative), "neutral" (no lean), "mixed" (both), or "unclear" (quotes are not enough to tell). Answer JSON {"verdict":"bullish"|"bearish"|"neutral"|"mixed"|"unclear"}.\nQUOTES:\n${quotes}`;
 const blindCtxPrompt = (subject: string, quotes: string, context: string) => `A basketball podcast speaker said the exact QUOTES below about "${subject}". The CONTEXT is the conversation around them. First think in one sentence, then classify the speaker's stance toward the subject as "bullish" (positive), "bearish" (negative), "neutral" (no lean), "mixed" (both) or "unclear" (even with context it cannot be told). Hedges like "he's fine, but" are mixed. Sarcasm flips polarity. Answer JSON {"rationale":"...","verdict":"bullish"|"bearish"|"neutral"|"mixed"|"unclear"}.\nQUOTES:\n${quotes}\nCONTEXT:\n${context}`;
-const quoteOnly_unused = (subject: string, quotes: string, stance: string) => `Read ONLY these exact quotes from a basketball podcast speaker about "${subject}". Do the quotes, on their own, support the stance "${stance}" (bullish = positive on the subject, bearish = negative, neutral = no lean, mixed = both)? Answer JSON {"verdict":"supports"|"contradicts"|"unclear"}.\nQUOTES:\n${quotes}`;
 
 async function checksStep(env: Env, items: Awaited<ReturnType<typeof testItems>>): Promise<Step | null> {
   const done = async (k: string) => !!(await one(env, "SELECT 1 x FROM kb_report WHERE key = ?", k));

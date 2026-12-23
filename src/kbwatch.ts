@@ -17,6 +17,8 @@ const H = 3600;
 export const STALE_H = 30;          // no episode ingested / extracted for this long = alert
 export const PAUSE_ALERT_H = 24;    // a pause older than this without an expiry = alert
 export const MAC_SILENT_H = 26;     // no Mac daily heartbeat for this long = alert
+export const FEED_STALE_H = 24;      // a polled text feed failing for this long = alert (they run every 3-6 h)
+const FEEDS = [["hoops", "Hoops Rumors"], ["isc", "In Street Clothes"], ["bsky", "The Bluesky accounts"]] as const;
 const CHAINS = ["kb_intake", "kb_embed", "kb_passages", "kb_judge", "kb_monitor"] as const;
 
 export interface Alert { key: string; msg: string; fix: string; critical?: boolean }
@@ -107,6 +109,15 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   checks.hours_since_ingest = ing?.h ?? null;
   if (ing?.h != null && ing.h > STALE_H) alerts.push({ key: "ingest_stale", msg: `No new episode ingested for ${ing.h}h`, fix: "Look at the Mac heartbeat (kb_report hb:mac-daily). If ok, feeds may simply be quiet; if failed or silent, see that alert." });
 
+  // 3b. text feeds the Worker polls itself: other sources keep "newest episode" fresh, so each feed needs its own check
+  const feeds: Record<string, number | null> = {};
+  for (const [k, name] of FEEDS) {
+    const ok = await getR<{ at: number }>(env, `${k}:last`), bad = await getR<{ at: number; error: string }>(env, `${k}:error`);
+    feeds[k] = ok ? Math.round((t - ok.at) / H) : null;
+    if (bad && t - Math.max(ok?.at ?? 0, first) > FEED_STALE_H * H && bad.at > (ok?.at ?? 0)) alerts.push({ key: `feed_down:${k}`, msg: `${name} has not loaded for ${Math.round((t - Math.max(ok?.at ?? 0, first)) / H)}h: ${bad.error}`.slice(0, 300), fix: `Open the feed address in ${k === "hoops" ? "src/kbhoops.ts" : "src/kbbsky.ts"}. If it moved or blocks us, fix the address; if it is only down, it retries every 15 minutes.` });
+  }
+  checks.feed_hours = feeds;
+
   // 4. Mac daily heartbeat
   const hb = await getR<Heartbeat>(env, "hb:mac-daily");
   checks.mac = hb ? { status: hb.status, hours: Math.round((t - hb.at) / H), last_ok_h: hb.last_ok ? Math.round((t - hb.last_ok) / H) : null } : "no heartbeat yet";
@@ -132,13 +143,15 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   const open = Number(await getS(env, "intake_open")) || 0;
   if (open > 0) {
     const busy = await one<any>("SELECT COUNT(*) n FROM jobs WHERE kind = 'kb_advance' AND status IN ('pending','running')");
-    const last = await one<any>("SELECT id, status, payload, error FROM jobs WHERE kind = 'kb_advance' ORDER BY rowid DESC LIMIT 1");
-    if (!busy.n && last?.status === "dead") {
+    const last = await one<any>("SELECT id, status, payload, error, result, updated_at FROM jobs WHERE kind = 'kb_advance' ORDER BY rowid DESC LIMIT 1");
+    // "done" without "all stages complete" and no next link also means the chain broke
+    const broke = last?.status === "done" && t - last.updated_at > 1800 && !/all stages complete/.test(last.result ?? "");
+    if (!busy.n && (last?.status === "dead" || broke)) {
       const tried = await getR<number>(env, `watch:adv_retry:${open}`);
       if (!tried) { let n = 0; try { n = Number(JSON.parse(last.payload).n) || 0; } catch { /* keep 0 */ }
         await enqueue(env, "kb_advance", "test1", `${String(n).padStart(4, "0")}-r${t}`, { n }, { run_after: t }); await putR(env, `watch:adv_retry:${open}`, t);
-        fixed.push(`retried stalled tranche ${open} (dead job ${last.id})`); }
-      else alerts.push({ key: `tranche_stalled:${open}`, msg: `Tranche ${open} stalled again after one automatic retry: ${(last.error ?? "").slice(0, 160)}`, fix: "Read the kb_advance error. If it is a model/API outage, wait and re-enqueue kb_advance with the same n; if it is a data problem, mark the bad episode done with tranche -1 and set intake_open=0." });
+        fixed.push(`retried stalled tranche ${open} (${last.status} job ${last.id})`); }
+      else alerts.push({ key: `tranche_stalled:${open}`, msg: `Tranche ${open} stalled again after one automatic retry: ${(last.error ?? last.result ?? "").slice(0, 160)}`, fix: "Read the kb_advance error. If it is a model/API outage, wait and re-enqueue kb_advance with the same n; if it is a data problem, mark the bad episode done with tranche -1 and set intake_open=0." });
     }
   }
 
@@ -185,5 +198,10 @@ const nextMonitor = (t: number) => { const d = new Date(t * 1000); d.setUTCHours
 export const watchSlot = (t = now()) => String(Math.floor(t / 1800));
 export const WATCH_HANDLER: Handler = {
   estimate: () => 0,
-  async run(env) { const r = await runWatch(env as WatchEnv); return { result: { alerts: r.alerts.map((a) => a.key), fixed: r.fixed }, usd: 0 }; },
+  async run(env) {
+    const r = await runWatch(env as WatchEnv).catch(async (e) => { // a check that throws must not leave the last healthy report standing
+      await putR(env, "watch:latest", { at: new Date().toISOString(), alerts: [{ key: "watch_broken", critical: true, msg: `The watchdog itself failed: ${String(e).slice(0, 200)}`, fix: "Read this error, fix runWatch in src/kbwatch.ts. Nothing else is being checked until then." }], fixed: [], checks: {} });
+      throw e;
+    });
+    return { result: { alerts: r.alerts.map((a) => a.key), fixed: r.fixed }, usd: 0 }; },
 };
