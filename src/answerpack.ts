@@ -17,7 +17,7 @@ import type { Chart } from "./answerchart";
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number; gist?: string; short?: string; early?: boolean }
 export interface Subject { name: string; kind: "player" | "team"; entity: string; turns: number; episodes: number; turns14: number; episodes14: number; last: string | null; rated14: string[] }
-export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[] }
+export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[]; /** Decided on everything found, before a pick narrows it: a pick made mostly of one-line takes is not a quiet library. */ thin?: boolean }
 export interface Deps { qk: Q; visible: string; search: (query: string, o: { since?: string; speaker?: string; strong: boolean }) => Promise<{ seg: number; quote?: string }[]>; stats: (a: { player?: string; team?: string }) => Promise<any>; qs: Q | null; now?: Date }
 
 /** 80,000 tokens is the ceiling (Haiku's price is 5x above 100,000). About 3.6 characters a token, so this stays near 55,000. */
@@ -329,7 +329,7 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
 }
 
 /** So little was said that the answer has to rest on the stats (Daston, Dec 22 2026: say so, then use stats). Code decides, never the writer. */
-export const isThin = (p: AnswerPack) => full(p).length < 6;
+export const isThin = (p: AnswerPack) => p.thin ?? full(p).length < 6;
 const full = (p: AnswerPack) => p.passages.filter((x) => !x.gist);
 /** The text block that leads the evidence: what day it is, what was covered, the numbers. */
 export function packHeader(p: AnswerPack): string {

@@ -6,7 +6,7 @@
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { callHaiku } from "./livepre";
-import { packHeader, passageBlock, type AnswerPack } from "./answerpack";
+import { isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
 import { byTheme, GROUPED } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
 import { costOf, readChat, WRITERS, type Reply } from "./writertest";
@@ -37,7 +37,7 @@ export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
   let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, PICK_MAX);
   if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, PICK_MAX).map(([, n]) => n);
   const keep = new Set(at);
-  return byTheme({ ...pack, passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
+  return byTheme({ ...pack, thin: isThin(pack), passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
 }
 
 /** Nothing sent outside names the two readers. */

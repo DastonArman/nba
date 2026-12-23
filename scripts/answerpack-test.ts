@@ -229,6 +229,9 @@ const main = async () => {
     const k = keepPicked(pk, [3, 9, 9, 1, 12, 20, 999, 40]);
     ok(k.passages.length === 6 && k.notes.filter((x: any) => x.title === GROUPED).length === 1 && k.notes.find((x: any) => x.title === GROUPED)!.text.includes("to [6]"), "the pick keeps each passage once and renumbers the groups", k.notes);
     ok(keepPicked(pk, []).passages.length === PICK_MAX, "an empty pick uses the best-scored passages");
+    // Dec 23 sealed test: 863 mentions of the Sixers, but the pick was mostly one-line takes, so the answer said "barely covered"
+    { const many: any = byTheme({ ...pk, passages: Array.from({ length: 40 }, (_, i) => (i < 20 ? P(i) : { ...P(i), gist: `take ${i}` })) } as any), few: any = byTheme({ ...pk, passages: [P(1), P(2), { ...P(3), gist: "take" }] } as any), says = (x: any) => packHeader(x).includes("barely covered");
+      ok(!says(keepPicked(many, [1, 2, 25, 26, 27, 28, 29, 30])) && says(few) && says(keepPicked(few, [1, 2, 3])), "a pick of one-line takes is not called a quiet library"); }
     const a = await pickAndWrite(env(good), pk, "Would Deanna like Daston's team?", "today", null, {}, undefined, pick);
     ok(a.tries === 1 && a.usd > 0.004 && a.pack.passages.length === 6 && !/daston|deanna/i.test(JSON.stringify(sent)), "Terra gets the picked passages and no reader names", a.usd);
     ok((await pickAndWrite(env(blank, good), pk, "q", "today", null, {}, undefined, pick)).tries === 2, "a blank answer is tried once more");
