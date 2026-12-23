@@ -1,4 +1,4 @@
-import { keepPicked, pickAndWrite, PICK_MAX, spoken } from "../src/answerwriter";
+import { keepPicked, pickAndWrite, PICK_MAX, spoken, withBackup } from "../src/answerwriter";
 import { GROUPED } from "../src/answertheme";
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { coverage, queryPositions } from "../src/kbtools";
@@ -248,6 +248,11 @@ const main = async () => {
     { const g: any = { ...pk, passages: [P(1), { ...P(2), text: "It's number one!", gist: "First since December 1." }] }, db = (f: () => any): any => ({ DB: { prepare: () => ({ bind: () => ({ all: async () => f() }) }) } });
       const s = await spoken(db(() => ({ results: [{ id: 2, text: "It's number one! But from December 1st it's like from one to seven." }] })), g), l = passageBlock(s.passages[1], 1), down = await spoken(db(() => { throw new Error("busy"); }), g);
       ok(l.includes("one to seven") && l.includes("In short: First since") && !s.passages[1].gist && s.passages[0] === g.passages[0] && down === g, "a picked one-line take is read in the speaker's own words", l); }
+    // a slow Terra never holds the reader up, and a quick one never costs a second answer
+    { const after = <T,>(ms: number, v: T, bad = false) => new Promise<T>((y, no) => setTimeout(() => (bad ? no(new Error(String(v))) : y(v)), ms)); let ran = 0;
+      const go = (ms: number, bad = false, b = 20, badB = false) => { ran = 0; return withBackup((began) => { began(); return after(ms, "T", bad); }, () => { ran++; return after(b, "H", badB); }, 30); };
+      const q1 = await go(5), n1 = ran, q2 = await go(200), n2 = ran, q3 = await go(5, true), q4 = await go(45, false, 200), q5 = await go(45, true), q6 = await go(60, false, 5, true), q7 = await go(60, true, 5, true).then(() => "ok", () => "failed");
+      ok(q1.got === "T" && n1 === 0 && q2.got === "H" && q2.both && n2 === 1 && q3.got === "H" && !q3.both && q3.error !== undefined && q4.got === "T" && q4.both && q5.got === "H" && q6.got === "T" && q7 === "failed", "a slow writer gets a backup, a quick one does not", [q1, q2, q3, q4, q5, q6, q7]); }
     const a = await pickAndWrite(env(good), pk, "Would Deanna like Daston's team?", "today", null, {}, undefined, pick);
     ok(a.tries === 1 && a.usd > 0.004 && a.pack.passages.length === 6 && !/daston|deanna/i.test(JSON.stringify(sent)), "Terra gets the picked passages and no reader names", a.usd);
     ok((await pickAndWrite(env(blank, good), pk, "q", "today", null, {}, undefined, pick)).tries === 2, "a blank answer is tried once more");
