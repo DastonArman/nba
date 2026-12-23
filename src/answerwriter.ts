@@ -4,6 +4,7 @@
  * Terra runs through Cloudflare's AI binding and is billed to his Cloudflare credits. Names of the two readers are taken out of everything sent to it.
  */
 import type { Env } from "./ingest";
+import { sentWindow } from "./kbtools";
 import { getSetting } from "./jobs";
 import { callHaiku } from "./livepre";
 import { isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
@@ -40,6 +41,15 @@ export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
   return byTheme({ ...pack, thin: isThin(pack), passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
 }
 
+/** A one-line take that was picked gets its real words back, with the summary as a hint: one stored summary was wrong and the writer repeated it (sealed test, Dec 23 2026). */
+export async function spoken(env: Env, pack: AnswerPack): Promise<AnswerPack> {
+  const want = pack.passages.filter((p) => p.gist).map((p) => p.seg); if (!want.length) return pack;
+  try {
+    const got = new Map((await env.DB.prepare("SELECT id, text FROM segments WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(want)).all<{ id: number; text: string }>()).results.map((r) => [r.id, r.text]));
+    return { ...pack, passages: pack.passages.map((p) => { const t = p.gist ? got.get(p.seg) : null; return t ? { ...p, text: sentWindow(String(t), p.text, 1500, 700), short: p.gist, gist: undefined } : p; }) };
+  } catch { return pack; } // the one-line version still works
+}
+
 /** Nothing sent outside names the two readers. */
 export const noReaders = (s: string) => s.replace(/for Daston and Deanna/g, "for two fans").replace(/\bDaston trusts\b/g, "the readers trust").replace(/\b(?:Daston|Deanna)\b/gi, "the reader");
 
@@ -62,6 +72,7 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
     on("pick");
     try { const r = await timed(ask(env, PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
     catch { pack = keepPicked(full, []); }
+    pack = await spoken(env, pack);
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
