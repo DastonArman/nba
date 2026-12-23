@@ -326,8 +326,11 @@ async function submitP2(env: Env, items: Awaited<ReturnType<typeof testItems>>):
       blocksAll.push({ b, blk, turns, it, outline });
     }
   }
-  // 5% prior-ablation sample (at least 5 blocks): same block, no speaker notes
-  const nAbl = Math.max(5, Math.ceil(blocksAll.length * 0.05)), stepN = Math.max(1, Math.floor(blocksAll.length / nAbl));
+  // Speaker-notes guard: re-send a sample of blocks without speaker notes. Off by default since Dec 23: the full test already ran (3 points above rerun noise, limit 10),
+  // nothing read the later copies, and with 1-3 episode tranches the 5-block floor had grown to 22% of extraction spend. jobs_settings prior_guard = 1 turns it back on.
+  // A fresh database (no p2c batch yet) still gets the sample, because the one-off control and full tests need it.
+  const guardOn = !(await one(env, "SELECT 1 x FROM kb_batches WHERE pass = 'p2c'")) || Number((await one<{ value: string }>(env, "SELECT value FROM jobs_settings WHERE key = 'prior_guard'"))?.value ?? 0) === 1;
+  const nAbl = guardOn ? Math.max(5, Math.ceil(blocksAll.length * 0.05)) : 0, stepN = Math.max(1, Math.floor(blocksAll.length / Math.max(1, nAbl)));
   for (let i = 0; i < blocksAll.length && abl.length < nAbl; i += stepN) {
     const x = blocksAll[i], u = buildP2(itemMeta(x.it), x.blk, x.turns, x.outline, []);
     chars += u.length + SYS.length;
