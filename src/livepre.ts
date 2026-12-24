@@ -145,5 +145,5 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: stri
 }
 export const READ_CSS = `.qt{margin:8px 0 0;font-size:14px}.by{font-size:13px;color:var(--mut)}
 .pre .pv{font:700 19px/1.32 Georgia,ui-serif,serif;margin:4px 0 12px;color:var(--fg)}.pre .chg{font-size:14px;margin:0 0 10px;border-left:3px solid var(--acc);padding-left:9px}
-.pre .why td{color:var(--mut)}.pre .why td b{color:var(--fg)}.pre .why td.k{width:84px}
+.pre .why td{color:var(--mut)}.pre .why td b{color:var(--fg)}.pre .why td.k{color:var(--fg)}
 details.qs summary{cursor:pointer;font-size:13px;font-weight:700;padding:8px 0}`;
