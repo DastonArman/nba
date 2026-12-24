@@ -67,7 +67,7 @@ const pre = parseSummary(summary("pre"), base);
 const ph = renderGame(pre, `<details class="more pre" open><summary>Pregame read</summary>x</details>`);
 ok(pre.players.length === 0 && pre.injuries.length === 1 && pre.injuries[0].name === "J. Morant", "pregame injuries filtered");
 ok(ph.indexOf("Pregame read") < ph.indexOf("Injury report"), "pregame read leads before tip");
-{ const r = renderGame(g, "PRE"); ok(r.indexOf("Chance of winning") > 0 && r.indexOf("PRE") > r.indexOf("Chance of winning") && r.indexOf("PRE") < r.indexOf("Top players"), "L1 order: why, win line, pregame read, top players"); }
+{ const r = renderGame(g, "PRE"); ok(r.indexOf("ESPN's model") > 0 && r.indexOf("PRE") > r.indexOf("ESPN's model") && r.indexOf("PRE") < r.indexOf("Top players"), "L1 order: why, win line, pregame read, top players"); }
 { const sd = (id: string, abbr: string) => ({ id, abbr, name: abbr, short: abbr, score: 50, record: "", color: "#000" });
   const pl = [{ id: "p", name: "A. B", side: "home" as const, min: 20, pts: 15, reb: 0, ast: 0, to: 0, pf: 0, fgm: 5, fga: 8, tpm: 5, tpa: 6, pm: 0 },
     { id: "q", name: "C. D", side: "away" as const, min: 20, pts: 4, reb: 0, ast: 0, to: 0, pf: 0, fgm: 2, fga: 10, tpm: 0, tpa: 3, pm: 0 }];
@@ -165,7 +165,11 @@ ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "sho
       if (m === 0 ? !/^Tied/.test(x.verdict) : !by || +by[1] !== Math.abs(m) || !x.verdict.slice(0, x.verdict.indexOf(by[0])).includes(lead)) wrong.push(`${p.homeScore}-${p.awayScore}: ${x.verdict}`);
     }
     Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
-  ok(html.includes("Score margin") && /url\(#m[^)]*u\)/.test(html) && !/url\(#w[^)]*u\)/.test(html) && w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "chart is the score margin over game time, ending at the current margin");
+  ok(w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "margin line: in game order, ending at the current margin");
+  ok(/data-view="margin" aria-pressed="true"/.test(html) && /data-view="wp" aria-pressed="false"/.test(html) && html.indexOf('class="cv vm"') < html.indexOf('class="cv vw"') && /% chance to win|coin flip/.test(html), "chart selector: margin first, win probability one tap away");
+  { const late = parseSummary({ ...J, winprobability: [...J.winprobability, { playId: J.plays[2].id, homeWinPercentage: 0.03 }] }, new Map(), 1), pct = (h: string) => h.match(/<small>(\w+ \d+%)/)?.[1];
+    ok(pct(renderGame(late)) === pct(html) && late.why!.verdict === w.verdict, "a late ESPN correction for an old play doesn't become the current win chance"); }
+  ok(!renderGame({ ...gj, wp: [] }).includes('class="sw"') && renderGame({ ...gj, wp: [] }).includes("ahead above"), "no win chance from ESPN: margin alone, no selector");
   J.header.competitions[0].status.type.state = "post";
   ok(!parseSummary(J, new Map(), 1).why!.rows.some((r) => /^likely/.test(r.call ?? "")), "no predictions after the final");
   ok(who({ id: "13", abbr: "LAL", name: "Los Angeles Lakers", short: "Lakers", score: 0 }).n === "the Lakers" && who({ id: "22", abbr: "POR", name: "Portland Trail Blazers", short: "Blazers", score: 0 }).n === "Portland", "team names in sentences");

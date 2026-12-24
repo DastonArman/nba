@@ -9,7 +9,7 @@ import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
 import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
-import { parsePlays, whyNow, whyTable, LEAGUE_DEFAULT, type Why, type WhyBase, type TeamBase } from "./livewhy";
+import { parsePlays, who, whyNow, whyTable, LEAGUE_DEFAULT, type Why, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -290,6 +290,10 @@ export const LIVE_CSS = `
 .vd{font-family:Georgia,"Times New Roman",serif;font-size:20px;line-height:1.25;font-weight:700;margin:4px 0 -2px}
 .sec .asof{float:right;font-weight:400;letter-spacing:0;text-transform:none;color:var(--mut)}
 .ct{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:15px;margin:4px 0 -6px}
+.cv{display:flex;flex-direction:column;gap:12px}.vw{display:none}[data-chart=wp] .vm{display:none}[data-chart=wp] .vw{display:flex}
+.sw{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--acc);margin:4px 0 12px}.sw button{font:inherit;font-size:13px;font-weight:700;line-height:1.2;min-height:44px;margin:0;padding:6px 8px;border:0;border-radius:0;background:var(--card);color:var(--fg);cursor:pointer;white-space:normal}
+.sw small{font-size:12px;font-weight:400;white-space:nowrap}.sw button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.sw button[aria-pressed=true]{background:var(--acc);color:var(--card)}
 .wpb{position:relative;margin-top:4px}.wpb .an{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:700;line-height:13px;white-space:nowrap;text-shadow:0 0 3px var(--card),0 0 3px var(--card),0 0 3px var(--card)}
 .wpb .tn{position:absolute;left:0;transform:translateY(-100%);font-size:9.5px;line-height:11px;color:var(--mut)}
 .qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;transform:translateX(-50%)}
@@ -328,10 +332,9 @@ const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
  * The game as one line, x = game clock, home above and away below, shaded in the team whose side it's on (team colors mean only the team).
  * "margin" = score margin, basket by basket: the quarter-by-quarter story. "wp" = ESPN's win chance. Labels sit on the biggest runs.
  */
-export function gameChart(g: LiveGame, view: "margin" | "wp" = "margin", titled = true): string {
-  const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" && !md) view = "wp";
-  if (view === "wp" && g.wp.length < 2) return "";
-  const M = view === "margin", W = 300, H = M ? 112 : 84, ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
+function chartBox(g: LiveGame, view: "margin" | "wp"): string {
+  const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" ? !md : g.wp.length < 2) return "";
+  const M = view === "margin", W = 300, H = 112, ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
   const end = ln ? Math.max(ln[ln.length - 1].x, g.state === "post" ? 2880 : 0) || 1 : 1;
   // margin: each side gets the room it used, at least 6 points, plus a little air; win chance is always 0 to 100
   const hi = M ? Math.max(6, ...md!.map((q) => q.y)) * 1.12 : 1, lo = M ? Math.max(6, ...md!.map((q) => -q.y)) * 1.12 : 0, yOf = (v: number) => ((hi - v) / (hi + lo)) * H, mid = M ? yOf(0) : H / 2;
@@ -353,16 +356,31 @@ export function gameChart(g: LiveGame, view: "margin" | "wp" = "margin", titled 
     }
     put.push([best.x, best.top]);
     return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text)}</span>`; }).join("") : "";
-  const live = g.state !== "post", last = g.wp[g.wp.length - 1] ?? 0.5, lead = last >= 0.5 ? g.home : g.away, p = Math.round((last >= 0.5 ? last : 1 - last) * 100), wp = live && g.wp.length > 1;
-  const head = M ? `Score margin${wp ? ` · ESPN's model: <b>${esc(lead.abbr)} ${p}%</b> to win` : ""}` : `Chance of winning, ESPN model${wp ? ` · <b>${esc(lead.abbr)} ${p}%</b>` : ""}`;
+  const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
   const k = `${M ? "m" : "w"}${g.id}-${Math.round(end)}`, hl = (y: number, c: string) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
-  return `${w && titled ? `<p class="ct">${esc(w.title)}</p>` : ""}<div class="wpw"><div class="lab">${head}</div><div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
+  return `<div class="cv ${M ? "vm" : "vw"}"><p class="ct">${esc(title)}</p><div class="wpw">${M ? "" : `<div class="lab">ESPN's model</div>`}<div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
 <defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>
 <polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#${k}u)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#${k}d)"/>
 ${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), "var(--line)")).join("")}${hl(mid, "var(--mut)")}
 <polyline fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${tens.filter((v) => yOf(v) > 10).map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${labels}</div>
 ${breaks.length ? `<div class="qt4">${breaks.map((b) => `<span style="left:${(100 * b.x).toFixed(1)}%">${b.l}</span>`).join("")}</div>` : ""}
-<div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} ${M ? "ahead above" : "above"}</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} ${M ? "ahead below" : "below"}</span></div></div>`;
+<div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} ${M ? "ahead above" : "above"}</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} ${M ? "ahead below" : "below"}</span></div></div></div>`;
+}
+/** Win chances in game order. ESPN appends late corrections to its own list, so that list's last entry can be a quarter old. */
+const wps = (g: LiveGame) => (g.why && g.why.line.length > 1 ? g.why.line.map((q) => q.p) : g.wp);
+const wpNow = (g: LiveGame) => { const v = wps(g)[wps(g).length - 1] ?? 0.5; return { lead: v >= 0.5 ? g.home : g.away, p: Math.round(Math.max(v, 1 - v) * 100) }; };
+/** Live: where the model stands. Final: how close the loser got, by the model. */
+function wpTitle(g: LiveGame): string {
+  const nm = (s: "home" | "away") => { const t = g[s], x = who({ id: t.id, abbr: t.abbr, name: t.name, short: t.short, score: t.score }); return { n: x.n[0].toUpperCase() + x.n.slice(1), have: x.pl ? "have" : "has", ps: x.n.endsWith("s") ? "'" : "'s" }; };
+  if (g.state !== "post") { const { lead, p } = wpNow(g), t = nm(lead === g.home ? "home" : "away"); return p <= 52 ? "About a coin flip right now" : `${t.n} ${t.have} ${p === 8 || p === 11 || p === 18 || (p >= 80 && p < 90) ? "an" : "a"} ${p}% chance to win`; }
+  const t = nm(g.home.score > g.away.score ? "away" : "home"), best = Math.round(100 * Math.max(...wps(g).map((v) => (g.home.score > g.away.score ? 1 - v : v))));
+  return `${t.n}${t.ps} win chance ${best > 50 ? "got as high as" : "never topped"} ${best}%`;
+}
+/** One chart spot, two views. The choice lives on #live (data-chart), outside what the 20-second refresh replaces; margin shows first. */
+export function gameChart(g: LiveGame): string {
+  const m = chartBox(g, "margin"), w = chartBox(g, "wp"); if (!m || !w) return (m || w).replace(/class="cv v[mw]"/, 'class="cv"');
+  const { lead, p } = wpNow(g), tab = (v: string, on: boolean, t: string) => `<button type="button" data-view="${v}" aria-pressed="${on}">${t}</button>`;
+  return `<div class="gc"><div class="sw" role="group" aria-label="Chart">${tab("margin", true, "Score margin")}${tab("wp", false, `Win probability${g.state === "post" ? "" : ` <small>${esc(lead.abbr)} ${p}%</small>`}`)}</div>${m}${w}</div>`;
 }
 
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
@@ -431,7 +449,10 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
-const tick=async()=>{if(document.hidden||el.firstElementChild?.dataset.state==="post")return;try{const r=await fetch(src,{cache:"no-store"});if(r.ok)el.innerHTML=await r.text()}catch(e){}};
+const chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem("chart",v)}catch(e){}}el.querySelectorAll(".sw button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"margin")))};
+try{if(localStorage.getItem("chart")==="wp")el.dataset.chart="wp"}catch(e){}chart();
+el.addEventListener("click",e=>{const b=e.target.closest(".sw button");if(b)chart(b.dataset.view)});
+const tick=async()=>{if(document.hidden||el.firstElementChild?.dataset.state==="post")return;try{const r=await fetch(src,{cache:"no-store"});if(r.ok){el.innerHTML=await r.text();chart()}}catch(e){}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
 setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()})}`;
 

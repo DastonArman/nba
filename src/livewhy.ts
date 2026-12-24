@@ -148,7 +148,7 @@ export function explain(g: WhyInput): Why | null {
   const frac = Math.max(0.02, now / 2880), left = Math.max(0, (g.period <= 4 ? 2880 : 2880 + (g.period - 4) * 300) - now);
   const box = boxFrom(evs), parts = decompose(box, base), margin = g.home.score - g.away.score;
   const W = { home: who(g.home), away: who(g.away) }, nm = (id: string) => last(g.names.get(id) ?? "?");
-  const wpNow = g.wp.length ? g.wp[g.wp.length - 1].p : null;
+  const line = winLine(g, evs), wpNow = line.length ? line[line.length - 1].p : null; // not g.wp's last entry: ESPN adds late corrections there with old numbers
   const sure = wpNow == null ? 0 : Math.max(wpNow, 1 - wpNow), am = Math.abs(margin);
   // "All but over" needs a lead the clock can't give back: (lead - 3)^2 past half the seconds left. ESPN's model alone called a 14-point lead that got tied.
   const over = live && frac > 0.5 && am >= 7 && (am - 3) ** 2 > 0.5 * left && (sure >= 0.985 || am >= 25);
@@ -272,7 +272,7 @@ export function explain(g: WhyInput): Why | null {
   for (const r of cand) if (pick.length < 4) add(r);
   pick.sort((a, b) => b.pts - a.pts);
 
-  const line = winLine(g, evs), diff = [{ x: 0, y: 0 }]; // home margin after every basket
+  const diff = [{ x: 0, y: 0 }]; // home margin after every basket
   for (const e of sc) if (e.t >= diff[diff.length - 1].x) diff.push({ x: e.t, y: e.home - e.away });
   diff.push({ x: Math.max(now, diff[diff.length - 1].x), y: margin });
   return { verdict: V.text, cites: V.cites, rows: pick, ...lineTitle(g, evs, sc, W), line, diff, parts, margin };
@@ -299,7 +299,7 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
   const list = (xs: { f: F }[], s: HA) => { const y = xs.slice(0, 2).map((x) => phrase(x.f, s)); return xs.slice(0, 2).map((x) => x.f).sort().join() === "threes,twos" ? "better shooting inside and out" : y.join(" and "); };
   const out = (text: string) => ({ text, cites });
   const l = W[L], t = W[T], lp = wp == null ? null : L === "home" ? wp : 1 - wp;
-  const model = !live || lp == null || frac > 0.9 ? "" : lp < 0.5 && m >= 3 ? ` ESPN's model still favors ${t.n} (${pc(1 - lp)}%).` : m <= 5 && Math.max(lp, 1 - lp) >= 0.78 && frac < 0.75 ? ` ESPN's model leans hard to ${lp > 0.5 ? l.n : t.n} (${pc(Math.max(lp, 1 - lp))}%).` : "";
+  const model = !live || lp == null || frac > 0.9 ? "" : lp <= 0.45 && m >= 3 ? ` ESPN's model still favors ${t.n}.` : m <= 5 && Math.max(lp, 1 - lp) >= 0.78 && frac < 0.75 ? ` ESPN's model leans hard to ${lp > 0.5 ? l.n : t.n}.` : "";
   if (live && frac < 0.12) return out(`Too early to read much into it.${model}`);
   if (over) { const xs = rank(1, 5); return out(`${cap(l.n)} by ${m}, and it's all but over.${xs.length ? ` ${cap(list(xs, L))} did the damage.` : ""}`); }
   const up = rank(1, 3), dn = rank(-1, 3);
@@ -376,6 +376,8 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   const left = period <= 4 ? period * 720 - cut : 2880 + (period - 4) * 300 - cut, clock = mmss(left);
   const at = explain({ ...g, period, clock, evs, wp: g.wp.filter((w) => ids.has(w.id)), home: { ...g.home, score: l.home }, away: { ...g.away, score: l.away } });
   if (!at || (/whole gap/.test(at.verdict) && full.parts.threes * Math.sign(cur) < Math.abs(cur))) return fresh;
+  // the live win chance is on the page, so a model line that no longer matches it can't wait either
+  const model = (v: string) => v.match(/ESPN's model[^.]*\./)?.[0]; if (model(at.verdict) && model(at.verdict) !== model(full.verdict)) return fresh;
   const verdict = at.verdict.replace(/\bby \d+/, `by ${Math.abs(cur)}`); // the lead is always the live one; only the reasons wait
   return { ...full, verdict, rows: at.rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: now - cut < 1 ? null : brk ? (period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` };
 }
