@@ -290,7 +290,7 @@ export const LIVE_CSS = `
 .vd{font-family:Georgia,"Times New Roman",serif;font-size:20px;line-height:1.25;font-weight:700;margin:4px 0 -2px}
 .sec .asof{float:right;font-weight:400;letter-spacing:0;text-transform:none;color:var(--mut)}
 .ct{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:15px;margin:4px 0 -6px}
-.cv{display:flex;flex-direction:column;gap:12px}.vw{display:none}[data-chart=wp] .vm{display:none}[data-chart=wp] .vw{display:flex}
+.cv{display:flex;flex-direction:column;gap:12px}.vm{display:none}[data-chart=margin] .vw{display:none}[data-chart=margin] .vm{display:flex}
 .sw{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--acc);margin:4px 0 12px}.sw button{font:inherit;font-size:13px;font-weight:700;line-height:1.2;min-height:44px;margin:0;padding:6px 8px;border:0;border-radius:0;background:var(--card);color:var(--fg);cursor:pointer;white-space:normal}
 .sw small{font-size:12px;font-weight:400;white-space:nowrap}.sw button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .sw button[aria-pressed=true]{background:var(--acc);color:var(--card)}
@@ -376,11 +376,11 @@ function wpTitle(g: LiveGame): string {
   const t = nm(g.home.score > g.away.score ? "away" : "home"), best = Math.round(100 * Math.max(...wps(g).map((v) => (g.home.score > g.away.score ? 1 - v : v))));
   return `${t.n}${t.ps} win chance ${best > 50 ? "got as high as" : "never topped"} ${best}%`;
 }
-/** One chart spot, two views. The choice lives on #live (data-chart), outside what the 20-second refresh replaces; margin shows first. */
+/** One chart spot, two views. The choice lives on #live (data-chart), outside what the 20-second refresh replaces; win probability shows first (his pick). */
 export function gameChart(g: LiveGame): string {
   const m = chartBox(g, "margin"), w = chartBox(g, "wp"); if (!m || !w) return (m || w).replace(/class="cv v[mw]"/, 'class="cv"');
   const { lead, p } = wpNow(g), tab = (v: string, on: boolean, t: string) => `<button type="button" data-view="${v}" aria-pressed="${on}">${t}</button>`;
-  return `<div class="gc"><div class="sw" role="group" aria-label="Chart">${tab("margin", true, "Score margin")}${tab("wp", false, `Win probability${g.state === "post" ? "" : ` <small>${esc(lead.abbr)} ${p}%</small>`}`)}</div>${m}${w}</div>`;
+  return `<div class="gc"><div class="sw" role="group" aria-label="Chart">${tab("wp", true, `Win probability${g.state === "post" ? "" : ` <small>${esc(lead.abbr)} ${p}%</small>`}`)}${tab("margin", false, "Score margin")}</div>${w}${m}</div>`;
 }
 
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
@@ -449,8 +449,8 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
-const chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem("chart",v)}catch(e){}}el.querySelectorAll(".sw button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"margin")))};
-try{if(localStorage.getItem("chart")==="wp")el.dataset.chart="wp"}catch(e){}chart();
+const chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem("chart",v)}catch(e){}}el.querySelectorAll(".sw button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"wp")))};
+try{if(localStorage.getItem("chart")==="margin")el.dataset.chart="margin"}catch(e){}chart();
 el.addEventListener("click",e=>{const b=e.target.closest(".sw button");if(b)chart(b.dataset.view)});
 const tick=async()=>{if(document.hidden||el.firstElementChild?.dataset.state==="post")return;try{const r=await fetch(src,{cache:"no-store"});if(r.ok){el.innerHTML=await r.text();chart()}}catch(e){}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});

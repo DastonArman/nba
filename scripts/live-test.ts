@@ -1,6 +1,6 @@
 /** Tests for the live game view parsers and renderers (src/live.ts). Run: npm run test:live
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
-import { boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments } from "../src/live";
+import { boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
 import { watchScore, tvChips } from "../src/watch";
 import { parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
 
@@ -166,7 +166,7 @@ ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "sho
     }
     Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
   ok(w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "margin line: in game order, ending at the current margin");
-  ok(/data-view="margin" aria-pressed="true"/.test(html) && /data-view="wp" aria-pressed="false"/.test(html) && html.indexOf('class="cv vm"') < html.indexOf('class="cv vw"') && /% chance to win|coin flip/.test(html), "chart selector: margin first, win probability one tap away");
+  ok(/data-view="wp" aria-pressed="true"/.test(html) && /data-view="margin" aria-pressed="false"/.test(html) && html.indexOf('class="cv vw"') < html.indexOf('class="cv vm"') && LIVE_CSS.includes(".vm{display:none}") && /% chance to win|coin flip/.test(html), "chart selector: win probability first, margin one tap away");
   { const late = parseSummary({ ...J, winprobability: [...J.winprobability, { playId: J.plays[2].id, homeWinPercentage: 0.03 }] }, new Map(), 1), pct = (h: string) => h.match(/<small>(\w+ \d+%)/)?.[1];
     ok(pct(renderGame(late)) === pct(html) && late.why!.verdict === w.verdict, "a late ESPN correction for an old play doesn't become the current win chance"); }
   ok(!renderGame({ ...gj, wp: [] }).includes('class="sw"') && renderGame({ ...gj, wp: [] }).includes("ahead above"), "no win chance from ESPN: margin alone, no selector");
