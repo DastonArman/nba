@@ -2,7 +2,8 @@ import { ESPN, parseRoster, parseTeams } from "./espn";
 import { markUnresolved, upsertRoster, upsertTeams } from "./registry";
 import { sha } from "./norm";
 import { runInjuries } from "./injuries";
-import { runBoxscores } from "./boxscore";
+import { runBoxscores, fillBoxDays } from "./boxscore";
+import { crossCheckMinutes } from "./check";
 import { runPbpPlayers, seedMetrics } from "./pbpstats";
 import { runDarko, seedDarkoMetrics } from "./darko";
 import { runEpm, seedEpmMetrics } from "./epm";
@@ -10,17 +11,20 @@ import { queryPlayer, queryHistory } from "./query";
 import { seedTiers } from "./derive";
 import { runPbpTeams, runPbpLineups } from "./team";
 import { queryTeam } from "./teamquery";
+import { fetchRetry } from "./retry";
+import { catchUp } from "./daily";
+import { freshness } from "./freshness";
 
 export interface Env { DB: D1Database; STATS_TOKEN: string }
 
 const UA = "nba-stats-personal/0.1";
 export async function getText(url: string) {
-  const r = await fetch(url, { headers: { "user-agent": UA, accept: "text/html,application/json" } });
+  const r = await fetchRetry(url, { headers: { "user-agent": UA, accept: "text/html,application/json" } });
   if (!r.ok) throw new Error(url + " -> HTTP " + r.status);
   return r.text();
 }
 export async function getJson(url: string) {
-  const r = await fetch(url, { headers: { "user-agent": UA, accept: "application/json" } });
+  const r = await fetchRetry(url, { headers: { "user-agent": UA, accept: "application/json" } });
   if (!r.ok) throw new Error(`${url} -> HTTP ${r.status}`);
   return r.json();
 }
@@ -151,6 +155,10 @@ export default {
     if (u.pathname === "/run/darko") { await seedDarkoMetrics(env.DB); return json(await runDarko(env, getText, currentSeason())); }
     if (u.pathname === "/run/epm") { await seedEpmMetrics(env.DB); return json(await runEpm(env, getText, currentSeason())); }
     if (u.pathname === "/run/espn") return json(await runEspn(env));
+    if (u.pathname === "/freshness") return json(await freshness(env.DB));
+    if (u.pathname === "/run/catchup") return json(await catchUp(env, getJson, getText));
+    if (u.pathname === "/run/box-fill") { const y = +currentSeason().slice(0, 4); return json(await fillBoxDays(env, getJson, u.searchParams.get("from") ?? y + "1001", u.searchParams.get("to") ?? etDate(-1), Math.min(10, +(u.searchParams.get("days") ?? 5)))); }
+    if (u.pathname === "/run/check-minutes") return json(await crossCheckMinutes(env.DB, u.searchParams.get("season") ?? currentSeason(), u.searchParams.get("phase") === "playoffs" ? "playoffs" : "regular", new Date().toISOString(), true));
     if (u.pathname === "/status") {
       const [snaps, pl, unres] = await Promise.all([
         env.DB.prepare(`SELECT source,dataset,status,row_count,fetched_at,note FROM snapshots ORDER BY snapshot_id DESC LIMIT 10`).all(),
@@ -161,14 +169,18 @@ export default {
     return json({ error: "not found" }, 404);
   },
   async scheduled(e: ScheduledController, env: Env) {
-    if (e.cron === "30 10 * * *") { await runEspn(env); await runBoxscores(env, getJson, etDate(-1));
-      await runPbpPlayers(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 });
-      await runDarko(env, getText, currentSeason());
-      await runEpm(env, getText, currentSeason());
-      await runPbpTeams(env, getJson, { season: currentSeason(), seasonType: "Regular Season" });
+    const safe = async (f: () => Promise<unknown>) => { try { await f(); } catch (err) { console.log("scheduled job threw", String(err)); } };
+    if (e.cron === "30 10 * * *") {
+      await safe(() => runEspn(env)); await safe(() => runBoxscores(env, getJson, etDate(-1)));
+      await safe(() => runPbpPlayers(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 }));
+      await safe(() => runDarko(env, getText, currentSeason()));
+      await safe(() => runEpm(env, getText, currentSeason()));
+      await safe(() => runPbpTeams(env, getJson, { season: currentSeason(), seasonType: "Regular Season" }));
     }
-    if (e.cron === "30 22 * * *") await runPbpLineups(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 });
-    if (e.cron === "45 6 * * *") await runBoxscores(env, getJson, etDate(-1)); // 1:45 AM ET: last night's finals, so they are answerable before the 5:30 AM run
-    await runInjuries(env, getJson);
+    if (e.cron === "30 22 * * *") await safe(() => runPbpLineups(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 }));
+    if (e.cron === "45 6 * * *") await safe(() => runBoxscores(env, getJson, etDate(-1))); // 1:45 AM ET: last night's finals, so they are answerable before the 5:30 AM run
+    await safe(() => runInjuries(env, getJson));
+    // same-day retry: any daily feed with no good snapshot in its window is asked again at every later run (not at the 10:30 run itself, which already retried in place)
+    if (e.cron !== "30 10 * * *") await safe(() => catchUp(env, getJson, getText));
   },
 };
