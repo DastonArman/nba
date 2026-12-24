@@ -8,7 +8,7 @@ import { noLabels, stamp } from "../src/answerstamp";
 import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen, quoted } from "../src/answercheck";
 import { injuryFull, injuryLine, lastGames, nextGame, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
-import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
+import { teamFor, cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
 import { skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
@@ -22,6 +22,8 @@ let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n
 
 // planning
 ok(teamsIn("Why are the Cavs and Blazers bad?").join() === "Portland Trail Blazers,Cleveland Cavaliers", "nicknames", teamsIn("Why are the Cavs and Blazers bad?"));
+ok(teamFor("Best big men defenders this season?", "Rockets") === null && teamFor("What did I miss in the US this week?", "Rockets") === null && teamFor("What do we need at the deadline?", "Rockets") === "Rockets" && teamFor("How is my team doing?", "Rockets") === "Rockets" && teamFor("How are we doing?", null) === null, "the asker's team counts only when they mean it");
+ok(["What do we know about the Edwards injury?", "How worried should we be about Brunson?", "Tell us the best rookies"].every((q) => teamFor(q, "Rockets") === null), "a general we is not the asker's team");
 ok(planFallback("Give me top 10 list of players this year only").kind === "rank", "fallback rank");
 ok(planFallback("Why is the Cavs defense so bad?").teams[0] === "Cleveland Cavaliers", "fallback team");
 ok(cleanPlan({ kind: "nope", queries: [], days: 9999 }, "hello there").kind === "other", "bad kind"); ok(cleanPlan({ days: 9999 }, "in the last months").days === 120, "days capped");

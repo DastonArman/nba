@@ -49,6 +49,8 @@ export function peopleIn(people: string[], question: string): string[] {
   const m = question.match(/\b(?:do|does|did|has|is|was)\s+((?:[A-Z][\w.'’-]+\s?){1,3})\s*(?:really |actually |still |ever )?(?:think|say|said|believe|feel|like|want|change|worried|high|low|wrong|right)/);
   return m ? [m[1].trim()] : [];
 }
+/** The team the asker follows counts only when they say "my team" or "we": told about it on "best big men defenders", the planner searched for Rockets big men (Dec 24 2026). */
+export const teamFor = (question: string, team: string | null): string | null => (team && /\b(?:my (?:team|guys|squad)|we|us|our|ours)\b/i.test(question.replace(/\bU\.?S\b\.?/g, "").replace(/\b(?:(?:do|did|should|can|could|would) we (?:really |actually |even )?(?:know|think|expect|believe|make|trust|be|buy|read|take)|we(?:'ve| have) (?:heard|seen|learned)|(?:tell|give|show) us)\b/gi, "")) ? team : null);
 export function cleanPlan(p: any, question: string): Plan {
   const kinds: Kind[] = ["checkin", "why", "rank", "catchup", "didhe", "injury", "other"], topics: Topic[] = ["iq", "trade_cap", "insider", "off_court", "analytics"];
   const teams = arr(p?.teams, 3).map((t) => TEAMS_FULL.find((x) => x.toLowerCase() === t.toLowerCase()) ?? teamsIn(t)[0]).filter(Boolean) as string[];
