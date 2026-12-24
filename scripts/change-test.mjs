@@ -10,7 +10,7 @@ const post = (p, b = {}) => retry(() => fetch(`${BASE}${p}`, { method: "POST", h
 const sql = (q) => { writeFileSync("/tmp/change-test.sql", q); const o = execSync("python3 scripts/local-sql.py /tmp/change-test.sql", { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); return JSON.parse(o); };
 const one = (q) => sql(q)[0];
 const run = Date.now().toString(36), EXT = `pod:chg-${run}`;
-const mk = (over = {}) => Array.from({ length: 12 }, (_, i) => ({ start: i * 20, speaker: over.spk?.[i] ?? (i % 2 ? "Host B" : "Host A"), kind: "analysis", text: over.txt?.[i] ?? `Turn ${i} of change test ${run}: the defense rotates early and the rim protection numbers hold up all season long.` }));
+const mk = (over = {}) => Array.from({ length: 12 }, (_, i) => ({ start: i * 20, speaker: over.spk?.[i] ?? (i % 2 ? "Host B" : "Host A"), kind: "analysis", text: over.txt?.[i] ?? `Turn ${i} of change test ${run}: ${i === 10 ? "Wembe helps, " : ""}the defense rotates early and the rim protection numbers hold up all season long.` }));
 const item = (segs) => ({ source: "Change Test Show", external_id: EXT, title: "Change test", published_at: "2026-11-01T12:00:00Z", via: "whisper", replace: true, segments: segs });
 const ingest = (segs) => post("/api/ingest-segments", { items: [item(segs)] });
 const tool = (name, args) => post("/api/kb/tool", { name, args });
@@ -40,6 +40,7 @@ const quotes0 = one(`SELECT COUNT(*) n FROM position_quotes WHERE position_id IN
 // ---- F1: same words, new labels (turns 2 and 4 -> Host B, 8 -> Host B, so P3's quotes split)
 r = await ingest(mk({ spk: { 2: "Host B", 4: "Host B", 8: "Host B" } }));
 ok(r.relabeled === 1 && r.staged === 0 && r.replaced === 0, "F1 relabel in place (no replace, no shadow)", JSON.stringify(r));
+ok(/Wemby helps/.test(one(`SELECT text FROM segments WHERE id=${segIds[10]}`).text), "F1 a spelling the glossary fixed does not count as changed words (Dec 24: 6 episodes were staged for this)");
 ok(sql(`SELECT id FROM segments WHERE item_id=${itemId} ORDER BY idx`).map((x) => x.id).join() === segIds.join(), "F1 segment ids unchanged");
 ok(one(`SELECT COUNT(*) n FROM position_quotes WHERE position_id IN (${P1},${P2},${P3})`).n === quotes0, "F1 quotes all still there", `${quotes0}`);
 const p1 = one(`SELECT speaker, holder, status, judge_version FROM positions WHERE id=${P1}`), p2 = one(`SELECT speaker, status, judge_version FROM positions WHERE id=${P2}`), p3 = one(`SELECT status, judge_version FROM positions WHERE id=${P3}`);
@@ -71,6 +72,7 @@ const txt = (t) => mk({ spk: { 2: "Host B", 4: "Host B", 8: "Host B" }, txt: { 5
 r = await ingest(txt(NEW1));
 ok(r.staged === 1 && r.replaced === 0, "F3 text change is staged, not replaced", JSON.stringify(r));
 const b1 = one(`SELECT * FROM kb_builds ORDER BY created_at DESC, rowid DESC LIMIT 1`);
+ok(/Wemby helps/.test(one(`SELECT text FROM segments WHERE item_id=${b1.shadow_item_id} AND idx=10`).text), "F3 shadow text gets the spelling fixes too");
 ok(one(`SELECT COUNT(*) n FROM positions WHERE item_id=${itemId}`).n === 3, "F3 live item keeps all its positions while the shadow builds");
 ok((await search(OLD)) === 1 && (await search(NEW1)) === 0, "F3 search still serves the old build and hides the shadow");
 let pr = await post("/api/kb/promote");
