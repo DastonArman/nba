@@ -71,13 +71,6 @@ function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("b
  $(".acts",d).appendChild(b)}
 `;
 
-const starters = (team: string) => [
-  `What are analysts saying about the ${team} this week?`,
-  `Where do analysts disagree about the ${team}?`,
-  "Who is most bullish on Victor Wembanyama, and why?",
-  "What changed in people's minds about a contender this month?",
-];
-
 export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean }, _teams: string[], board = "") {
   const script = JS + String.raw`
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");const deeperOk=${budget.sonnet_ok};

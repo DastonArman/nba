@@ -1,4 +1,4 @@
-import { hasSession, safeEqual } from "./auth";
+import { TOO_MANY, hasSession, safeEqual, startTry, tryWorked } from "./auth";
 import type { Env } from "./ingest";
 import { esc, page } from "./ui";
 
@@ -100,7 +100,7 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
   if (req.method === "GET") {
     const v = await validateAuth(env, url.searchParams, origin);
     if ("err" in v) return page("Cannot connect", `<h1>Cannot connect</h1><p class="warn">${esc(v.err)}</p>`);
-    return consentPage(v.ok, v.name, !(await hasSession(req, env.SESSION_SECRET)));
+    return consentPage(v.ok, v.name, !(await hasSession(req, env)));
   }
   const form = await req.formData();
   const v = await validateAuth(env, form, origin);
@@ -113,8 +113,13 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
     return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
   };
   if (form.get("decision") !== "allow") return back({ error: "access_denied" });
-  const signedIn = await hasSession(req, env.SESSION_SECRET);
-  if (!signedIn && !(env.APP_PASSWORD && safeEqual(String(form.get("pw") ?? ""), env.APP_PASSWORD))) return consentPage(v.ok, v.name, true, "Wrong password.");
+  const signedIn = await hasSession(req, env);
+  if (!signedIn) {
+    const id = await startTry(env, req, "connector");
+    if (id === null) return consentPage(v.ok, v.name, true, TOO_MANY);
+    if (!(env.APP_PASSWORD && safeEqual(String(form.get("pw") ?? ""), env.APP_PASSWORD))) return consentPage(v.ok, v.name, true, "Wrong password.");
+    await tryWorked(env, id);
+  }
   const code = randomToken();
   await env.DB.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) VALUES (?,?,?,?,?,?)")
     .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL).run();

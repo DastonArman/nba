@@ -4,9 +4,10 @@
  * Terra runs through Cloudflare's AI binding and is billed to his Cloudflare credits. Names of the two readers are taken out of everything sent to it.
  */
 import type { Env } from "./ingest";
+import { sentWindow } from "./kbtools";
 import { getSetting } from "./jobs";
 import { callHaiku } from "./livepre";
-import { packHeader, passageBlock, type AnswerPack } from "./answerpack";
+import { isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
 import { byTheme, GROUPED } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
 import { costOf, readChat, WRITERS, type Reply } from "./writertest";
@@ -37,7 +38,16 @@ export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
   let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, PICK_MAX);
   if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, PICK_MAX).map(([, n]) => n);
   const keep = new Set(at);
-  return byTheme({ ...pack, passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
+  return byTheme({ ...pack, thin: isThin(pack), passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
+}
+
+/** A one-line take that was picked gets its real words back, with the summary as a hint: one stored summary was wrong and the writer repeated it (sealed test, Dec 23 2026). */
+export async function spoken(env: Env, pack: AnswerPack): Promise<AnswerPack> {
+  const want = pack.passages.filter((p) => p.gist).map((p) => p.seg); if (!want.length) return pack;
+  try {
+    const got = new Map((await env.DB.prepare("SELECT id, text FROM segments WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(want)).all<{ id: number; text: string }>()).results.map((r) => [r.id, r.text]));
+    return { ...pack, passages: pack.passages.map((p) => { const t = p.gist ? got.get(p.seg) : null; return t ? { ...p, text: sentWindow(String(t), p.text, 1500, 700), short: p.gist, gist: undefined } : p; }) };
+  } catch { return pack; } // the one-line version still works
 }
 
 /** Nothing sent outside names the two readers. */
@@ -62,6 +72,7 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
     on("pick");
     try { const r = await timed(ask(env, PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
     catch { pack = keepPicked(full, []); }
+    pack = await spoken(env, pack);
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
@@ -78,4 +89,20 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
     } catch (e) { why = String(e).slice(0, 200); if (why.includes("timed out")) usd += price(15_000, 1000); } // it may still be billed
   }
   throw failed(`terra: ${why}`, usd);
+}
+
+/** How long Terra may write before Haiku starts on the same question as a backup. Terra usually takes 7 to 13 seconds; now and then 35 to 67 (Dec 22 and 23, 2026). */
+export const SLOW_MS = 25_000;
+/** What an answer Terra never got to show still costs, for the budget. */
+export const TERRA_EST = 0.024;
+/** Runs main; if it fails, or is still going slowMs after it said it began, backup starts too and the first good result wins. Fails only when both do. */
+export async function withBackup<T>(main: (began: () => void) => Promise<T>, backup: () => Promise<T>, slowMs = SLOW_MS, onSlow: () => void = () => undefined): Promise<{ got: T; by: "main" | "backup"; both: boolean; error?: unknown }> {
+  let slow: () => void = () => undefined, t: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((r) => { slow = () => r("late"); });
+  const run = main(() => { t ??= setTimeout(slow, slowMs); }).then((got) => ({ got }), (error: unknown) => ({ error })).finally(() => { if (t) clearTimeout(t); });
+  const first = await Promise.race([run, late]);
+  if (first !== "late") return "got" in first ? { got: first.got, by: "main", both: false } : { got: await backup(), by: "backup", both: false, error: first.error };
+  onSlow();
+  const good = run.then((r) => { if ("got" in r) return { got: r.got, by: "main" as const, both: true }; throw r.error; });
+  return Promise.any([good, backup().then((got) => ({ got, by: "backup" as const, both: true }))]);
 }

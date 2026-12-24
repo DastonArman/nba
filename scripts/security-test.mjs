@@ -1,0 +1,60 @@
+// Login and connector protection. Local only: never point BASE at the live site.
+// Setup as in chat-test.mjs (fresh local D1), then: node scripts/security-test.mjs
+import { createHash, randomBytes } from "node:crypto";
+import { execSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+const BASE = process.env.BASE ?? "http://localhost:8799", PW = "testpw", INGEST = "testingest";
+if (!/^http:\/\/(localhost|127\.0\.0\.1):/.test(BASE)) throw new Error("local only");
+let fails = 0; const ok = (c, m, x = "") => { if (!c) { fails++; console.error("FAIL", m, x); } else console.log("ok  ", m); };
+const sql = (q) => { writeFileSync("/tmp/sec.sql", q + ";"); return JSON.parse(execSync("python3 scripts/local-sql.py /tmp/sec.sql", { encoding: "utf8" })); };
+const form = (path, body, ip, headers = {}) => fetch(BASE + path, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": ip, ...headers }, body: new URLSearchParams(body) });
+const login = async (user, pw, ip) => { const r = await form("/login", { user, pw }, ip); return r.status === 302 ? r.headers.get("set-cookie").split(";")[0] : null; };
+const setPw = (user, password) => fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user, password }) });
+const signedIn = async (cookie) => !(await (await fetch(`${BASE}/account`, { headers: { cookie } })).text()).includes('action="/login"');
+await setPw("daston", "first-pass-1"); await setPw("deanna", "deanna-pass-1");
+sql("DELETE FROM auth_tries");
+
+// 1. a stranger's bad tries stop the stranger, not the real person on another connection
+for (let i = 0; i < 12; i++) await login("daston", "guess" + i, "203.0.113.9");
+ok(!(await login("daston", "first-pass-1", "203.0.113.9")), "guesser is stopped after 8 tries, even with the right password");
+ok(!!(await login("daston", "first-pass-1", "198.51.100.7")), "Daston can still sign in from his own connection");
+
+// 2. a burst of parallel guesses cannot slip past the limit
+sql("DELETE FROM auth_tries");
+await Promise.all(Array.from({ length: 30 }, (_, i) => login("deanna", "burst" + i, "203.0.113.10")));
+const checked = sql("SELECT COUNT(*) n FROM auth_tries WHERE who='deanna' AND ok=0")[0].n;
+ok(checked <= 8, "at most 8 of 30 parallel guesses are checked", String(checked));
+
+// 3. the connector consent page has the same limit
+const CB = "https://claude.ai/api/mcp/auth_callback", verifier = randomBytes(40).toString("base64url"), challenge = createHash("sha256").update(verifier).digest("base64url");
+const client = await (await fetch(`${BASE}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: [CB] }) })).json();
+const consent = (pw, ip, headers) => form("/oauth/authorize", { response_type: "code", client_id: client.client_id, redirect_uri: CB, code_challenge: challenge, code_challenge_method: "S256", state: "s", resource: `${BASE}/mcp`, decision: "allow", pw }, ip, headers);
+sql("DELETE FROM auth_tries");
+for (let i = 0; i < 8; i++) await consent("guess" + i, "203.0.113.11");
+ok((await consent(PW, "203.0.113.11")).status !== 302, "connector: guesser is stopped after 8 tries");
+ok((await consent(PW, "198.51.100.7")).status === 302, "connector: right password still works from another connection");
+
+// a flood from many connections hits the total limit, but a connection that signed in before still works
+sql("DELETE FROM auth_tries");
+ok(!!(await login("daston", "first-pass-1", "198.51.100.7")), "home connection signs in once");
+await Promise.all(Array.from({ length: 70 }, (_, i) => login("daston", "flood" + i, "192.0.2." + i)));
+ok(!(await login("daston", "first-pass-1", "192.0.2.200")), "a new connection is refused during a flood");
+ok(!!(await login("daston", "first-pass-1", "198.51.100.7")), "the home connection still signs in during a flood");
+// one IPv6 customer owns a whole /64
+sql("DELETE FROM auth_tries");
+for (let i = 1; i <= 8; i++) await login("daston", "v6" + i, `2001:db8:1:2::${i}`);
+ok(!(await login("daston", "first-pass-1", "2001:db8:1:2:aaaa::9")) && !!(await login("daston", "first-pass-1", "2001:db8:1:3::1")), "IPv6 tries count per /64");
+
+// 4. changing a password signs out every older session of that person only
+sql("DELETE FROM auth_tries");
+const old = await login("daston", "first-pass-1", "198.51.100.7"), dee = await login("deanna", "deanna-pass-1", "198.51.100.7");
+ok(await signedIn(old) && await signedIn(dee), "both signed in");
+ok((await consent("", "203.0.113.11", { cookie: old })).status === 302, "connector: a signed-in session needs no password");
+await new Promise((r) => setTimeout(r, 1100)); // session times are whole seconds
+await setPw("daston", "second-pass-2");
+ok(!(await signedIn(old)), "old session ends when the password changes");
+ok(await signedIn(dee), "the other person stays signed in");
+const fresh = await login("daston", "second-pass-2", "198.51.100.7"); ok(!!fresh && await signedIn(fresh), "new password gives a working session");
+const own = await form("/account/password", { for: "daston", pw: "third-pass-33" }, "198.51.100.7", { cookie: fresh });
+ok(await signedIn(own.headers.get("set-cookie")?.split(";")[0] ?? ""), "changing your own password keeps this browser signed in");
+console.log(fails ? `${fails} FAILED` : "all passed"); process.exit(fails ? 1 : 0);

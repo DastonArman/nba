@@ -12,7 +12,6 @@ export interface Env {
   GEMINI_BASE?: string; // tests only: point at a mock server
   GEMINI_MODEL?: string;
   GEMINI_FALLBACK_MODEL?: string;
-  LLM_PROVIDER?: string;
   ANTHROPIC_API_KEY?: string;
   ANTHROPIC_BASE?: string; // tests only: point at a mock server
   STATS_DB?: D1Database; // nba-stats D1 (read-only use): query_stats
@@ -25,6 +24,14 @@ export interface InMessage {
   subject: string;
   date: string;     // ISO 8601
   body: string;     // plain-text body
+}
+
+/** An episode is stored in several writes. If a later one fails, take the item back out, or the retry sees it as "already have it" and it stays empty for good. */
+async function wholeOrNothing<T>(env: Env, itemId: number, write: () => Promise<T>): Promise<T> {
+  try { return await write(); } catch (e) {
+    await env.DB.batch(["DELETE FROM segments WHERE item_id = ?", "DELETE FROM chunks WHERE item_id = ?", "DELETE FROM items WHERE id = ?"].map((q) => env.DB.prepare(q).bind(itemId)));
+    throw e;
+  }
 }
 
 const CHUNK = 1200;
@@ -78,8 +85,10 @@ export async function ingest(env: Env, msgs: InMessage[]) {
     const itemId = ins.meta.last_row_id;
     const stmts = chunkText(body).map((t, i) =>
       env.DB.prepare("INSERT INTO chunks (item_id, idx, text) VALUES (?,?,?)").bind(itemId, i, t));
-    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
-    await addTextSegments(env, itemId, newsletterAuthor(name || src.name), body, !isPromoPost(m.subject || ""));
+    await wholeOrNothing(env, itemId, async () => {
+      for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+      await addTextSegments(env, itemId, newsletterAuthor(name || src.name), body, !isPromoPost(m.subject || ""));
+    });
     added++;
   }
   return { added, duplicate, skipped, skippedSenders: [...skippedSenders] };
@@ -118,8 +127,10 @@ export async function ingestItems(env: Env, items: InItem[]) {
     if (!ins.meta.changes) { duplicate++; continue; }
     const stmts = chunkText(body).map((t, i) =>
       env.DB.prepare("INSERT INTO chunks (item_id, idx, text) VALUES (?,?,?)").bind(ins.meta.last_row_id, i, t));
-    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
-    await addTextSegments(env, ins.meta.last_row_id, it.author ?? it.source, body);
+    await wholeOrNothing(env, ins.meta.last_row_id, async () => {
+      for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+      await addTextSegments(env, ins.meta.last_row_id, it.author ?? it.source, body);
+    });
     added++;
   }
   return { added, duplicate, skipped };
@@ -213,7 +224,8 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
     const stmts = segs.map((s, i) => env.DB.prepare(
       "INSERT INTO segments (item_id, idx, start_s, speaker, probably, conf, kind, text) VALUES (?,?,?,?,?,?,?,?)",
     ).bind(itemId, i, s.start ?? null, s.speaker ?? null, s.probably ? 1 : 0, s.conf ?? null, KINDS.has(s.kind ?? "") ? s.kind : "analysis", applyGlossary(s.text.trim()).text));
-    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+    const write = async () => { for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50)); };
+    await (existing ? write() : wholeOrNothing(env, itemId, write)); // a failed re-post of an existing episode is retried with replace:true
     segments += stmts.length;
     // Shows not yet through the onboarding gate stay hidden: the Mac re-posts them as live (Dec 14 and Dec 17 leaks), so retire on arrival.
     if (hidden.has(it.source)) await env.DB.prepare("UPDATE items SET ep_status = 'retired' WHERE id = ? AND ep_status = 'live'").bind(itemId).run();
