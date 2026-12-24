@@ -27,7 +27,7 @@ button.ghost,.btn.ghost{background:transparent;color:var(--acc);border:1px solid
 .item{padding:12px 0;border-bottom:1px solid var(--line)}.item a.t{font-size:17px;text-decoration:none}
 .snip{font-size:14px;color:var(--mut);margin-top:4px}mark{background:#e9dfc9;color:inherit;border-radius:0}
 .nav{display:flex;align-items:center;gap:16px;font:600 13px "Helvetica Neue",Arial,system-ui;letter-spacing:.04em;text-transform:uppercase;margin-bottom:26px;overflow-x:auto}.nav a{text-decoration:none;color:var(--mut);white-space:nowrap;overflow-wrap:normal}.nav a.on{color:var(--fg);font-weight:600}
-.nav .mk{width:14px;height:14px;border-radius:0;background:var(--acc);margin-right:4px}.nav .sp{flex:1}
+.nav .mk{flex:none;width:14px;height:14px;border-radius:0;background:var(--acc);margin-right:4px}.nav .sp{flex:1}@media(max-width:420px){.nav{gap:11px}}
 blockquote{margin:6px 0 0;padding-left:12px;border-left:3px solid var(--line);font-size:14px;color:var(--mut)}.claim{padding:14px 0;border-bottom:1px solid var(--line)}.none{padding:16px;border:1px solid var(--line);border-radius:2px;background:var(--card)}
 .scroll{overflow-x:auto}.body{white-space:pre-wrap}.warn{color:var(--warn)}footer{margin-top:40px}
 .card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);border-radius:0;padding:16px 18px;margin:14px 0}
@@ -46,8 +46,8 @@ details.srcs{margin-top:10px;font-size:13px}details.srcs summary{cursor:pointer;
 .pick{display:flex;gap:8px;margin:10px 0}.pick label{flex:1;text-align:center;padding:10px;border:1px solid var(--line);border-radius:2px;cursor:pointer;background:var(--card)}
 .pick input{display:none}.pick input:checked+span{color:var(--acc);font-weight:700}.pick label:has(input:checked){border-color:var(--acc)}`;
 
-export const nav = (on: "ask" | "games" | "history" | "account" | "none") =>
-  `<div class="nav"><span class="mk"></span><a href="/" class="${on === "ask" ? "on" : ""}">Ask</a><a href="/games" class="${on === "games" ? "on" : ""}">Games</a><a href="/history" class="${on === "history" ? "on" : ""}">History</a><span class="sp"></span><a href="/account" class="${on === "account" ? "on" : ""}">Account</a></div>`;
+export const nav = (on: "ask" | "brief" | "games" | "history" | "account" | "none") =>
+  `<div class="nav"><span class="mk"></span><a href="/" class="${on === "ask" ? "on" : ""}">Ask</a><a href="/brief" class="${on === "brief" ? "on" : ""}">Brief</a><a href="/games" class="${on === "games" ? "on" : ""}">Games</a><a href="/history" class="${on === "history" ? "on" : ""}">History</a><span class="sp"></span><a href="/account" class="${on === "account" ? "on" : ""}">Account</a></div>`;
 
 export const page = (title: string, inner: string, extra: { script?: string; css?: string } = {}) =>
   new Response(

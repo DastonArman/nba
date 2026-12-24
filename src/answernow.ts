@@ -61,7 +61,7 @@ export const injuryFull = (short: string | null | undefined, long: string | null
   `${injuryLine(short, now, reported)}${long ? ` ESPN's fuller note from the same report: ${long}` : ""}`;
 const DAY_MS = 86400_000, WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"], NUM = `(\\d+|${WORDS.slice(1).join("|")})`;
 /** "8-10 weeks" counts from the day it was reported, not from today. On Dec 22 a line from Oct 31 was written as "8-10 more weeks" when he was nearly back. */
-function windowOf(c: string, at: number, now: Date): string | null {
+export function windowOf(c: string, at: number, now: Date): string | null {
   const m = c.match(new RegExp(`\\b${NUM}(?:\\s*(?:-to-|-|to)\\s*${NUM})?\\s+(?:more |additional )?(day|week|month)s?\\b`, "i")); if (!m) return null;
   const n = (x: string) => (/^\d+$/.test(x) ? +x : WORDS.indexOf(x.toLowerCase())), unit = { day: 1, week: 7, month: 30.4 }[m[3].toLowerCase() as "day" | "week" | "month"];
   const from = at + n(m[1]) * unit * DAY_MS, to = m[2] ? at + n(m[2]) * unit * DAY_MS : from, d = (t: number) => ET(new Date(t).toISOString());
