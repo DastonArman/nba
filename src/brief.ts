@@ -172,7 +172,7 @@ async function write(env: Env, L: League, plan: Plan, now: Date, spent: Spent): 
     if (d2?.headline && bad2 && facts(bad2) <= facts(bad)) { d = d2; bad = bad2; }
   }
   const t = tidy(d, f.refs, L); if (!t) throw new Error(`headline failed the check: ${bad.filter((p) => p.where === "headline").map((p) => p.why).join("; ")}`);
-  const hurt: Line[] = hurtInLead(L, t).flatMap((p) => { const n = injuryNote(p.name, p.hurt!, now); return n ? [{ tag: "Injury", ...n, flag: "", used: [] }] : []; });
+  const hurt: Line[] = hurtInLead(L, t, f.who.players).flatMap((p) => { const n = injuryNote(p.name, p.hurt!, now); return n ? [{ tag: "Injury", ...n, flag: "", used: [] }] : []; });
   const rows = [...t.rows, ...hurt]; if (!t.rows.length || rows.length < 2) throw new Error("too few reasons passed the check");
   const cited = new Set([...t.used, ...[...t.rows, ...t.also, ...(t.trade ? [t.trade] : [])].flatMap((l) => l.used)]);
   const sources = [...new Map(Object.entries(f.sources).filter(([id]) => cited.has(id)).map(([, s]) => [`${s.show}|${s.date}`, s])).values()];
@@ -230,7 +230,7 @@ export async function briefPage(env: Env, day: string | undefined, now = new Dat
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
   if (!one) return page("Brief", `${nav("brief")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`);
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", more = rows.filter((r) => r.day !== one.day).slice(0, 6);
-  return page(`Brief, ${longDay(one.day)}`, `${nav("brief")}<div class="brief">${old}${renderBrief(JSON.parse(one.brief!), one.day)}${more.length ? `<h2>Earlier</h2><div class="be">${more.map((r) => `<a href="/brief/${r.day}"><i>${shortDay(r.day)}</i>${typo(JSON.parse(r.brief!).headline)}</a>`).join("")}</div>` : ""}</div>`, { css: BRIEF_CSS });
+  return page(`Brief, ${longDay(one.day)}`, `${nav("brief")}<div class="brief">${old}${renderBrief(JSON.parse(one.brief!), one.day)}${more.length ? `<h2>${day ? "Other days" : "Earlier"}</h2><div class="be">${more.map((r) => `<a href="/brief/${r.day}"><i>${shortDay(r.day)}</i>${typo(JSON.parse(r.brief!).headline)}</a>`).join("")}</div>` : ""}</div>`, { css: BRIEF_CSS });
 }
 /** One line on the home page, only on the morning it was written for. */
 export async function briefHome(env: Env, now = new Date()): Promise<string> {
@@ -242,6 +242,6 @@ const BRIEF_CSS = `.brief{max-width:560px;margin:0 auto;font-size:15px;line-heig
 .bq{font-size:13px;color:var(--mut);margin:10px 0 0}.brief h1{font-size:25px;line-height:1.22;margin:16px 0 8px}.bc{color:var(--call);font-weight:700;margin:0 0 14px}
 .bt{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);font-size:15px}.bt td{padding:10px 12px 10px 0;border:0;border-top:1px solid var(--line);vertical-align:top;text-align:left}.bt tr:first-child td{border-top:0}
 .bt .k{width:108px;padding-left:12px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding-top:12px}.bt em{display:block;font-style:normal;text-transform:none;letter-spacing:0;color:var(--call);font-size:12.5px;margin-top:2px;line-height:1.25}.bt span,.bs{color:var(--mut)}
-.bg{font:700 17px/1.3 Georgia,ui-serif,serif;margin:20px 0 0}.bs{font-size:13px;margin:2px 0 7px}.bv svg{display:block;width:100%;background:var(--card);border:1px solid var(--line);padding:6px 0}.bv text{font:11.5px "Helvetica Neue",Arial,sans-serif}.bv .g{fill:#6e655c}.bv .i{fill:#2b2520}.bv .b{font-weight:700}
+.bg{font:700 17px/1.3 Georgia,ui-serif,serif;margin:20px 0 0}.bs{font-size:13px;margin:2px 0 7px}.bv{background:var(--card);border:1px solid var(--line);padding:6px 0}.bv svg{display:block;width:100%;max-width:420px;margin:0 auto}.bv text{font:11.5px "Helvetica Neue",Arial,sans-serif}.bv .g{fill:#6e655c}.bv .i{fill:#2b2520}.bv .b{font-weight:700}
 .brief h2{margin:22px 0 6px}.bd{background:var(--card);border:1px solid var(--line);padding:10px 12px;margin-top:12px;font-size:13.5px}.bd summary{font-weight:700;cursor:pointer}.bd p{margin:8px 0 0;color:var(--mut)}
 .be a{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);text-decoration:none}.be i{flex:none;width:52px;font-style:normal;color:var(--mut);font-size:13px;padding-top:1px}`;

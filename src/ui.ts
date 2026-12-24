@@ -27,7 +27,7 @@ button.ghost,.btn.ghost{background:transparent;color:var(--acc);border:1px solid
 .item{padding:12px 0;border-bottom:1px solid var(--line)}.item a.t{font-size:17px;text-decoration:none}
 .snip{font-size:14px;color:var(--mut);margin-top:4px}mark{background:#e9dfc9;color:inherit;border-radius:0}
 .nav{display:flex;align-items:center;gap:16px;font:600 13px "Helvetica Neue",Arial,system-ui;letter-spacing:.04em;text-transform:uppercase;margin-bottom:26px;overflow-x:auto}.nav a{text-decoration:none;color:var(--mut);white-space:nowrap;overflow-wrap:normal}.nav a.on{color:var(--fg);font-weight:600}
-.nav .mk{width:14px;height:14px;border-radius:0;background:var(--acc);margin-right:4px}.nav .sp{flex:1}
+.nav .mk{flex:none;width:14px;height:14px;border-radius:0;background:var(--acc);margin-right:4px}.nav .sp{flex:1}@media(max-width:420px){.nav{gap:11px}}
 blockquote{margin:6px 0 0;padding-left:12px;border-left:3px solid var(--line);font-size:14px;color:var(--mut)}.claim{padding:14px 0;border-bottom:1px solid var(--line)}.none{padding:16px;border:1px solid var(--line);border-radius:2px;background:var(--card)}
 .scroll{overflow-x:auto}.body{white-space:pre-wrap}.warn{color:var(--warn)}footer{margin-top:40px}
 .card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);border-radius:0;padding:16px 18px;margin:14px 0}

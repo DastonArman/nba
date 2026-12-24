@@ -104,6 +104,7 @@ export async function leagueOf(env: Env, now = new Date()): Promise<League> {
 /* ---------- names ---------- */
 export const plainName = (s: string) => fold(s).replace(/[.]/g, "").replace(/[^a-z0-9' -]+/g, " ").replace(/\s+/g, " ").trim();
 const noSuffix = (s: string) => s.replace(/ (?:jr|sr|ii|iii|iv)$/, "");
+export const lastName = (s: string) => noSuffix(plainName(s)).split(" ").pop()!;
 /** How people and the transcripts say it, against how the stats spell it. */
 const ALSO: [RegExp, string][] = [[/\blos angeles clippers\b/g, "la clippers"], [/\bsixers\b/g, "76ers"], [/(?<!trail )\bblazers\b/g, "trail blazers"], [/\bcavs\b/g, "cavaliers"], [/\bmavs\b/g, "mavericks"], [/\bwolves\b/g, "timberwolves"], [/\bmichael brown jr\b/g, "mikel brown jr"], [/\bsteph curry\b/g, "stephen curry"]];
 export function resolve(L: League, text: string): { teams: Team[]; players: Player[] } {
@@ -115,7 +116,7 @@ export function teamOf(L: League, subject: string): Team | null { const r = reso
 /** Any team or player a reader would recognize: city, nickname or last name. */
 export function namesSomeone(L: League, text: string): boolean {
   const t = ` ${plainName(text).replace(/'s?(?= |$)/g, "")} `, has = (s: string) => t.includes(` ${s} `);
-  return L.teams.some((x) => has(plainName(x.nick)) || (x.city !== "LA" && has(plainName(x.city)))) || L.players.some((p) => { const l = noSuffix(plainName(p.name)).split(" ").pop()!; return l.length > 3 && has(l); });
+  return L.teams.some((x) => has(plainName(x.nick)) || (x.city !== "LA" && has(plainName(x.city)))) || L.players.some((p) => { const l = lastName(p.name); return l.length > 3 && has(l); });
 }
 
 /* ---------- stat lines ---------- */

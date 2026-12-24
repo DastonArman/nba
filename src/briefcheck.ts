@@ -4,7 +4,7 @@
  */
 import { esc } from "./ui";
 import { windowOf } from "./answernow";
-import { AREAS, areaOf, METRICS, namesSomeone, resolve, shots, type Hurt, type League, type Metric, type Player, type Team } from "./briefdata";
+import { AREAS, areaOf, lastName, METRICS, namesSomeone, plainName, resolve, shots, type Hurt, type League, type Metric, type Player, type Team } from "./briefdata";
 
 export interface Line { tag: string; bold: string; rest: string; flag: string; used: string[] }
 export interface Draft { headline: string; call: string; used: string[]; rows: Line[]; graph: { id: string; title: string } | null; also: Line[]; trade: Line | null }
@@ -21,30 +21,40 @@ const ordOf = (w: string) => (/^\d/.test(w) ? parseInt(w) : ORD.indexOf(w.toLowe
 const digits = (s: string) => [...s.matchAll(/(?<![\w.])[-+−]?(\d+(?:\.\d+)?)/g)].map((m) => ({ n: +m[1], d: (m[1].split(".")[1] ?? "").length }));
 /** Speech gives numbers as words as often as digits. */
 const spoken = (s: string) => [...digits(s).map((x) => x.n), ...(s.toLowerCase().match(/[a-z]+/g) ?? []).flatMap((w) => { const o = ORD.indexOf(w), n = NUM.indexOf(w); return o > 0 ? [o] : n > 0 ? [n] : []; })];
+/** Only numbers spoken as a place: "they won by 6" does not back up "sixth". */
+const ranksSaid = (s: string) => [...s.matchAll(new RegExp(`\\b(${ORD.slice(1).join("|")}|\\d+(?:st|nd|rd|th))\\b|(?:\\bno\\.|\\bnumber|\\branked|#) ?(\\d+|${NUM.slice(1).join("|")})\\b`, "gi"))].map((m) => (m[1] ? ordOf(m[1]) : /^\d/.test(m[2]) ? +m[2] : NUM.indexOf(m[2].toLowerCase())));
 const ALWAYS = [100, 30, 82]; // per 100, of 30 teams, a full season
 const near = (n: number, d: number, src: number) => Math.abs(Math.abs(src) - n) <= 0.5 * 10 ** -d + 1e-9;
 /** Which end of the floor a rank is about, when the words right around it say so. "27th in offensive rebounding" is about neither. */
 function endOf(line: string, from: number, to: number): "off" | "def" | null {
-  const END = "(offens(?:e|ive|ively)|defens(?:e|ive|ively))\\b(?! (?:rebound|glass|board))";
+  const END = "(offensively|defensively|offense|defense|(?:offensive|defensive)(?= (?:rating|efficiency|rank)))\\b";
   const m = line.slice(to).match(new RegExp(`^[- ]*(?:best |worst |ranked |in the (?:league|NBA) )?(?:in |on )?(?:the )?${END}`, "i")) ?? line.slice(0, from).match(new RegExp(`${END}\\W+(?:ranks?|is|sits|now ranks|is now)\\W+(?:the )?$`, "i"));
   return m ? (m[1].toLowerCase().startsWith("off") ? "off" : "def") : null;
 }
+/** What the reasons talk about, most specific first. */
+const TOPICS: [RegExp, Metric][] = [[/opponents?['’]?s? (?:three|3)|opponents (?:keep )?(?:miss|hit|mak)/i, "opp3"], [/protect\w* the rim|rim protection|guards? the rim/i, "opprim"], [/forc\w+ (?:more |many )?turnovers|turnovers forced|steals/i, "otov"], [/turnover/i, "tov"], [/offensive (?:rebound|glass|board)|second.chance/i, "orb"], [/(?:defensive )?rebound|defensive glass/i, "drb"], [/margin|outscor/i, "net"], [/from three|three-point (?:shooting|percentage)/i, "threepct"], [/\bthrees\b/i, "threerate"], [/at the rim|\bpaint\b/i, "rimrate"], [/\bdefens\w*\b(?! (?:rebound|glass|board))|points allowed/i, "def"], [/\boffens\w*\b(?! (?:rebound|glass|board|turnover))|\bscor|points scored/i, "off"]];
+/** The first stat a phrase is about. Two that start at the same word go to the more specific one. */
+function topicAt(s: string): Metric | null {
+  let best: { at: number; m: Metric } | null = null;
+  for (const [re, m] of TOPICS) { const at = s.search(re); if (at >= 0 && (!best || at < best.at)) best = { at, m }; }
+  return best?.m ?? null;
+}
 const PAST_GAME = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bruled out\b|\btonight\b|\blast night\b/i;
 const RECORD = /\b\d{1,2}[-–]\d{1,2}\b(?![- ]?(?:day|week|month|minute|point|game|year|second|percent|%|foot))/;
-const FLASHES = /\bin flashes\b|\bflashes of\b|\bonly flashes\b/i, HEDGED = /flash|at times|sometimes|occasional|now and then|stretches/i;
+const FLASHES = /\bin (?:\w+ )?flashes\b|\bflashes of\b|\bonly flashes\b|\bnot consistently\b/i, HEDGED = /flash|not (?:consistent|always)|at times|sometimes|occasional|now and then|stretches/i;
 
-export function lineProblems(text: string, used: string[], refs: Record<string, Ref>, row = true): string[] {
+export function lineProblems(text: string, used: string[], refs: Record<string, Ref>): string[] {
   const out: string[] = [], src = used.map((u) => refs[u]).filter(Boolean); if (!src.length) return ["cites nothing it was given"];
   if (PAST_GAME.test(text)) out.push("names a game or an injury ruling that is already old");
   if (RECORD.test(text)) out.push("gives a win-loss record or a range that may be out of date");
-  if (row && src.some((r) => !r.ranks && FLASHES.test(r.text)) && !HEDGED.test(text)) out.push("the clip says it comes only in flashes and the line leaves that out");
-  const ranked = src.filter((r) => r.ranks), clips = src.filter((r) => !r.ranks), said = clips.flatMap((r) => spoken(r.text)), ranks = ranked.flatMap((r) => [...r.text.matchAll(/\((\d+) of 30/g)].map((m) => +m[1]));
+  const ranked = src.filter((r) => r.ranks), clips = src.filter((r) => !r.ranks), said = clips.flatMap((r) => spoken(r.text)), saidRanks = clips.flatMap((r) => ranksSaid(r.text)), ranks = ranked.flatMap((r) => [...r.text.matchAll(/\((\d+) of 30/g)].map((m) => +m[1]));
   const partial = /\b(?:last|past|since|over the|this month)\b/i.test(text);
   for (const m of text.matchAll(ORD_RE)) {
     const n = ordOf(m[1]), end = endOf(text, m.index!, m.index! + m[0].length), low = /^[- ](?:worst|lowest|fewest|last)/i.test(text.slice(m.index! + m[0].length));
     const teams = end && !partial ? (ranked.length ? ranked : Object.values(refs).filter((r) => r.ranks && src.some((s) => s.sec === r.sec))) : [];
     const fits = (r: number | undefined) => r === n || (low && r === 31 - n);
-    if (teams.length ? !teams.some((r) => fits(r.ranks![end!])) : !(ranks.some(fits) || said.includes(n))) out.push(`"${m[0]}" is not the rank in ${used.join(", ")}${end ? ` for ${end === "off" ? "offense" : "defense"}` : ""}`);
+    const what = end ? null : topicAt(text.slice(m.index! + m[0].length).split(/[.;]|, | but | and /)[0]), bound = what && !partial ? ranked.filter((r) => r.ranks![what] !== undefined) : [];
+    if (teams.length ? !teams.some((r) => fits(r.ranks![end!])) : !((bound.length ? bound.some((r) => fits(r.ranks![what!])) : ranks.some(fits)) || saidRanks.includes(n))) out.push(`"${m[0]}" is not the rank in ${used.join(", ")}${end ? ` for ${end === "off" ? "offense" : "defense"}` : ""}`);
   }
   const stat = src.flatMap((r) => digits(r.text).map((x) => x.n)), have = [...ALWAYS, ...stat, ...said, ...said.filter((x) => x > 0 && x < 1).map((x) => x * 100)];
   if (/midrange/i.test(text)) for (const r of src) for (const m of r.text.matchAll(/short midrange ([\d.]+)%[^,]*, long midrange ([\d.]+)%/g)) have.push(+m[1] + +m[2]);
@@ -59,12 +69,17 @@ const textOf = (l: Line) => `${l.bold} ${l.rest}`.trim();
 const topUsed = (d: Draft) => [...new Set([...d.used, ...d.rows.flatMap((r) => r.used)])];
 export function checkBrief(d: Draft, refs: Record<string, Ref>, L: League): Problem[] {
   const out: Problem[] = [], add = (where: string, l: string[], fact = true) => l.forEach((why) => out.push({ where, why, fact }));
-  add("headline", lineProblems(d.headline, topUsed(d), refs, false));
-  if (d.call) add("call", lineProblems(d.call, topUsed(d), refs, false));
+  add("headline", lineProblems(d.headline, topUsed(d), refs));
+  if (d.call) add("call", lineProblems(d.call, topUsed(d), refs));
   if (!namesSomeone(L, d.headline)) add("headline", ["does not say which team or player"], false);
   if (words(d.headline) > 18) add("headline", ["is too long"], false);
   if (HYPE.test(d.headline)) add("headline", ["uses hype instead of the finding"], false);
-  const line = (where: string, l: Line) => { add(where, lineProblems(textOf(l), l.used, refs)); if (SAID.test(textOf(l))) add(where, ["reports who said it instead of stating it"], false); };
+  const line = (where: string, l: Line) => {
+    add(where, lineProblems(textOf(l), l.used, refs));
+    // the same clip often backs a second row that needs no hedge, so this asks for another try and never drops a line
+    if (l.used.some((u) => refs[u] && !refs[u].ranks && FLASHES.test(refs[u].text)) && !HEDGED.test(textOf(l))) add(where, ["a clip it cites says something comes only in flashes; if this line is about that, say so"], false);
+    if (SAID.test(textOf(l))) add(where, ["reports who said it instead of stating it"], false);
+  };
   d.rows.forEach((r, i) => line(`rows ${i + 1}`, r)); d.also.forEach((r, i) => line(`also ${i + 1}`, r)); if (d.trade) line("trade", d.trade);
   return out;
 }
@@ -82,7 +97,7 @@ const day = (t: number) => new Date(t).toLocaleDateString("en-US", { month: "sho
 /** Status, body part and the report's date. Never the game it was about, which has usually been played by the time anyone reads this. */
 export function injuryNote(name: string, h: Hurt, now: Date): { bold: string; rest: string } | null {
   const c = h.comment ?? "", at = Date.parse(h.reported ?? "");
-  if (/isn't listed|is not listed|not on the injury report|off the injury report|will play|been cleared|is available|is probable/i.test(c)) return null;
+  if (/isn't listed|is not listed|not on the injury report|off the injury report|will play|trade pending|\(rest\)|been cleared|is available|is probable/i.test(c)) return null;
   const how = /^out$/i.test(h.status) ? "is listed as out" : /day.to.day/i.test(h.status) ? "is day to day" : `is listed as ${h.status.toLowerCase()}`;
   const part = c.match(/\(([a-z ]{3,40})\)/i)?.[1] ?? c.match(PART)?.[1] ?? "", when = Number.isFinite(at) ? ` from ${day(at)}` : "";
   const src = `per ESPN's report${when}.`, w = /re-?evaluated/i.test(c) && Number.isFinite(at) ? windowOf(c, at, now) : null, dates = w?.match(/that is (?:about )?([^,]+)/)?.[1];
@@ -110,8 +125,6 @@ function dumbbell(p: Player, makes: boolean): string {
 }
 /** Four games of shots say nothing about where a player shoots from. */
 export const canShoot = (p: Player) => shots(p.cur) >= 150 && shots(p.last) >= 200;
-/** What the reasons talk about, most specific first. */
-const TOPICS: [RegExp, Metric][] = [[/opponents?['’]?s? (?:three|3)|opponents (?:keep )?(?:miss|hit|mak)/i, "opp3"], [/protect\w* the rim|rim protection|guards? the rim/i, "opprim"], [/forc\w+ (?:more |many )?turnovers|turnovers forced|steals/i, "otov"], [/turnover/i, "tov"], [/offensive (?:rebound|glass|board)|second.chance/i, "orb"], [/rebound|defensive glass/i, "drb"], [/margin|outscor/i, "net"], [/from three|three-point (?:shooting|percentage)/i, "threepct"], [/\bthrees\b/i, "threerate"], [/at the rim|\bpaint\b/i, "rimrate"], [/\bdefens/i, "def"], [/\boffens|\bscor/i, "off"]];
 export function mainGraph(L: League, d: Draft, who: LeadWho): Graph | null {
   const make = (kind: string, id: number, title: string): Graph | null => {
     if (kind === "mix" || kind === "makes") {
@@ -127,10 +140,11 @@ export function mainGraph(L: League, d: Draft, who: LeadWho): Graph | null {
   const [kind, id] = (d.graph?.id ?? "").split(":"), asked = kind ? make(kind, Number(id), d.graph!.title ?? "") : null; if (asked) return asked;
   const said = [d.headline, ...d.rows.map(textOf)];
   if (who.main === "player") { const p = who.players[0], t = said.join(" "); return !p ? null : /shot mix|midrange|more threes|fewer threes|shots? (?:come|diet|selection)/i.test(t) ? make("mix", p.id, "") : /percent|\bmak(?:es|ing)\b|miss|shooting/i.test(t) ? make("makes", p.id, "") : null; }
-  if (who.teams[0]) for (const s of said) for (const [re, m] of TOPICS) if (re.test(s)) return make(m, who.teams[0].id, "");
+  if (who.teams[0]) for (const s of [d.headline, ...d.rows.slice(0, 2).map((r) => r.bold)]) { const m = topicAt(s); if (m) return make(m, who.teams[0].id, ""); }
   return null;
 }
-/** Players the lead is about who are hurt right now, for the line code adds. */
-export function hurtInLead(L: League, d: Draft): Player[] {
-  const t = [d.headline, ...d.rows.map((r) => r.bold)].join(" . "); return resolve(L, t).players.filter((p) => p.hurt).slice(0, 2);
+/** Players the lead names who are hurt right now, for the line code adds. mine: the lead's own players, who are often called by last name only. */
+export function hurtInLead(L: League, d: Draft, mine: Player[] = []): Player[] {
+  const t = [d.headline, ...d.rows.map((r) => r.bold)].join(" . "), flat = ` ${plainName(t).replace(/'s?(?= |$)/g, "")} `;
+  return [...new Set([...resolve(L, t).players, ...mine.filter((p) => flat.includes(` ${lastName(p.name)} `))])].filter((p) => p.hurt).slice(0, 2);
 }

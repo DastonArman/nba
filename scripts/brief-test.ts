@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { leagueOf, playerLine, resolve, sortTakes, teamLine, type League, type TakeRow } from "../src/briefdata";
-import { checkBrief, injuryNote, mainGraph, tidy, type Draft, type Ref } from "../src/briefcheck";
+import { checkBrief, hurtInLead, injuryNote, mainGraph, tidy, type Draft, type Ref } from "../src/briefcheck";
 import { BRIEF_CAP_USD, briefHome, briefPage, briefTick, planOf, WORST_DAY } from "../src/brief";
 
 let fails = 0, n = 0;
@@ -89,13 +89,15 @@ function dbs(asOf = "2026-12-24") {
   ok(inj("Out", "Edwards (knee) has been ruled out for Monday's game against the Suns.")?.rest === "Knee, per ESPN's report from Dec 20.", "injury: body part and date, no old game");
   ok(/due to be checked again around Dec 28 to Jan 1/i.test(inj("Out", "Johnson will be re-evaluated in approximately 8-to-12 days due to a sprained left ankle.")?.rest ?? ""), "injury: a re-check window counts from the report");
   ok(inj("Day-To-Day", "Garland (rest) isn't listed on the injury report for Wednesday's game.") === null, "injury: cleared players get no line");
+  ok(inj("Day-To-Day", "Hachimura (trade pending) is listed as questionable for Saturday's game.") === null, "injury: waiting on a trade is not an injury");
   ok(/is day to day/.test(inj("Day-To-Day", "No imaging is expected for Doncic after a quad contusion.")?.bold ?? ""), "injury: day to day");
 
   /* ---------- fact check ---------- */
   const min = L.teams.find((t) => t.name === "Minnesota Timberwolves")!;
   const refs: Record<string, Ref> = {
-    C1: { text: "They are 27th in offensive rebounding and take 13.8 catch-and-shoot threes, down from 20.1." }, C2: { text: "his good passes come in flashes" },
+    C1: { text: "They are 27th in offensive rebounding and take 13.8 catch-and-shoot threes, down from 20.1." }, C2: { text: "He has shown—not consistently, but in real flashes—the ability to read plays early" },
     S1: { text: "Minnesota Timberwolves, 30 games. Points allowed per 100 108.9 (3 of 30, average 114.2); Points scored per 100 115.8 (11 of 30, average 114.3); Net 6.9 (4 of 30)", ranks: { off: 11, def: 3 } },
+    C3: { text: "Jokic had 10 turnovers and they won by 6" }, S3: { text: "Atlanta Hawks. Turnovers per 100 15.6 (22 of 30); Turnovers forced per 100 17.2 (5 of 30); Offense (11 of 30)", ranks: { off: 11, def: 5, otov: 5, tov: 22 } },
     S2: { text: "shots by area: rim 9.7%, short midrange 26.8% (makes 47%), long midrange 10.6% (makes 40%), threes 52.9%" },
   };
   const D = (row: Partial<Draft["rows"][0]>, top: Partial<Draft> = {}): Draft => ({ headline: "Minnesota's defense carries it without Edwards.", call: "It should hold.", used: ["S1"], rows: [{ tag: "Defense", bold: "It ranks third", rest: "", flag: "", used: ["S1"], ...row }], graph: null, also: [], trade: null, ...top });
@@ -106,11 +108,15 @@ function dbs(asOf = "2026-12-24") {
   ok(bad({ bold: "It has the third-best defense" }).length === 0 && bad({ bold: "The offense ranks 11th" }).length === 0, "a right rank passes, however it is written");
   ok(bad({ bold: "It ranks 27th offensively", used: ["C1", "S1"] }).length === 1, "a rebounding rank cannot read as an offense rank (Nuggets, Dec 20)");
   ok(bad({ bold: "It ranks 27th in offensive rebounding", used: ["C1"] }).length === 0, "the same rank is fine once it says rebounding");
+  ok(bad({ bold: "The Hawks press", rest: "They rank sixth in turnovers forced per 100 possessions.", used: ["C3", "S3"] }).length === 1, "a rank that only matches some other number in a clip fails (Hawks, Dec 20)");
+  ok(bad({ bold: "They rank fifth in turnovers forced", used: ["S3"] }).length === 0 && bad({ bold: "They rank 11th in turnovers forced", used: ["S3"] }).length === 1, "a rank is checked against the stat it names");
+  ok(bad({ bold: "They rank 22nd in offensive turnovers", used: ["S3"] }).length === 0, "offensive turnovers is a turnover rank, not an offense rank (Lakers, Dec 23)");
   ok(bad({ bold: "Threes", rest: "They get 14 catch-and-shoot threes, down from 20.", used: ["C1"] }).length === 0, "numbers from a clip pass");
   ok(bad({ bold: "Midrange", rest: "He takes 37% of his shots from midrange.", used: ["S2"] }).length === 0, "short plus long midrange is a fair sum");
   ok(bad({ rest: "He was ruled out Monday." }).length === 1, "a past game's injury news fails");
   ok(bad({ rest: "They are 19-10 so far.", used: ["C1"] }).length > 0, "a spoken record fails");
-  ok(bad({ bold: "His passing looks real", used: ["C2"] }).length === 1 && bad({ bold: "His passing shows up in flashes", used: ["C2"] }).length === 0, "\"in flashes\" cannot be dropped (Acuff, Dec 21)");
+  const flashy = (bold: string) => checkBrief(D({ bold, used: ["C2"] }), refs, L).filter((p) => p.where === "rows 1");
+  ok(flashy("His passing looks real").length === 1 && flashy("His passing shows up in flashes").length === 0, "dropping \"in flashes\" is sent back (Acuff, Dec 21)");
   ok(bad({ used: ["C9"] }).length === 1 && bad({ used: [] }).length === 1, "a line must cite something real");
   ok(checkBrief(D({}, { headline: "Passing is the most encouraging sign." }), refs, L).some((p) => p.where === "headline"), "a headline must name a team or player");
   ok(checkBrief(D({}, { headline: "The second-best offense belongs to Minnesota." }), refs, L).some((p) => p.where === "headline" && p.fact), "headline numbers are checked too");
@@ -126,6 +132,7 @@ function dbs(asOf = "2026-12-24") {
   ok(mainGraph(L, D({}, { graph: { id: `def:${min.id}`, title: `Minnesota ranks ${min.rank.def}th on defense` } }), lead)?.title === `Minnesota ranks ${min.rank.def}th on defense`, "graph keeps a true title");
   ok(/^Minnesota: \d+(st|nd|rd|th) of 30$/.test(mainGraph(L, D({}, { graph: { id: `def:${min.id}`, title: "Minnesota ranks second on defense" } }), lead)?.title ?? ""), "a wrong title is replaced by a plain one");
   ok(/allowed/i.test(mainGraph(L, D({ bold: "The defense is strong" }), lead)?.sub ?? ""), "no graph chosen: code picks the one the reasons talk about");
+  ok(mainGraph(L, D({ bold: "They play harder", rest: "They rank 19th in points allowed." }, { headline: "Minnesota plays harder now." }), lead) === null, "a stat mentioned in passing does not get a graph");
   ok(mainGraph(L, D({ bold: "They play harder" }, { headline: "Minnesota plays harder now." }), lead) === null, "no graph when none fits");
   const lg = mainGraph(L, D({ bold: "More threes" }, { graph: { id: "mix:1", title: "More threes, less midrange" } }), { teams: [], players: [luka] });
   ok(lg?.svg.includes("Threes") && !/NaN|undefined/.test(lg.svg), "shot mix graph draws");
@@ -167,6 +174,7 @@ function dbs(asOf = "2026-12-24") {
     ok(/looks even better/.test(await briefHome(x.env, morning)), "home page shows today's headline");
     ok(await briefHome(x.env, new Date("2026-12-25T13:00:00Z")) === "", "home page never shows yesterday's as today's");
     ok(/latest one/.test(await (await briefPage(x.env, undefined, new Date("2026-12-25T18:00:00Z"))).text()), "page: an old brief says so");
+    ok(hurtInLead(L, D({}, { headline: "Edwards can shoot." }), [ed]).length === 1 && hurtInLead(L, D({}, { headline: "Minnesota defends." }), [ed]).length === 0, "the injury line follows a last name in the lead");
     ok(!/Daston|Deanna/i.test(JSON.stringify(sent)), "no reader is named to the model");
   }
   {
