@@ -13,9 +13,9 @@ type V = Record<string, number>;
 export interface PackSide { espn_id: string; abbr: string; name: string; short: string; record: string }
 type S = "away" | "home";
 export type Avail = "out" | "doubtful" | "questionable" | "probable" | "unclear";
-export interface PackItem { id: string; side: S | null; kind: "paper" | "team" | "injury" | "matchup" | "luck" | "player" | "take"; text: string; chip?: string; call?: string; speaker?: string; tier?: number; quote?: string; name?: string; show?: string; episode?: string; date?: string; link?: string | null }
+export interface PackItem { id: string; side: S | null; kind: "paper" | "team" | "injury" | "matchup" | "luck" | "player" | "take"; text: string; chip?: string; call?: string; must?: boolean; speaker?: string; tier?: number; quote?: string; name?: string; show?: string; episode?: string; date?: string; link?: string | null }
 export interface OutRow { side: S; name: string; avail: Avail; what: string; regular: boolean; reported: string | null; since: "new" | "long" }
-export interface Pack { items: PackItem[]; out: OutRow[]; people: string[]; stats_as_of: string | null; players_as_of: string | null; season: string; prev: string; league_ts: number | null; built_for: string }
+export interface Pack { items: PackItem[]; out: OutRow[]; people: string[]; stats_as_of: string | null; players_as_of: string | null; regulars: { side: S; name: string }[]; season: string; prev: string; league_ts: number | null; built_for: string }
 
 const whole = (x: number) => Math.round(x);
 const sgn = (x: number) => (whole(x) > 0 ? "+" : whole(x) < 0 ? "−" : "") + Math.abs(whole(x));
@@ -183,7 +183,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       LEFT JOIN injury_latest i ON i.player_id = p.player_id
       WHERE p.team_espn_id = ? AND p.active = 1`, [prev, season, season, season, g[s].espn_id]);
     const teamGp = N[s]?.games ?? 0; let k = 0;
-    const lines: { w: number; row: OutRow; text: string }[] = [], small: string[] = [];
+    const lines: { w: number; row: OutRow; text: string; must: boolean }[] = [], small: string[] = [];
     for (const r of rows) {
       people.push(r.name);
       const v: V = r.vals ? JSON.parse(r.vals) : {}, pv: V | null = r.prev ? JSON.parse(r.prev) : null, gp = v.GamesPlayed ?? 0, mpg = gp ? v.Minutes / gp : 0, pmpg = pv?.GamesPlayed ? pv.Minutes / pv.GamesPlayed : 0;
@@ -201,13 +201,13 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       const gives = gp >= 3 ? ([["Points", "scorer", "points"], ["Rebounds", "rebounder", "rebounds"], ["Assists", "passer", "assists"], ["FG3M", "three-point shooter", "threes made"], ["Blocks", "shot blocker", "blocks"]] as const).map(([k, role, unit]) => ({ k: 1 + rows.filter((x) => perGame(x, k) > perGame(r, k)).length, role, unit, n: whole(perGame(r, k)) })).filter((x) => x.k <= (x.unit === "blocks" ? 1 : 2) && x.n >= 1).slice(0, 3).map((x) => `${x.k === 1 ? "top" : "second"} ${x.role} (${x.n} ${x.unit} a game)`) : [];
       const absentGames = games[s].filter((x) => !x.mins.has(r.player_id)).slice(0, 8), n0 = absentGames.length;
       const more = n0 >= 2 && gp >= 3 ? rows.filter((x) => x.player_id !== r.player_id).map((x) => { const in0 = absentGames.filter((y) => y.mins.has(x.player_id)); return { name: x.name as string, n: in0.length, up: in0.length ? in0.reduce((t, y) => t + (y.mins.get(x.player_id)!.PTS ?? 0), 0) / in0.length - perGame(x, "Points") : 0, to: in0.length ? in0.reduce((t, y) => t + (y.mins.get(x.player_id)!.PTS ?? 0), 0) / in0.length : 0 }; }).filter((x) => x.n >= Math.max(2, n0 / 2) && x.up >= 3).sort((x, y) => y.up - x.up).slice(0, 2) : [];
-      const wn = absentGames.filter((x) => x.margin > 0).length, without = n0 >= 2 && share >= 0.4 ? ` In the ${n0} most recent games without him the team went ${wn}-${n0 - wn}${more.length ? `, and the extra scoring came from ${more.map((x) => `${x.name} (averaged ${whole(x.to)} in those games, ${whole(x.to - x.up)} for the season)`).join(" and ")}` : ""} (few games, so noisy).` : "";
+      const wn = absentGames.filter((x) => x.margin > 0).length, without = n0 >= 2 && share >= 0.4 ? ` In the ${n0} most recent games without him the team went ${wn}-${n0 - wn}${more.length ? `, and the extra scoring came from ${more.map((x) => `${x.name} (averaged ${whole(x.to)} in those games, ${whole(x.to - x.up)} for the season)`).join(" and ")}` : ""} (small sample).` : "";
       const row: OutRow = { side: s, name: r.name, avail, what, regular, reported: r.reported_at ? mon(etDay(new Date(r.reported_at))) : null, since: !gp || share < 0.4 ? "long" : "new" };
       out.push(row);
       if (regular && gp && !gives.length && mpg < 24 && (epm ?? dpm ?? 0) < 0) small.push(r.name); // a bench player who rates below average decides nothing
-      else if (regular && (gp || missedN === 0)) lines.push({ w: (gp ? mpg : pmpg) * (1 + Math.max(0, epm ?? dpm ?? 0) / 4) * (avail === "probable" ? 0.3 : 1), row, text: `${r.name} (${g[s].abbr}) is ${avail === "unclear" ? "a question mark: ESPN has not said anything about tonight yet" : avail} (ESPN${row.reported ? `, reported ${row.reported}` : ""}). ${note} He ${effect}.${gp ? ` ${whole(mpg)} min a game, uses ${whole(usage(v))}% of possessions.${gives.length ? ` The team's ${gives.join(", ")}.` : ""}${without}` : ""}${epm != null ? ` EPM ${sgn(epm)} (${dOf("dunksandthrees")}).` : ""}${dpm != null ? ` DARKO ${sgn(dpm)} (${dOf("darko")}).` : ""}` });
+      else if (regular && (gp || missedN === 0)) lines.push({ w: (gp ? mpg : pmpg) * (1 + Math.max(0, epm ?? dpm ?? 0) / 4) * (avail === "probable" ? 0.3 : 1), row, must: avail === "out" && row.since === "new" && missedN <= 10 && mpg >= 28 && (epm ?? dpm ?? 0) >= 2.5, text: `${r.name} (${g[s].abbr}) is ${avail === "unclear" ? "a question mark: ESPN has not said anything about tonight yet" : avail} (ESPN${row.reported ? `, reported ${row.reported}` : ""}). ${note} He ${effect}.${gp ? ` ${whole(mpg)} min a game, uses ${whole(usage(v))}% of possessions.${gives.length ? ` The team's ${gives.join(", ")}.` : ""}${without}` : ""}${epm != null ? ` EPM ${sgn(epm)} (${dOf("dunksandthrees")}).` : ""}${dpm != null ? ` DARKO ${sgn(dpm)} (${dOf("darko")}).` : ""}` });
     }
-    for (const l of lines.sort((a, b) => b.w - a.w).slice(0, 5)) items.push({ id: `I-${g[s].abbr}-${++k}`, side: s, kind: "injury", chip: "Injury", name: l.row.name, text: l.text });
+    for (const l of lines.sort((a, b) => b.w - a.w).slice(0, 5)) items.push({ id: `I-${g[s].abbr}-${++k}`, side: s, kind: "injury", chip: "Injury", name: l.row.name, text: l.text, ...(l.must ? { must: true } : {}) });
     if (!lines.length) items.push({ id: `I-${g[s].abbr}`, side: s, kind: "injury", chip: "Injury", text: small.length ? `${g[s].abbr}: only smaller bench roles are on ESPN's injury report (${small.slice(0, 3).join(", ")}). Not worth a point.` : `${g[s].abbr}: no regular rotation player is on ESPN's injury report.` });
   }
   // ---- the teams' own lines ----
@@ -218,7 +218,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     const trade = came.length ? ` ROSTER CHANGE in the last three weeks: ${came.join(", ")} joined${left.length ? `; ${left.join(", ")} left` : ""}. The season numbers above mostly describe the team before that.` : "";
     const form = last.length >= 3 ? ` Last ${last.length} games on file: ${w}-${last.length - w}, average margin ${sgn(last.reduce((a, x) => a + x.margin, 0) / last.length)}.` : "";
     items.push({ id: `T-${g[s].abbr}`, side: s, kind: "team", text: (n
-      ? `${g[s].name}: record ${g[s].record || "n/a"} (ESPN). Over ${n.games} games (PBPStats): net rating ${sgn(n.net)} (${r("net", true)} of ${nT}), offense ${whole(n.off)} (${r("off", true)}), defense ${whole(n.def)} (${r("def", false)}). With the ball: shooting ${whole(n.efg)}%, threes weighted (${r("efg", true)}), turnovers ${whole(n.tov)}% (${r("tov", false)}, 1st = fewest), offensive rebounding ${whole(n.oreb)}% (${r("oreb", true)}), free throw rate ${whole(n.ftr)}% (${r("ftr", true)}). Without it: opponents shoot ${whole(n.oefg)}%, threes weighted (${r("oefg", false)}, 1st = lowest), turnovers forced ${whole(n.otov)}% (${r("otov", true)}), defensive rebounding ${whole(n.dreb)}% (${r("dreb", true)}), opponents' free throw rate ${whole(n.oftr)}% (${r("oftr", false)}, 1st = lowest).${n.games < 10 ? " Under 10 games: team ratings are still noisy." : ""}`
+      ? `${g[s].name}: record ${g[s].record || "n/a"} (ESPN). Over ${n.games} games (PBPStats): net rating ${sgn(n.net)} (${r("net", true)} of ${nT}), offense ${whole(n.off)} (${r("off", true)}), defense ${whole(n.def)} (${r("def", false)}). With the ball: shooting ${whole(n.efg)}%, threes weighted (${r("efg", true)}), turnovers ${whole(n.tov)}% (${r("tov", false)}, 1st = fewest), offensive rebounding ${whole(n.oreb)}% (${r("oreb", true)}), free throws per 100 shots ${whole(n.ftr)} (${r("ftr", true)}). Without it: opponents shoot ${whole(n.oefg)}%, threes weighted (${r("oefg", false)}, 1st = lowest), turnovers forced ${whole(n.otov)}% (${r("otov", true)}), defensive rebounding ${whole(n.dreb)}% (${r("dreb", true)}), opponents' free throws per 100 shots ${whole(n.oftr)} (${r("oftr", false)}, 1st = lowest).${n.games < 10 ? " Under 10 games: team ratings are still noisy." : ""}`
       : `${g[s].name}: record ${g[s].record || "n/a"} (ESPN). No PBPStats team data stored.`) + form + (b2b(s) ? " Played last night, so this is the second game in two nights." : "") + trade });
     const [won, lostN] = (g[s].record.match(/\d+/g) ?? []).map(Number), gpAll = (won ?? 0) + (lostN ?? 0);
     if (n && gpAll >= 15) { const fair = gpAll * Math.min(0.95, Math.max(0.05, 0.5 + n.net / 31)), extra = won - fair; // one point of margin per 100 possessions is worth about 2.6 wins over 82 games
@@ -234,7 +234,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     const F: { chip: string; o: K; d: K; oGood: boolean; dGood: boolean; say: (o: string, d: string, on: string, dn: string) => string }[] = [
       { chip: "Rebounding", o: "oreb", d: "dreb", oGood: true, dGood: true, say: (o, d, on, dn) => `${on} rebounds ${o} of its own misses; ${dn} grabs ${d} of available defensive rebounds` },
       { chip: "Turnovers", o: "tov", d: "otov", oGood: false, dGood: true, say: (o, d, on, dn) => `${on} turns it over on ${o} of possessions; ${dn} forces turnovers on ${d}` },
-      { chip: "Free throws", o: "ftr", d: "oftr", oGood: true, dGood: false, say: (o, d, on, dn) => `${on}'s free throw rate is ${o}; ${dn} allows ${d}` },
+      { chip: "Free throws", o: "ftr", d: "oftr", oGood: true, dGood: false, say: (o, d, on, dn) => `${on} takes ${o.replace("%", "")} free throws per 100 shots; ${dn} allows ${d.replace("%", "")}` },
       { chip: "Paint", o: "rim", d: "orim", oGood: true, dGood: false, say: (o, d, on, dn) => `${on} takes ${o} of its shots at the rim; opponents take ${d} of theirs there against ${dn}` },
       { chip: "Threes", o: "threes", d: "othrees", oGood: true, dGood: false, say: (o, d, on, dn) => `${on} takes ${o} of its shots from three; opponents take ${d} of theirs from there against ${dn}` },
     ];
@@ -314,7 +314,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       const gap = games[s].filter((x) => x.mins.has(p.pid) && absent.some((a) => !x.mins.has(a.pid)));
       if (gap.length >= 2) {
         const avg = (k: string) => gap.reduce((a, x) => a + (x.mins.get(p.pid)![k] ?? 0), 0) / gap.length, ppg = v.Points / v.GamesPlayed, who = absent.filter((a) => gap.some((x) => !x.mins.has(a.pid))).map((a) => lastName(a.name));
-        if (avg("PTS") - ppg >= 3 || avg("MIN") - mpg >= 4) { p.score += 2; p.why.push(`in ${gap.length} recent games without ${who.slice(0, 2).join(" or ")}: ${whole(avg("PTS"))} points in ${whole(avg("MIN"))} minutes, against ${whole(ppg)} in ${whole(mpg)} for the season (few games, so noisy)`); }
+        if (avg("PTS") - ppg >= 3 || avg("MIN") - mpg >= 4) { p.score += 2; p.why.push(`in ${gap.length} recent games without ${who.slice(0, 2).join(" or ")}: ${whole(avg("PTS"))} points in ${whole(avg("MIN"))} minutes, against ${whole(ppg)} in ${whole(mpg)} for the season (small sample)`); }
       }
       if (p.avail === "questionable" || p.avail === "unclear") p.score -= 1;
       const bz = buzz.get(p.name) ?? 0; if (bz >= 2) { p.score += Math.min(1.5, bz / 3); }
@@ -340,7 +340,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     items.push({ id: `P${i + 1}`, side: p.side, kind: "player", name: p.name, call: hot ? (t.p > base3 ? "likely to cool" : "likely to warm up") : undefined, text: parts.join("; ") + "." });
   });
   out.sort((a, b) => Number(b.regular) - Number(a.regular) || ORDER.indexOf(a.avail) - ORDER.indexOf(b.avail));
-  return { items, out, people, stats_as_of: dayBefore(asOf), players_as_of: dayBefore(playersAsOf), season, prev, league_ts: leagueTs == null ? null : whole(leagueTs), built_for: `${g.away.abbr} at ${g.home.abbr}` };
+  return { items, out, people, stats_as_of: dayBefore(asOf), players_as_of: dayBefore(playersAsOf), regulars: SIDES.flatMap((s) => reg(s).map((p) => ({ side: s, name: p.name }))), season, prev, league_ts: leagueTs == null ? null : whole(leagueTs), built_for: `${g.away.abbr} at ${g.home.abbr}` };
 }
 const ORDER: Avail[] = ["out", "doubtful", "questionable", "unclear", "probable"];
 
@@ -370,10 +370,11 @@ Everything you may use is in the evidence, each piece with an id like [T-HOU], [
 
 1. verdict: one or two short sentences, 34 words at most. The first says which side should win and how clear that is, following [PAPER]. The reason is a basketball reason (what one team does that the other cannot handle), never "a better net rating". If [PAPER] says close to even, call it a toss-up and say what tips it. The rest says what decides it, or what the underdog would need, which must be the route named in [PAPER] or something stronger in the evidence. A team's weakness is never its route. One number at most.
 2. season: exactly two lines, one "away" and one "home", 26 words at most each. What kind of team this is and why, led by the most telling thing: a real strength or weakness with its rank, a record that is better or worse than the team, a roster change, or recent form. The record is already printed next to the line, so do not repeat it.
-3. watch: two or three points that could swing tonight, the biggest first. "lead" is the point itself in 3 to 8 words. "text" is the reason and what it changes tonight, 28 words at most. For an absence, say what goes with him (scoring, rebounding, passing, spacing) and who picks it up, not his share of possessions. Choose from: a fresh absence and what it takes away; a matchup edge; luck that should drift back; something the analysts see on film that bears on tonight. Join two pieces of evidence whenever they belong together, such as what is seen on film and the number that shows it. Each point must be about something different.
-4. players: one line for each [P..] item, 22 words at most, "ref" is that id and "refs" lists every id you used. What a fan should understand about him tonight. Lead with the main reason his season looks the way it does, then either whether it holds or, better, what it means tonight (his TONIGHT evidence). In "What changed", the last word in each bracket is a note to you: "lasts" (a habit or skill), "luck" (tends to swing back), "mixed", "noise" (too few shots to say). Turn it into a plain judgment in your own words, and only when it adds something: a fan does not need "that should last" four times. At most one pair of numbers. If nothing changed, say what makes him hard to deal with. No two lines may be built the same way. The name is already printed in front, so do not start with it.
+3. watch: two or three points that could swing tonight, the biggest first. "lead" is the point itself in 3 to 8 words. "text" is the reason and what it changes tonight, 28 words at most. For an absence, say what goes with him (scoring, rebounding, passing, spacing) and who picks it up, not his share of possessions. Choose from: a fresh absence and what it takes away; a matchup edge; luck that should drift back; something the analysts see on film that bears on tonight. Join two pieces of evidence whenever they belong together, such as what is seen on film and the number that shows it. Each point must be about something different, and never only about one healthy player: he has his own line below.
+4. players: one line for each [P..] item, 22 words at most, "ref" is that id and "refs" lists every id you used. What a fan should understand about him tonight. Lead with the main reason his season looks the way it does, then either whether it holds or, better, what it means tonight (his TONIGHT evidence). In "What changed", the last word in each bracket is a note to you: "lasts" (choices, skill, fouls drawn), "luck" (tends to swing back), "mixed", "noise" (too few shots to say). Turn it into a plain judgment in your own words, and only when it adds something: a fan does not need "that should last" four times. At most one pair of numbers. If nothing changed, say what makes him hard to deal with. Never use the words "habit", "lasting" or "for real". No two lines may be built the same way. The name is already printed in front, so do not start with it.
 
 How to think
+- A top player who is newly out always gets a watch point or a place in the verdict.
 - An absence is news only if the team was built with him until recently. If the evidence says the season numbers already show the team without him, do not sell it as a loss tonight.
 - "Questionable" and "unclear" are not "out". Say what changes if he sits.
 - Separate luck from what lasts. Records from close games and three-point shooting drift back. Rebounding, turnovers, shots at the rim and free throws are habits.
@@ -386,7 +387,7 @@ How to think
 How to write
 - State the analysis as things you know. Never report who said it: no "X says", no "analysts think", no show names. At most one name in the whole read, only a Gold voice whose judgment is the point.
 - One person's opinion must not sound like a settled fact: "it looks like", "the case against it is".
-- Copy numbers and ranks exactly as the evidence writes them ("29th", not "2nd-worst"). Do no arithmetic. One or two numbers a line.
+- Copy numbers and ranks exactly as the evidence writes them ("29th", not "2nd-worst"). Do no arithmetic. Keep the unit: "33 free throws per 100 shots" is not a percent. One or two numbers a line.
 - Plain, everyday words. Say "makes 63% of its shots, counting threes as extra" or just "shoots well" rather than stat names a fan would have to decode. "True shooting" is fine.
 - Whole numbers. No hype, no filler, no em dashes, no words like "key", "crucial", "will look to", "on paper", "swing". Never think out loud or correct yourself in the text.
 - "refs" lists every id the line draws on. A line whose facts are not in its refs gets deleted.
@@ -406,7 +407,7 @@ const RULES: [RegExp, string][] = [
   [/\bfair but not clear\b|\bremains to be seen\b|\bwill look to\b|\bcould go either way\b|\bshould be (?:a )?(?:fun|interesting|good)\b|\bkey (?:factor|matchup|storyline)\b|\bworth watching\b|\ball eyes\b|\bX-factor\b/i, "filler"],
   [/\bon[- ]off\b|\bon\/off\b|\bwith (?:him|her) (?:on|off) the (?:floor|court)\b|\bwhen he(?:'s| is) (?:on|off)\b/i, "on/off number"],
   [/\bseason numbers (?:do not|don't|miss)|\bpaper case\b|\bpossessions (?:have to )?go elsewhere\b|\bWHY HIM\b|\bfresh loss\b|\bon net rating\b|\breal choice\b|\bsame kind of thing\b/i, "copies a note"],
-  [/\bevidence\b|\brefs?\b|\blibrary\b|\bpodcasts?\b|\b(?:Gold|Expert)[- ]rated\b|\banalysts? (?:say|think|see|believe|are)\b|\[[A-Z]/, "talks about its sources"],
+  [/\b[Ee]vidence\b|\brefs?\b|\b[Ll]ibrary\b|\b[Pp]odcasts?\b|\b(?:Gold|Expert)[- ]rated\b|\b[Aa]nalysts? (?:say|think|see|believe|are)\b|\[[A-Z]/, "talks about its sources"],
   [/\b\d+(?:st|nd|rd|th)[- ](?:worst|lowest|weakest|poorest|from (?:the )?bottom)\b/i, "turned a rank around"],
 ];
 export interface Line { text: string; refs: string[] }
@@ -433,7 +434,7 @@ export function checkRead(raw: any, p: Pack): Checked {
       for (const [l, full] of lasts) if (has(text, l) && !cited.some((c) => has(c.text, l))) return `names ${full[0]} without citing him`;
       for (const o of p.out) {
         const l = lastName(o.name); if (o.avail === "out" || !has(text, l) || (lasts.get(l)?.length ?? 0) > 1) continue;
-        if (new RegExp(`${l}(?: \\w+\\.?)? (?:is|remains) (?:out|sidelined)\\b|\\b(?:without|missing) ${l}\\b|${l}'s absence`).test(text) && !/\bif\b|\bcould\b|\bmight\b|\bmay\b/i.test(text)) return `calls ${o.name} out, but he is ${o.avail}`;
+        if (new RegExp(`${l}(?: \\w+\\.?)? (?:is|remains) (?:out|sidelined)\\b|\\b(?:without|missing) ${l}\\b|${l}'s absence`).test(text) && !/\bif\b|\bcould\b|\bmight\b|\bmay\b|\b(?:games?|sample|went \d)\b/i.test(text)) return `calls ${o.name} out, but he is ${o.avail}`;
       }
       for (const c of cited) if (c.kind === "take" && /OLDER THAN TWO WEEKS/.test(c.text) && !text.includes(c.date!)) return `uses ${c.id} without its date`;
       for (const [l, c] of speakers) if (has(text, l) && !lasts.has(l)) { if (c.tier !== 0) return `names ${c.speaker}, who is not Gold`; if (!refs.includes(c.id)) return `names ${c.speaker} without citing him`; if (named >= 1) return "names a second analyst"; named++; }
@@ -450,7 +451,8 @@ export function checkRead(raw: any, p: Pack): Checked {
   const watch: Checked["watch"] = [], points = new Set<string>();
   for (const x of (raw?.watch ?? []).slice(0, 4)) {
     const lead = clean(x?.lead).replace(/[.:]+$/, ""), text = clean(x?.text), refs = refsOf(x); if (!ok("watch", `${lead}: ${text}`, refs, 48) || watch.length >= 3) continue;
-    const cited = refs.map((r) => byId.get(r)!), main = cited.find((c) => c.chip) ?? cited[0], luck = cited.find((c) => c.kind === "luck");
+    const cited = refs.map((r) => byId.get(r)!); if (cited.every((c) => c.kind === "player")) { dropped.push({ where: "watch", text: lead, why: "about one player, who has his own line" }); continue; }
+    const main = cited.find((c) => c.chip) ?? cited[0], luck = cited.find((c) => c.kind === "luck");
     if (points.has(main.id)) { dropped.push({ where: "watch", text: lead, why: `second point on ${main.id}` }); continue; } points.add(main.id);
     watch.push({ lead, text, refs, chip: main.chip ?? (main.kind === "take" ? "On film" : main.kind === "player" ? "Player" : "Form"), call: main.kind === "luck" ? luck!.call ?? null : null });
   }
@@ -464,8 +466,9 @@ export function checkRead(raw: any, p: Pack): Checked {
 }
 /** What the one repair try is told. Null = the read is whole. A dropped extra point is not worth a second call. */
 export function repairNote(c: Checked, p: Pack): string | null {
-  const need = [!c.verdict && "the verdict", ...(["away", "home"] as const).map((s) => !c.season.some((x) => x.side === s) && `the ${s} season line`), c.watch.length < 2 && "at least two watch points", c.players.length < Math.min(3, p.items.filter((i) => i.kind === "player").length) && "the player lines"].filter(Boolean);
-  return need.length ? `Your last draft was missing ${need.join(", ")} after the check. These lines were deleted:\n${c.dropped.map((d) => `- ${d.where}: "${d.text}" (${d.why})`).join("\n")}\nWrite the whole JSON again with those fixed. Keep the lines that passed as they were.` : null;
+  const cited = new Set([c.verdict, ...c.watch].flatMap((x) => x?.refs ?? [])), silent = p.items.filter((i) => i.must && !cited.has(i.id)); // a star who is newly out can't go unmentioned
+  const need = [!c.verdict && "the verdict", ...(["away", "home"] as const).map((s) => !c.season.some((x) => x.side === s) && `the ${s} season line`), c.watch.length < 2 && "at least two watch points", c.players.length < Math.min(3, p.items.filter((i) => i.kind === "player").length) && "the player lines", ...silent.map((i) => `a watch point on ${i.name} being out [${i.id}]`)].filter(Boolean);
+  return need.length ? `Your last draft was missing ${need.join(", ")} after the check.${c.dropped.length ? ` These lines were deleted:\n${c.dropped.map((d) => `- ${d.where}: "${d.text}" (${d.why})`).join("\n")}` : ""}\nWrite the whole JSON again with those fixed. Keep the other lines as they were, and never more than three watch points.` : null;
 }
 /** Two tries, best parts of each. */
 export const mergeChecked = (a: Checked, b: Checked): Checked => ({ verdict: b.verdict ?? a.verdict, season: (["away", "home"] as const).flatMap((s) => b.season.find((x) => x.side === s) ?? a.season.find((x) => x.side === s) ?? []), watch: b.watch.length >= a.watch.length ? b.watch : a.watch, players: b.players.length >= a.players.length ? b.players : a.players, dropped: [...a.dropped, ...b.dropped] });
