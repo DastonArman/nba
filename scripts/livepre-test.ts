@@ -1,9 +1,9 @@
 /** Tests for the pregame read (src/livepre.ts) against a real SQLite copy of the stats schema. Run: npm run test:livepre */
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
-import { buildRead, storedRead, renderRead, liveReadSpend } from "../src/livepre";
+import { buildRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, startGame } from "../src/live";
-import { checkRead, buildPack, packText } from "../src/livepack";
+import { checkRead, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames } from "../src/livepack";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -21,16 +21,19 @@ function d1(db: DatabaseSync): any {
 const stats = new DatabaseSync(":memory:");
 for (const f of fs.readdirSync("stats/migrations").sort()) stats.exec(fs.readFileSync("stats/migrations/" + f, "utf8"));
 const kb = new DatabaseSync(":memory:");
-kb.exec(`CREATE TABLE sources(id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE items(id INTEGER PRIMARY KEY, source_id INT, url TEXT, ep_status TEXT);
-CREATE TABLE positions(id INTEGER PRIMARY KEY, item_id INT, speaker TEXT, facet TEXT, polarity TEXT, polarity_basis TEXT, centrality TEXT, summary TEXT, said_at TEXT, variant TEXT, status TEXT);
-CREATE TABLE position_entities(position_id INT, entity TEXT); CREATE TABLE position_quotes(position_id INT, segment_id INT, quote TEXT, role TEXT);
+kb.exec(`CREATE TABLE sources(id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE items(id INTEGER PRIMARY KEY, source_id INT, url TEXT, ep_status TEXT, title TEXT);
+CREATE TABLE positions(id INTEGER PRIMARY KEY, item_id INT, speaker TEXT, facet TEXT, polarity TEXT, polarity_basis TEXT, centrality TEXT, summary TEXT, said_at TEXT, variant TEXT, status TEXT, speech_act TEXT, conviction TEXT); CREATE TABLE segments(id INTEGER PRIMARY KEY, start_s REAL);
+CREATE TABLE position_entities(position_id INT, entity TEXT, role TEXT); CREATE TABLE position_quotes(position_id INT, segment_id INT, quote TEXT, role TEXT);
 CREATE TABLE source_ratings(person TEXT, strength TEXT, rating TEXT);
-INSERT INTO sources VALUES (1,'The ALL NBA Podcast'); INSERT INTO items VALUES (1,1,'https://x/ep',  'live'), (2,1,'https://x/ep2','pending');
-INSERT INTO positions VALUES (1,1,'Tim Legler','power_ranking','positive','firm','headline','Legler ranks Houston third.','2026-12-18','main','ok'),
- (2,1,'Tim Legler','expansion_protection','positive','firm','headline','Hypothetical protect list.','2026-12-18','main','ok'),
- (3,2,'Someone','team_eval','negative','firm','headline','Not live yet.','2026-12-18','main','ok');
-INSERT INTO position_entities VALUES (1,'houston rockets'),(2,'houston rockets'),(3,'houston rockets');
-INSERT INTO position_quotes VALUES (1,9,'Right now I got Houston. Number three.','thesis');
+INSERT INTO sources VALUES (1,'The ALL NBA Podcast'); INSERT INTO segments VALUES (9, 61.5);
+INSERT INTO items VALUES (1,1,'https://www.youtube.com/watch?v=abc','live','Power rankings'), (2,1,'https://x/ep2','pending','Hidden');
+INSERT INTO positions VALUES (1,1,'Tim Legler','team_eval','positive','firm','headline','Houston''s offense runs through Sengun in the post.','2026-12-18','main','ok','genuine','firm'),
+ (2,1,'Tim Legler','expansion_protection','positive','firm','headline','Hypothetical protect list with defense.','2026-12-18','main','ok','genuine','firm'),
+ (3,2,'Someone','team_eval','negative','firm','headline','Not live yet, bad defense.','2026-12-18','main','ok','genuine','firm'),
+ (4,1,'Tim Legler','team_eval','negative','firm','headline','From tomorrow: the defense is bad.','2026-12-25','main','ok','genuine','firm'),
+ (5,1,'Nobody Rated','defense','negative','firm','headline','Memphis cannot rebound.','2026-11-28','main','ok','genuine','firm');
+INSERT INTO position_entities VALUES (1,'houston rockets','primary'),(2,'houston rockets','primary'),(3,'houston rockets','primary'),(4,'houston rockets','primary'),(5,'memphis grizzlies','primary');
+INSERT INTO position_quotes VALUES (1,9,'Everything Houston does goes through Sengoon.','thesis');
 INSERT INTO source_ratings VALUES ('Tim Legler','iq','Gold');`);
 stats.exec(`INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (1,'pbpstats','totals','2026-27','regular','player','2026-12-18','x','u',3,'ok')`);
 const P = (id: number, espn: string, name: string, team: string, gp: number, min: number, pts: number, fg2a: number, fg3a: number, fta: number) => {
@@ -43,6 +46,13 @@ P(3, "13", "Barely Played", "10", 2, 20, 4, 3, 1, 0);
 P(4, "21", "Cam Spencer", "29", 28, 700, 378, 120, 160, 40);
 stats.exec(`INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES ('dunksandthrees','epm','2026-27','regular','all','player',2,'{"tot":3.24}','h',1)`);
 
+// 30 teams, so ranks mean something: Houston is the best offense and Memphis the worst at protecting the ball.
+stats.exec(`INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (2,'pbpstats','team_totals','2026-27','regular','team','2026-12-18','x','u',30,'ok')`);
+for (let i = 1; i <= 30; i++) {
+  const poss = 2600, own = { GamesPlayed: 26, OffPoss: poss, DefPoss: poss, Points: i === 10 ? 3172 : 2900 + i, OpponentPoints: 2950 - i, FG2M: 620, FG2A: 1200, FG3M: 340, FG3A: 950, FTA: 560, Turnovers: i === 29 ? 480 : 300 + i, OffRebounds: 290 + i, DefRebounds: 820, AtRimFGA: 560 + i }, opp = { ...own, Turnovers: i === 10 ? 460 : 340, OffRebounds: 280, DefRebounds: 830 };
+  stats.exec(`INSERT OR IGNORE INTO teams(team_id,espn_id,abbr,name,updated_at) VALUES (${i},'${i}','T${i}','Team ${i}','x')`);
+  for (const [split, v] of [["team", own], ["opponent", opp]] as const) stats.exec(`INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES ('pbpstats','team_totals','2026-27','regular','${split}','team',${i},'${JSON.stringify(v)}','h',2)`);
+}
 const env: any = { DB: d1(kb), STATS_DB: d1(stats) };
 const side = (id: string, abbr: string, name: string, color: string) => ({ id, abbr, name, short: name.split(" ").pop()!, score: 0, record: "18-8", color });
 const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), home: side("10", "HOU", "Houston Rockets", "#ce1141"), injuries: [{ side: "away" as const, name: "J. Morant", status: "Out" }] };
@@ -53,39 +63,100 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   const qOf = (db: any) => async (sql: string, b: unknown[] = []) => (await db.prepare(sql).bind(...b).all()).results;
   const pack = await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now);
   const txt = packText(pack, pg);
-  ok(/\[P1\] Cam Spencer \(MEM\)/.test(txt) && /Kevin Durant \(HOU\): 27 games/.test(txt) && !/Barely Played/.test(txt), "pack: rotation by minutes, drops <3 games");
-  ok(/EPM \+3 \(Dunks & Threes/.test(txt), "pack: EPM with source");
-  ok(/\[L1\] Tim Legler, The ALL NBA Podcast, Dec 18 .*rated Gold for basketball IQ/.test(txt) && !/Hypothetical/.test(txt) && !/Not live yet/.test(txt), "pack: takes rated, hypotheticals + unpublished skipped");
-  ok(/record 19-7 \(ESPN\)/.test(txt), "pack: record from ESPN");
+  const RECORDED = JSON.parse(fs.readFileSync("scripts/fixtures/pregame-replies.json", "utf8")) as Record<string, { pack: any; g: any; reply: any }>;
+  ok(/\[P\d\] Kevin Durant \(HOU\):.*27 games/.test(txt) && !/Barely Played/.test(txt), "pack: picks regulars, never someone with 2 games");
+  ok(/EPM \+3/.test(txt) && !/on[- ]off/i.test(txt), "pack: EPM named, no on/off numbers");
+  ok(/\[L2\] Tim Legler, Dec 18, rated Gold for basketball IQ/.test(txt) && !/Hypothetical|Not live yet|From tomorrow/.test(txt), "pack: rated takes; hypotheticals, unpublished and future-dated ones skipped");
+  ok(/Cam|Nobody Rated, Nov 28 \(OLDER THAN TWO WEEKS/.test(txt), "pack: an old take is marked with its date");
+  ok(/goes through Sengun\./.test(txt), "pack: a misheard name in a quote is fixed");
+  ok(pack.items.find((i) => i.speaker === "Tim Legler")?.link === "https://www.youtube.com/watch?v=abc&t=61", "pack: link opens the episode at the quote");
+  ok(/record 19-7 \(ESPN\)/.test(txt) && /offense 122 \(1st\)/.test(txt), "pack: record from ESPN, ranks among 30");
+  ok(/\[PAPER\] On paper: HOU/.test(txt) && /Where the gap is widest/.test(txt), "pack: favorite and the biggest gap");
+  ok(pack.items.some((i) => i.kind === "matchup" && /MEM turns it over on/.test(i.text) && /Edge HOU/.test(i.text)), "pack: weakness against strength becomes a matchup");
   kb.exec("UPDATE source_ratings SET person = 'Tim Legler Jr.'");
   ok(/rated Gold for basketball IQ/.test(packText(await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), pg)), "pack: a Jr. in the ratings still matches the transcript name");
   kb.exec("UPDATE source_ratings SET person = 'Tim Legler'");
 
-  // checker: keeps supported lines, drops invented numbers, unknown refs, unnamed speakers, fake quotes
-  const chk = checkRead({ season: [{ side: "home", text: "Record 19-7.", refs: ["T-HOU"] }, { side: "away", text: "Record 30-1.", refs: ["T-MEM"] }],
-    storylines: [{ text: "Tim Legler on The ALL NBA Podcast ranks them third: \"Right now I got Houston.\"", refs: ["L1"] }, { text: "Someone ranks them third.", refs: ["L1"] }, { text: "Legler: \"best team ever\"", refs: ["L1"] }, { text: "Ghost.", refs: ["Z9"] }, { text: "No refs.", refs: [] }],
-    players: [{ ref: "P2", text: "27 games, efficient." }, { ref: "P2", text: "Scored 50 last night." }] }, pack);
-  ok(chk.season.length === 1 && chk.storylines.length === 1 && chk.players.length === 1, `checker keeps only supported lines (${chk.dropped.map((d) => d.why).join("; ")})`);
-  ok(chk.dropped.some((d) => /number not in cited evidence: 30/.test(d.why)) && chk.dropped.some((d) => /without naming Tim Legler/.test(d.why)) && chk.dropped.some((d) => /quote not found/.test(d.why)) && chk.dropped.some((d) => /unknown ref Z9/.test(d.why)), "checker reasons");
+  // helpers
+  const t0 = new Date("2026-12-23T22:00:00Z");
+  ok(availOf("Out", "Curry (elbow) is out for Tuesday's game against the Mavericks.", t0, "2026-12-22T20:00:00Z", 1) === "unclear", "out for a game already played is not out tonight");
+  ok(availOf("Out", "Embiid (knee) is out for Wednesday's game against the Rockets.", t0, "2026-12-22T20:00:00Z") === "out", "out for tonight is out");
+  ok(availOf("Day-To-Day", "Brunson (wrist) is questionable for Wednesday's game.", t0, "2026-12-23T18:00:00Z") === "questionable", "questionable stays questionable");
+  ok(fixSpelling("I love what Zubats does", ["Ivica Zubac"]) === "I love what Zubac does" && fixSpelling("I love what Curry does", ["Ivica Zubac"]) === "I love what Curry does", "spelling fix touches only near misses");
+  ok(episodeLink("https://show.com/", 5) === null && episodeLink("javascript:alert(1)", 5) === null && episodeLink("https://show.com/ep/12", 5) === "https://show.com/ep/12", "a homepage or a non-web link is no episode link");
+  const shots = (rimA: number, rimM: number, a3: number, m3: number) => ({ AtRimFGA: rimA, AtRimFGM: rimM, ShortMidRangeFGA: 100, ShortMidRangeFGM: 45, FG3A: a3, FG3M: m3, FG2A: rimA + 100, FTA: 60, Points: 500 });
+  ok(/better on threes \(makes 45%, up from 35% last season, 200 shots; luck\)/.test(whyShooting(shots(100, 65, 200, 90), shots(100, 65, 200, 70))), "why shooting: a hot three-point year is marked luck");
+  ok(recentGames([{ split: "1", d: "2026-12-18", pid: 1, team: "10", vals: '{"PTS":10,"+/-":25}' }, { split: "1", d: "2026-12-18", pid: 2, team: "29", vals: '{"PTS":5,"+/-":-25}' }], "10")[0]?.margin === 5, "recent game: margin from the box score");
 
-  let prompt = "", calls = 0;
-  const fakeLlm = async (_e: any, _s: string, user: string) => { calls++; prompt = user; return { data: {
-    season: [{ side: "away", text: "MEM <b>young</b>, record 18-8.", refs: ["T-MEM"] }, { side: "home", text: "HOU 18-8.", refs: ["T-HOU"] }],
-    storylines: [{ text: "Tim Legler on The ALL NBA Podcast: \"Right now I got Houston. Number three.\"", refs: ["L1"] }, { text: "Invented 99.", refs: ["T-HOU"] }],
-    players: [{ ref: "P2", text: "Efficient, 27 games." }] }, usd: 0.0021 }; };
+  // checker, one bad line of each kind
+  const T = "T-HOU", bad = (text: string, refs = [T]) => checkRead({ watch: [{ lead: "Point", text, refs }] }, pack).dropped.find((d) => d.where === "watch")?.why ?? "";
+  ok(/number not in cited evidence: 99/.test(bad("Houston won 99.")) && /unknown ref/.test(bad("Fine.", ["Z9"])) && /no evidence/.test(bad("Fine.", [])), "checker: invented number, unknown ref, no ref");
+  ok(/thinks out loud/.test(bad("Houston is 1st, wait, fine.")) && /filler/.test(bad("This is worth watching.")) && /on\/off/.test(bad("Better with him on the floor.")) && /sources/.test(bad("Analysts say Houston is good.")), "checker: self-correction, filler, on/off, talk about sources");
+  ok(/rank not in/.test(bad("Houston is 17th on offense.")) || /number not in/.test(bad("Houston is 17th on offense.")), "checker: wrong rank");
+  ok(/without citing him/.test(bad("Durant makes it work.")) && /turned a rank/.test(bad("They are 1st-worst.")), "checker: uncited player, turned-around rank");
+  ok(/quote not found/.test(bad('It is "the best team ever built".', ["L2"])) && bad('"Everything Houston does" says it.', ["L2"]) === "", "checker: fake quote dropped, real one kept");
+  ok(/one player/.test(bad("Fine shooter.", [pack.items.find((i) => i.kind === "player")!.id])), "checker: a watch point about one healthy player is dropped");
+
+  // recorded, unedited Haiku-written replies for real games (Dec 23 2026)
+  for (const [k, x] of Object.entries(RECORDED)) {
+    const c = checkRead(x.reply, x.pack);
+    ok(c.verdict && c.season.length === 2 && c.watch.length >= 2 && c.players.length >= 3 && !repairNote(c, x.pack), `recorded ${k}: whole after the check (${c.dropped.map((d) => d.why).join("; ")})`);
+    const ruined = checkRead({ ...x.reply, verdict: { text: "They win by 77.", refs: ["PAPER"] }, season: x.reply.season.slice(0, 1) }, x.pack), note = repairNote(ruined, x.pack) ?? "";
+    ok(/the verdict, the home season line/.test(note) && /They win by 77/.test(note), `recorded ${k}: a missing verdict and season line ask for one repair`);
+    ok(mergeChecked(ruined, c).verdict?.text === c.verdict!.text && mergeChecked(ruined, c).season.length === 2, `recorded ${k}: repair fills the holes`);
+    const plain = fillGaps(ruined, x.pack, x.g); ok(plain.verdict && plain.season.length === 2 && !/undefined|null/.test(JSON.stringify([plain.verdict, plain.season])), `recorded ${k}: code writes a plain verdict and season line if repair fails`);
+  }
+
+  { const x = RECORDED["HOU-PHI"] as any; ok(/watch point on Joel Embiid being out/.test(repairNote(checkRead(x.first, x.pack), x.pack) ?? ""), "recorded HOU-PHI, first try: silent on a newly out star, so it is sent back"); }
+
+  // building
+  const good = { verdict: { text: "Houston should win. <b>Best</b> offense.", refs: ["PAPER", "T-HOU"] }, season: [{ side: "away", text: "Careless with the ball.", refs: ["T-MEM"] }, { side: "home", text: "The best offense in the league, 1st.", refs: ["T-HOU"] }],
+    watch: [{ lead: "Memphis gives it away", text: "Houston takes it.", refs: [pack.items.find((i) => i.kind === "matchup")!.id] }, { lead: "Offense runs through the post", text: "It looks like everything goes inside.", refs: ["L2"] }],
+    players: pack.items.filter((i) => i.kind === "player").map((i) => ({ ref: i.id, text: "Steady so far.", refs: [i.id] })) };
+  let prompt = "", calls = 0; const replies: any[] = [];
+  const fakeLlm = async (_e: any, _s: string, user: string) => { calls++; prompt = user; return { data: replies.shift() ?? good, usd: 0.0021 }; };
   let budget = false;
   ok(await buildRead(env, g, async () => budget, now, fakeLlm) === null && calls === 0, "no budget = no call");
   budget = true;
-  const read = await buildRead(env, g, async () => budget, now, fakeLlm);
-  ok(read && calls === 1 && /\[I-MEM\]/.test(prompt), "built once from the pack");
-  ok(read!.storylines.length === 1 && read!.dropped === 1 && read!.season.length === 2 && read!.takes[0]?.speaker === "Tim Legler" && read!.players[0].name === "Kevin Durant", "checked read saved with takes used");
+  const both = await Promise.all([buildRead(env, g, async () => budget, now, fakeLlm), buildRead(env, g, async () => budget, now, fakeLlm)]);
+  const read = both.find(Boolean)!;
+  ok(both.filter(Boolean).length === 1 && calls === 1, "two people opening the same game pay for one read");
+  ok(read.verdict.startsWith("Houston") && read.season.length === 2 && read.watch.length === 2 && read.takes[0]?.speaker === "Tim Legler" && read.tries === 1, "checked read saved with the takes it used");
   ok(await buildRead(env, g, async () => true, new Date("2026-12-20T00:05:00Z"), fakeLlm) === null && calls === 1, "second open reuses the saved read");
   const st = await storedRead(env, "401");
-  ok(st?.status === "ok" && st.read?.stats_as_of === "2026-12-18", "stored");
+  ok(st?.status === "ok" && st.read?.stats_as_of === "2026-12-17", "stored, with the last night the stats cover");
   ok(Math.abs((await liveReadSpend(env, 0)) - 0.0021) < 1e-9, "spend counted toward the site cap");
+
+  // one repair try, both calls paid for
+  const g5 = { ...g, id: "410" }; calls = 0; replies.push({ ...good, verdict: { text: "They win by 77.", refs: ["PAPER"] } }, good);
+  const fixed = await buildRead(env, g5, async () => true, now, fakeLlm);
+  ok(calls === 2 && /They win by 77/.test(prompt) && fixed?.tries === 2 && fixed.verdict.startsWith("Houston") && Math.abs(fixed.usd - 0.0042) < 1e-9, "one repair try, told what was wrong, both calls counted");
+  const g6 = { ...g, id: "411" }; calls = 0; const junk = { ...good, verdict: { text: "They win by 77.", refs: ["PAPER"] } }; replies.push(junk, junk);
+  const filled = await buildRead(env, g6, async () => true, now, fakeLlm);
+  ok(calls === 2 && /^On paper, HOU/.test(filled!.verdict), "never a third call; code writes the plain verdict");
+
+  // cost survives failures and rebuilds
+  const usdOf = (id: string) => (kb.prepare("SELECT usd FROM live_reads WHERE event_id=?").get(id) as any).usd;
+  await buildRead(env, { ...g, id: "412" }, async () => true, now, async () => { throw Object.assign(new Error("cut off"), { usd: 0.003 }); });
+  ok((await storedRead(env, "412"))?.status === "failed" && usdOf("412") === 0.003, "a failed read keeps its cost");
+  await buildRead(env, { ...g, id: "412" }, async () => true, new Date(now.getTime() + 700_000), fakeLlm);
+  ok(Math.abs(usdOf("412") - 0.0051) < 1e-9, "a rebuild adds to the cost instead of resetting it");
+  const realFetch = globalThis.fetch; globalThis.fetch = (async () => new Response(JSON.stringify({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }], usage: { input_tokens: 1000, output_tokens: 8000 } }))) as any;
+  const err: any = await callHaiku({ ANTHROPIC_API_KEY: "k" } as any, "s", "u").catch((e) => e); globalThis.fetch = realFetch;
+  ok(/cut off/.test(err.message) && err.usd > 0, "a cut-off reply reports what it cost");
+
+  // rendering
   const html = renderRead(st!.read!, g, true);
-  ok(html.includes("MEM &lt;b&gt;young&lt;/b&gt;") && html.includes("Durant") && html.includes(" open>") && html.includes("Right now I got Houston"), "render escapes + open before tip + quotes");
-  ok(html.includes("PBPStats, as of 2026-12-18") && html.includes("checked line by line"), "render cites source");
+  ok(html.includes("&lt;b&gt;Best&lt;/b&gt;") && html.includes(" open>") && html.includes("Who&#39;s out") && html.includes("Sources (1)") && html.includes("Everything Houston does"), "render escapes, opens before tip, shows who's out and sources");
+  ok(html.includes("PBPStats through Dec 17") && html.includes("team numbers stop at Dec 17"), "render says when the numbers are behind");
+  const r2: any = { ...st!.read!, regulars: [{ side: "away", name: "Ja Morant" }, { side: "home", name: "Kevin Durant" }], out: [{ side: "home", name: "Kevin Durant", avail: "out", what: "knee", regular: true, reported: "Dec 19", since: "new" }] };
+  ok(sinceWritten(r2, g.injuries).join(" ") === "Morant is now out. Durant is no longer listed as out." && sinceWritten(r2, []).length === 0, "news after the read was written shows on top; an empty list changes nothing");
+  ok(renderRead(r2, g, true).includes("Since this was written:") && !renderRead(r2, { ...g, state: "post" } as any, false).includes("Since this was written:"), "the update line is for games not started");
+  // reads from the previous version
+  const v2 = JSON.stringify({ v: 2, season: [{ side: "home", text: "Old line." }], storylines: ["Old story."], players: [{ name: "Kevin Durant", side: "home", text: "Old." }], takes: [], stats_as_of: "2026-12-18", at: now.toISOString() });
+  kb.prepare("INSERT INTO live_reads (event_id, at, model, usd, status, read) VALUES ('420', ?, 'm', 0.001, 'ok', ?)").run(Math.floor(now.getTime() / 1000), v2);
+  ok((await storedRead(env, "420", now.getTime() + 3600_000))?.status === "old" && (await storedRead(env, "420", now.getTime() + 86400_000))?.status === "ok", "an old-style read is rebuilt for tonight, kept for past games");
+  ok(renderRead(JSON.parse(v2), g, false).includes("Old story.") && (await buildRead(env, { ...g, id: "420" }, async () => true, now, fakeLlm))?.v === 3 && usdOf("420") > 0.003, "old-style read still renders and can be replaced");
 
   // failure path: stored as failed, live page unaffected
   const g2 = { ...g, id: "402" };
