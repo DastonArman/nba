@@ -1,0 +1,247 @@
+/**
+ * The daily brief (Daston's picks, Dec 23 2026: one big idea with its reasons, then a graph, then three smaller ones and one trade line; a quiet day brings back an
+ * older insight with its date). Once a morning GPT-6.1 Terra chooses from the last day's takes, then writes from the actual clips and this morning's stats.
+ * Code checks every number, writes the injury line and draws the graph (briefcheck.ts). Off unless jobs_settings brief = "on". Billed to his Cloudflare credits, capped here.
+ */
+import type { Env } from "./ingest";
+import { esc, nav, page } from "./ui";
+import { getSetting } from "./jobs";
+import { sentWindow } from "./kbtools";
+import { noReaders } from "./answerwriter";
+import { costOf, readChat, WRITERS } from "./writertest";
+import { canShoot, checkBrief, hurtInLead, injuryNote, mainGraph, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
+import { leagueOf, METRIC_KEYS, METRICS, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, type League } from "./briefdata";
+
+/** His card, Dec 24 2026: about 80 cents a month, never more than $1.25. */
+export const BRIEF_CAP_USD = 1.25;
+const MAX_OUT = 6000, WAIT_MS = 120_000, WORST_CALL = costOf("terra", 14_000, MAX_OUT);
+/** One choosing call and up to two writing calls. Held before any call, then replaced by the real cost. */
+export const WORST_DAY = 3 * WORST_CALL;
+const LEAD_MIN = 7, ALSO_MIN = 6, MEMORY_DAYS = 6, DAY_MS = 86400_000;
+
+/* ---------- what the model is told ---------- */
+const PICK_SYSTEM = `You choose what goes into a one-minute daily NBA brief for a reader who knows basketball well. Another step writes it. You only choose.
+
+You get numbered takes from the last day's podcasts and newsletters, grouped by subject, then a short list of trade and cap takes. Each has its speaker (Gold is the most trusted, then Expert), show and date.
+
+What makes a good insight
+- It explains something about how a team or player is really playing: why it is happening, whether it will last, or why the popular story is wrong. The best one changes what the reader would expect to see next.
+- It can be backed up: a number, something seen on film, or two people reaching it separately.
+- It is about this season's basketball. Never league business, fines, firings, ownership, shoes, media, expansion, the draft, All-Star or award debates, or a trade.
+- A single game's result, a hot night or praise for a star is weak. "X is great" is not an insight.
+- Prefer Gold voices, but a sharp point from an unrated speaker beats a dull one from a Gold voice.
+
+What to return
+- leads: up to 3 choices for the one big insight, best first, each about a different team. For each, the take numbers that belong to the same point (1 to 5, include a take that disagrees if there is one), the player or team it is about, the point in one plain sentence, and strength 1 to 10. 8 or more means a well-informed fan would tell a friend about it. 5 or less means it should not lead a brief.
+- also: up to 6 smaller insights, best first, each about a different team from each other. Same fields.
+- trade: the single most useful trade or cap idea from the trade list, with its take numbers. Leave it empty if none is worth a line.
+- subject is always the full name of one team or one player.
+Be strict. If nothing deserves to lead, return leads with honest low strengths. Do not stretch a weak take into a strong one.
+
+Answer with JSON only: {"leads":[{"takes":[1],"subject":"","point":"","strength":0}],"also":[{"takes":[1],"subject":"","point":"","strength":0}],"trade":{"takes":[1],"subject":"","point":""}}`;
+
+const WRITE_SYSTEM = `You write a one-minute daily NBA brief for a reader who knows basketball well. You are the analyst. You state what is going on, why, and whether it will last. You never report on who said what: no "X said", no show names. Name an analyst only if a Gold voice's judgment is itself the point, at most once in the brief.
+
+You get one lead insight, a few smaller ones and sometimes a trade idea. Each comes with the actual words from the shows (clips, numbered C1, C2...) and current stats (numbered S1, S2...). The point given for each was guessed from a short summary and may be wrong or miss the key half. Read the clips and write what they and the stats really support. If the stats contradict the clips, say what is really going on.
+
+The lead
+- headline: the finding in one or two short sentences, under 16 words. Name the team or player. Give the part a fan would not guess: the cause, the contradiction, or what happens next. Never a topic or a mild compliment. Flat: "Acuff's passing is his most encouraging sign." Sharp: "Brunson's shots aren't harder this year. He has stopped beating them." Flat: "Miami's Giannis screens more than at the start." Sharp: "Lakers win the turnover battle to survive the league's third-worst defensive rebounding."
+- call: one short sentence of judgment, under 14 words: will it last, how sure to be. This is the only opinion line.
+- rows: 3 or 4 reasons, strongest first. Each has a tag (1 or 2 plain words, such as "Shot mix", "Glass", "Other side"), bold (the point, under 10 words), rest (the evidence or the why, one or two short sentences, under 24 words), and flag (a judgment of 1 to 3 words such as "likely to slip", "looks real", "still open", or empty when the row is just a fact). If there is a real case against the insight, one row gives it.
+- graph: pick the one from the graph list that shows the insight best. Use null only if none has anything to do with it. title: its takeaway in under 9 words, true of the numbers in the stats.
+
+Each smaller insight, and the trade
+- tag: the team's nickname ("Trade idea" for the trade). bold: the point, under 10 words. rest: one short sentence of why or evidence, under 18 words. flag: as above. For the trade the flag is "done" if the trade has already happened, otherwise "just talk".
+
+Rules
+- Plain words. No jargon a casual fan would need explained, or explain it in passing. No filler, no hype, no dashes between clauses.
+- Every number comes from a stat line or a clip. If a stat line has the current number, use that one, not the spoken one. A spoken number with no stat line to match needs its limits kept ("over the last 15 games").
+- One or two numbers a row, whole numbers unless a decimal matters. Round correctly.
+- A rank always says what it ranks. "27th in offensive rebounding", never "27th offensively", unless it is the rank for points scored.
+- Keep how sure the speaker was, and every limit they put on it. One person's guess is not a fact: write "looks" or "may". If something shows up "in flashes", "at times" or "against bad teams", the line says so.
+- Noise or lasting: where shots come from and role settle fast. One player's or team's three-point percentage, opponents' three-point percentage, close games and on/off numbers are slow and lucky.
+- Before you call something a rise or a drop, check every comparison you were given, not just the one in the clip. If a number doubled since October but is still far below last season, the reader must be told both. Leaving out the half that changes the meaning is the worst mistake you can make here.
+- When you say one thing replaced another, check that the stats show it. Name the area that really shrank the most.
+- Copy ranks and numbers exactly from the stat line. "4 of 30" is fourth.
+- Injuries: never write that a player is out, questionable or was ruled out, and never name a day or a game he missed. A separate line does that. You may write about how the team plays without him, or how an injury changes his play.
+- Never state a win-loss record. The ones in the clips are out of date.
+- If a clip says a trade is unlikely or a team isn't listening, say that in the trade line.
+- The headline and the first row must make sense to someone who has read nothing else. Say which team.
+- Never state a team for a player unless it is given here.
+- used: for each item, list the clip and stat numbers it rests on, such as ["C1","S2"].
+
+Answer with JSON only:
+{"headline":"","call":"","used":[],"rows":[{"tag":"","bold":"","rest":"","flag":"","used":[]}],"graph":{"id":"","title":""},"also":[{"tag":"","bold":"","rest":"","flag":"","used":[]}],"trade":{"tag":"Trade idea","bold":"","rest":"","flag":"just talk","used":[]}}
+Use null for trade when none is given.`;
+
+/* ---------- choosing ---------- */
+interface Choice { takes: number[]; subject: string; point: string; strength: number }
+export interface Pick { leads: Choice[]; also: Choice[]; trade?: { takes: number[]; subject: string; point: string } | null }
+/** One story with the stored takes behind it. day: when it was found. */
+export interface Story { subject: string; point: string; strength: number; ids: number[]; day: string }
+export interface Plan { quiet: boolean; lead: Story | null; also: Story[]; trade: Story | null; spares: Story[] }
+
+/** Code decides what runs. ledBy: who led in the past week. old: good insights from the past week that never ran. */
+export function planOf(L: League, p: Pick, ids: number[], ledBy: string[], old: Story[], day: string): Plan {
+  const story = (c: { takes: number[]; subject: string; point: string; strength?: number }): Story => ({ subject: String(c.subject ?? ""), point: String(c.point ?? ""), strength: Number(c.strength) || 0, ids: [...new Set((c.takes ?? []).map((n) => ids[Number(n)]).filter(Boolean))], day });
+  const team = (s: Story) => teamOf(L, s.subject)?.id ?? 0, led = new Set(ledBy.map((s) => teamOf(L, s)?.id)), good = (s: Story) => s.ids.length > 0 && team(s) > 0;
+  const leads = (p.leads ?? []).map(story).filter(good), rest = (p.also ?? []).map(story).filter(good), lead = leads.find((s) => s.strength >= LEAD_MIN && !led.has(team(s))) ?? null;
+  const also: Story[] = [], used = new Set(lead ? [team(lead)] : []);
+  if (lead) for (const s of [...leads.filter((x) => x !== lead), ...rest].sort((a, b) => b.strength - a.strength)) if (also.length < 3 && s.strength >= ALSO_MIN && !used.has(team(s))) { also.push(s); used.add(team(s)); }
+  const spares = [...leads, ...rest].filter((s) => s.strength >= ALSO_MIN && s !== lead && !also.includes(s));
+  const trade = lead && p.trade?.takes?.length ? story(p.trade) : null;
+  if (lead) return { quiet: false, lead, also, trade: trade?.ids.length ? trade : null, spares };
+  const back = [...old].sort((a, b) => b.strength - a.strength || b.day.localeCompare(a.day)).find((s) => good(s) && !led.has(team(s))) ?? null;
+  return { quiet: !!back, lead: back, also: [], trade: null, spares };
+}
+
+/* ---------- what the writer reads ---------- */
+interface Source { show: string; date: string }
+interface Facts { text: string; refs: Record<string, Ref>; sources: Record<string, Source>; who: LeadWho }
+async function factsFor(env: Env, L: League, plan: Plan): Promise<Facts> {
+  const refs: Record<string, Ref> = {}, sources: Record<string, Source> = {}, out: string[] = []; let c = 0, s = 0, who: LeadWho = { teams: [], players: [] }; const statOf = new Map<string, string>();
+  const stories: [string, Story, number, number, number][] = [["LEAD", plan.lead!, 5, 3, 3], ...plan.also.map((x) => ["SMALLER", x, 3, 2, 2] as [string, Story, number, number, number]), ...(plan.trade ? [["TRADE", plan.trade, 2, 2, 1] as [string, Story, number, number, number]] : [])];
+  for (const [sec, [label, st, maxClips, maxTeams, maxPlayers]] of stories.entries()) {
+    const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, substr(p.said_at,1,10) said, s.name show, q.segment_id seg, q.quote, g.text, (SELECT rating FROM source_ratings WHERE strength = 'iq' AND lower(person) = lower(p.speaker)) iq,
+        (SELECT group_concat(entity, ' | ') FROM position_entities WHERE position_id = p.id AND role = 'primary') ents
+      FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id JOIN position_quotes q ON q.position_id = p.id JOIN segments g ON g.id = q.segment_id
+      WHERE p.id IN (SELECT value FROM json_each(?)) ORDER BY CASE q.role WHEN 'thesis' THEN 0 ELSE 1 END, q.segment_id`).bind(JSON.stringify(st.ids)).all<any>()).results;
+    const lines: string[] = [], seen = new Set<number>(), had = new Map<number, number>();
+    for (const r of rows.sort((a, b) => st.ids.indexOf(a.id) - st.ids.indexOf(b.id))) {
+      if (seen.has(r.seg) || (had.get(r.id) ?? 0) >= 2 || lines.length >= maxClips) continue; // one long turn often backs several takes
+      seen.add(r.seg); had.set(r.id, (had.get(r.id) ?? 0) + 1);
+      const id = `C${++c}`, text = sentWindow(String(r.text), String(r.quote), 1300, 900);
+      refs[id] = { text, sec }; sources[id] = { show: showName(r.show), date: r.said };
+      lines.push(`${id} (${r.speaker}${r.iq === "Gold" || r.iq === "Expert" ? `, ${r.iq}` : ""}, ${r.said}): ${text}`);
+    }
+    const own = resolve(L, st.subject), near = resolve(L, `${st.subject} . ${rows.map((r) => r.ents).join(" . ")}`), named = resolve(L, st.point);
+    const uniq = <T extends { id: number }>(l: T[], n: number) => [...new Map(l.map((x) => [x.id, x])).values()].slice(0, n);
+    const players = uniq([...own.players, ...named.players, ...near.players], maxPlayers), teams = uniq([...own.teams, ...own.players.flatMap((p) => (p.team ? [p.team] : [])), ...near.teams], maxTeams);
+    if (label === "LEAD") who = { teams, players, main: own.teams.length ? "team" : "player" };
+    const stats = [...players.map((p) => ["p" + p.id, playerLine(p), undefined] as const), ...teams.map((t) => ["t" + t.id, teamLine(L, t), t.rank] as const)].map(([k, text, ranks]) => {
+      const id = statOf.get(k); if (id) return `${id} is above.`;
+      const n = `S${++s}`; statOf.set(k, n); refs[n] = { text, ranks, sec }; return `${n} ${text}`;
+    });
+    out.push(`# ${label}: ${st.subject}\nGuessed point: ${st.point}\n${lines.join("\n\n")}\n\nStats\n${stats.join("\n")}`);
+  }
+  const graphs = [...who.players.filter(canShoot).flatMap((p) => [`mix:${p.id} = where ${p.name}'s shots come from, this season and last`, `makes:${p.id} = how often ${p.name} scores by area, this season and last`]), ...who.teams.flatMap((t) => METRIC_KEYS.map((m) => `${m}:${t.id} = ${METRICS[m].sub}, all 30 teams, ${t.name} marked`))];
+  return { text: `${out.join("\n\n\n")}\n\n\n# GRAPH LIST (for the lead)\n${graphs.join("\n")}`, refs, sources, who };
+}
+
+/* ---------- the calls ---------- */
+class Spent { usd = 0; }
+async function ask(env: Env, system: string, user: string, spent: Spent): Promise<any> {
+  const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw new Error("no AI binding");
+  let t: ReturnType<typeof setTimeout> | undefined, r;
+  try {
+    r = readChat(await Promise.race([ai.run(WRITERS.terra.model, { messages: [{ role: "system", content: system }, { role: "user", content: noReaders(user) }], max_completion_tokens: MAX_OUT, ...WRITERS.terra.extra }, { gateway: { id: "default" } }), new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("timed out")), WAIT_MS); })]));
+  } catch (e) { spent.usd += WORST_CALL; throw e; } finally { if (t) clearTimeout(t); } // a lost call may still be billed
+  spent.usd += costOf("terra", r.inTok, r.outTok);
+  const a = r.text.indexOf("{"), b = r.text.lastIndexOf("}"); if (r.stop !== "stop" || a < 0 || b < a) throw new Error(`terra stopped: ${r.stop}, ${r.text.length} characters`);
+  return JSON.parse(r.text.slice(a, b + 1));
+}
+const str = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+/** The model's JSON in the shape the rest expects, whatever it left out. */
+function draftOf(j: any): Draft {
+  const used = (u: unknown) => (Array.isArray(u) ? u.map(String) : []), line = (l: any): Line => ({ tag: str(l?.tag), bold: str(l?.bold).replace(/\.$/, ""), rest: str(l?.rest), flag: str(l?.flag), used: used(l?.used) }), lines = (l: unknown) => (Array.isArray(l) ? l.map(line).filter((x) => x.bold) : []);
+  return { headline: str(j?.headline), call: str(j?.call), used: used(j?.used), rows: lines(j?.rows), graph: str(j?.graph?.id) ? { id: str(j.graph.id), title: str(j.graph.title) } : null, also: lines(j?.also), trade: str(j?.trade?.bold) ? line(j.trade) : null };
+}
+
+/* ---------- storage ---------- */
+export interface Brief { headline: string; call: string; rows: Line[]; graph: Graph | null; also: Line[]; trade: Line | null; quietFrom: string | null; sources: Source[]; asOf: string }
+const DDL = "CREATE TABLE IF NOT EXISTS briefs (day TEXT PRIMARY KEY, status TEXT NOT NULL, at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0, cutoff TEXT, plan TEXT, draft TEXT, brief TEXT, error TEXT)";
+interface Row { day: string; status: string; at: number; attempts: number; usd: number; cutoff: string | null; plan: string | null; brief: string | null }
+const et = (d: Date) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute }; };
+const agoDay = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);
+
+/** Stories for the day: the last day's takes, chosen once and saved, so a second try never pays for choosing again. */
+async function choose(env: Env, L: League, day: string, from: Date, to: Date, spent: Spent): Promise<Plan> {
+  const before = (await env.DB.prepare("SELECT day, plan FROM briefs WHERE day >= ? AND day < ? AND status IN ('ok','empty') AND plan IS NOT NULL ORDER BY day").bind(agoDay(day, MEMORY_DAYS), day).all<{ day: string; plan: string }>()).results.map((r) => JSON.parse(r.plan) as Plan);
+  const ran = new Set(before.flatMap((p) => [p.lead, ...p.also].filter((s): s is Story => !!s).map((s) => s.ids.join())));
+  const old = before.flatMap((p) => p.spares).filter((s) => !ran.has(s.ids.join())), led = before.flatMap((p) => (p.lead ? [p.lead.subject] : []));
+  const list = pickText(sortTakes(await takesBetween(env, from, to)));
+  const picked: Pick = list.ids.length > 1 ? await ask(env, PICK_SYSTEM, list.text, spent) : { leads: [], also: [] };
+  return planOf(L, picked, list.ids, led, old, day);
+}
+async function write(env: Env, L: League, plan: Plan, now: Date, spent: Spent): Promise<{ brief: Brief; draft: Draft; notes: string[] }> {
+  const f = await factsFor(env, L, plan); if (!Object.keys(f.sources).length) throw new Error("no clips for the lead");
+  let d = draftOf(await ask(env, WRITE_SYSTEM, f.text, spent)), bad = checkBrief(d, f.refs, L);
+  if (bad.length) {
+    const again = `${f.text}\n\n\n# YOUR LAST DRAFT\n${JSON.stringify(d)}\n\n# FIX THESE, CHANGE NOTHING ELSE\n${bad.map((p) => `- ${p.where}: ${p.why}`).join("\n")}`;
+    const d2 = await ask(env, WRITE_SYSTEM, again, spent).then(draftOf).catch(() => null), bad2 = d2 && checkBrief(d2, f.refs, L), facts = (l: typeof bad) => l.filter((p) => p.fact).length;
+    if (d2?.headline && bad2 && facts(bad2) <= facts(bad)) { d = d2; bad = bad2; }
+  }
+  const t = tidy(d, f.refs, L); if (!t) throw new Error(`headline failed the check: ${bad.filter((p) => p.where === "headline").map((p) => p.why).join("; ")}`);
+  const hurt: Line[] = hurtInLead(L, t).flatMap((p) => { const n = injuryNote(p.name, p.hurt!, now); return n ? [{ tag: "Injury", ...n, flag: "", used: [] }] : []; });
+  const rows = [...t.rows, ...hurt]; if (!t.rows.length || rows.length < 2) throw new Error("too few reasons passed the check");
+  const cited = new Set([...t.used, ...[...t.rows, ...t.also, ...(t.trade ? [t.trade] : [])].flatMap((l) => l.used)]);
+  const sources = [...new Map(Object.entries(f.sources).filter(([id]) => cited.has(id)).map(([, s]) => [`${s.show}|${s.date}`, s])).values()];
+  return { draft: d, notes: bad.map((p) => `${p.where}: ${p.why}`), brief: { headline: t.headline, call: t.call, rows, graph: mainGraph(L, t, f.who), also: plan.quiet ? [] : t.also, trade: plan.quiet ? null : t.trade, quietFrom: plan.quiet ? plan.lead!.day : null, sources, asOf: L.asOf } };
+}
+
+/** Cron hook. The stats refresh ends about 5:30 AM ET; the brief is meant to be up by 7. */
+const START = 6 * 60 + 35, STATS_WAIT = 8 * 60 + 30, END = 11 * 60, RETRY_S = 600;
+export async function briefTick(env: Env, now = new Date()): Promise<void> {
+  const { day, min } = et(now); if (min < START || min >= END || min % 5) return;
+  if ((await getSetting(env, "brief")) !== "on") return;
+  await env.DB.prepare(DDL).run();
+  const t = Math.floor(now.getTime() / 1000), have = await env.DB.prepare("SELECT status, plan, usd FROM briefs WHERE day = ?").bind(day).first<Row>();
+  if (have?.status === "ok" || have?.status === "empty") return;
+  if (min < STATS_WAIT) { // yesterday's numbers are worth waiting out for a while
+    const s = await env.STATS_DB?.prepare("SELECT MAX(source_as_of) a FROM snapshots WHERE source = 'pbpstats' AND dataset = 'team_totals' AND status = 'ok'").first<{ a: string }>(); if ((s?.a ?? "") < day) return;
+  }
+  // the hold goes on in one statement with the monthly check, so two runs can never both pass it
+  const hold = have?.plan ? 2 * WORST_CALL : WORST_DAY, last = await env.DB.prepare("SELECT cutoff FROM briefs WHERE day < ? AND status IN ('ok','empty') AND cutoff IS NOT NULL ORDER BY day DESC LIMIT 1").bind(day).first<{ cutoff: string }>();
+  await env.DB.prepare("INSERT OR IGNORE INTO briefs (day, status, at) VALUES (?, 'new', 0)").bind(day).run();
+  const got = await env.DB.prepare(`UPDATE briefs SET status = 'running', at = ?1, attempts = attempts + 1, usd = usd + ?2 WHERE day = ?3 AND attempts < 2 AND status IN ('new','failed','running') AND at <= ?1 - ${RETRY_S}
+    AND (SELECT COALESCE(SUM(usd),0) FROM briefs WHERE day >= ?4) + ?2 <= ?5`).bind(t, hold, day, `${day.slice(0, 7)}-01`, BRIEF_CAP_USD).run();
+  if (!got.meta.changes) return;
+  const spent = new Spent(), save = (sql: string, ...b: unknown[]) => env.DB.prepare(`UPDATE briefs SET usd = MAX(0, usd - ? + ?), ${sql} WHERE day = ?`).bind(hold, spent.usd, ...b, day).run();
+  try {
+    const L = await leagueOf(env, now);
+    let plan = have?.plan ? (JSON.parse(have.plan) as Plan) : null;
+    if (!plan) {
+      const from = Math.min(now.getTime() - DAY_MS, Math.max(now.getTime() - 2 * DAY_MS, Date.parse(last?.cutoff ?? "") || Infinity)); // no gap after a late or missed day
+      plan = await choose(env, L, day, new Date(from), now, spent);
+      await env.DB.prepare("UPDATE briefs SET plan = ?, cutoff = ? WHERE day = ?").bind(JSON.stringify(plan), now.toISOString(), day).run();
+    }
+    if (!plan.lead) { await save("status = 'empty', error = NULL"); return; }
+    const w = await write(env, L, plan, now, spent);
+    await save("status = 'ok', brief = ?, draft = ?, error = ?", JSON.stringify(w.brief), JSON.stringify(w.draft), w.notes.length ? w.notes.join(" | ").slice(0, 1500) : null);
+  } catch (e) { await save("status = 'failed', error = ?", String((e as Error).message ?? e).slice(0, 500)); }
+}
+
+/* ---------- pages ---------- */
+const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const typo = (s: string) => esc(s).replace(/&#39;/g, "’").replace(/(^|[\s(])&quot;/g, "$1“").replace(/&quot;/g, "”");
+const dot = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
+const table = (l: Line[]) => (l.length ? `<table class="bt">${l.map((r) => `<tr><td class="k">${typo(r.tag)}${r.flag ? `<em>${typo(r.flag)}</em>` : ""}</td><td><b>${typo(dot(r.bold))}</b>${r.rest ? ` <span>${typo(r.rest)}</span>` : ""}</td></tr>`).join("")}</table>` : "");
+export function renderBrief(b: Brief, day: string): string {
+  return `<div class="bh"><b>${longDay(day)}</b><span>${b.quietFrom ? "30 sec read" : "1 min read"}</span></div>
+${b.quietFrom ? `<p class="bq">Nothing strong today. This one is from ${longDay(b.quietFrom)}.</p>` : ""}<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${table(b.rows)}
+${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${typo(b.graph.sub)}</p><div class="bv">${b.graph.svg}</div>` : ""}
+${b.also.length || b.trade ? `<h2>Also new</h2>${table([...b.also, ...(b.trade ? [b.trade] : [])])}` : ""}
+<details class="bd"><summary>Sources</summary><p>${b.sources.map((s) => `${typo(s.show)}, ${shortDay(s.date)}`).join(". ")}. Stats: PBPStats. Injuries: ESPN. Stats as of ${shortDay(b.asOf)}.</p></details>`;
+}
+const load = async (env: Env, sql: string, ...b: unknown[]) => { try { return (await env.DB.prepare(sql).bind(...b).all<Row>()).results; } catch { return []; } }; // no table until the first run
+export async function briefPage(env: Env, day: string | undefined, now = new Date()): Promise<Response> {
+  const rows = await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' ORDER BY day DESC LIMIT 8"), today = et(now);
+  const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
+  if (!one) return page("Brief", `${nav("brief")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`);
+  const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", more = rows.filter((r) => r.day !== one.day).slice(0, 6);
+  return page(`Brief, ${longDay(one.day)}`, `${nav("brief")}<div class="brief">${old}${renderBrief(JSON.parse(one.brief!), one.day)}${more.length ? `<h2>Earlier</h2><div class="be">${more.map((r) => `<a href="/brief/${r.day}"><i>${shortDay(r.day)}</i>${typo(JSON.parse(r.brief!).headline)}</a>`).join("")}</div>` : ""}</div>`, { css: BRIEF_CSS });
+}
+/** One line on the home page, only on the morning it was written for. */
+export async function briefHome(env: Env, now = new Date()): Promise<string> {
+  const r = (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", et(now).day))[0];
+  return r ? `<a class="bl" href="/brief"><i>Today’s brief</i>${typo(JSON.parse(r.brief!).headline)}</a>` : "";
+}
+export const BRIEF_HOME_CSS = `.bl{display:block;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);padding:12px 14px;margin-top:26px;font:700 18px/1.3 Georgia,ui-serif,serif;text-decoration:none}.bl i{display:block;font:700 11px/1.4 "Helvetica Neue",Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}`;
+const BRIEF_CSS = `.brief{max-width:560px;margin:0 auto;font-size:15px;line-height:1.4}.bh{background:var(--acc);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:10px 12px}.bh b{font-size:18px}.bh span{font-size:13px;opacity:.85}
+.bq{font-size:13px;color:var(--mut);margin:10px 0 0}.brief h1{font-size:25px;line-height:1.22;margin:16px 0 8px}.bc{color:var(--call);font-weight:700;margin:0 0 14px}
+.bt{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);font-size:15px}.bt td{padding:10px 12px 10px 0;border:0;border-top:1px solid var(--line);vertical-align:top;text-align:left}.bt tr:first-child td{border-top:0}
+.bt .k{width:108px;padding-left:12px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding-top:12px}.bt em{display:block;font-style:normal;text-transform:none;letter-spacing:0;color:var(--call);font-size:12.5px;margin-top:2px;line-height:1.25}.bt span,.bs{color:var(--mut)}
+.bg{font:700 17px/1.3 Georgia,ui-serif,serif;margin:20px 0 0}.bs{font-size:13px;margin:2px 0 7px}.bv svg{display:block;width:100%;background:var(--card);border:1px solid var(--line);padding:6px 0}.bv text{font:11.5px "Helvetica Neue",Arial,sans-serif}.bv .g{fill:#6e655c}.bv .i{fill:#2b2520}.bv .b{font-weight:700}
+.brief h2{margin:22px 0 6px}.bd{background:var(--card);border:1px solid var(--line);padding:10px 12px;margin-top:12px;font-size:13.5px}.bd summary{font-weight:700;cursor:pointer}.bd p{margin:8px 0 0;color:var(--mut)}
+.be a{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);text-decoration:none}.be i{flex:none;width:52px;font-style:normal;color:var(--mut);font-size:13px;padding-top:1px}`;
