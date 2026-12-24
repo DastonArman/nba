@@ -9,7 +9,7 @@ import { getEvidence } from "./kbevidence";
 import { queryStats } from "./kbstats";
 import { visibleCond } from "./kbchange";
 import { callHaiku } from "./livepre";
-import { cleanPlan, planFallback, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
+import { teamFor, cleanPlan, planFallback, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, fold, packHeader, passageBlock, type AnswerPack, type Passage } from "./answerpack";
 import { byTheme } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
@@ -29,6 +29,7 @@ const PLAN_MS = 12_000, SEARCH_MS = 15_000, RESEARCH_MS = 40_000;
 const within = <T>(ms: number, p: Promise<T>): Promise<T> => { let t: ReturnType<typeof setTimeout>; return Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error(`timed out after ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(t)); };
 
 export async function planQuestion(env: Env, question: string, team: string | null): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
+  team = teamFor(question, team);
   try {
     const { data, usd } = await within(PLAN_MS, callHaiku(env, PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}\nQuestion: ${question}`, PLAN_SCHEMA));
     return { plan: cleanPlan(data, question), usd, fallback: false };

@@ -8,10 +8,10 @@ import { noLabels, stamp } from "../src/answerstamp";
 import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen, quoted } from "../src/answercheck";
 import { injuryFull, injuryLine, lastGames, nextGame, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
-import { cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
+import { teamFor, cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { hurtIn, injuryExtras } from "../src/injuries";
 import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
 import { byTheme, themeOf } from "../src/answertheme";
@@ -22,6 +22,8 @@ let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n
 
 // planning
 ok(teamsIn("Why are the Cavs and Blazers bad?").join() === "Portland Trail Blazers,Cleveland Cavaliers", "nicknames", teamsIn("Why are the Cavs and Blazers bad?"));
+ok(teamFor("Best big men defenders this season?", "Rockets") === null && teamFor("What did I miss in the US this week?", "Rockets") === null && teamFor("What do we need at the deadline?", "Rockets") === "Rockets" && teamFor("How is my team doing?", "Rockets") === "Rockets" && teamFor("How are we doing?", null) === null, "the asker's team counts only when they mean it");
+ok(["What do we know about the Edwards injury?", "How worried should we be about Brunson?", "Tell us the best rookies"].every((q) => teamFor(q, "Rockets") === null), "a general we is not the asker's team");
 ok(planFallback("Give me top 10 list of players this year only").kind === "rank", "fallback rank");
 ok(planFallback("Why is the Cavs defense so bad?").teams[0] === "Cleveland Cavaliers", "fallback team");
 ok(cleanPlan({ kind: "nope", queries: [], days: 9999 }, "hello there").kind === "other", "bad kind"); ok(cleanPlan({ days: 9999 }, "in the last months").days === 120, "days capped");
@@ -69,6 +71,14 @@ const main = async () => {
   ok(pack.passages.length === 4 && pack.passages[0].date === "2026-10-28", "every stretch, oldest first", pack.passages.map((p) => p.seg)); ok(passageTitle(pack.passages[0]).includes("[Gold on basketball IQ]") && !passageTitle(pack.passages[0]).includes("(audio)"), "title", passageTitle(pack.passages[0]));
   ok(packHeader(pack).includes("2 times in 2 episodes in the last 14 days"), "header");
   for (const k of ["why", "rank", "catchup", "didhe", "other"] as const) { const p = await buildAnswerPack({ ...plan, kind: k, players: k === "rank" || k === "catchup" ? [] : plan.players, rank_pool: "players", rank_by: "best" }, deps); ok(p.passages.length >= 2, `${k} pack`, p.passages.length); }
+  // a ranking on one skill (Dec 23 2026): each candidate's takes on that skill, the newest rated one included
+  { const who = ["al one", "bo two", "cy three", "di four", "ed five", "flo six"]; let id = 900;
+    for (const w of who) { add(++id, "2026-11-01", "Gold Guy", `${w} was a preseason pick to anchor a defense and I love it.`, "positive", w, "player_eval", `${w} anchors the defense`); add(++id, "2026-12-01", "Pod Host", `${w} has scored thirty a night.`, "positive", w, "player_eval", `${w} scores a lot`); }
+    add(++id, "2026-12-21", "Gold Guy", "the timing of his rotations at the rim is the best part of that team", "mixed", "al one", "scheme", "al one protects the rim on time every night");
+    const rk = (queries: string[]) => cleanPlan({ kind: "rank", rank_pool: "players", rank_by: "best", queries, topic: "iq" }, "Best big men defenders?"), p = await buildAnswerPack(rk(["best defenders", "rim protection leaders", "best rim protectors"]), { ...deps, search: async () => [] });
+    ok(p.passages.some((x) => x.date === "2026-12-21") && !p.passages.some((x) => /scored thirty/.test(x.text)), "a skill ranking reads takes on that skill, newest included", p.passages.map((x) => [x.date, x.text.slice(0, 40)]));
+    ok(skillOf(rk(["best players this season", "MVP race", "best defenders"])) === null && skillOf({ ...rk(["best defenses", "top defenses"]), rank_pool: "teams" }) === null, "a general or team ranking is untouched");
+    db.exec("DELETE FROM items WHERE id > 900; DELETE FROM segments WHERE id > 900; DELETE FROM positions WHERE id > 900; DELETE FROM position_entities WHERE position_id > 900; DELETE FROM position_quotes WHERE position_id > 900"); }
   // injury questions (Dec 22 2026: the live chat told Daston October news about Anthony Edwards)
   { const P = (q: string, kind = "checkin", players = ["Ziggy Marlow"]) => cleanPlan({ kind, players, topic: "iq", queries: ["a b"], days: 7 }, q), im = P("What is the injury outlook on Ziggy Marlow");
     ok(im.kind === "injury" && im.topic === "insider" && im.days === 0 && im.queries.length === 2, "an injury question is its own kind", im);

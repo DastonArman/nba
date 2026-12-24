@@ -4,6 +4,7 @@ import type { Env } from "./ingest";
 import { bearerOk } from "./oauth";
 import { GET_EVIDENCE_TOOL, getEvidence, toolsMode } from "./kbevidence";
 import { QUERY_STATS_TOOL, queryStats } from "./kbstats";
+import { freshness } from "../stats/src/freshness";
 import { LOG_ANSWER_TOOL, logAnswer, logUsage, withQuestion } from "./kbusage";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -51,7 +52,9 @@ async function sourceStatus(env: Env) {
     `SELECT s.name, s.kind, COUNT(i.id) items, MAX(i.published_at) newest, MAX(i.ingested_at) synced,
        (SELECT COUNT(*) FROM whisper_jobs w WHERE w.source = s.name AND w.status = 'pending') queued
      FROM sources s LEFT JOIN items i ON i.source_id = s.id GROUP BY s.id ORDER BY s.name`).all()).results;
-  return { as_of: new Date().toISOString(), sources: rows };
+  // stats feeds: when each was last fetched OK, what date the data runs through, and whether the latest try failed (read-only, from the stats database)
+  const stats = env.STATS_DB ? await freshness(env.STATS_DB).catch(() => null) : null;
+  return { as_of: new Date().toISOString(), sources: rows, ...(stats ? { stats_feeds: stats } : {}) };
 }
 
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };

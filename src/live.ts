@@ -9,6 +9,7 @@ import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
 import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
+import { parsePlays, who, whyNow, whyTable, LEAGUE_DEFAULT, type Why, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -92,6 +93,8 @@ export interface LiveGame {
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
   players: PlayerLine[]; wp: number[]; moments: Moment[]; injuries: { side: "home" | "away"; name: string; status: string }[];
   baseAsOf: string | null; fetchedAt: number;
+  /** The read (src/livewhy.ts). Null when ESPN sends no usable play-by-play; the page then falls back to `moments`. */
+  why: (Why & { asOf: string | null }) | null;
 }
 
 const num = (s: unknown) => { const n = parseFloat(String(s ?? "")); return Number.isFinite(n) ? n : 0; };
@@ -187,7 +190,7 @@ export function pickMoments(g: { state: string; period: number; clock: string; h
   return pick;
 }
 
-export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Date.now()): LiveGame {
+export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Date.now(), whyBase: WhyBase = emptyBase()): LiveGame {
   const comp = j?.header?.competitions?.[0];
   if (!comp) throw new Error("ESPN summary has no header");
   const cs = comp.competitors ?? [];
@@ -208,16 +211,22 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
       if (/out|doubtful|questionable/i.test(status)) injuries.push({ side: s, name: String(i.athlete?.shortName ?? i.athlete?.displayName ?? "?"), status });
     }
   }
+  const names = new Map<string, string>();
+  for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) names.set(String(a.athlete.id), String(a.athlete.shortName ?? a.athlete.displayName ?? "?"));
+  const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
+  // the plays can trail the score box by a basket; the margin split only adds up on the plays' own score
+  const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: le.home }, away: { ...away, score: le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, base: whyBase });
   return {
-    id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
+    why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), injuries, baseAsOf: null, fetchedAt,
   };
 }
 
+const emptyBase = (): WhyBase => ({ players: new Map(), teams: new Map(), league: LEAGUE_DEFAULT });
 /** Season per-game baselines from nba-stats (PBPStats totals), keyed by ESPN athlete id. */
-export async function baselines(db: D1Database | undefined, espnIds: string[], season: string): Promise<{ map: Map<string, Baseline>; asOf: string | null }> {
-  const map = new Map<string, Baseline>(); if (!db || !espnIds.length) return { map, asOf: null };
+export async function baselines(db: D1Database | undefined, espnIds: string[], season: string): Promise<{ map: Map<string, Baseline>; asOf: string | null; why: WhyBase }> {
+  const map = new Map<string, Baseline>(), why = emptyBase(); if (!db || !espnIds.length) return { map, asOf: null, why };
   const rows = (await db.prepare(`SELECT p.espn_id, l.vals, s.source_as_of FROM players p
     JOIN stat_latest l ON l.entity_id = p.player_id AND l.entity_kind = 'player' AND l.source = 'pbpstats' AND l.dataset = 'totals' AND l.phase = 'regular' AND l.split = 'player' AND l.season = ?
     JOIN snapshots s ON s.snapshot_id = l.snapshot_id WHERE p.espn_id IN (SELECT value FROM json_each(?))`).bind(season, JSON.stringify(espnIds)).all<{ espn_id: string; vals: string; source_as_of: string }>()).results;
@@ -228,10 +237,22 @@ export async function baselines(db: D1Database | undefined, espnIds: string[], s
     const fgm = (v.FG2M ?? 0) + (v.FG3M ?? 0), fga = (v.FG2A ?? 0) + (v.FG3A ?? 0);
     map.set(String(r.espn_id), { ppg: (v.Points ?? 0) / gp, fg: fga >= 40 ? pct(fgm, fga) : null, tp: (v.FG3A ?? 0) >= 20 ? pct(v.FG3M ?? 0, v.FG3A ?? 0) : null, tpa: v.FG3A ?? 0, gp });
     if (!asOf || r.source_as_of > asOf) asOf = r.source_as_of;
+    const n = (k: string) => v[k] ?? 0;
+    why.players.set(String(r.espn_id), { three: { m: n("FG3M"), a: n("FG3A") }, rim: { m: n("AtRimFGM"), a: n("AtRimFGA") }, mid: { m: n("ShortMidRangeFGM") + n("LongMidRangeFGM"), a: n("ShortMidRangeFGA") + n("LongMidRangeFGA") }, ft: { m: n("FtPoints"), a: n("FTA") }, ppg: n("Points") / gp, mpg: n("Minutes") / gp, gp });
   }
-  return { map, asOf };
+  // team habits per game + league shooting by zone, all 30 teams
+  const tt = (await db.prepare("SELECT t.espn_id, l.vals FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.season=? AND l.phase='regular' AND l.split='team' AND l.entity_kind='team'").bind(season).all<{ espn_id: string; vals: string }>()).results;
+  const L: Record<string, number> = {};
+  for (const r of tt) {
+    const v = JSON.parse(r.vals) as Record<string, number>, gp = v.GamesPlayed ?? 0; if (!gp) continue;
+    for (const k in v) L[k] = (L[k] ?? 0) + v[k];
+    why.teams.set(String(r.espn_id), { to: (v.Turnovers ?? 0) / gp, fta: (v.FTA ?? 0) / gp, gp } satisfies TeamBase);
+  }
+  const share = (m: number, a: number, d: number) => (a > 500 ? m / a : d), D = LEAGUE_DEFAULT;
+  why.league = { three: share(L.FG3M, L.FG3A, D.three), rim: share(L.AtRimFGM, L.AtRimFGA, D.rim), mid: share(L.ShortMidRangeFGM + L.LongMidRangeFGM, L.ShortMidRangeFGA + L.LongMidRangeFGA, D.mid), ft: share(L.FtPoints, L.FTA, D.ft) };
+  return { map, asOf, why };
 }
-const baseCache = new Map<string, { at: number; v: { map: Map<string, Baseline>; asOf: string | null } }>();
+const baseCache = new Map<string, { at: number; v: Awaited<ReturnType<typeof baselines>> }>();
 
 export async function loadGame(env: Env, id: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<LiveGame> {
   const j = await espnJson(`${ESPN}/summary?event=${encodeURIComponent(id)}`, fetcher, now.getTime());
@@ -239,10 +260,10 @@ export async function loadGame(env: Env, id: string, fetcher: typeof fetch = fet
   for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) ids.push(String(a.athlete.id));
   let b = baseCache.get(id);
   if (!b || now.getTime() - b.at > 600_000 || b.v.map.size === 0) {
-    b = { at: now.getTime(), v: await baselines(env.STATS_DB, ids, seasonOf(now)).catch(() => ({ map: new Map<string, Baseline>(), asOf: null })) };
+    b = { at: now.getTime(), v: await baselines(env.STATS_DB, ids, seasonOf(now)).catch(() => ({ map: new Map<string, Baseline>(), asOf: null, why: emptyBase() })) };
     baseCache.set(id, b);
   }
-  const g = parseSummary(j, b.v.map, now.getTime());
+  const g = parseSummary(j, b.v.map, now.getTime(), b.v.why);
   g.baseAsOf = b.v.asOf;
   return g;
 }
@@ -265,9 +286,20 @@ export const LIVE_CSS = `
 .why td{padding:9px 0;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.4}.why tr:last-child td{border-bottom:0}
 .why td.k{width:96px;padding-right:8px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);padding-top:11px}
 .why td.k em{display:block;font-style:normal;text-transform:none;letter-spacing:0;font-size:12px;margin-top:2px;color:var(--call)}
+.why td b+span{color:var(--mut)}
+.vd{font-family:Georgia,"Times New Roman",serif;font-size:20px;line-height:1.25;font-weight:700;margin:4px 0 -2px}
+.sec .asof{float:right;font-weight:400;letter-spacing:0;text-transform:none;color:var(--mut)}
+.ct{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:15px;margin:4px 0 -6px}
+.cv{display:flex;flex-direction:column;gap:12px}.vm{display:none}[data-chart=margin] .vw{display:none}[data-chart=margin] .vm{display:flex}
+.sw{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--acc);margin:4px 0 12px}.sw button{font:inherit;font-size:13px;font-weight:700;line-height:1.2;min-height:44px;margin:0;padding:6px 8px;border:0;border-radius:0;background:var(--card);color:var(--fg);cursor:pointer;white-space:normal}
+.sw small{font-size:12px;font-weight:400;white-space:nowrap}.sw button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.sw button[aria-pressed=true]{background:var(--acc);color:var(--card)}
+.wpb{position:relative;margin-top:4px}.wpb .an{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:700;line-height:13px;white-space:nowrap;text-shadow:0 0 3px var(--card),0 0 3px var(--card),0 0 3px var(--card)}
+.wpb .tn{position:absolute;left:0;transform:translateY(-100%);font-size:9.5px;line-height:11px;color:var(--mut)}
+.qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;transform:translateX(-50%)}
 .why .none{border:0;padding:10px 0;background:none;font-size:14px;color:var(--mut)}
 .wpw{background:var(--card);border:1px solid var(--line);padding:8px 10px 4px}.wpw .lab b{color:var(--fg)}
-.wp{display:block;width:100%;height:84px}
+.wp{display:block;width:100%}
 .bx{background:var(--card);border:1px solid var(--line);padding:10px 12px}
 .lab{font-size:12px;color:var(--mut);margin-bottom:4px}
 .mo{display:flex;gap:9px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}.mo:first-of-type{border-top:0}
@@ -296,19 +328,59 @@ details.more>.inner{padding:0 12px 10px}
 
 const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
 
-/** Win line: home chance on top. Shaded in each team's color on its side of 50% (team colors mean only the team). */
-function wpSvg(g: LiveGame): string {
-  if (g.wp.length < 2) return "";
-  const W = 300, H = 70, n = g.wp.length, mid = H / 2;
-  const pts = g.wp.map((v, i) => `${((i / (n - 1)) * W).toFixed(1)},${((1 - v) * H).toFixed(1)}`).join(" ");
-  const last = g.wp[n - 1], lead = last >= 0.5 ? g.home : g.away, p = Math.round((last >= 0.5 ? last : 1 - last) * 100);
-  const area = `0,${mid} ${pts} ${W},${mid}`;
-  return `<div class="wpw"><div class="lab">Chance of winning, ESPN model · <b>${esc(lead.abbr)} ${p}%</b></div><svg class="wp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Win chance: ${esc(lead.abbr)} ${p}%">
-<defs><clipPath id="wpu"><rect width="${W}" height="${mid}"/></clipPath><clipPath id="wpd"><rect y="${mid}" width="${W}" height="${mid}"/></clipPath></defs>
-<polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#wpu)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#wpd)"/>
-<line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="var(--mut)" stroke-width="1" vector-effect="non-scaling-stroke"/>
-<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${pts}"/></svg>
-<div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} above</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} below</span></div></div>`;
+/**
+ * The game as one line, x = game clock, home above and away below, shaded in the team whose side it's on (team colors mean only the team).
+ * "margin" = score margin, basket by basket: the quarter-by-quarter story. "wp" = ESPN's win chance. Labels sit on the biggest runs.
+ */
+function chartBox(g: LiveGame, view: "margin" | "wp"): string {
+  const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" ? !md : g.wp.length < 2) return "";
+  const M = view === "margin", W = 300, H = 112, ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
+  const end = ln ? Math.max(ln[ln.length - 1].x, g.state === "post" ? 2880 : 0) || 1 : 1;
+  // margin: each side gets the room it used, at least 6 points, plus a little air; win chance is always 0 to 100
+  const hi = M ? Math.max(6, ...md!.map((q) => q.y)) * 1.12 : 1, lo = M ? Math.max(6, ...md!.map((q) => -q.y)) * 1.12 : 0, yOf = (v: number) => ((hi - v) / (hi + lo)) * H, mid = M ? yOf(0) : H / 2;
+  const xy: [number, number][] = [];
+  if (!ln) g.wp.forEach((v, i) => xy.push([(i / (g.wp.length - 1)) * W, (1 - v) * H]));
+  else for (const q of ln) { const x = (q.x / end) * W; if (M && xy.length) xy.push([x, xy[xy.length - 1][1]]); xy.push([x, yOf(q.y)]); } // a margin holds until the next basket
+  const pts = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" "), area = `${xy[0][0].toFixed(1)},${mid.toFixed(1)} ${pts} ${xy[xy.length - 1][0].toFixed(1)},${mid.toFixed(1)}`;
+  const breaks = ln ? [720, 1440, 2160, 2880].filter((t) => t < end - 60).map((t) => ({ x: t / end, l: t === 1440 ? "Half" : `End Q${t / 720}` })) : [];
+  const tens = M ? [-40, -30, -20, -10, 10, 20, 30, 40].filter((v) => v < hi && v > -lo) : [];
+  // each label takes the spot nearest its run that covers the least line and no earlier label (a label is about 31% wide, 13px tall)
+  const put: [number, number][] = [], seen = Array.from({ length: 100 }, () => [Infinity, -Infinity]);
+  for (let i = 1; i < xy.length; i++) for (let k = Math.floor(xy[i - 1][0] / 3); k <= Math.min(99, Math.floor(xy[i][0] / 3)); k++) { seen[k][0] = Math.min(seen[k][0], xy[i - 1][1], xy[i][1]); seen[k][1] = Math.max(seen[k][1], xy[i - 1][1], xy[i][1]); }
+  const labels = ln ? [...w!.labels].sort((a, b) => a.x - b.x).map((l) => {
+    const c = Math.min(82, Math.max(18, (100 * l.x) / end)), at = seen[Math.min(99, Math.floor((100 * l.x) / end))], y0 = Number.isFinite(at[0]) ? (at[0] + at[1]) / 2 : mid; let best = { x: c, top: 0, n: Infinity };
+    for (const x of [c, c - 8, c + 8, c - 16, c + 16]) for (let top = 0; top <= H - 13; top += 3) {
+      if (x < 17 || x > 83) continue;
+      const n = seen.filter(([a, b], k) => Math.abs(k - x) < 16 && b > top - 1 && a < top + 14).length + (put.some(([a, b]) => Math.abs(a - x) < 33 && Math.abs(b - top) < 14) ? 1e4 : 0) + (mid > top && mid < top + 13 ? 2 : 0) + Math.abs(x - c) / 20 + Math.abs(top + 6 - y0) / 30;
+      if (n < best.n) best = { x, top, n };
+    }
+    put.push([best.x, best.top]);
+    return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text)}</span>`; }).join("") : "";
+  const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
+  const k = `${M ? "m" : "w"}${g.id}-${Math.round(end)}`, hl = (y: number, c: string) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+  return `<div class="cv ${M ? "vm" : "vw"}"><p class="ct">${esc(title)}</p><div class="wpw">${M ? "" : `<div class="lab">ESPN's model</div>`}<div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
+<defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>
+<polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#${k}u)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#${k}d)"/>
+${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), "var(--line)")).join("")}${hl(mid, "var(--mut)")}
+<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${tens.filter((v) => yOf(v) > 10).map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${labels}</div>
+${breaks.length ? `<div class="qt4">${breaks.map((b) => `<span style="left:${(100 * b.x).toFixed(1)}%">${b.l}</span>`).join("")}</div>` : ""}
+<div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} ${M ? "ahead above" : "above"}</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} ${M ? "ahead below" : "below"}</span></div></div></div>`;
+}
+/** Win chances in game order. ESPN appends late corrections to its own list, so that list's last entry can be a quarter old. */
+const wps = (g: LiveGame) => (g.why && g.why.line.length > 1 ? g.why.line.map((q) => q.p) : g.wp);
+const wpNow = (g: LiveGame) => { const v = wps(g)[wps(g).length - 1] ?? 0.5; return { lead: v >= 0.5 ? g.home : g.away, p: Math.round(Math.max(v, 1 - v) * 100) }; };
+/** Live: where the model stands. Final: how close the loser got, by the model. */
+function wpTitle(g: LiveGame): string {
+  const nm = (s: "home" | "away") => { const t = g[s], x = who({ id: t.id, abbr: t.abbr, name: t.name, short: t.short, score: t.score }); return { n: x.n[0].toUpperCase() + x.n.slice(1), have: x.pl ? "have" : "has", ps: x.n.endsWith("s") ? "'" : "'s" }; };
+  if (g.state !== "post") { const { lead, p } = wpNow(g), t = nm(lead === g.home ? "home" : "away"); return p <= 52 ? "About a coin flip right now" : `${t.n} ${t.have} ${p === 8 || p === 11 || p === 18 || (p >= 80 && p < 90) ? "an" : "a"} ${p}% chance to win`; }
+  const t = nm(g.home.score > g.away.score ? "away" : "home"), best = Math.round(100 * Math.max(...wps(g).map((v) => (g.home.score > g.away.score ? 1 - v : v))));
+  return `${t.n}${t.ps} win chance ${best > 50 ? "got as high as" : "never topped"} ${best}%`;
+}
+/** One chart spot, two views. The choice lives on #live (data-chart), outside what the 20-second refresh replaces; win probability shows first (his pick). */
+export function gameChart(g: LiveGame): string {
+  const m = chartBox(g, "margin"), w = chartBox(g, "wp"); if (!m || !w) return (m || w).replace(/class="cv v[mw]"/, 'class="cv"');
+  const { lead, p } = wpNow(g), tab = (v: string, on: boolean, t: string) => `<button type="button" data-view="${v}" aria-pressed="${on}">${t}</button>`;
+  return `<div class="gc"><div class="sw" role="group" aria-label="Chart">${tab("wp", true, `Win probability${g.state === "post" ? "" : ` <small>${esc(lead.abbr)} ${p}%</small>`}`)}${tab("margin", false, "Score margin")}</div>${w}${m}</div>`;
 }
 
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
@@ -347,9 +419,9 @@ export function renderGame(g: LiveGame, pre = ""): string {
     const inj = g.injuries.length ? g.injuries.map((i) => `<tr><td class="k">${esc(g[i.side].abbr)}</td><td>${esc(i.name)} <b>${esc(i.status)}</b></td></tr>`).join("") : `<tr><td class="none" colspan="2">No one listed out.</td></tr>`;
     body = `<div class="sec">Injury report</div><div class="why"><table>${inj}</table></div>`;
   } else {
-    const mo = g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
+    const w = g.why, mo = w ? whyTable(w.rows) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).map((s, k) => top3(g.players, s).map((p, i) => `<div class="pl${k && !i ? " sep" : ""}"><span><span class="dt" style="display:inline-block;margin:0 8px 1px 0;background:${g[s].color}"></span>${esc(p.name)}</span><span>${p.pts} pts</span><span>${esc(secondary(p))}</span></div>`).join("")).join("");
-    body = `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${mo}</table></div>${wpSvg(g)}`;
+    body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${gameChart(g)}`;
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
     body = body + "%%PRE%%" + players;
   }
@@ -377,7 +449,10 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
-const tick=async()=>{if(document.hidden||el.firstElementChild?.dataset.state==="post")return;try{const r=await fetch(src,{cache:"no-store"});if(r.ok)el.innerHTML=await r.text()}catch(e){}};
+const chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem("chart",v)}catch(e){}}el.querySelectorAll(".sw button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"wp")))};
+try{if(localStorage.getItem("chart")==="margin")el.dataset.chart="margin"}catch(e){}chart();
+el.addEventListener("click",e=>{const b=e.target.closest(".sw button");if(b)chart(b.dataset.view)});
+const tick=async()=>{if(document.hidden||el.firstElementChild?.dataset.state==="post")return;try{const r=await fetch(src,{cache:"no-store"});if(r.ok){el.innerHTML=await r.text();chart()}}catch(e){}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
 setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()})}`;
 

@@ -98,6 +98,19 @@ interface Pos { id: number; item: number; speaker: string; facet: string; polari
 const POS_SQL = (vis: string) => `SELECT p.id, p.item_id item, p.speaker, p.facet, p.polarity, p.polarity_basis basis, p.centrality, p.speech_act act, p.word_count words, p.summary, substr(p.said_at,1,10) d, q.segment_id seg, q.quote, pe.role, pe.entity, CASE p.holder_kind WHEN 'source' THEN COALESCE(p.holder, p.attributed_source) ELSE NULL END relayed
   FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis' WHERE p.variant = 'main' AND p.status != 'held' AND ${vis}`;
 const BY_TOPIC: Record<Topic, RegExp> = { iq: /eval|scheme|defen|offen|rotation|coach|lineup|shoot|shot|role|outlook|perform|identity|develop|rebound|pass/i, trade_cap: /trade|contract|cap|roster|front_office|draft|value/i, insider: /injur|status|rumor|report|trade_market/i, off_court: /owner|media|league|officiat|business|lottery|schedule|tank/i, analytics: /shoot|shot|eval|perform|effic|offen|defen/i };
+/** The one skill a player ranking is about, or null for "best players". Without it, each candidate came with takes on anything (Dec 23 2026: a defense ranking had October words on Kessler, praised the day before). */
+interface Skill { ask: RegExp; say: RegExp; like: string[] } // like = the same words for the database: the last 60 days hold over 20,000 takes, more than one load may read
+const SKILLS: Skill[] = [
+  { ask: /defen[cs]|defend|stopper|rim protect|shot.?block/i, say: /defen[cs]|defend|stopper|rim.protect|protect\w* the rim|shot.?block|\bblocks\b/i, like: ["defen", "stopper", "rim%protect", "protect%the rim", "shot%block", "blocks"] },
+  { ask: /rebound/i, say: /rebound|the glass/i, like: ["rebound", "the glass"] },
+  { ask: /passer|passing|playmak/i, say: /\bpass(?:er|es|ing)|playmak|assist/i, like: ["passe", "passing", "playmak", "assist"] },
+  { ask: /shooter|shooting|three.?point|3.?point|from three|from deep/i, say: /shoot|three.?point|from (?:three|deep)|spacing/i, like: ["shoot", "three%point", "from three", "from deep", "spacing"] },
+];
+export function skillOf(plan: Plan): Skill | null {
+  if (plan.kind !== "rank" || (plan.rank_pool && plan.rank_pool !== "players" && plan.rank_pool !== "rookies")) return null;
+  const hit = SKILLS.map((k) => ({ k, n: plan.queries.filter((q) => k.ask.test(q)).length })).sort((x, y) => y.n - x.n)[0];
+  return hit.n * 2 > plan.queries.length ? hit.k : null; // most of the searches are about it, not one of several angles
+}
 function scorePos(p: Pos, plan: Plan): number {
   const text = `${p.facet} ${p.summary} ${p.quote}`.toLowerCase();
   return p.tier * 1.5 + (p.centrality === "headline" ? 1.5 : p.centrality === "segment" ? 1 : 0) + (p.role === "primary" ? 1.5 : 0) + (p.basis === "firm" ? 0.5 : 0) + (BY_TOPIC[plan.topic].test(p.facet) ? 1 : 0)
@@ -195,13 +208,16 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
 
   const pool = leagueWide ? tick("pool", (async () => {
     const from = plan.days ? since : plan.kind === "catchup" ? iso(new Date(now.getTime() - 30 * DAY)) : iso(new Date(now.getTime() - 60 * DAY));
-    const rp = plan.rank_pool, facet = rp === "contracts" ? "p.facet LIKE '%contract%'" : rp === "injuries" ? "p.facet LIKE '%injur%'" : rp === "rookies" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%rookie%' OR p.facet = 'player_eval')" : plan.kind === "rank" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%eval%' OR p.facet LIKE '%rank%' OR p.facet LIKE '%outlook%' OR p.facet LIKE '%value%')" : "p.centrality IN ('headline','segment')";
-    let rows = await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.said_at >= ? AND ${facet} ORDER BY (p.centrality = 'headline') DESC, p.said_at DESC LIMIT 9000`, [from]);
+    const rp = plan.rank_pool, facet = rp === "contracts" ? "p.facet LIKE '%contract%'" : rp === "injuries" ? "p.facet LIKE '%injur%'" : rp === "rookies" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%rookie%' OR p.facet = 'player_eval')" : plan.kind === "rank" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%eval%' OR p.facet LIKE '%rank%' OR p.facet LIKE '%outlook%' OR p.facet LIKE '%value%')" : "p.centrality IN ('headline','segment')", skill = skillOf(plan);
+    let rows = await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.said_at >= ? AND ${skill && rp !== "rookies" ? `(${skill.like.map((l) => `p.facet || ' ' || p.summary LIKE '%${l}%'`).join(" OR ")})` : facet} ORDER BY (p.centrality = 'headline') DESC, p.said_at DESC LIMIT 9000`, [from]);
     for (const p of rows) p.entity = fold(p.entity);
     const teams = new Set(TEAMS_FULL.map((t) => t.toLowerCase()));
     if (plan.kind === "rank" && rp !== "teams" && rp !== "topics") rows = rows.filter((p) => !teams.has(p.entity));
     if (rp === "teams") rows = rows.filter((p) => teams.has(p.entity));
     if (rp === "rookies" && d.qs) { const season = `${start.slice(0, 4)}-${String((+start.slice(0, 4) + 1) % 100).padStart(2, "0")}`; const vets = new Set((await d.qs("SELECT DISTINCT lower(p.name) n FROM players p JOIN stat_latest l ON l.entity_id = p.player_id AND l.entity_kind = 'player' AND l.source = 'pbpstats' AND l.season < ?", [season])).map((r) => fold(r.n))); rows = rows.filter((p) => !vets.has(p.entity) && (/rookie/i.test(p.facet + p.summary + p.quote) || rows.some((x) => x.entity === p.entity && /rookie/i.test(x.summary)))); }
+    const onSkill = skill ? rows.filter((p) => skill.say.test(`${p.facet} ${p.summary}`)) : [], bySkill = new Set(onSkill.map((p) => p.entity)).size >= 6; // too few takes on it: rank on everything, as before
+    if (bySkill) rows = onSkill;
+    else if (skill && rp !== "rookies") rows = (await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.said_at >= ? AND ${facet} ORDER BY (p.centrality = 'headline') DESC, p.said_at DESC LIMIT 9000`, [from])).map((p) => ({ ...p, entity: fold(p.entity) })).filter((p) => !teams.has(p.entity));
     const g = new Map<string, { e: string; eps: Set<number>; sp: Set<string>; pos: Set<string>; neg: Set<string>; rated: Set<string>; ps: Pos[]; s: number }>();
     const want = plan.rank_by === "worst" ? "negative" : "positive";
     for (const p of rows) {
@@ -211,13 +227,13 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     for (const x of g.values()) x.s = plan.kind === "rank" && rp !== "injuries" ? [...(want === "positive" ? x.pos : x.neg)].reduce((a, sp) => a + 1 + tierOf(R, sp, plan.topic).tier, 0) - 0.5 * (want === "positive" ? x.neg : x.pos).size : x.eps.size + 2 * x.rated.size;
     let top = [...g.values()].sort((a, b) => b.s - a.s).slice(0, plan.kind === "rank" ? 24 : 16);
     // praise finds pleasant surprises, not the best players, so a best-players list always covers the league leaders first
-    if (plan.kind === "rank" && want === "positive" && (rp === "players" || !rp)) {
+    if (plan.kind === "rank" && want === "positive" && (rp === "players" || !rp) && !bySkill) {
       const lead = (await epm(d).catch(() => [])).slice(0, 14).map((r) => g.get(nameWords(fold(r.name)).join(" "))).filter((x) => x != null);
       top = [...lead, ...top.filter((x) => !lead.includes(x))].slice(0, 24);
     }
     const name = (e: string) => e.replace(/\b[a-z]/g, (c) => c.toUpperCase());
     notes.push({ title: `Who the library talks about since ${from}`, text: top.map((x) => `${name(x.e)}: ${x.eps.size} episodes; ${x.pos.size} speakers positive, ${x.neg.size} negative${x.rated.size ? `; rated voices: ${[...x.rated].slice(0, 6).join(", ")}` : ""}`).join("\n") });
-    top.slice(0, 20).forEach((x, i) => { const lean = plan.kind === "rank" && rp !== "injuries" ? x.ps.filter((p) => p.polarity === want) : x.ps; const got = pickPos(lean.length ? lean : x.ps, i < 14 ? 2 : 1, 1, used); add(got, name(x.e), 3 - i * 0.1); const opp = pickPos(x.ps.filter((p) => p.polarity !== want && p.tier >= 2), i < 8 && plan.kind === "rank" ? 1 : 0, 1, used); add(opp, `${name(x.e)}, other side`); });
+    top.slice(0, 20).forEach((x, i) => { const lean = plan.kind === "rank" && rp !== "injuries" ? x.ps.filter((p) => p.polarity === want) : x.ps; const got = pickPos(lean.length ? lean : x.ps, i < 14 ? 2 : 1, 1, used); add(got, name(x.e), 3 - i * 0.1); if (bySkill) { const newest = x.ps.filter((p) => p.tier >= 2 && !used.has(p.seg)).sort((a, b) => b.d.localeCompare(a.d))[0]; if (newest && !got.some((p) => p.d >= newest.d)) { used.add(newest.seg); add([newest], `${name(x.e)}, newest`, 3.5 - i * 0.1); } } const opp = pickPos(x.ps.filter((p) => p.polarity !== want && p.tier >= 2), i < 8 && plan.kind === "rank" ? 1 : 0, 1, used); add(opp, `${name(x.e)}, other side`); });
   })()) : Promise.resolve();
 
   const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes));

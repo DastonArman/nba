@@ -1,6 +1,7 @@
 import type { Env } from "./ingest";
 import { queryPlayer, queryHistory, findPlayer } from "../stats/src/query";
 import { queryTeam } from "../stats/src/teamquery";
+import { linkedPlayerId } from "./kblinks";
 
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 export const QUERY_STATS_TOOL = {
@@ -26,7 +27,8 @@ export async function queryStats(env: Env, a: any) {
   }
   if (!a.player) throw new Error("pass player or team");
   if (a.history) {
-    const f: any = await findPlayer(env.STATS_DB, { name: String(a.player) });
+    let f: any = await findPlayer(env.STATS_DB, { name: String(a.player) });
+    if (!f.ok && !f.candidates) { const l = await linkedPlayerId(env, String(a.player)); if (l) f = await findPlayer(env.STATS_DB, { player_id: l.id }); } // library nickname ("steph curry"), linked only when unambiguous
     if (!f.ok) return { error: f.error, candidates: f.candidates };
     const h: any = await queryHistory(env.STATS_DB, { player_id: f.player.player_id, source: a.history.source, key: String(a.history.key), phase: a.phase === "playoffs" ? "playoffs" : "regular" });
     if (!h.ok) return { error: h.error };
@@ -34,7 +36,9 @@ export async function queryStats(env: Env, a: any) {
     return { player: f.player.name, source: h.source, metric: h.label, points: pts.map((p: any) => `${p.x}: ${Math.round(p.y * 10) / 10}`),
       chart: { type: "line", x: a.history.source === "pbpstats" ? "season" : "date", y: h.label, n: pts.length, note: "Simple line chart, label the source and keep sample-size caveats (shooting % is noisy in short seasons)." }, ...(h.note ? { note: h.note } : {}) };
   }
-  const r: any = await queryPlayer(env.STATS_DB, { name: String(a.player ?? ""), season: a.season ? String(a.season) : undefined,
+  let pid: number | undefined;
+  if (!(await findPlayer(env.STATS_DB, { name: String(a.player ?? "") })).ok) { const l = await linkedPlayerId(env, String(a.player ?? "")); if (l) pid = l.id; }
+  const r: any = await queryPlayer(env.STATS_DB, { player_id: pid, name: String(a.player ?? ""), season: a.season ? String(a.season) : undefined,
     phase: a.phase === "playoffs" ? "playoffs" : "regular", tier: a.tier === "core" ? "core" : "broad", keys: Array.isArray(a.metrics) ? a.metrics.map(String).slice(0, 30) : undefined });
   if (!r.ok) return { error: r.error, candidates: r.candidates };
   const ord = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as any)[n % 10] ?? "th");

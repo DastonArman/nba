@@ -1,20 +1,24 @@
 /**
- * Pregame read: a short per-game synthesis (season so far, storylines, rotation check) written by Haiku 5.5
- * from the stats database + the library, built only the first time someone opens that game, then saved.
- * Numbers on screen come from the database directly; the model writes only the short sentences.
+ * Pregame read (v3): who should win and why, how each season has gone, who's out, what could swing tonight, and three or four players who matter.
+ * Code builds the evidence (src/livepack.ts), Haiku 5.5 writes the sentences, code checks each line against the evidence and drops what doesn't hold.
+ * Built only the first time someone opens that game, then saved.
  */
 import type { Env } from "./ingest";
 import { esc } from "./ui";
 import { MODELS, PRICES } from "./kbreplay";
 import type { Side } from "./live";
-import { buildPack, packText, checkRead, READ_SYSTEM, READ_SCHEMA, type PackSide } from "./livepack";
+import { buildPack, packText, checkRead, repairNote, mergeChecked, fillGaps, READ_SYSTEM, READ_SCHEMA, type PackSide, type OutRow } from "./livepack";
 
+type S = "away" | "home";
 export interface PreRead {
-  v: 2; season: { side: "away" | "home"; text: string }[]; storylines: string[];
-  players: { name: string; side: "away" | "home"; text: string }[];
-  takes: { speaker: string; show: string; date: string; quote: string; link: string | null }[];
-  dropped: number; stats_as_of: string | null; model: string; usd: number; at: string;
+  v: 3; verdict: string; rec: Record<S, string>; season: { side: S; text: string }[]; out: OutRow[];
+  watch: { chip: string; call: string | null; lead: string; text: string }[];
+  players: { name: string; side: S; call: string | null; text: string }[];
+  takes: { speaker: string; show: string; episode: string; date: string; quote: string; link: string | null }[];
+  regulars: { side: S; name: string }[]; dropped: number; tries: number; stats_as_of: string | null; players_as_of: string | null; model: string; usd: number; at: string;
 }
+/** Reads saved before Dec 24 2026. Still shown for games already played; a game that hasn't finished gets a new one. */
+interface OldRead { v: 2; season: { side: S; text: string }[]; storylines: string[]; players: { name: string; side: S; text: string }[]; stats_as_of: string | null; at: string }
 
 const LIVE_READS_DDL = "CREATE TABLE IF NOT EXISTS live_reads (event_id TEXT PRIMARY KEY, at INTEGER NOT NULL, model TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, status TEXT NOT NULL, read TEXT, error TEXT)";
 export const ensureLiveReads = (env: Env) => env.DB.prepare(LIVE_READS_DDL).run();
@@ -34,43 +38,55 @@ export async function callHaiku(env: Env, system: string, user: string, schema: 
   });
   if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const j: any = await res.json();
-  if (j.stop_reason === "refusal") throw new Error("model declined");
   const text = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
   const p = PRICES[model], u = j.usage ?? {};
   const usd = (((u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) * 1.25 + (u.cache_read_input_tokens ?? 0) * 0.1) * p.in + (u.output_tokens ?? 0) * p.out) / 1e6;
-  if (j.stop_reason === "max_tokens") throw new Error(`cut off at ${u.output_tokens} output tokens`);
-  if (!text.trim()) throw new Error(`empty reply (stop ${j.stop_reason}, blocks ${(j.content ?? []).map((b: any) => b.type).join(",")})`);
-  return { data: JSON.parse(text), usd };
+  // A bad reply was still paid for, so the cost travels with the error.
+  const bad = (msg: string) => Object.assign(new Error(msg), { usd });
+  if (j.stop_reason === "refusal") throw bad("model declined");
+  if (j.stop_reason === "max_tokens") throw bad(`cut off at ${u.output_tokens} output tokens`);
+  if (!text.trim()) throw bad(`empty reply (stop ${j.stop_reason}, blocks ${(j.content ?? []).map((b: any) => b.type).join(",")})`);
+  try { return { data: JSON.parse(text), usd }; } catch { throw bad(`reply is not JSON: ${text.slice(0, 80)}`); }
 }
 
 /**
- * Builds and stores the read. Safe to call twice: the second call sees the stored row and returns.
- * Evidence pack (src/livepack.ts) -> Haiku -> checkRead drops any line whose numbers, refs or quotes aren't in the evidence.
+ * Builds and stores the read. One statement claims the game, so two people opening it together pay for one read.
+ * Every call's cost is added to the row as soon as it is known, and stays there through a failure or a rebuild, so the site cap sees all of it.
+ * At most two calls: the second only when the first is missing its verdict, a season line or most of the points.
  */
 export async function buildRead(env: Env, g: { id: string; away: Side; home: Side }, budgetOk: () => Promise<boolean>, now = new Date(), llm: typeof callHaiku = callHaiku): Promise<PreRead | null> {
   await ensureLiveReads(env);
-  const have = await env.DB.prepare("SELECT status, at FROM live_reads WHERE event_id = ?").bind(g.id).first<{ status: string; at: number }>();
-  if (have?.status === "ok") return null;
-  if (have?.status === "building" && have.at > now.getTime() / 1000 - 120) return null;
   if (!(await budgetOk())) return null;
   const at = Math.floor(now.getTime() / 1000);
-  await env.DB.prepare("INSERT OR REPLACE INTO live_reads (event_id, at, model, usd, status) VALUES (?, ?, ?, 0, 'building')").bind(g.id, at, MODELS.haiku).run();
+  const claim = await env.DB.prepare(`INSERT INTO live_reads (event_id, at, model, usd, status) VALUES (?, ?, ?, 0, 'building')
+    ON CONFLICT(event_id) DO UPDATE SET at = excluded.at, model = excluded.model, status = 'building', error = NULL
+    WHERE NOT (live_reads.status = 'building' AND live_reads.at > ?) AND NOT (live_reads.status = 'ok' AND COALESCE(json_extract(live_reads.read, '$.v'), 0) = 3)`).bind(g.id, at, MODELS.haiku, at - 120).run();
+  if (!claim.meta.changes) return null;
+  let usd = 0;
+  const paid = async (x: number) => { if (!x) return; usd += x; await env.DB.prepare("UPDATE live_reads SET usd = usd + ? WHERE event_id = ?").bind(x, g.id).run(); };
+  const ask = async (user: string) => { try { const r = await llm(env, READ_SYSTEM, user, READ_SCHEMA); await paid(r.usd); return r.data; } catch (e) { await paid(Number((e as { usd?: number })?.usd) || 0); throw e; } };
   try {
     if (!env.STATS_DB) throw new Error("stats database is not connected");
     const ps = (s: Side): PackSide => ({ espn_id: s.id, abbr: s.abbr, name: s.name, short: s.short, record: s.record });
     const pg = { away: ps(g.away), home: ps(g.home) };
-    const pack = await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now);
-    const { data, usd } = await llm(env, READ_SYSTEM, packText(pack, pg), READ_SCHEMA);
-    const c = checkRead(data, pack);
+    const pack = await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), text = packText(pack, pg);
+    const first = await ask(text); let c = checkRead(first, pack), tries = 1;
+    const fix = repairNote(c, pack);
+    if (fix && (await budgetOk())) {
+      tries = 2;
+      try { c = mergeChecked(c, checkRead(await ask(`${text}\n\n## Your last draft\n${JSON.stringify(first)}\n\n${fix}`), pack)); } catch (e) { c.dropped.push({ where: "second try", text: "", why: String((e as Error).message ?? e).slice(0, 200) }); }
+    }
+    c = fillGaps(c, pack, pg);
+    if (!c.verdict && !c.season.length) throw new Error("no line passed the check and there are no team stats to fall back on");
     const byId = new Map(pack.items.map((i) => [i.id, i]));
-    const used = new Set(c.storylines.flatMap((x) => x.refs).filter((r) => byId.get(r)?.kind === "take"));
+    const used = new Set([c.verdict, ...c.season, ...c.watch, ...c.players].flatMap((x) => x?.refs ?? []).filter((r) => byId.get(r)?.kind === "take"));
     const read: PreRead = {
-      v: 2, season: c.season.map((x) => ({ side: x.side, text: x.text })), storylines: c.storylines.map((x) => x.text),
-      players: c.players.map((x) => ({ name: x.name, side: byId.get(x.ref)!.side as "away" | "home", text: x.text })),
-      takes: [...used].map((r) => { const t = byId.get(r)!; return { speaker: t.speaker!, show: t.show!, date: t.date!, quote: t.quote ?? "", link: t.link ?? null }; }),
-      dropped: c.dropped.length, stats_as_of: pack.stats_as_of, model: MODELS.haiku, usd, at: now.toISOString(),
+      v: 3, verdict: c.verdict?.text ?? "", rec: { away: g.away.record, home: g.home.record }, season: c.season.map((x) => ({ side: x.side, text: x.text })), out: pack.out,
+      watch: c.watch.map((x) => ({ chip: x.chip, call: x.call, lead: x.lead, text: x.text })), players: c.players.map((x) => ({ name: x.name, side: byId.get(x.ref)!.side as S, call: x.call, text: x.text })),
+      takes: [...used].map((r) => { const t = byId.get(r)!; return { speaker: t.speaker!, show: t.show!, episode: t.episode ?? "", date: t.date!, quote: t.quote ?? "", link: t.link ?? null }; }),
+      regulars: pack.regulars, dropped: c.dropped.length, tries, stats_as_of: pack.stats_as_of, players_as_of: pack.players_as_of, model: MODELS.haiku, usd, at: now.toISOString(),
     };
-    await env.DB.prepare("UPDATE live_reads SET status='ok', usd=?, read=?, error=? WHERE event_id=?").bind(usd, JSON.stringify(read), c.dropped.length ? JSON.stringify(c.dropped).slice(0, 2000) : null, g.id).run();
+    await env.DB.prepare("UPDATE live_reads SET status='ok', read=?, error=? WHERE event_id=?").bind(JSON.stringify(read), c.dropped.length ? JSON.stringify(c.dropped).slice(0, 2000) : null, g.id).run();
     return read;
   } catch (e) {
     await env.DB.prepare("UPDATE live_reads SET status='failed', error=? WHERE event_id=?").bind(String((e as Error).message ?? e).slice(0, 300), g.id).run();
@@ -78,29 +94,56 @@ export async function buildRead(env: Env, g: { id: string; away: Side; home: Sid
   }
 }
 
-export async function storedRead(env: Env, id: string): Promise<{ status: string; read: PreRead | null; at: number } | null> {
+/** status "old" = written by the previous version for a game that may not have been played yet, so the game page builds a new one. */
+export async function storedRead(env: Env, id: string, now = Date.now()): Promise<{ status: string; read: PreRead | null; at: number } | null> {
   await ensureLiveReads(env);
   const r = await env.DB.prepare("SELECT status, read, at FROM live_reads WHERE event_id = ?").bind(id).first<{ status: string; read: string | null; at: number }>();
-  return r ? { status: r.status, read: r.read ? JSON.parse(r.read) : null, at: r.at } : null;
+  if (!r) return null;
+  const read = r.read ? JSON.parse(r.read) : null;
+  return { status: r.status === "ok" && read?.v !== 3 && now / 1000 - r.at < 12 * 3600 ? "old" : r.status, read, at: r.at };
 }
 
 const short = (n: string) => { const p = n.split(" "); return p.length > 1 && !/^(Jr\.?|Sr\.?|II|III|IV)$/.test(p[p.length - 1]) ? p.slice(1).join(" ") : p.slice(-2).join(" "); };
-export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: boolean): string {
-  if (r?.v !== 2) return "";
+const day = (d: string) => new Date(d.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const row = (tag: string, html: string, call?: string | null) => `<tr><td class="k">${esc(tag)}${call ? `<em>${esc(call)}</em>` : ""}</td><td>${html}</td></tr>`;
+
+/** One line a team: tonight's absences first, then the doubtful ones, then those out for a long time. Written by code from ESPN's report, never by the model. */
+function outLine(out: OutRow[], s: S): string {
+  const mine = out.filter((o) => o.side === s && o.regular && o.avail !== "probable"), name = (o: OutRow) => `${esc(short(o.name))}${o.what ? ` (${esc(o.what)})` : ""}`;
+  const part = (label: string, f: (o: OutRow) => boolean) => { const xs = mine.filter(f); return xs.length ? `<b>${label}:</b> ${xs.map(name).join(", ")}.` : ""; };
+  return [part("Out", (o) => o.avail === "out" && o.since === "new"), part("Doubtful", (o) => o.avail === "doubtful"), part("Questionable", (o) => o.avail === "questionable"), part("No word yet for tonight", (o) => o.avail === "unclear"), part("Out most of the season", (o) => o.avail === "out" && o.since === "long")].filter(Boolean).join(" ") || "No regulars out or in doubt.";
+}
+/** What ESPN's live list says now against what it said when the read was written. The page's list uses short names ("J. Morant") and only marks "Out" reliably. */
+export function sinceWritten(r: PreRead, inj: { side: S; name: string; status: string }[]): string[] {
+  if (!inj.length) return [];
+  const nm = (n: string) => n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.]/g, ""), key = (n: string) => { const p = nm(n).split(" "); return `${p[0][0]} ${p.slice(1).join(" ")}`; };
+  const nowOut = new Set(inj.filter((i) => /^out/i.test(i.status)).map((i) => `${i.side} ${key(i.name)}`)), was = new Map(r.out.map((o) => [`${o.side} ${key(o.name)}`, o])), res: string[] = [];
+  for (const p of r.regulars) if (nowOut.has(`${p.side} ${key(p.name)}`) && was.get(`${p.side} ${key(p.name)}`)?.avail !== "out") res.push(`${short(p.name)} is now out.`);
+  for (const o of r.out) if (o.regular && o.avail === "out" && !nowOut.has(`${o.side} ${key(o.name)}`)) res.push(`${short(o.name)} is no longer listed as out.`);
+  return res;
+}
+export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: string; injuries?: { side: S; name: string; status: string }[] }, open: boolean): string {
+  const old = (r as unknown as OldRead)?.v === 2 ? (r as unknown as OldRead) : null;
+  if (r?.v !== 3 && !old) return "";
+  const box = (inner: string) => `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary><div class="inner">${inner}</div></details>`;
   const saved = new Date(r.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
-  const tag = (s: "home" | "away" | null) => (s ? esc(g[s].abbr) : "Both");
-  const tbl = (label: string, rows: string) => (rows ? `<div class="rl">${label}</div><table class="rt">${rows}</table>` : "");
-  const season = r.season.map((x) => `<tr><td class="k">${tag(x.side)}</td><td>${esc(x.text)}</td></tr>`).join("");
-  const story = r.storylines.map((x) => `<tr><td class="k">Watch</td><td>${esc(x)}</td></tr>`).join("");
-  const rot = (["away", "home"] as const).map((s) => r.players.filter((p) => p.side === s).map((p) => `<tr><td class="k">${esc(g[s].abbr)}</td><td><b>${esc(short(p.name))}</b> ${esc(p.text)}</td></tr>`).join("")).join("");
-  const takes = r.takes.length ? `<details class="qs"><summary>Quotes behind this (${r.takes.length})</summary>${r.takes.map((q) => `<p class="qt">“${esc(q.quote)}”</p><div class="by">${esc(q.speaker)}, ${esc(q.show)}, ${esc(q.date)}${q.link ? ` · <a href="${esc(q.link)}" rel="noopener">source</a>` : ""}</div>`).join("")}</details>` : "";
-  return `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary><div class="inner">
-${tbl("Season so far", season)}${tbl("Storylines tonight", story)}${tbl("Rotation check", rot)}${takes}
-<div class="src">Numbers: PBPStats${r.stats_as_of ? `, as of ${esc(r.stats_as_of)}` : ""}; EPM: Dunks &amp; Threes; DARKO; injuries: ESPN. Takes: your library, last 3 weeks. Written by Haiku from those and checked line by line against them, saved ${esc(saved)} ET.</div></div></details>`;
+  const first = (tag: string, i: number) => (i ? "" : tag);
+  if (old) return box(`<div class="why"><table>${old.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join("")}${old.storylines.map((x, i) => row(first("Watch", i), esc(x))).join("")}${old.players.map((x, i) => row(first("Players", i), `<b>${esc(short(x.name))}:</b> ${esc(x.text)}`)).join("")}</table></div><div class="src">PBPStats${old.stats_as_of ? `, as of ${esc(old.stats_as_of)}` : ""}. Written ${esc(saved)} ET.</div>`);
+  const changed = g.state === "pre" || g.state === undefined ? sinceWritten(r, g.injuries ?? []) : [];
+  const rows = [
+    ...r.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${esc(x.text)}`)),
+    ...(["away", "home"] as const).map((s, i) => row(first("Who's out", i), `<b>${esc(g[s].abbr)}</b> ${outLine(r.out, s)}`)),
+    ...r.watch.map((x) => row(x.chip, `<b>${esc(x.lead)}.</b> ${esc(x.text)}`, x.call)),
+    ...r.players.map((x, i) => row(first("Players", i), `<b>${esc(short(x.name))} (${esc(g[x.side].abbr)}):</b> ${esc(x.text)}`, x.call)),
+  ].join("");
+  // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
+  const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
+  const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => Date.parse(`${b} 2000`) - Date.parse(`${a} 2000`));
+  const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${q.link ? `<a href="${esc(q.link)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
+  return box(`${r.verdict ? `<p class="pv">${esc(r.verdict)}</p>` : ""}${changed.length ? `<p class="chg"><b>Since this was written:</b> ${esc(changed.join(" "))}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
+<div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by Haiku ${esc(saved)} ET, each line checked against those numbers</div>`);
 }
 export const READ_CSS = `.qt{margin:8px 0 0;font-size:14px}.by{font-size:13px;color:var(--mut)}
-.pre .rl{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:6px 0 2px;border-bottom:3px solid var(--acc);padding-bottom:4px}
-.pre table.rt{font-size:14.5px;margin-bottom:10px}.pre .rt td{padding:8px 0;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.4}.pre .rt tr:last-child td{border-bottom:0}
-.pre .rt td.k{width:64px;padding-right:8px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding-top:10px}
-details.qs summary{cursor:pointer;font-size:13px;font-weight:700;padding:6px 0}`;
-
+.pre .pv{font:700 19px/1.32 Georgia,ui-serif,serif;margin:4px 0 12px;color:var(--fg)}.pre .chg{font-size:14px;margin:0 0 10px;border-left:3px solid var(--acc);padding-left:9px}
+.pre .why td{color:var(--mut)}.pre .why td b{color:var(--fg)}.pre .why td.k{color:var(--fg)}
+details.qs summary{cursor:pointer;font-size:13px;font-weight:700;padding:8px 0}`;
