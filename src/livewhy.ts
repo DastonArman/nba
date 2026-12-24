@@ -1,0 +1,385 @@
+/**
+ * "Why it's going this way": the live page's bullets, its one-line verdict and the win line's title.
+ * Pure rules over ESPN's play-by-play plus season baselines. No AI, no cost, no invented detail: every number is counted from plays.
+ *
+ * The engine splits the current margin into parts that add up to it exactly (home minus away):
+ *   threes + twos   points made above what these shooters usually make on these shots
+ *   mix             better shots (rim and threes instead of long twos)
+ *   oreb, to, ft    extra shots from offensive rebounds, shots lost to turnovers, points from free-throw trips
+ *   ftmake          free throws made above the shooters' usual rate
+ *   pace            leftover possessions (quarter ends, team rebounds)
+ * Bullets are ranked by how many points of margin they explain, so a loud stat that isn't moving the game stays out.
+ */
+import { esc } from "./ui";
+
+export type HA = "home" | "away";
+export interface WhySide { id: string; abbr: string; name: string; short: string; score: number }
+export interface ShotBase { m: number; a: number }
+export interface PlayerBase { three: ShotBase; rim: ShotBase; mid: ShotBase; ft: ShotBase; ppg: number; mpg: number; gp: number }
+/** Per-game team habits, so "tonight vs usual" is one multiplication by the share of the game played. */
+export interface TeamBase { to: number; fta: number; gp: number }
+export interface LeagueBase { three: number; rim: number; mid: number; ft: number }
+export interface WhyBase { players: Map<string, PlayerBase>; teams: Map<string, TeamBase>; league: LeagueBase }
+export const LEAGUE_DEFAULT: LeagueBase = { three: 0.36, rim: 0.66, mid: 0.43, ft: 0.78 };
+
+type F = "threes" | "twos" | "mix" | "oreb" | "to" | "ftall";
+export interface WhyRow { side: HA; tag: string; fact: string; sub: string; call?: string; pts: number; key: string; f?: F }
+export interface SwingLabel { x: number; text: string; side: HA }
+export interface Why { verdict: string; cites: { f: F; side: HA }[]; rows: WhyRow[]; title: string; labels: SwingLabel[]; line: { x: number; p: number }[]; diff: { x: number; y: number }[]; parts: Record<string, number>; margin: number }
+
+/* ---------- plays ---------- */
+type Kind = "three" | "rim" | "mid" | "ft" | "to" | "oreb" | "dreb" | "foul" | "other";
+export interface Ev { id: string; k: Kind; side: HA | null; who: string; made: boolean; pts: number; t: number; period: number; clock: string; home: number; away: number }
+const other = (s: HA): HA => (s === "home" ? "away" : "home");
+const secs = (c: string) => { const m = /^(\d+):(\d+)/.exec(c); return m ? +m[1] * 60 + +m[2] : parseFloat(c) || 0; };
+const tOf = (period: number, clock: string) => (period <= 4 ? (period - 1) * 720 + 720 - secs(clock) : 2880 + (period - 5) * 300 + 300 - secs(clock));
+const TO = /turnover|^traveling|^palming|double dribble/i;
+export function parsePlays(j: any, homeId: string): Ev[] {
+  const out: Ev[] = [];
+  for (const p of j?.plays ?? []) {
+    const type = String(p.type?.text ?? "").replace(/\s+/g, " "), text = String(p.text ?? "");
+    const tid = String(p.team?.id ?? ""), side: HA | null = tid ? (tid === homeId ? "home" : "away") : null;
+    const who = String(p.participants?.[0]?.athlete?.id ?? "");
+    let k: Kind = "other";
+    if (/^free throw/i.test(type)) k = "ft";
+    else if (/heave/i.test(type) && !p.scoringPlay) k = "other"; // missed end-of-quarter heaves no longer count as attempts
+    else if (p.shootingPlay) {
+      const c = p.coordinate, d = c && c.x > -100 ? Math.hypot(c.x - 25, c.y) : NaN, ft = /(\d+)-foot/.exec(text);
+      const three = p.pointsAttempted === 3 || p.scoreValue === 3 || /three point/i.test(text);
+      k = three ? "three" : (ft ? +ft[1] : Number.isFinite(d) ? d : /dunk|layup/i.test(type) ? 1 : 10) <= 4 || /dunk|layup|tip/i.test(type) ? "rim" : "mid";
+    } else if (/offensive rebound/i.test(type)) k = "oreb";
+    else if (/defensive rebound/i.test(type)) k = "dreb";
+    else if (TO.test(type)) k = "to";
+    else if (/foul/i.test(type) && !/technical/i.test(type)) k = "foul";
+    const period = +(p.period?.number ?? 0) || 1, clock = String(p.clock?.displayValue ?? "0:00");
+    out.push({ id: String(p.id ?? ""), k, side, who, made: !!p.scoringPlay, pts: p.scoringPlay ? +p.scoreValue || 0 : 0, t: tOf(period, clock), period, clock, home: +p.homeScore || 0, away: +p.awayScore || 0 });
+  }
+  return out;
+}
+
+interface Tally { three: ShotBase; rim: ShotBase; mid: ShotBase; ft: ShotBase; oreb: number; to: number; pf: number; pts: number }
+const tally = (): Tally => ({ three: { m: 0, a: 0 }, rim: { m: 0, a: 0 }, mid: { m: 0, a: 0 }, ft: { m: 0, a: 0 }, oreb: 0, to: 0, pf: 0, pts: 0 });
+interface Box { teams: Record<HA, Tally>; players: Map<string, Tally & { side: HA }>; second: Record<HA, number>; offTo: Record<HA, number> }
+export function boxFrom(evs: Ev[]): Box {
+  const teams = { home: tally(), away: tally() }, players: Box["players"] = new Map(), second = { home: 0, away: 0 }, offTo = { home: 0, away: 0 };
+  let poss: HA | null = null, chance = false, afterTo = false;
+  for (const e of evs) {
+    if (!e.side) continue;
+    let p = players.get(e.who);
+    if (e.who && !p) players.set(e.who, (p = { ...tally(), side: e.side }));
+    const both = p ? [teams[e.side], p] : [teams[e.side]];
+    const off = e.k === "three" || e.k === "rim" || e.k === "mid" || e.k === "ft" || e.k === "oreb" || e.k === "to";
+    if (off && e.side !== poss) { poss = e.side; chance = false; afterTo = false; }
+    if (e.k === "dreb") { poss = e.side; chance = false; afterTo = false; }
+    if (e.k === "three" || e.k === "rim" || e.k === "mid" || e.k === "ft") {
+      for (const b of both) { b[e.k].a++; if (e.made) b[e.k].m++; b.pts += e.pts; }
+      if (chance) second[e.side] += e.pts;
+      if (afterTo) offTo[e.side] += e.pts;
+    } else if (e.k === "oreb") { if (e.who) for (const b of both) b.oreb++; chance = true; }
+    else if (e.k === "to") { for (const b of both) b.to++; poss = other(e.side); chance = false; afterTo = true; }
+    else if (e.k === "foul") for (const b of both) b.pf++;
+  }
+  return { teams, players, second, offTo };
+}
+
+/* ---------- expected makes: season rate pulled toward the league by sample size (k = p(1-p) / spread of true talent^2) ---------- */
+const K = { three: 250, rim: 90, mid: 120, ft: 30 };
+type Zone = keyof typeof K;
+export const rate = (b: WhyBase, who: string, z: Zone) => { const s = b.players.get(who)?.[z] ?? { m: 0, a: 0 }; return (s.m + b.league[z] * K[z]) / (s.a + K[z]); };
+/** Chance of at least m makes in n tries at rate p. */
+export function tail(m: number, n: number, p: number): number {
+  let s = 0, c = 1;
+  for (let i = 0; i <= n; i++) { if (i >= m) s += c * p ** i * (1 - p) ** (n - i); c = (c * (n - i)) / (i + 1); }
+  return s;
+}
+
+export function decompose(box: Box, b: WhyBase): Record<string, number> {
+  const one = (s: HA) => {
+    const T = box.teams[s], exp = { three: 0, rim: 0, mid: 0, ft: 0 };
+    for (const [id, p] of box.players) if (p.side === s) for (const z of ["three", "rim", "mid", "ft"] as Zone[]) exp[z] += p[z].a * rate(b, id, z);
+    const fga = T.three.a + T.rim.a + T.mid.a, x = 3 * exp.three + 2 * (exp.rim + exp.mid);
+    return { fga, x, three: 3 * (T.three.m - exp.three), twos: 2 * (T.rim.m + T.mid.m - exp.rim - exp.mid), ftx: exp.ft, ftmake: T.ft.m - exp.ft, fta: T.ft.a, oreb: T.oreb, to: T.to, poss: fga + 0.44 * T.ft.a - T.oreb + T.to };
+  };
+  const h = one("home"), a = one("away"), fga = (h.fga + a.fga) / 2, v = h.fga && a.fga ? (h.x / h.fga + a.x / a.fga) / 2 : 1.1;
+  return {
+    threes: h.three - a.three, twos: h.twos - a.twos, mix: h.fga && a.fga ? fga * (h.x / h.fga - a.x / a.fga) : 0,
+    oreb: v * (h.oreb - a.oreb), to: -v * (h.to - a.to), ft: h.ftx - a.ftx - v * 0.44 * (h.fta - a.fta), ftmake: h.ftmake - a.ftmake, pace: v * (h.poss - a.poss),
+  };
+}
+
+/* ---------- words ---------- */
+/** "Cleveland leads" but "The Lakers lead": the two LA teams go by nickname. */
+export function who(s: WhySide): { n: string; pl: boolean } {
+  const city = (s.name.endsWith(s.short) ? s.name.slice(0, -s.short.length) : s.name.replace(/\s+\S+$/, "")).trim().replace(/ Trail$/, "");
+  return !city || /^(LA|Los Angeles)$/i.test(city) ? { n: `the ${s.short}`, pl: true } : { n: city, pl: false };
+}
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const has = (w: { pl: boolean }, one: string, many: string) => (w.pl ? many : one);
+const poss = (w: { n: string }) => (w.n.endsWith("s") ? w.n + "'" : w.n + "'s");
+const pc = (x: number) => Math.round(100 * x);
+const pn = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
+const last = (n: string) => { const p = n.replace(/^[A-Z][A-Za-z']*\.\s+/, ""); return p || n; };
+
+export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; base: WhyBase }
+
+/* ---------- runs ---------- */
+interface Run { side: HA; a: number; b: number; i: number; j: number }
+/** Most lopsided stretch between two scoring plays; `from` limits how far back it may start. */
+function bestRun(sc: Ev[], from: number, maxSecs: number): Run | null {
+  let best: Run | null = null, bestV = 0;
+  for (let i = 0; i < sc.length; i++) {
+    if (sc[i].t < from) continue;
+    let h = 0, a = 0;
+    for (let j = i; j < sc.length && sc[j].t - sc[i].t <= maxSecs; j++) {
+      if (sc[j].side === "home") h += sc[j].pts; else a += sc[j].pts;
+      const d = Math.abs(h - a), lo = Math.min(h, a), hi = Math.max(h, a), v = d - 0.5 * lo;
+      if (d >= 8 && lo * 3 <= hi && v > bestV) { bestV = v; best = { side: h > a ? "home" : "away", a: hi, b: lo, i, j }; }
+    }
+  }
+  return best;
+}
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+
+/* ---------- main ---------- */
+export function explain(g: WhyInput): Why | null {
+  const { evs, base } = g, live = g.state === "in";
+  if (evs.filter((e) => e.k !== "other").length < 12) return null;
+  const now = live ? tOf(g.period, g.clock) : evs[evs.length - 1].t;
+  const frac = Math.max(0.02, now / 2880), left = Math.max(0, (g.period <= 4 ? 2880 : 2880 + (g.period - 4) * 300) - now);
+  const box = boxFrom(evs), parts = decompose(box, base), margin = g.home.score - g.away.score;
+  const W = { home: who(g.home), away: who(g.away) }, nm = (id: string) => last(g.names.get(id) ?? "?");
+  const line = winLine(g, evs), wpNow = line.length ? line[line.length - 1].p : null; // not g.wp's last entry: ESPN adds late corrections there with old numbers
+  const sure = wpNow == null ? 0 : Math.max(wpNow, 1 - wpNow), am = Math.abs(margin);
+  // "All but over" needs a lead the clock can't give back: (lead - 3)^2 past half the seconds left. ESPN's model alone called a 14-point lead that got tied.
+  const over = live && frac > 0.5 && am >= 7 && (am - 3) ** 2 > 0.5 * left && (sure >= 0.985 || am >= 25);
+  const callable = live && !over && left >= 180;
+  const rows: WhyRow[] = [], usual = (s: HA, k: "to" | "fta") => { const t = base.teams.get(g[s].id); return t && t.gp >= 5 ? t[k] * Math.min(1.1, frac) : null; };
+  const push = (r: WhyRow) => { if (Math.abs(r.pts) > 0) rows.push(r); };
+  const byNow = live ? "by now" : "in a game";
+
+  /* shooting: name the player when one shooter is most of it, else the team */
+  const flags = (evs2: Ev[]) => { // who looked hot or cold through these plays
+    const f = new Map<string, "hot" | "cold">();
+    for (const [id, p] of boxFrom(evs2).players) { const r = rate(base, id, "three"), { m, a } = p.three; if (a >= 3 && tail(m, a, r) < 0.12 && r < 0.4) f.set(id, "hot"); else if (a >= 5 && 1 - tail(m + 1, a, r) < 0.2) f.set(id, "cold"); }
+    return f;
+  };
+  const nowF = flags(evs), before = live ? null : flags(evs.filter((e) => e.t <= 2160));
+  const callFor = (id: string): string | undefined => {
+    if (live) { const f = nowF.get(id); return callable && f ? (f === "hot" ? "likely to cool" : "likely to warm up") : undefined; }
+    const f = before?.get(id); if (!f) return undefined;
+    const q4 = evs.filter((e) => e.t > 2160 && e.k === "three" && e.who === id), m = q4.filter((e) => e.made).length, r = rate(base, id, "three");
+    if (q4.length < 2) return undefined;
+    return f === "hot" ? (m / q4.length >= r + 0.1 ? "stayed hot" : m / q4.length < r ? "cooled off" : undefined) : m / q4.length >= r ? "warmed up late" : m / q4.length < 0.2 ? "never warmed up" : undefined;
+  };
+  const resid3 = [...box.players].map(([id, p]) => ({ id, p, d: 3 * (p.three.m - p.three.a * rate(base, id, "three")) }));
+  const line3 = (id: string) => {
+    const s = base.players.get(id)?.three;
+    if (!s || s.a < 20) return "Few threes on record this season.";
+    const c = pc(s.m / s.a), r = rate(base, id, "three");
+    return `${c}% on ${s.a} threes this season${r >= 0.4 ? ", so less of a fluke for him" : s.a < 80 ? ", a small sample" : ""}.`;
+  };
+  const N = { home: W.home.n.replace(/^the /, ""), away: W.away.n.replace(/^the /, "") };
+  const expZ = (s: HA, z: Zone) => [...box.players].reduce((n, [id, p]) => (p.side === s ? n + p[z].a * rate(base, id, z) : n), 0);
+  const residAll = (id: string, p: Tally) => 3 * (p.three.m - p.three.a * rate(base, id, "three")) + 2 * (p.rim.m - p.rim.a * rate(base, id, "rim") + p.mid.m - p.mid.a * rate(base, id, "mid"));
+  // threes, one shooter at a time
+  for (const s of ["home", "away"] as HA[]) for (const x of resid3.filter((x) => x.p.side === s && Math.abs(x.d) >= (frac < 0.3 ? 3 : 4) && (x.d > 0 ? x.p.three.m >= 3 : x.p.three.a >= 5)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2)) {
+    const { m, a } = x.p.three, hot = x.d > 0;
+    push({ side: hot ? s : other(s), tag: "Shooting", f: "threes", key: `p3:${x.id}`, pts: Math.abs(x.d), fact: `${nm(x.id)} ${hot ? `${x.p.pts} pts, ` : ""}${m} of ${a} from three.`, sub: line3(x.id), call: callFor(x.id) });
+  }
+  // a high-volume scorer missing everything: his whole night, not just the threes
+  for (const [id, p] of box.players) {
+    const m = p.three.m + p.rim.m + p.mid.m, a = p.three.a + p.rim.a + p.mid.a, d = residAll(id, p); if (a < 10 || d > -7) continue;
+    const ex = rows.findIndex((r) => r.key === `p3:${id}`), was = ex >= 0 ? rows[ex].call : undefined, call = was === "warmed up late" ? undefined : was, d3 = 3 * (p.three.m - p.three.a * rate(base, id, "three")); if (ex >= 0) rows.splice(ex, 1);
+    push({ side: other(p.side), tag: "Shooting", f: d3 < d / 2 ? "threes" : "twos", key: `cold:${id}`, pts: -d, fact: `${nm(id)} ${m} of ${a} from the floor.`, sub: p.ft.m >= 8 ? `${p.ft.m} of ${p.ft.a} at the line is how he has ${p.pts}.` : `About ${Math.round(m - d3 / 3 - (d - d3) / 2)} makes would be normal on those shots.`, call });
+  }
+  // threes, both teams side by side, unless one shooter already tells most of it
+  const lineup = (z: Zone, s: HA) => { const e = { home: Math.round(expZ("home", z)), away: Math.round(expZ("away", z)) }; return `Usual for these shooters: ${g[s].abbr} ${e[s]}, ${g[other(s)].abbr} ${e[other(s)]}.`; };
+  { const v = parts.threes, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s].three, B = box.teams[o].three, solo = Math.max(0, ...rows.filter((r) => r.key.startsWith("p3:") && r.side === s).map((r) => r.pts));
+    if (Math.abs(v) >= 3 && A.a + B.a >= 3 && solo < 0.6 * Math.abs(v)) push({ side: s, tag: "Shooting", f: "threes", key: "threes", pts: Math.abs(v), fact: `${N[s]} ${A.m} of ${A.a} from three, ${N[o]} ${B.m} of ${B.a}.`, sub: lineup("three", s), call: callable && Math.abs(v) >= 7 ? "likely to even out" : undefined }); }
+  // twos, by where they came from
+  for (const z of ["rim", "mid"] as const) {
+    const dh = 2 * (box.teams.home[z].m - expZ("home", z)), da = 2 * (box.teams.away[z].m - expZ("away", z)), v = dh - da, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s][z], B = box.teams[o][z];
+    if (Math.abs(v) < 3 || A.a + B.a < 6) continue;
+    push({ side: s, tag: z === "rim" ? "Finishing" : "Shooting", f: "twos", key: z, pts: Math.abs(v) * 0.95, fact: `${N[s]} ${A.m} of ${A.a} ${z === "rim" ? "at the rim" : "from mid-range"}, ${N[o]} ${B.m} of ${B.a}.`, sub: lineup(z, s) });
+  }
+
+  { // a small edge at the rim plus a small one from mid-range: show the twos as one line
+    const v = parts.twos, s: HA = v > 0 ? "home" : "away", o = other(s), two = (x: HA) => { const t = box.teams[x]; return `${t.rim.m + t.mid.m} of ${t.rim.a + t.mid.a}`; };
+    if (Math.abs(v) >= 3 && !rows.some((r) => r.f === "twos" && r.side === s && r.pts >= 3)) for (let i = rows.length; i--; ) if (rows[i].key === "rim" || rows[i].key === "mid") rows.splice(i, 1);
+    if (Math.abs(v) >= 3 && !rows.some((r) => r.f === "twos" && r.side === s)) push({ side: s, tag: "Shooting", f: "twos", key: "twos", pts: Math.abs(v), fact: `${N[s]} ${two(s)} on twos, ${N[o]} ${two(o)}.`, sub: `Usual for these shooters: ${[s, o].map((x) => `${g[x].abbr} ${Math.round(expZ(x, "rim") + expZ(x, "mid"))}`).join(", ")}.` });
+  }
+
+  /* turnovers, offensive glass, free throws, shot mix */
+  const team = (k: "to" | "oreb" | "ft" | "mix", mk: (s: HA, o: HA) => { fact: string; sub: string; tag: string } | null) => { const v = parts[k]; const s: HA = v > 0 ? "home" : "away", r = mk(s, other(s)); if (r) push({ side: s, key: k, f: k === "ft" ? "ftall" : k, pts: Math.abs(v), ...r }); };
+  const vsUsual = (s: HA, k: "to" | "fta", n: number) => { const u = usual(s, k); return u == null ? "" : Math.abs(n - u) < Math.max(1.5, 0.15 * u) ? "" : ` ${cap(W[s].n)} usually ${has(W[s], "has", "have")} about ${Math.round(u)} ${byNow}.`; };
+  // the count favors one side but the points don't: say both instead of letting them contradict
+  const points = (s: HA, o: HA, x: Record<HA, number>, what: string) => { const t = `${g[s].abbr} ${x[s]}, ${g[o].abbr} ${x[o]}`; return x[s] < x[o] ? `But ${what} say otherwise: ${t}.` : `${cap(what)}: ${t}.`; };
+  team("to", (s, o) => { const a = box.teams[o].to, b = box.teams[s].to; if (a - b < 2) return null;
+    return { tag: "Turnovers", fact: `${N[o]} ${a} turnovers, ${N[s]} ${b}.`, sub: `${points(s, o, box.offTo, "points off turnovers")}${vsUsual(o, "to", a)}` }; });
+  team("oreb", (s, o) => { const a = box.teams[s].oreb, b = box.teams[o].oreb; if (a - b < 2) return null;
+    return { tag: "Rebounding", fact: `${N[s]} ${a} offensive rebounds, ${N[o]} ${b}.`, sub: `${points(s, o, box.second, "second-chance points")}` }; });
+  { // free throws: trips and makes together, since that is how anyone reads the line
+    const v = parts.ft + parts.ftmake, s: HA = v > 0 ? "home" : "away", o = other(s), a = box.teams[s].ft, b = box.teams[o].ft;
+    if (a.a + b.a >= 6 && (Math.abs(a.m - b.m) >= 4 || Math.abs(v) >= 3)) push({ side: s, key: "ft", f: "ftall", tag: "Free throws", pts: Math.max(Math.abs(v), 0.6 * Math.abs(a.m - b.m)), fact: `${N[s]} ${a.m} of ${a.a} at the line, ${N[o]} ${b.m} of ${b.a}.`,
+      sub: b.a - b.m >= 5 && b.a >= a.a - 3 ? `${cap(W[o].n)} ${has(W[o], "is", "are")} getting there but missing.` : a.a > b.a ? vsUsual(s, "fta", a.a).trim() : "" });
+  }
+  team("mix", (s, o) => { const x = box.teams[s], y = box.teams[o], d3 = x.three.a - y.three.a, dr = x.rim.a - y.rim.a, dm = y.mid.a - x.mid.a;
+    if (Math.max(dm, d3, dr) < 3) return null;
+    const more = [dr >= 3 ? `at the rim (${x.rim.a} to ${y.rim.a})` : "", d3 >= 3 ? `from three (${x.three.a} to ${y.three.a})` : ""].filter(Boolean).join(" and ");
+    if (dm >= Math.max(d3, dr, 4)) return { tag: "Shot selection", fact: `${N[o]} ${y.mid.a} mid-range shots, ${N[s]} ${x.mid.a}.`, sub: more ? `${cap(W[s].n)} ${has(W[s], live ? "has" : "had", live ? "have" : "had")} more tries ${more}.` : "" };
+    const by = dr >= d3 ? `${N[s]} ${x.rim.a} shots at the rim, ${N[o]} ${y.rim.a}.` : `${N[s]} ${x.three.a} threes taken, ${N[o]} ${y.three.a}.`;
+    return { tag: "Shot selection", fact: by, sub: dm >= 3 ? `${cap(W[o].n)} ${has(W[o], live ? "has" : "had", live ? "have" : "had")} more from mid-range (${y.mid.a} to ${x.mid.a}).` : "" }; });
+
+  /* one player far above his usual scoring, when his threes aren't already the story */
+  for (const [id, p] of box.players) {
+    const b = base.players.get(id); if (!b || b.gp < 5 || frac < 0.2) continue;
+    const extra = p.pts - b.ppg * Math.min(1, frac); if (extra < 8 || p.pts < 12) continue;
+    const fg = { m: p.three.m + p.rim.m + p.mid.m, a: p.three.a + p.rim.a + p.mid.a };
+    if (p.pts - 1.1 * (fg.a + 0.44 * p.ft.a) < 3) continue; // lots of points on lots of misses isn't why a team is ahead
+    const sub = `${p.pts >= b.ppg ? "Season average" : "He averages"} ${Math.round(b.ppg)}${p.pts >= b.ppg ? "" : " for a whole game"}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
+    const ex = rows.find((r) => r.key === `p3:${id}`);
+    if (ex) { ex.pts = Math.max(ex.pts, extra * 0.6); continue; }
+    push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts: extra * 0.6, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
+  }
+
+  /* fouls that change who can play: rotation regulars only */
+  if (live && !over) for (const [id, p] of box.players) {
+    const b = base.players.get(id), lim = g.period <= 1 ? 2 : g.period === 2 ? 3 : g.period === 3 ? 4 : 5;
+    if (!b || b.mpg < 26 || p.pf < lim || (g.period === 1 && p.pf < 3 && left < 2200)) continue;
+    push({ side: other(p.side), key: `pf:${id}`, tag: "Fouls", pts: p.pf >= 5 ? 5 : 3 + b.ppg / 15, fact: `${nm(id)} ${has({ pl: false }, "has", "have")} ${p.pf} fouls.`, sub: p.pf >= 6 ? "He's out of the game." : p.pf === 5 ? `One more and he's out, with ${mmss(left)} left.` : `He averages ${Math.round(b.mpg)} minutes.` });
+  }
+
+  /* momentum: the last few minutes live, the stretch that decided it after the final */
+  const sc = evs.filter((e) => e.pts > 0 && e.side);
+  const run = live ? bestRun(sc, now - 300, 300) : bestRun(sc, 0, 420);
+  const runWho = (r: Run) => { const m = new Map<string, number>(); for (const e of sc.slice(r.i, r.j + 1)) if (e.side === r.side) m.set(e.who, (m.get(e.who) ?? 0) + e.pts); const [id, n] = [...m].sort((x, y) => y[1] - x[1])[0]; return n >= 0.45 * r.a && n >= 5 ? ` ${nm(id)} had ${n} of the ${r.a}.` : ""; };
+  if (run && !over) {
+    const s = run.side, st = sc[run.i], en = sc[run.j], pre = run.i ? sc[run.i - 1] : null, was = pre ? (s === "home" ? pre.home - pre.away : pre.away - pre.home) : 0, is = s === "home" ? en.home - en.away : en.away - en.home;
+    const lead = (x: number) => (x > 0 ? `up ${x}` : x < 0 ? `down ${-x}` : "tied");
+    const fresh = live && now - en.t <= 100, won = (margin > 0) === (s === "home");
+    if (live ? fresh : won || run.a - run.b >= 14) push({ side: s, key: "run", tag: live ? "Run" : "Swing", pts: live ? 4 + (run.a - run.b) / 2 : 3 + (run.a - run.b) / 3,
+      fact: `${N[s]} ${run.a}-${run.b} ${live ? `since ${st.period === g.period ? "" : pn(st.period) + " "}${pre && pre.period === st.period ? pre.clock : "the start of the quarter"}` : `run in ${pn(st.period)}${en.period !== st.period ? ` into ${pn(en.period)}` : ""}`}.`,
+      sub: `From ${lead(was)} to ${lead(is)}.${runWho(run)}` });
+  }
+
+  /* pick: what the verdict names comes first, then biggest; at most 2 of a kind; always the other side's best case if it has one */
+  const V = verdict(g, parts, margin, frac, left, over, wpNow, W, resid3.map((x) => ({ side: x.p.side, d: x.d })), (f, s) => rows.some((r) => r.f === f && r.side === s));
+  const min = frac < 0.12 ? 5 : frac < 0.3 ? 2 : 3, cand = rows.filter((r) => r.pts >= min).sort((a, b) => b.pts - a.pts), pick: WhyRow[] = [], n = new Map<string, number>();
+  const add = (r: WhyRow | undefined, must = false) => { if (!r || pick.includes(r) || pick.length >= 5) return; const c = n.get(r.tag) ?? 0; if (!must && c >= (r.tag === "Scoring" ? 1 : 2)) return; n.set(r.tag, c + 1); pick.push(r); };
+  const bySize = [...rows].sort((a, b) => b.pts - a.pts);
+  for (const c of V.cites) add(bySize.find((r) => r.f === c.f && r.side === c.side), true);
+  if (margin && !over) { const t: HA = margin > 0 ? "away" : "home"; add(cand.find((r) => r.side === t)); }
+  for (const r of cand) if (pick.length < 4) add(r);
+  pick.sort((a, b) => b.pts - a.pts);
+
+  const diff = [{ x: 0, y: 0 }]; // home margin after every basket
+  for (const e of sc) if (e.t >= diff[diff.length - 1].x) diff.push({ x: e.t, y: e.home - e.away });
+  diff.push({ x: Math.max(now, diff[diff.length - 1].x), y: margin });
+  return { verdict: V.text, cites: V.cites, rows: pick, ...lineTitle(g, evs, sc, W), line, diff, parts, margin };
+}
+
+/* ---------- verdict ---------- */
+const FACT: F[] = ["threes", "twos", "mix", "oreb", "to", "ftall"];
+function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac: number, left: number, over: boolean, wp: number | null, W: Record<HA, { n: string; pl: boolean }>, r3: { side: HA; d: number }[], hasRow: (f: F, s: HA) => boolean): { text: string; cites: { f: F; side: HA }[] } {
+  const cites: { f: F; side: HA }[] = [];
+  const live = g.state === "in", L: HA = margin >= 0 ? "home" : "away", T = other(L), m = Math.abs(margin), sg = L === "home" ? 1 : -1;
+  const p: Record<F, number> = { threes: raw.threes * sg, twos: raw.twos * sg, mix: raw.mix * sg, oreb: raw.oreb * sg, to: raw.to * sg, ftall: (raw.ft + raw.ftmake) * sg };
+  const res = (s: HA) => r3.filter((x) => x.side === s).reduce((n, x) => n + x.d, 0);
+  const phrase = (f: F, s: HA): string => { // the edge f, described as belonging to side s
+    const o = other(s);
+    cites.push({ f, side: s });
+    if (f === "threes") return res(s) >= -res(o) ? "hot threes" : `${poss(W[o])} cold threes`;
+    if (f === "twos") return "better two-point shooting";
+    if (f === "mix") return "better shot selection";
+    if (f === "oreb") return "the offensive glass";
+    if (f === "to") return `${poss(W[o])} turnovers`;
+    return "free throws";
+  };
+  const rank = (sign: 1 | -1, floor: number) => FACT.map((f) => ({ f, v: p[f] * sign })).filter((x) => x.v >= floor).sort((a, b) => b.v - a.v);
+  const list = (xs: { f: F }[], s: HA) => { const y = xs.slice(0, 2).map((x) => phrase(x.f, s)); return xs.slice(0, 2).map((x) => x.f).sort().join() === "threes,twos" ? "better shooting inside and out" : y.join(" and "); };
+  const out = (text: string) => ({ text, cites });
+  const l = W[L], t = W[T], lp = wp == null ? null : L === "home" ? wp : 1 - wp;
+  const model = !live || lp == null || frac > 0.9 ? "" : lp <= 0.45 && m >= 3 ? ` ESPN's model still favors ${t.n}.` : m <= 5 && Math.max(lp, 1 - lp) >= 0.78 && frac < 0.75 ? ` ESPN's model leans hard to ${lp > 0.5 ? l.n : t.n}.` : "";
+  if (live && frac < 0.12) return out(`Too early to read much into it.${model}`);
+  if (over) { const xs = rank(1, 5); return out(`${cap(l.n)} by ${m}, and it's all but over.${xs.length ? ` ${cap(list(xs, L))} did the damage.` : ""}`); }
+  const up = rank(1, 3), dn = rank(-1, 3);
+  const pct3 = p.threes, rest = m - pct3;
+  if (live && m <= 3) {
+    const head = m === 0 ? (left <= 300 ? `Tied with ${mmss(left)} left.` : "Tied.") : left <= 300 ? `${cap(l.n)} by ${m} with ${mmss(left)} left.` : `Close to even: ${l.n} by ${m}.`;
+    if (model && up[0]) return out(`${head.replace(/^Close to even: /, "").replace(/^(.)/, (c) => c.toUpperCase())}${model} ${cap(poss(l))} edge is ${phrase(up[0].f, L)}.`);
+    const a = up[0] ? `${cap(poss(l))} edge is ${phrase(up[0].f, L)}` : "", b = dn[0] ? `${poss(t)} is ${phrase(dn[0].f, T)}` : "";
+    return out(`${head}${a && b ? ` ${a}; ${b}.` : a ? ` ${a}.` : b ? ` ${cap(poss(t))} edge is ${phrase(dn[0].f, T)}.` : " Neither side has a real edge anywhere."}${model}`);
+  }
+  const lead = live ? `${cap(l.n)} ${has(l, "leads", "lead")} by ${m}` : `${cap(l.n)} won by ${m}`, is = live ? "is" : "was", are = live ? "are" : "were";
+  const plural = (x: string) => /(turnovers|throws|threes)$/.test(x);
+  const top3 = pct3 >= Math.max(...FACT.map((f) => p[f])); // the threes only get top billing when nothing else is bigger
+  if (top3 && pct3 >= m && pct3 >= 5) return out(`${lead}, and ${phrase("threes", L)} ${are} the whole gap. ${rest <= -4 ? `The rest of the game ${live ? "favors" : "favored"} ${t.n}.` : `The rest ${is} about even.`}${model}`);
+  if (top3 && pct3 >= 0.55 * m && pct3 >= 4) { const w = phrase("threes", L), o = up.find((x) => x.f !== "threes" && x.v >= 4), x = o ? phrase(o.f, L) : ""; return out(`${lead}, and ${w} ${live ? "explain" : "explained"} most of it.${x ? ` ${cap(x)} ${plural(x) ? are : is} the next biggest reason.` : ""}${model}`); }
+  const enough = up.slice(0, 2).reduce((n, x) => n + x.v, 0) >= 0.45 * m; if (!enough) up.length = 0;
+  const small = up.length ? [] : rank(1, 2).filter((x) => hasRow(x.f, L));
+  const why = up.length ? ` on ${list(up, L)}` : small.length ? ` on small edges, led by ${list(small, L)}` : ", with no single big reason", k = dn[0] && dn[0].v >= 4 && (live || m < 15) ? phrase(dn[0].f, T) : "";
+  const keep = k ? ` ${cap(k)} ${live ? `${plural(k) ? "are" : "is"} keeping ${t.n} in it` : `kept ${t.n} close`}.` : "";
+  // big hot and cold nights that cancel are worth saying: the threes look loud but aren't the gap
+  const loud = r3.reduce((n, x) => n + Math.max(0, Math.abs(x.d) - 3), 0), wash = !up.length && Math.abs(pct3) < 3 && loud >= 8 ? ` The hot and cold threes ${live ? "cancel" : "canceled"} out.` : "";
+  return out(`${lead}${why}.${keep}${wash}${model}`);
+}
+
+/* ---------- win line: x by game clock, title = its takeaway, labels on the swings ---------- */
+function winLine(g: WhyInput, evs: Ev[]): { x: number; p: number }[] {
+  const at = new Map(evs.map((e) => [e.id, e.t])), out: { x: number; p: number }[] = [];
+  for (const w of g.wp) { const t = at.get(w.id); if (t != null && t >= (out[out.length - 1]?.x ?? 0)) out.push({ x: t, p: w.p }); } // ESPN logs some corrections late; drop them
+  return out;
+}
+function lineTitle(g: WhyInput, evs: Ev[], sc: Ev[], W: Record<HA, { n: string; pl: boolean }>): { title: string; labels: SwingLabel[] } {
+  const live = g.state === "in", cur = g.home.score - g.away.score, end = evs[evs.length - 1].t;
+  let maxH = 0, maxA = 0, changes = 0, prev = 0, since = 0;
+  for (const e of sc) { const d = e.home - e.away; maxH = Math.max(maxH, d); maxA = Math.max(maxA, -d); const s = Math.sign(d); if (s && prev && s !== prev) changes++; if (s && s !== prev) { since = e.t; prev = s; } }
+  const L: HA = cur >= 0 ? "home" : "away", T = other(L), l = W[L], t = W[T], mL = L === "home" ? maxH : maxA, mT = L === "home" ? maxA : maxH;
+  // lead now held without a tie or change since
+  let hold = 0; for (const e of sc) if (Math.sign(e.home - e.away) !== Math.sign(cur)) hold = e.t;
+  const when = (s: number) => { const p = s < 2880 ? Math.floor(s / 720) + 1 : 5 + Math.floor((s - 2880) / 300); return p; };
+  let title: string;
+  const m = Math.abs(cur);
+  if (!cur) title = changes >= 8 ? `Tied, after ${changes} lead changes` : Math.max(maxH, maxA) >= 10 ? `${cap(W[maxH > maxA ? "home" : "away"].n)} led by ${Math.max(maxH, maxA)}; it's tied now` : "Neither side can pull away";
+  else if (mT === 0 && end > 600) title = `${cap(t.n)} ${has(t, live ? "hasn't" : "never", live ? "haven't" : "never")} led${live ? " all game" : ""}`;
+  else if (mT >= 12) title = live ? `${cap(l.n)} ${has(l, "has", "have")} erased a ${mT}-point deficit` : `${cap(l.n)} came back from ${mT} down`;
+  else if (mL - m >= 10 && mL >= 14) title = live ? `${poss({ n: cap(l.n) })} ${mL}-point lead is down to ${m}` : `${cap(l.n)} held on after leading by ${mL}`;
+  else if (changes >= 8 && m <= 8) title = live ? `${changes} lead changes so far` : `${changes} lead changes before ${l.n} got away`;
+  else if (hold && m >= 5 && end - hold > 240) title = live ? `${cap(l.n)} ${has(l, "has", "have")} led since ${pn(when(hold))}` : `${cap(l.n)} took the lead for good in ${pn(when(hold))}`;
+  else if (hold && end - hold <= 240 && end > 1000) { const n = Math.max(1, Math.ceil((end - hold) / 60)), back = sc.some((e) => e.t < hold && Math.sign(e.home - e.away) === Math.sign(cur)) ? "retook" : "took"; title = `${cap(l.n)} ${live ? `just ${back} the lead` : `${back} the lead for good in the last ${n > 1 ? `${n} minutes` : "minute"}`}`; }
+  else title = m <= 5 ? "Neither side has pulled away" : `${cap(l.n)} ${has(l, "has", "have")} led since ${pn(when(hold || since))}`;
+  // labels: the one or two biggest separate runs
+  const labels: SwingLabel[] = []; let pool = sc.slice();
+  for (let k = 0; k < 2; k++) {
+    const r = bestRun(pool, 0, 420); if (!r) break;
+    const a = pool[r.i], b = pool[r.j]; labels.push({ x: (a.t + b.t) / 2, text: `${g[r.side].abbr} ${r.a}-${r.b} run`, side: r.side });
+    pool = pool.filter((e) => e.t < a.t - 420 || e.t > b.t + 200);
+  }
+  return { title, labels };
+}
+
+/** Margin change that forces a new read between checkpoints. */
+const MOVE = 6;
+/**
+ * What the page shows. Rechecking every basket made the verdict flip back and forth (4 of 10 changes undid the last one), so the
+ * verdict and rows are read every 3 game minutes, at every quarter break, right away when the margin has moved 6+, the leader changed or a close game opened up (and the reverse), and on every play in the
+ * last 3 minutes. The chart and its title are always current. Worked out from the clock alone, so every viewer sees the same read.
+ */
+export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
+  const full = explain(g); if (!full || g.state !== "in") return full && { ...full, asOf: null };
+  const now = tOf(g.period, g.clock), cut = Math.floor(now / 180) * 180, len = g.period <= 4 ? 720 * g.period : 2880 + 300 * (g.period - 4);
+  if (len - now <= 180 && g.period >= 4) return { ...full, asOf: null };
+  const evs = g.evs.filter((e) => e.t <= cut), l = evs[evs.length - 1]; if (!l || cut < 180) return { ...full, asOf: null };
+  const cur = g.home.score - g.away.score, old = l.home - l.away, fresh = { ...full, asOf: null };
+  if (Math.abs(cur - old) >= MOVE || Math.sign(cur) !== Math.sign(old) || (Math.abs(old) <= 3 ? Math.abs(cur) > 5 : Math.abs(cur) <= 1)) return fresh;
+  const ids = new Set(evs.map((e) => e.id)), brk = cut % 720 === 0 && cut <= 2880, period = cut < 2880 ? Math.floor(cut / 720) + (brk ? 0 : 1) : brk ? 4 : 5 + Math.floor((cut - 2880) / 300);
+  const left = period <= 4 ? period * 720 - cut : 2880 + (period - 4) * 300 - cut, clock = mmss(left);
+  const at = explain({ ...g, period, clock, evs, wp: g.wp.filter((w) => ids.has(w.id)), home: { ...g.home, score: l.home }, away: { ...g.away, score: l.away } });
+  if (!at || (/whole gap/.test(at.verdict) && full.parts.threes * Math.sign(cur) < Math.abs(cur))) return fresh;
+  // the live win chance is on the page, so a model line that no longer matches it can't wait either
+  const model = (v: string) => v.match(/ESPN's model[^.]*\./)?.[0]; if (model(at.verdict) && model(at.verdict) !== model(full.verdict)) return fresh;
+  const verdict = at.verdict.replace(/\bby \d+/, `by ${Math.abs(cur)}`); // the lead is always the live one; only the reasons wait
+  return { ...full, verdict, rows: at.rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: now - cut < 1 ? null : brk ? (period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` };
+}
+
+export const whyTable = (rows: WhyRow[]) => rows.map((r) => `<tr><td class="k">${esc(r.tag)}${r.call ? `<em>${esc(r.call)}</em>` : ""}</td><td><b>${esc(r.fact)}</b>${r.sub ? ` <span>${esc(r.sub)}</span>` : ""}</td></tr>`).join("");
