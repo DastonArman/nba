@@ -321,8 +321,8 @@ export const LIVE_CSS = `
 .wpb .tn{position:absolute;left:0;transform:translateY(-100%);font-size:9.5px;line-height:11px;color:var(--mut)}
 .qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
 .why .none{border:0;padding:10px 0;background:none;font-size:14px;color:var(--mut)}
-.tc table{table-layout:fixed}.tc col.n{width:74px}.tc td,.tc tr:not(.g) th{padding:7px 0;font-size:14px;line-height:1.25;border-bottom:1px solid var(--line);vertical-align:top}.tc td{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}.tc td.up{color:var(--fg);font-weight:700}
-.tc tr:not(.g) th{text-align:left;font-weight:400;color:var(--fg);letter-spacing:0;text-transform:none}.tc small{display:block;font-size:11.5px;font-weight:400;color:var(--mut)}.tc tr:last-child th{border-bottom:0}.tc tr.g td{border:0}.tc tr.g th+th{text-align:right;font:700 12px "Helvetica Neue",Arial,sans-serif}.tc tr.g i{font-style:normal;border-bottom:3px solid}
+.tc table{table-layout:fixed}.tc tr.g th{padding-bottom:4px}.tc col.n{width:66px}.tc td,.tc tr:not(.g) th{padding:3px 0;font-size:14.5px;line-height:1.25;border-bottom:1px solid var(--line);vertical-align:middle}.tc td{text-align:center;padding-left:4px;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;padding:5px 0;font-size:15px}.tc td small{color:inherit;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}
+.tc tr:not(.g) th{text-align:left;font-weight:400;color:var(--fg);letter-spacing:0;text-transform:none}.tc small{display:block;font-size:11.5px;font-weight:400;color:var(--mut)}.tc tr:last-child th{border-bottom:0}.tc tr.g td{border:0}.tc tr.g th+th{text-align:center;padding-left:4px;font:700 12px "Helvetica Neue",Arial,sans-serif}.tc tr.g i{font-style:normal;border-bottom:3px solid}
 .wpw{background:var(--card);border:1px solid var(--line);padding:8px 10px 4px}.wpw .lab b{color:var(--fg)}
 .wp{display:block;width:100%}
 .bx{background:var(--card);border:1px solid var(--line);padding:10px 12px}
@@ -420,28 +420,37 @@ export function gameChart(g: LiveGame): string {
   return `<div class="gc"><div class="sw" role="group" aria-label="Chart">${tab("wp", true, `Win probability${g.state === "post" ? "" : ` <small>${esc(lead.abbr)} ${p}%</small>`}`)}${tab("margin", false, "Score margin")}</div>${w}${m}</div>`;
 }
 
-/** Both teams side by side: where the points came from (adds up to the score), the four factors, then the usual team stats. The better number is in bold. */
-export function teamTable(g: LiveGame, blocks: ("points" | "factors" | "stats")[] = ["points", "factors", "stats"]): string {
+/** How far apart two teams usually finish, from 13 games on Dec 21-22 2026: the yardstick for how dark a cell gets. */
+const GAP = { rim: 12, paint: 6, mid: 4.5, three: 15, ft: 7, efg: 11, orb: 11, reb: 11, ast: 7, to: 6, stk: 6, fast: 7.5, offTo: 7, pf: 4 };
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const lum = (c: number[]) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+/** A cell in the team's color: a light tint for a clear edge, the full color for a big one. Text turns dark on light team colors (Golden State's yellow). */
+export function shade(hex: string, big: boolean): string {
+  const c = rgb(hex), L = lum(c), card = [251, 250, 247], ink = lum([43, 37, 32]);
+  if (!big) return `background:rgb(${c.map((v, i) => Math.round(0.2 * v + 0.8 * card[i])).join(",")})`;
+  return `background:${hex};color:${1.05 / (L + 0.05) >= (L + 0.05) / (ink + 0.05) ? "#fff" : "var(--fg)"}`;
+}
+
+/** Both teams side by side: where the points came from (adds up to the score), then the team stats. The better number is bold, and shaded in the
+ *  team's color once the edge is more than small change for this point of the game. */
+export function teamTable(g: LiveGame): string {
   if (!g.teams) return "";
-  if (!g.points) blocks = blocks.filter((b) => b !== "points");
-  const { away: a, home: h } = g.teams, of = (m: number, n: number) => `${m} of ${n}`;
-  type V = { v: number; t: string; s?: string };
-  const row = (name: string, note: string, f: (t: TeamLine, o: TeamLine) => V, best: 1 | -1 | 0 = 1) => {
-    const x = f(a, h), y = f(h, a), d = x.t === y.t ? 0 : Math.sign(x.v - y.v) * best, td = (q: V, on: boolean) => `<td${on ? ' class="up"' : ""}>${q.t}${q.s ? `<small>${q.s}</small>` : ""}</td>`;
-    return `<tr><th scope="row">${name}${note ? `<small>${note}</small>` : ""}</th>${td(x, d > 0)}${td(y, d < 0)}</tr>`;
+  const { away: a, home: h } = g.teams, scale = Math.sqrt(g.state === "post" ? 1 : Math.min(1, Math.max(0.1, elapsedFrac(g.period, g.clock))));
+  const row = (name: string, k: keyof typeof GAP, f: (t: TeamLine, o: TeamLine) => number, o: { less?: boolean; pct?: boolean; note?: string; shots?: (t: TeamLine) => { m: number; a: number } } = {}) => {
+    const x = f(a, h), y = f(h, a), t = (v: number) => `${Math.round(v)}${o.pct ? "%" : ""}`, d = t(x) === t(y) ? 0 : (x - y) * (o.less ? -1 : 1), z = Math.abs(d) / (GAP[k] * scale);
+    const td = (v: number, on: boolean, s: Side, q = o.shots?.(s === g.away ? a : h)) => `<td${on ? ' class="up"' : ""}><span${on && z >= 0.4 ? ` style="${shade(s.color, z >= 1.2)}"` : ""}>${t(v)}${q ? `<small>${q.m} of ${q.a}</small>` : ""}</span></td>`;
+    return `<tr><th scope="row">${name}${o.note ? `<small>${o.note}</small>` : ""}</th>${td(x, d > 0, g.away)}${td(y, d < 0, g.home)}</tr>`;
   };
-  const count = (name: string, k: keyof TeamLine, best: 1 | -1 | 0 = 1) => row(name, "", (t) => ({ v: t[k], t: String(t[k]) }), best);
-  const src = (name: string, note: string, k: keyof Sources, worth: number) => row(name, note, (t) => { const q = k === "three" ? { m: t.tpm, a: t.tpa } : k === "ft" ? { m: t.ftm, a: t.fta } : g.points![t === a ? "away" : "home"][k]; return { v: q.m, t: String(worth * q.m), s: of(q.m, q.a) }; });
-  const pctOf = (v: number, s?: string): V => ({ v, t: `${Math.round(100 * v)}%`, s });
-  const made = !blocks.includes("points");
-  const B = {
-    points: ["Where the points came from", src("At the rim", "within 4 feet", "rim", 2) + src("Rest of the paint", "", "paint", 2) + src("Twos outside the paint", "", "mid", 2) + src("Threes", "", "three", 3) + src("Free throws", "", "ft", 1)],
-    factors: ["Four factors", row("Shooting", "FG%, threes count extra", (t) => pctOf((t.fgm + 0.5 * t.tpm) / t.fga)) + row("Turnovers", "share of possessions", (t) => pctOf(t.to / (t.fga + 0.44 * t.fta + t.to)), -1) + row("Offensive boards", "share of own misses", (t, o) => pctOf(t.oreb + o.dreb ? t.oreb / (t.oreb + o.dreb) : 0)) + row("Getting to the line", "free throws made per 100 shots", (t) => ({ v: t.ftm / t.fga, t: String(Math.round((100 * t.ftm) / t.fga)) }))],
-    stats: ["Team stats", (made ? row("Field goals", "", (t) => ({ v: t.fgm / t.fga, t: of(t.fgm, t.fga) })) + row("Threes", "", (t) => ({ v: t.tpa ? t.tpm / t.tpa : 0, t: of(t.tpm, t.tpa) })) + row("Free throws", "", (t) => ({ v: t.fta ? t.ftm / t.fta : 0, t: of(t.ftm, t.fta) })) : "")
-      + row("Rebounds", "", (t) => ({ v: t.oreb + t.dreb, t: String(t.oreb + t.dreb), s: `${t.oreb} off.` })) + count("Assists", "ast") + count("Turnovers", "to", -1) + row("Steals + blocks", "", (t) => ({ v: t.stl + t.blk, t: String(t.stl + t.blk) })) + (made ? count("Points in the paint", "paint") : "") + count("Fast-break points", "fast") + count("Points off turnovers", "offTo") + count("Fouls", "pf", -1) + count("Biggest lead", "big")],
-  };
+  const made = (name: string, k: "rim" | "paint" | "mid" | "three" | "ft", worth: number, shots: (t: TeamLine) => { m: number; a: number }) => row(name, k, (t) => worth * shots(t).m, { shots });
+  const spot = (k: "rim" | "paint" | "mid") => (t: TeamLine) => g.points![t === a ? "away" : "home"][k];
+  const points = (g.points ? made("At the rim", "rim", 2, spot("rim")) + made("Rest of the paint", "paint", 2, spot("paint")) + made("Other twos", "mid", 2, spot("mid")) : made("Twos", "rim", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
+    + made("Threes", "three", 3, (t) => ({ m: t.tpm, a: t.tpa })) + made("Free throws", "ft", 1, (t) => ({ m: t.ftm, a: t.fta }));
+  const stats = row("Shooting", "efg", (t) => (t.fga ? (100 * (t.fgm + 0.5 * t.tpm)) / t.fga : 0), { pct: true, note: "threes count extra" })
+    + row("Offensive boards", "orb", (t, o) => (t.oreb + o.dreb ? (100 * t.oreb) / (t.oreb + o.dreb) : 0), { pct: true, note: "share of own misses" })
+    + row("Rebounds", "reb", (t) => t.oreb + t.dreb) + row("Assists", "ast", (t) => t.ast) + row("Turnovers", "to", (t) => t.to, { less: true }) + row("Steals + blocks", "stk", (t) => t.stl + t.blk)
+    + row("Fast-break points", "fast", (t) => t.fast) + row("Points off turnovers", "offTo", (t) => t.offTo) + row("Fouls", "pf", (t) => t.pf, { less: true });
   const hd = (t: Side) => `<th scope="col"><i style="border-color:${t.color}">${esc(t.abbr)}</i></th>`;
-  return `<div class="sec">Team comparison</div><div class="why tc"><table><colgroup><col><col class="n"><col class="n"></colgroup>${blocks.map((b, i) => `<tr class="g"><th scope="col">${B[b][0]}</th>${i ? "<td></td><td></td>" : hd(g.away) + hd(g.home)}</tr>${B[b][1]}`).join("")}</table></div>`;
+  return `<div class="sec">Team comparison</div><div class="why tc"><table><colgroup><col><col class="n"><col class="n"></colgroup><tr class="g"><th scope="col">Points from</th>${hd(g.away)}${hd(g.home)}</tr>${points}<tr class="g"><th scope="col">Team stats</th><td></td><td></td></tr>${stats}</table></div>`;
 }
 
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
