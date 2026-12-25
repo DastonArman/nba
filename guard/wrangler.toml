@@ -43,7 +43,7 @@ database_name = "nba-kb-keep"
 database_id = "a66787c0-1e42-4617-8ce8-5a3d0adc8554"
 
 # Only while restoring: an empty database to restore into (README.md).
-# [[d1_databases]]
-# binding = "RESTORE"
-# database_name = "nba-restore"
-# database_id = "..."
+[[d1_databases]]
+binding = "RESTORE"
+database_name = "nba-restore"
+database_id = "79139c2c-ee52-47b1-b4dd-c2942ad6a591"
