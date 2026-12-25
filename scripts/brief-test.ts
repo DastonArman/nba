@@ -101,7 +101,7 @@ function dbs(asOf = "2026-12-24") {
   const refs: Record<string, Ref> = {
     C1: { text: "They are 27th in offensive rebounding and take 13.8 catch-and-shoot threes, down from 20.1." }, C2: { text: "He has shown—not consistently, but in real flashes—the ability to read plays early" },
     S1: { text: "Minnesota Timberwolves, 30 games. Points allowed per 100 108.9 (3 of 30, average 114.2); Points scored per 100 115.8 (11 of 30, average 114.3); Net 6.9 (4 of 30)", ranks: { off: 11, def: 3 } },
-    C3: { text: "Jokic had 10 turnovers and they won by 6" }, S3: { text: "Atlanta Hawks. Turnovers per 100 15.6 (22 of 30); Turnovers forced per 100 17.2 (5 of 30); Offense (11 of 30)", ranks: { off: 11, def: 5, otov: 5, tov: 22 } },
+    C3: { text: "Jokic had 10 turnovers and they won by 6" }, S3: { text: "Atlanta Hawks. Turnover rate 15.6% (22 of 30); Turnover rate forced 17.2% (5 of 30); Offense (11 of 30)", ranks: { off: 11, def: 5, otov: 5, tov: 22 } },
     S2: { text: "shots by area: rim 9.7%, short midrange 26.8% (makes 47%), long midrange 10.6% (makes 40%), threes 52.9%" },
   };
   const D = (row: Partial<Draft["rows"][0]>, top: Partial<Draft> = {}): Draft => ({ headline: "Minnesota's defense carries it without Edwards.", call: "It should hold.", used: ["S1"], rows: [{ tag: "Defense", bold: "It ranks third", rest: "", flag: "", used: ["S1"], ...row }], graph: null, also: [], trade: null, ...top });

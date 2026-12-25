@@ -1,4 +1,5 @@
-import { fold, FOLD_SQL } from "./answerpack";
+import { teamNumbers } from "../stats/src/teamnums";
+import { fold, FOLD_SQL, personKey, ratingsFrom } from "./answerpack";
 import { injuryLine } from "./answernow";
 import { applyGlossary } from "./kbglossary";
 /**
@@ -24,16 +25,6 @@ const mon = (d: string) => (d ? new Date(d.slice(0, 10) + "T12:00:00Z").toLocale
 const fga = (x: V) => (x.FG2A ?? 0) + (x.FG3A ?? 0);
 const tsPct = (x: V) => { const d = 2 * (fga(x) + 0.44 * (x.FTA ?? 0)); return d > 0 ? (100 * (x.Points ?? 0)) / d : null; };
 const per75 = (x: V) => (x.OffPoss > 0 ? ((x.Points ?? 0) / x.OffPoss) * 75 : null);
-function teamNums(own: V, opp: V) {
-  const off = own.OffPoss > 0 ? (own.Points / own.OffPoss) * 100 : NaN, def = own.DefPoss > 0 ? (own.OpponentPoints / own.DefPoss) * 100 : NaN;
-  const efg = (x: V) => (fga(x) > 0 ? ((x.FG2M + 1.5 * x.FG3M) / fga(x)) * 100 : NaN);
-  const tov = (x: V) => { const d = fga(x) + 0.44 * x.FTA + x.Turnovers; return d > 0 ? (x.Turnovers / d) * 100 : NaN; };
-  const ftr = (x: V) => (fga(x) > 0 ? (x.FTA / fga(x)) * 100 : NaN);
-  const share = (x: V, k: string) => (fga(x) > 0 ? ((x[k] ?? 0) / fga(x)) * 100 : NaN);
-  return { net: off - def, off, def, efg: efg(own), tov: tov(own), oreb: (own.OffRebounds / (own.OffRebounds + opp.DefRebounds)) * 100, ftr: ftr(own),
-    rim: share(own, "AtRimFGA"), orim: share(opp, "AtRimFGA"), threes: share(own, "FG3A"), othrees: share(opp, "FG3A"), tp: (own.FG3M / own.FG3A) * 100, otp: (opp.FG3M / opp.FG3A) * 100,
-    tpa100: (own.FG3A / own.OffPoss) * 100, otpa100: (opp.FG3A / own.DefPoss) * 100, oefg: efg(opp), otov: tov(opp), dreb: (own.DefRebounds / (own.DefRebounds + opp.OffRebounds)) * 100, oftr: ftr(opp), games: own.GamesPlayed };
-}
 /** 1 = best. `hb` = higher is better. */
 const rankOf = (all: number[], v: number, hb: boolean) => 1 + all.filter((x) => Number.isFinite(x) && (hb ? x > v : x < v)).length;
 
@@ -49,8 +40,6 @@ const BALL = /\b(?:defen[sc]\w*|offen[sc]\w*|shoot\w*|shots?|threes?|three-point
 const SKIP_TAKE = /\b(?:trade[sd]?|contract|extension|draft|expansion|MVP|All-Star|all-NBA|award|title odds|\d%? ?club|tax|cap space|sign(?:ed|ing)|Christmas|hole-in-ones?|must-watch|penalty|forfeit\w*|salary|All-Defen\w*|reserves? (?:spot|pick)|a reserve because|all-time)\b/i;
 // Topics that speak to how a team or player is actually playing go first.
 const GOOD_FACET = /perform|eval|offen|defen|injur|rotation|coach|schedule|conten|impact|role|approach|season|shoot|rebound|lineup|matchup|usage|efficien|power.?rank|playoff|form|health|minutes|pace|turnover/i;
-// Ratings say "Steve Jones Jr.", transcripts say "Steve Jones": compare names without the suffix (same rule as personKey in answerpack.ts).
-const NAME = (col: string) => `replace(replace(replace(lower(${col}), ' jr.', ''), ' jr', ''), ' sr.', '')`;
 // "Gold for basketball IQ": only the speaker's best tier, so the label stays short.
 function ratedLabel(rated: unknown): string {
   if (!rated) return "";
@@ -148,9 +137,9 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   const tt = await qs("SELECT t.espn_id, l.split, l.vals, s.source_as_of FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id JOIN snapshots s ON s.snapshot_id = l.snapshot_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.season=? AND l.phase='regular' AND l.entity_kind='team'", [season]);
   const own = new Map<string, V>(), opp = new Map<string, V>(); let asOf: string | null = null;
   for (const r of tt) { (r.split === "team" ? own : opp).set(String(r.espn_id), JSON.parse(r.vals)); if (!asOf || r.source_as_of > asOf) asOf = r.source_as_of; }
-  type Nums = ReturnType<typeof teamNums>; type K = keyof Nums;
+  type Nums = ReturnType<typeof teamNumbers>; type K = keyof Nums;
   const nums = new Map<string, Nums>();
-  for (const [id, v] of own) { const o = opp.get(id); if (o) nums.set(id, teamNums(v, o)); }
+  for (const [id, v] of own) { const o = opp.get(id); if (o) nums.set(id, teamNumbers(v, o)); }
   const col = (k: K) => [...nums.values()].map((n) => n[k]).filter(Number.isFinite), nT = nums.size;
   const mean = (k: K) => { const c = col(k); return c.reduce((a, b) => a + b, 0) / (c.length || 1); };
   const sd = (k: K) => { const c = col(k), m = mean(k); return Math.sqrt(c.reduce((a, b) => a + (b - m) ** 2, 0) / (c.length || 1)) || 1; };
@@ -266,21 +255,20 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   }
   // ---- library takes: what the best-rated voices say about these teams and players, last two weeks first ----
   const reg = (s: S) => pls.filter((p) => p.side === s && (p.v.GamesPlayed ?? 0) >= 3).sort((a, b) => b.v.Minutes - a.v.Minutes).slice(0, 8);
+  const rate = ratingsFrom(await qk("SELECT person, strength, rating FROM source_ratings WHERE strength IN ('iq','analytics')"));
   const buzz = new Map<string, number>(), usedPos = new Set<number>(), gone = [...goneNames.values()].map((n) => fold(lastName(n))); let ln = 0;
   for (const s of SIDES) {
     const who = new Map<string, string>([[fold(g[s].name), g[s].name], ...reg(s).map((p) => [fold(p.name), p.name] as [string, string]), ...items.filter((i) => i.kind === "injury" && i.side === s && i.name).map((i) => [fold(i.name!), i.name!] as [string, string])]);
     const rows = await qk(`SELECT p.id, p.item_id, p.speaker, p.facet, p.conviction, p.polarity, p.polarity_basis, p.centrality, p.summary, p.said_at, s.name show, i.title, i.url,
         (SELECT group_concat(e.entity || '|' || e.role, ';') FROM position_entities e WHERE e.position_id = p.id) ents,
         (SELECT q.quote FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis' LIMIT 1) quote,
-        (SELECT sg.start_s FROM position_quotes q JOIN segments sg ON sg.id = q.segment_id WHERE q.position_id = p.id AND q.role = 'thesis' LIMIT 1) start_s,
-        (SELECT MIN(CASE lower(r.rating) WHEN 'gold' THEN 0 WHEN 'expert' THEN 1 ELSE 2 END) FROM source_ratings r WHERE ${NAME("r.person")} = ${NAME("p.speaker")} AND r.strength IN ('iq','analytics')) tier,
-        (SELECT group_concat(r.rating || ' ' || r.strength, ',') FROM source_ratings r WHERE ${NAME("r.person")} = ${NAME("p.speaker")} AND r.strength IN ('iq','analytics') AND lower(r.rating) IN ('gold','expert')) rated
+        (SELECT sg.start_s FROM position_quotes q JOIN segments sg ON sg.id = q.segment_id WHERE q.position_id = p.id AND q.role = 'thesis' LIMIT 1) start_s
       FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id
       WHERE i.ep_status = 'live' AND p.variant = 'main' AND p.status != 'held' AND p.speech_act = 'genuine' AND p.said_at >= ? AND p.said_at <= ?
         AND +p.id IN (SELECT position_id FROM position_entities WHERE role = 'primary' AND ${FOLD_SQL("lower(entity)")} IN (SELECT value FROM json_each(?)))
       ORDER BY p.said_at DESC LIMIT 400`, [since, today, JSON.stringify([...who.keys()])]);
     const scored = rows.filter((r) => r.speaker && r.summary && !SKIP_FACET.test(String(r.facet ?? "")) && !SKIP_TAKE.test(String(r.summary))).map((r) => {
-      const days = (Date.parse(today) - Date.parse(String(r.said_at).slice(0, 10))) / 86400_000, tier = r.tier ?? 2;
+      const days = (Date.parse(today) - Date.parse(String(r.said_at).slice(0, 10))) / 86400_000, rated = rate.get(personKey(r.speaker)) ?? {}, levels = Object.values(rated), tier = levels.includes("Gold") ? 0 : levels.includes("Expert") ? 1 : 2;
       const main = String(r.ents ?? "").split(";").map((x) => x.split("|")).filter((x) => x[1] === "primary").map((x) => fold(x[0]));
       const about = String(r.ents ?? "").split(";").map((x) => x.split("|")).filter((x) => x[1] === "primary").map((x) => who.get(fold(x[0]))).filter((x): x is string => !!x);
       const vs = fold(String(r.summary)).includes(fold(g[other(s)].short));
@@ -296,7 +284,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       seen.add(key); perSpeaker.set(r.speaker, (perSpeaker.get(r.speaker) ?? 0) + 1); perAbout.set(top, (perAbout.get(top) ?? 0) + 1); took++; usedPos.add(r.id);
       const quote = r.quote ? fixSpelling(applyGlossary(String(r.quote).replace(/\s+/g, " ")).text, people).slice(0, 260) : "", old = String(r.said_at).slice(0, 10) < lead;
       items.push({ id: `L${++ln}`, side: s, kind: "take", speaker: r.speaker, tier, show: r.show, episode: r.title ?? "", date: mon(r.said_at), quote, link: episodeLink(r.url, r.start_s),
-        text: `${r.speaker}, ${mon(r.said_at)}${old ? " (OLDER THAN TWO WEEKS: give the date if you use it)" : ""}${ratedLabel(r.rated)}, ${r.conviction ?? "hedged"} view, about ${about.join(" and ") || g[s].name}: ${r.summary}${quote ? ` Exact words: "${quote}"` : ""}` });
+        text: `${r.speaker}, ${mon(r.said_at)}${old ? " (OLDER THAN TWO WEEKS: give the date if you use it)" : ""}${ratedLabel(Object.entries(rate.get(personKey(r.speaker)) ?? {}).filter(([, v]) => v === "Gold" || v === "Expert").map(([k, v]) => `${v} ${k}`).join(","))}, ${r.conviction ?? "hedged"} view, about ${about.join(" and ") || g[s].name}: ${r.summary}${quote ? ` Exact words: "${quote}"` : ""}` });
     }
   }
   // ---- players who matter: code picks up to two a side, for a reason it can state ----

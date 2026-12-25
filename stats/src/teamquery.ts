@@ -1,4 +1,5 @@
 import { normName } from "./norm";
+import { teamNumbers } from "./teamnums";
 import { pctRank, currentSeasonOf } from "./query";
 
 type V = Record<string, number>;
@@ -14,12 +15,8 @@ export function ratings(v: V) {
 }
 /** Four factors (percent). Offense uses the team's own table; defense uses the Opponent table (what opponents did against them). */
 export function factors(own: V, opp: V) {
-  const fga = (x: V) => x.FG2A + x.FG3A, efg = (x: V) => (fga(x) > 0 ? ((x.FG2M + 1.5 * x.FG3M) / fga(x)) * 100 : null);
-  const tov = (x: V) => { const d = fga(x) + 0.44 * x.FTA + x.Turnovers; return d > 0 ? (x.Turnovers / d) * 100 : null; };
-  const ftr = (x: V) => (fga(x) > 0 ? (x.FTA / fga(x)) * 100 : null);
-  const oreb = own.OffRebounds + opp.DefRebounds > 0 ? (own.OffRebounds / (own.OffRebounds + opp.DefRebounds)) * 100 : null;
-  const dreb = own.DefRebounds + opp.OffRebounds > 0 ? (own.DefRebounds / (own.DefRebounds + opp.OffRebounds)) * 100 : null;
-  return { off: { efg: efg(own), tov: tov(own), oreb, ftr: ftr(own) }, def: { efg: efg(opp), tov: tov(opp), dreb, ftr: ftr(opp) } };
+  const n = teamNumbers(own, opp), or = (x: number) => (Number.isFinite(x) ? x : null);
+  return { off: { efg: or(n.efg), tov: or(n.tov), oreb: or(n.oreb), ftr: or(n.ftr) }, def: { efg: or(n.oefg), tov: or(n.otov), dreb: or(n.dreb), ftr: or(n.oftr) } };
 }
 /** On/off net rating for a player from his on-court row and the team row (off = team minus on). Null when the row can't be one team's stint. */
 export function onOff(p: V, t: V) {
