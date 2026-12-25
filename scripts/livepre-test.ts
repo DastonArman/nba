@@ -100,7 +100,7 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   { // the Dec 25 2026 Philly at Lakers mistake: 3rd at forcing turnovers, called poor
     const both = { ...pack, items: [...pack.items, { id: "M9", side: null, kind: "matchup" as const, chip: "Turnovers", text: "When MEM has the ball: MEM's rank at avoiding turnovers is 1st of 30 (12%); HOU's rank at forcing them is 3rd (15%). Strength against strength: both are among the best." }] };
     const why = (text: string) => checkRead({ watch: [{ lead: "Turnovers", text, refs: ["M9"] }] }, both).dropped.find((d) => d.where === "watch")?.why ?? "";
-    ok(/top-five strength/.test(why("Memphis is 1st at avoiding them and meets a poor Houston defense.")) && why("Memphis is 1st at avoiding them and Houston is 3rd at forcing them.") === "", "checker: a top-five strength can't be called poor");
+    ok(/top-five strength/.test(why("Memphis is 1st at avoiding them and meets a poor Houston defense.")) && why("Memphis is 1st at avoiding them and Houston is 3rd at forcing them, so neither side is weak here.") === "", "checker: a top-five strength can't be called poor");
   }
 
   // recorded, unedited Haiku-written replies for real games (Dec 23 2026)

@@ -235,7 +235,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       const edge = ro <= hi && rd >= lo ? s : !style && ro >= lo && rd <= hi ? d : null, clash = !style && ro <= 5 && rd <= 5;
       if (!edge && !clash) continue;
       const what = f.say(`${ord(ro)} of ${nT} (${whole(N[s]![f.o])}%)`, `${ord(rd)} (${whole(N[d]![f.d])}%)`, g[s].abbr, g[d].abbr);
-      found.push({ z: Math.abs(zo + zd) + (clash ? 2 : 0), it: { side: edge, kind: "matchup", chip: f.chip, text: `When ${g[s].abbr} has the ball: ${what}. ${edge ? `Edge ${g[edge].abbr}: ${edge === s ? "its strength meets a weakness" : `${g[s].abbr}'s weakness meets a strength`}` : `Strength against strength: ${g[s].abbr} and ${g[d].abbr} are both among the best at this, so call neither one weak`}.` } });
+      found.push({ z: Math.abs(zo + zd) + (clash ? 2 : 0), it: { side: edge, kind: "matchup", chip: f.chip, text: `When ${g[s].abbr} has the ball: ${what}. ${edge ? `Edge ${g[edge].abbr}: ${edge === s ? "its strength meets a weakness" : `${g[s].abbr}'s weakness meets a strength`}` : `Strength against strength: ${g[s].abbr} is one of the five best at its side of this and ${g[d].abbr} one of the five best at the other`}.` } });
     }
     found.sort((x, y) => y.z - x.z).filter((x, i, xs) => i < 3 || x === xs.find((y) => y.it.side === dogOf())).slice(0, 4).forEach((x, i) => items.push({ id: `M${i + 1}`, ...x.it }));
     const zs = (k: K, n: Nums) => (n[k] - mean(k)) / sd(k), F0 = N[fav]!, D0 = N[other(fav)]!, attack = zs("off", F0) + zs("def", D0), stop = -zs("def", F0) - zs("off", D0);
@@ -419,7 +419,7 @@ export function checkRead(raw: any, p: Pack): Checked {
       const rank = (text.match(ORD) ?? []).find((o) => !low.includes(o.toLowerCase())); if (rank) return `rank not in cited evidence: ${rank}`;
       for (const [re, w] of RULES) if (re.test(text)) return w;
       // Dec 25 2026: a read called the Lakers poor at forcing turnovers. They were 3rd.
-      if (cited.some((c) => c.kind === "matchup" && c.text.includes("Strength against strength")) && /\b(?:poor|weak\w*|bad|struggl\w+|hole|(?:forc\w+|creat\w+) few|only (?:average|middling))\b/i.test(text)) return "calls a top-five strength a weakness";
+      if (cited.some((c) => c.kind === "matchup" && c.text.includes("Strength against strength")) && /(?<!\b(?:neither|not|no|nor|isn't|never)\b[^.;,]{0,20})\b(?:poor|weak\w*|bad|struggl\w+|hole|(?:forc\w+|creat\w+) few|only (?:average|middling))\b/i.test(text)) return "calls a top-five strength a weakness";
       for (const m of text.matchAll(/\b(up|down) from (\d+)/gi)) if (!low.includes(`${m[1].toLowerCase()} from ${m[2]}`)) return `direction not in evidence: ${m[0]}`;
       for (const [l, full] of lasts) if (has(text, l) && !cited.some((c) => has(c.text, l))) return `names ${full[0]} without citing him`;
       for (const o of p.out) {
