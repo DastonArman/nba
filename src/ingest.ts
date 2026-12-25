@@ -169,7 +169,8 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
   const hidden = new Set(await notOnboarded(env));
   for (const it of items) {
     const pub = new Date(it.published_at);
-    const segs = (it.segments ?? []).filter((s) => s && typeof s.text === "string" && s.text.trim());
+    // Spelling fixes first: stored text has them, so a relabel or an identical re-post must be compared (and staged) with them too
+    const segs = (it.segments ?? []).filter((s) => s && typeof s.text === "string" && s.text.trim()).map((s) => ({ ...s, text: applyGlossary(s.text.trim()).text }));
     if (!it.source || !it.external_id || !it.title || !segs.length || isNaN(pub.getTime())) { skipped++; continue; }
     let sid = cache.get(it.source);
     if (!sid) {
@@ -179,7 +180,7 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
       cache.set(it.source, sid);
     }
     // body keeps the item page and old search working: speaker-prefixed text, ads removed
-    const body = segs.filter((s) => s.kind !== "ad").map((s) => (s.speaker ? `[${s.speaker}${s.probably ? " (probably)" : ""}] ` : "") + applyGlossary(s.text.trim()).text).join("\n\n");
+    const body = segs.filter((s) => s.kind !== "ad").map((s) => (s.speaker ? `[${s.speaker}${s.probably ? " (probably)" : ""}] ` : "") + s.text).join("\n\n");
     const existing = await env.DB.prepare("SELECT id FROM items WHERE external_id = ?").bind(it.external_id).first<{ id: number }>();
     let itemId: number;
     if (existing && !it.replace) { duplicate++; continue; }
@@ -223,7 +224,7 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
     }
     const stmts = segs.map((s, i) => env.DB.prepare(
       "INSERT INTO segments (item_id, idx, start_s, speaker, probably, conf, kind, text) VALUES (?,?,?,?,?,?,?,?)",
-    ).bind(itemId, i, s.start ?? null, s.speaker ?? null, s.probably ? 1 : 0, s.conf ?? null, KINDS.has(s.kind ?? "") ? s.kind : "analysis", applyGlossary(s.text.trim()).text));
+    ).bind(itemId, i, s.start ?? null, s.speaker ?? null, s.probably ? 1 : 0, s.conf ?? null, KINDS.has(s.kind ?? "") ? s.kind : "analysis", s.text));
     const write = async () => { for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50)); };
     await (existing ? write() : wholeOrNothing(env, itemId, write)); // a failed re-post of an existing episode is retried with replace:true
     segments += stmts.length;
