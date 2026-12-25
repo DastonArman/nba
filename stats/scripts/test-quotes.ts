@@ -26,6 +26,8 @@ ok(rq[1].speaker === "Ziaire Williams" && rq[1].role === "player" && rq[1].team 
 ok(rq[2].speaker === null, "an unnamed speaker stays unnamed, never guessed");
 ok(matchGame(ps[1], ["The Lakers lost badly."], games) === null, "no final score printed = no match");
 ok(matchGame({ ...ps[1], title: "Curry" }, ["The Warriors fell 114-109 to the Los Angeles Clippers"], [...games, G("9", LAL, HOU, 114, 109)])?.event_id === "3", "same score twice in a night: 'Los Angeles' alone does not pick the Lakers");
+const lue = { ...ps[0], title: "Tyronn Lue praises Clippers", tags: ["NBA", "Los Angeles Clippers", "Tyronn Lue"] };
+ok(extractQuotes(lue, ["Coach Lue spoke after the 114-109 win over the Warriors.", "“Without a point guard it got really stagnant,” Lue said."], games[2], players)[0].team === "LAC", "'Los Angeles Clippers' and ESPN's 'LA Clippers' are the same team");
 ok(uncheckedNumbers("went 6-for-18 and 4-for-21, 10-for-30 as a team", [{ team: "a", vals: { FGM: 6, FGA: 18 } }, { team: "a", vals: { FGM: 4, FGA: 12 } }] as any).join() === "4-for-21", "a shooting line the box score lacks is marked");
 
 const db = makeDb(["0001_init.sql", "0006_plays.sql", "0007_quotes.sql"].map(n => readFileSync("migrations/" + n, "utf8")).join("\n"));

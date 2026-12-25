@@ -26,6 +26,8 @@ export function parseFeed(xml: string): Post[] {
 const has = (hay: string, needle: string) => (" " + hay + " ").includes(" " + needle + " ");
 const nick = (t: Team) => normName(/Trail Blazers$/.test(t.name) ? "Blazers" : t.name.split(" ").pop()!);
 const city = (t: Team) => normName(t.name.replace(/ (Trail Blazers|\S+)$/, ""));
+/** Is this tag the team itself? ESPN says "LA Clippers", the posts say "Los Angeles Clippers". */
+const isTeam = (tag: string, t: Team) => normName(tag).replace(/^los angeles/, "la") === normName(t.name).replace(/^los angeles/, "la");
 /** Does normalized text name this team? Los Angeles is two teams, so that city never counts. */
 const names = (n: string, t: Team) => has(n, nick(t)) || (!/^(los angeles|la)$/.test(city(t)) && has(n, city(t))) || (nick(t) === "76ers" && has(n, "sixers")) || (nick(t) === "timberwolves" && has(n, "wolves")) || (nick(t) === "cavaliers" && has(n, "cavs")) || (nick(t) === "mavericks" && has(n, "mavs"));
 
@@ -59,7 +61,7 @@ const STOP = new Set(["he", "she", "they", "the"]);
 /** Pull quotes out with who said them. A name must come from the post's own tags or text; "he said" carries on from the last speaker. No name found = speaker null. */
 export function extractQuotes(p: Post, paras: string[], g: Game, playerTeam: Map<string, string>): Quote[] {
   const teams = [g.home, g.away], all = paras.join(" ");
-  const people = p.tags.filter(t => /\s/.test(t) && !teams.some(x => normName(x.name) === normName(t)) && all.includes(t.split(" ").pop()!));
+  const people = p.tags.filter(t => /\s/.test(t) && !teams.some(x => isTeam(t, x)) && all.includes(t.split(" ").pop()!));
   const caps = [...(p.title + ". " + all).matchAll(/\b([A-Z][\w’'.-]+(?: [A-Z][\w’'.-]+)+)/g)].map(m => m[1].replace(/[’']s$/, "").replace(/[.]$/, ""));
   const full = (last: string) => {
     const l = normName(last), ends = (x: string) => (" " + normName(x)).endsWith(" " + l) && normName(x) !== l;
@@ -72,7 +74,7 @@ export function extractQuotes(p: Post, paras: string[], g: Game, playerTeam: Map
     const pt = playerTeam.get(normName(who));
     if (pt) return { role: "player", team: teams.find(t => t.espn_id === pt)?.abbr ?? null };
     const near = /\bcoach\b/i.test(all) && p.tags.includes(who); // not on a roster, tagged on the post, and the post mentions the coach
-    const tagged = teams.filter(t => p.tags.some(x => normName(x) === normName(t.name)));
+    const tagged = teams.filter(t => p.tags.some(x => isTeam(x, t)));
     const titled = teams.filter(t => names(normName(all.match(new RegExp(`([\\w’ ]{0,40}) (?:head )?coach ${who}`))?.[1] ?? ""), t));
     const mine = titled.length === 1 ? titled : tagged;
     return { role: near ? "coach" : null, team: mine.length === 1 ? mine[0].abbr : null };
