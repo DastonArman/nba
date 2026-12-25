@@ -11,10 +11,12 @@ Two features that show the same fact call the same code. Before computing a numb
 | Team season numbers (offense, defense, turnovers, rebounding, shot shares) | `teamNumbers` in `stats/src/teamnums.ts` |
 | A speaker's rating | `ratingsFrom` + `personKey` in `src/answerpack.ts` (never match `person` by exact name: transcripts drop "Jr.") |
 | Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
-| A game's score, team comparison and reasons | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
+| A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
+| A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - Turnover rate is the share of plays (shots + 0.44 x free throws + turnovers), not per 100 possessions.
 - Shot counts come from the box score. ESPN's play list can miss plays, so use it for the story, not the totals.
+- Changing what a report holds or how a game is read: raise `REPORT_V` in `src/gamereport.ts`. Every saved game is then reworked from its stored inputs, with no fetch.
 - "Points from threes" and "threes above expected" are different facts. Label which one.
 
 ## Tests

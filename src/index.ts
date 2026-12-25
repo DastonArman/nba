@@ -35,6 +35,7 @@ import { revalTick, ensureReplay } from "./kbreplay";
 import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
 import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
+import { reportTick } from "./gamereport";
 import { boardFragment, gameFragment, gamePage, gamesPage, liveReadTick, startGame } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
@@ -297,6 +298,7 @@ export default {
     ctx.waitUntil(tasteTick(env, (q) => oldAnswer(env, q)).catch(() => undefined));
     ctx.waitUntil(writerTestTick(env).catch(() => undefined));
     ctx.waitUntil(briefTick(env).catch(() => undefined));
+    ctx.waitUntil(reportTick(env).catch(() => undefined));
     ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(() => undefined));
     ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
     ctx.waitUntil(checkTick(env).catch(() => undefined));
