@@ -397,3 +397,9 @@ export async function oldAnswer(env: Env, question: string): Promise<{ text: str
   if (!r || r.error) throw new Error(r?.error ?? "no run");
   return { text: r.answer_plain, sources: r.sources, usd: r.usd };
 }
+
+/** One run's current state, for a phone whose stream dropped before the answer arrived. */
+export async function runStatus(env: Env, id: number): Promise<RunRow | null> {
+  await ensureChat(env);
+  return env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE id = ?").bind(id).first<RunRow>();
+}

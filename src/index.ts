@@ -9,8 +9,8 @@ import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqu
 import { calibrateTick, tasteTick } from "./answerrun";
 import { writerTestTick } from "./writertest";
 import { briefHome, briefPage, briefTick } from "./brief";
-import { chatSelftestTick, oldAnswer, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, traceOf } from "./chat";
-import { accountPage, askPage, historyPage, questionPage } from "./chatui";
+import { chatSelftestTick, oldAnswer, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, runStatus, traceOf } from "./chat";
+import { accountPage, askPage, historyPage, questionPage, runJson } from "./chatui";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
@@ -237,6 +237,8 @@ export default {
       }
       return chatStream(env, ctx, user, { question, deeper: d.deeper === true, qid, lens: d.lens });
     }
+    const rm = url.pathname.match(/^\/api\/chat\/run\/(\d+)$/);
+    if (rm && req.method === "GET") { const r = await runStatus(env, Number(rm[1])); return r ? Response.json(runJson(r), { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 }); }
     if (url.pathname === "/api/chat/budget") return Response.json(await chatBudget(env));
     if (url.pathname === "/history") {
       const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
