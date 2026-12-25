@@ -5,6 +5,7 @@ import { runInjuries } from "./injuries";
 import { runBoxscores, fillBoxDays } from "./boxscore";
 import { crossCheckMinutes } from "./check";
 import { fillPlays, playsStatus } from "./plays";
+import { fillQuotes, quotesStatus } from "./quotes";
 import { runPbpPlayers, seedMetrics } from "./pbpstats";
 import { runDarko, seedDarkoMetrics } from "./darko";
 import { runEpm, seedEpmMetrics } from "./epm";
@@ -160,14 +161,15 @@ export default {
     if (u.pathname === "/run/catchup") return json(await catchUp(env, getJson, getText));
     if (u.pathname === "/run/box-fill") { const y = +currentSeason().slice(0, 4); return json(await fillBoxDays(env, getJson, u.searchParams.get("from") ?? y + "1001", u.searchParams.get("to") ?? etDate(-1), Math.min(10, +(u.searchParams.get("days") ?? 5)))); }
     if (u.pathname === "/run/plays") return json(await fillPlays(env, getJson, Math.min(30, +(u.searchParams.get("max") ?? 15))));
+    if (u.pathname === "/run/quotes") return json(await fillQuotes(env, getText, Math.min(40, +(u.searchParams.get("max") ?? 25))));
     if (u.pathname === "/run/check-minutes") return json(await crossCheckMinutes(env.DB, u.searchParams.get("season") ?? currentSeason(), u.searchParams.get("phase") === "playoffs" ? "playoffs" : "regular", new Date().toISOString(), true));
     if (u.pathname === "/status") {
-      const [snaps, pl, unres, plays] = await Promise.all([
+      const [snaps, pl, unres, plays, quotes] = await Promise.all([
         env.DB.prepare(`SELECT source,dataset,status,row_count,fetched_at,note FROM snapshots ORDER BY snapshot_id DESC LIMIT 10`).all(),
         env.DB.prepare(`SELECT COUNT(*) n, SUM(team_espn_id IS NOT NULL) rostered FROM players`).first(),
         env.DB.prepare(`SELECT COUNT(*) n FROM id_unresolved`).first(),
-        playsStatus(env.DB)]);
-      return json({ snapshots: snaps.results, players: pl, unresolved: unres, plays });
+        playsStatus(env.DB), quotesStatus(env.DB)]);
+      return json({ snapshots: snaps.results, players: pl, unresolved: unres, plays, quotes });
     }
     return json({ error: "not found" }, 404);
   },
@@ -175,6 +177,7 @@ export default {
     const safe = async (f: () => Promise<unknown>) => { try { await f(); } catch (err) { console.log("scheduled job threw", String(err)); } };
     if (e.cron === "30 10 * * *") {
       await safe(() => runEspn(env)); await safe(() => runBoxscores(env, getJson, etDate(-1)));
+      await safe(() => fillPlays(env, getJson)); await safe(() => fillQuotes(env, getText)); // 5:30 AM ET: most postgame quotes are up by now
       await safe(() => runPbpPlayers(env, getJson, { season: currentSeason(), seasonType: "Regular Season", gapMs: 2000 }));
       await safe(() => runDarko(env, getText, currentSeason()));
       await safe(() => runEpm(env, getText, currentSeason()));
