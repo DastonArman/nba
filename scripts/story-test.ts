@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
 import { gameText } from "../src/gamenotes";
-import { buildStory, draftTrouble, finish, pickClips, playerLines, readStory, readyAt, shadeOf, STORY_CAP_USD, STORY_DDL, storySchema, storyTick, writeStory, type Draft, type Notes } from "../src/gamestory";
+import { buildStory, draftTrouble, finish, flowLines, pickClips, playerLines, readStory, readyAt, shadeOf, STORY_CAP_USD, STORY_DDL, storySchema, storyTick, writeStory, type Draft, type Notes } from "../src/gamestory";
 import { nightResults } from "../src/gamestoryview";
 import { parsePlays, stints } from "../src/livewhy";
 import { renderGame } from "../src/live";
@@ -13,7 +13,7 @@ let fails = 0, n = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { fai
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), r = buildReport(inputs, 0), base = new Map<string, any>(inputs.base.players);
 const st = stints(parsePlays(inputs.espn, r.home.id), 2880), shades: Notes["shades"] = new Map(); for (const p of r.players) { const s = shadeOf(r, p.id, st); if (s) shades.set(p.full, s); }
 const clip = { id: "Q1", order: 0, who: "Will Hardy, coach", text: '"We wanted to attack the paint all night."', source: { name: "TalkBasket", date: "2026-12-24", url: null } };
-const notes: Notes = { shades, clips: [clip], chars: 40, text: `${gameText(r)}\n\n${playerLines(r, base, shades)}\n\n[Q1] ${clip.who}: ${clip.text}` };
+const facts = `${gameText(r)}\n\n${playerLines(r, base, shades)}\n\n${flowLines(r, inputs.espn, st)}`, notes: Notes = { shades, clips: [clip], chars: 40, facts, text: `${facts}\n\n[Q1] ${clip.who}: ${clip.text} They had 61 paint points.` };
 const good: Draft = { verdict: "New York fell apart when Towns sat, and Utah won the threes.", shade: "Karl-Anthony Towns",
   reasons: [{ head: "New York stops scoring when Towns sits.", text: "Towns finished even in 38 minutes of a 13-point loss.", used: [] }, { head: "Markkanen won the shooting.", text: "Markkanen made 7 of 12 threes. Coach Hardy said \"We wanted to attack the paint all night.\"", used: ["Q1"] }],
   players: [{ name: "Lauri Markkanen", effect: "helped", stat: "points", detail: "7 of 12 on threes" }, { name: "Jose Alvarado", effect: "hurt", stat: "plus-minus", detail: "In only 16 minutes" }], last: [{ head: "Mostly luck", text: "Markkanen making 7 of 12 will not last.", used: [] }] };
@@ -29,6 +29,8 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   ok(broke((d) => { d.reasons[1].text = "Markkanen had 27 points."; }).length === 1, "another player's points are caught");
   ok(broke((d) => { d.reasons[1].text = 'Hardy said "We wanted to run them off the line."'; }).length === 1, "a made-up quote is caught");
   ok(broke((d) => { d.reasons[1].text = "They had no answer for Wembanyama inside."; }).length === 1, "a name from outside the notes is caught");
+  ok(broke((d) => { d.reasons[1].text = "Utah had 61 paint points."; }).length === 1, "a number only heard in a clip is caught");
+  ok(/First half shots\. UTAH: 8 of 20 on threes/.test(facts) && /Of Keyonte George's 17 assists, 7 were for threes/.test(facts) && /The bench scored 13 of 114\./.test(facts), "the notes say how each half was played, who set up what, and the bench");
   { const d = copy(good); d.reasons.push({ head: "Bad.", text: "They made 99 stops.", used: [] }); const s = finish(d, draftTrouble(d, notes, r), notes, r)!; ok(s.reasons.length === 2, "a reason that fails is left out"); ok(s.players[0].key === "30 pts" && s.players[1].key === "-20", "player numbers come from the box score"); ok(s.sources.length === 1, "only used sources are listed"); }
   ok(finish(good, [{ at: "verdict" }], notes, r) === null, "no page without a verdict that passed");
   { let calls = 0; const w = await writeStory(r, notes, async () => { calls++; const d = copy(good); if (calls === 1) d.verdict = "Utah won by 55."; return { data: d, usd: 0.01 }; }); ok(calls === 2 && w.usd === 0.02 && !w.notes.length, "one repair, both calls counted"); }
