@@ -22,5 +22,10 @@ Two features that show the same fact call the same code. Before computing a numb
 
 ## Tests
 
-`npm run typecheck && npm test`, and the same in `stats/`. `scripts/sync-test.ts` checks that features agree: when a feature starts showing a fact another one shows, add it there.
-GitHub runs these on each pull request. The Cloudflare preview check is red on every pull request because of an old build setting; it says nothing about the code.
+`npm run typecheck && npm test`, and the same in `stats/`. They run on each pull request, and again before each deploy (`scripts/gate.mjs`): if one fails, the site keeps the last good version.
+
+- `scripts/sync-test.ts`: season numbers, ratings and rosters agree across features.
+- `scripts/report-test.ts`: one saved real game goes through the page, chat and the brief, and the numbers must match. When a feature starts showing a fact another one shows, add it to one of these two.
+- `src/synccheck.ts`: the same idea every day on real games. Problems reach the watchdog's alerts; the full list is in `kb_report` key `sync:latest`.
+
+The Cloudflare preview check is red on every pull request because of an old build setting; it says nothing about the code.

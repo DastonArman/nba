@@ -2,6 +2,10 @@ name = "nba-kb"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
+# No change goes live with a failing test: see scripts/gate.mjs
+[build]
+command = "node scripts/gate.mjs"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "nba-kb"

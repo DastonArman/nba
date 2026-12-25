@@ -4,6 +4,7 @@ import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V, saveReport, without } from "../src/gamereport";
 import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
+import { reportProblems, syncCheck } from "../src/synccheck";
 import { gameFragment, renderGame } from "../src/live";
 
 let fails = 0, n = 0;
@@ -110,5 +111,21 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   ok((await note("Why did the Knicks lose?", ["New York Knicks"])) === told && /No finished NY game is saved for Dec 22/.test((await note("Why did the Knicks lose on Tuesday?", ["New York Knicks"])) ?? ""), "no date means the latest game; a night without one is said out loud");
   ok((await note("What happened last night?", [])) === told.split("\n")[0] && (await note("Is Brunson good?", ["New York Knicks"])) === null && (await note("Why did the Celtics lose last night?", ["Boston Celtics"])) === null, "the whole night gets one line a game; other questions get nothing");
   ok((await gameInClips(b.env, "18", [{ said: "2026-12-24", text: "That Jazz loss was all about threes." }]))?.id === ID && (await gameInClips(b.env, "18", [{ said: "2026-12-24", text: "Brunson looks slower." }])) === null && (await gameInClips(b.env, "18", [{ said: "2026-12-28", text: "The Jazz are fun." }])) === null, "the brief finds the game a take is about, and only then");
+  /* ---------- one saved game through every feature ---------- */
+  const saved = (await readReport(b.env, ID))!, three = saved.teams!, words = (await note("Why did the Knicks lose last night?", ["New York Knicks"]))!, flat = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const s of ["home", "away"] as const) { const line = `${three[s].tpm} of ${three[s].tpa}`; ok(flat.includes(line) && words.includes(line), `${saved[s].abbr} threes read ${line} on the page and in chat and the brief`); ok(flat.includes(String(saved[s].score)) && words.includes(`${saved[s].name} ${saved[s].score}`), `${saved[s].abbr} has one final score everywhere`); }
+  const plain = (x: string) => x.replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  ok(plain(flat).includes(saved.why!.verdict) && saved.why!.rows.every((x) => plain(flat).includes(x.fact) && words.includes(x.fact)), "the page, chat and the brief give the same reasons");
+  ok(!reportProblems(saved).length, `the nightly check is happy with it (${reportProblems(saved)})`);
+  { const x = copy(saved); x.points!.away.three = { m: 16, a: 45 }; const p = reportProblems(x).join("; "); ok(/16 of 45 in the reasons and 17 of 46/.test(p) && /add up to 124, final 127/.test(p), "the nightly check catches the mismatch that started this"); }
+  { // against the stats database's own copy of the box score
+    const c = world(390); await reportTick(c.env, night, fetcher); const add = (pts: number) => { c.stats.exec("DELETE FROM snapshots WHERE split = '" + ID + "'; DELETE FROM stat_rows"); c.stats.exec(`INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (9001,'espn','boxscore','2026-27','regular-season','${ID}','2026-12-24','2026-12-24T05:00:00Z','u',1,'ok')`);
+      c.stats.prepare("INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,sample,vals,row_hash) VALUES (9001,'player',1,30,?,'h')").run(JSON.stringify({ PTS: pts, "3PTM": three.home.tpm + three.away.tpm, FTM: three.home.ftm + three.away.ftm })); };
+    c.stats.exec("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) SELECT source,dataset,season,phase,'opponent',entity_kind,entity_id,vals,row_hash,snapshot_id FROM stat_latest WHERE entity_kind = 'team'; UPDATE stat_latest SET vals = json_set(vals, '$.OffPoss', 2600, '$.DefPoss', 2600, '$.Points', 2900, '$.OpponentPoints', 2900, '$.FG2M', 600, '$.FG2A', 1200, '$.OffRebounds', 300, '$.DefRebounds', 900) WHERE entity_kind = 'team'");
+    c.stats.exec("INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES ('pbpstats','team_totals','2026-27','regular','team','2026-12-24','x','u',30,'ok')");
+    const noon = new Date("2026-12-24T17:00:00Z"); add(241); const good = await syncCheck(c.env, noon); ok(good.games === 1 && good.teams.length === 3 && !good.problems.length, `a clean day is clean (${JSON.stringify(good)})`);
+    add(239); ok(/points are 241 in the report and 239 in the stats database/.test((await syncCheck(c.env, noon)).problems.join()), "a box score that disagrees is reported");
+    add(241); c.kb.exec(`DELETE FROM game_reports WHERE event_id = '${ID}'`); ok(/no saved report/.test((await syncCheck(c.env, noon)).problems.join()), "a finished game nobody saved is reported");
+  }
   console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);
 })();
