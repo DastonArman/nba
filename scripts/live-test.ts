@@ -164,14 +164,15 @@ ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "sho
   const html = renderGame(gj);
   ok(html.includes('class="vd"') && html.includes("<em>likely to cool</em>") && html.includes('class="ct"') && html.indexOf('class="vd"') < html.indexOf('class="why"'), "page: verdict, tagged rows, titled win line");
   { // replay every scoring play: the verdict may reuse an older read's reasons, but never an older lead or leader
-    const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st };
+    const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st }, cs = J.header.competitions[0].competitors, end = [J.H(), J.A()];
     for (const p of J.plays.filter((p: any) => p.scoringPlay)) {
-      const i = J.plays.indexOf(p); st.period = p.period.number; st.displayClock = p.clock.displayValue;
+      const i = J.plays.indexOf(p); st.period = p.period.number; st.displayClock = p.clock.displayValue; cs[0].score = String(p.homeScore); cs[1].score = String(p.awayScore); // the score box moves with the plays
       const x = parseSummary({ ...J, plays: J.plays.slice(0, i + 1) }, new Map(), 1).why; if (!x) continue;
       const m = p.homeScore - p.awayScore, by = x.verdict.match(/\bby (\d+)/), lead = m > 0 ? "Houston" : "Memphis";
       if (/^Too early/.test(x.verdict)) continue;
       if (m === 0 ? !/^Tied/.test(x.verdict) : !by || +by[1] !== Math.abs(m) || !x.verdict.slice(0, x.verdict.indexOf(by[0])).includes(lead)) wrong.push(`${p.homeScore}-${p.awayScore}: ${x.verdict}`);
     }
+    cs[0].score = String(end[0] + 2); const ahead = parseSummary(J, new Map(), 1).why!.verdict; ok(ahead.includes(`by ${end[0] + 2 - end[1]}`), `plays a basket behind the score box: the headline follows the box (${ahead})`); cs[0].score = String(end[0]);
     Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
   ok(w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "margin line: in game order, ending at the current margin");
   ok(/data-view="wp" aria-pressed="true"/.test(html) && /data-view="margin" aria-pressed="false"/.test(html) && html.indexOf('class="cv vw"') < html.indexOf('class="cv vm"') && LIVE_CSS.includes(".vm{display:none}") && /% chance to win|coin flip/.test(html), "chart selector: win probability first, margin one tap away");
