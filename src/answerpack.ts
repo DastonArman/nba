@@ -275,7 +275,10 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     for (const s of few) await said(await mentionMatch(s, plan.wide), words([nameWords(s.entity).pop()!, ...heardAs([s.name, ...s.entities])]), 16, `said about ${s.name}`, since, true);
     if (plan.change && named.length) { // what was said about the change itself, from September on: the player and the team together, next to a word that compares
       const either = async (xs: Named[]) => (await Promise.all(xs.map((s) => mentionMatch(s, true)))).join(" OR "), who = [movers, sides].filter((x) => x.length), all = (await Promise.all((who.length ? who : [named]).map(either))).map((x) => `(${x})`).join(" AND ");
-      await said(`${all} AND ("without" OR "last year" OR "last season" OR "leaving" OR "gone" OR "replace" OR "replaced" OR "replacing" OR "better off" OR "used to")`, [/\bwithout\b/, /\blast (?:year|season)\b/, /\b(?:leaving|gone|replac\w*|better off|used to)\b/], 14, "before and after", before, true);
+      // the comparing word has to sit close to the name in one sentence, or any long talk that says "last year" somewhere gets in
+      const said1 = [...new Set((movers.length ? movers : named).flatMap((s) => (s.kind === "team" ? [s.entity.split(" ").pop()!] : [...nameWords(s.entity), ...heardAs([s.name, ...s.entities])])))].filter((x) => x.length > 3).map((x) => fold(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), cw = "without|better|worse|last year|last season|leaving|left|lose|loses|losing|lost|gone|replac\\w*|used to|departure";
+      const near = [new RegExp(`\\b(?:${cw})\\b.{0,60}\\b(?:${said1})\\b|\\b(?:${said1})\\b.{0,60}\\b(?:${cw})\\b`)];
+      await said(`${all} AND ("without" OR "last year" OR "last season" OR "better" OR "worse" OR "leaving" OR "lose" OR "losing" OR "lost" OR "gone" OR "replace" OR "replaced" OR "replacing" OR "used to")`, near, 14, "before and after", before, true);
     }
     if (terms.length) { const who = (await Promise.all(named.map((s) => mentionMatch(s, plan.wide)))).join(" OR "); await said(`(${terms.map(fts).join(" OR ")})${who ? ` AND (${who})` : ""}`, words(terms), 14, "said on the question's subject"); }
   })()) : Promise.resolve();
