@@ -217,7 +217,8 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const home = side(hc), away = side(ac);
   const st = comp.status ?? {};
   const state: LiveGame["state"] = st.type?.state === "in" ? "in" : st.type?.state === "post" ? "post" : "pre";
-  const period = num(st.period), clock = String(st.displayClock ?? "");
+  const period = num(st.period), brk = /HALFTIME|END_PERIOD/.test(String(st.type?.name ?? ""));
+  const clock = brk ? "0.0" : String(st.displayClock ?? ""); // ESPN can leave "0.1" on the clock all through halftime, which held back the halftime read
   const players = state === "pre" ? [] : parseBoxLines(j, home.id);
   const wp = (j?.winprobability ?? []).map((w: any) => num(w.homeWinPercentage)).filter((x: number) => x >= 0 && x <= 1);
   const g = { state, period, clock, home, away };
@@ -472,7 +473,7 @@ function fullBox(g: LiveGame): string {
 
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, pre = ""): string {
-  const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${esc(periodName(g.period))} ${esc(g.clock)}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
+  const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(periodName(g.period))} ${esc(g.clock)}` : g.period === 2 ? "Half" : `End ${esc(periodName(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const team = (s: "home" | "away") => `<div class="tm"><i style="border-color:${g[s].color}">${g.state === "pre" ? esc(g[s].abbr) : g[s].score}</i>${g.state === "pre" ? "" : `<span class="ab">${esc(g[s].abbr)}</span>`}<small>${esc(g[s].record)}</small></div>`;
   let body = "";
   if (g.state === "pre") {

@@ -23,13 +23,13 @@ export interface WhyBase { players: Map<string, PlayerBase>; teams: Map<string, 
 export const LEAGUE_DEFAULT: LeagueBase = { three: 0.36, rim: 0.66, mid: 0.43, ft: 0.78 };
 
 type F = "threes" | "twos" | "mix" | "oreb" | "to" | "ftall";
-export interface WhyRow { side: HA; tag: string; fact: string; sub: string; call?: string; pts: number; key: string; f?: F }
+export interface WhyRow { side: HA; tag: string; fact: string; sub: string; call?: string; pts: number; key: string; f?: F; /** a big game by one player: how far past the bar he is (1 = just there) */ big?: number }
 export interface SwingLabel { x: number; text: string; side: HA }
 export interface Why { verdict: string; heads: Record<HA, string>; cites: { f: F; side: HA }[]; rows: WhyRow[]; title: string; labels: SwingLabel[]; line: { x: number; p: number }[]; diff: { x: number; y: number }[]; parts: Record<string, number>; margin: number }
 
 /* ---------- plays ---------- */
 type Kind = "three" | "rim" | "mid" | "ft" | "to" | "oreb" | "dreb" | "foul" | "other";
-export interface Ev { id: string; k: Kind; side: HA | null; who: string; made: boolean; pts: number; /** a two inside the lane but not at the rim */ paint?: boolean; t: number; period: number; clock: string; home: number; away: number }
+export interface Ev { id: string; k: Kind; side: HA | null; who: string; made: boolean; pts: number; /** a two inside the lane but not at the rim */ paint?: boolean; /** a substitution: who came in for whom */ sub?: [string, string]; t: number; period: number; clock: string; home: number; away: number }
 const other = (s: HA): HA => (s === "home" ? "away" : "home");
 const secs = (c: string) => { const m = /^(\d+):(\d+)/.exec(c); return m ? +m[1] * 60 + +m[2] : parseFloat(c) || 0; };
 const tOf = (period: number, clock: string) => (period <= 4 ? (period - 1) * 720 + 720 - secs(clock) : 2880 + (period - 5) * 300 + 300 - secs(clock));
@@ -52,8 +52,9 @@ export function parsePlays(j: any, homeId: string): Ev[] {
     else if (/defensive rebound/i.test(type)) k = "dreb";
     else if (TO.test(type)) k = "to";
     else if (/foul/i.test(type) && !/technical/i.test(type)) k = "foul";
+    const sub: Ev["sub"] = /substitution/i.test(type) && p.participants?.length === 2 ? [who, String(p.participants[1]?.athlete?.id ?? "")] : undefined;
     const period = +(p.period?.number ?? 0) || 1, clock = String(p.clock?.displayValue ?? "0:00");
-    out.push({ id: String(p.id ?? ""), k, side, who, made: !!p.scoringPlay, pts: p.scoringPlay ? +p.scoreValue || 0 : 0, paint, t: tOf(period, clock), period, clock, home: +p.homeScore || 0, away: +p.awayScore || 0 });
+    out.push({ id: String(p.id ?? ""), k, side, who, made: !!p.scoringPlay, pts: p.scoringPlay ? +p.scoreValue || 0 : 0, paint, sub, t: tOf(period, clock), period, clock, home: +p.homeScore || 0, away: +p.awayScore || 0 });
   }
   return out;
 }
@@ -89,6 +90,23 @@ export function boxFrom(evs: Ev[]): Box {
     else if (e.k === "foul") for (const b of both) b.pf++;
   }
   return { teams, players, second, offTo };
+}
+
+/** Minutes on the floor so far, from substitutions. ESPN logs no changes made between quarters, so a player who does something (or is taken
+ *  out) before coming in must have started that quarter. */
+export function minutes(evs: Ev[], now: number): Map<string, number> {
+  const out = new Map<string, number>(), qs = [...new Set(evs.map((e) => e.period))];
+  for (const q of qs) {
+    const start = tOf(q, q <= 4 ? "12:00" : "5:00"), end = Math.min(now, tOf(q, "0:00")), on = new Map<string, number | null>(); // null = on the bench
+    const put = (id: string, t: number) => { const s = on.get(id); if (s != null) out.set(id, (out.get(id) ?? 0) + Math.max(0, t - s) / 60); };
+    for (const e of evs) {
+      if (e.period !== q) continue;
+      if (e.sub) { const [a, b] = e.sub; if (!on.has(b)) on.set(b, start); put(b, e.t); on.set(b, null); if (on.get(a) == null) on.set(a, e.t); }
+      else if (e.who && e.k !== "other" && !on.has(e.who)) on.set(e.who, start);
+    }
+    for (const id of on.keys()) put(id, end);
+  }
+  return out;
 }
 
 /* ---------- expected makes: season rate pulled toward the league by sample size (k = p(1-p) / spread of true talent^2) ---------- */
@@ -225,7 +243,8 @@ export function explain(g: WhyInput): Why | null {
 
   /* turnovers, offensive glass, free throws, shot mix */
   const team = (k: "to" | "oreb" | "ft" | "mix", mk: (s: HA, o: HA) => { fact: string; sub: string; tag: string } | null) => { const v = parts[k]; const s: HA = v > 0 ? "home" : "away", r = mk(s, other(s)); if (r) push({ side: s, key: k, f: k === "ft" ? "ftall" : k, pts: Math.abs(v), ...r }); };
-  const vsUsual = (s: HA, k: "to" | "fta", n: number) => { const u = usual(s, k); return u == null ? "" : Math.abs(n - u) < Math.max(1.5, 0.15 * u) ? "" : ` ${cap(W[s].n)} usually ${has(W[s], "has", "have")} about ${Math.round(u)} ${byNow}.`; };
+  /** Only when it backs the row up: "8 of 9 at the line, usually about 13" argues against its own row. */
+  const vsUsual = (s: HA, k: "to" | "fta", n: number) => { const u = usual(s, k); return u == null || n - u < Math.max(1.5, 0.15 * u) ? "" : ` ${cap(W[s].n)} usually ${has(W[s], "has", "have")} about ${Math.round(u)} ${byNow}.`; };
   // the count favors one side but the points don't: say both instead of letting them contradict
   const points = (s: HA, o: HA, x: Record<HA, number>, what: string) => { const t = `${g[s].abbr} ${x[s]}, ${g[o].abbr} ${x[o]}`; return x[s] < x[o] ? `But ${what} say otherwise: ${t}.` : `${cap(what)}: ${t}.`; };
   team("to", (s, o) => { const a = box.teams[o].to, b = box.teams[s].to; if (a - b < 2) return null;
@@ -234,7 +253,8 @@ export function explain(g: WhyInput): Why | null {
     return { tag: "Rebounding", fact: `${N[s]} ${a} offensive rebounds, ${N[o]} ${b}.`, sub: `${points(s, o, box.second, "second-chance points")}` }; });
   { // free throws: trips and makes together, since that is how anyone reads the line
     const v = parts.ft + parts.ftmake, s: HA = v > 0 ? "home" : "away", o = other(s), a = box.teams[s].ft, b = box.teams[o].ft;
-    if (a.a + b.a >= 6 && (Math.abs(a.m - b.m) >= 4 || Math.abs(v) >= 3)) push({ side: s, key: "ft", f: "ftall", tag: "Free throws", pts: Math.max(Math.abs(v), 0.6 * Math.abs(a.m - b.m)), fact: `${N[s]} ${a.m} of ${a.a} at the line, ${N[o]} ${b.m} of ${b.a}.`,
+    const u = usual(s, "fta"), quiet = u != null && u - a.a >= Math.max(1.5, 0.15 * u) && Math.abs(v) < 5; // fewer trips than they usually get isn't working for them, unless the other side is throwing points away
+    if (!quiet && a.a + b.a >= 6 && (Math.abs(a.m - b.m) >= 4 || Math.abs(v) >= 3)) push({ side: s, key: "ft", f: "ftall", tag: "Free throws", pts: Math.max(Math.abs(v), 0.6 * Math.abs(a.m - b.m)), fact: `${N[s]} ${a.m} of ${a.a} at the line, ${N[o]} ${b.m} of ${b.a}.`,
       sub: b.a - b.m >= 5 && b.a >= a.a - 3 ? `${cap(W[o].n)} ${has(W[o], "is", "are")} getting there but missing.` : a.a > b.a ? vsUsual(s, "fta", a.a).trim() : "" });
   }
   team("mix", (s, o) => { const x = box.teams[s], y = box.teams[o], d3 = x.three.a - y.three.a, dr = x.rim.a - y.rim.a, dm = y.mid.a - x.mid.a;
@@ -244,16 +264,20 @@ export function explain(g: WhyInput): Why | null {
     const by = dr >= d3 ? `${N[s]} ${x.rim.a} shots at the rim, ${N[o]} ${y.rim.a}.` : `${N[s]} ${x.three.a} threes taken, ${N[o]} ${y.three.a}.`;
     return { tag: "Shot selection", fact: by, sub: dm >= 3 ? `${cap(W[o].n)} ${has(W[o], live ? "has" : "had", live ? "have" : "had")} more from mid-range (${y.mid.a} to ${x.mid.a}).` : "" }; });
 
-  /* one player far above his usual scoring, when his threes aren't already the story */
+  /* a big game by one player: well past his usual scoring for the minutes he has played, on good shooting. Minutes, not game time, because
+     stars play most of the first quarter and sit out blowouts. The bar grows with the square root of his minutes, the way scoring swings
+     do: about 5 points past usual at the half, 7 by the end. A star's normal night doesn't clear it. */
+  const mins = minutes(evs, now), now1 = Math.min(1, frac);
   for (const [id, p] of box.players) {
-    const b = base.players.get(id); if (!b || b.gp < 5 || frac < 0.2) continue;
-    const extra = p.pts - b.ppg * Math.min(1, frac); if (extra < 8 || p.pts < 12) continue;
+    const b = base.players.get(id), min = mins.get(id) ?? 0; if (!b || b.gp < 5 || frac < 0.2 || min < 8 || b.mpg < 5) continue;
+    const usualPts = (b.ppg * min) / b.mpg, extra = p.pts - usualPts, grow = Math.sqrt(min / 36), bar = 7 * grow;
+    if (extra < bar || p.pts < 12 + 8 * Math.max(0, (now1 - 0.25) / 0.75)) continue; // at least 12 in Q1, 15 by the half, 20 by the end
     const fg = { m: p.three.m + p.rim.m + p.mid.m, a: p.three.a + p.rim.a + p.mid.a };
-    if (p.pts - 1.1 * (fg.a + 0.44 * p.ft.a) < 3) continue; // lots of points on lots of misses isn't why a team is ahead
-    const sub = `${p.pts >= b.ppg ? "Season average" : "He averages"} ${Math.round(b.ppg)}${p.pts >= b.ppg ? "" : " for a whole game"}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
+    if (p.pts - 1.14 * (fg.a + 0.44 * p.ft.a) < 3 * grow) continue; // 1.14 = league points per scoring try; lots of points on lots of misses isn't why a team is ahead
+    const sub = `${p.pts >= b.ppg ? `Season average ${Math.round(b.ppg)}` : `He usually has about ${Math.round(usualPts)} in this many minutes`}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
     const ex = rows.find((r) => r.key === `p3:${id}`);
-    if (ex) { ex.pts = Math.max(ex.pts, extra * 0.6); continue; }
-    push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts: extra * 0.6, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
+    if (ex) { ex.pts = Math.max(ex.pts, extra * 0.6); ex.big = extra / bar; continue; }
+    push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts: extra * 0.6, big: extra / bar, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
   }
 
   /* fouls that change who can play: rotation regulars only */
@@ -283,12 +307,13 @@ export function explain(g: WhyInput): Why | null {
   const kind = (r: WhyRow) => (r.tag === "Threes" ? "Shooting" : r.tag), named = new Set<WhyRow>();
   const add = (r: WhyRow | undefined, must = false) => { if (!r || pick.includes(r) || pick.length >= 5) return; const c = n.get(kind(r)) ?? 0; if (!must && c >= (r.tag === "Scoring" ? 1 : 2)) return; n.set(kind(r), c + 1); pick.push(r); };
   for (const c of V.cites) { const x = bySize.find((r) => teamRow(r) && r.f === c.f && r.side === c.side); if (x) named.add(x); add(x, true); }
+  const star = rows.filter((r) => r.big).sort((a, b) => b.big! - a.big!)[0]; add(star, true); // the biggest individual game always gets a row, and only one is promised
   const ahead: HA = margin >= 0 ? "home" : "away", more = (s: HA) => cand.find((r) => r.side === s && r.tag !== "Fouls" && !pick.includes(r));
   if (margin && !over && !pick.some((r) => r.side !== ahead)) add(more(other(ahead)));
   if (margin && pick.filter((r) => r.side === ahead).length < 2) add(more(ahead));
   for (const r of cand) if (pick.length < 4) add(r);
   { // the shooters behind the threes line, unless one already has his own line
-    const x = pick.find((r) => r.key === "threes"), own = (id: string) => pick.some((r) => r.key === `p3:${id}` || r.key === `cold:${id}`);
+    const x = pick.find((r) => r.key === "threes"), own = (id: string) => pick.some((r) => r.key.endsWith(`:${id}`) && !r.key.startsWith("pf:"));
     if (x) { const m = resid3.filter((q) => (q.p.side === x.side ? q.d >= 3 && q.p.three.m >= 3 : q.d <= -3 && q.p.three.a >= 4) && !own(q.id)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2); if (m.length) x.sub += ` ${m.map((q) => `${nm(q.id)} ${q.p.three.m} of ${q.p.three.a}`).join(", ")}.`; } }
   // leader's reasons first, then the other side's, then fouls; what the headline names opens its group
   const ord = (r: WhyRow) => (r.tag === "Fouls" ? 2 : r.side === ahead ? 0 : 1);
@@ -300,7 +325,10 @@ export function explain(g: WhyInput): Why | null {
   const diff = [{ x: 0, y: 0 }]; // home margin after every basket
   for (const e of sc) if (e.t >= diff[diff.length - 1].x) diff.push({ x: e.t, y: e.home - e.away });
   diff.push({ x: Math.max(now, diff[diff.length - 1].x), y: margin });
-  return { verdict: V.text, heads, cites: V.cites, rows: pick, ...lineTitle(g, evs, sc, W), line, diff, parts, margin };
+  // a monster game also gets the headline's last word: twice the bar, and 24 points by the half, 28 after three quarters, 32 by the end
+  const sid = star && star.big! >= 2 ? star.key.split(":")[1] : "", sp = sid ? box.players.get(sid) : undefined;
+  const text = sp && sp.pts >= 16 + 16 * now1 && frac >= 0.4 ? `${V.text} ${nm(sid)} ${live ? "has" : "had"} ${sp.pts} for ${W[sp.side].n}.` : V.text;
+  return { verdict: text, heads, cites: V.cites, rows: pick, ...lineTitle(g, evs, sc, W), line, diff, parts, margin };
 }
 
 /* ---------- verdict ---------- */

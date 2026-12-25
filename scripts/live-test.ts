@@ -2,7 +2,7 @@
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
 import { boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
 import { watchScore, tvChips } from "../src/watch";
-import { parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
+import { minutes, parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -185,6 +185,23 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
   { const spots = [...html.matchAll(/<rect width="300" height="([\d.]+)"\/>|class="an sd" style="left:[\d.]+%;top:([\d.]+)px;color:[^"]*">(\w+) /g)], bad: string[] = []; let mid = 0, n = 0;
     for (const m of spots) { if (m[1]) { mid = +m[1]; continue; } n++; if (m[3] === "HOU" ? +m[2] + 13 > mid : +m[2] < mid || +m[2] + 13 > 112) bad.push(m[0]); }
     ok(n === 4 && !bad.length, `team names sit in their own half of both charts ${bad[0] ?? ""}`); }
+  { // the read at the half, free throws that argue against themselves, and one player's big game
+    const st = J.header.competitions[0].status, was = structuredClone(st), shot = { m: 72, a: 200 }, pb = (ppg: number) => ({ three: shot, rim: shot, mid: shot, ft: { m: 80, a: 100 }, ppg, mpg: 34, gp: 25 });
+    const cut = { ...J, plays: J.plays.filter((p: any) => p.period.number <= 2) }, last = cut.plays[cut.plays.length - 1]; st.period = 2; st.displayClock = "0.1"; st.type.name = "STATUS_HALFTIME";
+    const sc = J.header.competitions[0].competitors.map((c: any) => c.score); J.header.competitions[0].competitors[0].score = String(last.homeScore); J.header.competitions[0].competitors[1].score = String(last.awayScore);
+    const at = (ppg: number, fta = 5) => parseSummary(cut, new Map(), 1, { players: new Map([["2", pb(ppg)]]), teams: new Map([["10", { gp: 25, to: 14, fta }], ["29", { gp: 25, to: 14, fta }]]), league: LEAGUE_DEFAULT } as any);
+    const half = at(10), pts = boxFrom(parsePlays(cut, "10")).players.get("2")!.pts, row = (g: any) => g.why!.rows.find((r: any) => r.big);
+    ok(half.clock === "0.0" && !half.why!.asOf && renderGame(half).includes("<b>Half</b>"), `halftime with 0.1 on the clock reads as the half (${half.clock}, ${half.why!.asOf})`);
+    ok(row(half)?.key.endsWith(":2") && half.why!.rows.filter((r) => r.big).length === 1, `big game gets exactly one row (${pts} pts by the half, 10 a game)`);
+    ok(!row(at(2 * pts - 8)), `a scorer near his usual pace gets no big-game row (${pts} pts by the half, ${2 * pts - 8} a game)`);
+    const ftp = (team: string, made: boolean, i: number) => ({ id: `f${i}`, type: { text: "Free Throw - 1 of 2" }, text: "", team: { id: team }, period: { number: 2 }, clock: { displayValue: "0:30" }, scoringPlay: made, scoreValue: made ? 1 : 0, participants: [{ athlete: { id: team === "10" ? "1" : "21" } }], homeScore: last.homeScore, awayScore: last.awayScore });
+    const base0 = cut.plays, ft = (n: string) => at(10, +n).why!.rows.find((r) => r.key === "ft");
+    cut.plays = [...base0.filter((p: any) => !/Jump|Rebound/.test(p.type.text)), ...Array.from({ length: 9 }, (_, i) => ftp("10", i > 0, i)), ...Array.from({ length: 5 }, (_, i) => ftp("29", i > 2, 20 + i))];
+    ok(!!ft("10") && !ft("26"), "fewer free throws than a team usually gets isn't a reason it's ahead"); cut.plays = base0;
+    const pl = (q: number, clock: string, who: string, sub?: string): any => ({ id: "", type: { text: sub ? "Substitution" : "Jump Shot" }, shootingPlay: !sub, pointsAttempted: 2, text: "", team: { id: "10" }, period: { number: q }, clock: { displayValue: clock }, participants: [who, ...(sub ? [sub] : [])].map((id) => ({ athlete: { id } })) });
+    const mi = minutes(parsePlays({ plays: [pl(1, "11:00", "a"), pl(1, "6:00", "b", "a"), pl(1, "3:00", "a", "b"), pl(2, "8:00", "b"), pl(2, "4:00", "c", "b")] }, "10"), 1440);
+    ok(mi.get("a") === 9 && mi.get("b") === 11 && mi.get("c") === 4, `minutes from substitutions, with lineup changes between quarters (${[...mi].join(" ")})`);
+    st.period = was.period; st.displayClock = was.displayClock; st.type = was.type; J.header.competitions[0].competitors.forEach((c: any, i: number) => { c.score = sc[i]; }); }
   J.header.competitions[0].status.type.state = "post";
   ok(!parseSummary(J, new Map(), 1).why!.rows.some((r) => /^likely/.test(r.call ?? "")), "no predictions after the final");
   ok(who({ id: "13", abbr: "LAL", name: "Los Angeles Lakers", short: "Lakers", score: 0 }).n === "the Lakers" && who({ id: "22", abbr: "POR", name: "Portland Trail Blazers", short: "Blazers", score: 0 }).n === "Portland", "team names in sentences");
