@@ -1,0 +1,259 @@
+/**
+ * "Why they won": a written explanation of every finished game, ready the next morning (his card, Dec 25 2026; GPT-6.1 Terra, about 1.3 cents a game).
+ * Everything a game page or chat already states comes from the saved report (gamereport.ts). This adds what a box score can't say: what changed with a player on
+ * the bench, what the coaches said, what analysts saw. Nothing is fetched or written when a page opens.
+ *
+ * jobs_settings: game_story = on (everyone sees it), preview (written, shown only with ?story=1) or off. game_story_run = <event id> writes one game now.
+ */
+import type { Env } from "./ingest";
+import { getSetting, setSetting } from "./jobs";
+import { visibleCond } from "./kbchange";
+import { iqRatings, leagueOf, showName, teamLine, type League } from "./briefdata";
+import { fold, personKey } from "./answerpack";
+import { unzip, type GameReport } from "./gamereport";
+import { gameText } from "./gamenotes";
+import { parsePlays, stints, type HA, type PlayerBase } from "./livewhy";
+import { noReaders } from "./answerwriter";
+import { costOf, readChat, WRITERS } from "./writertest";
+import { queryTeam } from "../stats/src/teamquery";
+import { readQuotes } from "../stats/src/quotes";
+
+export const STORY_V = 1;
+export const STORY_CAP_USD = 5; // a month: his OK was for $3 to $4
+const HOLD = 0.06, MAX_WRITES = 2, MAX_TRIES = 3, CLIP_CHARS = 18_000, MORE = 2500;
+export const STATS = ["points", "rebounds", "assists", "turnovers", "plus-minus", "shooting", "threes", "free throws"] as const;
+export interface StorySource { name: string; date: string; url: string | null }
+export interface Point { head: string; text: string }
+export interface StoryPlayer { id: string; side: HA; effect: "helped" | "hurt"; key: string; detail: string }
+export interface Band { from: number; to: number }
+export interface GameStory { v: number; verdict: string; reasons: Point[]; players: StoryPlayer[]; last: Point[]; shade: { bands: Band[]; caption: string } | null; sources: StorySource[] }
+export interface Draft { verdict: string; shade: string; reasons: (Point & { used: string[] })[]; players: { name: string; effect: "helped" | "hurt"; stat: string; detail: string }[]; last: (Point & { used: string[] })[] }
+export interface Clip { id: string; who: string; text: string; source: StorySource; order: number }
+export interface Notes { text: string; clips: Clip[]; chars: number; shades: Map<string, NonNullable<GameStory["shade"]>> }
+
+/* ---------- facts only this page needs ---------- */
+const other = (s: HA): HA => (s === "home" ? "away" : "home");
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+const pct = (x: { m: number; a: number }) => (x.a >= 20 ? `${Math.round((100 * x.m) / x.a)}%` : null);
+const last = (n: string) => n.replace(/\s+(Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop()!;
+export const gameMinutes = (r: GameReport) => 48 + 5 * Math.max(0, r.period - 4);
+/** The stretches a player sat (or played), when they match his box score minutes and plus-minus. Anything that doesn't match is not drawn. */
+export function shadeOf(r: GameReport, id: string, st: Map<string, [number, number][]>): GameStory["shade"] {
+  const p = r.players.find((x) => x.id === id), on = st.get(id), d = r.why?.diff; if (!p || !on?.length || !d?.length) return null;
+  const at = (t: number) => { let y = 0; for (const q of d) { if (q.x > t) break; y = q.y; } return y; }, sum = (l: [number, number][], f: (a: number, b: number) => number) => l.reduce((n, [a, b]) => n + f(a, b), 0);
+  const all = gameMinutes(r), margin = (r[p.side].score - r[other(p.side)].score), sign = p.side === "home" ? 1 : -1;
+  if (Math.abs(sum(on, (a, b) => b - a) / 60 - p.min) > 1.5 || Math.abs(sum(on, (a, b) => at(b) - at(a)) * sign - p.pm) > 1) return null;
+  const sat = p.min >= all / 2, off: [number, number][] = []; let t = 0;
+  for (const [a, b] of on) { if (a > t) off.push([t, a]); t = b; } if (t < all * 60) off.push([t, all * 60]);
+  const mins = sat ? all - p.min : p.min, by = sat ? margin - p.pm : p.pm; if (mins < 4) return null;
+  const did = by === 0 ? `played those ${mins} minutes even` : `${by > 0 ? "won" : "lost"} those ${mins} minutes by ${Math.abs(by)}`;
+  return { bands: (sat ? off : on).map(([from, to]) => ({ from, to })), caption: `Shaded: ${last(p.full)} ${sat ? "on the bench" : "on the floor"}. ${r[p.side].name} ${did}.` };
+}
+/** One line for everyone who mattered: his night, his usual, and what the score did with and without him. */
+export function playerLines(r: GameReport, base: Map<string, PlayerBase>, shades: Map<string, unknown>): string {
+  const all = gameMinutes(r);
+  return (["away", "home"] as const).map((s) => { const margin = r[s].score - r[other(s)].score;
+    return `${r[s].name}:\n${r.players.filter((p) => p.side === s && p.min >= 8).sort((a, b) => b.min - a.min).map((p) => {
+      const b = base.get(p.id), three = b && pct(b.three), off = all - p.min;
+      return `- ${p.full}: ${p.min} minutes, ${p.pts} points${b ? ` (usual ${Math.round(b.ppg)})` : ""}, ${p.fgm} of ${p.fga} shots, ${p.tpm} of ${p.tpa} on threes${three ? ` (${three} this season before this game)` : ""}, ${p.ftm} of ${p.fta} free throws, ${p.reb} rebounds, ${p.ast} assists, ${p.to} turnovers, ${p.pf} fouls. Plus-minus ${signed(p.pm)}${off >= 4 ? `; the other ${off} minutes without him ${signed(margin - p.pm)}` : ""}.${shades.has(p.full) ? " [can be shaded]" : ""}`; }).join("\n")}`; }).join("\n");
+}
+
+/* ---------- what was said ---------- */
+interface Seg { id: number; item: number; idx: number; speaker: string | null; text: string; show: string; title: string; url: string | null; at: string; block: number | null; probably: number }
+/** ESPN's short name, the full name's last word, and the way hosts shorten it. */
+const nicks = (t: { short: string; name: string }) => [...new Set([t.short, t.name.split(" ").pop()!, ...(t.short === "Timberwolves" ? ["Wolves"] : t.short === "Cavaliers" ? ["Cavs"] : t.short === "76ers" ? ["Sixers", "Philly"] : t.short === "Mavericks" ? ["Mavs"] : [])])];
+const safeUrl = (u: string | null) => (u && /^https:\/\/(?:www\.)?(?:hoopsrumors\.com|talkbasket\.net|bsky\.app)\//.test(u) ? u : null); // show links can hold a private feed token
+const hits = (t: string, names: string[]) => names.reduce((n, x) => n + (t.match(new RegExp(`\\b${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"))?.length ?? 0), 0);
+/** The parts of shows and posts that came out after the game and talk about both teams, best first, kept whole and in order. */
+export function pickClips(r: GameReport, segs: Seg[], iq: (who: string) => string | null, room = CLIP_CHARS): { segs: Seg[]; score: number }[] {
+  const names = (s: HA) => [...nicks(r[s]), ...r.players.filter((p) => p.side === s && p.min >= 12).map((p) => last(p.full))], H = names("home"), A = names("away"), TH = nicks(r.home), TA = nicks(r.away);
+  const groups = new Map<string, Seg[]>(); for (const s of segs) { const k = `${s.item}:${s.block ?? "-"}`; groups.set(k, [...(groups.get(k) ?? []), s]); }
+  const own = [...groups.values()].map((g) => {
+    const t = `${g[0].title} ${g.map((x) => x.text).join(" ")}`, h = hits(t, H), a = hits(t, A), both = Math.min(hits(t, TH), hits(t, TA)), long = t.length > 1200;
+    const top = g.some((x) => ["Gold", "Expert"].includes(iq(x.speaker ?? "") ?? "")) ? 1.3 : 1;
+    return { segs: g.sort((x, y) => x.idx - y.idx), score: both >= 1 && Math.min(h, a) >= (long ? 4 : 1) ? (Math.min(h, a) / Math.max(1, t.length / 1500)) * top + (long ? 2 : 0) : 0 };
+  }).filter((g) => g.score > 0).sort((x, y) => y.score - x.score);
+  const out: { segs: Seg[]; score: number }[] = []; let left = room;
+  for (const g of own) { const keep: Seg[] = []; for (const s of g.segs.filter((x) => x.text.length >= 90)) { const n = Math.min(s.text.length, 1400); if (left < n) break; left -= n; keep.push(s); } if (keep.length) out.push({ ...g, segs: keep }); if (left < 300) break; }
+  return out;
+}
+async function clipsFor(env: Env, r: GameReport): Promise<Clip[]> {
+  const tip = Date.parse(r.start), from = new Date(tip + 2 * 3600_000), to = new Date(tip + 60 * 3600_000), db = from.toISOString().slice(0, 19).replace("T", " "), vis = await visibleCond(env, "i");
+  const like = (s: HA) => `(${nicks(r[s]).map((n) => `sg.text LIKE '%${n.replace(/'/g, "''")}%'`).join(" OR ")})`, win = `${vis} AND i.published_at >= ?1 AND i.published_at < ?2 AND i.ingested_at >= ?3`;
+  const items = (await env.DB.prepare(`SELECT sg.item_id id FROM segments sg JOIN items i ON i.id = sg.item_id WHERE ${win} GROUP BY sg.item_id HAVING SUM(${like("home")}) > 0 AND SUM(${like("away")}) > 0 LIMIT 40`).bind(from.toISOString(), to.toISOString(), db).all<{ id: number }>()).results.map((x) => x.id);
+  if (!items.length) return [];
+  const segs = (await env.DB.prepare(`SELECT sg.id, sg.item_id item, sg.idx, sg.speaker, sg.probably, sg.text, s.name show, i.title, i.url, substr(i.published_at,1,16) at,
+      (SELECT b.idx FROM topic_blocks b WHERE b.item_id = sg.item_id AND sg.id BETWEEN b.start_seg AND b.end_seg LIMIT 1) block
+    FROM segments sg JOIN items i ON i.id = sg.item_id JOIN sources s ON s.id = i.source_id WHERE sg.item_id IN (SELECT value FROM json_each(?)) AND sg.kind IN ('analysis','report')`).bind(JSON.stringify(items)).all<Seg>()).results;
+  const iq = await iqRatings(env); let n = 0;
+  return pickClips(r, segs, iq).flatMap((g) => g.segs.map((s): Clip => { const rated = iq(s.speaker ?? "");
+    return { id: `C${++n}`, order: n, who: `${s.speaker ?? "Unknown"}${s.probably ? " (probably)" : ""}${rated === "Gold" || rated === "Expert" ? ` (${rated})` : ""}, ${showName(s.show)}`, text: s.text.replace(/\s+/g, " ").slice(0, 1400), source: { name: showName(s.show), date: s.at.slice(0, 10), url: safeUrl(s.url) } }; }));
+}
+/** What trusted voices said about each team in the two weeks before the game: the known strength or weakness this game may have shown again. */
+async function viewsBefore(env: Env, r: GameReport): Promise<Clip[]> {
+  const iq = await iqRatings(env), out: Clip[] = [], tip = r.start.slice(0, 10), from = new Date(Date.parse(r.start) - 16 * 86400_000).toISOString().slice(0, 10);
+  for (const s of ["away", "home"] as const) {
+    const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.summary, p.conviction, substr(p.said_at,1,10) said, sc.name show, i.url FROM position_entities e JOIN positions p ON p.id = e.position_id JOIN items i ON i.id = p.item_id JOIN sources sc ON sc.id = i.source_id
+      WHERE e.entity = ? AND e.role = 'primary' AND p.variant = 'main' AND p.status != 'held' AND p.speech_act = 'genuine' AND p.centrality = 'central' AND ${await visibleCond(env, "i")} AND p.said_at >= ? AND p.said_at < ? AND p.facet NOT LIKE '%trade%' AND p.facet NOT LIKE '%contract%' ORDER BY p.said_at DESC LIMIT 60`).bind(r[s].name.toLowerCase(), from, tip).all<any>()).results;
+    const seen = new Map<string, number>(); let k = 0;
+    for (const x of rows) { const rated = iq(x.speaker), w = personKey(x.speaker); if ((rated !== "Gold" && rated !== "Expert") || (seen.get(w) ?? 0) >= 2) continue; seen.set(w, (seen.get(w) ?? 0) + 1);
+      out.push({ id: `B${out.length + 1}`, order: 0, who: `${x.speaker} (${rated}) on ${r[s].name}, ${x.said}`, text: x.summary, source: { name: showName(x.show), date: x.said, url: safeUrl(x.url) } }); if (++k === 5) break; }
+  }
+  return out;
+}
+
+/** Everything the writer reads. Facts first, then what people said. */
+export async function storyNotes(env: Env, r: GameReport, now = new Date()): Promise<Notes> {
+  const row = await env.DB.prepare("SELECT inputs FROM game_reports WHERE event_id = ?").bind(r.id).first<{ inputs: number[] }>(), inputs = row ? await unzip(row.inputs) : null;
+  const base = new Map<string, PlayerBase>(inputs?.base?.players ?? []), st = inputs ? stints(parsePlays(inputs.espn, r.home.id), gameMinutes(r) * 60) : new Map();
+  const shades: Notes["shades"] = new Map(); for (const p of r.players) { const s = shadeOf(r, p.id, st); if (s) shades.set(p.full, s); }
+  const L = await leagueOf(env, now), T = [gameText(r)], order = ["away", "home"] as const;
+  T.push(`Records after this game: ${order.map((s) => `${r[s].name} ${r[s].record}`).join(", ")}.`);
+  T.push(`Every player with 8 minutes or more. Plus-minus is the score while he played:\n${playerLines(r, base, shades)}`);
+  const out = order.map((s) => absent(L, r, s)).filter(Boolean); if (out.length) T.push(`Regulars who did not play:\n${out.join("\n")}`);
+  T.push(`Season numbers through ${L.asOf}:\n${order.map((s) => { const t = L.teams.find((x) => x.espn === r[s].id); return t ? `- ${teamLine(L, t)}` : ""; }).join("\n")}`);
+  const oo = await Promise.all(order.map((s) => queryTeam(env.STATS_DB!, { team: r[s].name, topOnOff: 6 }, now).catch(() => null)));
+  const lines = oo.flatMap((q: any, i) => ((q?.ok && (q.on_off?.players ?? q.on_off)) || []).filter?.((x: any) => x.player && r.players.some((p) => p.side === order[i] && personKey(p.full) === personKey(x.player))).map((x: any) => `- ${x.player} (${r[order[i]].abbr}): ${x.display}`) ?? []);
+  if (lines.length) T.push(`This season, his team's points per 100 possessions compared with the opponent, with him on and off the floor:\n${lines.join("\n")}`);
+  const quotes = (await readQuotes(env.STATS_DB!, r.id).catch(() => [])).map((q, i): Clip => ({ id: `Q${i + 1}`, order: 0, who: `${q.speaker ?? "Unnamed"}${q.role ? `, ${q.role}` : ""}${q.team ? `, team ${q.team}` : ""}`, text: `${q.lead ? `(${q.lead}) ` : ""}"${q.text}"${q.unchecked.length ? ` [these numbers don't match the box score, leave them out: ${q.unchecked.join(", ")}]` : ""}`, source: { name: "TalkBasket", date: r.night, url: safeUrl(q.url) } }));
+  const after = await clipsFor(env, r), before = await viewsBefore(env, r), block = (title: string, l: Clip[]) => { if (l.length) T.push(`${title}\n${l.map((c) => `[${c.id}] ${c.who}: ${c.text}`).join("\n")}`); };
+  block("What players and coaches said after the game:", quotes); block("What analysts said after the game (speech, so names can be misspelled; some parts may be about another game or topic: use only what is clearly about this one):", after);
+  block("What trusted analysts said about these teams before this game:", before);
+  return { text: T.join("\n\n"), clips: [...quotes, ...after, ...before], chars: [...quotes, ...after].reduce((n, c) => n + c.text.length, 0), shades };
+}
+function absent(L: League, r: GameReport, s: HA): string {
+  const box = new Set(r.players.filter((p) => p.min > 0).map((p) => personKey(p.full)));
+  const l = L.players.filter((p) => p.team?.espn === r[s].id && p.cur && p.cur.GamesPlayed >= 5 && p.cur.Points / p.cur.GamesPlayed >= 7 && !box.has(personKey(p.name))).sort((a, b) => b.cur!.Points / b.cur!.GamesPlayed - a.cur!.Points / a.cur!.GamesPlayed);
+  return l.length ? `- ${r[s].name}: ${l.map((p) => `${p.name} (averages ${Math.round(p.cur!.Points / p.cur!.GamesPlayed)} points${p.hurt ? `; injury list now: ${p.hurt.status}` : ""})`).join(", ")}` : "";
+}
+
+/* ---------- writing ---------- */
+export const STORY_SYSTEM = `You explain why one NBA game was won. The readers know basketball well, saw only the score, and ask: why did they win, what happened in terms of real basketball strategy, who was good or bad, and how did that drive the result?
+
+You get notes: the box score, the reasons already worked out from the plays, what the score did with and without each player, season numbers, and what coaches, players and analysts said. Read all of it first. It is raw material, not an outline.
+
+How to think
+- Find the two to five things that decided it and rank them. For each, say what happened, how it worked on the court, and what shows it. A number shows that something happened; it is not the explanation. "They missed threes" is weak. "They took 34 threes in the first half because the drives were walled off, and made 9" is an explanation.
+- Tie players to the result: who caused each reason, and how. Use what the score did with and without a player when the gap is large. Say when a weakness seen here has held all season, or when this was the opposite of the usual.
+- Coaching and strategy (matchups, coverages, lineups, adjustments) come only from the coaches' and analysts' words here. If nobody explained the strategy, explain the game from the plays and the numbers and say nothing about schemes. Never guess at one, and never say that something is missing.
+- Join several sources in one point. Do not go through people one by one. When the analysts' view and the numbers disagree, say so in the point.
+- Separate what will last from luck. Three-point shooting far from the usual is mostly luck; shot mix, role, and lineup problems that show up all season usually last.
+- Free throws are worth a point only when they truly decided the game.
+- A team that won by a lot may simply be better or healthier. Say so when that is the reason.
+
+How to write
+- Plain, specific sentences, like a smart friend. Whole numbers, one to three per point. Compare teams on season stats by rank out of 30.
+- State it directly. Do not report who said what. Name a coach or player as the speaker only when their own words are the evidence, at most twice. Never name a show or an analyst.
+- Every number must be in the notes, exactly, and belong to the player or team you give it to. Do not work out new numbers. Write numbers as digits.
+- Words in quotation marks must be exact.
+- "Points from threes" and "above the usual" are different things. Say which one.
+- No em dashes. No pronouns for a player unless the notes use one: repeat the last name.
+
+Give JSON:
+- verdict: one or two short sentences, 35 words at most. The real reason, not the score.
+- shade: the full name of one player marked [can be shaded] whose minutes on or off the floor best show the story, or "" when none does. The page shades those minutes on the chart of the lead.
+- reasons: 3 to 5, biggest first. head: the point as a full sentence, 14 words at most. text: the evidence and how it worked, 2 to 4 short sentences, 60 words at most. used: ids of the clips it rests on, like ["Q1","C4"], or [].
+- players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, without repeating that stat. The winner can have players who hurt, the loser players who helped.
+- last: 1 to 3 items on whether this was one night or something real. head is one of "Likely to last", "Should ease", "Mostly luck", "Debated". text: 45 words at most. used as above.`;
+const obj = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties }), str = { type: "string" }, list = (items: unknown) => ({ type: "array", items });
+export const storySchema = (names: string[]) => obj({ verdict: str, shade: str, reasons: list(obj({ head: str, text: str, used: list(str) })),
+  players: list(obj({ name: { type: "string", enum: names }, effect: { type: "string", enum: ["helped", "hurt"] }, stat: { type: "string", enum: STATS }, detail: str })), last: list(obj({ head: { type: "string", enum: ["Likely to last", "Should ease", "Mostly luck", "Debated"] }, text: str, used: list(str) })) });
+
+/* ---------- checking: no number, name or quote that the notes don't hold ---------- */
+const flat = (s: string) => fold(s).replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/\s+/g, " ");
+const sentences = (s: string) => s.split(/(?<=[.!?]["”]?)\s+(?=[A-Z0-9"“])/).filter(Boolean);
+export function lineTrouble(text: string, notes: string, r: GameReport): string[] {
+  const N = flat(notes), rows = N.split("\n").length > 1 ? N.split("\n") : flat(notes.replace(/\n/g, " ¶ ")).split(" ¶ "), out: string[] = [], nums = new Set(N.match(/\d+(?:\.\d+)?/g) ?? []);
+  const who = (t: string) => r.players.filter((p) => new RegExp(`\\b${flat(last(p.full)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t));
+  for (const s of sentences(text)) {
+    const t = flat(s), named = who(t), teams = (["home", "away"] as const).filter((x) => hits(s, [...nicks(r[x]), r[x].name.split(" ").slice(0, -1).join(" ")]));
+    for (const n of t.match(/\d+(?:\.\d+)?/g) ?? []) if (!nums.has(n)) out.push(`the number ${n} is not in the notes: "${s}"`);
+    // "8 of 16" has to be said somewhere about the player this sentence names
+    for (const p of t.match(/\d+ of (?:the |their |his )?\d+/g) ?? []) { const q = p.replace(/ of (?:the |their |his )/, " of "), at = rows.filter((l) => new RegExp(`\\b${q}\\b`).test(l)); if (!at.length) out.push(`"${p}" is not in the notes: "${s}"`); else if (named.length && !teams.length && !at.some((l) => named.some((x) => l.includes(flat(last(x.full)))))) out.push(`"${p}" is not ${named.map((x) => last(x.full)).join(" or ")}'s: "${s}"`); }
+    if (named.length === 1 && !teams.length) { const own = rows.filter((l) => l.includes(flat(last(named[0].full)))).join(" "), have = new Set(own.match(/\d+/g) ?? []); for (const n of t.match(/\b\d{2,}\b/g) ?? []) if (nums.has(n) && !have.has(n)) out.push(`${n} is never given for ${named[0].full}: "${s}"`); }
+    for (const q of s.match(/["“][^"”]{12,}["”]/g) ?? []) if (!N.replace(/["\s]+/g, " ").includes(flat(q).replace(/["\s]+/g, " ").replace(/[.,!?]?\s*$/, "").trim().replace(/[.,!?]$/, ""))) out.push(`these words are not an exact quote: ${q}`);
+    for (const m of s.matchAll(/(?<![.!?]["”]?\s|^|["“])\b([A-Z][\p{L}'’-]{2,})/gu)) if (!N.includes(flat(m[1]).replace(/'s$/, ""))) out.push(`${m[1]} is not in the notes: "${s}"`);
+  }
+  return out;
+}
+const words = (s: string) => s.trim().split(/\s+/).length;
+/** What is wrong with a draft, by place. */
+export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; why: string }[] {
+  const out: { at: string; why: string }[] = [], say = (at: string, l: string[]) => l.forEach((why) => out.push({ at, why }));
+  say("verdict", lineTrouble(d.verdict, n.text, r)); if (words(d.verdict) > 45) say("verdict", ["the verdict is too long: 35 words at most"]);
+  d.reasons.forEach((x, i) => { say(`reasons.${i}`, [...lineTrouble(x.head, n.text, r), ...lineTrouble(x.text, n.text, r)]); if (words(x.text) > 85) say(`reasons.${i}`, ["too long: 60 words at most"]); });
+  d.last.forEach((x, i) => say(`last.${i}`, lineTrouble(x.text, n.text, r)));
+  d.players.forEach((x, i) => { const p = r.players.find((q) => q.full === x.name); if (!p) say(`players.${i}`, [`${x.name} did not play`]); else say(`players.${i}`, lineTrouble(`${last(p.full)}: ${x.detail}`, n.text, r)); });
+  return out;
+}
+const STAT: Record<string, (p: GameReport["players"][0]) => string> = { points: (p) => `${p.pts} pts`, rebounds: (p) => `${p.reb} reb`, assists: (p) => `${p.ast} ast`, turnovers: (p) => `${p.to} TO`, "plus-minus": (p) => signed(p.pm), shooting: (p) => `${p.fgm} of ${p.fga}`, threes: (p) => `${p.tpm} of ${p.tpa} 3s`, "free throws": (p) => `${p.ftm} of ${p.fta} FT` };
+const clean = (s: string) => s.replace(/\s*\[(?:[QCB]\d+(?:,\s*)?)+\]/g, "").replace(/\s*—\s*/g, ", ").replace(/\s+/g, " ").trim();
+/** The page's version of a draft, without the parts that failed the check. Null when too little is left to be an explanation. Player numbers come from the box score, never from the writer. */
+export function finish(d: Draft, bad: { at: string }[], n: Notes, r: GameReport): GameStory | null {
+  const drop = new Set(bad.map((b) => b.at)); if (drop.has("verdict")) return null;
+  const reasons = d.reasons.filter((_, i) => !drop.has(`reasons.${i}`)).slice(0, 5), lasts = d.last.filter((_, i) => !drop.has(`last.${i}`)).slice(0, 3); if (reasons.length < 2) return null;
+  const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); return [{ id: p.id, side: p.side, effect: x.effect === "hurt" ? "hurt" : "helped", key: STAT[x.stat](p), detail: drop.has(`players.${i}`) ? "" : clean(x.detail) }]; });
+  const used = new Set([...reasons, ...lasts].flatMap((x) => x.used)), src = new Map<string, StorySource>(); for (const c of n.clips) if (used.has(c.id)) src.set(`${c.source.name}|${c.source.date}|${c.source.url}`, c.source);
+  const pt = (x: Point) => ({ head: clean(x.head), text: clean(x.text) });
+  return { v: STORY_V, verdict: clean(d.verdict), reasons: reasons.map(pt), players, last: lasts.map(pt), shade: n.shades.get(d.shade) ?? null, sources: [...src.values()] };
+}
+
+type Ask = (system: string, user: string, schema: object) => Promise<{ data: Draft; usd: number }>;
+const spent = (e: unknown) => Number((e as { usd?: number })?.usd) || 0;
+const terra = (env: Env): Ask => async (system, user, schema) => {
+  const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw new Error("no AI binding");
+  const w = WRITERS.terra, input = { messages: [{ role: "system", content: noReaders(system) }, { role: "user", content: noReaders(user) }], max_completion_tokens: 8000, ...w.extra, response_format: { type: "json_schema", json_schema: { name: "game_story", strict: true, schema } } };
+  let t: ReturnType<typeof setTimeout>; const r = readChat(await Promise.race([ai.run(w.model, input, { gateway: { id: "default" } }), new Promise<never>((_, no) => { t = setTimeout(() => no(Object.assign(new Error("timed out"), { usd: 0.03 })), 180_000); })]).finally(() => clearTimeout(t))), usd = costOf("terra", r.inTok, r.outTok);
+  try { if (r.stop !== "stop") throw new Error(`stopped: ${r.stop}`); return { data: JSON.parse(r.text.replace(/^```(?:json)?\s*|\s*```$/g, "")), usd }; } catch (e) { throw Object.assign(e as Error, { usd }); }
+};
+/** One write and, when the check finds something, one repair with the problems named. */
+export async function writeStory(r: GameReport, n: Notes, ask: Ask): Promise<{ story: GameStory; usd: number; notes: string[]; draft: Draft }> {
+  const schema = storySchema(r.players.filter((p) => p.min >= 8).map((p) => p.full)); let usd = 0;
+  try {
+    const one = await ask(STORY_SYSTEM, n.text, schema); usd += one.usd; let d = one.data, bad = draftTrouble(d, n, r);
+    if (bad.length) {
+      const two = await ask(STORY_SYSTEM, `${n.text}\n\nYour first draft:\n${JSON.stringify(d)}\n\nA check found problems. Fix each one, or cut the claim, and change nothing else:\n${bad.map((b) => `- ${b.at}: ${b.why}`).join("\n")}`, schema).catch((e) => { usd += spent(e); return null; });
+      if (two) { usd += two.usd; const again = draftTrouble(two.data, n, r); if (again.length <= bad.length) { d = two.data; bad = again; } }
+    }
+    const story = finish(d, bad, n, r); if (!story) throw new Error(`too little passed the check: ${bad.map((b) => `${b.at} ${b.why}`).join(" | ")}`.slice(0, 900));
+    return { story, usd, notes: bad.map((b) => `${b.at}: ${b.why}`), draft: d };
+  } catch (e) { throw Object.assign(e as Error, { usd: usd + spent(e) }); }
+}
+
+/* ---------- storage and schedule ---------- */
+export const STORY_DDL = "CREATE TABLE IF NOT EXISTS game_stories (event_id TEXT PRIMARY KEY, night TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, writes INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0, said INTEGER NOT NULL DEFAULT 0, note TEXT, story TEXT, draft TEXT)";
+export const storyMode = async (env: Env): Promise<"on" | "preview" | "off"> => { const m = await getSetting(env, "game_story").catch(() => ""); return m === "on" || m === "preview" ? m : "off"; };
+/** The saved explanation, or null: not written yet, or not live and not asked for. */
+export async function readStory(env: Env, id: string, peek = false): Promise<GameStory | null> {
+  const m = await storyMode(env); if (m === "off" || (m === "preview" && !peek)) return null;
+  const r = await env.DB.prepare("SELECT story FROM game_stories WHERE event_id = ? AND story IS NOT NULL").bind(id).first<{ story: string }>().catch(() => null); return r ? JSON.parse(r.story) : null;
+}
+/** The first morning after a night: 5:45 AM ET, once box scores are corrected and the coaches' quotes are in. */
+export const readyAt = (night: string) => Date.parse(`${night}T10:45:00Z`) + 86400_000;
+const report = async (env: Env, id: string) => { const r = await env.DB.prepare("SELECT facts FROM game_reports WHERE event_id = ? AND status = 'ok'").bind(id).first<{ facts: string }>(); return r ? (JSON.parse(r.facts) as GameReport) : null; };
+/** Writes one game. The hold goes on in one statement with the monthly check, so two runs can't both pass it and the cap always holds. */
+export async function buildStory(env: Env, id: string, now = new Date(), o: { ask?: Ask; notes?: Notes; force?: boolean } = {}): Promise<boolean> {
+  const r = await report(env, id); if (!r?.why) return false; const t = Math.floor(now.getTime() / 1000), month = Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000);
+  await env.DB.prepare("INSERT OR IGNORE INTO game_stories (event_id, night, status, at) VALUES (?, ?, 'new', ?)").bind(id, r.night, t).run();
+  const got = await env.DB.prepare(`UPDATE game_stories SET status = 'running', at = ?1, tries = tries + 1, usd = usd + ?2 WHERE event_id = ?3 AND (status != 'running' OR at < ?1 - 900) AND (SELECT COALESCE(SUM(usd),0) FROM game_stories WHERE at >= ?4) + ?2 <= ?5`).bind(t, HOLD, id, month, STORY_CAP_USD).run();
+  if (!got.meta.changes) return false;
+  try {
+    const n = o.notes ?? (await storyNotes(env, r, now)), w = await writeStory(r, n, o.ask ?? terra(env));
+    await env.DB.prepare("UPDATE game_stories SET status = 'ok', usd = MAX(0, usd - ? + ?), writes = writes + 1, tries = 0, said = ?, note = ?, story = ?, draft = ? WHERE event_id = ?").bind(HOLD, w.usd, n.chars, w.notes.join(" | ").slice(0, 1500) || null, JSON.stringify(w.story), JSON.stringify(w.draft), id).run(); return true;
+  } catch (e) { // a failed rewrite leaves the story it had
+    await env.DB.prepare("UPDATE game_stories SET status = CASE WHEN story IS NULL THEN 'failed' ELSE 'ok' END, usd = MAX(0, usd - ? + ?), note = ? WHERE event_id = ?").bind(HOLD, spent(e), String((e as Error).message ?? e).slice(0, 1500), id).run(); return false;
+  }
+}
+/** Cron, every minute: at most one game. New games from 5:45 AM ET; one rewrite in the two days after when a show about the game has landed since. */
+export async function storyTick(env: Env, now = new Date(), o: { ask?: Ask } = {}): Promise<string | null> {
+  if ((await storyMode(env)) === "off") return null;
+  await env.DB.prepare(STORY_DDL).run();
+  const run = await getSetting(env, "game_story_run"); if (run && run !== "0") { await setSetting(env, "game_story_run", "0"); return (await buildStory(env, run, now, { ...o, force: true })) ? run : null; }
+  const day = (n: number) => new Date(now.getTime() - n * 86400_000).toISOString().slice(0, 10), since = (await getSetting(env, "game_story_from")) || day(3), t = Math.floor(now.getTime() / 1000);
+  const due = (await env.DB.prepare(`SELECT g.event_id id, g.night FROM game_reports g LEFT JOIN game_stories s ON s.event_id = g.event_id WHERE g.status = 'ok' AND g.night >= ? AND g.night >= ? AND (s.event_id IS NULL OR (s.story IS NULL AND s.tries < ${MAX_TRIES} AND s.at < ?)) ORDER BY g.night DESC, g.event_id LIMIT 30`).bind(since, day(5), t - 1800).all<{ id: string; night: string }>()).results.find((g) => readyAt(g.night) <= now.getTime());
+  if (due) return (await buildStory(env, due.id, now, o)) ? due.id : null;
+  if (now.getUTCMinutes() % 10 !== 7) return null;
+  const old = (await env.DB.prepare(`SELECT event_id id, said, night FROM game_stories WHERE status = 'ok' AND writes < ${MAX_WRITES} AND tries < ${MAX_TRIES} AND night >= ? ORDER BY night DESC, event_id`).bind(day(3)).all<{ id: string; said: number; night: string }>()).results; if (!old.length) return null;
+  const g = old[Math.floor(now.getTime() / 600_000) % old.length], r = readyAt(g.night) <= now.getTime() ? await report(env, g.id) : null; if (!r) return null; // one game each time, so a run stays light
+  const n = await storyNotes(env, r, now); return n.chars >= g.said + MORE && n.chars >= 1.5 * g.said && (await buildStory(env, g.id, now, { ...o, notes: n })) ? g.id : null;
+}

@@ -113,13 +113,13 @@ export function matchBox(evs: Ev[], box: BoxShots[]): { evs: Ev[]; off: number }
   return { evs: add.length || drop.size ? [...add, ...evs.filter((e) => !drop.has(e))] : evs, off: add.length + drop.size };
 }
 
-/** Minutes on the floor so far, from substitutions. ESPN logs no changes made between quarters, so a player who does something (or is taken
- *  out) before coming in must have started that quarter. */
-export function minutes(evs: Ev[], now: number): Map<string, number> {
-  const out = new Map<string, number>(), qs = [...new Set(evs.map((e) => e.period))];
+/** When each player was on the floor, as [start, end] in game seconds, from substitutions. ESPN logs no changes made between quarters, so a player who
+ *  does something (or is taken out) before coming in must have started that quarter. */
+export function stints(evs: Ev[], now: number): Map<string, [number, number][]> {
+  const out = new Map<string, [number, number][]>(), qs = [...new Set(evs.map((e) => e.period))];
   for (const q of qs) {
     const start = tOf(q, q <= 4 ? "12:00" : "5:00"), end = Math.min(now, tOf(q, "0:00")), on = new Map<string, number | null>(); // null = on the bench
-    const put = (id: string, t: number) => { const s = on.get(id); if (s != null) out.set(id, (out.get(id) ?? 0) + Math.max(0, t - s) / 60); };
+    const put = (id: string, t: number) => { const s = on.get(id); if (s == null) return; const l = out.get(id) ?? out.set(id, []).get(id)!, z = l[l.length - 1]; if (t <= s) return; if (z && z[1] === s) z[1] = t; else l.push([s, t]); };
     for (const e of evs) {
       if (e.period !== q) continue;
       if (e.sub) { const [a, b] = e.sub; if (!on.has(b)) on.set(b, start); put(b, e.t); on.set(b, null); if (on.get(a) == null) on.set(a, e.t); }
@@ -129,6 +129,8 @@ export function minutes(evs: Ev[], now: number): Map<string, number> {
   }
   return out;
 }
+/** Minutes on the floor so far. */
+export const minutes = (evs: Ev[], now: number): Map<string, number> => new Map([...stints(evs, now)].map(([id, l]) => [id, l.reduce((n, [a, b]) => n + b - a, 0) / 60]));
 
 /* ---------- expected makes: season rate pulled toward the league by sample size (k = p(1-p) / spread of true talent^2) ---------- */
 const K = { three: 250, rim: 90, mid: 120, ft: 30 };
