@@ -125,6 +125,7 @@ export async function reportTick(env: Env, now = new Date(), fetcher: typeof fet
   if (due.length < PER_RUN) due.push(...(await env.STATS_DB.prepare("SELECT split id, MAX(source_as_of) d FROM snapshots WHERE source = 'espn' AND dataset = 'boxscore' AND status = 'ok' AND phase <> 'preseason' GROUP BY split ORDER BY d DESC, id DESC").all<{ id: string }>()).results.map((r) => r.id).filter(open));
   for (const id of [...new Set(due)].slice(0, PER_RUN)) {
     try { await saveReport(env, id, now, fetcher); out.saved.push(id); } catch (e) {
+      console.error("game report not saved:", e);
       const note = String((e as Error).message).slice(0, 200); out.failed.push(`${id}: ${note}`);
       await env.DB.prepare("INSERT INTO game_reports (event_id, status, tries, note, saved_at) VALUES (?, 'failed', 1, ?, ?) ON CONFLICT(event_id) DO UPDATE SET tries = tries + 1, note = excluded.note, saved_at = excluded.saved_at").bind(id, note, t).run(); // a failed correction leaves the good report in place
     }
@@ -133,7 +134,7 @@ export async function reportTick(env: Env, now = new Date(), fetcher: typeof fet
     try {
       const [, v, night, season, phase, home, away, hs, as, facts] = has(buildReport(await unzip(r.inputs), r.saved_at * 1000));
       await env.DB.prepare("UPDATE game_reports SET v=?, night=?, season=?, phase=?, home=?, away=?, home_score=?, away_score=?, facts=?, note=NULL WHERE event_id=?").bind(v, night, season, phase, home, away, hs, as, facts, r.id).run(); out.reworked.push(r.id);
-    } catch (e) { out.failed.push(`${r.id}: ${(e as Error).message}`); await env.DB.prepare("UPDATE game_reports SET note = ? WHERE event_id = ?").bind(`rework: ${(e as Error).message}`.slice(0, 200), r.id).run(); }
+    } catch (e) { console.error("game report not reworked:", e); out.failed.push(`${r.id}: ${(e as Error).message}`); await env.DB.prepare("UPDATE game_reports SET note = ? WHERE event_id = ?").bind(`rework: ${(e as Error).message}`.slice(0, 200), r.id).run(); }
   }
   return out;
 }

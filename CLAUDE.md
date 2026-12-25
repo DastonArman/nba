@@ -30,3 +30,7 @@ Two features that show the same fact call the same code. Before computing a numb
 - `src/synccheck.ts`: the same idea every day on real games. Problems reach the watchdog's alerts; the full list is in `kb_report` key `sync:latest`.
 
 The Cloudflare preview check is red on every pull request because of an old build setting; it says nothing about the code.
+
+## Errors
+
+Work nobody is waiting on (cron, background writes) must not swallow a failure: use `.catch(caught("fixed name"))` from `src/log.ts`, never `.catch(() => undefined)`. It lands in Cloudflare's logs and error groups. Keep the name free of ids so repeats group together. Use `console.warn` for a failure that retries by itself.

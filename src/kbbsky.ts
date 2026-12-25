@@ -12,6 +12,7 @@ const RETRY_S = 15 * 60;
 
 /** A feed poll failed: record why (the watchdog alerts when a feed has not worked for a day) and try again in 15 minutes, not every minute. */
 export async function feedFailed(env: Env, feed: "isc" | "hoops" | "bsky", e: unknown, nowS = Math.floor(Date.now() / 1000)): Promise<void> {
+  console.warn(`feed ${feed} did not load:`, e); // retried in 15 minutes; the watchdog alerts after a day
   const every = feed === "hoops" ? 3 * 3600 : EVERY_S;
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES (?, ?)").bind(`${feed}_last`, String(nowS - every + RETRY_S)),

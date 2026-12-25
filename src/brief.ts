@@ -237,7 +237,7 @@ export async function briefTick(env: Env, now = new Date()): Promise<void> {
     if (!plan.lead) { await save("status = 'empty', error = NULL"); return; }
     const w = await write(env, L, plan, day, now, spent);
     await save("status = 'ok', brief = ?, draft = ?, error = ?", JSON.stringify(w.brief), JSON.stringify(w.draft), w.notes.length ? w.notes.join(" | ").slice(0, 1500) : null);
-  } catch (e) { await save("status = 'failed', error = ?", String((e as Error).message ?? e).slice(0, 500)); }
+  } catch (e) { console.error("daily brief failed:", e); await save("status = 'failed', error = ?", String((e as Error).message ?? e).slice(0, 500)); }
 }
 
 /* ---------- pages ---------- */
