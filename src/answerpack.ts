@@ -379,9 +379,11 @@ export function hurtLately(rows: { name: string; abbr: string; status: string; c
   const from = iso(new Date(now.getTime() - days * DAY)), out = rows.filter((r) => r.status === "Out" && r.ra && String(r.ra).slice(0, 10) >= from && !/\b(?:out|ruled out) for \w+day's game/i.test(r.c ?? "")).slice(0, 12); // one missed game is not news
   return out.length ? { title: `Injury news on regular players since ${from}, best players first (ESPN). A long absence for a star belongs in any catch-up. A line may name a game already played: write it as missed`, text: out.map((r) => `${r.name} (${r.abbr}): ${injuryLine(String(r.c ?? "").slice(0, 200), now, r.ra)}`).join("\n") } : null;
 }
+/** Which end is good. Without it "#23" in turnovers can read as few or as many. */
+export const TEAM_RANKS = ". Each number comes with its rank among the 30 teams, and #1 is always the best: fewest turnovers, most turnovers forced, lowest opponent shooting. For pace, #1 is the fastest";
 async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
-  if (!leagueWide) for (const s of named.filter((x) => !x.staff).slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
+  if (!leagueWide) for (const s of named.filter((x) => !x.staff).slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}${s.kind === "team" ? TEAM_RANKS : ""}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
   if (!d.qs) return;
   try {
     if (leagueWide && plan.rank_pool !== "contracts" && plan.rank_pool !== "rookies" && plan.rank_pool !== "topics") {
