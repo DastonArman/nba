@@ -86,7 +86,7 @@ export function sortBoard(games: GameRow[], score: (g: GameRow) => number = () =
 }
 
 /* ---------- one game ---------- */
-export interface PlayerLine { id: string; name: string; side: "home" | "away"; min: number; pts: number; reb: number; ast: number; to: number; pf: number; fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number; pm: number }
+export interface PlayerLine { id: string; name: string; /** first and last name, for writers */ full: string; side: "home" | "away"; min: number; pts: number; reb: number; ast: number; to: number; pf: number; fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number; pm: number }
 export interface Baseline { ppg: number; fg: number | null; tp: number | null; tpa: number; gp: number }
 export interface Moment { side: "home" | "away"; html: string; pri: number; kind: string; who?: string; call?: string }
 /** ESPN's team line for one side, plus the makes and tries the four factors need. */
@@ -114,7 +114,7 @@ export function parseBoxLines(j: any, homeId: string): PlayerLine[] {
       const v: string[] = a.stats ?? []; if (!v.length || a.didNotPlay) continue;
       const pair = (l: string) => { const m = /^(\d+)-(\d+)$/.exec(v[ix(l)] ?? ""); return m ? [+m[1], +m[2]] : [0, 0]; };
       const [fgm, fga] = pair("FG"), [tpm, tpa] = pair("3PT"), [ftm, fta] = pair("FT");
-      out.push({ id: String(a.athlete?.id ?? ""), name: String(a.athlete?.shortName ?? a.athlete?.displayName ?? "?"), side: s,
+      out.push({ id: String(a.athlete?.id ?? ""), name: String(a.athlete?.shortName ?? a.athlete?.displayName ?? "?"), full: String(a.athlete?.displayName ?? a.athlete?.shortName ?? "?"), side: s,
         min: num(v[ix("MIN")]), pts: num(v[ix("PTS")]), reb: num(v[ix("REB")]), ast: num(v[ix("AST")]), to: num(v[ix("TO")]), pf: num(v[ix("PF")]),
         fgm, fga, tpm, tpa, ftm, fta, pm: num(String(v[ix("+/-")] ?? "0").replace("+", "")) });
     }
