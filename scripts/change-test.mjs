@@ -119,6 +119,21 @@ ok(mine.length === 1 && mine[0].summary.startsWith("new build position"), "F3 MC
 ok(one(`SELECT raw_mention FROM position_entities WHERE position_id IN (SELECT id FROM positions WHERE item_id=${sh.s})`).raw_mention === "Gobert", "F6 raw_mention stored next to the linked entity");
 ok(one(`SELECT COUNT(*) n FROM positions WHERE item_id=${sh.s} AND version_id IS NOT NULL`).n === 1, "F4 derived rows carry a version_id");
 
+// ---- F3: a delete that was cut off after the swap is finished by the next pass, and a pass out of time says so
+const lost = `lost-${run}`, held = `held-${run}`;
+sql(`INSERT INTO items (source_id, external_id, title, published_at, body, ep_status) SELECT source_id, '${EXT}#retired-${lost}', 'cut off', published_at, 'x', 'retired' FROM items WHERE id=${sh.s};
+INSERT INTO items (source_id, external_id, title, published_at, body, ep_status) SELECT source_id, 'pod:${held}', 'held show', published_at, 'x', 'retired' FROM items WHERE id=${sh.s};`);
+const lostId = one(`SELECT id FROM items WHERE external_id='${EXT}#retired-${lost}'`).id, heldId = one(`SELECT id FROM items WHERE external_id='pod:${held}'`).id;
+sql(`INSERT INTO segments (item_id, idx, kind, text) VALUES (${lostId}, 0, 'analysis', 'left behind');
+INSERT INTO kb_builds (build_id, live_item_id, shadow_item_id, reason, transcript_hash, label_version, status, created_at) VALUES ('${lost}', ${lostId}, ${sh.s}, 't', 'x', 'y', 'live', 1), ('${held}', ${heldId}, ${sh.s}, 't', 'x', 'y', 'live', 1);`);
+pr = await post("/api/kb/promote?budget_ms=0");
+ok(pr.length === 1 && pr[0].status === "more" && one(`SELECT COUNT(*) n FROM items WHERE id=${lostId}`).n === 1, "F3 out of time: nothing started, work reported as left", JSON.stringify(pr));
+pr = await post("/api/kb/promote");
+ok(pr.some((x) => x.build_id === lost && x.status === "cleaned") && one(`SELECT COUNT(*) n FROM items WHERE id=${lostId}`).n === 0 && one(`SELECT COUNT(*) n FROM segments WHERE item_id=${lostId}`).n === 0, "F3 leftover old build is deleted by the next pass", JSON.stringify(pr));
+ok(one(`SELECT COUNT(*) n FROM items WHERE id=${heldId}`).n === 1, "F3 a hidden episode that merely reuses an old item id is never deleted");
+const plan = (q) => sql(`EXPLAIN QUERY PLAN ${q}`).map((x) => x.detail).join(" | ");
+ok(!/SCAN/.test(plan("DELETE FROM segments WHERE item_id=1") + plan("DELETE FROM positions WHERE item_id=1") + plan("SELECT vec_id FROM kb_embedded WHERE item_id=1")), "F3 deleting a build scans no whole table", plan("DELETE FROM positions WHERE item_id=1"));
+
 // ---- legacy flag
 sql(`UPDATE items SET legacy=1 WHERE id=${sh.s}; INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('exclude_legacy','1');`);
 ok((await search(NEW3)) === 0, "legacy episodes drop out of search when exclude_legacy=1");

@@ -89,6 +89,9 @@ export async function deleteItemFully(env: Env, itemId: number): Promise<string[
   await ensureDone(env);
   let vecs: string[] = [];
   try { vecs = (await env.DB.prepare("SELECT vec_id FROM kb_embedded WHERE item_id = ?").bind(itemId).all<{ vec_id: string }>()).results.map((r) => r.vec_id); } catch { /* embed table missing */ }
+  // vectors first: if this is cut off, the rows that name them are still there for the next try
+  const vec = (env as any).VEC;
+  if (vec && vecs.length) for (const c of chunk(vecs, 100)) await vec.deleteByIds(c);
   const sqls = [
     "DELETE FROM reactions WHERE position_id IN (SELECT id FROM positions WHERE item_id = ?1)",
     "DELETE FROM position_quotes WHERE position_id IN (SELECT id FROM positions WHERE item_id = ?1)",
@@ -105,8 +108,6 @@ export async function deleteItemFully(env: Env, itemId: number): Promise<string[
     "DELETE FROM items WHERE id = ?1",
   ];
   for (const q of sqls) { try { await env.DB.prepare(q).bind(itemId).run(); } catch (e) { if (!/no such table/i.test(String(e))) throw e; } }
-  const vec = (env as any).VEC;
-  if (vec && vecs.length) for (const c of chunk(vecs, 100)) await vec.deleteByIds(c);
   return vecs;
 }
 
@@ -148,16 +149,33 @@ export async function vectorParity(env: Env, shadowId: number): Promise<{ ok: bo
 }
 
 const ALERT_AFTER_S = 2 * 3600;
-/** One pass over open builds: staging -> (gates) -> pending_vec -> (vector parity) -> live, then the old item is deleted. Safe to call repeatedly. */
-export async function promoteStep(env: Env): Promise<{ build_id: string; status: string; detail?: unknown }[]> {
+/** A cron run is cut off after about 30 s, so a pass stops starting new swaps and deletes after this long and the next one carries on. */
+const PROMOTE_BUDGET_MS = 12_000;
+/** Old builds whose delete was cut off after the swap: hidden already, still taking space. The external id is matched too, so a reused item id is never deleted. */
+const LEFTOVERS = `SELECT i.id, k.build_id FROM kb_builds k JOIN items i ON i.id = k.live_item_id
+  WHERE k.status = 'live' AND i.ep_status = 'retired' AND i.external_id LIKE '%#retired-' || k.build_id ORDER BY k.finished_at`;
+/** One pass over open builds: staging -> (gates) -> pending_vec -> (vector parity) -> live, then the old item is deleted. Safe to call repeatedly.
+ *  A result with status "more" means time ran out with work left: call again soon. */
+export async function promoteStep(env: Env, budgetMs = PROMOTE_BUDGET_MS): Promise<{ build_id: string; status: string; detail?: unknown }[]> {
   await ensureDone(env);
+  const t0 = Date.now(), spent = () => Date.now() - t0 >= budgetMs;
   const out: { build_id: string; status: string; detail?: unknown }[] = [];
+  try {
+    for (const l of (await env.DB.prepare(LEFTOVERS).all<{ id: number; build_id: string }>()).results) {
+      if (spent()) { out.push({ build_id: l.build_id, status: "more", detail: "old builds left to delete" }); return out; }
+      await deleteItemFully(env, l.id); out.push({ build_id: l.build_id, status: "cleaned" });
+    }
+  } catch { /* kb_builds missing, or one delete failed: swaps still go ahead and the next pass retries it */ }
   let builds: any[] = [];
   try { builds = (await env.DB.prepare("SELECT * FROM kb_builds WHERE status IN ('staging','pending_vec') ORDER BY created_at").all<any>()).results; } catch { return out; }
+  // one lookup for all of them: a long queue still waiting for extraction must cost nothing here
+  const tranche = new Map((await env.DB.prepare("SELECT d.item_id, d.tranche FROM kb_done_items d JOIN kb_builds k ON k.shadow_item_id = d.item_id WHERE k.status = 'staging'").all<{ item_id: number; tranche: number }>()).results.map((d) => [d.item_id, d.tranche]));
   for (const b of builds) {
+    const t = tranche.get(b.shadow_item_id);
+    if (b.status === "staging" && t === undefined) { out.push({ build_id: b.build_id, status: "staging", detail: "extraction not finished" }); continue; }
+    if (spent()) { out.push({ build_id: b.build_id, status: "more", detail: "out of time, next pass continues" }); break; }
     if (b.status === "staging") {
-      const failed = (await env.DB.prepare("SELECT 1 x FROM kb_done_items WHERE item_id = ? AND tranche < 0").bind(b.shadow_item_id).first());
-      if (failed) { await env.DB.prepare("UPDATE kb_builds SET status = 'failed', finished_at = ?, gates = ? WHERE build_id = ?").bind(now(), JSON.stringify({ reason: "tranche check failed" }), b.build_id).run(); out.push({ build_id: b.build_id, status: "failed", detail: "tranche check failed" }); continue; }
+      if (t! < 0) { await env.DB.prepare("UPDATE kb_builds SET status = 'failed', finished_at = ?, gates = ? WHERE build_id = ?").bind(now(), JSON.stringify({ reason: "tranche check failed" }), b.build_id).run(); out.push({ build_id: b.build_id, status: "failed", detail: "tranche check failed" }); continue; }
       const g = await runGates(env, b.shadow_item_id);
       if (!g.done) { out.push({ build_id: b.build_id, status: "staging", detail: "extraction not finished" }); continue; }
       if (!g.pass) { await env.DB.prepare("UPDATE kb_builds SET status = 'failed', finished_at = ?, gates = ? WHERE build_id = ?").bind(now(), JSON.stringify(g), b.build_id).run(); out.push({ build_id: b.build_id, status: "failed", detail: g }); continue; }
