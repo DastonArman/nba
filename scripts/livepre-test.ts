@@ -92,6 +92,7 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   const T = "T-HOU", bad = (text: string, refs = [T]) => checkRead({ watch: [{ lead: "Point", text, refs }] }, pack).dropped.find((d) => d.where === "watch")?.why ?? "";
   ok(/number not in cited evidence: 99/.test(bad("Houston won 99.")) && /unknown ref/.test(bad("Fine.", ["Z9"])) && /no evidence/.test(bad("Fine.", [])), "checker: invented number, unknown ref, no ref");
   ok(/thinks out loud/.test(bad("Houston is 1st, wait, fine.")) && /filler/.test(bad("This is worth watching.")) && /on\/off/.test(bad("Better with him on the floor.")) && /sources/.test(bad("Analysts say Houston is good.")), "checker: self-correction, filler, on/off, talk about sources");
+  ok(bad("Houston keeps the 76ers off the glass.") === "", "checker: 76ers is a name, not a number");
   ok(/rank not in/.test(bad("Houston is 17th on offense.")) || /number not in/.test(bad("Houston is 17th on offense.")), "checker: wrong rank");
   ok(/without citing him/.test(bad("Durant makes it work.")) && /turned a rank/.test(bad("They are 1st-worst.")), "checker: uncited player, turned-around rank");
   ok(/quote not found/.test(bad('It is "the best team ever built".', ["L2"])) && bad('"Everything Houston does" says it.', ["L2"]) === "", "checker: fake quote dropped, real one kept");

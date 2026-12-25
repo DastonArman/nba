@@ -388,7 +388,7 @@ The shape, with an invented game:
 
 /* ---------- the checker: drops any line the evidence does not support ---------- */
 const NUM = /[−+-]?\d+(?:\.\d+)?/g, ORD = /\b\d+(?:st|nd|rd|th)\b/gi;
-const numsIn = (s: string) => new Set((s.replace(/,(?=\d{3})/g, "").match(NUM) ?? []).map((x) => x.replace(/^[−+-]/, "")));
+const numsIn = (s: string) => new Set((s.replace(/,(?=\d{3})/g, "").replace(/76ers/gi, "Sixers").match(NUM) ?? []).map((x) => x.replace(/^[−+-]/, "")));
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const RULES: [RegExp, string][] = [
   [/\bno[:,] (?:it's|that's|\d)|\.\.\.|…|\b(?:wait|correction|scratch that|let me|to be precise|or rather|i mean)\b/i, "thinks out loud"],
