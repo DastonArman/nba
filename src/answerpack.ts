@@ -162,7 +162,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const now = d.now ?? new Date(), start = seasonStart(now), d14 = iso(new Date(now.getTime() - 14 * DAY)), ms: Record<string, number> = {};
   const tick = async <T,>(k: string, p: Promise<T>): Promise<T> => { const t = Date.now(); try { return await p; } finally { ms[k] = Date.now() - t; } };
   const R = ratingsFrom(await d.qk("SELECT person, strength, rating FROM source_ratings"));
-  const wants: Want[] = [], briefs: Pos[] = [], used = new Set<number>(), notes: AnswerPack["notes"] = [];
+  const wants: Want[] = [], briefs: Pos[] = [], onTopic = new Set<number>(), used = new Set<number>(), notes: AnswerPack["notes"] = [];
   const add = (ps: Pos[], why: string, bonus = 0) => { for (const p of ps) wants.push({ seg: p.seg, quote: p.quote, why, score: p.score + bonus, relayed: p.relayed }); };
   const load = async (sql: string, binds: unknown[]): Promise<Pos[]> => (await d.qk(sql, binds)).map((r) => { const t = tierOf(R, r.speaker, plan.topic).tier, p = { ...r, tier: t, score: 0 } as Pos; p.score = scorePos(p, plan); return p; });
 
@@ -240,7 +240,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   // a question on zone defense, the apron or a general manager never reached most of what was said. Coaches and executives are matched by last name too, since a take on them is often filed under the team.
   const topical = plan.deep && (plan.terms?.length || plan.staff?.length) ? tick("topic", (async () => {
     await perSubject; await pool; // they pick first, so this only adds what they left out
-    let terms = plan.terms ?? []; const people = named.filter((s) => s.staff).map((s) => nameWords(s.entity).pop()!), like = (n: number) => Array(n).fill("lower(p.summary) LIKE ?").join(" OR "), ents = named.flatMap((s) => s.entities);
+    let terms = [...new Set((plan.terms ?? []).map((t) => (t.length > 6 ? t.replace(/(?:ing|s)$/, "") : t)))]; const people = named.filter((s) => s.staff).map((s) => nameWords(s.entity).pop()!), like = (n: number) => Array(n).fill("lower(p.summary) LIKE ?").join(" OR "), ents = named.flatMap((s) => s.entities);
     // "zone" next to "defense" and "spacing": the common words buried the rare one that the question is about (8 of 21 zone takes found). A word far more common than the rarest one is dropped.
     if (terms.length > 1) {
       const [c] = await d.qk(`SELECT ${terms.map((_, i) => `SUM(lower(p.summary) LIKE ?) c${i}`).join(", ")} FROM positions p WHERE p.variant = 'main' AND p.said_at >= ?${ents.length ? " AND p.id IN (SELECT position_id FROM position_entities WHERE entity IN (SELECT value FROM json_each(?)))" : ""}`, [...terms.map((t) => `%${t}%`), since, ...(ents.length ? [JSON.stringify(ents)] : [])]);
@@ -250,7 +250,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     const rows = await load(`${POS_SQL(d.visible)} AND p.said_at >= ? AND (${conds.join(" OR ")}) ORDER BY p.said_at DESC LIMIT 3000`, [since, ...terms.map((t) => `%${t}%`), ...(terms.length && ents.length ? [JSON.stringify(ents)] : []), ...people.map((t) => `%${t}%`)]);
     const word = [...terms, ...people].map((t) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i")), hits = rows.map((p) => ({ ...p, n: word.filter((re) => re.test(p.summary)).length })).filter((p) => p.n).map((p) => ({ ...p, score: p.score + p.n }));
     const best = pickBriefs(hits, used, 24); for (const p of best) used.add(p.seg);
-    add(best, "on the question's subject", 1); briefs.push(...hits.map((p) => ({ ...p, score: p.score + 3 })));
+    add(best, "on the question's subject", 1); briefs.push(...hits.map((p) => ({ ...p, score: p.score + 3 }))); for (const p of hits) onTopic.add(p.seg);
     // Plenty of good talk never became a one-line note: 7 of 12 key passages on JJ Redick had none. So the spoken words are searched as well, by the coach's name and by the subject words said about whoever is asked about.
     const noted = new Set([...hits, ...briefs].map((p) => p.seg)), said = async (match: string, find: RegExp[], n: number, why: string) => {
       const got = new Map<number, Pos>();
@@ -279,7 +279,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const short = await tick("short", inShort(d, kept.map((p) => p.seg))).catch(() => new Map<number, string>());
   for (const p of kept) { const x = short.get(p.seg); if (x) { p.short = x; chars += x.length + 24; } }
   // everything else said, one line each: what the ten best passages leave out is mostly here (round 2: 7 of 7 must-know points missed on a "who changed their mind" question)
-  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "injury" ? 0 : plan.deep ? 200 : plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
+  const have = new Set(kept.map((p) => p.seg)), most = plan.kind === "injury" ? 0 : plan.deep ? 200 : plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80, first = pickBriefs(briefs.filter((p) => onTopic.has(p.seg)), have, Math.min(most, 140)), brief = [...first, ...pickBriefs(briefs, new Set([...have, ...first.map((p) => p.seg)]), most - first.length)], lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
   for (const x of lines.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx)) { const p = brief.find((y) => y.seg === x.seg)!; kept.push({ ...x, text: p.quote, before: null, gist: p.summary }); chars += p.summary.length + 90; }
   for (const p of kept) if (p.date < start) p.early = true; // an October pick or preview is not a finding
   return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms };
