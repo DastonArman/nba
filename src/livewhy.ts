@@ -149,6 +149,8 @@ function bestRun(sc: Ev[], from: number, maxSecs: number): Run | null {
 }
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
+/** Free throws rank a little below their points (his taste: less interesting, not irrelevant). Order only; the points themselves stay true. */
+const FT_RANK = 0.75, weigh = (f: F | undefined, v: number) => (f === "ftall" ? FT_RANK * v : v);
 /** A line about both teams, not one player or one stretch: the only kind that can back a reason in the headline. */
 const teamRow = (r: WhyRow) => !!r.f && !r.key.includes(":");
 
@@ -277,7 +279,7 @@ export function explain(g: WhyInput): Why | null {
   /* pick: every reason the verdict names gets its own team line, then each side's best case, then the biggest left */
   const zone = (z: Zone) => 2 * (box.teams.home[z].m - expZ("home", z) - box.teams.away[z].m + expZ("away", z)), rimLed = zone("rim") / (parts.twos || 1) >= 0.7;
   const V = verdict(g, parts, margin, frac, left, over, wpNow, W, resid3.map((x) => ({ side: x.p.side, d: x.d })), (f, s) => rows.some((r) => teamRow(r) && r.f === f && r.side === s), rimLed, { home: box.teams.home.three.m / (box.teams.home.three.a || 1), away: box.teams.away.three.m / (box.teams.away.three.a || 1) });
-  const min = frac < 0.12 ? 5 : frac < 0.3 ? 2 : 3, bySize = [...rows].sort((a, b) => b.pts - a.pts), cand = bySize.filter((r) => r.pts >= min), pick: WhyRow[] = [], n = new Map<string, number>();
+  const min = frac < 0.12 ? 5 : frac < 0.3 ? 2 : 3, size = (r: WhyRow) => weigh(r.f, r.pts), bySize = [...rows].sort((a, b) => size(b) - size(a)), cand = bySize.filter((r) => r.pts >= min), pick: WhyRow[] = [], n = new Map<string, number>();
   const kind = (r: WhyRow) => (r.tag === "Threes" ? "Shooting" : r.tag), named = new Set<WhyRow>();
   const add = (r: WhyRow | undefined, must = false) => { if (!r || pick.includes(r) || pick.length >= 5) return; const c = n.get(kind(r)) ?? 0; if (!must && c >= (r.tag === "Scoring" ? 1 : 2)) return; n.set(kind(r), c + 1); pick.push(r); };
   for (const c of V.cites) { const x = bySize.find((r) => teamRow(r) && r.f === c.f && r.side === c.side); if (x) named.add(x); add(x, true); }
@@ -290,7 +292,7 @@ export function explain(g: WhyInput): Why | null {
     if (x) { const m = resid3.filter((q) => (q.p.side === x.side ? q.d >= 3 && q.p.three.m >= 3 : q.d <= -3 && q.p.three.a >= 4) && !own(q.id)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2); if (m.length) x.sub += ` ${m.map((q) => `${nm(q.id)} ${q.p.three.m} of ${q.p.three.a}`).join(", ")}.`; } }
   // leader's reasons first, then the other side's, then fouls; what the headline names opens its group
   const ord = (r: WhyRow) => (r.tag === "Fouls" ? 2 : r.side === ahead ? 0 : 1);
-  pick.sort((a, b) => ord(a) - ord(b) || +named.has(b) - +named.has(a) || b.pts - a.pts);
+  pick.sort((a, b) => ord(a) - ord(b) || +named.has(b) - +named.has(a) || size(b) - size(a));
   const heads = { home: "", away: "" }, tr = other(ahead), aw = W[ahead];
   heads[ahead] = !margin ? `Working for ${W[ahead].n}` : live ? `Why ${aw.n} ${has(aw, "leads", "lead")}` : `Why ${aw.n} won`;
   heads[tr] = margin && Math.abs(margin) <= 8 ? (live ? "Why it's close" : "Why it was close") : `${live ? "Working" : "Worked"} for ${W[tr].n}`;
@@ -320,7 +322,7 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
     if (f === "to") return `${poss(W[o])} turnovers`;
     return "free throws";
   };
-  const rank = (sign: 1 | -1, floor: number) => FACT.map((f) => ({ f, v: p[f] * sign })).filter((x) => x.v >= floor).sort((a, b) => b.v - a.v);
+  const rank = (sign: 1 | -1, floor: number) => FACT.map((f) => ({ f, v: p[f] * sign })).filter((x) => x.v >= floor).sort((a, b) => weigh(b.f, b.v) - weigh(a.f, a.v));
   const list = (xs: { f: F }[], s: HA) => { const y = xs.slice(0, 2).map((x) => phrase(x.f, s)); return xs.slice(0, 2).map((x) => x.f).sort().join() === "threes,twos" ? "better shooting inside and out" : y.join(" and "); };
   const out = (text: string) => ({ text, cites });
   const l = W[L], t = W[T], lp = wp == null ? null : L === "home" ? wp : 1 - wp;
