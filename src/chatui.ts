@@ -49,24 +49,52 @@ function card(r){const d=document.createElement("div");d.className="card";
  if(r.chart)$(".cht",d).innerHTML=r.chart;if(r.error)$(".stat",d).textContent=r.error;
  return d}
 async function ask(payload,d,onDone){
- const stat=$(".stat",d);stat.textContent="Thinking…";d._t="";d._S={};$(".acts",d).innerHTML="";$(".cht",d).innerHTML="";
- let res;try{res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)})}catch(e){stat.textContent="Network error.";return}
+ const stat=$(".stat",d);d._t="";d._S={};$(".acts",d).innerHTML="";$(".cht",d).innerHTML="";
+ let step="Thinking",t0=Date.now(),id=0,finished=false,tick=0;
+ const show=()=>{if(finished)return;const s=Math.round((Date.now()-t0)/1000);stat.textContent=step+" · "+s+"s"+(s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
+ const stop=()=>{finished=true;clearInterval(tick)};
+ tick=setInterval(show,1000);show();
+ const finish=ev=>{if(finished)return;stop();stat.textContent="";d.paint();$(".srcw",d).innerHTML=srcList(d._S);d._done=ev;if(onDone)onDone(ev)};
+ // The stream can die on a locked or backgrounded phone while the server finishes anyway: fetch the saved answer by itself.
+ let rec=null;
+ const recover=()=>{if(finished||!id||rec)return rec;step="Reconnecting";
+  rec=(async()=>{for(let n=0;n<90&&!finished;n++){
+    try{const r=await fetch("/api/chat/run/"+id,{cache:"no-store"});if(r.status===401){location.href="/";return}
+     if(r.ok){const j=await r.json();
+      if(j.status==="done"){d._t=j.answer;d._S={};j.sources.forEach(s=>d._S[s.n]=s);if(j.chart)$(".cht",d).innerHTML=j.chart;finish({id,qid:payload.qid||id,recovered:true});return}
+      if(j.status==="error"){stop();stat.textContent=j.error||"Couldn't answer that just now.";stat.classList.add("warn");return}
+      step="Still working"}}catch(e){}
+    await new Promise(r=>setTimeout(r,2000))}
+   if(!finished){stop();stat.innerHTML='Taking longer than usual. <a href="/q/'+id+'">Check this question</a> in a minute.'}})().finally(()=>{rec=null});return rec};
+ const vis=()=>{if(document.visibilityState==="visible"&&!finished&&id)recover()};
+ document.addEventListener("visibilitychange",vis);window.addEventListener("online",vis);
+ try{
+ let res;try{res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)})}catch(e){stop();stat.textContent="Network error.";return}
  if(res.status===401){location.href="/";return}
- if(!res.ok||!res.body){stat.textContent="Something went wrong.";return}
- const rd=res.body.getReader(),dec=new TextDecoder();let buf="",paint=0;
+ if(!res.ok||!res.body){stop();stat.textContent="Something went wrong.";return}
+ const rd=res.body.getReader(),dec=new TextDecoder();let buf="",paint=0,pend=null;
  const flush=()=>{paint=0;d.paint()};
- for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+ try{for(;;){
+  // a silent stream for 20s is treated as dropped (the server sends a status line every few seconds)
+  if(finished)break;pend=pend||rd.read();
+  const got=await Promise.race([pend,new Promise(r=>setTimeout(()=>r("stall"),25000))]);
+  if(got==="stall"){if(id)recover();continue}
+  pend=null;if(finished)break;
+  const {value,done}=got;if(done)break;buf+=dec.decode(value,{stream:true});let i;
   while((i=buf.indexOf("\n\n"))>=0){const ch=buf.slice(0,i);buf=buf.slice(i+2);const ln=ch.split("\n").find(x=>x.startsWith("data:"));if(!ln)continue;
    let ev;try{ev=JSON.parse(ln.slice(5))}catch{continue}
-   if(ev.t==="start"){d._run=ev;$(".tag",d).textContent=ev.model;$(".by",d).textContent=ev.who;if(ev.model==="Sonnet")$(".tag",d).classList.add("d2")}
-   else if(ev.t==="status")stat.textContent=ev.d;
+   if(ev.t==="start"){id=ev.id;d._run=ev;$(".tag",d).textContent=ev.model;$(".by",d).textContent=ev.who;if(ev.model==="Sonnet")$(".tag",d).classList.add("d2")}
+   else if(ev.t==="status"){step=ev.d}
    else if(ev.t==="src"){d._S[ev.s.n]=ev.s}
-   else if(ev.t==="text"){d._t+=ev.d;stat.textContent="";if(!paint)paint=requestAnimationFrame(flush)}
+   else if(ev.t==="text"){d._t+=ev.d;step="Writing";if(!paint)paint=requestAnimationFrame(flush)}
    else if(ev.t==="fix"){d._t=ev.d;d.paint()}
    else if(ev.t==="chart")$(".cht",d).innerHTML=ev.d;
-   else if(ev.t==="error"){stat.textContent=ev.d;stat.classList.add("warn");if(ev.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove())}
-   else if(ev.t==="done"){d.paint();$(".srcw",d).innerHTML=srcList(d._S);d._done=ev;if(onDone)onDone(ev)}}}
- d.paint()}
+   else if(ev.t==="error"){stop();stat.textContent=ev.d;stat.classList.add("warn");if(ev.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove())}
+   else if(ev.t==="done")finish(ev)}}
+ }catch(e){}
+ if(!finished&&id){await recover()}
+ else if(!finished){stop();stat.textContent="Connection lost. Ask again."}
+ }finally{document.removeEventListener("visibilitychange",vis);window.removeEventListener("online",vis);if(!finished)stop();d.paint()}}
 function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("button");b.className="ghost";b.textContent="Go deeper";b.setAttribute("data-deeper","1");
  b.onclick=()=>{b.remove();const c=card({question:d.querySelector(".q").textContent,model:"Sonnet"});box.appendChild(c);ask({question:d.querySelector(".q").textContent,deeper:true,qid},c)};
  $(".acts",d).appendChild(b)}
@@ -98,6 +126,10 @@ export function historyPage(rows: { qid: number; user_id: string; question: stri
 <form class="s" method="get" action="/history"><input type="text" name="q" value="${esc(q)}" placeholder="Search questions"><button>Search</button></form>
 <div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta"><span class="tag">${esc(whoName(r.user_id))}</span> ${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="meta">Nothing yet.</p>`}</div>
 ${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q)}&` : ""}before=${next}">Older</a></p>` : ""}`);
+}
+
+export function runJson(r: RunRow) {
+  return { status: r.status, answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : "" };
 }
 
 export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean }) {
