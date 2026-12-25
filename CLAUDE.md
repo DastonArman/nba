@@ -13,6 +13,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
 | A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
 | The same game in words, for a writer's notes | `gameText` / `gameLine` in `src/gamenotes.ts` |
+| Why a finished game was won, in writing | `readStory` in `src/gamestory.ts` (written the next morning from the saved report, coach quotes and show clips; it never works out a number the report already has) |
 | A link to one answer, and what it shows without a login | `shareLink` / `sharedRun` in `src/share.ts`, `sharedPage` in `src/chatui.ts` |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
@@ -27,6 +28,7 @@ Two features that show the same fact call the same code. Before computing a numb
 
 - `scripts/sync-test.ts`: season numbers, ratings and rosters agree across features.
 - `scripts/report-test.ts`: one saved real game goes through the page, chat and the brief, and the numbers must match. When a feature starts showing a fact another one shows, add it to one of these two.
+- `scripts/story-test.ts`: a written explanation can't hold a number, name or quote its notes don't.
 - `src/synccheck.ts`: the same idea every day on real games. Problems reach the watchdog's alerts; the full list is in `kb_report` key `sync:latest`.
 
 The Cloudflare preview check is red on every pull request because of an old build setting; it says nothing about the code.

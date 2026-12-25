@@ -9,6 +9,8 @@ import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
 import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
+import { readStory, type GameStory } from "./gamestory";
+import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
 import { matchBox, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
@@ -364,7 +366,7 @@ const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
  * The game as one line, x = game clock, home above and away below, shaded in the team whose side it's on (team colors mean only the team).
  * "margin" = score margin, basket by basket: the quarter-by-quarter story. "wp" = ESPN's win chance. Labels sit on the biggest runs.
  */
-function chartBox(g: LiveGame, view: "margin" | "wp"): string {
+function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to: number }[] = []): string {
   const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" ? !md : g.wp.length < 2) return "";
   const M = view === "margin", W = 300, H = 112, ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
   const end = ln ? Math.max(ln[ln.length - 1].x, g.state === "post" ? 2880 : 0) || 1 : 1;
@@ -404,7 +406,7 @@ function chartBox(g: LiveGame, view: "margin" | "wp"): string {
   const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
   const k = `${M ? "m" : "w"}${g.id}-${Math.round(end)}`, hl = (y: number, c: string) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   return `<div class="cv ${M ? "vm" : "vw"}"><p class="ct">${esc(title)}</p><div class="wpw">${M ? "" : `<div class="lab">ESPN's model</div>`}<div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
-<defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>
+<defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>${ln ? bands.map((b) => `<rect x="${((b.from / end) * W).toFixed(1)}" width="${(((b.to - b.from) / end) * W).toFixed(1)}" y="0" height="${H}" fill="var(--acc)" opacity=".13"/>`).join("") : ""}
 <polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#${k}u)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#${k}d)"/>
 ${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), "var(--line)")).join("")}${hl(mid, "var(--mut)")}
 <polyline fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}</div>
@@ -421,8 +423,9 @@ function wpTitle(g: LiveGame): string {
   return `${t.n}${t.ps} win chance ${best > 50 ? "got as high as" : "never topped"} ${best}%`;
 }
 /** One chart spot, two views. The choice lives on #live (data-chart), outside what the 20-second refresh replaces; win probability shows first (his pick). */
-export function gameChart(g: LiveGame): string {
-  const m = chartBox(g, "margin"), w = chartBox(g, "wp"); if (!m || !w) return (m || w).replace(/class="cv v[mw]"/, 'class="cv"');
+/** `bands` shades stretches of the game, the same in both views. */
+export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = []): string {
+  const m = chartBox(g, "margin", bands), w = chartBox(g, "wp", bands); if (!m || !w) return (m || w).replace(/class="cv v[mw]"/, 'class="cv"');
   const { lead, p } = wpNow(g), tab = (v: string, on: boolean, t: string) => `<button type="button" data-view="${v}" aria-pressed="${on}">${t}</button>`;
   return `<div class="gc"><div class="sw" role="group" aria-label="Chart">${tab("wp", true, `Win probability${g.state === "post" ? "" : ` <small>${esc(lead.abbr)} ${p}%</small>`}`)}${tab("margin", false, "Score margin")}</div>${w}${m}</div>`;
 }
@@ -488,7 +491,7 @@ function fullBox(g: LiveGame): string {
 }
 
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, pre = ""): string {
+export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null): string {
   const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(periodName(g.period))} ${esc(g.clock)}` : g.period === 2 ? "Half" : `End ${esc(periodName(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const team = (s: "home" | "away") => `<div class="tm"><i style="border-color:${g[s].color}">${g.state === "pre" ? esc(g[s].abbr) : g[s].score}</i>${g.state === "pre" ? "" : `<span class="ab">${esc(g[s].abbr)}</span>`}<small>${esc(g[s].record)}</small></div>`;
   let body = "";
@@ -499,8 +502,9 @@ export function renderGame(g: LiveGame, pre = ""): string {
     const w = g.why, mo = w ? whyTable(w.rows, w.heads) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).map((s, k) => top3(g.players, s).map((p, i) => `<div class="pl${k && !i ? " sep" : ""}"><span><span class="dt" style="display:inline-block;margin:0 8px 1px 0;background:${g[s].color}"></span>${esc(p.name)}</span><span>${p.pts} pts</span><span>${esc(secondary(p))}</span></div>`).join("")).join("");
     body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${teamTable(g)}${gameChart(g)}`;
+    if (story && g.state === "post") body = `<p class="vd">${esc(story.verdict)}</p>${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyReasons(story)}${storyPlayers(story, g)}${storyLast(story)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
-    body = body + "%%PRE%%" + players;
+    body = body + "%%PRE%%" + players + (story ? storySources(story) : "");
   }
   const cite = `ESPN ${g.state === "in" ? "live" : g.state === "post" ? "box score" : "game data"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win % = ESPN model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
   const main = g.state === "pre" ? pre + body : body.replace("%%PRE%%", pre);
@@ -522,7 +526,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
     const tier = g.state === "post" ? "" : `<details class="wt ${w.tier === "Must watch" || (g.id === best && games.length > 1) ? "must" : w.tier === "Maybe" ? "may" : "skip"}"><summary>${g.id === best && games.length > 1 ? "Best tonight" : label}</summary><div class="why">${esc(w.why.join(", ") || "No teams or players you follow")} (score ${w.score})</div></details>`;
     return `<div class="gr"><div class="wh">${when}</div><div class="mt"><div class="tms"><div>${tm("away")}</div><div>${tm("home")}</div></div><div class="chips">${chips}</div></div><div class="rt">${tier}<a class="op" href="/game/${esc(g.id)}">Open</a></div></div>`;
   }).join("");
-  return `<div data-state="${games.some((g) => g.state !== "post") ? "in" : "post"}"><div class="bh">Tonight · ${esc(d)} · ET</div>${rows}<p class="src">ESPN scoreboard, updated ${ago(fetchedAt)}. Watch labels are a rough first pass from the teams and players you like or skip, national TV, and ESPN injuries. Tap one to see why.</p></div>`;
+  return `<div data-state="${games.some((g) => g.state !== "post") ? "in" : "post"}" data-night="${night}"><div class="bh">Tonight · ${esc(d)} · ET</div>${rows}<p class="src">ESPN scoreboard, updated ${ago(fetchedAt)}. Watch labels are a rough first pass from the teams and players you like or skip, national TV, and ESPN injuries. Tap one to see why.</p></div>`;
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
@@ -584,11 +588,11 @@ async function basicsFragment(id: string, fetcher: typeof fetch, now: Date): Pro
 }
 
 /** Opening a game is the opt-in: the first open before or during the game queues the pregame read (Haiku, saved once). Finished games never build one. */
-export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean> } = {}): Promise<string> {
+export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean>; /** show an explanation that is not live yet */ peek?: boolean } = {}): Promise<string> {
   const now = opts.now ?? new Date();
   // A finished game is worked out once and saved (gamereport.ts): no fetch, no Start tap, and the numbers never drift with the season averages.
   const done = await readReport(env, id).catch(() => null);
-  if (done) { const st = await storedRead(env, id).catch(() => null); return renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false) : ""); }
+  if (done) { const st = await storedRead(env, id).catch(() => null); return renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false) : "", await readStory(env, id, opts.peek).catch(() => null)); }
   if (!(await isStarted(env, id).catch(() => false))) return basicsFragment(id, opts.fetcher ?? fetch, now);
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
@@ -615,11 +619,16 @@ export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): 
   if (!(await buildRead(env, g, budgetOk)) && old?.status === "ok") await env.DB.prepare("UPDATE live_reads SET status = 'ok', read = ? WHERE event_id = ?").bind(old.read, id).run(); // a failed redo keeps the read it had
 }
 
-export async function gamesPage(env: Env) {
-  const frag = await boardFragment(env);
-  return page("Games", `${nav("games")}<div id="live" data-src="/api/live/board">${frag}</div>`, { css: LIVE_CSS, script: POLL });
+export async function gamesPage(env: Env, peek = false) {
+  const frag = await boardFragment(env), n = /data-night="(\d{4})(\d\d)(\d\d)"/.exec(frag), before = n ? n.slice(1).join("-") : new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+  return page("Games", `${nav("games")}<div id="live" data-src="/api/live/board">${frag}</div>${await lastNight(env, before, peek).catch(() => "")}`, { css: LIVE_CSS + STORY_CSS, script: POLL });
+}
+/** An earlier night's results. */
+export async function nightPage(env: Env, night: string, peek = false) {
+  const l = await nightResults(env, night, peek).catch(() => "");
+  return page(`Games, ${nightTitle(night)}`, `${nav("games")}<p class="sub"><a href="/games${peek ? "?story=1" : ""}">← Games</a></p><div class="bh">${nightTitle(night)}</div>${l || `<p class="sub">No finished games saved for this night.</p>`}`, { css: LIVE_CSS + STORY_CSS });
 }
 export async function gamePage(env: Env, id: string, opts: Parameters<typeof gameFragment>[2] = {}) {
-  const frag = await gameFragment(env, id, opts);
-  return page("Game", `${nav("games")}<p class="sub"><a href="/games">← Tonight</a></p><div id="live" data-src="/api/live/game/${esc(id)}">${frag}</div>`, { css: LIVE_CSS + READ_CSS, script: POLL });
+  const frag = await gameFragment(env, id, opts), q = opts?.peek ? "?story=1" : "";
+  return page("Game", `${nav("games")}<p class="sub"><a href="/games${q}">← Games</a></p><div id="live" data-src="/api/live/game/${esc(id)}${q}">${frag}</div>`, { css: LIVE_CSS + READ_CSS + STORY_CSS, script: POLL });
 }

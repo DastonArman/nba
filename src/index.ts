@@ -38,7 +38,8 @@ import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
 import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { reportTick } from "./gamereport";
-import { boardFragment, gameFragment, gamePage, gamesPage, liveReadTick, startGame } from "./live";
+import { storyTick } from "./gamestory";
+import { boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, startGame } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
 async function itemPage(env: Env, id: number): Promise<Response> {
@@ -297,10 +298,12 @@ export default {
       const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
-    const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: async () => (await chatBudget(env)).haiku_ok };
+    const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: async () => (await chatBudget(env)).haiku_ok, peek: url.searchParams.get("story") === "1" };
     const bm = url.pathname.match(/^\/brief(?:\/(\d{4}-\d{2}-\d{2}))?$/);
     if (bm) return briefPage(env, bm[1]);
-    if (url.pathname === "/games") return gamesPage(env);
+    if (url.pathname === "/games") return gamesPage(env, liveOpts.peek);
+    const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
+    if (gn) return nightPage(env, gn[1], liveOpts.peek);
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
@@ -324,6 +327,7 @@ export default {
     ctx.waitUntil(writerTestTick(env).catch(() => undefined));
     ctx.waitUntil(briefTick(env).catch(() => undefined));
     ctx.waitUntil(reportTick(env).catch(() => undefined));
+    ctx.waitUntil(storyTick(env).catch(() => undefined));
     ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(() => undefined));
     ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
     ctx.waitUntil(checkTick(env).catch(() => undefined));
