@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { leagueOf, playerLine, resolve, sortTakes, teamLine, type League, type TakeRow } from "../src/briefdata";
 import { checkBrief, hurtInLead, injuryNote, mainGraph, tidy, type Draft, type Ref } from "../src/briefcheck";
-import { BRIEF_CAP_USD, briefHome, briefPage, briefTick, planOf, WORST_DAY } from "../src/brief";
+import { BRIEF_CAP_USD, briefHome, briefPage, briefTick, earlier, planOf, WORST_DAY } from "../src/brief";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -53,8 +53,8 @@ function dbs(asOf = "2026-12-24") {
   CREATE TABLE position_entities(position_id INT, entity TEXT, role TEXT); CREATE TABLE position_quotes(position_id INT, segment_id INT, quote TEXT, role TEXT); CREATE TABLE source_ratings(person TEXT, strength TEXT, rating TEXT);
   INSERT INTO sources VALUES (1,'Thinking Basketball (audio)'); INSERT INTO source_ratings VALUES ('Ben Taylor','iq','Gold');
   INSERT INTO items(id,source_id,url,title,published_at) VALUES (1,1,'https://feed.example/private-token','Ep','2026-12-23T12:00:00Z')`);
-  const say = (id: number, ent: string, summary: string, text: string, o: { facet?: string; at?: string } = {}) => {
-    kb.prepare("INSERT INTO positions(id,item_id,speaker,facet,centrality,conviction,summary,said_at,recorded_at) VALUES (?,1,'Ben Taylor',?,'headline','firm',?,'2026-12-23',?)").run(id, o.facet ?? "team_eval", summary, o.at ?? "2026-12-23 20:00:00");
+  const say = (id: number, ent: string, summary: string, text: string, o: { facet?: string; at?: string; said?: string } = {}) => {
+    kb.prepare("INSERT INTO positions(id,item_id,speaker,facet,centrality,conviction,summary,said_at,recorded_at) VALUES (?,1,'Ben Taylor',?,'headline','firm',?,?,?)").run(id, o.facet ?? "team_eval", summary, o.said ?? "2026-12-23", o.at ?? "2026-12-23 20:00:00");
     kb.prepare("INSERT INTO position_entities VALUES (?,?,'primary')").run(id, ent); kb.prepare("INSERT INTO segments VALUES (?,1,?)").run(id, text); kb.prepare("INSERT INTO position_quotes VALUES (?,?,?,'thesis')").run(id, id, text.slice(0, 20));
   };
   say(1, "minnesota timberwolves", "Minnesota may be better in the playoffs with Edwards.", "I think Minnesota is really good when Anthony Edwards comes back at full strength.");
@@ -71,6 +71,10 @@ function dbs(asOf = "2026-12-24") {
 
   /* ---------- stats and names ---------- */
   ok(L.teams.length === 30 && L.asOf === "2026-12-24", "all 30 teams load with the date of the stats");
+  {
+    const x = dbs("2026-12-22"); x.stats.exec(`INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (2,'pbpstats','team_totals','2026-27','regular','team','2026-12-24','2026-12-24T10:42:00Z','u',30,'ok'), (3,'pbpstats','team_totals','2026-27','regular','team','2026-12-25','2026-12-25T10:42:00Z','u',0,'failed')`);
+    ok((await leagueOf(x.env)).asOf === "2026-12-24", "a team that has not played keeps its old row; the date is the last good refresh");
+  }
   const wash = L.teams.find((t) => t.name === "Washington Wizards")!, atl = L.teams.find((t) => t.name === "Atlanta Hawks")!;
   ok(wash.rank.off === 1 && atl.rank.off === 30 && wash.rank.def === 1 && atl.rank.def === 30, "rank 1 is the best on both ends");
   ok(/Points scored per 100 119\.7 \(1 of 30, average /.test(teamLine(L, wash)), "team line: value, rank, average");
@@ -125,6 +129,16 @@ function dbs(asOf = "2026-12-24") {
   const t = tidy(D({ bold: "It allows 200 points" }, { trade: { tag: "Trade idea", bold: "Denver gave up a first", rest: "", flag: "done", used: ["C1"] }, also: [{ tag: "Jazz", bold: "They run", rest: "", flag: "", used: ["C1"] }] }), refs, L);
   ok(t && t.rows.length === 0 && t.trade?.tag === "Trade" && t.trade.flag === "done", "failed rows go; a finished trade is not called an idea");
   ok(tidy(D({}, { trade: { tag: "x", bold: "Denver could add a shooter", rest: "", flag: "maybe", used: ["C1"] } }), refs, L)?.trade?.flag === "just talk", "an idea is always marked as talk");
+  {
+    const old = { ...refs, C9: { text: "He sets 17.5 screens per 100, still below 26.5 last season.", earlier: "2026-12-18", sec: 0 } }, stale = (rest: string, used = ["C9"]) => checkBrief(D({ bold: "He screens more", rest, used }), old, L).some((p) => /older clip/.test(p.why) && p.fact);
+    ok(stale("He sets 17.5 per 100.") && !stale("He set 17.5 per 100 as of Dec 18.") && !stale("Still below 26.5 last season."), "a number from an older clip needs its date");
+    ok(checkBrief(D({}, { headline: "Minnesota screens 17.5 times per 100.", used: ["C9"] }), old, L).every((p) => !/older clip/.test(p.why) || !p.fact), "in the headline that asks for a rewrite and never kills the brief");
+  }
+  const money = (bold: string, rest: string, flag: string) => { const x = tidy(D({}, { trade: { tag: "Trade idea", bold, rest, flag, used: ["C1"] } }), refs, L)?.trade; return `${x?.tag}|${x?.flag}`; };
+  ok(money("Towns' extension could give New York flexibility", "The deal could leave room below the second apron.", "done") === "Contract|done", "a signed extension is a contract, not a trade");
+  ok(money("Minnesota should wait on his extension", "", "just talk") === "Contract|just talk", "a contract that is only talk says so");
+  ok(money("Boston traded for a center on an expiring contract", "", "done") === "Trade|done" && money("Denver could swap his contract for shooting", "", "just talk") === "Trade idea|just talk", "a trade that mentions a contract is still a trade");
+  ok(money("Denver could move his contract for a better option", "", "just talk") === "Trade idea|just talk", "moving a contract is a trade idea");
   ok(tidy(D({}, { headline: "Minnesota ranks 9th." }), refs, L) === null, "a brief whose headline is wrong does not run");
 
   /* ---------- graph ---------- */
@@ -150,6 +164,22 @@ function dbs(asOf = "2026-12-24") {
   ok(planOf(L, pick(6), ids, ["Toronto Raptors"], [spare], "2026-12-24").lead === null, "an insight that already ran does not come back");
   ok(planOf(L, pick(8), ids, ["Boston Celtics"], [], "2026-12-24").lead === null, "a team that led this week does not lead again");
 
+  /* ---------- what was said before ---------- */
+  {
+    const x = dbs(), lead = { subject: "Luka Dončić", point: "Los Angeles gets more from Doncic as a screener than on isolations.", strength: 8, ids: [50], day: "2026-12-24" };
+    x.say(50, "luka doncic", "He screens more now.", "Luka is screening more and it opens lanes.");
+    x.say(51, "luka doncic", "He screens less than last year.", "He sets 17 screens per 100 possessions, still below 26 last season.", { said: "2026-12-18" });
+    x.say(52, "luka doncic", "He is a great passer.", "His passing out of traps is terrific.", { said: "2026-12-19" });
+    x.say(53, "luka doncic", "Old screening take.", "He set 9 screens per 100 possessions in October.", { said: "2026-12-01" });
+    x.say(54, "luka doncic", "Held screening take.", "He set 40 screens a night.", { said: "2026-12-20" }); x.kb.exec("UPDATE positions SET status='held' WHERE id=54");
+    x.say(55, "utah jazz", "Utah screens.", "Utah screening is a problem.", { said: "2026-12-20" });
+    const got = await earlier(x.env, lead, "2026-12-24");
+    ok(got.map((r) => r.seg).join() === "51", `earlier takes on the same point from the past two weeks come along, nothing else (${got.map((r) => r.seg)})`);
+    x.say(56, "boston celtics", "Boston owns a pick.", "The league helps Boston and 20 others with penalties.", { said: "2026-12-20" });
+    ok((await earlier(x.env, { ...lead, subject: "Boston Celtics", point: "Keeping opponents outside the paint helps explain their excellent defense against drives, cutters, rollers and quick guards." }, "2026-12-24")).length === 0, "one shared word is not the same point");
+    ok((await earlier(x.env, { ...lead, subject: "Anthony Edwards" }, "2026-12-24")).length === 0, "nothing earlier: nothing added");
+  }
+
   /* ---------- the whole run ---------- */
   const PICK = { leads: [{ takes: [1], subject: "Minnesota Timberwolves", point: "p", strength: 8 }], also: [{ takes: [2], subject: "Boston Celtics", point: "p", strength: 7 }], trade: { takes: [4], subject: "Denver Nuggets", point: "p" } };
   const WRITE = (rest: string) => ({ headline: "Minnesota looks even better once Anthony Edwards returns.", call: "The upside looks real.", used: ["C1"], rows: [{ tag: "Upside", bold: "Full strength is the real test", rest, flag: "looks real", used: ["C1", "S1"] }, { tag: "Defense", bold: "The defense already travels", rest: "It gets stops without him.", flag: "", used: ["S1"] }], graph: null, also: [{ tag: "Celtics", bold: "Boston guards the rim", rest: "Only 24% of shots come there.", flag: "", used: ["C2"] }], trade: { tag: "Trade idea", bold: "Denver could move a first for shooting", rest: "It is doubtful.", flag: "just talk", used: ["C3"] } });
@@ -157,6 +187,13 @@ function dbs(asOf = "2026-12-24") {
   const wire = (e: any, answers: unknown[]) => { let i = 0; e.AI = { run: async (_m: string, input: unknown) => { sent.push(input); const x = answers[Math.min(i++, answers.length - 1)]; if (x instanceof Error) throw x; return reply(x); } }; };
   const early = new Date("2026-12-24T10:00:00Z"), morning = new Date("2026-12-24T11:45:00Z"), row = (k: DatabaseSync) => k.prepare("SELECT * FROM briefs WHERE day='2026-12-24'").get() as any;
 
+  {
+    const x = dbs(), P2 = { ...PICK, leads: [{ ...PICK.leads[0], point: "Minnesota gets better once Edwards is at full strength." }] };
+    x.say(60, "minnesota timberwolves", "Edwards needs time.", "Edwards needs about 3 weeks to reach full strength.", { said: "2026-12-17", at: "2026-12-17 20:00:00" });
+    x.kb.exec("INSERT INTO jobs_settings VALUES ('brief','on')"); wire(x.env, [P2, WRITE("It wins without him.")]); sent.length = 0;
+    await briefTick(x.env, morning); const u = sent[1]?.messages[1].content ?? "";
+    ok(/C2 \(EARLIER, Ben Taylor, Gold, 2026-12-17\): Edwards needs about 3 weeks/.test(u) && row(x.kb).status === "ok", "the writer reads what was said earlier about the lead, marked with its date");
+  }
   { const x = dbs(); wire(x.env, [PICK, WRITE("")]); sent.length = 0; await briefTick(x.env, morning); ok(sent.length === 0, "off until switched on"); }
   {
     const x = dbs(); x.kb.exec("INSERT INTO jobs_settings VALUES ('brief','on')"); wire(x.env, [PICK, WRITE("It wins without him.")]); sent.length = 0;

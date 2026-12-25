@@ -10,7 +10,8 @@ import { sentWindow } from "./kbtools";
 import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
 import { canShoot, checkBrief, hurtInLead, injuryNote, mainGraph, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
-import { leagueOf, METRIC_KEYS, METRICS, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, type League } from "./briefdata";
+import { fold } from "./answerpack";
+import { leagueOf, METRIC_KEYS, METRICS, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
 
 /** His card, Dec 24 2026: about 80 cents a month, never more than $1.25. */
 export const BRIEF_CAP_USD = 1.25;
@@ -51,7 +52,7 @@ The lead
 - graph: pick the one from the graph list that shows the insight best. Use null only if none has anything to do with it. title: its takeaway in under 9 words, true of the numbers in the stats.
 
 Each smaller insight, and the trade
-- tag: the team's nickname ("Trade idea" for the trade). bold: the point, under 10 words. rest: one short sentence of why or evidence, under 18 words. flag: as above. For the trade the flag is "done" if the trade has already happened, otherwise "just talk".
+- tag: the team's nickname ("Trade idea" for a trade, "Contract" for an extension or a signing). bold: the point, under 10 words. rest: one short sentence of why or evidence, under 18 words. flag: as above. For the trade the flag is "done" if the trade or signing has already happened, otherwise "just talk".
 
 Rules
 - Plain words. No jargon a casual fan would need explained, or explain it in passing. No filler, no hype, no dashes between clauses.
@@ -61,6 +62,7 @@ Rules
 - Keep how sure the speaker was, and every limit they put on it. One person's guess is not a fact: write "looks" or "may". If something shows up "in flashes", "at times" or "against bad teams", the line says so.
 - Noise or lasting: where shots come from and role settle fast. One player's or team's three-point percentage, opponents' three-point percentage, close games and on/off numbers are slow and lucky.
 - Before you call something a rise or a drop, check every comparison you were given, not just the one in the clip. If a number doubled since October but is still far below last season, the reader must be told both. Leaving out the half that changes the meaning is the worst mistake you can make here.
+- Clips marked EARLIER are from the two weeks before. They are there to correct or limit the new point: use them when they change its meaning, such as "still well below last season". They are never the news. A number from one carries its date ("as of Dec 18"), unless it is about last season.
 - When you say one thing replaced another, check that the stats show it. Name the area that really shrank the most.
 - Copy ranks and numbers exactly from the stat line. "4 of 30" is fourth.
 - Injuries: never write that a player is out, questionable or was ruled out, and never name a day or a game he missed. A separate line does that. You may write about how the team plays without him, or how an injury changes his play.
@@ -97,23 +99,46 @@ export function planOf(L: League, p: Pick, ids: number[], ledBy: string[], old: 
 
 /* ---------- what the writer reads ---------- */
 interface Source { show: string; date: string }
+interface Clip { id: number; speaker: string; said: string; show: string; seg: number; quote: string; text: string; iq: string | null }
+const IQ = "(SELECT rating FROM source_ratings WHERE strength = 'iq' AND lower(person) = lower(p.speaker)) iq";
+/** Words that carry the point, cut to five letters so "screener" meets "screens". */
+const stems = (s: string) => new Set((fold(s).match(/[a-z]{5,}/g) ?? []).map((w) => w.slice(0, 5)));
+/**
+ * What the shows said about the lead's point in the two weeks before. Dec 25 2026: the first brief called Giannis' screening new; a Dec 18 piece already in the library
+ * had it far below last season's. The day's clips alone can't show that.
+ */
+export async function earlier(env: Env, st: Story, day: string, most = 3): Promise<Clip[]> {
+  const names = stems(st.subject), point = [...stems(st.point)].filter((w) => !names.has(w)); if (!point.length) return [];
+  const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.facet, substr(p.said_at,1,10) said, s.name show, q.segment_id seg, q.quote, g.text, ${IQ}
+    FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id JOIN position_quotes q ON q.position_id = p.id JOIN segments g ON g.id = q.segment_id
+    WHERE p.id IN (SELECT position_id FROM position_entities WHERE entity IN (?1, ?2) AND role = 'primary') AND p.said_at >= ?3 AND p.said_at < ?4 AND p.variant = 'main' AND p.status != 'held' AND i.ep_status = 'live'
+      AND p.speech_act = 'genuine' AND p.centrality != 'passing' AND q.segment_id NOT IN (SELECT segment_id FROM position_quotes WHERE position_id IN (SELECT value FROM json_each(?5)))
+    GROUP BY q.segment_id`).bind(st.subject.toLowerCase(), fold(st.subject), agoDay(day, 14), day, JSON.stringify(st.ids)).all<Clip & { facet: string }>()).results.filter((r) => !OFF_COURT.test(r.facet) && !TRADE.test(r.facet));
+  const has = rows.map((r) => stems(r.text)), worth = new Map(point.map((w) => [w, Math.log((rows.length + 2) / (1 + has.filter((h) => h.has(w)).length))])); // a word few takes use says more
+  const all = [...worth.values()].reduce((a, b) => a + b, 0), shared = (h: Set<string>) => point.reduce((a, w) => a + (h.has(w) ? worth.get(w)! : 0), 0) / all; // the piece that set this shares 18%, off-topic ones 9% or less
+  return rows.map((r, i) => ({ r, share: shared(has[i]), score: shared(has[i]) * (/\d/.test(r.text) ? 1.5 : 1) })).filter((x) => x.share >= 0.1).sort((a, b) => b.score - a.score).slice(0, most).map((x) => x.r);
+}
 interface Facts { text: string; refs: Record<string, Ref>; sources: Record<string, Source>; who: LeadWho }
-async function factsFor(env: Env, L: League, plan: Plan): Promise<Facts> {
+async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<Facts> {
   const refs: Record<string, Ref> = {}, sources: Record<string, Source> = {}, out: string[] = []; let c = 0, s = 0, who: LeadWho = { teams: [], players: [] }; const statOf = new Map<string, string>();
   const stories: [string, Story, number, number, number][] = [["LEAD", plan.lead!, 5, 3, 3], ...plan.also.map((x) => ["SMALLER", x, 3, 2, 2] as [string, Story, number, number, number]), ...(plan.trade ? [["TRADE", plan.trade, 2, 2, 1] as [string, Story, number, number, number]] : [])];
   for (const [sec, [label, st, maxClips, maxTeams, maxPlayers]] of stories.entries()) {
-    const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, substr(p.said_at,1,10) said, s.name show, q.segment_id seg, q.quote, g.text, (SELECT rating FROM source_ratings WHERE strength = 'iq' AND lower(person) = lower(p.speaker)) iq,
+    const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, substr(p.said_at,1,10) said, s.name show, q.segment_id seg, q.quote, g.text, ${IQ},
         (SELECT group_concat(entity, ' | ') FROM position_entities WHERE position_id = p.id AND role = 'primary') ents
       FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id JOIN position_quotes q ON q.position_id = p.id JOIN segments g ON g.id = q.segment_id
       WHERE p.id IN (SELECT value FROM json_each(?)) ORDER BY CASE q.role WHEN 'thesis' THEN 0 ELSE 1 END, q.segment_id`).bind(JSON.stringify(st.ids)).all<any>()).results;
     const lines: string[] = [], seen = new Set<number>(), had = new Map<number, number>();
+    const clip = (r: Clip, old: boolean) => {
+      const id = `C${++c}`, text = sentWindow(String(r.text), String(r.quote), 1300, 900);
+      refs[id] = { text, sec, ...(old ? { earlier: r.said } : {}) }; sources[id] = { show: showName(r.show), date: r.said };
+      lines.push(`${id} (${old ? "EARLIER, " : ""}${r.speaker}${r.iq === "Gold" || r.iq === "Expert" ? `, ${r.iq}` : ""}, ${r.said}): ${text}`);
+    };
     for (const r of rows.sort((a, b) => st.ids.indexOf(a.id) - st.ids.indexOf(b.id))) {
       if (seen.has(r.seg) || (had.get(r.id) ?? 0) >= 2 || lines.length >= maxClips) continue; // one long turn often backs several takes
       seen.add(r.seg); had.set(r.id, (had.get(r.id) ?? 0) + 1);
-      const id = `C${++c}`, text = sentWindow(String(r.text), String(r.quote), 1300, 900);
-      refs[id] = { text, sec }; sources[id] = { show: showName(r.show), date: r.said };
-      lines.push(`${id} (${r.speaker}${r.iq === "Gold" || r.iq === "Expert" ? `, ${r.iq}` : ""}, ${r.said}): ${text}`);
+      clip(r, false);
     }
+    if (label === "LEAD") for (const r of await earlier(env, st, day)) clip(r, true);
     const own = resolve(L, st.subject), near = resolve(L, `${st.subject} . ${rows.map((r) => r.ents).join(" . ")}`), named = resolve(L, st.point);
     const uniq = <T extends { id: number }>(l: T[], n: number) => [...new Map(l.map((x) => [x.id, x])).values()].slice(0, n);
     const players = uniq([...own.players, ...named.players, ...near.players], maxPlayers), teams = uniq([...own.teams, ...own.players.flatMap((p) => (p.team ? [p.team] : [])), ...near.teams], maxTeams);
@@ -163,8 +188,8 @@ async function choose(env: Env, L: League, day: string, from: Date, to: Date, sp
   const picked: Pick = list.ids.length > 1 ? await ask(env, PICK_SYSTEM, list.text, spent) : { leads: [], also: [] };
   return planOf(L, picked, list.ids, led, old, day);
 }
-async function write(env: Env, L: League, plan: Plan, now: Date, spent: Spent): Promise<{ brief: Brief; draft: Draft; notes: string[] }> {
-  const f = await factsFor(env, L, plan); if (!Object.keys(f.sources).length) throw new Error("no clips for the lead");
+async function write(env: Env, L: League, plan: Plan, day: string, now: Date, spent: Spent): Promise<{ brief: Brief; draft: Draft; notes: string[] }> {
+  const f = await factsFor(env, L, plan, day); if (!Object.keys(f.sources).length) throw new Error("no clips for the lead");
   let d = draftOf(await ask(env, WRITE_SYSTEM, f.text, spent)), bad = checkBrief(d, f.refs, L);
   if (bad.length) {
     const again = `${f.text}\n\n\n# YOUR LAST DRAFT\n${JSON.stringify(d)}\n\n# FIX THESE, CHANGE NOTHING ELSE\n${bad.map((p) => `- ${p.where}: ${p.why}`).join("\n")}`;
@@ -206,7 +231,7 @@ export async function briefTick(env: Env, now = new Date()): Promise<void> {
       await env.DB.prepare("UPDATE briefs SET plan = ?, cutoff = ? WHERE day = ?").bind(JSON.stringify(plan), now.toISOString(), day).run();
     }
     if (!plan.lead) { await save("status = 'empty', error = NULL"); return; }
-    const w = await write(env, L, plan, now, spent);
+    const w = await write(env, L, plan, day, now, spent);
     await save("status = 'ok', brief = ?, draft = ?, error = ?", JSON.stringify(w.brief), JSON.stringify(w.draft), w.notes.length ? w.notes.join(" | ").slice(0, 1500) : null);
   } catch (e) { await save("status = 'failed', error = ?", String((e as Error).message ?? e).slice(0, 500)); }
 }
