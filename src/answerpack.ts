@@ -240,12 +240,30 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   // a question on zone defense, the apron or a general manager never reached most of what was said. Coaches and executives are matched by last name too, since a take on them is often filed under the team.
   const topical = plan.deep && (plan.terms?.length || plan.staff?.length) ? tick("topic", (async () => {
     await perSubject; await pool; // they pick first, so this only adds what they left out
-    const terms = plan.terms ?? [], people = named.filter((s) => s.staff).map((s) => nameWords(s.entity).pop()!), like = (n: number) => Array(n).fill("lower(p.summary) LIKE ?").join(" OR "), ents = named.flatMap((s) => s.entities);
+    let terms = plan.terms ?? []; const people = named.filter((s) => s.staff).map((s) => nameWords(s.entity).pop()!), like = (n: number) => Array(n).fill("lower(p.summary) LIKE ?").join(" OR "), ents = named.flatMap((s) => s.entities);
+    // "zone" next to "defense" and "spacing": the common words buried the rare one that the question is about (8 of 21 zone takes found). A word far more common than the rarest one is dropped.
+    if (terms.length > 1) {
+      const [c] = await d.qk(`SELECT ${terms.map((_, i) => `SUM(lower(p.summary) LIKE ?) c${i}`).join(", ")} FROM positions p WHERE p.variant = 'main' AND p.said_at >= ?${ents.length ? " AND p.id IN (SELECT position_id FROM position_entities WHERE entity IN (SELECT value FROM json_each(?)))" : ""}`, [...terms.map((t) => `%${t}%`), since, ...(ents.length ? [JSON.stringify(ents)] : [])]);
+      const n = terms.map((_, i) => Number(c?.[`c${i}`] ?? 0)), low = Math.max(15, Math.min(...n.filter((x) => x > 0), Infinity)); if (Number.isFinite(low)) terms = terms.filter((_, i) => n[i] <= low * 8);
+    }
     const conds = [...(terms.length ? [`((${like(terms.length)})${ents.length ? " AND p.id IN (SELECT position_id FROM position_entities WHERE entity IN (SELECT value FROM json_each(?)))" : ""})`] : []), ...(people.length ? [`(${like(people.length)})`] : [])];
     const rows = await load(`${POS_SQL(d.visible)} AND p.said_at >= ? AND (${conds.join(" OR ")}) ORDER BY p.said_at DESC LIMIT 3000`, [since, ...terms.map((t) => `%${t}%`), ...(terms.length && ents.length ? [JSON.stringify(ents)] : []), ...people.map((t) => `%${t}%`)]);
     const word = [...terms, ...people].map((t) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i")), hits = rows.map((p) => ({ ...p, n: word.filter((re) => re.test(p.summary)).length })).filter((p) => p.n).map((p) => ({ ...p, score: p.score + p.n }));
     const best = pickBriefs(hits, used, 24); for (const p of best) used.add(p.seg);
     add(best, "on the question's subject", 1); briefs.push(...hits.map((p) => ({ ...p, score: p.score + 3 })));
+    // Plenty of good talk never became a one-line note: 7 of 12 key passages on JJ Redick had none. So the spoken words are searched as well, by the coach's name and by the subject words said about whoever is asked about.
+    const noted = new Set([...hits, ...briefs].map((p) => p.seg)), said = async (match: string, find: RegExp[], n: number, why: string) => {
+      const got = new Map<number, Pos>();
+      for (const r of await d.qk(`SELECT p.seg_id seg, p.item_id item, p.text, sg.speaker, substr(i.published_at,1,10) d FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id WHERE passages_fts MATCH ? AND sg.kind != 'ad' AND ${d.visible} AND i.published_at >= ? ORDER BY passages_fts.rank LIMIT 500`, [match, since])) {
+        const text = String(r.text).replace(/\s+/g, " "), ss = text.split(/(?<=[.!?])\s+/), at = ss.findIndex((x) => find.some((re) => re.test(fold(x)))); if (at < 0 || text.length < 200 || noted.has(r.seg)) continue;
+        const t = tierOf(R, r.speaker, plan.topic).tier, times = ss.filter((x) => find.some((re) => re.test(fold(x)))).length, score = t * 1.5 + Math.min(times, 4) * 0.8 + Math.min(text.length, 1200) / 400;
+        if ((got.get(r.seg)?.score ?? -1) < score) got.set(r.seg, { seg: r.seg, item: r.item, speaker: r.speaker, d: r.d, quote: ss[at].slice(0, 200), summary: ss.slice(at, at + 3).join(" ").slice(0, 260), role: "primary", relayed: null, tier: t, score } as Pos);
+      }
+      const all = [...got.values()], top = pickBriefs(all, used, n); for (const p of top) used.add(p.seg); add(top, why, 1.5); briefs.push(...all.map((p) => ({ ...p, score: p.score + 3 })));
+    };
+    const words = (xs: string[]) => xs.map((x) => new RegExp(`\\b${fold(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)), fts = (t: string) => `"${fold(t).replace(/[^a-z0-9' ]+/g, " ").trim()}" *`;
+    for (const s of named.filter((x) => x.staff)) await said(await mentionMatch(s), words([nameWords(s.entity).pop()!]), 20, `said about ${s.name}`);
+    if (terms.length) { const who = (await Promise.all(named.map(mentionMatch))).join(" OR "); await said(`(${terms.map(fts).join(" OR ")})${who ? ` AND (${who})` : ""}`, words(terms), 14, "said on the question's subject"); }
   })()) : Promise.resolve();
 
   const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes));
@@ -261,7 +279,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const short = await tick("short", inShort(d, kept.map((p) => p.seg))).catch(() => new Map<number, string>());
   for (const p of kept) { const x = short.get(p.seg); if (x) { p.short = x; chars += x.length + 24; } }
   // everything else said, one line each: what the ten best passages leave out is mostly here (round 2: 7 of 7 must-know points missed on a "who changed their mind" question)
-  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "injury" ? 0 : plan.deep ? 160 : plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
+  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "injury" ? 0 : plan.deep ? 200 : plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
   for (const x of lines.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx)) { const p = brief.find((y) => y.seg === x.seg)!; kept.push({ ...x, text: p.quote, before: null, gist: p.summary }); chars += p.summary.length + 90; }
   for (const p of kept) if (p.date < start) p.early = true; // an October pick or preview is not a finding
   return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms };
