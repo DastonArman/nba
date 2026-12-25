@@ -1,6 +1,7 @@
 name = "nba-kb"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
+upload_source_maps = true
 
 # No change goes live with a failing test: see scripts/gate.mjs
 [build]
@@ -26,6 +27,20 @@ new_sqlite_classes = ["ChatRun"]
 
 [triggers]
 crons = ["* * * * *"]
+
+# Logs, traces and grouped errors in the Cloudflare dashboard (7 days, inside the paid plan). Failures nobody waits on are logged with caught() in src/log.ts.
+[observability]
+enabled = true
+redact_query_string = true  # sign-in codes travel in query strings
+
+[observability.logs]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[observability.issues]
+enabled = true
 
 # F5: raw ASR word JSON + labeler output. Create the bucket once (R2 free tier: 10 GB, 1M writes/month): wrangler r2 bucket create nba-kb-asr
 # DISABLED until R2 is enabled on the account (dashboard > R2). Uncomment, then deploy:

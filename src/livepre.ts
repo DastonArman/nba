@@ -89,6 +89,7 @@ export async function buildRead(env: Env, g: { id: string; away: Side; home: Sid
     await env.DB.prepare("UPDATE live_reads SET status='ok', read=?, error=? WHERE event_id=?").bind(JSON.stringify(read), c.dropped.length ? JSON.stringify(c.dropped).slice(0, 2000) : null, g.id).run();
     return read;
   } catch (e) {
+    console.error("pregame read failed:", e);
     await env.DB.prepare("UPDATE live_reads SET status='failed', error=? WHERE event_id=?").bind(String((e as Error).message ?? e).slice(0, 300), g.id).run();
     return null;
   }

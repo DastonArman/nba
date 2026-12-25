@@ -36,6 +36,7 @@ import { mcpRoute } from "./mcp";
 import { revalTick, ensureReplay } from "./kbreplay";
 import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
+import { caught } from "./log";
 import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
@@ -320,27 +321,27 @@ export default {
     return new Response("not found", { status: 404 });
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(whisperStep(env as WhisperEnv));
-    ctx.waitUntil(chatSelftestTick(env).catch(() => undefined));
-    ctx.waitUntil(calibrateTick(env).catch(() => undefined));
-    ctx.waitUntil(tasteTick(env, (q) => oldAnswer(env, q)).catch(() => undefined));
-    ctx.waitUntil(writerTestTick(env).catch(() => undefined));
-    ctx.waitUntil(briefTick(env).catch(() => undefined));
-    ctx.waitUntil(reportTick(env).catch(() => undefined));
-    ctx.waitUntil(storyTick(env).catch(() => undefined));
-    ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(() => undefined));
-    ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
-    ctx.waitUntil(checkTick(env).catch(() => undefined));
-    ctx.waitUntil(playbookTick(env).catch(() => undefined));
-    ctx.waitUntil(linkTick(env).catch(() => undefined));
-    ctx.waitUntil(revalTick(env).catch(() => undefined));
-    ctx.waitUntil(replayTick(env).catch(() => undefined));
-    ctx.waitUntil(scoreTick(env).catch(() => undefined));
-    ctx.waitUntil(glossaryTick(env).catch(() => undefined));
-    ctx.waitUntil(iscTick(env).catch((e) => feedFailed(env, "isc", e)));
-    ctx.waitUntil(hoopsTick(env).catch((e) => feedFailed(env, "hoops", e)));
-    ctx.waitUntil(bskyTick(env).catch((e) => feedFailed(env, "bsky", e)));
+    ctx.waitUntil(whisperStep(env as WhisperEnv).catch(caught("cron whisperStep")));
+    ctx.waitUntil(chatSelftestTick(env).catch(caught("cron chatSelftestTick")));
+    ctx.waitUntil(calibrateTick(env).catch(caught("cron calibrateTick")));
+    ctx.waitUntil(tasteTick(env, (q) => oldAnswer(env, q)).catch(caught("cron tasteTick")));
+    ctx.waitUntil(writerTestTick(env).catch(caught("cron writerTestTick")));
+    ctx.waitUntil(briefTick(env).catch(caught("cron briefTick")));
+    ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));
+    ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
+    ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(caught("cron liveReadTick")));
+    ctx.waitUntil(usageDigestTick(env).catch(caught("cron usageDigestTick")));
+    ctx.waitUntil(checkTick(env).catch(caught("cron checkTick")));
+    ctx.waitUntil(playbookTick(env).catch(caught("cron playbookTick")));
+    ctx.waitUntil(linkTick(env).catch(caught("cron linkTick")));
+    ctx.waitUntil(revalTick(env).catch(caught("cron revalTick")));
+    ctx.waitUntil(replayTick(env).catch(caught("cron replayTick")));
+    ctx.waitUntil(scoreTick(env).catch(caught("cron scoreTick")));
+    ctx.waitUntil(glossaryTick(env).catch(caught("cron glossaryTick")));
+    ctx.waitUntil(iscTick(env).catch((e) => feedFailed(env, "isc", e)).catch(caught("cron isc feedFailed")));
+    ctx.waitUntil(hoopsTick(env).catch((e) => feedFailed(env, "hoops", e)).catch(caught("cron hoops feedFailed")));
+    ctx.waitUntil(bskyTick(env).catch((e) => feedFailed(env, "bsky", e)).catch(caught("cron bsky feedFailed")));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
-    ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(() => false).then(() => jobTick(env, ALL_HANDLERS)).catch(() => undefined));
+    ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(caught("cron kb_watch enqueue")).then(() => jobTick(env, ALL_HANDLERS)).catch(caught("cron jobTick")));
   },
 } satisfies ExportedHandler<Env>;
