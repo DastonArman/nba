@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { buildRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, startGame } from "../src/live";
-import { checkRead, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames } from "../src/livepack";
+import { checkRead, verdictProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames } from "../src/livepack";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -101,6 +101,12 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
     const both = { ...pack, items: [...pack.items, { id: "M9", side: null, kind: "matchup" as const, chip: "Turnovers", text: "When MEM has the ball: MEM's rank at avoiding turnovers is 1st of 30 (12%); HOU's rank at forcing them is 3rd (15%). Strength against strength: both are among the best." }] };
     const why = (text: string) => checkRead({ watch: [{ lead: "Turnovers", text, refs: ["M9"] }] }, both).dropped.find((d) => d.where === "watch")?.why ?? "";
     ok(/top-five strength/.test(why("Memphis is 1st at avoiding them and meets a poor Houston defense.")) && why("Memphis is 1st at avoiding them and Houston is 3rd at forcing them, so neither side is weak here.") === "", "checker: a top-five strength can't be called poor");
+  }
+
+  { // the same read's next try: the example's words, wrong for this game
+    const phi: any = { items: [{ id: "PAPER", side: "home", kind: "paper", text: "On paper: LAL has a modest edge." }, { id: "T-PHI", side: "away", kind: "team", text: "offensive rebounding 30th (26%), getting to the line 11th (29 free throws per 100 shots). forcing turnovers 8th (14% of plays)" }] };
+    ok(/oversells/.test(verdictProblem("Lakers should win, and it isn't especially close.", phi)) && /ranks 30th/.test(verdictProblem("Lakers should win. Philadelphia's only real path is winning the offensive glass and forcing turnovers.", phi)), "checker: an oversold edge and a path the team is bad at are sent back");
+    ok(verdictProblem("Lakers have a modest edge. Philadelphia's path is forcing turnovers, but it is 30th on the offensive glass.", phi) === "" && verdictProblem("A close game; the Lakers have a modest edge.", phi) === "", "checker: a fair verdict passes");
   }
 
   // recorded, unedited Haiku-written replies for real games (Dec 23 2026)
