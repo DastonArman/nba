@@ -1,3 +1,4 @@
+import { followNote, fullQuestion, talkOf } from "./answerfollow";
 import { withInjuries } from "./injuries";
 import { stamp } from "./answerstamp";
 import type { Env } from "./ingest";
@@ -45,7 +46,7 @@ export async function chatBudget(env: Env) {
   await ensureChat(env);
   const cap = Math.min(CHAT_CAP_USD, Number(await getSetting(env, "chat_cap_usd")) || CHAT_CAP_USD);
   const spent = ((await env.DB.prepare("SELECT COALESCE(SUM(usd),0) s FROM chat_runs WHERE at >= ?").bind(monthStart()).first<{ s: number }>())?.s ?? 0) + await liveReadSpend(env, monthStart()); // pregame reads share the site cap
-  return { cap, spent, sonnet_ok: spent + EST.sonnet <= cap * SONNET_STOP_FRAC, haiku_ok: spent + EST.haiku <= cap };
+  return { cap, spent, follow: (await getSetting(env, "chat_follow")) === "1", sonnet_ok: spent + EST.sonnet <= cap * SONNET_STOP_FRAC, haiku_ok: spent + EST.haiku <= cap };
 }
 export const costOf = (model: string, u: { in: number; out: number; cr: number; cw: number }) => {
   const p = PRICES[model] ?? PRICES[MODELS.sonnet];
@@ -228,19 +229,27 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
 
   const t0 = Date.now(), st: State = { srcs: [], bySeg: new Map(), sr: [], trace: [] };
   const cited = new Map<number, string>(), citations: any[] = [];
-  let marked = "", reasoning = "", usd = 0, err: string | null = null;
+  let asked = question, marked = "", reasoning = "", usd = 0, err: string | null = null;
   const tot = { in: 0, out: 0, cr: 0, cw: 0 }; let lastThink = 0;
   let packed: { text: string; srcs: PackSource[] } | null = null;
   try {
+    // a reply: what was said before it, and the reply as a question that stands on its own (answerfollow.ts)
+    const talk = a.qid ? await talkOf(env.DB, qid, id, question) : []; let follow: Follow | null = null;
+    if (talk.length) {
+      send({ t: "status", d: "Reading the conversation" });
+      const tf = Date.now(), f = await fullQuestion(env, talk, question); asked = f.question; usd = f.usd;
+      follow = { note: followNote(talk, question), keep: f.about ? talk[talk.length - 1].segs.slice(0, 10) : [] };
+      st.trace.push({ step: "follow", ms: Date.now() - tf, asked, about: f.about, turns: talk.length, fallback: f.fallback, usd: f.usd });
+    }
     if ((force ?? (await chatMode(env))) === "pack") {
-      const r = await runPack(env, { question, lens, model, deeper, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
-      packed = { text: r.text, srcs: r.srcs }; usd = r.extraUsd; marked = r.text; err = r.err;
+      const r = await runPack(env, { question: asked, follow, lens, model, deeper, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
+      packed = { text: r.text, srcs: r.srcs }; usd += r.extraUsd; marked = r.text; err = r.err;
     } else {
     const tools = await chatTools(env), system = systemPrompt(lens, await teamsNow(env));
     // jobs_settings chat_effort_haiku / chat_effort_sonnet (low|medium|high) tune thinking depth without a deploy; defaults medium / high
     const ev = await getSetting(env, deeper ? "chat_effort_sonnet" : "chat_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : deeper ? "high" : "medium";
     const ac = AbortSignal.timeout(150_000);
-    const messages: any[] = [{ role: "user", content: question }];
+    const messages: any[] = [...talk.flatMap((t) => [{ role: "user", content: t.q }, { role: "assistant", content: t.a }]), { role: "user", content: question }];
     for (let loop = 0; loop <= MAX_LOOPS; loop++) {
       const body: any = { model, max_tokens: 8000, cache_control: { type: "ephemeral" }, system, messages,
         thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: effort },
@@ -283,7 +292,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
   usd += costOf(model, tot);
   const plain = stripMarks(marked), srcs = packed ? packed.srcs : st.srcs.filter((s) => cited.has(s.n)).map((s) => ({ ...s, quote: cited.get(s.n)!.slice(0, 600) }));
   let uaId: number | null = null;
-  if (plain && !err) { try { const r = (await logAnswer(env, { question, answer: plain, why: `web chat run ${id} (${user.id}, ${model}${deeper ? ", deeper" : ""})` })) as { id: number }; uaId = r.id; } catch { /* log only */ } }
+  if (plain && !err) { try { const r = (await logAnswer(env, { question: asked, answer: plain, why: `web chat run ${id} (${user.id}, ${model}${deeper ? ", deeper" : ""})` })) as { id: number }; uaId = r.id; } catch { /* log only */ } }
   await env.DB.prepare(`UPDATE chat_runs SET status=?, answer=?, answer_plain=?, sources=?, citations=?, trace=?, reasoning=?, in_tok=?, out_tok=?, cache_read_tok=?, cache_write_tok=?, usd=?, ms=?, error=?, usage_answer_id=? WHERE id=?`)
     .bind(err ? "error" : "ok", marked, plain, JSON.stringify(srcs), JSON.stringify(citations).slice(0, 200_000), JSON.stringify(st.trace).slice(0, 900_000), reasoning.slice(0, 20_000), tot.in, tot.out, tot.cr, tot.cw, usd, Date.now() - t0, err, uaId, id).run();
   if (err) send({ t: "error", d: friendlyError(err), id }); else send({ t: "done", id, qid, usd });
@@ -292,13 +301,14 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
 /** 'pack' = fixed research steps, then one written answer, then the quote check. Anything else = the tool loop above. One setting switches back. */
 export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await getSetting(env, "chat_mode")) === "pack" ? "pack" : "tools");
 
-async function runPack(env: Env, o: { question: string; lens: string | null; model: string; deeper: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
+interface Follow { note: string; keep: number[] }
+async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; deeper: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
   o.send({ t: "status", d: "Working out what to look up" });
-  const pl = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); Object.assign(pl.plan, await extrasOn(env)); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
+  const pl = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); Object.assign(pl.plan, await extrasOn(env), o.follow?.keep.length ? { keep: o.follow.keep } : {}); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
   const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
-  let pack = await researchFor(env, pl.plan, o.question);
+  let pack = await researchFor(env, pl.plan, o.question); if (o.follow) pack.talk = o.follow.note;
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
@@ -366,7 +376,7 @@ export function friendlyError(raw: string | null): string {
 export async function chatSelftestTick(env: Env): Promise<void> {
   if ((await getSetting(env, "chat_selftest")) !== "1") return;
   await setSetting(env, "chat_selftest", "0");
-  await runChat(env, { id: "daston", name: "Daston", team: "Rockets" }, { deeper: (await getSetting(env, "chat_selftest_deeper")) === "1", question: "[selftest] " + (((await getSetting(env, "chat_selftest_q")) !== "0" && (await getSetting(env, "chat_selftest_q"))) || "What have the hosts said about Victor Wembanyama's defense?") }, () => undefined);
+  await runChat(env, { id: "daston", name: "Daston", team: "Rockets" }, { qid: Number(await getSetting(env, "chat_selftest_qid")) || 0, deeper: (await getSetting(env, "chat_selftest_deeper")) === "1", question: "[selftest] " + (((await getSetting(env, "chat_selftest_q")) !== "0" && (await getSetting(env, "chat_selftest_q"))) || "What have the hosts said about Victor Wembanyama's defense?") }, () => undefined);
 }
 
 function statusLine(name: string, input: any): string {

@@ -149,12 +149,23 @@ async function ask(payload,d,onDone){
 function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("button");b.className="ghost";b.textContent="Go deeper";b.setAttribute("data-deeper","1");
  b.onclick=()=>{b.remove();const c=card({question:d.querySelector(".q").textContent,model:"Sonnet"});box.appendChild(c);ask({question:d.querySelector(".q").textContent,deeper:true,qid},c)};
  $(".acts",d).appendChild(b)}
+// Replies: a question and everything after it sit in one .conv, with one reply box at its end.
+function convOf(c){let g=c.parentNode;if(!g.classList.contains("conv")){g=document.createElement("div");g.className="conv";c.replaceWith(g);g.appendChild(c)}return g}
+function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.createElement("form");f.className="askbox reply";
+  f.innerHTML='<textarea rows="1" maxlength="500" aria-label="Reply to this answer" placeholder="Reply or ask a follow-up"></textarea><button>Send</button>';
+  const t=$("textarea",f),b=$("button",f);
+  t.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();f.requestSubmit()}});
+  t.addEventListener("input",()=>{t.style.height="auto";t.style.height=Math.min(t.scrollHeight,160)+"px"});
+  f.onsubmit=e=>{e.preventDefault();const text=t.value.trim();if(b.disabled||text.length<3)return;b.disabled=true;t.value="";t.style.height="auto";t.blur();
+   const c=card({question:text,model:"Haiku",who});conv.insertBefore(c,f);c.scrollIntoView({behavior:"smooth",block:"start"});
+   ask({question:text,qid},c,ev=>{if(done)done(c,ev)}).finally(()=>{b.disabled=false;if(!c._done&&!t.value)t.value=text})}}
+ conv.appendChild(f)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean }, _teams: string[], board = "", brief = "") {
+export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean; follow?: boolean }, _teams: string[], board = "", brief = "") {
   const script = JS + String.raw`
-const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");const deeperOk=${budget.sonnet_ok};
-const after=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.qid,box,deeperOk);const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
+const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");const deeperOk=${budget.sonnet_ok},replies=${!!budget.follow && budget.haiku_ok};
+const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)return;btn.disabled=true;
  const c=card({question:text,model:"Haiku",who:${JSON.stringify(user.name)}});box.prepend(c);
  ask({question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
@@ -167,10 +178,11 @@ q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefau
 ${brief}
 ${board ? `<section class="tonight"><div id="live" data-src="/api/live/board">${board}</div></section>` : ""}`, { script, css: LIVE_CSS + HOME_CSS + CHART_CSS + BRIEF_HOME_CSS });
 }
-const HOME_CSS = `.hero{text-align:center;padding:40px 0 18px}.hero h1{font-size:30px;margin-bottom:18px}.hero .sub{margin-top:10px}
-.askbox{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 6px;box-shadow:0 1px 3px #0000000d;text-align:left}
+const ASKBOX_CSS = `.askbox{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 6px;box-shadow:0 1px 3px #0000000d;text-align:left}
 .askbox textarea{border:0;background:transparent;min-height:44px;resize:none;padding:10px;font-size:16px}.askbox textarea:focus{outline:none}.askbox:focus-within{border-color:var(--acc)}
-.askbox button{flex:none;border-radius:12px}.tonight{margin-top:34px}#out .card:first-child{margin-top:8px}`;
+.askbox button{flex:none;border-radius:12px}.reply{margin:14px 0 24px}.reply textarea{overflow-y:auto}`;
+const HOME_CSS = `.hero{text-align:center;padding:40px 0 18px}.hero h1{font-size:30px;margin-bottom:18px}.hero .sub{margin-top:10px}
+${ASKBOX_CSS}.tonight{margin-top:34px}#out .card:first-child{margin-top:8px}`;
 
 /** Snippets are cut from the markdown answer: drop the markup so "**" and "- " never show. */
 export const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/(^|\s)[-•]\s+/g, "$1").replace(/\s+/g, " ").trim();
@@ -185,15 +197,16 @@ export function runJson(r: RunRow) {
   return { status: r.status === "ok" ? "done" : r.status, answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : "" };
 }
 
-export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean }) {
+export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean; haiku_ok?: boolean; follow?: boolean }, who = "") {
   const first = runs[0];
   const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "" }));
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
 RUNS.forEach(r=>box.appendChild(card(r)));
 RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,()=>location.reload()))}});
-const haiku=box.firstChild;if(haiku&&!RUNS.some(r=>r.model==="Sonnet"))deeperBtn(haiku,${first.qid},box,${budget.sonnet_ok});`;
-  return page(first.question, `${nav("history")}<p class="meta"><a href="/history">← History</a></p><div id="runs"></div>`, { script, css: CHART_CSS });
+const haiku=box.firstChild;if(haiku&&!RUNS.some(r=>r.model==="Sonnet"))deeperBtn(haiku,${first.qid},box,${budget.sonnet_ok});
+if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){box.classList.add("conv");const done=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.sonnet_ok})};replyBox(box,${first.qid},${JSON.stringify(who)},done)}`;
+  return page(first.question, `${nav("history")}<p class="meta"><a href="/history">← History</a></p><div id="runs"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
 }
 
 /** What someone without a login sees at a shared link: one question, its answer and chart, and the names of the shows behind it. No quotes, no links, no names of who asked. */
