@@ -9,7 +9,7 @@ import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
 import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
-import { parsePlays, who, whyNow, whyTable, LEAGUE_DEFAULT, type Why, type WhyBase, type TeamBase } from "./livewhy";
+import { parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type Sources, type Why, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -92,6 +92,7 @@ export interface Moment { side: "home" | "away"; html: string; pri: number; kind
 export interface TeamLine { fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number; oreb: number; dreb: number; ast: number; to: number; stl: number; blk: number; paint: number; fast: number; offTo: number; pf: number; big: number }
 export interface LiveGame {
   teams: { home: TeamLine; away: TeamLine } | null;
+  points: Record<"home" | "away", Sources> | null;
   id: string; state: "pre" | "in" | "post"; detail: string; period: number; clock: string; start: string;
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
   players: PlayerLine[]; wp: number[]; moments: Moment[]; injuries: { side: "home" | "away"; name: string; status: string }[];
@@ -236,7 +237,7 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   // same leader, one basket apart: the headline follows the score box above it
   const box = home.score - away.score, last = why ? why.diff[why.diff.length - 1].y : 0; if (why && box && Math.sign(box) === Math.sign(last) && Math.abs(box - last) <= 4) why.verdict = why.verdict.replace(/\bby \d+/, `by ${Math.abs(box)}`);
   return {
-    teams: state === "pre" ? null : parseTeamLines(j, home.id), why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
+    teams: state === "pre" ? null : parseTeamLines(j, home.id), points: evs.length ? sources(evs) : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), injuries, baseAsOf: null, fetchedAt,
   };
@@ -421,6 +422,7 @@ export function gameChart(g: LiveGame): string {
 /** Both teams side by side: where the points came from (adds up to the score), the four factors, then the usual team stats. The better number is in bold. */
 export function teamTable(g: LiveGame, blocks: ("points" | "factors" | "stats")[] = ["points", "factors", "stats"]): string {
   if (!g.teams) return "";
+  if (!g.points) blocks = blocks.filter((b) => b !== "points");
   const { away: a, home: h } = g.teams, of = (m: number, n: number) => `${m} of ${n}`;
   type V = { v: number; t: string; s?: string };
   const row = (name: string, note: string, f: (t: TeamLine, o: TeamLine) => V, best: 1 | -1 | 0 = 1) => {
@@ -428,13 +430,14 @@ export function teamTable(g: LiveGame, blocks: ("points" | "factors" | "stats")[
     return `<tr><th scope="row">${name}${note ? `<small>${note}</small>` : ""}</th>${td(x, d > 0)}${td(y, d < 0)}</tr>`;
   };
   const count = (name: string, k: keyof TeamLine, best: 1 | -1 | 0 = 1) => row(name, "", (t) => ({ v: t[k], t: String(t[k]) }), best);
+  const src = (name: string, note: string, k: keyof Sources, worth: number) => row(name, note, (t) => { const q = k === "three" ? { m: t.tpm, a: t.tpa } : k === "ft" ? { m: t.ftm, a: t.fta } : g.points![t === a ? "away" : "home"][k]; return { v: q.m, t: String(worth * q.m), s: of(q.m, q.a) }; });
   const pctOf = (v: number, s?: string): V => ({ v, t: `${Math.round(100 * v)}%`, s });
   const made = !blocks.includes("points");
   const B = {
-    points: ["Where the points came from", row("Threes", "", (t) => ({ v: t.tpm, t: String(3 * t.tpm), s: of(t.tpm, t.tpa) })) + row("Twos", "", (t) => ({ v: t.fgm - t.tpm, t: String(2 * (t.fgm - t.tpm)), s: of(t.fgm - t.tpm, t.fga - t.tpa) })) + row("Free throws", "", (t) => ({ v: t.ftm, t: String(t.ftm), s: of(t.ftm, t.fta) }))],
+    points: ["Where the points came from", src("At the rim", "within 4 feet", "rim", 2) + src("Rest of the paint", "", "paint", 2) + src("Twos outside the paint", "", "mid", 2) + src("Threes", "", "three", 3) + src("Free throws", "", "ft", 1)],
     factors: ["Four factors", row("Shooting", "FG%, threes count extra", (t) => pctOf((t.fgm + 0.5 * t.tpm) / t.fga)) + row("Turnovers", "share of possessions", (t) => pctOf(t.to / (t.fga + 0.44 * t.fta + t.to)), -1) + row("Offensive boards", "share of own misses", (t, o) => pctOf(t.oreb + o.dreb ? t.oreb / (t.oreb + o.dreb) : 0)) + row("Getting to the line", "free throws made per 100 shots", (t) => ({ v: t.ftm / t.fga, t: String(Math.round((100 * t.ftm) / t.fga)) }))],
     stats: ["Team stats", (made ? row("Field goals", "", (t) => ({ v: t.fgm / t.fga, t: of(t.fgm, t.fga) })) + row("Threes", "", (t) => ({ v: t.tpa ? t.tpm / t.tpa : 0, t: of(t.tpm, t.tpa) })) + row("Free throws", "", (t) => ({ v: t.fta ? t.ftm / t.fta : 0, t: of(t.ftm, t.fta) })) : "")
-      + row("Rebounds", "", (t) => ({ v: t.oreb + t.dreb, t: String(t.oreb + t.dreb), s: `${t.oreb} off.` })) + count("Assists", "ast") + count("Turnovers", "to", -1) + row("Steals + blocks", "", (t) => ({ v: t.stl + t.blk, t: String(t.stl + t.blk) })) + count("Points in the paint", "paint") + count("Fast-break points", "fast") + count("Points off turnovers", "offTo") + count("Fouls", "pf", -1) + count("Biggest lead", "big")],
+      + row("Rebounds", "", (t) => ({ v: t.oreb + t.dreb, t: String(t.oreb + t.dreb), s: `${t.oreb} off.` })) + count("Assists", "ast") + count("Turnovers", "to", -1) + row("Steals + blocks", "", (t) => ({ v: t.stl + t.blk, t: String(t.stl + t.blk) })) + (made ? count("Points in the paint", "paint") : "") + count("Fast-break points", "fast") + count("Points off turnovers", "offTo") + count("Fouls", "pf", -1) + count("Biggest lead", "big")],
   };
   const hd = (t: Side) => `<th scope="col"><i style="border-color:${t.color}">${esc(t.abbr)}</i></th>`;
   return `<div class="sec">Team comparison</div><div class="why tc"><table><colgroup><col><col class="n"><col class="n"></colgroup>${blocks.map((b, i) => `<tr class="g"><th scope="col">${B[b][0]}</th>${i ? "<td></td><td></td>" : hd(g.away) + hd(g.home)}</tr>${B[b][1]}`).join("")}</table></div>`;
