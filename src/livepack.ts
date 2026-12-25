@@ -403,6 +403,16 @@ export interface Checked {
   verdict: Line | null; season: (Line & { side: S })[]; watch: (Line & { lead: string; chip: string; call: string | null })[];
   players: (Line & { ref: string; name: string; call: string | null })[]; dropped: { where: string; text: string; why: string }[];
 }
+/** The verdict must match [PAPER]'s size of edge, and an underdog's path can't be something it is bad at. Dec 25 2026: "not especially close" for a modest edge, and the offensive glass for the 30th-ranked team, both lifted from the example. */
+export function verdictProblem(text: string, p: Pack): string {
+  const paper = p.items.find((i) => i.kind === "paper"); if (!paper) return "";
+  if (/close to even|modest edge/.test(paper.text) && /(?:n't|not|never) (?:\w+ )?close\b|\b(?:clear|heavy|big|strong|huge) (?:favorite|edge)|\b(?:comfortabl[ey]|easily|handily)\b/i.test(text)) return `oversells the edge: the evidence says ${/close to even/.test(paper.text) ? "close to even" : "a modest edge"}`;
+  const dog = paper.side && p.items.find((i) => i.kind === "team" && i.side === (paper.side === "home" ? "away" : "home")), path = /\b(?:path|route|way|chance|hope)\b[^.;]*/i.exec(text)?.[0].split(/\bbut\b|\bthough\b/)[0] ?? "";
+  if (dog) for (const [re, what] of [[/offensive (?:glass|rebound)|second chance|own misses/i, "offensive rebounding"], [/forc\w+ (?:\w+ )?turnovers/i, "forcing turnovers"], [/(?:free.throw|foul|getting to the) line|free throws/i, "getting to the line"]] as const) {
+    const at = Number(new RegExp(`${what} (\\d+)`).exec(dog.text)?.[1]); if (re.test(path) && at >= 21) return `names ${what} as the underdog's path, but it ranks ${ord(at)} at that`;
+  }
+  return "";
+}
 export function checkRead(raw: any, p: Pack): Checked {
   const byId = new Map(p.items.map((i) => [i.id, i])), dropped: Checked["dropped"] = [];
   const clean = (t: unknown) => String(t ?? "").replace(/\s*[—–]\s*(?=\D)/g, ", ").replace(/\s+/g, " ").trim(), refsOf = (x: any): string[] => [...new Set(((x?.refs ?? []) as unknown[]).map((r) => String(r).replace(/[[\]]/g, "")))];
@@ -429,6 +439,7 @@ export function checkRead(raw: any, p: Pack): Checked {
       for (const c of cited) if (c.kind === "take" && /OLDER THAN TWO WEEKS/.test(c.text) && !text.includes(c.date!)) return `uses ${c.id} without its date`;
       for (const [l, c] of speakers) if (has(text, l) && !lasts.has(l)) { if (c.tier !== 0) return `names ${c.speaker}, who is not Gold`; if (!refs.includes(c.id)) return `names ${c.speaker} without citing him`; if (named >= 1) return "names a second analyst"; named++; }
       for (const m of text.matchAll(/["“]([^"”]{4,})["”]/g)) { const qt = m[1].toLowerCase().replace(/\s+/g, " ").replace(/[.,;:!?]+$/, "").trim(); if (!cited.some((c) => c.kind === "take" && (c.quote ?? "").toLowerCase().includes(qt))) return "quote not found in cited take"; }
+      if (where === "verdict") { const v = verdictProblem(text, p); if (v) return v; }
       if (words(text) > cap) return `too long: ${words(text)} words, limit ${cap}`;
       return "";
     })();
