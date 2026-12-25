@@ -114,7 +114,44 @@ export const SAMPLE_NAMES = ["Marlo Dent", "Oyelaran", "Theo Brandt", "Ida Ferro
 
 /** A test round can try new wording from D1 without a deploy: any part given here replaces the one above. */
 export interface StyleOver { core?: string; form?: Partial<Record<Kind, string>>; sample?: Partial<Record<Kind, string>> }
-export function packSystem(kind: Kind, today: string, team: string | null, over: StyleOver = {}): string {
+export function packSystem(kind: Kind, today: string, team: string | null, over: StyleOver = {}, deep = false): string {
+  if (deep) over = { core: over.core ?? DEEP.core, form: { ...DEEP.form, ...over.form }, sample: { ...DEEP.sample, ...over.sample } };
   const core = over.core ?? CORE, form = over.form?.[kind] ?? FORM[kind], sample = over.sample?.[kind] ?? SAMPLE[kind];
   return `${core}\n\n${form}${sample ? `\n\nA sample of the form and voice. The people and facts in it are invented, never reuse them:\n<sample>\n${sample}\n</sample>` : ""}\n\nToday is ${today}.${team ? ` The asker follows the ${team}: that matters only when the question says "my team" or "we".` : ""}`;
 }
+
+/**
+ * The deeper style, used when the plan says deep (jobs_settings chat_depth = 1). His words on a real answer, Dec 25 2026: "It's more important to explain the thinking behind the
+ * overall takeaways than just give the takeaway". It replaces the word cap from his round 4 picks, and lets a bullet hold a claim, how it works and what shows it.
+ */
+const SHORT_BULLET = "one or two short sentences, 35 words at most", LAST_BLOCK = "Fewer points, surer points.";
+const DEEP_CORE = CORE.slice(0, CORE.indexOf(LAST_BLOCK)).replace(SHORT_BULLET, "one to three short sentences, 50 words at most") + `Show the thinking. These rules win over anything above or below that disagrees.
+- The reasoning matters more than the takeaway. A reader who only gets the conclusion has no reason to believe it. Each main point says what is happening, how it works on the court or behind the scenes, and what shows it: a current number, one real play or game, or a trusted analyst's reasoning.
+  Weak: "**The defense is real:** They rank tenth, using varied lineups and an effective zone."
+  Strong: "**He hides weak defenders by never showing one look:** They play a lot of zone and swap assignments mid-game, so offenses burn time working out what they are facing. That is how a small, slow group ranks tenth."
+- When the question asks several things, give each one its own section, headed in its own words, in the order that makes most sense. Answer it straight, even when the honest answer is thin: say what is known and what is only a guess. The ranked reasons go inside the "why" section, not in sections of their own.
+- When it asks what people say about someone, that section names them, says what each one's case is, and gives the strongest criticism too.
+- Length follows the question. One simple thing: two or three points, 80 to 150 words. A "why", or a question with several parts: 300 to 450 words. Never pad: a point that would only repeat a takeaway is cut.
+- Every fact must be said outright by a passage or a current stat. The link between two facts can be yours when it plainly follows.
+- One game, one lineup or one play never stands for the whole season. It can show how something works, if you say it was one game.
+- A view more than three weeks old goes in when nothing newer covers the point or when it explains how something works, always with its date. If a newer passage or stat says the opposite, the newer one wins.
+- Say what looks real and what will fade, and why.`;
+const DEEP_FORM: Partial<Record<Kind, string>> = {
+  checkin: `Form: a season check-in. Bold verdict. Then two or three sections. Cover the whole season, latest first: open with where he is now, then how he got there. If the season had clear turns, make the sections time periods, newest first, with the dates in the heading ("## Since Dec 3: closing games"). If it did not, or the question compares years or one skill, make each section a part of the answer. 180 to 300 words. If he is out right now, the verdict says so and what is known about his return, with the date of the report, before anything about how he played.`,
+  why: `Form: every reason, ranked. Bold verdict that names the biggest one. Then a section for each reason that has real evidence, biggest first, with the number and the cause itself as the heading ("## 1. Nobody gets into the paint"). Every reason says whether it is noise or lasting. Leave no real cause out: check injuries, lineups and who plays, scheme, defense, offense, shooting luck, schedule, coaching, roster moves. Usually four to seven. One to three bullets each: how it works, then what shows it. If a popular explanation is wrong, say so in the last section. 300 to 450 words. For a team, the last section says where this leaves them, in one or two bullets: what this season can still be, how the longer view looks, and what could realistically change it (a return, a trade, money limits).`,
+  rank: `Form: a ranked list. One bold sentence on what decided the order. Then a numbered list, "1. **Name**: one or two short sentences on what he does and what shows it", saying which spots are debatable and why. If the question gives a number, give exactly that many. Otherwise five to ten. No headings. After the list, at most one sentence on who just missed.`,
+  other: `Form: bold verdict, then two to four sections, each heading one part of the answer. For how a team or player is defended or attacked, give the plan in the order it happens, then how it gets beaten. For a trade or a comparison, say who comes out ahead and what would have to be true for the other side. For a rule, explain it simply before who it helps or hurts. 150 to 350 words.`,
+};
+const DEEP_SAMPLE: Partial<Record<Kind, string>> = {
+  why: `Q: Why is the Harbor City offense so bad, and is it on the coach?
+**They can't bend a defense, and that is a roster problem. The coach has made it a little worse, not caused it.**
+
+## Why it's bad
+- **1. Nobody gets into the paint:** They are last in drives, so defenders never have to leave a shooter to help. The kickout threes that follow come against a set defense, which is why even their open looks feel late. This one lasts: nobody on the roster can change it.
+- **2. The shooting is partly bad luck:** They hit 32% on open looks, which should climb. That gets them from terrible to merely bad, because better shooting does not create more open shots.
+
+## Is it on the coach?
+- **The case against him:** Ida Ferro's problem is the two-big lineup. It parks a second defender at the rim, right where their one good driver wants to go.
+- **The case for him:** Theo Brandt points out that he went away from it in December and the offense barely moved. That says the talent is the limit, though it was only five games.`,
+};
+export const DEEP: StyleOver = { core: DEEP_CORE, form: DEEP_FORM, sample: DEEP_SAMPLE };

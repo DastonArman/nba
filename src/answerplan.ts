@@ -4,7 +4,7 @@
  */
 export type Kind = "checkin" | "why" | "rank" | "catchup" | "didhe" | "injury" | "other";
 export type Topic = "iq" | "trade_cap" | "insider" | "off_court" | "analytics";
-export interface Plan { kind: Kind; topic: Topic; players: string[]; teams: string[]; people: string[]; queries: string[]; focus: string[]; days: number; rank_by: "best" | "worst" | null; rank_pool: "players" | "teams" | "contracts" | "rookies" | "injuries" | "topics" | null }
+export interface Plan { kind: Kind; topic: Topic; players: string[]; teams: string[]; people: string[]; staff?: string[]; parts?: string[]; deep?: boolean; queries: string[]; focus: string[]; days: number; rank_by: "best" | "worst" | null; rank_pool: "players" | "teams" | "contracts" | "rookies" | "injuries" | "topics" | null }
 
 export const TEAMS_FULL = ["Atlanta Hawks", "Boston Celtics", "Brooklyn Nets", "Charlotte Hornets", "Chicago Bulls", "Cleveland Cavaliers", "Dallas Mavericks", "Denver Nuggets", "Detroit Pistons", "Golden State Warriors", "Houston Rockets", "Indiana Pacers", "Los Angeles Clippers", "Los Angeles Lakers", "Memphis Grizzlies", "Miami Heat", "Milwaukee Bucks", "Minnesota Timberwolves", "New Orleans Pelicans", "New York Knicks", "Oklahoma City Thunder", "Orlando Magic", "Philadelphia 76ers", "Phoenix Suns", "Portland Trail Blazers", "Sacramento Kings", "San Antonio Spurs", "Toronto Raptors", "Utah Jazz", "Washington Wizards"];
 const NICK: Record<string, string> = { cavs: "Cleveland Cavaliers", mavs: "Dallas Mavericks", wolves: "Minnesota Timberwolves", sixers: "Philadelphia 76ers", blazers: "Portland Trail Blazers", okc: "Oklahoma City Thunder", dubs: "Golden State Warriors", pels: "New Orleans Pelicans", griz: "Memphis Grizzlies", nugs: "Denver Nuggets" };
@@ -37,17 +37,27 @@ queries: 3 or 4 different searches, 4 to 10 words each, phrased the way a host w
 focus: up to 6 single lowercase words that a passage on exactly this question would contain, not names.
 days: how far back matters: 0 for the whole season, 30 for "last month", 7 for "this week".
 rank_by and rank_pool: only for rank and league-wide catchup questions, otherwise "none".`;
+/** The deeper answers (jobs_settings chat_depth = 1) also look up a coach by name and keep every part of the question. */
+export const DEEP_PLAN_SCHEMA = { ...PLAN_SCHEMA, required: [...PLAN_SCHEMA.required, "staff", "parts"], properties: { ...PLAN_SCHEMA.properties, staff: strs, parts: strs } };
+export const DEEP_PLAN_SYSTEM = `${PLAN_SYSTEM}
+
+staff: coaches and front office people the question names, by full name ("redick" is JJ Redick), never players or media.
+parts: when the question asks more than one thing, each thing it asks as its own short question, in its order, at most 5, adding nothing it does not ask. One thing asked: an empty list.`;
 
 /** The planner's own call comes first. This catches the plain cases it files as a check-in: "injury outlook on Edwards", "when is he back". */
 export const asksInjury = (q: string) => !/\b(why|affect|impact|without|trade|replac|best|worst|rank|top \d+)/i.test(q) && (/\binjur|\bhurt\b|\bsurger|\brehab|\bsidelined\b|\btimetable\b/i.test(q) || /\b(when|how (?:long|soon|close))\b.*\b(back|return\w*|out|play again|playing again)\b/i.test(q));
 const arr = (v: unknown, n: number) => (Array.isArray(v) ? [...new Set(v.map((x) => String(x).trim()).filter(Boolean))].slice(0, n) : []);
 /** Only voices the question itself names. The planner once turned Vecenie into Jonathan Givony, and the answer then said Vecenie was not in the library (Dec 22 2026). */
 export function peopleIn(people: string[], question: string): string[] {
-  const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’]s\b/g, "").replace(/[^a-z ]+/g, " ").split(" ").filter((w) => w.length > 2), asked = plain(question);
-  const near = (a: string, b: string) => a === b || (a.length > 4 && b.length > 4 && a[0] === b[0] && Math.abs(a.length - b.length) < 3 && [...new Set(a)].filter((c) => b.includes(c)).length >= new Set(a).size - 1);
-  const kept = people.filter((x) => plain(x).some((w) => asked.some((q) => near(w, q)))); if (kept.length || !people.length) return kept;
+  const kept = named(people, question); if (kept.length || !people.length) return kept;
   const m = question.match(/\b(?:do|does|did|has|is|was)\s+((?:[A-Z][\w.'’-]+\s?){1,3})\s*(?:really |actually |still |ever )?(?:think|say|said|believe|feel|like|want|change|worried|high|low|wrong|right)/);
   return m ? [m[1].trim()] : [];
+}
+/** The names the question really says, allowing for a small misspelling. */
+export function named(people: string[], question: string): string[] {
+  const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’]s\b/g, "").replace(/[^a-z ]+/g, " ").split(" ").filter((w) => w.length > 2), asked = plain(question);
+  const near = (a: string, b: string) => a === b || (a.length > 4 && b.length > 4 && a[0] === b[0] && Math.abs(a.length - b.length) < 3 && [...new Set(a)].filter((c) => b.includes(c)).length >= new Set(a).size - 1);
+  return people.filter((x) => plain(x).some((w) => asked.some((q) => near(w, q))));
 }
 /** The team the asker follows counts only when they say "my team" or "we": told about it on "best big men defenders", the planner searched for Rockets big men (Dec 24 2026). */
 export const teamFor = (question: string, team: string | null): string | null => (team && /\b(?:my (?:team|guys|squad)|we|us|our|ours)\b/i.test(question.replace(/\bU\.?S\b\.?/g, "").replace(/\b(?:(?:do|did|should|can|could|would) we (?:really |actually |even )?(?:know|think|expect|believe|make|trust|be|buy|read|take)|we(?:'ve| have) (?:heard|seen|learned)|(?:tell|give|show) us)\b/gi, "")) ? team : null);
@@ -66,8 +76,8 @@ export function cleanPlan(p: any, question: string): Plan {
   if (kind === "checkin" && !players.length) kind = teamsIn(question).length ? "catchup" : "other";
   // whether it will last is what his best analysts are for, so it always gets its own search (Daston, Dec 22 2026)
   const about = players[0] ?? teams[0] ?? teamsIn(question)[0], lasts = kind === "injury" ? [`${about} injury update expected return timetable`] : (kind === "why" || kind === "checkin") && about ? [`${about} sustainable or shooting luck and small sample`] : [];
-  const names = new Set([...players, ...teams].join(" ").toLowerCase().split(/[^a-z]+/));
-  return { kind, topic, players, teams: kind === "checkin" || (kind === "injury" && players.length) ? [] : [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: peopleIn(arr(p?.people, 2), question),
+  const names = new Set([...players, ...teams, ...arr(p?.staff, 2)].join(" ").toLowerCase().split(/[^a-z]+/));
+  return { kind, topic, players, teams: kind === "checkin" || (kind === "injury" && players.length) ? [] : [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: peopleIn(arr(p?.people, 2), question), staff: named(arr(p?.staff, 2), question), parts: arr(p?.parts, 5).length > 1 ? arr(p?.parts, 5).map((x) => x.slice(0, 160)) : [],
     queries: [...(queries.length ? queries : [question.slice(0, 200)]), ...lasts], focus: arr(p?.focus, 6).map((x) => x.toLowerCase()).filter((x) => /^[a-z-]{3,}$/.test(x) && !names.has(x)), days,
     rank_by: p?.rank_by === "best" || p?.rank_by === "worst" ? p.rank_by : null, rank_pool: ["players", "teams", "contracts", "rookies", "injuries", "topics"].includes(p?.rank_pool) ? p.rank_pool : null };
 }

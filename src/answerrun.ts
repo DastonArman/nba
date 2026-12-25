@@ -9,7 +9,7 @@ import { getEvidence } from "./kbevidence";
 import { queryStats } from "./kbstats";
 import { visibleCond } from "./kbchange";
 import { callHaiku } from "./livepre";
-import { teamFor, cleanPlan, planFallback, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
+import { teamFor, cleanPlan, planFallback, DEEP_PLAN_SCHEMA, DEEP_PLAN_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, fold, packHeader, passageBlock, type AnswerPack, type Passage } from "./answerpack";
 import { byTheme } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
@@ -17,7 +17,7 @@ import { chartFor, chartNote } from "./answerchart";
 import { nowNote } from "./answernow";
 import { factNotes } from "./answerfacts";
 import { stamp } from "./answerstamp";
-import { pickAndWrite } from "./answerwriter";
+import { askLine, pickAndWrite } from "./answerwriter";
 import { checkDraft, type Checked } from "./answercheck";
 import { causes, GRADE_SCHEMA, gradePrompt, MUST_SCHEMA, mustPrompt, notesOf, sortsNoise, staleOf, tally, wideIndex, type Must, type Old } from "./answercover";
 import { guardAnswer, JUDGE_PROMPT, parseVerdicts, quoteContext, type Guarded, type Judge, sentencesOf } from "./answerguard";
@@ -28,12 +28,14 @@ export const today = () => new Date().toLocaleDateString("en-US", { year: "numer
 const PLAN_MS = 12_000, SEARCH_MS = 15_000, RESEARCH_MS = 40_000;
 const within = <T>(ms: number, p: Promise<T>): Promise<T> => { let t: ReturnType<typeof setTimeout>; return Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error(`timed out after ${ms / 1000} s`)), ms); })]).finally(() => clearTimeout(t)); };
 
-export async function planQuestion(env: Env, question: string, team: string | null): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
+/** The deeper answers stay off until jobs_settings chat_depth = 1. Test packs whose version starts with "deep" use them either way. */
+export const deepOn = async (env: Env) => (await getSetting(env, "chat_depth")) === "1";
+export async function planQuestion(env: Env, question: string, team: string | null, deep = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
   team = teamFor(question, team);
   try {
-    const { data, usd } = await within(PLAN_MS, callHaiku(env, PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}\nQuestion: ${question}`, PLAN_SCHEMA));
-    return { plan: cleanPlan(data, question), usd, fallback: false };
-  } catch { return { plan: planFallback(question), usd: 0, fallback: true }; }
+    const { data, usd } = await within(PLAN_MS, callHaiku(env, deep ? DEEP_PLAN_SYSTEM : PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}\nQuestion: ${question}`, deep ? DEEP_PLAN_SCHEMA : PLAN_SCHEMA));
+    return { plan: { ...cleanPlan(data, question), deep }, usd, fallback: false };
+  } catch { return { plan: { ...planFallback(question), deep }, usd: 0, fallback: true }; }
 }
 
 export async function researchFor(env: Env, plan: Plan, question = ""): Promise<AnswerPack> {
@@ -57,7 +59,7 @@ export async function researchFor(env: Env, plan: Plan, question = ""): Promise<
 
 /** The teams a question is about: named outright, or the team of the player asked about. */
 async function teamsAsked(env: Env, pack: AnswerPack): Promise<string[]> {
-  const teams = pack.subjects.filter((s) => s.kind === "team").map((s) => s.name), ps = pack.subjects.filter((s) => s.kind === "player").map((s) => fold(s.name));
+  const teams = pack.subjects.filter((s) => s.kind === "team").map((s) => s.name), ps = pack.subjects.filter((s) => s.kind === "player" && !s.staff).map((s) => fold(s.name));
   if (teams.length || !ps.length || !env.STATS_DB) return teams;
   const rows = (await env.STATS_DB.prepare("SELECT p.name, t.name team FROM players p JOIN teams t ON t.espn_id = p.team_espn_id").all<{ name: string; team: string }>()).results;
   return [...new Set(rows.filter((r) => ps.includes(fold(r.name))).map((r) => r.team))];
@@ -69,7 +71,7 @@ async function teamsAsked(env: Env, pack: AnswerPack): Promise<string[]> {
  */
 export const packMessage = (pack: AnswerPack, question: string) => [{ role: "user", content: [
   { type: "text", text: pack.passages.map(passageBlock).join("\n\n") },
-  { type: "text", text: packHeader(pack) }, { type: "text", text: `Question: ${question}` }] }];
+  { type: "text", text: packHeader(pack) }, { type: "text", text: askLine(pack, question) }] }];
 /** [12] marks, and the labels the writer sometimes makes up for the notes, like [stats] or [ESPN injury report]. */
 const MARK = /\s?\[(?:\d{1,3}(?:\s*,\s*\d{1,3})*|(?:stats?|notes?|chart|espn|injur|pbp|dunks|darko|epm)[^\]\n]{0,60})\]/gi;
 /** Takes the [12] marks out of the finished text. For each passage marked, keeps the part of it that best matches the sentence, to show under Sources. */
@@ -120,7 +122,7 @@ export function metricsOf(pack: AnswerPack, g: Guarded, srcs: PackSource[]) {
 }
 
 // ---------- taste test queue ----------
-export const TASTE_CAP_USD = 6.5; // raised once from 6 on his card, Dec 22 2026, for the sealed 30
+export const TASTE_CAP_USD = 7.0; // raised once from 6 on his card, Dec 22 2026, for the sealed 30
 const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_packs (qid TEXT NOT NULL, ver TEXT NOT NULL, at INTEGER NOT NULL, question TEXT NOT NULL, pack TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, ms INTEGER, PRIMARY KEY (qid, ver))",
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
@@ -136,7 +138,7 @@ export const factCheck = (env: Env, draft: string, pack: AnswerPack, question: s
 const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
 async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string, over: StyleOver): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number; written: string; check: Checked | null; checkMs: number }> {
   const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(180_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: 16000, system: packSystem(pack.plan.kind, today(), null, over), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
+    body: JSON.stringify({ model, max_tokens: 16000, system: packSystem(pack.plan.kind, today(), null, over, pack.plan.deep), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
   if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const j: any = await res.json(), written = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
   const p = PRICES[model] ?? PRICES[MODELS.sonnet], inTok = j.usage?.input_tokens ?? 0, outTok = j.usage?.output_tokens ?? 0;
@@ -188,7 +190,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
       if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); continue; }
       let row = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>();
       if (!row) {
-        const pl = await planQuestion(env, r.question, null), pack = await researchFor(env, pl.plan, r.question), js = JSON.stringify(pack);
+        const pl = await planQuestion(env, r.question, null, String(r.ver).startsWith("deep")), pack = await researchFor(env, pl.plan, r.question), js = JSON.stringify(pack);
         await env.DB.prepare("INSERT OR REPLACE INTO taste_packs (qid, ver, at, question, pack, usd, ms) VALUES (?,?,?,?,?,?,?)").bind(r.qid, r.ver, at, r.question, js, pl.usd, Date.now() - t0).run(); row = { pack: js };
       }
       if (r.arm === "pack") { await env.DB.prepare("UPDATE taste_runs SET status='ok', ms=? WHERE id=?").bind(Date.now() - t0, r.id).run(); continue; }

@@ -13,7 +13,7 @@ import { visibleCond } from "./kbchange";
 import type { UserId } from "./auth";
 import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
-import { checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
+import { deepOn, checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
 import { pickAndWrite, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
 import { chartSvg } from "./answerchart";
@@ -287,8 +287,8 @@ export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await g
 async function runPack(env: Env, o: { question: string; lens: string | null; model: string; deeper: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
   o.send({ t: "status", d: "Working out what to look up" });
-  const pl = await planQuestion(env, o.question, o.lens); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
-  const who = [...pl.plan.players, ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
+  const pl = await planQuestion(env, o.question, o.lens, await deepOn(env)); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
+  const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
   let pack = await researchFor(env, pl.plan, o.question);
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
@@ -307,7 +307,7 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
     const t0 = Date.now(); let marked = "";
     const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
     const checking = await checkOn(env), live = markFilter((d) => { if (!checking && !quiet) o.send({ t: "text", d }); }); // a draft that is still to be checked is never shown
-    const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(full, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
+    const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens, {}, pl.plan.deep), messages: packMessage(full, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
       text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
     }, AbortSignal.timeout(150_000));
     live.end(); const wrote = Date.now() - t0;
