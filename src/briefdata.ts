@@ -10,8 +10,8 @@ import { seasonOf } from "./live";
 export interface TakeRow { id: number; item_id: number; speaker: string; facet: string; centrality: string; conviction: string; summary: string; said_at: string; show: string; ents: string[]; iq: string | null }
 export type Take = TakeRow & { score: number };
 /** League business, awards and shoes: never an insight about how a team plays. Substring match on the take's topic. */
-const OFF_COURT = /expansion|protect|all_star|award|mvp|penalt|punish|sanction|tamper|front_office|gm_|general_manager|ownership|owner_|brand|nike|shoe|endorse|media|league_|cba|draft|lottery|hall_of|legacy|career|cereal|disney|fan|naming|enforce|firing|franchise|sponsor|political|song|personal|college|nil_|relocation|scandal|investig|legal|executive|circumvent|secret|precedent|discipline|betting|gambling|reporting|arena|schedule_/i;
-const TRADE = /trade|contract|cap_|_cap|salary|tax|untouch|asset|pick|free_agen|finance|payroll|apron|dead_money/i;
+export const OFF_COURT = /expansion|protect|all_star|award|mvp|penalt|punish|sanction|tamper|front_office|gm_|general_manager|ownership|owner_|brand|nike|shoe|endorse|media|league_|cba|draft|lottery|hall_of|legacy|career|cereal|disney|fan|naming|enforce|firing|franchise|sponsor|political|song|personal|college|nil_|relocation|scandal|investig|legal|executive|circumvent|secret|precedent|discipline|betting|gambling|reporting|arena|schedule_/i;
+export const TRADE = /trade|contract|cap_|_cap|salary|tax|untouch|asset|pick|free_agen|finance|payroll|apron|dead_money/i;
 const NOT_BASKETBALL = /nike|adam silver|seattle|vegas|expansion|national basketball|^nba$|horst|sparks|plum|mercury|sky|kanter/;
 const MAIN_MAX = 110, TRADE_MAX = 18;
 
@@ -80,11 +80,12 @@ export async function leagueOf(env: Env, now = new Date()): Promise<League> {
   const db = env.STATS_DB; if (!db) throw new Error("stats database is not connected");
   const season = seasonOf(now), y = +season.slice(0, 4), before = `${y - 1}-${String(y % 100).padStart(2, "0")}`;
   const all = async (sql: string, ...b: unknown[]) => (await db.prepare(sql).bind(...b).all<any>()).results;
-  const [tr, pr, inj] = await Promise.all([
-    all(`SELECT t.team_id id, t.espn_id espn, t.name, l.split, l.vals, s.source_as_of a FROM teams t JOIN stat_latest l ON l.entity_kind = 'team' AND l.entity_id = t.team_id AND l.source = 'pbpstats' AND l.dataset = 'team_totals' AND l.phase = 'regular' AND l.season = ? JOIN snapshots s ON s.snapshot_id = l.snapshot_id`, season),
+  const [tr, pr, inj, snap] = await Promise.all([
+    all(`SELECT t.team_id id, t.espn_id espn, t.name, l.split, l.vals FROM teams t JOIN stat_latest l ON l.entity_kind = 'team' AND l.entity_id = t.team_id AND l.source = 'pbpstats' AND l.dataset = 'team_totals' AND l.phase = 'regular' AND l.season = ?`, season),
     all(`SELECT p.player_id id, p.name, p.team_espn_id espn, (SELECT vals FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND season=?1 AND phase='regular' AND split='player' AND entity_kind='player' AND entity_id=p.player_id) cur,
       (SELECT vals FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND season=?2 AND phase='regular' AND split='player' AND entity_kind='player' AND entity_id=p.player_id) last FROM players p WHERE p.active = 1`, season, before),
     all("SELECT player_id id, status, short_comment c, reported_at r FROM injury_latest"),
+    all("SELECT MAX(source_as_of) a FROM snapshots WHERE source = 'pbpstats' AND dataset = 'team_totals' AND season = ? AND phase = 'regular' AND status = 'ok'", season), // a team that hasn't played keeps its older row
   ]);
   const own = tr.filter((r) => r.split === "team"), opp = new Map(tr.filter((r) => r.split === "opponent").map((r) => [r.id, JSON.parse(r.vals) as V]));
   const teams: Team[] = own.filter((r) => opp.has(r.id)).map((r) => {
@@ -98,7 +99,7 @@ export async function leagueOf(env: Env, now = new Date()): Promise<League> {
     [...teams].sort((a, b) => (METRICS[m].low ? a.v[m] - b.v[m] : b.v[m] - a.v[m])).forEach((t, i) => { t.rank[m] = i + 1; });
   }
   const byEspn = new Map(teams.map((t) => [t.espn, t])), hurt = new Map(inj.map((r) => [r.id, { status: r.status, comment: r.c, reported: r.r }]));
-  return { teams, avg, asOf: own.map((r) => String(r.a)).sort()[0], players: pr.map((r) => ({ id: r.id, name: r.name, team: byEspn.get(String(r.espn)) ?? null, cur: r.cur ? JSON.parse(r.cur) : null, last: r.last ? JSON.parse(r.last) : null, hurt: hurt.get(r.id) ?? null })) };
+  return { teams, avg, asOf: String(snap[0].a), players: pr.map((r) => ({ id: r.id, name: r.name, team: byEspn.get(String(r.espn)) ?? null, cur: r.cur ? JSON.parse(r.cur) : null, last: r.last ? JSON.parse(r.last) : null, hurt: hurt.get(r.id) ?? null })) };
 }
 
 /* ---------- names ---------- */

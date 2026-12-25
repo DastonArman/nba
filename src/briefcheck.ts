@@ -8,15 +8,15 @@ import { AREAS, areaOf, lastName, METRICS, namesSomeone, plainName, resolve, sho
 
 export interface Line { tag: string; bold: string; rest: string; flag: string; used: string[] }
 export interface Draft { headline: string; call: string; used: string[]; rows: Line[]; graph: { id: string; title: string } | null; also: Line[]; trade: Line | null }
-/** Something the writer was given. ranks: a team's stat line. sec: which story it belongs to. */
-export interface Ref { text: string; ranks?: Partial<Record<Metric, number>>; sec?: number }
+/** Something the writer was given. ranks: a team's stat line. sec: which story it belongs to. earlier: the day it was said, for a clip older than the news. */
+export interface Ref { text: string; ranks?: Partial<Record<Metric, number>>; sec?: number; earlier?: string }
 /** fact: the line may not run. Otherwise it is only worth a second try. */
 export interface Problem { where: string; why: string; fact: boolean }
 
 /* ---------- numbers ---------- */
 const ORD = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth"];
 const NUM = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
-const ORD_RE = new RegExp(`\\b(${ORD.slice(2).join("|")}|\\d+(?:st|nd|rd|th))\\b(?![- ](?:year|chance|round|half|unit|quarter|string|straight|option|season|game|time|overtime))`, "gi");
+const ORD_RE = new RegExp(`\\b(${ORD.slice(2).join("|")}|\\d+(?:st|nd|rd|th))\\b(?![- ](?:year|chance|round|half|unit|quarter|string|straight|option|season|game|time|overtime|apron))`, "gi");
 const ordOf = (w: string) => (/^\d/.test(w) ? parseInt(w) : ORD.indexOf(w.toLowerCase()));
 const digits = (s: string) => [...s.matchAll(/(?<![\w.])[-+−]?(\d+(?:\.\d+)?)/g)].map((m) => ({ n: +m[1], d: (m[1].split(".")[1] ?? "").length }));
 /** Speech gives numbers as words as often as digits. */
@@ -63,6 +63,13 @@ export function lineProblems(text: string, used: string[], refs: Record<string, 
   return out;
 }
 
+const DATED = /\b(?:jan|feb|mar|apr|oct|nov|dec)(?:[a-z]*)\b|\bas of\b|\bearlier\b|\blast (?:season|year|week|month)\b/i;
+/** A number that only an older clip gives reads as today's unless the line dates it. */
+function undated(text: string, used: string[], refs: Record<string, Ref>): string[] {
+  const src = used.map((u) => refs[u]).filter(Boolean), nums = (l: Ref[]) => l.flatMap((r) => spoken(r.text)), now = [...ALWAYS, ...nums(src.filter((r) => !r.earlier))], old = nums(src.filter((r) => r.earlier));
+  return DATED.test(text) ? [] : digits(text).filter((x) => old.some((s) => near(x.n, x.d, s)) && !now.some((s) => near(x.n, x.d, s))).map((x) => `${x.n} comes from an older clip; give its date`);
+}
+
 const HYPE = /\b(?:amazing|insane|unreal|elite|game.?changer|dominant|incredible|special)\b/i, SAID = /\b(?:says?|said|argues?|according to|believes)\b/i;
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const textOf = (l: Line) => `${l.bold} ${l.rest}`.trim();
@@ -71,11 +78,12 @@ export function checkBrief(d: Draft, refs: Record<string, Ref>, L: League): Prob
   const out: Problem[] = [], add = (where: string, l: string[], fact = true) => l.forEach((why) => out.push({ where, why, fact }));
   add("headline", lineProblems(d.headline, topUsed(d), refs));
   if (d.call) add("call", lineProblems(d.call, topUsed(d), refs));
+  add("headline", undated(d.headline, topUsed(d), refs), false); if (d.call) add("call", undated(d.call, topUsed(d), refs));
   if (!namesSomeone(L, d.headline)) add("headline", ["does not say which team or player"], false);
   if (words(d.headline) > 18) add("headline", ["is too long"], false);
   if (HYPE.test(d.headline)) add("headline", ["uses hype instead of the finding"], false);
   const line = (where: string, l: Line) => {
-    add(where, lineProblems(textOf(l), l.used, refs));
+    add(where, [...lineProblems(textOf(l), l.used, refs), ...undated(textOf(l), l.used, refs)]);
     // the same clip often backs a second row that needs no hedge, so this asks for another try and never drops a line
     if (l.used.some((u) => refs[u] && !refs[u].ranks && FLASHES.test(refs[u].text)) && !HEDGED.test(textOf(l))) add(where, ["a clip it cites says something comes only in flashes; if this line is about that, say so"], false);
     if (SAID.test(textOf(l))) add(where, ["reports who said it instead of stating it"], false);
@@ -83,12 +91,13 @@ export function checkBrief(d: Draft, refs: Record<string, Ref>, L: League): Prob
   d.rows.forEach((r, i) => line(`rows ${i + 1}`, r)); d.also.forEach((r, i) => line(`also ${i + 1}`, r)); if (d.trade) line("trade", d.trade);
   return out;
 }
+const CONTRACT = /\b(?:extension|contract|re-?sign\w*|signing|(?:player|team) option|free agen\w+)\b/i, TRADED = /\b(?:trad(?:e|es|ed|ing)|swap\w*|acquir\w+|mov(?:e|ing)|picks?)\b/i;
 /** What may run: lines that fail the fact check are left out. Null when the headline itself fails, because then there is no brief. */
 export function tidy(d: Draft, refs: Record<string, Ref>, L: League): Draft | null {
   const bad = new Set(checkBrief(d, refs, L).filter((p) => p.fact).map((p) => p.where)); if (bad.has("headline")) return null;
-  const done = /\bdone\b|complete/i.test(d.trade?.flag ?? "");
+  const done = /\bdone\b|complete|signed/i.test(d.trade?.flag ?? ""), money = d.trade ? textOf(d.trade) : "", contract = CONTRACT.test(money) && !TRADED.test(money);
   return { ...d, call: bad.has("call") ? "" : d.call, rows: d.rows.filter((_, i) => !bad.has(`rows ${i + 1}`)).slice(0, 4), also: d.also.filter((_, i) => !bad.has(`also ${i + 1}`)).slice(0, 3),
-    trade: d.trade && !bad.has("trade") ? { ...d.trade, tag: done ? "Trade" : "Trade idea", flag: done ? "done" : "just talk" } : null };
+    trade: d.trade && !bad.has("trade") ? { ...d.trade, tag: contract ? "Contract" : done ? "Trade" : "Trade idea", flag: done ? "done" : "just talk" } : null };
 }
 
 /* ---------- injuries ---------- */
