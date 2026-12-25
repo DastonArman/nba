@@ -321,7 +321,7 @@ export const LIVE_CSS = `
 .wpb .tn{position:absolute;left:0;transform:translateY(-100%);font-size:9.5px;line-height:11px;color:var(--mut)}
 .qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
 .why .none{border:0;padding:10px 0;background:none;font-size:14px;color:var(--mut)}
-.tc table{table-layout:fixed}.tc tr.g th{padding-bottom:4px}.tc col.n{width:66px}.tc td,.tc tr:not(.g) th{padding:3px 0;font-size:14.5px;line-height:1.25;border-bottom:1px solid var(--line);vertical-align:middle}.tc td{text-align:center;padding-left:4px;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;padding:5px 0;font-size:15px}.tc td.up{color:var(--fg);font-weight:700}
+.tc table{table-layout:fixed}.tc tr.g th{padding-bottom:4px}.tc col.n{width:66px}.tc td,.tc tr:not(.g) th{padding:3px 0;font-size:14.5px;line-height:1.25;border-bottom:1px solid var(--line);vertical-align:middle}.tc td{text-align:center;padding-left:4px;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;padding:5px 0;font-size:15px}.tc td small{color:inherit;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}
 .tc tr:not(.g) th{text-align:left;font-weight:400;color:var(--fg);letter-spacing:0;text-transform:none}.tc small{display:block;font-size:11.5px;font-weight:400;color:var(--mut)}.tc tr:last-child th{border-bottom:0}.tc tr.g td{border:0}.tc tr.g th+th{text-align:center;padding-left:4px;font:700 12px "Helvetica Neue",Arial,sans-serif}.tc tr.g i{font-style:normal;border-bottom:3px solid}
 .wpw{background:var(--card);border:1px solid var(--line);padding:8px 10px 4px}.wpw .lab b{color:var(--fg)}
 .wp{display:block;width:100%}
@@ -436,14 +436,15 @@ export function shade(hex: string, big: boolean): string {
 export function teamTable(g: LiveGame): string {
   if (!g.teams) return "";
   const { away: a, home: h } = g.teams, scale = Math.sqrt(g.state === "post" ? 1 : Math.min(1, Math.max(0.1, elapsedFrac(g.period, g.clock))));
-  const row = (name: string, k: keyof typeof GAP, f: (t: TeamLine, o: TeamLine) => number, o: { less?: boolean; pct?: boolean; note?: string } = {}) => {
+  const row = (name: string, k: keyof typeof GAP, f: (t: TeamLine, o: TeamLine) => number, o: { less?: boolean; pct?: boolean; note?: string; shots?: (t: TeamLine) => { m: number; a: number } } = {}) => {
     const x = f(a, h), y = f(h, a), t = (v: number) => `${Math.round(v)}${o.pct ? "%" : ""}`, d = t(x) === t(y) ? 0 : (x - y) * (o.less ? -1 : 1), z = Math.abs(d) / (GAP[k] * scale);
-    const td = (v: number, on: boolean, s: Side) => `<td${on ? ' class="up"' : ""}><span${on && z >= 0.4 ? ` style="${shade(s.color, z >= 1.2)}"` : ""}>${t(v)}</span></td>`;
+    const td = (v: number, on: boolean, s: Side, q = o.shots?.(s === g.away ? a : h)) => `<td${on ? ' class="up"' : ""}><span${on && z >= 0.4 ? ` style="${shade(s.color, z >= 1.2)}"` : ""}>${t(v)}${q ? `<small>${q.m} of ${q.a}</small>` : ""}</span></td>`;
     return `<tr><th scope="row">${name}${o.note ? `<small>${o.note}</small>` : ""}</th>${td(x, d > 0, g.away)}${td(y, d < 0, g.home)}</tr>`;
   };
-  const src = (k: "rim" | "paint" | "mid") => (t: TeamLine) => 2 * g.points![t === a ? "away" : "home"][k].m;
-  const points = (g.points ? row("At the rim", "rim", src("rim")) + row("Rest of the paint", "paint", src("paint")) + row("Other twos", "mid", src("mid")) : row("Twos", "rim", (t) => 2 * (t.fgm - t.tpm)))
-    + row("Threes", "three", (t) => 3 * t.tpm) + row("Free throws", "ft", (t) => t.ftm);
+  const made = (name: string, k: "rim" | "paint" | "mid" | "three" | "ft", worth: number, shots: (t: TeamLine) => { m: number; a: number }) => row(name, k, (t) => worth * shots(t).m, { shots });
+  const spot = (k: "rim" | "paint" | "mid") => (t: TeamLine) => g.points![t === a ? "away" : "home"][k];
+  const points = (g.points ? made("At the rim", "rim", 2, spot("rim")) + made("Rest of the paint", "paint", 2, spot("paint")) + made("Other twos", "mid", 2, spot("mid")) : made("Twos", "rim", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
+    + made("Threes", "three", 3, (t) => ({ m: t.tpm, a: t.tpa })) + made("Free throws", "ft", 1, (t) => ({ m: t.ftm, a: t.fta }));
   const stats = row("Shooting", "efg", (t) => (t.fga ? (100 * (t.fgm + 0.5 * t.tpm)) / t.fga : 0), { pct: true, note: "threes count extra" })
     + row("Offensive boards", "orb", (t, o) => (t.oreb + o.dreb ? (100 * t.oreb) / (t.oreb + o.dreb) : 0), { pct: true, note: "share of own misses" })
     + row("Rebounds", "reb", (t) => t.oreb + t.dreb) + row("Assists", "ast", (t) => t.ast) + row("Turnovers", "to", (t) => t.to, { less: true }) + row("Steals + blocks", "stk", (t) => t.stl + t.blk)

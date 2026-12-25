@@ -163,6 +163,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     ok(row("Shooting") === "41% *44%" && row("Offensive boards") === "22% *25%" && row("Turnovers") === "*13 14", `team stats, fewer turnovers is better (${row("Shooting")}, ${row("Offensive boards")}, ${row("Turnovers")})`);
     const cell = (n: string) => h.match(new RegExp(`<th scope="row">${n}.*?</tr>`))![0].match(/style="[^"]*"/g) ?? [];
     ok(cell("Threes").length === 1 && /background:#5d76a9;color:/.test(cell("Threes")[0]) && !cell("Turnovers").length, `big edge gets the full team color, a small one stays plain (${cell("Threes")})`);
+    ok(/>Threes<.*?30<small>10 of 36<\/small>.*?15<small>5 of 27<\/small>/.test(h) && />Free throws<.*?17 of 22.*?5 of 7/.test(h) && !/>Assists<[^]*?<\/tr>/.exec(h)![0].includes("<small>"), "shot counts under the shooting rows only");
     ok(shade("#fdb927", true).endsWith("color:var(--fg)") && shade("#0e2240", true).endsWith("color:#fff") && !/color:#/.test(shade("#fdb927", false)), "text stays readable on light and dark team colors");
     ok(row("Points off turnovers") === "*19 15", "points off turnovers are credited to the team that scored them");
     ok(h.indexOf('class="vd"') < h.indexOf('class="why"') && h.indexOf('class="why"') < h.indexOf("Team comparison") && h.indexOf("Team comparison") < h.indexOf('class="gc"') && !renderGame(gj).includes("Team comparison"), "comparison sits under the why rows, and is absent when ESPN sends no team stats"); }
