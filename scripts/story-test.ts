@@ -5,9 +5,9 @@ import { DatabaseSync } from "node:sqlite";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
 import { gameText } from "../src/gamenotes";
 import { buildStory, draftTrouble, finish, flowLines, pickClips, playerLines, readStory, readyAt, shadeOf, STORY_CAP_USD, STORY_DDL, storySchema, storyTick, writeStory, type Draft, type Notes } from "../src/gamestory";
-import { nightResults } from "../src/gamestoryview";
+import { lastNight, nightResults } from "../src/gamestoryview";
 import { parsePlays, stints } from "../src/livewhy";
-import { renderGame } from "../src/live";
+import { gamePage, nightPage, renderGame } from "../src/live";
 
 let fails = 0, n = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { fails++; console.log("FAIL", m); } };
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), r = buildReport(inputs, 0), base = new Map<string, any>(inputs.base.players);
@@ -60,6 +60,9 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   good.reasons.push(copy(good.reasons[0])); ok(await buildStory(env, r.id, now, { ask, notes }), "written"); ok(row().status === "ok" && Math.abs(row().usd - 0.013) < 1e-9, "the real cost replaces the hold");
   ok((await readStory(env, r.id)) === null && (await readStory(env, r.id, true)) !== null, "preview shows only when asked for");
   ok(!/fell apart/.test(await nightResults(env, r.night)) && /fell apart/.test(await nightResults(env, r.night, true)), "the night's list follows the same switch"); set("game_story", "on"); ok((await readStory(env, r.id)) !== null, "on shows everyone");
+  { set("game_story", "preview"); const get = async (p: Promise<Response>) => (await p).text(), [shut, peek, night, list] = await Promise.all([get(gamePage(env, r.id)), get(gamePage(env, r.id, { peek: true })), get(nightPage(env, r.night, true)), lastNight(env, "2026-12-25", true)]);
+    ok(!/How it was won/.test(shut) && /What decided it/.test(shut) && /How it was won/.test(peek) && peek.includes(`/api/live/game/${r.id}?story=1`), "the real page shows it in preview only when asked, and keeps asking on refresh");
+    ok(night.includes(`/game/${r.id}?story=1`) && /Jazz 127/.test(night) && /Last results · Wed, Dec 23/.test(list) && (await lastNight(env, "2026-12-25")) === "", "the night's page and the list under tonight's games"); set("game_story", "on"); }
   await buildStory(env, r.id, now, { notes, ask: async () => { throw Object.assign(new Error("x"), { usd: 0.02 }); } }); ok(row().status === "ok" && row().story && Math.abs(row().usd - 0.033) < 1e-9, "a failed rewrite keeps the story and counts its cost");
   db.prepare("UPDATE game_stories SET usd = ?").run(STORY_CAP_USD); let paid = 0; ok(!(await buildStory(env, r.id, now, { notes, ask: async () => { paid++; return { data: good, usd: 0.01 }; } })) && !paid, "the monthly cap stops every call");
   console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);
