@@ -49,7 +49,7 @@ export function shadeOf(r: GameReport, id: string, st: Map<string, [number, numb
   for (const [a, b] of on) { if (a > t) off.push([t, a]); t = b; } if (t < all * 60) off.push([t, all * 60]);
   const mins = sat ? all - p.min : p.min, by = sat ? margin - p.pm : p.pm; if (mins < 4) return null;
   const did = by === 0 ? `played those ${mins} minutes even` : `${by > 0 ? "won" : "lost"} those ${mins} minutes by ${Math.abs(by)}`;
-  return { bands: (sat ? off : on).map(([from, to]) => ({ from, to })), caption: `Shaded: ${last(p.full)} ${sat ? "on the bench" : "on the floor"}. ${r[p.side].name} ${did}.` };
+  return { bands: (sat ? off : on).filter(([a, b]) => b - a >= 20).map(([from, to]) => ({ from, to })), caption: `Shaded: ${last(p.full)} ${sat ? "on the bench" : "on the floor"}. ${r[p.side].name} ${did}.` };
 }
 /** One line for everyone who mattered: his night, his usual, and what the score did with and without him. */
 export function playerLines(r: GameReport, base: Map<string, PlayerBase>, shades: Map<string, unknown>): string {
@@ -86,6 +86,8 @@ export function flowLines(r: GameReport, espn: any, st: Map<string, [number, num
     L.push(`- ${r[s].name} started ${five.map((p) => p.full).join(", ")}. The bench scored ${b} of ${r[s].score}.`);
     for (const p of five) { const l = st.get(p.id), end = l?.[l.length - 1]?.[1]; if (end && end < 2160 && p.min < 20) L.push(`- ${p.full} started but played ${p.min} minutes and did not return after ${clockAt(end)}.`); } }
   if (r.period > 4 || Math.abs(lead(2580)) <= 8) L.push(`- With 5:00 left in Q4 the score was ${score(2580)}. After that: ${order.map((s) => { const z = evs.filter((e) => e.side === s && shot(e) && e.t >= 2580); return `${r[s].abbr} made ${z.filter((e) => e.made).length} of ${z.length} shots`; }).join(", ")}.`);
+  // how a close game was closed out, play by play
+  const all = gameMinutes(r) * 60, end = evs.filter((e) => e.t >= all - 150); if (Math.abs(lead(all - 150)) <= 7) { const rows = end.flatMap((e) => { const p = byId.get(e.id) as any, t = String(p?.text ?? "").replace(/\s+/g, " ").trim(); return t && (shot(e) || e.k === "ft" || e.k === "to" || (e.k === "foul" && /offensive|flagrant/i.test(t))) ? [`  ${e.clock} ${t}${e.made ? ` (${r.away.abbr} ${e.away}, ${r.home.abbr} ${e.home})` : ""}`] : []; }); if (rows.length) L.push(`- The last 2:30, play by play:\n${rows.slice(0, 30).join("\n")}`); }
   return L.join("\n");
 }
 
@@ -196,7 +198,7 @@ How to write
 
 Give JSON:
 - verdict: one or two short sentences, 35 words at most. The real reason, not the score.
-- shade: the full name of one player marked [can be shaded] whose minutes on or off the floor best show the story, or "" when none does. The page shades those minutes on the chart of the lead.
+- shade: the full name of one player marked [can be shaded] whose minutes on or off the floor best show the story, or "" when none does. Only pick a player whose minutes are part of the verdict or of one of your first two reasons. The page shades those minutes on the chart of the lead.
 - reasons: 3 to 5, biggest first. head: the point as a full sentence, 14 words at most. text: the evidence and how it worked, 2 to 4 short sentences, 60 words at most. used: ids of the clips it rests on, like ["Q1","C4"], or [].
 - players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, a different fact from that stat and from the reasons above. The winner can have players who hurt, the loser players who helped.
 - last: 1 to 3 items on whether this was one night or something real. head is one of "Likely to last", "Should ease", "Mostly luck", "Debated". text: 45 words at most. used as above.
@@ -222,7 +224,7 @@ export function lineTrouble(text: string, n: Pick<Notes, "text" | "facts">, r: G
     for (const p of t.match(/\d+ of (?:the |their |his )?\d+/g) ?? []) { const q = p.replace(/ of (?:the |their |his )/, " of "), at = rows.filter((l) => new RegExp(`\\b${q}\\b`).test(l)); if (!at.length) out.push(`"${p}" is not in the notes: "${s}"`); else if (named.length && !teams.length && !at.some((l) => named.some((x) => l.includes(flat(last(x.full)))))) out.push(`"${p}" is not ${named.map((x) => last(x.full)).join(" or ")}'s: "${s}"`); }
     if (named.length === 1 && !teams.length) { const own = rows.filter((l) => l.includes(flat(last(named[0].full)))).join(" "), have = new Set(own.match(/\d+/g) ?? []); for (const n of t.match(/\b\d{2,}\b/g) ?? []) if (nums.has(n) && !have.has(n)) out.push(`${n} is never given for ${named[0].full}: "${s}"`); }
     for (const q of s.match(/["“][^"”]{12,}["”]/g) ?? []) if (!N.replace(/["\s]+/g, " ").includes(flat(q).replace(/["\s]+/g, " ").replace(/[.,!?]?\s*$/, "").trim().replace(/[.,!?]$/, ""))) out.push(`these words are not an exact quote: ${q}`);
-    for (const m of s.matchAll(/(?<![.!?]["”]?\s|^|["“])\b([A-Z][\p{L}'’-]{2,})/gu)) if (!N.includes(flat(m[1]).replace(/'s$/, ""))) out.push(`${m[1]} is not in the notes: "${s}"`);
+    for (const m of s.matchAll(/(?<![.!?:]["”]?\s|^|["“])\b([A-Z][\p{L}'’-]{2,})/gu)) if (!N.includes(flat(m[1]).replace(/'s?$/, ""))) out.push(`${m[1]} is not in the notes: "${s}"`);
   }
   return out;
 }
