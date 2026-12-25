@@ -401,5 +401,11 @@ export async function oldAnswer(env: Env, question: string): Promise<{ text: str
 /** One run's current state, for a phone whose stream dropped before the answer arrived. */
 export async function runStatus(env: Env, id: number): Promise<RunRow | null> {
   await ensureChat(env);
-  return env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE id = ?").bind(id).first<RunRow>();
+  const r = await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE id = ?").bind(id).first<RunRow>();
+  // a run the Worker never finished (killed mid-answer) would poll forever: after 5 minutes call it interrupted
+  if (r && r.status === "running" && Date.now() / 1000 - r.at > 300) {
+    await env.DB.prepare("UPDATE chat_runs SET status='error', error='Interrupted: the run never finished.' WHERE id = ? AND status='running'").bind(id).run();
+    r.status = "error"; r.error = "Interrupted: the run never finished.";
+  }
+  return r;
 }
