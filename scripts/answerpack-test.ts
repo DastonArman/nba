@@ -1,4 +1,4 @@
-import { keepPicked, pickAndWrite, PICK_MAX, spoken, withBackup } from "../src/answerwriter";
+import { askLine, withRest, keepPicked, pickAndWrite, PICK_MAX, spoken, withBackup } from "../src/answerwriter";
 import { GROUPED } from "../src/answertheme";
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { coverage, queryPositions } from "../src/kbtools";
@@ -71,6 +71,22 @@ const main = async () => {
   ok(pack.passages.length === 4 && pack.passages[0].date === "2026-10-28", "every stretch, oldest first", pack.passages.map((p) => p.seg)); ok(passageTitle(pack.passages[0]).includes("[Gold on basketball IQ]") && !passageTitle(pack.passages[0]).includes("(audio)"), "title", passageTitle(pack.passages[0]));
   ok(packHeader(pack).includes("2 times in 2 episodes in the last 14 days"), "header");
   for (const k of ["why", "rank", "catchup", "didhe", "other"] as const) { const p = await buildAnswerPack({ ...plan, kind: k, players: k === "rank" || k === "catchup" ? [] : plan.players, rank_pool: "players", rank_by: "best" }, deps); ok(p.passages.length >= 2, `${k} pack`, p.passages.length); }
+  // a coach in the question gets his own search, and a question with several parts keeps them (Dec 25 2026)
+  { const q = "Why are the Lakers good, what is JJ Reddick doing and do players like him?", raw = { kind: "why", topic: "iq", players: [], teams: ["Los Angeles Lakers"], staff: ["JJ Redick", "Erik Spoelstra"], people: [], queries: ["lakers good"], parts: ["Why are the Lakers good?", "What is Redick doing?", "Do players like him?"], terms: ["Zone"] }, c = cleanPlan(raw, q);
+    ok(c.staff?.join() === "JJ Redick" && c.parts?.length === 3, "coach kept through a misspelling, one nobody named dropped", c);
+    ok(!cleanPlan({ ...raw, parts: ["Why are the Lakers good?"] }, q).parts?.length, "one thing asked is not a list of parts");
+    for (let i = 0; i < 4; i++) add(800 + i, "2026-12-1" + i, "Gold Guy", `The coach keeps changing his looks, version ${i}.`, "positive", "jj redick", "scheme", "redick changes looks");
+    const asked: any[] = [], p = await buildAnswerPack(c, { ...deps, search: async () => [], stats: async (x: any) => { asked.push(x); return { error: "none" }; } });
+    ok(p.subjects.some((x) => x.entity === "jj redick" && x.staff) && p.passages.some((x) => /changing his looks/.test(x.text)), "takes on the coach are read", p.subjects);
+    // a take filed under neither the team nor the coach, found by the question's own words; and one filed under the team that only names him
+    add(810, "2026-12-05", "Gold Guy", "They sit in that zone all night.", "positive", "zone defense", "scheme", "Teams sit in a zone more this year"); add(811, "2026-12-06", "Pod Host", "The coach has them believing.", "positive", "los angeles clippers", "coaching", "Redick has the locker room believing");
+    const open = await buildAnswerPack({ ...c, teams: [], staff: [], deep: true }, { ...deps, search: async () => [] }), about = await buildAnswerPack({ ...c, deep: true }, { ...deps, search: async () => [] }), off = await buildAnswerPack({ ...c, teams: [], staff: [] }, { ...deps, search: async () => [] });
+    ok(open.passages.some((x) => x.seg === 810) && !off.passages.some((x) => x.seg === 810), "a topic question reads every note that uses its words, only when switched on"); ok(about.passages.some((x) => x.seg === 811), "a take that names the coach is found under another subject");
+    { const many = { ...about, passages: Array.from({ length: 50 }, (_, i) => ({ ...about.passages[0], seg: 5000 + i, text: `t${i}` })) }, kept = keepPicked(many, [1, 2, 3, 4, 5]), all = withRest(kept, many); ok(all.passages.length === 50 && all.passages.filter((x) => !x.gist).length === 5, "what the picker leaves out still reaches the writer in one line", all.passages.length); }
+    db.exec("DELETE FROM positions WHERE id IN (810, 811)");
+    ok(!asked.some((x) => x.player), "no player stats for a coach", asked); ok(!/ESPN injury report on the players/.test(packHeader(p)), "no injury line for a coach");
+    { const d = packSystem("why", "Dec 25", null, {}, true), o = packSystem("why", "Dec 25", null); ok(d.includes("Show the thinking.") && !d.includes("Fewer points, surer") && d.includes("50 words at most") && !d.includes("35 words"), "the deeper style replaces the word cap"); ok(o.includes("Fewer points, surer") && !o.includes("Show the thinking."), "switched off, the live wording is unchanged"); }
+    ok(askLine(p, q).includes("3. Do players like him?") && askLine(pack, "q") === "Question: q", "the writer sees each part"); db.exec("DELETE FROM positions WHERE id BETWEEN 800 AND 803"); }
   // a ranking on one skill (Dec 23 2026): each candidate's takes on that skill, the newest rated one included
   { const who = ["al one", "bo two", "cy three", "di four", "ed five", "flo six"]; let id = 900;
     for (const w of who) { add(++id, "2026-11-01", "Gold Guy", `${w} was a preseason pick to anchor a defense and I love it.`, "positive", w, "player_eval", `${w} anchors the defense`); add(++id, "2026-12-01", "Pod Host", `${w} has scored thirty a night.`, "positive", w, "player_eval", `${w} scores a lot`); }

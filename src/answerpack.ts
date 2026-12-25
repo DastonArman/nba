@@ -16,7 +16,7 @@ import type { Chart } from "./answerchart";
 
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number; gist?: string; short?: string; early?: boolean }
-export interface Subject { name: string; kind: "player" | "team"; entity: string; turns: number; episodes: number; turns14: number; episodes14: number; last: string | null; rated14: string[] }
+export interface Subject { staff?: boolean; name: string; kind: "player" | "team"; entity: string; turns: number; episodes: number; turns14: number; episodes14: number; last: string | null; rated14: string[] }
 export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[]; /** Decided on everything found, before a pick narrows it: a pick made mostly of one-line takes is not a quiet library. */ thin?: boolean }
 export interface Deps { qk: Q; visible: string; search: (query: string, o: { since?: string; speaker?: string; strong: boolean }) => Promise<{ seg: number; quote?: string }[]>; stats: (a: { player?: string; team?: string }) => Promise<any>; qs: Q | null; now?: Date }
 
@@ -44,7 +44,7 @@ export function tierOf(r: Ratings, speaker: string | null, topic: Topic): { tier
 }
 
 // ---------- subjects ----------
-export interface Named { name: string; entity: string; entities: string[]; kind: "player" | "team" }
+export interface Named { name: string; entity: string; entities: string[]; kind: "player" | "team"; staff?: boolean }
 /** Consonant sound of a first name, so transcript spellings meet: "ja'kobe" and "jacoby" are both "jkb". */
 export const sound = (w: string) => w.toLowerCase().replace(/[^a-z]/g, "").replace(/ph/g, "f").replace(/[cq]/g, "k").replace(/z/g, "s").replace(/(?!^)[aeiouyhw]/g, "").replace(/(.)\1+/g, "$1");
 /** Letters to change, add or drop to turn one word into the other. */
@@ -90,7 +90,7 @@ async function mentionMatch(s: Named): Promise<string> {
 async function countMentions(d: Deps, s: Named, start: string, d14: string, R: Ratings, topic: Topic): Promise<Subject> {
   const rows = await d.qk(`SELECT DISTINCT p.seg_id seg, p.item_id item, sg.speaker, substr(i.published_at,1,10) d FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id WHERE passages_fts MATCH ? AND sg.kind != 'ad' AND ${d.visible} AND i.published_at >= ?`, [await mentionMatch(s), start]);
   const eps = (xs: any[]) => new Set(xs.map((x) => x.item)).size, rec = rows.filter((r) => r.d >= d14);
-  return { name: s.name, kind: s.kind, entity: s.entity, turns: rows.length, episodes: eps(rows), turns14: rec.length, episodes14: eps(rec), last: rows.reduce((m: string | null, r) => (!m || r.d > m ? r.d : m), null), rated14: [...new Set(rec.filter((r) => tierOf(R, r.speaker, topic).tier >= 2).map((r) => cleanSpeaker(r.speaker)!))] };
+  return { name: s.name, kind: s.kind, ...(s.staff ? { staff: true } : {}), entity: s.entity, turns: rows.length, episodes: eps(rows), turns14: rec.length, episodes14: eps(rec), last: rows.reduce((m: string | null, r) => (!m || r.d > m ? r.d : m), null), rated14: [...new Set(rec.filter((r) => tierOf(R, r.speaker, topic).tier >= 2).map((r) => cleanSpeaker(r.speaker)!))] };
 }
 
 // ---------- positions ----------
@@ -166,7 +166,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const add = (ps: Pos[], why: string, bonus = 0) => { for (const p of ps) wants.push({ seg: p.seg, quote: p.quote, why, score: p.score + bonus, relayed: p.relayed }); };
   const load = async (sql: string, binds: unknown[]): Promise<Pos[]> => (await d.qk(sql, binds)).map((r) => { const t = tierOf(R, r.speaker, plan.topic).tier, p = { ...r, tier: t, score: 0 } as Pos; p.score = scorePos(p, plan); return p; });
 
-  const named = (await Promise.all([...plan.players.map((n) => resolveSubject(d.qk, n, "player")), ...plan.teams.map((n) => resolveSubject(d.qk, n, "team"))])).filter((x): x is Named => !!x).slice(0, 4);
+  const named = (await Promise.all([...plan.players.map((n) => resolveSubject(d.qk, n, "player")), ...(plan.staff ?? []).map((n) => resolveSubject(d.qk, n, "player").then((x) => x && { ...x, staff: true })), ...plan.teams.map((n) => resolveSubject(d.qk, n, "team"))])).filter((x): x is Named => !!x).slice(0, 4);
   const since = plan.days ? iso(new Date(now.getTime() - plan.days * DAY)) : plan.kind === "didhe" ? (plan.people.length ? "2000-01-01" : iso(new Date(Date.parse(start) - 45 * DAY))) : start; // one person: everything he ever said; "has anyone": this season and the weeks before it, or last spring's views pass for a change of mind
   const leagueWide = plan.kind === "rank" || (plan.kind === "catchup" && !named.length);
 
@@ -186,7 +186,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
         add(pickPos(all.filter((p) => /injur|health/i.test(`${p.facet} ${p.summary}`)), 8, 2, used), "on the injury", 0);
         continue;
       }
-      const scale = named.length > 1 ? 0.6 : 1, n = (k: number) => Math.max(2, Math.round(k * scale));
+      const scale = named.length > 1 && !s.staff ? 0.6 : 1, n = (k: number) => Math.max(2, Math.round(k * scale));
       if (plan.kind === "didhe") {
         if (person) { const own = all.filter((p) => p.role === "primary" && p.act === "genuine"), last = new Set<number>(); for (const p of own) if (last.size < 4) last.add(p.seg); add(own.filter((p, i) => last.has(p.seg) && own.findIndex((x) => x.seg === p.seg) === i), `${person}, newest on ${s.name}`, 3); for (const x of last) used.add(x); }
         add(pickPos(all, n(person ? 20 : 10), person ? 99 : 2, used), person ? `${person} on ${s.name}` : `on ${s.name}`, 1);
@@ -236,8 +236,20 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     top.slice(0, 20).forEach((x, i) => { const lean = plan.kind === "rank" && rp !== "injuries" ? x.ps.filter((p) => p.polarity === want) : x.ps; const got = pickPos(lean.length ? lean : x.ps, i < 14 ? 2 : 1, 1, used); add(got, name(x.e), 3 - i * 0.1); if (bySkill) { const newest = x.ps.filter((p) => p.tier >= 2 && !used.has(p.seg)).sort((a, b) => b.d.localeCompare(a.d))[0]; if (newest && !got.some((p) => p.d >= newest.d)) { used.add(newest.seg); add([newest], `${name(x.e)}, newest`, 3.5 - i * 0.1); } } const opp = pickPos(x.ps.filter((p) => p.polarity !== want && p.tier >= 2), i < 8 && plan.kind === "rank" ? 1 : 0, 1, used); add(opp, `${name(x.e)}, other side`); });
   })()) : Promise.resolve();
 
+  // Every one-line note in the library that uses the question's own subject words (Dec 25 2026). Before this, a take was found only through a player or team, or as one of forty search hits:
+  // a question on zone defense, the apron or a general manager never reached most of what was said. Coaches and executives are matched by last name too, since a take on them is often filed under the team.
+  const topical = plan.deep && (plan.terms?.length || plan.staff?.length) ? tick("topic", (async () => {
+    await perSubject; await pool; // they pick first, so this only adds what they left out
+    const terms = plan.terms ?? [], people = named.filter((s) => s.staff).map((s) => nameWords(s.entity).pop()!), like = (n: number) => Array(n).fill("lower(p.summary) LIKE ?").join(" OR "), ents = named.flatMap((s) => s.entities);
+    const conds = [...(terms.length ? [`((${like(terms.length)})${ents.length ? " AND p.id IN (SELECT position_id FROM position_entities WHERE entity IN (SELECT value FROM json_each(?)))" : ""})`] : []), ...(people.length ? [`(${like(people.length)})`] : [])];
+    const rows = await load(`${POS_SQL(d.visible)} AND p.said_at >= ? AND (${conds.join(" OR ")}) ORDER BY p.said_at DESC LIMIT 3000`, [since, ...terms.map((t) => `%${t}%`), ...(terms.length && ents.length ? [JSON.stringify(ents)] : []), ...people.map((t) => `%${t}%`)]);
+    const word = [...terms, ...people].map((t) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i")), hits = rows.map((p) => ({ ...p, n: word.filter((re) => re.test(p.summary)).length })).filter((p) => p.n).map((p) => ({ ...p, score: p.score + p.n }));
+    const best = pickBriefs(hits, used, 24); for (const p of best) used.add(p.seg);
+    add(best, "on the question's subject", 1); briefs.push(...hits.map((p) => ({ ...p, score: p.score + 3 })));
+  })()) : Promise.resolve();
+
   const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes));
-  const [found, subjects] = await Promise.all([searches, counts, perSubject, pool, stats]) as [{ seg: number; quote?: string }[][], Subject[], void, void, void];
+  const [found, subjects] = await Promise.all([searches, counts, perSubject, pool, stats, topical]) as [{ seg: number; quote?: string }[][], Subject[], void, void, void, void];
   found.forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${plan.queries[qi]}`, score: 5.5 - i * 0.35 }); } }));
 
   const passages = await tick("text", passagesFor(d, wants, R, plan, since));
@@ -249,7 +261,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const short = await tick("short", inShort(d, kept.map((p) => p.seg))).catch(() => new Map<number, string>());
   for (const p of kept) { const x = short.get(p.seg); if (x) { p.short = x; chars += x.length + 24; } }
   // everything else said, one line each: what the ten best passages leave out is mostly here (round 2: 7 of 7 must-know points missed on a "who changed their mind" question)
-  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "injury" ? 0 : plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
+  const have = new Set(kept.map((p) => p.seg)), brief = pickBriefs(briefs, have, plan.kind === "injury" ? 0 : plan.deep ? 160 : plan.kind === "didhe" ? 140 : plan.kind === "why" ? 120 : 80), lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since)).catch(() => [] as Passage[]);
   for (const x of lines.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx)) { const p = brief.find((y) => y.seg === x.seg)!; kept.push({ ...x, text: p.quote, before: null, gist: p.summary }); chars += p.summary.length + 90; }
   for (const p of kept) if (p.date < start) p.early = true; // an October pick or preview is not a finding
   return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms };
@@ -331,7 +343,7 @@ export function hurtLately(rows: { name: string; abbr: string; status: string; c
 }
 async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
-  if (!leagueWide) for (const s of named.slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
+  if (!leagueWide) for (const s of named.filter((x) => !x.staff).slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
   if (!d.qs) return;
   try {
     if (leagueWide && plan.rank_pool !== "contracts" && plan.rank_pool !== "rookies" && plan.rank_pool !== "topics") {
@@ -346,7 +358,7 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
     if (leagueWide && plan.kind === "catchup" && plan.rank_pool !== "injuries") { const t = hurtLately(await d.qs(ROTATION_HURT).catch(() => []), d.now ?? new Date(), plan.days || 14); if (t) notes.push(t); }
     const teams = named.filter((s) => s.kind === "team").map((s) => s.name);
     // is he hurt right now? An answer that misses that is out of date (his worst kind of bad answer)
-    const ps = named.filter((s) => s.kind === "player").map((s) => fold(s.name));
+    const ps = named.filter((s) => s.kind === "player" && !s.staff).map((s) => fold(s.name));
     if (ps.length) {
       const hurt = (await d.qs("SELECT p.player_id id, p.name, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id")).filter((r) => ps.includes(fold(r.name)));
       notes.push({ title: "ESPN injury report on the players asked about. A line may name a game already played: write it as missed, never as the next game", text: hurt.length ? hurt.map((r) => `${r.name}: ${r.status}, ${injuryFull(String(r.c ?? "").slice(0, 300), r.lc, d.now ?? new Date(), r.ra)} (still ESPN's latest on ${r.d})`).join("\n") : "Not on the injury report." });
@@ -363,7 +375,7 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
 }
 
 /** So little was said that the answer has to rest on the stats (Daston, Dec 22 2026: say so, then use stats). Code decides, never the writer. */
-export const isThin = (p: AnswerPack) => p.thin ?? full(p).length < 6;
+export const isThin = (p: AnswerPack) => p.thin ?? (full(p).length < 6 && (!p.plan.deep || p.passages.length < 15));
 const full = (p: AnswerPack) => p.passages.filter((x) => !x.gist);
 /** The text block that leads the evidence: what day it is, what was covered, the numbers. */
 export function packHeader(p: AnswerPack): string {

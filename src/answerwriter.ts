@@ -13,6 +13,7 @@ import { packSystem, type StyleOver } from "./answerstyle";
 import { costOf, readChat, WRITERS, type Reply } from "./writertest";
 
 export const PICK_MAX = 25;
+const pickMax = (pack: AnswerPack) => (pack.plan.deep ? 30 : PICK_MAX);
 const PICK_MIN = 5, PICK_MS = 25_000, WRITE_MS = 50_000, RETRY_BEFORE_MS = 20_000, MAX_OUT = 8000;
 
 const PICK_SYSTEM = `You choose the evidence for an NBA answer. Another writer will write the answer and will see only the passages you choose, plus the stats and notes. You do not write the answer.
@@ -29,14 +30,24 @@ How to choose
 Choose 20 to ${PICK_MAX} passages. If fewer than 20 are useful, choose fewer. At least 12 must be full passages, not one-line takes, when that many are useful.
 
 Give the passage numbers, most important first.`;
+const DEEP_PICK = `${PICK_SYSTEM.replace(`20 to ${PICK_MAX} passages`, "20 to 30 passages")}
+
+Prefer a passage that explains how or why something works (a scheme, a play, a matchup, what changed) over one that only gives a verdict. When the question asks several things, keep at least two or three passages for each, even if the best one is not from a top voice.`;
 const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["passages"], properties: { passages: { type: "array", items: { type: "integer" } } } };
 
-const userText = (pack: AnswerPack, question: string) => [pack.passages.map(passageBlock).join("\n\n"), packHeader(pack), `Question: ${question}`].join("\n\n");
+/** The question, and each thing it asks when it asks several: "do players like him" got half a sentence in a four-part question (Dec 25 2026). */
+export const askLine = (pack: AnswerPack, question: string) => `Question: ${question}${pack.plan.parts?.length ? `\nIt asks ${pack.plan.parts.length} things. Each one needs its own evidence and its own section:\n${pack.plan.parts.map((p, i) => `${i + 1}. ${p}`).join("\n")}` : ""}`;
+const userText = (pack: AnswerPack, question: string) => [pack.passages.map(passageBlock).join("\n\n"), packHeader(pack), askLine(pack, question)].join("\n\n");
 
+/** The deeper answers lose nothing between finding and writing: whatever was not picked still reaches the writer, one line each (Dec 25 2026: of 31 passages found on JJ Redick, 11 reached it). */
+export function withRest(pack: AnswerPack, full: AnswerPack): AnswerPack {
+  const have = new Set(pack.passages.map((p) => p.seg)), rest = full.passages.filter((p) => !have.has(p.seg)).map((p) => ({ ...p, gist: p.gist ?? p.short ?? p.text.replace(/\s+/g, " ").slice(0, 220) }));
+  return byTheme({ ...pack, passages: [...pack.passages, ...rest], notes: pack.notes.filter((n) => n.title !== GROUPED) });
+}
 /** The pack with only the chosen passages, in their old order, regrouped so the numbers and ranges match. A pick that is nearly empty falls back to the best-scored passages. */
 export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
-  let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, PICK_MAX);
-  if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, PICK_MAX).map(([, n]) => n);
+  let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, pickMax(pack));
+  if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, pickMax(pack)).map(([, n]) => n);
   const keep = new Set(at);
   return byTheme({ ...pack, thin: isThin(pack), passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
 }
@@ -68,15 +79,15 @@ export interface WriteOpt { waitMs?: number; fast?: boolean }
 export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<Written> {
   const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw failed("no AI binding", 0);
   let usd = 0, pack = full; const t0 = Date.now(), waitMs = opt.waitMs ?? WRITE_MS, price = (i: number, o: number) => costOf("terra", i, o) * (opt.fast ? 2 : 1);
-  if (full.passages.length > PICK_MAX) {
+  if (full.passages.length > pickMax(full)) {
     on("pick");
-    try { const r = await timed(ask(env, PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
+    try { const r = await timed(ask(env, full.plan.deep ? DEEP_PICK : PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
     catch { pack = keepPicked(full, []); }
-    pack = await spoken(env, pack);
+    pack = await spoken(env, pack); if (full.plan.deep) pack = withRest(pack, full);
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
-  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.fast ? { service_tier: "fast" } : {}) };
+  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over, pack.plan.deep)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.fast ? { service_tier: "fast" } : {}) };
   let why = "", inTok = 0, outTok = 0;
   for (let tries = 1; tries <= 2; tries++) {
     // a second try only when the first failed fast: nobody should wait through two slow ones
