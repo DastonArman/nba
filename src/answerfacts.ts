@@ -11,6 +11,7 @@ const DAY = 86400_000, PLAYERS = 12, RANKED = 25;
 
 /** Percentiles as people read them. A team percentile is a mid-rank out of 30, so it turns back into the rank exactly. */
 export const plainRanks = (s: string) => s
+  .replace(/(\brank ?: ?#\d+ of \d+ teams) ?, ?pct_rank ?: ?\d+(?:\.\d+)?/g, "$1") // the stats tool now gives the exact place itself (placeIn in teamnums.ts)
   .replace(/pct_rank ?: ?(\d+(?:\.\d+)?)/g, (_, v) => `rank : #${Math.min(30, Math.max(1, Math.round(30.5 - 0.3 * +v)))} of 30 teams`)
   .replace(/\b(\d+)(?:st|nd|rd|th) percentile/g, (_, v) => (+v >= 99 ? "at or near the top of the league" : `above ${v}% of regular players`));
 
