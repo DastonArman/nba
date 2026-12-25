@@ -8,8 +8,9 @@
 import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
 import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
+import { readReport } from "./gamereport";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
-import { parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type Sources, type Why, type WhyBase, type TeamBase } from "./livewhy";
+import { matchBox, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -85,7 +86,7 @@ export function sortBoard(games: GameRow[], score: (g: GameRow) => number = () =
 }
 
 /* ---------- one game ---------- */
-export interface PlayerLine { id: string; name: string; side: "home" | "away"; min: number; pts: number; reb: number; ast: number; to: number; pf: number; fgm: number; fga: number; tpm: number; tpa: number; pm: number }
+export interface PlayerLine { id: string; name: string; side: "home" | "away"; min: number; pts: number; reb: number; ast: number; to: number; pf: number; fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number; pm: number }
 export interface Baseline { ppg: number; fg: number | null; tp: number | null; tpa: number; gp: number }
 export interface Moment { side: "home" | "away"; html: string; pri: number; kind: string; who?: string; call?: string }
 /** ESPN's team line for one side, plus the makes and tries the four factors need. */
@@ -112,10 +113,10 @@ export function parseBoxLines(j: any, homeId: string): PlayerLine[] {
     for (const a of st.athletes ?? []) {
       const v: string[] = a.stats ?? []; if (!v.length || a.didNotPlay) continue;
       const pair = (l: string) => { const m = /^(\d+)-(\d+)$/.exec(v[ix(l)] ?? ""); return m ? [+m[1], +m[2]] : [0, 0]; };
-      const [fgm, fga] = pair("FG"), [tpm, tpa] = pair("3PT");
+      const [fgm, fga] = pair("FG"), [tpm, tpa] = pair("3PT"), [ftm, fta] = pair("FT");
       out.push({ id: String(a.athlete?.id ?? ""), name: String(a.athlete?.shortName ?? a.athlete?.displayName ?? "?"), side: s,
         min: num(v[ix("MIN")]), pts: num(v[ix("PTS")]), reb: num(v[ix("REB")]), ast: num(v[ix("AST")]), to: num(v[ix("TO")]), pf: num(v[ix("PF")]),
-        fgm, fga, tpm, tpa, pm: num(String(v[ix("+/-")] ?? "0").replace("+", "")) });
+        fgm, fga, tpm, tpa, ftm, fta, pm: num(String(v[ix("+/-")] ?? "0").replace("+", "")) });
     }
   }
   return out;
@@ -233,18 +234,24 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const names = new Map<string, string>();
   for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) names.set(String(a.athlete.id), String(a.athlete.shortName ?? a.athlete.displayName ?? "?"));
   const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
+  const counted = state === "post" && evs.length && players.some((p) => p.fga > 0) ? matchBox(evs, players).evs : evs;
   // the plays can trail the score box by a basket; the margin split only adds up on the plays' own score
-  const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: le.home }, away: { ...away, score: le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, base: whyBase });
+  const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: counted === evs ? le.home : home.score }, away: { ...away, score: counted === evs ? le.away : away.score }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, counted, base: whyBase });
   // same leader, one basket apart: the headline follows the score box above it
   const box = home.score - away.score, last = why ? why.diff[why.diff.length - 1].y : 0; if (why && box && Math.sign(box) === Math.sign(last) && Math.abs(box - last) <= 4) why.verdict = why.verdict.replace(/\bby \d+/, `by ${Math.abs(box)}`);
   return {
-    teams: state === "pre" ? null : parseTeamLines(j, home.id), points: evs.length ? sources(evs) : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
+    teams: state === "pre" ? null : parseTeamLines(j, home.id), points: evs.length ? sources(counted) : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), injuries, baseAsOf: null, fetchedAt,
   };
 }
 
 const emptyBase = (): WhyBase => ({ players: new Map(), teams: new Map(), league: LEAGUE_DEFAULT });
+/** A player's season shooting as the older "moments" rules read it. */
+export function lineOf(p: PlayerBase): Baseline {
+  const fgm = p.three.m + p.rim.m + p.mid.m, fga = p.three.a + p.rim.a + p.mid.a;
+  return { ppg: p.ppg, fg: fga >= 40 ? pct(fgm, fga) : null, tp: p.three.a >= 20 ? pct(p.three.m, p.three.a) : null, tpa: p.three.a, gp: p.gp };
+}
 /** Season per-game baselines from nba-stats (PBPStats totals), keyed by ESPN athlete id. */
 export async function baselines(db: D1Database | undefined, espnIds: string[], season: string): Promise<{ map: Map<string, Baseline>; asOf: string | null; why: WhyBase }> {
   const map = new Map<string, Baseline>(), why = emptyBase(); if (!db || !espnIds.length) return { map, asOf: null, why };
@@ -255,11 +262,10 @@ export async function baselines(db: D1Database | undefined, espnIds: string[], s
   for (const r of rows) {
     const v = JSON.parse(r.vals) as Record<string, number>, gp = v.GamesPlayed ?? 0;
     if (!gp) continue;
-    const fgm = (v.FG2M ?? 0) + (v.FG3M ?? 0), fga = (v.FG2A ?? 0) + (v.FG3A ?? 0);
-    map.set(String(r.espn_id), { ppg: (v.Points ?? 0) / gp, fg: fga >= 40 ? pct(fgm, fga) : null, tp: (v.FG3A ?? 0) >= 20 ? pct(v.FG3M ?? 0, v.FG3A ?? 0) : null, tpa: v.FG3A ?? 0, gp });
     if (!asOf || r.source_as_of > asOf) asOf = r.source_as_of;
     const n = (k: string) => v[k] ?? 0;
     why.players.set(String(r.espn_id), { three: { m: n("FG3M"), a: n("FG3A") }, rim: { m: n("AtRimFGM"), a: n("AtRimFGA") }, mid: { m: n("ShortMidRangeFGM") + n("LongMidRangeFGM"), a: n("ShortMidRangeFGA") + n("LongMidRangeFGA") }, ft: { m: n("FtPoints"), a: n("FTA") }, ppg: n("Points") / gp, mpg: n("Minutes") / gp, gp });
+    map.set(String(r.espn_id), lineOf(why.players.get(String(r.espn_id))!));
   }
   // team habits per game + league shooting by zone, all 30 teams
   const tt = (await db.prepare("SELECT t.espn_id, l.vals FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.season=? AND l.phase='regular' AND l.split='team' AND l.entity_kind='team'").bind(season).all<{ espn_id: string; vals: string }>()).results;
@@ -275,10 +281,11 @@ export async function baselines(db: D1Database | undefined, espnIds: string[], s
 }
 const baseCache = new Map<string, { at: number; v: Awaited<ReturnType<typeof baselines>> }>();
 
+/** ESPN ids of everyone in a game's box score. */
+export const idsIn = (j: any): string[] => (j?.boxscore?.players ?? []).flatMap((t: any) => (t.statistics?.[0]?.athletes ?? []).map((a: any) => String(a.athlete?.id ?? ""))).filter(Boolean);
 export async function loadGame(env: Env, id: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<LiveGame> {
   const j = await espnJson(`${ESPN}/summary?event=${encodeURIComponent(id)}`, fetcher, now.getTime());
-  const ids: string[] = [];
-  for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) ids.push(String(a.athlete.id));
+  const ids = idsIn(j);
   let b = baseCache.get(id);
   if (!b || now.getTime() - b.at > 600_000 || b.v.map.size === 0) {
     b = { at: now.getTime(), v: await baselines(env.STATS_DB, ids, seasonOf(now)).catch(() => ({ map: new Map<string, Baseline>(), asOf: null, why: emptyBase() })) };
@@ -579,6 +586,9 @@ async function basicsFragment(id: string, fetcher: typeof fetch, now: Date): Pro
 /** Opening a game is the opt-in: the first open before or during the game queues the pregame read (Haiku, saved once). Finished games never build one. */
 export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean> } = {}): Promise<string> {
   const now = opts.now ?? new Date();
+  // A finished game is worked out once and saved (gamereport.ts): no fetch, no Start tap, and the numbers never drift with the season averages.
+  const done = await readReport(env, id).catch(() => null);
+  if (done) { const st = await storedRead(env, id).catch(() => null); return renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false) : ""); }
   if (!(await isStarted(env, id).catch(() => false))) return basicsFragment(id, opts.fetcher ?? fetch, now);
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);

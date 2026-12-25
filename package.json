@@ -16,8 +16,9 @@
     "test:answerpack": "esbuild scripts/answerpack-test.ts --bundle --platform=node --outfile=/tmp/answerpack-test.cjs --log-level=error && node --no-warnings /tmp/answerpack-test.cjs",
     "test:writers": "esbuild scripts/writertest-test.ts --bundle --platform=node --outfile=/tmp/writertest-test.cjs --log-level=error && node --no-warnings /tmp/writertest-test.cjs",
     "test:livepre": "esbuild scripts/livepre-test.ts --bundle --platform=node --outfile=/tmp/livepre-test.cjs --log-level=error && node --no-warnings /tmp/livepre-test.cjs",
+    "test:report": "esbuild scripts/report-test.ts --bundle --platform=node --outfile=/tmp/report-test.cjs --log-level=error && node --no-warnings /tmp/report-test.cjs",
     "test:sync": "esbuild scripts/sync-test.ts --bundle --platform=node --outfile=/tmp/sync-test.cjs --log-level=error && node --no-warnings /tmp/sync-test.cjs",
-    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
+    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync report; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
     "test:brief": "esbuild scripts/brief-test.ts --bundle --platform=node --outfile=/tmp/brief-test.cjs --log-level=error && node --no-warnings /tmp/brief-test.cjs"
   },
   "devDependencies": {
