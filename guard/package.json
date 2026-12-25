@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "node scripts/backup-test.mjs"
+    "test": "node scripts/backup-test.mjs && node scripts/watch-test.mjs"
   }
 }

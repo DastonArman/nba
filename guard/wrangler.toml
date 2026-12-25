@@ -27,6 +27,11 @@ enabled = true
 binding = "BACKUPS"
 bucket_name = "nba-backups"
 
+# Alerts. The address they go to is the secret ALERT_TO.
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = ["guard@alerts.dastonarman.com"]
+
 [[d1_databases]]
 binding = "KB"
 database_name = "nba-kb"
