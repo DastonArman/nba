@@ -1,11 +1,23 @@
 # nba-guard
 
-Backs up every database each night and proves the backup can be read back. It is its own Worker, with no public address, so a bad release of the site cannot stop it.
+Backs up every database each night, and mails when something breaks. It is its own Worker, with no public address, so a bad release of the site cannot stop it.
+
+## Backups
 
 - **When:** from 09:00 UTC (4 AM ET), one run every 10 minutes until all databases are done. A run that is cut off carries on in the next one.
 - **Where:** private R2 bucket `nba-backups`. `done/<database>/<day>` exists only when that day's backup is complete. The files and `manifest.json` (tables, counts, fingerprints) are under `db/<database>/<day>/`.
 - **Kept:** the last 7 backups, 5 Sundays and 6 first-of-the-months.
 - **Back up now:** put any object at `state/backup-now`. It starts within 10 minutes, if today has no backup yet.
+
+## Alerts
+
+`src/watch.ts`, every 10 minutes. One email when something new breaks, a reminder every 3 days while it lasts, and one line on Mondays so silence is never mistaken for health.
+
+- **Errors:** the other Workers name this one in `tail_consumers`, so it sees what they log. A crash is mailed at once; an error that was caught and logged (`caught()` in `src/log.ts`) the third time in a day. The same error is not mailed again for 7 days.
+- **The site's own checks:** every alert in `kb_report` `watch:latest`. Add new checks there (`src/kbwatch.ts`), not here.
+- **What only an outsider can see:** the site does not answer, its schedule stopped, a backup is late.
+
+It sends from `alerts.dastonarman.com` (Cloudflare Email Sending) to the secret `ALERT_TO`. What was mailed is in the bucket at `state/alerts.json`.
 
 ## Restore
 
@@ -20,4 +32,4 @@ For a mistake noticed within 30 days, D1 Time Travel is quicker: `npx wrangler d
 
 ## Tests
 
-`npm run typecheck && npm test`: backs up, damages and restores local databases built from the real migrations.
+`npm run typecheck && npm test`: backs up, damages and restores local databases built from the real migrations, and checks what gets mailed and what does not.

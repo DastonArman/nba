@@ -1,6 +1,6 @@
 import { dumpTable, gzip, readSchema, type Schema, type TableDump } from "./dump";
 
-export interface Env { BACKUPS: R2Bucket; KB: D1Database; STATS: D1Database; KEEP: D1Database; RESTORE?: D1Database }
+export interface Env { BACKUPS: R2Bucket; KB: D1Database; STATS: D1Database; KEEP: D1Database; RESTORE?: D1Database; EMAIL?: SendEmail; ALERT_TO?: string }
 export const DATABASES = { "nba-kb": "KB", "nba-stats": "STATS", "nba-kb-keep": "KEEP" } as const;
 export type DbName = keyof typeof DATABASES;
 export interface Manifest { v: 1; db: DbName; day: string; started: string; finished: string; schema: Schema; tables: TableDump[]; rows: number; bytes: number; stored: number }

@@ -1,6 +1,6 @@
 # NBA knowledge site
 
-Three Workers: `src/` is `nba-kb` (the site; merging to `main` deploys it), `stats/` is `nba-stats` (writes the stats database; does not deploy on merge) and `guard/` is `nba-guard` (nightly backups and restore, see `guard/README.md`; deploys on merge). `src/` may import from `stats/src/`, and only reads the stats database.
+Three Workers: `src/` is `nba-kb` (the site; merging to `main` deploys it), `stats/` is `nba-stats` (writes the stats database; does not deploy on merge) and `guard/` is `nba-guard` (nightly backups, alert emails, see `guard/README.md`; deploys on merge). `src/` may import from `stats/src/`, and only reads the stats database.
 
 ## One home for each fact
 
@@ -35,4 +35,4 @@ The Cloudflare preview check is red on every pull request because of an old buil
 
 ## Errors
 
-Work nobody is waiting on (cron, background writes) must not swallow a failure: use `.catch(caught("fixed name"))` from `src/log.ts`, never `.catch(() => undefined)`. It lands in Cloudflare's logs and error groups. Keep the name free of ids so repeats group together. Use `console.warn` for a failure that retries by itself.
+Work nobody is waiting on (cron, background writes) must not swallow a failure: use `.catch(caught("fixed name"))` from `src/log.ts`, never `.catch(() => undefined)`. It lands in Cloudflare's logs and error groups. Keep the name free of ids so repeats group together. Use `console.warn` for a failure that retries by itself: `console.error` three times in a day sends an email.
