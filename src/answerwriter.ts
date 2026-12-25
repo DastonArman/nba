@@ -39,6 +39,11 @@ const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["p
 export const askLine = (pack: AnswerPack, question: string) => `Question: ${question}${pack.plan.parts?.length ? `\nIt asks ${pack.plan.parts.length} things. Each one needs its own evidence and its own section:\n${pack.plan.parts.map((p, i) => `${i + 1}. ${p}`).join("\n")}` : ""}`;
 const userText = (pack: AnswerPack, question: string) => [pack.passages.map(passageBlock).join("\n\n"), packHeader(pack), askLine(pack, question)].join("\n\n");
 
+/** The deeper answers lose nothing between finding and writing: whatever was not picked still reaches the writer, one line each (Dec 25 2026: of 31 passages found on JJ Redick, 11 reached it). */
+export function withRest(pack: AnswerPack, full: AnswerPack): AnswerPack {
+  const have = new Set(pack.passages.map((p) => p.seg)), rest = full.passages.filter((p) => !have.has(p.seg)).map((p) => ({ ...p, gist: p.gist ?? p.short ?? p.text.replace(/\s+/g, " ").slice(0, 220) }));
+  return byTheme({ ...pack, passages: [...pack.passages, ...rest], notes: pack.notes.filter((n) => n.title !== GROUPED) });
+}
 /** The pack with only the chosen passages, in their old order, regrouped so the numbers and ranges match. A pick that is nearly empty falls back to the best-scored passages. */
 export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
   let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, pickMax(pack));
@@ -78,7 +83,7 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
     on("pick");
     try { const r = await timed(ask(env, full.plan.deep ? DEEP_PICK : PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
     catch { pack = keepPicked(full, []); }
-    pack = await spoken(env, pack);
+    pack = await spoken(env, pack); if (full.plan.deep) pack = withRest(pack, full);
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");

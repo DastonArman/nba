@@ -4,7 +4,7 @@
  */
 export type Kind = "checkin" | "why" | "rank" | "catchup" | "didhe" | "injury" | "other";
 export type Topic = "iq" | "trade_cap" | "insider" | "off_court" | "analytics";
-export interface Plan { kind: Kind; topic: Topic; players: string[]; teams: string[]; people: string[]; staff?: string[]; parts?: string[]; deep?: boolean; queries: string[]; focus: string[]; days: number; rank_by: "best" | "worst" | null; rank_pool: "players" | "teams" | "contracts" | "rookies" | "injuries" | "topics" | null }
+export interface Plan { kind: Kind; topic: Topic; players: string[]; teams: string[]; people: string[]; staff?: string[]; parts?: string[]; terms?: string[]; deep?: boolean; queries: string[]; focus: string[]; days: number; rank_by: "best" | "worst" | null; rank_pool: "players" | "teams" | "contracts" | "rookies" | "injuries" | "topics" | null }
 
 export const TEAMS_FULL = ["Atlanta Hawks", "Boston Celtics", "Brooklyn Nets", "Charlotte Hornets", "Chicago Bulls", "Cleveland Cavaliers", "Dallas Mavericks", "Denver Nuggets", "Detroit Pistons", "Golden State Warriors", "Houston Rockets", "Indiana Pacers", "Los Angeles Clippers", "Los Angeles Lakers", "Memphis Grizzlies", "Miami Heat", "Milwaukee Bucks", "Minnesota Timberwolves", "New Orleans Pelicans", "New York Knicks", "Oklahoma City Thunder", "Orlando Magic", "Philadelphia 76ers", "Phoenix Suns", "Portland Trail Blazers", "Sacramento Kings", "San Antonio Spurs", "Toronto Raptors", "Utah Jazz", "Washington Wizards"];
 const NICK: Record<string, string> = { cavs: "Cleveland Cavaliers", mavs: "Dallas Mavericks", wolves: "Minnesota Timberwolves", sixers: "Philadelphia 76ers", blazers: "Portland Trail Blazers", okc: "Oklahoma City Thunder", dubs: "Golden State Warriors", pels: "New Orleans Pelicans", griz: "Memphis Grizzlies", nugs: "Denver Nuggets" };
@@ -38,11 +38,12 @@ focus: up to 6 single lowercase words that a passage on exactly this question wo
 days: how far back matters: 0 for the whole season, 30 for "last month", 7 for "this week".
 rank_by and rank_pool: only for rank and league-wide catchup questions, otherwise "none".`;
 /** The deeper answers (jobs_settings chat_depth = 1) also look up a coach by name and keep every part of the question. */
-export const DEEP_PLAN_SCHEMA = { ...PLAN_SCHEMA, required: [...PLAN_SCHEMA.required, "staff", "parts"], properties: { ...PLAN_SCHEMA.properties, staff: strs, parts: strs } };
+export const DEEP_PLAN_SCHEMA = { ...PLAN_SCHEMA, required: [...PLAN_SCHEMA.required, "staff", "parts", "terms"], properties: { ...PLAN_SCHEMA.properties, staff: strs, parts: strs, terms: strs } };
 export const DEEP_PLAN_SYSTEM = `${PLAN_SYSTEM}
 
 staff: coaches and front office people the question names, by full name ("redick" is JJ Redick), never players or media.
-parts: when the question asks more than one thing, each thing it asks as its own short question, in its order, at most 5, adding nothing it does not ask. One thing asked: an empty list.`;
+parts: when the question asks more than one thing, each thing it asks as its own short question, in its order, at most 5, adding nothing it does not ask. One thing asked: an empty list.
+terms: the subject words of this question, 1 to 6 single words or two-word phrases in lower case. Every one-line note in the library is searched for them, so give each word an analyst would really use for this subject and its close variants ("zone"; "apron", "luxury tax"; "trade", "deadline"; "double", "physical", "guarding" for how a big star is defended). No names, and no words that fit any question, like "good", "team", "season" or "play". A general question about how someone or a team is doing: an empty list.`;
 
 /** The planner's own call comes first. This catches the plain cases it files as a check-in: "injury outlook on Edwards", "when is he back". */
 export const asksInjury = (q: string) => !/\b(why|affect|impact|without|trade|replac|best|worst|rank|top \d+)/i.test(q) && (/\binjur|\bhurt\b|\bsurger|\brehab|\bsidelined\b|\btimetable\b/i.test(q) || /\b(when|how (?:long|soon|close))\b.*\b(back|return\w*|out|play again|playing again)\b/i.test(q));
@@ -77,7 +78,7 @@ export function cleanPlan(p: any, question: string): Plan {
   // whether it will last is what his best analysts are for, so it always gets its own search (Daston, Dec 22 2026)
   const about = players[0] ?? teams[0] ?? teamsIn(question)[0], lasts = kind === "injury" ? [`${about} injury update expected return timetable`] : (kind === "why" || kind === "checkin") && about ? [`${about} sustainable or shooting luck and small sample`] : [];
   const names = new Set([...players, ...teams, ...arr(p?.staff, 2)].join(" ").toLowerCase().split(/[^a-z]+/));
-  return { kind, topic, players, teams: kind === "checkin" || (kind === "injury" && players.length) ? [] : [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: peopleIn(arr(p?.people, 2), question), staff: named(arr(p?.staff, 2), question), parts: arr(p?.parts, 5).length > 1 ? arr(p?.parts, 5).map((x) => x.slice(0, 160)) : [],
+  return { kind, topic, players, teams: kind === "checkin" || (kind === "injury" && players.length) ? [] : [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: peopleIn(arr(p?.people, 2), question), staff: named(arr(p?.staff, 2), question), parts: arr(p?.parts, 5).length > 1 ? arr(p?.parts, 5).map((x) => x.slice(0, 160)) : [], terms: arr(p?.terms, 6).map((x) => x.toLowerCase().replace(/[%_]/g, "").trim()).filter((x) => x.length > 2),
     queries: [...(queries.length ? queries : [question.slice(0, 200)]), ...lasts], focus: arr(p?.focus, 6).map((x) => x.toLowerCase()).filter((x) => /^[a-z-]{3,}$/.test(x) && !names.has(x)), days,
     rank_by: p?.rank_by === "best" || p?.rank_by === "worst" ? p.rank_by : null, rank_pool: ["players", "teams", "contracts", "rookies", "injuries", "topics"].includes(p?.rank_pool) ? p.rank_pool : null };
 }

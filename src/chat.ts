@@ -300,7 +300,7 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   const terra = async (began: () => void): Promise<Draft> => {
     const w = await pickAndWrite(env, full, o.question, today(), o.lens, {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); });
     extraUsd += w.usd;
-    o.trace.push({ step: "write", writer: "terra", ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, picked: w.pack.passages.map((p) => p.seg) });
+    o.trace.push({ step: "write", writer: "terra", ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, picked: w.pack.passages.filter((p) => !p.gist).map((p) => p.seg), lines: w.pack.passages.filter((p) => p.gist).length });
     return { by: "terra", pack: w.pack, st: stamp(w.text, w.pack), seen: "", err: null };
   };
   const haiku = async (quiet: boolean): Promise<Draft> => {
