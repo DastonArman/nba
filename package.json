@@ -18,7 +18,8 @@
     "test:livepre": "esbuild scripts/livepre-test.ts --bundle --platform=node --outfile=/tmp/livepre-test.cjs --log-level=error && node --no-warnings /tmp/livepre-test.cjs",
     "test:report": "esbuild scripts/report-test.ts --bundle --platform=node --outfile=/tmp/report-test.cjs --log-level=error && node --no-warnings /tmp/report-test.cjs",
     "test:sync": "esbuild scripts/sync-test.ts --bundle --platform=node --outfile=/tmp/sync-test.cjs --log-level=error && node --no-warnings /tmp/sync-test.cjs",
-    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync report; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
+    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync report share; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
+    "test:share": "esbuild scripts/share-test.ts --bundle --platform=node --outfile=/tmp/share-test.cjs --log-level=error && node --no-warnings /tmp/share-test.cjs",
     "test:brief": "esbuild scripts/brief-test.ts --bundle --platform=node --outfile=/tmp/brief-test.cjs --log-level=error && node --no-warnings /tmp/brief-test.cjs"
   },
   "devDependencies": {
