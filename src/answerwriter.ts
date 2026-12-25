@@ -7,7 +7,7 @@ import type { Env } from "./ingest";
 import { sentWindow } from "./kbtools";
 import { getSetting } from "./jobs";
 import { callHaiku } from "./livepre";
-import { isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
+import { DIRECT, isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
 import { byTheme, GROUPED } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
 import { costOf, readChat, WRITERS, type Reply } from "./writertest";
@@ -48,7 +48,9 @@ export function withRest(pack: AnswerPack, full: AnswerPack): AnswerPack {
 export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
   let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, pickMax(pack));
   if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, pickMax(pack)).map(([, n]) => n);
-  const keep = new Set(at);
+  // Haiku left out 13 of 14 passages on the Lakers with and without LeBron, September talk mostly, and they were the point of the question (Dec 25 2026)
+  const direct = pack.passages.map((p, i) => [p.score, i + 1, p.why] as const).filter(([, , why]) => why === DIRECT).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, n]) => n);
+  const keep = new Set([...at, ...direct]);
   return byTheme({ ...pack, thin: isThin(pack), passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
 }
 
