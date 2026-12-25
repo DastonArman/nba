@@ -169,7 +169,10 @@ ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "sho
   ok(/data-view="wp" aria-pressed="true"/.test(html) && /data-view="margin" aria-pressed="false"/.test(html) && html.indexOf('class="cv vw"') < html.indexOf('class="cv vm"') && LIVE_CSS.includes(".vm{display:none}") && /% chance to win|coin flip/.test(html), "chart selector: win probability first, margin one tap away");
   { const late = parseSummary({ ...J, winprobability: [...J.winprobability, { playId: J.plays[2].id, homeWinPercentage: 0.03 }] }, new Map(), 1), pct = (h: string) => h.match(/<small>(\w+ \d+%)/)?.[1];
     ok(pct(renderGame(late)) === pct(html) && late.why!.verdict === w.verdict, "a late ESPN correction for an old play doesn't become the current win chance"); }
-  ok(!renderGame({ ...gj, wp: [] }).includes('class="sw"') && renderGame({ ...gj, wp: [] }).includes("ahead above"), "no win chance from ESPN: margin alone, no selector");
+  ok(!renderGame({ ...gj, wp: [] }).includes('class="sw"') && renderGame({ ...gj, wp: [] }).includes("HOU ahead</span>"), "no win chance from ESPN: margin alone, no selector");
+  { const spots = [...html.matchAll(/<rect width="300" height="([\d.]+)"\/>|class="an sd" style="left:[\d.]+%;top:([\d.]+)px;color:[^"]*">(\w+) /g)], bad: string[] = []; let mid = 0, n = 0;
+    for (const m of spots) { if (m[1]) { mid = +m[1]; continue; } n++; if (m[3] === "HOU" ? +m[2] + 13 > mid : +m[2] < mid || +m[2] + 13 > 112) bad.push(m[0]); }
+    ok(n === 4 && !bad.length, `team names sit in their own half of both charts ${bad[0] ?? ""}`); }
   J.header.competitions[0].status.type.state = "post";
   ok(!parseSummary(J, new Map(), 1).why!.rows.some((r) => /^likely/.test(r.call ?? "")), "no predictions after the final");
   ok(who({ id: "13", abbr: "LAL", name: "Los Angeles Lakers", short: "Lakers", score: 0 }).n === "the Lakers" && who({ id: "22", abbr: "POR", name: "Portland Trail Blazers", short: "Blazers", score: 0 }).n === "Portland", "team names in sentences");

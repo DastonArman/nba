@@ -295,8 +295,9 @@ export const LIVE_CSS = `
 .sw small{font-size:12px;font-weight:400;white-space:nowrap}.sw button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .sw button[aria-pressed=true]{background:var(--acc);color:var(--card)}
 .wpb{position:relative;margin-top:4px}.wpb .an{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:700;line-height:13px;white-space:nowrap;text-shadow:0 0 3px var(--card),0 0 3px var(--card),0 0 3px var(--card)}
+.wpb .sd{transform:none}
 .wpb .tn{position:absolute;left:0;transform:translateY(-100%);font-size:9.5px;line-height:11px;color:var(--mut)}
-.qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;transform:translateX(-50%)}
+.qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
 .why .none{border:0;padding:10px 0;background:none;font-size:14px;color:var(--mut)}
 .wpw{background:var(--card);border:1px solid var(--line);padding:8px 10px 4px}.wpw .lab b{color:var(--fg)}
 .wp{display:block;width:100%}
@@ -336,8 +337,9 @@ function chartBox(g: LiveGame, view: "margin" | "wp"): string {
   const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" ? !md : g.wp.length < 2) return "";
   const M = view === "margin", W = 300, H = 112, ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
   const end = ln ? Math.max(ln[ln.length - 1].x, g.state === "post" ? 2880 : 0) || 1 : 1;
-  // margin: each side gets the room it used, at least 6 points, plus a little air; win chance is always 0 to 100
-  const hi = M ? Math.max(6, ...md!.map((q) => q.y)) * 1.12 : 1, lo = M ? Math.max(6, ...md!.map((q) => -q.y)) * 1.12 : 0, yOf = (v: number) => ((hi - v) / (hi + lo)) * H, mid = M ? yOf(0) : H / 2;
+  // margin: each side gets the room it used, at least 6 points, plus a little air, and always enough for its team's label; win chance is always 0 to 100
+  const up = M ? Math.max(6, ...md!.map((q) => q.y)) * 1.12 : 1, dn = M ? Math.max(6, ...md!.map((q) => -q.y)) * 1.12 : 0;
+  const hi = M ? Math.max(up, dn / 4) : 1, lo = M ? Math.max(dn, up / 4) : 0, yOf = (v: number) => ((hi - v) / (hi + lo)) * H, mid = M ? yOf(0) : H / 2;
   const xy: [number, number][] = [];
   if (!ln) g.wp.forEach((v, i) => xy.push([(i / (g.wp.length - 1)) * W, (1 - v) * H]));
   else for (const q of ln) { const x = (q.x / end) * W; if (M && xy.length) xy.push([x, xy[xy.length - 1][1]]); xy.push([x, yOf(q.y)]); } // a margin holds until the next basket
@@ -345,16 +347,28 @@ function chartBox(g: LiveGame, view: "margin" | "wp"): string {
   const breaks = ln ? [720, 1440, 2160, 2880].filter((t) => t < end - 60).map((t) => ({ x: t / end, l: t === 1440 ? "Half" : `End Q${t / 720}` })) : [];
   const tens = M ? [-40, -30, -20, -10, 10, 20, 30, 40].filter((v) => v < hi && v > -lo) : [];
   // each label takes the spot nearest its run that covers the least line and no earlier label (a label is about 31% wide, 13px tall)
-  const put: [number, number][] = [], seen = Array.from({ length: 100 }, () => [Infinity, -Infinity]);
+  const put: [number, number, number][] = [], seen = Array.from({ length: 100 }, () => [Infinity, -Infinity]);
   for (let i = 1; i < xy.length; i++) for (let k = Math.floor(xy[i - 1][0] / 3); k <= Math.min(99, Math.floor(xy[i][0] / 3)); k++) { seen[k][0] = Math.min(seen[k][0], xy[i - 1][1], xy[i][1]); seen[k][1] = Math.max(seen[k][1], xy[i - 1][1], xy[i][1]); }
+  // each team's label sits inside its own half: the outer left corner, or the nearest spot there that is clear of the line
+  const side = (t: LiveGame["home"], a: number, b: number, edge: number, text: string) => {
+    let best = { x: 0, top: 0, n: Infinity };
+    for (let x = 0; x <= 75; x += 5) for (let top = a; top <= Math.max(a, b - 13); top += 1) {
+      const n = seen.slice(x, x + 26).filter(([p, q]) => q > top - 1 && p < top + 14).length * 10 + x / 5 + Math.abs(top - edge) / 6 + (x < 8 && tens.some((v) => yOf(v) > 10 && yOf(v) - 11 < top + 13 && yOf(v) > top) ? 1.5 : 0);
+      if (n < best.n) best = { x, top, n };
+    }
+    put.push([best.x + 12.5, best.top, 12.5]);
+    return `<span class="an sd" style="left:${best.x}%;top:${best.top.toFixed(1)}px;color:${t.color}">${esc(t.abbr)} ${text}</span>`;
+  };
+  const sides = side(g.home, 1, mid - 1, 1, M ? "ahead" : "above") + side(g.away, mid + 1, H - 1, H - 14, M ? "ahead" : "below");
+  const nums = tens.filter((v) => yOf(v) > 10 && !put.some(([a, b, h]) => a - h < 8 && yOf(v) - 11 < b + 13 && yOf(v) > b)); // a gridline number never sits under a team name
   const labels = ln ? [...w!.labels].sort((a, b) => a.x - b.x).map((l) => {
     const c = Math.min(82, Math.max(18, (100 * l.x) / end)), at = seen[Math.min(99, Math.floor((100 * l.x) / end))], y0 = Number.isFinite(at[0]) ? (at[0] + at[1]) / 2 : mid; let best = { x: c, top: 0, n: Infinity };
     for (const x of [c, c - 8, c + 8, c - 16, c + 16]) for (let top = 0; top <= H - 13; top += 3) {
       if (x < 17 || x > 83) continue;
-      const n = seen.filter(([a, b], k) => Math.abs(k - x) < 16 && b > top - 1 && a < top + 14).length + (put.some(([a, b]) => Math.abs(a - x) < 33 && Math.abs(b - top) < 14) ? 1e4 : 0) + (mid > top && mid < top + 13 ? 2 : 0) + Math.abs(x - c) / 20 + Math.abs(top + 6 - y0) / 30;
+      const n = seen.filter(([a, b], k) => Math.abs(k - x) < 16 && b > top - 1 && a < top + 14).length + (put.some(([a, b, h]) => Math.abs(a - x) < h + 16.5 && Math.abs(b - top) < 14) ? 1e4 : 0) + (mid > top && mid < top + 13 ? 2 : 0) + Math.abs(x - c) / 20 + Math.abs(top + 6 - y0) / 30;
       if (n < best.n) best = { x, top, n };
     }
-    put.push([best.x, best.top]);
+    put.push([best.x, best.top, 16.5]);
     return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text)}</span>`; }).join("") : "";
   const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
   const k = `${M ? "m" : "w"}${g.id}-${Math.round(end)}`, hl = (y: number, c: string) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
@@ -362,9 +376,8 @@ function chartBox(g: LiveGame, view: "margin" | "wp"): string {
 <defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>
 <polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#${k}u)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#${k}d)"/>
 ${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), "var(--line)")).join("")}${hl(mid, "var(--mut)")}
-<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${tens.filter((v) => yOf(v) > 10).map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${labels}</div>
-${breaks.length ? `<div class="qt4">${breaks.map((b) => `<span style="left:${(100 * b.x).toFixed(1)}%">${b.l}</span>`).join("")}</div>` : ""}
-<div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} ${M ? "ahead above" : "above"}</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} ${M ? "ahead below" : "below"}</span></div></div></div>`;
+<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}</div>
+${breaks.length ? `<div class="qt4">${breaks.map((b) => `<span style="left:${(100 * b.x).toFixed(1)}%">${b.l}</span>`).join("")}</div>` : ""}</div></div>`;
 }
 /** Win chances in game order. ESPN appends late corrections to its own list, so that list's last entry can be a quarter old. */
 const wps = (g: LiveGame) => (g.why && g.why.line.length > 1 ? g.why.line.map((q) => q.p) : g.wp);

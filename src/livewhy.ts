@@ -343,7 +343,7 @@ function lineTitle(g: WhyInput, evs: Ev[], sc: Ev[], W: Record<HA, { n: string; 
   if (!cur) title = changes >= 8 ? `Tied, after ${changes} lead changes` : Math.max(maxH, maxA) >= 10 ? `${cap(W[maxH > maxA ? "home" : "away"].n)} led by ${Math.max(maxH, maxA)}; it's tied now` : "Neither side can pull away";
   else if (mT === 0 && end > 600) title = `${cap(t.n)} ${has(t, live ? "hasn't" : "never", live ? "haven't" : "never")} led${live ? " all game" : ""}`;
   else if (mT >= 12) title = live ? `${cap(l.n)} ${has(l, "has", "have")} erased a ${mT}-point deficit` : `${cap(l.n)} came back from ${mT} down`;
-  else if (mL - m >= 10 && mL >= 14) title = live ? `${poss({ n: cap(l.n) })} ${mL}-point lead is down to ${m}` : `${cap(l.n)} held on after leading by ${mL}`;
+  else if (mL - m >= 10 && mL >= 14 && (live || m <= 10)) title = live ? `${poss({ n: cap(l.n) })} ${mL}-point lead is down to ${m}` : `${cap(l.n)} held on after leading by ${mL}`;
   else if (changes >= 8 && m <= 8) title = live ? `${changes} lead changes so far` : `${changes} lead changes before ${l.n} got away`;
   else if (hold && m >= 5 && end - hold > 240) title = live ? `${cap(l.n)} ${has(l, "has", "have")} led since ${pn(when(hold))}` : `${cap(l.n)} took the lead for good in ${pn(when(hold))}`;
   else if (hold && end - hold <= 240 && end > 1000) { const n = Math.max(1, Math.ceil((end - hold) / 60)), back = sc.some((e) => e.t < hold && Math.sign(e.home - e.away) === Math.sign(cur)) ? "retook" : "took"; title = `${cap(l.n)} ${live ? `just ${back} the lead` : `${back} the lead for good in the last ${n > 1 ? `${n} minutes` : "minute"}`}`; }
