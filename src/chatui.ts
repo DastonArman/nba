@@ -202,7 +202,7 @@ export function sharedPage(r: SharedRun) {
   const shows = [...new Set((r.sources ? JSON.parse(r.sources) : []).map((s: { show: string | null }) => cleanShow(s.show)).filter(Boolean))] as string[];
   const day = new Date(r.at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
   const data = { question: q, answer: text, when: day, chart: chartOf(r.chart), sources: [] };
-  const script = JS + `const c=card(${JSON.stringify(data).replace(/</g, "\\u003c")});$(".tag",c).remove();$("#one").appendChild(c);`;
+  const script = JS + `const c=card(${JSON.stringify(data).replace(/</g, "\\u003c")});$(".tag",c).remove();$(".by",c).remove();$("#one").appendChild(c);`;
   const res = page(q, `<div id="one"></div>${shows.length ? `<p class="sub">From ${esc(shows.join(", "))}</p>` : ""}`, { script, css: CHART_CSS,
     head: `<meta name="robots" content="noindex"><meta property="og:type" content="article"><meta property="og:title" content="${esc(q)}"><meta property="og:description" content="${esc(about)}">` });
   res.headers.set("x-robots-tag", "noindex, nofollow"); res.headers.set("referrer-policy", "no-referrer");
