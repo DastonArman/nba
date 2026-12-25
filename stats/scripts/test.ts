@@ -220,7 +220,7 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   const q: any = await queryTeam(tdb, { team: "T1" }, new Date("2026-12-18"));
   ok(q.ok && q.ratings[0].label === "Net rating" && q.as_of && q.url && q.games === 25, "queryTeam: ratings block with as-of date, url, games");
   ok(q.four_factors.offense.length === 4 && q.four_factors.defense.length === 4 && q.lineups.length === 1 && q.lineups[0].possessions === 400, "queryTeam: four factors both sides + lineups >= 100 poss");
-  ok(q.on_off.length === 1 && /min\)/.test(q.on_off[0].display) && q.on_off[0].minutes_on === 800, "queryTeam: on/off carries minutes on and off");
+  ok(q.on_off.length === 1 && /min\)/.test(q.on_off[0].display) && q.on_off[0].minutes_on === 800 && oo.minutes_off === 400, "queryTeam: on/off carries minutes on and off");
   ok(/noise|net rating/i.test(q.noise) && (await queryTeam(tdb, { team: "Nowhere" }) as any).ok === false, "queryTeam: noise tag; unknown team is an error");
 }
 

@@ -33,8 +33,9 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   ok(/First half shots\. UTAH: 8 of 20 on threes/.test(facts) && /Of Keyonte George's 17 assists, 7 were for threes/.test(facts) && /The bench scored 13 of 114\./.test(facts), "the notes say how each half was played, who set up what, and the bench");
   { const d = copy(good); d.reasons.push({ head: "Bad.", text: "They made 99 stops.", used: [] }); const s = finish(d, draftTrouble(d, notes, r), notes, r)!; ok(s.reasons.length === 2, "a reason that fails is left out"); ok(s.players[0].key === "30 pts" && s.players[1].key === "-20", "player numbers come from the box score"); ok(s.sources.length === 1, "only used sources are listed"); }
   ok(finish(good, [{ at: "verdict" }], notes, r) === null, "no page without a verdict that passed");
-  { let calls = 0; const w = await writeStory(r, notes, async () => { calls++; const d = copy(good); if (calls === 1) d.verdict = "Utah won by 55."; return { data: d, usd: 0.01 }; }); ok(calls === 2 && w.usd === 0.02 && !w.notes.length, "one repair, both calls counted"); }
-  { let calls = 0; await writeStory(r, notes, async () => { calls++; return { data: good, usd: 0.01 }; }); ok(calls === 1, "no second call when nothing is wrong"); }
+  { let calls = 0; const w = await writeStory(r, notes, async () => { calls++; const d = copy(good); if (calls === 1) d.verdict = "Utah won by 55."; return { data: d, usd: 0.01 }; }); ok(calls === 2 && w.usd === 0.02 && w.notes.length === 1, "one repair, both calls counted"); }
+  { let calls = 0; const w = await writeStory(r, notes, async () => { calls++; const d = copy(good); d.reasons.push(copy(good.reasons[0]), { head: "Bad.", text: "They made 99 stops.", used: [] }); return { data: d, usd: 0.01 }; }); ok(calls === 1 && w.story.reasons.length === 3, "one bad line is left out without paying for a second call"); }
+  { let calls = 0; await writeStory(r, notes, async () => { calls++; const d = copy(good); d.reasons.push(d.reasons[0]); return { data: d, usd: 0.01 }; }); ok(calls === 1, "no second call when nothing is wrong"); }
   ok(JSON.stringify(storySchema(["A B"])).includes('"enum":["A B"]'), "only players in the game can be named");
   // clips
   const seg = (item: number, idx: number, title: string, text: string) => ({ id: item * 100 + idx, item, idx, speaker: "X", text, show: "S", title, url: null, at: "2026-12-24T03:00", block: 0, probably: 0 });
@@ -55,7 +56,7 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   const now = new Date("2026-12-24T12:00:00Z"), ask = async () => ({ data: good, usd: 0.013 });
   ok((await storyTick(env, now, { ask })) === null && !row(), "off: nothing is written"); set("game_story", "preview");
   ok(readyAt("2026-12-23") === Date.parse("2026-12-24T10:45:00Z"), "ready the next morning"); ok((await storyTick(env, new Date("2026-12-24T09:00:00Z"), { ask })) === null && !row(), "not before the morning");
-  ok(await buildStory(env, r.id, now, { ask, notes }), "written"); ok(row().status === "ok" && Math.abs(row().usd - 0.013) < 1e-9, "the real cost replaces the hold");
+  good.reasons.push(copy(good.reasons[0])); ok(await buildStory(env, r.id, now, { ask, notes }), "written"); ok(row().status === "ok" && Math.abs(row().usd - 0.013) < 1e-9, "the real cost replaces the hold");
   ok((await readStory(env, r.id)) === null && (await readStory(env, r.id, true)) !== null, "preview shows only when asked for");
   ok(!/fell apart/.test(await nightResults(env, r.night)) && /fell apart/.test(await nightResults(env, r.night, true)), "the night's list follows the same switch"); set("game_story", "on"); ok((await readStory(env, r.id)) !== null, "on shows everyone");
   await buildStory(env, r.id, now, { notes, ask: async () => { throw Object.assign(new Error("x"), { usd: 0.02 }); } }); ok(row().status === "ok" && row().story && Math.abs(row().usd - 0.033) < 1e-9, "a failed rewrite keeps the story and counts its cost");

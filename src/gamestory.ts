@@ -13,6 +13,7 @@ import { fold, personKey } from "./answerpack";
 import { unzip, type GameReport } from "./gamereport";
 import { gameText } from "./gamenotes";
 import { parsePlays, sources, stints, type Ev, type HA, type PlayerBase } from "./livewhy";
+import { isSponsorRead } from "./kbtools";
 import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
 import { queryTeam } from "../stats/src/teamquery";
@@ -20,7 +21,7 @@ import { readQuotes } from "../stats/src/quotes";
 
 export const STORY_V = 1;
 export const STORY_CAP_USD = 5; // a month: his OK was for $3 to $4
-const HOLD = 0.06, MAX_WRITES = 2, MAX_TRIES = 3, CLIP_CHARS = 18_000, MORE = 2500;
+const HOLD = 0.06, MAX_WRITES = 2, MAX_TRIES = 3, CLIP_CHARS = 10_000, MORE = 2500;
 export const STATS = ["points", "rebounds", "assists", "turnovers", "plus-minus", "shooting", "threes", "free throws"] as const;
 export interface StorySource { name: string; date: string; url: string | null }
 export interface Point { head: string; text: string }
@@ -94,6 +95,9 @@ interface Seg { id: number; item: number; idx: number; speaker: string | null; t
 const nicks = (t: { short: string; name: string }) => [...new Set([t.short, t.name.split(" ").pop()!, ...(t.short === "Timberwolves" ? ["Wolves"] : t.short === "Cavaliers" ? ["Cavs"] : t.short === "76ers" ? ["Sixers", "Philly"] : t.short === "Mavericks" ? ["Mavs"] : [])])];
 const safeUrl = (u: string | null) => (u && /^https:\/\/(?:www\.)?(?:hoopsrumors\.com|talkbasket\.net|bsky\.app)\//.test(u) ? u : null); // show links can hold a private feed token
 const hits = (t: string, names: string[]) => names.reduce((n, x) => n + (t.match(new RegExp(`\\b${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"))?.length ?? 0), 0);
+/** Words that mean someone is explaining how the game was played. */
+const HOW = /\b(?:defen[cs]\w*|offen[cs]\w*|coverage|drop|switch\w*|zone|match-?ups?|paint|rim|threes?|shots?|turnovers?|rebound\w*|glass|transition|line-?ups?|bench|starters?|adjust\w*|pick.and.roll|screens?|trap\w*|doubl\w*|guard\w*|minutes|quarter|fouls?|size|pace|rotations?|attack\w*|drives?|driving|because|effort|spacing|post|layups?)\b/g;
+const pieces = (t: string) => { const out: string[] = []; let c = ""; for (const x of t.replace(/\s+/g, " ").split(/(?<=[.!?]) (?=[A-Z])/)) { if (c && c.length + x.length > 650) { out.push(c); c = ""; } c = c ? `${c} ${x}` : x; } if (c) out.push(c.slice(0, 1400)); return out; };
 /** The parts of shows and posts that came out after the game and talk about both teams, best first, kept whole and in order. */
 export function pickClips(r: GameReport, segs: Seg[], iq: (who: string) => string | null, room = CLIP_CHARS): { segs: Seg[]; score: number }[] {
   const names = (s: HA) => [...nicks(r[s]), ...r.players.filter((p) => p.side === s && p.min >= 12).map((p) => last(p.full))], H = names("home"), A = names("away"), TH = nicks(r.home), TA = nicks(r.away);
@@ -104,7 +108,13 @@ export function pickClips(r: GameReport, segs: Seg[], iq: (who: string) => strin
     return { segs: g.sort((x, y) => x.idx - y.idx), score: both >= 1 && Math.min(h, a) >= (long ? 4 : 1) ? (Math.min(h, a) / Math.max(1, t.length / 1500)) * top + (long ? 2 : 0) : 0 };
   }).filter((g) => g.score > 0).sort((x, y) => y.score - x.score);
   const out: { segs: Seg[]; score: number }[] = []; let left = room;
-  for (const g of own) { const keep: Seg[] = []; for (const s of g.segs.filter((x) => x.text.length >= 90)) { const n = Math.min(s.text.length, 1400); if (left < n) break; left -= n; keep.push(s); } if (keep.length) out.push({ ...g, segs: keep }); if (left < 300) break; }
+  for (const g of own) {
+    // a host can talk for ten minutes without a break: cut into pieces, keep the ones that explain the game, and put them back in order
+    const bits = g.segs.flatMap((s) => pieces(s.text).map((text, k) => ({ s, k, text }))).filter((x) => x.text.length >= 90 && !isSponsorRead(x.text) && !/locked on podcast network|your first listen/i.test(x.text))
+      .map((x) => ({ ...x, v: (new Set(x.text.toLowerCase().match(HOW) ?? []).size + Math.min(4, hits(x.text, [...H, ...A]))) / Math.sqrt(Math.max(350, x.text.length)) })).filter((x) => x.v > 0.1).sort((x, y) => y.v - x.v);
+    const cap = Math.min(left, own.length > 1 ? room * 0.6 : room), keep: typeof bits = []; let n = 0; for (const x of bits) { if (n + x.text.length > cap) continue; n += x.text.length; keep.push(x); }
+    left -= n; if (keep.length) out.push({ ...g, segs: keep.sort((x, y) => x.s.idx - y.s.idx || x.k - y.k).map((x) => ({ ...x.s, text: x.text })) }); if (left < 300) break;
+  }
   return out;
 }
 async function clipsFor(env: Env, r: GameReport): Promise<Clip[]> {
@@ -127,7 +137,7 @@ async function viewsBefore(env: Env, r: GameReport): Promise<Clip[]> {
       WHERE e.entity = ? AND e.role = 'primary' AND p.variant = 'main' AND p.status != 'held' AND p.speech_act = 'genuine' AND p.centrality = 'central' AND ${await visibleCond(env, "i")} AND p.said_at >= ? AND p.said_at < ? AND p.facet NOT LIKE '%trade%' AND p.facet NOT LIKE '%contract%' ORDER BY p.said_at DESC LIMIT 60`).bind(r[s].name.toLowerCase(), from, tip).all<any>()).results;
     const seen = new Map<string, number>(); let k = 0;
     for (const x of rows) { const rated = iq(x.speaker), w = personKey(x.speaker); if ((rated !== "Gold" && rated !== "Expert") || (seen.get(w) ?? 0) >= 2) continue; seen.set(w, (seen.get(w) ?? 0) + 1);
-      out.push({ id: `B${out.length + 1}`, order: 0, who: `${x.speaker} (${rated}) on ${r[s].name}, ${x.said}`, text: x.summary, source: { name: showName(x.show), date: x.said, url: safeUrl(x.url) } }); if (++k === 5) break; }
+      out.push({ id: `B${out.length + 1}`, order: 0, who: `${x.speaker} (${rated}) on ${r[s].name}, ${x.said}`, text: x.summary, source: { name: showName(x.show), date: x.said, url: safeUrl(x.url) } }); if (++k === 4) break; }
   }
   return out;
 }
@@ -144,7 +154,7 @@ export async function storyNotes(env: Env, r: GameReport, now = new Date()): Pro
   const out = order.map((s) => absent(L, r, s)).filter(Boolean); if (out.length) T.push(`Regulars who did not play:\n${out.join("\n")}`);
   T.push(`Season numbers through ${L.asOf}:\n${order.map((s) => { const t = L.teams.find((x) => x.espn === r[s].id); return t ? `- ${teamLine(L, t)}` : ""; }).join("\n")}`);
   const oo = await Promise.all(order.map((s) => queryTeam(env.STATS_DB!, { team: r[s].name, topOnOff: 6 }, now).catch(() => null)));
-  const lines = oo.flatMap((q: any, i) => ((q?.ok && (q.on_off?.players ?? q.on_off)) || []).filter?.((x: any) => x.player && r.players.some((p) => p.side === order[i] && personKey(p.full) === personKey(x.player))).map((x: any) => `- ${x.player} (${r[order[i]].abbr}): ${x.display}`) ?? []);
+  const lines = oo.flatMap((q: any, i) => ((q?.ok && (q.on_off?.players ?? q.on_off)) || []).filter?.((x: any) => x.player && r.players.some((p) => p.side === order[i] && personKey(p.full) === personKey(x.player))).map((x: any) => `- ${x.player} (${r[order[i]].abbr}): ${x.display.replace(/ \(\d+ min\)/g, "")}`) ?? []);
   if (lines.length) T.push(`This season, his team's points per 100 possessions compared with the opponent, with him on and off the floor:\n${lines.join("\n")}`);
   const facts = T.join("\n\n"), quotes = (await readQuotes(env.STATS_DB!, r.id).catch(() => [])).map((q, i): Clip => ({ id: `Q${i + 1}`, order: 0, who: `${q.speaker ?? "Unnamed"}${q.role ? `, ${q.role}` : ""}${q.team ? `, team ${q.team}` : ""}`, text: `${q.lead ? `(${q.lead}) ` : ""}"${q.text}"${q.unchecked.length ? ` [these numbers don't match the box score, leave them out: ${q.unchecked.join(", ")}]` : ""}`, source: { name: "TalkBasket", date: r.night, url: safeUrl(q.url) } }));
   const after = await clipsFor(env, r), before = await viewsBefore(env, r), block = (title: string, l: Clip[]) => { if (l.length) T.push(`${title}\n${l.map((c) => `[${c.id}] ${c.who}: ${c.text}`).join("\n")}`); };
@@ -188,7 +198,7 @@ Give JSON:
 - verdict: one or two short sentences, 35 words at most. The real reason, not the score.
 - shade: the full name of one player marked [can be shaded] whose minutes on or off the floor best show the story, or "" when none does. The page shades those minutes on the chart of the lead.
 - reasons: 3 to 5, biggest first. head: the point as a full sentence, 14 words at most. text: the evidence and how it worked, 2 to 4 short sentences, 60 words at most. used: ids of the clips it rests on, like ["Q1","C4"], or [].
-- players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, without repeating that stat. The winner can have players who hurt, the loser players who helped.
+- players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, a different fact from that stat and from the reasons above. The winner can have players who hurt, the loser players who helped.
 - last: 1 to 3 items on whether this was one night or something real. head is one of "Likely to last", "Should ease", "Mostly luck", "Debated". text: 45 words at most. used as above.
 
 The voice, with invented teams and people. Never reuse these facts:
@@ -232,7 +242,8 @@ const clean = (s: string) => s.replace(/\s*\[(?:[QCB]\d+(?:,\s*)?)+\]/g, "").rep
 export function finish(d: Draft, bad: { at: string }[], n: Notes, r: GameReport): GameStory | null {
   const drop = new Set(bad.map((b) => b.at)); if (drop.has("verdict")) return null;
   const reasons = d.reasons.filter((_, i) => !drop.has(`reasons.${i}`)).slice(0, 5), lasts = d.last.filter((_, i) => !drop.has(`last.${i}`)).slice(0, 3); if (reasons.length < 2) return null;
-  const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); return [{ id: p.id, side: p.side, effect: x.effect === "hurt" ? "hurt" : "helped", key: STAT[x.stat](p), detail: drop.has(`players.${i}`) ? "" : clean(x.detail) }]; });
+  const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); const pair = /\d+ of \d+/.exec(STAT[x.stat](p))?.[0], key = pair && x.detail.includes(pair) && p.pts >= 8 ? "points" : x.stat; // the big number and the line under it never say the same thing
+    return [{ id: p.id, side: p.side, effect: x.effect === "hurt" ? "hurt" : "helped", key: STAT[key](p), detail: drop.has(`players.${i}`) ? "" : clean(x.detail) }]; });
   const used = new Set([...reasons, ...lasts].flatMap((x) => x.used)), src = new Map<string, StorySource>(); for (const c of n.clips) if (used.has(c.id)) src.set(`${c.source.name}|${c.source.date}|${c.source.url}`, c.source);
   const pt = (x: Point) => ({ head: clean(x.head), text: clean(x.text) });
   return { v: STORY_V, verdict: clean(d.verdict), reasons: reasons.map(pt), players, last: lasts.map(pt), shade: n.shades.get(d.shade) ?? null, sources: [...src.values()] };
@@ -251,12 +262,13 @@ export async function writeStory(r: GameReport, n: Notes, ask: Ask): Promise<{ s
   const schema = storySchema(r.players.filter((p) => p.min >= 8).map((p) => p.full)); let usd = 0;
   try {
     const one = await ask(STORY_SYSTEM, n.text, schema); usd += one.usd; let d = one.data, bad = draftTrouble(d, n, r);
-    if (bad.length) {
+    const first = bad.map((b) => `${b.at}: ${b.why}`), lost = new Set(bad.map((b) => b.at)); // a bad line is simply left out; a second call is only for a page that would miss its verdict or a main reason
+    if (lost.has("verdict") || lost.has("reasons.0") || d.reasons.filter((_, i) => !lost.has(`reasons.${i}`)).length < 3) {
       const two = await ask(STORY_SYSTEM, `${n.text}\n\nYour first draft:\n${JSON.stringify(d)}\n\nA check found problems. Fix each one, or cut the claim, and change nothing else:\n${bad.map((b) => `- ${b.at}: ${b.why}`).join("\n")}`, schema).catch((e) => { usd += spent(e); return null; });
       if (two) { usd += two.usd; const again = draftTrouble(two.data, n, r); if (again.length <= bad.length) { d = two.data; bad = again; } }
     }
     const story = finish(d, bad, n, r); if (!story) throw new Error(`too little passed the check: ${bad.map((b) => `${b.at} ${b.why}`).join(" | ")}`.slice(0, 900));
-    return { story, usd, notes: bad.map((b) => `${b.at}: ${b.why}`), draft: d };
+    return { story, usd, notes: first, draft: d };
   } catch (e) { throw Object.assign(e as Error, { usd: usd + spent(e) }); }
 }
 
