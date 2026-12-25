@@ -9,7 +9,7 @@ import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
 import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
-import { parsePlays, who, whyNow, whyTable, LEAGUE_DEFAULT, type Why, type WhyBase, type TeamBase } from "./livewhy";
+import { parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type Sources, type Why, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -88,7 +88,11 @@ export function sortBoard(games: GameRow[], score: (g: GameRow) => number = () =
 export interface PlayerLine { id: string; name: string; side: "home" | "away"; min: number; pts: number; reb: number; ast: number; to: number; pf: number; fgm: number; fga: number; tpm: number; tpa: number; pm: number }
 export interface Baseline { ppg: number; fg: number | null; tp: number | null; tpa: number; gp: number }
 export interface Moment { side: "home" | "away"; html: string; pri: number; kind: string; who?: string; call?: string }
+/** ESPN's team line for one side, plus the makes and tries the four factors need. */
+export interface TeamLine { fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number; oreb: number; dreb: number; ast: number; to: number; stl: number; blk: number; paint: number; fast: number; offTo: number; pf: number; big: number }
 export interface LiveGame {
+  teams: { home: TeamLine; away: TeamLine } | null;
+  points: Record<"home" | "away", Sources> | null;
   id: string; state: "pre" | "in" | "post"; detail: string; period: number; clock: string; start: string;
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
   players: PlayerLine[]; wp: number[]; moments: Moment[]; injuries: { side: "home" | "away"; name: string; status: string }[];
@@ -115,6 +119,20 @@ export function parseBoxLines(j: any, homeId: string): PlayerLine[] {
     }
   }
   return out;
+}
+
+export function parseTeamLines(j: any, homeId: string): LiveGame["teams"] {
+  const out: Partial<Record<"home" | "away", TeamLine>> = {};
+  for (const t of j?.boxscore?.teams ?? []) {
+    const m = new Map<string, string>((t.statistics ?? []).map((x: any) => [String(x.name), String(x.displayValue ?? "")])), n = (k: string) => num(m.get(k));
+    const pair = (k: string) => { const x = /^(\d+)-(\d+)$/.exec(m.get(k) ?? ""); return x ? [+x[1], +x[2]] : null; };
+    const fg = pair("fieldGoalsMade-fieldGoalsAttempted"), tp = pair("threePointFieldGoalsMade-threePointFieldGoalsAttempted"), ft = pair("freeThrowsMade-freeThrowsAttempted");
+    if (!fg || !tp || !ft || !fg[1]) continue;
+    out[String(t.team?.id) === homeId ? "home" : "away"] = { fgm: fg[0], fga: fg[1], tpm: tp[0], tpa: tp[1], ftm: ft[0], fta: ft[1], oreb: n("offensiveRebounds"), dreb: n("defensiveRebounds"), ast: n("assists"), to: m.has("totalTurnovers") ? n("totalTurnovers") : n("turnovers"), stl: n("steals"), blk: n("blocks"), paint: n("pointsInPaint"), fast: n("fastBreakPoints"), offTo: n("turnoverPoints"), pf: n("fouls"), big: n("largestLead") };
+  }
+  if (!out.home || !out.away) return null;
+  [out.home.offTo, out.away.offTo] = [out.away.offTo, out.home.offTo]; // ESPN's "turnoverPoints" is what a team gave up off its own turnovers
+  return out as { home: TeamLine; away: TeamLine };
 }
 
 interface Play { team: string; pts: number; period: number; clock: string; home: number; away: number }
@@ -199,7 +217,8 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const home = side(hc), away = side(ac);
   const st = comp.status ?? {};
   const state: LiveGame["state"] = st.type?.state === "in" ? "in" : st.type?.state === "post" ? "post" : "pre";
-  const period = num(st.period), clock = String(st.displayClock ?? "");
+  const period = num(st.period), brk = /HALFTIME|END_PERIOD/.test(String(st.type?.name ?? ""));
+  const clock = brk ? "0.0" : String(st.displayClock ?? ""); // ESPN can leave "0.1" on the clock all through halftime, which held back the halftime read
   const players = state === "pre" ? [] : parseBoxLines(j, home.id);
   const wp = (j?.winprobability ?? []).map((w: any) => num(w.homeWinPercentage)).filter((x: number) => x >= 0 && x <= 1);
   const g = { state, period, clock, home, away };
@@ -216,8 +235,10 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
   // the plays can trail the score box by a basket; the margin split only adds up on the plays' own score
   const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: le.home }, away: { ...away, score: le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, base: whyBase });
+  // same leader, one basket apart: the headline follows the score box above it
+  const box = home.score - away.score, last = why ? why.diff[why.diff.length - 1].y : 0; if (why && box && Math.sign(box) === Math.sign(last) && Math.abs(box - last) <= 4) why.verdict = why.verdict.replace(/\bby \d+/, `by ${Math.abs(box)}`);
   return {
-    why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
+    teams: state === "pre" ? null : parseTeamLines(j, home.id), points: evs.length ? sources(evs) : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), injuries, baseAsOf: null, fetchedAt,
   };
@@ -287,6 +308,7 @@ export const LIVE_CSS = `
 .why td.k{width:96px;padding-right:8px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);padding-top:11px}
 .why td.k em{display:block;font-style:normal;text-transform:none;letter-spacing:0;font-size:12px;margin-top:2px;color:var(--call)}
 .why td b+span{color:var(--mut)}
+.why tr.g th{padding:9px 0 0;border:0;text-align:left;font:700 14.5px/1.3 Georgia,"Times New Roman",serif;letter-spacing:0;text-transform:none;color:var(--fg)}.why tr+tr.g th{padding-top:12px}
 .vd{font-family:Georgia,"Times New Roman",serif;font-size:20px;line-height:1.25;font-weight:700;margin:4px 0 -2px}
 .sec .asof{float:right;font-weight:400;letter-spacing:0;text-transform:none;color:var(--mut)}
 .ct{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:15px;margin:4px 0 -6px}
@@ -295,9 +317,12 @@ export const LIVE_CSS = `
 .sw small{font-size:12px;font-weight:400;white-space:nowrap}.sw button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .sw button[aria-pressed=true]{background:var(--acc);color:var(--card)}
 .wpb{position:relative;margin-top:4px}.wpb .an{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:700;line-height:13px;white-space:nowrap;text-shadow:0 0 3px var(--card),0 0 3px var(--card),0 0 3px var(--card)}
+.wpb .sd{transform:none}
 .wpb .tn{position:absolute;left:0;transform:translateY(-100%);font-size:9.5px;line-height:11px;color:var(--mut)}
-.qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;transform:translateX(-50%)}
+.qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
 .why .none{border:0;padding:10px 0;background:none;font-size:14px;color:var(--mut)}
+.tc table{table-layout:fixed}.tc tr.g th{padding-bottom:4px}.tc col.n{width:66px}.tc td,.tc tr:not(.g) th{padding:3px 0;font-size:14.5px;line-height:1.25;border-bottom:1px solid var(--line);vertical-align:middle}.tc td{text-align:center;padding-left:4px;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;padding:5px 0;font-size:15px}.tc td small{color:inherit;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}
+.tc tr:not(.g) th{text-align:left;font-weight:400;color:var(--fg);letter-spacing:0;text-transform:none}.tc small{display:block;font-size:11.5px;font-weight:400;color:var(--mut)}.tc tr:last-child th{border-bottom:0}.tc tr.g td{border:0}.tc tr.g th+th{text-align:center;padding-left:4px;font:700 12px "Helvetica Neue",Arial,sans-serif}.tc tr.g i{font-style:normal;border-bottom:3px solid}
 .wpw{background:var(--card);border:1px solid var(--line);padding:8px 10px 4px}.wpw .lab b{color:var(--fg)}
 .wp{display:block;width:100%}
 .bx{background:var(--card);border:1px solid var(--line);padding:10px 12px}
@@ -336,8 +361,9 @@ function chartBox(g: LiveGame, view: "margin" | "wp"): string {
   const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" ? !md : g.wp.length < 2) return "";
   const M = view === "margin", W = 300, H = 112, ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
   const end = ln ? Math.max(ln[ln.length - 1].x, g.state === "post" ? 2880 : 0) || 1 : 1;
-  // margin: each side gets the room it used, at least 6 points, plus a little air; win chance is always 0 to 100
-  const hi = M ? Math.max(6, ...md!.map((q) => q.y)) * 1.12 : 1, lo = M ? Math.max(6, ...md!.map((q) => -q.y)) * 1.12 : 0, yOf = (v: number) => ((hi - v) / (hi + lo)) * H, mid = M ? yOf(0) : H / 2;
+  // margin: each side gets the room it used, at least 6 points, plus a little air, and always enough for its team's label; win chance is always 0 to 100
+  const up = M ? Math.max(6, ...md!.map((q) => q.y)) * 1.12 : 1, dn = M ? Math.max(6, ...md!.map((q) => -q.y)) * 1.12 : 0;
+  const hi = M ? Math.max(up, dn / 4) : 1, lo = M ? Math.max(dn, up / 4) : 0, yOf = (v: number) => ((hi - v) / (hi + lo)) * H, mid = M ? yOf(0) : H / 2;
   const xy: [number, number][] = [];
   if (!ln) g.wp.forEach((v, i) => xy.push([(i / (g.wp.length - 1)) * W, (1 - v) * H]));
   else for (const q of ln) { const x = (q.x / end) * W; if (M && xy.length) xy.push([x, xy[xy.length - 1][1]]); xy.push([x, yOf(q.y)]); } // a margin holds until the next basket
@@ -345,16 +371,28 @@ function chartBox(g: LiveGame, view: "margin" | "wp"): string {
   const breaks = ln ? [720, 1440, 2160, 2880].filter((t) => t < end - 60).map((t) => ({ x: t / end, l: t === 1440 ? "Half" : `End Q${t / 720}` })) : [];
   const tens = M ? [-40, -30, -20, -10, 10, 20, 30, 40].filter((v) => v < hi && v > -lo) : [];
   // each label takes the spot nearest its run that covers the least line and no earlier label (a label is about 31% wide, 13px tall)
-  const put: [number, number][] = [], seen = Array.from({ length: 100 }, () => [Infinity, -Infinity]);
+  const put: [number, number, number][] = [], seen = Array.from({ length: 100 }, () => [Infinity, -Infinity]);
   for (let i = 1; i < xy.length; i++) for (let k = Math.floor(xy[i - 1][0] / 3); k <= Math.min(99, Math.floor(xy[i][0] / 3)); k++) { seen[k][0] = Math.min(seen[k][0], xy[i - 1][1], xy[i][1]); seen[k][1] = Math.max(seen[k][1], xy[i - 1][1], xy[i][1]); }
+  // each team's label sits inside its own half: the outer left corner, or the nearest spot there that is clear of the line
+  const side = (t: LiveGame["home"], a: number, b: number, edge: number, text: string) => {
+    let best = { x: 0, top: 0, n: Infinity };
+    for (let x = 0; x <= 75; x += 5) for (let top = a; top <= Math.max(a, b - 13); top += 1) {
+      const n = seen.slice(x, x + 26).filter(([p, q]) => q > top - 1 && p < top + 14).length * 10 + x / 5 + Math.abs(top - edge) / 6 + (x < 8 && tens.some((v) => yOf(v) > 10 && yOf(v) - 11 < top + 13 && yOf(v) > top) ? 1.5 : 0);
+      if (n < best.n) best = { x, top, n };
+    }
+    put.push([best.x + 12.5, best.top, 12.5]);
+    return `<span class="an sd" style="left:${best.x}%;top:${best.top.toFixed(1)}px;color:${t.color}">${esc(t.abbr)} ${text}</span>`;
+  };
+  const sides = side(g.home, 1, mid - 1, 1, M ? "ahead" : "above") + side(g.away, mid + 1, H - 1, H - 14, M ? "ahead" : "below");
+  const nums = tens.filter((v) => yOf(v) > 10 && !put.some(([a, b, h]) => a - h < 8 && yOf(v) - 11 < b + 13 && yOf(v) > b)); // a gridline number never sits under a team name
   const labels = ln ? [...w!.labels].sort((a, b) => a.x - b.x).map((l) => {
     const c = Math.min(82, Math.max(18, (100 * l.x) / end)), at = seen[Math.min(99, Math.floor((100 * l.x) / end))], y0 = Number.isFinite(at[0]) ? (at[0] + at[1]) / 2 : mid; let best = { x: c, top: 0, n: Infinity };
     for (const x of [c, c - 8, c + 8, c - 16, c + 16]) for (let top = 0; top <= H - 13; top += 3) {
       if (x < 17 || x > 83) continue;
-      const n = seen.filter(([a, b], k) => Math.abs(k - x) < 16 && b > top - 1 && a < top + 14).length + (put.some(([a, b]) => Math.abs(a - x) < 33 && Math.abs(b - top) < 14) ? 1e4 : 0) + (mid > top && mid < top + 13 ? 2 : 0) + Math.abs(x - c) / 20 + Math.abs(top + 6 - y0) / 30;
+      const n = seen.filter(([a, b], k) => Math.abs(k - x) < 16 && b > top - 1 && a < top + 14).length + (put.some(([a, b, h]) => Math.abs(a - x) < h + 16.5 && Math.abs(b - top) < 14) ? 1e4 : 0) + (mid > top && mid < top + 13 ? 2 : 0) + Math.abs(x - c) / 20 + Math.abs(top + 6 - y0) / 30;
       if (n < best.n) best = { x, top, n };
     }
-    put.push([best.x, best.top]);
+    put.push([best.x, best.top, 16.5]);
     return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text)}</span>`; }).join("") : "";
   const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
   const k = `${M ? "m" : "w"}${g.id}-${Math.round(end)}`, hl = (y: number, c: string) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
@@ -362,9 +400,8 @@ function chartBox(g: LiveGame, view: "margin" | "wp"): string {
 <defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>
 <polygon points="${area}" fill="${g.home.color}" opacity=".2" clip-path="url(#${k}u)"/><polygon points="${area}" fill="${g.away.color}" opacity=".2" clip-path="url(#${k}d)"/>
 ${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), "var(--line)")).join("")}${hl(mid, "var(--mut)")}
-<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${tens.filter((v) => yOf(v) > 10).map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${labels}</div>
-${breaks.length ? `<div class="qt4">${breaks.map((b) => `<span style="left:${(100 * b.x).toFixed(1)}%">${b.l}</span>`).join("")}</div>` : ""}
-<div class="lab" style="display:flex;justify-content:space-between;margin:2px 0 0"><span style="color:${g.home.color};font-weight:700">${esc(g.home.abbr)} ${M ? "ahead above" : "above"}</span><span style="color:${g.away.color};font-weight:700">${esc(g.away.abbr)} ${M ? "ahead below" : "below"}</span></div></div></div>`;
+<polyline fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts}"/></svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}</div>
+${breaks.length ? `<div class="qt4">${breaks.map((b) => `<span style="left:${(100 * b.x).toFixed(1)}%">${b.l}</span>`).join("")}</div>` : ""}</div></div>`;
 }
 /** Win chances in game order. ESPN appends late corrections to its own list, so that list's last entry can be a quarter old. */
 const wps = (g: LiveGame) => (g.why && g.why.line.length > 1 ? g.why.line.map((q) => q.p) : g.wp);
@@ -381,6 +418,39 @@ export function gameChart(g: LiveGame): string {
   const m = chartBox(g, "margin"), w = chartBox(g, "wp"); if (!m || !w) return (m || w).replace(/class="cv v[mw]"/, 'class="cv"');
   const { lead, p } = wpNow(g), tab = (v: string, on: boolean, t: string) => `<button type="button" data-view="${v}" aria-pressed="${on}">${t}</button>`;
   return `<div class="gc"><div class="sw" role="group" aria-label="Chart">${tab("wp", true, `Win probability${g.state === "post" ? "" : ` <small>${esc(lead.abbr)} ${p}%</small>`}`)}${tab("margin", false, "Score margin")}</div>${w}${m}</div>`;
+}
+
+/** How far apart two teams usually finish, from 13 games on Dec 21-22 2026: the yardstick for how dark a cell gets. */
+const GAP = { rim: 12, paint: 6, mid: 4.5, three: 15, ft: 7, efg: 11, orb: 11, reb: 11, ast: 7, to: 6, stk: 6, fast: 7.5, offTo: 7, pf: 4 };
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const lum = (c: number[]) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
+/** A cell in the team's color: a light tint for a clear edge, the full color for a big one. Text turns dark on light team colors (Golden State's yellow). */
+export function shade(hex: string, big: boolean): string {
+  const c = rgb(hex), L = lum(c), card = [251, 250, 247], ink = lum([43, 37, 32]);
+  if (!big) return `background:rgb(${c.map((v, i) => Math.round(0.2 * v + 0.8 * card[i])).join(",")})`;
+  return `background:${hex};color:${1.05 / (L + 0.05) >= (L + 0.05) / (ink + 0.05) ? "#fff" : "var(--fg)"}`;
+}
+
+/** Both teams side by side: where the points came from (adds up to the score), then the team stats. The better number is bold, and shaded in the
+ *  team's color once the edge is more than small change for this point of the game. */
+export function teamTable(g: LiveGame): string {
+  if (!g.teams) return "";
+  const { away: a, home: h } = g.teams, scale = Math.sqrt(g.state === "post" ? 1 : Math.min(1, Math.max(0.1, elapsedFrac(g.period, g.clock))));
+  const row = (name: string, k: keyof typeof GAP, f: (t: TeamLine, o: TeamLine) => number, o: { less?: boolean; pct?: boolean; note?: string; shots?: (t: TeamLine) => { m: number; a: number } } = {}) => {
+    const x = f(a, h), y = f(h, a), t = (v: number) => `${Math.round(v)}${o.pct ? "%" : ""}`, d = t(x) === t(y) ? 0 : (x - y) * (o.less ? -1 : 1), z = Math.abs(d) / (GAP[k] * scale);
+    const td = (v: number, on: boolean, s: Side, q = o.shots?.(s === g.away ? a : h)) => `<td${on ? ' class="up"' : ""}><span${on && z >= 0.4 ? ` style="${shade(s.color, z >= 1.2)}"` : ""}>${t(v)}${q ? `<small>${q.m} of ${q.a}</small>` : ""}</span></td>`;
+    return `<tr><th scope="row">${name}${o.note ? `<small>${o.note}</small>` : ""}</th>${td(x, d > 0, g.away)}${td(y, d < 0, g.home)}</tr>`;
+  };
+  const made = (name: string, k: "rim" | "paint" | "mid" | "three" | "ft", worth: number, shots: (t: TeamLine) => { m: number; a: number }) => row(name, k, (t) => worth * shots(t).m, { shots });
+  const spot = (k: "rim" | "paint" | "mid") => (t: TeamLine) => g.points![t === a ? "away" : "home"][k];
+  const points = (g.points ? made("At the rim", "rim", 2, spot("rim")) + made("Rest of the paint", "paint", 2, spot("paint")) + made("Other twos", "mid", 2, spot("mid")) : made("Twos", "rim", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
+    + made("Threes", "three", 3, (t) => ({ m: t.tpm, a: t.tpa })) + made("Free throws", "ft", 1, (t) => ({ m: t.ftm, a: t.fta }));
+  const stats = row("Shooting", "efg", (t) => (t.fga ? (100 * (t.fgm + 0.5 * t.tpm)) / t.fga : 0), { pct: true, note: "threes count extra" })
+    + row("Offensive boards", "orb", (t, o) => (t.oreb + o.dreb ? (100 * t.oreb) / (t.oreb + o.dreb) : 0), { pct: true, note: "share of own misses" })
+    + row("Rebounds", "reb", (t) => t.oreb + t.dreb) + row("Assists", "ast", (t) => t.ast) + row("Turnovers", "to", (t) => t.to, { less: true }) + row("Steals + blocks", "stk", (t) => t.stl + t.blk)
+    + row("Fast-break points", "fast", (t) => t.fast) + row("Points off turnovers", "offTo", (t) => t.offTo) + row("Fouls", "pf", (t) => t.pf, { less: true });
+  const hd = (t: Side) => `<th scope="col"><i style="border-color:${t.color}">${esc(t.abbr)}</i></th>`;
+  return `<div class="sec">Team comparison</div><div class="why tc"><table><colgroup><col><col class="n"><col class="n"></colgroup><tr class="g"><th scope="col">Points from</th>${hd(g.away)}${hd(g.home)}</tr>${points}<tr class="g"><th scope="col">Team stats</th><td></td><td></td></tr>${stats}</table></div>`;
 }
 
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
@@ -412,16 +482,16 @@ function fullBox(g: LiveGame): string {
 
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, pre = ""): string {
-  const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${esc(periodName(g.period))} ${esc(g.clock)}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
+  const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(periodName(g.period))} ${esc(g.clock)}` : g.period === 2 ? "Half" : `End ${esc(periodName(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const team = (s: "home" | "away") => `<div class="tm"><i style="border-color:${g[s].color}">${g.state === "pre" ? esc(g[s].abbr) : g[s].score}</i>${g.state === "pre" ? "" : `<span class="ab">${esc(g[s].abbr)}</span>`}<small>${esc(g[s].record)}</small></div>`;
   let body = "";
   if (g.state === "pre") {
     const inj = g.injuries.length ? g.injuries.map((i) => `<tr><td class="k">${esc(g[i.side].abbr)}</td><td>${esc(i.name)} <b>${esc(i.status)}</b></td></tr>`).join("") : `<tr><td class="none" colspan="2">No one listed out.</td></tr>`;
     body = `<div class="sec">Injury report</div><div class="why"><table>${inj}</table></div>`;
   } else {
-    const w = g.why, mo = w ? whyTable(w.rows) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
+    const w = g.why, mo = w ? whyTable(w.rows, w.heads) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).map((s, k) => top3(g.players, s).map((p, i) => `<div class="pl${k && !i ? " sep" : ""}"><span><span class="dt" style="display:inline-block;margin:0 8px 1px 0;background:${g[s].color}"></span>${esc(p.name)}</span><span>${p.pts} pts</span><span>${esc(secondary(p))}</span></div>`).join("")).join("");
-    body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${gameChart(g)}`;
+    body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${teamTable(g)}${gameChart(g)}`;
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
     body = body + "%%PRE%%" + players;
   }
@@ -452,9 +522,12 @@ export const POLL = `{const el=document.getElementById("live"),src=el.dataset.sr
 const chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem("chart",v)}catch(e){}}el.querySelectorAll(".sw button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"wp")))};
 try{if(localStorage.getItem("chart")==="margin")el.dataset.chart="margin"}catch(e){}chart();
 el.addEventListener("click",e=>{const b=e.target.closest(".sw button");if(b)chart(b.dataset.view)});
-const tick=async()=>{if(document.hidden||el.firstElementChild?.dataset.state==="post")return;try{const r=await fetch(src,{cache:"no-store"});if(r.ok){el.innerHTML=await r.text();chart()}}catch(e){}};
+const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0;
+const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:9;background:#1d1d1b;color:#fff;border-radius:12px;padding:12px 14px;font:14px system-ui;text-align:center";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
+const fresh=v=>{if(!mine||!v||v===mine||mine==="dev")return;const q=document.getElementById("q"),o=document.getElementById("out");if((q&&q.value)||(o&&o.children.length)||document.activeElement===q)bar();else location.reload()};
+const tick=async(force)=>{if(busy||(document.hidden&&!force))return;if(!force&&el.firstElementChild?.dataset.state==="post"&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src,{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text(),open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);el.innerHTML=html;seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});chart();fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
-setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()})}`;
+setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick(true)});addEventListener("pageshow",()=>tick(true));addEventListener("online",()=>tick(true));tick(true)}`;
 
 const errBox = (e: unknown) => `<div data-state="in"><div class="err">ESPN didn't answer (${esc(String((e as Error)?.message ?? e))}). Trying again in 20s. Nothing shown is guessed.</div></div>`;
 

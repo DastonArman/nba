@@ -1,8 +1,8 @@
 /** Tests for the live game view parsers and renderers (src/live.ts). Run: npm run test:live
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
-import { boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
+import { shade, boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
 import { watchScore, tvChips } from "../src/watch";
-import { parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
+import { minutes, parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -151,25 +151,61 @@ ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "sho
   ok(Math.abs(Object.values(full).reduce((a, b) => a + b, 0) - (J.H() - J.A())) < 1e-9, "parts add up to the margin exactly");
   ok(full.threes > 0 && full.oreb < 0, "threes favor HOU, the glass favors MEM");
   ok(w.rows.some((r) => r.key === "p3:2" && r.call === "likely to cool"), `hot shooter called (${w.rows.map((r) => r.key + ":" + r.call)})`);
-  ok(w.cites.every((c) => w.rows.some((r) => r.f === c.f && r.side === c.side)), "every reason in the verdict has a row");
+  ok(w.cites.every((c) => w.rows.some((r) => r.f === c.f && r.side === c.side && !r.key.includes(":"))), "every reason in the verdict has its own row about both teams");
+  { const s = w.rows.filter((r) => r.tag !== "Fouls").map((r) => r.side); ok(s.join() === [...s].sort((a, b) => +(a !== "home") - +(b !== "home")).join() && w.heads.home === "Why Houston leads", `rows: the leader's reasons first (${s})`); }
+  { const st = (o: Record<string, string>) => Object.entries({ "fieldGoalsMade-fieldGoalsAttempted": "26-76", "threePointFieldGoalsMade-threePointFieldGoalsAttempted": "10-36", "freeThrowsMade-freeThrowsAttempted": "17-22", offensiveRebounds: "10", defensiveRebounds: "30", totalTurnovers: "13", turnoverPoints: "15", ...o }).map(([name, displayValue]) => ({ name, displayValue }));
+    const t = parseSummary({ ...J, boxscore: { ...J.boxscore, teams: [{ team: { id: "29" }, statistics: st({}) }, { team: { id: "10" }, statistics: st({ "fieldGoalsMade-fieldGoalsAttempted": "32-78", "threePointFieldGoalsMade-threePointFieldGoalsAttempted": "5-27", "freeThrowsMade-freeThrowsAttempted": "5-7", defensiveRebounds: "35", totalTurnovers: "14", turnoverPoints: "19" }) }] } }, new Map(), 1), h = renderGame(t);
+    const row = (n: string) => h.match(new RegExp(`<th scope="row">${n}.*?</tr>`))?.[0].match(/<td[^>]*><span[^>]*>[\d%]+/g)?.map((x) => x.replace(/<td( class="up")?><span[^>]*>/, (_, u) => (u ? "*" : ""))).join(" ");
+const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mid.m) + 3 * q.three.m + q.ft.m;
+    ok(sum(P.home) === J.H() && sum(P.away) === J.A() && row("Threes") === "*30 15" && row("Free throws") === "*17 5", `points by source add up to the score (${sum(P.away)}, ${sum(P.home)})`);
+    const spot = (x: number, y: number) => parsePlays({ plays: [{ type: { text: "Jump Shot" }, text: "", team: { id: "10" }, period: { number: 1 }, clock: { displayValue: "5:00" }, shootingPlay: true, pointsAttempted: 2, coordinate: { x, y } }] }, "10")[0], kind = (x: number, y: number) => { const e = spot(x, y); return e.paint ? "paint" : e.k; };
+    ok(kind(25, 3) === "rim" && kind(33, 5) === "paint" && kind(25, 13) === "paint" && kind(34, 5) === "mid" && kind(25, 14) === "mid", "twos split into rim, rest of the paint, outside the paint");
+    ok(row("Shooting") === "41% *44%" && row("Offensive boards") === "22% *25%" && row("Turnovers") === "*13 14", `team stats, fewer turnovers is better (${row("Shooting")}, ${row("Offensive boards")}, ${row("Turnovers")})`);
+    const cell = (n: string) => h.match(new RegExp(`<th scope="row">${n}.*?</tr>`))![0].match(/style="[^"]*"/g) ?? [];
+    ok(cell("Threes").length === 1 && /background:#5d76a9;color:/.test(cell("Threes")[0]) && !cell("Turnovers").length, `big edge gets the full team color, a small one stays plain (${cell("Threes")})`);
+    ok(/>Threes<.*?30<small>10 of 36<\/small>.*?15<small>5 of 27<\/small>/.test(h) && />Free throws<.*?17 of 22.*?5 of 7/.test(h) && !/>Assists<[^]*?<\/tr>/.exec(h)![0].includes("<small>"), "shot counts under the shooting rows only");
+    ok(shade("#fdb927", true).endsWith("color:var(--fg)") && shade("#0e2240", true).endsWith("color:#fff") && !/color:#/.test(shade("#fdb927", false)), "text stays readable on light and dark team colors");
+    ok(row("Points off turnovers") === "*19 15", "points off turnovers are credited to the team that scored them");
+    ok(h.indexOf('class="vd"') < h.indexOf('class="why"') && h.indexOf('class="why"') < h.indexOf("Team comparison") && h.indexOf("Team comparison") < h.indexOf('class="gc"') && !renderGame(gj).includes("Team comparison"), "comparison sits under the why rows, and is absent when ESPN sends no team stats"); }
   ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
   const html = renderGame(gj);
   ok(html.includes('class="vd"') && html.includes("<em>likely to cool</em>") && html.includes('class="ct"') && html.indexOf('class="vd"') < html.indexOf('class="why"'), "page: verdict, tagged rows, titled win line");
   { // replay every scoring play: the verdict may reuse an older read's reasons, but never an older lead or leader
-    const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st };
+    const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st }, cs = J.header.competitions[0].competitors, end = [J.H(), J.A()];
     for (const p of J.plays.filter((p: any) => p.scoringPlay)) {
-      const i = J.plays.indexOf(p); st.period = p.period.number; st.displayClock = p.clock.displayValue;
+      const i = J.plays.indexOf(p); st.period = p.period.number; st.displayClock = p.clock.displayValue; cs[0].score = String(p.homeScore); cs[1].score = String(p.awayScore); // the score box moves with the plays
       const x = parseSummary({ ...J, plays: J.plays.slice(0, i + 1) }, new Map(), 1).why; if (!x) continue;
       const m = p.homeScore - p.awayScore, by = x.verdict.match(/\bby (\d+)/), lead = m > 0 ? "Houston" : "Memphis";
       if (/^Too early/.test(x.verdict)) continue;
       if (m === 0 ? !/^Tied/.test(x.verdict) : !by || +by[1] !== Math.abs(m) || !x.verdict.slice(0, x.verdict.indexOf(by[0])).includes(lead)) wrong.push(`${p.homeScore}-${p.awayScore}: ${x.verdict}`);
     }
+    cs[0].score = String(end[0] + 2); const ahead = parseSummary(J, new Map(), 1).why!.verdict; ok(ahead.includes(`by ${end[0] + 2 - end[1]}`), `plays a basket behind the score box: the headline follows the box (${ahead})`); cs[0].score = String(end[0]);
     Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
   ok(w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "margin line: in game order, ending at the current margin");
   ok(/data-view="wp" aria-pressed="true"/.test(html) && /data-view="margin" aria-pressed="false"/.test(html) && html.indexOf('class="cv vw"') < html.indexOf('class="cv vm"') && LIVE_CSS.includes(".vm{display:none}") && /% chance to win|coin flip/.test(html), "chart selector: win probability first, margin one tap away");
   { const late = parseSummary({ ...J, winprobability: [...J.winprobability, { playId: J.plays[2].id, homeWinPercentage: 0.03 }] }, new Map(), 1), pct = (h: string) => h.match(/<small>(\w+ \d+%)/)?.[1];
     ok(pct(renderGame(late)) === pct(html) && late.why!.verdict === w.verdict, "a late ESPN correction for an old play doesn't become the current win chance"); }
-  ok(!renderGame({ ...gj, wp: [] }).includes('class="sw"') && renderGame({ ...gj, wp: [] }).includes("ahead above"), "no win chance from ESPN: margin alone, no selector");
+  ok(!renderGame({ ...gj, wp: [] }).includes('class="sw"') && renderGame({ ...gj, wp: [] }).includes("HOU ahead</span>"), "no win chance from ESPN: margin alone, no selector");
+  { const spots = [...html.matchAll(/<rect width="300" height="([\d.]+)"\/>|class="an sd" style="left:[\d.]+%;top:([\d.]+)px;color:[^"]*">(\w+) /g)], bad: string[] = []; let mid = 0, n = 0;
+    for (const m of spots) { if (m[1]) { mid = +m[1]; continue; } n++; if (m[3] === "HOU" ? +m[2] + 13 > mid : +m[2] < mid || +m[2] + 13 > 112) bad.push(m[0]); }
+    ok(n === 4 && !bad.length, `team names sit in their own half of both charts ${bad[0] ?? ""}`); }
+  { // the read at the half, free throws that argue against themselves, and one player's big game
+    const st = J.header.competitions[0].status, was = structuredClone(st), shot = { m: 72, a: 200 }, pb = (ppg: number) => ({ three: shot, rim: shot, mid: shot, ft: { m: 80, a: 100 }, ppg, mpg: 34, gp: 25 });
+    const cut = { ...J, plays: J.plays.filter((p: any) => p.period.number <= 2) }, last = cut.plays[cut.plays.length - 1]; st.period = 2; st.displayClock = "0.1"; st.type.name = "STATUS_HALFTIME";
+    const sc = J.header.competitions[0].competitors.map((c: any) => c.score); J.header.competitions[0].competitors[0].score = String(last.homeScore); J.header.competitions[0].competitors[1].score = String(last.awayScore);
+    const at = (ppg: number, fta = 5) => parseSummary(cut, new Map(), 1, { players: new Map([["2", pb(ppg)]]), teams: new Map([["10", { gp: 25, to: 14, fta }], ["29", { gp: 25, to: 14, fta }]]), league: LEAGUE_DEFAULT } as any);
+    const half = at(10), pts = boxFrom(parsePlays(cut, "10")).players.get("2")!.pts, row = (g: any) => g.why!.rows.find((r: any) => r.big);
+    ok(half.clock === "0.0" && !half.why!.asOf && renderGame(half).includes("<b>Half</b>"), `halftime with 0.1 on the clock reads as the half (${half.clock}, ${half.why!.asOf})`);
+    ok(row(half)?.key.endsWith(":2") && half.why!.rows.filter((r) => r.big).length === 1, `big game gets exactly one row (${pts} pts by the half, 10 a game)`);
+    ok(!row(at(2 * pts - 8)), `a scorer near his usual pace gets no big-game row (${pts} pts by the half, ${2 * pts - 8} a game)`);
+    const ftp = (team: string, made: boolean, i: number) => ({ id: `f${i}`, type: { text: "Free Throw - 1 of 2" }, text: "", team: { id: team }, period: { number: 2 }, clock: { displayValue: "0:30" }, scoringPlay: made, scoreValue: made ? 1 : 0, participants: [{ athlete: { id: team === "10" ? "1" : "21" } }], homeScore: last.homeScore, awayScore: last.awayScore });
+    const base0 = cut.plays, ft = (n: string) => at(10, +n).why!.rows.find((r) => r.key === "ft");
+    cut.plays = [...base0.filter((p: any) => !/Jump|Rebound/.test(p.type.text)), ...Array.from({ length: 9 }, (_, i) => ftp("10", i > 0, i)), ...Array.from({ length: 5 }, (_, i) => ftp("29", i > 2, 20 + i))];
+    ok(!!ft("10") && !ft("26"), "fewer free throws than a team usually gets isn't a reason it's ahead"); cut.plays = base0;
+    const pl = (q: number, clock: string, who: string, sub?: string): any => ({ id: "", type: { text: sub ? "Substitution" : "Jump Shot" }, shootingPlay: !sub, pointsAttempted: 2, text: "", team: { id: "10" }, period: { number: q }, clock: { displayValue: clock }, participants: [who, ...(sub ? [sub] : [])].map((id) => ({ athlete: { id } })) });
+    const mi = minutes(parsePlays({ plays: [pl(1, "11:00", "a"), pl(1, "6:00", "b", "a"), pl(1, "3:00", "a", "b"), pl(2, "8:00", "b"), pl(2, "4:00", "c", "b")] }, "10"), 1440);
+    ok(mi.get("a") === 9 && mi.get("b") === 11 && mi.get("c") === 4, `minutes from substitutions, with lineup changes between quarters (${[...mi].join(" ")})`);
+    st.period = was.period; st.displayClock = was.displayClock; st.type = was.type; J.header.competitions[0].competitors.forEach((c: any, i: number) => { c.score = sc[i]; }); }
   J.header.competitions[0].status.type.state = "post";
   ok(!parseSummary(J, new Map(), 1).why!.rows.some((r) => /^likely/.test(r.call ?? "")), "no predictions after the final");
   ok(who({ id: "13", abbr: "LAL", name: "Los Angeles Lakers", short: "Lakers", score: 0 }).n === "the Lakers" && who({ id: "22", abbr: "POR", name: "Portland Trail Blazers", short: "Blazers", score: 0 }).n === "Portland", "team names in sentences");

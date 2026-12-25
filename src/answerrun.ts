@@ -9,12 +9,12 @@ import { getEvidence } from "./kbevidence";
 import { queryStats } from "./kbstats";
 import { visibleCond } from "./kbchange";
 import { callHaiku } from "./livepre";
-import { teamFor, cleanPlan, planFallback, DEEP_PLAN_SCHEMA, DEEP_PLAN_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
+import { teamFor, cleanPlan, comparesPast, planFallback, DEEP_PLAN_SCHEMA, DEEP_PLAN_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, fold, packHeader, passageBlock, type AnswerPack, type Passage } from "./answerpack";
 import { byTheme } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
-import { nowNote } from "./answernow";
+import { lastSeasonNote, nowNote } from "./answernow";
 import { factNotes } from "./answerfacts";
 import { stamp } from "./answerstamp";
 import { askLine, pickAndWrite } from "./answerwriter";
@@ -33,7 +33,7 @@ export const deepOn = async (env: Env) => (await getSetting(env, "chat_depth")) 
 /** Finding more (answernames.ts): off until jobs_settings chat_wide = 1. Test packs whose version starts with "deepw" use it either way. */
 export const wideOn = async (env: Env) => (await getSetting(env, "chat_wide")) === "1";
 /** Two more switches, each off until its setting is 1. Test packs: "deepwn" = players, "deepwq" = players and the fast search. */
-export const extrasOn = async (env: Env, ver = ""): Promise<Pick<Plan, "byPlayer" | "quick">> => ({ byPlayer: /^deepw[nq]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1") });
+export const extrasOn = async (env: Env, ver = ""): Promise<Pick<Plan, "byPlayer" | "quick" | "change">> => ({ byPlayer: /^deepw[nqc]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1"), change: ver.startsWith("deepwc") || (!ver && (await getSetting(env, "chat_change")) === "1") });
 export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
   team = teamFor(question, team);
   try {
@@ -44,6 +44,7 @@ export async function planQuestion(env: Env, question: string, team: string | nu
 
 export async function researchFor(env: Env, plan: Plan, question = ""): Promise<AnswerPack> {
   const q = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
+  plan = { ...plan, change: !!plan.change && comparesPast(question) };
   const pack = await within(RESEARCH_MS, buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
@@ -51,12 +52,13 @@ export async function researchFor(env: Env, plan: Plan, question = ""): Promise<
   }));
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
-  const [chart, now, facts] = await Promise.all([
+  const [chart, now, facts, past] = await Promise.all([
     question && env.STATS_DB ? extra(chartFor(question, plan, pack.subjects.map((s) => s.name), q(env.STATS_DB))) : null,
     plan.kind === "didhe" ? null : extra(teamsAsked(env, pack).then((t) => (t.length || !pack.subjects.length ? nowNote(t) : null))),
     env.STATS_DB ? extra(factNotes(q(env.STATS_DB), pack, question)) : null,
+    plan.change ? extra(teamsAsked(env, pack).then((t) => (t.length ? lastSeasonNote(t) : null))) : null,
   ]);
-  pack.chart = chart; if (now) pack.notes.unshift(now); if (facts) pack.notes.unshift(...facts);
+  pack.chart = chart; if (past) pack.notes.unshift(past); if (now) pack.notes.unshift(now); if (facts) pack.notes.unshift(...facts);
   if (pack.chart) pack.notes.push(chartNote(pack.chart));
   return byTheme(pack);
 }

@@ -4,7 +4,7 @@
  */
 export type Kind = "checkin" | "why" | "rank" | "catchup" | "didhe" | "injury" | "other";
 export type Topic = "iq" | "trade_cap" | "insider" | "off_court" | "analytics";
-export interface Plan { kind: Kind; topic: Topic; players: string[]; teams: string[]; people: string[]; staff?: string[]; parts?: string[]; terms?: string[]; deep?: boolean; /** Finds more: transcript spellings of names, word forms, more one-line takes. */ wide?: boolean; /** The spoken words are searched for a player with few notes too. */ byPlayer?: boolean; /** Every search uses the fast ranking. */ quick?: boolean; queries: string[]; focus: string[]; days: number; rank_by: "best" | "worst" | null; rank_pool: "players" | "teams" | "contracts" | "rookies" | "injuries" | "topics" | null }
+export interface Plan { kind: Kind; topic: Topic; players: string[]; teams: string[]; people: string[]; staff?: string[]; parts?: string[]; terms?: string[]; deep?: boolean; /** Finds more: transcript spellings of names, word forms, more one-line takes. */ wide?: boolean; /** The spoken words are searched for a player with few notes too. */ byPlayer?: boolean; /** Every search uses the fast ranking. */ quick?: boolean; /** Before and after: is a team better without him, or than last year. */ change?: boolean; queries: string[]; focus: string[]; days: number; rank_by: "best" | "worst" | null; rank_pool: "players" | "teams" | "contracts" | "rookies" | "injuries" | "topics" | null }
 
 export const TEAMS_FULL = ["Atlanta Hawks", "Boston Celtics", "Brooklyn Nets", "Charlotte Hornets", "Chicago Bulls", "Cleveland Cavaliers", "Dallas Mavericks", "Denver Nuggets", "Detroit Pistons", "Golden State Warriors", "Houston Rockets", "Indiana Pacers", "Los Angeles Clippers", "Los Angeles Lakers", "Memphis Grizzlies", "Miami Heat", "Milwaukee Bucks", "Minnesota Timberwolves", "New Orleans Pelicans", "New York Knicks", "Oklahoma City Thunder", "Orlando Magic", "Philadelphia 76ers", "Phoenix Suns", "Portland Trail Blazers", "Sacramento Kings", "San Antonio Spurs", "Toronto Raptors", "Utah Jazz", "Washington Wizards"];
 const NICK: Record<string, string> = { cavs: "Cleveland Cavaliers", mavs: "Dallas Mavericks", wolves: "Minnesota Timberwolves", sixers: "Philadelphia 76ers", blazers: "Portland Trail Blazers", okc: "Oklahoma City Thunder", dubs: "Golden State Warriors", pels: "New Orleans Pelicans", griz: "Memphis Grizzlies", nugs: "Denver Nuggets" };
@@ -47,6 +47,11 @@ terms: the subject words of this question, 1 to 6 single words or two-word phras
 
 /** The planner's own call comes first. This catches the plain cases it files as a check-in: "injury outlook on Edwards", "when is he back". */
 export const asksInjury = (q: string) => !/\b(why|affect|impact|without|trade|replac|best|worst|rank|top \d+)/i.test(q) && (/\binjur|\bhurt\b|\bsurger|\brehab|\bsidelined\b|\btimetable\b/i.test(q) || /\b(when|how (?:long|soon|close))\b.*\b(back|return\w*|out|play again|playing again)\b/i.test(q));
+/**
+ * "Is lakers better or worse without labron" (his question, Dec 25 2026): the talk that compares the two teams was mostly said in September, when the move was fresh, and nothing showed last season's record.
+ * "Better than Sabonis" compares two players, so "than" alone does not count.
+ */
+export const comparesPast = (q: string) => /\blast (?:year|season)\b|\b(?:better|worse|improved?|different)\b.*\b(?:with|without|since|after|before)\b|\b(?:with|without|since|after|losing|lost|trading)\b.*\b(?:better|worse|improved?|different)\b/i.test(q);
 const arr = (v: unknown, n: number) => (Array.isArray(v) ? [...new Set(v.map((x) => String(x).trim()).filter(Boolean))].slice(0, n) : []);
 /** Only voices the question itself names. The planner once turned Vecenie into Jonathan Givony, and the answer then said Vecenie was not in the library (Dec 22 2026). */
 export function peopleIn(people: string[], question: string): string[] {

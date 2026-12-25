@@ -34,7 +34,7 @@ import { mcpRoute } from "./mcp";
 import { revalTick, ensureReplay } from "./kbreplay";
 import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
-import { esc, fmtDate, loginPage, nav, page } from "./ui";
+import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { boardFragment, gameFragment, gamePage, gamesPage, liveReadTick, startGame } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
@@ -51,6 +51,7 @@ async function itemPage(env: Env, id: number): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
+    build.id = env.CF_VERSION_METADATA?.id ?? "dev";
 
     const oa = await oauthRoutes(req, env);
     if (oa) return oa;
@@ -276,7 +277,7 @@ export default {
     if (url.pathname === "/games") return gamesPage(env);
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
-    const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
     if (url.pathname === "/api/live/board") return frag(await boardFragment(env));
     const ls = url.pathname.match(/^\/api\/live\/start\/(\d{6,12})$/);
     if (ls && req.method === "POST") { await startGame(env, ls[1], user.id); return Response.json({ ok: true }); }
