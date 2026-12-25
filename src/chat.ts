@@ -35,9 +35,10 @@ export const CHAT_DDL = [
     trace TEXT, reasoning TEXT, in_tok INTEGER, out_tok INTEGER, cache_read_tok INTEGER, cache_write_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, usage_answer_id INTEGER)`,
   "CREATE INDEX IF NOT EXISTS chat_runs_at ON chat_runs (at)",
   "CREATE INDEX IF NOT EXISTS chat_runs_qid ON chat_runs (qid)",
+  "ALTER TABLE chat_runs ADD COLUMN rid TEXT", // request id of the Durable Object that ran it (null for old runs)
 ];
 let ready: Promise<unknown> | undefined;
-export const ensureChat = (env: Env) => (ready ??= (async () => { for (const d of CHAT_DDL) await env.DB.prepare(d).run(); })().catch((e) => { ready = undefined; throw e; }));
+export const ensureChat = (env: Env) => (ready ??= (async () => { for (const d of CHAT_DDL) { try { await env.DB.prepare(d).run(); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; } } })().catch((e) => { ready = undefined; throw e; }));
 
 const monthStart = () => { const d = new Date(); return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000); };
 export async function chatBudget(env: Env) {
@@ -374,7 +375,7 @@ export function chatStream(env: Env, ctx: ExecutionContext, user: { id: UserId; 
 }
 
 // ---------- reads for pages ----------
-export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null }
+export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null }
 export async function recentQuestions(env: Env, q: string, before: number, limit = 30) {
   await ensureChat(env);
   const like = q ? `%${q.replace(/[%_]/g, "")}%` : "%";
@@ -383,7 +384,7 @@ export async function recentQuestions(env: Env, q: string, before: number, limit
 }
 export async function runsOf(env: Env, qid: number): Promise<RunRow[]> {
   await ensureChat(env);
-  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results;
+  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results;
 }
 export async function traceOf(env: Env, id: number) {
   await ensureChat(env);

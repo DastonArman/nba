@@ -16,6 +16,7 @@ export interface Env {
   ANTHROPIC_BASE?: string; // tests only: point at a mock server
   STATS_DB?: D1Database; // nba-stats D1 (read-only use): query_stats
   CF_VERSION_METADATA?: { id: string }; // Cloudflare version metadata: lets open pages notice a new deploy
+  CHAT_RUN?: DurableObjectNamespace; // one object per chat question: runs it, keeps it, streams it (src/chatrun.ts)
   ASR?: R2Bucket; // raw ASR word JSON and labeler output (F5)
 }
 
