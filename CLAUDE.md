@@ -1,0 +1,23 @@
+# NBA knowledge site
+
+Two Workers: `src/` is `nba-kb` (the site; merging to `main` deploys it) and `stats/` is `nba-stats` (writes the stats database; does not deploy on merge). `src/` may import from `stats/src/`, and only reads the stats database.
+
+## One home for each fact
+
+Two features that show the same fact call the same code. Before computing a number, look here. If the fact is missing, add its home and a row in the same change.
+
+| Fact | Home |
+| --- | --- |
+| Team season numbers (offense, defense, turnovers, rebounding, shot shares) | `teamNumbers` in `stats/src/teamnums.ts` |
+| A speaker's rating | `ratingsFrom` + `personKey` in `src/answerpack.ts` (never match `person` by exact name: transcripts drop "Jr.") |
+| Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
+| A game's score, team comparison and reasons | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
+
+- Turnover rate is the share of plays (shots + 0.44 x free throws + turnovers), not per 100 possessions.
+- Shot counts come from the box score. ESPN's play list can miss plays, so use it for the story, not the totals.
+- "Points from threes" and "threes above expected" are different facts. Label which one.
+
+## Tests
+
+`npm run typecheck && npm test`, and the same in `stats/`. `scripts/sync-test.ts` checks that features agree: when a feature starts showing a fact another one shows, add it there.
+GitHub runs these on each pull request. The Cloudflare preview check is red on every pull request because of an old build setting; it says nothing about the code.

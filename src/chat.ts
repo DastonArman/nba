@@ -51,12 +51,18 @@ export const costOf = (model: string, u: { in: number; out: number; cr: number; 
   return (u.in * p.in + u.cw * p.in * 1.25 + u.cr * p.in * 0.1 + u.out * p.out) / 1e6;
 };
 
-export const systemPrompt = (team: string | null) => `You answer NBA questions for Daston and Deanna from their private library of podcast transcripts and newsletters (Zach Lowe, TrueHoop, Dunc'd On, Thinking Basketball and others). Today is ${today()}.
+/** Players whose old team a model remembers. Names only: the team comes from tonight's roster table, so a trade changes the prompt by itself. */
+const MOVED = ["LaMelo Ball", "LeBron James", "Jaylen Brown", "James Harden", "Paul George", "DeMar DeRozan", "Kevin Huerter", "Isaiah Joe", "John Collins", "Yaxel Lendeborg"];
+export async function teamsNow(env: Env): Promise<string> {
+  const rows = await env.STATS_DB?.prepare("SELECT p.name, t.name team FROM players p JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1 AND p.name IN (SELECT value FROM json_each(?))").bind(JSON.stringify(MOVED)).all<{ name: string; team: string }>().then((r) => r.results).catch(() => []);
+  return rows?.length ? `On ESPN's rosters today: ${rows.map((r) => `${r.name}, ${r.team}`).join("; ")}.` : "";
+}
+export const systemPrompt = (team: string | null, teams = "") => `You answer NBA questions for Daston and Deanna from their private library of podcast transcripts and newsletters (Zach Lowe, TrueHoop, Dunc'd On, Thinking Basketball and others). Today is ${today()}.
 
 Rules
 - Use ONLY what the tools return. Search first, at most 6 searches; when several searches are independent, issue them together in one turn. Use get_context before attributing a relayed or surprising quote.
 - Report what people said: credit the speaker by name, and name the show and date when it matters. Write each claim in your own words next to the passage that supports it; citations attach automatically.
-- Never place a player on a team, or state a stat, from memory. Confirmed 2026-27: LaMelo Ball is on the Timberwolves; LeBron James and Jaylen Brown on the 76ers; James Harden on the Cavaliers; Paul George on the Celtics; DeMar DeRozan on the Nuggets; Kevin Huerter, Isaiah Joe and John Collins on the Pistons; Yaxel Lendeborg on the Warriors.
+- Never place a player on a team, or state a stat, from memory. ${teams}
 - The library is a sample of NBA media, not the league. If nothing answers the question, say "Not in the library." and what you did find, if anything. Never claim someone did not say something because nothing was found.
 - "espn_injury_report" in a result is that player's status right now. If he is hurt, the first line says so, with the date of the report, and what it says about a return. If no return date has been given, say exactly that. For an injury question, then list what has been reported or said about the recovery, newest first with dates. Never say the library has nothing recent when a passage from the last weeks is there.
 - When speakers disagree, show both sides. If a hit has \`relaying\`, credit the person being relayed, not the speaker.
@@ -229,13 +235,13 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
       const r = await runPack(env, { question, lens, model, deeper, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
       packed = { text: r.text, srcs: r.srcs }; usd = r.extraUsd; marked = r.text; err = r.err;
     } else {
-    const tools = await chatTools(env);
+    const tools = await chatTools(env), system = systemPrompt(lens, await teamsNow(env));
     // jobs_settings chat_effort_haiku / chat_effort_sonnet (low|medium|high) tune thinking depth without a deploy; defaults medium / high
     const ev = await getSetting(env, deeper ? "chat_effort_sonnet" : "chat_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : deeper ? "high" : "medium";
     const ac = AbortSignal.timeout(150_000);
     const messages: any[] = [{ role: "user", content: question }];
     for (let loop = 0; loop <= MAX_LOOPS; loop++) {
-      const body: any = { model, max_tokens: 8000, cache_control: { type: "ephemeral" }, system: systemPrompt(lens), messages,
+      const body: any = { model, max_tokens: 8000, cache_control: { type: "ephemeral" }, system, messages,
         thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: effort },
         ...(loop < MAX_LOOPS ? { tools } : {}) };
       const tm = Date.now(); let ttft = 0;
