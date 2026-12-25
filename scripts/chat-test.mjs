@@ -16,6 +16,7 @@ const mock = createServer((req, res) => { let b = ""; req.on("data", (d) => (b +
   const body = JSON.parse(b); reqs.push(body);
   for (const m of body.messages) if (Array.isArray(m.content)) for (const b of m.content) if (b.type === "tool_result" && Array.isArray(b.content) && b.content.some((x) => x.type === "search_result") && !b.content.every((x) => x.type === "search_result")) { res.writeHead(400, { "content-type": "application/json" }); return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "messages.2.content.1.tool_result: if any blocks in a tool result are of type `search_result`, all blocks must be of that type" } })); }
   if (JSON.stringify(body.messages[0]).includes("FAILME")) { res.writeHead(400, { "content-type": "application/json" }); return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "boom" } })); }
+  if (!body.stream && String(body.system).includes("newest reply")) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ question: "Is Kornet good at protecting the rim against the Spurs?", about_last: true }) }], usage: { input_tokens: 900, output_tokens: 30 } })); }
   if (!body.stream) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ kind: "other", topic: "iq", players: ["Kornet"], teams: ["San Antonio Spurs"], people: [], queries: ["Kornet rim protector"], focus: ["rim"], days: 0, rank_by: "none", rank_pool: "none" }) }], usage: { input_tokens: 700, output_tokens: 90 } })); }
   const packed = Array.isArray(body.messages[0].content) && body.messages[0].content[0].text;
   if (packed) { const k = +packed.slice(0, packed.indexOf(QUOTE.slice(0, 20))).match(/\[(\d+)\] [^\n]*\n[^\n]*$/)[1]; return sse(res, [
@@ -120,6 +121,18 @@ ok(rp.evs.at(-1).t === "done" && !pk.error, "pack mode answers", JSON.stringify(
 ok(reqs.length === 3 && !reqs[1].tools && /^\[1\] /.test(reqs[1].messages[0].content[0].text), "pack mode: one plan call, one writing call, one check call, no tools", reqs.length);
 const fixEv = rp.evs.find((e) => e.t === "fix"); ok(fixEv && fixEv.d === pk.answer && fixEv.d.includes(`"${QUOTE}"`) && !fixEv.d.includes('"a total fraud'), "checked text replaces the stream and is what gets saved", pk.answer);
 ok(JSON.parse(pk.sources).length === 1 && JSON.parse(pk.trace).some((x) => x.step === "check") && pk.usd > 0, "sources, trace and cost saved", pk.sources);
+// a reply under that answer
+const root = sql("SELECT id, qid FROM chat_runs ORDER BY id DESC LIMIT 1")[0];
+await chat(dCookie, { question: "what about them?", qid: root.qid }); ok(sql("SELECT id, qid FROM chat_runs ORDER BY id DESC LIMIT 1").every((r) => r.id === r.qid), "switched off, a reply is a fresh question");
+ok(!(await (await fetch(`${BASE}/q/${root.qid}`, { headers: { cookie: dCookie } })).text()).includes("if(true&&"), "switched off, no reply box");
+sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_follow','1')"); reqs = [];
+const rr = await chat(nCookie, { question: "what about against them?", qid: root.qid }), rw = sql("SELECT id, qid, user_id, question, trace FROM chat_runs ORDER BY id DESC LIMIT 1")[0], ft = JSON.parse(rw.trace).find((x) => x.step === "follow"), wrote = JSON.stringify(reqs[2]?.messages);
+ok(rr.evs.at(-1).t === "done" && rr.evs.at(-1).qid === root.qid && rw.qid === root.qid && rw.question === "what about against them?" && rw.user_id === "deanna", "a reply joins the same conversation, whoever types it", JSON.stringify(rr.evs.at(-1)));
+ok(ft?.asked.startsWith("Is Kornet good at protecting") && reqs[1].messages[0].content.includes("Is Kornet good at protecting"), "the research runs on the full question", JSON.stringify(ft));
+ok(wrote.includes("Kornet is the real thing") && wrote.includes("what about against them?") && wrote.includes("Never repeat it"), "the writer sees the conversation and the exact words");
+ok(!(await (await fetch(`${BASE}/history`, { headers: { cookie: dCookie } })).text()).includes("what about against them"), "history lists the conversation once");
+{ const pg = await (await fetch(`${BASE}/q/${root.qid}`, { headers: { cookie: dCookie } })).text(); ok(pg.includes("what about against them?") && pg.includes("if(true&&"), "its page shows every turn and the reply box"); }
+ok((await post("/api/chat", { question: "hello there", qid: 999999 }, dCookie)).status === 404, "a reply to nothing is refused");
 sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_mode','tools')");
 
 // a failing API call shows a short friendly error, raw detail only in D1

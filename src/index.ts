@@ -243,6 +243,10 @@ export default {
         const first = await traceOf(env, Number(d.qid)) as { question?: string; qid?: number } | null;
         if (!first?.question) return new Response("unknown question", { status: 404 });
         question = first.question; qid = Number(first.qid);
+      } else if (Number(d.qid) > 0 && (await getSetting(env, "chat_follow")) === "1") { // a reply under an answer: runChat looks up what was said before it
+        const first = await traceOf(env, Number(d.qid)) as { qid?: number } | null;
+        if (!first) return new Response("unknown question", { status: 404 });
+        qid = Number(first.qid);
       }
       const ask = { question, deeper: d.deeper === true, qid, lens: d.lens };
       const rid = String((d as { rid?: string }).rid ?? "");
@@ -272,7 +276,7 @@ export default {
     if (qm) {
       const runs = await runsOf(env, Number(qm[1]));
       if (!runs.length) return page("Not found", `${nav("history")}<p>No such question.</p>`);
-      return questionPage(runs, await chatBudget(env));
+      return questionPage(runs, await chatBudget(env), user.name);
     }
     if (url.pathname === "/account" && req.method === "GET") {
       const has = await Promise.all(USERS.map(async (u) => ({ ...u, has: await hasPassword(env, u.id) })));

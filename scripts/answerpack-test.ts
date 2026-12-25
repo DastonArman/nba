@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { comparesPast, teamFor, cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { DIRECT, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { BEHIND, DIRECT, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { heardAs } from "../src/answernames";
 import { hurtIn, injuryExtras } from "../src/injuries";
 import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
@@ -19,6 +19,7 @@ import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
 import { pctRank } from "../stats/src/query";
+import { followNote, fullQuestion, turnsBefore } from "../src/answerfollow";
 
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.error("FAIL", m, x); } };
 
@@ -241,6 +242,18 @@ const main = async () => {
     ok(L("Cunningham (knee) will miss at least two more weeks.", "2026-12-10T20:24Z").includes("that is about Dec 24]") && L("He will be re-evaluated in 10-to-14 days.", "2026-12-15T18:49Z").includes("Dec 25 to Dec 29"), "more weeks and 10-to-14 days", L("He will be re-evaluated in 10-to-14 days.", "2026-12-15T18:49Z"));
     ok(L("Prince will be re-evaluated in four weeks.", "2026-11-18T18:33Z").includes("which has passed"), "a window that is over says so"); ok(L("Fox is expected to miss several weeks.", "2026-12-14T17:28Z").endsWith("[reported Dec 14]"), "a vague timeline gets only its date"); ok(L("He is out for Monday's game.", "2026-12-07T17:00Z").includes("has been played"), "an old line about a game is history");
     ok(ageOn("2004-01-04", now) === 22 && ageOn("2006-12-21", now) === 20 && ageOn("2006-12-23", now) === 19, "age is as of today");
+    { // replies under an answer
+      const row = (id: number, question: string, answer_plain: string | null, status = "ok", segs: number[] = []) => ({ id, question, answer_plain, status, at: 1798200000, sources: JSON.stringify(segs.map((seg, i) => ({ n: i + 1, seg }))) });
+      const rows = [row(1, "[selftest] Are the Lakers good?", "Yes, short.", "ok", [7]), row(2, "Are the Lakers good?", "Yes, deeper.", "ok", [8, 9]), row(3, "what about his defense?", null, "error"), row(4, "And Kessler?", "He is great.", "ok", [11])];
+      const t = turnsBefore(rows, "is that real?"); ok(t.length === 2 && t[0].a === "Yes, deeper." && t[1].q === "And Kessler?" && t[1].segs[0] === 11, "a reply sees the answers before it, the deeper one of two, never a failed one", t);
+      ok(!turnsBefore(rows, "are the lakers good?").length && turnsBefore(rows, "And Kessler?").length === 1, "go deeper sees only what came before that question");
+      const say = (data: any) => (async () => ({ data, usd: 0.0002 })) as any, f = await fullQuestion({} as any, t, "why?", say({ question: "Why is Walker Kessler great?", about_last: true }));
+      ok(f.question === "Why is Walker Kessler great?" && f.about && !f.fallback, "the reply becomes a full question", f);
+      const bad = await fullQuestion({} as any, t, "why?", (async () => { throw Object.assign(new Error("x"), { usd: 0.0001 }); }) as any); ok(bad.fallback && bad.question.includes("why?") && bad.question.includes("And Kessler?") && bad.usd === 0.0001, "if that fails the reply still goes out with its subject", bad);
+      ok((await fullQuestion({} as any, t, "why?", (() => new Promise(() => undefined)) as any, 10)).fallback, "and it never waits long");
+      const n = followNote(t, "why?"); ok(n.includes("He is great.") && n.includes("Never repeat it") && n.includes('"why?"'), "the writer gets the conversation and how to answer it"); ok(askLine({ plan: { parts: [] }, talk: n } as any, "Why?").includes(n) && !askLine({ plan: {} } as any, "Why?").includes("reply"), "only a reply carries it");
+      const P = (seg: number, why: string) => ({ seg, why, score: 1, text: "t", date: "2026-12-01", item: 1, idx: seg, tier: 0 }) as any, many = { plan: {}, passages: [...Array.from({ length: 30 }, (_, i) => P(i + 1, "x")), P(99, BEHIND)], notes: [], subjects: [] } as any;
+      ok(keepPicked(many, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).passages.some((p) => p.seg === 99), "what the last answer stood on reaches the writer"); }
     ok(plainRanks("label : Pace , rank : #3 of 30 teams , pct_rank :92 , label") === "label : Pace , rank : #3 of 30 teams , label", "one rank per stat, the exact one");
     { const xs = Array.from({ length: 30 }, (_, i) => i * 1.7), rk = (hb: boolean) => xs.map((x) => +plainRanks(`pct_rank :${pctRank(xs, x, hb)}`).match(/#(\d+)/)![1]); // ranks out of 30 are his default for comparing teams, so they must be exact
       ok(rk(true).every((r, i) => r === 30 - i) && rk(false).every((r, i) => r === i + 1), "every team's rank is exact, both directions", rk(true)); }

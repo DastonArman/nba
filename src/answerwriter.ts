@@ -7,7 +7,7 @@ import type { Env } from "./ingest";
 import { sentWindow } from "./kbtools";
 import { getSetting } from "./jobs";
 import { callHaiku } from "./livepre";
-import { DIRECT, isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
+import { BEHIND, DIRECT, isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
 import { byTheme, GROUPED } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
 import { costOf, readChat, WRITERS, type Reply } from "./writertest";
@@ -36,7 +36,7 @@ Prefer a passage that explains how or why something works (a scheme, a play, a m
 const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["passages"], properties: { passages: { type: "array", items: { type: "integer" } } } };
 
 /** The question, and each thing it asks when it asks several: "do players like him" got half a sentence in a four-part question (Dec 25 2026). */
-export const askLine = (pack: AnswerPack, question: string) => `Question: ${question}${pack.plan.parts?.length ? `\nIt asks ${pack.plan.parts.length} things. Each one needs its own evidence and its own section:\n${pack.plan.parts.map((p, i) => `${i + 1}. ${p}`).join("\n")}` : ""}`;
+export const askLine = (pack: AnswerPack, question: string) => `Question: ${question}${pack.plan.parts?.length ? `\nIt asks ${pack.plan.parts.length} things. Each one needs its own evidence and its own section:\n${pack.plan.parts.map((p, i) => `${i + 1}. ${p}`).join("\n")}` : ""}${pack.talk ? `\n\n${pack.talk}` : ""}`;
 const userText = (pack: AnswerPack, question: string) => [pack.passages.map(passageBlock).join("\n\n"), packHeader(pack), askLine(pack, question)].join("\n\n");
 
 /** The deeper answers lose nothing between finding and writing: whatever was not picked still reaches the writer, one line each (Dec 25 2026: of 31 passages found on JJ Redick, 11 reached it). */
@@ -50,7 +50,8 @@ export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
   if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, pickMax(pack)).map(([, n]) => n);
   // Haiku left out 13 of 14 passages on the Lakers with and without LeBron, September talk mostly, and they were the point of the question (Dec 25 2026)
   const direct = pack.passages.map((p, i) => [p.score, i + 1, p.why] as const).filter(([, , why]) => why === DIRECT).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, n]) => n);
-  const keep = new Set([...at, ...direct]);
+  const behind = pack.passages.map((p, i) => (p.why === BEHIND && !p.gist ? i + 1 : 0)).filter(Boolean); // asked why: what the last answer stood on has to be there
+  const keep = new Set([...at, ...direct, ...behind]);
   return byTheme({ ...pack, thin: isThin(pack), passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
 }
 
