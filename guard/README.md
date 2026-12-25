@@ -9,6 +9,10 @@ Backs up every database each night, and mails when something breaks. It is its o
 - **Kept:** the last 7 backups, 5 Sundays and 6 first-of-the-months.
 - **Back up now:** put any object at `state/backup-now`. It starts within 10 minutes, if today has no backup yet.
 
+## Copies outside Cloudflare
+
+`mac/copies.py` runs on the Mac: `up` sends raw transcripts and speaker labels to the private bucket `nba-kb-asr`, `down` brings the newest backup to the Mac once a week, checks every file and keeps the last 4. It uses the site's `/api/kb/artifact` and `/api/kb/backup`, and the Mac's existing token. The site can only read backups (`Copies` in `src/index.ts`).
+
 ## Alerts
 
 `src/watch.ts`, every 10 minutes. One email when something new breaks, a reminder every 3 days while it lasts, and one line on Mondays so silence is never mistaken for health.
