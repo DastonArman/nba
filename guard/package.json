@@ -1,0 +1,9 @@
+{
+  "name": "nba-guard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node scripts/backup-test.mjs"
+  }
+}
