@@ -7,12 +7,13 @@ import type { Env } from "./ingest";
 import { sentWindow } from "./kbtools";
 import { getSetting } from "./jobs";
 import { callHaiku } from "./livepre";
-import { isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
+import { DIRECT, isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
 import { byTheme, GROUPED } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
 import { costOf, readChat, WRITERS, type Reply } from "./writertest";
 
 export const PICK_MAX = 25;
+const pickMax = (pack: AnswerPack) => (pack.plan.deep ? 30 : PICK_MAX);
 const PICK_MIN = 5, PICK_MS = 25_000, WRITE_MS = 50_000, RETRY_BEFORE_MS = 20_000, MAX_OUT = 8000;
 
 const PICK_SYSTEM = `You choose the evidence for an NBA answer. Another writer will write the answer and will see only the passages you choose, plus the stats and notes. You do not write the answer.
@@ -29,15 +30,27 @@ How to choose
 Choose 20 to ${PICK_MAX} passages. If fewer than 20 are useful, choose fewer. At least 12 must be full passages, not one-line takes, when that many are useful.
 
 Give the passage numbers, most important first.`;
+const DEEP_PICK = `${PICK_SYSTEM.replace(`20 to ${PICK_MAX} passages`, "20 to 30 passages")}
+
+Prefer a passage that explains how or why something works (a scheme, a play, a matchup, what changed) over one that only gives a verdict. When the question asks several things, keep at least two or three passages for each, even if the best one is not from a top voice.`;
 const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["passages"], properties: { passages: { type: "array", items: { type: "integer" } } } };
 
-const userText = (pack: AnswerPack, question: string) => [pack.passages.map(passageBlock).join("\n\n"), packHeader(pack), `Question: ${question}`].join("\n\n");
+/** The question, and each thing it asks when it asks several: "do players like him" got half a sentence in a four-part question (Dec 25 2026). */
+export const askLine = (pack: AnswerPack, question: string) => `Question: ${question}${pack.plan.parts?.length ? `\nIt asks ${pack.plan.parts.length} things. Each one needs its own evidence and its own section:\n${pack.plan.parts.map((p, i) => `${i + 1}. ${p}`).join("\n")}` : ""}`;
+const userText = (pack: AnswerPack, question: string) => [pack.passages.map(passageBlock).join("\n\n"), packHeader(pack), askLine(pack, question)].join("\n\n");
 
+/** The deeper answers lose nothing between finding and writing: whatever was not picked still reaches the writer, one line each (Dec 25 2026: of 31 passages found on JJ Redick, 11 reached it). */
+export function withRest(pack: AnswerPack, full: AnswerPack): AnswerPack {
+  const have = new Set(pack.passages.map((p) => p.seg)), rest = full.passages.filter((p) => !have.has(p.seg)).map((p) => ({ ...p, gist: p.gist ?? p.short ?? p.text.replace(/\s+/g, " ").slice(0, 220) }));
+  return byTheme({ ...pack, passages: [...pack.passages, ...rest], notes: pack.notes.filter((n) => n.title !== GROUPED) });
+}
 /** The pack with only the chosen passages, in their old order, regrouped so the numbers and ranges match. A pick that is nearly empty falls back to the best-scored passages. */
 export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
-  let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, PICK_MAX);
-  if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, PICK_MAX).map(([, n]) => n);
-  const keep = new Set(at);
+  let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, pickMax(pack));
+  if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, pickMax(pack)).map(([, n]) => n);
+  // Haiku left out 13 of 14 passages on the Lakers with and without LeBron, September talk mostly, and they were the point of the question (Dec 25 2026)
+  const direct = pack.passages.map((p, i) => [p.score, i + 1, p.why] as const).filter(([, , why]) => why === DIRECT).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, n]) => n);
+  const keep = new Set([...at, ...direct]);
   return byTheme({ ...pack, thin: isThin(pack), passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
 }
 
@@ -63,36 +76,56 @@ const failed = (why: string, usd: number) => Object.assign(new Error(why), { usd
 export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await getSetting(env, "pack_writer")) === "haiku" || !(env as any).AI ? "haiku" : "terra");
 
 /** For test runs only; the site always uses the defaults. waitMs: a slow answer is timed instead of lost. fast: OpenAI's faster tier, which costs about twice as much. */
-export interface WriteOpt { waitMs?: number; fast?: boolean }
+export interface WriteOpt { waitMs?: number; fast?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
+
+/** Reads a streamed reply, passing the words on as they come. A reply that came whole is read as before. */
+export async function readLive(r: unknown, text: (d: string) => void): Promise<Reply> {
+  if (!(r instanceof ReadableStream)) { const x = readChat(r); if (x.text) text(x.text); return x; }
+  const out: Reply = { text: "", inTok: 0, outTok: 0, stop: "none" }, rd = r.getReader(), dec = new TextDecoder(); let buf = "";
+  const line = (l: string) => {
+    const s = l.startsWith("data:") ? l.slice(5).trim() : ""; if (!s || s === "[DONE]") return;
+    let j: any; try { j = JSON.parse(s); } catch { return; }
+    if (j.error) throw new Error(`stream: ${JSON.stringify(j.error).slice(0, 160)}`);
+    const c = j.choices?.[0], d = c?.delta?.content; if (d) { out.text += d; text(d); } if (c?.finish_reason) out.stop = c.finish_reason;
+    if (j.usage) { out.inTok = j.usage.prompt_tokens ?? 0; out.outTok = j.usage.completion_tokens ?? 0; }
+  };
+  for (;;) { const { done, value } = await rd.read(); buf += done ? dec.decode() : dec.decode(value, { stream: true }); const ls = buf.split("\n"); buf = done ? "" : ls.pop()!; ls.forEach(line); if (done) break; }
+  return out;
+}
 
 export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<Written> {
   const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw failed("no AI binding", 0);
   let usd = 0, pack = full; const t0 = Date.now(), waitMs = opt.waitMs ?? WRITE_MS, price = (i: number, o: number) => costOf("terra", i, o) * (opt.fast ? 2 : 1);
-  if (full.passages.length > PICK_MAX) {
+  if (full.passages.length > pickMax(full)) {
     on("pick");
-    try { const r = await timed(ask(env, PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
+    try { const r = await timed(ask(env, full.plan.deep ? DEEP_PICK : PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
     catch { pack = keepPicked(full, []); }
-    pack = await spoken(env, pack);
+    pack = await spoken(env, pack); if (full.plan.deep) pack = withRest(pack, full);
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
-  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.fast ? { service_tier: "fast" } : {}) };
+  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over, pack.plan.deep)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.fast ? { service_tier: "fast" } : {}), ...(opt.live ? { stream: true, stream_options: { include_usage: true } } : {}) };
   let why = "", inTok = 0, outTok = 0;
   for (let tries = 1; tries <= 2; tries++) {
     // a second try only when the first failed fast: nobody should wait through two slow ones
     if (tries > 1 && Date.now() - t1 > RETRY_BEFORE_MS) break;
     try {
-      const r = readChat(await timed(ai.run(w.model, input, { gateway: { id: "default" } }), waitMs));
+      let late = false; // words that arrive after the time limit are not shown
+      const call = ai.run(w.model, input, { gateway: { id: "default" } }), r = opt.live ? await timed(call.then((x) => readLive(x, (d) => { if (!late) opt.live!.text(d); })), waitMs).catch((e) => { late = true; throw e; }) : readChat(await timed(call, waitMs));
+      if (opt.live && !r.inTok) { r.inTok = Math.round((input.messages[0].content.length + input.messages[1].content.length) / 4); r.outTok = Math.round(r.text.length / 3); } // no count came with the stream: a close guess keeps the budget honest
       usd += price(r.inTok, r.outTok); inTok += r.inTok; outTok += r.outTok;
       if (whole(r)) return { text: r.text, pack, usd, inTok, outTok, pickMs, writeMs: Date.now() - t1, tries };
       why = `stopped: ${r.stop}, ${r.text.trim().length} characters`;
-    } catch (e) { why = String(e).slice(0, 200); if (why.includes("timed out")) usd += price(15_000, 1000); } // it may still be billed
+      opt.live?.restart();
+    } catch (e) { opt.live?.restart(); why = String(e).slice(0, 200); if (why.includes("timed out")) usd += price(15_000, 1000); } // it may still be billed
   }
   throw failed(`terra: ${why}`, usd);
 }
 
 /** How long Terra may write before Haiku starts on the same question as a backup. Terra usually takes 7 to 13 seconds; now and then 35 to 67 (Dec 22 and 23, 2026). */
 export const SLOW_MS = 25_000;
+/** A deep answer takes 13 to 23 s to write (Dec 25 2026), so the usual limit would often swap in the weaker backup. */
+export const DEEP_SLOW_MS = 38_000;
 /** What an answer Terra never got to show still costs, for the budget. */
 export const TERRA_EST = 0.024;
 /** Runs main; if it fails, or is still going slowMs after it said it began, backup starts too and the first good result wins. Fails only when both do. */

@@ -12,6 +12,12 @@ export function parseStandings(j: any): Standing[] {
     return { name: String(e.team?.displayName ?? ""), abbr: String(e.team?.abbreviation ?? ""), conf: String(c.name ?? "").split(" ")[0], record: v("total"), seed: +v("playoffseed") || 0, streak: v("streak"), last10: v("lasttengames") };
   })).filter((s: Standing) => s.name && /^\d+-\d+$/.test(s.record));
 }
+/** Last season's final record for the teams asked about. ESPN names a season by the year it ends. A table that is not a finished season is not used. */
+export async function lastSeasonNote(teams: string[], now = new Date(), get: (url: string) => Promise<any> = getJson): Promise<{ title: string; text: string } | null> {
+  const end = now.getUTCMonth() >= 8 ? now.getUTCFullYear() : now.getUTCFullYear() - 1, all = parseStandings(await get(`${STANDINGS}?season=${end}`)), done = all.length === 30 && all.every((s) => s.record.split("-").reduce((n, x) => n + +x, 0) >= 80);
+  const mine = done ? teams.map((t) => all.find((s) => s.name.toLowerCase() === t.toLowerCase())).filter((s): s is Standing => !!s).slice(0, 2) : [];
+  return mine.length ? { title: `Last season's final record (ESPN, ${end - 1}-${String(end).slice(2)})`, text: mine.map((s) => `${s.name}: ${s.record}`).join("\n") } : null;
+}
 const ET = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
 /** "Dec 23 at PHX": the first game that has not been played, so "day to day" has a date to attach to. */
 export function nextGame(j: any, abbr: string, now = new Date()): string | null {
@@ -61,7 +67,7 @@ export const injuryFull = (short: string | null | undefined, long: string | null
   `${injuryLine(short, now, reported)}${long ? ` ESPN's fuller note from the same report: ${long}` : ""}`;
 const DAY_MS = 86400_000, WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"], NUM = `(\\d+|${WORDS.slice(1).join("|")})`;
 /** "8-10 weeks" counts from the day it was reported, not from today. On Dec 22 a line from Oct 31 was written as "8-10 more weeks" when he was nearly back. */
-function windowOf(c: string, at: number, now: Date): string | null {
+export function windowOf(c: string, at: number, now: Date): string | null {
   const m = c.match(new RegExp(`\\b${NUM}(?:\\s*(?:-to-|-|to)\\s*${NUM})?\\s+(?:more |additional )?(day|week|month)s?\\b`, "i")); if (!m) return null;
   const n = (x: string) => (/^\d+$/.test(x) ? +x : WORDS.indexOf(x.toLowerCase())), unit = { day: 1, week: 7, month: 30.4 }[m[3].toLowerCase() as "day" | "week" | "month"];
   const from = at + n(m[1]) * unit * DAY_MS, to = m[2] ? at + n(m[2]) * unit * DAY_MS : from, d = (t: number) => ET(new Date(t).toISOString());

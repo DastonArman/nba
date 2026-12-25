@@ -13,9 +13,9 @@ import { visibleCond } from "./kbchange";
 import type { UserId } from "./auth";
 import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
-import { checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
+import { deepOn, extrasOn, wideOn, checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
-import { pickAndWrite, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
+import { pickAndWrite, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
 import { chartSvg } from "./answerchart";
 import { guardAnswer } from "./answerguard";
 
@@ -287,8 +287,8 @@ export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await g
 async function runPack(env: Env, o: { question: string; lens: string | null; model: string; deeper: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
   o.send({ t: "status", d: "Working out what to look up" });
-  const pl = await planQuestion(env, o.question, o.lens); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
-  const who = [...pl.plan.players, ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
+  const pl = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); Object.assign(pl.plan, await extrasOn(env)); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
+  const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
   let pack = await researchFor(env, pl.plan, o.question);
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
@@ -297,17 +297,23 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   type Draft = { by: "terra" | "haiku"; pack: typeof pack; st: ReturnType<typeof stamp>; seen: string; err: string | null };
   let extraUsd = pl.usd;
   const full = pack;
+  // Terra's words go out as they are written (jobs_settings chat_stream = 1; "test" = self-tests only). Nothing re-reads Terra's draft, so waiting for the end only cost time; the quote check still corrects the text once it is done.
+  const cs = await getSetting(env, "chat_stream"), streaming = cs === "1" || (cs === "test" && o.question.startsWith("[selftest]"));
+  let over = false, first = 0, sentAny = false; const w0 = Date.now(), show = (d: string) => { if (over) return; first ||= Date.now() - w0; sentAny = true; o.send({ t: "text", d }); };
   const terra = async (began: () => void): Promise<Draft> => {
-    const w = await pickAndWrite(env, full, o.question, today(), o.lens, {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); });
+    let out = markFilter(show);
+    const live = streaming ? { text: (d: string) => out.push(d), restart: () => { out = markFilter(show); if (sentAny && !over) { sentAny = false; o.send({ t: "fix", d: "" }); } } } : undefined;
+    const w = await pickAndWrite(env, full, o.question, today(), o.lens, {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); }, undefined, { live });
+    if (live) out.end();
     extraUsd += w.usd;
-    o.trace.push({ step: "write", writer: "terra", ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, picked: w.pack.passages.map((p) => p.seg) });
-    return { by: "terra", pack: w.pack, st: stamp(w.text, w.pack), seen: "", err: null };
+    o.trace.push({ step: "write", writer: "terra", ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, ...(live ? { first_ms: first } : {}), picked: w.pack.passages.filter((p) => !p.gist).map((p) => p.seg), lines: w.pack.passages.filter((p) => p.gist).length });
+    return { by: "terra", pack: w.pack, st: stamp(w.text, w.pack), seen: live ? readMarks(w.text, w.pack).text : "", err: null };
   };
   const haiku = async (quiet: boolean): Promise<Draft> => {
     const t0 = Date.now(); let marked = "";
     const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
     const checking = await checkOn(env), live = markFilter((d) => { if (!checking && !quiet) o.send({ t: "text", d }); }); // a draft that is still to be checked is never shown
-    const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens), messages: packMessage(full, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
+    const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens, {}, pl.plan.deep), messages: packMessage(full, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
       text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
     }, AbortSignal.timeout(150_000));
     live.end(); const wrote = Date.now() - t0;
@@ -324,7 +330,7 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   let d: Draft;
   if (!o.deeper && (await writerOf(env)) === "terra") {
     let slow = false;
-    const r = await withBackup(terra, () => haiku(slow), SLOW_MS, () => { slow = true; });
+    const r = await withBackup(terra, () => haiku(slow), full.plan.deep ? DEEP_SLOW_MS : SLOW_MS, () => { slow = true; }); over = true;
     if (r.error) { extraUsd += (r.error as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", error: String(r.error).slice(0, 200) }); }
     if (r.both) { extraUsd += r.by === "backup" ? TERRA_EST : EST.haiku / 2; // the other one is billed too
       o.trace.push({ step: "slow", shown: r.got.by }); }

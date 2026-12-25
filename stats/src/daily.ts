@@ -5,6 +5,8 @@ import { runDarko } from "./darko";
 import { runEpm } from "./epm";
 import { fillBoxDays, runBoxscores } from "./boxscore";
 import { crossCheckMinutes } from "./check";
+import { fillPlays } from "./plays";
+import { fillQuotes } from "./quotes";
 
 type J = (u: string) => Promise<any>; type T = (u: string) => Promise<string>;
 /** Most recent HH:00 UTC at or before now, as ISO. A daily job "ran today" if it has an ok snapshot at or after this. */
@@ -52,6 +54,8 @@ export async function catchUp(env: Env, getJson: J, getText: T, now = new Date()
   const season = currentSeason(now); const startYear = +season.slice(0, 4);
   try { out.box_yesterday = await runBoxscores(env, getJson, etDate(-1, now.getTime()), now.toISOString()); } catch (e: any) { out.box_yesterday = { error: String(e.message) }; }
   try { out.box_fill = await fillBoxDays(env, getJson, startYear + "1001", etDate(-1, now.getTime()), 6, now.toISOString()); } catch (e: any) { out.box_fill = { error: String(e.message) }; }
+  try { out.plays = await fillPlays(env, getJson, 15, now.toISOString()); } catch (e: any) { out.plays = { error: String(e.message) }; } // after the box scores: it saves plays for every stored final that has none
+  try { out.quotes = await fillQuotes(env, getText, 25, now.toISOString()); } catch (e: any) { out.quotes = { error: String(e.message) }; } // after the plays: posts are matched to games whose plays are saved
   try { out.minutes_check = await crossCheckMinutes(env.DB, season, "regular", now.toISOString()); } catch (e: any) { out.minutes_check = { error: String(e.message) }; }
   return out;
 }

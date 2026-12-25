@@ -1,3 +1,4 @@
+import { BRIEF_HOME_CSS } from "./brief";
 import { USERS } from "./auth";
 import { cleanSrc, friendlyError, type RunRow } from "./chat";
 import { esc, nav, page } from "./ui";
@@ -71,7 +72,7 @@ function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("b
  $(".acts",d).appendChild(b)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean }, _teams: string[], board = "") {
+export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean }, _teams: string[], board = "", brief = "") {
   const script = JS + String.raw`
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");const deeperOk=${budget.sonnet_ok};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)return;btn.disabled=true;
@@ -82,7 +83,8 @@ q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefau
 <form id="f" class="askbox"><textarea id="q" rows="1" placeholder="What are people saying about…" autofocus></textarea>${budget.haiku_ok ? `<button id="go">Ask</button>` : `<span class="warn">Budget used up this month.</span>`}</form>
 <p class="sub">Answers come only from the shows you follow. <a href="/history">Past questions</a></p></div>
 <div id="out"></div>
-${board ? `<section class="tonight"><div id="live" data-src="/api/live/board">${board}</div></section>` : ""}`, { script, css: LIVE_CSS + HOME_CSS + CHART_CSS });
+${brief}
+${board ? `<section class="tonight"><div id="live" data-src="/api/live/board">${board}</div></section>` : ""}`, { script, css: LIVE_CSS + HOME_CSS + CHART_CSS + BRIEF_HOME_CSS });
 }
 const HOME_CSS = `.hero{text-align:center;padding:40px 0 18px}.hero h1{font-size:30px;margin-bottom:18px}.hero .sub{margin-top:10px}
 .askbox{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 6px;box-shadow:0 1px 3px #0000000d;text-align:left}

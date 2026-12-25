@@ -1,0 +1,42 @@
+import { readFileSync } from "node:fs";
+import { makeDb } from "./d1shim";
+import { parseFeed, paragraphs, matchGame, extractQuotes, isCandidate, uncheckedNumbers, fillQuotes, readQuotes, FEED, type Game } from "../src/quotes";
+let fails = 0; const ok = (c: any, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
+const T = (espn_id: string, abbr: string, name: string) => ({ espn_id, abbr, name });
+const PHI = T("20", "PHI", "Philadelphia 76ers"), HOU = T("10", "HOU", "Houston Rockets"), LAL = T("13", "LAL", "Los Angeles Lakers"), DEN = T("7", "DEN", "Denver Nuggets"), LAC = T("12", "LAC", "LA Clippers"), GS = T("9", "GS", "Golden State Warriors");
+const G = (event_id: string, home: any, away: any, home_score: number, away_score: number, tip = "2026-12-24T00:30Z"): Game => ({ event_id, tip, home, away, home_score, away_score });
+const games = [G("1", PHI, HOU, 97, 124), G("2", LAL, DEN, 110, 132), G("3", LAC, GS, 114, 109)];
+const item = (title: string, slug: string, tags: string[], at = "Thu, 24 Dec 2026 07:44:02 +0000", sum = "") => `<item><title>${title}</title><link>https://www.talkbasket.net/${slug}</link><pubDate>${at}</pubDate>${tags.map(t => `<category><![CDATA[${t}]]></category>`).join("")}<description><![CDATA[<p>${sum}</p><p>The post <a href="x">${title}</a> appeared first</p>]]></description></item>`;
+const page = (...ps: string[]) => `<div class="entry-content">${ps.map(p => `<p class="wp-block-paragraph">${p}</p>`).join('<div class="tb-ad"><p>“An ad that quotes someone”</p></div>')}<blockquote><p lang="en">“tweet text that must not count” Nurse said</p></blockquote></div><aside><p class="wp-block-paragraph">“footer words here to skip”</p></aside>`;
+const players = new Map([["ziaire williams", "13"], ["jamal murray", "7"], ["stephen curry", "9"]]);
+
+const nurse = page("Nick Nurse believes the shooting struggles are rooted in hesitation after Wednesday’s <a href='x'>124-97 loss to Houston</a>.", "The 76ers head coach said players are turning down good looks.",
+  "“If you turn down a good shot early, you end up with something worse,” Nurse said.", "Tyrese Maxey went 6-for-18.", "“You’ll get out of it by all of us together,” he said. “Each guy’s got to stay in the plan.”", "He called it a “bad rut” again.");
+const feed = `<rss><channel>${item("Nick Nurse: 76ers lack confidence", "1-nurse", ["NBA", "Nick Nurse", "Philadelphia 76ers"])}${item("JJ Redick says Lakers &#8220;broke&#8221;", "2-redick", ["NBA", "JJ Redick", "Los Angeles Lakers"])}${item("Lakers injury update", "3-inj", ["NBA", "Los Angeles Lakers"])}${item("Milan wins", "4-eur", ["EuroLeague"])}${item("Old Lakers talk", "5-old", ["NBA", "Los Angeles Lakers"], "Tue, 22 Dec 2026 07:44:02 +0000")}</channel></rss>`;
+const ps = parseFeed(feed);
+ok(ps.length === 5 && ps[1].title === "JJ Redick says Lakers “broke”" && ps[0].published === "2026-12-24T07:44:02.000Z", "feed parsed, entities decoded, dates in UTC");
+ok(ps.map(p => isCandidate(p, games, players)).join() === "true,true,false,false,false", "opens postgame posts only: not injuries, EuroLeague, or posts from before the game");
+const np = paragraphs(nurse), ng = matchGame(ps[0], np, games)!;
+ok(np.length === 6 && ng?.event_id === "1", "ads, tweets and footer left out; game matched by final score");
+const nq = extractQuotes(ps[0], np, ng, players);
+ok(nq.length === 2 && nq[0].speaker === "Nick Nurse" && nq[0].role === "coach" && nq[0].team === "PHI" && nq[1].speaker === "Nick Nurse" && /together,.*Each guy/.test(nq[1].text), "speaker, role and team found; 'he said' carries on; scare quote dropped: " + JSON.stringify(nq.map(q => [q.speaker, q.role, q.team])));
+const rp = paragraphs(page("JJ Redick said the Los Angeles Lakers failed in Wednesday’s 132-110 loss.", "“You’re going to struggle if you go 4-for-21 from the paint,” Redick said.", "“We were not good enough on either end tonight,” Ziaire Williams said.", "“Nobody knows who said this one at all”, a voice in the hall."));
+const rq = extractQuotes(ps[1], rp, matchGame(ps[1], rp, games)!, players);
+ok(rq[1].speaker === "Ziaire Williams" && rq[1].role === "player" && rq[1].team === "LAL", "a player is recognised from the roster");
+ok(rq[2].speaker === null, "an unnamed speaker stays unnamed, never guessed");
+ok(matchGame(ps[1], ["The Lakers lost badly."], games) === null, "no final score printed = no match");
+ok(matchGame({ ...ps[1], title: "Curry" }, ["The Warriors fell 114-109 to the Los Angeles Clippers"], [...games, G("9", LAL, HOU, 114, 109)])?.event_id === "3", "same score twice in a night: 'Los Angeles' alone does not pick the Lakers");
+const lue = { ...ps[0], title: "Tyronn Lue praises Clippers", tags: ["NBA", "Los Angeles Clippers", "Tyronn Lue"] };
+ok(extractQuotes(lue, ["Coach Lue spoke after the 114-109 win over the Warriors.", "“Without a point guard it got really stagnant,” Lue said."], games[2], players)[0].team === "LAC", "'Los Angeles Clippers' and ESPN's 'LA Clippers' are the same team");
+ok(uncheckedNumbers("went 6-for-18 and 4-for-21, 10-for-30 as a team", [{ team: "a", vals: { FGM: 6, FGA: 18 } }, { team: "a", vals: { FGM: 4, FGA: 12 } }] as any).join() === "4-for-21", "a shooting line the box score lacks is marked");
+
+const db = makeDb(["0001_init.sql", "0006_plays.sql", "0007_quotes.sql"].map(n => readFileSync("migrations/" + n, "utf8")).join("\n"));
+for (const t of [PHI, HOU, LAL, DEN]) db.raw.prepare("INSERT INTO teams(espn_id,abbr,name,updated_at) VALUES(?,?,?,'x')").run(t.espn_id, t.abbr, t.name);
+for (const g of games.slice(0, 2)) db.raw.prepare("INSERT INTO game_plays(event_id,tip_utc,home_espn_id,away_espn_id,home_score,away_score,status,tries,fetched_at) VALUES(?,?,?,?,?,?,'ok',1,'x')").run(g.event_id, g.tip, g.home.espn_id, g.away.espn_id, g.home_score, g.away_score);
+let asked: string[] = []; const get = async (u: string) => { asked.push(u); if (u === FEED) return feed; if (u.includes("nurse")) return nurse; throw new Error(u + " -> HTTP 503"); };
+const run = () => fillQuotes({ DB: db }, get, 25, "2026-12-24T12:00:00.000Z", 0);
+const r1 = await run(); ok(r1.opened === 2 && r1.saved === 1 && r1.failed.length === 1 && (await readQuotes(db, "1")).length === 2, "saves quotes for a game and records the failed page");
+asked = []; await run(); ok(!asked.some(u => u.includes("nurse")) && asked.some(u => u.includes("redick")), "never re-opens a saved post, does retry a failed one");
+await run(); asked = []; await run(); ok(asked.length === 1, "stops retrying after 3 tries");
+let threw = ""; try { await fillQuotes({ DB: db }, async () => "<html>blocked</html>", 25, "2026-12-24T12:00:00.000Z", 0); } catch (e: any) { threw = e.message; } ok(/no items/.test(threw) && (await readQuotes(db, "1")).length === 2, "a broken feed is an error and loses nothing");
+console.log(fails ? fails + " FAILED" : "ALL PASS"); if (fails) process.exit(1);

@@ -8,6 +8,7 @@ import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
 import { calibrateTick, tasteTick } from "./answerrun";
 import { writerTestTick } from "./writertest";
+import { briefHome, briefPage, briefTick } from "./brief";
 import { chatSelftestTick, oldAnswer, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, traceOf } from "./chat";
 import { accountPage, askPage, historyPage, questionPage } from "./chatui";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
@@ -268,6 +269,8 @@ export default {
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
     const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: async () => (await chatBudget(env)).haiku_ok };
+    const bm = url.pathname.match(/^\/brief(?:\/(\d{4}-\d{2}-\d{2}))?$/);
+    if (bm) return briefPage(env, bm[1]);
     if (url.pathname === "/games") return gamesPage(env);
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
@@ -280,7 +283,7 @@ export default {
     if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/") {
       const recent = (await recentQuestions(env, "", 4e9, 5)).map((r) => ({ qid: r.qid, question: r.question, user_id: r.user_id, at: r.at }));
-      return askPage(user, recent, await chatBudget(env), TEAMS, await boardFragment(env));
+      return askPage(user, recent, await chatBudget(env), TEAMS, await boardFragment(env), await briefHome(env));
     }
     return new Response("not found", { status: 404 });
   },
@@ -290,6 +293,7 @@ export default {
     ctx.waitUntil(calibrateTick(env).catch(() => undefined));
     ctx.waitUntil(tasteTick(env, (q) => oldAnswer(env, q)).catch(() => undefined));
     ctx.waitUntil(writerTestTick(env).catch(() => undefined));
+    ctx.waitUntil(briefTick(env).catch(() => undefined));
     ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(() => undefined));
     ctx.waitUntil(usageDigestTick(env).catch(() => undefined));
     ctx.waitUntil(checkTick(env).catch(() => undefined));
