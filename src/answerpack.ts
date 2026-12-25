@@ -179,9 +179,11 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const searches = tick("search", Promise.all(plan.queries.map((q, i) => d.search(q, { since, speaker: person, strong: i === 0 }).catch(() => []))));
   const counts = tick("counts", Promise.all(named.map((s) => countMentions(d, s, start, d14, R, plan.topic, plan.wide))));
 
+  const few: Named[] = []; // players the notes barely cover: 23 of 82 passages on Matisse Thybulle reached the writer (Dec 25 2026)
   const perSubject = tick("positions", (async () => {
     for (const s of leagueWide ? [] : named) {
       const all = await load(`${POS_SQL(d.visible)} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(s.entities), since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
+      if (plan.byPlayer && s.kind === "player" && !s.staff && new Set(all.filter((p) => p.role !== "context").map((p) => p.seg)).size < 80) few.push(s);
       briefs.push(...all); // one person too: the best-scored takes can leave out his newest (sealed test, Dec 23 2026)
       if (plan.kind === "injury") {
         const hurt = s.kind === "team" && d.qs ? (await d.qs("SELECT p.name FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE t.name = ? ORDER BY (i.status = 'Out') DESC, i.reported_at DESC LIMIT 6", [s.name])).map((r) => String(r.name)) : [];
@@ -242,7 +244,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
 
   // Every one-line note in the library that uses the question's own subject words (Dec 25 2026). Before this, a take was found only through a player or team, or as one of forty search hits:
   // a question on zone defense, the apron or a general manager never reached most of what was said. Coaches and executives are matched by last name too, since a take on them is often filed under the team.
-  const topical = plan.deep && (plan.terms?.length || plan.staff?.length) ? tick("topic", (async () => {
+  const topical = plan.deep && (plan.terms?.length || plan.staff?.length || (plan.byPlayer && plan.players.length)) ? tick("topic", (async () => {
     await perSubject; await pool; // they pick first, so this only adds what they left out
     let terms = [...new Set((plan.terms ?? []).map((t) => (t.length > 6 ? t.replace(/(?:ing|s)$/, "") : t)))]; const people = named.filter((s) => s.staff).flatMap((s) => [nameWords(s.entity).pop()!, ...(plan.wide ? heardAs([s.name, ...s.entities]).filter((x) => x.length > 4) : [])]), like = (n: number) => Array(n).fill("lower(p.summary) LIKE ?").join(" OR "), ents = named.flatMap((s) => s.entities);
     // "zone" next to "defense" and "spacing": the common words buried the rare one that the question is about (8 of 21 zone takes found). A word far more common than the rarest one is dropped.
@@ -252,7 +254,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     }
     if (plan.wide) terms = [...new Set(terms.flatMap(forms))];
     const conds = [...(terms.length ? [`((${like(terms.length)})${ents.length ? " AND p.id IN (SELECT position_id FROM position_entities WHERE entity IN (SELECT value FROM json_each(?)))" : ""})`] : []), ...(people.length ? [`(${like(people.length)})`] : [])];
-    const rows = await load(`${POS_SQL(d.visible)} AND p.said_at >= ? AND (${conds.join(" OR ")}) ORDER BY p.said_at DESC LIMIT 3000`, [since, ...terms.map((t) => `%${t}%`), ...(terms.length && ents.length ? [JSON.stringify(ents)] : []), ...people.map((t) => `%${t}%`)]);
+    const rows = !conds.length ? [] : await load(`${POS_SQL(d.visible)} AND p.said_at >= ? AND (${conds.join(" OR ")}) ORDER BY p.said_at DESC LIMIT 3000`, [since, ...terms.map((t) => `%${t}%`), ...(terms.length && ents.length ? [JSON.stringify(ents)] : []), ...people.map((t) => `%${t}%`)]);
     const word = [...terms, ...people].map((t) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i")), hits = rows.map((p) => ({ ...p, n: word.filter((re) => re.test(p.summary)).length })).filter((p) => p.n).map((p) => ({ ...p, score: p.score + p.n }));
     const best = pickBriefs(hits, used, 24); for (const p of best) used.add(p.seg);
     add(best, "on the question's subject", 1); briefs.push(...hits.map((p) => ({ ...p, score: p.score + 3 }))); for (const p of hits) onTopic.add(p.seg);
@@ -269,6 +271,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     };
     const words = (xs: string[]) => xs.map((x) => new RegExp(`\\b${fold(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)), fts = (t: string) => `"${fold(t).replace(/[^a-z0-9' ]+/g, " ").trim()}" *`;
     for (const s of named.filter((x) => x.staff)) await said(await mentionMatch(s, plan.wide), words([nameWords(s.entity).pop()!, ...(plan.wide ? heardAs([s.name, ...s.entities]) : [])]), 20, `said about ${s.name}`, plan.wide ? iso(new Date(Date.parse(since) - 45 * DAY)) : since, plan.wide); // a coach's habits were often laid out in the September previews
+    for (const s of few) await said(await mentionMatch(s, plan.wide), words([nameWords(s.entity).pop()!, ...heardAs([s.name, ...s.entities])]), 16, `said about ${s.name}`, since, true);
     if (terms.length) { const who = (await Promise.all(named.map((s) => mentionMatch(s, plan.wide)))).join(" OR "); await said(`(${terms.map(fts).join(" OR ")})${who ? ` AND (${who})` : ""}`, words(terms), 14, "said on the question's subject"); }
   })()) : Promise.resolve();
 

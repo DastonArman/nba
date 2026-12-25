@@ -74,7 +74,22 @@ const failed = (why: string, usd: number) => Object.assign(new Error(why), { usd
 export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await getSetting(env, "pack_writer")) === "haiku" || !(env as any).AI ? "haiku" : "terra");
 
 /** For test runs only; the site always uses the defaults. waitMs: a slow answer is timed instead of lost. fast: OpenAI's faster tier, which costs about twice as much. */
-export interface WriteOpt { waitMs?: number; fast?: boolean }
+export interface WriteOpt { waitMs?: number; fast?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
+
+/** Reads a streamed reply, passing the words on as they come. A reply that came whole is read as before. */
+export async function readLive(r: unknown, text: (d: string) => void): Promise<Reply> {
+  if (!(r instanceof ReadableStream)) { const x = readChat(r); if (x.text) text(x.text); return x; }
+  const out: Reply = { text: "", inTok: 0, outTok: 0, stop: "none" }, rd = r.getReader(), dec = new TextDecoder(); let buf = "";
+  const line = (l: string) => {
+    const s = l.startsWith("data:") ? l.slice(5).trim() : ""; if (!s || s === "[DONE]") return;
+    let j: any; try { j = JSON.parse(s); } catch { return; }
+    if (j.error) throw new Error(`stream: ${JSON.stringify(j.error).slice(0, 160)}`);
+    const c = j.choices?.[0], d = c?.delta?.content; if (d) { out.text += d; text(d); } if (c?.finish_reason) out.stop = c.finish_reason;
+    if (j.usage) { out.inTok = j.usage.prompt_tokens ?? 0; out.outTok = j.usage.completion_tokens ?? 0; }
+  };
+  for (;;) { const { done, value } = await rd.read(); buf += done ? dec.decode() : dec.decode(value, { stream: true }); const ls = buf.split("\n"); buf = done ? "" : ls.pop()!; ls.forEach(line); if (done) break; }
+  return out;
+}
 
 export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<Written> {
   const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw failed("no AI binding", 0);
@@ -87,17 +102,20 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
-  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over, pack.plan.deep)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.fast ? { service_tier: "fast" } : {}) };
+  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over, pack.plan.deep)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.fast ? { service_tier: "fast" } : {}), ...(opt.live ? { stream: true, stream_options: { include_usage: true } } : {}) };
   let why = "", inTok = 0, outTok = 0;
   for (let tries = 1; tries <= 2; tries++) {
     // a second try only when the first failed fast: nobody should wait through two slow ones
     if (tries > 1 && Date.now() - t1 > RETRY_BEFORE_MS) break;
     try {
-      const r = readChat(await timed(ai.run(w.model, input, { gateway: { id: "default" } }), waitMs));
+      let late = false; // words that arrive after the time limit are not shown
+      const call = ai.run(w.model, input, { gateway: { id: "default" } }), r = opt.live ? await timed(call.then((x) => readLive(x, (d) => { if (!late) opt.live!.text(d); })), waitMs).catch((e) => { late = true; throw e; }) : readChat(await timed(call, waitMs));
+      if (opt.live && !r.inTok) { r.inTok = Math.round((input.messages[0].content.length + input.messages[1].content.length) / 4); r.outTok = Math.round(r.text.length / 3); } // no count came with the stream: a close guess keeps the budget honest
       usd += price(r.inTok, r.outTok); inTok += r.inTok; outTok += r.outTok;
       if (whole(r)) return { text: r.text, pack, usd, inTok, outTok, pickMs, writeMs: Date.now() - t1, tries };
       why = `stopped: ${r.stop}, ${r.text.trim().length} characters`;
-    } catch (e) { why = String(e).slice(0, 200); if (why.includes("timed out")) usd += price(15_000, 1000); } // it may still be billed
+      opt.live?.restart();
+    } catch (e) { opt.live?.restart(); why = String(e).slice(0, 200); if (why.includes("timed out")) usd += price(15_000, 1000); } // it may still be billed
   }
   throw failed(`terra: ${why}`, usd);
 }

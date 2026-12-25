@@ -32,6 +32,8 @@ const within = <T>(ms: number, p: Promise<T>): Promise<T> => { let t: ReturnType
 export const deepOn = async (env: Env) => (await getSetting(env, "chat_depth")) === "1";
 /** Finding more (answernames.ts): off until jobs_settings chat_wide = 1. Test packs whose version starts with "deepw" use it either way. */
 export const wideOn = async (env: Env) => (await getSetting(env, "chat_wide")) === "1";
+/** Two more switches, each off until its setting is 1. Test packs: "deepwn" = players, "deepwq" = players and the fast search. */
+export const extrasOn = async (env: Env, ver = ""): Promise<Pick<Plan, "byPlayer" | "quick">> => ({ byPlayer: /^deepw[nq]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1") });
 export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
   team = teamFor(question, team);
   try {
@@ -45,7 +47,7 @@ export async function researchFor(env: Env, plan: Plan, question = ""): Promise<
   const pack = await within(RESEARCH_MS, buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
-    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong ? {} : { rerank_variant: "bge" }) }, false))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
+    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
   }));
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
@@ -192,7 +194,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
       if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); continue; }
       let row = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>();
       if (!row) {
-        const pl = await planQuestion(env, r.question, null, String(r.ver).startsWith("deep"), String(r.ver).startsWith("deepw")), pack = await researchFor(env, pl.plan, r.question), js = JSON.stringify(pack);
+        const pl = await planQuestion(env, r.question, null, String(r.ver).startsWith("deep"), String(r.ver).startsWith("deepw")), pack = await researchFor(env, { ...pl.plan, ...(await extrasOn(env, String(r.ver))) }, r.question), js = JSON.stringify(pack);
         await env.DB.prepare("INSERT OR REPLACE INTO taste_packs (qid, ver, at, question, pack, usd, ms) VALUES (?,?,?,?,?,?,?)").bind(r.qid, r.ver, at, r.question, js, pl.usd, Date.now() - t0).run(); row = { pack: js };
       }
       if (r.arm === "pack") { await env.DB.prepare("UPDATE taste_runs SET status='ok', ms=? WHERE id=?").bind(Date.now() - t0, r.id).run(); continue; }
