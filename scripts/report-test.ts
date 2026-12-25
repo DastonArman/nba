@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V, saveReport, without } from "../src/gamereport";
+import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
 import { gameFragment, renderGame } from "../src/live";
 
 let fails = 0, n = 0;
@@ -94,5 +95,20 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   /* ---------- the page ---------- */
   const html = await gameFragment(b.env, ID, { fetcher: quiet });
   ok(html === renderGame((await readReport(b.env, ID))!) && /What decided it/.test(html) && /17 of 46/.test(html) && /data-state="post"/.test(html), "the game page shows the saved report, with no fetch and no Start tap");
+  /* ---------- the same game in words ---------- */
+  const text = gameText(r), at = new Date("2026-12-24T17:00:00Z");
+  ok(/Dec 23: Utah Jazz 127, New York Knicks 114 \(at New York Knicks\)/.test(text) && /threes UTAH 51 \(17 of 46\), NY 42 \(14 of 44\)/.test(text) && text.includes(r.why!.verdict) && r.why!.rows.every((x) => text.includes(x.fact)), "the words carry the report's own numbers and reasons");
+  ok(/Karl-Anthony Towns 22 points/.test(text), "writers get full names");
+  if (process.env.SHOW) console.log(text);
+  for (const q of ["Why did the Knicks lose last night?", "why'd utah beat new york", "What happened in the Knicks game?", "How did the Jazz win on Wednesday?", "Knicks Jazz upset, what happened"]) ok(ASKS_GAME.test(q), `about a game: ${q}`);
+  for (const q of ["What is Brunson doing this year. How is he performing?", "Is lakers better or worse without labron", "why are the lakers good this year?", "Can the Knicks win the title?", "Should the Warriors trade for Anthony Davis?", "Best big men defenders this season?", "What is the injury outlook on Anthony edwards", "Who won the trade?"]) ok(!ASKS_GAME.test(q), `not about a game: ${q}`);
+  ok(nightAsked("last night", at) === "2026-12-23" && nightAsked("last night", new Date("2026-12-24T08:00:00Z")) === "2026-12-23" && nightAsked("on wednesday", at) === "2026-12-23" && nightAsked("the dec 23 game", at) === "2026-12-23" && nightAsked("christmas game", new Date("2026-12-26T17:00:00Z")) === "2026-12-25" && nightAsked("why did they lose", at) === null, "the night a question names");
+  b.stats.exec("UPDATE teams SET name = 'New York Knicks', abbr = 'NY' WHERE espn_id = '18'; UPDATE teams SET name = 'Boston Celtics', abbr = 'BOS' WHERE espn_id = '2'");
+  const told = gameText((await readReport(b.env, ID))!);
+  const note = async (q: string, t: string[]) => (await gameNote(b.env, q, t, at))?.text ?? null;
+  ok((await note("Why did the Knicks lose last night?", ["New York Knicks"])) === told, "chat gets the whole report");
+  ok((await note("Why did the Knicks lose?", ["New York Knicks"])) === told && /No finished NY game is saved for Dec 22/.test((await note("Why did the Knicks lose on Tuesday?", ["New York Knicks"])) ?? ""), "no date means the latest game; a night without one is said out loud");
+  ok((await note("What happened last night?", [])) === told.split("\n")[0] && (await note("Is Brunson good?", ["New York Knicks"])) === null && (await note("Why did the Celtics lose last night?", ["Boston Celtics"])) === null, "the whole night gets one line a game; other questions get nothing");
+  ok((await gameInClips(b.env, "18", [{ said: "2026-12-24", text: "That Jazz loss was all about threes." }]))?.id === ID && (await gameInClips(b.env, "18", [{ said: "2026-12-24", text: "Brunson looks slower." }])) === null && (await gameInClips(b.env, "18", [{ said: "2026-12-28", text: "The Jazz are fun." }])) === null, "the brief finds the game a take is about, and only then");
   console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);
 })();

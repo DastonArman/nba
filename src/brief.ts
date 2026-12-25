@@ -11,6 +11,7 @@ import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
 import { canShoot, checkBrief, hurtInLead, injuryNote, mainGraph, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
 import { fold } from "./answerpack";
+import { gameInClips, gameText } from "./gamenotes";
 import { iqRatings, leagueOf, METRIC_KEYS, METRICS, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
 
 /** His card, Dec 24 2026: about 80 cents a month, never more than $1.25. */
@@ -146,6 +147,9 @@ async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<F
       const id = statOf.get(k); if (id) return `${id} is above.`;
       const n = `S${++s}`; statOf.set(k, n); refs[n] = { text, ranks, sec }; return `${n} ${text}`;
     });
+    // a take about one game gets that game's saved report, so the brief can't tell it differently from the game page
+    const game = teams[0] && label !== "TRADE" ? await gameInClips(env, teams[0].espn, rows.map((r) => ({ said: r.said, text: String(r.text) }))).catch(() => null) : null;
+    if (game && !statOf.has("g" + game.id)) { const n = `S${++s}`, text = `One game, not the season. ${gameText(game)}`; statOf.set("g" + game.id, n); refs[n] = { text, sec }; stats.push(`${n} ${text}`); }
     out.push(`# ${label}: ${st.subject}\nGuessed point: ${st.point}\n${lines.join("\n\n")}\n\nStats\n${stats.join("\n")}`);
   }
   const graphs = [...who.players.filter(canShoot).flatMap((p) => [`mix:${p.id} = where ${p.name}'s shots come from, this season and last`, `makes:${p.id} = how often ${p.name} scores by area, this season and last`]), ...who.teams.flatMap((t) => METRIC_KEYS.map((m) => `${m}:${t.id} = ${METRICS[m].sub}, all 30 teams, ${t.name} marked`))];
