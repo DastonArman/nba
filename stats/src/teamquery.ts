@@ -26,7 +26,7 @@ export function onOff(p: V, t: V) {
   const on = ((onPts - p.OpponentPoints) / onPoss) * 100;
   const offOff = t.OffPoss - p.OffPoss, offDef = t.DefPoss - p.DefPoss; if (offOff <= 0 || offDef <= 0) return null;
   const off = ((t.Points - onPts) / offOff - (t.OpponentPoints - p.OpponentPoints) / offDef) * 100;
-  return { on, off, diff: on - off, minutes_on: p.Minutes, minutes_off: (t.SecondsPlayed / 60) * 5 - p.Minutes, on_poss: onPoss };
+  return { on, off, diff: on - off, minutes_on: p.Minutes, minutes_off: t.SecondsPlayed / 60 - p.Minutes, on_poss: onPoss };
 }
 
 async function findTeam(db: D1Database, name: string) {
