@@ -4,7 +4,7 @@
  */
 import type { Env } from "./ingest";
 import { fold, ratingsFrom, personKey } from "./answerpack";
-import { teamNumbers } from "../stats/src/teamnums";
+import { placeIn, teamNumbers } from "../stats/src/teamnums";
 import { seasonOf } from "./live";
 
 /* ---------- takes ---------- */
@@ -101,7 +101,7 @@ export async function leagueOf(env: Env, now = new Date()): Promise<League> {
   const avg = {} as Record<Metric, number>;
   for (const m of METRIC_KEYS) {
     avg[m] = teams.reduce((a, t) => a + t.v[m], 0) / 30;
-    [...teams].sort((a, b) => (METRICS[m].low ? a.v[m] - b.v[m] : b.v[m] - a.v[m])).forEach((t, i) => { t.rank[m] = i + 1; });
+    const all = teams.map((t) => t.v[m]); for (const t of teams) t.rank[m] = placeIn(all, t.v[m], !METRICS[m].low);
   }
   const byEspn = new Map(teams.map((t) => [t.espn, t])), hurt = new Map(inj.map((r) => [r.id, { status: r.status, comment: r.c, reported: r.r }]));
   return { teams, avg, asOf: String(snap[0].a), players: pr.map((r) => ({ id: r.id, name: r.name, team: byEspn.get(String(r.espn)) ?? null, cur: r.cur ? JSON.parse(r.cur) : null, last: r.last ? JSON.parse(r.last) : null, hurt: hurt.get(r.id) ?? null })) };
