@@ -25,3 +25,7 @@ enabled = true
 
 [observability.issues]
 enabled = true
+
+# The backup Worker reads this one's errors and mails new ones (guard/README.md).
+[[tail_consumers]]
+service = "nba-guard"
