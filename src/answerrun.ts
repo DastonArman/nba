@@ -122,7 +122,7 @@ export function metricsOf(pack: AnswerPack, g: Guarded, srcs: PackSource[]) {
 }
 
 // ---------- taste test queue ----------
-export const TASTE_CAP_USD = 7.0; // raised once from 6 on his card, Dec 22 2026, for the sealed 30
+export const TASTE_CAP_USD = 7.0; // raised once from 6 on his card, Dec 22 2026, for the sealed 30; to 7 on his card, Dec 25, for ten deeper answers
 const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_packs (qid TEXT NOT NULL, ver TEXT NOT NULL, at INTEGER NOT NULL, question TEXT NOT NULL, pack TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, ms INTEGER, PRIMARY KEY (qid, ver))",
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
