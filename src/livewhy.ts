@@ -276,7 +276,7 @@ export function explain(g: WhyInput): Why | null {
     if (p.pts - 1.14 * (fg.a + 0.44 * p.ft.a) < 3 * grow) continue; // 1.14 = league points per scoring try; lots of points on lots of misses isn't why a team is ahead
     const sub = `${p.pts >= b.ppg ? `Season average ${Math.round(b.ppg)}` : `He usually has about ${Math.round(usualPts)} in this many minutes`}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
     const ex = rows.find((r) => r.key === `p3:${id}`);
-    if (ex) { ex.pts = Math.max(ex.pts, extra * 0.6); ex.big = extra / bar; continue; }
+    if (ex) { ex.pts = Math.max(ex.pts, extra * 0.6); ex.big = extra / bar; if (!ex.call) ex.sub = sub; continue; }
     push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts: extra * 0.6, big: extra / bar, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
   }
 
