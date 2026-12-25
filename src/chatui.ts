@@ -121,8 +121,10 @@ async function ask(payload,d,onDone){
  if(res.status===401){location.href="/";return}
  if(!res.ok)return v.err("Something went wrong.");
  if((res.headers.get("content-type")||"").includes("json")){ // Durable Object transport
-  try{localStorage.setItem("nbaRun",JSON.stringify({rid,q:payload.question||d._q,who:$(".by",d).textContent,at:Date.now()}))}catch(e){}
-  await attach(rid,v);if(v.done&&!d._done)localStorage.removeItem("nbaRun");return}
+  // a reply has its own key: home restores nbaRun as a question, and a reply makes no sense without its conversation
+  const key=payload.qid?"nbaReply":"nbaRun";
+  try{localStorage.setItem(key,JSON.stringify({rid,qid:payload.qid,q:payload.question||d._q,who:$(".by",d).textContent,at:Date.now()}))}catch(e){}
+  await attach(rid,v);if(v.done&&(payload.qid||!d._done))localStorage.removeItem(key);return}
  // old single-stream transport (chat_transport not "do"): same events, plus fetching the saved answer if the stream drops
  if(!res.body)return v.err("Something went wrong.");
  let id=0,rec=null;
@@ -149,6 +151,9 @@ async function ask(payload,d,onDone){
 function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("button");b.className="ghost";b.textContent="Go deeper";b.setAttribute("data-deeper","1");
  b.onclick=()=>{b.remove();const c=card({question:d._q,label:"Go deeper",model:"Sonnet"});box.insertBefore(c,$(".reply",box));ask({question:d._q,deeper:true,qid},c)};
  $(".acts",d).appendChild(b)}
+// Home, when a reply was still being answered as its page closed: one line that leads back to the conversation. Shown once.
+function replyNote(box){try{const j=JSON.parse(localStorage.getItem("nbaReply")||"null");localStorage.removeItem("nbaReply");
+ if(!j||!j.qid||Date.now()-j.at>900000)return;const p=document.createElement("p"),a=document.createElement("a");p.className="sub";a.href="/q/"+j.qid;a.textContent="See the answer to “"+j.q+"”";p.appendChild(a);box.prepend(p)}catch(e){}}
 // Replies: a question and everything after it sit in one .conv (one box on the page), with one reply field at its end.
 function convOf(c){let g=c.parentNode;if(!g.classList.contains("conv")){g=document.createElement("div");g.className="conv";c.replaceWith(g);g.appendChild(c)}return g}
 function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.createElement("form");f.className="askbox reply";
@@ -169,7 +174,7 @@ const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)return;btn.disabled=true;
  const c=card({question:text,model:"Haiku",who:${JSON.stringify(user.name)}});box.prepend(c);
  ask({question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
-resumeRun(box,after);
+resumeRun(box,after);replyNote(box);
 q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});` + (board ? POLL : "");
   return page("Ask", `${nav("ask")}<div class="hero"><h1>Ask the library</h1>
 <form id="f" class="askbox"><textarea id="q" rows="1" placeholder="What are people saying about…" autofocus></textarea>${budget.haiku_ok ? `<button id="go">Ask</button>` : `<span class="warn">Budget used up this month.</span>`}</form>

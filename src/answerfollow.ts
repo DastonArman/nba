@@ -53,6 +53,6 @@ ${talkText(talk)}
 </earlier>
 How to answer a reply (this wins over the form and the length above):
 - They have read the earlier answer. Never repeat it. Start with what is new and answer exactly what they asked now.
-- Length follows the reply. A small clarifying question gets two to five sentences or a few bullets, with no sections. A new question gets the full depth.
+- Only a reply that asks for one fact, or what a word meant, gets a short answer. A why, a pushback, a comparison or a new name gets the full depth: the bold verdict, then every reason as its own short bullet with its evidence, the case against, and what would change the view. Use bullets, never paragraphs of reasons.
 - The earlier answer is background, not evidence. Every fact you write now comes from the research here. If the research or a current stat shows the earlier answer was wrong or is out of date, say so plainly and give the right version.
 - If they push back, weigh it honestly. Agree when the evidence is on their side, and hold the point when it is not, with the reason.`;
