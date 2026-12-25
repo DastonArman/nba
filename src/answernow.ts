@@ -12,6 +12,12 @@ export function parseStandings(j: any): Standing[] {
     return { name: String(e.team?.displayName ?? ""), abbr: String(e.team?.abbreviation ?? ""), conf: String(c.name ?? "").split(" ")[0], record: v("total"), seed: +v("playoffseed") || 0, streak: v("streak"), last10: v("lasttengames") };
   })).filter((s: Standing) => s.name && /^\d+-\d+$/.test(s.record));
 }
+/** Last season's final record for the teams asked about. ESPN names a season by the year it ends. A table that is not a finished season is not used. */
+export async function lastSeasonNote(teams: string[], now = new Date(), get: (url: string) => Promise<any> = getJson): Promise<{ title: string; text: string } | null> {
+  const end = now.getUTCMonth() >= 8 ? now.getUTCFullYear() : now.getUTCFullYear() - 1, all = parseStandings(await get(`${STANDINGS}?season=${end}`)), done = all.length === 30 && all.every((s) => s.record.split("-").reduce((n, x) => n + +x, 0) >= 80);
+  const mine = done ? teams.map((t) => all.find((s) => s.name.toLowerCase() === t.toLowerCase())).filter((s): s is Standing => !!s).slice(0, 2) : [];
+  return mine.length ? { title: `Last season's final record (ESPN, ${end - 1}-${String(end).slice(2)})`, text: mine.map((s) => `${s.name}: ${s.record}`).join("\n") } : null;
+}
 const ET = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
 /** "Dec 23 at PHX": the first game that has not been played, so "day to day" has a date to attach to. */
 export function nextGame(j: any, abbr: string, now = new Date()): string | null {

@@ -174,6 +174,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const since = plan.days ? iso(new Date(now.getTime() - plan.days * DAY)) : plan.kind === "didhe" ? (plan.people.length ? "2000-01-01" : iso(new Date(Date.parse(start) - 45 * DAY))) : start; // one person: everything he ever said; "has anyone": this season and the weeks before it, or last spring's views pass for a change of mind
   const leagueWide = plan.kind === "rank" || (plan.kind === "catchup" && !named.length);
 
+  const before = iso(new Date(Date.parse(start) - 45 * DAY)), movers = plan.change ? named.filter((s) => s.kind === "player" && !s.staff) : [], sides = plan.change ? named.filter((s) => s.kind === "team") : [];
   // searches: the strong rerank only on the first query, cheap order on the rest
   const person = plan.kind === "didhe" ? plan.people[0] : undefined;
   const searches = tick("search", Promise.all(plan.queries.map((q, i) => d.search(q, { since, speaker: person, strong: i === 0 }).catch(() => []))));
@@ -244,7 +245,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
 
   // Every one-line note in the library that uses the question's own subject words (Dec 25 2026). Before this, a take was found only through a player or team, or as one of forty search hits:
   // a question on zone defense, the apron or a general manager never reached most of what was said. Coaches and executives are matched by last name too, since a take on them is often filed under the team.
-  const topical = plan.deep && (plan.terms?.length || plan.staff?.length || (plan.byPlayer && plan.players.length)) ? tick("topic", (async () => {
+  const topical = plan.deep && (plan.terms?.length || plan.staff?.length || (plan.byPlayer && plan.players.length) || plan.change) ? tick("topic", (async () => {
     await perSubject; await pool; // they pick first, so this only adds what they left out
     let terms = [...new Set((plan.terms ?? []).map((t) => (t.length > 6 ? t.replace(/(?:ing|s)$/, "") : t)))]; const people = named.filter((s) => s.staff).flatMap((s) => [nameWords(s.entity).pop()!, ...(plan.wide ? heardAs([s.name, ...s.entities]).filter((x) => x.length > 4) : [])]), like = (n: number) => Array(n).fill("lower(p.summary) LIKE ?").join(" OR "), ents = named.flatMap((s) => s.entities);
     // "zone" next to "defense" and "spacing": the common words buried the rare one that the question is about (8 of 21 zone takes found). A word far more common than the rarest one is dropped.
@@ -272,6 +273,10 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     const words = (xs: string[]) => xs.map((x) => new RegExp(`\\b${fold(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)), fts = (t: string) => `"${fold(t).replace(/[^a-z0-9' ]+/g, " ").trim()}" *`;
     for (const s of named.filter((x) => x.staff)) await said(await mentionMatch(s, plan.wide), words([nameWords(s.entity).pop()!, ...(plan.wide ? heardAs([s.name, ...s.entities]) : [])]), 20, `said about ${s.name}`, plan.wide ? iso(new Date(Date.parse(since) - 45 * DAY)) : since, plan.wide); // a coach's habits were often laid out in the September previews
     for (const s of few) await said(await mentionMatch(s, plan.wide), words([nameWords(s.entity).pop()!, ...heardAs([s.name, ...s.entities])]), 16, `said about ${s.name}`, since, true);
+    if (plan.change && named.length) { // what was said about the change itself, from September on: the player and the team together, next to a word that compares
+      const either = async (xs: Named[]) => (await Promise.all(xs.map((s) => mentionMatch(s, true)))).join(" OR "), who = [movers, sides].filter((x) => x.length), all = (await Promise.all((who.length ? who : [named]).map(either))).map((x) => `(${x})`).join(" AND ");
+      await said(`${all} AND ("without" OR "last year" OR "last season" OR "leaving" OR "gone" OR "replace" OR "replaced" OR "replacing" OR "better off" OR "used to")`, [/\bwithout\b/, /\blast (?:year|season)\b/, /\b(?:leaving|gone|replac\w*|better off|used to)\b/], 14, "before and after", before, true);
+    }
     if (terms.length) { const who = (await Promise.all(named.map((s) => mentionMatch(s, plan.wide)))).join(" OR "); await said(`(${terms.map(fts).join(" OR ")})${who ? ` AND (${who})` : ""}`, words(terms), 14, "said on the question's subject"); }
   })()) : Promise.resolve();
 
@@ -409,6 +414,7 @@ const full = (p: AnswerPack) => p.passages.filter((x) => !x.gist);
 export function packHeader(p: AnswerPack): string {
   const L = [`Research for this question. Season started ${p.season_start}. ${full(p).length} passages come first, oldest first, from ${full(p)[0]?.date ?? "n/a"} to ${full(p)[full(p).length - 1]?.date ?? "n/a"}.${full(p).length < p.passages.length ? ` Then ${p.passages.length - full(p).length} more takes in one line each: use them to see what you would otherwise miss and who moved. They are summaries, so paraphrase them and never put them in quotation marks.` : ""}${p.passages.some((x) => x.short) ? " Under a passage, 'In short' says what was meant and who it is about; only the exact words after it can be quoted." : ""}`];
   for (const s of p.subjects) L.push(`${s.name}: mentioned ${s.turns} times in ${s.episodes} episodes this season, ${s.turns14} times in ${s.episodes14} episodes in the last 14 days (latest ${s.last ?? "none"}).${s.rated14.length ? ` Gold or Expert voices in the last 14 days: ${s.rated14.join(", ")}.` : ""}`);
+  if (p.plan.change) L.push("This question compares before and after. Put first what compares the two directly: last season against this one, the team with him against without him, and what people said about the change when it happened. Give both sides of every number you use. Then say what else changed, so one move does not get all the credit or blame.");
   if (isThin(p)) L.push("The shows have said very little about this. Right after the verdict write one plain sentence: 'Your shows have barely covered this, so this leans on the stats.' Then answer from the stats below.");
   const week = new Date(Date.parse(p.built) - 7 * DAY).toISOString().slice(0, 10), fresh = p.passages.map((x, i) => [i + 1, x] as const).filter(([, x]) => !x.gist && x.date >= week).sort((a, b) => b[1].tier - a[1].tier || b[1].date.localeCompare(a[1].date)).slice(0, 14).map(([i]) => i).sort((a, b) => a - b);
   if (fresh.length && fresh.length < p.passages.length) L.push(`The last seven days: ${fresh.map((i) => `[${i}]`).join(" ")}. Read these twice. Where one of them disagrees with an older passage, the older one is history.`);
