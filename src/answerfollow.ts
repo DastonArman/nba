@@ -27,8 +27,8 @@ export const talkText = (talk: Turn[]) => talk.map((t, i) => { const max = i ===
 
 export const FOLLOW_SYSTEM = `Someone is talking with an NBA expert who answers from a library of podcasts and newsletters. You get the conversation so far and their newest reply. Turn the reply into one question that can be understood with no conversation, for a search.
 - Fill in who and what "he", "they", "that", "the second point" stand for, with full player and team names, exactly as the conversation has them. Never add a fact, a team or an opinion that is not there.
-- Ask only what the reply asks. Keep limits that still apply (a player, a team, a time), and drop the parts of the old question the reply has moved on from.
-- "What about X?" asks the last question again about X.
+- Ask only what the reply asks, in about as many words. Add no angle, number or reason from the last answer that the reply did not bring up. Keep limits that still apply (a player, a team, a time), and drop the parts of the old question the reply has moved on from.
+- "What about X?" asks the last question again about X. After "Is the Lakers' defense real?", "what about Kessler?" becomes "Is Walker Kessler's defense real?", not "Is Kessler's defense real given their 28th-ranked rebounding?"
 - If they disagree or correct something, ask whether they are right: "Is Luka Doncic really out, or did he play this week?"
 - If the reply is a new subject, or already complete, keep its words as they are.
 - about_last: true only when the reply asks about the last answer itself: why it said that, what the evidence is, to explain or expand a point, or that it is wrong. Otherwise false.`;
