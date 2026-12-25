@@ -1,0 +1,49 @@
+# nba-guard: nightly backups of every database, and (from outside the site) the watch over it. No public address: only its schedule runs it.
+# Its own Worker on purpose: a bad release of the site cannot stop the backups or the alarm. See README.md.
+name = "nba-guard"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+upload_source_maps = true
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[limits]
+cpu_ms = 300000
+subrequests = 50000
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[observability.issues]
+enabled = true
+
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "nba-backups"
+
+[[d1_databases]]
+binding = "KB"
+database_name = "nba-kb"
+database_id = "8f54d278-45b5-40ba-9186-34c43eba350d"
+
+[[d1_databases]]
+binding = "STATS"
+database_name = "nba-stats"
+database_id = "d6072210-51d8-457f-a9cc-2b246a30f150"
+
+[[d1_databases]]
+binding = "KEEP"
+database_name = "nba-kb-keep"
+database_id = "a66787c0-1e42-4617-8ce8-5a3d0adc8554"
+
+# Only while restoring: an empty database to restore into (README.md).
+# [[d1_databases]]
+# binding = "RESTORE"
+# database_name = "nba-restore"
+# database_id = "..."
