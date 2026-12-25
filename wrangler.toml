@@ -8,6 +8,9 @@ database_name = "nba-kb"
 database_id = "8f54d278-45b5-40ba-9186-34c43eba350d"
 migrations_dir = "migrations"
 
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 [triggers]
 crons = ["* * * * *"]
 

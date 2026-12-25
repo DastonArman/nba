@@ -512,9 +512,12 @@ export const POLL = `{const el=document.getElementById("live"),src=el.dataset.sr
 const chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem("chart",v)}catch(e){}}el.querySelectorAll(".sw button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"wp")))};
 try{if(localStorage.getItem("chart")==="margin")el.dataset.chart="margin"}catch(e){}chart();
 el.addEventListener("click",e=>{const b=e.target.closest(".sw button");if(b)chart(b.dataset.view)});
-const tick=async()=>{if(document.hidden||el.firstElementChild?.dataset.state==="post")return;try{const r=await fetch(src,{cache:"no-store"});if(r.ok){el.innerHTML=await r.text();chart()}}catch(e){}};
+const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0;
+const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:9;background:#1d1d1b;color:#fff;border-radius:12px;padding:12px 14px;font:14px system-ui;text-align:center";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
+const fresh=v=>{if(!mine||!v||v===mine||mine==="dev")return;const q=document.getElementById("q"),o=document.getElementById("out");if((q&&q.value)||(o&&o.children.length)||document.activeElement===q)bar();else location.reload()};
+const tick=async(force)=>{if(busy||(document.hidden&&!force))return;if(!force&&el.firstElementChild?.dataset.state==="post"&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src,{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text(),open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);el.innerHTML=html;seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});chart();fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
-setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()})}`;
+setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick(true)});addEventListener("pageshow",()=>tick(true));addEventListener("online",()=>tick(true));tick(true)}`;
 
 const errBox = (e: unknown) => `<div data-state="in"><div class="err">ESPN didn't answer (${esc(String((e as Error)?.message ?? e))}). Trying again in 20s. Nothing shown is guessed.</div></div>`;
 
