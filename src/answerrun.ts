@@ -30,12 +30,14 @@ const within = <T>(ms: number, p: Promise<T>): Promise<T> => { let t: ReturnType
 
 /** The deeper answers stay off until jobs_settings chat_depth = 1. Test packs whose version starts with "deep" use them either way. */
 export const deepOn = async (env: Env) => (await getSetting(env, "chat_depth")) === "1";
-export async function planQuestion(env: Env, question: string, team: string | null, deep = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
+/** Finding more (answernames.ts): off until jobs_settings chat_wide = 1. Test packs whose version starts with "deepw" use it either way. */
+export const wideOn = async (env: Env) => (await getSetting(env, "chat_wide")) === "1";
+export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
   team = teamFor(question, team);
   try {
     const { data, usd } = await within(PLAN_MS, callHaiku(env, deep ? DEEP_PLAN_SYSTEM : PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}\nQuestion: ${question}`, deep ? DEEP_PLAN_SCHEMA : PLAN_SCHEMA));
-    return { plan: { ...cleanPlan(data, question), deep }, usd, fallback: false };
-  } catch { return { plan: { ...planFallback(question), deep }, usd: 0, fallback: true }; }
+    return { plan: { ...cleanPlan(data, question), deep, wide: deep && wide }, usd, fallback: false };
+  } catch { return { plan: { ...planFallback(question), deep, wide: deep && wide }, usd: 0, fallback: true }; }
 }
 
 export async function researchFor(env: Env, plan: Plan, question = ""): Promise<AnswerPack> {
@@ -190,7 +192,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
       if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); continue; }
       let row = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>();
       if (!row) {
-        const pl = await planQuestion(env, r.question, null, String(r.ver).startsWith("deep")), pack = await researchFor(env, pl.plan, r.question), js = JSON.stringify(pack);
+        const pl = await planQuestion(env, r.question, null, String(r.ver).startsWith("deep"), String(r.ver).startsWith("deepw")), pack = await researchFor(env, pl.plan, r.question), js = JSON.stringify(pack);
         await env.DB.prepare("INSERT OR REPLACE INTO taste_packs (qid, ver, at, question, pack, usd, ms) VALUES (?,?,?,?,?,?,?)").bind(r.qid, r.ver, at, r.question, js, pl.usd, Date.now() - t0).run(); row = { pack: js };
       }
       if (r.arm === "pack") { await env.DB.prepare("UPDATE taste_runs SET status='ok', ms=? WHERE id=?").bind(Date.now() - t0, r.id).run(); continue; }
