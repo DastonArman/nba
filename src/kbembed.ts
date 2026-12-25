@@ -16,6 +16,7 @@ const NEURONS_PER_MTOK = 1841, SAFETY = 1.5, BATCH = 40, MAX_CHARS = 1500;
 
 export const EMBED_DDL = [
   "CREATE TABLE IF NOT EXISTS kb_embedded (vec_id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('d','b','p')), ref INTEGER NOT NULL, item_id INTEGER, chars INTEGER NOT NULL, ts INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS kb_embedded_item ON kb_embedded(item_id)", // deleting an old episode build looks its vectors up by item
   "CREATE TABLE IF NOT EXISTS kb_embed_usage (day INTEGER PRIMARY KEY, neurons REAL NOT NULL DEFAULT 0, queries INTEGER NOT NULL DEFAULT 0)",
 ];
 const now = () => Math.floor(Date.now() / 1000);

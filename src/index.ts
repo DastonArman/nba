@@ -157,7 +157,7 @@ export default {
       if (op === "judge/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_judge", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "embed/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_embed", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "e2e/report") return Response.json(await e2eReport(env));
-      if (op === "promote" && req.method === "POST") return Response.json(await promoteStep(env));
+      if (op === "promote" && req.method === "POST") return Response.json(await promoteStep(env, url.searchParams.has("budget_ms") ? Number(url.searchParams.get("budget_ms")) : undefined));
       if (op === "tool" && req.method === "POST") {
         const d = (await req.json().catch(() => null)) as { name?: string; args?: Record<string, unknown> } | null;
         if (!d?.name) return new Response("bad request", { status: 400 });

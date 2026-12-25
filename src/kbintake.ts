@@ -30,7 +30,9 @@ export async function intakeStep(env: Env): Promise<{ action: string; fast?: boo
     await put(env, "intake_seeded", 1); await put(env, "intake_tranche", 0); await put(env, "intake_open", 0); await put(env, "intake_next_n", 400);
   }
   // staged shadow builds (re-posted transcripts) are extracted like live episodes; once a shadow passes its gates and has vectors this swaps it in. No model calls.
-  try { await promoteStep(env); } catch { /* kb_builds missing or a build errored: next tick retries */ }
+  // Out of time with swaps left: end this run cleanly and come back in a minute, instead of being cut off and burning an attempt.
+  // Only when this pass moved something, so a build that never gets ready cannot hold up new episodes.
+  try { const p = await promoteStep(env); if (p.some((b) => b.status === "more") && p.some((b) => b.status === "live" || b.status === "cleaned")) return { action: "swapping re-posted episodes, more to do", fast: true }; } catch { /* kb_builds missing or a build errored: next tick retries */ }
   const busy = await env.DB.prepare("SELECT COUNT(*) n FROM jobs WHERE kind = 'kb_advance' AND status IN ('pending','running')").first<{ n: number }>();
   if ((busy?.n ?? 0) > 0) return { action: `busy: tranche ${await setting(env, "intake_open", 0)} running` };
   const open = await setting(env, "intake_open", 0);
