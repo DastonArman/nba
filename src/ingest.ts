@@ -17,6 +17,7 @@ export interface Env {
   STATS_DB?: D1Database; // nba-stats D1 (read-only use): query_stats
   CF_VERSION_METADATA?: { id: string }; // Cloudflare version metadata: lets open pages notice a new deploy
   CHAT_RUN?: DurableObjectNamespace; // one object per chat question: runs it, keeps it, streams it (src/chatrun.ts)
+  COPIES: { list(): Promise<{ key: string; size: number }[]>; file(key: string): Promise<ReadableStream | null> }; // read-only view of the backups (guard/src/index.ts)
   ASR?: R2Bucket; // raw ASR word JSON and labeler output (F5)
 }
 

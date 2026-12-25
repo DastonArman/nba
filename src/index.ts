@@ -165,6 +165,12 @@ export default {
         if (!d?.name) return new Response("bad request", { status: 400 });
         try { return Response.json(await runKbTool(env, d.name, d.args ?? {})); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
       }
+      if (op === "backup") { // the newest nightly backup, for the weekly copy to the Mac: no key = the list of files
+        const key = url.searchParams.get("key");
+        if (!key) return Response.json({ files: await env.COPIES.list() });
+        const f = await env.COPIES.file(key);
+        return f ? new Response(f, { headers: { "content-type": "application/octet-stream" } }) : new Response("not found", { status: 404 });
+      }
       if (op === "artifact") {
         const ext = url.searchParams.get("id") ?? "", kind = url.searchParams.get("kind") ?? "";
         if (!ext || !ARTIFACT_KINDS.includes(kind)) return new Response("bad request (id and kind=asr|labels)", { status: 400 });

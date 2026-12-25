@@ -46,6 +46,12 @@ enabled = true
 [[tail_consumers]]
 service = "nba-guard"
 
+# The newest backup, read-only, for the weekly copy to the Mac (/api/kb/backup).
+[[services]]
+binding = "COPIES"
+service = "nba-guard"
+entrypoint = "Copies"
+
 # Raw transcripts and speaker labels from the Mac, the only copy outside it (PUT artifact route, src/kbchange.ts). Private.
 [[r2_buckets]]
 binding = "ASR"
