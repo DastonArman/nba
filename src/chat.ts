@@ -15,7 +15,7 @@ import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
 import { deepOn, checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
-import { pickAndWrite, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
+import { pickAndWrite, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
 import { chartSvg } from "./answerchart";
 import { guardAnswer } from "./answerguard";
 
@@ -324,7 +324,7 @@ async function runPack(env: Env, o: { question: string; lens: string | null; mod
   let d: Draft;
   if (!o.deeper && (await writerOf(env)) === "terra") {
     let slow = false;
-    const r = await withBackup(terra, () => haiku(slow), SLOW_MS, () => { slow = true; });
+    const r = await withBackup(terra, () => haiku(slow), full.plan.deep ? DEEP_SLOW_MS : SLOW_MS, () => { slow = true; });
     if (r.error) { extraUsd += (r.error as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", error: String(r.error).slice(0, 200) }); }
     if (r.both) { extraUsd += r.by === "backup" ? TERRA_EST : EST.haiku / 2; // the other one is billed too
       o.trace.push({ step: "slow", shown: r.got.by }); }

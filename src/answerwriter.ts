@@ -104,6 +104,8 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
 
 /** How long Terra may write before Haiku starts on the same question as a backup. Terra usually takes 7 to 13 seconds; now and then 35 to 67 (Dec 22 and 23, 2026). */
 export const SLOW_MS = 25_000;
+/** A deep answer takes 13 to 23 s to write (Dec 25 2026), so the usual limit would often swap in the weaker backup. */
+export const DEEP_SLOW_MS = 38_000;
 /** What an answer Terra never got to show still costs, for the budget. */
 export const TERRA_EST = 0.024;
 /** Runs main; if it fails, or is still going slowMs after it said it began, backup starts too and the first good result wins. Fails only when both do. */
