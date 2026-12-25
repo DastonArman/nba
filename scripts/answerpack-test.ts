@@ -18,6 +18,7 @@ import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfa
 import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
+import { pctRank } from "../stats/src/query";
 
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.error("FAIL", m, x); } };
 
@@ -237,6 +238,9 @@ const main = async () => {
     ok(L("Cunningham (knee) will miss at least two more weeks.", "2026-12-10T20:24Z").includes("that is about Dec 24]") && L("He will be re-evaluated in 10-to-14 days.", "2026-12-15T18:49Z").includes("Dec 25 to Dec 29"), "more weeks and 10-to-14 days", L("He will be re-evaluated in 10-to-14 days.", "2026-12-15T18:49Z"));
     ok(L("Prince will be re-evaluated in four weeks.", "2026-11-18T18:33Z").includes("which has passed"), "a window that is over says so"); ok(L("Fox is expected to miss several weeks.", "2026-12-14T17:28Z").endsWith("[reported Dec 14]"), "a vague timeline gets only its date"); ok(L("He is out for Monday's game.", "2026-12-07T17:00Z").includes("has been played"), "an old line about a game is history");
     ok(ageOn("2004-01-04", now) === 22 && ageOn("2006-12-21", now) === 20 && ageOn("2006-12-23", now) === 19, "age is as of today");
+    { const xs = Array.from({ length: 30 }, (_, i) => i * 1.7), rk = (hb: boolean) => xs.map((x) => +plainRanks(`pct_rank :${pctRank(xs, x, hb)}`).match(/#(\d+)/)![1]); // ranks out of 30 are his default for comparing teams, so they must be exact
+      ok(rk(true).every((r, i) => r === 30 - i) && rk(false).every((r, i) => r === i + 1), "every team's rank is exact, both directions", rk(true)); }
+    ok([true, false].every((deep) => packSystem("why", "Dec 25", null, {}, deep).includes("ranks out of 30")), "both styles compare teams by rank");
     ok(plainRanks("Net rating , pct_rank :92 , 8th percentile, 100th percentile") === "Net rating , rank : #3 of 30 teams , above 8% of regular players, at or near the top of the league", "percentiles in plain words", plainRanks("Net rating , pct_rank :92 , 8th percentile, 100th percentile"));
     const W = { id: 1, name: "Franz Wagner", birth: "2001-08-27", abbr: "ORL", team: 9 }, e = (id: number, kind: string, status: string | null, c: string | null, seen: string) => ({ id, kind, status, c, seen });
     const f1 = factLine(W, [e(1, "set", "Out", "Wagner (back) is out.", "2026-12-10T10:00:00Z"), e(2, "cleared", null, null, "2026-12-11T10:00:00Z"), e(3, "set", "Out", "Wagner won't return due to an ankle sprain.", "2026-12-13T10:30:00Z"), e(4, "set", "Out", "Wagner (ankle) is out for Monday's game.", "2026-12-21T22:00:00Z")], { played: 24, team: 28, asOf: "2026-12-21" }, now, "2026-12-09T15:00:00Z");
