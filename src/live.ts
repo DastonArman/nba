@@ -610,8 +610,9 @@ export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): 
   if (!id || id === "0") return;
   await env.DB.prepare("UPDATE jobs_settings SET value='0' WHERE key='live_read_build'").run();
   const g = await loadGame(env, id);
-  await env.DB.prepare("DELETE FROM live_reads WHERE event_id = ? AND status <> 'ok'").bind(id).run();
-  await buildRead(env, g, budgetOk);
+  const old = await env.DB.prepare("SELECT status, read FROM live_reads WHERE event_id = ?").bind(id).first<{ status: string; read: string | null }>();
+  if (old) await env.DB.prepare("UPDATE live_reads SET status = 'redo' WHERE event_id = ?").bind(id).run(); // its cost stays on the row
+  if (!(await buildRead(env, g, budgetOk)) && old?.status === "ok") await env.DB.prepare("UPDATE live_reads SET status = 'ok', read = ? WHERE event_id = ?").bind(old.read, id).run(); // a failed redo keeps the read it had
 }
 
 export async function gamesPage(env: Env) {

@@ -20,3 +20,9 @@ export function teamNumbers(own: Counts, opp: Counts) {
     tpa100: pc(own.FG3A, own.OffPoss), otpa100: pc(opp.FG3A, own.DefPoss),
     oefg: them.efg, otov: them.tov, oftr: them.ftr, orim: them.rim, orimpct: them.rimpct, othrees: them.threes, otp: them.tp };
 }
+export type TeamNums = ReturnType<typeof teamNumbers>;
+/** Numbers where the lowest team is 1st. For everything else the highest is. */
+const LOW_IS_FIRST = new Set<string>(["def", "tov", "oefg", "oftr", "orim", "orimpct", "othrees", "otp"]);
+/** A team's place in the league, 1 = best. Every feature that ranks teams calls this. */
+export const placeIn = (all: number[], v: number, highIsFirst: boolean) => 1 + all.filter((x) => Number.isFinite(x) && (highIsFirst ? x > v : x < v)).length;
+export const placeOf = (all: TeamNums[], me: TeamNums, k: keyof TeamNums) => placeIn(all.map((t) => t[k]), me[k], !LOW_IS_FIRST.has(k));

@@ -1,4 +1,4 @@
-import { teamNumbers } from "../stats/src/teamnums";
+import { placeOf, teamNumbers, type TeamNums } from "../stats/src/teamnums";
 import { fold, FOLD_SQL, personKey, ratingsFrom } from "./answerpack";
 import { injuryLine } from "./answernow";
 import { applyGlossary } from "./kbglossary";
@@ -25,8 +25,6 @@ const mon = (d: string) => (d ? new Date(d.slice(0, 10) + "T12:00:00Z").toLocale
 const fga = (x: V) => (x.FG2A ?? 0) + (x.FG3A ?? 0);
 const tsPct = (x: V) => { const d = 2 * (fga(x) + 0.44 * (x.FTA ?? 0)); return d > 0 ? (100 * (x.Points ?? 0)) / d : null; };
 const per75 = (x: V) => (x.OffPoss > 0 ? ((x.Points ?? 0) / x.OffPoss) * 75 : null);
-/** 1 = best. `hb` = higher is better. */
-const rankOf = (all: number[], v: number, hb: boolean) => 1 + all.filter((x) => Number.isFinite(x) && (hb ? x > v : x < v)).length;
 
 export function seasonFor(now: Date): { season: string; prev: string } {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "numeric" }).formatToParts(now).map((x) => [x.type, x.value]));
@@ -137,14 +135,14 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   const tt = await qs("SELECT t.espn_id, l.split, l.vals, s.source_as_of FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id JOIN snapshots s ON s.snapshot_id = l.snapshot_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.season=? AND l.phase='regular' AND l.entity_kind='team'", [season]);
   const own = new Map<string, V>(), opp = new Map<string, V>(); let asOf: string | null = null;
   for (const r of tt) { (r.split === "team" ? own : opp).set(String(r.espn_id), JSON.parse(r.vals)); if (!asOf || r.source_as_of > asOf) asOf = r.source_as_of; }
-  type Nums = ReturnType<typeof teamNumbers>; type K = keyof Nums;
+  type Nums = TeamNums; type K = keyof Nums;
   const nums = new Map<string, Nums>();
   for (const [id, v] of own) { const o = opp.get(id); if (o) nums.set(id, teamNumbers(v, o)); }
   const col = (k: K) => [...nums.values()].map((n) => n[k]).filter(Number.isFinite), nT = nums.size;
   const mean = (k: K) => { const c = col(k); return c.reduce((a, b) => a + b, 0) / (c.length || 1); };
   const sd = (k: K) => { const c = col(k), m = mean(k); return Math.sqrt(c.reduce((a, b) => a + (b - m) ** 2, 0) / (c.length || 1)) || 1; };
   const N = { away: nums.get(g.away.espn_id), home: nums.get(g.home.espn_id) };
-  const rk = (s: S, k: K, hb: boolean) => rankOf(col(k), N[s]![k], hb);
+  const rk = (s: S, k: K) => placeOf([...nums.values()], N[s]!, k);
   // ---- recent games ----
   const box = await qs(`SELECT s.split, s.source_as_of d, r.entity_id pid, p.team_espn_id team, r.vals FROM snapshots s JOIN stat_rows r ON r.snapshot_id = s.snapshot_id JOIN players p ON p.player_id = r.entity_id
     WHERE s.source='espn' AND s.dataset='boxscore' AND s.status='ok' AND s.source_as_of >= ? AND s.source_as_of <= ? AND s.snapshot_id IN (SELECT r2.snapshot_id FROM stat_rows r2 JOIN players p2 ON p2.player_id = r2.entity_id WHERE p2.team_espn_id IN (?, ?))`, [ago(21), today, g.away.espn_id, g.home.espn_id]);
@@ -201,13 +199,13 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   }
   // ---- the teams' own lines ----
   for (const s of SIDES) {
-    const n = N[s], gs = games[s], last = gs.slice(0, 5), w = last.filter((x) => x.margin > 0).length, r = (k: K, hb: boolean) => ord(rk(s, k, hb));
+    const n = N[s], gs = games[s], last = gs.slice(0, 5), w = last.filter((x) => x.margin > 0).length, r = (k: K) => ord(rk(s, k));
     const min = (id: number) => { const p = pls.find((x) => x.pid === id); return p?.v.GamesPlayed ? p.v.Minutes / p.v.GamesPlayed : 0; };
     const came = moves[s].joined.filter((id) => min(id) >= 15).sort((a, b) => min(b) - min(a)).map((id) => pls.find((p) => p.pid === id)!.name), left = moves[s].left.map((id) => goneNames.get(id)).filter(Boolean);
     const trade = came.length ? ` ROSTER CHANGE in the last three weeks: ${came.join(", ")} joined${left.length ? `; ${left.join(", ")} left` : ""}. The season numbers above mostly describe the team before that.` : "";
     const form = last.length >= 3 ? ` Last ${last.length} games on file: ${w}-${last.length - w}, average margin ${sgn(last.reduce((a, x) => a + x.margin, 0) / last.length)}.` : "";
     items.push({ id: `T-${g[s].abbr}`, side: s, kind: "team", text: (n
-      ? `${g[s].name}: record ${g[s].record || "n/a"} (ESPN). Over ${n.games} games (PBPStats): net rating ${sgn(n.net)} (${r("net", true)} of ${nT}), offense ${whole(n.off)} (${r("off", true)}), defense ${whole(n.def)} (${r("def", false)}). With the ball: shooting ${whole(n.efg)}%, threes weighted (${r("efg", true)}), turnovers ${whole(n.tov)}% (${r("tov", false)}, 1st = fewest), offensive rebounding ${whole(n.oreb)}% (${r("oreb", true)}), free throws per 100 shots ${whole(n.ftr)} (${r("ftr", true)}). Without it: opponents shoot ${whole(n.oefg)}%, threes weighted (${r("oefg", false)}, 1st = lowest), turnovers forced ${whole(n.otov)}% (${r("otov", true)}), defensive rebounding ${whole(n.dreb)}% (${r("dreb", true)}), opponents' free throws per 100 shots ${whole(n.oftr)} (${r("oftr", false)}, 1st = lowest).${n.games < 10 ? " Under 10 games: team ratings are still noisy." : ""}`
+      ? `${g[s].name}: record ${g[s].record || "n/a"} (ESPN). Over ${n.games} games (PBPStats): net rating ${r("net")} of ${nT} (${sgn(n.net)}), offense ${r("off")} (${whole(n.off)}), defense ${r("def")} (${whole(n.def)}). 1st is always best. With the ball: shooting ${r("efg")} (${whole(n.efg)}%, threes count extra), avoiding turnovers ${r("tov")} (${whole(n.tov)}% of plays), offensive rebounding ${r("oreb")} (${whole(n.oreb)}%), getting to the line ${r("ftr")} (${whole(n.ftr)} free throws per 100 shots). Without it: holding down opponents' shooting ${r("oefg")} (${whole(n.oefg)}%, threes count extra), forcing turnovers ${r("otov")} (${whole(n.otov)}% of plays), defensive rebounding ${r("dreb")} (${whole(n.dreb)}%), keeping opponents off the line ${r("oftr")} (${whole(n.oftr)} free throws per 100 shots).${n.games < 10 ? " Under 10 games: team ratings are still noisy." : ""}`
       : `${g[s].name}: record ${g[s].record || "n/a"} (ESPN). No PBPStats team data stored.`) + form + (b2b(s) ? " Played last night, so this is the second game in two nights." : "") + trade });
     const [won, lostN] = (g[s].record.match(/\d+/g) ?? []).map(Number), gpAll = (won ?? 0) + (lostN ?? 0);
     if (n && gpAll >= 15) { const fair = gpAll * Math.min(0.95, Math.max(0.05, 0.5 + n.net / 31)), extra = won - fair; // one point of margin per 100 possessions is worth about 2.6 wins over 82 games
@@ -218,39 +216,40 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     const lost = (s: S) => pls.filter((p) => p.side === s && p.avail && p.avail !== "probable" && p.v.GamesPlayed).reduce((a, p) => a + (Math.max(-1, p.epm ?? p.dpm ?? -1) + 1) * (p.v.Minutes / p.v.GamesPlayed / 48) * Math.min(1, p.v.GamesPlayed / N[s]!.games) * (p.avail === "out" || p.avail === "doubtful" ? 1 : 0.5), 0);
     const m = N.home.net - lost("home") - (N.away.net - lost("away")) + 2.5 - (b2b("home") ? 1.5 : 0) + (b2b("away") ? 1.5 : 0), fav: S = m >= 0 ? "home" : "away", a = Math.abs(m);
     const gap = N.home.net - N.away.net, better: S = gap >= 0 ? "home" : "away";
-    items.push({ id: "PAPER", side: a < 3 ? null : fav, kind: "paper", text: `On paper: ${a < 3 ? "close to even, neither side has a real edge" : `${g[fav].abbr} ${a < 7 ? "has a modest edge" : a < 12 ? "is the clear favorite" : "is a heavy favorite"}`}. ${whole(Math.abs(gap)) < 1 ? "The two season net ratings are about the same" : `${g[better].abbr} has the better season net rating, ${sgn(N[better]!.net)} against ${sgn(N[other(better)]!.net)}`}.${lost("away") - lost("home") > 1.5 ? ` ${g.away.abbr} loses more to injury tonight.` : lost("home") - lost("away") > 1.5 ? ` ${g.home.abbr} loses more to injury tonight.` : ""}` });
+    items.push({ id: "PAPER", side: a < 3 ? null : fav, kind: "paper", text: `On paper: ${a < 3 ? "close to even, neither side has a real edge" : `${g[fav].abbr} ${a < 7 ? "has a modest edge" : a < 12 ? "is the clear favorite" : "is a heavy favorite"}`}. ${whole(Math.abs(gap)) < 1 ? "The two season net ratings are about the same" : `${g[better].abbr} has the better season net rating, ${ord(rk(better, "net"))} of ${nT} (${sgn(N[better]!.net)}) against ${ord(rk(other(better), "net"))} (${sgn(N[other(better)]!.net)})`}.${lost("away") - lost("home") > 1.5 ? ` ${g.away.abbr} loses more to injury tonight.` : lost("home") - lost("away") > 1.5 ? ` ${g.home.abbr} loses more to injury tonight.` : ""}` });
     // ---- matchups: one side's habit against what the other allows ----
+    // o and d arrive as "3rd (34%)": the rank says how good that is, the number how much.
     const F: { chip: string; o: K; d: K; oGood: boolean; dGood: boolean; say: (o: string, d: string, on: string, dn: string) => string }[] = [
-      { chip: "Rebounding", o: "oreb", d: "dreb", oGood: true, dGood: true, say: (o, d, on, dn) => `${on} rebounds ${o} of its own misses; ${dn} grabs ${d} of available defensive rebounds` },
-      { chip: "Turnovers", o: "tov", d: "otov", oGood: false, dGood: true, say: (o, d, on, dn) => `${on} turns it over on ${o} of possessions; ${dn} forces turnovers on ${d}` },
-      { chip: "Free throws", o: "ftr", d: "oftr", oGood: true, dGood: false, say: (o, d, on, dn) => `${on} takes ${o.replace("%", "")} free throws per 100 shots; ${dn} allows ${d.replace("%", "")}` },
-      { chip: "Paint", o: "rim", d: "orim", oGood: true, dGood: false, say: (o, d, on, dn) => `${on} takes ${o} of its shots at the rim; opponents take ${d} of theirs there against ${dn}` },
-      { chip: "Threes", o: "threes", d: "othrees", oGood: true, dGood: false, say: (o, d, on, dn) => `${on} takes ${o} of its shots from three; opponents take ${d} of theirs from there against ${dn}` },
+      { chip: "Rebounding", o: "oreb", d: "dreb", oGood: true, dGood: true, say: (o, d, on, dn) => `${on}'s rank at rebounding its own misses is ${o}; ${dn}'s rank at grabbing defensive rebounds is ${d}` },
+      { chip: "Turnovers", o: "tov", d: "otov", oGood: false, dGood: true, say: (o, d, on, dn) => `${on}'s rank at avoiding turnovers is ${o}; ${dn}'s rank at forcing them is ${d}` },
+      { chip: "Free throws", o: "ftr", d: "oftr", oGood: true, dGood: false, say: (o, d, on, dn) => `${on}'s rank at getting to the line is ${o.replace("%", " free throws per 100 shots")}; ${dn}'s rank at keeping opponents off it is ${d.replace("%", "")}` },
+      { chip: "Paint", o: "rim", d: "orim", oGood: true, dGood: false, say: (o, d, on, dn) => `${on}'s rank in share of its shots taken at the rim is ${o}; ${dn}'s rank at keeping opponents away from it is ${d}` },
+      { chip: "Threes", o: "threes", d: "othrees", oGood: true, dGood: false, say: (o, d, on, dn) => `${on}'s rank in share of its shots taken from three is ${o}; ${dn}'s rank at limiting opponents' threes is ${d}` },
     ];
     const dogOf = (): S => other(fav);
     const found: { z: number; it: Omit<PackItem, "id"> }[] = [];
     for (const s of SIDES) for (const f of F) {
       const d = other(s), zo = ((N[s]![f.o] - mean(f.o)) / sd(f.o)) * (f.oGood ? 1 : -1), zd = ((N[d]![f.d] - mean(f.d)) / sd(f.d)) * (f.dGood ? -1 : 1); // both positive = good for the team with the ball
-      const ro = rk(s, f.o, f.oGood), rd = rk(d, f.d, f.dGood), hi = 10, lo = nT - 9;
+      const ro = rk(s, f.o), rd = rk(d, f.d), hi = 10, lo = nT - 9;
       const style = f.o === "rim" || f.o === "threes"; // a low share of threes is a choice, not a weakness, so shot mix only counts when a habit meets a hole
       const edge = ro <= hi && rd >= lo ? s : !style && ro >= lo && rd <= hi ? d : null, clash = !style && ro <= 5 && rd <= 5;
       if (!edge && !clash) continue;
-      const what = f.say(`${whole(N[s]![f.o])}% (${ord(ro)})`, `${whole(N[d]![f.d])}% (${ord(rd)} of ${nT}, 1st = best defense)`, g[s].abbr, g[d].abbr);
-      found.push({ z: Math.abs(zo + zd) + (clash ? 2 : 0), it: { side: edge, kind: "matchup", chip: f.chip, text: `When ${g[s].abbr} has the ball: ${what}. ${edge ? `Edge ${g[edge].abbr}: ${edge === s ? "its strength meets a weakness" : `${g[s].abbr}'s weakness meets a strength`}` : "Strength against strength"}.` } });
+      const what = f.say(`${ord(ro)} of ${nT} (${whole(N[s]![f.o])}%)`, `${ord(rd)} (${whole(N[d]![f.d])}%)`, g[s].abbr, g[d].abbr);
+      found.push({ z: Math.abs(zo + zd) + (clash ? 2 : 0), it: { side: edge, kind: "matchup", chip: f.chip, text: `When ${g[s].abbr} has the ball: ${what}. ${edge ? `Edge ${g[edge].abbr}: ${edge === s ? "its strength meets a weakness" : `${g[s].abbr}'s weakness meets a strength`}` : `Strength against strength: ${g[s].abbr} and ${g[d].abbr} are both among the best at this, so call neither one weak`}.` } });
     }
     found.sort((x, y) => y.z - x.z).filter((x, i, xs) => i < 3 || x === xs.find((y) => y.it.side === dogOf())).slice(0, 4).forEach((x, i) => items.push({ id: `M${i + 1}`, ...x.it }));
     const zs = (k: K, n: Nums) => (n[k] - mean(k)) / sd(k), F0 = N[fav]!, D0 = N[other(fav)]!, attack = zs("off", F0) + zs("def", D0), stop = -zs("def", F0) - zs("off", D0);
     const dog = other(fav), mine = found.filter((x) => x.it.side === dog).sort((x, y) => y.z - x.z)[0], paper = items.find((i) => i.kind === "paper")!;
     const fine = (id: number) => { const xs = games[fav].filter((x) => !x.mins.has(id)); return xs.length >= 3 && xs.filter((x) => x.margin > 0).length / xs.length > 0.6; }; // winning without him: his absence is no opening
     const shaky = pls.filter((p) => p.side === fav && !fine(p.pid) && p.avail && p.avail !== "probable" && (p.v.GamesPlayed ?? 0) >= 3 && p.v.Minutes / p.v.GamesPlayed >= 28 && (p.epm ?? 0) >= 1 && p.v.GamesPlayed / N[fav]!.games >= 0.4).sort((x, y) => (y.epm ?? 0) - (x.epm ?? 0))[0];
-    if (a >= 3) paper.text += attack >= stop ? ` Where the gap is widest: ${g[fav].abbr}'s offense (${ord(rk(fav, "off", true))}) against ${g[dog].abbr}'s defense (${ord(rk(dog, "def", false))}).` : ` Where the gap is widest: ${g[fav].abbr}'s defense (${ord(rk(fav, "def", false))}) against ${g[dog].abbr}'s offense (${ord(rk(dog, "off", true))}).`;
+    if (a >= 3) paper.text += attack >= stop ? ` Where the gap is widest: ${g[fav].abbr}'s offense (${ord(rk(fav, "off"))}) against ${g[dog].abbr}'s defense (${ord(rk(dog, "def"))}).` : ` Where the gap is widest: ${g[fav].abbr}'s defense (${ord(rk(fav, "def"))}) against ${g[dog].abbr}'s offense (${ord(rk(dog, "off"))}).`;
     if (a >= 3) paper.text += ` ${g[dog].abbr}'s best route to an upset: ${[mine && `its edge in ${mine.it.chip === "Threes" ? "how many threes it gets" : mine.it.chip === "Paint" ? "shots at the rim" : mine.it.chip!.toLowerCase()}`, shaky && `${g[fav].abbr} ${shaky.avail === "out" || shaky.avail === "doubtful" ? "playing without" : "possibly playing without"} ${shaky.name}`].filter(Boolean).join(", and ") || `nothing in the numbers stands out, so it would take an unusual shooting night`}.`;
     // ---- three-point luck: a season's opponents mostly decide their own three-point percentage, so a big gap from average tends to fade ----
     let sn = 0; const lg3 = mean("otp");
     for (const s of SIDES) {
       const n = N[s]!, onD = ((lg3 - n.otp) / 100) * n.otpa100 * 3, onO = ((n.tp - lg3) / 100) * n.tpa100 * 3;
-      if (Math.abs(onD) >= 1.5) items.push({ id: `S${++sn}`, side: s, kind: "luck", chip: "Shooting", call: onD > 0 ? "likely to fade" : "likely to improve", text: `Opponents have made ${whole(n.otp)}% of their threes against ${g[s].abbr} (league average ${whole(lg3)}%), worth about ${whole(Math.abs(onD))} points per 100 possessions ${onD > 0 ? "in its favor" : "against it"}. Mostly luck: ${g[s].abbr}'s defense is likely ${onD > 0 ? "a bit worse than its numbers" : "a bit better than its numbers"}.` });
-      if (Math.abs(onO) >= 2.5) items.push({ id: `S${++sn}`, side: s, kind: "luck", chip: "Shooting", call: onO > 0 ? "may cool" : "may warm up", text: `${g[s].abbr} has made ${whole(n.tp)}% of its own threes (${ord(rk(s, "tp", true))}; league average ${whole(lg3)}%), worth about ${whole(Math.abs(onO))} points per 100 possessions ${onO > 0 ? "above" : "below"} an average shooting team. Part skill, part luck this early.` });
+      if (Math.abs(onD) >= 1.5) items.push({ id: `S${++sn}`, side: s, kind: "luck", chip: "Shooting", call: onD > 0 ? "likely to fade" : "likely to improve", text: `Opponents have made ${whole(n.otp)}% of their threes against ${g[s].abbr} (${ord(rk(s, "otp"))} of ${nT}, 1st = lowest; league average ${whole(lg3)}%), worth about ${whole(Math.abs(onD))} points per 100 possessions ${onD > 0 ? "in its favor" : "against it"}. Mostly luck: ${g[s].abbr}'s defense is likely ${onD > 0 ? "a bit worse than its numbers" : "a bit better than its numbers"}.` });
+      if (Math.abs(onO) >= 2.5) items.push({ id: `S${++sn}`, side: s, kind: "luck", chip: "Shooting", call: onO > 0 ? "may cool" : "may warm up", text: `${g[s].abbr} has made ${whole(n.tp)}% of its own threes (${ord(rk(s, "tp"))}; league average ${whole(lg3)}%), worth about ${whole(Math.abs(onO))} points per 100 possessions ${onO > 0 ? "above" : "below"} an average shooting team. Part skill, part luck this early.` });
     }
   }
   // ---- library takes: what the best-rated voices say about these teams and players, last two weeks first ----
@@ -312,7 +311,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   picked.forEach((p, i) => {
     const v = p.v, ts = tsPct(v), p75 = per75(v), pv = p.pv && (p.pv.GamesPlayed ?? 0) >= 10 ? p.pv : null, pts = pv ? tsPct(pv) : null, pp = pv ? per75(pv) : null, t = threes(v), pt = pv ? threes(pv) : null;
     const base3 = pt && pt.a >= 150 ? pt.p : league3, hot = t.a >= 40 && t.a <= 300 && Math.abs(t.p - base3) >= 4;
-    const o = other(p.side), rimShare = (100 * (v.AtRimFGA ?? 0)) / (fga(v) || 1), ftr = (100 * (v.FTA ?? 0)) / (fga(v) || 1), edge = (k: K) => (N[o] ? rk(o, k, false) : 15), soft = (k: K) => edge(k) >= 23, hard = (k: K) => edge(k) <= 8;
+    const o = other(p.side), rimShare = (100 * (v.AtRimFGA ?? 0)) / (fga(v) || 1), ftr = (100 * (v.FTA ?? 0)) / (fga(v) || 1), edge = (k: K) => (N[o] ? rk(o, k) : 15), soft = (k: K) => edge(k) >= 23, hard = (k: K) => edge(k) <= 8;
     const mate = pls.filter((x) => x.side === p.side && x !== p && (x.avail === "out" || x.avail === "doubtful") && (x.v.GamesPlayed ?? 0) / (N[p.side]?.games || 1) >= 0.4 && usage(x.v) >= 22 && x.v.Minutes / x.v.GamesPlayed >= 24).sort((x, y) => usage(y.v) - usage(x.v))[0];
     const tonight = [p.avail ? `he is ${p.avail === "unclear" ? "a question mark himself" : p.avail}` : "", mate && usage(v) >= 18 ? `${lastName(mate.name)} is out, which leaves more shots for him` : "",
       rimShare >= 35 && (soft("orim") || hard("orim")) ? `he gets ${whole(rimShare)}% of his shots at the rim, and ${g[o].abbr} is ${soft("orim") ? "bad" : "good"} at keeping teams away from it (${ord(edge("orim"))})` : "",
@@ -375,6 +374,7 @@ How to think
 How to write
 - State the analysis as things you know. Never report who said it: no "X says", no "analysts think", no show names. At most one name in the whole read, only a Gold voice whose judgment is the point.
 - One person's opinion must not sound like a settled fact: "it looks like", "the case against it is".
+- Compare teams by where they rank among the 30. A fan can't tell whether forcing turnovers on 15% of plays is good; "28th at forcing turnovers" says it. So lead with the rank, and add the number itself only when its size is the point: a near tie, a huge gap, a change over time, or shooting luck. That is the usual way, not a law. Say what the rank is for, and if it is in the middle (11th to 20th) call it average, never a strength or a hole.
 - Copy numbers and ranks exactly as the evidence writes them ("29th", not "2nd-worst"). Do no arithmetic. Keep the unit: "33 free throws per 100 shots" is not a percent. One or two numbers a line.
 - Plain, everyday words. Say "makes 63% of its shots, counting threes as extra" or just "shoots well" rather than stat names a fan would have to decode. "True shooting" is fine.
 - Whole numbers. No hype, no filler, no em dashes, no words like "key", "crucial", "will look to", "on paper", "swing". Never think out loud or correct yourself in the text.
@@ -383,7 +383,7 @@ How to write
 The shape, with an invented game:
 {"verdict":{"text":"Fairview should win, and it isn't especially close. Dunmore's path is the offensive glass, because without Hale nobody on Fairview clears out big men.","refs":["PAPER","M1","I-FAI-1"]},
 "season":[{"side":"away","text":"Good defense, no offense: 4th at stopping people and 27th at scoring, mostly because they never get to the line.","refs":["T-DUN"]},{"side":"home","text":"The offense is real, but the record flatters them. They have won far more close games than teams usually do.","refs":["T-FAI","R-FAI"]}],
-"watch":[{"lead":"Hale's absence opens the glass","text":"He cleared out big men, and Dunmore already rebounds 33% of its own misses (3rd). Fairview was only average there with him.","refs":["I-FAI-1","M1"]}],
+"watch":[{"lead":"Hale's absence opens the glass","text":"He cleared out big men, and Dunmore is already 3rd at rebounding its own misses. Fairview was only 14th at stopping that with him.","refs":["I-FAI-1","M1"]}],
 "players":[{"ref":"P1","text":"Getting to the rim more is what turned him around (31% of his shots, up from 22%), and Fairview is one of the worst teams at stopping that.","refs":["P1","L3"]}]}`;
 
 /* ---------- the checker: drops any line the evidence does not support ---------- */
@@ -418,6 +418,8 @@ export function checkRead(raw: any, p: Pack): Checked {
       const have = numsIn(pool), extra = [...numsIn(text)].filter((n) => !have.has(n)); if (extra.length) return `number not in cited evidence: ${extra.join(",")}`;
       const rank = (text.match(ORD) ?? []).find((o) => !low.includes(o.toLowerCase())); if (rank) return `rank not in cited evidence: ${rank}`;
       for (const [re, w] of RULES) if (re.test(text)) return w;
+      // Dec 25 2026: a read called the Lakers poor at forcing turnovers. They were 3rd.
+      if (cited.some((c) => c.kind === "matchup" && c.text.includes("Strength against strength")) && /\b(?:poor|weak\w*|bad|struggl\w+|hole|(?:forc\w+|creat\w+) few|only (?:average|middling))\b/i.test(text)) return "calls a top-five strength a weakness";
       for (const m of text.matchAll(/\b(up|down) from (\d+)/gi)) if (!low.includes(`${m[1].toLowerCase()} from ${m[2]}`)) return `direction not in evidence: ${m[0]}`;
       for (const [l, full] of lasts) if (has(text, l) && !cited.some((c) => has(c.text, l))) return `names ${full[0]} without citing him`;
       for (const o of p.out) {
@@ -463,7 +465,7 @@ export const mergeChecked = (a: Checked, b: Checked): Checked => ({ verdict: b.v
 /** If the model never got a part right, code writes a plain one, so a read is never missing its verdict or a team. */
 export function fillGaps(c: Checked, p: Pack, g: { away: PackSide; home: PackSide }): Checked {
   const paper = p.items.find((i) => i.kind === "paper"), side = (s: S) => p.items.find((i) => i.kind === "team" && i.side === s);
-  const net = (t: string) => /net rating ([−+]?\d+) \((\w+) of 30\), offense \d+ \((\w+)\), defense \d+ \((\w+)\)/.exec(t);
+  const net = (t: string) => /net rating (\w+) of 30 \(([−+]?\d+)\), offense (\w+) \(\d+\), defense (\w+) \(\d+\)/.exec(t);
   return { ...c, verdict: c.verdict ?? (paper ? { text: paper.text.replace(/^On paper: /, "On paper, ").split(". ")[0] + ".", refs: [paper.id] } : null),
-    season: (["away", "home"] as const).flatMap((s) => { const have = c.season.find((x) => x.side === s); if (have) return have; const t = side(s), m = t && net(t.text); return m ? { side: s, text: `${g[s].short} rank ${m[2]} in net rating (${m[1]}), ${m[3]} on offense and ${m[4]} on defense.`, refs: [t.id] } : []; }) };
+    season: (["away", "home"] as const).flatMap((s) => { const have = c.season.find((x) => x.side === s); if (have) return have; const t = side(s), m = t && net(t.text); return m ? { side: s, text: `${g[s].short} rank ${m[1]} in net rating (${m[2]}), ${m[3]} on offense and ${m[4]} on defense.`, refs: [t.id] } : []; }) };
 }

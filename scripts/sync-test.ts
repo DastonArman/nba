@@ -50,13 +50,15 @@ const rank = (vals: number[], v: number, high: boolean) => 1 + vals.filter((x) =
     const q: any = await queryTeam(env.STATS_DB, { team: `Team ${i}`, season: "2026-27" }, now);
     const said = (side: string, label: string) => (q.ok ? q.four_factors[side].find((f: any) => f.label === label)?.value : null), r1 = (v: number) => Math.round(v * 10) / 10;
     ok(said("offense", "TOV%") === r1(x.tov) && said("defense", "Opp TOV% (forced)") === r1(x.otov) && said("offense", "OREB%") === r1(x.oreb) && said("offense", "eFG%") === r1(x.efg) && q.ratings[0].value === r1(x.net), `Team ${i}: chat says the shared numbers`);
+    const place = (side: string, label: string) => (q.ok ? q.four_factors[side].find((f: any) => f.label === label)?.rank : null), lr = (L.teams.find((t) => t.name === `Team ${i}`) as any).rank;
+    ok(q.ok && q.ratings[0].rank === `#${lr.net} of 30 teams` && q.ratings[2].rank === `#${lr.def} of 30 teams` && place("offense", "TOV%") === `#${lr.tov} of 30 teams` && place("defense", "Opp TOV% (forced)") === `#${lr.otov} of 30 teams`, `Team ${i}: chat and the brief give the same ranks`);
   }
   const sd = (i: number) => ({ espn_id: String(i), abbr: `T${i}`, name: `Team ${i}`, short: `Team ${i}`, record: "14-14" }), qOf = (db: any) => async (sql: string, a: unknown[] = []) => (await db.prepare(sql).bind(...a).all()).results;
   const pg = { away: sd(3), home: sd(20) }, txt = packText(await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), pg);
   for (const i of [3, 20]) {
     const b: any = L.teams.find((t) => t.name === `Team ${i}`)!, line = txt.split("\n").find((l) => l.startsWith(`[T-T${i}]`)) ?? "", at = (re: RegExp) => Number(re.exec(line)?.[1]);
-    ok(at(/net rating [^ ]+ \((\d+)/) === b.rank.net && at(/offense \d+ \((\d+)/) === b.rank.off && at(/defense \d+ \((\d+)/) === b.rank.def && at(/, turnovers \d+% \((\d+)/) === b.rank.tov && at(/turnovers forced \d+% \((\d+)/) === b.rank.otov
-      && at(/offensive rebounding \d+% \((\d+)/) === b.rank.orb && at(/defensive rebounding \d+% \((\d+)/) === b.rank.drb, `Team ${i}: the pregame read and the brief give the same ranks`);
+    ok(at(/net rating (\d+)/) === b.rank.net && at(/, offense (\d+)/) === b.rank.off && at(/, defense (\d+)/) === b.rank.def && at(/avoiding turnovers (\d+)/) === b.rank.tov && at(/forcing turnovers (\d+)/) === b.rank.otov
+      && at(/offensive rebounding (\d+)/) === b.rank.orb && at(/defensive rebounding (\d+)/) === b.rank.drb, `Team ${i}: the pregame read and the brief give the same ranks`);
   }
   ok(/Steve Jones, Dec 20, rated Gold/.test(txt), "pregame read: Steve Jones carries his Steve Jones Jr. rating");
   ok((await iqRatings(env))("Steve Jones") === "Gold" && (await iqRatings(env))("Nobody") === null, "brief: same rating, and nobody gets one by accident");

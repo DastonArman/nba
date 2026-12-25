@@ -70,9 +70,9 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   ok(/Cam|Nobody Rated, Nov 28 \(OLDER THAN TWO WEEKS/.test(txt), "pack: an old take is marked with its date");
   ok(/goes through Sengun\./.test(txt), "pack: a misheard name in a quote is fixed");
   ok(pack.items.find((i) => i.speaker === "Tim Legler")?.link === "https://www.youtube.com/watch?v=abc&t=61", "pack: link opens the episode at the quote");
-  ok(/record 19-7 \(ESPN\)/.test(txt) && /offense 122 \(1st\)/.test(txt), "pack: record from ESPN, ranks among 30");
+  ok(/record 19-7 \(ESPN\)/.test(txt) && /offense 1st \(122\)/.test(txt), "pack: record from ESPN, ranks among 30");
   ok(/\[PAPER\] On paper: HOU/.test(txt) && /Where the gap is widest/.test(txt), "pack: favorite and the biggest gap");
-  ok(pack.items.some((i) => i.kind === "matchup" && /MEM turns it over on/.test(i.text) && /Edge HOU/.test(i.text)), "pack: weakness against strength becomes a matchup");
+  ok(pack.items.some((i) => i.kind === "matchup" && /MEM's rank at avoiding turnovers is 30th of 30 \(\d+%\); HOU's rank at forcing them is/.test(i.text) && /Edge HOU/.test(i.text)), "pack: weakness against strength becomes a matchup");
   kb.exec("UPDATE source_ratings SET person = 'Tim Legler Jr.'");
   ok(/rated Gold for basketball IQ/.test(packText(await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), pg)), "pack: a Jr. in the ratings still matches the transcript name");
   kb.exec("UPDATE source_ratings SET person = 'Tim Legler'");
@@ -96,6 +96,12 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   ok(/without citing him/.test(bad("Durant makes it work.")) && /turned a rank/.test(bad("They are 1st-worst.")), "checker: uncited player, turned-around rank");
   ok(/quote not found/.test(bad('It is "the best team ever built".', ["L2"])) && bad('"Everything Houston does" says it.', ["L2"]) === "", "checker: fake quote dropped, real one kept");
   ok(/one player/.test(bad("Fine shooter.", [pack.items.find((i) => i.kind === "player")!.id])), "checker: a watch point about one healthy player is dropped");
+
+  { // the Dec 25 2026 Philly at Lakers mistake: 3rd at forcing turnovers, called poor
+    const both = { ...pack, items: [...pack.items, { id: "M9", side: null, kind: "matchup" as const, chip: "Turnovers", text: "When MEM has the ball: MEM's rank at avoiding turnovers is 1st of 30 (12%); HOU's rank at forcing them is 3rd (15%). Strength against strength: both are among the best." }] };
+    const why = (text: string) => checkRead({ watch: [{ lead: "Turnovers", text, refs: ["M9"] }] }, both).dropped.find((d) => d.where === "watch")?.why ?? "";
+    ok(/top-five strength/.test(why("Memphis is 1st at avoiding them and meets a poor Houston defense.")) && why("Memphis is 1st at avoiding them and Houston is 3rd at forcing them.") === "", "checker: a top-five strength can't be called poor");
+  }
 
   // recorded, unedited Haiku-written replies for real games (Dec 23 2026)
   for (const [k, x] of Object.entries(RECORDED)) {

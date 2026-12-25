@@ -59,6 +59,7 @@ Rules
 - Plain words. No jargon a casual fan would need explained, or explain it in passing. No filler, no hype, no dashes between clauses.
 - Every number comes from a stat line or a clip. If a stat line has the current number, use that one, not the spoken one. A spoken number with no stat line to match needs its limits kept ("over the last 15 games").
 - One or two numbers a row, whole numbers unless a decimal matters. Round correctly.
+- When you say how good a team is at something, use its rank among the 30: a fan can read "28th at forcing turnovers", not "forces turnovers on 15% of plays". Give the number itself only when its size is the point, such as a change over time or a huge gap. That is the usual way, not a law. The middle (11th to 20th) is average, never a strength or a hole.
 - A rank always says what it ranks. "27th in offensive rebounding", never "27th offensively", unless it is the rank for points scored.
 - Keep how sure the speaker was, and every limit they put on it. One person's guess is not a fact: write "looks" or "may". If something shows up "in flashes", "at times" or "against bad teams", the line says so.
 - Noise or lasting: where shots come from and role settle fast. One player's or team's three-point percentage, opponents' three-point percentage, close games and on/off numbers are slow and lucky.
