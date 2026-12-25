@@ -278,6 +278,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
     }
     }
   } catch (e) { err = String(e).slice(0, 300); }
+  if (err) console.error("chat answer failed:", err);
 
   usd += costOf(model, tot);
   const plain = stripMarks(marked), srcs = packed ? packed.srcs : st.srcs.filter((s) => cited.has(s.n)).map((s) => ({ ...s, quote: cited.get(s.n)!.slice(0, 600) }));

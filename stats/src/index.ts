@@ -174,7 +174,7 @@ export default {
     return json({ error: "not found" }, 404);
   },
   async scheduled(e: ScheduledController, env: Env) {
-    const safe = async (f: () => Promise<unknown>) => { try { await f(); } catch (err) { console.log("scheduled job threw", String(err)); } };
+    const safe = async (f: () => Promise<unknown>) => { try { await f(); } catch (err) { console.error("stats job failed:", err); } };
     if (e.cron === "30 10 * * *") {
       await safe(() => runEspn(env)); await safe(() => runBoxscores(env, getJson, etDate(-1)));
       await safe(() => fillPlays(env, getJson)); await safe(() => fillQuotes(env, getText)); // 5:30 AM ET: most postgame quotes are up by now

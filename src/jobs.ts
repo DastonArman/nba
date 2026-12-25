@@ -136,8 +136,9 @@ export async function tick(env: Env, handlers: Record<string, Handler> = HANDLER
     return { ran: job.id, outcome: (await complete(env, job, out)) ? "done" : "lost-lease" };
   } catch (e) {
     const retry = e instanceof JobError ? e.retry : false;
-    const ok = await fail(env, job, String((e as Error)?.message ?? e), retry);
-    return { ran: job.id, outcome: !ok ? "lost-lease" : retry && job.attempts < job.max_attempts ? "retry" : "dead" };
+    const ok = await fail(env, job, String((e as Error)?.message ?? e), retry), again = retry && job.attempts < job.max_attempts;
+    (again ? console.warn : console.error)(`job ${job.kind} ${again ? "failed, will retry" : "failed for good"}:`, e);
+    return { ran: job.id, outcome: !ok ? "lost-lease" : again ? "retry" : "dead" };
   }
 }
 
