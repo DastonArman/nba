@@ -11,7 +11,8 @@ import { writerTestTick } from "./writertest";
 import { briefHome, briefPage, briefTick } from "./brief";
 import { chatSelftestTick, oldAnswer, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, runStatus, traceOf } from "./chat";
 export { ChatRun } from "./chatrun";
-import { accountPage, askPage, historyPage, questionPage, runJson } from "./chatui";
+import { accountPage, askPage, historyPage, questionPage, runJson, sharedPage } from "./chatui";
+import { sharedRun, shareLink } from "./share";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
@@ -225,6 +226,11 @@ export default {
     }
     if (url.pathname === "/logout") return new Response(null, { status: 302, headers: { location: "/", "set-cookie": clearCookie() } });
 
+    if (url.pathname.startsWith("/s/")) { // the one page that opens without a login: a single shared answer (src/share.ts)
+      const r = await sharedRun(env, url.pathname);
+      if (r) return sharedPage(r);
+    }
+
     const user = await sessionUser(req, env);
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
 
@@ -254,6 +260,8 @@ export default {
     }
     const rm = url.pathname.match(/^\/api\/chat\/run\/(\d+)$/);
     if (rm && req.method === "GET") { const r = await runStatus(env, Number(rm[1])); return r ? Response.json(runJson(r), { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 }); }
+    const sm = url.pathname.match(/^\/api\/share\/(\d{1,12})$/);
+    if (sm && req.method === "GET") { const path = await shareLink(env, Number(sm[1])); return path ? Response.json({ path }, { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 }); }
     if (url.pathname === "/api/chat/budget") return Response.json(await chatBudget(env));
     if (url.pathname === "/history") {
       const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);

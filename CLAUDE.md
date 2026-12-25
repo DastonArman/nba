@@ -13,6 +13,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
 | A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
 | The same game in words, for a writer's notes | `gameText` / `gameLine` in `src/gamenotes.ts` |
+| A link to one answer, and what it shows without a login | `shareLink` / `sharedRun` in `src/share.ts`, `sharedPage` in `src/chatui.ts` |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - Turnover rate is the share of plays (shots + 0.44 x free throws + turnovers), not per 100 possessions.

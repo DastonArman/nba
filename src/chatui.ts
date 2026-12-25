@@ -1,6 +1,7 @@
 import { BRIEF_HOME_CSS } from "./brief";
 import { USERS } from "./auth";
-import { cleanSrc, friendlyError, type RunRow } from "./chat";
+import { cleanShow, cleanSrc, friendlyError, type RunRow } from "./chat";
+import type { SharedRun } from "./share";
 import { esc, nav, page } from "./ui";
 import { LIVE_CSS, POLL } from "./live";
 import { chartSvg, CHART_CSS } from "./answerchart";
@@ -48,6 +49,19 @@ function card(r){const d=document.createElement("div");d.className="card";
  d.paint=()=>{$(".ans",d).innerHTML=md(d._t,d._S)};d.paint();if(r.sources&&r.sources.length)$(".srcw",d).innerHTML=srcList(d._S);
  if(r.chart)$(".cht",d).innerHTML=r.chart;if(r.error)$(".stat",d).textContent=r.error;
  return d}
+// One small button per finished answer: the phone's or Mac's own share sheet, or a copied link where a browser has none.
+// The link is fetched up front, because Safari only opens the sheet straight from the tap.
+async function shareBtn(d,id){
+ let url;try{const r=await fetch("/api/share/"+id,{cache:"no-store"});if(!r.ok)return;url=new URL((await r.json()).path,location.origin).href}catch(e){return}
+ if($(".shr",d))return;
+ const b=document.createElement("button");b.type="button";b.className="shr";b.title="Share";b.setAttribute("aria-label","Share this answer");
+ b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3"/></svg>';
+ const copy=async()=>{let m="Link copied";try{await navigator.clipboard.writeText(url)}catch(e){m="Couldn't copy the link"}
+  const at=$(".at",d),was=at.textContent;at.setAttribute("role","status");at.textContent=m;setTimeout(()=>{at.textContent=was},2000)};
+ b.onclick=async()=>{const s={title:$(".q",d).textContent,url};
+  if(!navigator.share)return copy();
+  try{await navigator.share(s)}catch(e){if(e.name!=="AbortError")copy()}};
+ $(".who",d).appendChild(b)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // One view of a running answer. Both ways of receiving events (the Durable Object feed and the old single stream) feed it.
 function view(d,onDone,t0){
@@ -140,7 +154,7 @@ function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("b
 export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean }, _teams: string[], board = "", brief = "") {
   const script = JS + String.raw`
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");const deeperOk=${budget.sonnet_ok};
-const after=(c,ev)=>{deeperBtn(c,ev.qid,box,deeperOk);const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
+const after=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.qid,box,deeperOk);const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)return;btn.disabled=true;
  const c=card({question:text,model:"Haiku",who:${JSON.stringify(user.name)}});box.prepend(c);
  ask({question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
@@ -173,13 +187,26 @@ export function runJson(r: RunRow) {
 
 export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean }) {
   const first = runs[0];
-  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, rid: r.rid ?? "" }));
+  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "" }));
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
 RUNS.forEach(r=>box.appendChild(card(r)));
-RUNS.forEach((r,i)=>{if(r.running){const c=box.children[i];attach(r.rid,view(c,()=>location.reload()))}});
+RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,()=>location.reload()))}});
 const haiku=box.firstChild;if(haiku&&!RUNS.some(r=>r.model==="Sonnet"))deeperBtn(haiku,${first.qid},box,${budget.sonnet_ok});`;
   return page(first.question, `${nav("history")}<p class="meta"><a href="/history">← History</a></p><div id="runs"></div>`, { script, css: CHART_CSS });
+}
+
+/** What someone without a login sees at a shared link: one question, its answer and chart, and the names of the shows behind it. No quotes, no links, no names of who asked. */
+export function sharedPage(r: SharedRun) {
+  const q = r.asked || r.question, text = r.answer ?? "", about = plain(text.replace(/⟦[\d,]+⟧/g, "")).slice(0, 180);
+  const shows = [...new Set((r.sources ? JSON.parse(r.sources) : []).map((s: { show: string | null }) => cleanShow(s.show)).filter(Boolean))] as string[];
+  const day = new Date(r.at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
+  const data = { question: q, answer: text, when: day, chart: chartOf(r.chart), sources: [] };
+  const script = JS + `const c=card(${JSON.stringify(data).replace(/</g, "\\u003c")});$(".tag",c).remove();$("#one").appendChild(c);`;
+  const res = page(q, `<div id="one"></div>${shows.length ? `<p class="sub">From ${esc(shows.join(", "))}</p>` : ""}`, { script, css: CHART_CSS,
+    head: `<meta name="robots" content="noindex"><meta property="og:type" content="article"><meta property="og:title" content="${esc(q)}"><meta property="og:description" content="${esc(about)}">` });
+  res.headers.set("x-robots-tag", "noindex, nofollow"); res.headers.set("referrer-policy", "no-referrer");
+  return res;
 }
 
 export function accountPage(user: { id: string; name: string }, setFor: { id: string; name: string; has: boolean }[], msg = "") {
