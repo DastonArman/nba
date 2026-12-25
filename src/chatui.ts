@@ -129,7 +129,7 @@ ${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q
 }
 
 export function runJson(r: RunRow) {
-  return { status: r.status, answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : "" };
+  return { status: r.status === "ok" ? "done" : r.status, answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : "" };
 }
 
 export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean }) {

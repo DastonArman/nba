@@ -10,6 +10,7 @@ import { calibrateTick, tasteTick } from "./answerrun";
 import { writerTestTick } from "./writertest";
 import { briefHome, briefPage, briefTick } from "./brief";
 import { chatSelftestTick, oldAnswer, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, runStatus, traceOf } from "./chat";
+export { ChatRun } from "./chatrun";
 import { accountPage, askPage, historyPage, questionPage, runJson } from "./chatui";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
@@ -17,7 +18,7 @@ import { searchClaims, searchSegments } from "./contract";
 import { recordFact, expireClaims, type FactIn } from "./claims";
 import { adminPage } from "./admin";
 import { oauthRoutes } from "./oauth";
-import { enqueue, setSetting, status as jobStatus, tick as jobTick, HANDLERS } from "./jobs";
+import { enqueue, getSetting, setSetting, status as jobStatus, tick as jobTick, HANDLERS } from "./jobs";
 import { KB_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
 import { E2E_HANDLER, e2eReport } from "./kbe2e";
 import { INTAKE_HANDLER, intakeStep } from "./kbintake";
@@ -236,7 +237,19 @@ export default {
         if (!first?.question) return new Response("unknown question", { status: 404 });
         question = first.question; qid = Number(first.qid);
       }
-      return chatStream(env, ctx, user, { question, deeper: d.deeper === true, qid, lens: d.lens });
+      const ask = { question, deeper: d.deeper === true, qid, lens: d.lens };
+      const rid = String((d as { rid?: string }).rid ?? "");
+      // jobs_settings chat_transport=do: the question runs inside its own Durable Object and the page attaches to it; anything else = the old single stream
+      if (/^[0-9a-f-]{36}$/.test(rid) && env.CHAT_RUN && (await getSetting(env, "chat_transport")) === "do") {
+        const r = await env.CHAT_RUN.get(env.CHAT_RUN.idFromName(rid)).fetch("https://run/start", { method: "POST", body: JSON.stringify({ rid, user, ask }) });
+        return Response.json({ rid, ...(await r.json() as object) }, { headers: { "cache-control": "no-store" } });
+      }
+      return chatStream(env, ctx, user, ask);
+    }
+    if (url.pathname === "/api/chat/events" && req.method === "GET") {
+      const rid = url.searchParams.get("rid") ?? "";
+      if (!/^[0-9a-f-]{36}$/.test(rid) || !env.CHAT_RUN) return new Response("bad request", { status: 400 });
+      return env.CHAT_RUN.get(env.CHAT_RUN.idFromName(rid)).fetch("https://run/events");
     }
     const rm = url.pathname.match(/^\/api\/chat\/run\/(\d+)$/);
     if (rm && req.method === "GET") { const r = await runStatus(env, Number(rm[1])); return r ? Response.json(runJson(r), { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 }); }
