@@ -20,6 +20,7 @@ export class ChatRun extends DurableObject<Env> {
   private readers = new Set<WritableStreamDefaultWriter<Uint8Array>>();
   private enc = new TextEncoder();
   private lastFlush = 0;
+  private watching = false;
 
   private async load(): Promise<Snap | null> {
     if (!this.loaded) { this.snap = (await this.ctx.storage.get<Snap>("snap")) ?? null; this.loaded = true; }
@@ -47,10 +48,23 @@ export class ChatRun extends DurableObject<Env> {
     if (!s) return new Response("unknown run", { status: 404 });
     // a run whose executor died (restart, kill) must say so quickly instead of showing "writing" forever
     if (s.status === "running" && !this.running && Date.now() - s.beat > STALE_MS) await this.finish({ t: "error", code: "interrupted", d: INTERRUPTED });
+    this.watch();
     const { readable, writable } = new TransformStream<Uint8Array>(), w = writable.getWriter();
     w.write(this.enc.encode(`data: ${JSON.stringify({ t: "snap", ...this.view() })}\n\n`)).catch(() => undefined);
     if (this.snap!.final) { w.close().catch(() => undefined); } else this.readers.add(w);
     return new Response(readable, { headers: { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" } });
+  }
+
+  /** While someone is attached to a run that this instance is not executing (it restarted), end it as interrupted once it has been silent too long. */
+  private watch() {
+    const s = this.snap!;
+    if (this.watching || s.status !== "running" || this.running) return;
+    this.watching = true;
+    const t = setInterval(() => {
+      const cur = this.snap;
+      if (!cur || cur.final || this.running || this.readers.size === 0) { clearInterval(t); this.watching = false; return; }
+      if (Date.now() - cur.beat > STALE_MS) { clearInterval(t); this.watching = false; this.finish({ t: "error", code: "interrupted", d: INTERRUPTED }).catch(() => undefined); }
+    }, 5000);
   }
 
   private view() { const s = this.snap!; return { rid: s.rid, status: s.status, text: s.text, step: s.step, srcs: Object.values(s.srcs), chart: s.chart, run: s.run, t0: s.t0, now: Date.now(), final: s.final }; }
