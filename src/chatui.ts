@@ -43,7 +43,7 @@ function srcList(S){const a=Object.values(S).sort((x,y)=>x.n-y.n);if(!a.length)r
  return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b> · '+E(s.show||"")+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?'<blockquote>“'+E(s.quote)+'”</blockquote>':'')+(s.link?'<a class="open" target="_blank" rel="noopener" href="'+E(s.link)+'">Listen'+(clock(s.link)?' at '+clock(s.link):'')+'</a>':'')+'</li>').join("")+'</ul></details>'}
 function card(r){const d=document.createElement("div");d.className="card";
  d.innerHTML='<div class="who"><span class="tag"></span><span class="by"></span><span class="at"></span></div><div class="q"></div><div class="stat"></div><div class="ans"></div><div class="cht"></div><div class="srcw"></div><div class="acts"></div>';
- $(".q",d).textContent=r.question||"";$(".tag",d).textContent=r.model||"";if(r.model==="Sonnet")$(".tag",d).classList.add("d2");
+ d._q=r.question||"";$(".q",d).textContent=r.label||d._q;$(".tag",d).textContent=r.model||"";if(r.model==="Sonnet")$(".tag",d).classList.add("d2");
  $(".by",d).textContent=r.who||"";$(".at",d).textContent=r.when||"";d._S={};d._t=r.answer||"";
  d._sources=function(l){(l||[]).forEach(s=>d._S[s.n]=s)};d._sources(r.sources);
  d.paint=()=>{$(".ans",d).innerHTML=md(d._t,d._S)};d.paint();if(r.sources&&r.sources.length)$(".srcw",d).innerHTML=srcList(d._S);
@@ -57,11 +57,11 @@ async function shareBtn(d,id){
  const b=document.createElement("button");b.type="button";b.className="shr";b.title="Share";b.setAttribute("aria-label","Share this answer");
  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3"/></svg>';
  const copy=async()=>{let m="Link copied";try{await navigator.clipboard.writeText(url)}catch(e){m="Couldn't copy the link"}
-  const at=$(".at",d),was=at.textContent;at.setAttribute("role","status");at.textContent=m;setTimeout(()=>{at.textContent=was},2000)};
- b.onclick=async()=>{const s={title:$(".q",d).textContent,url};
+  if($(".cp",d))return;const n=document.createElement("span");n.className="cp";n.setAttribute("role","status");n.textContent=m;b.before(n);setTimeout(()=>n.remove(),2000)};
+ b.onclick=async()=>{const s={title:d._q,url};
   if(!navigator.share)return copy();
   try{await navigator.share(s)}catch(e){if(e.name!=="AbortError")copy()}};
- $(".who",d).appendChild(b)}
+ $(d.matches(".conv .card~.card")?".acts":".who",d).appendChild(b)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // One view of a running answer. Both ways of receiving events (the Durable Object feed and the old single stream) feed it.
 function view(d,onDone,t0){
@@ -121,7 +121,7 @@ async function ask(payload,d,onDone){
  if(res.status===401){location.href="/";return}
  if(!res.ok)return v.err("Something went wrong.");
  if((res.headers.get("content-type")||"").includes("json")){ // Durable Object transport
-  try{localStorage.setItem("nbaRun",JSON.stringify({rid,q:payload.question||d.querySelector(".q").textContent,who:$(".by",d).textContent,at:Date.now()}))}catch(e){}
+  try{localStorage.setItem("nbaRun",JSON.stringify({rid,q:payload.question||d._q,who:$(".by",d).textContent,at:Date.now()}))}catch(e){}
   await attach(rid,v);if(v.done&&!d._done)localStorage.removeItem("nbaRun");return}
  // old single-stream transport (chat_transport not "do"): same events, plus fetching the saved answer if the stream drops
  if(!res.body)return v.err("Something went wrong.");
@@ -147,9 +147,9 @@ async function ask(payload,d,onDone){
   if(!v.done&&id)await recover();else if(!v.done)v.err("Connection lost. Ask again.")}
  finally{document.removeEventListener("visibilitychange",vis);window.removeEventListener("online",vis);v.stop()}}
 function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("button");b.className="ghost";b.textContent="Go deeper";b.setAttribute("data-deeper","1");
- b.onclick=()=>{b.remove();const c=card({question:d.querySelector(".q").textContent,model:"Sonnet"});box.appendChild(c);ask({question:d.querySelector(".q").textContent,deeper:true,qid},c)};
+ b.onclick=()=>{b.remove();const c=card({question:d._q,label:"Go deeper",model:"Sonnet"});box.insertBefore(c,$(".reply",box));ask({question:d._q,deeper:true,qid},c)};
  $(".acts",d).appendChild(b)}
-// Replies: a question and everything after it sit in one .conv, with one reply box at its end.
+// Replies: a question and everything after it sit in one .conv (one box on the page), with one reply field at its end.
 function convOf(c){let g=c.parentNode;if(!g.classList.contains("conv")){g=document.createElement("div");g.className="conv";c.replaceWith(g);g.appendChild(c)}return g}
 function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.createElement("form");f.className="askbox reply";
   f.innerHTML='<textarea rows="1" maxlength="500" aria-label="Reply to this answer" placeholder="Reply or ask a follow-up"></textarea><button>Send</button>';
@@ -180,7 +180,13 @@ ${board ? `<section class="tonight"><div id="live" data-src="/api/live/board">${
 }
 const ASKBOX_CSS = `.askbox{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 6px;box-shadow:0 1px 3px #0000000d;text-align:left}
 .askbox textarea{border:0;background:transparent;min-height:44px;resize:none;padding:10px;font-size:16px}.askbox textarea:focus{outline:none}.askbox:focus-within{border-color:var(--acc)}
-.askbox button{flex:none;border-radius:12px}.reply{margin:14px 0 24px}.reply textarea{overflow-y:auto}`;
+.askbox button{flex:none;border-radius:12px}.reply textarea{overflow-y:auto}
+.conv{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);padding:16px 18px;margin:14px 0 24px}
+.conv .card,#out .conv .card:first-child{background:none;border:0;padding:0;margin:0;overflow:visible}
+.conv .card~.card{margin-top:26px}.conv .at:empty{display:none}
+.conv .card~.card .who{justify-content:flex-end;margin-bottom:4px}.conv .card~.card .tag:not(.d2){display:none}
+.conv .card~.card .q{font:600 16px/1.4 "Helvetica Neue",Arial,system-ui;width:fit-content;max-width:88%;margin:0 0 14px auto;padding:9px 13px;background:var(--bg)}
+.acts .shr{margin-right:-14px}.conv .reply{margin-top:20px;box-shadow:none}`;
 const HOME_CSS = `.hero{text-align:center;padding:40px 0 18px}.hero h1{font-size:30px;margin-bottom:18px}.hero .sub{margin-top:10px}
 ${ASKBOX_CSS}.tonight{margin-top:34px}#out .card:first-child{margin-top:8px}`;
 
@@ -202,11 +208,11 @@ export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean; haiku
   const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "" }));
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
-RUNS.forEach(r=>box.appendChild(card(r)));
+RUNS.forEach((r,i)=>{if(i&&r.model==="Sonnet")r.label="Go deeper";box.appendChild(card(r))});
 RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,()=>location.reload()))}});
 const haiku=box.firstChild;if(haiku&&!RUNS.some(r=>r.model==="Sonnet"))deeperBtn(haiku,${first.qid},box,${budget.sonnet_ok});
-if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){box.classList.add("conv");const done=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.sonnet_ok})};replyBox(box,${first.qid},${JSON.stringify(who)},done)}`;
-  return page(first.question, `${nav("history")}<p class="meta"><a href="/history">← History</a></p><div id="runs"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
+if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.sonnet_ok})};replyBox(box,${first.qid},${JSON.stringify(who)},done)}`;
+  return page(first.question, `${nav("history")}<p class="meta"><a href="/history">← History</a></p><div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
 }
 
 /** What someone without a login sees at a shared link: one question, its answer and chart, and the names of the shows behind it. No quotes, no links, no names of who asked. */
