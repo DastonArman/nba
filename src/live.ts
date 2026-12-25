@@ -9,7 +9,7 @@ import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
 import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
-import { parsePlays, who, whyNow, whyTable, LEAGUE_DEFAULT, type Why, type WhyBase, type TeamBase } from "./livewhy";
+import { parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type Sources, type Why, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -88,7 +88,11 @@ export function sortBoard(games: GameRow[], score: (g: GameRow) => number = () =
 export interface PlayerLine { id: string; name: string; side: "home" | "away"; min: number; pts: number; reb: number; ast: number; to: number; pf: number; fgm: number; fga: number; tpm: number; tpa: number; pm: number }
 export interface Baseline { ppg: number; fg: number | null; tp: number | null; tpa: number; gp: number }
 export interface Moment { side: "home" | "away"; html: string; pri: number; kind: string; who?: string; call?: string }
+/** ESPN's team line for one side, plus the makes and tries the four factors need. */
+export interface TeamLine { fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number; oreb: number; dreb: number; ast: number; to: number; stl: number; blk: number; paint: number; fast: number; offTo: number; pf: number; big: number }
 export interface LiveGame {
+  teams: { home: TeamLine; away: TeamLine } | null;
+  points: Record<"home" | "away", Sources> | null;
   id: string; state: "pre" | "in" | "post"; detail: string; period: number; clock: string; start: string;
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
   players: PlayerLine[]; wp: number[]; moments: Moment[]; injuries: { side: "home" | "away"; name: string; status: string }[];
@@ -115,6 +119,20 @@ export function parseBoxLines(j: any, homeId: string): PlayerLine[] {
     }
   }
   return out;
+}
+
+export function parseTeamLines(j: any, homeId: string): LiveGame["teams"] {
+  const out: Partial<Record<"home" | "away", TeamLine>> = {};
+  for (const t of j?.boxscore?.teams ?? []) {
+    const m = new Map<string, string>((t.statistics ?? []).map((x: any) => [String(x.name), String(x.displayValue ?? "")])), n = (k: string) => num(m.get(k));
+    const pair = (k: string) => { const x = /^(\d+)-(\d+)$/.exec(m.get(k) ?? ""); return x ? [+x[1], +x[2]] : null; };
+    const fg = pair("fieldGoalsMade-fieldGoalsAttempted"), tp = pair("threePointFieldGoalsMade-threePointFieldGoalsAttempted"), ft = pair("freeThrowsMade-freeThrowsAttempted");
+    if (!fg || !tp || !ft || !fg[1]) continue;
+    out[String(t.team?.id) === homeId ? "home" : "away"] = { fgm: fg[0], fga: fg[1], tpm: tp[0], tpa: tp[1], ftm: ft[0], fta: ft[1], oreb: n("offensiveRebounds"), dreb: n("defensiveRebounds"), ast: n("assists"), to: m.has("totalTurnovers") ? n("totalTurnovers") : n("turnovers"), stl: n("steals"), blk: n("blocks"), paint: n("pointsInPaint"), fast: n("fastBreakPoints"), offTo: n("turnoverPoints"), pf: n("fouls"), big: n("largestLead") };
+  }
+  if (!out.home || !out.away) return null;
+  [out.home.offTo, out.away.offTo] = [out.away.offTo, out.home.offTo]; // ESPN's "turnoverPoints" is what a team gave up off its own turnovers
+  return out as { home: TeamLine; away: TeamLine };
 }
 
 interface Play { team: string; pts: number; period: number; clock: string; home: number; away: number }
@@ -216,8 +234,10 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
   // the plays can trail the score box by a basket; the margin split only adds up on the plays' own score
   const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: le.home }, away: { ...away, score: le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, base: whyBase });
+  // same leader, one basket apart: the headline follows the score box above it
+  const box = home.score - away.score, last = why ? why.diff[why.diff.length - 1].y : 0; if (why && box && Math.sign(box) === Math.sign(last) && Math.abs(box - last) <= 4) why.verdict = why.verdict.replace(/\bby \d+/, `by ${Math.abs(box)}`);
   return {
-    why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
+    teams: state === "pre" ? null : parseTeamLines(j, home.id), points: evs.length ? sources(evs) : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), injuries, baseAsOf: null, fetchedAt,
   };
@@ -287,6 +307,7 @@ export const LIVE_CSS = `
 .why td.k{width:96px;padding-right:8px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);padding-top:11px}
 .why td.k em{display:block;font-style:normal;text-transform:none;letter-spacing:0;font-size:12px;margin-top:2px;color:var(--call)}
 .why td b+span{color:var(--mut)}
+.why tr.g th{padding:9px 0 0;border:0;text-align:left;font:700 14.5px/1.3 Georgia,"Times New Roman",serif;letter-spacing:0;text-transform:none;color:var(--fg)}.why tr+tr.g th{padding-top:12px}
 .vd{font-family:Georgia,"Times New Roman",serif;font-size:20px;line-height:1.25;font-weight:700;margin:4px 0 -2px}
 .sec .asof{float:right;font-weight:400;letter-spacing:0;text-transform:none;color:var(--mut)}
 .ct{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:15px;margin:4px 0 -6px}
@@ -299,6 +320,8 @@ export const LIVE_CSS = `
 .wpb .tn{position:absolute;left:0;transform:translateY(-100%);font-size:9.5px;line-height:11px;color:var(--mut)}
 .qt4{position:relative;height:14px;font-size:10.5px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
 .why .none{border:0;padding:10px 0;background:none;font-size:14px;color:var(--mut)}
+.tc table{table-layout:fixed}.tc col.n{width:74px}.tc td,.tc tr:not(.g) th{padding:7px 0;font-size:14px;line-height:1.25;border-bottom:1px solid var(--line);vertical-align:top}.tc td{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}.tc td.up{color:var(--fg);font-weight:700}
+.tc tr:not(.g) th{text-align:left;font-weight:400;color:var(--fg);letter-spacing:0;text-transform:none}.tc small{display:block;font-size:11.5px;font-weight:400;color:var(--mut)}.tc tr:last-child th{border-bottom:0}.tc tr.g td{border:0}.tc tr.g th+th{text-align:right;font:700 12px "Helvetica Neue",Arial,sans-serif}.tc tr.g i{font-style:normal;border-bottom:3px solid}
 .wpw{background:var(--card);border:1px solid var(--line);padding:8px 10px 4px}.wpw .lab b{color:var(--fg)}
 .wp{display:block;width:100%}
 .bx{background:var(--card);border:1px solid var(--line);padding:10px 12px}
@@ -396,6 +419,30 @@ export function gameChart(g: LiveGame): string {
   return `<div class="gc"><div class="sw" role="group" aria-label="Chart">${tab("wp", true, `Win probability${g.state === "post" ? "" : ` <small>${esc(lead.abbr)} ${p}%</small>`}`)}${tab("margin", false, "Score margin")}</div>${w}${m}</div>`;
 }
 
+/** Both teams side by side: where the points came from (adds up to the score), the four factors, then the usual team stats. The better number is in bold. */
+export function teamTable(g: LiveGame, blocks: ("points" | "factors" | "stats")[] = ["points", "factors", "stats"]): string {
+  if (!g.teams) return "";
+  if (!g.points) blocks = blocks.filter((b) => b !== "points");
+  const { away: a, home: h } = g.teams, of = (m: number, n: number) => `${m} of ${n}`;
+  type V = { v: number; t: string; s?: string };
+  const row = (name: string, note: string, f: (t: TeamLine, o: TeamLine) => V, best: 1 | -1 | 0 = 1) => {
+    const x = f(a, h), y = f(h, a), d = x.t === y.t ? 0 : Math.sign(x.v - y.v) * best, td = (q: V, on: boolean) => `<td${on ? ' class="up"' : ""}>${q.t}${q.s ? `<small>${q.s}</small>` : ""}</td>`;
+    return `<tr><th scope="row">${name}${note ? `<small>${note}</small>` : ""}</th>${td(x, d > 0)}${td(y, d < 0)}</tr>`;
+  };
+  const count = (name: string, k: keyof TeamLine, best: 1 | -1 | 0 = 1) => row(name, "", (t) => ({ v: t[k], t: String(t[k]) }), best);
+  const src = (name: string, note: string, k: keyof Sources, worth: number) => row(name, note, (t) => { const q = k === "three" ? { m: t.tpm, a: t.tpa } : k === "ft" ? { m: t.ftm, a: t.fta } : g.points![t === a ? "away" : "home"][k]; return { v: q.m, t: String(worth * q.m), s: of(q.m, q.a) }; });
+  const pctOf = (v: number, s?: string): V => ({ v, t: `${Math.round(100 * v)}%`, s });
+  const made = !blocks.includes("points");
+  const B = {
+    points: ["Where the points came from", src("At the rim", "within 4 feet", "rim", 2) + src("Rest of the paint", "", "paint", 2) + src("Twos outside the paint", "", "mid", 2) + src("Threes", "", "three", 3) + src("Free throws", "", "ft", 1)],
+    factors: ["Four factors", row("Shooting", "FG%, threes count extra", (t) => pctOf((t.fgm + 0.5 * t.tpm) / t.fga)) + row("Turnovers", "share of possessions", (t) => pctOf(t.to / (t.fga + 0.44 * t.fta + t.to)), -1) + row("Offensive boards", "share of own misses", (t, o) => pctOf(t.oreb + o.dreb ? t.oreb / (t.oreb + o.dreb) : 0)) + row("Getting to the line", "free throws made per 100 shots", (t) => ({ v: t.ftm / t.fga, t: String(Math.round((100 * t.ftm) / t.fga)) }))],
+    stats: ["Team stats", (made ? row("Field goals", "", (t) => ({ v: t.fgm / t.fga, t: of(t.fgm, t.fga) })) + row("Threes", "", (t) => ({ v: t.tpa ? t.tpm / t.tpa : 0, t: of(t.tpm, t.tpa) })) + row("Free throws", "", (t) => ({ v: t.fta ? t.ftm / t.fta : 0, t: of(t.ftm, t.fta) })) : "")
+      + row("Rebounds", "", (t) => ({ v: t.oreb + t.dreb, t: String(t.oreb + t.dreb), s: `${t.oreb} off.` })) + count("Assists", "ast") + count("Turnovers", "to", -1) + row("Steals + blocks", "", (t) => ({ v: t.stl + t.blk, t: String(t.stl + t.blk) })) + (made ? count("Points in the paint", "paint") : "") + count("Fast-break points", "fast") + count("Points off turnovers", "offTo") + count("Fouls", "pf", -1) + count("Biggest lead", "big")],
+  };
+  const hd = (t: Side) => `<th scope="col"><i style="border-color:${t.color}">${esc(t.abbr)}</i></th>`;
+  return `<div class="sec">Team comparison</div><div class="why tc"><table><colgroup><col><col class="n"><col class="n"></colgroup>${blocks.map((b, i) => `<tr class="g"><th scope="col">${B[b][0]}</th>${i ? "<td></td><td></td>" : hd(g.away) + hd(g.home)}</tr>${B[b][1]}`).join("")}</table></div>`;
+}
+
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
 /** One why-row: kind tag on the left, the call (red) under it only when the rule actually makes one. */
 export function whyRow(m: Moment): string {
@@ -432,9 +479,9 @@ export function renderGame(g: LiveGame, pre = ""): string {
     const inj = g.injuries.length ? g.injuries.map((i) => `<tr><td class="k">${esc(g[i.side].abbr)}</td><td>${esc(i.name)} <b>${esc(i.status)}</b></td></tr>`).join("") : `<tr><td class="none" colspan="2">No one listed out.</td></tr>`;
     body = `<div class="sec">Injury report</div><div class="why"><table>${inj}</table></div>`;
   } else {
-    const w = g.why, mo = w ? whyTable(w.rows) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
+    const w = g.why, mo = w ? whyTable(w.rows, w.heads) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).map((s, k) => top3(g.players, s).map((p, i) => `<div class="pl${k && !i ? " sep" : ""}"><span><span class="dt" style="display:inline-block;margin:0 8px 1px 0;background:${g[s].color}"></span>${esc(p.name)}</span><span>${p.pts} pts</span><span>${esc(secondary(p))}</span></div>`).join("")).join("");
-    body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${gameChart(g)}`;
+    body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${teamTable(g)}${gameChart(g)}`;
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
     body = body + "%%PRE%%" + players;
   }
