@@ -1,0 +1,32 @@
+# NBA knowledge site
+
+Two Workers: `src/` is `nba-kb` (the site; merging to `main` deploys it) and `stats/` is `nba-stats` (writes the stats database; does not deploy on merge). `src/` may import from `stats/src/`, and only reads the stats database.
+
+## One home for each fact
+
+Two features that show the same fact call the same code. Before computing a number, look here. If the fact is missing, add its home and a row in the same change.
+
+| Fact | Home |
+| --- | --- |
+| Team season numbers (offense, defense, turnovers, rebounding, shot shares) | `teamNumbers` in `stats/src/teamnums.ts` |
+| A speaker's rating | `ratingsFrom` + `personKey` in `src/answerpack.ts` (never match `person` by exact name: transcripts drop "Jr.") |
+| Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
+| A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
+| The same game in words, for a writer's notes | `gameText` / `gameLine` in `src/gamenotes.ts` |
+| A link to one answer, and what it shows without a login | `shareLink` / `sharedRun` in `src/share.ts`, `sharedPage` in `src/chatui.ts` |
+| A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
+
+- Turnover rate is the share of plays (shots + 0.44 x free throws + turnovers), not per 100 possessions.
+- Shot counts come from the box score. ESPN's play list can miss plays, so use it for the story, not the totals.
+- Changing what a report holds or how a game is read: raise `REPORT_V` in `src/gamereport.ts`. Every saved game is then reworked from its stored inputs, with no fetch.
+- "Points from threes" and "threes above expected" are different facts. Label which one.
+
+## Tests
+
+`npm run typecheck && npm test`, and the same in `stats/`. They run on each pull request, and again before each deploy (`scripts/gate.mjs`): if one fails, the site keeps the last good version.
+
+- `scripts/sync-test.ts`: season numbers, ratings and rosters agree across features.
+- `scripts/report-test.ts`: one saved real game goes through the page, chat and the brief, and the numbers must match. When a feature starts showing a fact another one shows, add it to one of these two.
+- `src/synccheck.ts`: the same idea every day on real games. Problems reach the watchdog's alerts; the full list is in `kb_report` key `sync:latest`.
+
+The Cloudflare preview check is red on every pull request because of an old build setting; it says nothing about the code.

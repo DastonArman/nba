@@ -1,0 +1,131 @@
+/** Tests for the saved game reports (src/gamereport.ts) on a real game: Utah at New York, Dec 23 2026, whose ESPN play list is 4 points short. Run: npm run test:report */
+import { DatabaseSync } from "node:sqlite";
+import * as fs from "fs";
+import { gunzipSync } from "node:zlib";
+import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V, saveReport, without } from "../src/gamereport";
+import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
+import { reportProblems, syncCheck } from "../src/synccheck";
+import { gameFragment, renderGame } from "../src/live";
+
+let fails = 0, n = 0;
+const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
+function d1(db: DatabaseSync): any {
+  const stmt = (sql: string, args: unknown[] = []): any => ({ bind: (...a: unknown[]) => stmt(sql, a), first: async () => db.prepare(sql).get(...(args as any[])) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...(args as any[])) }), run: async () => { const r = db.prepare(sql).run(...(args as any[])); return { meta: { changes: Number(r.changes) } }; } });
+  return { prepare: (sql: string) => stmt(sql), batch: async (s: any[]) => Promise.all(s.map((x) => x.run())) };
+}
+const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+const ID = "401910178", tip = Date.parse(inputs.espn.header.competitions[0].date);
+/** A stats database whose season averages hold `games` games, with box scores filed for 400 games before this one. */
+function world(games: number) {
+  const stats = new DatabaseSync(":memory:"), kb = new DatabaseSync(":memory:");
+  for (const f of fs.readdirSync("stats/migrations").sort()) stats.exec(fs.readFileSync("stats/migrations/" + f, "utf8"));
+  stats.exec("INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (1,'pbpstats','totals','2026-27','regular','player','2026-12-23','x','u',30,'ok')");
+  const snap = stats.prepare("INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES ('espn','boxscore','2026-27','regular-season',?,?,'x','u',20,'ok')");
+  for (const q of REPORT_DDL) kb.exec(q);
+  for (let i = 0; i < 400; i++) { snap.run(`old${i}`, "2026-12-20"); kb.prepare("INSERT INTO game_reports(event_id,status,tries,saved_at) VALUES (?,'failed',6,0)").run(`old${i}`); } // earlier games, given up on, so only this one is due
+  const put = stats.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES ('pbpstats',?,'2026-27','regular',?,?,?,?,'h',1)");
+  inputs.base.teams.forEach(([espn, t]: any, i: number) => {
+    stats.prepare("INSERT OR REPLACE INTO teams(team_id,espn_id,abbr,name,updated_at) VALUES (?,?,?,?,'x')").run(i + 1, espn, `T${i}`, `Team ${i}`);
+    put.run("team_totals", "team", "team", i + 1, JSON.stringify({ GamesPlayed: games / 15, Turnovers: (t.to * games) / 15, FTA: (t.fta * games) / 15, FG3M: 360, FG3A: 1000, AtRimFGM: 400, AtRimFGA: 600, ShortMidRangeFGM: 200, ShortMidRangeFGA: 460, FtPoints: 390, }));
+  });
+  inputs.base.players.forEach(([espn, p]: any, i: number) => {
+    stats.prepare("INSERT INTO players(player_id,name,name_norm,espn_id,team_espn_id,active,updated_at) VALUES (?,?,?,?,'18',1,'x')").run(i + 1, `P${i}`, `p${i}`, espn);
+    put.run("totals", "player", "player", i + 1, JSON.stringify({ GamesPlayed: p.gp, Points: p.ppg * p.gp, Minutes: p.mpg * p.gp, FG3M: p.three.m, FG3A: p.three.a, AtRimFGM: p.rim.m, AtRimFGA: p.rim.a, ShortMidRangeFGM: p.mid.m, ShortMidRangeFGA: p.mid.a, FG2M: p.rim.m + p.mid.m, FG2A: p.rim.a + p.mid.a, FtPoints: p.ft.m, FTA: p.ft.a }));
+  });
+  return { stats, kb, env: { DB: d1(kb), STATS_DB: d1(stats) } as any };
+}
+const espn = copy(inputs.espn); let calls: string[] = [];
+const board = () => ({ events: [{ id: ID, status: espn.header.competitions[0].status, date: espn.header.competitions[0].date, competitions: espn.header.competitions }] });
+const fetcher = (async (u: string) => { calls.push(String(u)); return new Response(JSON.stringify(/scoreboard/.test(String(u)) ? board() : espn)); }) as unknown as typeof fetch;
+const quiet = (async () => { throw new Error("no network allowed here"); }) as unknown as typeof fetch;
+
+(async () => {
+  /* ---------- the facts ---------- */
+  const r = buildReport(inputs, 0);
+  for (const s of ["home", "away"] as const) {
+    const p = r.points![s], t = r.teams![s];
+    ok(p.three.m === t.tpm && p.three.a === t.tpa && p.ft.m === t.ftm && p.ft.a === t.fta, `${r[s].abbr}: threes and free throws match the box score`);
+    ok(3 * p.three.m + 2 * (p.rim.m + p.paint.m + p.mid.m) + p.ft.m === r[s].score, `${r[s].abbr}: points by spot add up to the score`);
+  }
+  ok(r.playsOff > 0 && /Utah 17 of 46 from three/.test(JSON.stringify(r.why!.rows)) && !/16 of 45/.test(JSON.stringify(r.why!.rows)), "the reasons use the same three-point line as the comparison");
+  ok(Math.abs(Object.values(r.why!.parts).reduce((a, b) => a + b, 0) - (r.home.score - r.away.score)) < 1e-6, "the margin split adds up to the margin");
+  ok(r.night === "2026-12-23" && r.season === "2026-27" && r.phase === "regular" && r.v === REPORT_V && r.usual === "before", "filed under the night it was watched");
+  ok(!/<[a-z]/i.test(JSON.stringify(r)), "facts hold no page markup");
+  ok(JSON.stringify(buildReport(copy(inputs), 0)) === JSON.stringify(r), "same inputs, same report");
+  { // ESPN keeps a basket that was taken back: the play list ends two points high
+    const x = copy(inputs), last = x.espn.plays[x.espn.plays.length - 1], shot = x.espn.plays.find((p: any) => p.shootingPlay && p.scoringPlay && p.scoreValue === 2);
+    x.espn.plays.push({ ...shot, id: "ghost", period: last.period, clock: last.clock, homeScore: last.homeScore + 2, awayScore: last.awayScore }); const g = buildReport(x, 0);
+    ok(g.home.score === r.home.score && JSON.stringify(g.points) === JSON.stringify(r.points) && g.playsOff === r.playsOff + 1 && / by 13 /.test(g.why!.verdict), "a basket ESPN took back is not counted");
+  }
+  for (const [what, f] of [["a live game", (j: any) => { j.header.competitions[0].status.type.completed = false; }], ["a preseason game", (j: any) => { j.header.season.type = 1; }], ["a game with no box score", (j: any) => { j.boxscore = {}; }]] as const) {
+    const x = copy(inputs); f(x.espn); let threw = false; try { buildReport(x, 0); } catch { threw = true; } ok(threw, `${what} gets no report`);
+  }
+  const w = without(inputs.base, inputs.espn), gp = (b: any, id: string) => new Map<string, any>(b.players).get(id)?.gp, played = r.players[0];
+  ok(gp(w, played.id) === gp(inputs.base, played.id) - 1 && w.usual === "without this game" && w.teams.length === 30, "taking a game out drops one game from everyone who played");
+
+  /* ---------- saving ---------- */
+  const a = world(405), night = new Date(tip + 3 * 3600_000 - ((tip / 60_000) % 5) * 60_000);
+  const t1 = await reportTick(a.env, night, fetcher);
+  ok(t1?.saved.join() === ID && !t1.failed.length, `the final is saved minutes after it ends (${JSON.stringify(t1)})`);
+  const s1 = (await readReport(a.env, ID))!; ok(s1.usual === "without this game" && s1.home.score === r.home.score, "averages that already hold the game get it taken out");
+  calls = []; const t2 = await reportTick(a.env, new Date(night.getTime() + 300_000), fetcher); ok(t2?.saved.length === 0 && !calls.some((u) => /summary/.test(u)), "a saved game is not fetched again minutes later");
+  a.stats.exec("UPDATE stat_latest SET vals = json_set(vals, '$.FG3M', 9999) WHERE entity_kind = 'player'");
+  const t3 = await reportTick(a.env, new Date(night.getTime() + 4 * 3600_000), fetcher), s3 = (await readReport(a.env, ID))!;
+  ok(t3?.saved.join() === ID && JSON.stringify(s3.why) === JSON.stringify(s1.why), "one later save picks up ESPN's corrections and keeps that night's averages");
+  const t4 = await reportTick(a.env, new Date(night.getTime() + 9 * 3600_000), fetcher); ok(t4?.saved.length === 0, "then the game is settled");
+  a.kb.exec("UPDATE game_reports SET v = 0, facts = '{}' WHERE status = 'ok'"); const t5 = await reportTick(a.env, new Date(night.getTime() + 30 * 3600_000), quiet);
+  ok(t5?.reworked.join() === ID && JSON.stringify((await readReport(a.env, ID))!.why) === JSON.stringify(s1.why), "a new version reworks saved games with no fetch");
+  ok((await reportTick(a.env, new Date(night.getTime() + 61_000), fetcher)) === null, "runs every 5 minutes, not every minute");
+  const b = world(390); await reportTick(b.env, night, fetcher); ok((await readReport(b.env, ID))!.usual === "before", "averages from before the game are kept as they are");
+  { // failures are remembered, retried slowly, and never replace a good report
+    const c = world(390); espn.header.competitions[0].status.type.completed = false;
+    const f1 = await reportTick(c.env, new Date(night.getTime() + 86400_000), fetcher), f2 = await reportTick(c.env, new Date(night.getTime() + 86400_000 + 300_000), fetcher);
+    ok(f1?.failed.length && !f1.saved.length && !f2?.failed.length && (await readReport(c.env, ID)) === null, "a postponed game is not saved, and not asked for every 5 minutes");
+    let threw = false; try { await saveReport(b.env, ID, new Date(night.getTime() + 2 * 86400_000), fetcher); } catch { threw = true; }
+    ok(threw && (await readReport(b.env, ID))!.home.score === r.home.score, "a bad answer from ESPN leaves the saved report alone"); espn.header.competitions[0].status.type.completed = true;
+  }
+  { // finished games nobody saved are filled in a few at a time
+    const c = world(390); c.kb.exec("DELETE FROM game_reports WHERE event_id IN ('old1','old2')"); c.stats.exec(`INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES ('espn','boxscore','2026-27','regular-season','${ID}','2026-12-24','x','u',20,'ok')`);
+    const later = new Date(night.getTime() + 3 * 86400_000), f = await reportTick(c.env, later, (async (u: string) => (/scoreboard/.test(String(u)) ? new Response('{"events":[]}') : fetcher(u))) as any);
+    ok(f?.saved.join() === ID && f.failed.length === 2 && /asked for old/.test(f.failed[0]), `an older game is filled in, and an answer about another game is refused (${JSON.stringify(f)})`);
+  }
+  ok((await findReports(b.env, { teams: ["NY"] })).length === 1 && (await findReports(b.env, { teams: ["NY", "UTAH"], night: "2026-12-23" })).length === 1 && (await findReports(b.env, { teams: ["BOS"] })).length === 0, "reports are found by team and night");
+  ok((b.kb.prepare("SELECT json_extract(facts, '$.why.parts.threes') x FROM game_reports WHERE status = 'ok'").get() as any).x < 0, "facts can be asked for in SQL");
+
+  /* ---------- the page ---------- */
+  const html = await gameFragment(b.env, ID, { fetcher: quiet });
+  ok(html === renderGame((await readReport(b.env, ID))!) && /What decided it/.test(html) && /17 of 46/.test(html) && /data-state="post"/.test(html), "the game page shows the saved report, with no fetch and no Start tap");
+  /* ---------- the same game in words ---------- */
+  const text = gameText(r), at = new Date("2026-12-24T17:00:00Z");
+  ok(/Dec 23: Utah Jazz 127, New York Knicks 114 \(at New York Knicks\)/.test(text) && /threes UTAH 51 \(17 of 46\), NY 42 \(14 of 44\)/.test(text) && text.includes(r.why!.verdict) && r.why!.rows.every((x) => text.includes(x.fact)), "the words carry the report's own numbers and reasons");
+  ok(/Karl-Anthony Towns 22 points/.test(text), "writers get full names");
+  if (process.env.SHOW) console.log(text);
+  for (const q of ["Why did the Knicks lose last night?", "why'd utah beat new york", "What happened in the Knicks game?", "How did the Jazz win on Wednesday?", "Knicks Jazz upset, what happened"]) ok(ASKS_GAME.test(q), `about a game: ${q}`);
+  for (const q of ["What is Brunson doing this year. How is he performing?", "Is lakers better or worse without labron", "why are the lakers good this year?", "Can the Knicks win the title?", "Should the Warriors trade for Anthony Davis?", "Best big men defenders this season?", "What is the injury outlook on Anthony edwards", "Who won the trade?"]) ok(!ASKS_GAME.test(q), `not about a game: ${q}`);
+  ok(nightAsked("last night", at) === "2026-12-23" && nightAsked("last night", new Date("2026-12-24T08:00:00Z")) === "2026-12-23" && nightAsked("on wednesday", at) === "2026-12-23" && nightAsked("the dec 23 game", at) === "2026-12-23" && nightAsked("christmas game", new Date("2026-12-26T17:00:00Z")) === "2026-12-25" && nightAsked("why did they lose", at) === null, "the night a question names");
+  b.stats.exec("UPDATE teams SET name = 'New York Knicks', abbr = 'NY' WHERE espn_id = '18'; UPDATE teams SET name = 'Boston Celtics', abbr = 'BOS' WHERE espn_id = '2'");
+  const told = gameText((await readReport(b.env, ID))!);
+  const note = async (q: string, t: string[]) => (await gameNote(b.env, q, t, at))?.text ?? null;
+  ok((await note("Why did the Knicks lose last night?", ["New York Knicks"])) === told, "chat gets the whole report");
+  ok((await note("Why did the Knicks lose?", ["New York Knicks"])) === told && /No finished NY game is saved for Dec 22/.test((await note("Why did the Knicks lose on Tuesday?", ["New York Knicks"])) ?? ""), "no date means the latest game; a night without one is said out loud");
+  ok((await note("What happened last night?", [])) === told.split("\n")[0] && (await note("Is Brunson good?", ["New York Knicks"])) === null && (await note("Why did the Celtics lose last night?", ["Boston Celtics"])) === null, "the whole night gets one line a game; other questions get nothing");
+  ok((await gameInClips(b.env, "18", [{ said: "2026-12-24", text: "That Jazz loss was all about threes." }]))?.id === ID && (await gameInClips(b.env, "18", [{ said: "2026-12-24", text: "Brunson looks slower." }])) === null && (await gameInClips(b.env, "18", [{ said: "2026-12-28", text: "The Jazz are fun." }])) === null, "the brief finds the game a take is about, and only then");
+  /* ---------- one saved game through every feature ---------- */
+  const saved = (await readReport(b.env, ID))!, three = saved.teams!, words = (await note("Why did the Knicks lose last night?", ["New York Knicks"]))!, flat = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const s of ["home", "away"] as const) { const line = `${three[s].tpm} of ${three[s].tpa}`; ok(flat.includes(line) && words.includes(line), `${saved[s].abbr} threes read ${line} on the page and in chat and the brief`); ok(flat.includes(String(saved[s].score)) && words.includes(`${saved[s].name} ${saved[s].score}`), `${saved[s].abbr} has one final score everywhere`); }
+  const plain = (x: string) => x.replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  ok(plain(flat).includes(saved.why!.verdict) && saved.why!.rows.every((x) => plain(flat).includes(x.fact) && words.includes(x.fact)), "the page, chat and the brief give the same reasons");
+  ok(!reportProblems(saved).length, `the nightly check is happy with it (${reportProblems(saved)})`);
+  { const x = copy(saved); x.points!.away.three = { m: 16, a: 45 }; const p = reportProblems(x).join("; "); ok(/16 of 45 in the reasons and 17 of 46/.test(p) && /add up to 124, final 127/.test(p), "the nightly check catches the mismatch that started this"); }
+  { // against the stats database's own copy of the box score
+    const c = world(390); await reportTick(c.env, night, fetcher); const add = (pts: number) => { c.stats.exec("DELETE FROM snapshots WHERE split = '" + ID + "'; DELETE FROM stat_rows"); c.stats.exec(`INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (9001,'espn','boxscore','2026-27','regular-season','${ID}','2026-12-24','2026-12-24T05:00:00Z','u',1,'ok')`);
+      c.stats.prepare("INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,sample,vals,row_hash) VALUES (9001,'player',1,30,?,'h')").run(JSON.stringify({ PTS: pts, "3PTM": three.home.tpm + three.away.tpm, FTM: three.home.ftm + three.away.ftm })); };
+    c.stats.exec("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) SELECT source,dataset,season,phase,'opponent',entity_kind,entity_id,vals,row_hash,snapshot_id FROM stat_latest WHERE entity_kind = 'team'; UPDATE stat_latest SET vals = json_set(vals, '$.OffPoss', 2600, '$.DefPoss', 2600, '$.Points', 2900, '$.OpponentPoints', 2900, '$.FG2M', 600, '$.FG2A', 1200, '$.OffRebounds', 300, '$.DefRebounds', 900) WHERE entity_kind = 'team'");
+    c.stats.exec("INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES ('pbpstats','team_totals','2026-27','regular','team','2026-12-24','x','u',30,'ok')");
+    const noon = new Date("2026-12-24T17:00:00Z"); add(241); const good = await syncCheck(c.env, noon); ok(good.games === 1 && good.teams.length === 3 && !good.problems.length, `a clean day is clean (${JSON.stringify(good)})`);
+    add(239); ok(/points are 241 in the report and 239 in the stats database/.test((await syncCheck(c.env, noon)).problems.join()), "a box score that disagrees is reported");
+    add(241); c.kb.exec(`DELETE FROM game_reports WHERE event_id = '${ID}'`); ok(/no saved report/.test((await syncCheck(c.env, noon)).problems.join()), "a finished game nobody saved is reported");
+  }
+  console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);
+})();

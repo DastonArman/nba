@@ -26,7 +26,7 @@ export const PLAN_SYSTEM = `You plan the research for one NBA question. A search
 kind:
 - checkin: how is one player doing, or what is happening with him.
 - why: why a team, a player's change or a situation is the way it is. Also "what happened to X", "what is wrong with X", "what is going on with X", "are they falling apart", when X is a team.
-- rank: an ordered list of players, teams or contracts.
+- rank: an ordered list of players, teams or contracts. Comparing two or three named ones is "other".
 - catchup: a recap, what did I miss, the story of a team or of the league, when nothing in the question asks for a cause.
 - didhe: what a named commentator thinks or said, whether anyone said something, whether anyone changed their mind.
 - injury: the injury itself is the question: what is the latest on a hurt player or a team's hurt players, how bad it is, when someone comes back. Not how a team plays without him.
@@ -74,6 +74,9 @@ export function cleanPlan(p: any, question: string): Plan {
   let kind: Kind = kinds.includes(p?.kind) ? p.kind : "other", topic: Topic = topics.includes(p?.topic) ? p.topic : "iq", days = Math.min(Math.max(Math.floor(Number(p?.days) || 0), 0), 120);
   if (["checkin", "other", "catchup"].includes(kind) && (players.length || teamsIn(question).length) && asksInjury(question)) kind = "injury";
   if (kind === "injury" && !players.length && !teams.length && !teamsIn(question).length) return cleanPlan({ ...p, kind: "catchup", rank_pool: "injuries" }, question);
+  // "Lakers or Sixers, who is better" is a comparison: as a ranked list it got two short items, and the search went league-wide (Dec 25 2026)
+  const versus = kind === "rank" && Math.max(players.length, teams.length) > 1 && /\b(?:or|vs|versus|than|between|better|worse|compar\w+)\b/.test(q) && !/\b(?:top \d+|rank\w*|list|order|players|guys)\b/.test(q);
+  if (versus) kind = "other";
   if (kind === "injury") topic = "insider";
   // "What is wrong with him" is about how he plays unless the question itself says otherwise
   if (["checkin", "why", "rank", "catchup"].includes(kind) && !/\bstats?\b|numbers|analytic|metric|percent|injur|hurt|trade|contract|extension|cap\b|owner|report|rumor/.test(q)) topic = "iq";
@@ -85,7 +88,7 @@ export function cleanPlan(p: any, question: string): Plan {
   const names = new Set([...players, ...teams, ...arr(p?.staff, 2)].join(" ").toLowerCase().split(/[^a-z]+/));
   return { kind, topic, players, teams: kind === "checkin" || (kind === "injury" && players.length) ? [] : [...new Set([...teams, ...teamsIn(question)])].slice(0, 3), people: peopleIn(arr(p?.people, 2), question), staff: named(arr(p?.staff, 2), question), parts: arr(p?.parts, 5).length > 1 ? arr(p?.parts, 5).map((x) => x.slice(0, 160)) : [], terms: arr(p?.terms, 6).map((x) => x.toLowerCase().replace(/[%_]/g, "").trim()).filter((x) => x.length > 2),
     queries: [...(queries.length ? queries : [question.slice(0, 200)]), ...lasts], focus: arr(p?.focus, 6).map((x) => x.toLowerCase()).filter((x) => /^[a-z-]{3,}$/.test(x) && !names.has(x)), days,
-    rank_by: p?.rank_by === "best" || p?.rank_by === "worst" ? p.rank_by : null, rank_pool: ["players", "teams", "contracts", "rookies", "injuries", "topics"].includes(p?.rank_pool) ? p.rank_pool : null };
+    rank_by: versus ? null : p?.rank_by === "best" || p?.rank_by === "worst" ? p.rank_by : null, rank_pool: !versus && ["players", "teams", "contracts", "rookies", "injuries", "topics"].includes(p?.rank_pool) ? p.rank_pool : null };
 }
 export function planFallback(question: string): Plan {
   const q = question.toLowerCase();

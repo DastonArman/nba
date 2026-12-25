@@ -2,6 +2,10 @@ name = "nba-kb"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
+# No change goes live with a failing test: see scripts/gate.mjs
+[build]
+command = "node scripts/gate.mjs"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "nba-kb"
@@ -10,6 +14,15 @@ migrations_dir = "migrations"
 
 [version_metadata]
 binding = "CF_VERSION_METADATA"
+
+# One Durable Object per chat question (src/chatrun.ts): the answer keeps running after a phone drops, and any device can re-attach.
+[[durable_objects.bindings]]
+name = "CHAT_RUN"
+class_name = "ChatRun"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatRun"]
 
 [triggers]
 crons = ["* * * * *"]

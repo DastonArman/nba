@@ -18,6 +18,7 @@ import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfa
 import { byTheme, themeOf } from "../src/answertheme";
 import { guardAnswer, locate, parseVerdicts, quotesIn, sentencesOf } from "../src/answerguard";
 import { packSystem } from "../src/answerstyle";
+import { pctRank } from "../stats/src/query";
 
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.error("FAIL", m, x); } };
 
@@ -27,6 +28,9 @@ ok(teamFor("Best big men defenders this season?", "Rockets") === null && teamFor
 ok(["What do we know about the Edwards injury?", "How worried should we be about Brunson?", "Tell us the best rookies"].every((q) => teamFor(q, "Rockets") === null), "a general we is not the asker's team");
 ok(planFallback("Give me top 10 list of players this year only").kind === "rank", "fallback rank");
 ok(planFallback("Why is the Cavs defense so bad?").teams[0] === "Cleveland Cavaliers", "fallback team");
+{ const V = (q: string, players: string[], teams: string[] = []) => cleanPlan({ kind: "rank", rank_pool: teams.length ? "teams" : "players", rank_by: "best", queries: ["a"], players, teams }, q), two = V("Who is the better team right now, the Lakers or the Sixers, and why?", [], ["Los Angeles Lakers", "Philadelphia 76ers"]);
+  ok(two.kind === "other" && !two.rank_pool && !two.rank_by && two.teams.length === 2, "two named teams are a comparison, not a list", two); ok(V("Flagg or Wemby, who would you rather have?", ["Cooper Flagg", "Victor Wembanyama"]).kind === "other", "two named players too");
+  ok(V("Rank Curry, Luka and Shai", ["Stephen Curry", "Luka Doncic", "Shai Gilgeous-Alexander"]).kind === "rank" && V("Best players on the Lakers or Sixers?", [], ["Los Angeles Lakers", "Philadelphia 76ers"]).kind === "rank" && V("Top 10 players", []).kind === "rank", "real lists stay lists"); }
 ok(cleanPlan({ kind: "nope", queries: [], days: 9999 }, "hello there").kind === "other", "bad kind"); ok(cleanPlan({ days: 9999 }, "in the last months").days === 120, "days capped");
 const jk = cleanPlan({ kind: "checkin", topic: "insider", players: ["Nikola Jokic"], teams: ["Denver Nuggets"], focus: ["jokic", "legs"], days: 30, queries: ["a b"] }, "What is wrong with Jokic");
 ok(jk.topic === "iq" && jk.days === 0 && !jk.teams.length && jk.focus.join() === "legs", "check-in covers the season and how he plays", jk); ok(cleanPlan({ kind: "catchup", days: 30 }, "What did I miss last month?").days === 30, "named window kept");
@@ -237,6 +241,10 @@ const main = async () => {
     ok(L("Cunningham (knee) will miss at least two more weeks.", "2026-12-10T20:24Z").includes("that is about Dec 24]") && L("He will be re-evaluated in 10-to-14 days.", "2026-12-15T18:49Z").includes("Dec 25 to Dec 29"), "more weeks and 10-to-14 days", L("He will be re-evaluated in 10-to-14 days.", "2026-12-15T18:49Z"));
     ok(L("Prince will be re-evaluated in four weeks.", "2026-11-18T18:33Z").includes("which has passed"), "a window that is over says so"); ok(L("Fox is expected to miss several weeks.", "2026-12-14T17:28Z").endsWith("[reported Dec 14]"), "a vague timeline gets only its date"); ok(L("He is out for Monday's game.", "2026-12-07T17:00Z").includes("has been played"), "an old line about a game is history");
     ok(ageOn("2004-01-04", now) === 22 && ageOn("2006-12-21", now) === 20 && ageOn("2006-12-23", now) === 19, "age is as of today");
+    ok(plainRanks("label : Pace , rank : #3 of 30 teams , pct_rank :92 , label") === "label : Pace , rank : #3 of 30 teams , label", "one rank per stat, the exact one");
+    { const xs = Array.from({ length: 30 }, (_, i) => i * 1.7), rk = (hb: boolean) => xs.map((x) => +plainRanks(`pct_rank :${pctRank(xs, x, hb)}`).match(/#(\d+)/)![1]); // ranks out of 30 are his default for comparing teams, so they must be exact
+      ok(rk(true).every((r, i) => r === 30 - i) && rk(false).every((r, i) => r === i + 1), "every team's rank is exact, both directions", rk(true)); }
+    ok([true, false].every((deep) => packSystem("why", "Dec 25", null, {}, deep).includes("ranks out of 30")), "both styles compare teams by rank");
     ok(plainRanks("Net rating , pct_rank :92 , 8th percentile, 100th percentile") === "Net rating , rank : #3 of 30 teams , above 8% of regular players, at or near the top of the league", "percentiles in plain words", plainRanks("Net rating , pct_rank :92 , 8th percentile, 100th percentile"));
     const W = { id: 1, name: "Franz Wagner", birth: "2001-08-27", abbr: "ORL", team: 9 }, e = (id: number, kind: string, status: string | null, c: string | null, seen: string) => ({ id, kind, status, c, seen });
     const f1 = factLine(W, [e(1, "set", "Out", "Wagner (back) is out.", "2026-12-10T10:00:00Z"), e(2, "cleared", null, null, "2026-12-11T10:00:00Z"), e(3, "set", "Out", "Wagner won't return due to an ankle sprain.", "2026-12-13T10:30:00Z"), e(4, "set", "Out", "Wagner (ankle) is out for Monday's game.", "2026-12-21T22:00:00Z")], { played: 24, team: 28, asOf: "2026-12-21" }, now, "2026-12-09T15:00:00Z");

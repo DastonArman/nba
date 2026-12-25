@@ -15,6 +15,7 @@ import { byTheme } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
 import { lastSeasonNote, nowNote } from "./answernow";
+import { gameNote } from "./gamenotes";
 import { factNotes } from "./answerfacts";
 import { stamp } from "./answerstamp";
 import { askLine, pickAndWrite } from "./answerwriter";
@@ -52,13 +53,14 @@ export async function researchFor(env: Env, plan: Plan, question = ""): Promise<
   }));
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
-  const [chart, now, facts, past] = await Promise.all([
+  const [chart, now, facts, past, game] = await Promise.all([
     question && env.STATS_DB ? extra(chartFor(question, plan, pack.subjects.map((s) => s.name), q(env.STATS_DB))) : null,
     plan.kind === "didhe" ? null : extra(teamsAsked(env, pack).then((t) => (t.length || !pack.subjects.length ? nowNote(t) : null))),
     env.STATS_DB ? extra(factNotes(q(env.STATS_DB), pack, question)) : null,
     plan.change ? extra(teamsAsked(env, pack).then((t) => (t.length ? lastSeasonNote(t) : null))) : null,
+    question ? extra(teamsAsked(env, pack).then((t) => gameNote(env, question, t))) : null,
   ]);
-  pack.chart = chart; if (past) pack.notes.unshift(past); if (now) pack.notes.unshift(now); if (facts) pack.notes.unshift(...facts);
+  pack.chart = chart; if (past) pack.notes.unshift(past); if (now) pack.notes.unshift(now); if (facts) pack.notes.unshift(...facts); if (game) pack.notes.unshift(game);
   if (pack.chart) pack.notes.push(chartNote(pack.chart));
   return byTheme(pack);
 }

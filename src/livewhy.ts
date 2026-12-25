@@ -92,6 +92,27 @@ export function boxFrom(evs: Ev[]): Box {
   return { teams, players, second, offTo };
 }
 
+/** One player's box score shooting line. */
+export interface BoxShots { id: string; side: HA; fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number }
+/**
+ * A finished game's plays with every shot count made to match the box score, for counting only. ESPN's play list sometimes leaves a basket out or
+ * keeps one that was taken back. Missing shots go in front, where they can't touch second-chance points or runs; a missing two has no spot, so it counts
+ * as a two away from the rim. `off` = how many shots had to be added or dropped.
+ */
+export function matchBox(evs: Ev[], box: BoxShots[]): { evs: Ev[]; off: number } {
+  const add: Ev[] = [], drop = new Set<Ev>(), kind = (e: Ev) => (e.k === "rim" || e.k === "mid" ? "two" : e.k);
+  for (const p of box) {
+    const own = evs.filter((e) => e.who === p.id && e.side === p.side);
+    const want: [string, Kind, number, number, number][] = [["three", "three", 3, p.tpm, p.tpa], ["two", "mid", 2, p.fgm - p.tpm, p.fga - p.tpa], ["ft", "ft", 1, p.ftm, p.fta]];
+    for (const [k, as, worth, m, a] of want) for (const made of [true, false]) {
+      const have = own.filter((e) => kind(e) === k && e.made === made), gap = (made ? m : a - m) - have.length;
+      for (let i = 0; i < gap; i++) add.push({ id: `box:${p.id}:${k}:${made}:${i}`, k: as, side: p.side, who: p.id, made, pts: made ? worth : 0, t: 0, period: 1, clock: "12:00", home: 0, away: 0 });
+      if (gap < 0) for (const e of have.slice(gap)) drop.add(e);
+    }
+  }
+  return { evs: add.length || drop.size ? [...add, ...evs.filter((e) => !drop.has(e))] : evs, off: add.length + drop.size };
+}
+
 /** Minutes on the floor so far, from substitutions. ESPN logs no changes made between quarters, so a player who does something (or is taken
  *  out) before coming in must have started that quarter. */
 export function minutes(evs: Ev[], now: number): Map<string, number> {
@@ -147,7 +168,7 @@ const pc = (x: number) => Math.round(100 * x);
 const pn = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
 const last = (n: string) => { const p = n.replace(/^[A-Z][A-Za-z']*\.\s+/, ""); return p || n; };
 
-export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; base: WhyBase }
+export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; base: WhyBase }
 
 /* ---------- runs ---------- */
 interface Run { side: HA; a: number; b: number; i: number; j: number }
@@ -178,7 +199,7 @@ export function explain(g: WhyInput): Why | null {
   if (evs.filter((e) => e.k !== "other").length < 12) return null;
   const now = live ? tOf(g.period, g.clock) : evs[evs.length - 1].t;
   const frac = Math.max(0.02, now / 2880), left = Math.max(0, (g.period <= 4 ? 2880 : 2880 + (g.period - 4) * 300) - now);
-  const box = boxFrom(evs), parts = decompose(box, base), margin = g.home.score - g.away.score;
+  const box = boxFrom(g.counted ?? evs), parts = decompose(box, base), margin = g.home.score - g.away.score;
   const W = { home: who(g.home), away: who(g.away) }, nm = (id: string) => last(g.names.get(id) ?? "?");
   const line = winLine(g, evs), wpNow = line.length ? line[line.length - 1].p : null; // not g.wp's last entry: ESPN adds late corrections there with old numbers
   const sure = wpNow == null ? 0 : Math.max(wpNow, 1 - wpNow), am = Math.abs(margin);

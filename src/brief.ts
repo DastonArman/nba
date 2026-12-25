@@ -11,7 +11,8 @@ import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
 import { canShoot, checkBrief, hurtInLead, injuryNote, mainGraph, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
 import { fold } from "./answerpack";
-import { leagueOf, METRIC_KEYS, METRICS, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
+import { gameInClips, gameText } from "./gamenotes";
+import { iqRatings, leagueOf, METRIC_KEYS, METRICS, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
 
 /** His card, Dec 24 2026: about 80 cents a month, never more than $1.25. */
 export const BRIEF_CAP_USD = 1.25;
@@ -58,6 +59,7 @@ Rules
 - Plain words. No jargon a casual fan would need explained, or explain it in passing. No filler, no hype, no dashes between clauses.
 - Every number comes from a stat line or a clip. If a stat line has the current number, use that one, not the spoken one. A spoken number with no stat line to match needs its limits kept ("over the last 15 games").
 - One or two numbers a row, whole numbers unless a decimal matters. Round correctly.
+- When you say how good a team is at something, use its rank among the 30: a fan can read "28th at forcing turnovers", not "forces turnovers on 15% of plays". Give the number itself only when its size is the point, such as a change over time or a huge gap. That is the usual way, not a law. The middle (11th to 20th) is average, never a strength or a hole.
 - A rank always says what it ranks. "27th in offensive rebounding", never "27th offensively", unless it is the rank for points scored.
 - Keep how sure the speaker was, and every limit they put on it. One person's guess is not a fact: write "looks" or "may". If something shows up "in flashes", "at times" or "against bad teams", the line says so.
 - Noise or lasting: where shots come from and role settle fast. One player's or team's three-point percentage, opponents' three-point percentage, close games and on/off numbers are slow and lucky.
@@ -99,8 +101,7 @@ export function planOf(L: League, p: Pick, ids: number[], ledBy: string[], old: 
 
 /* ---------- what the writer reads ---------- */
 interface Source { show: string; date: string }
-interface Clip { id: number; speaker: string; said: string; show: string; seg: number; quote: string; text: string; iq: string | null }
-const IQ = "(SELECT rating FROM source_ratings WHERE strength = 'iq' AND lower(person) = lower(p.speaker)) iq";
+interface Clip { id: number; speaker: string; said: string; show: string; seg: number; quote: string; text: string }
 /** Words that carry the point, cut to five letters so "screener" meets "screens". */
 const stems = (s: string) => new Set((fold(s).match(/[a-z]{5,}/g) ?? []).map((w) => w.slice(0, 5)));
 /**
@@ -109,7 +110,7 @@ const stems = (s: string) => new Set((fold(s).match(/[a-z]{5,}/g) ?? []).map((w)
  */
 export async function earlier(env: Env, st: Story, day: string, most = 3): Promise<Clip[]> {
   const names = stems(st.subject), point = [...stems(st.point)].filter((w) => !names.has(w)); if (!point.length) return [];
-  const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.facet, substr(p.said_at,1,10) said, s.name show, q.segment_id seg, q.quote, g.text, ${IQ}
+  const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.facet, substr(p.said_at,1,10) said, s.name show, q.segment_id seg, q.quote, g.text
     FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id JOIN position_quotes q ON q.position_id = p.id JOIN segments g ON g.id = q.segment_id
     WHERE p.id IN (SELECT position_id FROM position_entities WHERE entity IN (?1, ?2) AND role = 'primary') AND p.said_at >= ?3 AND p.said_at < ?4 AND p.variant = 'main' AND p.status != 'held' AND i.ep_status = 'live'
       AND p.speech_act = 'genuine' AND p.centrality != 'passing' AND q.segment_id NOT IN (SELECT segment_id FROM position_quotes WHERE position_id IN (SELECT value FROM json_each(?5)))
@@ -120,18 +121,18 @@ export async function earlier(env: Env, st: Story, day: string, most = 3): Promi
 }
 interface Facts { text: string; refs: Record<string, Ref>; sources: Record<string, Source>; who: LeadWho }
 async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<Facts> {
-  const refs: Record<string, Ref> = {}, sources: Record<string, Source> = {}, out: string[] = []; let c = 0, s = 0, who: LeadWho = { teams: [], players: [] }; const statOf = new Map<string, string>();
+  const refs: Record<string, Ref> = {}, sources: Record<string, Source> = {}, out: string[] = [], iq = await iqRatings(env); let c = 0, s = 0, who: LeadWho = { teams: [], players: [] }; const statOf = new Map<string, string>();
   const stories: [string, Story, number, number, number][] = [["LEAD", plan.lead!, 5, 3, 3], ...plan.also.map((x) => ["SMALLER", x, 3, 2, 2] as [string, Story, number, number, number]), ...(plan.trade ? [["TRADE", plan.trade, 2, 2, 1] as [string, Story, number, number, number]] : [])];
   for (const [sec, [label, st, maxClips, maxTeams, maxPlayers]] of stories.entries()) {
-    const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, substr(p.said_at,1,10) said, s.name show, q.segment_id seg, q.quote, g.text, ${IQ},
+    const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, substr(p.said_at,1,10) said, s.name show, q.segment_id seg, q.quote, g.text,
         (SELECT group_concat(entity, ' | ') FROM position_entities WHERE position_id = p.id AND role = 'primary') ents
       FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id JOIN position_quotes q ON q.position_id = p.id JOIN segments g ON g.id = q.segment_id
       WHERE p.id IN (SELECT value FROM json_each(?)) ORDER BY CASE q.role WHEN 'thesis' THEN 0 ELSE 1 END, q.segment_id`).bind(JSON.stringify(st.ids)).all<any>()).results;
     const lines: string[] = [], seen = new Set<number>(), had = new Map<number, number>();
     const clip = (r: Clip, old: boolean) => {
-      const id = `C${++c}`, text = sentWindow(String(r.text), String(r.quote), 1300, 900);
+      const id = `C${++c}`, level = iq(r.speaker), text = sentWindow(String(r.text), String(r.quote), 1300, 900);
       refs[id] = { text, sec, ...(old ? { earlier: r.said } : {}) }; sources[id] = { show: showName(r.show), date: r.said };
-      lines.push(`${id} (${old ? "EARLIER, " : ""}${r.speaker}${r.iq === "Gold" || r.iq === "Expert" ? `, ${r.iq}` : ""}, ${r.said}): ${text}`);
+      lines.push(`${id} (${old ? "EARLIER, " : ""}${r.speaker}${level === "Gold" || level === "Expert" ? `, ${level}` : ""}, ${r.said}): ${text}`);
     };
     for (const r of rows.sort((a, b) => st.ids.indexOf(a.id) - st.ids.indexOf(b.id))) {
       if (seen.has(r.seg) || (had.get(r.id) ?? 0) >= 2 || lines.length >= maxClips) continue; // one long turn often backs several takes
@@ -147,6 +148,9 @@ async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<F
       const id = statOf.get(k); if (id) return `${id} is above.`;
       const n = `S${++s}`; statOf.set(k, n); refs[n] = { text, ranks, sec }; return `${n} ${text}`;
     });
+    // a take about one game gets that game's saved report, so the brief can't tell it differently from the game page
+    const game = teams[0] && label !== "TRADE" ? await gameInClips(env, teams[0].espn, rows.map((r) => ({ said: r.said, text: String(r.text) }))).catch(() => null) : null;
+    if (game && !statOf.has("g" + game.id)) { const n = `S${++s}`, text = `One game, not the season. ${gameText(game)}`; statOf.set("g" + game.id, n); refs[n] = { text, sec }; stats.push(`${n} ${text}`); }
     out.push(`# ${label}: ${st.subject}\nGuessed point: ${st.point}\n${lines.join("\n\n")}\n\nStats\n${stats.join("\n")}`);
   }
   const graphs = [...who.players.filter(canShoot).flatMap((p) => [`mix:${p.id} = where ${p.name}'s shots come from, this season and last`, `makes:${p.id} = how often ${p.name} scores by area, this season and last`]), ...who.teams.flatMap((t) => METRIC_KEYS.map((m) => `${m}:${t.id} = ${METRICS[m].sub}, all 30 teams, ${t.name} marked`))];

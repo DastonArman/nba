@@ -1,4 +1,5 @@
 import { normName } from "./norm";
+import { placeIn, teamNumbers } from "./teamnums";
 import { pctRank, currentSeasonOf } from "./query";
 
 type V = Record<string, number>;
@@ -14,12 +15,8 @@ export function ratings(v: V) {
 }
 /** Four factors (percent). Offense uses the team's own table; defense uses the Opponent table (what opponents did against them). */
 export function factors(own: V, opp: V) {
-  const fga = (x: V) => x.FG2A + x.FG3A, efg = (x: V) => (fga(x) > 0 ? ((x.FG2M + 1.5 * x.FG3M) / fga(x)) * 100 : null);
-  const tov = (x: V) => { const d = fga(x) + 0.44 * x.FTA + x.Turnovers; return d > 0 ? (x.Turnovers / d) * 100 : null; };
-  const ftr = (x: V) => (fga(x) > 0 ? (x.FTA / fga(x)) * 100 : null);
-  const oreb = own.OffRebounds + opp.DefRebounds > 0 ? (own.OffRebounds / (own.OffRebounds + opp.DefRebounds)) * 100 : null;
-  const dreb = own.DefRebounds + opp.OffRebounds > 0 ? (own.DefRebounds / (own.DefRebounds + opp.OffRebounds)) * 100 : null;
-  return { off: { efg: efg(own), tov: tov(own), oreb, ftr: ftr(own) }, def: { efg: efg(opp), tov: tov(opp), dreb, ftr: ftr(opp) } };
+  const n = teamNumbers(own, opp), or = (x: number) => (Number.isFinite(x) ? x : null);
+  return { off: { efg: or(n.efg), tov: or(n.tov), oreb: or(n.oreb), ftr: or(n.ftr) }, def: { efg: or(n.oefg), tov: or(n.otov), dreb: or(n.dreb), ftr: or(n.oftr) } };
 }
 /** On/off net rating for a player from his on-court row and the team row (off = team minus on). Null when the row can't be one team's stint. */
 export function onOff(p: V, t: V) {
@@ -51,18 +48,19 @@ export async function queryTeam(db: D1Database, o: { team: string; season?: stri
   if (!me || !op) return { ok: false as const, error: `no team data stored for ${t.abbr} ${season} ${phase}` };
   const info = await snapInfo(db, "pbpstats", "team_totals", season, phase, "team");
   const R = ratings(me.v), all = own.map(r => ratings(r.v));
-  const rk = (k: "off" | "def" | "net" | "pace", hb: boolean) => { const xs = all.map(a => a[k]).filter((x): x is number => x !== null); const v = R[k]; return v === null ? null : pctRank(xs, v, hb); };
+  const place = (xs: number[], v: number, hb: boolean) => ({ rank: `#${placeIn(xs, v, hb)} of ${xs.length} teams`, pct_rank: pctRank(xs, v, hb) }), none = { rank: null, pct_rank: null };
+  const rk = (k: "off" | "def" | "net" | "pace", hb: boolean) => { const xs = all.map(a => a[k]).filter((x): x is number => x !== null); const v = R[k]; return v === null ? none : place(xs, v, hb); };
   const F = factors(me.v, op.v);
   const allF = own.map(r => factors(r.v, opp.find(x => x.id === r.id)?.v ?? r.v));
-  const frk = (side: "off" | "def", k: string, hb: boolean) => { const xs = allF.map(f => (f as any)[side][k]).filter((x: any): x is number => typeof x === "number"); const v = (F as any)[side][k]; return v == null ? null : pctRank(xs, v, hb); };
-  const fac = (side: "off" | "def", k: string, label: string, hb: boolean) => { const v = (F as any)[side][k] as number | null; return { label, value: v === null ? null : r1(v), display: v === null ? "n/a" : whole(v) + "%", pct_rank: frk(side, k, hb) }; };
+  const frk = (side: "off" | "def", k: string, hb: boolean) => { const xs = allF.map(f => (f as any)[side][k]).filter((x: any): x is number => typeof x === "number"); const v = (F as any)[side][k]; return v == null ? none : place(xs, v, hb); };
+  const fac = (side: "off" | "def", k: string, label: string, hb: boolean) => { const v = (F as any)[side][k] as number | null; return { label, value: v === null ? null : r1(v), display: v === null ? "n/a" : whole(v) + "%", ...frk(side, k, hb) }; };
   const games = me.v.GamesPlayed;
   const team = { source: "PBPStats", as_of: info?.source_as_of ?? null, url: info?.url ?? null, season, phase, games,
     ratings: [
-      { label: "Net rating", value: R.net === null ? null : r1(R.net), display: R.net === null ? "n/a" : sgn(R.net), pct_rank: rk("net", true) },
-      { label: "Offensive rating", value: R.off === null ? null : r1(R.off), display: R.off === null ? "n/a" : String(whole(R.off)), pct_rank: rk("off", true) },
-      { label: "Defensive rating", value: R.def === null ? null : r1(R.def), display: R.def === null ? "n/a" : String(whole(R.def)), pct_rank: rk("def", false) },
-      { label: "Pace (poss per 48)", value: R.pace === null ? null : r1(R.pace), display: R.pace === null ? "n/a" : String(whole(R.pace)), pct_rank: rk("pace", true) }],
+      { label: "Net rating", value: R.net === null ? null : r1(R.net), display: R.net === null ? "n/a" : sgn(R.net), ...rk("net", true) },
+      { label: "Offensive rating", value: R.off === null ? null : r1(R.off), display: R.off === null ? "n/a" : String(whole(R.off)), ...rk("off", true) },
+      { label: "Defensive rating", value: R.def === null ? null : r1(R.def), display: R.def === null ? "n/a" : String(whole(R.def)), ...rk("def", false) },
+      { label: "Pace (poss per 48)", value: R.pace === null ? null : r1(R.pace), display: R.pace === null ? "n/a" : String(whole(R.pace)), ...rk("pace", true) }],
     four_factors: { offense: [fac("off", "efg", "eFG%", true), fac("off", "tov", "TOV%", false), fac("off", "oreb", "OREB%", true), fac("off", "ftr", "FT rate", true)],
       defense: [fac("def", "efg", "Opp eFG%", false), fac("def", "tov", "Opp TOV% (forced)", true), fac("def", "dreb", "DREB%", true), fac("def", "ftr", "Opp FT rate", false)] },
     noise: games < 10 ? `Only ${games} games: team net rating needs about 10 games to mean much.` : "Team net rating is meaningful after about 10 games; four factors settle slower (eFG% and TOV% noisiest early)." };

@@ -3,7 +3,8 @@
  * No model runs here. Trial numbers that set the filters: Dec 18 to 24 2026 (seven days, 230 to 460 takes a day).
  */
 import type { Env } from "./ingest";
-import { fold } from "./answerpack";
+import { fold, ratingsFrom, personKey } from "./answerpack";
+import { placeIn, teamNumbers } from "../stats/src/teamnums";
 import { seasonOf } from "./live";
 
 /* ---------- takes ---------- */
@@ -31,15 +32,20 @@ export function sortTakes(rows: TakeRow[]): { main: Take[]; trade: Take[] } {
   const best = (l: Take[], n: number) => l.sort((a, b) => b.score - a.score).slice(0, n), top = best(main, MAIN_MAX), order = [...new Set(top.map((t) => t.ents[0]))];
   return { main: order.flatMap((e) => top.filter((t) => t.ents[0] === e)), trade: best(trade, TRADE_MAX) };
 }
+/** His basketball IQ rating of a speaker, matched the way chat and the pregame read match it: "Steve Jones" in a transcript is "Steve Jones Jr." in the ratings. */
+export async function iqRatings(env: Env): Promise<(speaker: string) => string | null> {
+  const m = ratingsFrom((await env.DB.prepare("SELECT person, strength, rating FROM source_ratings WHERE strength = 'iq'").all<any>()).results);
+  return (speaker) => m.get(personKey(speaker))?.iq ?? null;
+}
 /** Shows land 2 to 24 hours after they are published, so the window runs on when a take was stored, not when it was said. */
 export async function takesBetween(env: Env, from: Date, to: Date): Promise<TakeRow[]> {
   const t = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
-  const r = await env.DB.prepare(`SELECT p.id, p.item_id, p.speaker, p.facet, p.centrality, p.conviction, p.summary, substr(p.said_at,1,10) said_at, s.name show,
-      (SELECT json_group_array(entity) FROM position_entities WHERE position_id = p.id AND role = 'primary') ents, (SELECT rating FROM source_ratings WHERE strength = 'iq' AND lower(person) = lower(p.speaker)) iq
+  const iq = await iqRatings(env), r = await env.DB.prepare(`SELECT p.id, p.item_id, p.speaker, p.facet, p.centrality, p.conviction, p.summary, substr(p.said_at,1,10) said_at, s.name show,
+      (SELECT json_group_array(entity) FROM position_entities WHERE position_id = p.id AND role = 'primary') ents
     FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id
     WHERE p.variant = 'main' AND p.status != 'held' AND i.ep_status = 'live' AND p.speech_act = 'genuine' AND p.centrality != 'passing' AND p.recorded_at >= ? AND p.recorded_at < ? AND i.published_at >= ? ORDER BY p.id`)
     .bind(t(from), t(to), new Date(to.getTime() - 4 * 86400_000).toISOString().slice(0, 10)).all<any>();
-  return r.results.map((x) => ({ ...x, show: showName(x.show), ents: JSON.parse(x.ents) }));
+  return r.results.map((x) => ({ ...x, iq: iq(x.speaker), show: showName(x.show), ents: JSON.parse(x.ents) }));
 }
 export const showName = (s: string) => s.replace(/\s*\(audio\)\s*$/i, "");
 const takeLine = (t: Take, n: number) => `${n}. ${t.speaker}${t.iq === "Gold" || t.iq === "Expert" ? ` (${t.iq})` : ""}, ${t.show}, ${t.said_at}: ${t.summary}`;
@@ -59,7 +65,7 @@ export const METRICS = {
   net: { name: "Net points per 100", sub: "Point margin per 100 possessions", low: false, pct: false }, threepct: { name: "Three-point percentage", sub: "Three-point percentage", low: false, pct: true },
   threerate: { name: "Share of shots from three", sub: "Share of shots taken from three", low: false, pct: true }, rimrate: { name: "Share of shots at the rim", sub: "Share of shots taken at the rim", low: false, pct: true },
   orb: { name: "Offensive rebound rate", sub: "Share of its own misses rebounded", low: false, pct: true }, drb: { name: "Defensive rebound rate", sub: "Share of opponents' misses rebounded", low: false, pct: true },
-  tov: { name: "Turnovers per 100", sub: "Turnovers per 100 possessions", low: true, pct: false }, otov: { name: "Turnovers forced per 100", sub: "Turnovers forced per 100 possessions", low: false, pct: false },
+  tov: { name: "Turnover rate", sub: "Share of plays ending in a turnover", low: true, pct: true }, otov: { name: "Turnover rate forced", sub: "Share of opponents' plays ending in a turnover", low: false, pct: true },
   opp3: { name: "Opponents three-point percentage", sub: "Opponents' three-point percentage", low: true, pct: true }, opp3rate: { name: "Opponents share of shots from three", sub: "Opponents' share of shots from three", low: true, pct: true },
   opprim: { name: "Opponents share of shots at the rim", sub: "Opponents' share of shots at the rim", low: true, pct: true }, opprimpct: { name: "Opponents makes at the rim", sub: "Opponents' percentage at the rim", low: true, pct: true },
 } as const;
@@ -70,11 +76,10 @@ export interface Hurt { status: string; comment: string | null; reported: string
 export interface Player { id: number; name: string; team: Team | null; cur: V | null; last: V | null; hurt: Hurt | null }
 export interface League { teams: Team[]; avg: Record<Metric, number>; players: Player[]; asOf: string }
 
-const div = (a: number, b: number) => (b ? a / b : 0), fga = (v: V) => v.FG2A + v.FG3A;
+const div = (a: number, b: number) => (b ? a / b : 0);
 function metricsOf(t: V, o: V): Record<Metric, number> {
-  const off = 100 * div(t.Points, t.OffPoss), def = 100 * div(t.OpponentPoints, t.DefPoss);
-  return { off, def, net: off - def, threepct: 100 * div(t.FG3M, t.FG3A), threerate: 100 * div(t.FG3A, fga(t)), rimrate: 100 * div(t.AtRimFGA, fga(t)), orb: 100 * div(t.OffRebounds, t.OffRebounds + o.DefRebounds), drb: 100 * div(t.DefRebounds, t.DefRebounds + o.OffRebounds),
-    tov: 100 * div(t.Turnovers, t.OffPoss), otov: 100 * div(o.Turnovers, t.DefPoss), opp3: 100 * div(o.FG3M, o.FG3A), opp3rate: 100 * div(o.FG3A, fga(o)), opprim: 100 * div(o.AtRimFGA, fga(o)), opprimpct: 100 * div(o.AtRimFGM, o.AtRimFGA) };
+  const n = teamNumbers(t, o) as Record<string, number>; for (const k in n) if (!Number.isFinite(n[k])) n[k] = 0;
+  return { off: n.off, def: n.def, net: n.net, threepct: n.tp, threerate: n.threes, rimrate: n.rim, orb: n.oreb, drb: n.dreb, tov: n.tov, otov: n.otov, opp3: n.otp, opp3rate: n.othrees, opprim: n.orim, opprimpct: n.orimpct };
 }
 export async function leagueOf(env: Env, now = new Date()): Promise<League> {
   const db = env.STATS_DB; if (!db) throw new Error("stats database is not connected");
@@ -96,7 +101,7 @@ export async function leagueOf(env: Env, now = new Date()): Promise<League> {
   const avg = {} as Record<Metric, number>;
   for (const m of METRIC_KEYS) {
     avg[m] = teams.reduce((a, t) => a + t.v[m], 0) / 30;
-    [...teams].sort((a, b) => (METRICS[m].low ? a.v[m] - b.v[m] : b.v[m] - a.v[m])).forEach((t, i) => { t.rank[m] = i + 1; });
+    const all = teams.map((t) => t.v[m]); for (const t of teams) t.rank[m] = placeIn(all, t.v[m], !METRICS[m].low);
   }
   const byEspn = new Map(teams.map((t) => [t.espn, t])), hurt = new Map(inj.map((r) => [r.id, { status: r.status, comment: r.c, reported: r.r }]));
   return { teams, avg, asOf: String(snap[0].a), players: pr.map((r) => ({ id: r.id, name: r.name, team: byEspn.get(String(r.espn)) ?? null, cur: r.cur ? JSON.parse(r.cur) : null, last: r.last ? JSON.parse(r.last) : null, hurt: hurt.get(r.id) ?? null })) };

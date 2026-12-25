@@ -35,9 +35,10 @@ export const CHAT_DDL = [
     trace TEXT, reasoning TEXT, in_tok INTEGER, out_tok INTEGER, cache_read_tok INTEGER, cache_write_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, usage_answer_id INTEGER)`,
   "CREATE INDEX IF NOT EXISTS chat_runs_at ON chat_runs (at)",
   "CREATE INDEX IF NOT EXISTS chat_runs_qid ON chat_runs (qid)",
+  "ALTER TABLE chat_runs ADD COLUMN rid TEXT", // request id of the Durable Object that ran it (null for old runs)
 ];
 let ready: Promise<unknown> | undefined;
-export const ensureChat = (env: Env) => (ready ??= (async () => { for (const d of CHAT_DDL) await env.DB.prepare(d).run(); })().catch((e) => { ready = undefined; throw e; }));
+export const ensureChat = (env: Env) => (ready ??= (async () => { for (const d of CHAT_DDL) { try { await env.DB.prepare(d).run(); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; } } })().catch((e) => { ready = undefined; throw e; }));
 
 const monthStart = () => { const d = new Date(); return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000); };
 export async function chatBudget(env: Env) {
@@ -51,12 +52,18 @@ export const costOf = (model: string, u: { in: number; out: number; cr: number; 
   return (u.in * p.in + u.cw * p.in * 1.25 + u.cr * p.in * 0.1 + u.out * p.out) / 1e6;
 };
 
-export const systemPrompt = (team: string | null) => `You answer NBA questions for Daston and Deanna from their private library of podcast transcripts and newsletters (Zach Lowe, TrueHoop, Dunc'd On, Thinking Basketball and others). Today is ${today()}.
+/** Players whose old team a model remembers. Names only: the team comes from tonight's roster table, so a trade changes the prompt by itself. */
+const MOVED = ["LaMelo Ball", "LeBron James", "Jaylen Brown", "James Harden", "Paul George", "DeMar DeRozan", "Kevin Huerter", "Isaiah Joe", "John Collins", "Yaxel Lendeborg"];
+export async function teamsNow(env: Env): Promise<string> {
+  const rows = await env.STATS_DB?.prepare("SELECT p.name, t.name team FROM players p JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1 AND p.name IN (SELECT value FROM json_each(?))").bind(JSON.stringify(MOVED)).all<{ name: string; team: string }>().then((r) => r.results).catch(() => []);
+  return rows?.length ? `On ESPN's rosters today: ${rows.map((r) => `${r.name}, ${r.team}`).join("; ")}.` : "";
+}
+export const systemPrompt = (team: string | null, teams = "") => `You answer NBA questions for Daston and Deanna from their private library of podcast transcripts and newsletters (Zach Lowe, TrueHoop, Dunc'd On, Thinking Basketball and others). Today is ${today()}.
 
 Rules
 - Use ONLY what the tools return. Search first, at most 6 searches; when several searches are independent, issue them together in one turn. Use get_context before attributing a relayed or surprising quote.
 - Report what people said: credit the speaker by name, and name the show and date when it matters. Write each claim in your own words next to the passage that supports it; citations attach automatically.
-- Never place a player on a team, or state a stat, from memory. Confirmed 2026-27: LaMelo Ball is on the Timberwolves; LeBron James and Jaylen Brown on the 76ers; James Harden on the Cavaliers; Paul George on the Celtics; DeMar DeRozan on the Nuggets; Kevin Huerter, Isaiah Joe and John Collins on the Pistons; Yaxel Lendeborg on the Warriors.
+- Never place a player on a team, or state a stat, from memory. ${teams}
 - The library is a sample of NBA media, not the league. If nothing answers the question, say "Not in the library." and what you did find, if anything. Never claim someone did not say something because nothing was found.
 - "espn_injury_report" in a result is that player's status right now. If he is hurt, the first line says so, with the date of the report, and what it says about a return. If no return date has been given, say exactly that. For an injury question, then list what has been reported or said about the recovery, newest first with dates. Never say the library has nothing recent when a passage from the last weeks is there.
 - When speakers disagree, show both sides. If a hit has \`relaying\`, credit the person being relayed, not the speaker.
@@ -229,13 +236,13 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
       const r = await runPack(env, { question, lens, model, deeper, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
       packed = { text: r.text, srcs: r.srcs }; usd = r.extraUsd; marked = r.text; err = r.err;
     } else {
-    const tools = await chatTools(env);
+    const tools = await chatTools(env), system = systemPrompt(lens, await teamsNow(env));
     // jobs_settings chat_effort_haiku / chat_effort_sonnet (low|medium|high) tune thinking depth without a deploy; defaults medium / high
     const ev = await getSetting(env, deeper ? "chat_effort_sonnet" : "chat_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : deeper ? "high" : "medium";
     const ac = AbortSignal.timeout(150_000);
     const messages: any[] = [{ role: "user", content: question }];
     for (let loop = 0; loop <= MAX_LOOPS; loop++) {
-      const body: any = { model, max_tokens: 8000, cache_control: { type: "ephemeral" }, system: systemPrompt(lens), messages,
+      const body: any = { model, max_tokens: 8000, cache_control: { type: "ephemeral" }, system, messages,
         thinking: { type: "adaptive", display: "summarized" }, output_config: { effort: effort },
         ...(loop < MAX_LOOPS ? { tools } : {}) };
       const tm = Date.now(); let ttft = 0;
@@ -374,7 +381,7 @@ export function chatStream(env: Env, ctx: ExecutionContext, user: { id: UserId; 
 }
 
 // ---------- reads for pages ----------
-export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null }
+export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null }
 export async function recentQuestions(env: Env, q: string, before: number, limit = 30) {
   await ensureChat(env);
   const like = q ? `%${q.replace(/[%_]/g, "")}%` : "%";
@@ -383,7 +390,7 @@ export async function recentQuestions(env: Env, q: string, before: number, limit
 }
 export async function runsOf(env: Env, qid: number): Promise<RunRow[]> {
   await ensureChat(env);
-  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results;
+  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results;
 }
 export async function traceOf(env: Env, id: number) {
   await ensureChat(env);

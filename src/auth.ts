@@ -15,6 +15,9 @@ export function safeEqual(a: string, b: string): boolean {
   return d === 0;
 }
 
+/** Signature in a shared answer's link. "share:" keeps it apart from the login cookie, which signs `uid.exp`. */
+export const shareSig = async (secret: string, runId: number) => (await hmac(secret, `share:${runId}`)).slice(0, 32);
+
 /** Two people use the site. The cookie carries the user id: `uid.exp.sig`, signed over `uid.exp`. */
 export const USERS = [
   { id: "daston", name: "Daston", team: "Rockets" },
