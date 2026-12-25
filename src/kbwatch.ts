@@ -1,5 +1,6 @@
 import type { Env } from "./ingest";
 import { enqueue, type Handler } from "./jobs";
+import { syncCheck, type SyncResult } from "./synccheck";
 import { ELIGIBLE_SQL, INTAKE_DDL, notOnboarded } from "./kbintake";
 
 /**
@@ -164,6 +165,16 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   if ((await getS(env, "kill")) === "1") alerts.push({ key: "kill_on", msg: "The spend kill switch is on: no paid job runs", fix: "If it was not on purpose: POST /api/jobs/control {\"kill\":false}." });
   const mon = await getR<{ at: string; alerts: string[] }>(env, "mon:latest");
   if (mon && t - Date.parse(mon.at) / 1000 < 26 * H) for (const a of mon.alerts) alerts.push({ key: "mon:" + a.replace(/[0-9.]+/g, "#").slice(0, 80), msg: "Daily monitor: " + a, fix: "See kb_report mon:latest checks." });
+
+  // 9. do features that show the same fact agree? once a day after the overnight stats refresh, then every run until it is clean
+  if (env.STATS_DB) {
+    let sync = await getR<SyncResult & { error?: string }>(env, "sync:latest");
+    const due = new Date(t * 1000).toISOString().slice(0, 10) !== sync?.at.slice(0, 10) && new Date(t * 1000).getUTCHours() >= 12;
+    if (due || sync?.problems.length || sync?.error) { sync = await syncCheck(env, new Date(t * 1000)).catch((e) => ({ at: new Date(t * 1000).toISOString(), games: 0, teams: [], problems: [], error: String((e as Error).message).slice(0, 200) })); await putR(env, "sync:latest", sync); }
+    checks.sync = sync ? { at: sync.at, games: sync.games, problems: sync.problems.length } : "not run yet";
+    if (sync?.error) alerts.push({ key: "sync_check_failed", msg: `The check that features agree could not run: ${sync.error}`, fix: "Read src/synccheck.ts and kb_report sync:latest." });
+    else if (sync?.problems.length) alerts.push({ key: "features_disagree", msg: `Features disagree in ${sync.problems.length} place${sync.problems.length > 1 ? "s" : ""}: ${sync.problems.slice(0, 3).join("; ")}`.slice(0, 400), fix: "kb_report sync:latest lists them all. CLAUDE.md names the one home for each fact." });
+  }
 
   const at = new Date(t * 1000).toISOString();
   const rep = { at, alerts, fixed, checks };
