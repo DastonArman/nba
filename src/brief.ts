@@ -9,7 +9,7 @@ import { getSetting } from "./jobs";
 import { sentWindow } from "./kbtools";
 import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
-import { canShoot, checkBrief, hurtInLead, injuryNote, mainGraph, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
+import { canShoot, checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
 import { fold } from "./answerpack";
 import { gameInClips, gameText } from "./gamenotes";
 import { iqRatings, leagueOf, METRIC_KEYS, METRICS, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
@@ -50,6 +50,7 @@ The lead
 - headline: the finding in one or two short sentences, under 16 words. Name the team or player. Give the part a fan would not guess: the cause, the contradiction, or what happens next. Never a topic or a mild compliment. Flat: "Acuff's passing is his most encouraging sign." Sharp: "Brunson's shots aren't harder this year. He has stopped beating them." Flat: "Miami's Giannis screens more than at the start." Sharp: "Lakers win the turnover battle to survive the league's third-worst defensive rebounding."
 - call: one short sentence of judgment, under 14 words: will it last, how sure to be. This is the only opinion line.
 - rows: 3 or 4 reasons, strongest first. Each has a tag (1 or 2 plain words, such as "Shot mix", "Glass", "Other side"), bold (the point, under 10 words), rest (the evidence or the why, one or two short sentences, under 24 words), and flag (a judgment of 1 to 3 words such as "likely to slip", "looks real", "still open", or empty when the row is just a fact). If there is a real case against the insight, one row gives it.
+- The rows must hold the clips' most telling evidence, not only the stat lines: the number that surprised the speakers, what they saw on film, and the cause they gave. Stats back that up, they don't replace it. If you mention a concern, say what it is.
 - graph: pick the one from the graph list that shows the insight best. Use null only if none has anything to do with it. title: its takeaway in under 9 words, true of the numbers in the stats.
 
 Each smaller insight, and the trade
@@ -69,6 +70,7 @@ Rules
 - Copy ranks and numbers exactly from the stat line. "4 of 30" is fourth.
 - Injuries: never write that a player is out, questionable or was ruled out, and never name a day or a game he missed. A separate line does that. You may write about how the team plays without him, or how an injury changes his play.
 - Never state a win-loss record. The ones in the clips are out of date.
+- If any clip, or the guessed point, says terms or a structure are not known yet, never state them as settled: "could start as low as $49 million".
 - If a clip says a trade is unlikely or a team isn't listening, say that in the trade line.
 - The headline and the first row must make sense to someone who has read nothing else. Say which team.
 - Never state a team for a player unless it is given here.
@@ -122,7 +124,7 @@ export async function earlier(env: Env, st: Story, day: string, most = 3): Promi
 interface Facts { text: string; refs: Record<string, Ref>; sources: Record<string, Source>; who: LeadWho }
 async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<Facts> {
   const refs: Record<string, Ref> = {}, sources: Record<string, Source> = {}, out: string[] = [], iq = await iqRatings(env); let c = 0, s = 0, who: LeadWho = { teams: [], players: [] }; const statOf = new Map<string, string>();
-  const stories: [string, Story, number, number, number][] = [["LEAD", plan.lead!, 5, 3, 3], ...plan.also.map((x) => ["SMALLER", x, 3, 2, 2] as [string, Story, number, number, number]), ...(plan.trade ? [["TRADE", plan.trade, 2, 2, 1] as [string, Story, number, number, number]] : [])];
+  const stories: [string, Story, number, number, number][] = [["LEAD", plan.lead!, 5, 3, 3], ...plan.also.map((x) => ["SMALLER", x, 3, 2, 2] as [string, Story, number, number, number]), ...(plan.trade ? [["TRADE", plan.trade, 3, 2, 1] as [string, Story, number, number, number]] : [])];
   for (const [sec, [label, st, maxClips, maxTeams, maxPlayers]] of stories.entries()) {
     const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, substr(p.said_at,1,10) said, s.name show, q.segment_id seg, q.quote, g.text,
         (SELECT group_concat(entity, ' | ') FROM position_entities WHERE position_id = p.id AND role = 'primary') ents
@@ -194,10 +196,11 @@ async function choose(env: Env, L: League, day: string, from: Date, to: Date, sp
 }
 async function write(env: Env, L: League, plan: Plan, day: string, now: Date, spent: Spent): Promise<{ brief: Brief; draft: Draft; notes: string[] }> {
   const f = await factsFor(env, L, plan, day); if (!Object.keys(f.sources).length) throw new Error("no clips for the lead");
-  let d = draftOf(await ask(env, WRITE_SYSTEM, f.text, spent)), bad = checkBrief(d, f.refs, L);
+  const check = (x: Draft) => [...checkBrief(x, f.refs, L), ...missed(x, plan.lead!.point, plan.trade?.point, f.refs)];
+  let d = draftOf(await ask(env, WRITE_SYSTEM, f.text, spent)), bad = check(d);
   if (bad.length) {
     const again = `${f.text}\n\n\n# YOUR LAST DRAFT\n${JSON.stringify(d)}\n\n# FIX THESE, CHANGE NOTHING ELSE\n${bad.map((p) => `- ${p.where}: ${p.why}`).join("\n")}`;
-    const d2 = await ask(env, WRITE_SYSTEM, again, spent).then(draftOf).catch(() => null), bad2 = d2 && checkBrief(d2, f.refs, L), facts = (l: typeof bad) => l.filter((p) => p.fact).length;
+    const d2 = await ask(env, WRITE_SYSTEM, again, spent).then(draftOf).catch(() => null), bad2 = d2 && check(d2), facts = (l: typeof bad) => l.filter((p) => p.fact).length;
     if (d2?.headline && bad2 && facts(bad2) <= facts(bad)) { d = d2; bad = bad2; }
   }
   const t = tidy(d, f.refs, L); if (!t) throw new Error(`headline failed the check: ${bad.filter((p) => p.where === "headline").map((p) => p.why).join("; ")}`);
