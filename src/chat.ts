@@ -16,6 +16,8 @@ import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
 import { deepOn, extrasOn, wideOn, checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
+import { nuggetsOf } from "./nuggets";
+import { QUICK_STYLE } from "./answerstyle";
 import { pickAndWrite, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
 import { chartSvg } from "./answerchart";
 import { guardAnswer } from "./answerguard";
@@ -206,7 +208,7 @@ async function streamOnce(env: Env, body: unknown, on: { text: (d: string) => vo
 }
 
 // ---------- the run ----------
-export interface AskIn { question: string; deeper?: boolean; qid?: number; lens?: string | null }
+export interface AskIn { question: string; deeper?: boolean; qid?: number; lens?: string | null; /** Quick (one fast read, Terra at low effort on the 8 best passages) or Deep (today's way). Read only while jobs_settings chat_modes = 1. */ mode?: "quick" | "deep" }
 type Send = (o: Record<string, unknown>) => void;
 
 export async function runChat(env: Env, user: { id: UserId; name: string; team: string }, a: AskIn, send: Send, force?: "pack" | "tools"): Promise<void> {
@@ -242,7 +244,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
       st.trace.push({ step: "follow", ms: Date.now() - tf, asked, about: f.about, turns: talk.length, fallback: f.fallback, usd: f.usd });
     }
     if ((force ?? (await chatMode(env))) === "pack") {
-      const r = await runPack(env, { question: asked, follow, lens, model, deeper, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
+      const modes = (await getSetting(env, "chat_modes")) === "1", r = await runPack(env, { question: asked, follow, lens, model, deeper, modes, quick: modes && a.mode === "quick" && !deeper, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
       packed = { text: r.text, srcs: r.srcs }; usd += r.extraUsd; marked = r.text; err = r.err;
     } else {
     const tools = await chatTools(env), system = systemPrompt(lens, await teamsNow(env));
@@ -302,15 +304,21 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
 export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await getSetting(env, "chat_mode")) === "pack" ? "pack" : "tools");
 
 interface Follow { note: string; keep: number[] }
-async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; deeper: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
+async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; deeper: boolean; modes?: boolean; quick?: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
   o.send({ t: "status", d: "Working out what to look up" });
-  const pl = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); Object.assign(pl.plan, await extrasOn(env), o.follow?.keep.length ? { keep: o.follow.keep } : {}); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
+  let quick = !!o.quick, pl = await planQuestion(env, o.question, o.lens, !quick && (await deepOn(env)), !quick && (await wideOn(env)));
+  if (quick && pl.plan.kind === "rank") { // a ranked list needs more than 8 passages, and Quick made up lines for slots it had no evidence for: it goes the Deep way
+    quick = false; o.send({ t: "status", d: "A ranking: reading more of the library" });
+    const p2 = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); p2.usd += pl.usd; pl = p2;
+  }
+  Object.assign(pl.plan, await extrasOn(env), quick ? { quick: true } : {}, o.follow?.keep.length ? { keep: o.follow.keep } : {}); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
   const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
   let pack = await researchFor(env, pl.plan, o.question); if (o.follow) pack.talk = o.follow.note;
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
+  if (o.modes) { const lines = nuggetsOf(pack.passages); if (lines.length) o.send({ t: "nuggets", d: lines }); }
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
   type Draft = { by: "terra" | "haiku"; pack: typeof pack; st: ReturnType<typeof stamp>; seen: string; err: string | null };
   let extraUsd = pl.usd;
@@ -318,10 +326,10 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   // Terra's words go out as they are written (jobs_settings chat_stream = 1; "test" = self-tests only). Nothing re-reads Terra's draft, so waiting for the end only cost time; the quote check still corrects the text once it is done.
   const cs = await getSetting(env, "chat_stream"), streaming = cs === "1" || (cs === "test" && o.question.startsWith("[selftest]"));
   let over = false, first = 0, sentAny = false; const w0 = Date.now(), show = (d: string) => { if (over) return; first ||= Date.now() - w0; sentAny = true; o.send({ t: "text", d }); };
-  const terra = async (began: () => void): Promise<Draft> => {
+  const terra = async (began: () => void, fastRead = false): Promise<Draft> => {
     let out = markFilter(show);
     const live = streaming ? { text: (d: string) => out.push(d), restart: () => { out = markFilter(show); if (sentAny && !over) { sentAny = false; o.send({ t: "fix", d: "" }); } } } : undefined;
-    const w = await pickAndWrite(env, full, o.question, today(), o.lens, {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); }, undefined, { live });
+    const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? QUICK_STYLE : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); }, undefined, { live, ...(fastRead ? { effort: "low", take: 8 } : {}) });
     if (live) out.end();
     extraUsd += w.usd;
     o.trace.push({ step: "write", writer: "terra", ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, ...(live ? { first_ms: first } : {}), picked: w.pack.passages.filter((p) => !p.gist).map((p) => p.seg), lines: w.pack.passages.filter((p) => p.gist).length });
@@ -346,7 +354,9 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   };
   // Haiku picks the passages and Terra writes. If Terra fails, Haiku writes instead, with its check; if Terra is only slow, both run and the first one done is shown.
   let d: Draft;
-  if (!o.deeper && (await writerOf(env)) === "terra") {
+  if (quick) { // one writer, no second one racing it: Quick is the cheap path
+    try { d = await terra(() => undefined, true); } catch (e) { extraUsd += (e as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", mode: "quick", error: String(e).slice(0, 200) }); d = await haiku(false); }
+  } else if (!o.deeper && (await writerOf(env)) === "terra") {
     let slow = false;
     const r = await withBackup(terra, () => haiku(slow), full.plan.deep ? DEEP_SLOW_MS : SLOW_MS, () => { slow = true; }); over = true;
     if (r.error) { extraUsd += (r.error as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", error: String(r.error).slice(0, 200) }); }
