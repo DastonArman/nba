@@ -12,7 +12,7 @@ import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
-import { matchBox, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
+import { boxFrom, matchBox, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -96,6 +96,8 @@ export interface TeamLine { fgm: number; fga: number; tpm: number; tpa: number; 
 export interface LiveGame {
   teams: { home: TeamLine; away: TeamLine } | null;
   points: Record<"home" | "away", Sources> | null;
+  /** Second-chance points: scored after an offensive rebound, before the other team gets the ball. ESPN has no such number, so it is counted from the plays. */
+  second: Record<"home" | "away", number> | null;
   id: string; state: "pre" | "in" | "post"; detail: string; period: number; clock: string; start: string;
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
   players: PlayerLine[]; wp: number[]; moments: Moment[]; injuries: { side: "home" | "away"; name: string; status: string }[];
@@ -242,7 +244,7 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   // same leader, one basket apart: the headline follows the score box above it
   const box = home.score - away.score, last = why ? why.diff[why.diff.length - 1].y : 0; if (why && box && Math.sign(box) === Math.sign(last) && Math.abs(box - last) <= 4) why.verdict = why.verdict.replace(/\bby \d+/, `by ${Math.abs(box)}`);
   return {
-    teams: state === "pre" ? null : parseTeamLines(j, home.id), points: evs.length ? sources(counted) : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
+    teams: state === "pre" ? null : parseTeamLines(j, home.id), points: evs.length ? sources(counted) : null, second: evs.length ? boxFrom(counted).second : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), injuries, baseAsOf: null, fetchedAt,
   };
@@ -431,7 +433,7 @@ export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = [
 }
 
 /** How far apart two teams usually finish, from 13 games on Dec 21-22 2026: the yardstick for how dark a cell gets. */
-const GAP = { rim: 12, paint: 6, mid: 4.5, three: 15, ft: 7, efg: 11, orb: 11, reb: 11, ast: 7, to: 6, stk: 6, fast: 7.5, offTo: 7, pf: 4 };
+const GAP = { rim: 12, paint: 6, mid: 4.5, three: 15, ft: 7, efg: 11, orb: 11, reb: 11, ast: 7, to: 6, stk: 6, fast: 7.5, offTo: 7, second: 8, pf: 4 };
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const lum = (c: number[]) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
 /** A cell in the team's color: a light tint for a clear edge, the full color for a big one. Text turns dark on light team colors (Golden State's yellow). */
@@ -458,7 +460,7 @@ export function teamTable(g: LiveGame): string {
   const stats = row("Shooting", "efg", (t) => (t.fga ? (100 * (t.fgm + 0.5 * t.tpm)) / t.fga : 0), { pct: true, note: "threes count extra" })
     + row("Offensive boards", "orb", (t, o) => (t.oreb + o.dreb ? (100 * t.oreb) / (t.oreb + o.dreb) : 0), { pct: true, note: "share of own misses" })
     + row("Rebounds", "reb", (t) => t.oreb + t.dreb) + row("Assists", "ast", (t) => t.ast) + row("Turnovers", "to", (t) => t.to, { less: true }) + row("Steals + blocks", "stk", (t) => t.stl + t.blk)
-    + row("Fast-break points", "fast", (t) => t.fast) + row("Points off turnovers", "offTo", (t) => t.offTo) + row("Fouls", "pf", (t) => t.pf, { less: true });
+    + row("Fast-break points", "fast", (t) => t.fast) + row("Points off turnovers", "offTo", (t) => t.offTo) + (g.second ? row("Second-chance points", "second", (t) => g.second![t === a ? "away" : "home"]) : "") + row("Fouls", "pf", (t) => t.pf, { less: true });
   const hd = (t: Side) => `<th scope="col"><i style="border-color:${t.color}">${esc(t.abbr)}</i></th>`;
   return `<div class="sec">Team comparison</div><div class="why tc"><table><colgroup><col><col class="n"><col class="n"></colgroup><tr class="g"><th scope="col">Points from</th>${hd(g.away)}${hd(g.home)}</tr>${points}<tr class="g"><th scope="col">Team stats</th><td></td><td></td></tr>${stats}</table></div>`;
 }

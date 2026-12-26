@@ -17,7 +17,7 @@ export function gameText(r: GameReport): string {
   if (r.why?.title) L.push(`How it went: ${r.why.title}.`);
   L.push(`By quarter: ${both((s) => r.lines[s].join("-"))}.`);
   if (r.points) { const p = r.points, spot = (k: keyof Sources, worth: number) => both((s) => `${worth * p[s][k].m} (${p[s][k].m} of ${p[s][k].a})`); L.push(`Points by spot: at the rim ${spot("rim", 2)}; rest of the paint ${spot("paint", 2)}; other twos ${spot("mid", 2)}; threes ${spot("three", 3)}; free throws ${spot("ft", 1)}.`); }
-  if (r.teams) { const t = r.teams; L.push(`Team stats: turnovers ${both((s) => String(t[s].to))}; offensive rebounds ${both((s) => String(t[s].oreb))}; assists ${both((s) => String(t[s].ast))}; fast-break points ${both((s) => String(t[s].fast))}; points off turnovers ${both((s) => String(t[s].offTo))}.`); }
+  if (r.teams) { const t = r.teams; L.push(`Team stats: turnovers ${both((s) => String(t[s].to))}; offensive rebounds ${both((s) => String(t[s].oreb))}; assists ${both((s) => String(t[s].ast))}; fast-break points ${both((s) => String(t[s].fast))}; points off turnovers ${both((s) => String(t[s].offTo))}${r.second ? `; second-chance points ${both((s) => String(r.second![s]))}` : ""}.`); }
   for (const s of order) L.push(`${r[s].name}: ${r.players.filter((p) => p.side === s).sort((a, b) => b.pts - a.pts).slice(0, 4).map((p) => `${p.full} ${p.pts} points on ${p.fgm} of ${p.fga}, ${p.tpm} of ${p.tpa} from three, ${p.reb} rebound${p.reb === 1 ? "" : "s"}, ${p.ast} assist${p.ast === 1 ? "" : "s"}, ${p.pm > 0 ? "+" : ""}${p.pm}`).join("; ")}.`);
   return L.join("\n");
 }
