@@ -4,6 +4,7 @@ import { checkTick, checkAnswers } from "./kbanswercheck";
 import { glossaryTick } from "./kbglossary";
 import { playbookTick, playbookCheck, playbookSummary } from "./kbplaybook";
 import { linkTick } from "./kblinks";
+import { sourceLink } from "./kbnames";
 import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
 import { calibrateTick, tasteTick } from "./answerrun";
@@ -40,7 +41,7 @@ import { caught } from "./log";
 import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
-import { boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, startGame } from "./live";
+import { boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, queuedReadTick, startGame } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
 async function itemPage(env: Env, id: number): Promise<Response> {
@@ -49,7 +50,7 @@ async function itemPage(env: Env, id: number): Promise<Response> {
   ).bind(id).first<{ title: string; author: string; url: string | null; published_at: string; ingested_at: string; body: string; source: string }>();
   if (!r) return page("Not found", `<p><a href="/">← Ask</a></p><p>No such item.</p>`);
   return page(r.title, `<p class="meta"><a href="/">← Ask</a></p><h1>${esc(r.title)}</h1>
-<div class="meta">${r.author && r.author !== r.source ? `${esc(r.author)} · ` : ""}${esc(r.source)} · ${fmtDate(r.published_at)}${r.url ? ` · <a href="${esc(r.url)}">original</a>` : ""} · ingested ${esc(r.ingested_at)} UTC</div>
+<div class="meta">${r.author && r.author !== r.source ? `${esc(r.author)} · ` : ""}${esc(r.source)} · ${fmtDate(r.published_at)}${sourceLink(r.url) ? ` · <a href="${esc(r.url)}">original</a>` : ""} · ingested ${esc(r.ingested_at)} UTC</div>
 <h2>Full text</h2><div class="body">${esc(r.body)}</div>`);
 }
 
@@ -335,6 +336,7 @@ export default {
     ctx.waitUntil(briefTick(env).catch(caught("cron briefTick")));
     ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
+    ctx.waitUntil(queuedReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(caught("cron queuedReadTick")));
     ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(caught("cron liveReadTick")));
     ctx.waitUntil(usageDigestTick(env).catch(caught("cron usageDigestTick")));
     ctx.waitUntil(checkTick(env).catch(caught("cron checkTick")));

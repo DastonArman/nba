@@ -12,7 +12,7 @@ import { callHaiku } from "./livepre";
 import { teamFor, cleanPlan, comparesPast, planFallback, DEEP_PLAN_SCHEMA, DEEP_PLAN_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, fold, packHeader, passageBlock, type AnswerPack, type Passage } from "./answerpack";
 import { byTheme } from "./answertheme";
-import { packSystem, type StyleOver } from "./answerstyle";
+import { packSystem, QUICK_STYLE, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
 import { lastSeasonNote, nowNote } from "./answernow";
 import { gameNote } from "./gamenotes";
@@ -136,14 +136,18 @@ const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
 ];
 const SONNET = "claude-sonnet-5-6";
-const EST: Record<string, number> = { haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
-export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare("SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s").first<{ s: number }>(); return r?.s ?? 0; };
+const EST: Record<string, number> = { q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
+const QUICK = "(substr(arm, 1, 2) = 'q_' OR substr(arm, 1, 5) = 'mist_')";
+/** The Quick-mode writer test (Dec 26 2026, his $1) has its own cap, so the main taste cap, which was nearly spent, neither stops it nor gets its money. */
+export const QUICK_CAP_USD = 1.3;
+export const quickSpent = async (env: Env) => (await env.DB.prepare(`SELECT COALESCE(SUM(usd),0) s FROM taste_runs WHERE ${QUICK}`).first<{ s: number }>())?.s ?? 0;
+export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare(`SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs WHERE NOT ${QUICK}) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s`).first<{ s: number }>(); return r?.s ?? 0; };
 
 /** The second look at a draft. On unless jobs_settings pack_check = "off". */
 export const checkOn = async (env: Env) => (await getSetting(env, "pack_check")) !== "off";
 export const factCheck = (env: Env, draft: string, pack: AnswerPack, question: string) => checkDraft(draft, pack, question, today(), (system, user, schema) => callHaiku(env, system, user, schema));
 
-const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
+const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { if (ver === "quick1") return QUICK_STYLE; const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
 async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string, over: StyleOver): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number; written: string; check: Checked | null; checkMs: number }> {
   const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(180_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model, max_tokens: 16000, system: packSystem(pack.plan.kind, today(), null, over, pack.plan.deep), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
@@ -184,8 +188,10 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
   await env.DB.prepare("UPDATE taste_runs SET status = 'error', error = 'timed out' WHERE status = 'running' AND at < ?").bind(Math.floor(Date.now() / 1000) - 900).run();
   let rows = (await env.DB.prepare("SELECT * FROM taste_runs WHERE status = 'queued' ORDER BY CASE WHEN arm = 'pack' THEN 0 WHEN arm = 'must' THEN 1 WHEN arm LIKE 'grade%' THEN 3 ELSE 2 END, id LIMIT ?").bind(per).all<any>()).results;
   if (!rows.length) { await setSetting(env, "taste_run", "0"); return; }
-  const need = rows.reduce((a, r) => a + (EST[r.arm] ?? 0.2), 0);
-  if ((await tasteSpent(env)) + need > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
+  const need = rows.reduce((a, r) => a + (EST[r.arm] ?? (/^(q_|mist_)/.test(r.arm) ? 0.03 : 0.2)), 0);
+  const quickNeed = rows.filter((r) => /^(q_|mist_)/.test(r.arm)).reduce((a, r) => a + (EST[r.arm] ?? 0.03), 0);
+  if (quickNeed && (await quickSpent(env)) + quickNeed > QUICK_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:quick_stopped', ?)").bind(`quick cap $${QUICK_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
+  if ((await tasteSpent(env)) + (need - quickNeed) > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
   const at = Math.floor(Date.now() / 1000);
   // two ticks can read the same rows: run only the ones this tick claimed, so no answer is ever paid for twice
   const mine = new Set((await env.DB.prepare("UPDATE taste_runs SET status = 'running', at = ? WHERE id IN (SELECT value FROM json_each(?)) AND status = 'queued' RETURNING id").bind(at, JSON.stringify(rows.map((r) => r.id))).all<{ id: number }>()).results.map((r) => r.id));
@@ -214,6 +220,20 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
         const { items, old } = JSON.parse(m.answer) as { items: Must[]; old: Old[] }, { data, usd: cost } = await callHaiku(env, "You check answers against a list of points.", gradePrompt(items, old, a.answer, pk), GRADE_SCHEMA); usd = cost;
         const g = causes(items, data.items ?? [], a.answer, pk), stale = staleOf(old, data.stale ?? [], a.answer);
         await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ items: g, stale }), JSON.stringify(tally(g, stale.length, sortsNoise(pk.plan.kind, String(data.lasting_words ?? ""), a.answer))), usd, Date.now() - t0, r.id).run(); continue;
+      }
+      const q = /^q_(none|low|medium|high)_(\d+)(?:_\w+)?$/.exec(r.arm); // Quick-mode test (Daston's card, Dec 26 2026, about $1): Terra at one reasoning level, N best-scored passages, no Haiku pick. The pack used is kept so the check can read it.
+      if (q) {
+        const w = await pickAndWrite(env, JSON.parse(row.pack) as AnswerPack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, effort: q[1], take: +q[2] }); usd = w.usd;
+        const { text: raw } = readMarks(stamp(w.text, w.pack).text, w.pack);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(raw, w.text, JSON.stringify({ pack: w.pack, words: raw.split(/\s+/).length, passages: w.pack.passages.length, write_ms: w.writeMs, tries: w.tries }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run(); continue;
+      }
+      const m = /^mist_(.+)$/.exec(r.arm); // counts lines the same Haiku checker would change, in the answer an arm wrote for this question and version
+      if (m) {
+        const a = await env.DB.prepare("SELECT raw, metrics FROM taste_runs WHERE qid = ? AND arm = ? AND ver = ? AND status = 'ok'").bind(r.qid, m[1], r.ver).first<{ raw: string; metrics: string }>(), pk = a ? (JSON.parse(a.metrics).pack as AnswerPack | undefined) : undefined;
+        if (!a || !pk) throw new Error("needs a Quick-test answer first");
+        const ck = await checkDraft(a.raw, pk, r.question, today(), (system, user, schema) => callHaiku(env, system, user, schema)); usd = ck.usd;
+        const g = await guardAnswer(a.raw, pk, await turnTexts(env, pk), r.question, null);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify(ck.log), JSON.stringify({ lines: a.raw.split("\n").filter((l) => l.trim()).length, problems: ck.log.length, changed: ck.log.filter((l) => l.used).length, failed_parts: ck.failed, parts: ck.parts, quote_changes: g.log.filter((l) => l.action !== "ok").length, quotes: g.quotes, words: a.raw.split(/\s+/).length }), usd, Date.now() - t0, r.id).run(); continue;
       }
       if (r.arm === "terra") { // the live writer, and no fallback here: a failure should show
         const w = await pickAndWrite(env, JSON.parse(row.pack) as AnswerPack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, fast: (await getSetting(env, "taste_tier")) === "fast" }); usd = w.usd;

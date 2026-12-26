@@ -1,5 +1,6 @@
 import type { Env } from "./ingest";
 import { searchTerms } from "./ask";
+import { sourceLink } from "./kbnames";
 import { expandTerms, clampLimit, decodeCursor, encodeCursor, type ClaimResult, type Envelope, type SearchParams, type SegmentResult } from "./contract";
 
 export const FACT_PREDICATES = ["team", "injury_status", "role", "contract", "coach"] as const;
@@ -114,7 +115,7 @@ export async function searchFacts(env: Env, p: SearchParams & { as_of?: string }
       speaker: src?.speaker ? { name: src.speaker, probably: false, ratings: null, profile: null } : null, relaying: null,
       as_of: r.valid_at, context: others.length ? `CONFLICT: also reported as ${others.map((o) => o.value).join("; ")} (no winner chosen)` : null,
       superseded_by: r.superseded_by ? `claim_${r.superseded_by}` : null,
-      show: src?.show ?? "", episode: src?.title ?? "", link: src?.url ?? null, entities: [r.subject],
+      show: src?.show ?? "", episode: src?.title ?? "", link: sourceLink(src?.url), entities: [r.subject],
     });
   }
   const base = await env.DB.prepare("SELECT MAX(ingested_at) m FROM items").first<{ m: string | null }>();

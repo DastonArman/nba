@@ -15,7 +15,7 @@ import { ESPN, baselines, espnJson, idsIn, lineOf, nightOf, parseScoreboard, par
 import { boxFrom, matchBox, parsePlays, type PlayerBase, type TeamBase, type WhyBase } from "./livewhy";
 
 /** Raise when the facts or the reading change: the cron then reworks every saved game from its inputs. */
-export const REPORT_V = 2;
+export const REPORT_V = 3;
 
 /**
  * Field guide. `teams`: ESPN's team line per side. `points`: makes and tries by spot, so raw points from threes = 3 x points.home.three.m.

@@ -1,9 +1,9 @@
 /** Tests for the pregame read (src/livepre.ts) against a real SQLite copy of the stats schema. Run: npm run test:livepre */
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
-import { buildRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
-import { gameFragment, startGame } from "../src/live";
-import { checkRead, verdictProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames } from "../src/livepack";
+import { buildRead, queuedReads, queueRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
+import { gameFragment, queuedReadTick, startGame } from "../src/live";
+import { checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames } from "../src/livepack";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -84,6 +84,7 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   ok(availOf("Day-To-Day", "Brunson (wrist) is questionable for Wednesday's game.", t0, "2026-12-23T18:00:00Z") === "questionable", "questionable stays questionable");
   ok(fixSpelling("I love what Zubats does", ["Ivica Zubac"]) === "I love what Zubac does" && fixSpelling("I love what Curry does", ["Ivica Zubac"]) === "I love what Curry does", "spelling fix touches only near misses");
   ok(episodeLink("https://show.com/", 5) === null && episodeLink("javascript:alert(1)", 5) === null && episodeLink("https://show.com/ep/12", 5) === "https://show.com/ep/12", "a homepage or a non-web link is no episode link");
+  ok(["https://feeds.megaphone.fm/some-show", "https://rss.art19.com/some-show", "https://paid.example.fm/content/abc.rss?t=1"].every((u) => episodeLink(u, 5) === null) && episodeLink("https://www.youtube.com/watch?v=a", null) !== null, "a podcast feed is no episode link");
   const shots = (rimA: number, rimM: number, a3: number, m3: number) => ({ AtRimFGA: rimA, AtRimFGM: rimM, ShortMidRangeFGA: 100, ShortMidRangeFGM: 45, FG3A: a3, FG3M: m3, FG2A: rimA + 100, FTA: 60, Points: 500 });
   ok(/better on threes \(makes 45%, up from 35% last season, 200 shots; luck\)/.test(whyShooting(shots(100, 65, 200, 90), shots(100, 65, 200, 70))), "why shooting: a hot three-point year is marked luck");
   ok(recentGames([{ split: "1", d: "2026-12-18", pid: 1, team: "10", vals: '{"PTS":10,"+/-":25}' }, { split: "1", d: "2026-12-18", pid: 2, team: "29", vals: '{"PTS":5,"+/-":-25}' }], "10")[0]?.margin === 5, "recent game: margin from the box score");
@@ -105,9 +106,25 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   }
 
   { // the same read's next try: the example's words, wrong for this game
-    const phi: any = { items: [{ id: "PAPER", side: "home", kind: "paper", text: "On paper: LAL has a modest edge." }, { id: "T-PHI", side: "away", kind: "team", text: "offensive rebounding 30th (26%), getting to the line 11th (29 free throws per 100 shots). forcing turnovers 8th (14% of plays)" }] };
-    ok(/oversells/.test(verdictProblem("Lakers should win, and it isn't especially close.", phi)) && /ranks 30th/.test(verdictProblem("Lakers should win. Philadelphia's only real path is winning the offensive glass and forcing turnovers.", phi)), "checker: an oversold edge and a path the team is bad at are sent back");
-    ok(verdictProblem("Lakers have a modest edge. Philadelphia's path is forcing turnovers, but it is 30th on the offensive glass.", phi) === "" && verdictProblem("A close game; the Lakers have a modest edge.", phi) === "", "checker: a fair verdict passes");
+    const phi: any = { items: [{ id: "PAPER", side: "home", kind: "paper", text: "On paper: LAL has a modest edge." }, { id: "T-PHI", side: "away", kind: "team", text: "Philadelphia 76ers: offensive rebounding 30th (26%), getting to the line 11th (29 free throws per 100 shots). forcing turnovers 8th (14% of plays)" }], out: [], people: [] };
+    ok(/oversells/.test(verdictProblem("Lakers should win, and it isn't especially close.", phi)) && /ranks 30th/.test(reasonProblem("verdict", "Lakers should win. Philadelphia's only real path is winning the offensive glass and forcing turnovers.", [], phi)), "checker: an oversold edge and a path the team is bad at are sent back");
+    ok(reasonProblem("verdict", "Lakers have a modest edge. Philadelphia's path is forcing turnovers, but it is 30th on the offensive glass.", [], phi) === "" && verdictProblem("A close game; the Lakers have a modest edge.", phi) === "", "checker: a fair verdict passes");
+  }
+
+  { // lines from the first five real reads (Dec 25 2026) whose facts were right and whose reasoning was not
+    const tm = (id: string, side: "away" | "home", text: string) => ({ id, side, kind: "team" as const, text }), mk = (items: any[], out: any[] = [], people: string[] = []): any => ({ items, out, people });
+    const why = (p: any, where: "verdict" | "watch" | "season away" | "season home", text: string, refs: string[]) => { const [k, side] = where.split(" "); const r = checkRead(k === "verdict" ? { verdict: { text, refs } } : k === "watch" ? { watch: [{ lead: "Point", text, refs }] } : { season: [{ side, text, refs }] }, p); return r.dropped.find((d) => d.where === where && d.text)?.why ?? ""; };
+    const ny = mk([{ id: "PAPER", side: "away", kind: "paper", text: "On paper: SA is the clear favorite." }, tm("T-SA", "away", "San Antonio Spurs: net rating 1st of 30 (+10), offense 5th (118), defense 1st (107). getting to the line 12th (28), avoiding turnovers 3rd"), tm("T-NY", "home", "New York Knicks: net rating 12th of 30 (+2). getting to the line 29th (23 free throws per 100 shots), avoiding turnovers 7th (13% of plays)")]);
+    ok(/ranks 29th/.test(why(ny, "verdict", "San Antonio should win. New York's route is the free-throw line and Towns, since the Spurs rarely foul.", ["PAPER", "T-NY"])) && /ranks 29th/.test(why(ny, "watch", "Towns living at the line is the one route that changes the game for New York.", ["T-NY"])), "real read: a closed route is sent back, in the verdict and in a watch point");
+    ok(/neither 1st nor 30th/.test(why(ny, "season home", "They lose the ball least of anyone (13%, 7th).", ["T-NY"])) && why(ny, "season away", "They stop people better than anyone, 1st on defense.", ["T-SA"]) === "", "real read: 7th is not the least of anyone; 1st is");
+    ok(why(ny, "season home", "They look after the ball, 7th at avoiding turnovers.", ["T-NY", "R-NY"]) === "" && /unknown ref/.test(why(ny, "season home", "Fine team.", ["R-NY"])), "real read: a made-up id no longer sinks a line its real ids support");
+    const gs = mk([{ id: "PAPER", side: null, kind: "paper", text: "On paper: close to even, neither side has a real edge." }, tm("T-DEN", "away", "Denver Nuggets: offense 7th (117), defense 15th (114)."), tm("T-GS", "home", "Golden State Warriors: offense 12th (115)."), { id: "I-DEN-1", side: "away", kind: "injury", name: "Rui Hachimura", text: "Rui Hachimura is out." }, { id: "L1", side: "home", kind: "take", speaker: "Tim Legler", tier: 0, date: "Dec 16", text: "Tim Legler, Dec 16: Bassey steadies the middle." }], [{ side: "away", name: "Rui Hachimura", avail: "out", regular: true }], ["Rui Hachimura", "Charles Bassey"]);
+    ok(/own missing player/.test(why(gs, "verdict", "Toss-up. Denver's best route is Hachimura's absence making the rebounding the story.", ["PAPER", "I-DEN-1"])) && why(gs, "verdict", "Toss-up. Golden State's route is Hachimura's absence.", ["PAPER", "I-DEN-1"]) === "", "real read: a team's own missing player is not its route, but can be the other side's");
+    ok(/top-ten rank/.test(why(gs, "season away", "Average overall, with no real strength: 7th on offense but 15th on defense.", ["T-DEN"])) && /close games/.test(why(gs, "watch", "Golden State's close-game form has been poor.", ["T-GS"])) && /sources/.test(why(gs, "watch", "Legler credits him with steadying the middle.", ["L1"])), "real read: 7th is a strength, close games need evidence, no crediting");
+    const okc = mk([tm("T-MIN", "home", "Minnesota Timberwolves: defense 3rd."), { id: "M1", side: "away", kind: "matchup", text: "Hartenstein and Holmgren at the rim. Edge OKC." }, { id: "I-MIN-1", side: "home", kind: "injury", text: "Anthony Edwards is out." }], [{ side: "away", name: "Chet Holmgren", avail: "out", regular: true }, { side: "home", name: "Anthony Edwards", avail: "out", regular: true }], ["Chet Holmgren", "Isaiah Hartenstein", "Anthony Edwards"]);
+    ok(/as if Hartenstein is out/.test(why(okc, "watch", "Hartenstein and Holmgren's absence makes that easier to exploit.", ["M1"])) && /roster change/.test(why(okc, "season home", "A roster change to watch is Edwards out.", ["T-MIN", "I-MIN-1"])), "real read: a healthy player is not absent, an injury is not a roster change");
+    const phl = mk([tm("T-PHI", "away", "Philadelphia 76ers: avoiding turnovers 1st (11% of plays), forcing turnovers 14th (14% of plays)"), { id: "M1", side: null, kind: "matchup", text: "Strength against strength: PHI and LAL are both among the best at this." }]);
+    ok(/ranks 14th/.test(why(phl, "season away", "Good at protecting the ball and at forcing turnovers, but slow.", ["T-PHI"])) && why(phl, "season away", "Good at protecting the ball, but poor at forcing turnovers.", ["T-PHI"]) === "" && /strength meets strength/.test(why(phl, "watch", "That is the one matchup edge that favors Philly.", ["M1"])) && why(phl, "watch", "Neither side has an edge here.", ["M1"]) === "", "real read: 14th is not good, and strength against strength favors nobody");
   }
 
   // recorded, unedited Haiku-written replies for real games (Dec 23 2026)
@@ -151,9 +168,23 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   // cost survives failures and rebuilds
   const usdOf = (id: string) => (kb.prepare("SELECT usd FROM live_reads WHERE event_id=?").get(id) as any).usd;
   await buildRead(env, { ...g, id: "412" }, async () => true, now, async () => { throw Object.assign(new Error("cut off"), { usd: 0.003 }); });
-  ok((await storedRead(env, "412"))?.status === "failed" && usdOf("412") === 0.003, "a failed read keeps its cost");
+  ok((await storedRead(env, "412"))?.status === "failed" && Math.abs(usdOf("412") - 0.006) < 1e-9, "a failed read keeps the cost of both tries");
   await buildRead(env, { ...g, id: "412" }, async () => true, new Date(now.getTime() + 700_000), fakeLlm);
-  ok(Math.abs(usdOf("412") - 0.0051) < 1e-9, "a rebuild adds to the cost instead of resetting it");
+  ok(Math.abs(usdOf("412") - 0.0081) < 1e-9, "a rebuild adds to the cost instead of resetting it");
+  ok(/earlier build.*cut off/.test((kb.prepare("SELECT error FROM live_reads WHERE event_id='412'").get() as any).error), "a rebuild keeps the reason the last one failed");
+  { // the first try thinks; if it is cut off, the second is the short way and still gives a read
+    const modes: any[] = []; const r = await buildRead(env, { ...g, id: "413" }, async () => true, now, async (_e: any, _s: any, _u: any, _c: any, o: any) => { modes.push(o.think); if (o.think) throw Object.assign(new Error("cut off"), { usd: 0.004 }); return { data: good, usd: 0.001 }; });
+    ok(modes.join() === "true,false" && r?.verdict.startsWith("Houston") && r.tries === 2 && Math.abs(r.usd - 0.005) < 1e-9, "a cut-off first try falls back to one without thinking, both paid for");
+  }
+  { // opening a game leaves a note; the every-minute job builds it once
+    const at = new Date(), seen: string[] = []; await Promise.all([queueRead(env, "430", at), queueRead(env, "430", at)]); await queueRead(env, "401", at);
+    ok((await queuedReads(env, at)).join() === "430" && (await storedRead(env, "401"))?.status === "ok", "an opened game waits once; a finished read is not asked for again");
+    const f = (async () => new Response(JSON.stringify({ header: { id: "430", competitions: [{ status: { period: 0, type: { state: "pre" } }, competitors: [{ homeAway: "home", team: { id: "10", abbreviation: "HOU", displayName: "Houston Rockets" } }, { homeAway: "away", team: { id: "29", abbreviation: "MEM", displayName: "Memphis Grizzlies" } }] }] }, boxscore: { players: [] }, plays: [] }))) as unknown as typeof fetch;
+    ok(await queuedReadTick(env, async () => false, f) === 0 && (await queuedReads(env, at)).length === 1, "no budget: it keeps waiting, nothing is spent");
+    await queuedReadTick(env, async () => true, f, (async (_e: any, x: any, b: any) => { seen.push(x.id); return buildRead(env, x, b, new Date(), fakeLlm); }) as any);
+    ok(seen.join() === "430" && (await storedRead(env, "430"))?.status === "ok" && !(await queuedReads(env)).length, "the job writes the read and clears the note");
+    await queueRead(env, "431", new Date(Date.now() - 700_000)); ok(!(await queuedReads(env)).length, "a request nobody renewed for ten minutes is dropped");
+  }
   const realFetch = globalThis.fetch; globalThis.fetch = (async () => new Response(JSON.stringify({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }], usage: { input_tokens: 1000, output_tokens: 8000 } }))) as any;
   const err: any = await callHaiku({ ANTHROPIC_API_KEY: "k" } as any, "s", "u").catch((e) => e); globalThis.fetch = realFetch;
   ok(/cut off/.test(err.message) && err.usd > 0, "a cut-off reply reports what it cost");

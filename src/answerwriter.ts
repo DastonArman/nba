@@ -77,7 +77,7 @@ const failed = (why: string, usd: number) => Object.assign(new Error(why), { usd
 export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await getSetting(env, "pack_writer")) === "haiku" || !(env as any).AI ? "haiku" : "terra");
 
 /** For test runs only; the site always uses the defaults. waitMs: a slow answer is timed instead of lost. fast: OpenAI's faster tier, which costs about twice as much. */
-export interface WriteOpt { waitMs?: number; fast?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
+export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
 
 /** Reads a streamed reply, passing the words on as they come. A reply that came whole is read as before. */
 export async function readLive(r: unknown, text: (d: string) => void): Promise<Reply> {
@@ -97,7 +97,8 @@ export async function readLive(r: unknown, text: (d: string) => void): Promise<R
 export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<Written> {
   const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw failed("no AI binding", 0);
   let usd = 0, pack = full; const t0 = Date.now(), waitMs = opt.waitMs ?? WRITE_MS, price = (i: number, o: number) => costOf("terra", i, o) * (opt.fast ? 2 : 1);
-  if (full.passages.length > pickMax(full)) {
+  if (opt.take) pack = await spoken(env, keepPicked(full, full.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, opt.take).map(([, n]) => n)));
+  else if (full.passages.length > pickMax(full)) {
     on("pick");
     try { const r = await timed(ask(env, full.plan.deep ? DEEP_PICK : PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
     catch { pack = keepPicked(full, []); }
@@ -105,7 +106,7 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
-  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over, pack.plan.deep)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.fast ? { service_tier: "fast" } : {}), ...(opt.live ? { stream: true, stream_options: { include_usage: true } } : {}) };
+  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over, pack.plan.deep)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.effort ? { reasoning_effort: opt.effort } : {}), ...(opt.fast ? { service_tier: "fast" } : {}), ...(opt.live ? { stream: true, stream_options: { include_usage: true } } : {}) };
   let why = "", inTok = 0, outTok = 0;
   for (let tries = 1; tries <= 2; tries++) {
     // a second try only when the first failed fast: nobody should wait through two slow ones
