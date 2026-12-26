@@ -7,7 +7,7 @@ import type { Env } from "./ingest";
 import { esc } from "./ui";
 import { MODELS, PRICES } from "./kbreplay";
 import type { Side } from "./live";
-import { buildPack, packText, checkRead, repairNote, mergeChecked, fillGaps, READ_SYSTEM, READ_SCHEMA, type PackSide, type OutRow } from "./livepack";
+import { buildPack, episodeLink, packText, checkRead, repairNote, mergeChecked, fillGaps, READ_SYSTEM, READ_SCHEMA, type PackSide, type OutRow } from "./livepack";
 
 type S = "away" | "home";
 export interface PreRead {
@@ -29,12 +29,15 @@ export async function liveReadSpend(env: Env, since: number): Promise<number> {
 
 const qOf = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
 
+/** How long a build may take before another may start. */
+export const BUILD_S = 300;
+
 export async function callHaiku(env: Env, system: string, user: string, schema: object = READ_SCHEMA, o: { model?: string; think?: boolean } = {}): Promise<{ data: any; usd: number }> {
   const model = o.model ?? MODELS.haiku;
   if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY not set");
   const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, {
     method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model, max_tokens: 8000, system, thinking: { type: o.think ? "adaptive" : "disabled" }, output_config: { effort: o.think ? "medium" : "low", format: { type: "json_schema", schema } }, messages: [{ role: "user", content: user }] }),
+    body: JSON.stringify({ model, max_tokens: o.think ? 16000 : 8000, system, thinking: { type: o.think ? "adaptive" : "disabled" }, output_config: { effort: o.think ? "medium" : "low", format: { type: "json_schema", schema } }, messages: [{ role: "user", content: user }] }),
   });
   if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const j: any = await res.json();
@@ -50,6 +53,21 @@ export async function callHaiku(env: Env, system: string, user: string, schema: 
 }
 
 /**
+ * Asks for a read. The writer thinks before it writes, which can take longer than the 30 seconds Cloudflare allows after a page is sent, so the page only leaves this note and the every-minute job (queuedReads) does the work.
+ */
+export async function queueRead(env: Env, id: string, now = new Date()): Promise<void> {
+  await ensureLiveReads(env);
+  const at = Math.floor(now.getTime() / 1000);
+  await env.DB.prepare(`INSERT INTO live_reads (event_id, at, model, usd, status) VALUES (?, ?, ?, 0, 'queued')
+    ON CONFLICT(event_id) DO UPDATE SET at = excluded.at, status = 'queued'
+    WHERE NOT (live_reads.status IN ('building', 'queued') AND live_reads.at > ?) AND NOT (live_reads.status = 'ok' AND COALESCE(json_extract(live_reads.read, '$.v'), 0) = 3)`).bind(id, at, MODELS.haiku, at - BUILD_S).run();
+}
+/** Games waiting for a read. A request older than ten minutes is dropped: opening the page again renews it. */
+export async function queuedReads(env: Env, now = new Date()): Promise<string[]> {
+  try { return (await env.DB.prepare("SELECT event_id FROM live_reads WHERE status = 'queued' AND at > ? ORDER BY at LIMIT 4").bind(Math.floor(now.getTime() / 1000) - 600).all<{ event_id: string }>()).results.map((r) => r.event_id); } catch { return []; } // no table yet = nothing asked for
+}
+
+/**
  * Builds and stores the read. One statement claims the game, so two people opening it together pay for one read.
  * Every call's cost is added to the row as soon as it is known, and stays there through a failure or a rebuild, so the site cap sees all of it.
  * At most two calls: the second only when the first is missing its verdict, a season line or most of the points.
@@ -59,19 +77,23 @@ export async function buildRead(env: Env, g: { id: string; away: Side; home: Sid
   if (!(await budgetOk())) return null;
   const at = Math.floor(now.getTime() / 1000);
   const claim = await env.DB.prepare(`INSERT INTO live_reads (event_id, at, model, usd, status) VALUES (?, ?, ?, 0, 'building')
-    ON CONFLICT(event_id) DO UPDATE SET at = excluded.at, model = excluded.model, status = 'building', error = NULL
-    WHERE NOT (live_reads.status = 'building' AND live_reads.at > ?) AND NOT (live_reads.status = 'ok' AND COALESCE(json_extract(live_reads.read, '$.v'), 0) = 3)`).bind(g.id, at, MODELS.haiku, at - 120).run();
+    ON CONFLICT(event_id) DO UPDATE SET at = excluded.at, model = excluded.model, status = 'building'
+    WHERE NOT (live_reads.status = 'building' AND live_reads.at > ?) AND NOT (live_reads.status = 'ok' AND COALESCE(json_extract(live_reads.read, '$.v'), 0) = 3)`).bind(g.id, at, MODELS.haiku, at - BUILD_S).run();
   if (!claim.meta.changes) return null;
+  const before = await env.DB.prepare("SELECT error FROM live_reads WHERE event_id = ?").bind(g.id).first<{ error: string | null }>(); // why an earlier build failed; kept next to this one's notes
   let usd = 0;
   const paid = async (x: number) => { if (!x) return; usd += x; await env.DB.prepare("UPDATE live_reads SET usd = usd + ? WHERE event_id = ?").bind(x, g.id).run(); };
-  const ask = async (user: string) => { try { const r = await llm(env, READ_SYSTEM, user, READ_SCHEMA); await paid(r.usd); return r.data; } catch (e) { await paid(Number((e as { usd?: number })?.usd) || 0); throw e; } };
+  const ask = async (user: string, think = true) => { try { const r = await llm(env, READ_SYSTEM, user, READ_SCHEMA, { think }); await paid(r.usd); return r.data; } catch (e) { await paid(Number((e as { usd?: number })?.usd) || 0); throw e; } };
   try {
     if (!env.STATS_DB) throw new Error("stats database is not connected");
     const ps = (s: Side): PackSide => ({ espn_id: s.id, abbr: s.abbr, name: s.name, short: s.short, record: s.record });
     const pg = { away: ps(g.away), home: ps(g.home) };
     const pack = await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), text = packText(pack, pg);
-    const first = await ask(text); let c = checkRead(first, pack), tries = 1;
-    const fix = repairNote(c, pack);
+    let first: any, tries = 1, lost = "";
+    // A cut-off or empty first reply uses up the second try, without thinking, which is the short and sure way.
+    try { first = await ask(text); } catch (e) { lost = String((e as Error).message ?? e).slice(0, 200); if (!(await budgetOk())) throw e; tries = 2; first = await ask(text, false); }
+    let c = checkRead(first, pack); if (lost) c.dropped.push({ where: "first try", text: "", why: lost });
+    const fix = tries === 1 ? repairNote(c, pack) : null;
     if (fix && (await budgetOk())) {
       tries = 2;
       try { c = mergeChecked(c, checkRead(await ask(`${text}\n\n## Your last draft\n${JSON.stringify(first)}\n\n${fix}`), pack)); } catch (e) { c.dropped.push({ where: "second try", text: "", why: String((e as Error).message ?? e).slice(0, 200) }); }
@@ -86,7 +108,7 @@ export async function buildRead(env: Env, g: { id: string; away: Side; home: Sid
       takes: [...used].map((r) => { const t = byId.get(r)!; return { speaker: t.speaker!, show: t.show!, episode: t.episode ?? "", date: t.date!, quote: t.quote ?? "", link: t.link ?? null }; }),
       regulars: pack.regulars, dropped: c.dropped.length, tries, stats_as_of: pack.stats_as_of, players_as_of: pack.players_as_of, model: MODELS.haiku, usd, at: now.toISOString(),
     };
-    await env.DB.prepare("UPDATE live_reads SET status='ok', read=?, error=? WHERE event_id=?").bind(JSON.stringify(read), c.dropped.length ? JSON.stringify(c.dropped).slice(0, 2000) : null, g.id).run();
+    await env.DB.prepare("UPDATE live_reads SET status='ok', read=?, error=? WHERE event_id=?").bind(JSON.stringify(read), c.dropped.length || before?.error ? JSON.stringify([...(before?.error ? [{ where: "earlier build", text: "", why: before.error.slice(0, 300) }] : []), ...c.dropped]).slice(0, 2000) : null, g.id).run();
     return read;
   } catch (e) {
     console.error("pregame read failed:", e);
@@ -140,7 +162,7 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: stri
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
   const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => Date.parse(`${b} 2000`) - Date.parse(`${a} 2000`));
-  const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${q.link ? `<a href="${esc(q.link)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
+  const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
   return box(`${r.verdict ? `<p class="pv">${esc(r.verdict)}</p>` : ""}${changed.length ? `<p class="chg"><b>Since this was written:</b> ${esc(changed.join(" "))}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
 <div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by Haiku ${esc(saved)} ET, each line checked against those numbers</div>`);
 }

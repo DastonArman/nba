@@ -122,9 +122,9 @@ export function fixSpelling(quote: string, names: string[]): string {
     return hit.length === 1 ? hit[0] : w;
   });
 }
-/** Only links that open the episode: a show's homepage helps nobody. */
+/** Only links that open the episode: a show's homepage helps nobody, and a podcast feed opens as raw code (a paid show's feed address is also private to the subscriber). */
 export const episodeLink = (url: string | null | undefined, start: number | null | undefined): string | null => {
-  try { const u = new URL(String(url)); if (u.protocol !== "https:" || (u.pathname.replace(/\/+$/, "") === "" && !u.search)) return null; if (start != null && /youtu/.test(u.hostname)) u.searchParams.set("t", String(Math.floor(start))); return u.toString(); } catch { return null; }
+  try { const u = new URL(String(url)); if (u.protocol !== "https:" || (u.pathname.replace(/\/+$/, "") === "" && !u.search) || /^(?:feeds?|rss)\./i.test(u.hostname) || /\.(?:rss|xml)$|\/(?:feed|rss)\/?$/i.test(u.pathname)) return null; if (start != null && /youtu/.test(u.hostname)) u.searchParams.set("t", String(Math.floor(start))); return u.toString(); } catch { return null; }
 };
 
 export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSide }, now = new Date(), opts: { takes?: number; leadDays?: number; sinceDays?: number } = {}): Promise<Pack> {
@@ -355,12 +355,15 @@ export const READ_SYSTEM = `You write the pregame read for one NBA game, for two
 
 Everything you may use is in the evidence, each piece with an id like [T-HOU], [I-HOU-1], [M1], [S1], [R-HOU], [P3] or [L5]. Use nothing from memory: no stats, injuries, trades, history, positions or rosters. Before you write, decide which two or three things this game turns on. Then write JSON:
 
-1. verdict: one or two short sentences, 34 words at most. The first says which side should win and how clear that is, following [PAPER]. The reason is a basketball reason (what one team does that the other cannot handle), never "a better net rating". If [PAPER] says close to even, call it a toss-up and say what tips it. The rest says what decides it, or what the underdog would need, which must be the route named in [PAPER] or something stronger in the evidence. A team's weakness is never its route. One number at most.
+1. verdict: one or two short sentences, 34 words at most. The first says which side should win and how clear that is, following [PAPER]. The reason is a basketball reason (what one team does that the other cannot handle), never "a better net rating". If [PAPER] says close to even, call it a toss-up and say what tips it. The rest says what decides it, or what the underdog would need, which must be the route named in [PAPER] or something stronger in the evidence. A team's weakness is never its route, nor is its own missing player, nor the thing the other side is best at stopping. One number at most.
 2. season: exactly two lines, one "away" and one "home", 26 words at most each. What kind of team this is and why, led by the most telling thing: a real strength or weakness with its rank, a record that is better or worse than the team, a roster change, or recent form. The record is already printed next to the line, so do not repeat it.
 3. watch: two or three points that could swing tonight, the biggest first. "lead" is the point itself in 3 to 8 words. "text" is the reason and what it changes tonight, 28 words at most. For an absence, say what goes with him (scoring, rebounding, passing, spacing) and who picks it up, not his share of possessions. Choose from: a fresh absence and what it takes away; a matchup edge; luck that should drift back; something the analysts see on film that bears on tonight. Join two pieces of evidence whenever they belong together, such as what is seen on film and the number that shows it. Each point must be about something different, and never only about one healthy player: he has his own line below.
 4. players: one line for each [P..] item, 22 words at most, "ref" is that id and "refs" lists every id you used. What a fan should understand about him tonight. Lead with the main reason his season looks the way it does, then either whether it holds or, better, what it means tonight (his TONIGHT evidence). In "What changed", the last word in each bracket is a note to you: "lasts" (choices, skill, fouls drawn), "luck" (tends to swing back), "part luck", "noise" (too few shots to say). Turn it into a plain judgment in your own words, and only when it adds something: a fan does not need "that should last" four times. At most one pair of numbers. If nothing changed, say what makes him hard to deal with. Never use the words "habit", "lasting" or "for real". No two lines may be built the same way. The name is already printed in front, so do not start with it.
 
 How to think
+- Before you finish, read each line as a fan would: does the reason actually lead to the conclusion, and does it agree with your other lines? If a team rarely gets to the line and the opponent rarely fouls, the line is closed to them, not their hope.
+- Strength against strength favors nobody. Say what gives if one of them wins it.
+- "Best", "worst" and "of anyone" are only for 1st and 30th. A top-ten rank is a real strength.
 - A top player who is newly out always gets a watch point or a place in the verdict.
 - An absence is news only if the team was built with him until recently. If the evidence says the season numbers already show the team without him, do not sell it as a loss tonight.
 - "Questionable" and "unclear" are not "out". Say what changes if he sits.
@@ -378,7 +381,7 @@ How to write
 - Copy numbers and ranks exactly as the evidence writes them ("29th", not "2nd-worst"). Do no arithmetic. Keep the unit: "33 free throws per 100 shots" is not a percent. One or two numbers a line.
 - Plain, everyday words. Say "makes 63% of its shots, counting threes as extra" or just "shoots well" rather than stat names a fan would have to decode. "True shooting" is fine.
 - Whole numbers. No hype, no filler, no em dashes, no words like "key", "crucial", "will look to", "on paper", "swing". Never think out loud or correct yourself in the text.
-- "refs" lists every id the line draws on. A line whose facts are not in its refs gets deleted.
+- "refs" lists every id the line draws on, copied from the evidence. Not every team has every kind: use an [R-..] id only if you can see it there. A line whose facts are not in its refs gets deleted.
 
 The shape, with an invented game:
 {"verdict":{"text":"Fairview should win, and it isn't especially close. Dunmore's path is the offensive glass, because without Hale nobody on Fairview clears out big men.","refs":["PAPER","M1","I-FAI-1"]},
@@ -394,8 +397,8 @@ const RULES: [RegExp, string][] = [
   [/\bno[:,] (?:it's|that's|\d)|\.\.\.|…|\b(?:wait|correction|scratch that|let me|to be precise|or rather|i mean)\b/i, "thinks out loud"],
   [/\bfair but not clear\b|\bremains to be seen\b|\bwill look to\b|\bcould go either way\b|\bshould be (?:a )?(?:fun|interesting|good)\b|\bkey (?:factor|matchup|storyline)\b|\bworth watching\b|\ball eyes\b|\bX-factor\b/i, "filler"],
   [/\bon[- ]off\b|\bon\/off\b|\bwith (?:him|her) (?:on|off) the (?:floor|court)\b|\bwhen he(?:'s| is) (?:on|off)\b/i, "on/off number"],
-  [/\bseason numbers (?:do not|don't|miss)|\bpaper case\b|\bpossessions (?:have to )?go elsewhere\b|\bWHY HIM\b|\bfresh loss\b|\bon net rating\b|\breal choice\b|\bsame kind of thing\b/i, "copies a note"],
-  [/\b[Ee]vidence\b|\brefs?\b|\b[Ll]ibrary\b|\b[Pp]odcasts?\b|\b(?:Gold|Expert)[- ]rated\b|\b[Aa]nalysts? (?:say|think|see|believe|are)\b|\[[A-Z]/, "talks about its sources"],
+  [/\bnoise on (?:a )?(?:few|small)|\bthrees weighted\b|\bseason numbers (?:do not|don't|miss)|\bpaper case\b|\bpossessions (?:have to )?go elsewhere\b|\bWHY HIM\b|\bfresh loss\b|\bon net rating\b|\breal choice\b|\bsame kind of thing\b/i, "copies a note"],
+  [/\b[Ee]vidence\b|\b\p{Lu}\p{L}+ credits (?:him|them|her)\b|\brefs?\b|\b[Ll]ibrary\b|\b[Pp]odcasts?\b|\b(?:Gold|Expert)[- ]rated\b|\b[Aa]nalysts? (?:say|think|see|believe|are)\b|\[[A-Z]/u, "talks about its sources"],
   [/\b\d+(?:st|nd|rd|th)[- ](?:worst|lowest|weakest|poorest|from (?:the )?bottom)\b/i, "turned a rank around"],
 ];
 export interface Line { text: string; refs: string[] }
@@ -403,19 +406,54 @@ export interface Checked {
   verdict: Line | null; season: (Line & { side: S })[]; watch: (Line & { lead: string; chip: string; call: string | null })[];
   players: (Line & { ref: string; name: string; call: string | null })[]; dropped: { where: string; text: string; why: string }[];
 }
-/** The verdict must match [PAPER]'s size of edge, and an underdog's path can't be something it is bad at. Dec 25 2026: "not especially close" for a modest edge, and the offensive glass for the 30th-ranked team, both lifted from the example. */
+/** The verdict must match [PAPER]'s size of edge. Dec 25 2026: "not especially close" for a modest edge, lifted from the example. */
 export function verdictProblem(text: string, p: Pack): string {
   const paper = p.items.find((i) => i.kind === "paper"); if (!paper) return "";
   if (/close to even|modest edge/.test(paper.text) && /(?:n't|not|never) (?:\w+ )?close\b|\b(?:clear|heavy|big|strong|huge) (?:favorite|edge)|\b(?:comfortabl[ey]|easily|handily)\b/i.test(text)) return `oversells the edge: the evidence says ${/close to even/.test(paper.text) ? "close to even" : "a modest edge"}`;
-  const dog = paper.side && p.items.find((i) => i.kind === "team" && i.side === (paper.side === "home" ? "away" : "home")), path = /\b(?:path|route|way|chance|hope)\b[^.;]*/i.exec(text)?.[0].split(/\bbut\b|\bthough\b/)[0] ?? "";
-  if (dog) for (const [re, what] of [[/offensive (?:glass|rebound)|second chance|own misses/i, "offensive rebounding"], [/forc\w+ (?:\w+ )?turnovers/i, "forcing turnovers"], [/(?:free.throw|foul|getting to the) line|free throws/i, "getting to the line"]] as const) {
-    const at = Number(new RegExp(`${what} (\\d+)`).exec(dog.text)?.[1]); if (re.test(path) && at >= 21) return `names ${what} as the underdog's path, but it ranks ${ord(at)} at that`;
+  return "";
+}
+/** Which side a phrase belongs to: the last team named in it. */
+function sideNamed(text: string, p: Pack): S | null {
+  let best = -1, side: S | null = null;
+  for (const t of p.items) if (t.kind === "team" && t.side) {
+    const full = t.text.split(":")[0], w = full.split(" "), city = w.slice(0, -1).join(" ");
+    for (const n of [full, city, w[w.length - 1], t.id.replace(/^T-/, ""), ...(city === "Philadelphia" ? ["Philly", "Sixers"] : [])]) { const at = n ? text.lastIndexOf(n) : -1; if (at > best) { best = at; side = t.side; } }
+  }
+  return side;
+}
+const HABITS: [RegExp, string][] = [
+  [/offensive (?:glass|rebound)|second chance|own misses/i, "offensive rebounding"], [/forc\w+ (?:\w+ )?turnovers/i, "forcing turnovers"],
+  [/(?:free.throw|foul|(?:getting|living) (?:to|at) the) line|free throws/i, "getting to the line"], [/protecting the ball|avoid\w+ turnovers|taking care of the ball/i, "avoiding turnovers"],
+];
+const rankAt = (team: PackItem | undefined, what: string) => Number(new RegExp(`${what} (\\d+)`).exec(team?.text ?? "")?.[1]);
+/** Lines whose facts are true but whose reasoning is not. Each rule is a mistake from the first real reads, Dec 25 2026. */
+export function reasonProblem(where: string, text: string, cited: PackItem[], p: Pack): string {
+  const team = (s: S | null) => p.items.find((i) => i.kind === "team" && i.side === s), paper = p.items.find((i) => i.kind === "paper");
+  if (where === "verdict" || where === "watch") for (const m of text.matchAll(/\b(?:path|route)\b[^.;]*/gi)) {
+    const owner = sideNamed(text.slice(0, m.index), p) ?? (paper?.side ? (paper.side === "home" ? "away" : "home") : null); if (!owner) continue;
+    const lead = /[^.;]*$/.exec(text.slice(0, m.index))![0], is = /^(.*)\bis (?:the|their|its|one)\b[^.;]*$/i.exec(lead)?.[1]; // "Towns at the line is the one route": what comes before is the route
+    const path = (is ?? m[0]).split(/\bbut\b|\bthough\b|\bsince\b|\bbecause\b/)[0];
+    for (const o of p.out) if (o.side === owner && new RegExp(`${lastName(o.name)}'s absence|without ${lastName(o.name)}`).test(path)) return `makes a team's own missing player (${o.name}) its route to winning`;
+    for (const [re, what] of HABITS) { const at = rankAt(team(owner), what); if (re.test(path) && at >= 21) return `names ${what} as a team's path, but it ranks ${ord(at)} at that`; }
+  }
+  for (const part of text.split(/[.;]\s/)) if (/\b(?:of|than) (?:anyone|anybody|any team)\b/i.test(part) && (part.match(ORD) ?? []).some((o) => !/^(?:1st|30th)$/i.test(o))) return "says most or least of anyone about a rank that is neither 1st nor 30th";
+  const absent = new Set(p.out.filter((o) => o.avail === "out" || o.avail === "doubtful").map((o) => lastName(o.name))), playing = new Set(p.people.map(lastName).filter((l) => !p.out.some((o) => lastName(o.name) === l)));
+  const pair = /([\p{Lu}][\p{L}'-]+)(?:,? and |, )([\p{Lu}][\p{L}-]+)'s absence/u.exec(text); if (pair && absent.has(pair[2]) && playing.has(pair[1])) return `reads as if ${pair[1]} is out, but he is not`;
+  if (/\broster change\b/i.test(text) && !cited.some((c) => /ROSTER CHANGE/.test(c.text))) return "calls something a roster change that is not one";
+  if (/\bclose[- ]games?\b/i.test(text) && !cited.some((c) => /\bclose\b/i.test(c.text))) return "talks about close games with no evidence for it";
+  if (cited.some((c) => c.kind === "matchup" && c.text.includes("Strength against strength")) && /(?<!\b(?:no|neither|nor|not|nobody|without an?)\b[^.;]{0,30})\b(?:edge|favou?rs)\b/i.test(text) && where === "watch") return "gives one side an edge where strength meets strength";
+  if (where.startsWith("season")) {
+    const t = team(where.endsWith("away") ? "away" : "home"), good = /\b(?:good|great|strong|elite|excellent) at\b(.*?)(?:\bbut\b|[.;]|$)/i.exec(text)?.[1] ?? "";
+    for (const [re, what] of HABITS) { const at = rankAt(t, what); if (re.test(good) && at >= 13) return `calls a team good at ${what}, but it ranks ${ord(at)}`; }
+    if (/\bno real (?:strength|edge)/i.test(text) && (text.match(ORD) ?? []).some((o) => parseInt(o) <= 10)) return "says there is no strength next to a top-ten rank";
   }
   return "";
 }
 export function checkRead(raw: any, p: Pack): Checked {
   const byId = new Map(p.items.map((i) => [i.id, i])), dropped: Checked["dropped"] = [];
-  const clean = (t: unknown) => String(t ?? "").replace(/\s*[—–]\s*(?=\D)/g, ", ").replace(/\s+/g, " ").trim(), refsOf = (x: any): string[] => [...new Set(((x?.refs ?? []) as unknown[]).map((r) => String(r).replace(/[[\]]/g, "")))];
+  const clean = (t: unknown) => String(t ?? "").replace(/\s*[—–]\s*(?=\D)/g, ", ").replace(/\s+/g, " ").trim(), all = (x: any): string[] => [...new Set(((x?.refs ?? []) as unknown[]).map((r) => String(r).replace(/[[\]]/g, "")))];
+  // One made-up id must not sink a line its real ids support: every number, rank and name is still checked against those. A line with only made-up ids is dropped.
+  const refsOf = (x: any): string[] => { const ids = all(x), real = ids.filter((r) => byId.has(r)); return real.length ? real : ids; };
   const lasts = new Map<string, string[]>(); for (const n of p.people) lasts.set(lastName(n), [...(lasts.get(lastName(n)) ?? []), n]);
   const has = (text: string, w: string) => new RegExp(`(?<![\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u").test(text);
   const speakers = new Map(p.items.filter((i) => i.kind === "take").map((i) => [lastName(i.speaker!), i])); let named = 0;
@@ -439,7 +477,7 @@ export function checkRead(raw: any, p: Pack): Checked {
       for (const c of cited) if (c.kind === "take" && /OLDER THAN TWO WEEKS/.test(c.text) && !text.includes(c.date!)) return `uses ${c.id} without its date`;
       for (const [l, c] of speakers) if (has(text, l) && !lasts.has(l)) { if (c.tier !== 0) return `names ${c.speaker}, who is not Gold`; if (!refs.includes(c.id)) return `names ${c.speaker} without citing him`; if (named >= 1) return "names a second analyst"; named++; }
       for (const m of text.matchAll(/["“]([^"”]{4,})["”]/g)) { const qt = m[1].toLowerCase().replace(/\s+/g, " ").replace(/[.,;:!?]+$/, "").trim(); if (!cited.some((c) => c.kind === "take" && (c.quote ?? "").toLowerCase().includes(qt))) return "quote not found in cited take"; }
-      if (where === "verdict") { const v = verdictProblem(text, p); if (v) return v; }
+      const muddled = (where === "verdict" && verdictProblem(text, p)) || reasonProblem(where, text, cited, p); if (muddled) return muddled;
       if (words(text) > cap) return `too long: ${words(text)} words, limit ${cap}`;
       return "";
     })();
@@ -448,7 +486,7 @@ export function checkRead(raw: any, p: Pack): Checked {
   };
   const v = { text: clean(raw?.verdict?.text), refs: refsOf(raw?.verdict) }, verdict = ok("verdict", v.text, v.refs, 44) ? v : null;
   const season: Checked["season"] = [];
-  for (const s of ["away", "home"] as const) { const x = (raw?.season ?? []).find((y: any) => y?.side === s); if (!x) { dropped.push({ where: `season ${s}`, text: "", why: "missing" }); continue; } const text = clean(x.text), refs = refsOf(x); if (ok(`season ${s}`, text, refs, 34)) season.push({ side: s, text, refs }); }
+  for (const s of ["away", "home"] as const) { const x = (raw?.season ?? []).find((y: any) => y?.side === s); if (!x) { dropped.push({ where: `season ${s}`, text: "", why: "missing" }); continue; } const text = clean(x.text), refs = refsOf(x); if (ok(`season ${s}`, text, refs, 40)) season.push({ side: s, text, refs }); }
   const watch: Checked["watch"] = [], points = new Set<string>();
   for (const x of (raw?.watch ?? []).slice(0, 4)) {
     const lead = clean(x?.lead).replace(/[.:]+$/, ""), text = clean(x?.text), refs = refsOf(x); if (!ok("watch", `${lead}: ${text}`, refs, 48) || watch.length >= 3) continue;
@@ -461,7 +499,7 @@ export function checkRead(raw: any, p: Pack): Checked {
   for (const x of raw?.players ?? []) {
     const it = byId.get(String(x?.ref ?? "").replace(/[[\]]/g, "")); if (it?.kind !== "player" || players.some((y) => y.ref === it.id)) continue;
     const text = clean(x.text), refs = [...new Set([it.id, ...refsOf(x)])];
-    if (ok(`player ${it.name}`, text, refs, 32)) players.push({ ref: it.id, name: it.name!, text, refs, call: it.call && /\bthrees?\b|\bfrom deep\b|\bthree-point/i.test(text) ? it.call : null });
+    if (ok(`player ${it.name}`, text, refs, 38)) players.push({ ref: it.id, name: it.name!, text, refs, call: it.call && /\bthrees?\b|\bfrom deep\b|\bthree-point/i.test(text) ? it.call : null });
   }
   return { verdict, season, watch, players, dropped };
 }
