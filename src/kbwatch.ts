@@ -1,3 +1,4 @@
+import type { NamesCheck } from "./namelist";
 import type { Env } from "./ingest";
 import { enqueue, type Handler } from "./jobs";
 import { syncCheck, type SyncResult } from "./synccheck";
@@ -189,6 +190,10 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
     if (sync?.error) alerts.push({ key: "sync_check_failed", msg: `The check that features agree could not run: ${sync.error}`, fix: "Read src/synccheck.ts and kb_report sync:latest." });
     else if (sync?.problems.length) alerts.push({ key: "features_disagree", msg: `Features disagree in ${sync.problems.length} place${sync.problems.length > 1 ? "s" : ""}: ${sync.problems.slice(0, 3).join("; ")}`.slice(0, 400), fix: "kb_report sync:latest lists them all. CLAUDE.md names the one home for each fact." });
   }
+
+  // 10. are names still going to the right people? (src/namelist.ts, daily)
+  const names = await getR<NamesCheck>(env, "names:check");
+  if (names) { checks.names = { at: names.at, wrong_share: names.wrong_share }; if (names.problems.length) alerts.push({ key: "names_wrong", msg: `Names: ${names.problems.slice(0, 3).join("; ")}`.slice(0, 400), fix: "kb_report names:check. Add the missing person or spelling in src/nameseed.ts, with proof." }); }
 
   const at = new Date(t * 1000).toISOString();
   const rep = { at, alerts, fixed, checks };

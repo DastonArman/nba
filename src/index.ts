@@ -4,6 +4,7 @@ import { checkTick, checkAnswers } from "./kbanswercheck";
 import { glossaryTick } from "./kbglossary";
 import { playbookTick, playbookCheck, playbookSummary } from "./kbplaybook";
 import { linkTick } from "./kblinks";
+import { namesTick } from "./namelist";
 import { sourceLink } from "./kbnames";
 import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
@@ -342,6 +343,7 @@ export default {
     ctx.waitUntil(checkTick(env).catch(caught("cron checkTick")));
     ctx.waitUntil(playbookTick(env).catch(caught("cron playbookTick")));
     ctx.waitUntil(linkTick(env).catch(caught("cron linkTick")));
+    ctx.waitUntil(namesTick(env).catch(caught("cron namesTick")));
     ctx.waitUntil(revalTick(env).catch(caught("cron revalTick")));
     ctx.waitUntil(replayTick(env).catch(caught("cron replayTick")));
     ctx.waitUntil(scoreTick(env).catch(caught("cron scoreTick")));

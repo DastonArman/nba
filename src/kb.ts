@@ -8,6 +8,7 @@ import { enqueue, JobError, type Handler } from "./jobs";
  * Results are stored first and parsed a few per tick so a tick stays small on the Free plan.
  */
 import { hashSegments } from "./kbversion";
+import { namesLive, saveMentions, type Heard } from "./namelist";
 export const KB_MODEL = "claude-haiku-5-5";
 export const PROMPT_VERSION = "v3.1-t1";
 export const PROMPT_VERSION_V32 = "v3.2";
@@ -393,7 +394,7 @@ async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>,
     const said = String(b.published_at).slice(0, 10), pv = await pVer(env);
     const gate: D1PreparedStatement[] = [];
     await run(env, "DELETE FROM positions WHERE block_id = ? AND variant = ?", blockId, variant);
-    const ids: (number | null)[] = [];
+    const ids: (number | null)[] = [], heard: Heard[] = [], linked = await namesLive(env);
     for (const raw of ps) {
       const g = gatePosition(raw, turns, { s: b.start_n, e: b.end_n });
       if (!g.ok) {
@@ -406,13 +407,14 @@ async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>,
       const ins = await run(env, "INSERT INTO positions (item_id, block_id, variant, speaker, holder, holder_kind, attributed_source, facet, subfacet, concept, kind, speech_act, stance, conviction, centrality, word_count, summary, said_at, attribution, prior_used, prompt_version, polarity, polarity_basis, context_note, act_detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         b.item_id, blockId, variant, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.concept, p.kind, p.speech_act, p.stance, p.conviction, p.centrality, p.word_count, p.summary, said, p.attribution, p.prior_used, pv, polarityOf(p.stance), polarityBasis(p.conviction, p.speech_act), p.context_note, p.act_detail);
       const pid = ins.meta.last_row_id as number; ids.push(pid); stored++;
-      for (const e of p.entities) gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_entities (position_id, entity, role, raw_mention) VALUES (?,?,?,?)").bind(pid, e.name, e.role, e.raw || e.name));
+      for (const e of p.entities) if (linked) heard.push({ position_id: pid, heard: e.name, raw: e.raw || e.name, role: e.role }); else gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_entities (position_id, entity, role, raw_mention) VALUES (?,?,?,?)").bind(pid, e.name, e.role, e.raw || e.name));
       for (const q of p.quotes) gate.push(env.DB.prepare("INSERT OR IGNORE INTO position_quotes (position_id, segment_id, quote, role) VALUES (?,?,?,?)").bind(pid, q.segment_id, q.quote, q.role));
     }
     for (const rc of Array.isArray(j?.reactions) ? j.reactions : []) {
       const t = turns[Math.floor(+rc?.turn) - 1], pid = ids[Math.floor(+rc?.to)];
       if (t && t.speaker && pid && ["cosign", "pushback"].includes(rc?.type) && Math.floor(+rc.turn) >= b.start_n && Math.floor(+rc.turn) <= b.end_n) gate.push(env.DB.prepare("INSERT INTO reactions (position_id, segment_id, speaker, type) VALUES (?,?,?,?)").bind(pid, t.id, t.speaker, rc.type));
     }
+    if (linked) gate.unshift(...await saveMentions(env, b.item_id, heard)); // each name becomes a confirmed person, a topic or "unsure"
     await batch(env, gate);
     // post-write gate: every stored position must have a quote and a primary entity; otherwise it moves to quarantine
     for (const pid of ids.filter((x): x is number => x != null)) {

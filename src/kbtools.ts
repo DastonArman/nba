@@ -2,6 +2,7 @@ import { visibleCond } from "./kbchange";
 import { meaningHits, rrf } from "./kbembed";
 import { passageLists, type PassageHit } from "./kbpassages";
 import type { Env } from "./ingest";
+import { keyFor } from "./namelist";
 import { searchSegments, expandTerms, relayHint } from "./contract";
 import { searchTerms } from "./ask";
 import { cite, BLOCK_NOTE } from "./kbcite";
@@ -10,7 +11,7 @@ import { sourceLink } from "./kbnames";
 /** Position tools for Claude/Gemini over the knowledge layer. Positions are an INDEX into verbatim quotes: always quote, never rely on the summary alone. */
 export const fold = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-const POS_NOTE = "Positions are an index to verbatim quotes and can differ between extraction runs: quote the verbatim text, credit the speaker, and never claim someone did not say something because no position was found. polarity is only reliable when reliable=true (firm takes); hedged takes are shown as 'leaning'.";
+const POS_NOTE = "Positions are an index to verbatim quotes and can differ between extraction runs: quote the verbatim text, credit the speaker, and never claim someone did not say something because no position was found. polarity is only reliable when reliable=true (firm takes); hedged takes are shown as 'leaning'. A name that ends in '(unsure)' was heard but nobody has confirmed who it is: say so if you use it, and never credit it to a particular person.";
 
 export const KB_TOOLS = [
   { name: "lookup_entity", description: "Find what the library holds on a player, team, person or topic: matching entity names, how many positions, which speakers and episodes, date range, and each speaker's firm polarity counts. Start here for 'what does X think about Y'.",
@@ -29,8 +30,9 @@ export const KB_TOOLS = [
 export const KB_TOOL_NAMES = new Set(KB_TOOLS.map((t) => t.name));
 
 export const like = (s: string) => `%${fold(s).replace(/[%_]/g, "")}%`;
-/** LIKE patterns for a name plus every misspelling/canonical form of its words (aliases table, built from the corpus). Stored quote text is never rewritten. */
+/** The confirmed person or team a name means, or, when nobody on the list fits, LIKE patterns for the name plus every misspelling/canonical form of its words (aliases table, built from the corpus). Stored quote text is never rewritten. */
 export async function nameLikes(env: Env, name: string): Promise<string[]> {
+  const known = await keyFor(async (sql, a = []) => (await env.DB.prepare(sql).bind(...a).all<any>()).results, name); if (known) return [known.key];
   const n = fold(name), toks = [...new Set(n.split(/\s+/).filter((t) => t.length >= 4))], pats = new Set([like(n)]);
   if (toks.length) {
     try {
