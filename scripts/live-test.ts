@@ -132,6 +132,7 @@ ok(Math.abs(elapsedFrac(3, "6:12") - (1440 + 348) / 2880) < 1e-9 && elapsedFrac(
 ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "short", "trimQuote");
 
 // why engine: a small made-up game with known answers. Base rates: every shooter 36% from three, so 6 of 7 is loud.
+const ZERO = { fgm: 1, fga: 2, tpm: 0, tpa: 1, ftm: 0, fta: 1, oreb: 1, dreb: 1, ast: 1, to: 1, stl: 0, blk: 0, paint: 2, fast: 0, offTo: 0, pf: 1, big: 0 };
 { const mk = (rows: [string, string, number, string, boolean, number, string?][]) => { let H = 0, A = 0; return { header: { id: "9", competitions: [{ status: { period: rows[rows.length - 1][2], displayClock: rows[rows.length - 1][3], type: { state: "in" } }, competitors: [] as any[] }] }, boxscore: { players: [{ team: { id: "10" }, statistics: [{ labels: LABELS, athletes: hou }] }, { team: { id: "29" }, statistics: [{ labels: LABELS, athletes: mem }] }] },
     plays: rows.map(([type, team, period, clock, made, pts, who], i) => { if (made) { if (team === "10") H += pts; else A += pts; } return { id: String(i), type: { text: type }, text: `${type} 25-foot`.replace("Layup Shot 25-foot", "Layup Shot 1-foot"), team: { id: team }, period: { number: period }, clock: { displayValue: clock }, scoringPlay: made, scoreValue: made ? pts : 0, shootingPlay: /Shot|Free/.test(type), pointsAttempted: /Shot|Free/.test(type) ? pts : 0, participants: who ? [{ athlete: { id: who } }] : [], homeScore: H, awayScore: A }; }), H: () => H, A: () => A }; };
   const seq: [string, string, number, string, boolean, number, string?][] = [];
@@ -150,7 +151,10 @@ ok(trimQuote("One. ".repeat(100)).endsWith("…") && trimQuote("short") === "sho
   const full = decompose(bx, { players: new Map(), teams: new Map(), league: LEAGUE_DEFAULT });
   ok(Math.abs(Object.values(full).reduce((a, b) => a + b, 0) - (J.H() - J.A())) < 1e-9, "parts add up to the margin exactly");
   ok(full.threes > 0 && full.oreb < 0, "threes favor HOU, the glass favors MEM");
-  ok(w.rows.some((r) => r.key === "p3:2" && r.call === "likely to cool"), `hot shooter called (${w.rows.map((r) => r.key + ":" + r.call)})`);
+  { const t3 = w.rows.filter((r) => r.f === "threes" || /from three/.test(r.fact));
+    ok(t3.length === 1 && t3[0].key === "threes" && t3[0].call === "likely to even out" && new RegExp(`${gj.players.find((p) => p.id === "2")!.name.split(" ").pop()} \\d of \\d`).test(t3[0].sub), `one row about threes, with the hot shooter inside it (${t3.map((r) => `${r.key}: ${r.sub} ${r.call}`)})`); }
+  { const s = gj.second!, h = renderGame({ ...gj, teams: { home: { ...ZERO }, away: { ...ZERO } } });
+    ok(s.home === bx.second.home && s.away === bx.second.away && h.indexOf("Points off turnovers<") < h.indexOf("Second-chance points<") && h.includes("Second-chance points<") && !renderGame({ ...gj, second: null, teams: { home: { ...ZERO }, away: { ...ZERO } } }).includes("Second-chance points<"), `second-chance points sit with the other ways to score (${s.away}, ${s.home})`); }
   ok(w.cites.every((c) => w.rows.some((r) => r.f === c.f && r.side === c.side && !r.key.includes(":"))), "every reason in the verdict has its own row about both teams");
   { const s = w.rows.filter((r) => r.tag !== "Fouls").map((r) => r.side); ok(s.join() === [...s].sort((a, b) => +(a !== "home") - +(b !== "home")).join() && w.heads.home === "Why Houston leads", `rows: the leader's reasons first (${s})`); }
   { const st = (o: Record<string, string>) => Object.entries({ "fieldGoalsMade-fieldGoalsAttempted": "26-76", "threePointFieldGoalsMade-threePointFieldGoalsAttempted": "10-36", "freeThrowsMade-freeThrowsAttempted": "17-22", offensiveRebounds: "10", defensiveRebounds: "30", totalTurnovers: "13", turnoverPoints: "15", ...o }).map(([name, displayValue]) => ({ name, displayValue }));
@@ -169,7 +173,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     ok(h.indexOf('class="vd"') < h.indexOf('class="why"') && h.indexOf('class="why"') < h.indexOf("Team comparison") && h.indexOf("Team comparison") < h.indexOf('class="gc"') && !renderGame(gj).includes("Team comparison"), "comparison sits under the why rows, and is absent when ESPN sends no team stats"); }
   ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
   const html = renderGame(gj);
-  ok(html.includes('class="vd"') && html.includes("<em>likely to cool</em>") && html.includes('class="ct"') && html.indexOf('class="vd"') < html.indexOf('class="why"'), "page: verdict, tagged rows, titled win line");
+  ok(html.includes('class="vd"') && html.includes("<em>likely to even out</em>") && html.includes('class="ct"') && html.indexOf('class="vd"') < html.indexOf('class="why"'), "page: verdict, tagged rows, titled win line");
   { // replay every scoring play: the verdict may reuse an older read's reasons, but never an older lead or leader
     const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st }, cs = J.header.competitions[0].competitors, end = [J.H(), J.A()];
     for (const p of J.plays.filter((p: any) => p.scoringPlay)) {

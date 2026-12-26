@@ -210,6 +210,7 @@ export function explain(g: WhyInput): Why | null {
   const callable = live && !over && left >= 180;
   const rows: WhyRow[] = [], usual = (s: HA, k: "to" | "fta") => { const t = base.teams.get(g[s].id); return t && t.gp >= 5 ? t[k] * Math.min(1.1, frac) : null; };
   const push = (r: WhyRow) => { if (Math.abs(r.pts) > 0) rows.push(r); };
+  const floor = frac < 0.12 ? 5 : frac < 0.3 ? 2 : 3; // points a reason must explain to get a row
   const byNow = live ? "by now" : "in a game";
 
   /* shooting: name the player when one shooter is most of it, else the team */
@@ -251,6 +252,14 @@ export function explain(g: WhyInput): Why | null {
   const lineup = (z: Zone, s: HA) => { const e = { home: Math.round(expZ("home", z)), away: Math.round(expZ("away", z)) }; return `Usual for these shooters: ${g[s].abbr} ${e[s]}, ${g[other(s)].abbr} ${e[other(s)]}.`; };
   { const v = parts.threes, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s].three, B = box.teams[o].three;
     if (Math.abs(v) >= 2 && A.a + B.a >= 3) push({ side: s, tag: "Threes", f: "threes", key: "threes", pts: Math.abs(v), fact: `${N[s]} ${A.m} of ${A.a} from three, ${N[o]} ${B.m} of ${B.a}.`, sub: lineup("three", s), call: callable && Math.abs(v) >= 4 ? "likely to even out" : undefined }); }
+  /* one row about threes: when the teams' line is there, the shooters go inside it instead of getting rows of their own (his ask). A player's big
+     game keeps its row, which is about all his points. */
+  const byTeam = rows.find((r) => r.key === "threes"), folded: WhyRow[] = [];
+  if (byTeam) {
+    for (let i = rows.length; i--; ) if (rows[i].f === "threes" && rows[i] !== byTeam) folded.push(...rows.splice(i, 1));
+    // the line stands where its biggest shooter would have, so a big night isn't lost when teammates missed enough to nearly cancel it
+    for (const r of folded) if (r.pts >= floor) byTeam.pts = Math.max(byTeam.pts, r.side === byTeam.side ? r.pts : floor);
+  }
   // twos, by where they came from
   for (const z of ["rim", "mid"] as const) {
     const dh = 2 * (box.teams.home[z].m - expZ("home", z)), da = 2 * (box.teams.away[z].m - expZ("away", z)), v = dh - da, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s][z], B = box.teams[o][z];
@@ -299,7 +308,7 @@ export function explain(g: WhyInput): Why | null {
     if (p.pts - 1.14 * (fg.a + 0.44 * p.ft.a) < 3 * grow) continue; // 1.14 = league points per scoring try; lots of points on lots of misses isn't why a team is ahead
     const sub = `${p.pts >= b.ppg ? `Season average ${Math.round(b.ppg)}` : `He usually has about ${Math.round(usualPts)} in this many minutes`}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
     const ex = rows.find((r) => r.key === `p3:${id}`);
-    if (ex) { ex.pts = Math.max(ex.pts, extra * 0.6); ex.big = extra / bar; if (!ex.call) ex.sub = sub; continue; }
+    if (ex && !byTeam) { ex.pts = Math.max(ex.pts, extra * 0.6); ex.big = extra / bar; if (!ex.call) ex.sub = sub; continue; }
     push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts: extra * 0.6, big: extra / bar, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
   }
 
@@ -326,7 +335,7 @@ export function explain(g: WhyInput): Why | null {
   /* pick: every reason the verdict names gets its own team line, then each side's best case, then the biggest left */
   const zone = (z: Zone) => 2 * (box.teams.home[z].m - expZ("home", z) - box.teams.away[z].m + expZ("away", z)), rimLed = zone("rim") / (parts.twos || 1) >= 0.7;
   const V = verdict(g, parts, margin, frac, left, over, wpNow, W, resid3.map((x) => ({ side: x.p.side, d: x.d })), (f, s) => rows.some((r) => teamRow(r) && r.f === f && r.side === s), rimLed, { home: box.teams.home.three.m / (box.teams.home.three.a || 1), away: box.teams.away.three.m / (box.teams.away.three.a || 1) });
-  const min = frac < 0.12 ? 5 : frac < 0.3 ? 2 : 3, size = (r: WhyRow) => weigh(r.f, r.pts), bySize = [...rows].sort((a, b) => size(b) - size(a)), cand = bySize.filter((r) => r.pts >= min), pick: WhyRow[] = [], n = new Map<string, number>();
+  const min = floor, size = (r: WhyRow) => weigh(r.f, r.pts), bySize = [...rows].sort((a, b) => size(b) - size(a)), cand = bySize.filter((r) => r.pts >= min), pick: WhyRow[] = [], n = new Map<string, number>();
   const kind = (r: WhyRow) => (r.tag === "Threes" ? "Shooting" : r.tag), named = new Set<WhyRow>();
   const add = (r: WhyRow | undefined, must = false) => { if (!r || pick.includes(r) || pick.length >= 5) return; const c = n.get(kind(r)) ?? 0; if (!must && c >= (r.tag === "Scoring" ? 1 : 2)) return; n.set(kind(r), c + 1); pick.push(r); };
   for (const c of V.cites) { const x = bySize.find((r) => teamRow(r) && r.f === c.f && r.side === c.side); if (x) named.add(x); add(x, true); }
@@ -335,9 +344,16 @@ export function explain(g: WhyInput): Why | null {
   if (margin && !over && !pick.some((r) => r.side !== ahead)) add(more(other(ahead)));
   if (margin && pick.filter((r) => r.side === ahead).length < 2) add(more(ahead));
   for (const r of cand) if (pick.length < 4) add(r);
-  { // the shooters behind the threes line, unless one already has his own line
-    const x = pick.find((r) => r.key === "threes"), own = (id: string) => pick.some((r) => r.key.endsWith(`:${id}`) && !r.key.startsWith("pf:"));
-    if (x) { const m = resid3.filter((q) => (q.p.side === x.side ? q.d >= 3 && q.p.three.m >= 3 : q.d <= -3 && q.p.three.a >= 4) && !own(q.id)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2); if (m.length) x.sub += ` ${m.map((q) => `${nm(q.id)} ${q.p.three.m} of ${q.p.three.a}`).join(", ")}.`; } }
+  { // the shooters behind the threes line, then any whose shooting goes against it
+    const x = pick.find((r) => r.key === "threes"), id = (r: WhyRow) => r.key.split(":")[1], has3 = new Set(folded.map(id));
+    if (x) {
+      const by = (q: typeof resid3) => q.sort((a, b) => Math.abs(b.d) - Math.abs(a.d)), helps = (q: (typeof resid3)[number]) => (q.p.side === x.side) === q.d > 0;
+      const say = (q: (typeof resid3)[number]) => { const c = live ? undefined : callFor(q.id); return `${nm(q.id)} ${q.p.three.m} of ${q.p.three.a}${q.p.side === x.side ? "" : ` for ${W[q.p.side].n}`}${c ? ` (${c})` : ""}`; };
+      const f = by(resid3.filter((q) => helps(q) && Math.abs(q.d) >= 3 && (q.d > 0 ? q.p.three.m >= 3 : q.p.three.a >= 4))).slice(0, 2), but = by(resid3.filter((q) => !helps(q) && has3.has(q.id))).slice(0, 1);
+      const c = live && !x.call ? f.find((q) => callFor(q.id)) : undefined; if (c) x.call = `${nm(c.id)} ${callFor(c.id)}`;
+      if (f.length) x.sub += ` ${f.map(say).join(", ")}.`;
+      if (but.length) x.sub += ` ${f.length ? "But " : ""}${say(but[0])}.`;
+    } }
   // leader's reasons first, then the other side's, then fouls; what the headline names opens its group
   const ord = (r: WhyRow) => (r.tag === "Fouls" ? 2 : r.side === ahead ? 0 : 1);
   pick.sort((a, b) => ord(a) - ord(b) || +named.has(b) - +named.has(a) || size(b) - size(a));
