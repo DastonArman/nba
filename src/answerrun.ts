@@ -43,13 +43,13 @@ export async function planQuestion(env: Env, question: string, team: string | nu
   } catch { return { plan: { ...planFallback(question), deep, wide: deep && wide }, usd: 0, fallback: true }; }
 }
 
-export async function researchFor(env: Env, plan: Plan, question = ""): Promise<AnswerPack> {
+export async function researchFor(env: Env, plan: Plan, question = "", rerank?: string): Promise<AnswerPack> {
   const q = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
   plan = { ...plan, change: !!plan.change && comparesPast(question) };
   const pack = await within(RESEARCH_MS, buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
-    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
+    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(rerank ? { rerank_variant: rerank } : o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
   }));
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
@@ -138,7 +138,7 @@ const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
 ];
 const SONNET = "claude-sonnet-5-6";
-const EST: Record<string, number> = { qs_base: 0.005, qe_low_8: 0.02, q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
+const EST: Record<string, number> = { qs_base: 0.005, qs_none: 0.005, qe_low_8: 0.02, q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
 const QUICK = "(substr(arm, 1, 2) = 'q_' OR substr(arm, 1, 3) = 'qe_' OR substr(arm, 1, 3) = 'qs_' OR substr(arm, 1, 5) = 'mist_')";
 /** The Quick-mode writer test (Dec 26 2026, his $1) has its own cap, so the main taste cap, which was nearly spent, neither stops it nor gets its money. */
 export const QUICK_CAP_USD = 1.3;
@@ -204,9 +204,9 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
     const t0 = Date.now(); let usd = 0;
     try {
       if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); continue; }
-      if (r.arm === "qs_base") { // search timing only (no writer): plan, then research, with every stage's time kept
-        const pl = await planQuestion(env, r.question, null, false, false), tPlan = Date.now() - t0, pack = await researchFor(env, { ...pl.plan, quick: true }, r.question); usd = pl.usd;
-        await env.DB.prepare("UPDATE taste_runs SET status='ok', metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ plan_ms: tPlan, search_ms: Date.now() - t0 - tPlan, stages: pack.ms, passages: pack.passages.length, chars: pack.chars }), usd, Date.now() - t0, r.id).run(); continue;
+      if (r.arm === "qs_base" || r.arm === "qs_none") { // search timing only (no writer): plan, then research, with every stage's time and the passages kept
+        const pl = await planQuestion(env, r.question, null, false, false), tPlan = Date.now() - t0, pack = await researchFor(env, { ...pl.plan, quick: true }, r.question, r.arm === "qs_none" ? "none" : undefined); usd = pl.usd;
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ plan_ms: tPlan, search_ms: Date.now() - t0 - tPlan, stages: pack.ms, passages: pack.passages.length, chars: pack.chars, segs: pack.passages.map((x) => x.seg) }), usd, Date.now() - t0, r.id).run(); continue;
       }
       const qe = /^qe_(none|low|medium|high)_(\d+)$/.exec(r.arm); // Quick wait test (Daston's card, Dec 26 2026, about 15c): plan, search and write live, each timed, nothing reused. No pack is saved, so the main cap is untouched.
       if (qe) {
