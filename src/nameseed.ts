@@ -189,6 +189,11 @@ Artūras Karnišovas|1971|Q716025|E
 Colben Landrew|2008|Q140468367|Y
 Luke Murray|1985|Q125635108|N
 James Wade|1975|Q6144961|C
+Samantha Holloway||https://www.nhl.com/kraken/team/front-office/samantha-holloway|E
+Marcus Elliott||https://www.p3.md/project/team|M
+Michael Joyner||https://en.wikipedia.org/wiki/Michael_Joyner|M
+Jordan Dumars||https://intheno.substack.com/p/pelicans-confirm-jordan-dumars-as|E|New Orleans Pelicans
+Sam Amick||https://muckrack.com/sam_amick|M
 Bill Laimbeer|1957|nba:100263|C|New York Liberty
 Corey Gaines|1965|nba:76770|C|Phoenix Mercury
 Chris Jent|1970|nba:1137|C|Philadelphia 76ers
@@ -3610,7 +3615,23 @@ James Surowiecki||item:193|M
 Andy Miller (writer)||item:233|M
 Jimmy Alapag||item:1540|M
 Jared Weiss||item:213|M
-John Wallace (host)||item:1552|M`;
+John Wallace (host)||item:1552|M
+Cody Houdek||item:90|M
+Arthur Hill||item:1170|M
+Ben Beecken||item:1582|M
+Chris Sacchi||item:1552|M
+Dana Gauruder||item:960|M
+Eli Cohen||item:1351|M
+Jack Borman||item:1574|M
+Jacob Kniffen||item:1093|M
+Jeff Stotts||item:615|M
+Logan Murdock||item:273|M
+Luke Inman||item:1574|M
+Nick Crain||item:1093|M
+Raja Bell||item:273|M
+Rory Maher||item:1035|M
+Shamit Dua||item:377|M
+Tayler Peterson||item:1093|M`;
 
 /** kind|name|other spellings */
 export const ORGS = `league|NBA|national basketball association
@@ -3751,9 +3772,7 @@ tyronn lue=ty lue;teron lue
 quin snyder=quinn snyder
 jamahl mosley=jamal mosley
 gregg popovich=greg popovich;pop
-erik spoelstra=eric spoelstra;spo
 mark daigneault=mark dagnall
-micah nori=mike inori;mike anori;mike acori;mike imori
 mike brown=mike l brown;mike brown
 mike malone=michael malone
 jb bickerstaff=jb bickerstaff
@@ -3779,12 +3798,8 @@ joseph tsai=joe tsai
 koby altman=kobe altman
 daryl morey=darryl morey
 arturas karnisovas=arturas karnisovas
-tim macmahon=tim mcmahon
-shams charania=sham sharani
 steve jones jr=steve jones
 michael scotto=mike scotto
-marc stein=mark stein
-monty mccutchen=monty mccutcheon
 vince goodwill=vincent goodwill
 william wesley=world wide wes
 aja wilson=asia wilson
@@ -3822,7 +3837,6 @@ tarris reed jr=terrence reed;terrence reed jr
 morez johnson jr=merez johnson;merez johnson jr;morris johnson;morris johnson jr
 trevon brazile=trevin brazil;trevon brazil
 aday mara=ajay mara;dai mara;adem mara;dylan mara
-tuomas iisalo=thomas isolo;tomas isolo
 tidjane salaun=tijan salon
 jusuf nurkic=yusuf nurkic;yusef nurkic
 ebuka okorie=ibuka okori;ajay okori;ibuka okorie
@@ -3927,7 +3941,99 @@ Anthony Edwards=ant;ant man;antman
 LeBron James=lebron
 Luka Dončić=luka
 Nikola Jokić=joker;jokic
-Victor Wembanyama=wemby;wembe;wembi;wembanyama`;
+Victor Wembanyama=wemby;wembe;wembi;wembanyama
+Meleek Thomas=malik thomas
+Cedric Coward=cedric coleman
+Dru Smith=drew smith
+Dominick Barlow=don barlow;dom barlow
+Cecilia Zandalasini=zandalasini
+Bryan Toporek=bryant toporek
+Mike Schur=fan mike schur
+Mo Dakhil=mo dakhil thursday;mo dekil;moe dekil
+Shams Charania=sham sharani;shams
+Tim MacMahon=tim mcmahon
+Erik Spoelstra=eric spoelstra;spo
+Tuomas Iisalo=thomas isolo;tomas isolo
+Micah Nori=mike inori;mike anori;mike acori;mike imori;micah norrie
+Shamit Dua=shemit dua;shamit duo
+Michael Pina=michael pena
+Marc Stein=mark stein
+Monty McCutchen=monty mccutcheon`;
 
 /** Capitalised words that are topics, not names. */
 export const TOPICS = "las vegas;nba cup;seattle;western conference;eastern conference;las vegas expansion franchise;nike;fanduel;espn;spectrum sportsnet;darko;charter communications;draftkings;nba teams;p3;las vegas expansion team;france;futures league;kalshi;polymarket;vegas expansion team;iqvia;seattle expansion team;fanatics;the odyssey;blue chips;daktronics;the lord of the rings;spain;nba europe;the athletic;jurassic park;heartland;hinkle fieldhouse;venetian arena;he got game;winning time;mexico city;yaxel lottery ticket;nba players;pineapple;haka;twg global;all nba;hoop dreams;las vegas summer league;china;clutch sports;the fellowship of the ring;germany;hungary;the onion;gaming the game;vip hosts;the prestige;eastern conference teams;madison square garden;above the rim;the sixth man;hustle;dunks and threes;nba officiating;european players;aspiration;vegas;nbacom;nba all star format;iqvia report;little women;nba all star game;one battle after another;banshees of inisherin;zoolander;dune;banana ball;nba finals;mutual option;coach of the year;nba board of governors;nba ownership groups;red panda;lion king;guggenheim partners;baseball tonight;nil;state farm arena;love and basketball;air bud;semi pro;come fly with me;coach carter;nba billionaire owners;nba central;amazon;nba referees;warriors fans;free throw percentage;rim attempts;american players;philippines;summer league;las vegas sands;nba salary cap;serbia;the two towers;i robot;the rehearsal;the matrix;the dark knight;chase center;genius sports;cookie crisp;honey nut cheerios;nba twitter;analytics movement;master of puppets;2001 a space odyssey;clarity act;officiating points of emphasis;seven seconds or less;regional identity";
+
+/** A show's label for a voice -> the person, where the label is not the full name. */
+export const VOICES: Record<string, string> = { Cody: "Cody Houdek" };
+
+/** Single words: the right one = what the transcripts write instead. For searching only; a word alone never decides who somebody is. */
+export const WORDS = `kornet=coronet cornett
+clingan=klingin klingan klingon
+wembanyama=wemby wemenyama wembenyama weminyama wembedyama wambanyama wimanyama weminiyama webanyama webinyama wapanyama womanyama
+jokic=yokic yokich
+antetokounmpo=giannis
+gilgeous-alexander=sga
+anunoby=ananobi
+haliburton=halliburton halberton
+shamet=shamit
+wagler=wogler
+champagnie=champagny
+coulibaly=koulibaly
+buzelis=buzelas boozelis
+kuminga=kaminga
+lamelo=lomelo lamello lamella
+shead=shedd
+toumani=tumani
+huerter=herter
+ayton=aiton
+philon=phylon
+keyonte=keontae
+stirtz=sturtz
+kyshawn=keyshawn
+mathurin=matherin
+capela=capella
+strus=struess struis
+nesmith=neesmith
+schroder=schroeder
+javonte=javante
+markkanen=markkinen markanen
+thiero=thero
+mamukelashvili=mamukalashvili
+ziaire=zaire
+beringer=berenger
+alperen=alperin
+neemias=nemius
+okogie=okoge
+zikarsky=zekarski
+lendeborg=landeborg lindenborg lendenborg lindenburg lendenberg
+strawther=strother
+podziemski=podjemski
+bogdanovic=bogdanovi
+barnhizer=barnheiser
+holiday=holliday`;
+
+/**
+ * How the transcripts really spell people. Speech-to-text writes "Shingun" three times as often as "Sengun" and "Missoula" for Mazzulla,
+ * so a search for the right spelling alone never sees most of what was said (Dec 25 2026: 19 of 36 missed passages on JJ Redick said only "Reddick").
+ * Each list was read off this season's transcripts by sound, then picked by hand: only spellings that mean this person and nobody else in the league. Lower case, no accents.
+ */
+export const HEARD: Record<string, string> = {
+  // coaches and executives
+  "jj redick": "reddick jj", "joe mazzulla": "missoula mazzula mazzullo mazula mizzoula", "erik spoelstra": "spolstra spolster spo", "ime udoka": "yudoka ime", "tuomas iisalo": "isolo",
+  "mark daigneault": "dagnalt", "rob pelinka": "palenka polinka", "tim connelly": "connolly",
+  // players
+  "victor wembanyama": "wemby wambanyama", "alperen sengun": "shingun shengun shangoon shungun shingoon shingon shangguin", "luka doncic": "donchic donchich", "yaxel lendeborg": "lindeborg lindoborg lindborg lindenborg lendenborg lindenburg landenberg",
+  "nikola jokic": "jokicc", "reed sheppard": "shepard", "tyrese haliburton": "halliburton halberton", "tyrese maxey": "maxie", "paolo banchero": "bancaro banqueiro bencaro boncaro bankero", "austin reaves": "reeves",
+  "og anunoby": "ananobi anobi", "jonathan kuminga": "kaminga kamingo", "landry shamet": "shamit shammett", "ivica zubac": "zubach", "keaton wagler": "wogler waggler", "julius randle": "randall", "lauri markkanen": "markkinen markanen",
+  "clint capela": "capella", "zach lavine": "levine", "josh giddey": "giddy", "pelle larsson": "larson", "ayo dosunmu": "desunmu dasumu desumu", "deandre ayton": "aiton", "matas buzelis": "buzelas bozelis bozellis buzellis boozelis boozellis",
+  "kon knueppel": "knipple knieppel", "matisse thybulle": "theibel thibel thiebel teibel thibble tybal", "oso ighodaro": "iguodaro iguodoro", "onyeka okongwu": "okongu okungwu", "bennedict mathurin": "matherin", "julian champagnie": "champagny",
+  "jusuf nurkic": "nerkic", "kevin huerter": "herter", "dennis schroder": "schroeder", "aaron nesmith": "neesmith", "max strus": "struess struis strews", "bennett stirtz": "sturtz sturts", "donovan clingan": "klingin klingen klingon klingan",
+  "aj dybantsa": "debansa debonsa debonse debonso debonce", "maxime raynaud": "reynaud", "khaman maluach": "malawac malawak malawach", "tyler kolek": "kolick kolik", "jakob poeltl": "poltl", "collin murray-boyles": "boyles", "joan beringer": "berenger berenje berenjay",
+};
+
+/** Spellings so far off that the stored text itself is corrected (src/kbglossary.ts keeps a log to undo it). Full name first, so a nickname rule never sees a half-fixed word. */
+export const FIXES: [string[], string][] = [
+  [["Wembenyama", "Wembany", "Wembeny", "Wimbyama", "Wimbanyama", "Wimbenyama", "Wembedyama", "Wimbaniama", "Wimbignan", "Wembeleama", "Wimbanyam", "Wembeama", "Wimbunyama", "Wembiama", "Wemby[- ]?Yama", "Wembe-?Yama", "Wimbayama", "Wimbeny", "Wimbany"], "Wembanyama"],
+  [["Wembe", "Wimby", "Wemmy"], "Wemby"],
+  [["Yaxl", "Yaxle", "Yaxal", "Yaksel", "Yaxell"], "Yaxel"],
+];

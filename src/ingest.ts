@@ -166,7 +166,7 @@ const KINDS = new Set(["analysis", "banter", "ad", "report"]);
 export const MAX_SEGMENTS_PER_CALL = 1500;
 
 /** Speaker-attributed transcripts from the Mac pipeline. Idempotent on external_id; replace:true re-labels an episode. */
-export async function ingestSegments(env: Env, items: InSegItem[], aliases: { alias: string; canonical: string }[] = []) {
+export async function ingestSegments(env: Env, items: InSegItem[]) {
   let added = 0, replaced = 0, duplicate = 0, skipped = 0, segments = 0, relabeled = 0, staged = 0;
   const notes: unknown[] = [];
   const cache = new Map<string, number>();
@@ -235,11 +235,5 @@ export async function ingestSegments(env: Env, items: InSegItem[], aliases: { al
     // Shows not yet through the onboarding gate stay hidden: the Mac re-posts them as live (Dec 14 and Dec 17 leaks), so retire on arrival.
     if (hidden.has(it.source)) await env.DB.prepare("UPDATE items SET ep_status = 'retired' WHERE id = ? AND ep_status = 'live'").bind(itemId).run();
   }
-  let aliasesSaved = 0;
-  for (const a of aliases.slice(0, 200)) {
-    if (!a?.alias || !a?.canonical) continue;
-    await env.DB.prepare("INSERT OR REPLACE INTO aliases (alias, canonical) VALUES (?,?)").bind(a.alias.toLowerCase().trim(), a.canonical.toLowerCase().trim()).run();
-    aliasesSaved++;
-  }
-  return { added, replaced, relabeled, staged, duplicate, skipped, segments, aliases: aliasesSaved, ...(notes.length ? { notes } : {}) };
+  return { added, replaced, relabeled, staged, duplicate, skipped, segments, ...(notes.length ? { notes } : {}) };
 }

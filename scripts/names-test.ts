@@ -6,7 +6,7 @@ import { resolveSubject } from "../src/answerpack";
 import { linkedPlayerId } from "../src/kblinks";
 import { queryPositions } from "../src/kbtools";
 import { buildIndex, holdOut, matchNames, nameNorm, type Match } from "../src/names";
-import { checkNames, keyFor, namesTick, nameIndex, planList, planSpellings, saveMentions, syncNames, teamOfShow, wanted, type StatsPlayer } from "../src/namelist";
+import { checkNames, keyFor, namesTick, nameIndex, planList, planSpellings, saveMentions, linkVoices, syncNames, teamOfShow, wanted, type StatsPlayer } from "../src/namelist";
 import { PEOPLE, SPELLINGS, TOPICS } from "../src/nameseed";
 
 let fails = 0, n = 0;
@@ -113,6 +113,17 @@ const env: any = { DB: d1(kb), STATS_DB: d1(st) }, set = (k: string, v: string) 
   for (let i = 0; i < 12; i++) kb.exec(`INSERT INTO positions(id,item_id,block_id,said_at) VALUES (${100 + i},3,${100 + i},'2026-12-26'); INSERT INTO position_entities(position_id,who,heard,role,how) VALUES (${100 + i},'troy murphy','troy murphy','primary','exact')`);
   ok((await checkNames(env, new Date("2026-12-27T09:00:00Z"))).problems.some((p) => p.includes("troy murphy")), "a retired player who is suddenly everywhere raises an alert");
   ok((await nameIndex(env)).byKey.has("jonny nobody"), "the matcher sees the new person");
+
+  // ---------- who said it, and who a take is credited to ----------
+  kb.exec(fs.readFileSync("migrations/0019_voices.sql", "utf8"));
+  let id = 200; const voice = (speaker: string, source: string | null) => kb.prepare("INSERT INTO positions(id,item_id,block_id,speaker,attributed_source,said_at) VALUES (?,3,99,?,?,'2026-12-26')").run(id++, speaker, source);
+  voice("David Lee", "an executive"); voice("Cody", "Eric Spoelstra"); voice("Guest A", "David Lee"); voice("Jo Unheardof", "Knicks players"); kb.exec("INSERT INTO segments(id,item_id,speaker,text) VALUES (900,3,'Mo Dakhil Thursday','hi')");
+  const vs = await linkVoices(env), who = (label: string, part: string) => { const r = rows(`SELECT who, how FROM voices WHERE label = '${label}' AND part = '${part}'`)[0]; return r ? r.who ?? r.how : "missing"; };
+  ok(who("David Lee", "speaker") === "david lee (writer)" && who("David Lee", "source") === "shared name", "David Lee on a show is the writer; credited by name alone he is unsure", [who("David Lee", "speaker"), who("David Lee", "source")]);
+  ok(who("Cody", "speaker") === "cody houdek" && who("Mo Dakhil Thursday", "speaker") === "mo dakhil" && who("Eric Spoelstra", "source") === "erik spoelstra", "show labels and misspellings reach the person", [who("Cody", "speaker"), who("Mo Dakhil Thursday", "speaker"), who("Eric Spoelstra", "source")]);
+  ok(who("Guest A", "speaker") === "unnamed" && who("an executive", "source") === "unnamed" && who("Knicks players", "source") === "unnamed" && vs.unsure.some((x) => x.startsWith("Jo Unheardof")), "nobody named, and nobody we know, stay without a person", vs);
+  ok(throws(() => kb.exec("UPDATE voices SET who = 'random text' WHERE label = 'Guest A'")), "random text can not be saved as the person behind a voice");
+  const g = (await queryPositions(env, { speaker: "Jo Unheardof" }, false)).results[0] as any; ok(g?.speaker_unconfirmed === true && g.source_unconfirmed === true, "answers are told the voice is unconfirmed", g);
 
   const d = await dumpTable(env.DB, "position_entities", async () => ""); ok(!d.cols.includes("entity") && d.cols.includes("who"), "the nightly copy keeps the link and leaves out the computed text", d.cols);
   console.log(fails ? `${fails} of ${n} failed` : `names: ${n} checks passed`); process.exit(fails ? 1 : 0);

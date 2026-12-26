@@ -90,7 +90,7 @@ interface ClaimRow { id: number; subject: string; predicate: string; value: stri
 export async function searchFacts(env: Env, p: SearchParams & { as_of?: string }): Promise<Envelope<ClaimResult> | null> {
   const asOf = day(p.as_of ?? "") ?? new Date().toISOString().slice(0, 10);
   const limit = clampLimit(p.limit), offset = decodeCursor(p.cursor);
-  const terms = await expandTerms(env, searchTerms(p.query));
+  const terms = expandTerms(searchTerms(p.query));
   if (!terms.length) return null;
   const like = terms.map(() => "(c.subject LIKE ? OR c.value LIKE ?)").join(" OR ");
   const args: unknown[] = terms.flatMap((t) => [`%${t.toLowerCase()}%`, `%${t.toLowerCase()}%`]);

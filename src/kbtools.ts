@@ -2,7 +2,7 @@ import { visibleCond } from "./kbchange";
 import { meaningHits, rrf } from "./kbembed";
 import { passageLists, type PassageHit } from "./kbpassages";
 import type { Env } from "./ingest";
-import { keyFor } from "./namelist";
+import { keyFor, unconfirmed } from "./namelist";
 import { searchSegments, expandTerms, relayHint } from "./contract";
 import { searchTerms } from "./ask";
 import { cite, BLOCK_NOTE } from "./kbcite";
@@ -30,19 +30,11 @@ export const KB_TOOLS = [
 export const KB_TOOL_NAMES = new Set(KB_TOOLS.map((t) => t.name));
 
 export const like = (s: string) => `%${fold(s).replace(/[%_]/g, "")}%`;
-/** The confirmed person or team a name means, or, when nobody on the list fits, LIKE patterns for the name plus every misspelling/canonical form of its words (aliases table, built from the corpus). Stored quote text is never rewritten. */
+/** The confirmed person or team a name means, or, when nobody on the list fits, LIKE patterns for the name plus every misspelling/canonical form of its words (WORDS in src/nameseed.ts). Stored quote text is never rewritten. */
 export async function nameLikes(env: Env, name: string): Promise<string[]> {
   const known = await keyFor(async (sql, a = []) => (await env.DB.prepare(sql).bind(...a).all<any>()).results, name); if (known) return [known.key];
   const n = fold(name), toks = [...new Set(n.split(/\s+/).filter((t) => t.length >= 4))], pats = new Set([like(n)]);
-  if (toks.length) {
-    try {
-      const js = JSON.stringify(toks);
-      const hit = (await env.DB.prepare("SELECT alias, canonical FROM aliases WHERE alias IN (SELECT value FROM json_each(?)) OR canonical IN (SELECT value FROM json_each(?))").bind(js, js).all<{ alias: string; canonical: string }>()).results;
-      const canon = [...new Set(hit.map((r) => r.canonical))];
-      const more = canon.length ? (await env.DB.prepare("SELECT alias, canonical FROM aliases WHERE canonical IN (SELECT value FROM json_each(?))").bind(JSON.stringify(canon)).all<{ alias: string; canonical: string }>()).results : [];
-      for (const r of [...hit, ...more]) { pats.add(like(r.alias)); pats.add(like(r.canonical)); }
-    } catch { /* aliases table missing: exact name only */ }
-  }
+  for (const w of expandTerms(toks)) if (!toks.includes(w)) pats.add(like(w));
   return [...pats].slice(0, 12);
 }
 const anyLike = (col: string, pats: string[]) => `(${pats.map(() => `${col} LIKE ?`).join(" OR ")})`;
@@ -87,8 +79,9 @@ export async function queryPositions(env: Env, a: any, withCoverage = true) {
   const page = rows.slice(0, limit), ids = JSON.stringify(page.map((r) => r.id));
   const ents = page.length ? (await env.DB.prepare("SELECT position_id, entity, role, inferred FROM position_entities WHERE position_id IN (SELECT value FROM json_each(?))").bind(ids).all<any>()).results : [];
   const qs = page.length ? (await env.DB.prepare("SELECT q.position_id, q.segment_id, q.quote, q.role, sg.speaker, sg.start_s FROM position_quotes q JOIN segments sg ON sg.id = q.segment_id WHERE q.position_id IN (SELECT value FROM json_each(?)) ORDER BY q.position_id, q.role").bind(ids).all<any>()).results : [];
+  const unsure = await unconfirmed(env, page.flatMap((r) => [r.speaker, r.attributed_source]));
   const results = page.map((r) => ({
-    position_id: r.id, speaker: r.speaker, probably: r.attribution === "probably", holder: r.holder, holder_kind: r.holder_kind, attributed_source: r.attributed_source,
+    position_id: r.id, speaker: r.speaker, ...(unsure.has("speaker:" + r.speaker) ? { speaker_unconfirmed: true } : {}), ...(unsure.has("source:" + r.attributed_source) ? { source_unconfirmed: true } : {}), probably: r.attribution === "probably", holder: r.holder, holder_kind: r.holder_kind, attributed_source: r.attributed_source,
     entities: ents.filter((e) => e.position_id === r.id).map((e) => ({ name: e.entity, role: e.role, ...(e.inferred ? { inferred: true } : {}) })), facet: r.facet, subfacet: r.subfacet, kind: r.kind, speech_act: r.speech_act,
     stance: { label: r.polarity_basis === "firm" ? r.polarity : "leaning_" + r.polarity, reliable: r.polarity_basis === "firm" }, conviction: r.conviction, centrality: r.centrality, summary: r.summary,
     said_at: r.said_at, show: r.show, episode: r.episode, flagged: !!r.flagged,
@@ -198,7 +191,7 @@ async function searchCorpus(env: Env, a: any) {
   const seg = await searchSegments(env, { query, ...filt, limit: 10 });
   const pl = await passageLists(env, query, filt);
   const segS = pl.speakers.length ? await searchSegments(env, { query, ...filt, speaker: pl.speakers[0], limit: 10 }) : null; // a speaker named in the question gets its own ranking list
-  const terms = await expandTerms(env, searchTerms(query)), match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
+  const terms = expandTerms(searchTerms(query)), match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
   let blocks: any[] = [];
   if (terms.length && !a.speaker) { try { blocks = (await env.DB.prepare(`SELECT b.id block_id, b.item_id, b.title, b.outline, b.tone, i.title episode, i.published_at, s.name show FROM topic_blocks_fts JOIN topic_blocks b ON b.id = topic_blocks_fts.rowid JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE topic_blocks_fts MATCH ? AND ${await visibleCond(env, "i")} ORDER BY bm25(topic_blocks_fts) LIMIT 5`).bind(match).all<any>()).results; } catch { /* no blocks yet */ } }
   // Stage 0 card (Dec 13): plan retrieval fix = rank fusion k=60 over keyword (FTS5 blocks) + Vectorize top 20; wider list, 12 fused results

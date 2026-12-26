@@ -3,7 +3,7 @@
 import type { Env } from "./ingest";
 import { getSetting, setSetting } from "./jobs";
 import { bareOf, buildIndex, certain, holdOut, matchNames, nameKey, nameNorm, OFTEN, SHORT_FIRST, type Match, type Mention, type NameIndex, type NameKind, type NameRow, type Passage } from "./names";
-import { ORGS, PEOPLE, SPELLINGS, TOPICS } from "./nameseed";
+import { ORGS, PEOPLE, SPELLINGS, TOPICS, VOICES } from "./nameseed";
 
 type Q = (sql: string, args?: unknown[]) => Promise<any[]>;
 const qOf = (db: D1Database): Q => async (sql, a = []) => (await db.prepare(sql).bind(...a).all<any>()).results;
@@ -188,6 +188,28 @@ export async function retryUnsure(env: Env): Promise<{ tried: number; linked: nu
   return { tried, linked };
 }
 
+/** Nobody is named: a role label on a show, or a source the speaker kept anonymous. */
+const ROLE = /^(guest [a-z]$|(unknown|emergency pod|scouts)$)|news read|^(nba|knicks|rockets|warriors|lakers|clipper|celtics|toronto|patreon|eastern conference|western conference|competition) (people|fans|voters|players|teams|executives|scouts|front|committee|broadcast|guests)/i;
+/** Who a speaker label or a credited source is. Exact names and known spellings only: there is no passage to back up a guess. */
+export function voiceOf(label: string, part: string, ix: NameIndex): { who: string | null; how: string } {
+  const hand = VOICES[label]; if (hand && part === "speaker") { const k = ix.byNorm.get(nameNorm(hand))?.[0]?.key; if (k) return { who: k, how: "by hand" }; }
+  // the writer, not the old player with his name: only a voice on a show is matched to somebody marked as a writer or host
+  const marked = part === "speaker" ? (ix.byNorm.get(nameNorm(label)) ?? []).filter((p) => /\((writer|host)\)$/.test(p.key)) : []; if (marked.length === 1) return { who: marked[0].key, how: "exact" };
+  if (/^[a-z]/.test(label) || ROLE.test(label)) return { who: null, how: "unnamed" };
+  const [m] = matchNames([{ text: label, raw: label }], { item: new Set() }, ix);
+  return "who" in m ? { who: m.who, how: m.how } : { who: null, how: "tag" in m ? "not a name" : m.why };
+}
+export async function linkVoices(env: Env): Promise<{ total: number; linked: number; unnamed: number; unsure: string[] }> {
+  const ix = await nameIndex(env), all = (await qOf(env.DB)("SELECT label, part, who, how FROM voices")) as { label: string; part: string; who: string | null; how: string }[], up: D1PreparedStatement[] = [];
+  for (const v of all) { const r = voiceOf(v.label, v.part, ix); if (r.who === v.who && r.how === v.how) continue; Object.assign(v, r); up.push(env.DB.prepare("UPDATE voices SET who = ?, how = ? WHERE label = ? AND part = ?").bind(r.who, r.how, v.label, v.part)); }
+  for (const c of chunks(up, 80)) await env.DB.batch(c);
+  return { total: all.length, linked: all.filter((v) => v.who).length, unnamed: all.filter((v) => v.how === "unnamed").length, unsure: all.filter((v) => !v.who && v.how !== "unnamed").map((v) => `${v.label} (${v.part})`) };
+}
+/** Of these labels, the ones nobody has confirmed. Empty until the table exists. */
+export async function unconfirmed(env: Env, labels: (string | null)[]): Promise<Set<string>> {
+  try { return new Set((await qOf(env.DB)("SELECT part || ':' || label k FROM voices WHERE who IS NULL AND label IN (SELECT value FROM json_each(?))", [JSON.stringify([...new Set(labels.filter(Boolean))])])).map((r) => r.k as string)); } catch { return new Set(); }
+}
+
 export interface NamesCheck { at: string; n: number; wrong_share: number; guessed_share: number; problems: string[]; worst: [string, number][]; often: string[] }
 /** Daily: the hold-out test on the last week, retired players who are suddenly everywhere, and names heard often that are on nobody's list. */
 export async function checkNames(env: Env, now = new Date()): Promise<NamesCheck> {
@@ -221,5 +243,6 @@ export async function namesTick(env: Env, now = new Date()): Promise<void> {
   await setSetting(env, "names_day", day);
   const list = await syncNames(env), late = await relinkSome(env, 200), again = list.added || list.new_spellings || (await getSetting(env, "names_retry")) === "1" ? await retryUnsure(env) : null;
   await setSetting(env, "names_retry", "0");
-  await report(env, "names:list", { at: now.toISOString(), ...list, late, again }); await report(env, "names:check", await checkNames(env, now));
+  const voices = (await tableAt(env, "voices")) ? await linkVoices(env) : null;
+  await report(env, "names:list", { at: now.toISOString(), ...list, late, again, voices }); await report(env, "names:check", await checkNames(env, now));
 }
