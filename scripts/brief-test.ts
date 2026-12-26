@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { leagueOf, playerLine, resolve, sortTakes, teamLine, type League, type TakeRow } from "../src/briefdata";
-import { checkBrief, hurtInLead, injuryNote, mainGraph, tidy, type Draft, type Ref } from "../src/briefcheck";
+import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Ref } from "../src/briefcheck";
 import { BRIEF_CAP_USD, briefHome, briefPage, briefTick, earlier, planOf, WORST_DAY } from "../src/brief";
 
 let fails = 0, n = 0;
@@ -134,6 +134,15 @@ function dbs(asOf = "2026-12-24") {
     ok(stale("He sets 17.5 per 100.") && !stale("He set 17.5 per 100 as of Dec 18.") && !stale("Still below 26.5 last season."), "a number from an older clip needs its date");
     ok(checkBrief(D({}, { headline: "Minnesota screens 17.5 times per 100.", used: ["C9"] }), old, L).every((p) => !/older clip/.test(p.why) || !p.fact), "in the headline that asks for a rewrite and never kills the brief");
   }
+  {
+    const r2 = { S1: { text: "57% at the rim, 69% last season", sec: 0 }, C1: { text: "He had been blocked on 25% of shots in the paint. That 58% on twos is now 48%.", sec: 0 }, C2: { text: "They took 16 threes.", sec: 1 } };
+    const point = "His lift may be gone: 25% of his paint shots are blocked and he is down from 58% to 48% on twos.", rim = { bold: "He makes 57% at the rim", rest: "Down from 69%." };
+    ok(missed(D(rim), point, undefined, r2).some((p) => p.where === "rows" && /25/.test(p.why) && !p.fact), "a lead that leaves out every number its point rests on goes back");
+    ok(missed(D({ bold: "A quarter of his paint shots", rest: "25% get blocked." }), point, undefined, r2).length === 0, "one of them is enough");
+    ok(missed(D(rim), "He took 16 threes and scored 40.", undefined, r2).length === 0, "a number the lead's own clips do not back is never asked for");
+    const deal = (rest: string) => missed(D(rim, { trade: { tag: "Contract", bold: "The extension looks fair", rest, flag: "done", used: ["C1"] } }), "p", "Fair for both sides, though its structure remains unknown.", r2);
+    ok(deal("He starts at $49 million next year, below the $61 million he could have received.").some((p) => p.where === "trade" && !p.fact) && deal("He could start as low as $49 million.").length === 0, "a contract whose terms are unknown is not stated as settled");
+  }
   const money = (bold: string, rest: string, flag: string) => { const x = tidy(D({}, { trade: { tag: "Trade idea", bold, rest, flag, used: ["C1"] } }), refs, L)?.trade; return `${x?.tag}|${x?.flag}`; };
   ok(money("Towns' extension could give New York flexibility", "The deal could leave room below the second apron.", "done") === "Contract|done", "a signed extension is a contract, not a trade");
   ok(money("Minnesota should wait on his extension", "", "just talk") === "Contract|just talk", "a contract that is only talk says so");
@@ -193,6 +202,14 @@ function dbs(asOf = "2026-12-24") {
     x.kb.exec("INSERT INTO jobs_settings VALUES ('brief','on')"); wire(x.env, [P2, WRITE("It wins without him.")]); sent.length = 0;
     await briefTick(x.env, morning); const u = sent[1]?.messages[1].content ?? "";
     ok(/C2 \(EARLIER, Ben Taylor, Gold, 2026-12-17\): Edwards needs about 3 weeks/.test(u) && row(x.kb).status === "ok", "the writer reads what was said earlier about the lead, marked with its date");
+  }
+  {
+    const x = dbs(), P3 = { ...PICK, leads: [{ ...PICK.leads[0], point: "Boston style 24% is not here, but 41 minutes is." }] }; x.kb.exec("UPDATE segments SET text = 'I think Minnesota is really good when Edwards plays 41 minutes.' WHERE id = 1; INSERT INTO jobs_settings VALUES ('brief','on')");
+    x.say(70, "denver nuggets", "a", "Denver first clip about a pick.", { facet: "trade_value" }); x.say(71, "denver nuggets", "b", "Denver third clip: the terms are unknown.", { facet: "trade_value" });
+    P3.trade = { ...PICK.trade, takes: [4, 5, 6] }; wire(x.env, [P3, WRITE("It wins without him."), WRITE("He plays 41 minutes.")]); sent.length = 0;
+    await briefTick(x.env, morning);
+    ok(sent.length === 3 && /41/.test(sent[2].messages[1].content.split("# FIX THESE")[1]) && /41 minutes/.test(row(x.kb).brief), "the missing evidence is asked for once and lands");
+    ok(/third clip/.test(sent[1].messages[1].content), "the contract line sees three clips");
   }
   { const x = dbs(); wire(x.env, [PICK, WRITE("")]); sent.length = 0; await briefTick(x.env, morning); ok(sent.length === 0, "off until switched on"); }
   {

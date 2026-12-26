@@ -91,6 +91,14 @@ export function checkBrief(d: Draft, refs: Record<string, Ref>, L: League): Prob
   d.rows.forEach((r, i) => line(`rows ${i + 1}`, r)); d.also.forEach((r, i) => line(`also ${i + 1}`, r)); if (d.trade) line("trade", d.trade);
   return out;
 }
+/** What the lines leave out of the points they were chosen for. Dec 26 2026: a lead on lost lift never said a quarter of his paint shots were being blocked. Only ever asks for a second try. */
+export function missed(d: Draft, lead: string, trade: string | undefined, refs: Record<string, Ref>): Problem[] {
+  const said = Object.values(refs).filter((r) => r.sec === 0 && !r.ranks && !r.earlier).flatMap((r) => spoken(r.text)), have = digits([d.headline, ...d.rows.map(textOf)].join(" "));
+  const key = digits(lead).filter((x) => said.some((s) => near(x.n, x.d, s))), out: Problem[] = [];
+  if (key.length && !key.some((k) => have.some((h) => h.n === k.n))) out.push({ where: "rows", why: `leave out the evidence the lead rests on (${key.map((k) => k.n).join(", ")} in the clips); give the most telling one in a row and cite its clip`, fact: false });
+  if (d.trade && trade && /unknown|unclear|undecided|not (?:yet )?known/i.test(trade) && !/\b(?:could(?! have)|may|might|unknown|unclear|depends?|if|not known|undecided)\b/i.test(textOf(d.trade))) out.push({ where: "trade", why: "states terms as settled that are not known yet; say so", fact: false });
+  return out;
+}
 const CONTRACT = /\b(?:extension|contract|re-?sign\w*|signing|(?:player|team) option|free agen\w+)\b/i, TRADED = /\b(?:trad(?:e|es|ed|ing)|swap\w*|acquir\w+|mov(?:e|ing)|picks?)\b/i;
 /** What may run: lines that fail the fact check are left out. Null when the headline itself fails, because then there is no brief. */
 export function tidy(d: Draft, refs: Record<string, Ref>, L: League): Draft | null {
