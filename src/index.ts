@@ -257,7 +257,7 @@ export default {
         if (!first) return new Response("unknown question", { status: 404 });
         qid = Number(first.qid);
       }
-      const ask = { question, deeper: d.deeper === true, qid, lens: d.lens, ...(d.mode === "quick" ? { mode: "quick" as const } : d.mode === "deep" ? { mode: "deep" as const } : {}) };
+      const ask = { question, deeper: d.deeper === true, qid, lens: d.lens, ...(d.mode === "quick" ? { mode: "quick" as const } : d.mode === "deep" ? { mode: "deep" as const } : d.mode === "research" ? { mode: "research" as const } : {}) };
       const rid = String((d as { rid?: string }).rid ?? "");
       // jobs_settings chat_transport=do: the question runs inside its own Durable Object and the page attaches to it; anything else = the old single stream
       if (/^[0-9a-f-]{36}$/.test(rid) && env.CHAT_RUN && (await getSetting(env, "chat_transport")) === "do") {
@@ -323,7 +323,7 @@ export default {
     if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/") {
       const recent = (await recentQuestions(env, "", 4e9, 5)).map((r) => ({ qid: r.qid, question: r.question, user_id: r.user_id, at: r.at }));
-      return askPage(user, recent, await chatBudget(env), TEAMS, await boardFragment(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1");
+      return askPage(user, recent, await chatBudget(env), TEAMS, await boardFragment(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1", (await getSetting(env, "chat_research")) === "1");
     }
     return new Response("not found", { status: 404 });
   },
