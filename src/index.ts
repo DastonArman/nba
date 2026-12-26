@@ -56,7 +56,7 @@ async function itemPage(env: Env, id: number): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
-    build.id = env.CF_VERSION_METADATA?.id ?? "dev";
+    build.id = env.CF_VERSION_METADATA?.id ?? "dev"; build.test = env.TEST_COPY === "1"; // a private test copy says so in the tab title
 
     const oa = await oauthRoutes(req, env);
     if (oa) return oa;

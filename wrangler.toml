@@ -77,3 +77,41 @@ index_name = "nba-kb-passages"
 binding = "STATS_DB"
 database_name = "nba-stats"
 database_id = "d6072210-51d8-457f-a9cc-2b246a30f150"
+
+# ---- Private test copies (Cloudflare Previews) ----
+# Every pull request gets its own copy of the site at a stable address, with test data. Nothing above applies to it: a copy has only what is listed here, and no schedule runs in it.
+# Never name a live database, bucket or index below. scripts/preview-test.mjs checks that, and that no binding is forgotten. How to use and refresh them: docs/test-copies.md
+[previews.vars]
+TEST_COPY = "1"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "nba-kb-preview"
+database_id = "ecf07b07-953e-4a10-ad4f-bbe223bff290"
+
+[[previews.d1_databases]]
+binding = "STATS_DB"
+database_name = "nba-stats-preview"
+database_id = "4a001076-3670-4a8b-9e2a-ad7596128dea"
+
+[[previews.r2_buckets]]
+binding = "ASR"
+bucket_name = "nba-kb-asr-preview"
+
+[[previews.vectorize]]
+binding = "VEC"
+index_name = "nba-kb-meaning-preview"
+
+[[previews.vectorize]]
+binding = "VECW"
+index_name = "nba-kb-passages-preview"
+
+[[previews.durable_objects.bindings]]
+name = "CHAT_RUN"
+class_name = "ChatRun"
+
+[previews.ai]
+binding = "AI"
+
+[previews.version_metadata]
+binding = "CF_VERSION_METADATA"

@@ -31,7 +31,7 @@ Two features that show the same fact call the same code. Before computing a numb
 - `scripts/story-test.ts`: a written explanation can't hold a number, name or quote its notes don't.
 - `src/synccheck.ts`: the same idea every day on real games. Problems reach the watchdog's alerts; the full list is in `kb_report` key `sync:latest`.
 
-The Cloudflare preview check is red on every pull request because of an old build setting; it says nothing about the code.
+Each pull request gets a private test copy of the site with its own data (`docs/test-copies.md`). Open it before merging a change people will see. A new binding in `wrangler.toml` also needs a `[previews]` one: `scripts/preview-test.mjs` checks.
 
 ## Errors
 
