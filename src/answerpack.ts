@@ -12,7 +12,7 @@ import { plainRanks } from "./answerfacts";
 import type { Plan, Topic } from "./answerplan";
 import { TEAMS_FULL } from "./answerplan";
 import { sentWindow } from "./kbtools";
-import { cleanShow, cleanSpeaker } from "./kbnames";
+import { cleanShow, cleanSpeaker, sourceLink } from "./kbnames";
 import type { Chart } from "./answerchart";
 
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
@@ -359,7 +359,7 @@ async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since
   for (const w of wants) {
     const r = by.get(w.seg); if (!r || (r.d < since && !early.has(w.seg))) continue; // meaning search can bring back last season
     const t = tierOf(R, r.speaker, plan.topic), day = todayET(d.now ?? new Date()), text = sentWindow(String(r.text), w.quote ?? "", wide ? 3600 : 2400, wide ? 1600 : 1000);
-    out.push({ seg: r.id, item: r.item_id, idx: r.idx, speaker: cleanSpeaker(r.speaker), show: cleanShow(r.show), episode: r.title, date: r.d > day ? day : r.d, link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, text,
+    out.push({ seg: r.id, item: r.item_id, idx: r.idx, speaker: cleanSpeaker(r.speaker), show: cleanShow(r.show), episode: r.title, date: r.d > day ? day : r.d, link: sourceLink(r.url, r.start_s), text,
       before: r.prev && (ask || r.text.length < 500) ? r.prev : null, tier: t.tier, rated: t.label, why: w.why, probably: !!r.probably, relayed: w.relayed ?? null, score: w.score });
   }
   return out;

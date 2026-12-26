@@ -15,6 +15,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | The same game in words, for a writer's notes | `gameText` / `gameLine` in `src/gamenotes.ts` |
 | Why a finished game was won, in writing | `readStory` in `src/gamestory.ts` (written the next morning from the saved report, coach quotes and show clips; it never works out a number the report already has) |
 | A link to one answer, and what it shows without a login | `shareLink` / `sharedRun` in `src/share.ts`, `sharedPage` in `src/chatui.ts` |
+| The link to an episode or article | `sourceLink` in `src/kbnames.ts` (never show or return `items.url` directly: some are podcast feeds, and a paid feed's address holds a private key) |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - Turnover rate is the share of plays (shots + 0.44 x free throws + turnovers), not per 100 possessions.
