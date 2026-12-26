@@ -139,7 +139,7 @@ const SONNET = "claude-sonnet-5-6";
 const EST: Record<string, number> = { q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
 const QUICK = "(substr(arm, 1, 2) = 'q_' OR substr(arm, 1, 5) = 'mist_')";
 /** The Quick-mode writer test (Dec 26 2026, his $1) has its own cap, so the main taste cap, which was nearly spent, neither stops it nor gets its money. */
-export const QUICK_CAP_USD = 1.0;
+export const QUICK_CAP_USD = 1.3;
 export const quickSpent = async (env: Env) => (await env.DB.prepare(`SELECT COALESCE(SUM(usd),0) s FROM taste_runs WHERE ${QUICK}`).first<{ s: number }>())?.s ?? 0;
 export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare(`SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs WHERE NOT ${QUICK}) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s`).first<{ s: number }>(); return r?.s ?? 0; };
 
