@@ -224,7 +224,7 @@ export function lineTrouble(text: string, n: Pick<Notes, "text" | "facts">, r: G
     for (const p of t.match(/\d+ of (?:the |their |his )?\d+/g) ?? []) { const q = p.replace(/ of (?:the |their |his )/, " of "), at = rows.filter((l) => new RegExp(`\\b${q}\\b`).test(l)); if (!at.length) out.push(`"${p}" is not in the notes: "${s}"`); else if (named.length && !teams.length && !at.some((l) => named.some((x) => l.includes(flat(last(x.full)))))) out.push(`"${p}" is not ${named.map((x) => last(x.full)).join(" or ")}'s: "${s}"`); }
     if (named.length === 1 && !teams.length) { const own = rows.filter((l) => l.includes(flat(last(named[0].full)))).join(" "), have = new Set(own.match(/\d+/g) ?? []); for (const n of t.match(/\b\d{2,}\b/g) ?? []) if (nums.has(n) && !have.has(n)) out.push(`${n} is never given for ${named[0].full}: "${s}"`); }
     for (const q of s.match(/["“][^"”]{12,}["”]/g) ?? []) if (!N.replace(/["\s]+/g, " ").includes(flat(q).replace(/["\s]+/g, " ").replace(/[.,!?]?\s*$/, "").trim().replace(/[.,!?]$/, ""))) out.push(`these words are not an exact quote: ${q}`);
-    for (const m of s.matchAll(/(?<![.!?:]["”]?\s|^|["“])\b([A-Z][\p{L}'’-]{2,})/gu)) if (!N.includes(flat(m[1]).replace(/'s?$/, ""))) out.push(`${m[1]} is not in the notes: "${s}"`);
+    for (const m of s.matchAll(/(?<![.!?:]["”]?\s|^|["“])\b([A-Z][\p{L}'’-]{2,})/gu)) if (!m[1].split("-").every((w) => N.includes(flat(w).replace(/'s?$/, "")))) out.push(`${m[1]} is not in the notes: "${s}"`);
   }
   return out;
 }
