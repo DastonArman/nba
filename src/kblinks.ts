@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { keyFor, namesLive } from "./namelist";
 import { buildLinks } from "../stats/src/links";
 
 /** Link new library entities (position_entities.entity) to the stats registry. Adds links only; existing ones are never rewritten. Unmatched entities are retried on later runs
@@ -26,13 +27,14 @@ export async function linkTick(env: Env): Promise<void> {
   const now = new Date(); if (now.getUTCHours() < 8) return;
   const day = now.toISOString().slice(0, 10);
   const cur = await env.DB.prepare("SELECT value FROM kb_report WHERE key='entity_links:last'").first<{ value: string }>().catch(() => null);
-  if (cur?.value === day) return;
+  if (cur?.value === day || await namesLive(env)) return; // the confirmed name list (src/namelist.ts) has taken over
   await refreshEntityLinks(env);
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('entity_links:last', ?)").bind(day).run();
 }
 
 /** A library entity text ("steph curry") -> stats player_id, only if a link exists. */
 export async function linkedPlayerId(env: Env, text: string): Promise<{ id: number; name: string } | null> {
+  const k = env.DB ? await keyFor(async (sql, a = []) => (await env.DB.prepare(sql).bind(...a).all<any>()).results, text) : null; if (k) return k.kind === "person" && k.stats_id != null ? { id: k.stats_id, name: k.name } : null;
   try { return (await env.DB.prepare("SELECT stats_id id, stats_name name FROM entity_links WHERE entity = ? AND kind = 'player'").bind(text.toLowerCase().trim()).first<{ id: number; name: string }>()) ?? null; }
   catch { return null; } // table missing or no library DB (stats-only tests): no link, no guess
 }

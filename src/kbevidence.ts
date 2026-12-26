@@ -4,6 +4,7 @@ import { passageLists } from "./kbpassages";
 import { searchSegments, relayHint } from "./contract";
 import { visibleCond } from "./kbchange";
 import { cite } from "./kbcite";
+import { namesLive } from "./namelist";
 import { fuseSegments, queryPositions, nameLikes, sentWindow, fold, like, link, coverage } from "./kbtools";
 import { getSetting } from "./jobs";
 
@@ -38,7 +39,9 @@ async function detectEntity(env: Env, query: string): Promise<string | null> {
   for (let n = 1; n <= 3; n++) for (let i = 0; i + n <= w.length; i++) { const g = w.slice(i, i + n); if (STOP.has(g[0]) || STOP.has(g[n - 1])) continue; const s = g.join(" "); if (s.length >= 4) grams.add(s); }
   if (!grams.size) return null;
   try {
-    const rows = (await env.DB.prepare("SELECT lower(entity) e, COUNT(*) n FROM position_entities WHERE lower(entity) IN (SELECT value FROM json_each(?)) GROUP BY lower(entity) HAVING n >= 2").bind(JSON.stringify([...grams])).all<{ e: string; n: number }>()).results;
+    // what the extractor wrote ("steph curry", "curry"), before it was linked to a person
+    const col = (await namesLive(env)) ? "heard" : "lower(entity)";
+    const rows = (await env.DB.prepare(`SELECT ${col} e, COUNT(*) n FROM position_entities WHERE ${col} IN (SELECT value FROM json_each(?)) GROUP BY 1 HAVING n >= 2`).bind(JSON.stringify([...grams])).all<{ e: string; n: number }>()).results;
     rows.sort((a, b) => b.e.split(" ").length - a.e.split(" ").length || b.n - a.n);
     return rows[0]?.e ?? null;
   } catch { return null; }

@@ -7,6 +7,7 @@
  *  - passages carry the full thought around the quote (long windows plus the turn before a short reply)
  */
 import { heardAs } from "./answernames";
+import { keyFor } from "./namelist";
 import { injuryFull, injuryLine } from "./answernow";
 import { plainRanks } from "./answerfacts";
 import type { Plan, Topic } from "./answerplan";
@@ -66,17 +67,19 @@ const nameWords = (n: string) => n.split(/\s+/).filter((w) => !/^(jr|sr|ii|iii)\
 /** The stored spelling with the most takes, plus its other spellings ("darian peterson" for Darryn Peterson). */
 export async function resolveSubject(qk: Q, name: string, kind: "player" | "team"): Promise<Named | null> {
   if (kind === "team") { const e = name.toLowerCase(); return { name, kind, entity: e, entities: [e, e.endsWith("trail blazers") ? "blazers" : e.split(" ").pop()!] }; }
-  const n = fold(name).replace(/[%_]/g, "").trim(), w = nameWords(n); if (n.length < 3 || !w.length) return null;
-  const last = w[w.length - 1], find = async (pat: string): Promise<{ entity: string; f: string; n: number }[]> => (await qk(`SELECT entity, COUNT(*) n FROM position_entities WHERE ${FOLD_SQL("entity")} LIKE ? GROUP BY entity ORDER BY n DESC LIMIT 60`, [pat])).map((r) => ({ entity: r.entity, f: fold(r.entity), n: r.n }));
-  const direct = await find(`%${n}%`), whole = direct.filter((r) => ` ${r.f} `.includes(` ${n} `));
+  const n = fold(name).replace(/[%_]/g, "").trim(), w = nameWords(n); const known = await keyFor(qk, name); if (!known && (n.length < 3 || !w.length)) return null;
+  const last = w[w.length - 1] ?? n, find = async (pat: string): Promise<{ entity: string; f: string; n: number }[]> => (await qk(`SELECT entity, COUNT(*) n FROM position_entities WHERE ${FOLD_SQL("entity")} LIKE ? AND entity NOT LIKE '% (unsure)' GROUP BY entity ORDER BY n DESC LIMIT 60`, [pat])).map((r) => ({ entity: r.entity, f: fold(r.entity), n: r.n }));
+  const direct = known ? [] : await find(`%${n}%`), whole = direct.filter((r) => ` ${r.f} `.includes(` ${n} `));
   // a full name has to match as written or by sound; a single name goes to whoever is discussed most
-  let main = w.length > 1 ? whole.find((r) => r.f === n) ?? whole[0] : whole[0];
+  let main = known ? { entity: known.key, f: fold(known.name), n: 1 } : w.length > 1 ? whole.find((r) => r.f === n) ?? whole[0] : whole[0];
   if (!main && w.length > 1) main = (await find(`% ${last}%`)).find((r) => { const x = nameWords(r.f); return x.length > 1 && x[x.length - 1] === last && sound(x[0]) === sound(w[0]); })!;
   if (!main) return null;
   const mw = nameWords(main.f), ml = mw[mw.length - 1], e = [main.entity];
+  // other spellings of a confirmed person, to search the transcripts with
+  if (known) for (const r of await qk("SELECT spelling FROM name_spellings WHERE key = ? AND instr(spelling, ' ')", [known.key])) e.push(r.spelling);
   if (mw.length > 1) {
     const sameFirst = await find(`${mw[0]} %`), sameLast = await find(`%${ml}%`), all = [...sameFirst, ...sameLast];
-    for (const r of all) { const x = nameWords(r.f); if (x.length < 2) continue; const xl = x[x.length - 1];
+    for (const r of known ? [] : all) { const x = nameWords(r.f); if (x.length < 2) continue; const xl = x[x.length - 1];
       // same last name and the same-sounding first name, or the same first name and a long last name off by a letter or two (never Jokic and Jovic)
       if ((xl === ml && sound(x[0]) === sound(mw[0])) || (x[0] === mw[0] && ml.length >= 7 && letters(xl, ml) <= 2)) e.push(r.entity); }
     // the bare first or last name counts when nearly every full name using it is this person

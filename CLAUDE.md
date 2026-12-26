@@ -17,8 +17,10 @@ Two features that show the same fact call the same code. Before computing a numb
 | Why a finished game was won, in writing | `readStory` in `src/gamestory.ts` (written the next morning from the saved report, coach quotes and show clips; it never works out a number the report already has) |
 | A link to one answer, and what it shows without a login | `shareLink` / `sharedRun` in `src/share.ts`, `sharedPage` in `src/chatui.ts` |
 | The link to an episode or article | `sourceLink` in `src/kbnames.ts` (never show or return `items.url` directly: some are podcast feeds, and a paid feed's address holds a private key) |
+| Who a name means (every person, team, league and college, with proof, and every spelling) | table `names`, read through `keyFor` in `src/namelist.ts`; the matcher is `src/names.ts`; people and spellings the stats database lacks go in `src/nameseed.ts`, each with proof |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
+- A mention is saved as a key of `names`, as a topic, or as unsure, and the database refuses anything else (`migrations/0017_names.sql`). Never write a name as free text. `position_entities.heard` is what the extractor wrote: evidence, not a name to show.
 - Turnover rate is the share of plays (shots + 0.44 x free throws + turnovers), not per 100 possessions.
 - Shot counts come from the box score. ESPN's play list can miss plays, so use it for the story, not the totals.
 - Changing what a report holds or how a game is read: raise `REPORT_V` in `src/gamereport.ts`. Every saved game is then reworked from its stored inputs, with no fetch.
@@ -30,6 +32,7 @@ Two features that show the same fact call the same code. Before computing a numb
 
 - `scripts/sync-test.ts`: season numbers, ratings and rosters agree across features.
 - `scripts/report-test.ts`: one saved real game goes through the page, chat and the brief, and the numbers must match. When a feature starts showing a fact another one shows, add it to one of these two.
+- `scripts/names-test.ts`: sound-alikes and namesakes that went wrong before go to the right person or stay unsure, and random text can't be saved. Add each new mix-up here.
 - `scripts/story-test.ts`: a written explanation can't hold a number, name or quote its notes don't.
 - `src/synccheck.ts`: the same idea every day on real games. Problems reach the watchdog's alerts; the full list is in `kb_report` key `sync:latest`.
 
