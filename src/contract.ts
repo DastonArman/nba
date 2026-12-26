@@ -1,6 +1,7 @@
 import { visibleCond } from "./kbchange";
 import type { Env } from "./ingest";
 import { searchTerms } from "./ask";
+import { sourceLink } from "./kbnames";
 
 /** What every assistant-facing tool returns. Verbatim text and facts only; the assistant writes the answer. */
 export const STRENGTHS = ["basketball_iq", "trade_cap", "insider", "off_court", "analytics"] as const;
@@ -127,7 +128,7 @@ export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelo
       id: `seg_${r.id}`, score: r.bm == null ? undefined : Math.round(-r.bm * 100) / 100, text: r.text,
       speaker: r.speaker ? { name: r.speaker, probably: !!r.probably, ratings: null, profile: null } : null,
       relaying: relayHint(r.text), show: r.show, episode: r.title, published: r.published_at.slice(0, 10),
-      link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url,
+      link: sourceLink(r.url, r.start_s),
       kind: (r.kind === "report" ? "report" : "analysis"), entities: [], context_id: `ctx_seg_${r.id}`,
     }));
     return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: null, results };
@@ -145,7 +146,7 @@ export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelo
   const more = rows.length > limit;
   const results: SegmentResult[] = rows.slice(0, limit).map((r) => ({
     id: `seg_c${r.chunk_id}`, text: r.text, speaker: null, relaying: null, show: r.show, episode: r.title,
-    published: r.published_at.slice(0, 10), link: r.url, kind: "content", entities: [], context_id: `ctx_${r.chunk_id}`,
+    published: r.published_at.slice(0, 10), link: sourceLink(r.url), kind: "content", entities: [], context_id: `ctx_${r.chunk_id}`,
   }));
   return { ...base, searched: results.length, returned: results.length, next: more ? encodeCursor(offset + limit) : null, fallback: results.length ? "chunks" : null, results };
 }

@@ -5,6 +5,7 @@ import type { Env } from "./ingest";
 import { searchSegments, expandTerms, relayHint } from "./contract";
 import { searchTerms } from "./ask";
 import { cite, BLOCK_NOTE } from "./kbcite";
+import { sourceLink } from "./kbnames";
 
 /** Position tools for Claude/Gemini over the knowledge layer. Positions are an INDEX into verbatim quotes: always quote, never rely on the summary alone. */
 export const fold = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
@@ -43,7 +44,7 @@ export async function nameLikes(env: Env, name: string): Promise<string[]> {
   return [...pats].slice(0, 12);
 }
 const anyLike = (col: string, pats: string[]) => `(${pats.map(() => `${col} LIKE ?`).join(" OR ")})`;
-export const link = (url: string | null, t: number | null) => (url && t != null ? `${url}${url.includes("?") ? "&" : "?"}t=${Math.floor(t)}` : url);
+export const link = sourceLink;
 let covCache: { at: number; v: Awaited<ReturnType<typeof countCoverage>> } | null = null;
 /** Library size and date range. Counting reads every position, so the answer is kept for 10 minutes. */
 export async function coverage(env: Env) {
@@ -184,7 +185,7 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
   for (const id of order) { const r = by.get(id); if (!r) continue; const k = `${r.item_id}|${r.speaker ?? ""}`, l = lead.get(k); if (l !== undefined) { also.get(l)!.push(id); continue; } lead.set(k, id); also.set(id, []); folded.push(id); }
   return folded.slice(0, limit).map((id) => by.get(id) && ((r) => {
     const p = best.get(id), long = String(r.text).length > 1100;
-    return { segment_id: id, citation: cite({ speaker: r.speaker, probably: !!r.probably, show: r.show, episode: r.title, published: String(r.published_at) }), speaker: r.speaker ?? null, probably: !!r.probably, relaying: relayHint(String(r.text)), text: long ? (p ? p.text : String(r.text).slice(0, 900)) : r.text, passage_of_long_turn: long, turn_chars: String(r.text).length, show: r.show, episode: r.title, published: String(r.published_at).slice(0, 10), link: r.url && r.start_s != null ? `${r.url}${r.url.includes("?") ? "&" : "?"}t=${Math.floor(r.start_s)}` : r.url, ...(also.get(id)?.length ? { also_here: also.get(id)!.slice(0, 3).map((sid) => ({ segment_id: sid, text: String(best.get(sid)?.text ?? by.get(sid).text).slice(0, 300) })) } : {}) };
+    return { segment_id: id, citation: cite({ speaker: r.speaker, probably: !!r.probably, show: r.show, episode: r.title, published: String(r.published_at) }), speaker: r.speaker ?? null, probably: !!r.probably, relaying: relayHint(String(r.text)), text: long ? (p ? p.text : String(r.text).slice(0, 900)) : r.text, passage_of_long_turn: long, turn_chars: String(r.text).length, show: r.show, episode: r.title, published: String(r.published_at).slice(0, 10), link: sourceLink(r.url, r.start_s), ...(also.get(id)?.length ? { also_here: also.get(id)!.slice(0, 3).map((sid) => ({ segment_id: sid, text: String(best.get(sid)?.text ?? by.get(sid).text).slice(0, 300) })) } : {}) };
   })(by.get(id))).filter(Boolean);
 }
 

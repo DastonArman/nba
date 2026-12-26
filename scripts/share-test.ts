@@ -1,8 +1,9 @@
 /** Tests for links to one answer (src/share.ts, sharedPage in src/chatui.ts) against a real SQLite table. Run: npm run test:share */
 import { DatabaseSync } from "node:sqlite";
 import { makeSessionCookie, shareSig } from "../src/auth";
-import { sharedPage } from "../src/chatui";
+import { questionPage, runJson, sharedPage } from "../src/chatui";
 import { shareLink, sharedRun } from "../src/share";
+import { cleanSrc, sourceLink } from "../src/kbnames";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -36,6 +37,13 @@ async function main() {
   ok(html.split("</script>").length === 2, "an answer can't close the page's script");
   const f = await sharedPage((await sharedRun(env, `/s/11-${await shareSig("s", 11)}`))!).text();
   ok(f.includes("How good is Scottie Barnes on defense?") && !f.includes("what about his defense?") && !f.includes("Barnes leads"), "a short follow-up is titled with the full question and stands alone");
+  // a paid show's feed address holds the subscriber's key
+  const feed = "https://show.supportingcast.fm/content/private-token.rss?t=private-token";
+  for (const u of [feed, feed + "&t=31", "https://feeds.megaphone.fm/x", "https://rss.art19.com/x", "https://a.example/pod.xml", "javascript:alert(1)", null]) ok(sourceLink(u, 31) === null, `not a link: ${u}`);
+  ok(sourceLink("https://www.youtube.com/watch?v=a", 31.7) === "https://www.youtube.com/watch?v=a&t=31" && sourceLink("https://a.example/p/1") === "https://a.example/p/1", "an episode link keeps its time, an article link is unchanged");
+  const old = { ...(await sharedRun(env, good))!, sources: JSON.stringify([{ n: 1, seg: 9, show: "Dunc'd On Prime (audio)", speaker: "Nate Duncan", episode: "Ep", date: "2026-12-20", link: feed + "&t=31", quote: "q" }]) };
+  ok(![await questionPage([old], { sonnet_ok: true }).text(), JSON.stringify(runJson(old)), await sharedPage(old).text()].some((h) => h.includes("private-token")), "an answer saved with a feed link never shows it");
+  ok(cleanSrc({ speaker: "A", show: "B", link: "https://a.example/p/1" }).link === "https://a.example/p/1", "other saved links stay");
   mode("0");
   ok(await sharedRun(env, good) === null, "turning it off closes links already sent");
   console.log(fails ? `${fails} of ${n} FAILED` : `share: ${n}/${n} ok`); process.exit(fails ? 1 : 0);
