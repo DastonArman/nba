@@ -223,13 +223,13 @@ export async function stampVersion(env: Env, itemId: number, h: { transcript: st
 
 // ---------------------------------------------------------------- F5
 const safeKey = (s: string) => s.replace(/[^A-Za-z0-9:_.-]/g, "_").slice(0, 160);
-export const ARTIFACT_KINDS = ["asr", "labels"];
+export const ARTIFACT_KINDS = ["asr", "labels", "ingest", "overrides"]; // guard/mac/copies.py says what each one is
 export const MAX_ARTIFACT_BYTES = 40 * 1024 * 1024;
 
 export async function putArtifact(env: Env, externalId: string, kind: string, body: ArrayBuffer): Promise<{ r2_key: string; bytes: number; sha256: string }> {
   const r2 = (env as any).ASR as R2Bucket | undefined;
   if (!r2) throw new Error("R2 binding ASR is not configured");
-  if (!ARTIFACT_KINDS.includes(kind)) throw new Error("kind must be asr or labels");
+  if (!ARTIFACT_KINDS.includes(kind)) throw new Error(`kind must be one of ${ARTIFACT_KINDS.join(", ")}`);
   if (!externalId || body.byteLength === 0 || body.byteLength > MAX_ARTIFACT_BYTES) throw new Error("empty or too large");
   const d = await crypto.subtle.digest("SHA-256", body);
   const sha = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");

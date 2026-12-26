@@ -173,7 +173,7 @@ export default {
       }
       if (op === "artifact") {
         const ext = url.searchParams.get("id") ?? "", kind = url.searchParams.get("kind") ?? "";
-        if (!ext || !ARTIFACT_KINDS.includes(kind)) return new Response("bad request (id and kind=asr|labels)", { status: 400 });
+        if (!ext || !ARTIFACT_KINDS.includes(kind)) return new Response("bad request (id and and kind=" + ARTIFACT_KINDS.join("|") + ")", { status: 400 });
         if (req.method === "PUT") {
           const len = Number(req.headers.get("content-length") ?? 0);
           if (len > MAX_ARTIFACT_BYTES) return new Response("too large", { status: 413 });
