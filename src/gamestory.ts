@@ -20,7 +20,7 @@ import { queryTeam } from "../stats/src/teamquery";
 import { readQuotes } from "../stats/src/quotes";
 
 export const STORY_V = 1;
-export const STORY_CAP_USD = 5; // a month: his OK was for $3 to $4
+export const STORY_CAP_USD = 7; // a month, his limit (Dec 26 2026); about $5 expected
 const HOLD = 0.06, MAX_WRITES = 2, MAX_TRIES = 3, CLIP_CHARS = 10_000, MORE = 2500;
 export const STATS = ["points", "rebounds", "assists", "turnovers", "plus-minus", "shooting", "threes", "free throws"] as const;
 export interface StorySource { name: string; date: string; url: string | null }
