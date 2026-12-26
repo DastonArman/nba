@@ -326,7 +326,7 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
     if (o.modes) { const first = nuggetsOf(pack.passages); if (first.length) o.send({ t: "nuggets", d: first }); }
     const tr = Date.now(), r = await researchRounds(pack, pl.usd, {
       say: (d) => o.send({ t: "status", d }),
-      findGaps: async (ps) => { const { data, usd } = await callHaiku(env, GAP_SYSTEM, gapPrompt(o.question, today(), ps), GAP_SCHEMA); return { gaps: cleanGaps(data, new Set()), usd }; },
+      findGaps: async (ps) => { try { const { data, usd } = await callHaiku(env, GAP_SYSTEM, gapPrompt(o.question, today(), ps), GAP_SCHEMA); return { gaps: cleanGaps(data, new Set()), usd }; } catch (e) { console.warn("research gap finder failed, writing with what was found", e); return { gaps: [], usd: 0 }; } }, // a failed look for gaps must not lose the answer
       search: (gaps) => researchFor(env, { ...pl.plan, queries: gaps, keep: undefined }, o.question),
       found: (added) => { const lines = nuggetsOf(added); if (lines.length) o.send({ t: "nuggets", d: lines }); },
     });
