@@ -136,7 +136,7 @@ const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
 ];
 const SONNET = "claude-sonnet-5-6";
-const EST: Record<string, number> = { haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
+const EST: Record<string, number> = { q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
 export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare("SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s").first<{ s: number }>(); return r?.s ?? 0; };
 
 /** The second look at a draft. On unless jobs_settings pack_check = "off". */
@@ -184,7 +184,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
   await env.DB.prepare("UPDATE taste_runs SET status = 'error', error = 'timed out' WHERE status = 'running' AND at < ?").bind(Math.floor(Date.now() / 1000) - 900).run();
   let rows = (await env.DB.prepare("SELECT * FROM taste_runs WHERE status = 'queued' ORDER BY CASE WHEN arm = 'pack' THEN 0 WHEN arm = 'must' THEN 1 WHEN arm LIKE 'grade%' THEN 3 ELSE 2 END, id LIMIT ?").bind(per).all<any>()).results;
   if (!rows.length) { await setSetting(env, "taste_run", "0"); return; }
-  const need = rows.reduce((a, r) => a + (EST[r.arm] ?? 0.2), 0);
+  const need = rows.reduce((a, r) => a + (EST[r.arm] ?? (/^(q_|mist_)/.test(r.arm) ? 0.03 : 0.2)), 0);
   if ((await tasteSpent(env)) + need > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
   const at = Math.floor(Date.now() / 1000);
   // two ticks can read the same rows: run only the ones this tick claimed, so no answer is ever paid for twice
@@ -214,6 +214,20 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
         const { items, old } = JSON.parse(m.answer) as { items: Must[]; old: Old[] }, { data, usd: cost } = await callHaiku(env, "You check answers against a list of points.", gradePrompt(items, old, a.answer, pk), GRADE_SCHEMA); usd = cost;
         const g = causes(items, data.items ?? [], a.answer, pk), stale = staleOf(old, data.stale ?? [], a.answer);
         await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ items: g, stale }), JSON.stringify(tally(g, stale.length, sortsNoise(pk.plan.kind, String(data.lasting_words ?? ""), a.answer))), usd, Date.now() - t0, r.id).run(); continue;
+      }
+      const q = /^q_(none|low|medium|high)_(\d+)$/.exec(r.arm); // Quick-mode test (Daston's card, Dec 26 2026, about $1): Terra at one reasoning level, N best-scored passages, no Haiku pick. The pack used is kept so the check can read it.
+      if (q) {
+        const w = await pickAndWrite(env, JSON.parse(row.pack) as AnswerPack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, effort: q[1], take: +q[2] }); usd = w.usd;
+        const { text: raw } = readMarks(stamp(w.text, w.pack).text, w.pack);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(raw, w.text, JSON.stringify({ pack: w.pack, words: raw.split(/\s+/).length, passages: w.pack.passages.length, write_ms: w.writeMs, tries: w.tries }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run(); continue;
+      }
+      const m = /^mist_(.+)$/.exec(r.arm); // counts lines the same Haiku checker would change, in the answer an arm wrote for this question and version
+      if (m) {
+        const a = await env.DB.prepare("SELECT raw, metrics FROM taste_runs WHERE qid = ? AND arm = ? AND ver = ? AND status = 'ok'").bind(r.qid, m[1], r.ver).first<{ raw: string; metrics: string }>(), pk = a ? (JSON.parse(a.metrics).pack as AnswerPack | undefined) : undefined;
+        if (!a || !pk) throw new Error("needs a Quick-test answer first");
+        const ck = await checkDraft(a.raw, pk, r.question, today(), (system, user, schema) => callHaiku(env, system, user, schema)); usd = ck.usd;
+        const g = await guardAnswer(a.raw, pk, await turnTexts(env, pk), r.question, null);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify(ck.log), JSON.stringify({ lines: a.raw.split("\n").filter((l) => l.trim()).length, problems: ck.log.length, changed: ck.log.filter((l) => l.used).length, failed_parts: ck.failed, parts: ck.parts, quote_changes: g.log.filter((l) => l.action !== "ok").length, quotes: g.quotes, words: a.raw.split(/\s+/).length }), usd, Date.now() - t0, r.id).run(); continue;
       }
       if (r.arm === "terra") { // the live writer, and no fallback here: a failure should show
         const w = await pickAndWrite(env, JSON.parse(row.pack) as AnswerPack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, fast: (await getSetting(env, "taste_tier")) === "fast" }); usd = w.usd;
