@@ -12,7 +12,7 @@ import { callHaiku } from "./livepre";
 import { teamFor, cleanPlan, comparesPast, planFallback, DEEP_PLAN_SCHEMA, DEEP_PLAN_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, fold, packHeader, passageBlock, type AnswerPack, type Passage } from "./answerpack";
 import { byTheme } from "./answertheme";
-import { packSystem, type StyleOver } from "./answerstyle";
+import { packSystem, QUICK_STYLE, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
 import { lastSeasonNote, nowNote } from "./answernow";
 import { gameNote } from "./gamenotes";
@@ -147,7 +147,7 @@ export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare(`
 export const checkOn = async (env: Env) => (await getSetting(env, "pack_check")) !== "off";
 export const factCheck = (env: Env, draft: string, pack: AnswerPack, question: string) => checkDraft(draft, pack, question, today(), (system, user, schema) => callHaiku(env, system, user, schema));
 
-const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
+const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { if (ver === "quick1") return QUICK_STYLE; const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
 async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string, over: StyleOver): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number; written: string; check: Checked | null; checkMs: number }> {
   const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(180_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model, max_tokens: 16000, system: packSystem(pack.plan.kind, today(), null, over, pack.plan.deep), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
@@ -221,7 +221,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
         const g = causes(items, data.items ?? [], a.answer, pk), stale = staleOf(old, data.stale ?? [], a.answer);
         await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ items: g, stale }), JSON.stringify(tally(g, stale.length, sortsNoise(pk.plan.kind, String(data.lasting_words ?? ""), a.answer))), usd, Date.now() - t0, r.id).run(); continue;
       }
-      const q = /^q_(none|low|medium|high)_(\d+)$/.exec(r.arm); // Quick-mode test (Daston's card, Dec 26 2026, about $1): Terra at one reasoning level, N best-scored passages, no Haiku pick. The pack used is kept so the check can read it.
+      const q = /^q_(none|low|medium|high)_(\d+)(?:_\w+)?$/.exec(r.arm); // Quick-mode test (Daston's card, Dec 26 2026, about $1): Terra at one reasoning level, N best-scored passages, no Haiku pick. The pack used is kept so the check can read it.
       if (q) {
         const w = await pickAndWrite(env, JSON.parse(row.pack) as AnswerPack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, effort: q[1], take: +q[2] }); usd = w.usd;
         const { text: raw } = readMarks(stamp(w.text, w.pack).text, w.pack);
