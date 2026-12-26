@@ -11,7 +11,7 @@ Backs up every database each night, and mails when something breaks. It is its o
 
 ## Copies outside Cloudflare
 
-`mac/copies.py` runs on the Mac: `up` sends each posted episode's transcript, speaker labels, posted text and hand fixes to the private bucket `nba-kb-asr`, `down` brings the newest backup to the Mac once a week, checks every file and keeps the last 4. It uses the site's `/api/kb/artifact` and `/api/kb/backup`, and the Mac's existing token. The site can only read backups (`Copies` in `src/index.ts`). Each run reports to `/api/heartbeat`; a failed one, or no good `down` for 8 days, becomes an alert email (`macCopyAlerts` in `src/kbwatch.ts`).
+`mac/copies.py` runs on the Mac: `up` sends each posted episode's transcript, speaker labels, posted text and hand fixes to the private bucket `nba-kb-asr`, `down` brings the newest backup to the Mac once a week, checks every file and keeps the last 4. It uses the site's `/api/kb/artifact` and `/api/kb/backup`, and the Mac's existing token. The site can only read backups (`Copies` in `src/index.ts`). Each run reports to `/api/heartbeat`; a failed one, or no good `up` for 3 days or `down` for 8, becomes an alert email (`macCopyAlerts` in `src/kbwatch.ts`).
 
 ## Alerts
 

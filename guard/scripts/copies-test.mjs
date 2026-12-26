@@ -9,7 +9,7 @@ writeFileSync(tmp + "/site.ts", `import { putArtifact } from "${root}src/kbchang
 export default { async fetch(r, env) { const u = new URL(r.url); if (r.headers.get("authorization") !== "Bearer t0k") return new Response("no", { status: 401 });
   if (u.pathname === "/api/kb/artifact") return Response.json(await putArtifact(env, u.searchParams.get("id"), u.searchParams.get("kind"), await r.arrayBuffer()));
   if (u.pathname === "/api/heartbeat") return Response.json(await recordHeartbeat(env, await r.json()));
-  if (u.pathname === "/alerts") { const h = await env.DB.prepare("SELECT value FROM kb_report WHERE key = 'hb:mac-copy-down'").first(); return Response.json(macCopyAlerts("down", h && JSON.parse(h.value), Math.floor(Date.now() / 1000) + 86400 * Number(u.searchParams.get("days")))); }
+  if (u.pathname === "/alerts") { const h = await env.DB.prepare("SELECT value FROM kb_report WHERE key = 'hb:mac-copy-" + u.searchParams.get("job") + "'").first(); return Response.json(macCopyAlerts(u.searchParams.get("job"), h && JSON.parse(h.value), Math.floor(Date.now() / 1000) + 86400 * Number(u.searchParams.get("days")))); }
   const key = u.searchParams.get("key"); if (!key) return Response.json({ files: await env.COPIES.list() }); const f = await env.COPIES.file(key); return f ? new Response(f) : new Response("", { status: 404 }); } }`);
 writeFileSync(tmp + "/guard.ts", `export { Copies } from "${root}guard/src/index"; import { backupTick } from "${root}guard/src/backup"; export default { async fetch(r, env) { return Response.json(await backupTick(env, Number(new URL(r.url).searchParams.get("t")))); } }`);
 const d1 = (binding) => ({ binding, database_name: binding, database_id: binding }), date = "2026-12-01";
@@ -21,7 +21,7 @@ const py = (...a) => new Promise((done) => execFile("python3", [root + "guard/ma
 
 await site.DB.prepare(readFileSync(root + "migrations/0005_jobs.sql", "utf8").replace(/--.*/g, "").match(/CREATE TABLE jobs[^;]*/)[0]).run();
 await site.DB.prepare("CREATE TABLE kb_artifacts (external_id TEXT, kind TEXT, r2_key TEXT, bytes INT, sha256 TEXT, created_at INT, PRIMARY KEY (external_id, kind))").run();
-const alerts = (days) => server.getWorker("site").fetch(`http://x/alerts?days=${days}`, { headers: { authorization: "Bearer t0k" } }).then((x) => x.json()).then((a) => a.map((x) => x.key + " " + x.msg).join());
+const alerts = (days, job = "down") => server.getWorker("site").fetch(`http://x/alerts?days=${days}&job=${job}`, { headers: { authorization: "Bearer t0k" } }).then((x) => x.json()).then((a) => a.map((x) => x.key + " " + x.msg).join());
 const pilot = tmp + "/pilot", put = (d, files) => { mkdirSync(`${pilot}/${d}/out`, { recursive: true }); for (const [f, v] of Object.entries(files)) writeFileSync(`${pilot}/${d}/${f}`, v); };
 const stored = async (k) => (await site.ASR.get(k))?.text();
 put("a", { "posted.json": "{}", "meta.json": '{"external_id":"show:1 é"}', "whisper.json": '"w1"', "out/labeled.checked.json": "[1]", "ingest.json": "{}" });
@@ -41,6 +41,7 @@ await guard.KB.prepare("CREATE TABLE t (a TEXT)").run(); await guard.KB.prepare(
 const at = (d) => server.getWorker("guard").fetch(`http://x/?t=${Date.parse(d + "T09:00:00Z")}`).then((x) => x.text());
 await at("2099-01-01"); r = await py("down", down); ok("the backup comes down, checked", r.j?.day === "2099-01-01" && r.j.rows === 2 && r.j.checked === 1, r.out + r.err);
 a = [await alerts(0), await alerts(8), await alerts(9)]; ok("a good copy clears it, a missed week raises it", a[0] === "" && a[1] === "" && /mac_copy_silent:down .*9 days/.test(a[2]), a.join("|"));
+a = [await alerts(2, "up"), await alerts(4, "up")]; ok("new episodes not copied for 4 days raises it", a[0] === "" && /mac_copy_silent:up/.test(a[1]), a.join("|"));
 ok("again: nothing to do", (await py("down", down)).j?.already_here === true);
 await at("2099-01-08"); const key = "db/nba-kb/2099-01-08/t/0001.jsonl.gz", good = await (await guard.BACKUPS.get(key)).arrayBuffer();
 await guard.BACKUPS.put(key, await new Response(new Blob(["[1,\"x\"]\n"]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());

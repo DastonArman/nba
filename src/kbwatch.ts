@@ -73,13 +73,13 @@ export async function recordHeartbeat(env: Env, b: { source?: unknown; status?: 
   return hb;
 }
 
-/** `down` runs every Sunday, so eight and a half days without a good one means it was missed. A copy that never reported is not running yet. */
+/** `up` runs after each daily job and `down` every Sunday, so 3 or 8.5 days without a good one means it was missed. A copy that never reported is not running yet. */
 export function macCopyAlerts(job: "up" | "down", hb: Heartbeat | null, t: number): Alert[] {
   if (!hb) return [];
   const what = job === "down" ? "The weekly copy of the backup to the Mac" : "The copy of the Mac's transcripts to storage", fix = "On the Mac, run guard/mac/copies.py again and read its last line (guard/README.md, Copies outside Cloudflare).";
   if (hb.status === "failed") return [{ key: `mac_copy_failed:${job}`, msg: `${what} failed: ${(hb.detail ?? "").trim().split("\n").pop() || "no detail"}`.slice(0, 300), fix }];
   const days = (t - (hb.last_ok ?? hb.at)) / (24 * H);
-  return job === "down" && days > 8.5 ? [{ key: "mac_copy_silent:down", msg: `${what} has not run for ${Math.floor(days)} days.`, fix }] : [];
+  return days > (job === "down" ? 8.5 : 3) ? [{ key: `mac_copy_silent:${job}`, msg: `${what} has not run for ${Math.floor(days)} days.`, fix }] : [];
 }
 
 export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; alerts: Alert[]; fixed: string[]; checks: Record<string, unknown> }> {
