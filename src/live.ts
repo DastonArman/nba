@@ -5,9 +5,10 @@
  * Nothing here runs on a schedule: opening a page is the only trigger.
  * Pure parsers/renderers are exported for scripts/live-test.ts.
  */
+import { caught } from "./log";
 import type { Env } from "./ingest";
 import { esc, nav, page } from "./ui";
-import { buildRead, renderRead, storedRead, READ_CSS } from "./livepre";
+import { BUILD_S, buildRead, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
@@ -590,6 +591,7 @@ async function basicsFragment(id: string, fetcher: typeof fetch, now: Date): Pro
 }
 
 /** Opening a game is the opt-in: the first open before or during the game queues the pregame read (Haiku, saved once). Finished games never build one. */
+const WRITING = `<div class="src">Writing the pregame read. It takes a minute or two and shows up here by itself.</div>`;
 export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean>; /** show an explanation that is not live yet */ peek?: boolean } = {}): Promise<string> {
   const now = opts.now ?? new Date();
   // A finished game is worked out once and saved (gamereport.ts): no fetch, no Start tap, and the numbers never drift with the season averages.
@@ -601,15 +603,22 @@ export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeo
     let pre = "";
     const st = await storedRead(env, id).catch(() => null);
     if (st?.status === "ok" && st.read) pre = renderRead(st.read, g, g.state === "pre");
-    else if (st?.status === "building" && now.getTime() / 1000 - st.at < 120) pre = `<div class="src">Writing the pregame read. It shows up on the next refresh.</div>`;
+    else if ((st?.status === "building" || st?.status === "queued") && now.getTime() / 1000 - st.at < BUILD_S) pre = WRITING;
     else if (g.state !== "post" && opts.waitUntil && opts.budgetOk && (st?.status !== "failed" || now.getTime() / 1000 - st.at > 600)) {
-      opts.waitUntil(buildRead(env, g, opts.budgetOk, now));
-      pre = `<div class="src">Writing the pregame read. It shows up on the next refresh.</div>`;
+      opts.waitUntil(queueRead(env, id, now).catch(caught("pregame read queue")));
+      pre = WRITING;
     } else if (st?.status === "failed" && g.state !== "post") pre = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
     return renderGame(g, pre);
   } catch (e) { return errBox(e); }
 }
 
+/** Every minute: writes the pregame reads that opened games asked for. */
+export async function queuedReadTick(env: Env, budgetOk: () => Promise<boolean>, fetcher: typeof fetch = fetch, build: typeof buildRead = buildRead): Promise<number> {
+  const ids = await queuedReads(env); if (!ids.length || !(await budgetOk())) return 0;
+  const done = await Promise.allSettled(ids.map(async (id) => build(env, await loadGame(env, id, fetcher), budgetOk)));
+  for (const d of done) if (d.status === "rejected") console.warn("queued pregame read:", d.reason); // still queued, so the next minute tries again
+  return ids.length;
+}
 /** Cron hook: jobs_settings live_read_build=<event id> rebuilds that game's pregame read once (real Haiku call), then clears itself. */
 export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): Promise<void> {
   const id = (await env.DB.prepare("SELECT value FROM jobs_settings WHERE key='live_read_build'").first<{ value: string }>().catch(() => null))?.value;

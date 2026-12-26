@@ -41,7 +41,7 @@ import { caught } from "./log";
 import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
-import { boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, startGame } from "./live";
+import { boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, queuedReadTick, startGame } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
 async function itemPage(env: Env, id: number): Promise<Response> {
@@ -336,6 +336,7 @@ export default {
     ctx.waitUntil(briefTick(env).catch(caught("cron briefTick")));
     ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
+    ctx.waitUntil(queuedReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(caught("cron queuedReadTick")));
     ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(caught("cron liveReadTick")));
     ctx.waitUntil(usageDigestTick(env).catch(caught("cron usageDigestTick")));
     ctx.waitUntil(checkTick(env).catch(caught("cron checkTick")));
