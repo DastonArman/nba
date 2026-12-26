@@ -224,7 +224,7 @@ export function lineTrouble(text: string, n: Pick<Notes, "text" | "facts">, r: G
     for (const p of t.match(/\d+ of (?:the |their |his )?\d+/g) ?? []) { const q = p.replace(/ of (?:the |their |his )/, " of "), at = rows.filter((l) => new RegExp(`\\b${q}\\b`).test(l)); if (!at.length) out.push(`"${p}" is not in the notes: "${s}"`); else if (named.length && !teams.length && !at.some((l) => named.some((x) => l.includes(flat(last(x.full)))))) out.push(`"${p}" is not ${named.map((x) => last(x.full)).join(" or ")}'s: "${s}"`); }
     if (named.length === 1 && !teams.length) { const own = rows.filter((l) => l.includes(flat(last(named[0].full)))).join(" "), have = new Set(own.match(/\d+/g) ?? []); for (const n of t.match(/\b\d{2,}\b/g) ?? []) if (nums.has(n) && !have.has(n)) out.push(`${n} is never given for ${named[0].full}: "${s}"`); }
     for (const q of s.match(/["“][^"”]{12,}["”]/g) ?? []) if (!N.replace(/["\s]+/g, " ").includes(flat(q).replace(/["\s]+/g, " ").replace(/[.,!?]?\s*$/, "").trim().replace(/[.,!?]$/, ""))) out.push(`these words are not an exact quote: ${q}`);
-    for (const m of s.matchAll(/(?<![.!?:]["”]?\s|^|["“])\b([A-Z][\p{L}'’-]{2,})/gu)) if (!N.includes(flat(m[1]).replace(/'s?$/, ""))) out.push(`${m[1]} is not in the notes: "${s}"`);
+    for (const m of s.matchAll(/(?<![.!?:]["”]?\s|^|["“])\b([A-Z][\p{L}'’-]{2,})/gu)) if (!m[1].split("-").every((w) => N.includes(flat(w).replace(/'s?$/, "")))) out.push(`${m[1]} is not in the notes: "${s}"`);
   }
   return out;
 }
@@ -244,7 +244,7 @@ const clean = (s: string) => s.replace(/\s*\[(?:[QCB]\d+(?:,\s*)?)+\]/g, "").rep
 export function finish(d: Draft, bad: { at: string }[], n: Notes, r: GameReport): GameStory | null {
   const drop = new Set(bad.map((b) => b.at)); if (drop.has("verdict")) return null;
   const reasons = d.reasons.filter((_, i) => !drop.has(`reasons.${i}`)).slice(0, 5), lasts = d.last.filter((_, i) => !drop.has(`last.${i}`)).slice(0, 3); if (reasons.length < 2) return null;
-  const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); const pair = /\d+ of \d+/.exec(STAT[x.stat](p))?.[0], key = pair && x.detail.includes(pair) && p.pts >= 8 ? "points" : x.stat; // the big number and the line under it never say the same thing
+  const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); const free = (k: string) => !new RegExp(`\\b${/\d+( of \d+)?/.exec(STAT[k](p))?.[0]}\\b`).test(x.detail), key = [x.stat, ...(p.pts >= 8 ? ["points"] : []), "shooting"].find(free) ?? x.stat; // the big number and the line under it never say the same thing
     return [{ id: p.id, side: p.side, effect: x.effect === "hurt" ? "hurt" : "helped", key: STAT[key](p), detail: drop.has(`players.${i}`) ? "" : clean(x.detail) }]; });
   const used = new Set([...reasons, ...lasts].flatMap((x) => x.used)), src = new Map<string, StorySource>(); for (const c of n.clips) if (used.has(c.id)) src.set(`${c.source.name}|${c.source.date}|${c.source.url}`, c.source);
   const pt = (x: Point) => ({ head: clean(x.head), text: clean(x.text) });

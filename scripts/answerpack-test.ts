@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { comparesPast, teamFor, cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { BEHIND, DIRECT, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { BEHIND, DIRECT, MOVED, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { heardAs } from "../src/answernames";
 import { hurtIn, injuryExtras } from "../src/injuries";
 import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
@@ -142,6 +142,13 @@ const main = async () => {
     const one = await buildAnswerPack({ ...plan, kind: "didhe", people: ["Gold Guy"] }, { ...deps, search: async () => [], now: new Date("2026-12-23T03:00:00Z") }), hit = one.passages.find((p) => p.seg === 140);
     ok(hit !== undefined && !hit.gist && hit.why.includes("newest") && new Set(one.passages.map((p) => p.seg)).size === one.passages.length, "one person's newest view is always in", one.passages.map((p) => [p.seg, p.why]));
     ok(hit?.date === "2026-12-22", "a date never runs past today in New York", hit?.date);
+    db.exec("DELETE FROM position_entities WHERE position_id > 4; DELETE FROM position_quotes WHERE position_id > 4; DELETE FROM positions WHERE id > 4; DELETE FROM passages WHERE id > 4; DELETE FROM segments WHERE id > 4; DELETE FROM items WHERE id > 4; INSERT INTO passages_fts(passages_fts) VALUES('rebuild')"); }
+  // Dec 26: "what has Nate Duncan learned this year" named one person and no subject, and the times he said he was wrong were never looked up
+  { add(150, "2026-12-06", "Gold Guy", "Yeah I was wrong on him, he cooked everyone tonight.", "positive", "guard one", "player_eval", "Gold Guy admits he was wrong that the guard only beats bad defenders."); add(151, "2026-12-07", "Gold Guy", "He is a fine rotation guy.", "positive", "guard two", "player_eval", "Gold Guy says the wing is expected to return in a week and is fine."); add(152, "2026-12-08", "Pod Host", "I was wrong too.", "positive", "guard one", "player_eval", "Pod Host admits he was wrong.");
+    const open = { ...plan, kind: "didhe" as const, players: [], teams: [], people: ["Gold Guy"], own: true }, a = await buildAnswerPack(open, { ...deps, search: async () => [] }), off = await buildAnswerPack({ ...open, own: false }, { ...deps, search: async () => [] });
+    ok(a.passages.find((p) => p.seg === 150)?.why.includes("moved") && a.passages.find((p) => p.seg === 151)?.why.includes("bigger") && !a.passages.some((p) => p.seg === 152), "one person, no subject: his changes of mind, then his bigger takes, nobody else's", a.passages.map((p) => [p.seg, p.why]));
+    ok(!off.passages.length && packHeader(a).includes("whole season") && !packHeader(off).includes("whole season"), "off: as before");
+    ok(["Duncan is shocked at how good they are", "better than he expected", "He expected the Thunder to be better"].every((x) => MOVED.test(x)) && !MOVED.test("Knueppel is expected to return"), "what counts as moving");
     db.exec("DELETE FROM position_entities WHERE position_id > 4; DELETE FROM position_quotes WHERE position_id > 4; DELETE FROM positions WHERE id > 4; DELETE FROM passages WHERE id > 4; DELETE FROM segments WHERE id > 4; DELETE FROM items WHERE id > 4; INSERT INTO passages_fts(passages_fts) VALUES('rebuild')"); }
   ok(packSystem("checkin", "Dec 22", null).length < 14000, "prompt size", packSystem("checkin", "Dec 22", null).length);
 

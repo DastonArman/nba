@@ -312,7 +312,7 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
     quick = false; o.send({ t: "status", d: "A ranking: reading more of the library" });
     const p2 = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); p2.usd += pl.usd; pl = p2;
   }
-  Object.assign(pl.plan, await extrasOn(env), quick ? { quick: true } : {}, o.follow?.keep.length ? { keep: o.follow.keep } : {}); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
+  Object.assign(pl.plan, await extrasOn(env, "", o.question), quick ? { quick: true } : {}, o.follow?.keep.length ? { keep: o.follow.keep } : {}); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
   const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
   let pack = await researchFor(env, pl.plan, o.question); if (o.follow) pack.talk = o.follow.note;

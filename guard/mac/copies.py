@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Runs on the Mac. Two jobs, both safe to repeat and to interrupt:
-  up    copy raw transcripts and speaker labels to the site's private storage (only new or changed files)
+  up    copy each posted episode's transcript, speaker labels, posted text and hand fixes to the site's private storage (only new or changed files)
   down  copy the newest database backup to this Mac, check every file against the backup's own fingerprints, keep the last 4
+Each run tells the site how it went, so a failed or missed one is mailed.
 Usage: copies.py up <pilot folder> [--dry-run]   |   copies.py down <backup folder>
 """
 import gzip, hashlib, json, os, shutil, sys, time, urllib.error, urllib.parse, urllib.request
@@ -11,10 +12,10 @@ TOKEN = os.environ.get("NBA_TOKEN") or open(os.path.expanduser("~/.config/nba-wh
 LIMIT = 40 * 1024 * 1024   # the site refuses larger files
 
 
-def call(path, data=None, tries=4):
+def call(path, data=None, tries=4, method=None):
     for i in range(tries):
         try:
-            req = urllib.request.Request(BASE + path, data=data, method="PUT" if data is not None else "GET",
+            req = urllib.request.Request(BASE + path, data=data, method=method or ("PUT" if data is not None else "GET"),
                                          headers={"authorization": "Bearer " + TOKEN, "content-type": "application/json", "user-agent": "nba-copies/1"})
             return urllib.request.urlopen(req, timeout=300).read()
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
@@ -88,23 +89,49 @@ def down(root):
 
 
 def find(pilot):
-    """Each episode folder holds the files of one episode; posted.json names it. FILES says which file is which."""
-    names = json.loads(os.environ.get("NBA_FILES", '{"asr": "asr.json", "labels": "labels.json"}'))
+    """The files of each posted episode. meta.json holds its id; engine.txt says which transcript was posted (none = whisper)."""
     for d in sorted(os.listdir(pilot)):
-        try:
-            ext = json.load(open(os.path.join(pilot, d, "posted.json")))["external_id"]
-        except (OSError, KeyError, ValueError, TypeError):
+        here = os.path.join(pilot, d)
+        if not os.path.exists(os.path.join(here, "posted.json")):
             continue
-        for kind, name in names.items():
-            if os.path.exists(os.path.join(pilot, d, name)):
-                yield ext, kind, os.path.join(pilot, d, name)
+        try:
+            ext = json.load(open(os.path.join(here, "meta.json")))["external_id"]
+        except (OSError, KeyError, ValueError, TypeError) as e:
+            print(f"skipped {d}: no episode id ({type(e).__name__})", file=sys.stderr)
+            continue
+        engine = os.path.join(here, "engine.txt")
+        parakeet = os.path.exists(engine) and open(engine).read().strip().startswith("parakeet")
+        files = {"asr": "parakeet.json" if parakeet else "whisper.json",
+                 "labels": "out/labeled.checked.json",
+                 "ingest": "ingest.json",          # exactly what was posted, after ad rules and name fixes
+                 "overrides": "overrides.json"}    # fixes made by hand; few episodes have them
+        for kind, name in files.items():
+            if os.path.exists(os.path.join(here, name)):
+                yield ext, kind, os.path.join(here, name)
+            elif kind != "overrides":
+                print(f"missing {d}/{name}", file=sys.stderr)
+
+
+def report(job, status, detail=""):
+    """Tells the site how a run went. The watchdog there mails a failed run, and a run that never came."""
+    try:
+        call("/api/heartbeat", json.dumps({"source": "mac-copy-" + job, "status": status, "detail": detail[-500:]}).encode(), method="POST")
+    except Exception as e:   # the copy itself matters more than the report
+        print(f"could not report to the site: {e}", file=sys.stderr)
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[1] not in ("up", "down"):
         raise SystemExit(__doc__)
-    if sys.argv[1] == "up":
-        folder = os.path.expanduser(sys.argv[2])
-        up(find(folder), os.path.join(folder, ".copied.json"), "--dry-run" in sys.argv)
-    else:
-        down(sys.argv[2])
+    job, dry = sys.argv[1], "--dry-run" in sys.argv
+    try:
+        if job == "up":
+            folder = os.path.expanduser(sys.argv[2])
+            up(find(folder), os.path.join(folder, ".copied.json"), dry)
+        else:
+            down(sys.argv[2])
+    except BaseException as e:
+        report(job, "failed", f"{type(e).__name__}: {e}")
+        raise
+    if not dry:
+        report(job, "ok")

@@ -34,7 +34,8 @@ export const deepOn = async (env: Env) => (await getSetting(env, "chat_depth")) 
 /** Finding more (answernames.ts): off until jobs_settings chat_wide = 1. Test packs whose version starts with "deepw" use it either way. */
 export const wideOn = async (env: Env) => (await getSetting(env, "chat_wide")) === "1";
 /** Two more switches, each off until its setting is 1. Test packs: "deepwn" = players, "deepwq" = players and the fast search. */
-export const extrasOn = async (env: Env, ver = ""): Promise<Pick<Plan, "byPlayer" | "quick" | "change">> => ({ byPlayer: /^deepw[nqc]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1"), change: ver.startsWith("deepwc") || (!ver && (await getSetting(env, "chat_change")) === "1") });
+/** chat_own: 1 = on, "test" = only for [selftest] questions, anything else = off. */
+export const extrasOn = async (env: Env, ver = "", question = ""): Promise<Pick<Plan, "byPlayer" | "quick" | "change" | "own">> => ({ own: !ver && ["1", ...(question.startsWith("[selftest]") ? ["test"] : [])].includes(String(await getSetting(env, "chat_own"))), byPlayer: /^deepw[nqc]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1"), change: ver.startsWith("deepwc") || (!ver && (await getSetting(env, "chat_change")) === "1") });
 export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
   team = teamFor(question, team);
   try {

@@ -112,7 +112,10 @@ await post("/api/ingest-segments", { items: [{ source: "Dunc'd On", external_id:
 const id = sql(`SELECT id FROM items WHERE external_id = 'pod:w-${run}'`)[0].id;
 sql(`UPDATE items SET ingested_at = datetime('now', '-31 hours'), ep_status = 'live' WHERE id = ${id}`);
 r = await watch();
-ok(keys(r).includes("extract_stale") && r.checks.extraction.waiting >= 1, "eligible episode waiting 31h: alert", JSON.stringify(r.checks.extraction));
+ok(!keys(r).includes("extract_stale"), "an old episode that only now became ready: no alert");
+sql(`UPDATE kb_report SET value = '{"${id}":${now() - 31 * 3600}}' WHERE key = 'watch:waiting'`);
+r = await watch();
+ok(keys(r).includes("extract_stale") && r.checks.extraction.waiting >= 1, "ready for 31h: alert", JSON.stringify(r.checks.extraction));
 sql(`INSERT INTO jobs (id, kind, target, slot, payload, status, max_attempts, run_after, created_at, updated_at) VALUES ('kb_advance:test1:0900', 'kb_advance', 'test1', '0900', '{"n":900}', 'pending', 3, ${now() + 3600}, ${now()}, ${now()}); INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('intake_last_start', '${now() - 3600}')`);
 r = await watch();
 ok(!keys(r).includes("extract_stale"), "tranche started 1h ago and running: no stale alert");

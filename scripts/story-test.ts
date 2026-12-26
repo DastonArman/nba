@@ -29,6 +29,7 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   ok(broke((d) => { d.reasons[1].text = "Markkanen had 27 points."; }).length === 1, "another player's points are caught");
   ok(broke((d) => { d.reasons[1].text = 'Hardy said "We wanted to run them off the line."'; }).length === 1, "a made-up quote is caught");
   ok(broke((d) => { d.reasons[1].text = "They had no answer for Wembanyama inside."; }).length === 1, "a name from outside the notes is caught");
+  ok(!broke((d) => { d.reasons[1].text = "They never solved the George-Markkanen pick-and-roll."; }).length && broke((d) => { d.reasons[1].text = "They never solved the Doncic-Markkanen pick-and-roll."; }).length > 0, "two players joined by a hyphen are two names, and both must be in the notes");
   ok(!broke((d) => { d.reasons[1].text = "The Knicks' defense never recovered."; d.players[0].detail = "Added 5 rebounds"; }).length, "a plural owner or a detail that opens with a verb is fine");
   ok(broke((d) => { d.reasons[1].text = "Utah had 61 paint points."; }).length === 1, "a number only heard in a clip is caught");
   ok(/First half shots\. UTAH: 8 of 20 on threes/.test(facts) && /Of Keyonte George's 17 assists, 7 were for threes/.test(facts) && /The bench scored 13 of 114\./.test(facts), "the notes say how each half was played, who set up what, and the bench");
@@ -60,6 +61,8 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   good.reasons.push(copy(good.reasons[0])); ok(await buildStory(env, r.id, now, { ask, notes }), "written"); ok(row().status === "ok" && Math.abs(row().usd - 0.013) < 1e-9, "the real cost replaces the hold");
   ok((await readStory(env, r.id)) === null && (await readStory(env, r.id, true)) !== null, "preview shows only when asked for");
   ok(!/fell apart/.test(await nightResults(env, r.night)) && /fell apart/.test(await nightResults(env, r.night, true)), "the night's list follows the same switch"); set("game_story", "on"); ok((await readStory(env, r.id)) !== null, "on shows everyone");
+  { const m = r.players.find((p) => p.full === "Lauri Markkanen")!, one = (stat: string, detail: string) => finish({ ...good, players: [{ name: m.full, effect: "helped", stat, detail }] }, [], notes, r)!.players[0].key;
+    ok(one("assists", `Had ${m.ast} assists.`) === `${m.pts} pts` && one("points", `Scored ${m.pts} points.`) === `${m.fgm} of ${m.fga}` && one("points", "Hit the big shots.") === `${m.pts} pts`, "the big number never repeats the line beside it"); }
   { set("game_story", "preview"); const get = async (p: Promise<Response>) => (await p).text(), [shut, peek, night, list] = await Promise.all([get(gamePage(env, r.id)), get(gamePage(env, r.id, { peek: true })), get(nightPage(env, r.night, true)), lastNight(env, "2026-12-25", true)]);
     ok(!/How it was won/.test(shut) && /What decided it/.test(shut) && /How it was won/.test(peek) && peek.includes(`/api/live/game/${r.id}?story=1`), "the real page shows it in preview only when asked, and keeps asking on refresh");
     ok(night.includes(`/game/${r.id}?story=1`) && /Jazz 127/.test(night) && /Last results · Wed, Dec 23/.test(list) && (await lastNight(env, "2026-12-25")) === "", "the night's page and the list under tonight's games"); set("game_story", "on"); }

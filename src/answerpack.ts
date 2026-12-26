@@ -218,6 +218,15 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     }
   })());
 
+  // "What has Nate Duncan learned this year" (his question, Dec 26 2026): one person and no subject. Four searches found 30 passages, many of them small talk, and none of the times he said he was wrong.
+  const own = plan.own && person && !named.length ? tick("own", (async () => {
+    const from = plan.days ? since : before, who = `%${person.toLowerCase().replace(/[%_]/g, "")}%`, sql = `${POS_SQL(d.visible)} AND lower(p.speaker) LIKE ? AND p.said_at >= ? AND p.speech_act = 'genuine' AND pe.role = 'primary'`;
+    const [big, may] = await Promise.all([load(`${sql} AND p.centrality IN ('headline','segment') ORDER BY (p.centrality = 'headline') DESC, p.said_at DESC LIMIT 2500`, [who, from]), load(`${sql} AND (${MOVED_SQL.map(() => "p.summary LIKE ?").join(" OR ")}) ORDER BY p.said_at DESC LIMIT 1500`, [who, from, ...MOVED_SQL.map((w) => `%${w}%`)])]);
+    const moved = may.filter((p) => MOVED.test(p.summary) && !NOT_MOVED.test(p.summary) && !p.relayed);
+    for (const [ps, n, why] of [[moved, 18, `${person} moved or was surprised`], [big, 14, `${person}'s bigger takes`]] as const) { const top = pickBriefs(fewEach(ps), used, n); for (const p of top) used.add(p.seg); add(top, why, 3); }
+    briefs.push(...moved.map((p) => ({ ...p, score: p.score + 3 })), ...big);
+  })()) : Promise.resolve();
+
   const pool = leagueWide ? tick("pool", (async () => {
     const from = plan.days ? since : plan.kind === "catchup" ? iso(new Date(now.getTime() - 30 * DAY)) : iso(new Date(now.getTime() - 60 * DAY));
     const rp = plan.rank_pool, facet = rp === "contracts" ? "p.facet LIKE '%contract%'" : rp === "injuries" ? "p.facet LIKE '%injur%'" : rp === "rookies" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%rookie%' OR p.facet = 'player_eval')" : plan.kind === "rank" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%eval%' OR p.facet LIKE '%rank%' OR p.facet LIKE '%outlook%' OR p.facet LIKE '%value%')" : "p.centrality IN ('headline','segment')", skill = skillOf(plan);
@@ -289,7 +298,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   })()) : Promise.resolve();
 
   const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes));
-  const [found, subjects] = await Promise.all([searches, counts, perSubject, pool, stats, topical]) as [{ seg: number; quote?: string }[][], Subject[], void, void, void, void];
+  const [found, subjects] = await Promise.all([searches, counts, perSubject, pool, stats, topical, own]) as [{ seg: number; quote?: string }[][], Subject[], void, void, void, void, void];
   found.forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${plan.queries[qi]}`, score: 5.5 - i * 0.35 }); } }));
 
   const passages = await tick("text", passagesFor(d, wants, R, plan, since, byName));
@@ -324,6 +333,13 @@ export function pickBriefs<T extends { seg: number; d: string; score: number; ro
   for (let i = 0; out.length < n && groups.some((g) => g[i]); i++) for (const g of groups) if (g[i] && out.length < n) out.push(g[i]);
   return out;
 }
+
+/** A summary that says the speaker himself moved, was wrong or was caught out: "admits he was wrong", "than he expected". Not "is expected to return", and not a view that merely differs from others. */
+export const MOVED = /\badmits?\b|\bwas wrong\b|\bchanged? (?:his|her|their) (?:mind|view|opinion)|\bunder-?estimat|\bover-?estimat|\b(?:is|was) (?:\w+ )?(?:surprised|shocked|stunned)\b|\b(?:he|she|had|having) (?:had )?expected |\b(?:had|having) thought |\bthan (?:he|she) (?:had |would have )?(?:expected|thought)|\bmore convinced\b|\b(?:has|have) come around\b|\bdoubted\b|\b(?:was|been) (?:very )?skeptical\b|\bno longer (?:thinks|believes|sees)\b|\bused to (?:think|believe|doubt)\b/i;
+const NOT_MOVED = /\b(?:not|isn't|wasn't|un)\s?surprised\b|\bwould (?:not )?be (?:\w+ )?(?:surprised|shocked)\b/i;
+const MOVED_SQL = ["admit", "was wrong", "chang", "underestimat", "overestimat", "surprised", "shocked", "stunned", "expected", "thought", "more convinced", "come around", "no longer", "used to", "doubted", "skeptical"];
+/** At most two takes on one player or team, so a favorite subject can't fill the list. */
+const fewEach = (ps: Pos[], n = 2) => { const c = new Map<string, number>(); return [...ps].sort((a, b) => b.score - a.score).filter((p) => { const k = c.get(p.entity) ?? 0; c.set(p.entity, k + 1); return k < n; }); };
 
 /** Speakers whose first and latest firm views lean opposite ways, as [first, latest] pairs, best rated first. */
 export function changedMinds(all: Pos[]): [Pos, Pos][] {
@@ -425,6 +441,7 @@ export function packHeader(p: AnswerPack): string {
   const L = [`Research for this question. Season started ${p.season_start}. ${full(p).length} passages come first, oldest first, from ${full(p)[0]?.date ?? "n/a"} to ${full(p)[full(p).length - 1]?.date ?? "n/a"}.${full(p).length < p.passages.length ? ` Then ${p.passages.length - full(p).length} more takes in one line each: use them to see what you would otherwise miss and who moved. They are summaries, so paraphrase them and never put them in quotation marks.` : ""}${p.passages.some((x) => x.short) ? " Under a passage, 'In short' says what was meant and who it is about; only the exact words after it can be quoted." : ""}`];
   for (const s of p.subjects) L.push(`${s.name}: mentioned ${s.turns} times in ${s.episodes} episodes this season, ${s.turns14} times in ${s.episodes14} episodes in the last 14 days (latest ${s.last ?? "none"}).${s.rated14.length ? ` Gold or Expert voices in the last 14 days: ${s.rated14.join(", ")}.` : ""}`);
   if (p.plan.change) L.push("This question compares before and after. Put first what compares the two directly: last season against this one, the team with him against without him, and what people said about the change when it happened. Give both sides of every number you use. Then say what else changed, so one move does not get all the credit or blame.");
+  if (p.plan.own && p.plan.people.length && !p.subjects.length) L.push("This is an open question about one person's whole season, so cover his range, newest first, under a few short headings. If it asks what he learned or changed his mind on, a lesson is a place where he moved: he says he was wrong, was surprised, or grew more or less sure. For each, give what he thought before, what he thinks now, and what moved him, with dates. An opinion he always held is not a lesson: leave it out.");
   if (isThin(p)) L.push("The shows have said very little about this. Right after the verdict write one plain sentence: 'Your shows have barely covered this, so this leans on the stats.' Then answer from the stats below.");
   const week = new Date(Date.parse(p.built) - 7 * DAY).toISOString().slice(0, 10), fresh = p.passages.map((x, i) => [i + 1, x] as const).filter(([, x]) => !x.gist && x.date >= week).sort((a, b) => b[1].tier - a[1].tier || b[1].date.localeCompare(a[1].date)).slice(0, 14).map(([i]) => i).sort((a, b) => a - b);
   if (fresh.length && fresh.length < p.passages.length) L.push(`The last seven days: ${fresh.map((i) => `[${i}]`).join(" ")}. Read these twice. Where one of them disagrees with an older passage, the older one is history.`);

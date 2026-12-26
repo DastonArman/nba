@@ -5,7 +5,7 @@ import { ELIGIBLE_SQL, INTAKE_DDL, notOnboarded } from "./kbintake";
 
 /**
  * Watchdog (Dec 16 2026, after the Dec 13-15 silent stall). Runs every 30 minutes, $0 (D1 reads, a few writes, one optional push).
- * - Detects: intake paused too long, episodes waiting for extraction, no new episodes, the Mac daily job failing or going quiet,
+ * - Detects: intake paused too long, episodes ready for extraction but left waiting, no new episodes, the Mac daily job failing or going quiet,
  *   a self-re-enqueueing job chain that died, dead jobs, a stalled tranche, the kill switch.
  * - Auto-fixes only what is safe: revives dead chains (kb_intake, kb_embed, kb_passages, kb_judge, kb_monitor), retries a stalled
  *   tranche once, resumes intake when a pause reaches its intake_paused_until (never an integrity pause).
@@ -73,6 +73,15 @@ export async function recordHeartbeat(env: Env, b: { source?: unknown; status?: 
   return hb;
 }
 
+/** `up` runs after each daily job and `down` every Sunday, so 3 or 8.5 days without a good one means it was missed. A copy that never reported is not running yet. */
+export function macCopyAlerts(job: "up" | "down", hb: Heartbeat | null, t: number): Alert[] {
+  if (!hb) return [];
+  const what = job === "down" ? "The weekly copy of the backup to the Mac" : "The copy of the Mac's transcripts to storage", fix = "On the Mac, run guard/mac/copies.py again and read its last line (guard/README.md, Copies outside Cloudflare).";
+  if (hb.status === "failed") return [{ key: `mac_copy_failed:${job}`, msg: `${what} failed: ${(hb.detail ?? "").trim().split("\n").pop() || "no detail"}`.slice(0, 300), fix }];
+  const days = (t - (hb.last_ok ?? hb.at)) / (24 * H);
+  return days > (job === "down" ? 8.5 : 3) ? [{ key: `mac_copy_silent:${job}`, msg: `${what} has not run for ${Math.floor(days)} days.`, fix }] : [];
+}
+
 export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; alerts: Alert[]; fixed: string[]; checks: Record<string, unknown> }> {
   const alerts: Alert[] = [], fixed: string[] = [], checks: Record<string, unknown> = {};
   const one = async <T = any>(sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).first<T>()) as T;
@@ -94,9 +103,11 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   }
 
   // 2. extraction freshness: episodes intake would take, still waiting
-  const elig = (await env.DB.prepare(ELIGIBLE_SQL).bind(JSON.stringify(await notOnboarded(env))).all<{ item_id: number; ingested_at: string }>()).results;
-  const oldest = elig.reduce((m, r) => (r.ingested_at < m ? r.ingested_at : m), "9999");
-  const waitH = elig.length ? Math.round((t - Date.parse(oldest.replace(" ", "T") + "Z") / 1000) / H) : 0;
+  const elig = (await env.DB.prepare(ELIGIBLE_SQL).bind(JSON.stringify(await notOnboarded(env))).all<{ item_id: number }>()).results;
+  // counted from the first check that found the episode ready: an old episode can become ready today (show unhidden, text replaced), and ingested_at would call that a two-week wait
+  const seen = (await getR<Record<string, number>>(env, "watch:waiting")) ?? {}, ready = Object.fromEntries(elig.map((r) => [r.item_id, seen[r.item_id] ?? t]));
+  await putR(env, "watch:waiting", ready);
+  const waitH = elig.length ? Math.round((t - Math.min(...Object.values(ready))) / H) : 0;
   const lastDone = (await one<any>("SELECT MAX(done_at) m FROM kb_done_items WHERE tranche > 0"))?.m ?? 0;
   checks.extraction = { waiting: elig.length, oldest_wait_h: waitH, hours_since_tranche_done: lastDone ? Math.round((t - lastDone) / H) : null };
   // a tranche that is running and was started recently is the fix in progress (e.g. a newly onboarded show's backlog), not a stall
@@ -125,6 +136,9 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   const lastBeat = Math.max(first, hb?.at ?? 0);
   if (hb?.status === "failed") alerts.push({ key: "mac_failed", critical: true, msg: `Mac daily run failed: ${(hb.detail ?? "").split("\n").filter(Boolean).slice(-1)[0] ?? "no detail"}`.slice(0, 300), fix: macFix(hb.detail ?? "") });
   else if (t - lastBeat > MAC_SILENT_H * H) alerts.push({ key: "mac_silent", msg: `No heartbeat from the Mac daily job for ${Math.round((t - lastBeat) / H)}h`, fix: "The Mac may be asleep, logged out, or launchd may not be running ops/run_daily.sh. Ask the Mac thread to check (do not assume it is off): launchctl print gui/$UID/com.dastonarman.nba-daily, then run ops/run_daily.sh." });
+
+  // 4b. the Mac's own copies (guard/mac/copies.py)
+  for (const job of ["up", "down"] as const) alerts.push(...macCopyAlerts(job, await getR<Heartbeat>(env, `hb:mac-copy-${job}`), t));
 
   // 5. job chains that re-enqueue themselves: a dead last link stops them forever. Revive (safe: each handler is idempotent per tick).
   const revives = (await getR<Record<string, number[]>>(env, "watch:revives")) ?? {};
