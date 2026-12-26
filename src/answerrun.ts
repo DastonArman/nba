@@ -43,23 +43,25 @@ export async function planQuestion(env: Env, question: string, team: string | nu
   } catch { return { plan: { ...planFallback(question), deep, wide: deep && wide }, usd: 0, fallback: true }; }
 }
 
-export async function researchFor(env: Env, plan: Plan, question = ""): Promise<AnswerPack> {
+export async function researchFor(env: Env, plan: Plan, question = "", rerank?: string): Promise<AnswerPack> {
   const q = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
   plan = { ...plan, change: !!plan.change && comparesPast(question) };
   const pack = await within(RESEARCH_MS, buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
-    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
+    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(rerank ? { rerank_variant: rerank } : o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
   }));
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
+  const tx = Date.now(), tick = <T>(k: string, p: Promise<T | null>) => p.then((v) => { pack.ms[`x_${k}`] = Date.now() - tx; return v; });
   const [chart, now, facts, past, game] = await Promise.all([
-    question && env.STATS_DB ? extra(chartFor(question, plan, pack.subjects.map((s) => s.name), q(env.STATS_DB))) : null,
-    plan.kind === "didhe" ? null : extra(teamsAsked(env, pack).then((t) => (t.length || !pack.subjects.length ? nowNote(t) : null))),
-    env.STATS_DB ? extra(factNotes(q(env.STATS_DB), pack, question)) : null,
+    question && env.STATS_DB ? tick("chart", extra(chartFor(question, plan, pack.subjects.map((s) => s.name), q(env.STATS_DB)))) : null,
+    plan.kind === "didhe" ? null : tick("now", extra(teamsAsked(env, pack).then((t) => (t.length || !pack.subjects.length ? nowNote(t) : null)))),
+    env.STATS_DB ? tick("facts", extra(factNotes(q(env.STATS_DB), pack, question))) : null,
     plan.change ? extra(teamsAsked(env, pack).then((t) => (t.length ? lastSeasonNote(t) : null))) : null,
-    question ? extra(teamsAsked(env, pack).then((t) => gameNote(env, question, t))) : null,
+    question ? tick("game", extra(teamsAsked(env, pack).then((t) => gameNote(env, question, t)))) : null,
   ]);
+  pack.ms.extras = Date.now() - tx;
   pack.chart = chart; if (past) pack.notes.unshift(past); if (now) pack.notes.unshift(now); if (facts) pack.notes.unshift(...facts); if (game) pack.notes.unshift(game);
   if (pack.chart) pack.notes.push(chartNote(pack.chart));
   return byTheme(pack);
@@ -136,8 +138,8 @@ const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
 ];
 const SONNET = "claude-sonnet-5-6";
-const EST: Record<string, number> = { q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
-const QUICK = "(substr(arm, 1, 2) = 'q_' OR substr(arm, 1, 5) = 'mist_')";
+const EST: Record<string, number> = { qs_fb: 0.001, qs_base: 0.005, qs_none: 0.005, qe_low_8: 0.02, q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
+const QUICK = "(substr(arm, 1, 2) = 'q_' OR substr(arm, 1, 3) = 'qe_' OR substr(arm, 1, 3) = 'qs_' OR substr(arm, 1, 5) = 'mist_')";
 /** The Quick-mode writer test (Dec 26 2026, his $1) has its own cap, so the main taste cap, which was nearly spent, neither stops it nor gets its money. */
 export const QUICK_CAP_USD = 1.3;
 export const quickSpent = async (env: Env) => (await env.DB.prepare(`SELECT COALESCE(SUM(usd),0) s FROM taste_runs WHERE ${QUICK}`).first<{ s: number }>())?.s ?? 0;
@@ -188,8 +190,8 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
   await env.DB.prepare("UPDATE taste_runs SET status = 'error', error = 'timed out' WHERE status = 'running' AND at < ?").bind(Math.floor(Date.now() / 1000) - 900).run();
   let rows = (await env.DB.prepare("SELECT * FROM taste_runs WHERE status = 'queued' ORDER BY CASE WHEN arm = 'pack' THEN 0 WHEN arm = 'must' THEN 1 WHEN arm LIKE 'grade%' THEN 3 ELSE 2 END, id LIMIT ?").bind(per).all<any>()).results;
   if (!rows.length) { await setSetting(env, "taste_run", "0"); return; }
-  const need = rows.reduce((a, r) => a + (EST[r.arm] ?? (/^(q_|mist_)/.test(r.arm) ? 0.03 : 0.2)), 0);
-  const quickNeed = rows.filter((r) => /^(q_|mist_)/.test(r.arm)).reduce((a, r) => a + (EST[r.arm] ?? 0.03), 0);
+  const need = rows.reduce((a, r) => a + (EST[r.arm] ?? (/^(q_|qe_|qs_|mist_)/.test(r.arm) ? 0.03 : 0.2)), 0);
+  const quickNeed = rows.filter((r) => /^(q_|qe_|qs_|mist_)/.test(r.arm)).reduce((a, r) => a + (EST[r.arm] ?? 0.03), 0);
   if (quickNeed && (await quickSpent(env)) + quickNeed > QUICK_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:quick_stopped', ?)").bind(`quick cap $${QUICK_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
   if ((await tasteSpent(env)) + (need - quickNeed) > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
   const at = Math.floor(Date.now() / 1000);
@@ -202,6 +204,21 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
     const t0 = Date.now(); let usd = 0;
     try {
       if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); continue; }
+      if (r.arm === "qs_fb") { // search timing only, with no planning call: the rule-based plan, so the search can start at once
+        const pl = { plan: { ...planFallback(r.question), deep: false, wide: false } }, pack = await researchFor(env, { ...pl.plan, quick: true }, r.question);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', metrics=?, usd=0, ms=? WHERE id=?").bind(JSON.stringify({ plan_ms: 0, search_ms: Date.now() - t0, stages: pack.ms, passages: pack.passages.length, chars: pack.chars, segs: pack.passages.map((x) => x.seg), plan: pack.plan, subjects: pack.subjects.map((x) => x.name) }), Date.now() - t0, r.id).run(); continue;
+      }
+      if (r.arm === "qs_base" || r.arm === "qs_none") { // search timing only (no writer): plan, then research, with every stage's time and the passages kept
+        const pl = await planQuestion(env, r.question, null, false, false), tPlan = Date.now() - t0, pack = await researchFor(env, { ...pl.plan, quick: true }, r.question, r.arm === "qs_none" ? "none" : undefined); usd = pl.usd;
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ plan_ms: tPlan, search_ms: Date.now() - t0 - tPlan, stages: pack.ms, passages: pack.passages.length, chars: pack.chars, segs: pack.passages.map((x) => x.seg) }), usd, Date.now() - t0, r.id).run(); continue;
+      }
+      const qe = /^qe_(none|low|medium|high)_(\d+)$/.exec(r.arm); // Quick wait test (Daston's card, Dec 26 2026, about 15c): plan, search and write live, each timed, nothing reused. No pack is saved, so the main cap is untouched.
+      if (qe) {
+        const pl = await planQuestion(env, r.question, null, false, false), tPlan = Date.now() - t0, pack = await researchFor(env, { ...pl.plan, quick: true }, r.question), tFound = Date.now() - t0;
+        let first = 0; const w = await pickAndWrite(env, pack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, effort: qe[1], take: +qe[2], live: { text: () => { first ||= Date.now() - t0; }, restart: () => undefined } }); usd = pl.usd + w.usd;
+        const { text: raw } = readMarks(stamp(w.text, w.pack).text, w.pack);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(raw, w.text, JSON.stringify({ plan_ms: tPlan, found_ms: tFound, first_word_ms: first, search_ms: tFound - tPlan, write_ms: w.writeMs, words: raw.split(/\s+/).length, passages: w.pack.passages.length, plan_fallback: pl.fallback, total_ms: Date.now() - t0 }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run(); continue;
+      }
       let row = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>();
       if (!row) {
         const pl = await planQuestion(env, r.question, null, String(r.ver).startsWith("deep"), String(r.ver).startsWith("deepw")), pack = await researchFor(env, { ...pl.plan, ...(await extrasOn(env, String(r.ver))) }, r.question), js = JSON.stringify(pack);

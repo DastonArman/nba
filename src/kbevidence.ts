@@ -62,7 +62,7 @@ export async function getEvidence(env: Env, a: Record<string, any>, withCoverage
   const excl = new Set<number>(Array.isArray(a.exclude_segment_ids) ? a.exclude_segment_ids.map(Number).filter(Number.isFinite).slice(0, 100) : []);
   const T0 = Date.now(), tm: Record<string, number> = {};
   const tick = async <T,>(k: string, p: Promise<T>): Promise<T> => { const t = Date.now(); try { return await p; } finally { tm[k] = Date.now() - t; } };
-  const rv = String(a.rerank_variant ?? (await getSetting(env, "ev_rerank"))), variant: "gpt50" | "gpt25" | "bge" | "l33" | "l4s" = rv === "gpt25" || rv === "bge" || rv === "l33" || rv === "l4s" ? rv : "gpt50";
+  const rv = String(a.rerank_variant ?? (await getSetting(env, "ev_rerank"))), variant: "gpt50" | "gpt25" | "bge" | "l33" | "l4s" | "none" = rv === "gpt25" || rv === "bge" || rv === "l33" || rv === "l4s" || rv === "none" ? rv : "gpt50";
   // Independent steps run together: keyword turns, passage lists, meaning search over positions, entity detection.
   const [seg, pl, meaningAll, entity] = await Promise.all([
     tick("seg", searchSegments(env, { query, ...filt, limit: 10 })),
