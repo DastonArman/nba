@@ -11,6 +11,8 @@ Every pull request gets its own copy of the site, at a stable address that Cloud
 - **No paid model keys:** a chat question ends in "ANTHROPIC_API_KEY not set" until a key is added to the Previews base settings.
 - **Its own chat objects:** Cloudflare makes and deletes them with the copy.
 
+A copy takes its three secrets (test password, session, ingest) from the Previews base settings once, when it is first made. After changing one there, delete the copy on Cloudflare and push again. A sign-in that answers 500 means the secrets are missing.
+
 The address is public, so the site's own login guards it. Sign in as Daston with the test password (in the project's files, not here).
 
 ## A change to the database

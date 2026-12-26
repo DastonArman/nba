@@ -50,5 +50,5 @@ database_id = "a66787c0-1e42-4617-8ce8-5a3d0adc8554"
 # Only while restoring: an empty database to restore into (README.md).
 [[d1_databases]]
 binding = "RESTORE"
-database_name = "nba-kb-preview"
-database_id = "ecf07b07-953e-4a10-ad4f-bbe223bff290"
+database_name = "nba-stats-preview"
+database_id = "4a001076-3670-4a8b-9e2a-ad7596128dea"
