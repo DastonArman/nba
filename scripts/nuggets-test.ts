@@ -9,6 +9,6 @@ const ps = [
 ];
 const n = nuggetsOf(ps as any);
 ok(n.length === 2, `two lines, got ${n.length}`);
-ok(n[0].includes("124 offensive rating") && n[0].endsWith("Zach Lowe, Dec 14"), "first line carries the number, speaker and date: " + n[0]);
+ok(n[0].includes("124 offensive rating") && n[0].endsWith("Lowe, Dec 14"), "first line carries the number, speaker and date: " + n[0]);
 for (const l of n) { const body = l.slice(1, l.indexOf("”")); ok(body.split(" ").length <= 15, "at most 15 words"); ok(ps.some((p) => p.text.includes(body)), "exact words from a passage: " + body); }
 console.log(bad ? `${bad} failed` : "nuggets: all ok"); process.exit(bad ? 1 : 0);

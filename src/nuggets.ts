@@ -15,7 +15,7 @@ export function nuggetsOf(passages: Passage[], max = 6): string[] {
     const sents = clean(p.text).split(/(?<=[.!?])\s+/).map((s) => s.replace(FILLER, "").replace(/^[“"…\s]+|[”"…\s]+$/g, "")).filter((s) => { const n = s.split(" ").length; return n >= 8 && n <= 15; });
     const pick = sents.find((s) => /\d/.test(s)) ?? sents.find((s) => /\b[A-Z][a-z]{2,}\b/.test(s.slice(1)));
     if (!pick || !p.speaker) continue;
-    seen.add(key); out.push(`“${pick}” ${p.speaker}, ${day(p.date)}`);
+    seen.add(key); out.push(`“${pick}” ${p.speaker.trim().split(" ").slice(-1)[0]}, ${day(p.date)}`);
     if (out.length >= max) break;
   }
   return out;
