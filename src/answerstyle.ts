@@ -163,3 +163,16 @@ const DEEP_SAMPLE: Partial<Record<Kind, string>> = {
 - **The case for him:** Theo Brandt points out that he went away from it in December and the offense barely moved. That says the talent is the limit, though it was only five games.`,
 };
 export const DEEP: StyleOver = { core: DEEP_CORE, form: DEEP_FORM, sample: DEEP_SAMPLE };
+/**
+ * Quick mode (Daston, Dec 26 2026: Quick "doesn't need to be super short"): the default style with its 60 to 110 word block replaced by a 200 to 250 word one.
+ * For the writer test (taste_runs sver "quick1"); not used by the site.
+ */
+const QUICK_BLOCK = `Quick answer length. These rules win over anything above or below that disagrees, including the word counts.
+- 200 to 250 words in all: a bold verdict of at most two short sentences, then two or three short sections with 5 to 7 bullets in all. Quick means fast to read, not skimpy: every bullet carries its reason or its stat, never just a claim. A ranking or a one-fact question may be shorter.
+- Never pad and never repeat the verdict.
+- Every point must be said outright by a passage or a current stat. If it is only true once you glue two passages together, cut it.
+- One game, one lineup or one play never stands for the whole season. Cut it, or say it was one game.
+- A view more than three weeks old goes in only when nothing newer covers the point, and then with its date.
+- Still say why, and still say what looks real and what will fade.`;
+const QUICK_CORE = CORE.slice(0, CORE.indexOf(LAST_BLOCK)) + QUICK_BLOCK;
+export const QUICK: StyleOver = { core: QUICK_CORE };
