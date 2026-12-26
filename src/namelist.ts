@@ -2,6 +2,8 @@
  *  A mention is saved as a key of `names`, as a topic, or as unsure. The database refuses anything else (migrations/0017_names.sql). */
 import type { Env } from "./ingest";
 import { getSetting, setSetting } from "./jobs";
+import { caught } from "./log";
+import { findPeople, type Found } from "./namefind";
 import { bareOf, buildIndex, certain, holdOut, matchNames, nameKey, nameNorm, OFTEN, SHORT_FIRST, type Match, type Mention, type NameIndex, type NameKind, type NameRow, type Passage } from "./names";
 import { ORGS, PEOPLE, SPELLINGS, TOPICS, VOICES } from "./nameseed";
 
@@ -93,22 +95,39 @@ export async function keyFor(q: Q, text: string): Promise<Known | null> {
   const one = <T,>(a: T[]) => (a.length === 1 ? a[0] : null), full = rows.filter((r) => nameNorm(r.name) === norm);
   return one(rows.filter((r) => r.spelt)) ?? one(full.filter((r) => r.active)) ?? (full.length ? one(full) : null) ?? one(rows.filter((r) => r.active)) ?? one(rows);
 }
+/** The teams a confirmed player was on, season by season, so an old take is read with the right team in mind. "2025-26 New Orleans Pelicans; 2026-27 Brooklyn Nets, New Orleans Pelicans". Null when there is no record. */
+export async function teamHistory(env: Env, statsId: number, seasons = 6): Promise<string | null> {
+  if (!env.STATS_DB) return null;
+  const by = new Map<string, string[]>();
+  for (const r of await qOf(env.STATS_DB)("SELECT p.season s, t.name n FROM player_teams p JOIN teams t ON t.team_id = p.team_id WHERE p.player_id = ? ORDER BY p.season, t.name", [statsId])) by.set(r.s, [...(by.get(r.s) ?? []), r.n]);
+  return by.size ? [...by].slice(-seasons).map(([s, n]) => `${s} ${n.join(", ")}`).join("; ") : null;
+}
 /** Has the library been switched to confirmed names? */
 export const namesLive = async (env: Env): Promise<boolean> => { try { await env.DB.prepare("SELECT who FROM position_entities LIMIT 0").all(); return true; } catch { return false; } };
 
 // ---------- linking mentions ----------
 let ixCache: { at: number; db: D1Database; ix: NameIndex } | null = null;
 const tableAt = async (env: Env, name: string) => !!(await env.DB.prepare("SELECT 1 x FROM sqlite_master WHERE type = 'table' AND name = ?").bind(name).first());
+/** Each current player's teams by season, from the stats database (player_teams). */
+async function seasonTeams(env: Env, names: any[]): Promise<NameIndex["seasons"]> {
+  const out: NameIndex["seasons"] = new Map(), byId = (kind: string) => new Map(names.filter((n) => n.kind === kind && n.stats_id != null).map((n) => [n.stats_id as number, n.key as string])), who = byId("person"), team = byId("team");
+  for (const r of await qOf(env.STATS_DB!)("SELECT t.player_id p, t.team_id t, t.season s FROM player_teams t JOIN players p ON p.player_id = t.player_id WHERE p.active = 1")) {
+    const k = who.get(r.p), t = team.get(r.t); if (!k || !t) continue;
+    const by = out.get(k) ?? new Map<number, Set<string>>(), y = +String(r.s).slice(0, 4); by.set(y, (by.get(y) ?? new Set<string>()).add(t)); out.set(k, by);
+  }
+  return out;
+}
 export async function nameIndex(env: Env): Promise<NameIndex> {
   if (ixCache && ixCache.db === env.DB && Date.now() - ixCache.at < 600_000) return ixCache.ix;
   const q = qOf(env.DB), live = await namesLive(env);
-  const [names, sp, often, off] = await Promise.all([q("SELECT key, name, kind, active, team FROM names"), q("SELECT spelling, key FROM name_spellings"),
+  const [names, sp, often, off] = await Promise.all([q("SELECT key, name, kind, active, team, stats_id FROM names"), q("SELECT spelling, key FROM name_spellings"),
     q(`SELECT e.${live ? "heard" : "entity"} t, json_group_array(DISTINCT p.item_id) items FROM position_entities e JOIN positions p ON p.id = e.position_id GROUP BY 1`), getSetting(env, "names_exact_only")]);
   if (names.length < 1000) throw new Error(`the name list looks incomplete (${names.length} names)`);
   const ix = buildIndex(names as NameRow[], sp as { spelling: string; key: string }[], TOPICS.split(";")), heard = new Map<string, Set<number>>();
   for (const r of often) { const k = nameNorm(r.t), s = heard.get(k) ?? new Set<number>(); for (const i of JSON.parse(r.items)) s.add(i); heard.set(k, s); }
   for (const [k, s] of heard) if (s.size >= OFTEN) ix.frequent.add(k);
   ix.exactOnly = off === "1";
+  if ((await getSetting(env, "names_dated")) === "on") ix.seasons = await seasonTeams(env, names);
   ixCache = { at: Date.now(), db: env.DB, ix };
   return ix;
 }
@@ -129,22 +148,22 @@ const saveRows = (env: Env, table: string, rows: ReturnType<typeof rowOf>[]): D1
 /** The names of one freshly extracted passage, ready to save. The rest of the episode counts as evidence too. */
 export async function saveMentions(env: Env, itemId: number, ms: Heard[]): Promise<D1PreparedStatement[]> {
   if (!ms.length) return [];
-  const ix = await nameIndex(env), show = await env.DB.prepare("SELECT s.name FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?").bind(itemId).first<{ name: string }>();
+  const ix = await nameIndex(env), show = await env.DB.prepare("SELECT s.name, i.published_at day FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?").bind(itemId).first<{ name: string; day: string }>();
   const item = new Set((await qOf(env.DB)("SELECT DISTINCT e.who FROM position_entities e JOIN positions p ON p.id = e.position_id WHERE p.item_id = ? AND e.how IN ('exact','spelling')", [itemId])).map((r) => r.who as string));
-  const r = matchNames(ms.map((m) => ({ text: m.heard, raw: m.raw })), { item, showTeam: teamOfShow(show?.name ?? "", ix) }, ix);
+  const r = matchNames(ms.map((m) => ({ text: m.heard, raw: m.raw })), { item, showTeam: teamOfShow(show?.name ?? "", ix), on: show?.day }, ix);
   return saveRows(env, "position_entities", ms.map((m, i) => rowOf(m, r[i])));
 }
 
-interface Row extends Heard { block: number; item: number; show: string; who?: string | null }
+interface Row extends Heard { block: number; item: number; show: string; day: string | null; who?: string | null }
 /** Whole episodes at once: passages with their evidence. */
 function passages(rows: Row[], ix: NameIndex): (Passage & { rows: Row[] })[] {
   const by = new Map<number, Row[]>(), items = new Map<number, Set<string>>();
   for (const r of rows) by.set(r.block, [...(by.get(r.block) ?? []), r]);
   const ms = (rs: Row[]): Mention[] => rs.map((r) => ({ text: r.heard, raw: r.raw }));
   for (const rs of by.values()) { const s = items.get(rs[0].item) ?? new Set<string>(); for (const k of certain(ms(rs), ix)) s.add(k); items.set(rs[0].item, s); }
-  return [...by.values()].map((rs) => ({ rows: rs, ms: ms(rs), item: items.get(rs[0].item)!, showTeam: teamOfShow(rs[0].show, ix) }));
+  return [...by.values()].map((rs) => ({ rows: rs, ms: ms(rs), item: items.get(rs[0].item)!, showTeam: teamOfShow(rs[0].show, ix), on: rs[0].day }));
 }
-const READ = (table: string, cols: string) => `SELECT e.position_id, ${cols}, e.role, e.inferred, p.block_id block, p.item_id item, s.name show FROM ${table} e JOIN positions p ON p.id = e.position_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id`;
+const READ = (table: string, cols: string) => `SELECT e.position_id, ${cols}, e.role, e.inferred, p.block_id block, p.item_id item, p.said_at day, s.name show FROM ${table} e JOIN positions p ON p.id = e.position_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id`;
 const OLD = "e.entity heard, e.raw_mention raw", NEW = "e.heard, e.raw_mention raw, e.who";
 
 /** Link a few more episodes from the old table into the new one. Works before the switch (filling the copy) and after it (picking up anything saved in between). */
@@ -186,6 +205,19 @@ export async function retryUnsure(env: Env): Promise<{ tried: number; linked: nu
     for (const b of chunks(up, 80)) await env.DB.batch(b);
   }
   return { tried, linked };
+}
+
+/** Before teams by season are used: what they would change. Writes nothing but the report. */
+export async function datedReport(env: Env) {
+  const q = qOf(env.DB), old = { ...(await nameIndex(env)), seasons: new Map() }, ix = { ...old, seasons: await seasonTeams(env, await q("SELECT key, kind, stats_id FROM names WHERE stats_id IS NOT NULL")) }, n = { same: 0, now_linked: 0, now_unsure: 0, other_person: 0 }, what = new Map<string, number>();
+  const ids = (await q("SELECT DISTINCT p.item_id id FROM position_entities e JOIN positions p ON p.id = e.position_id WHERE e.topic = 0 AND (e.who IS NULL OR e.how IN ('sound','surname'))")).map((r) => r.id as number);
+  for (const c of chunks(ids, 40)) for (const p of passages((await q(`${READ("position_entities", NEW)} WHERE p.item_id IN (SELECT value FROM json_each(?))`, [JSON.stringify(c)])) as Row[], ix)) {
+    const a = matchNames(p.ms, p, old), b = matchNames(p.ms, p, ix); a.forEach((x, i) => {
+      const was = "who" in x ? x.who : null, is = "who" in b[i] ? (b[i] as { who: string }).who : null; if (was === is) { n.same++; return; }
+      n[!was ? "now_linked" : !is ? "now_unsure" : "other_person"]++; const k = `${p.ms[i].text}: ${was ?? "unsure"} > ${is ?? "unsure"} (${String(p.on).slice(0, 7)}, item ${p.rows[0].item})`; what.set(k, (what.get(k) ?? 0) + 1); });
+  }
+  const week = (await q(`${READ("position_entities", NEW)} WHERE p.said_at >= ? AND p.variant = 'main'`, [new Date(Date.now() - 8 * 86400_000).toISOString().slice(0, 10)])) as Row[], h = [old, ix].map((x) => { const r = holdOut(passages(week, x), x); return { n: r.n, wrong: r.wrong, guessed: r.guessed, worst: r.worst.slice(0, 4) }; });
+  return { at: new Date().toISOString(), players: ix.seasons.size, ...n, holdout_before: h[0], holdout_after: h[1], what: [...what].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} x${v}`) };
 }
 
 /** Nobody is named: a role label on a show, or a source the speaker kept anonymous. */
@@ -230,6 +262,18 @@ export async function checkNames(env: Env, now = new Date()): Promise<NamesCheck
 
 // ---------- schedule ----------
 const report = (env: Env, key: string, v: unknown) => env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(key, JSON.stringify(v)).run();
+/** Once a week (Mondays, or the next day the job runs): look for people nobody typed in, and add the ones with proof. A failed search is tried again the next day. */
+async function weeklyFind(env: Env, now: Date): Promise<number> {
+  if ((await getSetting(env, "names_find")) !== "on") return 0;
+  const last = await getSetting(env, "names_find_day"), days = last ? (now.getTime() - Date.parse(last)) / 86400_000 : 99; if (days < 6.5) return 0;
+  try {
+    const r = await findPeople(env, now); await addFound(env, r.add); await report(env, "names:found", r); await setSetting(env, "names_find_day", now.toISOString().slice(0, 10)); return r.add.length;
+  } catch (e) { caught("weekly name search")(e); return 0; }
+}
+export async function addFound(env: Env, add: Found[]): Promise<void> {
+  for (const c of chunks(add.map((f) => { const norm = nameNorm(f.name); return { key: nameKey(f.name), name: f.name, norm, bare: bareOf(norm), kind: "person", birth_year: f.birth, role: f.role, active: 0, team: null, stats_id: null, proof: f.proof }; }), 500)) await env.DB.prepare(ADD).bind(JSON.stringify(c)).run();
+  ixCache = null;
+}
 /** Every minute, driven by jobs_settings names_job: "fill" makes the list and links the copy, then moves itself to "ready"; "on" is the daily upkeep after the switch. Anything else does nothing. */
 export async function namesTick(env: Env, now = new Date()): Promise<void> {
   const job = await getSetting(env, "names_job");
@@ -238,11 +282,15 @@ export async function namesTick(env: Env, now = new Date()): Promise<void> {
     for (const t0 = Date.now(); Date.now() - t0 < 40_000;) { const r = await relinkSome(env); if (r.left) continue; await report(env, "names:relink", await relinkReport(env)); await setSetting(env, "names_job", "ready"); return; }
     return;
   }
+  if (job === "on") { // two one-off trials, asked for by hand: each writes a report and changes nothing else
+    if ((await getSetting(env, "names_dated")) === "try") { await setSetting(env, "names_dated", "tried"); await report(env, "names:dated", await datedReport(env)); return; }
+    if ((await getSetting(env, "names_find")) === "try") { await setSetting(env, "names_find", "tried"); await report(env, "names:found", await findPeople(env, now)); return; }
+  }
   if (job !== "on" || now.getUTCHours() < 8 || !(await namesLive(env))) return;
   const day = now.toISOString().slice(0, 10); if ((await getSetting(env, "names_day")) === day) return;
   await setSetting(env, "names_day", day);
-  const list = await syncNames(env), late = await relinkSome(env, 200), again = list.added || list.new_spellings || (await getSetting(env, "names_retry")) === "1" ? await retryUnsure(env) : null;
+  const list = await syncNames(env), found = await weeklyFind(env, now), late = await relinkSome(env, 200), again = found || list.added || list.new_spellings || (await getSetting(env, "names_retry")) === "1" ? await retryUnsure(env) : null;
   await setSetting(env, "names_retry", "0");
   const voices = (await tableAt(env, "voices")) ? await linkVoices(env) : null;
-  await report(env, "names:list", { at: now.toISOString(), ...list, late, again, voices }); await report(env, "names:check", await checkNames(env, now));
+  await report(env, "names:list", { at: now.toISOString(), ...list, found, late, again, voices }); await report(env, "names:check", await checkNames(env, now));
 }
