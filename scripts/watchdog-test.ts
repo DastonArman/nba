@@ -1,0 +1,37 @@
+/** The watchdog's "episodes waiting" alarm (src/kbwatch.ts) on a database made from the real migrations, with the clock moved by hand. Run: npm run test:watchdog */
+import { DatabaseSync } from "node:sqlite";
+import * as fs from "fs";
+import { runWatch } from "../src/kbwatch";
+
+let fails = 0, n = 0;
+const ok = (c: unknown, msg: string, more: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", msg, more); } };
+function d1(db: DatabaseSync): any {
+  const stmt = (sql: string, args: unknown[] = []): any => ({ bind: (...a: unknown[]) => stmt(sql, a), first: async () => db.prepare(sql).get(...(args as any[])) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...(args as any[])) }), run: async () => { const r = db.prepare(sql).run(...(args as any[])); return { meta: { changes: Number(r.changes) } }; } });
+  return { prepare: (sql: string) => stmt(sql), batch: async (s: any[]) => Promise.all(s.map((x) => x.run())) };
+}
+const db = new DatabaseSync(":memory:"), env = { DB: d1(db) } as any, H = 3600, T = Math.floor(Date.now() / 1000);
+for (const f of fs.readdirSync("migrations").sort()) db.exec(fs.readFileSync("migrations/" + f, "utf8"));
+const say = async (h: number) => { const r = await runWatch(env, T + h * H); return { stale: r.alerts.find((a) => a.key === "extract_stale")?.msg ?? "", x: r.checks.extraction as { waiting: number; oldest_wait_h: number } }; };
+/** An episode that arrived two weeks ago, in the state a hidden show's episodes have. */
+const episode = (id: number, status: string) => {
+  db.prepare("INSERT INTO items (id, source_id, external_id, title, published_at, ingested_at, body, ep_status) VALUES (?, 1, ?, 't', '2026-12-10T00:00:00Z', datetime('now', '-372 hours'), 'b', ?)").run(id, `pod:${id}`, status);
+  for (let i = 0; i < 10; i++) db.prepare("INSERT INTO segments (item_id, idx, speaker, kind, text) VALUES (?, ?, ?, 'analysis', 'a turn about rim protection')").run(id, i, i % 2 ? "A" : "B");
+};
+
+(async () => {
+  db.exec("INSERT OR IGNORE INTO sources (id, name, kind) VALUES (1, 'Some Show', 'podcast')");
+  episode(1, "retired");
+  let r = await say(0); ok(r.x.waiting === 0 && !r.stale, "a hidden episode is not waiting", r);
+  db.exec("UPDATE items SET ep_status = 'live'");
+  r = await say(1); ok(r.x.waiting === 1 && r.x.oldest_wait_h === 0 && !r.stale, "an old episode made visible now has waited 0 hours", r);
+  r = await say(30); ok(r.x.oldest_wait_h === 29 && !r.stale, "under the limit: quiet", r);
+  episode(2, "live");
+  r = await say(32); ok(r.x.waiting === 2 && /2 episodes.*oldest 31h/.test(r.stale), "left waiting 31 hours: alarm, also when a newer one joins", r);
+  db.exec("INSERT INTO kb_done_items (item_id, tranche, done_at) VALUES (1, 5, 0)");
+  r = await say(33); ok(r.x.waiting === 1 && r.x.oldest_wait_h === 1 && !r.stale, "the stuck one is processed: the alarm clears", r);
+  db.exec("DELETE FROM kb_done_items");
+  r = await say(34); ok(r.x.waiting === 2 && r.x.oldest_wait_h === 2 && !r.stale, "its text is replaced: its wait starts again", r);
+  r = await say(70); ok(/oldest 38h/.test(r.stale), "and a real stall after that still alarms", r);
+  console.log(fails ? `${fails} of ${n} FAILED` : `${n} watchdog checks passed`); process.exit(fails ? 1 : 0);
+})();
