@@ -211,9 +211,9 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
       const qe = /^qe_(none|low|medium|high)_(\d+)$/.exec(r.arm); // Quick wait test (Daston's card, Dec 26 2026, about 15c): plan, search and write live, each timed, nothing reused. No pack is saved, so the main cap is untouched.
       if (qe) {
         const pl = await planQuestion(env, r.question, null, false, false), tPlan = Date.now() - t0, pack = await researchFor(env, { ...pl.plan, quick: true }, r.question), tFound = Date.now() - t0;
-        const w = await pickAndWrite(env, pack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, effort: qe[1], take: +qe[2] }); usd = pl.usd + w.usd;
+        let first = 0; const w = await pickAndWrite(env, pack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, effort: qe[1], take: +qe[2], live: { text: () => { first ||= Date.now() - t0; }, restart: () => undefined } }); usd = pl.usd + w.usd;
         const { text: raw } = readMarks(stamp(w.text, w.pack).text, w.pack);
-        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(raw, w.text, JSON.stringify({ plan_ms: tPlan, found_ms: tFound, search_ms: tFound - tPlan, write_ms: w.writeMs, words: raw.split(/\s+/).length, passages: w.pack.passages.length, plan_fallback: pl.fallback, total_ms: Date.now() - t0 }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run(); continue;
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(raw, w.text, JSON.stringify({ plan_ms: tPlan, found_ms: tFound, first_word_ms: first, search_ms: tFound - tPlan, write_ms: w.writeMs, words: raw.split(/\s+/).length, passages: w.pack.passages.length, plan_fallback: pl.fallback, total_ms: Date.now() - t0 }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run(); continue;
       }
       let row = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>();
       if (!row) {
