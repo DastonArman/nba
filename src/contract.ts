@@ -1,3 +1,4 @@
+import { WORDS } from "./nameseed";
 import { visibleCond } from "./kbchange";
 import type { Env } from "./ingest";
 import { searchTerms } from "./ask";
@@ -73,18 +74,10 @@ async function meta(env: Env) {
   return { as_of: snap?.m ?? null, pending: await pendingNotes(env) };
 }
 
-/** Expand each term with its known aliases, both directions (e.g. coronet <-> kornet). */
-export async function expandTerms(env: Env, terms: string[]): Promise<string[]> {
-  if (!terms.length) return terms;
-  const ph = terms.map(() => "?").join(",");
-  try {
-    const rows = (await env.DB.prepare(`SELECT alias, canonical FROM aliases WHERE alias IN (${ph}) OR canonical IN (${ph})`)
-      .bind(...terms, ...terms).all<{ alias: string; canonical: string }>()).results;
-    const out = new Set(terms);
-    for (const r of rows) { out.add(r.alias); out.add(r.canonical); }
-    return [...out].slice(0, 24);
-  } catch { return terms; }
-}
+/** Expand each term with the other ways it is written, both directions (e.g. coronet <-> kornet). The list is WORDS in src/nameseed.ts. */
+const GROUPS = new Map<string, string[]>();
+for (const l of WORDS.split("\n")) { const [right, heard] = l.split("="), all = [right, ...heard.split(" ")]; for (const w of all) GROUPS.set(w, w === right ? all : [w, right]); }
+export const expandTerms = (terms: string[]): string[] => (terms.length ? [...new Set(terms.flatMap((t) => [t, ...(GROUPS.get(t) ?? [])]))].slice(0, 24) : terms);
 
 export interface SegmentParams extends SearchParams { speaker?: string; include_banter?: boolean; exclude_segment_ids?: number[] }
 
@@ -103,7 +96,7 @@ interface SegRow { id: number; text: string; speaker: string | null; probably: n
 export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelope<SegmentResult>> {
   const limit = clampLimit(p.limit), offset = decodeCursor(p.cursor);
   const base = await meta(env);
-  const terms = await expandTerms(env, searchTerms(p.query));
+  const terms = expandTerms(searchTerms(p.query));
   const empty = { ...base, searched: 0, returned: 0, next: null, fallback: null, results: [] };
   if (!terms.length) return empty;
   const match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");

@@ -1,15 +1,11 @@
 import type { Env } from "./ingest";
+import { FIXES } from "./nameseed";
 import { getSetting, setSetting } from "./jobs";
 
 /** ASR spelling glossary. Whisper/Parakeet mangle player names ("Wembe", "Wimby", "Wembenyama"); the answer layer then quotes the mangled spelling.
- *  Rules are whole-word and case-preserving. Add new variants here, then set jobs_settings glossary_sweep=1 to re-sweep stored text (every change is logged in glossary_log and reversible). */
+ *  Rules are whole-word and case-preserving. Add new variants to FIXES in src/nameseed.ts, then set jobs_settings glossary_sweep=1 to re-sweep stored text (every change is logged in glossary_log and reversible). */
 const rule = (words: string[], to: string): [RegExp, string] => [new RegExp(`\\b(?:${words.join("|")})\\b`, "gi"), to];
-export const GLOSSARY: [RegExp, string][] = [
-  // full name first (longer forms), so nickname rules never see a half-fixed word
-  rule(["Wembenyama", "Wembany", "Wembeny", "Wimbyama", "Wimbanyama", "Wimbenyama", "Wembedyama", "Wimbaniama", "Wimbignan", "Wembeleama", "Wimbanyam", "Wembeama", "Wimbunyama", "Wembiama", "Wemby[- ]?Yama", "Wembe-?Yama", "Wimbayama", "Wimbeny", "Wimbany"], "Wembanyama"),
-  rule(["Wembe", "Wimby", "Wemmy"], "Wemby"),
-  rule(["Yaxl", "Yaxle", "Yaxal", "Yaksel", "Yaxell"], "Yaxel"),
-];
+export const GLOSSARY: [RegExp, string][] = FIXES.map(([words, to]) => rule(words, to));
 /** Prefilters for the sweep (SQLite LIKE is case-insensitive for ASCII). */
 export const GLOSSARY_LIKES = ["%wembe%", "%wimb%", "%wemmy%", "%wembany%", "%wembi%", "%wembeleama%", "%wemby-yama%", "%wemby yama%", "%yaxl%", "%yaxal%", "%yaksel%", "%yaxell%"];
 

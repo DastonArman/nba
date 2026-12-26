@@ -98,7 +98,7 @@ export async function passageLists(env: Env, query: string, f: { show?: string; 
   if (f.speaker) { where.push("lower(sg.speaker) LIKE ?"); args.push(like(f.speaker)); }
   const from = "FROM passages p JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id";
   let kw: PassageHit[] = [];
-  const terms = await expandTerms(env, searchTerms(query));
+  const terms = expandTerms(searchTerms(query));
   if (terms.length) {
     const match = terms.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR ");
     try { kw = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE passages_fts MATCH ? AND ${where.join(" AND ")} ORDER BY bm25(passages_fts) LIMIT 60`).bind(match, ...args).all<any>()).results.map((r) => ({ ...r, via: "kw" as const })); } catch { /* passages not migrated */ }
@@ -120,7 +120,7 @@ export async function passageLists(env: Env, query: string, f: { show?: string; 
   const spk = new Set(speakers);
   let kwS: PassageHit[] = [];
   if (speakers.length) {
-    const terms2 = await expandTerms(env, searchTerms(query));
+    const terms2 = expandTerms(searchTerms(query));
     if (terms2.length) { try { kwS = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE passages_fts MATCH ? AND ${where.join(" AND ")} AND sg.speaker IN (SELECT value FROM json_each(?)) ORDER BY bm25(passages_fts) LIMIT 60`).bind(terms2.map((t) => `"${t.replace(/"/g, "")}"`).join(" OR "), ...args, JSON.stringify(speakers)).all<any>()).results.map((r) => ({ ...r, via: "kw" as const })); } catch { /* not migrated */ } }
   }
   return { kw, vec: vecs.slice(0, 100), kwS, vecS: vecs.filter((h: any) => spk.has(h.speaker)), speakers };

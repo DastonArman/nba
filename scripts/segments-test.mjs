@@ -22,9 +22,9 @@ const ep = {
     { start: 100, speaker: null, kind: "ad", text: "This rim protector discount is brought to you by a mattress company, use code NBA." },
   ],
 };
-let r = await ingest({ items: [ep], aliases: [{ alias: "Coronet", canonical: "Kornet" }] });
+let r = await ingest({ items: [ep] });
 let j = await r.json();
-ok(r.status === 200 && j.added === 1 && j.segments === 4 && j.aliases === 1, "ingest-segments", JSON.stringify(j));
+ok(r.status === 200 && j.added === 1 && j.segments === 4, "ingest-segments", JSON.stringify(j));
 j = await (await ingest({ items: [ep] })).json();
 ok(j.duplicate === 1 && j.added === 0, "re-ingest is a no-op");
 r = await fetch(`${BASE}/api/ingest-segments`, { method: "POST", headers: { authorization: "Bearer nope", "content-type": "application/json" }, body: "{}" });
@@ -34,7 +34,7 @@ let s = await search({ query: "rim protector" });
 ok(s.fallback === null && s.returned === 1 && s.results[0].speaker.name === "Nate Duncan" && s.results[0].speaker.probably === false, "speaker credited; banter and ad excluded by default", JSON.stringify(s.results.map(x => x.text.slice(0, 30))));
 ok(s.results[0].link === "https://example.com/ep1?t=10" && s.results[0].show === "Dunc'd On" && s.results[0].published === "2026-11-28", "timestamp link, show, date");
 s = await search({ query: "Coronet rim" });
-ok(s.returned >= 1 && /Kornet/.test(s.results[0].text), "misspelling 'Coronet' finds 'Kornet' through aliases");
+ok(s.returned >= 1 && /Kornet/.test(s.results[0].text), "misspelling 'Coronet' finds 'Kornet' through the spelling list");
 s = await search({ query: "Wemby paint" });
 ok(s.returned === 1 && s.results[0].speaker.name === "Danny Leroux" && s.results[0].speaker.probably === true, "nickname expands; best-guess speaker flagged probably");
 s = await search({ query: "rim protector", speaker: "leroux" });

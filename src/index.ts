@@ -114,10 +114,10 @@ export default {
     if (url.pathname === "/api/ingest-segments") {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
       if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
-      const d = (await req.json().catch(() => null)) as { items?: InSegItem[]; aliases?: { alias: string; canonical: string }[] } | null;
+      const d = (await req.json().catch(() => null)) as { items?: InSegItem[] } | null;
       const n = (d?.items ?? []).reduce((a, i) => a + (Array.isArray(i?.segments) ? i.segments.length : 0), 0);
       if (!Array.isArray(d?.items) || d!.items!.length > 3 || n > MAX_SEGMENTS_PER_CALL) return new Response(`bad request (max 3 items and ${MAX_SEGMENTS_PER_CALL} segments per call)`, { status: 400 });
-      return Response.json(await ingestSegments(env, d!.items!, d!.aliases ?? []));
+      return Response.json(await ingestSegments(env, d!.items!));
     }
 
     if (url.pathname.startsWith("/api/replay/")) {
