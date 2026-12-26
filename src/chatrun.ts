@@ -1,6 +1,6 @@
 // One Durable Object per chat question. It runs the question (runChat, unchanged) in its alarm, so the work does not depend on the
 // phone's connection, and keeps a snapshot of the answer so any device can attach, drop, and attach again.
-// Events are the same ones runChat already sends: start, status, text, fix, src, chart, done, error.
+// Events are the same ones runChat already sends: start, status, text, fix, src, chart, nuggets (only while chat_modes = 1), done, error.
 import { DurableObject } from "cloudflare:workers";
 import { runChat, type AskIn } from "./chat";
 import type { Env } from "./ingest";
@@ -8,7 +8,7 @@ import { caught } from "./log";
 
 type Ev = Record<string, any>;
 interface Snap {
-  rid: string; status: "running" | "done" | "error"; text: string; step: string; srcs: Record<number, Ev>; chart: string; run: Ev | null;
+  rid: string; status: "running" | "done" | "error"; text: string; step: string; srcs: Record<number, Ev>; chart: string; run: Ev | null; nuggets?: string[];
   t0: number; beat: number; attempted: boolean; final: Ev | null; user: { id: string; name: string; team: string }; ask: AskIn;
 }
 const PING_MS = 10_000, STALE_MS = 30_000, FLUSH_MS = 400, KEEP_MS = 24 * 3600_000;
@@ -68,7 +68,7 @@ export class ChatRun extends DurableObject<Env> {
     }, 5000);
   }
 
-  private view() { const s = this.snap!; return { rid: s.rid, status: s.status, text: s.text, step: s.step, srcs: Object.values(s.srcs), chart: s.chart, run: s.run, t0: s.t0, now: Date.now(), final: s.final }; }
+  private view() { const s = this.snap!; return { rid: s.rid, status: s.status, text: s.text, step: s.step, srcs: Object.values(s.srcs), chart: s.chart, nuggets: s.nuggets ?? [], run: s.run, t0: s.t0, now: Date.now(), final: s.final }; }
 
   private broadcast(line: string) {
     const bytes = this.enc.encode(line);
@@ -85,6 +85,7 @@ export class ChatRun extends DurableObject<Env> {
     else if (ev.t === "text") s.text += String(ev.d);
     else if (ev.t === "fix") s.text = String(ev.d);
     else if (ev.t === "chart") s.chart = String(ev.d);
+    else if (ev.t === "nuggets") s.nuggets = (ev.d as string[]).slice(0, 8);
     s.beat = Date.now();
     if (ev.t === "done" || ev.t === "error") { s.final = ev; s.status = ev.t; }
     this.broadcast(`data: ${JSON.stringify(ev)}\n\n`);

@@ -245,7 +245,7 @@ export default {
 
     if (url.pathname === "/api/chat" && req.method === "POST") {
       if (!(req.headers.get("content-type") ?? "").includes("application/json")) return new Response("bad request", { status: 400 });
-      const d = (await req.json().catch(() => null)) as { question?: string; deeper?: boolean; qid?: number; lens?: string } | null;
+      const d = (await req.json().catch(() => null)) as { question?: string; deeper?: boolean; qid?: number; lens?: string; mode?: string } | null;
       if (!d) return new Response("bad request", { status: 400 });
       let question = String(d.question ?? ""), qid = 0;
       if (d.deeper) { // Go deeper re-asks the stored question, never client text
@@ -257,7 +257,7 @@ export default {
         if (!first) return new Response("unknown question", { status: 404 });
         qid = Number(first.qid);
       }
-      const ask = { question, deeper: d.deeper === true, qid, lens: d.lens };
+      const ask = { question, deeper: d.deeper === true, qid, lens: d.lens, ...(d.mode === "quick" ? { mode: "quick" as const } : d.mode === "deep" ? { mode: "deep" as const } : {}) };
       const rid = String((d as { rid?: string }).rid ?? "");
       // jobs_settings chat_transport=do: the question runs inside its own Durable Object and the page attaches to it; anything else = the old single stream
       if (/^[0-9a-f-]{36}$/.test(rid) && env.CHAT_RUN && (await getSetting(env, "chat_transport")) === "do") {
@@ -323,7 +323,7 @@ export default {
     if (url.pathname === "/admin") return adminPage(env);
     if (url.pathname === "/") {
       const recent = (await recentQuestions(env, "", 4e9, 5)).map((r) => ({ qid: r.qid, question: r.question, user_id: r.user_id, at: r.at }));
-      return askPage(user, recent, await chatBudget(env), TEAMS, await boardFragment(env), await briefHome(env));
+      return askPage(user, recent, await chatBudget(env), TEAMS, await boardFragment(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1");
     }
     return new Response("not found", { status: 404 });
   },

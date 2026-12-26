@@ -66,19 +66,22 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // One view of a running answer. Both ways of receiving events (the Durable Object feed and the old single stream) feed it.
 function view(d,onDone,t0){
  const stat=$(".stat",d);let step="Thinking",done=false,paint=0;t0=t0||Date.now();
- const show=()=>{if(done)return;const s=Math.max(0,Math.round((Date.now()-t0)/1000));stat.textContent=step+" · "+s+"s"+(s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
+ const show=()=>{if(done)return;const s=Math.max(0,Math.round((Date.now()-t0)/1000));stat.textContent=step+" · "+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 10s)":" (still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
  const tick=setInterval(show,1000);show();
- const stop=()=>{done=true;clearInterval(tick)};
+ const nug=(L)=>{if(!L||!L.length||d._nug)return;const el=document.createElement("div");el.className="nug";el.setAttribute("aria-live","off");stat.after(el);let i=0;const put=()=>{el.textContent="Found so far: "+L[i%L.length];i++};put();d._nug={el,t:setInterval(put,3000)}};
+ const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug=null}};
+ const stop=()=>{done=true;clearInterval(tick);nugOff()};
  const v={get done(){return done},step:s=>{step=s;show()},stop,
   err(m){stop();stat.textContent=m;stat.classList.add("warn")},
   ev(e){if(done)return;
-   if(e.t==="snap"){d._t=e.text||"";d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);$(".cht",d).innerHTML=e.chart||"";step=e.step||step;
+   if(e.t==="snap"){d._t=e.text||"";d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);$(".cht",d).innerHTML=e.chart||"";step=e.step||step;if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
     if(e.run){$(".tag",d).textContent=e.run.model;$(".by",d).textContent=e.run.who;if(e.run.model==="Sonnet")$(".tag",d).classList.add("d2")}
     if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);d.paint();show();if(e.final)v.ev(e.final)}
    else if(e.t==="start"){d._run=e;$(".tag",d).textContent=e.model;$(".by",d).textContent=e.who;if(e.model==="Sonnet")$(".tag",d).classList.add("d2")}
    else if(e.t==="status")step=e.d;
+   else if(e.t==="nuggets")nug(e.d);
    else if(e.t==="src")d._S[e.s.n]=e.s;
-   else if(e.t==="text"){d._t+=e.d;step="Writing";if(!paint)paint=requestAnimationFrame(()=>{paint=0;d.paint()})}
+   else if(e.t==="text"){nugOff();d._t+=e.d;step="Writing";if(!paint)paint=requestAnimationFrame(()=>{paint=0;d.paint()})}
    else if(e.t==="fix"){d._t=e.d;d.paint()}
    else if(e.t==="chart")$(".cht",d).innerHTML=e.d;
    else if(e.t==="error"){v.err(e.d);if(e.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove());if(e.code==="interrupted")retryBtn(d)}
@@ -167,23 +170,28 @@ function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.cr
  conv.appendChild(f)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean; follow?: boolean }, _teams: string[], board = "", brief = "") {
-  const script = JS + String.raw`
-const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");const deeperOk=${budget.sonnet_ok},replies=${!!budget.follow && budget.haiku_ok};
+export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean; follow?: boolean }, _teams: string[], board = "", brief = "", modes = false) {
+  const script = JS + "const MODES=" + (modes ? "true" : "false") + ";" + String.raw`
+const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");let mode="quick";try{mode=localStorage.getItem("nbaMode")==="deep"?"deep":"quick"}catch(e){}
+const mb=[...document.querySelectorAll("#modes button")];const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
+const deeperOk=${budget.sonnet_ok},replies=${!!budget.follow && budget.haiku_ok};
 const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)return;btn.disabled=true;
  const c=card({question:text,model:"Haiku",who:${JSON.stringify(user.name)}});box.prepend(c);
- ask({question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
+ ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
 resumeRun(box,after);replyNote(box);
 q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});` + (board ? POLL : "");
   return page("Ask", `${nav("ask")}<div class="hero"><h1>Ask the library</h1>
 <form id="f" class="askbox"><textarea id="q" rows="1" placeholder="What are people saying about…" autofocus></textarea>${budget.haiku_ok ? `<button id="go">Ask</button>` : `<span class="warn">Budget used up this month.</span>`}</form>
+${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true">Quick<small>about 10 s</small></button><button type="button" data-m="deep" aria-pressed="false">Deep<small>30 to 60 s</small></button></div>` : ""}
 <p class="sub">Answers come only from the shows you follow. <a href="/history">Past questions</a></p></div>
 <div id="out"></div>
 ${brief}
 ${board ? `<section class="tonight"><div id="live" data-src="/api/live/board">${board}</div></section>` : ""}`, { script, css: LIVE_CSS + HOME_CSS + CHART_CSS + BRIEF_HOME_CSS });
 }
-const ASKBOX_CSS = `.askbox{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 6px;box-shadow:0 1px 3px #0000000d;text-align:left}
+const ASKBOX_CSS = `#modes{display:flex;gap:8px;margin:10px 0 0}#modes button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 10px;font-size:15px;font-weight:600;color:var(--fg)}#modes button small{display:block;font-weight:400;font-size:12px;color:var(--mut)}#modes button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.nug{font-size:13px;color:var(--mut);min-height:36px;line-height:18px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.askbox{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 6px;box-shadow:0 1px 3px #0000000d;text-align:left}
 .askbox textarea{border:0;background:transparent;min-height:44px;resize:none;padding:10px;font-size:16px}.askbox textarea:focus{outline:none}.askbox:focus-within{border-color:var(--acc)}
 .askbox button{flex:none;border-radius:12px}.reply textarea{overflow-y:auto}
 .conv{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);padding:16px 18px;margin:14px 0 24px}
