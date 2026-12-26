@@ -1,4 +1,5 @@
 import { ESPN, parseRoster, parseTeams } from "./espn";
+import { fillPlayerTeams, parseCoach, saveCoaches, type Coach } from "./teamhist";
 import { markUnresolved, upsertRoster, upsertTeams } from "./registry";
 import { sha } from "./norm";
 import { runInjuries } from "./injuries";
@@ -39,10 +40,10 @@ export async function runEspn(env: Env, now = new Date().toISOString()) {
   try {
     const teams = parseTeams(await getJson(teamsUrl));
     if (teams.length !== 30) throw new Error(`contract: expected 30 teams, got ${teams.length}`);
-    const rosters: Record<string, ReturnType<typeof parseRoster>> = {};
+    const rosters: Record<string, ReturnType<typeof parseRoster>> = {}, heads = new Map<string, Coach>();
     for (const t of teams) {
       snapUrl = `${ESPN}/teams/${t.espn_id}/roster`;
-      const ps = parseRoster(await getJson(snapUrl));
+      const j = await getJson(snapUrl), ps = parseRoster(j), head = parseCoach(j); if (head) heads.set(t.espn_id, head);
       if (ps.length < 10 || ps.length > 25) throw new Error(`contract: ${t.abbr} roster size ${ps.length}`);
       rosters[t.espn_id] = ps;
     }
@@ -55,6 +56,7 @@ export async function runEspn(env: Env, now = new Date().toISOString()) {
     const checksum = await sha(JSON.stringify(rosters));
     await db.prepare(`INSERT INTO snapshots(source,dataset,source_as_of,fetched_at,url,row_count,checksum,status) VALUES('espn','rosters',?,?,?,?,?,'ok')`)
       .bind(now.slice(0, 10), now, teamsUrl, total, checksum).run();
+    if (heads.size) await saveCoaches(db, heads, now.slice(0, 10)).catch((e) => console.error("saving head coaches failed:", e)); // never costs us the rosters
     return { ok: true, teams: teams.length, players: total };
   } catch (e: any) {
     await db.prepare(`INSERT INTO snapshots(source,dataset,fetched_at,url,row_count,status,note) VALUES('espn','rosters',?,?,0,'rejected',?)`)
@@ -188,5 +190,6 @@ export default {
     await safe(() => runInjuries(env, getJson));
     // same-day retry: any daily feed with no good snapshot in its window is asked again at every later run (not at the 10:30 run itself, which already retried in place)
     if (e.cron !== "30 10 * * *") await safe(() => catchUp(env, getJson, getText));
+    await safe(() => fillPlayerTeams(env, getJson)); // last: up to 4 seasons of 30 requests while the past is being filled, then once a week
   },
 };

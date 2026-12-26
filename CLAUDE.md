@@ -17,6 +17,8 @@ Two features that show the same fact call the same code. Before computing a numb
 | Why a finished game was won, in writing | `readStory` in `src/gamestory.ts` (written the next morning from the saved report, coach quotes and show clips; it never works out a number the report already has) |
 | A link to one answer, and what it shows without a login | `shareLink` / `sharedRun` in `src/share.ts`, `sharedPage` in `src/chatui.ts` |
 | The link to an episode or article | `sourceLink` in `src/kbnames.ts` (never show or return `items.url` directly: some are podcast feeds, and a paid feed's address holds a private key) |
+| Which teams a player was on in a past season | `player_teams` in the stats database (`stats/src/teamhist.ts`, from PBPStats), read through `teamHistory` in `src/namelist.ts`; matching a name uses the team on the day it was said (`teamsOn` in `src/names.ts`) |
+| Who joins the name list without being typed in | `findPeople` in `src/namefind.ts` (weekly: ESPN head coaches, writers named with their outlet in saved articles, Wikidata for names heard and not placed) |
 | Who a name means (every person, team, league and college, with proof, and every spelling) | table `names`, read through `keyFor` in `src/namelist.ts`; the matcher is `src/names.ts`; people and spellings the stats database lacks go in `src/nameseed.ts`, each with proof |
 | Who a voice or a credited source is | table `voices` (`linkVoices` in `src/namelist.ts`): a confirmed person, unnamed, or unsure |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |

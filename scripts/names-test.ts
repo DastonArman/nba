@@ -5,8 +5,9 @@ import { dumpTable } from "../guard/src/dump";
 import { resolveSubject } from "../src/answerpack";
 import { linkedPlayerId } from "../src/kblinks";
 import { queryPositions } from "../src/kbtools";
-import { buildIndex, holdOut, matchNames, nameNorm, type Match } from "../src/names";
-import { checkNames, keyFor, namesTick, nameIndex, planList, planSpellings, saveMentions, linkVoices, syncNames, teamOfShow, wanted, type StatsPlayer } from "../src/namelist";
+import { buildIndex, holdOut, matchNames, nameNorm, seasonsOn, type Match } from "../src/names";
+import { checkNames, keyFor, namesTick, nameIndex, planList, planSpellings, saveMentions, linkVoices, syncNames, teamHistory, teamOfShow, wanted, type StatsPlayer } from "../src/namelist";
+import { askWikidata, findPeople, labelsOf, pickWiki, pickWriters, refuse, writersIn, type Wiki } from "../src/namefind";
 import { PEOPLE, SPELLINGS, TOPICS } from "../src/nameseed";
 
 let fails = 0, n = 0;
@@ -50,6 +51,28 @@ ok(matchNames([{ text: "pick and roll defense", raw: "pick and roll defense" }],
 { const block = ["Trey Murphy III", "Zion Williamson", "Stefan Castle", "Dylan Harper", "Kris Dunn"].map((x) => ({ text: x.toLowerCase(), raw: x })), h = holdOut([{ ms: block, item: new Set(), showTeam: null }], ix);
   ok(h.n === 5 && h.wrong === 0, "with the right person missing, nobody else gets the name", h); }
 ok(teamOfShow("Locked On Spurs", ix) === "san antonio spurs" && teamOfShow("The Zach Lowe Show", ix) === null && teamOfShow("The Ringer NBA Show", ix) === null, "a team show places its team");
+
+// ---------- teams on the day it was said ----------
+{ const moved = list.add.map((r) => (r.key === "trey murphy iii" ? { ...r, team: "brooklyn nets" } : r)), dated = buildIndex(moved, [...nick, ...spell.rows], TOPICS.split(";"));
+  const at = (names: string[], on: string) => said(matchNames(names.map((x) => ({ text: x.toLowerCase(), raw: x })), { item: new Set(), on }, dated)[0]);
+  ok(at(["Troy Murphy", "New Orleans Pelicans"], "2026-10-26") === "unsure", "after the trade, today's team alone can not place him next to the Pelicans");
+  dated.seasons.set("trey murphy iii", new Map([[2025, new Set(["new orleans pelicans"])], [2026, new Set(["new orleans pelicans", "brooklyn nets"])]])); dated.seasons.set("zion williamson", new Map([[2025, new Set(["new orleans pelicans"])], [2026, new Set(["new orleans pelicans"])]]));
+  ok(at(["Troy Murphy", "New Orleans Pelicans"], "2026-10-26") === "trey murphy iii" && at(["Troy Murphy", "Zion Williamson"], "2026-06-16") === "trey murphy iii", "his team, or a teammate, on that day places him");
+  ok(at(["Troy Murphy", "Brooklyn Nets"], "2026-12-20") === "trey murphy iii" && at(["Troy Murphy", "Brooklyn Nets"], "2026-03-20") === "unsure", "the new team counts after the trade, not before");
+  ok(at(["Troy Murphy", "Indiana Pacers"], "2026-11-28") === "unsure", "a team he never played for places nobody");
+  ok(seasonsOn("2026-12-26").join() === "2026" && seasonsOn("2026-07-01").join() === "2025,2026" && seasonsOn("2026-04-01").join() === "2025", "which season a day belongs to"); }
+
+// ---------- people found without anyone typing them in ----------
+{ const w = writersIn("As Baxter Holmes of ESPN wrote. According to Omari Sankofa II of the Detroit Free Press, and K.C. Johnson of Chicago Sports Network. Lucas Newton of Klutch Sports. Herro.\nChris Forsberg of NBC Sports Boston said. Jake Fischer of The Stein Line; Guard Trae Young of Atlanta.").map((x) => x.name).join();
+  ok(w === "Baxter Holmes,Omari Sankofa II,Chris Forsberg,Jake Fischer", "writers are read with their outlet; agents and players are not", w);
+  const text = "Shreya Laddha of The Salt Lake Tribune", arts = [{ id: 7, text: "Mike Vorkunov of The Athletic" }, { id: 9, text: "Mike Vorkunov of The Athletic" }, { id: 8, text }];
+  ok(pickWriters(arts, new Set()).map((f) => `${f.name} ${f.proof}`).join() === "Mike Vorkunov item:7", "one article alone may be a typo"); ok(pickWriters(arts, new Set(["shreya laddha"])).length === 2, "one article and the library hearing the same name is enough");
+  ok(refuse({ name: "Trae Johnson" }, ix)?.startsWith("could be a slip") && refuse({ name: "David Lee" }, ix) === "somebody on the list has this name" && refuse({ name: "Dylan Harpur" }, ix) && refuse({ name: "Mike Vorkunov" }, ix) === null, "a name close to a current player's, or already taken, is not added", refuse({ name: "Trae Johnson" }, ix));
+  const W = (o: Partial<Wiki>): Wiki => ({ id: "Q1", name: "x", birth: 1960, died: null, about: "", nbaId: false, jobs: new Set(), basketball: false, ties: new Set(), ...o });
+  ok(pickWiki([W({ id: "Q40444", nbaId: true, about: "American basketball player" }), W({ about: "American actor" })])?.w.id === "Q40444", "Kevin McHale: the player, not the actor");
+  ok(!pickWiki([W({ nbaId: true }), W({ nbaId: true })]) && !pickWiki([W({ about: "Puerto Rican baseball player" })]) && !pickWiki([W({ basketball: true, about: "college basketball player (1961-1963)", birth: null })]), "two NBA players, a baseball player and a forgotten college player are nobody");
+  ok(!pickWiki(Array.from({ length: 12 }, (_, i) => W({ id: "Q" + i, nbaId: i === 0 }))), "a very common name settles nothing");
+  ok(labelsOf("RC Buford").includes("R. C. Buford") && labelsOf("P.J. Carlesimo").includes("P. J. Carlesimo") && labelsOf("Mike Fratello").length === 1, "initials as Wikidata writes them"); }
 
 // ---------- the list itself ----------
 const bad = PEOPLE.split("\n").filter((l) => !/^(Q\d+|nba:\d+|item:\d+|https:\/\/\S+)$/.test(l.split("|")[2] ?? ""));
@@ -124,6 +147,20 @@ const env: any = { DB: d1(kb), STATS_DB: d1(st) }, set = (k: string, v: string) 
   ok(who("Guest A", "speaker") === "unnamed" && who("an executive", "source") === "unnamed" && who("Knicks players", "source") === "unnamed" && vs.unsure.some((x) => x.startsWith("Jo Unheardof")), "nobody named, and nobody we know, stay without a person", vs);
   ok(throws(() => kb.exec("UPDATE voices SET who = 'random text' WHERE label = 'Guest A'")), "random text can not be saved as the person behind a voice");
   const g = (await queryPositions(env, { speaker: "Jo Unheardof" }, false)).results[0] as any; ok(g?.speaker_unconfirmed === true && g.source_unconfirmed === true, "answers are told the voice is unconfirmed", g);
+
+  // ---------- the weekly search, start to finish ----------
+  kb.exec("ALTER TABLE sources ADD COLUMN kind TEXT; ALTER TABLE items ADD COLUMN body TEXT; INSERT INTO sources(id,name,kind) VALUES (9,'Hoops Rumors','hoopsrumors-rss'); INSERT INTO items(id,source_id,title,published_at,body) VALUES (90,9,'x','2026-12-20','Pat Beatwriter of The Oregonian says'),(91,9,'y','2026-12-21','per Pat Beatwriter of The Oregonian.')");
+  kb.exec("INSERT INTO positions(id,item_id,block_id,said_at) VALUES (300,3,300,'2026-12-26'),(301,3,301,'2026-12-26')"); await env.DB.batch(await saveMentions(env, 3, [{ position_id: 300, heard: "kevin mchale", raw: "Kevin McHale", role: "primary" }, { position_id: 301, heard: "pat beatwriter", raw: "Pat Beatwriter", role: "primary" }]));
+  st.exec("INSERT INTO coaches VALUES ('5','100','Newly Hiredcoach','2026-12-01','2026-12-26'); INSERT INTO player_teams VALUES (1,'2025-26',1,60,2000)");
+  const u = (x: string) => ({ value: "http://www.wikidata.org/entity/" + x }), asked: string[] = [], wiki = async (_: string, i?: RequestInit) => { const b = decodeURIComponent(String(i!.body)); asked.push(b); const v = /rdfs:label/.test(b) ? (b.includes('"Kevin McHale"@en') ? [{ p: u("Q40444"), l: { value: "Kevin McHale" } }, { p: u("Q314427"), l: { value: "Kevin McHale" } }] : []) : /P3647/.test(b) ? [{ p: u("Q40444"), b: { value: "1957-12-19T00:00:00Z" }, n: { value: "1450" }, x: { value: "American basketball player" } }, { p: u("Q314427"), x: { value: "American actor" } }] : []; return new Response(JSON.stringify({ results: { bindings: v } })); };
+  const names0 = rows("SELECT 1 FROM names").length, f = await findPeople(env, new Date("2026-12-28T09:00:00Z"), wiki); ok(f.add.map((x) => `${x.name}/${x.role}`).sort().join() === "Kevin McHale/P,Newly Hiredcoach/C,Pat Beatwriter/M" && rows("SELECT 1 FROM names").length === names0, "a coach, a writer and a former player are found; looking alone saves nothing", f);
+  ok(!asked.join().includes("Troy Murphy") && !asked.join().includes("Pat Beatwriter"), "Wikidata is asked only about names nobody else settled");
+  const real = globalThis.fetch; globalThis.fetch = wiki as any; set("names_find", "on"); set("names_dated", "on"); await namesTick(env, new Date("2026-12-28T09:00:00Z"));
+  ok(ents(300) === "kevin mchale:primary" && ents(301) === "pat beatwriter:primary" && get("names:list").found === 3, "they join the list and their mentions are linked", [ents(300), ents(301), get("names:list")]);
+  ok((await nameIndex(env)).seasons.get("trey murphy iii")?.get(2025)?.size === 1, "teams by season are read from the stats database"); ok((await teamHistory(env, 1)) === "2025-26 Atlanta Hawks" && (await teamHistory(env, 2)) === null, "a player's teams in words", await teamHistory(env, 1));
+  globalThis.fetch = (async () => new Response("down", { status: 400 })) as any; const say = console.error; console.error = () => {}; set("names_find_day", "2026-12-01"); await namesTick(env, new Date("2026-12-29T09:00:00Z")); console.error = say; globalThis.fetch = real;
+  ok(get("names:list").at.startsWith("2026-12-29") && rows("SELECT value v FROM jobs_settings WHERE key='names_find_day'")[0].v === "2026-12-01", "when Wikidata is down the daily job still finishes and the search is tried again tomorrow");
+  set("names_dated", "try"); await namesTick(env, new Date("2026-12-29T09:01:00Z")); ok(get("names:dated").players >= 1 && rows("SELECT value v FROM jobs_settings WHERE key='names_dated'")[0].v === "tried", "the trial writes a report and stops", get("names:dated"));
 
   const d = await dumpTable(env.DB, "position_entities", async () => ""); ok(!d.cols.includes("entity") && d.cols.includes("who"), "the nightly copy keeps the link and leaves out the computed text", d.cols);
   console.log(fails ? `${fails} of ${n} failed` : `names: ${n} checks passed`); process.exit(fails ? 1 : 0);

@@ -5,7 +5,8 @@ export type NameKind = "person" | "team" | "league" | "college" | "org";
 export interface NameRow { key: string; name: string; kind: NameKind; active: number; team: string | null }
 export interface Mention { text: string; raw: string | null }
 /** What else is in the same passage and episode, used as evidence. `block` and `item` hold keys that matched exactly. */
-export interface Ctx { block: Set<string>; item: Set<string>; showTeam?: string | null }
+/** `on` is the day it was said: teams and teammates are the ones of that season. Without a day, today's. */
+export interface Ctx { block: Set<string>; item: Set<string>; showTeam?: string | null; on?: string | null }
 export type How = "exact" | "spelling" | "sound" | "surname";
 export type Match = { who: string; how: How } | { tag: string } | { unsure: string; why: string };
 
@@ -50,29 +51,41 @@ interface P extends NameRow { norm: string; bare: string; suffix: string; first:
 export const OFTEN = 5;
 /** `exactOnly` turns off sound and surname matches (the daily check sets it when too many go wrong).
  *  `frequent` holds the compare forms heard in OFTEN or more episodes: fill it from the mentions already saved. */
-export interface NameIndex { byNorm: Map<string, P[]>; byBare: Map<string, P[]>; byLast: Map<string, P[]>; byKey: Map<string, P>; players: P[]; spell: Map<string, string>; near: Map<string, Near[]>; tags: Set<string>; frequent: Set<string>; roster: Map<string, Set<string>>; exactOnly: boolean }
+export interface NameIndex { byNorm: Map<string, P[]>; byBare: Map<string, P[]>; byLast: Map<string, P[]>; byKey: Map<string, P>; players: P[]; spell: Map<string, string>; near: Map<string, Near[]>; tags: Set<string>; frequent: Set<string>; exactOnly: boolean;
+  /** key -> season's first year -> teams played for (a traded player has two). Empty: only today's teams are known. */ seasons: Map<string, Map<number, Set<string>>> }
 
 const push = <T>(m: Map<string, T[]>, k: string, v: T) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
 export function buildIndex(names: NameRow[], spellings: { spelling: string; key: string }[], tags: string[] = []): NameIndex {
-  const ix: NameIndex = { byNorm: new Map(), byBare: new Map(), byLast: new Map(), byKey: new Map(), players: [], spell: new Map(), near: new Map(), tags: new Set(tags), frequent: new Set(), roster: new Map(), exactOnly: false };
+  const ix: NameIndex = { byNorm: new Map(), byBare: new Map(), byLast: new Map(), byKey: new Map(), players: [], spell: new Map(), near: new Map(), tags: new Set(tags), frequent: new Set(), exactOnly: false, seasons: new Map() };
   for (const r of names) {
     const norm = nameNorm(r.name), bare = bareOf(norm), w = bare.split(" ");
     const p: P = { ...r, norm, bare, suffix: suffixOf(norm), first: w.slice(0, -1).join(" "), last: w[w.length - 1] };
     ix.byKey.set(r.key, p); push(ix.byNorm, norm, p);
     if (r.kind !== "person") continue;
     push(ix.byBare, bare, p); push(ix.byLast, p.last, p);
-    if (r.active && r.team) { ix.players.push(p); const s = ix.roster.get(r.team) ?? new Set<string>(); s.add(r.key); ix.roster.set(r.team, s); }
+    if (r.active && r.team) ix.players.push(p);
   }
   for (const s of spellings) if (ix.byKey.has(s.key)) ix.spell.set(s.spelling, s.key);
   return ix;
 }
 
+/** The seasons a day belongs to, by first year. From June to September the season just played and the coming one both count: the talk is about trades. */
+export function seasonsOn(day: string): number[] { const y = +day.slice(0, 4), m = +day.slice(5, 7); return m >= 10 ? [y] : m >= 6 ? [y - 1, y] : [y - 1]; }
+/** The teams a player was on when it was said. A season with no record of him (a rookie, or not fetched yet) falls back to today's team. */
+export function teamsOn(p: { key: string; team: string | null }, on: string | null | undefined, ix: Pick<NameIndex, "seasons">): Set<string> {
+  const by = on ? ix.seasons.get(p.key) : undefined, out = new Set<string>();
+  if (by) for (const y of seasonsOn(on!)) for (const t of by.get(y) ?? []) out.add(t);
+  // his latest season on record: he may have been traded since the record was made
+  if (p.team && (!out.size || seasonsOn(on!).some((y) => y >= Math.max(...by!.keys())))) out.add(p.team);
+  return out;
+}
 /** Does this passage, episode or show place the player: his team, or a teammate? */
 function placed(p: P, ctx: Ctx, ix: NameIndex, wide = false): boolean {
   if (!p.team) return false;
-  if (ctx.block.has(p.team) || ctx.showTeam === p.team) return true;
   if (wide && ctx.item.has(p.key)) return true;
-  for (const k of ix.roster.get(p.team) ?? []) if (k !== p.key && ctx.block.has(k)) return true;
+  const mine = teamsOn(p, ctx.on, ix);
+  for (const t of mine) if (ctx.block.has(t) || ctx.showTeam === t) return true;
+  for (const k of ctx.block) { const q = k === p.key ? undefined : ix.byKey.get(k); if (q?.active && q.team && q.kind === "person") for (const t of teamsOn(q, ctx.on, ix)) if (mine.has(t)) return true; }
   return false;
 }
 
@@ -92,6 +105,8 @@ function nearPlayers(norm: string, ix: NameIndex): Near[] {
   out.sort((a, b) => b.score - a.score); ix.near.set(norm, out);
   return out;
 }
+/** A current player this name could be a slip of. Someone found automatically never gets a name like that. */
+export const slipOf = (name: string, ix: NameIndex): string | null => { const n = nearPlayers(nameNorm(name), ix)[0]; return n && (n.strong || n.score >= 0.78) ? n.p.key : null; };
 
 /** "Herb Jones": people whose full first name the short one stands for, same rest of the name. */
 function shortFor(norm: string, ix: NameIndex): P[] {
@@ -182,19 +197,18 @@ export const certain = (ms: Mention[], ix: NameIndex): Set<string> => new Set(ms
 /** Match every mention of one passage. `item` holds what the whole episode names for certain. */
 export const matchNames = (ms: Mention[], ctx: Omit<Ctx, "block">, ix: NameIndex): Match[] => { const block = certain(ms, ix); return ms.map((m) => matchName(m, { ...ctx, block }, ix)); };
 
-export interface Passage { ms: Mention[]; item: Set<string>; showTeam: string | null }
+export interface Passage { ms: Mention[]; item: Set<string>; showTeam: string | null; on?: string | null }
 /** The honesty test: take the right person off the list, match his mentions again, and count how often somebody else gets them. */
 export function holdOut(ps: Passage[], ix: NameIndex): { n: number; wrong: number; guessed: number; worst: [string, number][] } {
   const by = new Map<string, { m: Mention; block: Set<string>; p: Passage }[]>();
   for (const p of ps) { const block = certain(p.ms, ix); for (const m of p.ms) { const r = matchName(m, { ...p, block }, ix); if ("who" in r && ix.byKey.get(r.who)!.kind === "person" && m.text.includes(" ")) push(by, r.who, { m, block, p }); } }
   let n = 0, wrong = 0, guessed = 0; const worst = new Map<string, number>();
   for (const [key, ms] of by) {
-    const p = ix.byKey.get(key)!, drop = (m: Map<string, P[]>, k: string) => new Map(m).set(k, (m.get(k) ?? []).filter((x) => x !== p)), roster = new Map(ix.roster);
-    if (p.team) roster.set(p.team, new Set([...(ix.roster.get(p.team) ?? [])].filter((k) => k !== key)));
-    const less: NameIndex = { ...ix, byNorm: drop(ix.byNorm, p.norm), byBare: drop(ix.byBare, p.bare), byLast: drop(ix.byLast, p.last), players: ix.players.filter((x) => x !== p), spell: new Map([...ix.spell].filter(([, k]) => k !== key)), near: new Map(), roster };
+    const p = ix.byKey.get(key)!, drop = (m: Map<string, P[]>, k: string) => new Map(m).set(k, (m.get(k) ?? []).filter((x) => x !== p));
+    const less: NameIndex = { ...ix, byNorm: drop(ix.byNorm, p.norm), byBare: drop(ix.byBare, p.bare), byLast: drop(ix.byLast, p.last), players: ix.players.filter((x) => x !== p), spell: new Map([...ix.spell].filter(([, k]) => k !== key)), near: new Map() };
     const no = (s: Set<string>) => { const c = new Set(s); c.delete(key); return c; };
     for (const x of ms) {
-      n++; const r = matchName(x.m, { block: no(x.block), item: no(x.p.item), showTeam: x.p.showTeam }, less);
+      n++; const r = matchName(x.m, { block: no(x.block), item: no(x.p.item), showTeam: x.p.showTeam, on: x.p.on }, less);
       if (!("who" in r)) continue;
       wrong++; if (r.how === "sound" || r.how === "surname") guessed++; const e = `${x.m.text} > ${r.who}`; worst.set(e, (worst.get(e) ?? 0) + 1);
     }

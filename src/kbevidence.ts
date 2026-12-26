@@ -4,7 +4,7 @@ import { passageLists } from "./kbpassages";
 import { searchSegments, relayHint } from "./contract";
 import { visibleCond } from "./kbchange";
 import { cite } from "./kbcite";
-import { namesLive } from "./namelist";
+import { keyFor, namesLive, teamHistory } from "./namelist";
 import { fuseSegments, queryPositions, nameLikes, sentWindow, fold, like, link, coverage } from "./kbtools";
 import { getSetting } from "./jobs";
 
@@ -92,6 +92,9 @@ export async function getEvidence(env: Env, a: Record<string, any>, withCoverage
     const pats = await nameLikes(env, entity);
     const ents = (await env.DB.prepare(`SELECT COUNT(DISTINCT p.id) positions, COUNT(DISTINCT p.item_id) episodes, GROUP_CONCAT(DISTINCT p.speaker) speakers, MIN(p.said_at) first, MAX(p.said_at) last FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id WHERE p.variant='main' AND p.status != 'held' AND ${await visibleCond(env, "i")} AND (${pats.map(() => "pe.entity LIKE ?").join(" OR ")})`).bind(...pats).first<any>());
     entityInfo = { name: entity, positions: ents?.positions ?? 0, episodes: ents?.episodes ?? 0, speakers: String(ents?.speakers ?? "").split(",").filter(Boolean).slice(0, 8), first: String(ents?.first ?? "").slice(0, 10), last: String(ents?.last ?? "").slice(0, 10) };
+    // which team he was on when an old take was said
+    const known = await keyFor(async (sql, args = []) => (await env.DB.prepare(sql).bind(...args).all<any>()).results, entity), teams = known?.kind === "person" && known.stats_id != null ? await teamHistory(env, known.stats_id).catch(() => null) : null;
+    if (teams) entityInfo.teams_by_season = teams;
   })());
   const posQuote = posIds.length ? (await env.DB.prepare("SELECT q.position_id, q.segment_id, q.quote, p.polarity, p.polarity_basis FROM position_quotes q JOIN positions p ON p.id = q.position_id WHERE q.role = 'thesis' AND p.status != 'held' AND q.position_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(posIds)).all<any>()).results : [];
   const [passageHits] = await Promise.all([rerankP, entityP]) as [any[], void];
