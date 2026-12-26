@@ -51,11 +51,11 @@ export const nav = (on: "ask" | "brief" | "games" | "history" | "account" | "non
   `<div class="nav"><span class="mk"></span><a href="/" class="${on === "ask" ? "on" : ""}">Ask</a><a href="/brief" class="${on === "brief" ? "on" : ""}">Brief</a><a href="/games" class="${on === "games" ? "on" : ""}">Games</a><a href="/history" class="${on === "history" ? "on" : ""}">History</a><span class="sp"></span><a href="/account" class="${on === "account" ? "on" : ""}">Account</a></div>`;
 
 /** Id of the deployed version, set per request. Pages carry it so an open page can tell when a newer one is live. */
-export const build = { id: "dev" };
+export const build = { id: "dev", test: false };
 
 export const page = (title: string, inner: string, extra: { script?: string; css?: string; head?: string } = {}) =>
   new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="${esc(build.id)}"><title>${esc(title)}</title>${extra.head ?? ""}<style>${CSS}${extra.css ?? ""}</style></head><body><main>${inner}</main>${extra.script ? `<script>${extra.script}</script>` : ""}</body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="${esc(build.id)}"><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${extra.head ?? ""}<style>${CSS}${extra.css ?? ""}</style></head><body><main>${inner}</main>${extra.script ? `<script>${extra.script}</script>` : ""}</body></html>`,
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
 
