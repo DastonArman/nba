@@ -66,9 +66,9 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // One view of a running answer. Both ways of receiving events (the Durable Object feed and the old single stream) feed it.
 function view(d,onDone,t0){
  const stat=$(".stat",d);let step="Thinking",done=false,paint=0;t0=t0||Date.now();
- const show=()=>{if(done)return;const s=Math.max(0,Math.round((Date.now()-t0)/1000));stat.textContent=step+" · "+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 10s)":" (still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
+ const show=()=>{if(done)return;const s=Math.max(0,Math.round((Date.now()-t0)/1000));stat.textContent=step+" · "+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 10s)":" (still going)"):d._payload&&d._payload.mode==="research"?(s<120?" (usually 1–2 min)":" (a big one — still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
  const tick=setInterval(show,1000);show();
- const nug=(L)=>{if(!L||!L.length||d._nug)return;const el=document.createElement("div");el.className="nug";el.setAttribute("aria-live","off");stat.after(el);let i=0;const put=()=>{el.textContent="Found so far: "+L[i%L.length];i++};put();d._nug={el,t:setInterval(put,3000)}};
+ const nug=(L)=>{if(!L||!L.length)return;if(d._nug){d._nug.L=L;return}const el=document.createElement("div");el.className="nug";el.setAttribute("aria-live","off");stat.after(el);let i=0;const put=()=>{const Z=d._nug?d._nug.L:L;el.textContent="Found so far: "+Z[i%Z.length];i++};d._nug={el,L,t:0};put();d._nug.t=setInterval(put,3000)};
  const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug=null}};
  const stop=()=>{done=true;clearInterval(tick);nugOff()};
  const v={get done(){return done},step:s=>{step=s;show()},stop,
@@ -170,10 +170,10 @@ function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.cr
  conv.appendChild(f)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean; follow?: boolean }, _teams: string[], board = "", brief = "", modes = false) {
+export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean; follow?: boolean }, _teams: string[], board = "", brief = "", modes = false, research = false) {
   const script = JS + "const MODES=" + (modes ? "true" : "false") + ";" + String.raw`
-const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");let mode="quick";try{mode=localStorage.getItem("nbaMode")==="deep"?"deep":"quick"}catch(e){}
-const mb=[...document.querySelectorAll("#modes button")];const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
+const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");let mode="quick";try{mode=["deep","research"].includes(localStorage.getItem("nbaMode"))?localStorage.getItem("nbaMode"):"quick"}catch(e){}
+const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.sonnet_ok},replies=${!!budget.follow && budget.haiku_ok};
 const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)return;btn.disabled=true;
@@ -183,7 +183,7 @@ resumeRun(box,after);replyNote(box);
 q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});` + (board ? POLL : "");
   return page("Ask", `${nav("ask")}<div class="hero"><h1>Ask the library</h1>
 <form id="f" class="askbox"><textarea id="q" rows="1" placeholder="What are people saying about…" autofocus></textarea>${budget.haiku_ok ? `<button id="go">Ask</button>` : `<span class="warn">Budget used up this month.</span>`}</form>
-${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true">Quick<small>about 10 s</small></button><button type="button" data-m="deep" aria-pressed="false">Deep<small>30 to 60 s</small></button></div>` : ""}
+${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true">Quick<small>about 10 s</small></button><button type="button" data-m="deep" aria-pressed="false">Deep<small>30 to 60 s</small></button>${research ? `<button type="button" data-m="research" aria-pressed="false">Research<small>1 to 2 min</small></button>` : ""}</div>` : ""}
 <p class="sub">Answers come only from the shows you follow. <a href="/history">Past questions</a></p></div>
 <div id="out"></div>
 ${brief}
