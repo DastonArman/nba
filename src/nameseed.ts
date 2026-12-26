@@ -5,6 +5,7 @@
  *  Proof: Q… = Wikidata, nba:… = NBA.com id, item:… = the episode or article in the library that credits them, or a link.
  *  Role: C coach, E executive or owner, N college coach, M media, A agent, R referee, W WNBA, Y college or youth player, P former player. WC, WE = WNBA. */
 export const PEOPLE = `Adam Silver|1962|Q4679786|E|NBA
+Adam Caporn|1982|Q4678826|C|Washington Wizards
 Alex McKechnie|1952|Q17183276|C|Toronto Raptors
 Austin Ainge|1981|Q4822956|E|Utah Jazz
 Bill Self|1962|Q862439|N|Kansas Jayhawks
@@ -3748,7 +3749,7 @@ nickeil alexander walker=nikhil alexander walker;nikola alexander walker;alexand
 yaxel lendeborg=yaxel lindeborg;yaxel lindenborg;jaxel lindeberg;jaxel lindeborg;yaxo lendenborg;yaxel lindenburg;yaxal lindenburg;yaxel lindemore;yaxa lindelborg;jaxa lendeborg;jox lindeborg;yaxel lindsey;axel lendenberg;axel lindgren;yaxel
 aj dybantsa=aj debansa;aj debonce;aj debonsa;aj debonta;aj debrincat;aj debrito;aj debanza;aj devansa;aj devance;debansa
 khaman maluach=kaman malawaj;kamon malawaj;kaman malawac;kamaru malawach;common malawatch;kaman malawach
-joan beringer=yohan berenje;yanic berenje;johan berenje;jean berenger
+joan beringer=yohan berenje;yanic berenje;johan berenje;yon berenje;jean berenger
 egor demin=yegor demin;yegor joman;jaegor joman;yegor common
 thomas sorber=tommy sorber
 yanic konan niederhauser=yannick konan niederhauser;yannick konaniederhauser;yannick niederhauser;yannick koneiterhauser
@@ -3884,7 +3885,13 @@ cason wallace=kaysen wallace;kacen wallace
 gg jackson=gigi jackson
 max strus=max struess;max strews
 De'Anthony Melton=anthony melton;danthony melton;d anthony melton
-ayo dosunmu=io desumo
+ayo dosunmu=io desumo;io;io dosunmu;io dosumu;io desunmu;ayodosunmu;dusumu
+mohamed diawara=mo diawara
+deandre ayton=deandre eaton
+wally szczerbiak=wally zerbiak
+adam caporn=brian caporn
+brian keefe=brian o'keefe
+milwaukee bucks=bucs
 Day'Ron Sharpe=daron sharpe;dayron sharp
 dalen terry=daylon terry
 ousmane dieng=usman jang

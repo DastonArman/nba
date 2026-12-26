@@ -35,6 +35,11 @@ const said = (r: Match) => ("who" in r ? r.who : "tag" in r ? `topic:${r.tag}` :
 const passage = (names: string[], showTeam: string | null = null) => matchNames(names.map((x) => ({ text: x.toLowerCase(), raw: x })), { item: new Set(), showTeam }, ix).map(said);
 
 // ---------- traps: the right person or unsure, never somebody else ----------
+// Heard on the Knicks and Wolves postgame shows, each read in its passage (Dec 2026)
+{ const by = new Map(SPELLINGS.split("\n").flatMap((l) => { const [who, alts] = l.split("="); return alts.split(";").map((x) => [nameNorm(x), who] as [string, string]); }));
+  for (const [heard, who] of [["Brian Caporn", "adam caporn"], ["Brian O'Keefe", "brian keefe"], ["Wally Zerbiak", "wally szczerbiak"], ["Deandre Eaton", "deandre ayton"], ["Io", "ayo dosunmu"], ["Yon-Berenje", "joan beringer"], ["Bucs", "milwaukee bucks"], ["Mo Diawara", "mohamed diawara"]]) ok(by.get(nameNorm(heard)) === who, `${heard} is ${who}`, by.get(nameNorm(heard)));
+  ok(passage(["Brian Caporn"])[0] === "adam caporn", "the Wizards' interim coach is not Brian Keefe");
+  ok(!by.has("mo diarra"), "Mo Diarra is also a college player's name: no spelling for everybody"); }
 ok(passage(["Troy Murphy", "Zion Williamson"])[0] === "trey murphy iii", "Troy Murphy next to Zion is Trey Murphy III");
 ok(passage(["Troy Murphy"])[0] === "unsure", "Troy Murphy with nothing around him is unsure, not the retired player");
 ok(passage(["Troy Murphy", "Golden State Warriors"])[0] === "unsure", "Troy Murphy in Warriors talk may be the retired one: unsure");
