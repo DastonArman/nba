@@ -175,4 +175,4 @@ const QUICK_BLOCK = `Quick answer length. These rules win over anything above or
 - A view more than three weeks old goes in only when nothing newer covers the point, and then with its date.
 - Still say why, and still say what looks real and what will fade.`;
 const QUICK_CORE = CORE.slice(0, CORE.indexOf(LAST_BLOCK)) + QUICK_BLOCK;
-export const QUICK: StyleOver = { core: QUICK_CORE };
+export const QUICK_STYLE: StyleOver = { core: QUICK_CORE };
