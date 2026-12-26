@@ -127,7 +127,7 @@ const RERANK_TIMEOUT_MS = 12000;
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 
 /** Fuse whole-turn keyword ranking with passage keyword and passage meaning rankings (RRF k=60); return the best verbatim passage of each turn. */
-export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number, exclude = new Set<number>(), variant: "gpt50" | "gpt25" | "bge" | "l33" | "l4s" = "gpt50") {
+export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number, exclude = new Set<number>(), variant: "gpt50" | "gpt25" | "bge" | "l33" | "l4s" | "none" = "gpt50") {
   const segIds: number[] = seg.results.filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   const uniq = (l: PassageHit[]) => [...new Set(l.map((h) => h.seg_id))].map(String);
   const segSIds: number[] = (segS?.results ?? []).filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
@@ -151,7 +151,7 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
   }
   let order = fusedAll.slice(0, limit + 10); // a few spare so folding adjacent turns can refill the page
   const ai = (env as any).AI, query = String(qtext ?? "");
-  if (ai && query && fusedAll.length > 1) {
+  if (ai && query && fusedAll.length > 1 && variant !== "none") {
     try {
       const need = fusedAll.filter((id) => !best.has(id));
       if (need.length) for (const r of (await env.DB.prepare("SELECT seg_id, id, text FROM passages WHERE seg_id IN (SELECT value FROM json_each(?)) AND off = 0").bind(JSON.stringify(need)).all<any>()).results) best.set(r.seg_id, { passage_id: r.id, seg_id: r.seg_id, text: r.text, via: "kw" });
