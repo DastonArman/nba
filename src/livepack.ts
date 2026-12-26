@@ -1,6 +1,7 @@
 import { placeOf, teamNumbers, type TeamNums } from "../stats/src/teamnums";
 import { fold, FOLD_SQL, personKey, ratingsFrom } from "./answerpack";
 import { injuryLine } from "./answernow";
+import { isFeed } from "./kbnames";
 import { applyGlossary } from "./kbglossary";
 /**
  * Evidence pack for the pregame read (v3). Code does the analysis: which side is better on paper, which absences are news, where one team's strength meets
@@ -124,7 +125,7 @@ export function fixSpelling(quote: string, names: string[]): string {
 }
 /** Only links that open the episode: a show's homepage helps nobody, and a podcast feed opens as raw code (a paid show's feed address is also private to the subscriber). */
 export const episodeLink = (url: string | null | undefined, start: number | null | undefined): string | null => {
-  try { const u = new URL(String(url)); if (u.protocol !== "https:" || (u.pathname.replace(/\/+$/, "") === "" && !u.search) || /^(?:feeds?|rss)\./i.test(u.hostname) || /\.(?:rss|xml)$|\/(?:feed|rss)\/?$/i.test(u.pathname)) return null; if (start != null && /youtu/.test(u.hostname)) u.searchParams.set("t", String(Math.floor(start))); return u.toString(); } catch { return null; }
+  try { const u = new URL(String(url)); if (u.protocol !== "https:" || (u.pathname.replace(/\/+$/, "") === "" && !u.search) || isFeed(u.toString())) return null; if (start != null && /youtu/.test(u.hostname)) u.searchParams.set("t", String(Math.floor(start))); return u.toString(); } catch { return null; }
 };
 
 export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSide }, now = new Date(), opts: { takes?: number; leadDays?: number; sinceDays?: number } = {}): Promise<Pack> {
