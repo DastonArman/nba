@@ -305,7 +305,7 @@ interface Follow { note: string; keep: number[] }
 async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; deeper: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
   o.send({ t: "status", d: "Working out what to look up" });
-  const pl = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); Object.assign(pl.plan, await extrasOn(env), o.follow?.keep.length ? { keep: o.follow.keep } : {}); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
+  const pl = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); Object.assign(pl.plan, await extrasOn(env, "", o.question), o.follow?.keep.length ? { keep: o.follow.keep } : {}); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
   const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
   let pack = await researchFor(env, pl.plan, o.question); if (o.follow) pack.talk = o.follow.note;
