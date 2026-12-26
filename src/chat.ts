@@ -396,11 +396,11 @@ export function friendlyError(raw: string | null): string {
   return "Couldn't answer that just now. Try again in a minute.";
 }
 
-/** chat_selftest_mode = quick | deep picks the mode the run uses (unset: as before). Cron hook: set jobs_settings chat_selftest=1 and the next minute runs one real question end to end (real Anthropic call, real library). Result is the newest chat_runs row with a [selftest] question. */
+/** chat_selftest_mode = quick | deep | research picks the mode the run uses (unset: as before). Cron hook: set jobs_settings chat_selftest=1 and the next minute runs one real question end to end (real Anthropic call, real library). Result is the newest chat_runs row with a [selftest] question. */
 export async function chatSelftestTick(env: Env): Promise<void> {
   if ((await getSetting(env, "chat_selftest")) !== "1") return;
   await setSetting(env, "chat_selftest", "0");
-  await runChat(env, { id: "daston", name: "Daston", team: "Rockets" }, { qid: Number(await getSetting(env, "chat_selftest_qid")) || 0, deeper: (await getSetting(env, "chat_selftest_deeper")) === "1", ...(["quick", "deep"].includes(String(await getSetting(env, "chat_selftest_mode"))) ? { mode: (await getSetting(env, "chat_selftest_mode")) as "quick" | "deep" } : {}), question: "[selftest] " + (((await getSetting(env, "chat_selftest_q")) !== "0" && (await getSetting(env, "chat_selftest_q"))) || "What have the hosts said about Victor Wembanyama's defense?") }, () => undefined);
+  await runChat(env, { id: "daston", name: "Daston", team: "Rockets" }, { qid: Number(await getSetting(env, "chat_selftest_qid")) || 0, deeper: (await getSetting(env, "chat_selftest_deeper")) === "1", ...(["quick", "deep", "research"].includes(String(await getSetting(env, "chat_selftest_mode"))) ? { mode: (await getSetting(env, "chat_selftest_mode")) as "quick" | "deep" | "research" } : {}), question: "[selftest] " + (((await getSetting(env, "chat_selftest_q")) !== "0" && (await getSetting(env, "chat_selftest_q"))) || "What have the hosts said about Victor Wembanyama's defense?") }, () => undefined);
 }
 
 function statusLine(name: string, input: any): string {
