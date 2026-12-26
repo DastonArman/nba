@@ -221,7 +221,7 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
         const g = causes(items, data.items ?? [], a.answer, pk), stale = staleOf(old, data.stale ?? [], a.answer);
         await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ items: g, stale }), JSON.stringify(tally(g, stale.length, sortsNoise(pk.plan.kind, String(data.lasting_words ?? ""), a.answer))), usd, Date.now() - t0, r.id).run(); continue;
       }
-      const q = /^q_(none|low|medium|high)_(\d+)$/.exec(r.arm); // Quick-mode test (Daston's card, Dec 26 2026, about $1): Terra at one reasoning level, N best-scored passages, no Haiku pick. The pack used is kept so the check can read it.
+      const q = /^q_(none|low|medium|high)_(\d+)(?:_\w+)?$/.exec(r.arm); // Quick-mode test (Daston's card, Dec 26 2026, about $1): Terra at one reasoning level, N best-scored passages, no Haiku pick. The pack used is kept so the check can read it.
       if (q) {
         const w = await pickAndWrite(env, JSON.parse(row.pack) as AnswerPack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, effort: q[1], take: +q[2] }); usd = w.usd;
         const { text: raw } = readMarks(stamp(w.text, w.pack).text, w.pack);
