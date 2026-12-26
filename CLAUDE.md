@@ -1,6 +1,6 @@
 # NBA knowledge site
 
-Three Workers: `src/` is `nba-kb` (the site; merging to `main` deploys it), `stats/` is `nba-stats` (writes the stats database; does not deploy on merge) and `guard/` is `nba-guard` (nightly backups, alert emails, see `guard/README.md`; deploys on merge). `src/` may import from `stats/src/`, and only reads the stats database.
+Three Workers: `src/` is `nba-kb` (the site; merging to `main` deploys it), `stats/` is `nba-stats` (writes the stats database; deploys on merge when `stats/` changes, after its own tests) and `guard/` is `nba-guard` (nightly backups, alert emails, see `guard/README.md`; deploys on merge). `src/` may import from `stats/src/`, and only reads the stats database.
 
 ## One home for each fact
 
