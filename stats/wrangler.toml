@@ -1,6 +1,6 @@
 name = "nba-stats"
 main = "src/index.ts"
-compatibility_date = "2025-01-01"
+compatibility_date = "2026-12-01"
 upload_source_maps = true
 
 [[d1_databases]]

@@ -18,8 +18,9 @@
     "test:livepre": "esbuild scripts/livepre-test.ts --bundle --platform=node --outfile=/tmp/livepre-test.cjs --log-level=error && node --no-warnings /tmp/livepre-test.cjs",
     "test:report": "esbuild scripts/report-test.ts --bundle --platform=node --outfile=/tmp/report-test.cjs --log-level=error && node --no-warnings /tmp/report-test.cjs",
     "test:sync": "esbuild scripts/sync-test.ts --bundle --platform=node --outfile=/tmp/sync-test.cjs --log-level=error && node --no-warnings /tmp/sync-test.cjs",
+    "test:watchdog": "esbuild scripts/watchdog-test.ts --bundle --platform=node --outfile=/tmp/watchdog-test.cjs --log-level=error && node --no-warnings /tmp/watchdog-test.cjs",
     "test:preview": "node scripts/preview-test.mjs",
-    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync report share story preview; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
+    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync report share story preview watchdog; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
     "test:share": "esbuild scripts/share-test.ts --bundle --platform=node --outfile=/tmp/share-test.cjs --log-level=error && node --no-warnings /tmp/share-test.cjs",
     "test:story": "esbuild scripts/story-test.ts --bundle --platform=node --outfile=/tmp/story-test.cjs --log-level=error && node --no-warnings /tmp/story-test.cjs",
     "test:brief": "esbuild scripts/brief-test.ts --bundle --platform=node --outfile=/tmp/brief-test.cjs --log-level=error && node --no-warnings /tmp/brief-test.cjs"
