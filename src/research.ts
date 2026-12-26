@@ -6,9 +6,10 @@ import { GROUPED, byTheme } from "./answertheme";
 
 export const RESEARCH_CAP_USD = 0.25, SEARCH_STOP_USD = 0.13, MAX_ROUNDS = 2, MAX_NEW_PER_ROUND = 10;
 
+// no maxItems: the Anthropic schema format refuses it (found on the first live run); cleanGaps keeps at most 3
 export const GAP_SCHEMA = { type: "object", additionalProperties: false, required: ["enough", "gaps"], properties: {
   enough: { type: "boolean" },
-  gaps: { type: "array", maxItems: 3, items: { type: "object", additionalProperties: false, required: ["query", "why"], properties: { query: { type: "string" }, why: { type: "string" } } } },
+  gaps: { type: "array", items: { type: "object", additionalProperties: false, required: ["query", "why"], properties: { query: { type: "string" }, why: { type: "string" } } } },
 } };
 
 export const GAP_SYSTEM = `You help answer an NBA question from a library of podcast and newsletter passages. You see the question and short previews of the passages already found. Decide whether anything important is missing, and if so name up to 3 library searches that would fill the gaps.
