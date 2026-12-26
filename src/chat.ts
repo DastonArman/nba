@@ -17,6 +17,8 @@ import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
 import { deepOn, extrasOn, wideOn, checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
 import { nuggetsOf } from "./nuggets";
+import { GAP_SCHEMA, GAP_SYSTEM, RESEARCH_CAP_USD, cleanGaps, gapPrompt, researchRounds } from "./research";
+import { callHaiku } from "./livepre";
 import { QUICK_STYLE } from "./answerstyle";
 import { pickAndWrite, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
 import { chartSvg } from "./answerchart";
@@ -208,7 +210,7 @@ async function streamOnce(env: Env, body: unknown, on: { text: (d: string) => vo
 }
 
 // ---------- the run ----------
-export interface AskIn { question: string; deeper?: boolean; qid?: number; lens?: string | null; /** Quick (one fast read, Terra at low effort on the 8 best passages) or Deep (today's way). Read only while jobs_settings chat_modes = 1. */ mode?: "quick" | "deep" }
+export interface AskIn { question: string; deeper?: boolean; qid?: number; lens?: string | null; /** Quick (one fast read, Terra at low effort on the 8 best passages) or Deep (today's way). Read only while jobs_settings chat_modes = 1. */ mode?: "quick" | "deep" | "research" }
 type Send = (o: Record<string, unknown>) => void;
 
 export async function runChat(env: Env, user: { id: UserId; name: string; team: string }, a: AskIn, send: Send, force?: "pack" | "tools"): Promise<void> {
@@ -216,8 +218,9 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
   const question = String(a.question ?? "").trim().slice(0, 500);
   if (question.length < 3) { send({ t: "error", d: "Ask a question." }); return; }
   const deeper = a.deeper === true, model = deeper ? MODELS.sonnet : MODELS.haiku;
+  const research = a.mode === "research" && !deeper && (await getSetting(env, "chat_modes")) === "1" && (await getSetting(env, "chat_research")) === "1";
   const lens = a.lens === "none" ? null : NBA_TEAMS.includes(String(a.lens)) ? String(a.lens) : user.team;
-  const mode = await toolsMode(env), est = deeper ? EST.sonnet : EST.haiku;
+  const mode = await toolsMode(env), est = deeper ? EST.sonnet : research ? RESEARCH_CAP_USD : EST.haiku;
   const cap = (await chatBudget(env)).cap, limit = (deeper ? cap * SONNET_STOP_FRAC : cap) - await liveReadSpend(env, monthStart()), now = Math.floor(Date.now() / 1000);
   // atomic reservation: the row exists only if this month's spend (pregame reads included, taken off the limit above) plus the estimate stays under it
   const ins = await env.DB.prepare(`INSERT INTO chat_runs (qid, user_id, team, question, model, deeper, tools_mode, at, status, usd)
@@ -244,7 +247,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
       st.trace.push({ step: "follow", ms: Date.now() - tf, asked, about: f.about, turns: talk.length, fallback: f.fallback, usd: f.usd });
     }
     if ((force ?? (await chatMode(env))) === "pack") {
-      const modes = (await getSetting(env, "chat_modes")) === "1", r = await runPack(env, { question: asked, follow, lens, model, deeper, modes, quick: modes && a.mode === "quick" && !deeper, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
+      const modes = (await getSetting(env, "chat_modes")) === "1", r = await runPack(env, { question: asked, follow, lens, model, deeper, modes, quick: modes && a.mode === "quick" && !deeper, research, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
       packed = { text: r.text, srcs: r.srcs }; usd += r.extraUsd; marked = r.text; err = r.err;
     } else {
     const tools = await chatTools(env), system = systemPrompt(lens, await teamsNow(env));
@@ -304,10 +307,10 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
 export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await getSetting(env, "chat_mode")) === "pack" ? "pack" : "tools");
 
 interface Follow { note: string; keep: number[] }
-async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; deeper: boolean; modes?: boolean; quick?: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
+async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; deeper: boolean; modes?: boolean; quick?: boolean; research?: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
   o.send({ t: "status", d: "Working out what to look up" });
-  let quick = !!o.quick, pl = await planQuestion(env, o.question, o.lens, !quick && (await deepOn(env)), !quick && (await wideOn(env)));
+  let quick = !!o.quick, pl = await planQuestion(env, o.question, o.lens, o.research || (!quick && (await deepOn(env))), o.research ? await wideOn(env) : !quick && (await wideOn(env)));
   if (quick && pl.plan.kind === "rank") { // a ranked list needs more than 8 passages, and Quick made up lines for slots it had no evidence for: it goes the Deep way
     quick = false; o.send({ t: "status", d: "A ranking: reading more of the library" });
     const p2 = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); p2.usd += pl.usd; pl = p2;
@@ -318,10 +321,21 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   let pack = await researchFor(env, pl.plan, o.question); if (o.follow) pack.talk = o.follow.note;
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
-  if (o.modes) { const lines = nuggetsOf(pack.passages); if (lines.length) o.send({ t: "nuggets", d: lines }); }
+  let roundsUsd = 0;
+  if (o.research) { // Research: the same read, then up to two rounds of "what is missing?" and a search for it (src/research.ts)
+    if (o.modes) { const first = nuggetsOf(pack.passages); if (first.length) o.send({ t: "nuggets", d: first }); }
+    const tr = Date.now(), r = await researchRounds(pack, pl.usd, {
+      say: (d) => o.send({ t: "status", d }),
+      findGaps: async (ps) => { const { data, usd } = await callHaiku(env, GAP_SYSTEM, gapPrompt(o.question, today(), ps), GAP_SCHEMA); return { gaps: cleanGaps(data, new Set()), usd }; },
+      search: (gaps) => researchFor(env, { ...pl.plan, queries: gaps, keep: undefined }, o.question),
+      found: (added) => { const lines = nuggetsOf(added); if (lines.length) o.send({ t: "nuggets", d: lines }); },
+    });
+    pack = r.pack; roundsUsd = r.usd - pl.usd; o.trace.push({ step: "rounds", ms: Date.now() - tr, usd: roundsUsd, rounds: r.rounds, passages: pack.passages.length });
+  }
+  if (o.modes && !o.research) { const lines = nuggetsOf(pack.passages); if (lines.length) o.send({ t: "nuggets", d: lines }); }
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
   type Draft = { by: "terra" | "haiku"; pack: typeof pack; st: ReturnType<typeof stamp>; seen: string; err: string | null };
-  let extraUsd = pl.usd;
+  let extraUsd = pl.usd + roundsUsd;
   const full = pack;
   // Terra's words go out as they are written (jobs_settings chat_stream = 1; "test" = self-tests only). Nothing re-reads Terra's draft, so waiting for the end only cost time; the quote check still corrects the text once it is done.
   const cs = await getSetting(env, "chat_stream"), streaming = cs === "1" || (cs === "test" && o.question.startsWith("[selftest]"));

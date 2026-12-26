@@ -19,9 +19,10 @@
     "test:report": "esbuild scripts/report-test.ts --bundle --platform=node --outfile=/tmp/report-test.cjs --log-level=error && node --no-warnings /tmp/report-test.cjs",
     "test:sync": "esbuild scripts/sync-test.ts --bundle --platform=node --outfile=/tmp/sync-test.cjs --log-level=error && node --no-warnings /tmp/sync-test.cjs",
     "test:preview": "node scripts/preview-test.mjs",
-    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync report share story nuggets preview; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
+    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync report share story nuggets research preview; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
     "test:share": "esbuild scripts/share-test.ts --bundle --platform=node --outfile=/tmp/share-test.cjs --log-level=error && node --no-warnings /tmp/share-test.cjs",
     "test:nuggets": "esbuild scripts/nuggets-test.ts --bundle --platform=node --outfile=/tmp/nuggets-test.cjs --log-level=error && node --no-warnings /tmp/nuggets-test.cjs",
+    "test:research": "esbuild scripts/research-test.ts --bundle --platform=node --outfile=/tmp/research-test.cjs --log-level=error && node --no-warnings /tmp/research-test.cjs",
     "test:story": "esbuild scripts/story-test.ts --bundle --platform=node --outfile=/tmp/story-test.cjs --log-level=error && node --no-warnings /tmp/story-test.cjs",
     "test:brief": "esbuild scripts/brief-test.ts --bundle --platform=node --outfile=/tmp/brief-test.cjs --log-level=error && node --no-warnings /tmp/brief-test.cjs"
   },
