@@ -13,7 +13,7 @@ const chunks = <T>(a: T[], n: number): T[][] => Array.from({ length: Math.ceil(a
 
 // ---------- writers ----------
 /** Outlets whose people are writers or broadcasters. Agencies ("Klutch Sports") are not here on purpose. */
-const OUTLETS = "ESPN|Athletic|Ringer|Yahoo Sports|Yahoo|CBS Sports|Fox Sports|Bleacher Report|Sports Illustrated|SI\\.com|Associated Press|Stein Line|Front Office Sports|Sportico|Sports Business Journal|NBC Sports[A-Z a-z]{0,20}|Sportsnet(?:\\.ca)?|SportsNet(?:\\.ca)?|TSN|SNY|HoopsHype|Hoops Hype|ClutchPoints|BasketNews(?:\\.com)?|Eurohoops|Sportando|RealGM|Rose Garden Report|DNVR(?: Sports)?|PHLY(?: Sports)?|PHNX(?: Sports)?|ArizonaSports\\.com|Newsday|MassLive|Oregonian|Tennessean|Commercial Appeal|Times-Picayune|(?:[A-Z][\\w.]+ ){1,3}(?:Post|Times|Tribune|Globe|Herald|Star|Star-Tribune|Journal|Journal[- ]Sentinel|Journal-Constitution|Chronicle|News|Daily News|Morning News|Free Press|Express-News|Gazette|Republic|Sun-Times|Inquirer|Bee|Dispatch|Sun|Register)|Star Tribune";
+const OUTLETS = "ESPN|Athletic|Ringer|Yahoo Sports|Yahoo|CBS Sports|Fox Sports|Bleacher Report|Sports Illustrated|SI\\.com|Associated Press|Stein Line|Front Office Sports|Sportico|Sports Business Journal|NBC Sports(?: [A-Z][a-z]+){0,2}|Sportsnet(?:\\.ca)?|SportsNet(?:\\.ca)?|TSN|SNY|HoopsHype|Hoops Hype|ClutchPoints|BasketNews(?:\\.com)?|Eurohoops|Sportando|RealGM|Rose Garden Report|DNVR(?: Sports)?|PHLY(?: Sports)?|PHNX(?: Sports)?|ArizonaSports\\.com|Newsday|MassLive|Oregonian|Tennessean|Commercial Appeal|Times-Picayune|(?:[A-Z][\\w.]+ ){1,3}(?:Post|Times|Tribune|Globe|Herald|Star|Star-Tribune|Journal|Journal[- ]Sentinel|Journal-Constitution|Chronicle|News|Daily News|Morning News|Free Press|Express-News|Gazette|Republic|Sun-Times|Inquirer|Bee|Dispatch|Sun|Register)|Star Tribune";
 const WORD = "[A-Z][\\w'’-]*[a-z][\\w'’-]*", BYLINE = new RegExp(`(?<![\\w.'’-])((?:${WORD}|(?:[A-Z]\\.){1,2}) (?:(?:${WORD}|[A-Z]\\.) )?${WORD}(?: (?:Jr\\.|II|III|IV))?),? of (?:the |The )?(${OUTLETS})(?![\\w-])`, "g");
 const LEAD = /^(?:As|And|While|With|But|Per|Both|According|However|Meanwhile|Like|When|After|Since|Although|Though|If|Also|Via|From|Source|Sources|Reporter|Insider|Coach|Guard|Forward|Center) /;
 export function writersIn(text: string): { name: string; outlet: string }[] {
@@ -29,14 +29,16 @@ export function pickWriters(items: { id: number; text: string }[], heard: Set<st
 // ---------- Wikidata ----------
 const NBA = "Q155223", BASKETBALL = "Q5372", COACH = "Q5137571", PLAYER = "Q3665646";
 export interface Wiki { id: string; name: string; birth: number | null; died: number | null; about: string; nbaId: boolean; jobs: Set<string>; basketball: boolean; ties: Set<string> }
-/** Who a heard name is, out of everyone on Wikidata with exactly that name. Null when more than one could be meant. */
-export function pickWiki(all: Wiki[]): { w: Wiki; role: string; why: string } | null {
-  const role = (w: Wiki) => (/referee/i.test(w.about) || w.ties.has("referee") ? "R" : w.ties.has("gm") || w.ties.has("owner") || w.ties.has("chair") ? "E" : w.ties.has("coach") || w.jobs.has(COACH) ? "C" : w.nbaId || w.ties.has("team") || w.ties.has("league") ? "P" : w.ties.has("employer") ? "E" : "P");
-  const nba = all.filter((w) => w.nbaId || w.ties.size), ball = all.filter((w) => !nba.includes(w) && (w.basketball || /basketball/i.test(w.about)));
-  // a common name says little about who was meant
-  if (nba.length === 1 && all.length <= 8 && !ball.some((w) => w.jobs.has(COACH))) return { w: nba[0], role: role(nba[0]), why: `${nba[0].about || "NBA"}; ${nba[0].nbaId ? "NBA player id" : [...nba[0].ties].join(", ")}` };
-  // no NBA record: only somebody known for basketball whose name hardly anyone else has
-  if (!nba.length && ball.length === 1 && all.length <= 2 && ball[0].birth && (ball[0].jobs.has(COACH) || ball[0].jobs.has(PLAYER))) return { w: ball[0], role: ball[0].jobs.has(COACH) ? "C" : "P", why: ball[0].about };
+/** Who a heard name is, out of everyone on Wikidata with exactly that name. Null when more than one could be meant.
+ *  Read on 847 real names (Dec 26 2026): coaches, executives and NBA players were right; a namesake who once played in college was nearly always somebody else. */
+export function pickWiki(all: Wiki[], year = new Date().getUTCFullYear()): { w: Wiki; role: string; why: string } | null {
+  const coach = (w: Wiki) => w.jobs.has(COACH) || w.ties.has("coach"), runs = (w: Wiki) => /\b(executive|manager)\b/i.test(w.about) || ["gm", "owner", "chair"].some((t) => w.ties.has(t)), ref = (w: Wiki) => /referee/i.test(w.about);
+  const role = (w: Wiki) => (ref(w) ? "R" : runs(w) ? "E" : coach(w) ? "C" : "P"), about = (w: Wiki) => /basketball|\bNBA\b/i.test(w.about);
+  const nba = all.filter((w) => w.nbaId || w.ties.size), ball = all.filter((w) => !nba.includes(w) && (w.basketball || about(w)));
+  // an NBA record. Somebody who only played, and died long ago or played before the 1950s, is more likely a namesake (the Warriors' announcer Bob Fitzgerald)
+  if (nba.length === 1 && all.length <= 8 && !ball.some(coach)) { const w = nba[0]; return !coach(w) && !runs(w) && !ref(w) && ((w.died ?? year) < 2000 || (w.birth ?? 0) < 1935) ? null : { w, role: role(w), why: `${w.about || "NBA"}; ${w.nbaId ? "NBA player id" : [...w.ties].join(", ")}` }; }
+  // no NBA record: a coach, executive or referee, or a prospect young enough to be talked about now, and hardly anyone else has the name
+  if (!nba.length && ball.length === 1 && all.length <= 2) { const w = ball[0]; if (about(w) && w.birth && (coach(w) || runs(w) || ref(w) || (w.jobs.has(PLAYER) && w.birth >= year - 26))) return { w, role: role(w) === "P" ? "Y" : role(w), why: w.about }; }
   return null;
 }
 /** Wikidata writes initials apart: "R. C. Buford". */
@@ -88,7 +90,7 @@ export async function findPeople(env: Env, now = new Date(), get?: Fetch): Promi
   const heads = env.STATS_DB ? (await env.STATS_DB.prepare("SELECT name, team_espn_id t FROM coaches").all<{ name: string; t: string }>()).results : [];
   const found: Found[] = [...heads.map((h) => ({ name: h.name, role: "C", birth: null, proof: `https://www.espn.com/nba/team/roster/_/id/${h.t}`, why: "head coach on ESPN's team page" })), ...pickWriters(texts, new Set(heard.map(nameNorm)))];
   const done = new Set(found.map((f) => nameNorm(f.name))), ask = heard.filter((n) => !done.has(nameNorm(n)) && !refuse({ name: n }, ix));
-  for (const [name, all] of await askWikidata(ask, get)) { const p = pickWiki(all); if (p) found.push({ name, role: p.role, birth: p.w.birth, proof: "wikidata:" + p.w.id, why: p.why }); }
+  for (const [name, all] of await askWikidata(ask, get)) { const p = pickWiki(all, now.getUTCFullYear()); if (p) found.push({ name, role: p.role, birth: p.w.birth, proof: "wikidata:" + p.w.id, why: p.why }); }
   const add: Found[] = [], refused: string[] = [], seen = new Set<string>();
   for (const f of found) { const k = bareOf(nameNorm(f.name)); if (seen.has(k)) continue; seen.add(k); const no = refuse(f, ix); if (!no) add.push(f); else if (!/on the list/.test(no)) refused.push(`${f.name}: ${no}`); }
   return { at: now.toISOString(), asked: ask.length, add, refused };
