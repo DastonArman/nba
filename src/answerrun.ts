@@ -138,7 +138,7 @@ const DDL = [
   "CREATE TABLE IF NOT EXISTS taste_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, qid TEXT NOT NULL, arm TEXT NOT NULL, ver TEXT NOT NULL, question TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', at INTEGER, answer TEXT, raw TEXT, sources TEXT, guard TEXT, metrics TEXT, in_tok INTEGER, out_tok INTEGER, usd REAL NOT NULL DEFAULT 0, ms INTEGER, error TEXT, UNIQUE (qid, arm, ver))",
 ];
 const SONNET = "claude-sonnet-5-6";
-const EST: Record<string, number> = { qs_base: 0.005, qs_none: 0.005, qe_low_8: 0.02, q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
+const EST: Record<string, number> = { qs_fb: 0.001, qs_base: 0.005, qs_none: 0.005, qe_low_8: 0.02, q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
 const QUICK = "(substr(arm, 1, 2) = 'q_' OR substr(arm, 1, 3) = 'qe_' OR substr(arm, 1, 3) = 'qs_' OR substr(arm, 1, 5) = 'mist_')";
 /** The Quick-mode writer test (Dec 26 2026, his $1) has its own cap, so the main taste cap, which was nearly spent, neither stops it nor gets its money. */
 export const QUICK_CAP_USD = 1.3;
@@ -204,6 +204,10 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
     const t0 = Date.now(); let usd = 0;
     try {
       if (r.arm === "old") { const o = await runOld(r.question); await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, sources=?, usd=?, ms=? WHERE id=?").bind(o.text, o.sources, o.usd, Date.now() - t0, r.id).run(); continue; }
+      if (r.arm === "qs_fb") { // search timing only, with no planning call: the rule-based plan, so the search can start at once
+        const pl = { plan: { ...planFallback(r.question), deep: false, wide: false } }, pack = await researchFor(env, { ...pl.plan, quick: true }, r.question);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', metrics=?, usd=0, ms=? WHERE id=?").bind(JSON.stringify({ plan_ms: 0, search_ms: Date.now() - t0, stages: pack.ms, passages: pack.passages.length, chars: pack.chars, segs: pack.passages.map((x) => x.seg), plan: pack.plan, subjects: pack.subjects.map((x) => x.name) }), Date.now() - t0, r.id).run(); continue;
+      }
       if (r.arm === "qs_base" || r.arm === "qs_none") { // search timing only (no writer): plan, then research, with every stage's time and the passages kept
         const pl = await planQuestion(env, r.question, null, false, false), tPlan = Date.now() - t0, pack = await researchFor(env, { ...pl.plan, quick: true }, r.question, r.arm === "qs_none" ? "none" : undefined); usd = pl.usd;
         await env.DB.prepare("UPDATE taste_runs SET status='ok', metrics=?, usd=?, ms=? WHERE id=?").bind(JSON.stringify({ plan_ms: tPlan, search_ms: Date.now() - t0 - tPlan, stages: pack.ms, passages: pack.passages.length, chars: pack.chars, segs: pack.passages.map((x) => x.seg) }), usd, Date.now() - t0, r.id).run(); continue;
