@@ -24,22 +24,21 @@ const S: [string, string, number, string, "on" | "off", A[], Partial<BigStory>?]
   ["LeBron James Faces Bronny In Successful Return To L.A.", "LeBron James became the first player ever to face his son in a game.", 30, "76ers", "on", [["LeBron James Faces Bronny In Successful Return To L.A.", "2026-12-26T04:02:23Z"]]],
   ["Lakers Sued by Charter Over $200M Annual TV Deal", "Charter Communications and three affiliated companies are suing the Lakers.", 60, "Lakers", "off", [["Lakers Sued by Charter Over $200M Annual TV Deal", "2026-12-24T17:36:06Z", F]]],
   ["Cooper Flagg has 41 points and 15 assists against the Suns", "41 points, 7 rebounds, 15 assists. Mavs 117, Suns 109.", 65, "Mavs", "on", [], { eventId: "401910193", kind: "game", firstAt: "2026-12-27T01:00:00Z" }]];
-const COLOR: Record<string, string> = { Rockets: "#ce0e2d", Wolves: "#266092", Nuggets: "#0e2240", Bulls: "#ce1141", Knicks: "#1d428a", Nets: "#000000", Kings: "#5a2d81", Pistons: "#1d428a", "76ers": "#1d428a", Lakers: "#552583", Mavs: "#0064b1" };
 const items = new Map<number, Article>(); let id = 0;
 const stories: BigStory[] = S.map(([title, what, size, team, court, arts, more], i) => {
   const ids = arts.map(([t, at, source = H, body = ""]) => { items.set(++id, { id, title: t, body, url: `https://www.hoopsrumors.com/${id}.html`, at, source }); return id; });
   return { id: i + 1, title, what, size, standing: "reported", kind: "other", court, claim: null, basis: null, firstAt: arts[0]?.[1] ?? "", updatedAt: "", itemIds: ids, eventId: null, names: team ? [team] : [], happened: true, experts: [], ...more } as BigStory;
 });
-const rows = newsRows(stories, items, (k) => (k[0] ? { name: k[0], color: COLOR[k[0]] } : null), now), at = (t: string) => rows.findIndex((r) => r.title.includes(t));
+const rows = newsRows(stories, items, (k) => k[0] ?? null, now), at = (t: string) => rows.findIndex((r) => r.title.includes(t));
 
-ok(rows.slice(0, 5).map((r) => r.team?.name).join() === "Nuggets,Mavs,Pistons,Knicks,76ers", "the top five", rows.map((r) => [r.title, Math.round(r.rank)]));
+ok(rows.slice(0, 5).map((r) => r.team).join() === "Nuggets,Mavs,Pistons,Knicks,76ers", "the top five", rows.map((r) => [r.title, Math.round(r.rank)]));
 ok(at("Las Vegas") < 0 && at("Anthony Edwards") < 0, "a story leaves after three days, and a mention in a roundup doesn't bring it back");
-ok(at("Caleb Wilson") > at("Jaylen Brown") && at("Bulls Waive") === rows.length - 1, "small news sits at the bottom");
+ok(at("Caleb Wilson") > at("Jaylen Brown") && at("LaVine") > 0 && at("Bulls Waive") < 0, "small news sits low, a waiver is left out, and a rumor his experts are on stays");
 const kd = lead(stories[1], stories[1].itemIds.map((i) => items.get(i)!));
 ok(kd.title.startsWith("Kevin Durant Says") && kd.from?.source === F, "a roundup's opening sentence gives way to a real headline, and the link goes with it", kd);
 ok(calm("Wolves' Anthony Edwards Aiming To Return In 3-4 Weeks") === "Wolves' Anthony Edwards Aiming to Return in 3-4 Weeks" && calm("Cunningham Out At Least Two Weeks: A Guide To It") === "Cunningham Out at Least Two Weeks: A Guide to It", "short words in lower case");
 const dr = rows[at("DeMar")]; ok(dr.what.includes("Chris Haynes. Shams"), "notes about links are taken out", dr.what);
-ok(!rows[at("Bulls Waive")].what.includes("12:48"), "time stamps are taken out", rows[at("Bulls Waive")].what);
+const bw = newsRows([{ ...stories[5], size: 40 }], items, () => null, now)[0]; ok(!bw.what.includes("12:48"), "time stamps are taken out", bw.what);
 ok(lead({ title: "Bucks fire someone, according to ESPN's Shams Charania" }, []).title === "Bucks fire someone", "the reporter's credit is not part of a headline");
 ok(freshAt({ firstAt: "2026-12-25T01:00:00Z" }, []) === "2026-12-25T01:00:00Z", "a game story keeps its own time");
 ok(ago("2026-12-27T16:29:50Z", now) === "1 min ago" && ago("2026-12-26T23:13:12Z", now) === "17h ago" && ago("2026-12-25T02:00:00Z", now) === "Thursday", "ages are in Eastern days");
