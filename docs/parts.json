@@ -152,6 +152,8 @@
    "kind": "answer",
    "state": "not checked",
    "bar": 1,
+   "proof": "Dec 27: trial briefs from five real December days, read against their reports. The numbers checked were right; early drafts led with a rumor and leaned on unrelated ranks, since fixed.",
+   "misses": ["It can still pass over a report's sharpest point: the first Bucks drafts left out that other teams' picks are their way to improve"],
    "next": "Switched off, with no page yet. Build its page and home box in the new site look, then turn it on.",
    "files": ["src/briefoff.ts"],
    "tests": ["scripts/briefoff-test.ts"],
