@@ -13,7 +13,7 @@ import { inksOf, names, nick, resultRow, rowLine, ROWS_CSS, wholeGame } from "./
 import { BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
-import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
+import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips } from "./watch";
 import { comingUp, dayName, listKey, LIST_CSS, LIST_JS } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
@@ -524,6 +524,7 @@ export function asOfText(t: string): string {
 const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `<span class="nb">${x}</span>`);
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null): string {
+  if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<div class="tm">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></div>` : s === "home" ? `<span class="tm">${teamDot(ink.home)}${esc(nick(g.home))}</span><strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong>` : `<strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong><span class="tm">${esc(nick(g.away))}${teamDot(ink.away)}</span>`;
   let body = "";

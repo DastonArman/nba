@@ -53,3 +53,18 @@ export function shortNames(fulls: Iterable<string>): Map<string, string> {
   for (const [f, s] of out) if (again.get(s)! > 1 && !CALLED[normName(f)]) out.set(f, f); // the same name but for "Jr."
   return out;
 }
+
+const LEADS = /(?:^|[.!?:;,(]\s*|\b(?:If|With|Without|Losing|Missing|Guarding|When|While|And|But|Even|Can|Has|Is|As|After|Before|Both|Only|Since|Because|Unless|So|Then|Now|For|On|To|From|By|No)\s+)$/;
+/** The same names inside a sentence a model wrote, so a page never lists "Luka" and then says "Doncic". `fulls` is everyone in the game. A quote stays as it was said, and a last name that could be somebody else is left alone (except "James" with both Jameses in the game: nobody calls Bronny that). */
+export function inShort(text: string, fulls: Iterable<string>): string {
+  const called = shortNames(fulls), to = new Map<string, string>(), lasts = new Map<string, string[]>();
+  for (const [f, s] of called) { to.set(f, s); to.set(plain(f), s); const l = lastOf(f); if (l && s !== "Bronny") lasts.set(l, [...(lasts.get(l) ?? []), s]); }
+  const bare = new Map([...lasts].filter(([l, s]) => new Set(s).size === 1 && !s[0].endsWith(l)).map(([l, s]) => [l, s[0]]));
+  const words = [...new Set([...to.keys(), ...bare.keys()])].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")); if (!words.length) return text;
+  const re = new RegExp(`(?<![\\p{L}\\d'’-])(?:${words.join("|")})(?![\\p{L}\\d-])`, "gu");
+  return text.split(/(“[^”]*”|"[^"]*")/).map((part, i) => (i % 2 ? part : part.replace(re, (w, at: number) => {
+    if (to.has(w)) return to.get(w)! + (/\.$/.test(w) && /^(?:$|\s+\p{Lu})/u.test(part.slice(at + w.length)) ? "." : ""); // the dot in "Jr." also ended the sentence
+    const before = part.slice(0, at), someoneElse = /\p{Lu}[\p{L}.'’-]*\s+$/u.test(before) && !LEADS.test(before), more = VAGUE.has(normName(w)) && /^\s+\p{Lu}/u.test(part.slice(at + w.length));
+    return someoneElse || more ? w : bare.get(w)!;
+  }))).join("");
+}

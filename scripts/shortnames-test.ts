@@ -1,5 +1,5 @@
 /** What players are called on the site. Run: npm run test:shortnames */
-import { shortName, shortNames } from "../src/shortnames";
+import { inShort, shortName, shortNames } from "../src/shortnames";
 let fails = 0, n = 0;
 const is = (full: string, want: string) => { n++; const got = shortName(full); if (got !== want) { fails++; console.log("FAIL", full, "is called", got, "not", want); } };
 const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
@@ -17,4 +17,11 @@ is("Bennett Stirtz", "Stirtz"); is("Some Johnson", "Some Johnson");
 const m = shortNames(["Jalen Williams", "Jaylin Williams", "Ace Sengun", "Alperen Sengun", "Kevin Durant", "Pat Newguy", "Pat Newguy Jr."]);
 ok(m.get("Ace Sengun") === "Ace Sengun" && m.get("Alperen Sengun") === "Alperen Sengun", "two with the same last name in one game show both names", [...m]);
 ok(new Set(m.values()).size === m.size, "nobody in a game shares a name with anyone else in it", [...m]);
+const game = ["Luka Doncic", "Austin Reaves", "LeBron James", "Jaylen Brown", "Klay Thompson", "Jalen Williams", "Jaylin Williams", "Michael Porter Jr.", "Kevin Durant"], says = (t: string, want: string) => { const got = inShort(t, game); ok(got === want, t, got); };
+says("Doncic's doubt shifts the load. If Doncic sits, Austin Reaves scores more.", "Luka's doubt shifts the load. If Luka sits, Reaves scores more.");
+says("James and Brown ran with Michael Porter Jr. Then Kevin Durant came in.", "LeBron and JB ran with MPJ. Then KD came in.");
+says("Coach Mike Brown called James Harden over. Williams and Klay Thompson watched.", "Coach Mike Brown called James Harden over. Williams and Klay watched.");
+says('Redick said "Doncic is fine" and “Durant was great.” Durant agreed.', 'Redick said "Doncic is fine" and “Durant was great.” KD agreed.');
+says("Brownsville and Durant-like shots stay as they are.", "Brownsville and Durant-like shots stay as they are.");
+ok(inShort("Losing James hurts. Bronny James sat.", ["LeBron James", "Bronny James"]) === "Losing LeBron hurts. Bronny sat.", "James is LeBron, even with Bronny in the game");
 console.log(`${n - fails}/${n} short name checks passed`); if (fails) process.exit(1);

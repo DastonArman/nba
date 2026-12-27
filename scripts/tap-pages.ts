@@ -18,7 +18,7 @@ const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 28, h, m)).toISOStr
 const games = Array.from({ length: 12 }, (_, i) => ({ id: String(401900000 + i), state: "pre", detail: "", start: at([20, 23, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27][i] - 24, i === 8 ? 30 : 0), home: T[(2 * i) % 8], away: T[(2 * i + 1) % 8], tv: i === 3 ? ["NBA TV"] : [] })) as unknown as GameRow[];
 const star = (short: string, playing = "playing") => ({ pid: 0, name: short, short, power: 9, followed: false, playing });
 const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: at(-6), taps: new Map([[games[1].id, { deanna: 1 }]]),
-  stars: { "24": [star("Wemby", "doubtful"), star("Fox", "out"), star("Harper")], "25": [star("SGA", "out"), star("Holmgren", "out"), star("Jalen Williams", "out")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe")], "9": [star("Steph")] } } as unknown as Today;
+  stars: { "24": [star("Wemby", "doubtful"), star("Fox", "out"), star("Harper"), star("Castle")], "25": [star("SGA", "out"), star("Holmgren", "out"), star("Jalen Williams", "out"), star("Hartenstein", "maybe")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe")], "9": [star("Steph")] } } as unknown as Today;
 
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), done = buildReport(inputs, Date.now()), live = { ...done, state: "in", detail: "Q4 4:00" } as typeof done;
 const words = "They give up the third fewest shots at the rim and rebound almost everything, which is why the first six minutes matter so much.";
