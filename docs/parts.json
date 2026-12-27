@@ -9,10 +9,17 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Live page at 390 px. Clear and quick to read; the round ask box and buttons clash with every other element.",
-   "misses": ["P3: the ask box, its button and the Quick and Deep buttons have rounded corners; everything else is square"],
+   "misses": [
+    "P3: the ask box, its button and the Quick and Deep buttons have rounded corners; everything else is square"
+   ],
    "next": "Give the ask box and the Quick and Deep buttons the same square look as the rest of the site. Bring him two or three phone mocks.",
-   "files": ["src/chatui.ts", "src/ui.ts"],
-   "pages": ["/"]
+   "files": [
+    "src/chatui.ts",
+    "src/ui.ts"
+   ],
+   "pages": [
+    "/"
+   ]
   },
   {
    "id": "board",
@@ -22,11 +29,25 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Live board of 12 games at 390 px, with every reason opened. The day before a game only; not seen with games in progress.",
-   "estimates": [{"what": "The watch rating uses hand-set weights for teams, players and TV", "since": "2026-12-20", "ends": "Weights learned from what he actually opens"}],
+   "estimates": [
+    {
+     "what": "The watch rating uses hand-set weights for teams, players and TV",
+     "since": "2026-12-20",
+     "ends": "Weights learned from what he actually opens"
+    }
+   ],
    "next": "Make the watch label easier to tap: it is about 20 px tall on a phone, and it is the only way to see why a game is rated.",
-   "files": ["src/live.ts", "src/watch.ts"],
-   "pages": ["/games", "/api/live/board"],
-   "tests": ["scripts/live-test.ts"]
+   "files": [
+    "src/live.ts",
+    "src/watch.ts"
+   ],
+   "pages": [
+    "/games",
+    "/api/live/board"
+   ],
+   "tests": [
+    "scripts/live-test.ts"
+   ]
   },
   {
    "id": "night-results",
@@ -37,9 +58,16 @@
    "bar": 1,
    "proof": "Dec 22, 25 and 26 at 390 px.",
    "next": "Vary the one-line reasons: 5 of 8 games on Dec 26 said threes \"were the whole gap\".",
-   "files": ["src/gamestoryview.ts", "src/live.ts"],
-   "pages": ["/games"],
-   "tests": ["scripts/story-test.ts"]
+   "files": [
+    "src/gamestoryview.ts",
+    "src/live.ts"
+   ],
+   "pages": [
+    "/games"
+   ],
+   "tests": [
+    "scripts/story-test.ts"
+   ]
   },
   {
    "id": "live-game",
@@ -50,10 +78,24 @@
    "bar": 1,
    "proof": "One real game (Suns at Wolves) replayed at the end of Q1, halftime and 3:00 left, at 390 px. Not watched during a real game since the Start button came off.",
    "next": "Ask during the game: first answer in about 5 seconds, with the score and box in hand (he picked it Dec 27).",
-   "daston": [{"day": "2026-12-22", "words": "design is pretty solid", "about": "the page outline"}],
-   "files": ["src/live.ts", "src/livewhy.ts"],
-   "pages": ["/game", "/api/live/game"],
-   "tests": ["scripts/live-test.ts"]
+   "daston": [
+    {
+     "day": "2026-12-22",
+     "words": "design is pretty solid",
+     "about": "the page outline"
+    }
+   ],
+   "files": [
+    "src/live.ts",
+    "src/livewhy.ts"
+   ],
+   "pages": [
+    "/game",
+    "/api/live/game"
+   ],
+   "tests": [
+    "scripts/live-test.ts"
+   ]
   },
   {
    "id": "final-game",
@@ -65,9 +107,18 @@
    "proof": "Spurs at Knicks (with a written explanation), Suns at Mavericks and Blazers at Wizards at 390 px, everything opened. Found and fixed: points off turnovers read 28 in one place and 26 in another.",
    "next": "Put the biggest fact in the headline. Mavericks over Suns, Dec 26: Dallas came back from a 7% win chance and Flagg had 41 and 15 assists, and the headline said \"more trips to the line and more shots at the rim\".",
    "alarm": "sync:latest, nightly",
-   "files": ["src/live.ts", "src/gamereport.ts", "src/gamenotes.ts"],
-   "pages": ["/game"],
-   "tests": ["scripts/report-test.ts", "scripts/sync-test.ts"]
+   "files": [
+    "src/live.ts",
+    "src/gamereport.ts",
+    "src/gamenotes.ts"
+   ],
+   "pages": [
+    "/game"
+   ],
+   "tests": [
+    "scripts/report-test.ts",
+    "scripts/sync-test.ts"
+   ]
   },
   {
    "id": "why",
@@ -77,10 +128,21 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed.",
-   "estimates": [{"what": "What counts as \"usual\" for a player early in the season rests on few games", "since": "2026-12-23", "ends": "Blend with last season"}],
+   "estimates": [
+    {
+     "what": "What counts as \"usual\" for a player early in the season rests on few games",
+     "since": "2026-12-23",
+     "ends": "Blend with last season"
+    }
+   ],
    "next": "Check the live reasons against the box score for points off turnovers. Finals were fixed Dec 27; during a game the reasons still count plays while the table uses the box score.",
-   "files": ["src/livewhy.ts"],
-   "tests": ["scripts/live-test.ts", "scripts/report-test.ts"]
+   "files": [
+    "src/livewhy.ts"
+   ],
+   "tests": [
+    "scripts/live-test.ts",
+    "scripts/report-test.ts"
+   ]
   },
   {
    "id": "luck",
@@ -90,10 +152,21 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Seen on 3 finals and 3 live moments, with a note saying it is a rough estimate. Compared with a published version on 11 games: margins differ by 5.8 points on average, 2.9 if shots in the paint are left alone.",
-   "estimates": [{"what": "The whole number: threes and free throws only, ignores defense", "since": "2026-12-26", "ends": "Shot model round 2"}],
+   "estimates": [
+    {
+     "what": "The whole number: threes and free throws only, ignores defense",
+     "since": "2026-12-26",
+     "ends": "Shot model round 2"
+    }
+   ],
    "next": "Replace it with the better shot model being tested now, shown as a score and a range (his pick Dec 27).",
-   "files": ["src/livewhy.ts", "src/luckswitch.ts"],
-   "tests": ["scripts/report-test.ts"]
+   "files": [
+    "src/livewhy.ts",
+    "src/luckswitch.ts"
+   ],
+   "tests": [
+    "scripts/report-test.ts"
+   ]
   },
   {
    "id": "charts",
@@ -104,8 +177,12 @@
    "bar": 1,
    "proof": "Seen on 3 finals and 3 live moments. The win chance is ESPN's and says so.",
    "next": "Mark the biggest swing with the play behind it. Today the labels are runs only.",
-   "files": ["src/live.ts"],
-   "tests": ["scripts/live-test.ts"]
+   "files": [
+    "src/live.ts"
+   ],
+   "tests": [
+    "scripts/live-test.ts"
+   ]
   },
   {
    "id": "story",
@@ -116,8 +193,13 @@
    "bar": 1,
    "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners.",
    "next": "Read ten in a row for sameness and errors. Only 6 exist so far, all from Dec 23 and 25.",
-   "files": ["src/gamestory.ts", "src/gamestoryview.ts"],
-   "tests": ["scripts/story-test.ts"]
+   "files": [
+    "src/gamestory.ts",
+    "src/gamestoryview.ts"
+   ],
+   "tests": [
+    "scripts/story-test.ts"
+   ]
   },
   {
    "id": "pregame",
@@ -127,11 +209,24 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well.",
-   "misses": ["A2: 7 of the 8 saved reads come from before the reasoning fix, and the fix rests on one read"],
-   "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
+   "misses": [
+    "A2: 7 of the 8 saved reads come from before the reasoning fix, and the fix rests on one read"
+   ],
+   "estimates": [
+    {
+     "what": "How many points a missing player costs",
+     "since": "2026-12-24",
+     "ends": "Injury cost in points (approved)"
+    }
+   ],
    "next": "Read the next 10 for reasoning. Nobody has checked that the Dec 26 fix works beyond one game.",
-   "files": ["src/livepre.ts", "src/livepack.ts"],
-   "tests": ["scripts/livepre-test.ts"]
+   "files": [
+    "src/livepre.ts",
+    "src/livepack.ts"
+   ],
+   "tests": [
+    "scripts/livepre-test.ts"
+   ]
   },
   {
    "id": "brief",
@@ -142,9 +237,38 @@
    "bar": 1,
    "proof": "Dec 25 and 26 at 390 px. Easy to read in a minute, the chart is clear.",
    "next": "Check the Dec 27 brief: the first with the fixes for leaving out its main evidence and stating a guess as settled.",
-   "files": ["src/brief*.ts"],
-   "pages": ["/brief"],
-   "tests": ["scripts/brief-test.ts"]
+   "files": [
+    "src/brief.ts",
+    "src/briefcheck.ts",
+    "src/briefdata.ts"
+   ],
+   "pages": [
+    "/brief"
+   ],
+   "tests": [
+    "scripts/brief-test.ts"
+   ]
+  },
+  {
+   "id": "brief-off",
+   "name": "Off-court brief",
+   "kind": "answer",
+   "state": "not built",
+   "next": "Written and checked behind a switch (jobs_settings brief_off), no page yet. Test it on real December days, then build its page and home box in the new site look.",
+   "files": [
+    "src/briefoff.ts",
+    "src/bigstories.ts"
+   ],
+   "tests": [
+    "scripts/briefoff-test.ts"
+   ],
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Two separate briefs (card)",
+     "about": "how big off-court news joins the daily brief"
+    }
+   ]
   },
   {
    "id": "quick",
@@ -154,11 +278,21 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "The Dolan question (Dec 26) at 390 px beside its Go deeper answer, and the run times of the last 20 real questions.",
-   "misses": ["A4: said the evidence \"does not establish why Robinson left\"; Go deeper found it in the same library"],
+   "misses": [
+    "A4: said the evidence \"does not establish why Robinson left\"; Go deeper found it in the same library"
+   ],
    "next": "Find why Quick missed the reason Mitchell Robinson left when it was in the library, then fix that search. Also say 15 s, not 10: measured 12 to 18.",
-   "files": ["src/answer*.ts", "src/chat.ts"],
-   "pages": ["/api/chat"],
-   "tests": ["scripts/answerpack-test.ts", "scripts/answercheck-test.ts"]
+   "files": [
+    "src/answer*.ts",
+    "src/chat.ts"
+   ],
+   "pages": [
+    "/api/chat"
+   ],
+   "tests": [
+    "scripts/answerpack-test.ts",
+    "scripts/answercheck-test.ts"
+   ]
   },
   {
    "id": "deep",
@@ -169,9 +303,18 @@
    "bar": 1,
    "proof": "The Jeremiah Fears report (Dec 27) read in full on screen: 33 s, 4 cents, good answer first.",
    "next": "Ask the same five real questions again each month and compare, so a slow decline shows.",
-   "files": ["src/answer*.ts", "src/chat.ts"],
-   "pages": ["/api/chat"],
-   "tests": ["scripts/answerpack-test.ts", "scripts/playbook-test.ts", "scripts/cover-test.ts"]
+   "files": [
+    "src/answer*.ts",
+    "src/chat.ts"
+   ],
+   "pages": [
+    "/api/chat"
+   ],
+   "tests": [
+    "scripts/answerpack-test.ts",
+    "scripts/playbook-test.ts",
+    "scripts/cover-test.ts"
+   ]
   },
   {
    "id": "deeper",
@@ -181,10 +324,16 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "The Dolan answer (Dec 26) at 390 px. It found more than Quick did.",
-   "misses": ["A3: most bullets are who said what, a style Daston ruled out for answers"],
+   "misses": [
+    "A3: most bullets are who said what, a style Daston ruled out for answers"
+   ],
    "next": "Rewrite its instructions to give the analysis first and a name only where it matters, and see if the cheaper Deep writer can do it: 26 cents against 4.",
-   "files": ["src/chat.ts"],
-   "pages": ["/api/chat"]
+   "files": [
+    "src/chat.ts"
+   ],
+   "pages": [
+    "/api/chat"
+   ]
   },
   {
    "id": "answer-chart",
@@ -192,7 +341,9 @@
    "kind": "page",
    "state": "not checked",
    "next": "Look at five saved ones on a phone.",
-   "files": ["src/answerchart.ts"]
+   "files": [
+    "src/answerchart.ts"
+   ]
   },
   {
    "id": "waiting",
@@ -200,8 +351,13 @@
    "kind": "page",
    "state": "not checked",
    "next": "Watch one question from start to finish on a phone.",
-   "files": ["src/nuggets.ts", "src/chatui.ts"],
-   "tests": ["scripts/nuggets-test.ts"]
+   "files": [
+    "src/nuggets.ts",
+    "src/chatui.ts"
+   ],
+   "tests": [
+    "scripts/nuggets-test.ts"
+   ]
   },
   {
    "id": "chat-run",
@@ -211,10 +367,18 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "The last 90 saved questions: 86 finished, 3 failed with a reason, 1 stuck.",
-   "misses": ["E3: a question that died 9 hours earlier is still marked running, and no alarm said so"],
+   "misses": [
+    "E3: a question that died 9 hours earlier is still marked running, and no alarm said so"
+   ],
    "next": "Find out why a question that died on Dec 26 (run 68) still says \"running\", and have the every-minute job close such runs.",
-   "files": ["src/chatrun.ts", "src/asking.ts", "src/chat.ts"],
-   "pages": ["/api/chat"]
+   "files": [
+    "src/chatrun.ts",
+    "src/asking.ts",
+    "src/chat.ts"
+   ],
+   "pages": [
+    "/api/chat"
+   ]
   },
   {
    "id": "history",
@@ -225,8 +389,13 @@
    "bar": 1,
    "proof": "Live page and two saved answers at 390 px. Found and fixed: every answer was tagged HAIKU though another model writes them.",
    "next": "Shorten long questions to two lines; one takes 9 lines on a phone.",
-   "files": ["src/chatui.ts"],
-   "pages": ["/history", "/q"]
+   "files": [
+    "src/chatui.ts"
+   ],
+   "pages": [
+    "/history",
+    "/q"
+   ]
   },
   {
    "id": "share",
@@ -234,9 +403,17 @@
    "kind": "page",
    "state": "not checked",
    "next": "Open one signed out on a phone, and look at the preview it makes in a text message.",
-   "files": ["src/share.ts", "src/shortquotes.ts", "src/chatui.ts"],
-   "pages": ["/s"],
-   "tests": ["scripts/share-test.ts"]
+   "files": [
+    "src/share.ts",
+    "src/shortquotes.ts",
+    "src/chatui.ts"
+   ],
+   "pages": [
+    "/s"
+   ],
+   "tests": [
+    "scripts/share-test.ts"
+   ]
   },
   {
    "id": "transcript",
@@ -246,10 +423,18 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "One episode at 390 px.",
-   "misses": ["P2: shows \"ingested 2026-12-25 23:44:45 UTC\"", "P4: no menu, and no way to find a passage in a very long page"],
+   "misses": [
+    "P2: shows \"ingested 2026-12-25 23:44:45 UTC\"",
+    "P4: no menu, and no way to find a passage in a very long page"
+   ],
    "next": "Give it the menu, a plain date, and a way to jump to the part an answer used. One is nearly 50 phone screens long.",
-   "files": ["src/index.ts", "src/kbnames.ts"],
-   "pages": ["/item"]
+   "files": [
+    "src/index.ts",
+    "src/kbnames.ts"
+   ],
+   "pages": [
+    "/item"
+   ]
   },
   {
    "id": "account",
@@ -257,8 +442,16 @@
    "kind": "page",
    "state": "not checked",
    "next": "Look at the sign-in page signed out.",
-   "files": ["src/auth.ts", "src/chatui.ts", "src/ui.ts"],
-   "pages": ["/login", "/logout", "/account"]
+   "files": [
+    "src/auth.ts",
+    "src/chatui.ts",
+    "src/ui.ts"
+   ],
+   "pages": [
+    "/login",
+    "/logout",
+    "/account"
+   ]
   },
   {
    "id": "admin",
@@ -269,9 +462,16 @@
    "bar": 1,
    "proof": "Live page at 390 px, then again after the fix. Fixed: the source table broke words in half on a phone.",
    "next": "Show what needs attention first. Today it is 38 sources in alphabetical order.",
-   "files": ["src/admin.ts", "src/partslist.ts"],
-   "pages": ["/admin"],
-   "tests": ["scripts/parts.mjs"]
+   "files": [
+    "src/admin.ts",
+    "src/partslist.ts"
+   ],
+   "pages": [
+    "/admin"
+   ],
+   "tests": [
+    "scripts/parts.mjs"
+   ]
   },
   {
    "id": "visitors",
@@ -282,9 +482,18 @@
    "bar": 1,
    "proof": "76 attacks run against a local copy before it opened on Dec 27 (project notes); its 31 tests rerun today.",
    "next": "Look at every page as a visitor on a phone. The rules are tested; the look is not.",
-   "files": ["src/visitor.ts", "src/shortquotes.ts", "src/asking.ts"],
-   "pages": ["/"],
-   "tests": ["scripts/visitor-test.ts", "scripts/stranger-test.mjs"]
+   "files": [
+    "src/visitor.ts",
+    "src/shortquotes.ts",
+    "src/asking.ts"
+   ],
+   "pages": [
+    "/"
+   ],
+   "tests": [
+    "scripts/visitor-test.ts",
+    "scripts/stranger-test.mjs"
+   ]
   },
   {
    "id": "episodes",
@@ -294,12 +503,25 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Site status and the last Mac run on Dec 27: running every 3 hours, 884 posted, 100 held back because too little speech was recognised.",
-   "misses": ["D1: 173 episodes not processed and 100 held back, and nobody has said whether that is shrinking"],
+   "misses": [
+    "D1: 173 episodes not processed and 100 held back, and nobody has said whether that is shrinking"
+   ],
    "next": "Work through the 173 waiting episodes (Dunc'd On 129, Thinking Basketball 44), or say plainly which are parked for good.",
    "alarm": "watch:latest and hb:mac-daily",
-   "files": ["src/whisper.ts", "src/ingest.ts", "scripts/mac-ops"],
-   "pages": ["/api/ingest", "/api/known", "/api/heartbeat", "/api/whisper"],
-   "tests": ["scripts/intake-test.mjs"]
+   "files": [
+    "src/whisper.ts",
+    "src/ingest.ts",
+    "scripts/mac-ops"
+   ],
+   "pages": [
+    "/api/ingest",
+    "/api/known",
+    "/api/heartbeat",
+    "/api/whisper"
+   ],
+   "tests": [
+    "scripts/intake-test.mjs"
+   ]
   },
   {
    "id": "posts",
@@ -311,7 +533,11 @@
    "proof": "Newest item per source on the admin page, Dec 27.",
    "next": "Check that a writer who posts rarely isn't mistaken for a broken feed: several show \"no new item\".",
    "alarm": "each feed reports its own failure",
-   "files": ["src/kbhoops.ts", "src/kbbsky.ts", "src/kbtext.ts"]
+   "files": [
+    "src/kbhoops.ts",
+    "src/kbbsky.ts",
+    "src/kbtext.ts"
+   ]
   },
   {
    "id": "speakers",
@@ -321,12 +547,22 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "The alarm of Dec 27, 07:00 UTC. No transcript was compared with its audio.",
-   "misses": ["D3: 3 recent episodes have more than 8% of the talk with no speaker"],
+   "misses": [
+    "D3: 3 recent episodes have more than 8% of the talk with no speaker"
+   ],
    "next": "Fix the three episodes the alarm names (1530, 1531, 1540).",
    "alarm": "mon:latest",
-   "files": ["src/namelist.ts", "src/kbchange.ts", "src/kbversion.ts"],
-   "pages": ["/api/ingest-segments"],
-   "tests": ["scripts/segments-test.mjs"]
+   "files": [
+    "src/namelist.ts",
+    "src/kbchange.ts",
+    "src/kbversion.ts"
+   ],
+   "pages": [
+    "/api/ingest-segments"
+   ],
+   "tests": [
+    "scripts/segments-test.mjs"
+   ]
   },
   {
    "id": "names",
@@ -338,8 +574,17 @@
    "proof": "The daily check of Dec 27: 0.4% wrong, no open problems.",
    "next": "Add the next mix-up he finds to the test the same day.",
    "alarm": "names:check, daily",
-   "files": ["src/names*.ts", "src/namelist.ts", "src/namefind.ts", "src/kbglossary.ts", "src/kblinks.ts"],
-   "tests": ["scripts/names-test.ts", "scripts/glossary-test.ts"]
+   "files": [
+    "src/names*.ts",
+    "src/namelist.ts",
+    "src/namefind.ts",
+    "src/kbglossary.ts",
+    "src/kblinks.ts"
+   ],
+   "tests": [
+    "scripts/names-test.ts",
+    "scripts/glossary-test.ts"
+   ]
   },
   {
    "id": "takes",
@@ -348,9 +593,26 @@
    "state": "not checked",
    "next": "Read 20 takes beside their transcript. 749 are held back as doubtful and nobody has said what happens to them.",
    "alarm": "mon:latest (its second reader has been paused on purpose since mid-December)",
-   "files": ["src/kb.ts", "src/jobs.ts", "src/kbintake.ts", "src/claims.ts", "src/kbcanary.ts", "src/kbjudge.ts", "src/kbmonitor.ts", "src/kbstage0.ts"],
-   "pages": ["/api/kb", "/api/jobs", "/api/ingest-claims", "/api/ingest-items"],
-   "tests": ["scripts/claims-test.mjs", "scripts/canary-test.ts"]
+   "files": [
+    "src/kb.ts",
+    "src/jobs.ts",
+    "src/kbintake.ts",
+    "src/claims.ts",
+    "src/kbcanary.ts",
+    "src/kbjudge.ts",
+    "src/kbmonitor.ts",
+    "src/kbstage0.ts"
+   ],
+   "pages": [
+    "/api/kb",
+    "/api/jobs",
+    "/api/ingest-claims",
+    "/api/ingest-items"
+   ],
+   "tests": [
+    "scripts/claims-test.mjs",
+    "scripts/canary-test.ts"
+   ]
   },
   {
    "id": "search",
@@ -358,9 +620,24 @@
    "kind": "data",
    "state": "not checked",
    "next": "Use the Dolan question as the first case: find where the passage about Robinson was lost.",
-   "files": ["src/kbevidence.ts", "src/kbpassages.ts", "src/kbembed.ts", "src/kbtools.ts", "src/kbstats.ts", "src/kbcite.ts", "src/kbnames.ts", "src/contract.ts", "src/ask.ts"],
-   "pages": ["/api/search"],
-   "tests": ["scripts/embed-test.ts", "scripts/contract-test.ts"]
+   "files": [
+    "src/kbevidence.ts",
+    "src/kbpassages.ts",
+    "src/kbembed.ts",
+    "src/kbtools.ts",
+    "src/kbstats.ts",
+    "src/kbcite.ts",
+    "src/kbnames.ts",
+    "src/contract.ts",
+    "src/ask.ts"
+   ],
+   "pages": [
+    "/api/search"
+   ],
+   "tests": [
+    "scripts/embed-test.ts",
+    "scripts/contract-test.ts"
+   ]
   },
   {
    "id": "connector",
@@ -368,9 +645,17 @@
    "kind": "answer",
    "state": "not checked",
    "next": "Ask it three real questions and read the answers.",
-   "files": ["src/mcp.ts", "src/oauth.ts", "src/kbusage.ts"],
-   "pages": ["/mcp"],
-   "tests": ["scripts/oauth-test.mjs"]
+   "files": [
+    "src/mcp.ts",
+    "src/oauth.ts",
+    "src/kbusage.ts"
+   ],
+   "pages": [
+    "/mcp"
+   ],
+   "tests": [
+    "scripts/oauth-test.mjs"
+   ]
   },
   {
    "id": "answer-checks",
@@ -379,9 +664,19 @@
    "state": "not checked",
    "next": "See whether the weekly score ever led to a fix. If not, drop it.",
    "alarm": "answer:weekly (last one Dec 20)",
-   "files": ["src/kbanswercheck.ts", "src/kbplaybook.ts", "src/kbscore.ts", "src/kbreplay.ts"],
-   "pages": ["/api/replay"],
-   "tests": ["scripts/score-test.ts", "scripts/judge-test.mjs"]
+   "files": [
+    "src/kbanswercheck.ts",
+    "src/kbplaybook.ts",
+    "src/kbscore.ts",
+    "src/kbreplay.ts"
+   ],
+   "pages": [
+    "/api/replay"
+   ],
+   "tests": [
+    "scripts/score-test.ts",
+    "scripts/judge-test.mjs"
+   ]
   },
   {
    "id": "test-rigs",
@@ -389,7 +684,16 @@
    "kind": "data",
    "state": "not checked",
    "next": "List which ones are finished and remove them. Five still start every minute just to find they are switched off.",
-   "files": ["src/headroom.ts", "src/notespilot.ts", "src/research.ts", "src/writertest.ts", "src/kbe2e.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"]
+   "files": [
+    "src/headroom.ts",
+    "src/notespilot.ts",
+    "src/research.ts",
+    "src/writertest.ts",
+    "src/kbe2e.ts",
+    "src/kbmodelreplay.ts",
+    "src/answerrun.ts",
+    "src/answercover.ts"
+   ]
   },
   {
    "id": "team-player-stats",
@@ -401,8 +705,12 @@
    "proof": "Every source updated Dec 26 or 27 with no failed run since Dec 25; its tests pass.",
    "next": "Show how old each number is wherever it appears, not only on game pages.",
    "alarm": "sync:latest and the feed freshness check",
-   "files": ["stats/src/*.ts"],
-   "tests": ["scripts/sync-test.ts"]
+   "files": [
+    "stats/src/*.ts"
+   ],
+   "tests": [
+    "scripts/sync-test.ts"
+   ]
   },
   {
    "id": "injuries",
@@ -413,7 +721,10 @@
    "bar": 1,
    "proof": "Updated hourly, last at 1:45 AM ET Dec 27.",
    "next": "Compare one evening's list with the league's own report.",
-   "files": ["stats/src/injuries.ts", "src/injuries.ts"]
+   "files": [
+    "stats/src/injuries.ts",
+    "src/injuries.ts"
+   ]
   },
   {
    "id": "rosters",
@@ -424,8 +735,14 @@
    "bar": 1,
    "proof": "Updated Dec 26 from ESPN; its tests pass. No roster was compared by hand.",
    "next": "Test a player on the day he is traded.",
-   "files": ["stats/src/registry.ts", "stats/src/teamhist.ts", "stats/src/espn.ts"],
-   "tests": ["scripts/sync-test.ts"]
+   "files": [
+    "stats/src/registry.ts",
+    "stats/src/teamhist.ts",
+    "stats/src/espn.ts"
+   ],
+   "tests": [
+    "scripts/sync-test.ts"
+   ]
   },
   {
    "id": "plays",
@@ -436,7 +753,10 @@
    "bar": 1,
    "proof": "1,493 games saved as of Dec 27; its tests pass.",
    "next": "Finish the past seasons the shot model needs.",
-   "files": ["stats/src/plays.ts", "stats/src/pastplays.ts"]
+   "files": [
+    "stats/src/plays.ts",
+    "stats/src/pastplays.ts"
+   ]
   },
   {
    "id": "quotes",
@@ -444,7 +764,9 @@
    "kind": "data",
    "state": "not checked",
    "next": "Read ten beside their source.",
-   "files": ["stats/src/quotes.ts"]
+   "files": [
+    "stats/src/quotes.ts"
+   ]
   },
   {
    "id": "spending",
@@ -456,8 +778,12 @@
    "proof": "40 questions at once against a 3 cent limit: 6 ran, 34 refused (Dec 27, project notes). Its 162 tests rerun today.",
    "next": "Try it again whenever a new paid call is added.",
    "alarm": "the admin page and the watchdog",
-   "files": ["src/spend.ts"],
-   "tests": ["scripts/spend-test.ts"]
+   "files": [
+    "src/spend.ts"
+   ],
+   "tests": [
+    "scripts/spend-test.ts"
+   ]
   },
   {
    "id": "backups",
@@ -469,7 +795,12 @@
    "proof": "The test copies of the site were built from a real backup on Dec 26. Its tests, which damage and restore a database, pass today.",
    "next": "Restore one on a schedule, every 60 days, not only when someone thinks of it.",
    "alarm": "guard emails him",
-   "files": ["guard/src/backup.ts", "guard/src/dump.ts", "guard/src/restore.ts", "guard/src/index.ts"]
+   "files": [
+    "guard/src/backup.ts",
+    "guard/src/dump.ts",
+    "guard/src/restore.ts",
+    "guard/src/index.ts"
+   ]
   },
   {
    "id": "alarms",
@@ -480,8 +811,15 @@
    "bar": 1,
    "proof": "Latest run Dec 27, 07:00 UTC: 1 alert, a real one. It missed the stuck question.",
    "next": "Add stuck questions to what it watches.",
-   "files": ["guard/src/watch.ts", "src/kbwatch.ts", "src/synccheck.ts", "src/log.ts"],
-   "tests": ["scripts/watchdog-test.ts"]
+   "files": [
+    "guard/src/watch.ts",
+    "src/kbwatch.ts",
+    "src/synccheck.ts",
+    "src/log.ts"
+   ],
+   "tests": [
+    "scripts/watchdog-test.ts"
+   ]
   },
   {
    "id": "releases",
@@ -492,8 +830,14 @@
    "bar": 1,
    "proof": "The full set of tests ran and passed in all three projects on Dec 27.",
    "next": "Let a thread look at a test copy by itself. Today this sandbox can't reach one.",
-   "files": ["src/index.ts", "scripts/gate.mjs", "scripts/preview-test.mjs"],
-   "tests": ["scripts/preview-test.mjs"]
+   "files": [
+    "src/index.ts",
+    "scripts/gate.mjs",
+    "scripts/preview-test.mjs"
+   ],
+   "tests": [
+    "scripts/preview-test.mjs"
+   ]
   },
   {
    "id": "idea-ask-live",
@@ -501,7 +845,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "Next for the live page. First answer in about 5 seconds.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "what the live page adds next"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "what the live page adds next"
+    }
+   ]
   },
   {
    "id": "idea-phone-app",
@@ -509,7 +859,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "Home screen icon, no page reloads, thumb reach.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "which part of the feel comes first"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "which part of the feel comes first"
+    }
+   ]
   },
   {
    "id": "idea-player-team",
@@ -517,7 +873,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "Trends, shot map, lineups, what experts say now. This season first.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "what the analyst side starts with"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "what the analyst side starts with"
+    }
+   ]
   },
   {
    "id": "idea-rotation",
@@ -525,7 +887,18 @@
    "kind": "idea",
    "state": "not built",
    "next": "Check the substitution data on a few games, then several clearly different phone mocks. Hard to design well.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "easy to do a basic version that feels like \"bleh\", but hard to make a really well designed one like an Instagram designer might do it", "about": "the design bar"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    },
+    {
+     "day": "2026-12-27",
+     "words": "easy to do a basic version that feels like \"bleh\", but hard to make a really well designed one like an Instagram designer might do it",
+     "about": "the design bar"
+    }
+   ]
   },
   {
    "id": "idea-injury-cost",
@@ -533,7 +906,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "A rough version already exists inside the pregame read.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    }
+   ]
   },
   {
    "id": "idea-rankings",
@@ -541,7 +920,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "Build together with leaving out blowout minutes.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    }
+   ]
   },
   {
    "id": "idea-garbage",
@@ -549,7 +934,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "He still has to pick the rule for what counts as decided.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    }
+   ]
   },
   {
    "id": "idea-top5",
@@ -557,7 +948,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "Measured against each player's own normal.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    }
+   ]
   },
   {
    "id": "idea-surprise",
@@ -565,7 +962,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "The expected margin must be saved before tip-off first.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    }
+   ]
   },
   {
    "id": "idea-halfcourt",
@@ -573,7 +976,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "Season ranks first, then live.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    }
+   ]
   },
   {
    "id": "idea-meaning",
@@ -581,7 +990,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "One sentence each, in a fan's words.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    }
+   ]
   },
   {
    "id": "idea-without-star",
@@ -589,7 +1004,13 @@
    "kind": "idea",
    "state": "not built",
    "next": "On team pages: record, average margin, who scores more, and how many games. The pregame read already works this out for recent games; reuse it.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    }
+   ]
   }
  ]
 }

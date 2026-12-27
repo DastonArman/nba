@@ -7,6 +7,7 @@ import type { Env } from "./ingest";
 import { aiOf } from "./spend";
 import { esc, nav, page } from "./ui";
 import { getSetting } from "./jobs";
+import { OFF_DDL } from "./briefoff";
 import { sentWindow } from "./kbtools";
 import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
@@ -161,18 +162,18 @@ async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<F
 }
 
 /* ---------- the calls ---------- */
-class Spent { usd = 0; }
-async function ask(env: Env, system: string, user: string, spent: Spent): Promise<any> {
+export class Spent { usd = 0; }
+export async function ask(env: Env, system: string, user: string, spent: Spent, maxOut = MAX_OUT, worst = WORST_CALL): Promise<any> {
   const ai = aiOf(env); if (!ai) throw new Error("no AI binding");
   let t: ReturnType<typeof setTimeout> | undefined, r;
   try {
-    r = readChat(await Promise.race([ai.run(WRITERS.terra.model, { messages: [{ role: "system", content: system }, { role: "user", content: noReaders(user) }], max_completion_tokens: MAX_OUT, ...WRITERS.terra.extra }, { gateway: { id: "default" } }), new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("timed out")), WAIT_MS); })]));
-  } catch (e) { spent.usd += WORST_CALL; throw e; } finally { if (t) clearTimeout(t); } // a lost call may still be billed
+    r = readChat(await Promise.race([ai.run(WRITERS.terra.model, { messages: [{ role: "system", content: system }, { role: "user", content: noReaders(user) }], max_completion_tokens: maxOut, ...WRITERS.terra.extra }, { gateway: { id: "default" } }), new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("timed out")), WAIT_MS); })]));
+  } catch (e) { spent.usd += worst; throw e; } finally { if (t) clearTimeout(t); } // a lost call may still be billed
   spent.usd += costOf("terra", r.inTok, r.outTok);
   const a = r.text.indexOf("{"), b = r.text.lastIndexOf("}"); if (r.stop !== "stop" || a < 0 || b < a) throw new Error(`terra stopped: ${r.stop}, ${r.text.length} characters`);
   return JSON.parse(r.text.slice(a, b + 1));
 }
-const str = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+export const str = (x: unknown) => (typeof x === "string" ? x.trim() : "");
 /** The model's JSON in the shape the rest expects, whatever it left out. */
 function draftOf(j: any): Draft {
   const used = (u: unknown) => (Array.isArray(u) ? u.map(String) : []), line = (l: any): Line => ({ tag: str(l?.tag), bold: str(l?.bold).replace(/\.$/, ""), rest: str(l?.rest), flag: str(l?.flag), used: used(l?.used) }), lines = (l: unknown) => (Array.isArray(l) ? l.map(line).filter((x) => x.bold) : []);
@@ -183,7 +184,7 @@ function draftOf(j: any): Draft {
 export interface Brief { headline: string; call: string; rows: Line[]; graph: Graph | null; also: Line[]; trade: Line | null; quietFrom: string | null; sources: Source[]; asOf: string }
 const DDL = "CREATE TABLE IF NOT EXISTS briefs (day TEXT PRIMARY KEY, status TEXT NOT NULL, at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0, cutoff TEXT, plan TEXT, draft TEXT, brief TEXT, error TEXT)";
 interface Row { day: string; status: string; at: number; attempts: number; usd: number; cutoff: string | null; plan: string | null; brief: string | null }
-const et = (d: Date) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute }; };
+export const et = (d: Date) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute }; };
 const agoDay = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);
 
 /** Stories for the day: the last day's takes, chosen once and saved, so a second try never pays for choosing again. */
@@ -213,11 +214,11 @@ async function write(env: Env, L: League, plan: Plan, day: string, now: Date, sp
 }
 
 /** Cron hook. The stats refresh ends about 5:30 AM ET; the brief is meant to be up by 7. */
-const START = 6 * 60 + 35, STATS_WAIT = 8 * 60 + 30, END = 11 * 60, RETRY_S = 600;
+export const START = 6 * 60 + 35, STATS_WAIT = 8 * 60 + 30, END = 11 * 60, RETRY_S = 600;
 export async function briefTick(env: Env, now = new Date()): Promise<void> {
   const { day, min } = et(now); if (min < START || min >= END || min % 5) return;
   if ((await getSetting(env, "brief")) !== "on") return;
-  await env.DB.prepare(DDL).run();
+  await env.DB.prepare(DDL).run(); await env.DB.prepare(OFF_DDL).run(); // one monthly limit covers both briefs
   const t = Math.floor(now.getTime() / 1000), have = await env.DB.prepare("SELECT status, plan, usd FROM briefs WHERE day = ?").bind(day).first<Row>();
   if (have?.status === "ok" || have?.status === "empty") return;
   if (min < STATS_WAIT) { // yesterday's numbers are worth waiting out for a while
@@ -227,7 +228,7 @@ export async function briefTick(env: Env, now = new Date()): Promise<void> {
   const hold = have?.plan ? 2 * WORST_CALL : WORST_DAY, last = await env.DB.prepare("SELECT cutoff FROM briefs WHERE day < ? AND status IN ('ok','empty') AND cutoff IS NOT NULL ORDER BY day DESC LIMIT 1").bind(day).first<{ cutoff: string }>();
   await env.DB.prepare("INSERT OR IGNORE INTO briefs (day, status, at) VALUES (?, 'new', 0)").bind(day).run();
   const got = await env.DB.prepare(`UPDATE briefs SET status = 'running', at = ?1, attempts = attempts + 1, usd = usd + ?2 WHERE day = ?3 AND attempts < 2 AND status IN ('new','failed','running') AND at <= ?1 - ${RETRY_S}
-    AND (SELECT COALESCE(SUM(usd),0) FROM briefs WHERE day >= ?4) + ?2 <= ?5`).bind(t, hold, day, `${day.slice(0, 7)}-01`, BRIEF_CAP_USD).run();
+    AND (SELECT COALESCE(SUM(usd),0) FROM briefs WHERE day >= ?4) + (SELECT COALESCE(SUM(usd),0) FROM briefs_off WHERE day >= ?4) + ?2 <= ?5`).bind(t, hold, day, `${day.slice(0, 7)}-01`, BRIEF_CAP_USD).run();
   if (!got.meta.changes) return;
   const spent = new Spent(), save = (sql: string, ...b: unknown[]) => env.DB.prepare(`UPDATE briefs SET usd = MAX(0, usd - ? + ?), ${sql} WHERE day = ?`).bind(hold, spent.usd, ...b, day).run();
   try {

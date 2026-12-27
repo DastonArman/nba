@@ -26,6 +26,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | Who a voice or a credited source is | table `voices` (`linkVoices` in `src/namelist.ts`): a confirmed person, unnamed, or unsure |
 | What a paid call costs, what each budget has left, and the stop itself | `src/spend.ts`. Every call to a paid company goes through `paidFetch` or `aiOf` there; never call one with plain `fetch` or `env.AI`. Raising a limit needs Daston's OK |
 | What someone who isn't signed in may open | `visitorRoutes` in `src/visitor.ts`: a list, so a new page is private until it is added there. Whose question it is: `sameOwner` in `src/asking.ts`. What a visitor's answer may repeat from a show: `src/shortquotes.ts` |
+| Big league news in the off-court brief, written up | `offTick` / `writeOff` in `src/briefoff.ts` (from `bigStories`; switch `jobs_settings` `brief_off`, shares the brief's monthly limit) |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - A mention is saved as a key of `names`, as a topic, or as unsure, and the database refuses anything else (`migrations/0017_names.sql`). Never write a name as free text. `position_entities.heard` is what the extractor wrote: evidence, not a name to show.

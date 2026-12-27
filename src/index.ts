@@ -11,6 +11,7 @@ import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, renewed
 import { calibrateTick, tasteTick } from "./answerrun";
 import { writerTestTick } from "./writertest";
 import { briefHome, briefPage, briefTick } from "./brief";
+import { offTick } from "./briefoff";
 import { headroomJudgeTick, headroomTick } from "./headroom";
 import { notesPilotTick } from "./notespilot";
 import { chatSelftestTick, oldAnswer, chatBudget, ensureChat, readsOk, recentQuestions, runsOf } from "./chat";
@@ -330,6 +331,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(tasteTick(env, (q) => oldAnswer(env, q)).catch(caught("cron tasteTick")));
     ctx.waitUntil(writerTestTick(env).catch(caught("cron writerTestTick")));
     ctx.waitUntil(briefTick(env).catch(caught("cron briefTick")));
+    ctx.waitUntil(offTick(env).catch(caught("cron offTick")));
     ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
     ctx.waitUntil(queuedReadTick(env, () => readsOk(env)).catch(caught("cron queuedReadTick")));
