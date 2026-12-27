@@ -13,7 +13,7 @@ export const KB_MODEL = "claude-haiku-5-5";
 export const PROMPT_VERSION = "v3.1-t1";
 export const PROMPT_VERSION_V32 = "v3.2";
 async function v32On(env: Env): Promise<boolean> { return Number((await one<{ value: string }>(env, "SELECT value FROM jobs_settings WHERE key = 'prompt_v32'"))?.value ?? 0) === 1; }
-const p2Sys = async (env: Env) => ((await v32On(env)) ? P2_SYS_V32 : P2_SYS);
+export const p2Sys = async (env: Env) => ((await v32On(env)) ? P2_SYS_V32 : P2_SYS);
 const pVer = async (env: Env) => ((await v32On(env)) ? PROMPT_VERSION_V32 : PROMPT_VERSION);
 const PRICE_IN = 0.05, PRICE_OUT = 0.25; // $/MTok, batch (Dec 6 pricing page)
 export const KB_CAP_USD = Infinity; // Dec 20: the old $15 lifetime cap was dropped on his card; spend is bounded by the jobs ledger monthly/daily caps (reserve() in jobs.ts)
