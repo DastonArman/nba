@@ -13,14 +13,14 @@ const loose = (js: string) => [...js.matchAll(/(?<![\w$.])(?:(document|window)\.
 const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", model: "terra", deeper: 0, at: 1798300000, status: "ok", answer: "Because.", sources: null, usd: 0, error: null } as any;
 
 (async () => {
-  const m = manifest(false);
+  const m = manifest();
   ok(m.display === "standalone" && m.start_url === "/" && m.scope === "/" && m.id === "/", "it opens full screen on the games");
-  ok(manifest(true).name !== m.name, "a test copy has its own name on the home screen");
+  ok(m.name.length <= 12, "the name fits under the icon");
   for (const i of [...m.icons, { src: iconPath(180), sizes: "180x180" }]) {
-    const r = appFile(i.src, false), b = r && new DataView(await r.arrayBuffer());
+    const r = appFile(i.src), b = r && new DataView(await r.arrayBuffer());
     ok(b && b.getUint32(0) === 0x89504e47 && `${b.getUint32(16)}x${b.getUint32(20)}` === i.sizes, `${i.src} is a picture of the size it says`);
   }
-  ok(appFile(MANIFEST_PATH, false)?.headers.get("content-type")?.includes("manifest") && appFile("/f/icon-1.png", false) === null, "only the real files are served");
+  ok(appFile(MANIFEST_PATH)?.headers.get("content-type")?.includes("manifest") && appFile("/f/icon-1.png") === null, "only the real files are served");
 
   const budget = { sonnet_ok: true, haiku_ok: true, follow: true }, d = { rows: [], checked: null, quotes: [] } as any;
   const pages: Record<string, Response> = { home: await homeHtml("<div></div>", "", "Last night"), game: page("Game", `${nav("games")}<div id="live"></div>`, { script: POLL }), ask: askPage({ id: "daston", name: "D", team: "" }, budget, true, true), answer: questionPage([run], budget, "D"), history: historyPage([], "", null), news: newsHtml(d, new Date(), false), rankings: rankingsHtml(null as any) };

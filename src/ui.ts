@@ -1,6 +1,6 @@
 import { USERS } from "./auth";
 import { APP_CSS, APP_JS } from "./app";
-import { appName, iconPath, MANIFEST_PATH, NAME } from "./appicon";
+import { iconPath, MANIFEST_PATH, NAME } from "./appicon";
 import { FONT_PATH } from "./font";
 
 export const esc = (s: unknown) =>
@@ -83,7 +83,7 @@ export const opens = (cls: string, label: string, title: string, card: string) =
 export const build = { id: "dev", test: false };
 
 /** What makes a phone open the site full screen from its home screen (src/appicon.ts). */
-const homeScreen = () => `<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><link rel="icon" type="image/png" sizes="192x192" href="${iconPath(192)}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${appName(build.test)}">`;
+const homeScreen = () => `<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><link rel="icon" type="image/png" sizes="192x192" href="${iconPath(192)}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${NAME}">`;
 const NAV = /^<div class="nav">.*?<\/nav><\/div>/s;
 
 /** A whole page. Its own styles and script are marked data-page: src/app.ts swaps them, with <main>, when someone moves between pages. The bottom bar sits outside <main> so it never moves. A page without the bar (sign in, a shared answer) stands alone and gets neither. */
@@ -91,7 +91,7 @@ export const page = (title: string, inner: string, extra: { script?: string; css
 {
   const bar = NAV.exec(inner)?.[0] ?? "", body = inner.slice(bar.length), sheet = !!bar || body.includes("data-sheet");
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><link rel="preload" href="${FONT_PATH}" as="font" type="font/woff2" crossorigin>${homeScreen()}<meta name="build" content="${esc(build.id)}"><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${extra.head ?? ""}<style>${CSS}</style><style data-page>${extra.css ?? ""}</style></head><body><main>${body}</main>${bar}${sheet ? `<dialog id="sheet" tabindex="-1"><button class="grab" aria-label="Close"></button><div></div></dialog><script>${SHEET}</script>` : ""}${bar ? `<script>${APP_JS}</script>` : ""}${extra.script ? (bar ? `<script data-page>app.run(({when,every,redo})=>{${extra.script}\n})</script>` : `<script>${extra.script}</script>`) : ""}</body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><link rel="preload" href="${FONT_PATH}" as="font" type="font/woff2" crossorigin>${bar ? homeScreen() : ""}<meta name="build" content="${esc(build.id)}"><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${extra.head ?? ""}<style>${CSS}</style><style data-page>${extra.css ?? ""}</style></head><body><main>${body}</main>${bar}${sheet ? `<dialog id="sheet" tabindex="-1"><button class="grab" aria-label="Close"></button><div></div></dialog><script>${SHEET}</script>` : ""}${bar ? `<script>${APP_JS}</script>` : ""}${extra.script ? (bar ? `<script data-page>app.run(({when,every,redo})=>{${extra.script}\n})</script>` : `<script>${extra.script}</script>`) : ""}</body></html>`,
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
 };
@@ -100,4 +100,4 @@ export const loginPage = (err = "", open = false) =>
   page("Sign in", `<h1>${NAME}</h1><p class="sub">${open ? `For Daston and Deanna. <a href="/">Everyone else can go straight in.</a>` : "Private."}</p>
 <form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${i === 0 ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div>
 <input type="password" name="pw" placeholder="Password" autofocus required><div class="row"><button>Sign in</button></div></form>
-${err ? `<p class="warn">${esc(err)}</p>` : ""}`);
+${err ? `<p class="warn">${esc(err)}</p>` : ""}`, { head: homeScreen() });

@@ -255,7 +255,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     if (url.pathname === FONT_PATH) return fontFile();
-    const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname, build.test) : null; if (af) return af;
+    const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) : null; if (af) return af;
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData(), uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
       const r = await checkLogin(env, req, uid, pw);
