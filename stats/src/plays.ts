@@ -53,6 +53,14 @@ export async function readPlays(db: D1Database, eventId: string): Promise<GamePl
   return r ? unpack(r.data) : null;
 }
 
+export async function savePlays(db: D1Database, game: GamePlays, missing_pts: number, now: string) {
+  const h = game.teams.find(t => t.home)!, a = game.teams.find(t => !t.home)!;
+  await db.prepare(`INSERT INTO game_plays(event_id,season,phase,tip_utc,home_espn_id,away_espn_id,home_score,away_score,n_plays,missing_pts,data,status,tries,fetched_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',1,?)
+    ON CONFLICT(event_id) DO UPDATE SET season=excluded.season,phase=excluded.phase,tip_utc=excluded.tip_utc,home_espn_id=excluded.home_espn_id,away_espn_id=excluded.away_espn_id,home_score=excluded.home_score,away_score=excluded.away_score,
+      n_plays=excluded.n_plays,missing_pts=excluded.missing_pts,data=excluded.data,status='ok',tries=game_plays.tries+1,note=NULL,fetched_at=excluded.fetched_at`)
+    .bind(game.event_id, game.season, game.phase, game.tip, h.id, a.id, h.score, a.score, game.plays.length, missing_pts, await pack(game), now).run();
+}
+
 export const MAX_TRIES = 6;
 /** Save plays for games whose final box score is stored, newest first, at most `max` per call. Idempotent. Also re-asks failed games (up to MAX_TRIES),
  *  and asks once more, a day later, for a game whose feed left points out. A failed re-ask never replaces plays already saved. */
@@ -67,11 +75,7 @@ export async function fillPlays(env: { DB: D1Database }, getJson: (u: string) =>
     try {
       const { game, missing_pts } = parsePlays(await getJson(ESPN + "/summary?event=" + d.id), d.id);
       game.season = d.season; game.phase = d.phase ?? game.phase;
-      const h = game.teams.find(t => t.home)!, a = game.teams.find(t => !t.home)!;
-      await db.prepare(`INSERT INTO game_plays(event_id,season,phase,tip_utc,home_espn_id,away_espn_id,home_score,away_score,n_plays,missing_pts,data,status,tries,fetched_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,'ok',1,?)
-        ON CONFLICT(event_id) DO UPDATE SET season=excluded.season,phase=excluded.phase,tip_utc=excluded.tip_utc,home_espn_id=excluded.home_espn_id,away_espn_id=excluded.away_espn_id,home_score=excluded.home_score,away_score=excluded.away_score,
-          n_plays=excluded.n_plays,missing_pts=excluded.missing_pts,data=excluded.data,status='ok',tries=game_plays.tries+1,note=NULL,fetched_at=excluded.fetched_at`)
-        .bind(d.id, game.season, game.phase, game.tip, h.id, a.id, h.score, a.score, game.plays.length, missing_pts, await pack(game), now).run();
+      await savePlays(db, game, missing_pts, now);
       saved.push(d.id);
     } catch (e: any) {
       const note = String(e.message).slice(0, 300);
