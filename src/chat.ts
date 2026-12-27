@@ -1,5 +1,6 @@
 import { followNote, fullQuestion, talkOf } from "./answerfollow";
-import { anthropicUrl, isSpendStop, paidFetch, payer } from "./spend";
+import { anthropicUrl, isSpendStop, paidFetch, payer, pots, type Pot } from "./spend";
+import { visitorGuard } from "./shortquotes";
 import { withInjuries } from "./injuries";
 import { stamp } from "./answerstamp";
 import type { Env } from "./ingest";
@@ -28,8 +29,7 @@ import { guardAnswer } from "./answerguard";
 /** Website chat (Phase 1). Messages API (Haiku 5.5 by default, Sonnet 5.5 only on "Go deeper"), tools run in process,
  *  hits go back as search_result blocks so the API's native citations come out as source chips. Everything is traced in D1
  *  and mirrored into usage_log / usage_answers so the answer-quality loop and the quote checker see website answers too. */
-export const CHAT_CAP_USD = 6;
-/** Sonnet stops first: once the month's chat spend reaches this share of the cap only Haiku answers. */
+/** Sonnet stops first: once the month's questions have used this share of their budget only Haiku answers. */
 export const SONNET_STOP_FRAC = 2 / 3;
 const EST = { haiku: 0.03, sonnet: 0.25 }; // reserved before the call, replaced by the real cost after
 const MAX_LOOPS = 5;
@@ -46,12 +46,16 @@ export const CHAT_DDL = [
 let ready: Promise<unknown> | undefined;
 export const ensureChat = (env: Env) => (ready ??= (async () => { for (const d of CHAT_DDL) { try { await env.DB.prepare(d).run(); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; } } })().catch((e) => { ready = undefined; throw e; }));
 
-const monthStart = () => { const d = new Date(); return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000); };
-export async function chatBudget(env: Env) {
+/** Whether a question can still be asked. The money itself is kept in one place, src/spend.ts. */
+export async function chatBudget(env: Env, pot: Pot = "home") {
   await ensureChat(env);
-  const cap = Math.min(CHAT_CAP_USD, Number(await getSetting(env, "chat_cap_usd")) || CHAT_CAP_USD);
-  const spent = ((await env.DB.prepare("SELECT COALESCE(SUM(usd),0) s FROM chat_runs WHERE at >= ?").bind(monthStart()).first<{ s: number }>())?.s ?? 0) + await liveReadSpend(env, monthStart()); // pregame reads share the site cap
-  return { cap, spent, follow: (await getSetting(env, "chat_follow")) === "1", sonnet_ok: spent + EST.sonnet <= cap * SONNET_STOP_FRAC, haiku_ok: spent + EST.haiku <= cap };
+  const p = (await pots(env))[pot], sonnet = Math.min(p.left, p.month * SONNET_STOP_FRAC - p.spent);
+  return { cap: p.month, spent: p.spent, left: p.left, sonnet_left: sonnet, follow: (await getSetting(env, "chat_follow")) === "1", sonnet_ok: EST.sonnet <= sonnet, haiku_ok: EST.haiku <= p.left };
+}
+/** Pregame reads are the site's own work, written once per game however many people open it, and may use up to $3 a month of that budget. */
+export async function readsOk(env: Env): Promise<boolean> {
+  const d = new Date(), since = Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000);
+  return (await pots(env)).auto.left >= EST.haiku && (await liveReadSpend(env, since)) < 3;
 }
 export const costOf = (model: string, u: { in: number; out: number; cr: number; cw: number }) => {
   const p = PRICES[model] ?? PRICES[MODELS.sonnet];
@@ -214,21 +218,24 @@ async function streamOnce(env: Env, body: unknown, on: { text: (d: string) => vo
 export interface AskIn { question: string; deeper?: boolean; qid?: number; lens?: string | null; /** Quick (one fast read, Terra at low effort on the 8 best passages) or Deep (today's way). Read only while jobs_settings chat_modes = 1. */ mode?: "quick" | "deep" | "research" }
 type Send = (o: Record<string, unknown>) => void;
 
-export async function runChat(env: Env, user: { id: UserId; name: string; team: string }, a: AskIn, send: Send, force?: "pack" | "tools"): Promise<void> {
+export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (string & {}); name: string; team: string }, a: AskIn, send: Send, force?: "pack" | "tools"): Promise<void> {
   await ensureChat(env);
   const question = String(a.question ?? "").trim().slice(0, 500);
-  env = payer(env, question.startsWith("[selftest]") ? "auto" : "home"); // the site's own test questions don't use up theirs
+  const visitor = user.id.startsWith("v:"), pot: Pot = visitor ? "visitor" : question.startsWith("[selftest]") ? "auto" : "home"; // the site's own test questions don't use up theirs
+  const guard = visitor ? visitorGuard(send) : null; if (guard) { send = guard.send; force = "pack"; }
+  env = payer(env, pot);
   if (question.length < 3) { send({ t: "error", d: "Ask a question." }); return; }
-  const deeper = a.deeper === true, model = deeper ? MODELS.sonnet : MODELS.haiku;
-  const research = a.mode === "research" && !deeper && (await getSetting(env, "chat_modes")) === "1" && (await getSetting(env, "chat_research")) === "1";
-  const lens = a.lens === "none" ? null : NBA_TEAMS.includes(String(a.lens)) ? String(a.lens) : user.team;
+  const deeper = a.deeper === true && !visitor, model = deeper ? MODELS.sonnet : MODELS.haiku;
+  const research = a.mode === "research" && !deeper && !visitor && (await getSetting(env, "chat_modes")) === "1" && (await getSetting(env, "chat_research")) === "1";
+  const lens = a.lens === "none" ? null : NBA_TEAMS.includes(String(a.lens)) ? String(a.lens) : user.team || null;
   const mode = await toolsMode(env), est = deeper ? EST.sonnet : research ? RESEARCH_CAP_USD : EST.haiku;
-  const cap = (await chatBudget(env)).cap, limit = (deeper ? cap * SONNET_STOP_FRAC : cap) - await liveReadSpend(env, monthStart()), now = Math.floor(Date.now() / 1000);
-  // atomic reservation: the row exists only if this month's spend (pregame reads included, taken off the limit above) plus the estimate stays under it
+  const b = await chatBudget(env, pot), left = deeper ? b.sonnet_left : b.left, now = Math.floor(Date.now() / 1000);
+  // A question starts only if its budget has room for it and for the ones already running in the same budget. src/spend.ts then checks every paid call inside it.
+  const mine = visitor ? "user_id LIKE 'v:%'" : pot === "auto" ? "question LIKE '[selftest]%'" : "user_id NOT LIKE 'v:%' AND question NOT LIKE '[selftest]%'";
   const ins = await env.DB.prepare(`INSERT INTO chat_runs (qid, user_id, team, question, model, deeper, tools_mode, at, status, usd)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'running', ? WHERE (SELECT COALESCE(SUM(usd),0) FROM chat_runs WHERE at >= ?) + ? <= ?`)
-    .bind(a.qid ?? 0, user.id, lens, question, model, deeper ? 1 : 0, mode, now, est, monthStart(), est, limit).run();
-  if (!(ins.meta.changes > 0)) { send({ t: "error", code: "cap", d: deeper ? "Go deeper is off for the rest of this month." : "The monthly chat budget is used up." }); return; }
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'running', ? WHERE (SELECT COALESCE(SUM(usd),0) FROM chat_runs WHERE status = 'running' AND at > ? AND ${mine}) + ? <= ?`)
+    .bind(a.qid ?? 0, user.id, lens, question, model, deeper ? 1 : 0, mode, now, est, now - 300, est, left).run();
+  if (!(ins.meta.changes > 0)) { send({ t: "error", code: "cap", d: deeper ? "Go deeper is off for the rest of this month." : "The budget for questions is used up for now." }); return; }
   const id = Number(ins.meta.last_row_id);
   if (!a.qid) await env.DB.prepare("UPDATE chat_runs SET qid = id WHERE id = ?").bind(id).run();
   const qid = a.qid || id;
@@ -249,7 +256,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
       st.trace.push({ step: "follow", ms: Date.now() - tf, asked, about: f.about, turns: talk.length, fallback: f.fallback, usd: f.usd });
     }
     if ((force ?? (await chatMode(env))) === "pack") {
-      const modes = (await getSetting(env, "chat_modes")) === "1", r = await runPack(env, { question: asked, follow, lens, model, deeper, modes, quick: modes && a.mode === "quick" && !deeper, research, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
+      const modes = (await getSetting(env, "chat_modes")) === "1", r = await runPack(env, { question: asked, follow, lens, model, deeper, modes, quick: modes && a.mode === "quick" && !deeper, research, guard, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
       packed = { text: r.text, srcs: r.srcs }; usd += r.extraUsd; marked = r.text; err = r.err;
     } else {
     const tools = await chatTools(env), system = systemPrompt(lens, await teamsNow(env));
@@ -299,7 +306,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
   usd += costOf(model, tot);
   const plain = stripMarks(marked), srcs = packed ? packed.srcs : st.srcs.filter((s) => cited.has(s.n)).map((s) => ({ ...s, quote: cited.get(s.n)!.slice(0, 600) }));
   let uaId: number | null = null;
-  if (plain && !err) { try { const r = (await logAnswer(env, { question: asked, answer: plain, why: `web chat run ${id} (${user.id}, ${model}${deeper ? ", deeper" : ""})` })) as { id: number }; uaId = r.id; } catch { /* log only */ } }
+  if (plain && !err && !visitor) { try { const r = (await logAnswer(env, { question: asked, answer: plain, why: `web chat run ${id} (${user.id}, ${model}${deeper ? ", deeper" : ""})` })) as { id: number }; uaId = r.id; } catch { /* log only */ } }
   await env.DB.prepare(`UPDATE chat_runs SET status=?, answer=?, answer_plain=?, sources=?, citations=?, trace=?, reasoning=?, in_tok=?, out_tok=?, cache_read_tok=?, cache_write_tok=?, usd=?, ms=?, error=?, usage_answer_id=? WHERE id=?`)
     .bind(err ? "error" : "ok", marked, plain, JSON.stringify(srcs), JSON.stringify(citations).slice(0, 200_000), JSON.stringify(st.trace).slice(0, 900_000), reasoning.slice(0, 20_000), tot.in, tot.out, tot.cr, tot.cw, usd, Date.now() - t0, err, uaId, id).run();
   if (err) send({ t: "error", ...(isSpendStop(err) ? { code: "cap" } : {}), d: friendlyError(err), id }); else send({ t: "done", id, qid, usd });
@@ -309,7 +316,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
 export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await getSetting(env, "chat_mode")) === "pack" ? "pack" : "tools");
 
 interface Follow { note: string; keep: number[] }
-async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; deeper: boolean; modes?: boolean; quick?: boolean; research?: boolean; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
+async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; deeper: boolean; modes?: boolean; quick?: boolean; research?: boolean; guard?: ReturnType<typeof visitorGuard> | null; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
   o.send({ t: "status", d: "Working out what to look up" });
   let quick = !!o.quick, pl = await planQuestion(env, o.question, o.lens, o.research || (!quick && (await deepOn(env))), o.research ? await wideOn(env) : !quick && (await wideOn(env)));
@@ -338,7 +345,7 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
   type Draft = { by: "terra" | "haiku"; pack: typeof pack; st: ReturnType<typeof stamp>; seen: string; err: string | null };
   let extraUsd = pl.usd + roundsUsd;
-  const full = pack;
+  const full = pack; if (o.guard) o.guard.passages([...full.passages.map((p) => p.text), ...(await turnTexts(env, full)).values()]); // the whole turn, because the writer may be shown more of it than the pack holds
   // Terra's words go out as they are written (jobs_settings chat_stream = 1; "test" = self-tests only). Nothing re-reads Terra's draft, so waiting for the end only cost time; the quote check still corrects the text once it is done.
   const cs = await getSetting(env, "chat_stream"), streaming = cs === "1" || (cs === "test" && o.question.startsWith("[selftest]"));
   let over = false, first = 0, sentAny = false; const w0 = Date.now(), show = (d: string) => { if (over) return; first ||= Date.now() - w0; sentAny = true; o.send({ t: "text", d }); };
@@ -384,11 +391,11 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   const { text: raw, cited } = readMarks(st.text, pack);
   const g = await guardAnswer(raw, pack, await turnTexts(env, pack), o.question, await judgeFor(env)), srcs = sourcesFor(pack, cited, g);
   o.trace.push({ step: "check", ms: lap(), log: g.log, stamped: st.log, metrics: metricsOf(pack, g, srcs) });
-  if (g.text !== seen) o.send({ t: "fix", d: g.text });
+  if (o.guard || g.text !== seen) o.send({ t: "fix", d: g.text });
   for (const s of srcs) o.send({ t: "src", s });
   const chart = pack.chart && !err ? chartSvg(pack.chart) : null; if (chart) o.send({ t: "chart", d: chart });
   o.trace.push({ step: "chart", chart: pack.chart ?? null });
-  return { text: g.text, srcs, extraUsd, err };
+  return { text: o.guard ? o.guard.whole(g.text) : g.text, srcs: o.guard ? srcs.map((s) => ({ ...s, quote: "" })) : srcs, extraUsd, err };
 }
 
 /** Raw API/JSON errors stay in D1 (chat_runs.error); people see one short line. */
@@ -411,7 +418,7 @@ function statusLine(name: string, input: any): string {
   return name === "get_context" ? "Reading the surrounding turns" : name === "browse" ? "Browsing episodes" : q ? `Searching: ${q}` : "Searching";
 }
 
-export function chatStream(env: Env, ctx: ExecutionContext, user: { id: UserId; name: string; team: string }, a: AskIn): Response {
+export function chatStream(env: Env, ctx: ExecutionContext, user: { id: string; name: string; team: string }, a: AskIn): Response {
   const { readable, writable } = new TransformStream(), w = writable.getWriter(), enc = new TextEncoder();
   const send: Send = (o) => { w.write(enc.encode(`data: ${JSON.stringify(o)}\n\n`)).catch(() => undefined); };
   ctx.waitUntil(runChat(env, user, a, send).catch((e) => send({ t: "error", d: String(e).slice(0, 200) })).finally(() => w.close().catch(() => undefined)));
@@ -420,15 +427,16 @@ export function chatStream(env: Env, ctx: ExecutionContext, user: { id: UserId; 
 
 // ---------- reads for pages ----------
 export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null }
-export async function recentQuestions(env: Env, q: string, before: number, limit = 30) {
+/** `who`: a visitor's id for only theirs, anyone else for the questions of the house. */
+export async function recentQuestions(env: Env, who: string, q: string, before: number, limit = 30) {
   await ensureChat(env);
   const like = q ? `%${q.replace(/[%_]/g, "")}%` : "%";
   return (await env.DB.prepare(`SELECT c.id, c.qid, c.user_id, c.question, c.at, c.model, c.status, substr(c.answer_plain,1,160) snip FROM chat_runs c
-    WHERE c.id = c.qid AND c.status != 'running' AND c.question NOT LIKE '[selftest]%' AND c.question LIKE ? AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(like, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
+    WHERE c.id = c.qid AND c.status != 'running' AND c.question NOT LIKE '[selftest]%' AND ${who.startsWith("v:") ? "c.user_id = ?" : "(c.user_id NOT LIKE 'v:%' OR 0 = length(?))"} AND c.question LIKE ? AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(who, like, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
 }
-export async function runsOf(env: Env, qid: number): Promise<RunRow[]> {
+export async function runsOf(env: Env, qid: number, who: string): Promise<RunRow[]> {
   await ensureChat(env);
-  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results;
+  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results.filter((r) => (r.user_id.startsWith("v:") ? r.user_id : "home") === (who.startsWith("v:") ? who : "home"));
 }
 export async function traceOf(env: Env, id: number) {
   await ensureChat(env);

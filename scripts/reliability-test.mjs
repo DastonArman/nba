@@ -60,12 +60,14 @@ sql("DELETE FROM jobs WHERE kind='kb_advance'; UPDATE jobs_settings SET value='0
 w = await watch(); ok(keys().includes("watch_broken"), "a broken watchdog says so", keys().join());
 sql("DROP VIEW kb_done_items; ALTER TABLE kb_done_items_x RENAME TO kb_done_items");
 
-// 6. pregame reads and chat share one monthly cap
+// 6. a used-up question budget stops chat; pregame reads are automatic work and can't use it up
 await post("/api/chat/password", { user: "daston", password: "first-pass-1" });
 const li = await fetch(`${BASE}/login`, { method: "POST", redirect: "manual", body: new URLSearchParams({ user: "daston", pw: "first-pass-1" }) }), cookie = li.headers.get("set-cookie").split(";")[0];
 sql("CREATE TABLE IF NOT EXISTS live_reads (event_id TEXT PRIMARY KEY, at INTEGER NOT NULL, model TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, status TEXT NOT NULL, read TEXT, error TEXT)");
 sql(`INSERT OR REPLACE INTO live_reads (event_id, at, model, usd, status) VALUES ('e1', ${now()}, 'claude-haiku-5-5', 5.99, 'ok')`);
+ok((await (await fetch(`${BASE}/api/chat/budget`, { headers: { cookie } })).json()).haiku_ok, "pregame reads leave the question budget alone");
+sql(`INSERT OR REPLACE INTO spend_days (day, pot, model, usd) VALUES ('${new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date())}', 'home', 'filler', 5.99)`);
 asked = 0;
 const chat = await (await fetch(`${BASE}/api/chat`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ question: "Is Kornet good at the rim?" }) })).text();
-ok(/"cap"/.test(chat) && asked === 0, "chat stops when pregame reads used up the shared cap", `paid calls: ${asked}`);
+ok(/"cap"/.test(chat) && asked === 0, "chat stops when its budget is used up", `paid calls: ${asked}`);
 console.log(fails ? `${fails} FAILED` : "all passed"); mock.close(); process.exit(fails ? 1 : 0);

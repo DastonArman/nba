@@ -59,8 +59,8 @@ export const page = (title: string, inner: string, extra: { script?: string; css
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
 
-export const loginPage = (err = "") =>
-  page("Sign in", `<h1>NBA</h1><p class="sub">Private.</p>
+export const loginPage = (err = "", open = false) =>
+  page("Sign in", `<h1>NBA</h1><p class="sub">${open ? `For Daston and Deanna. <a href="/">Everyone else can go straight in.</a>` : "Private."}</p>
 <form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${i === 0 ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div>
 <input type="password" name="pw" placeholder="Password" autofocus required><div class="row"><button>Sign in</button></div></form>
 ${err ? `<p class="warn">${esc(err)}</p>` : ""}`);

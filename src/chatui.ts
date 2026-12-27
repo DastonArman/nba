@@ -1,5 +1,6 @@
 import { BRIEF_HOME_CSS } from "./brief";
 import { USERS } from "./auth";
+import { bareSource } from "./shortquotes";
 import { cleanShow, cleanSrc, friendlyError, type RunRow } from "./chat";
 import type { SharedRun } from "./share";
 import { esc, nav, page } from "./ui";
@@ -9,7 +10,9 @@ import { chartSvg, CHART_CSS } from "./answerchart";
 /** The chart is saved as numbers with the run, and drawn again here. */
 const chartOf = (j?: string | null): string => { try { return j ? chartSvg(JSON.parse(j)) : ""; } catch { return ""; } };
 
-const whoName = (id: string) => USERS.find((u) => u.id === id)?.name ?? id;
+const whoName = (id: string) => (id.startsWith("v:") ? "You" : USERS.find((u) => u.id === id)?.name ?? id);
+/** Sources as shown to whoever asked: visitors get show, speaker and date, never the quote or the link. */
+const sourcesOf = (r: RunRow) => (r.sources ? JSON.parse(r.sources).map(cleanSrc) : []).map((s: object) => (r.user_id.startsWith("v:") ? bareSource(s) : s));
 const when = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
 const modelName = (m: string) => (m.includes("sonnet") ? "Sonnet" : "Haiku");
 
@@ -116,13 +119,22 @@ function resumeRun(box,after){try{const j=JSON.parse(localStorage.getItem("nbaRu
  if(!j||Date.now()-j.at>900000){localStorage.removeItem("nbaRun");return}
  const c=card({question:j.q,model:"Haiku",who:j.who});box.prepend(c);const v=view(c,ev=>{localStorage.removeItem("nbaRun");if(after)after(c,ev)});
  attach(j.rid,v).finally(()=>{if(v.done)localStorage.removeItem("nbaRun")})}catch(e){}}
+// A visitor's first question of the day: Cloudflare's check, which almost always passes without a tap. True = passed and remembered on this device.
+async function person(key,d){
+ const T=()=>window.turnstile,el=document.createElement("div");$(".stat",d).after(el);$(".stat",d).textContent="Checking that you're a person";
+ try{if(!T())await new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+  const token=await new Promise((ok,no)=>{T().render(el,{sitekey:key,action:"ask",appearance:"interaction-only",callback:ok,"error-callback":()=>no(0)});setTimeout(()=>no(0),60000)});
+  return(await fetch("/api/visitor/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})})).ok
+ }catch(e){return false}finally{el.remove()}}
 async function ask(payload,d,onDone){
  d._payload=payload;d._onDone=onDone;d._t="";d._S={};$(".acts",d).innerHTML="";$(".cht",d).innerHTML="";const stat=$(".stat",d);stat.classList.remove("warn");
  const rid=crypto.randomUUID();payload=Object.assign({},payload,{rid});
  const v=view(d,onDone);
  let res;try{res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)})}catch(e){v.err("Network error. Check your signal and ask again.");return}
  if(res.status===401){location.href="/";return}
- if(!res.ok)return v.err("Something went wrong.");
+ if(!res.ok){let j={};try{j=await res.json()}catch(e){}
+  if(j.check&&!payload.checked){v.step("Checking that you're a person");v.stop();if(await person(j.check,d))return ask(Object.assign({},d._payload,{checked:1}),d,onDone)}
+  return v.err(j.error||"Something went wrong.")}
  if((res.headers.get("content-type")||"").includes("json")){ // Durable Object transport
   // a reply has its own key: home restores nbaRun as a question, and a reply makes no sense without its conversation
   const key=payload.qid?"nbaReply":"nbaRun";
@@ -170,19 +182,19 @@ function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.cr
  conv.appendChild(f)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, _recent: { qid: number; question: string; user_id: string; at: number }[], budget: { sonnet_ok: boolean; haiku_ok: boolean; follow?: boolean }, _teams: string[], board = "", brief = "", modes = false, research = false) {
+export function askPage(user: { id: string; name: string; team: string }, budget: { sonnet_ok: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, board = "", brief = "", modes = false, research = false) {
   const script = JS + "const MODES=" + (modes ? "true" : "false") + ";" + String.raw`
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");let mode="quick";try{mode=["deep","research"].includes(localStorage.getItem("nbaMode"))?localStorage.getItem("nbaMode"):"quick"}catch(e){}
 const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.sonnet_ok},replies=${!!budget.follow && budget.haiku_ok};
 const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
-form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)return;btn.disabled=true;
+form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3||btn.disabled)return;btn.disabled=true;
  const c=card({question:text,model:"Haiku",who:${JSON.stringify(user.name)}});box.prepend(c);
  ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
 resumeRun(box,after);replyNote(box);
 q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});` + (board ? POLL : "");
   return page("Ask", `${nav("ask")}<div class="hero"><h1>Ask about the NBA</h1>
-<form id="f" class="askbox"><textarea id="q" rows="1" placeholder="What are people saying about…" autofocus></textarea>${budget.haiku_ok ? `<button id="go">Ask</button>` : `<span class="warn">Budget used up this month.</span>`}</form>
+<form id="f" class="askbox"><textarea id="q" rows="1" placeholder="What are people saying about…" autofocus></textarea>${budget.closed || !budget.haiku_ok ? `<button id="go" disabled>Ask</button>` : `<button id="go">Ask</button>`}</form>${budget.closed || !budget.haiku_ok ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : ""}
 ${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true">Quick<small>about 10 s</small></button><button type="button" data-m="deep" aria-pressed="false">Deep<small>30 to 60 s</small></button>${research ? `<button type="button" data-m="research" aria-pressed="false">Research<small>1 to 2 min</small></button>` : ""}</div>` : ""}
 <p class="sub">Answers come from NBA podcasts, newsletters and stats. <a href="/history">Past questions</a></p></div>
 <div id="out"></div>
@@ -193,7 +205,7 @@ const ASKBOX_CSS = `#modes{display:flex;gap:8px;margin:10px 0 0}#modes button{fl
 .nug{font-size:13px;color:var(--mut);min-height:36px;line-height:18px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .askbox{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 6px;box-shadow:0 1px 3px #0000000d;text-align:left}
 .askbox textarea{border:0;background:transparent;min-height:44px;resize:none;padding:10px;font-size:16px}.askbox textarea:focus{outline:none}.askbox:focus-within{border-color:var(--acc)}
-.askbox button{flex:none;border-radius:12px}.reply textarea{overflow-y:auto}
+.askbox button{flex:none;border-radius:12px}.askbox+.warn{font-size:14px;margin:8px 0 0}.reply textarea{overflow-y:auto}
 .conv{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);padding:16px 18px;margin:14px 0 24px}
 .conv .card,#out .conv .card:first-child{background:none;border:0;padding:0;margin:0;overflow:visible}
 .conv .card~.card{margin-top:26px}.conv .at:empty{display:none}
@@ -205,20 +217,20 @@ ${ASKBOX_CSS}.tonight{margin-top:34px}#out .card:first-child{margin-top:8px}`;
 
 /** Snippets are cut from the markdown answer: drop the markup so "**" and "- " never show. */
 export const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/(^|\s)[-•]\s+/g, "$1").replace(/\s+/g, " ").trim();
-export function historyPage(rows: { qid: number; user_id: string; question: string; at: number; model: string; snip: string | null; status: string }[], q: string, next: number | null) {
-  return page("History", `${nav("history")}<h1>History</h1><p class="sub">Everything either of you has asked.</p>
+export function historyPage(rows: { qid: number; user_id: string; question: string; at: number; model: string; snip: string | null; status: string }[], q: string, next: number | null, sub = "Everything either of you has asked.") {
+  return page("History", `${nav("history")}<h1>History</h1><p class="sub">${sub}</p>
 <form class="s" method="get" action="/history"><input type="text" name="q" value="${esc(q)}" placeholder="Search questions"><button>Search</button></form>
-<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta"><span class="tag">${esc(whoName(r.user_id))}</span> ${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="meta">Nothing yet.</p>`}</div>
+<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta">${r.user_id.startsWith("v:") ? "" : `<span class="tag">${esc(whoName(r.user_id))}</span> `}${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="meta">Nothing yet.</p>`}</div>
 ${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q)}&` : ""}before=${next}">Older</a></p>` : ""}`);
 }
 
 export function runJson(r: RunRow) {
-  return { status: r.status === "ok" ? "done" : r.status, answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : "" };
+  return { status: r.status === "ok" ? "done" : r.status, answer: r.answer ?? "", sources: sourcesOf(r), chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : "" };
 }
 
 export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean; haiku_ok?: boolean; follow?: boolean }, who = "") {
   const first = runs[0];
-  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: r.sources ? JSON.parse(r.sources).map(cleanSrc) : [], chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "" }));
+  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: sourcesOf(r), chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "" }));
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
 RUNS.forEach((r,i)=>{if(i&&r.model==="Sonnet")r.label="Go deeper";box.appendChild(card(r))});

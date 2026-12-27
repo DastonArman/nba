@@ -5,6 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import { runChat, type AskIn } from "./chat";
 import type { Env } from "./ingest";
 import { caught } from "./log";
+import { ownerOf } from "./asking";
 
 type Ev = Record<string, any>;
 interface Snap {
@@ -40,13 +41,13 @@ export class ChatRun extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(Date.now());
       return Response.json({ ok: true, existing: false });
     }
-    if (url.pathname === "/events") return this.events();
+    if (url.pathname === "/events") return this.events(url.searchParams.get("owner"));
     return new Response("not found", { status: 404 });
   }
 
-  private async events(): Promise<Response> {
+  private async events(owner: string | null): Promise<Response> {
     const s = await this.load();
-    if (!s) return new Response("unknown run", { status: 404 });
+    if (!s || ownerOf(s.user.id) !== owner) return new Response("unknown run", { status: 404 });
     // a run whose executor died (restart, kill) must say so quickly instead of showing "writing" forever
     if (s.status === "running" && !this.running && Date.now() - s.beat > STALE_MS) await this.finish({ t: "error", code: "interrupted", d: INTERRUPTED });
     this.watch();

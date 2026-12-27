@@ -1,8 +1,8 @@
 const enc = new TextEncoder();
 const COOKIE = "nbakb";
-const MAX_AGE = 60 * 60 * 24 * 30;
+const MAX_AGE = 86400 * 180, OLD_AGE = 86400 * 30, RENEW_AFTER = 86400; // seconds
 
-async function hmac(secret: string, msg: string): Promise<string> {
+export async function hmac(secret: string, msg: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(msg));
   return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -18,7 +18,7 @@ export function safeEqual(a: string, b: string): boolean {
 /** Signature in a shared answer's link. "share:" keeps it apart from the login cookie, which signs `uid.exp`. */
 export const shareSig = async (secret: string, runId: number) => (await hmac(secret, `share:${runId}`)).slice(0, 32);
 
-/** Two people use the site. The cookie carries the user id: `uid.exp.sig`, signed over `uid.exp`. */
+/** Two people can sign in. The cookie is `uid.exp.issued.sig`, signed over everything before the sig. Ones from before Dec 27 2026 have no `issued` and lasted 30 days. */
 export const USERS = [
   { id: "daston", name: "Daston", team: "Rockets" },
   { id: "deanna", name: "Deanna", team: "Warriors" },
@@ -27,23 +27,31 @@ export type UserId = (typeof USERS)[number]["id"];
 export const userById = (id: string) => USERS.find((u) => u.id === id) ?? null;
 
 export async function makeSessionCookie(secret: string, uid: string = "daston"): Promise<string> {
-  const exp = String(Math.floor(Date.now() / 1000) + MAX_AGE), body = `${uid}.${exp}`;
+  const exp = String(Math.floor(Date.now() / 1000) + MAX_AGE), body = `${uid}.${exp}.${Math.floor(Date.now() / 1000)}`;
   return `${COOKIE}=${body}.${await hmac(secret, body)}; Max-Age=${MAX_AGE}; Path=/; HttpOnly; Secure; SameSite=Lax`;
 }
 /** Local http (wrangler dev) drops Secure cookies in some browsers; tests pass local=true. */
 export const clearCookie = () => `${COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`;
 
 /** The signed-in person, or null. A session issued before that person's last password change no longer counts. */
-export async function sessionUser(req: Request, env: Db & { SESSION_SECRET: string }): Promise<(typeof USERS)[number] | null> {
+export const sessionUser = async (req: Request, env: Db & { SESSION_SECRET: string }) => (await session(req, env))?.user ?? null;
+/** A fresh cookie for someone whose sign-in is over a day old, so a person who keeps visiting never has to sign in again. Null = nothing to renew. */
+export async function renewed(req: Request, env: Db & { SESSION_SECRET: string }): Promise<string | null> {
+  const s = await session(req, env);
+  return s && Date.now() / 1000 - s.issued > RENEW_AFTER ? makeSessionCookie(env.SESSION_SECRET, s.user.id) : null;
+}
+async function session(req: Request, env: Db & { SESSION_SECRET: string }): Promise<{ user: (typeof USERS)[number]; issued: number } | null> {
   const m = (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${COOKIE}=([^;]+)`));
   if (!m) return null;
-  const [uid, exp, sig] = m[1].split(".");
+  const part = m[1].split("."), sig = part.pop() ?? "", [uid, exp, at] = part;
+  if (part.length < 2 || part.length > 3) return null;
   if (!uid || !exp || !sig || Number(exp) < Date.now() / 1000) return null;
-  if (!safeEqual(sig, await hmac(env.SESSION_SECRET, `${uid}.${exp}`))) return null;
+  if (!safeEqual(sig, await hmac(env.SESSION_SECRET, part.join(".")))) return null;
   await ensureUsers(env);
   const pw = await env.DB.prepare("SELECT updated_at FROM chat_users WHERE id = ?").bind(uid).first<{ updated_at: number }>();
-  if (pw && Number(exp) - MAX_AGE < pw.updated_at) return null;
-  return userById(uid);
+  const issued = at ? Number(at) : Number(exp) - OLD_AGE, user = userById(uid);
+  if (!user || !(issued >= (pw?.updated_at ?? 0))) return null;
+  return { user, issued };
 }
 export const hasSession = async (req: Request, env: Db & { SESSION_SECRET: string }) => (await sessionUser(req, env)) !== null;
 
@@ -65,7 +73,7 @@ const ensureUsers = (env: Db) => env.DB.batch([
 const WINDOW_S = 900, PER_NET = 8, PER_PERSON = 60, KEEP_S = 90 * 86400;
 export const TOO_MANY = "Too many tries. Wait 15 minutes.";
 /** The caller's network, stored only as a keyed hash. An IPv6 caller owns a whole /64, so that is the unit. */
-async function network(req: Request, secret: string): Promise<string> {
+export async function network(req: Request, secret: string): Promise<string> {
   let ip = req.headers.get("cf-connecting-ip") ?? "none";
   if (ip.includes(":")) {
     const [head, tail] = ip.toLowerCase().split("::"), h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];

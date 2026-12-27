@@ -146,7 +146,7 @@ export function sinceWritten(r: PreRead, inj: { side: S; name: string; status: s
   for (const o of r.out) if (o.regular && o.avail === "out" && !nowOut.has(`${o.side} ${key(o.name)}`)) res.push(`${short(o.name)} is no longer listed as out.`);
   return res;
 }
-export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: string; injuries?: { side: S; name: string; status: string }[] }, open: boolean): string {
+export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: string; injuries?: { side: S; name: string; status: string }[] }, open: boolean, /** visitors see who said it and where, not the words or the link */ bare = false): string {
   const old = (r as unknown as OldRead)?.v === 2 ? (r as unknown as OldRead) : null;
   if (r?.v !== 3 && !old) return "";
   const box = (inner: string) => `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary><div class="inner">${inner}</div></details>`;
@@ -163,7 +163,7 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: stri
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
   const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => Date.parse(`${b} 2000`) - Date.parse(`${a} 2000`));
-  const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
+  const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote && !bare ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${!bare && episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
   return box(`${r.verdict ? `<p class="pv">${esc(r.verdict)}</p>` : ""}${changed.length ? `<p class="chg"><b>Since this was written:</b> ${esc(changed.join(" "))}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
 <div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by Haiku ${esc(saved)} ET, each line checked against those numbers</div>`);
 }

@@ -24,6 +24,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | Who a name means (every person, team, league and college, with proof, and every spelling) | table `names`, read through `keyFor` in `src/namelist.ts`; the matcher is `src/names.ts`; people and spellings the stats database lacks go in `src/nameseed.ts`, each with proof |
 | Who a voice or a credited source is | table `voices` (`linkVoices` in `src/namelist.ts`): a confirmed person, unnamed, or unsure |
 | What a paid call costs, what each budget has left, and the stop itself | `src/spend.ts`. Every call to a paid company goes through `paidFetch` or `aiOf` there; never call one with plain `fetch` or `env.AI`. Raising a limit needs Daston's OK |
+| What someone who isn't signed in may open | `visitorRoutes` in `src/visitor.ts`: a list, so a new page is private until it is added there. Whose question it is: `sameOwner` in `src/asking.ts`. What a visitor's answer may repeat from a show: `src/shortquotes.ts` |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - A mention is saved as a key of `names`, as a topic, or as unsure, and the database refuses anything else (`migrations/0017_names.sql`). Never write a name as free text. `position_entities.heard` is what the extractor wrote: evidence, not a name to show.
@@ -40,6 +41,7 @@ Two features that show the same fact call the same code. Before computing a numb
 - `scripts/report-test.ts`: one saved real game goes through the page, chat and the brief, and the numbers must match. When a feature starts showing a fact another one shows, add it to one of these two.
 - `scripts/names-test.ts`: sound-alikes and namesakes that went wrong before go to the right person or stay unsure, and random text can't be saved. Add each new mix-up here.
 - `scripts/story-test.ts`: a written explanation can't hold a number, name or quote its notes don't.
+- `scripts/visitor-test.ts` and `scripts/stranger-test.mjs` (local, against `wrangler dev`): what a stranger can reach, copy or spend. Run the second one after changing a route, sign-in or chat.
 - `src/synccheck.ts`: the same idea every day on real games. Problems reach the watchdog's alerts; the full list is in `kb_report` key `sync:latest`.
 
 Each pull request gets a private test copy of the site with its own data (`docs/test-copies.md`). Open it before merging a change people will see. A new binding in `wrangler.toml` also needs a `[previews]` one: `scripts/preview-test.mjs` checks.
