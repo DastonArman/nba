@@ -1,0 +1,34 @@
+/** Last night by surprise: the verdicts, the order, and the list as drawn from saved margins. Margins are Dec 23 and 26 2026, worked out from earlier games. Run: npm run test:surprise */
+import * as fs from "fs";
+import { gunzipSync } from "node:zlib";
+import { DatabaseSync } from "node:sqlite";
+import { buildReport, REPORT_DDL } from "../src/gamereport";
+import { nightResults } from "../src/gamestoryview";
+import { bySurprise, firstSentence, surpriseOf, surpriseWords } from "../src/surprise";
+let bad = 0; const ok = (c: unknown, m: string) => { if (!c) { bad++; console.error("FAIL", m); } };
+
+const side = (short: string, score: number) => ({ id: short, abbr: short, name: short, short, score, record: "", color: "#123456" }), game = (id: string, away: string, as: number, home: string, hs: number, start = "2026-12-27T00:00Z") => ({ id, start, home: side(home, hs), away: side(away, as) }) as any;
+const say = (margin: number, g: any) => { const s = surpriseOf(margin, g); return `${s.big ? s.tag : "quiet"} | ${surpriseWords(s, g)}`; };
+ok(say(-7.5, game("1", "Trail Blazers", 113, "Wizards", 123)) === "Upset | Wizards 18 points better than expected", "a home underdog that won, with a half rounded the same way for both sides");
+ok(say(7.5, game("1", "Wizards", 123, "Trail Blazers", 113)) === "Upset | Wizards 18 points better than expected", "the same game with home and away swapped");
+ok(say(8.4, game("2", "Bulls", 143, "Heat", 110)) === "Big upset | Bulls 41 points better than expected", "a big upset");
+ok(say(10.3, game("3", "Raptors", 104, "Grizzlies", 141)) === "Blowout | Grizzlies 27 points better than expected", "the favorite by far more is a blowout, never an upset");
+ok(say(0.1, game("4", "Pistons", 102, "Hawks", 129)) === "Blowout | Hawks 27 points better than expected", "no favorite, so no upset");
+ok(say(-20, game("5", "Thunder", 100, "Nets", 97)) === "Closer than expected | Nets 17 points better than expected", "a loser can be the surprise");
+ok(say(4, game("6", "Kings", 100, "Bulls", 97)).startsWith("quiet"), "a small favorite losing by a basket is not news");
+ok(say(-10, game("7", "Grizzlies", 122, "Clippers", 100)).startsWith("quiet"), "12 points off with the right winner is a normal night");
+{ const l = [game("a", "A", 100, "B", 101), game("b", "C", 100, "D", 130), game("c", "E", 100, "F", 118), game("d", "G", 1, "H", 2)], r = bySurprise(l, new Map([["a", 2], ["b", 1], ["c", -5]]));
+  ok(r.big.map((x) => x.g.id).join() === "b,c" && r.quiet.map((x) => x.g.id).join() === "a" && r.rest.map((x) => x.id).join() === "d", "biggest first, then as expected, and a game without a margin is never called expected"); }
+ok(firstSentence("Trey Murphy III and Mikel Brown Jr. Won it. The rest was even.") === "Trey Murphy III and Mikel Brown Jr. Won it." && firstSentence("P.J. Washington made 2.5 threes a game. Then more.") === "P.J. Washington made 2.5 threes a game.", "the first sentence, whole");
+
+(async () => {
+  const r = buildReport(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), 0); // Utah 127, New York 114
+  const db = new DatabaseSync(":memory:"), stmt = (sql: string, a: any[] = []): any => ({ bind: (...b: any[]) => stmt(sql, b), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }) }), env = { DB: { prepare: (s: string) => stmt(s) } } as any;
+  for (const q of [...REPORT_DDL, "CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"]) db.exec(q);
+  db.prepare("INSERT INTO game_reports(event_id,v,status,night,home,away,saved_at,facts) VALUES (?,2,'ok',?,'NY','UTAH',0,?)").run(r.id, r.night, JSON.stringify(r));
+  const before = await nightResults(env, r.night, false, "<h1>X</h1>"); ok(before.includes("<h1>X</h1>") && /class="f"/.test(before) && !/expected/i.test(before), "a night from before margins were saved is the plain list");
+  db.exec("CREATE TABLE pregame_estimates (event_id TEXT, margin REAL, facts TEXT)"); const save = (m: number) => { db.exec("DELETE FROM pregame_estimates"); db.prepare("INSERT INTO pregame_estimates VALUES (?,?,?)").run(r.id, m, JSON.stringify({ rating: { home: 5, away: -2 }, lost: { home: 0, away: 0 } })); };
+  save(7.4); const up = await nightResults(env, r.night); ok(/<b>Upset<\/b><span>Jazz 20 points better than expected</.test(up) && /Biggest surprise first/.test(up) && /class="gl"/.test(up) && !/About as expected/.test(up), "a surprise says so, with its line");
+  save(-10); const calm = await nightResults(env, r.night); ok(/No big surprises/.test(calm) && /About as expected/.test(calm) && /class="qr" href="\/game\/401910178"/.test(calm) && /<b>Jazz<\/b> 127/.test(calm) && !/class="gl"/.test(calm), "a normal game is a quiet score that still opens the game");
+  console.log(bad ? `${bad} failed` : "surprise ok"); process.exit(bad ? 1 : 0);
+})();

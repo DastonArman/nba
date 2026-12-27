@@ -1,5 +1,5 @@
 /**
- * The margin we expected before tip, saved while it can still be known: "biggest surprises" and any win chance are measured against it. Nothing on the site shows it yet.
+ * The margin we expected before tip, saved while it can still be known: "biggest surprises" and any win chance are measured against it. Last night's list shows it after the game (src/surprise.ts).
  * The number is the pregame read's own (`paperOf` in src/livepack.ts). $0: ESPN's scoreboard and database reads.
  * The last save before the scheduled tip wins; the first one of the day stays beside it. After tip nothing is written, so a result can never leak in.
  */
