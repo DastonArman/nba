@@ -7,6 +7,7 @@ import { writeRead, buildRead, queuedReads, queueRead, storedRead, renderRead, s
 import { gameFragment, queuedReadTick } from "../src/live";
 import { pregameTick, missingEstimates } from "../src/pregame";
 import { moreShots, edgeWords, checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames, paperOf } from "../src/livepack";
+import { rateTeams, worth, type RatedGame } from "../src/teamrating";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -60,6 +61,16 @@ const env: any = { DB: d1(kb), STATS_DB: d1(stats) };
 const side = (id: string, abbr: string, name: string, color: string) => ({ id, abbr, name, short: name.split(" ").pop()!, score: 0, record: "18-8", color });
 const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), home: side("10", "HOU", "Houston Rockets", "#ce1141"), injuries: [{ side: "away" as const, name: "J. Morant", status: "Out" }] };
 
+// Finished games behind the team ratings. Houston wins, Memphis loses; Durant plays 34 minutes in each of six games.
+kb.exec("CREATE TABLE game_reports (event_id TEXT PRIMARY KEY, night TEXT, season TEXT, phase TEXT, home TEXT, away TEXT, home_score INT, away_score INT, status TEXT)");
+stats.exec("UPDATE teams SET abbr='HOU' WHERE espn_id='10'; UPDATE teams SET abbr='MEM' WHERE espn_id='29'");
+stats.exec("INSERT INTO player_teams(player_id,season,team_id,games,minutes) VALUES (2,'2026-27',10,6,204)");
+for (let i = 0; i < 6; i++) {
+  kb.exec(`INSERT INTO game_reports VALUES ('r${i}','2026-11-${10 + 2 * i}','2026-27','regular','HOU','T5',110,100,'ok'),('q${i}','2026-11-${10 + 2 * i}','2026-27','regular','T6','MEM',108,100,'ok')`);
+  stats.exec(`INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (${500 + i},'espn','boxscore','2026-27','regular-season','r${i}','2026-11-${10 + 2 * i}','x','u',1,'ok')`);
+  stats.exec(`INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,vals,row_hash) VALUES (${500 + i},'player',2,'{"MIN":34}','h')`);
+}
+
 (async () => {
   const now = new Date("2026-12-20T00:00:00Z");
   const pg = { away: { espn_id: "29", abbr: "MEM", name: "Memphis Grizzlies", short: "Grizzlies", record: "18-8" }, home: { espn_id: "10", abbr: "HOU", name: "Houston Rockets", short: "Rockets", record: "19-7" } };
@@ -93,13 +104,31 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   kb.exec("UPDATE source_ratings SET person = 'Tim Legler'");
 
   // the margin behind [PAPER], saved before tip (src/pregame.ts)
-  const side0 = (net: number, men: any[] = []) => ({ net, b2b: false, men });
-  const star = { avail: "out" as const, epm: 5, dpm: 9, mpg: 36, played: 1 };
-  ok(paperOf(side0(4), side0(4)).margin === 2.5 && paperOf(side0(0), side0(6)).margin === 8.5, "paper margin is home minus away plus home court");
-  ok(paperOf(side0(4), { ...side0(4), b2b: true }).margin === 1 && paperOf({ ...side0(4), b2b: true }, side0(4)).margin === 4, "a second night in a row costs 1.5");
-  ok(paperOf(side0(4), side0(4, [star])).lost.home === 4.5 && paperOf(side0(4, [star]), side0(4)).margin === 7, "a +5 player out for 36 minutes costs (5+1) x 36/48");
-  ok(paperOf(side0(4), side0(4, [{ ...star, avail: "questionable" }])).lost.home === 2.25 && paperOf(side0(4), side0(4, [{ ...star, played: 0.5 }])).lost.home === 2.25 && paperOf(side0(4), side0(4, [{ ...star, avail: "probable" }])).lost.home === 0, "half for questionable, half for one who missed half the season, nothing for probable");
-  ok(paperOf(side0(4), side0(4, [{ ...star, epm: null, dpm: 3 }])).lost.home === 3 && paperOf(side0(4), side0(4, [{ ...star, epm: null, dpm: null }])).lost.home === 0, "DARKO stands in for a missing EPM; unrated costs nothing");
+  const side0 = (rating: number, men: any[] = []) => ({ rating, b2b: false, men }), at2 = (a: any, h: any) => paperOf(a, h, 2);
+  const star = { avail: "out" as const, worth: 5, played: 1 };
+  ok(at2(side0(4), side0(4)).margin === 2 && at2(side0(0), side0(6)).margin === 8, "paper margin is home minus away plus home court");
+  ok(at2(side0(4), { ...side0(4), b2b: true }).margin === 0.5 && at2({ ...side0(4), b2b: true }, side0(4)).margin === 3.5, "a second night in a row costs 1.5");
+  ok(at2(side0(4), side0(4, [star])).margin === -3 && at2(side0(4, [star]), side0(4)).margin === 7, "a missing star takes his worth off his team");
+  ok(at2(side0(4), side0(4, [{ ...star, avail: "questionable" }])).lost.home === 2.5 && at2(side0(4), side0(4, [{ ...star, avail: "probable" }])).lost.home === 0 && at2(side0(4), side0(4, [{ ...star, played: 0.1 }])).lost.home === 5, "half for questionable, nothing for probable; games already missed don't shrink it, because the rating adds them back");
+  // the team ratings themselves (src/teamrating.ts)
+  ok(worth(4, 2, 36) === 3.75 && worth(4, null, 24) === 3 && worth(null, 1, 24) === 1.5 && worth(null, null, 48) === 0.5 && worth(-5, -5, 30) === 0, "worth: EPM and DARKO averaged over a -2 player, for his minutes; unrated is -1.5; never below zero");
+  const five = (b: number, skip = 0) => new Map([0, 1, 2, 3, 4, 5].map((i) => [b + i, 30] as [number, number]).filter(([p]) => p !== skip));
+  const gm = (night: string, home: string, away: string, margin: number, skip = 0): RatedGame => ({ night, home, away, margin, mins: { home: five(home.charCodeAt(0) * 100, skip), away: five(away.charCodeAt(0) * 100, skip) } });
+  const day = (i: number) => new Date(Date.UTC(2026, 10, 1 + 2 * i)).toISOString().slice(0, 10), A0 = "A".charCodeAt(0) * 100, val = (p: number) => (p === A0 ? 6 : 0);
+  const even = rateTeams([0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [gm(day(i), i % 2 ? "A" : "B", i % 2 ? "B" : "A", i % 2 ? 12 : -8)]), val);
+  ok(even.teams.get("A")!.asPlayed > 2.5 && even.teams.get("A")!.asPlayed < 5 && Math.abs(even.teams.get("A")!.asPlayed + even.teams.get("B")!.asPlayed) < 1e-9, "ratings: ten better than B, home court aside, pulled toward average");
+  ok(even.teams.get("A")!.regulars.get(A0) === 6 && even.teams.get("A")!.healthy === even.teams.get("A")!.asPlayed, "ratings: with nobody out, the healthy rating is the played one");
+  const sched = rateTeams([...Array(10).keys()].flatMap((i) => [gm(day(i), "A", "C", 5), gm(day(i), "B", "D", 5), ...(i < 8 ? [gm(day(20 + i), "C", "D", 15)] : [])]), () => 0);
+  ok(sched.teams.get("A")!.asPlayed > sched.teams.get("B")!.asPlayed + 1, "ratings: the same margins against a better opponent rate higher");
+  const hurt = rateTeams([...Array(12).keys()].map((i) => gm(day(i), i % 2 ? "A" : "B", i % 2 ? "B" : "A", 0, i >= 6 ? A0 : 0)), val).teams.get("A")!;
+  ok(hurt.healthy > hurt.asPlayed + 0.5 && hurt.regulars.has(A0), "ratings: games played without a star count for more once he is back");
+  const noBox = rateTeams([...Array(12).keys()].map((i) => ({ ...gm(day(i), i % 2 ? "A" : "B", i % 2 ? "B" : "A", 0), ...(i >= 6 ? { mins: { home: new Map(), away: new Map() } } : {}) })), val).teams.get("A")!;
+  ok(noBox.healthy === noBox.asPlayed, "ratings: a score with no box score yet calls nobody absent");
+  const sold = rateTeams([...Array(6).keys()].map((i) => gm(day(i), "A", "B", 0)).concat([{ ...gm(day(9), "C", "D", 0), mins: { home: new Map([[A0, 30]]), away: new Map() } }]), val);
+  ok(!sold.teams.get("A")!.regulars.has(A0), "ratings: a traded player is no longer missed by his old team");
+  const cut = async () => (await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now, { paperOnly: true })).paper!, whole0 = await cut();
+  stats.exec("UPDATE players SET team_espn_id=NULL WHERE player_id=2"); const waived = await cut(); stats.exec("UPDATE players SET team_espn_id='10' WHERE player_id=2");
+  ok(whole0.lost.home === 0 && waived.lost.home > 2 && waived.sides.home.men[0].gone === true, "a regular who left the roster comes off the team's rating");
   const box = (id: string, tip: string | null, d: string) => { // Houston wins by 5, with the tip saved or not
     const sid = Number(stats.prepare("INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES ('espn','boxscore','2026-27','regular-season',?,?,'x','u',2,'ok') RETURNING snapshot_id").get(id, d)!.snapshot_id);
     for (const [pid, pts, pm] of [[1, 10, 25], [4, 5, -25]]) stats.prepare("INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,vals,row_hash) VALUES (?,'player',?,?,'h')").run(sid, pid, JSON.stringify({ PTS: pts, "+/-": pm }));
@@ -113,14 +142,14 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   ok((await restOn("2026-12-20T17:00:00Z")).home.b2b === true && (await restOn("2026-12-19T17:00:00Z")).home.b2b === false, "last night's late game too"); undo();
   undo = box("b3", null, "2026-12-20");
   ok((await restOn("2026-12-20T17:00:00Z")).home.b2b === true, "with no saved tip time, the stored UTC date decides as before"); undo();
-  const only = await buildPack(qOf(env.STATS_DB), async () => { throw new Error("library read"); }, pg, now, { paperOnly: true });
+  const only = await buildPack(qOf(env.STATS_DB), async (sql, b = []) => { if (!/game_reports/.test(sql)) throw new Error("library read"); return qOf(env.DB)(sql, b); }, pg, now, { paperOnly: true });
   ok(only.paper!.margin === pack.paper!.margin && only.items.some((i) => i.id === "PAPER") && !only.items.some((i) => i.kind === "take"), "the saved margin is the pregame read's own, and saving it never reads the library");
 
   const board = (state: string, tip: string) => (async () => new Response(JSON.stringify({ events: [{ id: "900", date: tip, competitions: [{ status: { type: { state } }, competitors: [{ homeAway: "home", team: { id: "10", abbreviation: "HOU", displayName: "Houston Rockets" }, records: [{ summary: "19-7" }] }, { homeAway: "away", team: { id: "29", abbreviation: "MEM", displayName: "Memphis Grizzlies" }, records: [{ summary: "18-8" }] }] }] }] }))) as unknown as typeof fetch;
   const saved = () => kb.prepare("SELECT * FROM pregame_estimates WHERE event_id='900'").get() as any;
   const tipT = "2026-12-20T23:00:00Z", at = (h: string) => new Date(`2026-12-20T${h}:00Z`);
   await pregameTick(env, at("16:04"), board("pre", tipT)); const s1 = saved();
-  ok(s1.home === "HOU" && s1.first_margin === s1.margin && Math.abs(s1.margin - pack.paper!.margin) < 0.01 && JSON.parse(s1.facts).net.home > 0, "a game today is saved with its ingredients");
+  ok(s1.home === "HOU" && s1.first_margin === s1.margin && Math.abs(s1.margin - pack.paper!.margin) < 0.01 && JSON.parse(s1.facts).rating.home > 0 && s1.v === 2, "a game today is saved with its ingredients");
   stats.exec("INSERT INTO injury_latest(player_id,status,reported_at,short_comment,row_hash,first_seen,last_seen) VALUES (2,'Out','2026-12-20T17:00:00Z','Durant (knee) is out for Sunday''s game.','h','x','x')");
   await pregameTick(env, at("16:14"), board("pre", tipT)); ok(saved().saved_at === s1.saved_at, "not redone every ten minutes hours before tip");
   await pregameTick(env, at("22:54"), board("pre", tipT)); const s2 = saved();
@@ -128,10 +157,9 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   await pregameTick(env, at("23:04"), board("pre", tipT)); await pregameTick(env, at("23:14"), board("in", tipT));
   ok(saved().saved_at === s2.saved_at, "nothing is written after the scheduled tip, even if the game starts late");
   ok(await pregameTick(env, at("16:05"), board("pre", tipT)) === null, "runs every ten minutes, not every minute");
-  kb.exec("CREATE TABLE IF NOT EXISTS game_reports (event_id TEXT PRIMARY KEY, night TEXT, season TEXT, phase TEXT, home TEXT, away TEXT, status TEXT)");
-  kb.exec("INSERT INTO game_reports(event_id,night,phase,home,away,status) VALUES ('900','2026-12-20','regular','HOU','MEM','ok'),('901','2026-12-20','regular','SA','NY','ok'),('902','2026-12-18','regular','SA','NY','ok')");
+  kb.exec("CREATE TABLE gr_keep AS SELECT * FROM game_reports; DELETE FROM game_reports"); kb.exec("INSERT INTO game_reports(event_id,night,phase,home,away,status) VALUES ('900','2026-12-20','regular','HOU','MEM','ok'),('901','2026-12-20','regular','SA','NY','ok'),('902','2026-12-18','regular','SA','NY','ok')");
   ok((await missingEstimates(env, new Date("2026-12-21T13:00:00Z"))).join() === "NY at SA 2026-12-20", "a finished game with no estimate is reported, but not games from before the first save");
-  kb.exec("DELETE FROM game_reports; DROP TABLE game_reports"); stats.exec("DELETE FROM injury_latest");
+  kb.exec("DELETE FROM game_reports; INSERT INTO game_reports SELECT * FROM gr_keep; DROP TABLE gr_keep"); stats.exec("DELETE FROM injury_latest");
 
   // helpers
   const t0 = new Date("2026-12-23T22:00:00Z");
