@@ -2,6 +2,7 @@
  * /news: what a fan would have read on r/nba, without the junk (Daston, Dec 27 2026: "replace my browing r/nba for daily nba info").
  * His layout: biggest first, five on top, then the rest, with an on-court / off-court switch.
  * Stories and their size come from bigStories. This file decides only the order (size, minus age), and which headline and link stand for a story.
+ * No video list: a "Most watched on YouTube" group was live for a few minutes on Dec 27 2026 and he hated it ("just like highlights and jokes"). Views reward clips, not news.
  * A visitor gets headlines and links. The opening lines of an article are shown only to someone signed in: they are another site's words.
  */
 import { bigStories, headline, plain, sizeOf, type BigStory } from "./bigstories";
@@ -9,13 +10,12 @@ import type { Env } from "./ingest";
 import { sourceLink } from "./kbnames";
 import { nick } from "./rows";
 import { esc, nav, opens, page } from "./ui";
-import { mostWatched, videoLink, type Video } from "./ytwatch";
 
 const DAY = 86400_000;
 /** How far back the page looks, and how much a day costs a story: a star's surgery outranks this morning's waiver for about three days. */
 const WINDOW = 3 * DAY, FADE = 10, TOP = 5, MOST = 30;
-/** Below this a story is a waiver, a two-way deal or a bench signing: the long tail he wants filtered out. A rumor is here only because experts he rates are on it, so it stays. */
-const SMALL_NEWS = 20;
+/** Below this a story is a waiver, a two-way deal, a bench signing or a role player due back: the long tail he wants filtered out. A rumor is here only because experts he rates are on it, so it stays. */
+const SMALL_NEWS = 25;
 
 export interface Article { id: number; title: string; body: string; url: string | null; at: string; source: string }
 export interface NewsRow { id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[] }
@@ -53,16 +53,16 @@ async function shortNames(env: Env, now: Date) {
   return short.by;
 }
 
-export interface News { rows: NewsRow[]; videos: Video[]; checked: number | null }
+export interface News { rows: NewsRow[]; checked: number | null }
 async function newsData(env: Env, now: Date): Promise<News> {
   const stories = await bigStories(env, new Date(+now - 10 * DAY), now, 0), ids = [...new Set(stories.flatMap((s) => s.itemIds))], keys = [...new Set(stories.flatMap((s) => s.names))];
-  const [items, people, teams, videos, last] = await Promise.all([
+  const [items, people, teams, last] = await Promise.all([
     env.DB.prepare("SELECT i.id, i.title, substr(i.body, 1, 1500) body, i.url, i.published_at at, o.name source FROM items i JOIN sources o ON o.id = i.source_id WHERE i.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<Article>(),
     env.DB.prepare("SELECT key, coalesce(team, key) team FROM names WHERE key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).all<{ key: string; team: string }>(),
-    shortNames(env, now), mostWatched(env, new Date(+now - WINDOW), { limit: 5 }),
+    shortNames(env, now),
     env.DB.prepare("SELECT value FROM kb_report WHERE key = 'hoops:last'").first<{ value: string }>()]);
   const team = new Map(people.results.map((p) => [p.key, p.team]));
-  return { rows: newsRows(stories, new Map(items.results.map((i) => [i.id, i])), (ks) => ks.map((k) => teams.get(team.get(k) ?? "")).find(Boolean) ?? null, now), videos, checked: last ? JSON.parse(last.value).at : null };
+  return { rows: newsRows(stories, new Map(items.results.map((i) => [i.id, i])), (ks) => ks.map((k) => teams.get(team.get(k) ?? "")).find(Boolean) ?? null, now), checked: last ? JSON.parse(last.value).at : null };
 }
 
 const SAVED = "news:page", EVERY = 5 * 60; // seconds
@@ -76,7 +76,7 @@ export async function newsTick(env: Env, now = new Date()): Promise<boolean> {
 /** What was saved. Never works it out here: before the first save the page says it has no stories. */
 export async function savedNews(env: Env): Promise<News> {
   const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(SAVED).first<{ value: string }>();
-  return r ? JSON.parse(r.value) : { rows: [], videos: [], checked: null };
+  return r ? JSON.parse(r.value) : { rows: [], checked: null };
 }
 
 /* ---------- the page ---------- */
@@ -85,7 +85,6 @@ export function ago(at: string, now: Date): string {
   const m = Math.max(0, Math.floor((+now - Date.parse(at)) / 60_000));
   return m < 60 ? `${Math.max(1, m)} min ago` : m < 24 * 60 ? `${Math.floor(m / 60)}h ago` : new Date(at).toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" });
 }
-const views = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M` : `${Math.round(n / 1e3)}K`) + " views";
 const list = (a: string[]) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
 function row(r: NewsRow, i: number, now: Date, visitor: boolean): string {
@@ -100,16 +99,14 @@ function row(r: NewsRow, i: number, now: Date, visitor: boolean): string {
 export function renderNews(d: News, now: Date, visitor: boolean): string {
   const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000, li = d.rows.map((r, i) => row(r, i, now, visitor));
   if (li.length > TOP) li.splice(TOP, 0, `<li class="nmore"><h2>The rest</h2></li>`);
-  const vids = d.videos.map((v) => `<li class="ns"><a class="nr" target="_blank" rel="noopener" href="${esc(videoLink(v.id))}"><span class="nh">${typo(v.title.replace(/\s*#\w+/g, ""))}</span><span class="nm"><span>${esc(v.channel)}</span><span>${views(v.views)}</span></span></a></li>`).join("");
   return `<h1>News</h1><p class="sub">Last three days. The order is our call.</p>${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
 ${li.length ? `<div class="sg nsg" role="group" aria-label="Which stories"><button type="button" data-k="" aria-pressed="true"><span>All</span></button><button type="button" data-k="on" aria-pressed="false"><span>On the court</span></button><button type="button" data-k="off" aria-pressed="false"><span>Off the court</span></button></div>
-<ul class="nl" id="nl">${li.join("")}</ul><p class="sub" id="none" hidden>Nothing here in the last three days.</p>` : `<p>No NBA stories in the last three days.</p>`}
-${vids ? `<h2>Most watched on YouTube</h2><p class="sub">What fans are watching. The titles are the uploaders’ words, not checked news.</p><ul class="nl">${vids}</ul>` : ""}`;
+<ul class="nl" id="nl">${li.join("")}</ul><p class="sub" id="none" hidden>Nothing here in the last three days.</p>` : `<p>No NBA stories in the last three days.</p>`}`;
 }
 
 const CSS = `.nsg{margin:16px 0 6px}.nsg button{flex:1}.nsg button span{padding:7px 4px}.nl{list-style:none;margin:0;padding:0}.ns{border-top:1px solid var(--line)}.nl .ns:first-child,.nmore+.ns,.ns.one{border-top:0}.nmore h2{margin:26px 0 2px}
 .nr{all:unset;box-sizing:border-box;display:block;width:100%;padding:14px 0;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr:focus-visible{outline:3px solid #2f6bff}.nr:active{opacity:.55}
-.nm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:14px;font-weight:400;color:var(--mut)}.nw{color:var(--fg)}.nh{display:block;font-size:17px;font-weight:600;line-height:1.3;letter-spacing:-.01em;margin:3px 0 0;text-wrap:pretty}.top .nh{font-size:21px;font-weight:700;line-height:1.22;letter-spacing:-.02em}.top .nr{padding:17px 0}.nh+.nm{margin-top:3px}
+.nm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:14px;font-weight:400;color:var(--mut)}.nw{color:var(--fg)}.nh{display:block;font-size:17px;font-weight:600;line-height:1.3;letter-spacing:-.01em;margin:3px 0 0;text-wrap:pretty}.top .nh{font-size:21px;font-weight:700;line-height:1.22;letter-spacing:-.02em}.top .nr{padding:17px 0}
 #sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}[hidden]{display:none!important}`;
 /** The switch, and "New" on what arrived since the last visit. The first visit marks nothing: everything would be new. A reload within the hour keeps the marks. */
 const JS = `{const L=document.getElementById("nl");if(L){const S=[...L.querySelectorAll(".ns")],M=L.querySelector(".nmore"),B=[...document.querySelectorAll(".nsg button")];

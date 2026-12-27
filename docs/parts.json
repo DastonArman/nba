@@ -380,7 +380,7 @@
    "state": "not checked",
    "bar": 1,
    "estimates": [{"what": "The order is a story's size minus 10 points a day, a fade set by eye on the stories of Dec 24 to 27", "since": "2026-12-27", "ends": "Tuned on what he opens"}],
-   "daston": [{"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "pages in general"}, {"day": "2026-12-27", "words": "Turn it on (card)", "about": "the News page going live"}],
+   "daston": [{"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "pages in general"}, {"day": "2026-12-27", "words": "Turn it on (card)", "about": "the News page going live"}, {"day": "2026-12-27", "words": "I hate this section it's just like highlights and jokes. Not what I care about from a section like this at all. Very slop", "about": "the Most watched on YouTube list, taken off the same day"}],
    "next": "Look at a normal week, not the holidays. Then player quotes (he said 1 to 5 a day), and a plain line of our own under the top five, which his picked mock had.",
    "files": ["src/news.ts"],
    "pages": ["/news"],
@@ -392,7 +392,7 @@
    "kind": "data",
    "state": "not checked",
    "bar": 1,
-   "next": "Look at the first real mornings: how much is junk, and how many titles in capitals or with last names only are missed.",
+   "next": "On no page since Dec 27 2026. See if it can hint that a story in the main list is getting big, or that one is missing. Never rank by views on a page again.",
    "files": ["src/ytwatch.ts", "src/youtube.ts"],
    "tests": ["scripts/ytwatch-test.ts"]
   },
