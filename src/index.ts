@@ -2,7 +2,7 @@ import { iscTick, bskyTick, feedFailed } from "./kbbsky";
 import { bigStoriesTick, gameStoriesTick } from "./bigstories";
 import { hoopsTick } from "./kbhoops";
 import { fosTick } from "./kbfos";
-import { newsPage } from "./news";
+import { newsPage, newsTick } from "./news";
 import { ytTick } from "./ytwatch";
 import { checkTick, checkAnswers } from "./kbanswercheck";
 import { glossaryTick } from "./kbglossary";
@@ -365,6 +365,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(fosTick(env).catch((e) => feedFailed(env, "fos", e)).catch(caught("cron fos feedFailed")));
     ctx.waitUntil(bigStoriesTick(env).catch(caught("cron bigStoriesTick")));
     ctx.waitUntil(gameStoriesTick(env).catch(caught("cron gameStoriesTick")));
+    ctx.waitUntil(newsTick(env).catch(caught("cron newsTick")));
     ctx.waitUntil(ytTick(env).catch(caught("cron ytTick")));
     ctx.waitUntil(bskyTick(env).catch((e) => feedFailed(env, "bsky", e)).catch(caught("cron bsky feedFailed")));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
