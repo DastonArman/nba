@@ -3,7 +3,7 @@ import type { Env } from "./ingest";
 import { esc, teamDot } from "./ui";
 import { inksOf, resultRow } from "./rows";
 import { findReports, type GameReport } from "./gamereport";
-import { COUNTS_LUCK, last, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
+import { COUNTS_LUCK, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
 import type { LiveGame } from "./live";
 import { luckVerdict, type HA } from "./livewhy";
 
@@ -17,11 +17,11 @@ const UNIT: Record<string, [string, string]> = { pts: ["point", "points"], reb: 
 /** A player's big number with what it counts in plain words, so nobody has to know the shorthand. Read from the saved short form ("+10", "2 of 13", "6 TO"), so stories already written say it too. */
 export function plainKey(p: StoryPlayer, g: Pick<LiveGame, "home" | "away">, name: string): { big: string; unit: string; line: string } {
   const us = g[p.side].short, them = g[p.side === "home" ? "away" : "home"].short, pm = /^[+-]?\d+$/.test(p.key) ? Number(p.key) : null;
-  if (pm !== null) return { big: `${name.length + us.length > 26 ? g[p.side].abbr : us} ${p.key.replace("-", "\u2212")}`, unit: "", line: pm > 0 ? `Outscored the ${them} by ${pm} while ${last(name)} played.` : pm < 0 ? `The ${them} outscored them by ${-pm} while ${last(name)} played.` : `The score was even while ${last(name)} played.` };
+  if (pm !== null) return { big: `${name.length + us.length > 26 ? g[p.side].abbr : us} ${p.key.replace("-", "\u2212")}`, unit: "", line: pm > 0 ? `Outscored the ${them} by ${pm} while ${name} played.` : pm < 0 ? `The ${them} outscored them by ${-pm} while ${name} played.` : `The score was even while ${name} played.` };
   const [, n, u] = /^(\d+(?: of \d+)?)\s*(.*)$/.exec(p.key) ?? [], w = UNIT[u ?? "?"]; return w ? { big: n, unit: w[n === "1" ? 0 : 1], line: "" } : { big: p.key, unit: "", line: "" };
 }
 export function storyPlayers(s: GameStory, g: LiveGame): string {
-  const name = new Map(g.players.map((p) => [p.id, p.full])), w = winner(g), ink = inksOf(g);
+  const name = new Map(g.players.map((p) => [p.id, p.name])), w = winner(g), ink = inksOf(g);
   const box = (l: StoryPlayer[], up: boolean) => (l.length ? `<div class="hb ${up ? "up" : "dn"}"><p>${up ? "Helped" : "Hurt"}</p><ul>${l.map((p) => { const n = name.get(p.id) ?? "", k = plainKey(p, g, n), d = [k.line, p.detail].filter(Boolean).join(" "); return `<li><b>${typo(n)}</b><strong>${typo(k.big)}${k.unit ? ` <small>${k.unit}</small>` : ""}</strong>${d ? `<span>${typo(d)}</span>` : ""}</li>`; }).join("")}</ul></div>` : "");
   const team = (t: HA) => { const l = s.players.filter((p) => p.side === t && name.has(p.id)); return l.length ? `<div><h3>${teamDot(ink[t])}${typo(g[t].name)}</h3>${box(l.filter((p) => p.effect === "helped"), true)}${box(l.filter((p) => p.effect === "hurt"), false)}</div>` : ""; };
   return s.players.length ? `<div class="sec">Who made the difference</div><div class="two">${team(w)}${team(w === "home" ? "away" : "home")}</div>` : "";

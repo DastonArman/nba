@@ -5,6 +5,7 @@
  * Nothing here runs on a schedule: opening a page is the only trigger.
  * Pure parsers/renderers are exported for scripts/live-test.ts.
  */
+import { shortNames } from "./shortnames";
 import { caught } from "./log";
 import type { Env } from "./ingest";
 import { back, esc, nav, opens, page, teamDot } from "./ui";
@@ -116,8 +117,11 @@ export interface LiveGame {
 }
 
 const num = (s: unknown) => { const n = parseFloat(String(s ?? "")); return Number.isFinite(n) ? n : 0; };
+/** A player as ESPN names him in full, and what everyone in this game is called on the page (src/shortnames.ts). */
+const fullOf = (a: any) => String(a?.displayName ?? a?.shortName ?? "?");
+const namesOf = (j: any) => shortNames((j?.boxscore?.players ?? []).flatMap((t: any) => t.statistics?.[0]?.athletes ?? []).map((x: any) => fullOf(x.athlete)));
 export function parseBoxLines(j: any, homeId: string): PlayerLine[] {
-  const out: PlayerLine[] = [];
+  const out: PlayerLine[] = [], called = namesOf(j);
   for (const t of j?.boxscore?.players ?? []) {
     const st = t.statistics?.[0]; if (!st) continue;
     const labels: string[] = (st.labels ?? st.names ?? []).map((l: string) => String(l).toUpperCase());
@@ -127,7 +131,7 @@ export function parseBoxLines(j: any, homeId: string): PlayerLine[] {
       const v: string[] = a.stats ?? []; if (!v.length || a.didNotPlay) continue;
       const pair = (l: string) => { const m = /^(\d+)-(\d+)$/.exec(v[ix(l)] ?? ""); return m ? [+m[1], +m[2]] : [0, 0]; };
       const [fgm, fga] = pair("FG"), [tpm, tpa] = pair("3PT"), [ftm, fta] = pair("FT");
-      out.push({ id: String(a.athlete?.id ?? ""), name: String(a.athlete?.shortName ?? a.athlete?.displayName ?? "?"), full: String(a.athlete?.displayName ?? a.athlete?.shortName ?? "?"), side: s,
+      out.push({ id: String(a.athlete?.id ?? ""), name: called.get(fullOf(a.athlete))!, full: fullOf(a.athlete), side: s,
         min: num(v[ix("MIN")]), pts: num(v[ix("PTS")]), reb: num(v[ix("REB")]), ast: num(v[ix("AST")]), to: num(v[ix("TO")]), pf: num(v[ix("PF")]),
         fgm, fga, tpm, tpa, ftm, fta, pm: num(String(v[ix("+/-")] ?? "0").replace("+", "")) });
     }
@@ -236,8 +240,8 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const players = state === "pre" ? [] : parseBoxLines(j, home.id);
   const wp = (j?.winprobability ?? []).map((w: any) => num(w.homeWinPercentage)).filter((x: number) => x >= 0 && x <= 1);
   const g = { state, period, clock, home, away };
-  const names = new Map<string, string>();
-  for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) names.set(String(a.athlete.id), String(a.athlete.shortName ?? a.athlete.displayName ?? "?"));
+  const names = new Map<string, string>(), called = namesOf(j);
+  for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) names.set(String(a.athlete.id), called.get(fullOf(a.athlete))!);
   const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
   const counted = state === "post" && evs.length && players.some((p) => p.fga > 0) ? matchBox(evs, players).evs : evs;
   // the plays can trail the score box by a basket, so a live read always takes the score the page shows: it once said "Tied" beside 105-102
@@ -523,7 +527,7 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
   let body = "";
   if (g.state !== "pre") { // before tip the page is the pregame read, which also holds who's out
     const w = g.why, mo = w ? whyTable(w.rows, w.heads) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
-    const tops = (["home", "away"] as const).flatMap((s) => top3(g.players, s).map((p) => `<div class="pl">${teamDot(ink[s])}<span><b>${esc(p.full)}</b><small>${esc(secondary(p))}</small></span><strong>${p.pts}<small>pts</small></strong></div>`)).join("");
+    const tops = (["home", "away"] as const).flatMap((s) => top3(g.players, s).map((p) => `<div class="pl">${teamDot(ink[s])}<span><b>${esc(p.name)}</b><small>${esc(secondary(p))}</small></span><strong>${p.pts}<small>pts</small></strong></div>`)).join("");
     body = `${gameChart(g)}${headline(g)}${w && w.rows.length ? `<div class="wh0">` : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}`}${w?.asOf ? `<span class="asof">${esc(asOfText(w.asOf))}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${teamTable(g)}`;
     if (story && g.state === "post") body = `${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyTop(story.verdict)}${storyReasons(story)}${storyPlayers(story, g)}${storyLast(story, g)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;

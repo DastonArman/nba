@@ -208,7 +208,6 @@ const has = (w: { pl: boolean }, one: string, many: string) => (w.pl ? many : on
 const poss = (w: { n: string }) => (w.n.endsWith("s") ? w.n + "'" : w.n + "'s");
 const pc = (x: number) => Math.round(100 * x);
 const pn = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
-const last = (n: string) => { const p = n.replace(/^[A-Z][A-Za-z']*\.\s+/, ""); return p || n; };
 
 export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; /** points off turnovers from the box score (finals only), so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; /** the shot model's luck-adjusted score right now, when it is on */ luck?: LuckScore; base: WhyBase }
 
@@ -245,7 +244,7 @@ export function explain(g: WhyInput): Why | null {
   const now = live ? tOf(g.period, g.clock) : evs[evs.length - 1].t;
   const frac = Math.max(0.02, now / 2880), left = Math.max(0, (g.period <= 4 ? 2880 : 2880 + (g.period - 4) * 300) - now);
   const box = boxFrom(g.counted ?? evs), parts = decompose(box, base), margin = g.home.score - g.away.score;
-  const W = { home: who(g.home), away: who(g.away) }, nm = (id: string) => last(g.names.get(id) ?? "?");
+  const W = { home: who(g.home), away: who(g.away) }, nm = (id: string) => g.names.get(id) ?? "?";
   const line = winLine(g, evs), wpNow = line.length ? line[line.length - 1].p : null; // not g.wp's last entry: ESPN adds late corrections there with old numbers
   const sure = wpNow == null ? 0 : Math.max(wpNow, 1 - wpNow), am = Math.abs(margin);
   // "All but over" needs a lead the clock can't give back: (lead - 3)^2 past half the seconds left. ESPN's model alone called a 14-point lead that got tied.
