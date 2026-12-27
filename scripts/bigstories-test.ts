@@ -1,5 +1,6 @@
 /** The shared list of stories: what counts as big, who a story is about, and that it is saved once. Real Hoops Rumors headlines and openings, Dec 17 to 26 2026. Run: npm run test:bigstories */
 import { DatabaseSync } from "node:sqlite";
+import { newsPage, newsTick, savedNews } from "../src/news";
 import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
@@ -85,7 +86,7 @@ async function main() {
   for (let i = 0; i < 1000; i++) addName.run(`filler ${i}`, `Filler Q${i}`, "person", 0, null, null); // the real list refuses to load when it looks incomplete
   for (const [name, s] of TEAMS) db.prepare("INSERT INTO name_spellings VALUES (?, ?)").run(s, nameNorm(name));
   names.forEach((x, i) => { if (x.kind === "person") stats.prepare("INSERT INTO stat_latest VALUES ('pbpstats','totals','regular','player','player',?,'2024-25',?)").run(i, JSON.stringify({ GamesPlayed: 10, Points: [50, 130, 250][weight(x.key)], Minutes: 200, Assists: 10 })); });
-  const post = (i: number, title: string, at: string, body = "", src = 1) => db.prepare("INSERT INTO items VALUES (?, ?, ?, ?, ?)").run(i, src, title, body, at);
+  const post = (i: number, title: string, at: string, body = "", src = 1) => db.prepare("INSERT INTO items (id, source_id, title, body, published_at) VALUES (?, ?, ?, ?, ?)").run(i, src, title, body, at);
   post(1, "Thunder's Ajay Mitchell Suffers Apparent Left Knee Injury", "2026-12-19T02:15:16.000Z");
   post(2, "Ajay Mitchell Suffers Season-Ending Torn Left ACL, MCL", "2026-12-19T19:22:00.000Z");
   post(3, "Haynes: DeRozan's Future With Nuggets &#8216;In Question'", "2026-12-24T16:19:00.000Z", "DeMar DeRozan's future with the Nuggets is in question, Chris Haynes reports.");
@@ -112,6 +113,15 @@ async function main() {
   ok(rumor && !rumor.happened && rumor.experts.join() === "Adam Mares", "a rumor is marked as one, and counts only takes about deals", rumor);
   ok(db.prepare("SELECT count(*) n FROM stories WHERE title LIKE '%Naz Reid%' AND happened = 0").get()!.n === 1 && !(await bigStories(env, from, to, 0)).some((x) => /Naz Reid|Landing/.test(x.title)), "a rumor no expert gave a take on is dropped: a trade idea and a repeated report don't count, and a landing-spot list isn't a story");
   ok((await bigStories(env, from, to)).some((x) => x.names[0] === "zach lavine"), "a rumor his experts discuss shows at the usual size too");
+  // Dec 27 2026: opening the News page ran one heavy lookup per story and took the site down
+  db.exec(fs.readFileSync("migrations/0022_mentions_who.sql", "utf8")); let asked: string[] = []; const plain = env.DB, counting: any = { ...env, DB: { prepare: (q: string) => { asked.push(q); return plain.prepare(q); }, batch: (x: any[]) => { asked.push(...x.map(() => "batched")); return plain.batch(x); } } };
+  await bigStories(counting, from, to, 0); ok(asked.length === 3, "the experts on every story are found in one lookup, however many stories there are", asked.length);
+  const looks = db.prepare(`EXPLAIN QUERY PLAN ${asked[2]}`).all("[1,2,3]") as any[]; ok(looks.some((x) => x.detail.includes("position_entities_who")) && !looks.some((x) => /^SCAN (e|p)\b/.test(x.detail)), "and it never reads every mention", looks.map((x) => x.detail));
+  db.exec("ALTER TABLE items ADD COLUMN url TEXT; CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE game_reports (event_id TEXT, status TEXT, night TEXT, facts TEXT)"); db.exec(fs.readFileSync("migrations/0021_yt_videos.sql", "utf8"));
+  ok((await savedNews(env)).rows.length === 0, "before the first save the News page is empty and works nothing out");
+  ok(await newsTick(env, now) && !(await newsTick(env, new Date(+now + 60_000))) && await newsTick(env, new Date(+now + 300_000)), "the News page is worked out every five minutes");
+  asked = []; const page = await newsPage(counting, false, now); ok(asked.length === 1 && (await page.text()).includes("DeMar DeRozan"), "opening it reads one saved row", asked);
+  db.exec("DROP TABLE game_reports");
   post(20, "Rockets Notes: Durant, Smith", "2026-12-22T04:15:46.000Z", "Rockets forward Kevin Durant, who previously signed a lifetime endorsement deal with Nike, had his partnership with the company terminated on Monday, according to ESPN's Shams Charania. More."); post(21, "Kevin Durant Says 'My Heart Is With Nike' After Losing Lifetime Deal", "2026-12-24T16:04:58.000Z", "", 3);
   await bigStoriesTick(env, now); const kd = (await bigStories(env, from, to)).filter((x) => x.names[0] === "kevin durant");
   ok(kd.length === 1 && kd[0].itemIds.length === 2 && kd[0].title.includes("terminated"), "Front Office Sports joins the story Hoops Rumors started, and its follow-up doesn't take over the headline", kd);
@@ -133,6 +143,7 @@ async function main() {
   const game = (change: (p: PlayerLine) => void) => { const g = JSON.parse(JSON.stringify(real)); g.players[0].full = "Zach LaVine"; g.players[0].name = "Z. LaVine"; change(g.players[0]); return g; };
   ok(featsIn(real, full).length === 0, "an ordinary game is not a story", featsIn(real, full));
   ok(featsIn(game((p) => { p.pts = 44; p.reb = 9; p.ast = 9; p.tpm = 9; }), full).length === 0, "just under the bar is not a story");
+  ok(featsIn(game((p) => { p.pts = 41; p.reb = 5; p.ast = 15; }), full)[0]?.title.includes("has 41 points and 15 assists"), "40 points with 15 assists, as Flagg had on Dec 26");
   const f50 = featsIn(game((p) => { p.pts = 52; p.reb = 5; p.ast = 11; }), full)[0], tri = featsIn(game((p) => { p.pts = 41; p.reb = 12; p.ast = 10; }), full)[0];
   ok(f50?.title.startsWith("Zach LaVine scores 52 points against the ") && f50.size === 75 && f50.who.join() === "zach lavine" && f50.also.length === 2 && tri?.title.includes("41-point triple-double"), "a 52-point game and a 40-point triple-double", [f50, tri]);
   const put = (g: any, at: number) => db.prepare("INSERT OR REPLACE INTO game_reports (event_id, v, status, night, saved_at, facts) VALUES (?, 9, 'ok', '2026-12-25', ?, ?)").run(g.id, at, JSON.stringify(g)), sec = +now / 1000, feats = async () => (await bigStories(env, new Date(0), now)).filter((x) => x.kind === "game");

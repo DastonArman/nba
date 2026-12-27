@@ -26,6 +26,8 @@ export type Weight = 0 | 1 | 2;
 export const weightOf = (points: number, assists: number, minutes: number): Weight => (points >= 20 || points + assists >= 24 ? 2 : points >= 12 || minutes >= 26 ? 1 : 0);
 const BOSS = /\b(coach|general manager|gm|president)\b/i;
 const TALK = /\b(rumou?rs?|could|might|interest(ed)?|potential|target(s|ing)?|top choice|wants?|not getting|can't be|if he|if they|discuss\w*|talks?|evaluating|barrier|market|eyeing|linked to|suitors?|pursu\w+)\b/i;
+/** News with no kind of its own that is still about playing. */
+const PLAYING = /\b(debut|starting (lineup|five|job)|streak|(player|rookie|coach)s? of the (week|month)|all-star|faces|scores?|triple-double|milestone|bench role)\b/i;
 /** Whether something happened, or somebody might do something. */
 export const happened = (s: string): boolean => !TALK.test(s) || judge(s).kind === "injury";
 const SUIT = /\b(sue[sd]?|suing|lawsuits?|countersu\w+)\b/i;
@@ -42,6 +44,7 @@ export function judge(s: string): { kind: Kind; base: number; lift: [number, num
     if (talk) return { kind: "other", base: 10, lift: [0, 5, 15] };
     return is(/\b(leav(es|ing)|terminat\w+|drop(s|ped)?|ties|ways)\b/i) ? { kind: "other", base: 30, lift: [0, 15, 45] } : { kind: "other", base: 20, lift: [0, 12, 42] }; // losing a deal is bigger than signing one
   }
+  if (!talk && is(/\b(exits?|leaves?|divest\w*|ends? (his )?(support|sponsorship|investment))\b.*\b(league|venture|business|company|investment)\b/i)) return { kind: "other", base: 30, lift: [0, 15, 32] }; // a star walking away from a business
   if (is(/\bextension\b/i) && is(/\b(agree\w*|sign(s|ed)?|finaliz\w+)\b/i)) return { kind: "extension", base: 35, lift: [0, 15, 35] };
   if (!talk && (is(/\b(acquir(e|es|ed|ing)|trad(ed|ing)\b.*\bto|to trade|dealt to|(three|four|five|3|4|5)-team (trade|deal))\b/i) || is(/\bTrade [A-Z].* To\b/))) return { kind: "trade", base: 45, lift: [0, 18, 40] };
   if (is(/\b(away from|part ways|future .*in question|terminat\w+|request\w* (a )?trade|demand\w* (a )?trade|sent home|retir(e|es|ing|ement))\b/i)) return { kind: "other", base: 30, lift: [0, 25, 45] };
@@ -54,7 +57,7 @@ export function judge(s: string): { kind: Kind; base: number; lift: [number, num
 export const sizeOf = (s: string, who: Weight): number => { const j = judge(s); return Math.min(100, j.base + j.lift[who]); };
 
 /* ---------- reading one post ---------- */
-const plain = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+export const plain = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 /** Posts that collect several stories, and posts that aren't stories. */
 const ROUNDUP = /\b(notes|rumors|latest|and-ones)\b[^:]*:/i;
 /** A roundup often opens by looking back at old news, and an old injury reads like a new one. */
@@ -94,7 +97,7 @@ export function storyFrom(p: Post, ix: NameIndex, weight: (key: string) => Weigh
   const main = people.length ? people : named.slice(0, 2);
   if (!main.length && j.kind !== "expansion") return null;
   const also = [...new Set([...named, ...people.flatMap((k) => ix.byKey.get(k)!.team ?? [])])].filter((k) => !main.includes(k));
-  return { title: h.text, what: sentences(p.body).slice(0, 2).join(". ").slice(0, 600), kind: j.kind, court: j.kind === "injury" ? "on" : "off", size, happened: happened(h.text), at: p.at, item: p.id, roundup: h.roundup, main, also };
+  return { title: h.text, what: sentences(p.body).slice(0, 2).join(". ").slice(0, 600), kind: j.kind, court: j.kind === "injury" || (j.kind === "other" && PLAYING.test(h.text)) ? "on" : "off", size, happened: happened(h.text), at: p.at, item: p.id, roundup: h.roundup, main, also };
 }
 
 /* ---------- the same story again ---------- */
@@ -144,7 +147,7 @@ export function featsIn(g: GameReport, ix: NameIndex): Feat[] {
   const score = `${g[w].short} ${g[w].score}, ${g[l].short} ${g[l].score}`, teams = [team(w), team(l)].filter(Boolean);
   for (const p of g.players) {
     const triple = p.pts >= 40 && p.reb >= 10 && p.ast >= 10;
-    const did = triple ? `has a ${p.pts}-point triple-double` : p.pts >= 45 ? `scores ${p.pts} points` : p.tpm >= 10 ? `makes ${p.tpm} threes` : p.ast >= 20 ? `has ${p.ast} assists` : p.reb >= 25 ? `has ${p.reb} rebounds` : "";
+    const did = triple ? `has a ${p.pts}-point triple-double` : p.pts >= 40 && (p.ast >= 15 || p.reb >= 20) ? `has ${p.pts} points and ${p.ast >= 15 ? `${p.ast} assists` : `${p.reb} rebounds`}` : p.pts >= 45 ? `scores ${p.pts} points` : p.tpm >= 10 ? `makes ${p.tpm} threes` : p.ast >= 20 ? `has ${p.ast} assists` : p.reb >= 25 ? `has ${p.reb} rebounds` : "";
     const key = did ? namesIn(p.full, ix)[0] : null; if (!key) continue;
     out.push({ title: `${p.full} ${did} against the ${g[p.side === "home" ? "away" : "home"].short}`, what: `${p.pts} points, ${p.reb} rebounds, ${p.ast} assists. ${score}.`, size: p.pts >= 50 || triple ? 75 : 65, who: [key], also: teams });
   }
@@ -192,12 +195,12 @@ const NEWS = ["insider", "off_court", "trade_cap"] as const;
 async function expertsOn(env: Env, stories: { id: number; kind: string; happened: number; first_at: string; updated_at: string }[]): Promise<Map<number, string[]>> {
   const out = new Map<number, string[]>(); if (!stories.length) return out;
   const rated = ratingsFrom((await env.DB.prepare("SELECT person, strength, rating FROM source_ratings WHERE rating IN ('Gold','Expert')").all<any>()).results);
-  const takes = env.DB.prepare("SELECT DISTINCT p.speaker, p.facet, p.kind, coalesce(p.act_detail, p.speech_act) act FROM story_names n JOIN position_entities e ON e.who = n.who AND e.role = 'primary' JOIN positions p ON p.id = e.position_id WHERE n.story_id = ? AND n.main = 1 AND p.variant = 'main' AND p.status != 'held' AND p.centrality != 'passing' AND substr(p.said_at, 1, 10) BETWEEN ? AND ?");
-  const day = (t: string, add: number) => new Date(Date.parse(t) + add * 86400_000).toISOString().slice(0, 10);
-  const r = await env.DB.batch<{ speaker: string; facet: string; kind: string; act: string | null }>(stories.map((s) => takes.bind(s.id, day(s.first_at, -1), day(s.updated_at, 5))));
-  stories.forEach((s, i) => {
+  // one query for every story: finding a name's takes reads the whole table of mentions (133,000 rows on Dec 27 2026), and once per story took the site down
+  const r = (await env.DB.prepare("SELECT DISTINCT s.id, p.speaker, p.facet, p.kind, coalesce(p.act_detail, p.speech_act) act FROM stories s JOIN story_names n ON n.story_id = s.id AND n.main = 1 JOIN position_entities e ON e.who = n.who AND e.role = 'primary' JOIN positions p ON p.id = e.position_id WHERE s.id IN (SELECT value FROM json_each(?)) AND p.variant = 'main' AND p.status != 'held' AND p.centrality != 'passing' AND substr(p.said_at, 1, 10) BETWEEN date(s.first_at, '-1 day') AND date(s.updated_at, '+5 days')")
+    .bind(JSON.stringify(stories.map((s) => s.id))).all<{ id: number; speaker: string; facet: string; kind: string; act: string | null }>()).results;
+  stories.forEach((s) => {
     const money = !s.happened || s.kind === "trade" || s.kind === "extension" || s.kind === "signing"; // people always talk about a star, so a deal or a rumor needs a take about deals
-    out.set(s.id, [...new Set(r[i].results.filter((t) => { const on = rated.get(personKey(t.speaker)); return on && (!money || (NEWS.some((k) => on[k]) && TRADE.test(t.facet) && t.act === "genuine" && t.kind !== "recommendation")); }).map((t) => t.speaker))]);
+    out.set(s.id, [...new Set(r.filter((t) => t.id === s.id).filter((t) => { const on = rated.get(personKey(t.speaker)); return on && (!money || (NEWS.some((k) => on[k]) && TRADE.test(t.facet) && t.act === "genuine" && t.kind !== "recommendation")); }).map((t) => t.speaker))]);
   });
   return out;
 }

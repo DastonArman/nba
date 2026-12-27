@@ -27,10 +27,10 @@ export const onWhite = (h: string) => 1.05 / (lum(h) + 0.05);
 /** A pale team color, darkened just until a thin line of it reads on white (3 to 1). */
 export function readable(h: string): string { let v = rgb(h); while (onWhite(hex(v)) < 3) v = v.map((x) => x * 0.95); return hex(v); }
 const apart = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
-/** Two teams in nearly the same color: the visitor wears its second one, if that is easier to tell apart. */
+/** Two teams in nearly the same color: the visitor wears its second one, or near-black or gray when that is missing (games saved before Dec 27 2026) or no easier to tell apart. */
 export function inks(home: LineTeam, away: LineTeam): { home: string; away: string } {
-  const h = readable(home.color), a = readable(away.color), b = away.alt && readable(away.alt);
-  return { home: h, away: b && apart(h, a) < 90 && apart(h, b) > apart(h, a) ? b : a };
+  const h = readable(home.color), a = readable(away.color); if (apart(h, a) >= 90) return { home: h, away: a };
+  return { home: h, away: [...(away.alt ? [readable(away.alt)] : []), "#0c1220", "#7a8496"].find((c) => apart(h, c) >= 90) ?? a };
 }
 /** Small lines keep one reading every 48 seconds, and always the last one, so they end on the real score. */
 export function thin(p: Pt[], every = 48): Pt[] {

@@ -2,6 +2,7 @@ import { iscTick, bskyTick, feedFailed } from "./kbbsky";
 import { bigStoriesTick, gameStoriesTick } from "./bigstories";
 import { hoopsTick } from "./kbhoops";
 import { fosTick } from "./kbfos";
+import { newsPage, newsTick } from "./news";
 import { ytTick } from "./ytwatch";
 import { checkTick, checkAnswers } from "./kbanswercheck";
 import { glossaryTick } from "./kbglossary";
@@ -301,8 +302,9 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
     const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), peek: url.searchParams.get("story") === "1" };
-    const bm = url.pathname.match(/^\/brief(?:\/(\d{4}-\d{2}-\d{2}))?$/);
-    if (bm) return briefPage(env, bm[1]);
+    const bm = url.pathname.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/);
+    if (bm) return briefPage(env, bm[2], new Date(), !!bm[1]);
+    if (url.pathname === "/news") return newsPage(env, false);
     if (url.pathname === "/games") return gamesPage(env, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
     if (gn) return nightPage(env, gn[1], liveOpts.peek);
@@ -360,6 +362,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(fosTick(env).catch((e) => feedFailed(env, "fos", e)).catch(caught("cron fos feedFailed")));
     ctx.waitUntil(bigStoriesTick(env).catch(caught("cron bigStoriesTick")));
     ctx.waitUntil(gameStoriesTick(env).catch(caught("cron gameStoriesTick")));
+    ctx.waitUntil(newsTick(env).catch(caught("cron newsTick")));
     ctx.waitUntil(ytTick(env).catch(caught("cron ytTick")));
     ctx.waitUntil(bskyTick(env).catch((e) => feedFailed(env, "bsky", e)).catch(caught("cron bsky feedFailed")));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job

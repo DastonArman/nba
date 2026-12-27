@@ -47,7 +47,7 @@ details.srcs{margin-top:16px;font-size:15px}details.srcs summary,.bd summary,det
 .sg{display:flex;background:var(--pale);border-radius:12px;padding:3px}.sg button{min-height:44px;margin:-3px 0;padding:3px 0;background:none;color:#4b5463;border-radius:0}.sg button span{display:block;padding:7px 12px;border-radius:9px;font-size:14px}.sg [aria-pressed=true]{color:var(--fg)}.sg [aria-pressed=true] span{background:#fff;box-shadow:0 1px 2px rgba(12,18,32,.18)}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);padding:10px 14px env(safe-area-inset-bottom)}.nav>*{max-width:612px;margin:0 auto}
 .askb{display:flex;align-items:center;justify-content:space-between;width:100%;height:52px;padding:0 6px 0 20px;border-radius:26px;background:var(--fg);color:#fff;font-weight:500;font-size:16px;text-decoration:none}.askb svg{box-sizing:content-box;padding:9px;border-radius:50%;background:#fff;color:var(--fg)}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);padding:4px 0 6px}.tabs a{height:52px;display:grid;justify-items:center;align-content:center;gap:1px;color:var(--mut);font-size:13px;font-weight:600;text-decoration:none}.tabs a.on{color:var(--fg)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);padding:4px 0 6px}.tabs a{height:52px;display:grid;justify-items:center;align-content:center;gap:1px;color:var(--mut);font-size:13px;font-weight:600;text-decoration:none}.tabs a.on{color:var(--fg)}
 .back{display:inline-grid;place-items:center;width:44px;height:44px;margin:-8px 0 4px -12px;color:var(--fg)}button.back{background:none;padding:0;min-height:0}
 #sheet{width:100%;max-width:520px;margin:auto auto 0;border:0;padding:10px 20px calc(34px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;color:var(--fg);max-height:80vh;overscroll-behavior:contain;transform:translateY(100%);transition:transform .32s cubic-bezier(.2,.9,.25,1),overlay .32s allow-discrete,display .32s allow-discrete}#sheet[open]{transform:none}@starting-style{#sheet[open]{transform:translateY(100%)}}
 #sheet::backdrop{background:rgba(12,18,32,0);transition:background .3s,overlay .3s allow-discrete,display .3s allow-discrete}#sheet[open]::backdrop{background:rgba(12,18,32,.42)}@starting-style{#sheet[open]::backdrop{background:rgba(12,18,32,0)}}
@@ -57,15 +57,15 @@ details.srcs{margin-top:16px;font-size:15px}details.srcs summary,.bd summary,det
 @media(prefers-reduced-motion:reduce){*,*::before,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}`;
 
 const icon = (d: string, w = 24, sw = 2.2) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-export const ICON = { up: icon('<path d="M12 19V5M6 11l6-6 6 6"/>', 22, 2.6), back: icon('<path d="M15 5l-7 7 7 7"/>', 24, 2.4), close: icon('<path d="M6 6l12 12M18 6L6 18"/>', 22, 2.4), games: icon('<path d="M3 13h4l3-7 4 12 3-7h4"/>'), brief: icon('<path d="M5 6h14M5 11h14M5 16h8"/>'), ans: icon('<path d="M5 5h14v10h-8l-4 4v-4H5z"/>') };
+export const ICON = { up: icon('<path d="M12 19V5M6 11l6-6 6 6"/>', 22, 2.6), back: icon('<path d="M15 5l-7 7 7 7"/>', 24, 2.4), close: icon('<path d="M6 6l12 12M18 6L6 18"/>', 22, 2.4), games: icon('<path d="M3 13h4l3-7 4 12 3-7h4"/>'), brief: icon('<path d="M5 6h14M5 11h14M5 16h8"/>'), ans: icon('<path d="M5 5h14v10h-8l-4 4v-4H5z"/>'), news: icon('<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5"/>') };
 export const back = (href: string, label: string) => `<a class="back" href="${href}" aria-label="${label}">${ICON.back}</a>`;
 /** A team's dot: the only decoration a team name gets. */
 export const teamDot = (color: string) => `<i class="t" style="background:${esc(color)}"></i>`;
 
-/** The bar at the bottom of every page: the ask box over three places. On home the ask box opens the question screen in place (chatui.ts). */
-export const nav = (on: "ask" | "brief" | "games" | "history" | "account" | "none", ask = "Ask about the NBA") => {
+/** The bar at the bottom of every page: the ask box over four places. On home the ask box opens the question screen in place (chatui.ts). */
+export const nav = (on: "ask" | "news" | "brief" | "games" | "history" | "account" | "none", ask = "Ask about the NBA") => {
   const tab = (href: string, me: boolean, ic: string, name: string) => `<a href="${href}"${me ? ' class="on" aria-current="page"' : ""}>${ic}<span>${name}</span></a>`;
-  return `<div class="nav"><a class="askb" href="/#ask"><span>${ask}</span>${ICON.up}</a><nav class="tabs" aria-label="Pages">${tab("/", on === "ask" || on === "games", ICON.games, "Games")}${tab("/brief", on === "brief", ICON.brief, "Brief")}${tab("/history", on === "history" || on === "account", ICON.ans, "Answers")}</nav></div>`;
+  return `<div class="nav"><a class="askb" href="/#ask"><span>${ask}</span>${ICON.up}</a><nav class="tabs" aria-label="Pages">${tab("/", on === "ask" || on === "games", ICON.games, "Games")}${tab("/news", on === "news", ICON.news, "News")}${tab("/brief", on === "brief", ICON.brief, "Brief")}${tab("/history", on === "history" || on === "account", ICON.ans, "Answers")}</nav></div>`;
 };
 
 /** The slide-up card, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. */

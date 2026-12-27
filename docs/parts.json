@@ -167,10 +167,11 @@
    "state": "below",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Dec 27: trial briefs from five real December days, read against their reports. The numbers checked were right; early drafts led with a rumor and leaned on unrelated ranks, since fixed.",
+   "proof": "Dec 27: trial briefs from five real December days, read against their reports. The numbers checked were right; early drafts led with a rumor and leaned on unrelated ranks, since fixed. Page and box looked at with real text at 390 px, no overlaps at 320 or 390.",
    "misses": ["A2: It can still pass over a report's sharpest point: the first Bucks drafts left out that other teams' picks are their way to improve"],
-   "next": "Switched off, with no page yet. Build its page and home box in the new site look, then turn it on.",
+   "next": "Page and home box are built and switched off. After Daston turns it on, read the first real morning line by line: the whole chain has not yet run live.",
    "files": ["src/briefoff.ts"],
+   "pages": ["/brief/off"],
    "tests": ["scripts/briefoff-test.ts"],
    "daston": [{"day": "2026-12-27", "words": "Two separate briefs (card)", "about": "how big off-court news joins the daily brief"}]
   },
@@ -373,12 +374,25 @@
    "tests": ["scripts/bigstories-test.ts"]
   },
   {
+   "id": "news",
+   "name": "News page",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [{"what": "The order is a story's size minus 10 points a day, a fade set by eye on the stories of Dec 24 to 27", "since": "2026-12-27", "ends": "Tuned on what he opens"}],
+   "daston": [{"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "pages in general"}, {"day": "2026-12-27", "words": "Turn it on (card)", "about": "the News page going live"}, {"day": "2026-12-27", "words": "I hate this section it's just like highlights and jokes. Not what I care about from a section like this at all. Very slop", "about": "the Most watched on YouTube list, taken off the same day"}],
+   "next": "Look at a normal week, not the holidays. Then player quotes (he said 1 to 5 a day), and a plain line of our own under the top five, which his picked mock had.",
+   "files": ["src/news.ts"],
+   "pages": ["/news"],
+   "tests": ["scripts/news-test.ts"]
+  },
+  {
    "id": "ytwatch",
    "name": "Most-watched NBA videos on YouTube",
    "kind": "data",
    "state": "not checked",
    "bar": 1,
-   "next": "Look at the first real mornings: how much is junk, and how many titles in capitals or with last names only are missed.",
+   "next": "On no page since Dec 27 2026. See if it can hint that a story in the main list is getting big, or that one is missing. Never rank by views on a page again.",
    "files": ["src/ytwatch.ts", "src/youtube.ts"],
    "tests": ["scripts/ytwatch-test.ts"]
   },
@@ -504,7 +518,7 @@
    "estimates": [{"what": "Tested on four seasons: a typical miss is 14.1 points. One player's cost is off by about 3 either way. Past seasons were tested with December 2026 player ratings, the only ones stored", "since": "2026-12-27", "ends": "When a season of daily player ratings is stored (saved since Dec 9)"}],
    "next": "Compare the first night's saved margins with the results, and check every game got one.",
    "alarm": "pregame_missing in watch:latest",
-   "files": ["src/pregame.ts", "src/teamrating.ts"],
+   "files": ["src/pregame.ts", "src/teamrating.ts", "src/decided.ts"],
    "tests": ["scripts/livepre-test.ts"]
   },
   {
@@ -643,7 +657,7 @@
    "name": "Ranking page for all 30 teams",
    "kind": "idea",
    "state": "not built",
-   "next": "The numbers are ready: `asPlayed` in src/teamrating.ts. Show how firm each place is (the middle of the league spans about 14 places). Needs the new look.",
+   "next": "The numbers are ready: `asPlayed` in src/teamrating.ts, blowout minutes left out. Show how firm each place is (the middle of the league spans about 14 places). Needs the new look.",
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
   },
   {
@@ -651,8 +665,8 @@
    "name": "Leave out blowout minutes, tag games decided early",
    "kind": "idea",
    "state": "not built",
-   "next": "He still has to pick the rule for what counts as decided.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "next": "The rule is built (src/decided.ts, Cleaning the Glass's) and the ratings leave those minutes out. About 33% of games count as decided early. The tag itself needs the new look.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "Leave blowout minutes out (card)", "about": "rankings, after seeing it predicts no better"}]
   },
   {
    "id": "idea-top5",
