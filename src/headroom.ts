@@ -88,3 +88,35 @@ export async function headroomTick(env: Env): Promise<void> {
   const points = r.points.map((p) => ({ ...p, at: placeOf(p, picked, pool) }));
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(`headroom:${job.run}`, JSON.stringify({ at: new Date().toISOString(), question, run: job.run, pool: poolIds.length, manual: manual.length, picked: [...picked], batches: r.batches, usd: r.usd, stoppedEarly: r.stoppedEarly, points })).run();
 }
+
+// Judge for the Deep writer test (Dec 27 2026): scores saved answers against one question's point list (kb_report headroom:<run>), blind to which writer made them.
+export const JUDGE_SCHEMA = { type: "object", additionalProperties: false, required: ["points", "unsupported"], properties: { points: { type: "array", items: { type: "object", additionalProperties: false, required: ["id", "verdict"], properties: { id: { type: "string" }, verdict: { type: "string", enum: ["covered", "partly", "missing"] } } } }, unsupported: { type: "array", items: { type: "string" } } } };
+export const JUDGE_SYSTEM = `You check one answer to an NBA question against a list of must-know points and the passages the answer was written from.
+For each point, give a verdict. covered = the answer states the point's substance, in any wording. partly = the answer touches it but leaves out its key detail (a name, a number, the reason). missing = the answer does not say it. Be strict: a vague nod is partly, not covered.
+Then list up to 5 claims in the answer that no passage supports or that a passage contradicts (a wrong number, a wrong name, a view given to the wrong person). Check only against the passages given. Do not invent problems: an empty list is the right answer when every claim is supported.`;
+export const scoreOf = (verdicts: { id: string; verdict: string }[], vitalIds: Set<string>) => {
+  const v = verdicts.filter((x) => vitalIds.has(x.id)), missed = v.filter((x) => x.verdict !== "covered").length;
+  return { vital: v.length, missed };
+};
+
+/** Cron hook. jobs_settings headroom_judge = {"run":<headroom run>,"answers":{"<label>":<chat_runs id>}}. Result: kb_report headroom_judge:<run>:<label>. */
+export async function headroomJudgeTick(env: Env): Promise<void> {
+  const raw = await getSetting(env, "headroom_judge");
+  if (!raw || raw === "0") return;
+  await setSetting(env, "headroom_judge", "0");
+  const job = JSON.parse(raw) as { run: number; answers: Record<string, number> };
+  const rep = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`headroom:${job.run}`).first<{ value: string }>();
+  if (!rep) throw new Error("headroom judge: no point list");
+  const list = JSON.parse(rep.value) as { question: string; points: (Point & { at: string })[] };
+  const vital = new Set(list.points.filter((p) => p.vital).map((p) => p.id));
+  for (const [label, id] of Object.entries(job.answers)) {
+    const r = await env.DB.prepare("SELECT answer_plain, trace FROM chat_runs WHERE id = ?").bind(id).first<{ answer_plain: string; trace: string }>();
+    if (!r) continue;
+    const picked = ((JSON.parse(r.trace) as any[]).find((s) => s.step === "write")?.picked ?? []).map(Number) as number[];
+    const rows = await rowsOf(env, picked);
+    const user = `Question: ${list.question}\n\nMust-know points:\n${list.points.map((p) => `${p.id}: ${p.point}`).join("\n")}\n\nPassages the answer was written from:\n${rows.map(line).join("\n")}\n\nAnswer to check:\n${r.answer_plain}`;
+    const j = await callHaiku(env, JUDGE_SYSTEM, user, JUDGE_SCHEMA);
+    const verdicts = (j.data?.points ?? []) as { id: string; verdict: string }[];
+    await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(`headroom_judge:${job.run}:${label}`, JSON.stringify({ at: new Date().toISOString(), run: job.run, label, answer: id, usd: j.usd, words: r.answer_plain.split(/\s+/).length, ...scoreOf(verdicts, vital), allPoints: verdicts.length, allMissed: verdicts.filter((x) => x.verdict !== "covered").length, verdicts, unsupported: j.data?.unsupported ?? [] })).run();
+  }
+}

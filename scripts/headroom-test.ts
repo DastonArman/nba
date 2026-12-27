@@ -1,4 +1,4 @@
-import { batchesOf, placeOf, readPool, shuffled, tidy, type Row } from "../src/headroom";
+import { batchesOf, placeOf, readPool, scoreOf, shuffled, tidy, type Row } from "../src/headroom";
 let bad = 0; const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log("FAIL", m); } };
 const rows = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: 100 + i, text: `passage ${i}`, speaker: "A B", date: "2026-12-01", show: "Show" }));
 ok(shuffled([1, 2, 3, 4, 5, 6]).join() === shuffled([1, 2, 3, 4, 5, 6]).join(), "same order for the same seed");
@@ -10,6 +10,7 @@ ok(t.length === 2 && t[0].ids.join() === "101" && t[0].vital && t[1].point === "
 const pk = new Set([101]), pool = new Set([101, 102]);
 ok(placeOf({ id: "x", point: "p", vital: true, ids: [101, 102] }, pk, pool) === "in30", "any id in the 30 counts");
 ok(placeOf({ id: "x", point: "p", vital: true, ids: [102] }, pk, pool) === "pool" && placeOf({ id: "x", point: "p", vital: true, ids: [500] }, pk, pool) === "manual", "pool and manual");
+ok(JSON.stringify(scoreOf([{ id: "a", verdict: "covered" }, { id: "b", verdict: "partly" }, { id: "c", verdict: "missing" }, { id: "d", verdict: "missing" }], new Set(["a", "b", "c"]))) === '{"vital":3,"missed":2}', "partly counts as missed, okay points are not scored");
 (async () => {
   let calls = 0; const seen: string[] = [];
   const r = await readPool("q?", rows(120), async (user) => { calls++; seen.push(user); const ids = [...user.matchAll(/\n\[(\d+)\]/g)].map((m) => Number(m[1])); return { data: { points: [{ id: "p1", point: "batch " + calls, vital: true, ids: ids.slice(0, 2) }] }, usd: 0.01 }; });

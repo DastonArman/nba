@@ -76,8 +76,15 @@ const failed = (why: string, usd: number) => Object.assign(new Error(why), { usd
 
 export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await getSetting(env, "pack_writer")) === "haiku" || !(env as any).AI ? "haiku" : "terra");
 
+/** Test only (Dec 27 2026, his card: "Drop Research; test a Deep fix"). The headroom check found Deep leaves out about 16% of the must-know points, mostly ones that were in the 30 passages it wrote from. This asks the writer to list every point first and to let length follow the evidence. Used only by self-tests (chat_selftest_variant = cover), never on a real question. */
+export const COVER_BLOCK = `Coverage. These rules win over any word count above.
+- Before you write, list for yourself every distinct point the passages, stats and notes support for the question, and for each part of it: facts, causes, disagreements, and the named details a fan would want (who is hurt, who is a trade target, what a deal would cost, how a result happened).
+- Then write so that no point a fan would be worse off without is left out. A point with a name or a number can be a short bullet, or one clause inside a bullet that already makes a related point.
+- Length follows the evidence: 600 to 900 words when the evidence holds that many distinct points. Never pad, repeat, or stretch thin evidence.`;
+export const withCover = (system: string, cover?: boolean) => (cover ? system + "\n\n" + COVER_BLOCK : system);
+
 /** For test runs only; the site always uses the defaults. waitMs: a slow answer is timed instead of lost. fast: OpenAI's faster tier, which costs about twice as much. */
-export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
+export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** Self-tests only: adds COVER_BLOCK to the writer instructions. */ cover?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
 
 /** Reads a streamed reply, passing the words on as they come. A reply that came whole is read as before. */
 export async function readLive(r: unknown, text: (d: string) => void): Promise<Reply> {
@@ -106,7 +113,7 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
-  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over, pack.plan.deep)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.effort ? { reasoning_effort: opt.effort } : {}), ...(opt.fast ? { service_tier: "fast" } : {}), ...(opt.live ? { stream: true, stream_options: { include_usage: true } } : {}) };
+  const input = { messages: [{ role: "system", content: noReaders(withCover(packSystem(pack.plan.kind, today, team, over, pack.plan.deep), opt.cover)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.effort ? { reasoning_effort: opt.effort } : {}), ...(opt.fast ? { service_tier: "fast" } : {}), ...(opt.live ? { stream: true, stream_options: { include_usage: true } } : {}) };
   let why = "", inTok = 0, outTok = 0;
   for (let tries = 1; tries <= 2; tries++) {
     // a second try only when the first failed fast: nobody should wait through two slow ones
