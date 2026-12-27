@@ -3,7 +3,7 @@
  * Code builds the evidence (src/livepack.ts), a model writes the sentences (Haiku 5.5, or Terra when jobs_settings `pregame_writer` = terra), code checks each line against the evidence and drops what doesn't hold.
  * Built the first time someone opens that game, then saved and kept right until tip: freshenTick.
  */
-import { shortName } from "./shortnames";
+import { inShort, shortName } from "./shortnames";
 import type { Env } from "./ingest";
 import { aiOf, anthropicUrl, etDay, paidFetch } from "./spend";
 import { costOf, readChat, WRITERS } from "./writertest";
@@ -238,17 +238,18 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: bool
   const saved = new Date(r.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
   const first = (tag: string, i: number) => (i ? "" : tag);
   if (old) return box(`<div class="why"><table>${old.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join("")}${old.storylines.map((x, i) => row(first("Watch", i), esc(x))).join("")}${old.players.map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))}:</b> ${esc(x.text)}`)).join("")}</table></div><div class="src">PBPStats${old.stats_as_of ? `, as of ${esc(old.stats_as_of)}` : ""}. Written ${esc(saved)} ET.</div>`);
+  const all = [...r.out, ...r.regulars, ...r.players].map((x) => x.name), say = (t: string) => esc(inShort(t, all)); // the model writes last names, the page says what fans say
   const rows = [
-    ...r.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${esc(x.text)}`)),
+    ...r.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${say(x.text)}`)),
     outRows(r.out, g),
-    ...r.watch.map((x) => row(x.chip, `<b>${esc(x.lead)}.</b> ${esc(x.text)}`, x.call)),
-    ...r.players.map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${esc(x.text)}`, x.call)),
+    ...r.watch.map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)),
+    ...r.players.map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}`, x.call)),
   ].join("");
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
   const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => Date.parse(`${b} 2000`) - Date.parse(`${a} 2000`));
   const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote && !bare ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${!bare && episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
-  return box(`${r.verdict ? `<p class="pv">${esc(r.verdict)}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
+  return box(`${r.verdict ? `<p class="pv">${say(r.verdict)}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
 <div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by ${/terra/i.test(r.model) ? "Terra" : "Haiku"} ${esc(saved)} ET, each line checked against those numbers</div>`);
 }
 export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}

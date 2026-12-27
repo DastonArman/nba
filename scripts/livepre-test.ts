@@ -312,14 +312,14 @@ for (let i = 0; i < 6; i++) {
     await buildRead(env, sideG as any, async () => true, new Date("2026-12-19T23:50:00Z"), llm as any);
     kb.exec("CREATE TABLE IF NOT EXISTS pregame_estimates (event_id TEXT PRIMARY KEY, night TEXT, tip TEXT, home TEXT, away TEXT, v INT, margin REAL, facts TEXT, stats_as_of TEXT, saved_at TEXT, first_margin REAL, first_at TEXT)");
     kb.prepare("INSERT INTO pregame_estimates VALUES (?, '2026-12-19', '2026-12-20T01:00Z', ?, ?, 3, 5, '{}', '', '', 5, '')").run(id, ...["10", "29"].map((t) => (stats.prepare("SELECT abbr FROM teams WHERE espn_id = ?").get(t) as any).abbr));
-    ok((await page()).includes("Durant finishes") && (await tick())!.updated.length === 0 && wrote === 1, "nothing new: nothing is touched or paid for");
+    ok((await page()).includes("KD finishes") && (await tick())!.updated.length === 0 && wrote === 1, "nothing new: nothing is touched or paid for");
     hurt(3, "Out", "Played (knee) is out for Saturday's game."); const small = await tick();
     ok(small!.updated.length === 1 && !small!.rewritten.length && wrote === 1 && (await get()).out.some((o) => o.name === "Barely Played"), "a deep bench player only changes the list, for free");
     hurt(2, "Out", "Durant (knee) has been ruled out for Saturday's game."); const no = await tick(t, false), code = await page();
-    ok(no!.updated.length === 1 && wrote === 1 && /KD \(knee\)/.test(code) && !/Durant finishes/.test(code) && (await get()).due === true, "no budget: the list is right and the line he made wrong is gone");
+    ok(no!.updated.length === 1 && wrote === 1 && /KD \(knee\)/.test(code) && !/(KD|Durant) finishes/.test(code) && (await get()).due === true, "no budget: the list is right and the line he made wrong is gone");
     const yes = await tick(), now2 = await page();
-    ok(yes!.rewritten.join() === id && wrote === 2 && now2.includes("even without Durant") && !(await get()).due && (await get()).rewrites === 1, "a regular ruled out: the read is written again");
-    ok(![code, now2].some((h) => /since this was written|now out|no longer/i.test(h)) && (now2.match(/KD/g) ?? []).length === 1, "no note that anything is old; his status stands in one place");
+    ok(yes!.rewritten.join() === id && wrote === 2 && now2.includes("even without KD") && !(await get()).due && (await get()).rewrites === 1, "a regular ruled out: the read is written again");
+    ok(![code, now2].some((h) => /since this was written|now out|no longer/i.test(h)) && (now2.match(/KD \(knee\)/g) ?? []).length === 1, "no note that anything is old; his status stands in one place");
     ok((await tick())!.updated.length === 0 && wrote === 2, "and only once");
     stats.exec("DELETE FROM injury_latest WHERE player_id = 2"); await tick(t, true, async () => { throw new Error("busy"); });
     const kept = await storedRead(env, id); ok(kept?.status === "ok" && !/without Durant/.test(await page()) && !kept.read!.out.some((o) => o.name === "Kevin Durant"), "he is cleared and the writer fails: the page still holds nothing wrong");
