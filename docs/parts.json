@@ -511,6 +511,16 @@
    "tests": ["scripts/sync-test.ts"]
   },
   {
+   "id": "picks",
+   "name": "Which games they'd want to watch, each team's stars, and taps",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [{"what": "The weights for good teams, close games, stars and teams they follow are set by hand. On 68 games of Dec 16-26 the picks finished within 8 points as often as the old order's (11 of 24 against 12 of 24), so the gain is in good teams and who is playing, not closer finishes", "since": "2026-12-27", "ends": "About 45 nights with taps, compared by gettingBetter in src/taps.ts"}],
+   "next": "Nobody sees it until the new list on the landing page reads todaysPicks. Then check a real evening: a star ruled out late must change within 20 minutes.",
+   "files": ["src/picks.ts", "src/stars.ts", "src/taps.ts"],
+   "tests": ["scripts/picks-test.ts"]
+  },
+  {
    "id": "pregame-margin",
    "name": "Expected margins, saved before tip",
    "kind": "data",
