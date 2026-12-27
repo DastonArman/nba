@@ -43,10 +43,12 @@ ok(lead({ title: "Bucks fire someone, according to ESPN's Shams Charania" }, [])
 ok(freshAt({ firstAt: "2026-12-25T01:00:00Z" }, []) === "2026-12-25T01:00:00Z", "a game story keeps its own time");
 ok(ago("2026-12-27T16:29:50Z", now) === "1 min ago" && ago("2026-12-26T23:13:12Z", now) === "17h ago" && ago("2026-12-25T02:00:00Z", now) === "Thursday", "ages are in Eastern days");
 
-const d = { rows, checked: +now / 1000 - 3600 }, mine = renderNews(d, now, false), open = renderNews(d, now, true);
+const quotes = [{ text: "What else am I gonna wear? I’m KD, I’mma wear KDs.", who: "Kevin Durant", about: "on still playing in Nikes after Nike ended his deal", url: "https://frontofficesports.com/article/kd/", source: F }, { text: "Me and him, that’s really like a brother of mine. Blood wouldn’t even make us closer.", who: "Trey Murphy III", about: "on Herb Jones, after 27 points in a win over the Pelicans", url: "https://www.talkbasket.net/1", source: "TalkBasket" }];
+const d = { rows, quotes, checked: +now / 1000 - 3600 }, mine = renderNews(d, now, false), open = renderNews(d, now, true);
 ok(mine.includes("didn’t travel") && !open.includes("didn’t travel") && open.includes("From Hoops Rumors"), "a visitor gets the headline and the link, not the article's words");
 ok(mine.includes('href="/game/401910193"') && !/youtube|views/i.test(mine), "games open here, and there is no list of popular videos: he hated it");
 ok(renderNews({ ...d, rows: [{ ...rows[0], title: "A <b>title</b>" }] }, now, true).includes("&lt;b&gt;"), "a headline can't hold code");
+ok(open.includes("What players said") && open.indexOf('id="qs"') > open.indexOf('id="nl"') && open.includes('href="https://frontofficesports.com/article/kd/"') && !renderNews({ ...d, quotes: [] }, now, true).includes("What players"), "quotes sit under the stories with a link each, and a dull day has no heading");
 ok(mine.includes("<span>Rumor</span>") && mine.includes("Nate Duncan and Danny Leroux") && !mine.includes("Tim Legler"), "a rumor says so, and experts are named only where we know they talked about the deal");
 ok(!mine.includes("may be out of date") && renderNews({ ...d, checked: +now / 1000 - 90000 }, now, true).includes("may be out of date"), "a feed that stopped is said on the page");
 ok(renderNews({ ...d, rows: [] }, now, true).includes("No NBA stories"), "an empty list says so");
