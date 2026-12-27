@@ -380,6 +380,7 @@
    "state": "not checked",
    "bar": 1,
    "estimates": [{"what": "The order is a story's size minus 10 points a day, a fade set by eye on the stories of Dec 24 to 27", "since": "2026-12-27", "ends": "Tuned on what he opens"}],
+   "daston": [{"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "pages in general"}, {"day": "2026-12-27", "words": "Turn it on (card)", "about": "the News page going live"}],
    "next": "Look at a normal week, not the holidays. Then player quotes (he said 1 to 5 a day), and a plain line of our own under the top five, which his picked mock had.",
    "files": ["src/news.ts"],
    "pages": ["/news"],

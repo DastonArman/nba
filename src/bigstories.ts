@@ -195,12 +195,12 @@ const NEWS = ["insider", "off_court", "trade_cap"] as const;
 async function expertsOn(env: Env, stories: { id: number; kind: string; happened: number; first_at: string; updated_at: string }[]): Promise<Map<number, string[]>> {
   const out = new Map<number, string[]>(); if (!stories.length) return out;
   const rated = ratingsFrom((await env.DB.prepare("SELECT person, strength, rating FROM source_ratings WHERE rating IN ('Gold','Expert')").all<any>()).results);
-  const takes = env.DB.prepare("SELECT DISTINCT p.speaker, p.facet, p.kind, coalesce(p.act_detail, p.speech_act) act FROM story_names n JOIN position_entities e ON e.who = n.who AND e.role = 'primary' JOIN positions p ON p.id = e.position_id WHERE n.story_id = ? AND n.main = 1 AND p.variant = 'main' AND p.status != 'held' AND p.centrality != 'passing' AND substr(p.said_at, 1, 10) BETWEEN ? AND ?");
-  const day = (t: string, add: number) => new Date(Date.parse(t) + add * 86400_000).toISOString().slice(0, 10);
-  const r = await env.DB.batch<{ speaker: string; facet: string; kind: string; act: string | null }>(stories.map((s) => takes.bind(s.id, day(s.first_at, -1), day(s.updated_at, 5))));
-  stories.forEach((s, i) => {
+  // one query for every story: finding a name's takes reads the whole table of mentions (133,000 rows on Dec 27 2026), and once per story took the site down
+  const r = (await env.DB.prepare("SELECT DISTINCT s.id, p.speaker, p.facet, p.kind, coalesce(p.act_detail, p.speech_act) act FROM stories s JOIN story_names n ON n.story_id = s.id AND n.main = 1 JOIN position_entities e ON e.who = n.who AND e.role = 'primary' JOIN positions p ON p.id = e.position_id WHERE s.id IN (SELECT value FROM json_each(?)) AND p.variant = 'main' AND p.status != 'held' AND p.centrality != 'passing' AND substr(p.said_at, 1, 10) BETWEEN date(s.first_at, '-1 day') AND date(s.updated_at, '+5 days')")
+    .bind(JSON.stringify(stories.map((s) => s.id))).all<{ id: number; speaker: string; facet: string; kind: string; act: string | null }>()).results;
+  stories.forEach((s) => {
     const money = !s.happened || s.kind === "trade" || s.kind === "extension" || s.kind === "signing"; // people always talk about a star, so a deal or a rumor needs a take about deals
-    out.set(s.id, [...new Set(r[i].results.filter((t) => { const on = rated.get(personKey(t.speaker)); return on && (!money || (NEWS.some((k) => on[k]) && TRADE.test(t.facet) && t.act === "genuine" && t.kind !== "recommendation")); }).map((t) => t.speaker))]);
+    out.set(s.id, [...new Set(r.filter((t) => t.id === s.id).filter((t) => { const on = rated.get(personKey(t.speaker)); return on && (!money || (NEWS.some((k) => on[k]) && TRADE.test(t.facet) && t.act === "genuine" && t.kind !== "recommendation")); }).map((t) => t.speaker))]);
   });
   return out;
 }
