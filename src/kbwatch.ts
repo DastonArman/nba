@@ -84,6 +84,16 @@ export function macCopyAlerts(job: "up" | "down", hb: Heartbeat | null, t: numbe
   return days > (job === "down" ? 8.5 : 3) ? [{ key: `mac_copy_silent:${job}`, msg: `${what} has not run for ${Math.floor(days)} days.`, fix }] : [];
 }
 
+export const LEARN_SILENT_H = 50;   // the learning loop runs every day; two missed runs = alert
+/** The learning loop (a scheduled Claude thread) writes hb:learn after each good run. No row yet = it isn't switched on. */
+export function learnAlerts(hb: Heartbeat | null, t: number): Alert[] {
+  if (!hb) return [];
+  const fix = "Open Scheduled tasks in the NBA project and read the last run of the learning loop. How a run works: learning-loop in project memory.";
+  if (hb.status === "failed") return [{ key: "learn_failed", msg: `The learning loop's last run failed: ${(hb.detail ?? "").trim().split("\n").pop() || "no detail"}`.slice(0, 300), fix }];
+  const h = Math.floor((t - (hb.last_ok ?? hb.at)) / H);
+  return h > LEARN_SILENT_H ? [{ key: "learn_silent", msg: `The learning loop has not had a good run for ${h}h`, fix }] : [];
+}
+
 export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; alerts: Alert[]; fixed: string[]; checks: Record<string, unknown> }> {
   const alerts: Alert[] = [], fixed: string[] = [], checks: Record<string, unknown> = {};
   const one = async <T = any>(sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).first<T>()) as T;
@@ -141,6 +151,9 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
 
   // 4b. the Mac's own copies (guard/mac/copies.py)
   for (const job of ["up", "down"] as const) alerts.push(...macCopyAlerts(job, await getR<Heartbeat>(env, `hb:mac-copy-${job}`), t));
+
+  // 4c. the learning loop: it runs in Claude, so only something outside Claude can notice it stopped
+  alerts.push(...learnAlerts(await getR<Heartbeat>(env, "hb:learn"), t));
 
   // 5. job chains that re-enqueue themselves: a dead last link stops them forever. Revive (safe: each handler is idempotent per tick).
   const revives = (await getR<Record<string, number[]>>(env, "watch:revives")) ?? {};
