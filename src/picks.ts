@@ -34,7 +34,7 @@ export function rateGame(g: Pick0<GameRow, "home" | "away" | "tv">, o: Outlook, 
   const a = level(o.away), h = level(o.home), men = [...(stars[g.away.id] ?? []), ...(stars[g.home.id] ?? [])];
   const good = clamp(25 + 2 * (a + h) + 1.5 * Math.min(a, h, 0), 0, 45); // a bad team drags a game down more than a good one lifts it
   const close = 25 * clamp(1 - (Math.abs(o.margin) - 2) / 12, 0, 1);
-  const lit = men.map((m) => clamp(m.power, 4, 12) * SURE[m.playing]).sort((x, y) => y - x), starPts = Math.min(30, lit.reduce((t, x, i) => t + x * [1.2, 1, 0.7, 0.5, 0.3, 0.2][i], 0));
+  const lit = men.map((m) => clamp(m.power * 0.75, 4, 12) * SURE[m.playing]).sort((x, y) => y - x), starPts = Math.min(30, lit.reduce((t, x, i) => t + x * [1.2, 1, 0.7, 0.5, 0.3, 0.2][i], 0));
   const follow = Math.min(FOLLOW_MOST, [g.away.id, g.home.id].reduce((t, id) => t + (TEAMS_FOLLOWED[id] ?? 0), 0) + men.filter((m) => m.followed).reduce((t, m) => t + FOLLOW_PLAYER * SURE[m.playing], 0));
   const tv = tvChips(g).cantWatch ? -20 : 0;
   return { score: Math.round(good + close + starPts + follow + tv), reason: reasonFor(g, o, men, tv < 0), parts: { good, close, stars: starPts, follow, tv } };
@@ -43,10 +43,10 @@ export function rateGame(g: Pick0<GameRow, "home" | "away" | "tv">, o: Outlook, 
 function reasonFor(g: Pick0<GameRow, "home" | "away">, o: Outlook, men: Star[], blackout: boolean): string {
   if (blackout) return "Blacked out in New York";
   const fav = nick(o.margin >= 0 ? g.home : g.away), by = Math.abs(o.margin), a = level(o.away), h = level(o.home);
-  const names = men.filter((m) => m.playing === "playing" && (m.power >= 6 || m.followed)).sort((x, y) => +y.followed - +x.followed || y.power - x.power).slice(0, 2).map((m) => m.short).join(" and ");
+  const names = men.filter((m) => m.playing === "playing" && (m.power >= 7 || m.followed)).sort((x, y) => +y.followed - +x.followed || y.power - x.power).slice(0, 2).map((m) => m.short).join(" and ");
   const close = by <= 5, rout = by >= 11, both = Math.min(a, h) >= 0, low = a + h <= -5;
   const say = rout ? `${fav} should win easily` : both && close ? "Two good teams, should be close" : low && !names ? "Two struggling teams" : names ? (close ? `${names}, should be close` : low ? `${names}, against a weak team` : names) : both ? "Two good teams" : close ? "Should be close" : `${fav} should win`;
-  const gone = men.filter((m) => m.playing !== "playing" && m.power >= 9).sort((x, y) => y.power - x.power)[0];
+  const gone = men.filter((m) => m.playing !== "playing" && m.power >= 10).sort((x, y) => y.power - x.power)[0];
   const but = gone ? (gone.playing === "out" ? `, no ${gone.short}` : gone.playing === "doubtful" ? `, but ${gone.short} is doubtful` : `, but ${gone.short} may sit`) : "";
   return (say + but).length <= 46 ? say + but : say;
 }

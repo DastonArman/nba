@@ -1,7 +1,7 @@
 /** Which games are picks, whose stars play, and how slowly taps move the order. The slate is Dec 27 2026 as saved that day at noon. */
 import { DatabaseSync } from "node:sqlite";
 import { outlookFromRecords, pickGames, type Outlook } from "../src/picks";
-import { findStars, isStar, playingOf, starPower, todaysStars, type Star } from "../src/stars";
+import { findStars, isStar, playingOf, starPower, todaysStars, topStars, type Star } from "../src/stars";
 import { gettingBetter, isLate, learn, NOTHING_LEARNED, pairsOf, saveTap, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
 import { tapRoute } from "../src/live";
 let bad = 0; const ok = (c: unknown, m: string) => { if (!c) { bad++; console.error("FAIL", m); } };
@@ -12,7 +12,7 @@ const side = (a: string, record = "") => ({ id: NAMES[a][0], abbr: a, name: a, s
 const game = (a: string, h: string, tv = "NBA League Pass", start = "2026-12-28T00:00Z") => ({ id: `${a}${h}`, state: "pre" as const, detail: "", start, tv: [tv], away: side(a), home: side(h) }) as any;
 const star = (short: string, power: number, playing: Star["playing"] = "playing", followed = false): Star => ({ pid: 0, name: short, short, power, playing, followed });
 const S = (o: Record<string, Star[]>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [NAMES[k][0], v]));
-const stars = S({ HOU: [star("Durant", 10.1), star("Sengun", 6.6)], OKC: [star("Shai", 16.2, "out")], NY: [star("Brunson", 11), star("Towns", 10.9)], DET: [star("Cade", 10.9, "out")], POR: [star("Avdija", 5.8)], SA: [star("Wemby", 16, "doubtful")], DEN: [star("Jokic", 14.5), star("Murray", 9.1)], IND: [star("Siakam", 5)], GS: [star("Steph", 13.3, "playing", true)], MIN: [star("Ant", 12.3, "out", true), star("LaMelo", 4.7, "playing", true)], PHI: [star("Maxey", 7.2), star("Brown", 6.6)], LAL: [star("Luka", 15.1, "doubtful"), star("Reaves", 5.3)] });
+const stars = S({ HOU: [star("Durant", 16.6), star("Sengun", 7.3)], OKC: [star("Shai", 21.7, "out")], NY: [star("Brunson", 15.6), star("Towns", 14.6)], DET: [star("Cade", 14, "out")], POR: [star("Avdija", 7.3)], SA: [star("Wemby", 22.8, "doubtful")], DEN: [star("Jokic", 19.5), star("Murray", 9.7)], IND: [star("Siakam", 4.7)], GS: [star("Steph", 20.7, "playing", true)], MIN: [star("Ant", 16.7, "out", true), star("LaMelo", 9, "playing", true)], PHI: [star("Maxey", 9.4), star("Brown", 10.6)], LAL: [star("Luka", 20.9, "doubtful"), star("Reaves", 7.4)] });
 const night: [string, string, number, number, number, number, number][] = [["OKC", "HOU", 20.7, 1.8, -12.8, 6.5, 6.5], ["BKN", "NY", 5.9, -3.6, -3.6, 1.5, -0.7], ["MIL", "ORL", 2.9, -7.5, -9.2, -0.2, -6.2], ["UTAH", "SAC", -1.9, -3.2, -5, -9.2, -9.9], ["POR", "DET", 1.4, 1.9, -1.2, 3.5, -1.1], ["ATL", "SA", 0.5, 1.6, -1.9, 7.1, -4.2], ["IND", "DEN", 7.6, 0.8, -4.1, 0.6, 0.6], ["MIN", "GS", -0.6, 4.4, 0.8, -0.1, -1.3], ["PHI", "LAC", -5.2, 0.5, -2.7, -6.6, -7.8], ["MEM", "LAL", -4.2, 5.5, 2.7, 2.6, -4.4]];
 const games = night.map(([a, h]) => game(a, h, h === "NY" ? "YES" : undefined)), look = new Map(night.map(([a, h, margin, af, at, hf, ht]) => [`${a}${h}`, { margin, away: { full: af, tonight: at }, home: { full: hf, tonight: ht } } as Outlook]));
 const picks = pickGames(games, stars, look), order = [...picks].map(([id]) => id), chosen = [...picks].filter(([, p]) => p.pick).map(([id]) => id);
@@ -22,10 +22,10 @@ ok(!chosen.includes("BKNNY") && picks.get("BKNNY")!.reason === "Blacked out in N
 ok(order.indexOf("UTAHSAC") > 6 && order.indexOf("MILORL") > 6, `bad teams playing close stay low (${order})`);
 ok(chosen.length >= 3 && chosen.length <= 5, `3 to 5 picks on a full night (${chosen.length})`);
 ok(picks.get("PORDET")!.reason === "Two good teams, should be close, no Cade", picks.get("PORDET")!.reason);
-ok(picks.get("MEMLAL")!.reason === "Should be close, but Luka is doubtful", picks.get("MEMLAL")!.reason);
+ok(picks.get("MEMLAL")!.reason === "Reaves, should be close, but Luka is doubtful", picks.get("MEMLAL")!.reason);
 ok(picks.get("OKCHOU")!.reason === "Rockets should win easily, no Shai", picks.get("OKCHOU")!.reason);
 ok([...picks.values()].every((p) => p.reason.length <= 46), "every reason fits a line");
-const out = pickGames(games, { ...stars, ...S({ GS: [star("Steph", 13.3, "out", true)] }) }, look);
+const out = pickGames(games, { ...stars, ...S({ GS: [star("Steph", 20.7, "out", true)] }) }, look);
 ok(out.get("MINGS")!.score < picks.get("MINGS")!.score - 10 && !/Steph and/.test(out.get("MINGS")!.reason), "Steph ruled out: the game drops and stops being sold on him");
 const rec = outlookFromRecords({ home: side("DET", "18-13"), away: side("SAC", "4-25") }); ok(rec.margin > 8 && outlookFromRecords({ home: side("DET", ""), away: side("SAC", "0-0") }).margin === 2, "no saved margin: records stand in, and an empty record is average");
 ok(pickGames([games[0]], stars, look).get("OKCHOU")!.pick === false, "one game needs no pick");
@@ -34,8 +34,14 @@ ok(pickGames([games[0]], stars, look).get("OKCHOU")!.pick === false, "one game n
 const facts = (name_norm: string, r: number, ppg: number, games = 25) => ({ name_norm, epm: r, dpm: r, games, ppg, prevGames: 0, prevPpg: 0 });
 ok(isStar(facts("cooper flagg", 4.3, 27)) && !isStar(facts("derrick white", 3.9, 14)) && !isStar(facts("brandon ingram", -0.4, 16)), "playing like an All-Star counts; a good role player and a faded All-Star don't");
 ok(isStar(facts("lamelo ball", 0, 10)), "someone they follow always counts");
-ok(starPower(facts("nikola jokic", 6.9, 23)).power > starPower(facts("deni avdija", 3.2, 23)).power + 5, "a superstar weighs far more");
+ok(starPower(facts("nikola jokic", 6.9, 23)).power > starPower(facts("deni avdija", 3.2, 23)).power + 8, "a superstar weighs far more");
 ok(playingOf(null) === "playing" && playingOf("probable") === "playing" && playingOf("unclear") === "maybe" && playingOf("questionable") === "maybe" && playingOf("doubtful") === "doubtful" && playingOf("out") === "out", "status in four words");
+/* Daston, Dec 27 2026, on a list that read "Harper, Wemby doubtful, Fox out": rank the stars better */
+const top = (...xs: [string, number, number, Star["playing"]?][]) => topStars(xs.map(([n, r, ppg, playing = "playing"]) => star(n, starPower(facts(n, r, ppg)).power, playing))).map((s) => s.short.split(" ").pop()).join();
+ok(top(["dylan harper", 2.2, 19], ["victor wembanyama", 9.2, 32, "doubtful"], ["de aaron fox", 3.6, 13, "out"], ["stephon castle", 2.1, 17]).startsWith("wembanyama,"), "Wemby leads the Spurs even when he is doubtful");
+ok(top(["tyrese maxey", 1.9, 24], ["jaylen brown", 1, 20], ["joel embiid", 2.9, 20, "out"], ["lebron james", 1.1, 18]) === "james,brown,maxey,embiid", `LeBron first, and Embiid is a fourth worth naming (${top(["tyrese maxey", 1.9, 24], ["jaylen brown", 1, 20], ["joel embiid", 2.9, 20, "out"], ["lebron james", 1.1, 18])})`);
+ok(top(["shai gilgeous alexander", 7.1, 31, "out"], ["chet holmgren", 4.2, 12, "out"], ["ajay mitchell", 1.9, 17]).startsWith("alexander,holmgren"), "Shai leads the Thunder");
+ok(!isStar(facts("bronny james", -5, 2)) && !isStar(facts("klay thompson", -0.8, 14)) && !isStar(facts("dyson daniels", 2.6, 9)) && isStar(facts("franz wagner", 4, 25)) && isStar(facts("jalen johnson", -0.2, 20)), "fame alone or defense alone is not enough; Franz Wagner and Jalen Johnson count");
 /* the same query the site runs, on a small database */
 const db = new DatabaseSync(":memory:");
 db.exec(`CREATE TABLE players (player_id INTEGER, name TEXT, name_norm TEXT, team_espn_id TEXT, active INTEGER); CREATE TABLE injury_latest (player_id INTEGER, status TEXT, short_comment TEXT, reported_at TEXT, last_seen TEXT);
