@@ -160,10 +160,12 @@ export function decompose(box: Box, b: WhyBase): Record<string, number> {
 
 /* ---------- the shooting luck-adjusted score ---------- */
 export type LuckScore = Record<HA, number> & { /** how far off the margin could be, one standard deviation. Only the shot model knows it */ sd?: number };
-/** The margins the shot model finds likely (9 times in 10), for the team ahead without luck. Null when they include both teams, undefined without a model. */
+/** How wide a range the page shows, in standard deviations: 8 times in 10 (his pick, Dec 27 2026). This also sets how often a game is called "could have gone either way": 25% of games. */
+const RANGE_Z = 1.2816;
+/** The margins the shot model finds likely (RANGE_Z), for the team ahead without luck. Null when they include both teams, undefined without a model. */
 export function luckRange(l: LuckScore): [number, number] | null | undefined {
   if (l.sd === undefined) return undefined;
-  const m = Math.abs(l.home - l.away), z = 1.645 * l.sd;
+  const m = Math.abs(l.home - l.away), z = RANGE_Z * l.sd;
   return m <= z ? null : [Math.max(1, Math.round(m - z)), Math.round(m + z)];
 }
 /** What LuckScore changes, in the words the page shows. */

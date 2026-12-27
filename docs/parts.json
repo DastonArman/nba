@@ -91,7 +91,7 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Seen on 3 finals and 3 live moments, with a note saying it is a rough estimate. Compared with a published version on 11 games: margins differ by 5.8 points on average, 2.9 if shots in the paint are left alone.",
-   "estimates": [{"what": "The whole number: it can't see how open a shot was, so it shows a range of about 5 points either way", "since": "2026-12-27", "ends": "Defender distance, if we ever get it"}],
+   "estimates": [{"what": "The whole number: it can't see how open a shot was, so it shows the range the model lands in 8 times in 10 (his pick), about 4 points either way. 25% of games are called either way", "since": "2026-12-27", "ends": "Defender distance, if we ever get it"}],
    "next": "Test rim defenders on the floor, and a one-time check against NBA tracking data (ask him first).",
    "files": ["src/livewhy.ts", "src/luckswitch.ts", "src/luckmodel.ts"],
    "tests": ["scripts/report-test.ts"]
