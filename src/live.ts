@@ -13,6 +13,7 @@ import { inksOf, names, nick, resultRow, rowLine, ROWS_CSS, wholeGame } from "./
 import { BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
+import { rankLink } from "./rankings";
 import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
 import { seenNow, todaysPicks } from "./picks";
@@ -329,6 +330,7 @@ export const LIVE_CSS = `${ROWS_CSS}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top>span,.top>a{color:var(--mut);font-size:15px;white-space:nowrap}
 .gh{all:unset;display:flex;align-items:center;min-height:44px;margin-top:14px;font-size:17px;font-weight:600;letter-spacing:-.01em;cursor:pointer}.gh:focus-visible{outline:3px solid #2f6bff}h2.gh{cursor:default}
 .nx{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 0;border-top:1px solid var(--line);text-decoration:none}.gh+template+.nx,.gh+.nx,.gh+.f,.gh+template+.f{border-top:0}.ti{text-align:right;flex:none;max-width:45%}.ti b{display:block;font-size:17px;font-weight:600}.ti small{display:block;font-size:14px;line-height:1.3;color:var(--mut)}.ti small.bad{color:var(--fg);font-weight:600}
+.rl{min-height:56px;margin-top:20px;font-size:17px}.rl b{font-weight:600}
 .nx.best .w,.nx.best .ti b,.lg .w,.lg .ti b{font-size:24px;letter-spacing:-.03em}.nx.best .t,.lg .t{width:14px;height:14px}
 .lg{display:block;text-decoration:none;padding:4px 0 10px}.lg .lh{display:flex;align-items:center;gap:20px;padding-bottom:12px}.lg .tw{flex:1}.lg .w strong{font-size:34px;line-height:1.12;letter-spacing:-.04em}.lg .gl{margin:0 -18px;width:calc(100% + 36px)}.lg .hl{display:block;padding-top:12px;font-size:17px;line-height:1.35;font-weight:500;text-wrap:pretty}
 .whys{margin:0;padding:0;list-style:none}.whys li{padding:10px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--body)}.whys li:first-child{border:0;padding-top:0}.whys b{display:block;color:var(--fg);font-weight:600}
@@ -677,7 +679,7 @@ export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): 
 /** Everything under the question screen on home: tonight, then the last finished night. */
 export async function homeGames(env: Env, peek = false): Promise<{ board: string; last: string }> {
   const board = await boardFragment(env), n = /data-night="(\d{4})(\d\d)(\d\d)"/.exec(board), before = n ? n.slice(1).join("-") : new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
-  return { board, last: await lastNight(env, before, peek).catch(() => "") };
+  return { board, last: (await lastNight(env, before, peek).catch(() => "")) + (await rankLink(env).catch(() => "")) };
 }
 export async function gamesPage(env: Env, peek = false) {
   const { board, last } = await homeGames(env, peek);

@@ -31,7 +31,7 @@ set({ visitors: "off", visitor_asking: "on", chat_mode: "pack", pack_writer: "ha
 await go("/api/ingest-segments", { headers: { authorization: `Bearer ${INGEST}` }, body: { items: [{ source: "Dunc'd On", external_id: "pod:str-" + uid, title: "Private episode " + uid, url: "https://dunkedonprime.supportingcast.fm/rss/PRIVATEKEY" + uid, published_at: "2026-11-28T12:00:00Z", via: "whisper", segments: [{ start: 10, speaker: "Nate Duncan", conf: 0.97, kind: "analysis", text: TURN }] }] } });
 await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user: "daston", password: "daston-pass-1" }) });
 await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user: "deanna", password: "deanna-pass-1" }) });
-sql("DELETE FROM auth_tries"); await go("/"); sql("CREATE TABLE IF NOT EXISTS visitor_asks (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, who TEXT NOT NULL, net TEXT NOT NULL)"); sql("DELETE FROM visitor_asks"); sql("DELETE FROM spend_days"); sql("UPDATE chat_runs SET status='error' WHERE status='running'");
+sql("DELETE FROM auth_tries"); await go("/"); sql("CREATE TABLE IF NOT EXISTS visitor_asks (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, who TEXT NOT NULL, net TEXT NOT NULL)"); sql("DELETE FROM visitor_asks"); sql("CREATE TABLE IF NOT EXISTS spend_days (day TEXT NOT NULL, pot TEXT NOT NULL, model TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0, refused INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, pot, model))"); sql("DELETE FROM spend_days"); sql("UPDATE chat_runs SET status='error' WHERE status='running'");
 const signIn = async (user) => (await go("/login", { form: true, body: { user, pw: user + "-pass-1" }, ip: "198.51.100.7" })).headers.get("set-cookie").split(";")[0];
 const daston = await signIn("daston"), deanna = await signIn("deanna");
 
@@ -41,7 +41,7 @@ ok((await ask(null, { question: "who is best?" })).status === 401 && !(await pas
 set({ visitors: "on" });
 
 // 2. open: what a stranger sees
-for (const p of ["/", "/games", "/brief", "/brief/off", "/history", "/login"]) { const r = await go(p), t = await r.text(); ok(r.status === 200 && r.headers.get("x-robots-tag")?.includes("noindex"), `${p} opens, and stays out of search engines`, r.status); ok(!t.includes("/account") && !/PRIVATEKEY|\/item\//.test(t), `${p} has no private links`); }
+for (const p of ["/", "/games", "/brief", "/brief/off", "/news", "/rankings", "/history", "/login"]) { const r = await go(p), t = await r.text(); ok(r.status === 200 && r.headers.get("x-robots-tag")?.includes("noindex"), `${p} opens, and stays out of search engines`, r.status); ok(!t.includes("/account") && !/PRIVATEKEY|\/item\//.test(t), `${p} has no private links`); }
 ok((await html("/")).includes("Sign in") && (await html("/")).includes('id="go"'), "a stranger can ask and can sign in");
 const secretItem = sql(`SELECT id FROM items WHERE title = 'Private episode ${uid}'`)[0].id, h = await ask(daston, { question: "Private question of the house " + uid, mode: "quick" }, "198.51.100.7");
 ok(h.done && longest(h.raw) > 300, "Daston asks as before, nothing is cut", h.raw?.slice(-200));

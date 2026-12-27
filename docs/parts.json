@@ -550,7 +550,7 @@
    "name": "Expected margins, saved before tip",
    "kind": "data",
    "state": "not checked",
-   "estimates": [{"what": "Tested on four seasons: a typical miss is 14.1 points. One player's cost is off by about 3 either way. Past seasons were tested with December 2026 player ratings, the only ones stored", "since": "2026-12-27", "ends": "When a season of daily player ratings is stored (saved since Dec 9)"}],
+   "estimates": [{"what": "Tested on four seasons: a typical miss is 14.1 points. Across 3,502 games a big margin holds up: 15 to 20 expected was 17 in fact, over 20 was 28 (17 games). Dec 27 2026 against the betting lines: same favorite in 11 of 12, 3 points apart on average. One player's cost is off by about 3 either way. Past seasons were tested with December 2026 player ratings, the only ones stored", "since": "2026-12-27", "ends": "When a season of daily player ratings is stored (saved since Dec 9)"}],
    "next": "Compare the first night's saved margins with the results, and check every game got one.",
    "alarm": "pregame_missing in watch:latest",
    "files": ["src/pregame.ts", "src/teamrating.ts", "src/decided.ts"],
@@ -688,12 +688,17 @@
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
   },
   {
-   "id": "idea-rankings",
-   "name": "Ranking page for all 30 teams",
-   "kind": "idea",
-   "state": "not built",
-   "next": "The numbers are ready: `asPlayed` in src/teamrating.ts, blowout minutes left out. Show how firm each place is (the middle of the league spans about 14 places). Needs the new look.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "id": "rankings",
+   "name": "Team rankings page: offense and defense map, then all 30 in order",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "Teams on the map are nudged up to about 3 places so none cover each other. A tap gives the exact places", "since": "2026-12-27", "ends": "Stays: 30 names don't fit a phone otherwise"}],
+   "next": "Look at it on the live site after a night of games. Then link each team to its own page once those exist.",
+   "files": ["src/rankings.ts"],
+   "pages": ["/rankings"],
+   "tests": ["scripts/rankings-test.ts"],
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "I don't like any of these", "about": "the first three designs, full of season lines"}, {"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "what missed"}, {"day": "2026-12-27", "words": "Graphs and visuals are awesome but be intentional", "about": "what missed"}, {"day": "2026-12-27", "words": "All 30 in order (card)", "about": "the design, round two"}, {"day": "2026-12-27", "words": "I actually like the map too! Maybe map shows first and the list is below it", "about": "the design, round two"}]
   },
   {
    "id": "idea-garbage",

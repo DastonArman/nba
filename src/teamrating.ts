@@ -1,6 +1,6 @@
 /**
  * How good each team is, in points a game against an average one, and what each regular is worth to it. The only home of both: the pregame margin (`paperOf` in
- * src/livepack.ts) reads it, and the page ranking all 30 teams will.
+ * src/livepack.ts) reads it, and so does the page ranking all 30 teams (src/rankings.ts).
  * Method: ridge regression on margins with a term for home court. Minutes after a game was decided are left out (src/decided.ts), Daston's pick on Dec 27 2026:
  * on 2,144 games of 2023-24 and 2024-25 that predicted later games no better and no worse (squared error -0.2 +/- 0.6). Allowing for who was out did help (-7.2 +/- 2.3).
  * No Worker bindings on purpose, like livepack.ts.
@@ -58,8 +58,8 @@ export function rateTeams(played: RatedGame[], value: (pid: number, mpg: number)
   return { home: X[n][1], teams: new Map(teams.map((t, i) => [t, { games: count[i], asPlayed: X[i][0], healthy: X[i][1], regulars: regulars(t) }])) };
 }
 
-/** This season's ratings, by ESPN team id. Scores come from the saved game reports (every finished game has one; the play lists don't), minutes from the box scores. */
-export async function teamRatings(qs: Q, qk: Q, season: string): Promise<Ratings> {
+/** This season's ratings, by ESPN team id, or as they stood after the night `through`. Scores come from the saved game reports (every finished game has one; the play lists don't), minutes from the box scores. */
+export async function teamRatings(qs: Q, qk: Q, season: string, through = "9999"): Promise<Ratings> {
   const [finals, box, teams, vals, moved] = await Promise.all([
     qk("SELECT event_id id, night, home, away, home_score hs, away_score aws, json_extract(facts,'$.decided.full') early FROM game_reports WHERE status='ok' AND season=? AND phase='regular'", [season])
       .catch((e) => { if (/no such table/.test(String(e))) return []; throw e; }), // a fresh test copy: no games, so no ratings
@@ -73,7 +73,7 @@ export async function teamRatings(qs: Q, qk: Q, season: string): Promise<Ratings
   for (const r of vals) { const v = JSON.parse(r.vals); if (r.source === "darko") dpm.set(r.pid, v.dpm); else epm.set(r.pid, v.tot); }
   for (const r of moved) had.set(r.pid, [...(had.get(r.pid) ?? []), String(r.team)]);
   for (const r of box) (byGame.get(r.id) ?? byGame.set(r.id, []).get(r.id)!).push(r);
-  const games = finals.flatMap((f): RatedGame[] => {
+  const games = finals.filter((f) => f.night <= through).flatMap((f): RatedGame[] => {
     const home = idOf.get(f.home), away = idOf.get(f.away); if (!home || !away || f.hs == null || f.aws == null) return [];
     const mins = { home: new Map<number, number>(), away: new Map<number, number>() };
     for (const r of byGame.get(f.id) ?? []) { // a traded player counts for the team he was on that night

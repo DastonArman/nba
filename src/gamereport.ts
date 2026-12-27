@@ -19,6 +19,8 @@ import { boxFrom, matchBox, parsePlays, type PlayerBase, type TeamBase, type Why
 
 /** Raise when the facts or the reading change: the cron then reworks every saved game from its inputs. */
 export const REPORT_V = 13;
+/** The first version that says when a game was decided early, which the team ratings read. Raise it to REPORT_V only when that rule changes (src/decided.ts): the rankings then wait for the games to be worked out again. */
+export const EARLY_V = 10;
 
 /**
  * Field guide. `teams`: ESPN's team line per side. `points`: makes and tries by spot, so raw points from threes = 3 x points.home.three.m.
@@ -143,7 +145,7 @@ export async function reportTick(env: Env, now = new Date(), fetcher: typeof fet
       await env.DB.prepare("INSERT INTO game_reports (event_id, status, tries, note, saved_at) VALUES (?, 'failed', 1, ?, ?) ON CONFLICT(event_id) DO UPDATE SET tries = tries + 1, note = excluded.note, saved_at = excluded.saved_at").bind(id, note, t).run(); // a failed correction leaves the good report in place
     }
   }
-  for (const r of (await env.DB.prepare("SELECT event_id id, inputs, saved_at FROM game_reports WHERE status = 'ok' AND v <> ? ORDER BY night DESC LIMIT ?").bind(REPORT_V, 2 * PER_RUN).all<{ id: string; inputs: number[]; saved_at: number }>()).results) {
+  for (const r of (await env.DB.prepare("SELECT event_id id, inputs, saved_at FROM game_reports WHERE status = 'ok' AND v <> ? ORDER BY v, night DESC LIMIT ?").bind(REPORT_V, 6 * PER_RUN).all<{ id: string; inputs: number[]; saved_at: number }>()).results) {
     try {
       const [, v, night, season, phase, home, away, hs, as, facts] = has(buildReport(await unzip(r.inputs).then(async (x: Inputs) => ({ ...x, base: await withShots(env, r.id, x.espn, x.base) })), r.saved_at * 1000));
       await env.DB.prepare("UPDATE game_reports SET v=?, night=?, season=?, phase=?, home=?, away=?, home_score=?, away_score=?, facts=?, note=NULL WHERE event_id=?").bind(v, night, season, phase, home, away, hs, as, facts, r.id).run(); out.reworked.push(r.id);
