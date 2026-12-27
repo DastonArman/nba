@@ -207,13 +207,13 @@
    "id": "chat-run",
    "name": "Getting an answer to the phone",
    "kind": "safety",
-   "state": "below",
+   "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "The last 90 saved questions: 86 finished, 3 failed with a reason, 1 stuck.",
-   "misses": ["E3: a question that died 9 hours earlier is still marked running, and no alarm said so"],
-   "next": "Find out why a question that died on Dec 26 (run 68) still says \"running\", and have the every-minute job close such runs.",
-   "files": ["src/chatrun.ts", "src/asking.ts", "src/chat.ts"],
+   "proof": "Cloudflare's log of run 68 (Dec 26, 5:30 PM ET): the library refused every statement for about a second, which killed the question and then the write that records a failure. Now a refused statement is tried again for about 8 seconds, a failed run always closes its row, and the every-minute job closes anything left with an error in the log.",
+   "next": "Find which work overloads the library: it happened twice in the week to Dec 27 (12:50 AM and 5:30 PM ET on Dec 26).",
+   "tests": ["scripts/stuck-test.ts"],
+   "files": ["src/chatrun.ts", "src/asking.ts", "src/chat.ts", "src/steady.ts"],
    "pages": ["/api/chat"]
   },
   {
