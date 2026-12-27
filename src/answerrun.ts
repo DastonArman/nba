@@ -60,7 +60,7 @@ export async function researchFor(env: Env, plan: Plan, question = "", rerank?: 
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
   const tx = Date.now(), tick = <T>(k: string, p: Promise<T | null>) => p.then((v) => { pack.ms[`x_${k}`] = Date.now() - tx; return v; });
   const [chart, now, facts, past, game] = await Promise.all([
-    question && env.STATS_DB ? tick("chart", extra(chartFor(question, plan, pack.subjects.map((s) => s.name), q(env.STATS_DB)))) : null,
+    question && env.STATS_DB ? tick("chart", extra(chartFor(question, plan, pack.subjects.map((s) => s.name), q(env.STATS_DB), q(env.DB)))) : null,
     plan.kind === "didhe" ? null : tick("now", extra(teamsAsked(env, pack).then((t) => (t.length || !pack.subjects.length ? nowNote(t) : null)))),
     env.STATS_DB ? tick("facts", extra(factNotes(q(env.STATS_DB), pack, question))) : null,
     plan.change ? extra(teamsAsked(env, pack).then((t) => (t.length ? lastSeasonNote(t) : null))) : null,

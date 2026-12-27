@@ -1,5 +1,6 @@
 /** Tests for the saved game reports (src/gamereport.ts) on a real game: Utah at New York, Dec 23 2026, whose ESPN play list is 4 points short. Run: npm run test:report */
 import { DatabaseSync } from "node:sqlite";
+import { playerGames, teamGames } from "../src/gamelog";
 import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V, saveReport, without } from "../src/gamereport";
@@ -153,6 +154,10 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     ok(f?.saved.join() === ID && f.failed.length === 2 && /asked for old/.test(f.failed[0]), `an older game is filled in, and an answer about another game is refused (${JSON.stringify(f)})`);
   }
   ok((await findReports(b.env, { teams: ["NY"] })).length === 1 && (await findReports(b.env, { teams: ["NY", "UTAH"], night: "2026-12-23" })).length === 1 && (await findReports(b.env, { teams: ["BOS"] })).length === 0, "reports are found by team and night");
+  { const qk = async (sql: string, v: any[] = []) => b.kb.prepare(sql).all(...v) as any[], T = await teamGames(qk, "2026-27", new Map([[r.home.abbr, 100]])), h = T.get(r.home.abbr)![0], a = T.get(r.away.abbr)![0], man = r.players.find((p: any) => p.pts > 0)!, log = await playerGames(qk, "2026-27", man.id);
+    ok(T.size === 2 && h.pts === r.home.score && h.opp === r.away.score && a.pts === h.opp && h.tpa === r.teams.home.tpa && a.otpm === h.tpm && h.color === r.home.color, "a team's season log is the same game the page shows", [h, a]);
+    ok(Math.abs(h.poss - 100) < 1e-9 && a.poss > 80 && a.poss < 130, "possessions come out at the pace given", [h.poss, a.poss]);
+    ok(log.games.length === 1 && log.games[0].pts === man.pts && log.games[0].night === h.night && log.color === r[man.side as "home"].color && !(await playerGames(qk, "2026-27", "1' OR 1")).games.length, "a player's log is his line on that page", log); }
   ok((b.kb.prepare("SELECT json_extract(facts, '$.why.parts.threes') x FROM game_reports WHERE status = 'ok'").get() as any).x < 0, "facts can be asked for in SQL");
 
   /* ---------- the page ---------- */

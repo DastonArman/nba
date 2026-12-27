@@ -46,6 +46,8 @@ Two features that show the same fact call the same code. Before computing a numb
 | What NBA fans are watching on YouTube | `mostWatched` in `src/ytwatch.ts` (tables `yt_videos`, `yt_names`, filled each morning, rows gone within 30 days). On no page: he hated the list on the News page (Dec 27 2026: "just like highlights and jokes"). If used again, worded as talk, never counted in a story's size. Every YouTube call goes through `ytGet` in `src/youtube.ts` |
 | The look: colors, type, bottom bar, slide-up card | `src/ui.ts`. A game in any list is `resultRow` / `names` / `rowLine` in `src/rows.ts`; the drawn line is `gameLine` in `src/gameline.ts` |
 | One team against the other 29 on a season stat, as a chart | `leagueStrip` in `src/charts.ts`, the house charts' home (Daston's pick, Dec 27 2026). Pass numbers, never a finished drawing, so a better drawing reaches old pages too. A new kind of house chart goes in that file, after he has picked it from mocks |
+| How a team or player has changed, as a chart | `trendChart` in `src/charts.ts` (game by game, or by season; his pick, Dec 27 2026). Chat decides when in `chartFor` (`src/answerchart.ts`) |
+| A team's or player's numbers game by game | `teamGames` / `playerGames` in `src/gamelog.ts`, from the saved game reports. Points per 100 possessions are scaled so the season matches `teamNumbers` |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - A mention is saved as a key of `names`, as a topic, or as unsure, and the database refuses anything else (`migrations/0017_names.sql`). Never write a name as free text. `position_entities.heard` is what the extractor wrote: evidence, not a name to show.

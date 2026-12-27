@@ -7,6 +7,13 @@
  *    the dots, the most extreme in bold at the outside edge. Teams tied there are all bold.
  *  - A bracket joins a group, never a single team. One number at each end: the lowest and the highest, not a range.
  *  - The average is a small tick. When the subject stands alone at an end, nothing repeats it underneath.
+ *
+ * `trendChart`: how one team or player has changed, a dot per game under the average of the last 10, or one point per season. Daston chose it over three rounds the
+ * same day (every game, lines across, then "1 and 2" of five small changes):
+ *  - Light lines across at round numbers, months along the bottom, no vertical line.
+ *  - The latest number and the league average sit past the right edge, off the dots. An open circle and its number show where the line started.
+ *  - The scale is never tighter than `span`, so a steady team looks steady. More than two weeks away is a dotted stretch that says how long.
+ *
  * Say the stat, the season and the last day counted, and which way is better in the line above the chart: the caller writes it.
  */
 import { esc } from "./ui";
@@ -65,9 +72,97 @@ function draw(s: Strip, W: number): string {
 export const leagueStrip = (s: Strip): string => `<div class="ls">${STRIP_WIDTHS.map((w) => draw(s, w)).join("")}</div>`;
 
 /** Shows the largest drawing that fits. */
-export const STRIP_CSS = `.ls{container-type:inline-size;max-width:560px;margin:16px 0 0}.ls svg{display:none;width:100%;overflow:visible;touch-action:manipulation}.ls text{font:400 14px Wix,system-ui,sans-serif;font-variant-numeric:tabular-nums;fill:var(--mut)}.ls text.f{font-size:17px;font-weight:700;fill:var(--fg)}.ls .b{font-size:15px;font-weight:600;fill:var(--fg)}.ls tspan.o{fill:var(--body)}.ls .br{fill:none;stroke:var(--mut);stroke-width:1.5;stroke-linecap:round}.ls circle{fill:#ccd1d9;stroke:#fff;stroke-width:.5}.ls circle.o{fill:var(--mut)}.ls .ls-o{stroke:var(--fg)!important;stroke-width:2!important}.ls .ls-t .me{visibility:hidden}
+export const STRIP_CSS = `.ls{container-type:inline-size;max-width:560px;margin:16px 0 0}.ls svg{display:none;width:100%;overflow:visible;touch-action:manipulation}.ls text{font:400 14px Wix,system-ui,sans-serif;font-variant-numeric:tabular-nums;fill:var(--mut)}.ls text.f{font-size:17px;font-weight:700;fill:var(--fg)}.ls .b{font-size:15px;font-weight:600;fill:var(--fg)}.ls tspan.o{fill:var(--body)}.ls .br{fill:none;stroke:var(--mut);stroke-width:1.5;stroke-linecap:round}.ls circle[data-t]{fill:#ccd1d9;stroke:#fff;stroke-width:.5}.ls circle.o{fill:var(--mut)}.ls .ls-o{stroke:var(--fg)!important;stroke-width:2!important}.ls .ls-t .me{visibility:hidden}
 ${STRIP_WIDTHS.map((w, i) => `@container ${i ? `(min-width:${w}px)` : ""}${i && STRIP_WIDTHS[i + 1] ? " and " : ""}${STRIP_WIDTHS[i + 1] ? `(max-width:${STRIP_WIDTHS[i + 1] - 0.01}px)` : ""}{.ls svg:nth-child(${i + 1}){display:block}}`).join("")}`;
 
 /** A tap on or near a dot names that team in place of the subject; the same tap again, or one on empty space, puts the subject back. Nothing moves; the class names carry "ls-" because the site already uses .pick and .on. */
 export const STRIP_JS = `for(const l of document.querySelectorAll(".ls"))l.addEventListener("click",e=>{const s=e.target.closest("svg");if(!s)return;const o=s.querySelector(".ls-o"),W=s.viewBox.baseVal.width;let b=null,d=26;for(const c of s.querySelectorAll("circle")){const r=c.getBoundingClientRect(),q=Math.hypot(r.x+r.width/2-e.clientX,r.y+r.height/2-e.clientY);if(q<d){d=q;b=c}}
 s.querySelector(".ls-n")?.remove();o?.classList.remove("ls-o");s.classList.remove("ls-t");if(!b||b===o)return;b.classList.add("ls-o");s.classList.add("ls-t");const t=document.createElementNS(s.namespaceURI,"text");t.setAttribute("class","f ls-n");t.setAttribute("y",18);t.textContent=b.dataset.t;s.append(t);const w=t.getComputedTextLength();t.setAttribute("x",Math.max(0,Math.min(W-w,b.cx.baseVal.value-w/2)))});`;
+
+
+// ---------- a trend ----------
+export interface Trend {
+  /** in order. `at` is a day (2026-12-26) or, with `seasons`, a season (25-26). The value is mul x n / k, so ten games average the way the season does: makes over attempts, points over possessions */ pts: { at: string; n: number; k?: number }[];
+  mul?: number; seasons?: boolean; color?: string | null; pct?: boolean; signed?: boolean; /** decimals on the numbers */ dec?: number; /** the least the scale covers */ span: number;
+  /** what it is measured against: one number, or one per season */ ref?: { name: string; v: number | number[]; /** the name says it all ("even") */ bare?: boolean } | null;
+  /** read out before the numbers */ label: string;
+}
+/** Games behind each point of the line, and so the fewest a trend needs before it can start. */
+export const TREND_OVER = 10;
+const AWAY = 14, MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), dayOf = (d: string) => Date.parse(`${d}T00:00:00Z`) / 864e5;
+
+export const averageOf = (t: Trend, from: number, to: number) => { const p = t.pts.slice(from, to); return ((t.mul ?? 1) * p.reduce((s, x) => s + x.n, 0)) / p.reduce((s, x) => s + (x.k ?? 1), 0); };
+const written = (t: Trend, v: number) => { const s = v.toFixed(t.dec ?? 0).replace(/^-(?=0(\.0+)?$)/, ""); return `${t.signed && +s > 0 ? "+" : ""}${s.replace("-", "−")}${t.pct ? "%" : ""}`; };
+
+function drawTrend(c: Trend, W: number): string {
+  const one = !!c.seasons, ink = c.color ? readable(c.color) : "#0c1220", n = (x: number) => String(+x.toFixed(1)), num = (v: number) => written(c, v);
+  const G = c.pts.map((p, i) => ({ t: one ? i : dayOf(p.at), v: ((c.mul ?? 1) * p.n) / (p.k ?? 1), r: one ? averageOf(c, i, i + 1) : i >= TREND_OVER - 1 ? averageOf(c, i + 1 - TREND_OVER, i + 1) : NaN })).filter((g) => one || Number.isFinite(g.t));
+  const roll = G.filter((g) => Number.isFinite(g.r)), seen = G.filter((g) => Number.isFinite(g.v)), refs = !c.ref ? [] : Array.isArray(c.ref.v) ? c.ref.v : G.map(() => c.ref!.v as number), ref = refs.at(-1) ?? null, few = G.length < 50, e = roll[roll.length - 1];
+  const vs = [...seen.map((g) => g.v), ...refs]; let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < c.span) { hi += (c.span - hi + lo) / 2; lo = hi - c.span; }
+  const step = [1, 2, 5, 10, 20, 25, 50].find((s) => Math.ceil(hi / s) - Math.floor(lo / s) <= 5) ?? 100, y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step, whole = (v: number) => written({ ...c, dec: 0 }, v), ticks: number[] = []; for (let v = y0; v <= y1; v += step) ticks.push(v);
+
+  const last = num(e.r), beside = ref == null ? [] : c.ref!.bare ? [c.ref!.name] : [c.ref!.name, `avg ${num(ref)}`];
+  const PW = W - Math.max(textWidth(last, 17, 700), ...beside.map((x) => textWidth(x, 14))) - 9, L = Math.max(...ticks.map((v) => textWidth(whole(v), 14))) + 9, top = 10, bot = 196, base = bot + 19, H = base + 7, pad = one ? 6 : 5, t0 = G[0].t, t1 = G[G.length - 1].t;
+  const X = (t: number) => L + pad + ((t - t0) / (t1 - t0 || 1)) * (PW - L - 2 * pad - 2), Y = (v: number) => top + ((y1 - v) / (y1 - y0)) * (bot - top), text = (x: number, y: number, s: string, o = "") => `<text x="${n(x)}" y="${n(y)}"${o}>${esc(s)}</text>`, MID = ' text-anchor="middle"';
+  let g = "", words = "";
+  for (const v of ticks) { g += `<path class="gr" d="M${n(L)} ${n(Y(v))}H${n(PW)}"/>`; words += text(L - 8, Y(v) + 5, whole(v), ' text-anchor="end"'); }
+
+  /* along the bottom: months, or every few seasons */
+  let end = -99; const mark = (x: number) => { g += `<path class="ax" d="M${n(x)} ${bot}v5"/>`; }, name = (mid: number, s: string) => { const w = textWidth(s, 14), x = Math.max(L + w / 2, Math.min(PW - w / 2, mid)); if (x - w / 2 < end + 7) return; words += text(x, base, s, MID); end = x + w / 2; };
+  if (one) { const every = Math.ceil(50 / ((PW - L) / Math.max(1, G.length - 1))); G.forEach((_, i) => { if ((G.length - 1 - i) % every) return; mark(X(i)); name(X(i), `’${c.pts[i].at.slice(-2)}`); }); }
+  else {
+    const M: { m: string; t: number }[] = []; for (const p of c.pts) { const m = p.at.slice(0, 7); if (M[M.length - 1]?.m !== m) M.push({ m, t: M.length ? dayOf(`${m}-01`) : t0 }); }
+    M.forEach((q, i) => { const a = i ? X(q.t) : L, b = M[i + 1] ? X(M[i + 1].t) : PW; if (i) mark(a); name((a + b) / 2, MONTHS[+q.m.slice(5) - 1]); });
+  }
+  g += `<path class="ax" d="M${n(L)} ${bot}H${n(PW)}"/>`;
+  if (refs.length) g += `<path class="rf" d="${Array.isArray(c.ref!.v) ? `M${refs.map((v, i) => `${n(X(G[i].t))} ${n(Y(v))}`).join("L")}` : `M${n(L)} ${n(Y(ref!))}H${n(PW)}`}"/>`;
+  if (!one) g += `<path class="gm" d="${seen.map((p) => `M${n(X(p.t))} ${n(Y(p.v))}h0`).join("")}" stroke-width="${few ? 7 : 6}"/>`;
+
+  /* the line, dotted across a long absence */
+  const gone = (i: number) => !one && few && i > 0 && roll[i].t - roll[i - 1].t > AWAY; let d = "", gaps = "";
+  roll.forEach((p, i) => { const at = `${n(X(p.t))} ${n(Y(p.r))}`; if (gone(i)) gaps += `M${n(X(roll[i - 1].t))} ${n(Y(roll[i - 1].r))}L${at}`; d += (i && !gone(i) ? "L" : "M") + at; });
+  if (gaps) g += `<path class="ln" stroke="${ink}" stroke-width="2" stroke-dasharray="2 5" d="${gaps}"/>`;
+  g += `<path class="ln" stroke="#fff" stroke-width="5.5" d="${d}"/><path class="ln" stroke="${ink}" stroke-width="2.8" d="${d}"/>`;
+  if (one) g += roll.map((p) => `<circle cx="${n(X(p.t))}" cy="${n(Y(p.r))}" r="3.5" fill="${ink}" stroke="#fff"/>`).join("");
+  const ey = Y(e.r); g += `<circle cx="${n(X(e.t))}" cy="${n(ey)}" r="5.5" fill="${ink}" stroke="#fff" stroke-width="1.5"/>`;
+
+  /* past the right edge: the latest number, and the average pushed clear of it */
+  let ny = ey + 6;
+  if (ref != null) {
+    const h = beside.length > 1 ? 33 : 16; let ry = Y(ref) + (beside.length > 1 ? -3 : 5);
+    if (ny - 14 < ry - 12 + h + 3 && ry - 12 < ny + 6) {
+      if (ey <= Y(ref)) { const m = ny + 6 - (ry - 12); ry += m * 0.6; ny -= m * 0.4; } else { const m = ry - 12 + h + 3 - (ny - 14); ry -= m * 0.6; ny += m * 0.4; }
+      const low = ry - 12 + h - bot - 4; if (low > 0 && ry > ny) { ry -= low; ny -= low; }
+      if (ny < 13 && ny < ry) { ry += 13 - ny; ny = 13; }
+    }
+    beside.forEach((s, i) => { words += text(PW + 8, ry + i * 16, s); });
+  }
+  words += text(PW + 8, ny, last, ' class="f"');
+
+  /* labels inside the plot take the spot that covers the fewest dots and never sits on the line */
+  const curve: number[][] = []; roll.forEach((p, i) => { const q = roll[i - 1]; if (q) for (let k = 0; k <= 10; k++) curve.push([X(q.t) + ((X(p.t) - X(q.t)) * k) / 10, Y(q.r) + ((Y(p.r) - Y(q.r)) * k) / 10]); });
+  const used: number[][] = [], within = (p: number[], b: number[], m: number) => p[0] > b[0] - m && p[0] < b[1] + m && p[1] > b[2] - m && p[1] < b[3] + m;
+  const put = (spots: number[][], s: string, size: number, weight: 400 | 600, cls = "") => {
+    const w = textWidth(s, size, weight); let best: { cost: number; b: number[] } | null = null;
+    spots.forEach(([x, y], i) => {
+      const b = [x, x + w, y - size * 0.74, y]; if (b[0] < L + 2 || b[1] > PW + 1 || b[2] < top - 8 || b[3] > bot - 3) return;
+      const cost = curve.filter((p) => within(p, b, 3)).length * 50 + seen.filter((p) => within([X(p.t), Y(p.v)], b, 4)).length * 3 + (ref == null || Y(ref) < b[2] - 1 || Y(ref) > b[3] + 1 ? 0 : 6) + used.filter((u) => u[0] < b[1] + 4 && b[0] < u[1] + 4 && u[2] < b[3] + 2 && b[2] < u[3] + 2).length * 900 + i * 0.2;
+      if (!best || cost < best.cost) best = { cost, b };
+    });
+    const at = best as { cost: number; b: number[] } | null; if (!at || at.cost >= 50) return; // no clear spot: better unsaid than on top of the line
+    used.push(at.b); words += text(at.b[0], at.b[3], s, cls);
+  };
+  if (!one && roll.length > 1) {
+    const f = roll[0], x = X(f.t), y = Y(f.r), s = num(f.r), w = textWidth(s, 15, 600); g += `<circle cx="${n(x)}" cy="${n(y)}" r="4.5" fill="#fff" stroke="${ink}" stroke-width="2.2"/>`;
+    put([[-w / 2, 22], [-w / 2, -11], [-w - 9, 5], [-w, 22], [-w, -11], [-w / 2, 28], [-w / 2, -18], [-w - 9, 14], [-w - 9, -6], [-w / 2, 36], [-w / 2, -28], [-w, 32], [-w, -24]].map(([a, b]) => [x + a, y + b]), s, 15, 600, ' class="st"');
+  }
+  roll.forEach((q, i) => { if (!gone(i)) return; const p = roll[i - 1], s = `out ${q.t - p.t - 1} days`, m = (X(p.t) + X(q.t)) / 2 - textWidth(s, 14) / 2, y = (Y(p.r) + Y(q.r)) / 2; put([20, -10, 28, -18, 36, -26, 46, -36].flatMap((dy) => [0, -10, 10, -22, 22].map((dx) => [m + dx, y + dy])), s, 14, 400); });
+  const told = `${c.label}: ${num(roll[0].r)} ${one ? `in ${c.pts[0].at}` : `over the first ${TREND_OVER} games`}, ${last} ${one ? `in ${c.pts[c.pts.length - 1].at}` : `over the last ${TREND_OVER}`}${ref == null || c.ref!.bare ? "" : `, ${c.ref!.name} average ${num(ref)}`}.`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(told)}">${g}${words}</svg>`;
+}
+
+/** Empty when there are too few games for a line. */
+export const trendChart = (t: Trend): string => t.pts.length < (t.seasons ? 2 : TREND_OVER + 1) ? "" : `${t.seasons ? "" : `<p class="tr-k"><i></i>one game<b style="background:${t.color ? readable(t.color) : "#0c1220"}"></b>average of the last ${TREND_OVER}</p>`}<div class="ls tr">${STRIP_WIDTHS.map((w) => drawTrend(t, w)).join("")}</div>`;
+
+/** Goes after STRIP_CSS, which picks the drawing that fits. */
+export const TREND_CSS = `.ls.tr{margin:0}.tr text{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}.tr text.st{font-size:15px;font-weight:600;fill:var(--body)}.tr path{fill:none;stroke-linejoin:round;stroke-linecap:round}.tr .gr{stroke:#e3e7ec}.tr .ax{stroke:#8a94a3;stroke-width:1.5;stroke-linecap:butt}.tr .rf{stroke:var(--mut);stroke-width:1.5;stroke-dasharray:5 4;stroke-linecap:butt}.tr .gm{stroke:#b4bbc7}.tr-k{display:flex;align-items:center;font-size:14px;color:var(--mut);margin:0 0 12px}.tr-k i{width:8px;height:8px;border-radius:4px;background:#b4bbc7;margin-right:7px}.tr-k b{width:20px;height:3px;border-radius:2px;margin:0 7px 0 14px}`;

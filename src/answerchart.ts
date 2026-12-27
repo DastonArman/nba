@@ -5,10 +5,15 @@
 import { shortName } from "./shortnames";
 import { TEAMS_FULL, type Plan } from "./answerplan";
 import { fold } from "./answerpack";
+import { averageOf, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
+import { paceOf, playerGames, teamGames, type PlayerGame, type TeamGame } from "./gamelog";
+import { seasonOf } from "./live";
+import { nick } from "./rows";
+import { placeIn, teamNumbers, type Counts } from "../stats/src/teamnums";
 
 type Qs = (sql: string, binds?: unknown[]) => Promise<any[]>;
 export interface Point { x: string; y: number; hi?: boolean; label?: string }
-export interface Chart { form: "line" | "cols" | "rows"; title: string; pts: Point[]; other?: { name: string; pts: Point[] }; name?: string; unit: "" | "%"; dec: number; note?: string; source: string; as_of: string | null }
+export interface Chart { form: "line" | "cols" | "rows" | "trend"; /** game by game (form "trend"); `pts` is then where it started and where it is now */ trend?: Trend; /** the line under a trend's title */ sub?: string; title: string; pts: Point[]; other?: { name: string; pts: Point[] }; name?: string; unit: "" | "%"; dec: number; note?: string; source: string; as_of: string | null; /** the team's color */ color?: string | null }
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const short = (season: string) => season.slice(2);
@@ -16,20 +21,62 @@ const SUMS = ["Points", "OffPoss", "OpponentPoints", "DefPoss", "FG3M", "FG3A"].
 const PBP = "source='pbpstats' AND dataset='totals' AND phase='regular' AND split='player' AND entity_kind='player'";
 const asOf = async (qs: Qs, source: string, dataset: string): Promise<string | null> => { const r = (await qs("SELECT MAX(source_as_of) d FROM snapshots WHERE source=? AND dataset=? AND status='ok' AND season=(SELECT MAX(season) FROM snapshots WHERE source=? AND dataset=?)", [source, dataset, source, dataset]))[0]; return r?.d ? String(r.d).slice(0, 10) : null; };
 
-const DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:ers?|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection))\b/i;
+const OFF = /\b(offen[cs]e|offensive|scoring)\b/i, DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:ers?|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection))\b/i;
 
 /** A ranking of one group: the league-wide list would put other players under it (guards under "best big men defenders", in the sealed test). */
 const GROUP = /\b(bigs?|big m[ae]n|centers?|forwards?|wings?|guards?|point guards?|rookies?|bench|sixth m[ae]n|shooters?|passers?|playmakers?|rebounders?|young|under \d+|(?:east|west)(?:ern)?)\b/i;
 
-export async function chartFor(question: string, plan: Plan, subjects: string[], qs: Qs | null): Promise<Chart | null> {
+/** He asks how things have changed this season. */
+const CHANGED = /\b(trend\w*|lately|recent(?:ly)?|slump\w*|streak\w*|turn(?:ed|ing)? (?:it |things |their season |his season )?around|improv\w*|declin\w*|regress\w*|fall(?:en|ing)? (?:off|apart)|fell (?:off|apart)|collaps\w*|chang(?:e|ed|ing)|(?:getting|gotten|got|become|been) (?:any |much |a lot )?(?:better|worse)|struggl\w*|wrong with|heat(?:ed|ing) up|cool(?:ed|ing) off|over the (?:course of the )?season|as the season|month (?:by|to) month|still (?:good|bad|elite)|anymore|hot|cold)\b/i;
+/** He looks back past this season, so the chart goes by season. */
+const LOOKS_BACK = /\b(careers?|last (?:year|season)|(?:past|previous|recent|other) (?:years|seasons)|by season|each season|every season|over the years|year[- ]over[- ]year|all[- ]time|ever|prime|(?:since|in|from) (?:19|20)\d\d)\b/i;
+/** Fewer games than this and the first ten and the last ten are mostly the same games. */
+const ENOUGH = 15;
+
+export async function chartFor(question: string, plan: Plan, subjects: string[], qs: Qs | null, qk: Qs | null = null, now = new Date()): Promise<Chart | null> {
   if (!qs || plan.kind === "didhe" || plan.kind === "injury") return null;
   const teams = subjects.filter((s) => TEAMS_FULL.includes(s)), players = subjects.filter((s) => !TEAMS_FULL.includes(s));
-  if (players.length === 1 && !(teams.length > 1)) return playerChart(question, players[0], qs);
+  if (players.length === 1 && !(teams.length > 1)) return playerChart(question, players[0], qs, qk, now);
   if (players.length) return null;
-  if (teams.length) return teamChart(question, teams, qs);
+  if (teams.length) return (qk && teams.length === 1 && CHANGED.test(question) && !LOOKS_BACK.test(question) ? await teamTrend(question, teams[0], qs, qk, now) : null) ?? teamChart(question, teams, qs);
   if (THREE.test(question)) return leagueThrees(qs);
   if ((plan.kind === "rank" || plan.kind === "catchup") && plan.rank_pool === "players" && plan.rank_by !== "worst" && /\b(best|top)\b/i.test(question) && !DEF.test(question) && !GROUP.test(question)) return bestPlayers(qs);
   return null;
+}
+
+const nice = (t: Trend, v: number) => `${v.toFixed(0).replace(/^-0$/, "0")}${t.pct ? "%" : ""}`;
+/** The chart and what it says in two points: the first ten games and the last ten. */
+function trendOf(title: string, t: Trend, better: "Higher" | "Lower" | null): Chart {
+  const N = t.pts.length, d = niceDate(t.pts[N - 1].at);
+  return { form: "trend", title, sub: `${t.label}, this season through ${d}.${better ? ` ${better} is better.` : ""}`, trend: t, pts: [{ x: `first ${TREND_OVER} games`, y: averageOf(t, 0, TREND_OVER) }, { x: `last ${TREND_OVER} games`, y: averageOf(t, N - TREND_OVER, N) }], unit: t.pct ? "%" : "", dec: 0, source: "ESPN box scores", as_of: t.pts[N - 1].at };
+}
+
+const SIDES = {
+  def: { name: "defense", label: "Points allowed per 100 possessions", low: true, of: (g: TeamGame) => ({ n: g.opp, k: g.poss }) }, off: { name: "offense", label: "Points scored per 100 possessions", low: false, of: (g: TeamGame) => ({ n: g.pts, k: g.poss }) },
+  tp: { name: "three-point shooting", label: "Three-point percentage", low: false, of: (g: TeamGame) => ({ n: g.tpm, k: g.tpa }) }, net: { name: "point margin", label: "Point margin per 100 possessions", low: false, of: (g: TeamGame) => ({ n: g.pts - g.opp, k: g.poss }) },
+};
+/** How a team has changed: its place among 30 in everyone's first ten games, and in everyone's last ten. */
+async function teamTrend(question: string, team: string, qs: Qs, qk: Qs, now: Date): Promise<Chart | null> {
+  const key = DEF.test(question) ? "def" : OFF.test(question) ? "off" : THREE.test(question) ? "tp" : "net", S = SIDES[key], season = seasonOf(now);
+  const counts = (await qs("SELECT t.name, t.abbr, l.vals FROM stat_latest l JOIN teams t ON t.team_id=l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.phase='regular' AND l.split='team' AND l.entity_kind='team' AND l.season=?", [season])).map((r) => ({ name: String(r.name), abbr: String(r.abbr), v: JSON.parse(r.vals) as Counts }));
+  const me = counts.find((c) => c.name === team); if (!me || counts.length < 25) return null;
+  const all = await teamGames(qk, season, new Map(counts.flatMap((c) => { const p = paceOf(c.v); return p ? [[c.abbr, p] as const] : []; }))), G = all.get(me.abbr) ?? []; if (G.length < ENOUGH) return null;
+  const trend = (g: TeamGame[]): Trend => ({ pts: g.map((x) => ({ at: x.night, ...S.of(x) })), mul: 100, pct: key === "tp", signed: key === "net", span: key === "tp" ? 10 : 12, label: S.label });
+  const league = counts.map((c) => teamNumbers(c.v, {})[key]).filter(Number.isFinite), t = trend(G); t.ref = key === "net" ? { name: "even", v: 0, bare: true } : { name: "league", v: league.reduce((a, b) => a + b, 0) / league.length };
+  t.color = G[G.length - 1].color;
+  const others = [...all.values()].filter((x) => x.length >= ENOUGH).map(trend), place = (of: (t: Trend) => number) => ordinal(placeIn(others.map(of), of(t), !S.low)), was = place((x) => averageOf(x, 0, TREND_OVER)), is = place((x) => averageOf(x, x.pts.length - TREND_OVER, x.pts.length));
+  const who = nick({ short: /Trail Blazers$/.test(team) ? "Trail Blazers" : team.split(" ").pop()! });
+  const c = trendOf(was === is ? `${who} ${S.name}: ${is} in their first ${TREND_OVER} games and in their last ${TREND_OVER}` : `${who} ${S.name}: ${was} in their first ${TREND_OVER} games, ${is} in their last ${TREND_OVER}`, t, S.low ? "Lower" : "Higher");
+  c.note = `Places are out of ${others.length} teams, each over its own first and last ${TREND_OVER} games.`; return c;
+}
+
+/** How a player has changed this season: points a game, or his threes when he is asked about them. */
+function playerTrend(question: string, last: string, G: PlayerGame[], color: string | null): Chart | null {
+  if (G.length < ENOUGH) return null;
+  const three = THREE.test(question); if (three && G.reduce((s, g) => s + g.tpa, 0) < 3 * G.length) return null; // one or two a night: every dot would be 0, 50 or 100
+  const t: Trend = { pts: G.map((g) => (three ? { at: g.night, n: g.tpm, k: g.tpa } : { at: g.night, n: g.pts })), mul: three ? 100 : 1, pct: three, span: three ? 10 : 12, color, label: three ? "Three-point percentage" : "Points per game" };
+  const [a, b] = [averageOf(t, 0, TREND_OVER), averageOf(t, G.length - TREND_OVER, G.length)].map((v) => nice(t, v)), what = three ? "on threes" : "points a game", moved = Math.abs(parseFloat(a) - parseFloat(b)) >= (three ? 4 : 3);
+  return trendOf(moved ? `${last}: ${a} ${what} at first, ${b} over the last ${TREND_OVER}` : `${last} has held at about ${nice(t, averageOf(t, 0, G.length))} ${what}`, t, null);
 }
 
 async function leagueThrees(qs: Qs): Promise<Chart | null> {
@@ -38,12 +85,15 @@ async function leagueThrees(qs: Qs): Promise<Chart | null> {
   return pts.length < 3 ? null : { form: "line", title: "League three-point percentage by season", pts, unit: "%", dec: 1, note: "This season is still in progress.", source: "PBPStats", as_of: await asOf(qs, "pbpstats", "totals") };
 }
 
-async function playerChart(question: string, name: string, qs: Qs): Promise<Chart | null> {
-  const last = shortName(name), ids = (await qs("SELECT player_id, name FROM players WHERE active=1")).filter((p) => fold(p.name) === fold(name));
+async function playerChart(question: string, name: string, qs: Qs, qk: Qs | null, now: Date): Promise<Chart | null> {
+  const last = shortName(name), ids = (await qs("SELECT player_id, name, espn_id FROM players WHERE active=1")).filter((p) => fold(p.name) === fold(name));
   if (ids.length !== 1) return null;
+  // this season, game by game, unless he asks about seasons past; how he defends and where he shoots from are only kept by season
+  const log = qk && ids[0].espn_id ? await playerGames(qk, seasonOf(now), String(ids[0].espn_id)) : null;
+  const trend = log && !LOOKS_BACK.test(question) && !SHOTS.test(question) && !DEF.test(question) ? playerTrend(question, last, log.games, log.color) : null; if (trend) return trend;
   const rows = (await qs(`SELECT season, vals FROM stat_latest WHERE ${PBP} AND entity_id=? ORDER BY season DESC LIMIT 10`, [ids[0].player_id])).reverse().map((r) => ({ s: String(r.season), v: JSON.parse(r.vals) as Record<string, number> })).filter((r) => n(r.v.GamesPlayed) >= 5);
   if (rows.length < 2) return null; // one season has no trend
-  const base = { source: "PBPStats", as_of: await asOf(qs, "pbpstats", "totals") }, form = rows.length > 5 ? "line" as const : "cols" as const;
+  const base = { color: log?.color, source: "PBPStats", as_of: await asOf(qs, "pbpstats", "totals") }, form = rows.length > 5 ? "line" as const : "cols" as const;
   if (SHOTS.test(question)) {
     const zone = (v: Record<string, number>) => { const t = n(v.FG2A) + n(v.FG3A); return [["At the rim", n(v.AtRimFGA)], ["Short twos", n(v.ShortMidRangeFGA)], ["Long twos", n(v.LongMidRangeFGA)], ["Threes", n(v.FG3A)]].map(([x, y]) => ({ x: String(x), y: t ? (Number(y) / t) * 100 : 0 })); };
     const now = rows[rows.length - 1], was = rows[rows.length - 2];
@@ -59,7 +109,7 @@ async function playerChart(question: string, name: string, qs: Qs): Promise<Char
 }
 
 async function teamChart(question: string, teams: string[], qs: Qs): Promise<Chart | null> {
-  const def = DEF.test(question), off = !def && /\b(offen[cs]e|offensive|scoring)\b/i.test(question);
+  const def = DEF.test(question), off = !def && OFF.test(question);
   const rows = await qs("SELECT t.name, t.abbr, l.vals FROM stat_latest l JOIN teams t ON t.team_id=l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.phase='regular' AND l.split='team' AND l.entity_kind='team' AND l.season=(SELECT MAX(season) FROM stat_latest WHERE source='pbpstats' AND dataset='team_totals')");
   const all = rows.map((r) => { const v = JSON.parse(r.vals), o = (n(v.Points) / n(v.OffPoss)) * 100, d = (n(v.OpponentPoints) / n(v.DefPoss)) * 100; return { x: String(r.abbr), y: def ? d : off ? o : o - d, hi: teams.includes(r.name) }; }).filter((p) => Number.isFinite(p.y)).sort((a, b) => (def ? a.y - b.y : b.y - a.y));
   if (all.length < 25 || !all.some((p) => p.hi)) return null;
@@ -78,14 +128,19 @@ const ordinal = (i: number) => `${i}${i % 100 > 10 && i % 100 < 14 ? "th" : ["th
 export function chartNote(c: Chart): { title: string; text: string } {
   const f = (p: Point) => `${p.x} ${p.y.toFixed(c.dec)}${c.unit}`, hi = c.pts.filter((p) => p.hi && p.label);
   const main = hi.length ? hi.map((p) => `${p.label}: ${p.y.toFixed(1)}${c.unit}`).join("; ") : c.pts.map(f).join(", ");
-  return { title: "Chart shown under your answer", text: `${c.title}. ${c.name ? `${c.name}: ` : ""}${main}.${c.other ? ` ${c.other.name}: ${c.other.pts.map(f).join(", ")}.` : ""}${c.note ? ` ${c.note}` : ""} Source: ${c.source}. The reader sees it, so use what it shows if it matters, don't list its numbers, and never say this comparison is missing.` };
+  return { title: "Chart shown under your answer", text: `${c.title}. ${c.trend ? `${c.sub} A dot for each game and a line for the average of the last ${TREND_OVER}. ` : ""}${c.name ? `${c.name}: ` : ""}${main}.${c.other ? ` ${c.other.name}: ${c.other.pts.map(f).join(", ")}.` : ""}${c.note ? ` ${c.note}` : ""} Source: ${c.source}. The reader sees it, so use what it shows if it matters, don't list its numbers, and never say this comparison is missing.` };
 }
 
 // ---------- drawing ----------
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const niceDate = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : null);
+/** The house trend chart, under a title that says what happened. */
+const house = (title: string, sub: string, t: Trend, foot: string) => `<figure class="ch hc"><figcaption>${esc(title)}</figcaption><p class="chs">${esc(sub)}</p>${trendChart(t)}${foot ? `<div class="chn">${esc(foot)}</div>` : ""}</figure>`;
 /** Plain SVG. Colors come from the page: --acc for the subject, --mut for everything else. */
 export function chartSvg(c: Chart): string {
+  const through = niceDate(c.as_of), credit = `${c.source}${through && c.form === "line" ? `, through ${through}` : ""}.`;
+  if (c.trend) return house(c.title, c.sub ?? "", c.trend, `${c.note ? `${c.note} ` : ""}${credit}`);
+  if (c.form === "line" && c.pts.length > 1) return house(c.title, `20${c.pts[0].x} to 20${c.pts[c.pts.length - 1].x}.`, { seasons: true, pts: c.pts.map((p) => ({ at: p.x, n: p.y })), pct: c.unit === "%", dec: c.dec, span: c.dec ? 4 : c.unit === "%" ? 10 : 12, color: c.color, label: c.title, ref: c.other ? { name: "league", v: c.other.pts.map((p) => p.y) } : null }, `${c.note ? `${c.note} ` : ""}${credit}`);
   const f = (y: number, sign = false) => `${sign && Number(y.toFixed(c.dec)) > 0 ? "+" : ""}${y.toFixed(c.dec).replace(/^-(0(\.0+)?)$/, "$1")}${c.unit}`, W = 420, A = "var(--acc,#b5541c)", M = "var(--mut,#75695a)";
   const t = (x: number, y: number, s: string, o = "") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="12" fill="${M}" ${o}>${esc(s)}</text>`;
   let H = 170, g = "";
@@ -105,17 +160,9 @@ export function chartSvg(c: Chart): string {
       else if (p.hi) { const s = `${p.label ?? p.x}: ${f(p.y, true)}`, anc = x < 70 ? "start" : x > W - 70 ? "end" : "middle"; g += t(anc === "start" ? x - bw / 2 : anc === "end" ? x + bw / 2 : x, p.y >= 0 ? Math.min(a, Y(neigh(i))) - 6 : Math.min(H - 8, Math.max(b, Y(neigh(i, true))) + 15), s, `text-anchor="${anc}" font-weight="700" style="fill:${A}"`); }
     });
     if (lo < 0) g += `<line x1="0" x2="${W}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="${M}" stroke-width="1" opacity=".6"/>`;
-  } else {
-    const ys = [...c.pts, ...(c.other?.pts ?? [])].map((p) => p.y), lo = Math.min(...ys), hi = Math.max(...ys), top = 26, bot = 44, L = 24, R = W - 28, X = (i: number) => L + (i / Math.max(1, c.pts.length - 1)) * (R - L), Y = (v: number) => top + ((hi - v) / (hi - lo || 1)) * (H - top - bot);
-    const path = (p: Point[]) => p.map((q, i) => `${X(i).toFixed(1)},${Y(q.y).toFixed(1)}`).join(" ");
-    if (c.other) g += `<polyline fill="none" stroke="${M}" stroke-width="2" stroke-dasharray="4 4" opacity=".7" points="${path(c.other.pts)}"/>`;
-    g += `<polyline fill="none" stroke="${A}" stroke-width="2.5" stroke-linejoin="round" points="${path(c.pts)}"/>`;
-    const e = c.pts.length - 1, own = c.pts.map((p) => p.y), show = c.other ? new Set([0, e]) : new Set([0, e, own.indexOf(Math.max(...own)), own.indexOf(Math.min(...own))]);
-    c.pts.forEach((p, i) => { const near = c.pts[i === 0 ? 1 : i - 1]?.y ?? p.y, under = c.other ? p.y < c.other.pts[i].y : p.y < near; g += `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="3" fill="${A}"/>`; if (show.has(i)) g += t(X(i), Y(p.y) + (under ? 16 : -8), f(p.y), `text-anchor="middle" font-weight="700" style="fill:${A}"`); if (i === 0 || i === e || c.pts.length <= 6 || (i % 2 === 0 && i < e - 1)) g += t(X(i), H - 6, p.x, 'text-anchor="middle"'); });
-    if (c.other) for (const i of [0, e]) { const under = c.pts[i].y < c.other.pts[i].y; g += t(X(i), Y(c.other.pts[i].y) + (under ? -8 : 16), f(c.other.pts[i].y), 'text-anchor="middle"'); }
   }
   const key = c.other && c.name ? `<div class="chk"><span style="color:${A}">■</span> ${esc(c.name)} &nbsp; <span style="opacity:.6">■</span> ${esc(c.other.name)}</div>` : "";
   const d = niceDate(c.as_of), alt = `${c.title}: ${c.pts.map((p) => `${p.x} ${f(p.y)}`).join(", ")}`;
   return `<figure class="ch"><figcaption>${esc(c.title)}</figcaption>${key}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(alt)}">${g}</svg><div class="chn">${c.note ? `${esc(c.note)} ` : ""}${esc(c.source)}${d ? `, through ${d}` : ""}.</div></figure>`;
 }
-export const CHART_CSS = `.ch{margin:18px 0 6px;max-width:460px}.ch figcaption{font-weight:650;font-size:15px;margin-bottom:6px}.ch svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}.chk,.chn{font-size:13px;color:var(--mut,#75695a)}.chk{margin-bottom:6px}.chn{margin-top:6px}`;
+export const CHART_CSS = `${STRIP_CSS}${TREND_CSS}.ch.hc{max-width:560px}.hc .chn{font-size:14px}.ch.hc figcaption{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0;text-wrap:balance}.chs{color:var(--mut);font-size:15px;line-height:1.4;margin:4px 0 10px}.ch{margin:18px 0 6px;max-width:460px}.ch figcaption{font-weight:650;font-size:15px;margin-bottom:6px}.ch>svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}.chk,.chn{font-size:13px;color:var(--mut,#75695a)}.chk{margin-bottom:6px}.chn{margin-top:6px}`;
