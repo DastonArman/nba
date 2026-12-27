@@ -1,4 +1,6 @@
 import { USERS } from "./auth";
+import { APP_CSS, APP_JS } from "./app";
+import { iconPath, MANIFEST_PATH, NAME } from "./appicon";
 import { FONT_PATH } from "./font";
 
 export const esc = (s: unknown) =>
@@ -16,7 +18,7 @@ const CSS = `
 :root{color-scheme:light;--bg:#fff;--card:#fff;--fg:#0c1220;--mut:#5b6474;--body:#3a4352;--line:#e8eaee;--pale:#eef1f5;--chip:#eef1f5;--acc:#0c1220;--say:#ffe14d;--warn:#b3261e;--dock:63px}
 @view-transition{navigation:auto}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{-webkit-text-size-adjust:100%}body{overflow-wrap:break-word;margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 Wix,system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:16px 18px calc(var(--dock) + 24px + env(safe-area-inset-bottom))}
+main{max-width:640px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(var(--dock) + 24px + env(safe-area-inset-bottom))}
 h1,h2,h3{line-height:1.18;letter-spacing:-.02em;text-wrap:balance}h1{font-size:28px;font-weight:700;letter-spacing:-.03em;margin:0 0 6px}h2{font-size:20px;font-weight:700;margin:32px 0 8px}h3{font-size:17px;font-weight:600;margin:22px 0 6px}
 .sub,.meta,footer,.src{color:var(--mut);font-size:15px}.src{font-size:14px;margin-top:24px}
 a{color:inherit;text-underline-offset:3px}:focus-visible{outline:3px solid #2f6bff;outline-offset:2px}
@@ -54,7 +56,8 @@ details.srcs{margin-top:16px;font-size:15px}details.srcs summary,.bd summary,det
 #sheet .grab{all:unset;display:block;width:100%;height:32px;margin:-10px 0 4px;cursor:grab;touch-action:none}#sheet .grab:before{content:"";display:block;width:38px;height:5px;border-radius:9px;background:#c9cfd8;margin:0 auto;position:relative;top:12px}#sheet:focus{outline:0}
 #sheet h3{font-size:22px;font-weight:700;margin:0 0 14px}#sheet p{font-size:17px;color:var(--body);margin:0 0 12px;max-width:38ch}.sv{display:flex;gap:36px;margin-bottom:14px}.sv b{display:block;font-size:44px;line-height:1;letter-spacing:-.04em}.sv b small{font-size:20px;letter-spacing:-.02em}.sv span{display:flex;align-items:center;gap:6px;margin-top:6px}
 @media(min-width:700px){#sheet{margin:auto;border-radius:20px}}
-@media(prefers-reduced-motion:reduce){*,*::before,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}`;
+@media(prefers-reduced-motion:reduce){*,*::before,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}
+${APP_CSS}`;
 
 const icon = (d: string, w = 24, sw = 2.2) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ICON = { back: icon('<path d="M15 5l-7 7 7 7"/>', 24, 2.4), games: icon('<path d="M3 13h4l3-7 4 12 3-7h4"/>'), ans: icon('<path d="M5 5h14v10h-8l-4 4v-4H5z"/>'), news: icon('<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5"/>') };
@@ -79,14 +82,22 @@ export const opens = (cls: string, label: string, title: string, card: string) =
 /** Id of the deployed version, set per request. Pages carry it so an open page can tell when a newer one is live. */
 export const build = { id: "dev", test: false };
 
+/** What makes a phone open the site full screen from its home screen (src/appicon.ts). */
+const homeScreen = () => `<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><link rel="icon" type="image/png" sizes="192x192" href="${iconPath(192)}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${NAME}">`;
+const NAV = /^<div class="nav">.*?<\/nav><\/div>/s;
+
+/** A whole page. Its own styles and script are marked data-page: src/app.ts swaps them, with <main>, when someone moves between pages. The bottom bar sits outside <main> so it never moves. A page without the bar (sign in, a shared answer) stands alone and gets neither. */
 export const page = (title: string, inner: string, extra: { script?: string; css?: string; head?: string } = {}) =>
-  new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><link rel="preload" href="${FONT_PATH}" as="font" type="font/woff2" crossorigin><meta name="build" content="${esc(build.id)}"><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${extra.head ?? ""}<style>${CSS}${extra.css ?? ""}</style></head><body><main>${inner}</main>${inner.includes("data-sheet") || inner.includes('id="live"') ? `<dialog id="sheet" tabindex="-1"><button class="grab" aria-label="Close"></button><div></div></dialog><script>${SHEET}</script>` : ""}${extra.script ? `<script>${extra.script}</script>` : ""}</body></html>`,
+{
+  const bar = NAV.exec(inner)?.[0] ?? "", body = inner.slice(bar.length), sheet = !!bar || body.includes("data-sheet");
+  return new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><link rel="preload" href="${FONT_PATH}" as="font" type="font/woff2" crossorigin>${bar ? homeScreen() : ""}<meta name="build" content="${esc(build.id)}"><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${extra.head ?? ""}<style>${CSS}</style><style data-page>${extra.css ?? ""}</style></head><body><main>${body}</main>${bar}${sheet ? `<dialog id="sheet" tabindex="-1"><button class="grab" aria-label="Close"></button><div></div></dialog><script>${SHEET}</script>` : ""}${bar ? `<script>${APP_JS}</script>` : ""}${extra.script ? (bar ? `<script data-page>app.run(({when,every,redo})=>{${extra.script}\n})</script>` : `<script>${extra.script}</script>`) : ""}</body></html>`,
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
+};
 
 export const loginPage = (err = "", open = false) =>
-  page("Sign in", `<h1>NBA</h1><p class="sub">${open ? `For Daston and Deanna. <a href="/">Everyone else can go straight in.</a>` : "Private."}</p>
+  page("Sign in", `<h1>${NAME}</h1><p class="sub">${open ? `For Daston and Deanna. <a href="/">Everyone else can go straight in.</a>` : "Private."}</p>
 <form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${i === 0 ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div>
 <input type="password" name="pw" placeholder="Password" autofocus required><div class="row"><button>Sign in</button></div></form>
-${err ? `<p class="warn">${esc(err)}</p>` : ""}`);
+${err ? `<p class="warn">${esc(err)}</p>` : ""}`, { head: homeScreen() });

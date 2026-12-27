@@ -1,0 +1,101 @@
+/**
+ * Moves around the site in a real browser and fails if a page reloads, loses its place, keeps working after it is left, or drops a tap or an answer (src/app.ts).
+ *   npm run check:app      (draws the pages first; needs Playwright with Chromium)
+ * The pages are the ones scripts/tap-pages.ts draws from saved test data, served here with a stand-in for the live updates, the taps and one slow answer.
+ */
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
+const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div><section class="last">/.exec(h)[1];
+const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/rankings": file("rankings"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
+const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
+let hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null;
+const server = createServer((req, res) => {
+  const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy();
+  const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...more }); res.end(body); };
+  if (path === "/api/live/board") return send(board(P["/"]), "text/html", { "x-build": build });
+  if (path.startsWith("/api/live/game/")) return send(/<div id="live"[^>]*>([\s\S]*?)<\/div><\/main>/.exec(game)[1], "text/html", { "x-build": build });
+  if (path === "/api/taps") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { taps.push(JSON.parse(b)); send("{}", "application/json"); }); }
+  if (path === "/api/chat") return send(`{"rid":"r"}`, "application/json");
+  if (path === "/api/chat/events") { res.writeHead(200, { "content-type": "text/event-stream" }); const w = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`); w({ t: "snap", text: "First half. ", run: { model: "", who: "Daston" } }); finish = () => { w({ t: "text", d: "Second half." }); w({ t: "done", id: 1, qid: 1 }); res.end(); }; return; }
+  if (path.startsWith("/api/")) { res.writeHead(404); return res.end(); }
+  if (signedOut) return send(`<!doctype html><title>Sign in</title><style>@view-transition{navigation:auto}</style><main><h1 id="signin">Sign in</h1></main>`);
+  const h = path.startsWith("/game/") ? game : P[path]; if (!h) { res.writeHead(404, { "content-type": "text/html" }); return res.end("<h1>Nothing here</h1>"); }
+  send(h.replace('name="build" content="dev"', `name="build" content="${build}"`));
+});
+await new Promise((r) => server.listen(0, r)); const BASE = `http://localhost:${server.address().port}`;
+
+const browser = await chromium.launch(); let n = 0, bad = 0;
+const ok = (c, m, x = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
+/** One visit: a phone, opened on a page, marked so that a reload is noticed. */
+async function visit(path = "/", o = {}) {
+  hits = []; taps = []; build = "v1"; down = signedOut = false; finish = null;
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(5000);
+  p.on("pageerror", (e) => errors.push(e.message)); if (o.clock) await p.clock.install();
+  await p.goto(BASE + path); await p.evaluate(() => { window.same = true; });
+  const t = { p, errors, tab: (name) => p.click(`.tabs a:has-text("${name}")`), at: async (path) => { await p.waitForFunction((x) => location.pathname + location.search === x && !document.querySelector("#load.on"), path, { timeout: 4000 }).catch(() => {}); return (await p.evaluate(() => location.pathname + location.search)) === path; }, same: () => p.evaluate(() => window.same === true), y: () => p.evaluate(() => Math.round(scrollY)), on: () => p.evaluate(() => [...document.querySelectorAll(".tabs .on")].map((a) => a.textContent).join()), done: async () => { ok(!errors.length, `${path}: no errors on the page`, errors.join("; ")); await ctx.close(); } };
+  return t;
+}
+
+const tests = {
+  async "tabs and pages"() {
+    const t = await visit(), { p } = t, css = await p.evaluate(() => document.querySelector("style[data-page]").textContent);
+    await t.tab("News"); ok(await t.at("/news") && await t.same(), "News opens without a reload"); ok(await t.on() === "News" && await p.title() === "News", "the bar and the title follow");
+    ok(await p.evaluate((c) => document.querySelectorAll("main").length === 1 && document.querySelectorAll("style[data-page]").length === 1 && document.querySelector("style[data-page]").textContent !== c, css), "one page at a time, with its own styles");
+    await p.click('.nsg [data-k="off"]'); ok(await p.getAttribute('.nsg [data-k="off"]', "aria-pressed") === "true", "its buttons work");
+    await t.tab("Ask"); await t.at("/ask"); await p.click('#modes [data-m="deep"]'); ok(await p.getAttribute('#modes [data-m="deep"]', "aria-pressed") === "true", "Ask's buttons work");
+    await p.goBack(); ok(await t.at("/news") && await t.on() === "News" && await p.getAttribute('.nsg [data-k="off"]', "aria-pressed") === "true", "going back brings the page as it was left");
+    await p.goForward(); ok(await t.at("/ask") && await t.same(), "forward works too");
+    await p.reload(); ok(await t.at("/ask"), "a reload stays on the page"); await p.goBack(); ok(await t.at("/news") && await p.isVisible(".nsg"), "back still works after a reload"); await t.done();
+  },
+  async "a game and back to the same place"() {
+    const t = await visit(), { p } = t; await p.evaluate(() => scrollTo(0, 300)); const y = await t.y(), g = p.locator('main a[href^="/game/"]').nth(6), href = await g.getAttribute("href");
+    hits = []; await g.dispatchEvent("pointerdown"); await p.waitForTimeout(100); ok(!hits.some((h) => h.startsWith("/game/")), "touching a game while scrolling opens nothing");
+    await g.click(); ok(await t.at(href) && await t.same() && await t.y() === 0, "a game opens at its top without a reload"); ok(hits.filter((h) => h === href).length === 1, "and is asked for once");
+    await p.click("main .back"); ok(await t.at("/") && Math.abs(await t.y() - y) < 60 && await t.same(), "its back arrow returns to the same spot", `${await t.y()} not ${y}`);
+    const len = await p.evaluate(() => history.length); await p.goForward(); ok(await t.at(href) && len === await p.evaluate(() => history.length), "and it went back, not on"); await t.done();
+  },
+  async "opened on a game"() { const t = await visit("/game/401900003"); await t.p.click("main .back"); ok(await t.at("/") && await t.same() && await t.on() === "Games", "the back arrow leads home when there is nothing to go back to"); await t.done(); },
+  async "updates only while showing"() {
+    const t = await visit("/", { clock: true }), { p } = t, polls = () => hits.filter((h) => h === "/api/live/board").length;
+    for (const x of ["News", "Games", "News", "Games", "News", "Games"]) { await t.tab(x); await t.at(x === "News" ? "/news" : "/"); } await p.waitForTimeout(100);
+    hits = []; for (let i = 0; i < 3; i++) { await p.clock.runFor(20000); await p.waitForTimeout(60); } ok(polls() === 3, "home updates once every 20 seconds however often it was opened", polls());
+    await t.tab("News"); await t.at("/news"); await p.waitForTimeout(60); hits = []; await p.clock.runFor(60000); await p.waitForTimeout(60); ok(polls() === 0, "and not at all while another page shows", polls());
+    await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(polls() === 1, "and at once when it is come back to", polls());
+    await p.clock.runFor(11 * 60000); await t.tab("News"); await t.at("/news"); await p.clock.runFor(11 * 60000); hits = []; await t.tab("Games"); await t.at("/"); ok(hits.includes("/"), "a page left long ago is fetched again"); await t.done();
+  },
+  async "a tap on a game is saved when leaving at once"() {
+    const t = await visit(), { p } = t; await p.locator('[data-to="1"]').first().click(); await t.tab("News"); await t.at("/news"); await p.waitForTimeout(1100);
+    ok(taps.length === 1 && taps[0].tap === 1, "it is sent once", JSON.stringify(taps)); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await p.locator('[data-to="1"]').first().getAttribute("aria-pressed") === "true", "and still shows"); await t.done();
+  },
+  async "an answer goes on while you look elsewhere"() {
+    const t = await visit("/ask"), { p } = t; await p.fill("#q", "Why are the Knicks slow?"); await p.click("#go"); await p.waitForFunction(() => document.querySelector(".ans")?.textContent.includes("First half"));
+    ok(await p.evaluate(() => app.busy()), "an answer being written counts as something to lose"); await t.tab("Games"); await t.at("/"); build = "newer"; finish = null; await p.evaluate(() => dispatchEvent(new Event("online"))); await p.waitForSelector("#newv"); ok(await t.same(), "so a new version waits for a tap instead of reloading"); build = "v1";
+    for (let i = 0; i < 60 && !finish; i++) await p.waitForTimeout(50); /* the wake-up reconnects the answer */ finish(); await p.waitForTimeout(150); await t.tab("Ask"); await t.at("/ask"); ok(/First half\. Second half\./.test(await p.textContent(".ans")) && await t.same(), "the whole answer is there on return"); ok(!(await p.evaluate(() => app.busy())), "and nothing is left to lose");
+    await p.click('#again a'); await p.waitForFunction(() => !document.querySelector(".ans")); ok(await p.isVisible("#q") && await t.same(), "Ask something else gives an empty question"); await t.done();
+  },
+  async "ask about a story"() {
+    const t = await visit("/news"), { p } = t; await p.locator("[data-sheet]").first().click(); await p.click("#sheet .btn.ghost"); await t.at("/ask");
+    ok((await p.inputValue("#q")).startsWith("What's the story here") && !(await p.evaluate(() => document.getElementById("sheet").open)) && await t.same(), "the card closes and the question is filled in"); await p.goBack(); ok(await t.at("/news") && await p.isVisible("#nl"), "back leads to the news"); await t.done();
+  },
+  async "past questions"() { const t = await visit("/history"), { p } = t; await p.fill("[name=q]", "knicks & nets"); await p.click("main form button"); ok(await t.at("/history?q=knicks+%26+nets") && await t.same(), "a search doesn't reload", p.url()); await p.click("#one"); ok(await t.at("/q/1") && await p.isVisible(".ans"), "an answer opens"); await t.done(); },
+  async "no signal"() {
+    const t = await visit(), { p } = t; down = true; await t.tab("News"); await p.waitForSelector("#oops:not([hidden])"); ok(await t.at("/") && await t.on() === "Games" && await t.same(), "it says so and stays where you were"); down = false; await t.tab("News"); ok(await t.at("/news") && await t.same(), "the next tap works");
+    await p.reload(); await p.evaluate(() => { window.same = true; }); down = true; await p.goBack(); await p.waitForSelector("main button"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "going back without a signal says so"); down = false; await p.click("main button"); await p.waitForSelector("#live"); ok(await t.same(), "and Try again loads it"); await t.done();
+  },
+  async "a newer version or a sign-in page"() {
+    const t = await visit(), { p } = t; build = "newer"; await t.tab("News"); await p.waitForFunction(() => window.same === undefined); ok(await t.at("/news"), "a newer version loads in full"); await p.evaluate(() => { window.same = true; });
+    signedOut = true; await t.tab("Ask"); await p.waitForSelector("#signin"); ok(true, "a sign-in page shows"); await t.done();
+  },
+  async "quick thumbs"() {
+    const t = await visit("/", { motion: true }), { p } = t; for (let i = 0; i < 12; i++) await p.evaluate((i) => document.querySelectorAll(".tabs a")[[1, 2, 0][i % 3]].click(), i); await p.evaluate(() => document.querySelectorAll(".tabs a")[1].click());
+    ok(await t.at("/news") && await t.on() === "News" && await p.locator("main").count() === 1, "the last tap wins"); await t.tab("Games"); await t.at("/"); await p.locator('main a[href^="/game/"]').first().click(); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.click("main .back"); await t.at("/"); await p.waitForTimeout(500);
+    ok(await p.evaluate(() => !document.documentElement.dataset.go) && await p.isVisible("#days"), "the slide finishes and cleans up"); for (let i = 0; i < 15; i++) { await p.evaluate(() => document.querySelector('main a[href^="/game/"],main .back').click()); await p.waitForTimeout(30); } ok(await t.same(), "and many pages in a row never reload"); await t.done();
+  },
+};
+for (const [name, f] of Object.entries(tests)) try { await f(); } catch (e) { bad++; console.log("FAIL", name, String(e).split("\n")[0]); }
+await browser.close(); server.close(); server.closeAllConnections();
+console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);

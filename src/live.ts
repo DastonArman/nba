@@ -5,6 +5,7 @@
  * Nothing here runs on a schedule: opening a page is the only trigger.
  * Pure parsers/renderers are exported for scripts/live-test.ts.
  */
+import { NAME } from "./appicon";
 import { shortNames } from "./shortnames";
 import { caught } from "./log";
 import type { Env } from "./ingest";
@@ -574,11 +575,11 @@ const w=d.w.length>1?at(d.w):null;held.out.textContent=(m?(m>0?d.home:d.away)+" 
 el.addEventListener("pointerdown",e=>{const box=e.target.closest(".wpb"),g=box&&box.closest("[data-drag]");if(!g)return;const out=box.previousElementSibling;held={box,out,was:out.textContent,d:JSON.parse(g.dataset.drag)};box.setPointerCapture(e.pointerId);box.classList.add("on");say(e)});
 el.addEventListener("pointermove",e=>{if(held)say(e)});const drop=()=>{if(!held)return;held.out.textContent=held.was;held.box.classList.remove("on");held=null};el.addEventListener("pointerup",drop);el.addEventListener("pointercancel",drop);
 const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0;const t0=Date.now();
-const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;top:12px;z-index:9;background:#0c1220;color:#fff;border-radius:22px;padding:12px 16px;font-size:15px;text-align:center;cursor:pointer";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
-const fresh=v=>{if(!mine||!v||v===mine||mine==="dev")return;const q=document.getElementById("q"),o=document.getElementById("out");if((q&&q.value)||(o&&o.children.length)||document.activeElement===q)bar();else location.reload()};
-const tick=async(force)=>{if(busy||held||(document.hidden&&!force))return;const fin=el.firstElementChild?.dataset.state==="post";if(fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src,{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();if(held)return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);el.innerHTML=html;seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});chart();fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
+const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:9;background:#0c1220;color:#fff;border-radius:22px;padding:12px 16px;font-size:15px;text-align:center;cursor:pointer";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
+const fresh=v=>{if(!mine||!v||v===mine||mine==="dev"||!el.isConnected)return;if(app.busy())bar();else location.reload()};
+const tick=async(force)=>{if(busy||held||(document.hidden&&!force))return;const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src,{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();if(held)return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);el.innerHTML=html;seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});chart();fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
-setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick(true)});addEventListener("pageshow",()=>tick(true));addEventListener("online",()=>tick(true));tick(true)}`;
+every(tick,20000);every(ages,5000);ages();when(document,"visibilitychange",()=>{if(!document.hidden)tick(true)});when(window,"pageshow",()=>{ages();tick(true)});when(window,"online",()=>tick(true));tick(true)}`;
 
 const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>Games</h1></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
 
@@ -677,7 +678,7 @@ export async function gamesPage(env: Env, who: string | null = null, peek = fals
   const prev = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), was = last.includes(`>${nightTitle(prev)}<`) ? "Last night" : "Earlier"; // the last finished night can be days ago
   return homeHtml(board, last, was, await rankLink(env).catch(() => ""));
 }
-export const homeHtml = (board: string, last: string, was: string, ranks = "") => page("NBA", `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { css: LIVE_CSS + STORY_CSS + LIST_CSS, script: HASH + POLL + LIST_JS });
+export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { css: LIVE_CSS + STORY_CSS + LIST_CSS, script: HASH + POLL + LIST_JS });
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */

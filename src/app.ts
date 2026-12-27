@@ -1,0 +1,73 @@
+/**
+ * Moving between pages without a reload, so the site feels like an app (Daston, Dec 27 2026: "Home screen icon, full screen, no page reloads").
+ *
+ * Every page still works as a normal page: the server sends the same whole page either way. On a tap, this script fetches the next page, puts its <main>, its styles and its title in
+ * place of the old ones, and runs its script. The bottom bar and the slide-up card stay where they are. The page you left is kept as it was, so going back is instant and an answer
+ * being written on Ask carries on. Anything unexpected (a sign-in page, an error, a newer version of the site) falls back to a normal load.
+ *
+ * A page's script runs inside app.run(({when, every, redo}) => ...). Because pages now outlive a tap, it must never listen on document or window, or start a repeating timer, by itself:
+ *   when(document | window, type, fn)  heard only while the page is showing. "pageshow" and "pagehide" also fire when the page is come back to or left.
+ *   every(fn, ms)                      runs only while the page is showing.
+ *   redo()                             loads this page again, now or when it is next opened.
+ * Listeners on the page's own elements are fine. scripts/app-test.ts fails on a page script that breaks this.
+ */
+/** Pages this can swap in. The rest (sign in, account, admin, shared answers) load normally. */
+export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|brief(?:\/off)?(?:\/[\d-]+)?|rankings|ask|history|q\/\d+)?$/;
+/** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer. */
+const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
+
+export const APP_CSS = `main:focus{outline:0}.nav{view-transition-name:nav}.tabs a,.back{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tabs a:active,.back:active{opacity:.5}
+body:before{content:"";position:fixed;z-index:6;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg)}
+#load{position:fixed;z-index:7;top:env(safe-area-inset-top);left:0;right:0;height:3px;overflow:hidden;opacity:0;pointer-events:none}#load.on{opacity:1;transition:opacity .1s .25s}#load:before{content:"";display:block;width:40%;height:100%;background:var(--fg);border-radius:2px}#load.on:before{animation:ld 1s ease-in-out infinite}@keyframes ld{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+#oops{position:fixed;z-index:7;left:16px;right:16px;bottom:calc(var(--dock) + 12px + env(safe-area-inset-bottom));max-width:480px;margin:auto;padding:13px 18px;border-radius:14px;background:var(--fg);color:#fff;font-size:15px;text-align:center}#oops[hidden]{display:none}
+::view-transition{pointer-events:none}[data-go] .wpb{view-transition-name:none}[data-go]::view-transition-group(nav){animation:none}
+[data-go]::view-transition-old(root),[data-go]::view-transition-new(root){mix-blend-mode:normal;animation:.26s cubic-bezier(.2,.8,.2,1) both}
+[data-go=in]::view-transition-old(root){animation-name:off-l}[data-go=in]::view-transition-new(root){animation-name:on-r}[data-go=out]::view-transition-old(root){animation-name:off-r;z-index:1}[data-go=out]::view-transition-new(root){animation-name:on-l}
+@keyframes on-r{from{transform:translateX(100%)}}@keyframes off-l{to{transform:translateX(-25%)}}@keyframes on-l{from{transform:translateX(-25%)}}@keyframes off-r{to{transform:translateX(100%)}}`;
+
+export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content;
+const at=u=>{const x=new URL(u,location.href);return(x.pathname==="/games"?"/":x.pathname)+x.search},id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const view=(d,u)=>({url:at(u),main:d.querySelector("main"),css:d.querySelector("style[data-page]"),title:d.title,on:[...d.querySelectorAll(".tabs a")].findIndex(a=>a.className==="on"),keys:new Set(),hooks:[],timers:[],y:0,left:0,code:null});
+let cur=view(D,location.href),seq=0,ctrl=null,ready=null,mineBack=false,hid=0;const kept=[cur];
+const mark=i=>[...bar.querySelectorAll("a")].forEach((a,j)=>{a.className=i===j?"on":"";i===j?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current")});
+const drop=v=>{v.hooks.forEach(h=>h.t.removeEventListener(h.type,h.g));v.timers.forEach(clearInterval);const i=kept.indexOf(v);if(i>=0)kept.splice(i,1)};
+const fire=(v,type)=>v.hooks.forEach(h=>{if(h.t===window&&h.type===type)h.fn(new Event(type))});
+const run=fn=>{const v=cur;fn({when:(t,type,fn)=>{const g=e=>{if(v===cur)fn(e)};t.addEventListener(type,g);v.hooks.push({t,type,fn,g})},every:(fn,ms)=>v.timers.push(setInterval(()=>{if(v===cur)fn()},ms)),redo:()=>{if(v===cur)go(v.url,{how:"replace",fresh:true,y:scrollY,quiet:true});else drop(v)}})};
+const ui=(()=>{const l=D.createElement("div");l.id="load";D.body.append(l);const o=D.createElement("div");o.id="oops";o.hidden=true;o.setAttribute("role","status");D.body.append(o);return{on:x=>l.classList.toggle("on",x),oops:t=>{o.textContent=t;o.hidden=false;clearTimeout(o.t);o.t=setTimeout(()=>{o.hidden=true},4000)}}})();
+const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),html:await r.text()}));
+// puts a page in place of the one showing. A page seen before comes back as it was left
+const show=(v,o)=>{const u=new URL(o.to||v.url,location.href),k=o.key||(o.how==="replace"&&H.state&&H.state.k)||id();
+if(o.how==="push")H.pushState({k,prev:cur.url},"",u);else if(o.how==="replace")H.replaceState({k,prev:H.state&&H.state.prev},"",u);
+const swap=()=>{const old=cur;if(old!==v){fire(old,"pagehide");old.left=Date.now();old.y=scrollY;D.getElementById("sheet")?.close();old.main.replaceWith(v.main);old.css.replaceWith(v.css);if(o.how!=="push")old.keys.delete(k)}
+v.keys.add(k);cur=v;const i=kept.indexOf(v);if(i>=0)kept.splice(i,1);kept.push(v);if(o.fresh&&old!==v&&old.url===v.url)drop(old);while(kept.length>8)drop(kept[0]);
+D.title=v.title;mark(v.on);scrollTo(0,o.y??v.y);if(!o.quiet){v.main.tabIndex=-1;v.main.focus({preventScroll:true})}
+if(v.code!==null){const s=D.createElement("script");s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow")};
+const calm=!o.dir||!D.startViewTransition||matchMedia("(prefers-reduced-motion:reduce)").matches;if(calm)return swap();
+D.documentElement.dataset.go=o.dir;const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
+const go=async(to,o)=>{const u=new URL(to,location.href),n=++seq;if(ctrl)ctrl.abort();const full=()=>{o.how==="pop"?location.reload():o.how==="replace"?location.replace(u):location.assign(u)};
+let r;const c=ctrl=new AbortController(),timer=setTimeout(()=>c.abort(),20000);if(!o.quiet)ui.on(true);
+try{r=ready&&ready.u===u.pathname+u.search&&Date.now()-ready.t<8000?await ready.p.catch(()=>get(u,c.signal)):await get(u,c.signal)}catch(e){r=null}clearTimeout(timer);ready=null;if(n!==seq)return;ui.on(false);
+if(!r){if(o.quiet)return;mark(cur.on);if(o.how!=="pop")return ui.oops("Couldn’t load that. Try again.");
+const d=new DOMParser().parseFromString('<title>Couldn’t load</title><style data-page></style><main><h1>Couldn’t load this page</h1><p class="sub">Check your signal.</p><p><button type="button">Try again</button></p></main>',"text/html"),v=view(d,u);v.on=cur.on;v.main.querySelector("button").onclick=()=>go(v.url,{how:"replace",fresh:true});return show(v,{...o,fresh:true})}
+if(!r.ok)return full();const d=new DOMParser().parseFromString(r.html,"text/html");if(!d.querySelector(".nav")||d.querySelector("meta[name=build]")?.content!==mine)return full();
+const v=view(d,u);v.code=d.querySelector("script[data-page]")?.textContent??"";show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
+const tab=u=>kept.findLast(v=>v.url===u&&v!==cur&&KEEP[u]&&Date.now()-v.left<KEEP[u]*6e4);
+// going to a place: a tab comes back the way it was left, everything else is fetched
+const open=(href,dir)=>{const u=new URL(href,location.href),url=at(u);if(url===cur.url)return go(u,{how:"replace",fresh:true});const v=!u.hash&&tab(url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);return show(v,{how:"push",dir})}go(u,{how:"push",dir})};
+const linkOf=e=>{const a=e.target.closest?.("a[href]");if(!a||a.target||a.hasAttribute("download")||a.origin!==location.origin||!INSIDE.test(a.pathname))return null;return a};
+const inBar=a=>a.closest(".nav")||a.classList.contains("back");
+H.scrollRestoration="manual";const s=H.state;if(s&&s.k){cur.keys.add(s.k);let y=0;try{y=+sessionStorage.getItem("y:"+s.k)||0}catch(e){}if(y)addEventListener("DOMContentLoaded",()=>scrollTo(0,y))}else{const k=id();cur.keys.add(k);H.replaceState({k,prev:null},"")}
+// only the bar and the back arrow load ahead of the tap: opening a game starts work on the server, so a thumb that is only scrolling must not
+D.addEventListener("pointerdown",e=>{const a=linkOf(e);if(!a||!inBar(a)||at(a.href)===cur.url||tab(at(a.href)))return;const p=get(a.href);p.catch(()=>{});ready={u:a.pathname+a.search,t:Date.now(),p}},{passive:true});D.addEventListener("touchstart",()=>{},{passive:true});
+D.addEventListener("click",e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=linkOf(e);if(!a)return;e.preventDefault();const url=at(a.href);
+if(a.closest(".nav")){if(url===cur.url&&scrollY>0)return scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"});mark([...bar.querySelectorAll("a")].indexOf(a));return open(a.href)}
+if(a.classList.contains("back")){if(H.state&&H.state.prev===url){mineBack=true;return H.back()}return open(a.href,"out")}open(a.href,"in")});
+D.addEventListener("submit",e=>{const f=e.target,u=new URL(f.action,location.href);if(e.defaultPrevented||f.method!=="get"||u.origin!==location.origin||!INSIDE.test(u.pathname))return;e.preventDefault();u.search=new URLSearchParams(new FormData(f));D.activeElement?.blur();open(u.href)});
+addEventListener("popstate",e=>{const url=at(location.href),k=e.state&&e.state.k,dir=mineBack?"out":"";mineBack=false;if(!k){H.replaceState({k:[...cur.keys][0],prev:null},"");if(url===cur.url)return}
+const v=kept.find(v=>v.keys.has(k)&&v.url===url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);if(v!==cur)show(v,{how:"pop",key:k,dir})}else go(location.href,{how:"pop",key:k,dir})});
+const keep=()=>{try{sessionStorage.setItem("y:"+(H.state&&H.state.k),String(Math.round(scrollY)))}catch(e){}};addEventListener("pagehide",keep);
+// an app left in the background for a while opens on what is true now, without anyone refreshing it
+D.addEventListener("visibilitychange",()=>{if(D.hidden){hid=Date.now();keep();return}if(hid&&Date.now()-hid>6e5&&/^\\/(news|brief(\\/off)?)?$/.test(cur.url)&&!D.querySelector("dialog[open]"))go(cur.url,{how:"replace",fresh:true,quiet:true,y:scrollY});hid=0});
+/** true while a kept page holds words someone typed or an answer being written: a reload would lose them */
+const busy=()=>kept.some(v=>[...v.main.querySelectorAll("textarea")].some(t=>t.value)||[...v.main.querySelectorAll(".stat:not(.warn)")].some(s=>s.textContent));
+return{run,busy}})();`;
