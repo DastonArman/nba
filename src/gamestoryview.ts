@@ -1,9 +1,10 @@
 /** How a written explanation looks on a finished game's page, and the list of a night's results. The numbers come from the saved report; the words from gamestory.ts. */
+import { inShort } from "./shortnames";
 import type { Env } from "./ingest";
 import { esc, teamDot } from "./ui";
 import { inksOf, resultRow } from "./rows";
 import { findReports, type GameReport } from "./gamereport";
-import { COUNTS_LUCK, last, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
+import { COUNTS_LUCK, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
 import type { LiveGame } from "./live";
 import { luckVerdict, type HA } from "./livewhy";
 
@@ -12,16 +13,21 @@ const dot = (s: string) => (/[.?!]["”]?$/.test(s) ? s : `${s}.`);
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 export const winner = (g: Pick<LiveGame, "home" | "away">): HA => (g.home.score > g.away.score ? "home" : "away");
 
+/** The saved story with every player called what the rest of the page calls him. The saved words stay as they were checked. */
+export function storyNames(s: GameStory, g: Pick<LiveGame, "players">): GameStory {
+  const all = g.players.map((p) => p.full), say = (t: string) => inShort(t, all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text) });
+  return { ...s, verdict: say(s.verdict), reasons: s.reasons.map(both), last: s.last.map(both), players: s.players.map((p) => ({ ...p, detail: say(p.detail) })), shade: s.shade && { ...s.shade, caption: say(s.shade.caption) } };
+}
 export const storyReasons = (s: GameStory) => `<div class="sec">How it was won</div><div class="st"><ol>${s.reasons.map((x) => `<li><b>${typo(dot(x.head))}</b> ${typo(x.text)}</li>`).join("")}</ol></div>`;
 const UNIT: Record<string, [string, string]> = { pts: ["point", "points"], reb: ["rebound", "rebounds"], ast: ["assist", "assists"], TO: ["turnover", "turnovers"], "3s": ["threes", "threes"], FT: ["free throws", "free throws"], "": ["shots", "shots"] };
 /** A player's big number with what it counts in plain words, so nobody has to know the shorthand. Read from the saved short form ("+10", "2 of 13", "6 TO"), so stories already written say it too. */
 export function plainKey(p: StoryPlayer, g: Pick<LiveGame, "home" | "away">, name: string): { big: string; unit: string; line: string } {
   const us = g[p.side].short, them = g[p.side === "home" ? "away" : "home"].short, pm = /^[+-]?\d+$/.test(p.key) ? Number(p.key) : null;
-  if (pm !== null) return { big: `${name.length + us.length > 26 ? g[p.side].abbr : us} ${p.key.replace("-", "\u2212")}`, unit: "", line: pm > 0 ? `Outscored the ${them} by ${pm} while ${last(name)} played.` : pm < 0 ? `The ${them} outscored them by ${-pm} while ${last(name)} played.` : `The score was even while ${last(name)} played.` };
+  if (pm !== null) return { big: `${name.length + us.length > 26 ? g[p.side].abbr : us} ${p.key.replace("-", "\u2212")}`, unit: "", line: pm > 0 ? `Outscored the ${them} by ${pm} while ${name} played.` : pm < 0 ? `The ${them} outscored them by ${-pm} while ${name} played.` : `The score was even while ${name} played.` };
   const [, n, u] = /^(\d+(?: of \d+)?)\s*(.*)$/.exec(p.key) ?? [], w = UNIT[u ?? "?"]; return w ? { big: n, unit: w[n === "1" ? 0 : 1], line: "" } : { big: p.key, unit: "", line: "" };
 }
 export function storyPlayers(s: GameStory, g: LiveGame): string {
-  const name = new Map(g.players.map((p) => [p.id, p.full])), w = winner(g), ink = inksOf(g);
+  const name = new Map(g.players.map((p) => [p.id, p.name])), w = winner(g), ink = inksOf(g);
   const box = (l: StoryPlayer[], up: boolean) => (l.length ? `<div class="hb ${up ? "up" : "dn"}"><p>${up ? "Helped" : "Hurt"}</p><ul>${l.map((p) => { const n = name.get(p.id) ?? "", k = plainKey(p, g, n), d = [k.line, p.detail].filter(Boolean).join(" "); return `<li><b>${typo(n)}</b><strong>${typo(k.big)}${k.unit ? ` <small>${k.unit}</small>` : ""}</strong>${d ? `<span>${typo(d)}</span>` : ""}</li>`; }).join("")}</ul></div>` : "");
   const team = (t: HA) => { const l = s.players.filter((p) => p.side === t && name.has(p.id)); return l.length ? `<div><h3>${teamDot(ink[t])}${typo(g[t].name)}</h3>${box(l.filter((p) => p.effect === "helped"), true)}${box(l.filter((p) => p.effect === "hurt"), false)}</div>` : ""; };
   return s.players.length ? `<div class="sec">Who made the difference</div><div class="two">${team(w)}${team(w === "home" ? "away" : "home")}</div>` : "";
@@ -37,7 +43,7 @@ export const storySources = (s: GameStory) => (s.sources.length ? `<details clas
 export async function nightResults(env: Env, night: string, peek = false): Promise<string> {
   const l = (await findReports(env, { night, limit: 16 }).catch(() => [] as GameReport[])).sort((a, b) => (a.start < b.start ? -1 : 1)); if (!l.length) return "";
   const said = await Promise.all(l.map((r) => readStory(env, r.id, peek)));
-  return l.map((r, i) => resultRow(r, `/game/${esc(r.id)}${peek ? "?story=1" : ""}`, typo(said[i]?.verdict ?? r.why?.verdict ?? ""), r.period > 4 ? "Overtime." : "")).join("");
+  return l.map((r, i) => resultRow(r, `/game/${esc(r.id)}${peek ? "?story=1" : ""}`, typo((said[i] && inShort(said[i]!.verdict, r.players.map((p) => p.full))) ?? r.why?.verdict ?? ""), r.period > 4 ? "Overtime." : "")).join("");
 }
 const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** Under tonight's games: the last finished night, and the way to earlier ones. Nothing until the explanations are live. */
