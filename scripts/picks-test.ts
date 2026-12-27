@@ -46,7 +46,7 @@ is4(top(facts("lebron james", 1.1, 18, 33, 24), facts("jaylen brown", 1, 20, 32,
 is4(top(facts("ausar thompson", 3.4, 11, 30), facts("cade cunningham", 4, 24, 35, 15), facts("jaden ivey", 0, 18)), "cunningham,thompson", "a defender who drives winning counts, a scorer who doesn't does not");
 is4(["ty jerome", "cedric coward", "zach edey"].map((n) => isStar(facts(n, 0, 10))).join() + top(facts("ty jerome", 2.6, 22, 29, 19), facts("cedric coward", 2.3, 18, 30), facts("zach edey", 2.4, 9, 20.5, 26), facts("cameron boozer", 0.4, 16, 30, 18)), "true,true,truecoward,jerome,edey", "his Grizzlies, and Coward, who plays every night, ahead of Jerome");
 is4(top(facts("jaren jackson", 0.1, 14, 22, 9), facts("lauri markkanen", 1.5, 18, 31, 15), facts("keyonte george", -0.4, 20, 34)), "markkanen,jackson", "his Jazz");
-is4(top(facts("norman powell", 0.3, 21, 29, 20), facts("matas buzelis", -1.3, 16, 31)), "powell", "the Bulls have their All-Star");
+is4(top(facts("norman powell", 0.3, 21, 29, 20), facts("matas buzelis", -1.3, 16, 31), facts("caleb wilson", -0.4, 19, 31, 10)), "powell,wilson", "the Bulls have their All-Star, then the rookie they build around");
 is4(top(facts("tyler herro", 0.5, 21), facts("ryan rollins", -0.4, 13, 26), facts("domantas sabonis", -0.1, 14, 31), facts("zach lavine", -1.1, 20), facts("darius acuff", -2, 25, 37), facts("darius garland", 1.1, 19, 31), facts("brandon ingram", -0.4, 16, 30), facts("brandon miller", 0.9, 20), facts("kon knueppel", 1.4, 3, 6, 1, [81, 18, 31]), facts("bronny james", -5, 2, 5)), "", "nobody on the Bucks, Kings, Clippers or Hornets, his words");
 /* the same query the site runs, on a small database */
 const db = new DatabaseSync(":memory:");

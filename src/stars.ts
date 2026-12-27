@@ -26,9 +26,10 @@ export const FOLLOWED = new Set(["anthony edwards", "lamelo ball", "stephen curr
 
 /**
  * Daston's own calls (Dec 27 2026): "Grizzlies have Coward + Ty Jerome ... Jazz have Markannen + JJJ", "Grizz alsoi have Edey". Coward and Jerome clear the bar by themselves;
- * the other three need this. He also said the Bucks, Kings, Clippers and Hornets "have nobody": BAR is set so that they don't.
+ * the other three need this. Caleb Wilson is our reading of "Bulls have some possible ppl!" and the site's own answer he
+ * then sent (chat_runs 122, best Bulls "now or projected to in the future"): he is the player they build around, back after missing 20 games. He also said the Bucks, Kings, Clippers and Hornets "have nobody": BAR is set so that they don't.
  */
-export const NAMED = new Set(["cedric coward", "ty jerome", "zach edey", "lauri markkanen", "jaren jackson"]);
+export const NAMED = new Set(["cedric coward", "ty jerome", "zach edey", "lauri markkanen", "jaren jackson", "caleb wilson"]);
 
 /** What the page says about a star. A player ESPN calls probable, or says nothing about, is playing; "maybe" also covers a note about a game that is over. */
 export type Playing = "playing" | "maybe" | "doubtful" | "out";
