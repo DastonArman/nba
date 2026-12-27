@@ -134,6 +134,14 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   ok(plain(flat).includes(topLines(saved, saved.why!.edges).head) && saved.why!.verdict.includes("by 13") && saved.why!.rows.every((x) => plain(flat).includes(x.fact) && words.includes(x.fact)), "the page, chat and the brief give the same reasons");
   ok(!reportProblems(saved).length, `the nightly check is happy with it (${reportProblems(saved)})`);
   { const x = copy(saved); x.points!.away.three = { m: 16, a: 45 }; const p = reportProblems(x).join("; "); ok(/16 of 45 in the reasons and 17 of 46/.test(p) && /add up to 124, final 127/.test(p), "the nightly check catches the mismatch that started this"); }
+  { // points off turnovers: Suns at Mavericks, Dec 26 2026, said 28 under the headline and 26 in the table
+    const x = copy(saved), row = (h: number, a: number) => ({ side: "home" as const, tag: "Turnovers", key: "to", f: "to" as const, pts: 3, fact: "", sub: `Points off turnovers: ${x.home.abbr} ${h}, ${x.away.abbr} ${a}.` }), t = x.teams!;
+    x.why!.rows = [row(t.home.offTo, t.away.offTo)]; const same = reportProblems(x); x.why!.rows = [row(t.home.offTo + 2, t.away.offTo)];
+    ok(!same.length && /points off turnovers are/.test(reportProblems(x).join()), "the nightly check catches points off turnovers that disagree");
+    const j = copy(inputs); for (const tm of j.espn.boxscore.teams) for (const st of tm.statistics) if (st.name === "turnoverPoints") st.displayValue = "71";
+    for (const p of j.espn.plays.filter((p: any) => /Bad Pass|Lost Ball|Turnover/i.test(p.type?.text ?? "") && String(p.team?.id) === r.away.id)) p.team.id = r.home.id; // one side gets every turnover, so there is a turnover reason to read
+    const to = buildReport(j, 0).why!.rows.find((q) => q.key === "to"); ok(to && /71/.test(to.sub), `the reasons use the box score's points off turnovers (${to?.sub})`);
+  }
   { // against the stats database's own copy of the box score
     const c = world(390); await reportTick(c.env, night, fetcher); const add = (pts: number) => { c.stats.exec("DELETE FROM snapshots WHERE split = '" + ID + "'; DELETE FROM stat_rows"); c.stats.exec(`INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (9001,'espn','boxscore','2026-27','regular-season','${ID}','2026-12-24','2026-12-24T05:00:00Z','u',1,'ok')`);
       c.stats.prepare("INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,sample,vals,row_hash) VALUES (9001,'player',1,30,?,'h')").run(JSON.stringify({ PTS: pts, "3PTM": three.home.tpm + three.away.tpm, FTM: three.home.ftm + three.away.ftm })); };

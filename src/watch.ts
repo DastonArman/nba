@@ -14,6 +14,8 @@ const NATIONAL = /^(ESPN|ESPN2|ABC|NBC|NBCSN|NBC Sports Network|Peacock|Prime Vi
 const NY_LOCAL = /\b(MSG|YES)\b/i; // ESPN writes e.g. "MSG", "DAZN (YES)"
 const NY_TEAMS = new Set(["18", "17"]); // Knicks, Nets
 
+const NAMES: Record<string, string> = { "lamelo ball": "LaMelo Ball", "lebron james": "LeBron James" }; // the rest are plain capitals
+
 export interface StarRow { name_norm: string; team_espn_id: string | null; status: string | null }
 export interface Tv { chips: string[]; cantWatch: boolean; national: boolean }
 export interface Watch { score: number; tier: "Must watch" | "Maybe" | "Skip"; why: string[] }
@@ -46,7 +48,7 @@ export function watchScore(g: GameRow, stars: StarRow[], tv: Tv): Watch {
   for (const s of stars) {
     if (!s.team_espn_id || !ids.includes(s.team_espn_id)) continue;
     const w = PLAYER_W[s.name_norm]; if (w == null) continue;
-    const name = s.name_norm.replace(/\b\w/g, (c) => c.toUpperCase());
+    const name = NAMES[s.name_norm] ?? s.name_norm.replace(/\b\w/g, (c) => c.toUpperCase());
     const st = g.state === "post" ? "" : String(s.status ?? "");
     if (/^out$/i.test(st)) continue;
     add(/day-to-day|questionable|doubtful/i.test(st) ? w / 2 : w, /day-to-day|questionable|doubtful/i.test(st) ? `${name} (questionable)` : name);

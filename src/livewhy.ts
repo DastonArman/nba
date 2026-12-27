@@ -201,7 +201,7 @@ const pc = (x: number) => Math.round(100 * x);
 const pn = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
 const last = (n: string) => { const p = n.replace(/^[A-Z][A-Za-z']*\.\s+/, ""); return p || n; };
 
-export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; base: WhyBase }
+export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; /** points off turnovers from the box score (finals only), so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; base: WhyBase }
 
 /* ---------- runs ---------- */
 interface Run { side: HA; a: number; b: number; i: number; j: number }
@@ -313,7 +313,7 @@ export function explain(g: WhyInput): Why | null {
   // the count favors one side but the points don't: say both instead of letting them contradict
   const points = (s: HA, o: HA, x: Record<HA, number>, what: string) => { const t = `${g[s].abbr} ${x[s]}, ${g[o].abbr} ${x[o]}`; return x[s] < x[o] ? `But ${what} say otherwise: ${t}.` : `${cap(what)}: ${t}.`; };
   team("to", (s, o) => { const a = box.teams[o].to, b = box.teams[s].to; if (a - b < 2) return null;
-    return { tag: "Turnovers", fact: `${N[o]} ${a} turnovers, ${N[s]} ${b}.`, sub: `${points(s, o, box.offTo, "points off turnovers")}${vsUsual(o, "to", a)}` }; });
+    return { tag: "Turnovers", fact: `${N[o]} ${a} turnovers, ${N[s]} ${b}.`, sub: `${points(s, o, g.offTo ?? box.offTo, "points off turnovers")}${vsUsual(o, "to", a)}` }; });
   team("oreb", (s, o) => { const a = box.teams[s].oreb, b = box.teams[o].oreb; if (a - b < 2) return null;
     return { tag: "Rebounding", fact: `${N[s]} ${a} offensive rebounds, ${N[o]} ${b}.`, sub: `${points(s, o, box.second, "second-chance points")}` }; });
   { // free throws: trips and makes together, since that is how anyone reads the line

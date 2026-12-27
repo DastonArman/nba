@@ -21,6 +21,8 @@ export function reportProblems(r: GameReport): string[] {
   const m = r.home.score - r.away.score, sum = Object.values(r.why.parts).reduce((a, b) => a + b, 0);
   if (Math.abs(sum - m) > 0.01) bad(`the margin split adds up to ${sum.toFixed(1)}, margin ${m}`);
   if (r.luck && Math.abs(r.luck.home - r.luck.away - (m - r.why.parts.threes - r.why.parts.ftmake)) > 1.01) bad("the shooting luck-adjusted score doesn't match the margin split");
+  const to = r.why.rows.find((x) => x.key === "to" && /points off turnovers/i.test(x.sub)); // the row under the headline and the comparison table once said 28 and 26
+  if (to && !(["home", "away"] as const).every((s) => to.sub.includes(`${r[s].abbr} ${r.teams![s].offTo}`))) bad(`points off turnovers are ${r.away.abbr} ${r.teams.away.offTo}, ${r.home.abbr} ${r.teams.home.offTo} in the comparison, but the reasons say: ${to.sub}`);
   if (!gameText(r).includes(`${Math.max(r.home.score, r.away.score)}, `)) bad("the words don't carry the final score");
   return out;
 }

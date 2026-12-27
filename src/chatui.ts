@@ -14,7 +14,7 @@ const whoName = (id: string) => (id.startsWith("v:") ? "You" : USERS.find((u) =>
 /** Sources as shown to whoever asked: visitors get show, speaker and date, never the quote or the link. */
 const sourcesOf = (r: RunRow) => (r.sources ? JSON.parse(r.sources).map(cleanSrc) : []).map((s: object) => (r.user_id.startsWith("v:") ? bareSource(s) : s));
 const when = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
-const modelName = (m: string) => (m.includes("sonnet") ? "Sonnet" : "Haiku");
+const modelName = (m: string) => (m.includes("sonnet") ? "Sonnet" : "");
 
 /** Client script: renders marked answers (⟦n⟧ = source chips), streams /api/chat, handles Go deeper. Plain DOM, no libraries. */
 const JS = String.raw`
@@ -117,7 +117,7 @@ async function attach(rid,v){
  }finally{document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake)}}
 function resumeRun(box,after){try{const j=JSON.parse(localStorage.getItem("nbaRun")||"null");
  if(!j||Date.now()-j.at>900000){localStorage.removeItem("nbaRun");return}
- const c=card({question:j.q,model:"Haiku",who:j.who});box.prepend(c);const v=view(c,ev=>{localStorage.removeItem("nbaRun");if(after)after(c,ev)});
+ const c=card({question:j.q,model:"",who:j.who});box.prepend(c);const v=view(c,ev=>{localStorage.removeItem("nbaRun");if(after)after(c,ev)});
  attach(j.rid,v).finally(()=>{if(v.done)localStorage.removeItem("nbaRun")})}catch(e){}}
 // A visitor's first question of the day: Cloudflare's check, which almost always passes without a tap. True = passed and remembered on this device.
 async function person(key,d){
@@ -177,7 +177,7 @@ function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.cr
   t.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();f.requestSubmit()}});
   t.addEventListener("input",()=>{t.style.height="auto";t.style.height=Math.min(t.scrollHeight,160)+"px"});
   f.onsubmit=e=>{e.preventDefault();const text=t.value.trim();if(b.disabled||text.length<3)return;b.disabled=true;t.value="";t.style.height="auto";t.blur();
-   const c=card({question:text,model:"Haiku",who});conv.insertBefore(c,f);c.scrollIntoView({behavior:"smooth",block:"start"});
+   const c=card({question:text,model:"",who});conv.insertBefore(c,f);c.scrollIntoView({behavior:"smooth",block:"start"});
    ask({question:text,qid},c,ev=>{if(done)done(c,ev)}).finally(()=>{b.disabled=false;if(!c._done&&!t.value)t.value=text})}}
  conv.appendChild(f)}
 `;
@@ -189,7 +189,7 @@ const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.datase
 const deeperOk=${budget.sonnet_ok},replies=${!!budget.follow && budget.haiku_ok};
 const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3||btn.disabled)return;btn.disabled=true;
- const c=card({question:text,model:"Haiku",who:${JSON.stringify(user.name)}});box.prepend(c);
+ const c=card({question:text,model:"",who:${JSON.stringify(user.name)}});box.prepend(c);
  ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
 resumeRun(box,after);replyNote(box);
 q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});` + (board ? POLL : "");
