@@ -13,7 +13,7 @@ import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
-import { boxFrom, matchBox, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
+import { boxFrom, luckScore, LUCK_NOTE, matchBox, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -99,6 +99,8 @@ export interface LiveGame {
   points: Record<"home" | "away", Sources> | null;
   /** Second-chance points: scored after an offensive rebound, before the other team gets the ball. ESPN has no such number, so it is counted from the plays. */
   second: Record<"home" | "away", number> | null;
+  /** The score with normal shooting (luckScore in src/livewhy.ts), now and at each break. Null until there is enough to say. */
+  luck: (LuckScore & { breaks: { period: number; real: LuckScore; luck: LuckScore }[] }) | null;
   id: string; state: "pre" | "in" | "post"; detail: string; period: number; clock: string; start: string;
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
   players: PlayerLine[]; wp: number[]; moments: Moment[]; injuries: { side: "home" | "away"; name: string; status: string }[];
@@ -244,8 +246,9 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: counted === evs ? le.home : home.score }, away: { ...away, score: counted === evs ? le.away : away.score }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, counted, base: whyBase });
   // same leader, one basket apart: the headline follows the score box above it
   const box = home.score - away.score, last = why ? why.diff[why.diff.length - 1].y : 0; if (why && box && Math.sign(box) === Math.sign(last) && Math.abs(box - last) <= 4) why.verdict = why.verdict.replace(/\bby \d+/, `by ${Math.abs(box)}`);
+  const enough = le && (state === "post" || le.t >= 360) && why, luck: LiveGame["luck"] = enough ? { ...luckScore(boxFrom(counted), whyBase, { home: home.score, away: away.score }), breaks: Array.from({ length: le.period - 1 }, (_, i) => { const past = evs.filter((e) => e.period <= i + 1), end = past[past.length - 1], real = { home: end?.home ?? 0, away: end?.away ?? 0 }; return { period: i + 1, real, luck: luckScore(boxFrom(past), whyBase, real) }; }) } : null;
   return {
-    teams: state === "pre" ? null : parseTeamLines(j, home.id), points: evs.length ? sources(counted) : null, second: evs.length ? boxFrom(counted).second : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
+    luck, teams: state === "pre" ? null : parseTeamLines(j, home.id), points: evs.length ? sources(counted) : null, second: evs.length ? boxFrom(counted).second : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), injuries, baseAsOf: null, fetchedAt,
   };
@@ -311,6 +314,7 @@ export function trimQuote(t: string, max = 260): string {
 export const LIVE_CSS = `
 .gl{display:flex;flex-direction:column;gap:12px}
 .sc{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;background:var(--acc);color:#fff;padding:12px 6px;margin-top:4px}
+.sc:has(.lk){grid-template-columns:minmax(0,1fr) 46% minmax(0,1fr)}.tm i,.lk b{white-space:nowrap}@media(max-width:350px){.sc:has(.lk){grid-template-columns:minmax(0,1fr) 36% minmax(0,1fr)}}.lk{grid-column:1/4;display:grid;grid-template-columns:subgrid;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid #ffffff40}.lk b{font:700 24px/1 "Helvetica Neue",Arial,system-ui;font-variant-numeric:tabular-nums}.lk span{font-size:13px;font-weight:700}.lk small{display:block;font-size:11px;line-height:1.3;font-weight:400;opacity:.8;margin-top:2px}
 .tm{font-weight:700;font-size:13px;letter-spacing:.04em}.tm i{display:inline-block;font-style:normal;font:700 38px/1.05 "Helvetica Neue",Arial,system-ui;font-variant-numeric:tabular-nums;border-bottom:3px solid;padding:0 4px;margin-bottom:4px}
 .tm small{display:block;font-weight:400;opacity:.75;font-size:11px;letter-spacing:0}.tm .ab{display:block}
 .clk{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.9}.clk b{display:block;font-size:15px;letter-spacing:.02em}.lv{font-weight:700;font-size:11px}.lv:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;margin-right:5px;vertical-align:1px}
@@ -493,6 +497,9 @@ function fullBox(g: LiveGame): string {
   return `<details class="more"><summary>Full box score</summary><div class="inner">${ls}${t("away")}${t("home")}</div></details>`;
 }
 
+/** The luck-adjusted score, right under the real one so the two read together. */
+const luckRow = (g: LiveGame) => (g.luck ? `<div class="lk"><b>${g.luck.away}</b><span>With normal shooting<small>${esc(LUCK_NOTE)}</small></span><b>${g.luck.home}</b></div>` : "");
+
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null): string {
   const status = g.state === "in" ? `<span class="lv">LIVE</span><b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(periodName(g.period))} ${esc(g.clock)}` : g.period === 2 ? "Half" : `End ${esc(periodName(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
@@ -505,13 +512,13 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
     const w = g.why, mo = w ? whyTable(w.rows, w.heads) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).map((s, k) => top3(g.players, s).map((p, i) => `<div class="pl${k && !i ? " sep" : ""}"><span><span class="dt" style="display:inline-block;margin:0 8px 1px 0;background:${g[s].color}"></span>${esc(p.name)}</span><span>${p.pts} pts</span><span>${esc(secondary(p))}</span></div>`).join("")).join("");
     body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${teamTable(g)}${gameChart(g)}`;
-    if (story && g.state === "post") body = `<p class="vd">${esc(story.verdict)}</p>${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyReasons(story)}${storyPlayers(story, g)}${storyLast(story)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
+    if (story && g.state === "post") body = `<p class="vd">${esc(story.verdict)}</p>${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyReasons(story)}${storyPlayers(story, g)}${storyLast(story, g)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
     body = body + "%%PRE%%" + players + (story ? storySources(story) : "");
   }
   const cite = `ESPN ${g.state === "in" ? "live" : g.state === "post" ? "box score" : "game data"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win % = ESPN model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
   const main = g.state === "pre" ? pre + body : body.replace("%%PRE%%", pre);
-  return `<div class="gl" data-state="${g.state}"><div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}</div>${main}<div class="src">${cite}</div></div>`;
+  return `<div class="gl" data-state="${g.state}"><div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}${luckRow(g)}</div>${main}<div class="src">${cite}</div></div>`;
 }
 
 /** Live status for the board's narrow time column: "10:01 - 4th" becomes the period over the clock; "Halftime" and "End of 2nd" wrap by word. */

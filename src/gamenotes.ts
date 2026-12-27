@@ -1,7 +1,7 @@
 /** Saved game reports in words, for writers: chat's research notes and the daily brief. Reads game_reports only, so a game is told the same way everywhere. */
 import type { Env } from "./ingest";
 import { findReports, type GameReport } from "./gamereport";
-import type { Sources } from "./livewhy";
+import { luckText, luckVerdict, type Sources } from "./livewhy";
 
 const day = (night: string) => new Date(`${night}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const sides = (r: GameReport) => (r.home.score > r.away.score ? (["home", "away"] as const) : (["away", "home"] as const));
@@ -14,6 +14,7 @@ export function gameLine(r: GameReport): string {
 export function gameText(r: GameReport): string {
   const L = [gameLine(r)], order = sides(r), both = (f: (s: "home" | "away") => string) => order.map((s) => `${r[s].abbr} ${f(s)}`).join(", ");
   if (r.why?.rows.length) L.push(`Reasons, biggest first:\n${r.why.rows.map((x) => `- For ${r[x.side].abbr}. ${x.tag}: ${x.fact}${x.sub ? ` ${x.sub}` : ""}`).join("\n")}`);
+  if (r.luck) { const o = { home: r.home.short, away: r.away.short }, b = r.luck.breaks.map((x) => `after ${x.period <= 4 ? `Q${x.period}` : "overtime"} ${luckText(x.luck, o)} (real score ${luckText(x.real, o)})`); L.push(`Score with normal shooting, an estimate with every three and free throw at the shooter's season rate: ${luckText(r.luck, o)}. ${luckVerdict(r.luck, { home: r.home.score, away: r.away.score }, o)}${b.length ? ` At each break: ${b.join("; ")}.` : ""}`); }
   if (r.why?.title) L.push(`How it went: ${r.why.title}.`);
   L.push(`By quarter: ${both((s) => r.lines[s].join("-"))}.`);
   if (r.points) { const p = r.points, spot = (k: keyof Sources, worth: number) => both((s) => `${worth * p[s][k].m} (${p[s][k].m} of ${p[s][k].a})`); L.push(`Points by spot: at the rim ${spot("rim", 2)}; rest of the paint ${spot("paint", 2)}; other twos ${spot("mid", 2)}; threes ${spot("three", 3)}; free throws ${spot("ft", 1)}.`); }
@@ -35,7 +36,7 @@ export function nightAsked(q: string, now: Date): string | null {
   const m = t.match(new RegExp(`\\b(${MON.join("|")})[a-z]*\\.? (\\d{1,2})\\b`)); if (m) { const md = `${String(MON.indexOf(m[1]) + 1).padStart(2, "0")}-${m[2].padStart(2, "0")}`, y = et.getUTCFullYear(); return `${y}-${md}` <= iso(et) ? `${y}-${md}` : `${y - 1}-${md}`; }
   const d = DOW.findIndex((x) => new RegExp(`\\b${x}\\b`).test(t)); return d < 0 ? null : back((et.getUTCDay() - d + 7) % 7 || 7);
 }
-export const GAME_NOTE = "Games already worked out, from the box score and play-by-play. The site's game page shows the same report, so never give another number or reason for these games than what is here and in the passages. \"Usual\" means these shooters' season rates";
+export const GAME_NOTE = "Games already worked out, from the box score and play-by-play. The site's game page shows the same report, so never give another number or reason for these games than what is here and in the passages. For shooting luck, give the score with normal shooting next to the real one, called an estimate, never how many shots should have gone in";
 /** One note on the games a question is about, or null. `teams` are full names, as the stats database spells them. */
 export async function gameNote(env: Env, question: string, teams: string[], now = new Date()): Promise<{ title: string; text: string } | null> {
   if (!ASKS_GAME.test(question)) return null;

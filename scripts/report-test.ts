@@ -6,6 +6,7 @@ import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V,
 import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
 import { reportProblems, syncCheck } from "../src/synccheck";
 import { gameFragment, renderGame } from "../src/live";
+import { luckText, luckVerdict } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -50,6 +51,15 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   }
   ok(r.playsOff > 0 && /Utah 17 of 46 from three/.test(JSON.stringify(r.why!.rows)) && !/16 of 45/.test(JSON.stringify(r.why!.rows)), "the reasons use the same three-point line as the comparison");
   ok(Math.abs(Object.values(r.why!.parts).reduce((a, b) => a + b, 0) - (r.home.score - r.away.score)) < 1e-6, "the margin split adds up to the margin");
+  { // one score with normal shooting, told the same way everywhere, and no counts of shots that "should" have gone in
+    const l = r.luck!, real = { home: r.home.score, away: r.away.score }, o = { home: "Knicks", away: "Jazz" }, html = renderGame(r), says = (h: number, a: number) => luckVerdict({ home: h, away: a }, { home: 91, away: 93 }, o);
+    ok(Math.abs(l.home - l.away - (real.home - real.away - r.why!.parts.threes - r.why!.parts.ftmake)) <= 1.01, `the score with normal shooting matches the margin split (${luckText(l, o)})`);
+    ok(l.breaks.length === r.period - 1 && l.breaks.every((b) => b.real.home > 0 && Math.abs(b.luck.home - b.real.home) < 25), "it is there at each break too");
+    ok(html.includes(`<b>${l.away}</b><span>With normal shooting`) && html.includes(`With normal shooting: ${luckText(l, { home: "NY", away: "UTAH" })}.`) && gameText(r).includes(luckText(l, o)), "the page, its reasons and the writers' notes give the same one");
+    ok(!/Usual for these|would be normal/.test(html + gameText(r)), "no reason counts the shots that should have gone in");
+    ok(/close to even: Knicks 104, Spurs 102/.test(luckVerdict({ home: 104, away: 102 }, { home: 91, away: 93 }, { home: "Knicks", away: "Spurs" })) && /Both teams shot cold, the Knicks more so/.test(says(104, 102)) && /Knicks probably win/.test(says(104, 95)) && /Jazz still win, and by more/.test(says(91, 101)) && /Neither team/.test(says(92, 95)), "the words fit the numbers");
+    ok(reportProblems({ ...r, luck: { ...l, home: l.home + 9 } }).some((x) => /normal shooting/.test(x)), "the daily check catches one that drifts");
+  }
   ok(r.night === "2026-12-23" && r.season === "2026-27" && r.phase === "regular" && r.v === REPORT_V && r.usual === "before", "filed under the night it was watched");
   ok(!/<[a-z]/i.test(JSON.stringify(r)), "facts hold no page markup");
   ok(JSON.stringify(buildReport(copy(inputs), 0)) === JSON.stringify(r), "same inputs, same report");

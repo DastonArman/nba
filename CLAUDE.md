@@ -13,6 +13,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
 | A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
 | Second-chance points in a game | `boxFrom(...).second` in `src/livewhy.ts`, shown from `LiveGame.second` (counted from plays; ESPN has no such number) |
+| The score with normal shooting (luck-adjusted, an estimate) | `luckScore` in `src/livewhy.ts`, shown from `LiveGame.luck`; its words are `luckText` / `luckVerdict`. A better shot model replaces the inside of `luckScore` only. Never show how many shots "should" have gone in |
 | The same game in words, for a writer's notes | `gameText` / `gameLine` in `src/gamenotes.ts` |
 | Why a finished game was won, in writing | `readStory` in `src/gamestory.ts` (written the next morning from the saved report, coach quotes and show clips; it never works out a number the report already has) |
 | A link to one answer, and what it shows without a login | `shareLink` / `sharedRun` in `src/share.ts`, `sharedPage` in `src/chatui.ts` |
