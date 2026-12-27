@@ -5,13 +5,12 @@
    "id": "home",
    "name": "Home page and ask box",
    "kind": "page",
-   "state": "below",
+   "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Live page at 390 px. Clear and quick to read; the round ask box and buttons clash with every other element.",
-   "misses": ["P3: the ask box, its button and the Quick and Deep buttons have rounded corners; everything else is square"],
-   "next": "Give the ask box and the Quick and Deep buttons the same square look as the rest of the site. Bring him two or three phone mocks.",
-   "files": ["src/chatui.ts", "src/ui.ts"],
+   "proof": "New look, The line. Drawn at 320 and 390 px with games on, before tip-off, two games on at once and no games; asking a question tried as far as the send. Not yet used on a real phone.",
+   "next": "Open the question screen on a real iPhone and check that the keyboard never covers the Ask button.",
+   "files": ["src/chatui.ts", "src/ui.ts", "src/font.ts", "src/rows.ts"],
    "pages": ["/"]
   },
   {
@@ -23,8 +22,8 @@
    "bar": 1,
    "proof": "Live board of 12 games at 390 px, with every reason opened. The day before a game only; not seen with games in progress.",
    "estimates": [{"what": "The watch rating uses hand-set weights for teams, players and TV", "since": "2026-12-20", "ends": "Weights learned from what he actually opens"}],
-   "next": "Make the watch label easier to tap: it is about 20 px tall on a phone, and it is the only way to see why a game is rated.",
-   "files": ["src/live.ts", "src/watch.ts"],
+   "next": "Say why a game is rated in words, not points: the card a label opens still reads \"Team quality (records) +66\".",
+   "files": ["src/rows.ts", "src/live.ts", "src/watch.ts"],
    "pages": ["/games", "/api/live/board"],
    "tests": ["scripts/live-test.ts"]
   },
@@ -37,7 +36,7 @@
    "bar": 1,
    "proof": "Dec 22, 25 and 26 at 390 px.",
    "next": "Vary the one-line reasons: 5 of 8 games on Dec 26 said threes \"were the whole gap\".",
-   "files": ["src/gamestoryview.ts", "src/live.ts"],
+   "files": ["src/rows.ts", "src/gamestoryview.ts", "src/live.ts"],
    "pages": ["/games"],
    "tests": ["scripts/story-test.ts"]
   },
@@ -103,7 +102,7 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Seen on 3 finals and 3 live moments. The win chance is ESPN's and says so.",
-   "next": "Mark the biggest swing with the play behind it. Today the labels are runs only. src/gameline.ts is the drawing for the new look (The line, his pick Dec 27); no page uses it yet.",
+   "next": "Mark the biggest swing with the play behind it. Today the labels are runs only. src/gameline.ts draws the small lines and chartBox the big one, both in the new look (The line, his pick Dec 27).",
    "files": ["src/live.ts", "src/gameline.ts"],
    "tests": ["scripts/live-test.ts", "scripts/gameline-test.ts"]
   },

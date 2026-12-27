@@ -223,7 +223,7 @@ function dbs(asOf = "2026-12-24") {
     const html = await (await briefPage(x.env, undefined, morning)).text();
     ok(/Minnesota looks even better once Anthony Edwards returns/.test(html) && /Anthony Edwards is listed as out/.test(html) && !/Monday|Suns/.test(html), "page: headline plus the injury line from code");
     ok(/Full strength is the real test\./.test(html), "page: bold points end with a period");
-    ok(html.indexOf("Full strength") < html.indexOf("<svg") && html.indexOf("<svg") < html.indexOf("Boston guards the rim"), "page: reasons, then graph, then the smaller ones");
+    ok(html.indexOf("Full strength") < html.indexOf('class="bv"') && html.indexOf('class="bv"') < html.indexOf("Boston guards the rim"), "page: reasons, then graph, then the smaller ones");
     ok(/Thinking Basketball, Dec 23/.test(html) && !/private-token|\(audio\)/.test(html), "page: sources by name, never a feed address");
     ok(/looks even better/.test(await briefHome(x.env, morning)), "home page shows today's headline");
     ok(await briefHome(x.env, new Date("2026-12-25T13:00:00Z")) === "", "home page never shows yesterday's as today's");

@@ -176,7 +176,6 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: stri
   return box(`${r.verdict ? `<p class="pv">${esc(r.verdict)}</p>` : ""}${changed.length ? `<p class="chg"><b>Since this was written:</b> ${esc(changed.join(" "))}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
 <div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by Haiku ${esc(saved)} ET, each line checked against those numbers</div>`);
 }
-export const READ_CSS = `.qt{margin:8px 0 0;font-size:14px}.by{font-size:13px;color:var(--mut)}
-.pre .pv{font:700 19px/1.32 Georgia,ui-serif,serif;margin:4px 0 12px;color:var(--fg)}.pre .chg{font-size:14px;margin:0 0 10px;border-left:3px solid var(--acc);padding-left:9px}
-.pre .why td{color:var(--mut)}.pre .why td b{color:var(--fg)}.pre .why td.k{color:var(--fg)}
-details.qs summary{cursor:pointer;font-size:13px;font-weight:700;padding:8px 0}`;
+export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}
+.pre .pv{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:-.025em;margin:4px 0 12px;text-wrap:pretty}.pre .chg{margin:0 0 12px;background:var(--pale);border-radius:12px;padding:12px 14px}
+details.qs summary{cursor:pointer;min-height:44px;line-height:44px;color:var(--mut)}`;

@@ -3,8 +3,9 @@ import { USERS } from "./auth";
 import { bareSource } from "./shortquotes";
 import { cleanShow, cleanSrc, friendlyError, type RunRow } from "./chat";
 import type { SharedRun } from "./share";
-import { esc, nav, page } from "./ui";
+import { back, esc, ICON, nav, page } from "./ui";
 import { LIVE_CSS, POLL } from "./live";
+import { STORY_CSS } from "./gamestoryview";
 import { chartSvg, CHART_CSS } from "./answerchart";
 
 /** The chart is saved as numbers with the run, and drawn again here. */
@@ -102,7 +103,7 @@ async function attach(rid,v){
   try{
    const res=await fetch("/api/chat/events?rid="+rid,{cache:"no-store",signal:ctrl.signal});
    if(res.status===401){location.href="/";return}
-   if(res.status===404){v.err("That question isn't running any more. Open it from History.");return}
+   if(res.status===404){v.err("That question isn't running any more. Open it from Answers.");return}
    if(!res.ok||!res.body)throw 0;
    const rd=res.body.getReader(),dec=new TextDecoder();let buf="";
    const arm=()=>{clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),25000)};arm();
@@ -112,7 +113,7 @@ async function attach(rid,v){
   }catch(e){}
   clearTimeout(timer);
   if(v.done)return;
-  fails++;if(fails>8){v.err("Lost the connection. Open this question from History in a minute.");return}
+  fails++;if(fails>8){v.err("Lost the connection. Open this question from Answers in a minute.");return}
   v.step("Reconnecting");await sleep(Math.min(500*fails,4000))}
  }finally{document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake)}}
 function resumeRun(box,after){try{const j=JSON.parse(localStorage.getItem("nbaRun")||"null");
@@ -151,7 +152,7 @@ async function ask(payload,d,onDone){
      if(j.status==="error"){v.err(j.error||"Couldn't answer that just now.");return}
      v.step("Still working")}}catch(e){}
    await sleep(2000)}
-   if(!v.done)v.err("Taking longer than usual. Open this question from History.")})().finally(()=>{rec=null});return rec};
+   if(!v.done)v.err("Taking longer than usual. Open this question from Answers.")})().finally(()=>{rec=null});return rec};
  const vis=()=>{if(document.visibilityState==="visible"&&!v.done&&id)recover()};
  document.addEventListener("visibilitychange",vis);window.addEventListener("online",vis);
  try{const rd=res.body.getReader(),dec=new TextDecoder();let buf="",pend=null;
@@ -172,7 +173,7 @@ function replyNote(box){try{const j=JSON.parse(localStorage.getItem("nbaReply")|
 // Replies: a question and everything after it sit in one .conv (one box on the page), with one reply field at its end.
 function convOf(c){let g=c.parentNode;if(!g.classList.contains("conv")){g=document.createElement("div");g.className="conv";c.replaceWith(g);g.appendChild(c)}return g}
 function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.createElement("form");f.className="askbox reply";
-  f.innerHTML='<textarea rows="1" maxlength="500" aria-label="Reply to this answer" placeholder="Reply or ask a follow-up"></textarea><button>Send</button>';
+  f.innerHTML='<textarea rows="1" maxlength="500" aria-label="Reply to this answer" placeholder="Ask a follow-up"></textarea><button>Send</button>';
   const t=$("textarea",f),b=$("button",f);
   t.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();f.requestSubmit()}});
   t.addEventListener("input",()=>{t.style.height="auto";t.style.height=Math.min(t.scrollHeight,160)+"px"});
@@ -182,46 +183,44 @@ function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.cr
  conv.appendChild(f)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, budget: { sonnet_ok: boolean; deeper_deep?: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, board = "", brief = "", modes = false, research = false) {
+export function askPage(user: { id: string; name: string; team: string }, budget: { sonnet_ok: boolean; deeper_deep?: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, games: { board: string; last: string } = { board: "", last: "" }, brief = "", modes = false, research = false) {
   const script = JS + "const MODES=" + (modes ? "true" : "false") + ";" + String.raw`
-const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go");let mode="quick";try{mode=["deep","research"].includes(localStorage.getItem("nbaMode"))?localStorage.getItem("nbaMode"):"quick"}catch(e){}
+const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go"),view0=$("#askv");
+const openAsk=()=>{view0.showModal();q.focus()},shut=()=>view0.close();
+document.querySelectorAll(".askb").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();openAsk()}));$("#askx").onclick=shut;
+if(location.hash==="#ask"){history.replaceState(null,"","/");openAsk()}addEventListener("hashchange",()=>{if(location.hash==="#ask"){history.replaceState(null,"","/");openAsk()}});
+let mode="quick";try{mode=["deep","research"].includes(localStorage.getItem("nbaMode"))?localStorage.getItem("nbaMode"):"quick"}catch(e){}
 const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.sonnet_ok},replies=${!!budget.follow && budget.haiku_ok};
 const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk&&!ev.deep);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
-form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3||btn.disabled)return;btn.disabled=true;
+form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3||btn.disabled)return;btn.disabled=true;shut();scrollTo(0,0);
  const c=card({question:text,model:"",who:${JSON.stringify(user.name)}});box.prepend(c);
- ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
+ ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;if(c._done)q.value=""})};
 resumeRun(box,after);replyNote(box);
-q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});` + (board ? POLL : "");
-  return page("Ask", `${nav("ask")}<div class="hero"><h1>Ask about the NBA</h1>
-<form id="f" class="askbox"><textarea id="q" rows="1" placeholder="What are people saying about…" autofocus></textarea>${budget.closed || !budget.haiku_ok ? `<button id="go" disabled>Ask</button>` : `<button id="go">Ask</button>`}</form>${budget.closed || !budget.haiku_ok ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : ""}
-${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true">Quick<small>about 15 s</small></button><button type="button" data-m="deep" aria-pressed="false">Deep<small>30 to 60 s</small></button>${research ? `<button type="button" data-m="research" aria-pressed="false">Research<small>1 to 2 min</small></button>` : ""}</div>` : ""}
-<p class="sub">Answers come from NBA podcasts, newsletters and stats. <a href="/history">Past questions</a></p></div>
-<div id="out"></div>
-${brief}
-${board ? `<section class="tonight"><div id="live" data-src="/api/live/board">${board}</div></section>` : ""}`, { script, css: LIVE_CSS + HOME_CSS + CHART_CSS + BRIEF_HOME_CSS });
+q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});` + (games.board ? POLL : "");
+  const shut = !!budget.closed || !budget.haiku_ok;
+  return page("NBA", `${nav("ask")}<dialog id="askv" aria-label="Ask a question"><button type="button" class="back" id="askx" aria-label="Close">${ICON.close}</button><h1>What do you want to know?</h1>
+<form id="f"><textarea id="q" rows="3" maxlength="500" aria-label="Your question" placeholder="Why are the Knicks giving up so many threes?"></textarea>
+${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true">Quick<small>about 15 sec</small></button><button type="button" data-m="deep" aria-pressed="false">Deep<small>30 to 60 sec</small></button>${research ? `<button type="button" data-m="research" aria-pressed="false">Research<small>1 to 2 min</small></button>` : ""}</div>` : ""}
+<button id="go"${shut ? " disabled" : ""}>Ask</button></form>${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : ""}
+<p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></dialog>
+<div class="home"><div id="out"></div>${games.board ? `<div id="live" data-src="/api/live/board">${games.board}</div>` : ""}${brief}${games.last ? `<section class="last">${games.last}</section>` : ""}</div>`, { script, css: LIVE_CSS + STORY_CSS + HOME_CSS + CHART_CSS + BRIEF_HOME_CSS });
 }
-const ASKBOX_CSS = `#modes{display:flex;gap:8px;margin:10px 0 0}#modes button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 10px;font-size:15px;font-weight:600;color:var(--fg)}#modes button small{display:block;font-weight:400;font-size:12px;color:var(--mut)}#modes button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
-.nug{font-size:13px;color:var(--mut);min-height:36px;line-height:18px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.askbox{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 6px;box-shadow:0 1px 3px #0000000d;text-align:left}
-.askbox textarea{border:0;background:transparent;min-height:44px;resize:none;padding:10px;font-size:16px}.askbox textarea:focus{outline:none}.askbox:focus-within{border-color:var(--acc)}
-.askbox button{flex:none;border-radius:12px}.askbox+.warn{font-size:14px;margin:8px 0 0}.reply textarea{overflow-y:auto}
-.conv{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);padding:16px 18px;margin:14px 0 24px}
-.conv .card,#out .conv .card:first-child{background:none;border:0;padding:0;margin:0;overflow:visible}
-.conv .card~.card{margin-top:26px}.conv .at:empty{display:none}
-.conv .card~.card .who{justify-content:flex-end;margin-bottom:4px}.conv .card~.card .tag:not(.d2){display:none}
-.conv .card~.card .q{font:600 16px/1.4 "Helvetica Neue",Arial,system-ui;width:fit-content;max-width:88%;margin:0 0 14px auto;padding:9px 13px;background:var(--bg)}
-.acts .shr{margin-right:-14px}.conv .reply{margin-top:20px;box-shadow:none}`;
-const HOME_CSS = `.hero{text-align:center;padding:40px 0 18px}.hero h1{font-size:30px;margin-bottom:18px}.hero .sub{margin-top:10px}
-${ASKBOX_CSS}.tonight{margin-top:34px}#out .card:first-child{margin-top:8px}`;
+const ASKBOX_CSS = `#modes{display:flex;gap:8px;margin:12px 0 0}#modes button{flex:1;min-width:0;background:var(--pale);border-radius:14px;padding:9px 6px;color:var(--fg)}#modes button small{display:block;font-weight:400;font-size:14px;color:var(--mut)}#modes button[aria-pressed=true]{background:#fff;box-shadow:inset 0 0 0 2px var(--fg)}
+.nug{color:var(--mut);font-size:15px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}
+.conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:21px}.acts .shr{margin-right:-14px}`;
+const HOME_CSS = `#askv{width:100%;max-width:none;height:100%;max-height:none;margin:0;border:0;padding:16px max(18px,calc(50vw - 302px));color:var(--fg)}#askv h1{margin:6px 0 14px}#askv textarea{resize:none;font-size:20px;line-height:1.35;border-radius:18px;padding:14px 16px}#go{width:100%;height:52px;border-radius:26px;margin-top:12px}
+${ASKBOX_CSS}.home{display:flex;flex-direction:column}.home #live,.home #live>div{display:contents}.home .one{order:1}.home .bl{order:2}.home .rest{order:3}.home .last{order:4}.home .err{order:1}#out:not(:empty){margin-bottom:34px;padding-bottom:26px;border-bottom:1px solid var(--line)}`;
 
+const TOP_CSS = `.top{display:flex;justify-content:space-between;align-items:center;min-height:44px}.top h1{margin:0}.top a{display:inline-block;padding:11px 0;color:var(--mut)}`;
 /** Snippets are cut from the markdown answer: drop the markup so "**" and "- " never show. */
 export const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/(^|\s)[-•]\s+/g, "$1").replace(/\s+/g, " ").trim();
 export function historyPage(rows: { qid: number; user_id: string; question: string; at: number; model: string; snip: string | null; status: string }[], q: string, next: number | null, sub = "Everything either of you has asked.") {
-  return page("History", `${nav("history")}<h1>History</h1><p class="sub">${sub}</p>
+  return page("Answers", `${nav("history")}<div class="top"><h1>Answers</h1><a href="/account">Account</a></div><p class="sub">${sub}</p>
 <form class="s" method="get" action="/history"><input type="text" name="q" value="${esc(q)}" placeholder="Search questions"><button>Search</button></form>
-<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta">${r.user_id.startsWith("v:") ? "" : `<span class="tag">${esc(whoName(r.user_id))}</span> `}${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="meta">Nothing yet.</p>`}</div>
-${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q)}&` : ""}before=${next}">Older</a></p>` : ""}`);
+<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta">${r.user_id.startsWith("v:") ? "" : `<span class="tag">${esc(whoName(r.user_id))}</span> `}${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="sub">${q ? `Nothing matches “${esc(q)}”.` : `No questions yet. <a href="/#ask">Ask the first one.</a>`}</p>`}</div>
+${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q)}&` : ""}before=${next}">Older</a></p>` : ""}`, { css: TOP_CSS });
 }
 
 export function runJson(r: RunRow) {
@@ -237,7 +236,7 @@ RUNS.forEach((r,i)=>{if(i&&r.deeper)r.label="Go deeper";box.appendChild(card(r))
 RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,()=>location.reload()))}});
 const haiku=box.firstChild;if(haiku&&!RUNS.some(r=>r.deeper))deeperBtn(haiku,${first.qid},box,${budget.sonnet_ok && !(budget.deeper_deep && first.deep)});
 if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.sonnet_ok}&&!ev.deep)};replyBox(box,${first.qid},${JSON.stringify(who)},done)}`;
-  return page(first.question, `${nav("history")}<p class="meta"><a href="/history">← History</a></p><div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
+  return page(first.question, `${nav("history")}${back("/history", "All answers")}<div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
 }
 
 /** What someone without a login sees at a shared link: one question, its answer and chart, and the names of the shows behind it. No quotes, no links, no names of who asked. */

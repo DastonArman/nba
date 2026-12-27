@@ -268,7 +268,7 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   const fetcherFor = (state: string, id: string) => (async (u: string) => { urls.push(String(u)); return new Response(JSON.stringify(String(u).includes("scoreboard") ? { events: [ev("403"), ev("404")] } : summary(state, id))); }) as unknown as typeof fetch;
   let q0 = 0;
   const fake = await gameFragment(env, "405", { fetcher: fetcherFor("in", "405"), waitUntil: () => { q0++; }, budgetOk: async () => true });
-  ok(fake.includes("isn't on tonight's board") && q0 === 0 && !urls.some((u) => u.includes("summary")), "id not on the board: no summary fetch, no build");
+  ok(fake.includes("isn't on tonight's list") && q0 === 0 && !urls.some((u) => u.includes("summary")), "id not on the board: no summary fetch, no build");
   for (const [state, id, expect] of [["in", "403", 1], ["post", "404", 0]] as const) {
     let queued = 0;
     const html2 = await gameFragment(env, id, { fetcher: fetcherFor(state, id), waitUntil: () => { queued++; }, budgetOk: async () => true });

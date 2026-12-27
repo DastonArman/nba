@@ -1,4 +1,5 @@
 import { USERS } from "./auth";
+import { FONT_PATH } from "./font";
 
 export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
@@ -6,56 +7,81 @@ export const esc = (s: unknown) =>
 export const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" }) : "never";
 
-/** Site look (Dec 22, Daston's pick X1 + R1): stone page, off-white reading surfaces, walnut for structure only,
- * dark brown for tonight's facts, gray for context, team colors only for teams, red (--call) only for a judgment call. */
+/**
+ * Site look: "The line", Daston's pick of Dec 27 2026. White, one typeface, black type at a few clear sizes. The picture on a page is the game's line (gameline.ts).
+ * Color means one thing each: a team's color is that team, yellow (.mk) is our own judgment, red (--warn) is something broken. Nothing else is colored.
+ */
 const CSS = `
-:root{color-scheme:light;--bg:#e6e2d9;--card:#fbfaf7;--fg:#2b2520;--mut:#6e655c;--line:#d3ccbf;--acc:#3b2f26;--acc2:#3b2f26;--call:#b3301f;--warn:#b3301f;--live:#3b2f26;--chip:#efebe3}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{overflow-wrap:anywhere;margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Helvetica Neue",Arial,system-ui,sans-serif}
-main{max-width:720px;margin:0 auto;padding:22px 18px 90px}
-h1,h2.serif{font:700 26px/1.2 Georgia,ui-serif,serif;margin:0 0 4px;letter-spacing:-.01em}
-h1{font-size:24px}h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:30px 0 8px;font-weight:700}
-.sub,.meta,footer{color:var(--mut);font-size:13px}
-a{color:inherit}a:hover{color:var(--acc);text-decoration-thickness:2px}
-table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;font-weight:500;color:var(--mut);font-size:12px}
-td,th{padding:7px 8px 7px 0;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right}
+@font-face{font-family:Wix;src:url(${FONT_PATH}) format("woff2");font-weight:400 800;font-display:swap}
+:root{color-scheme:light;--bg:#fff;--card:#fff;--fg:#0c1220;--mut:#5b6474;--body:#3a4352;--line:#e8eaee;--pale:#eef1f5;--chip:#eef1f5;--acc:#0c1220;--say:#ffe14d;--warn:#b3261e;--dock:132px}
+@view-transition{navigation:auto}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{-webkit-text-size-adjust:100%}body{overflow-wrap:break-word;margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 Wix,system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 18px calc(var(--dock) + 24px + env(safe-area-inset-bottom))}
+h1,h2,h3{line-height:1.18;letter-spacing:-.02em;text-wrap:balance}h1{font-size:28px;font-weight:700;letter-spacing:-.03em;margin:0 0 6px}h2{font-size:20px;font-weight:700;margin:32px 0 8px}h3{font-size:17px;font-weight:600;margin:22px 0 6px}
+.sub,.meta,footer,.src{color:var(--mut);font-size:15px}.src{font-size:14px;margin-top:24px}
+a{color:inherit;text-underline-offset:3px}:focus-visible{outline:3px solid #2f6bff;outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;font-weight:400;color:var(--mut);font-size:14px}
+td,th{padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right}td,.n,strong,b{font-variant-numeric:tabular-nums}
 form.s{display:flex;gap:8px;margin:18px 0 0}
-input[type=text],input[type=password],select,textarea{width:100%;padding:11px 13px;font:inherit;font-size:16px;border:1px solid var(--acc);border-radius:2px;background:var(--card);color:inherit}
+input[type=text],input[type=password],select,textarea{width:100%;padding:12px 16px;font:inherit;font-size:16px;border:1px solid #c9cfd8;border-radius:14px;background:#fff;color:inherit}
 textarea{resize:vertical;min-height:58px}
-button,.btn{padding:10px 18px;border:0;border-radius:2px;background:var(--acc);color:#fff;font:700 14px "Helvetica Neue",Arial,system-ui;letter-spacing:.02em;cursor:pointer;text-decoration:none;display:inline-block}
-button,.btn,.chip,.tag,.tvc,.wt,.op{white-space:nowrap;overflow-wrap:normal;word-break:normal;flex:none}
-button.ghost,.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:default}
-.item{padding:12px 0;border-bottom:1px solid var(--line)}.item a.t{font-size:17px;text-decoration:none}
-.snip{font-size:14px;color:var(--mut);margin-top:4px}mark{background:#e9dfc9;color:inherit;border-radius:0}
-.nav{display:flex;align-items:center;gap:16px;font:600 13px "Helvetica Neue",Arial,system-ui;letter-spacing:.04em;text-transform:uppercase;margin-bottom:26px;overflow-x:auto}.nav a{text-decoration:none;color:var(--mut);white-space:nowrap;overflow-wrap:normal}.nav a.on{color:var(--fg);font-weight:600}
-.nav .mk{flex:none;width:14px;height:14px;border-radius:0;background:var(--acc);margin-right:4px}.nav .sp{flex:1}@media(max-width:420px){.nav{gap:11px}}
-blockquote{margin:6px 0 0;padding-left:12px;border-left:3px solid var(--line);font-size:14px;color:var(--mut)}.claim{padding:14px 0;border-bottom:1px solid var(--line)}.none{padding:16px;border:1px solid var(--line);border-radius:2px;background:var(--card)}
+button,.btn{min-height:44px;padding:10px 20px;border:0;border-radius:22px;background:var(--fg);color:#fff;font:600 16px/1.4 Wix,system-ui,sans-serif;cursor:pointer;text-decoration:none;display:inline-block;touch-action:manipulation}
+button,.btn,.chip,.tag{white-space:nowrap;flex:none}
+button.ghost,.btn.ghost{background:var(--pale);color:var(--fg)}button:disabled{opacity:.45;cursor:default}
+.mk{background:var(--say);color:var(--fg);padding:1px 6px;border-radius:4px;font-weight:600;font-style:normal;box-decoration-break:clone;-webkit-box-decoration-break:clone}mark{background:var(--say);color:inherit}
+.t{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}
+.item{padding:14px 0;border-bottom:1px solid var(--line)}.item a.t{font-size:17px;text-decoration:none}.snip{font-size:15px;color:var(--body);margin-top:3px}
+blockquote{margin:6px 0 0;padding-left:14px;border-left:2px solid var(--line);color:var(--body)}.claim{padding:14px 0;border-bottom:1px solid var(--line)}.none{color:var(--mut)}
 .scroll{overflow-x:auto}.body{white-space:pre-wrap}.warn{color:var(--warn)}footer{margin-top:40px}
-.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);border-radius:0;padding:16px 18px;margin:14px 0}
-.who{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut);margin-bottom:6px}
-.shr{margin:-13px -14px -13px auto;padding:13px 14px;background:none;color:var(--mut);line-height:0;border-radius:0;-webkit-tap-highlight-color:transparent}.cp{margin-left:auto;align-self:center;font-size:12px;color:var(--mut)}.cp+.shr{margin-left:0}.shr:hover{color:var(--acc)}.shr svg{width:18px;height:18px;display:block}
-.tag{padding:1px 6px;border-radius:0;background:none;border:1px solid var(--line);color:var(--fg);font-weight:700;font-size:11px;letter-spacing:.05em;text-transform:uppercase}.tag.d2{color:var(--mut)}.tag:empty{display:none}
-.q{font:700 19px/1.3 Georgia,ui-serif,serif;margin:0 0 10px}
-.ans h3{font:700 18px/1.3 "Helvetica Neue",Arial,system-ui;color:var(--fg);margin:18px 0 6px}.ans .tw{overflow-x:auto;margin:6px 0 12px}.ans table{font-size:13px;min-width:480px}.ans th{padding-right:10px}.ans p{margin:0 0 10px}.ans ul{margin:0 0 10px;padding-left:20px}.ans li{margin:7px 0;line-height:1.45}
-.chip{display:inline-block;font:12px/1.5 "Helvetica Neue",Arial,system-ui;padding:0 6px;margin:0 2px;border-radius:0;background:var(--chip);color:var(--fg);text-decoration:none;white-space:nowrap;vertical-align:1px}
-.chip:hover{background:var(--acc);color:#fff}
-.card{min-width:0;overflow:hidden}.stat{font-size:13px;color:var(--mut);min-height:18px}
-details.srcs{margin-top:10px;font-size:13px}details.srcs summary{cursor:pointer;color:var(--mut)}details.srcs li{margin:12px 0;list-style:none}details.srcs a.open{display:inline-block;margin-top:6px;font-size:12px;color:var(--acc)}details.srcs ul{padding-left:0}
-.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-.row{display:flex;gap:8px;margin-top:8px;align-items:center}.row select{width:auto;padding:8px 12px;font-size:14px}.row .sp{flex:1}
-.hist a{display:block;text-decoration:none;padding:12px 0;border-bottom:1px solid var(--line)}.hist .t{font:700 16px/1.35 Georgia,ui-serif,serif}
-.starters{display:flex;flex-direction:column;gap:8px;margin-top:16px;align-items:flex-start}.starters button.st{text-align:left;font-weight:500;border-radius:2px;background:var(--card);color:var(--fg);border:1px solid var(--line)}
-.pick{display:flex;gap:8px;margin:10px 0}.pick label{flex:1;text-align:center;padding:10px;border:1px solid var(--line);border-radius:2px;cursor:pointer;background:var(--card)}
-.pick input{display:none}.pick input:checked+span{color:var(--acc);font-weight:700}.pick label:has(input:checked){border-color:var(--acc)}`;
+.card{min-width:0;margin:14px 0}.who{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut);margin-bottom:4px}.stat{font-size:15px;color:var(--mut);min-height:18px}
+.shr{min-height:0;margin:-13px -14px -13px auto;padding:13px 14px;background:none;color:var(--mut);line-height:0;border-radius:0}.cp{margin-left:auto;align-self:center;font-size:14px;color:var(--mut)}.cp+.shr{margin-left:0}.shr svg{width:20px;height:20px;display:block}
+.tag{color:var(--mut);font-size:14px}.tag:empty,.stat:empty{display:none}.meta .tag{margin-right:4px}
+.q{font-size:26px;font-weight:700;line-height:1.2;letter-spacing:-.03em;margin:0 0 14px;text-wrap:balance}
+.ans{font-size:17px;line-height:1.48;color:#262f3e}.ans strong,.ans b{color:var(--fg);font-weight:700}.ans h3{font-size:20px;font-weight:700;color:var(--fg);margin:28px 0 8px}.ans .tw{overflow-x:auto;margin:6px 0 14px}.ans table{font-size:15px;width:max-content;min-width:100%}.ans td{max-width:240px;padding-right:14px}.ans th{padding-right:10px}.ans p{margin:0 0 12px}.ans ul,.ans ol{margin:0 0 12px;padding-left:20px}.ans li{margin:9px 0}.ans li::marker{color:var(--mut)}
+.chip{display:inline-block;font-size:14px;padding:0 7px;margin:0 2px;border-radius:6px;background:var(--pale);text-decoration:none}
+details.srcs{margin-top:16px;font-size:15px}details.srcs summary{cursor:pointer;color:var(--mut);min-height:44px;line-height:44px}details.srcs li{margin:14px 0;list-style:none}details.srcs a.open{display:inline-block;margin-top:4px;padding:8px 0}details.srcs ul{padding-left:0;margin:0}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.row{display:flex;gap:8px;margin-top:10px;align-items:center}.row select{width:auto;padding:8px 12px}.row .sp{flex:1}
+.hist a{display:block;text-decoration:none;padding:15px 0;border-bottom:1px solid var(--line)}.hist .t{all:unset;display:block;font-size:17px;font-weight:600;line-height:1.3}.hist .meta{font-size:14px;margin-top:4px}
+.pick{display:flex;gap:8px;margin:14px 0}.pick label{flex:1;text-align:center;padding:12px;border-radius:14px;cursor:pointer;background:var(--pale)}.pick input{position:absolute;opacity:0}.pick label:has(input:checked){background:var(--fg);color:#fff;font-weight:600}.pick label:has(:focus-visible){outline:3px solid #2f6bff}
+.sg{display:flex;background:var(--pale);border-radius:12px;padding:3px}.sg button{min-height:44px;margin:-3px 0;padding:3px 0;background:none;color:#4b5463;border-radius:0}.sg button span{display:block;padding:7px 12px;border-radius:9px;font-size:14px}.sg [aria-pressed=true]{color:var(--fg)}.sg [aria-pressed=true] span{background:#fff;box-shadow:0 1px 2px rgba(12,18,32,.18)}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);padding:10px 14px env(safe-area-inset-bottom)}.nav>*{max-width:612px;margin:0 auto}
+.askb{display:flex;align-items:center;justify-content:space-between;width:100%;height:52px;padding:0 6px 0 20px;border-radius:26px;background:var(--fg);color:#fff;font-weight:500;font-size:16px;text-decoration:none}.askb svg{box-sizing:content-box;padding:9px;border-radius:50%;background:#fff;color:var(--fg)}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);padding:4px 0 6px}.tabs a{height:52px;display:grid;justify-items:center;align-content:center;gap:1px;color:var(--mut);font-size:13px;font-weight:600;text-decoration:none}.tabs a.on{color:var(--fg)}
+.back{display:inline-grid;place-items:center;width:44px;height:44px;margin:-8px 0 4px -12px;color:var(--fg)}button.back{background:none;padding:0;min-height:0}
+#sheet{width:100%;max-width:520px;margin:auto auto 0;border:0;padding:10px 20px calc(34px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;color:var(--fg);max-height:80vh;overscroll-behavior:contain;transform:translateY(100%);transition:transform .32s cubic-bezier(.2,.9,.25,1),overlay .32s allow-discrete,display .32s allow-discrete}#sheet[open]{transform:none}@starting-style{#sheet[open]{transform:translateY(100%)}}
+#sheet::backdrop{background:rgba(12,18,32,0);transition:background .3s,overlay .3s allow-discrete,display .3s allow-discrete}#sheet[open]::backdrop{background:rgba(12,18,32,.42)}@starting-style{#sheet[open]::backdrop{background:rgba(12,18,32,0)}}
+#sheet .grab{all:unset;display:block;width:100%;height:32px;margin:-10px 0 4px;cursor:grab;touch-action:none}#sheet .grab:before{content:"";display:block;width:38px;height:5px;border-radius:9px;background:#c9cfd8;margin:0 auto;position:relative;top:12px}#sheet:focus{outline:0}
+#sheet h3{font-size:22px;font-weight:700;margin:0 0 14px}#sheet p{font-size:17px;color:var(--body);margin:0 0 12px;max-width:38ch}.sv{display:flex;gap:36px;margin-bottom:14px}.sv b{display:block;font-size:44px;line-height:1;letter-spacing:-.04em}.sv b small{font-size:20px;letter-spacing:-.02em}.sv span{display:flex;align-items:center;gap:6px;margin-top:6px}
+@media(min-width:700px){#sheet{margin:auto;border-radius:20px}}
+@media(prefers-reduced-motion:reduce){*,*::before,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}`;
 
-export const nav = (on: "ask" | "brief" | "games" | "history" | "account" | "none") =>
-  `<div class="nav"><span class="mk"></span><a href="/" class="${on === "ask" ? "on" : ""}">Ask</a><a href="/brief" class="${on === "brief" ? "on" : ""}">Brief</a><a href="/games" class="${on === "games" ? "on" : ""}">Games</a><a href="/history" class="${on === "history" ? "on" : ""}">History</a><span class="sp"></span><a href="/account" class="${on === "account" ? "on" : ""}">Account</a></div>`;
+const icon = (d: string, w = 24, sw = 2.2) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICON = { up: icon('<path d="M12 19V5M6 11l6-6 6 6"/>', 22, 2.6), back: icon('<path d="M15 5l-7 7 7 7"/>', 24, 2.4), close: icon('<path d="M6 6l12 12M18 6L6 18"/>', 22, 2.4), games: icon('<path d="M3 13h4l3-7 4 12 3-7h4"/>'), brief: icon('<path d="M5 6h14M5 11h14M5 16h8"/>'), ans: icon('<path d="M5 5h14v10h-8l-4 4v-4H5z"/>') };
+export const back = (href: string, label: string) => `<a class="back" href="${href}" aria-label="${label}">${ICON.back}</a>`;
+/** A team's dot: the only decoration a team name gets. */
+export const teamDot = (color: string) => `<i class="t" style="background:${esc(color)}"></i>`;
+
+/** The bar at the bottom of every page: the ask box over three places. On home the ask box opens the question screen in place (chatui.ts). */
+export const nav = (on: "ask" | "brief" | "games" | "history" | "account" | "none", ask = "Ask about the NBA") => {
+  const tab = (href: string, me: boolean, ic: string, name: string) => `<a href="${href}"${me ? ' class="on" aria-current="page"' : ""}>${ic}<span>${name}</span></a>`;
+  return `<div class="nav"><a class="askb" href="/#ask"><span>${ask}</span>${ICON.up}</a><nav class="tabs" aria-label="Pages">${tab("/", on === "ask" || on === "games", ICON.games, "Games")}${tab("/brief", on === "brief", ICON.brief, "Brief")}${tab("/history", on === "history" || on === "account", ICON.ans, "Answers")}</nav></div>`;
+};
+
+/** The slide-up card, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. */
+const SHEET = `{const s=document.getElementById("sheet"),body=s.lastElementChild;let y=null;
+document.addEventListener("click",e=>{const b=e.target.closest("[data-sheet]");if(b){const t=b.nextElementSibling;if(t?.localName!=="template")return;body.replaceChildren(t.content.cloneNode(true));s.setAttribute("aria-label",body.querySelector("h3")?.textContent||"");s.showModal();s.scrollTop=0}else if(e.target===s)s.close()});
+const g=s.firstElementChild;g.addEventListener("click",()=>{if(!s.style.transform)s.close()});g.addEventListener("pointerdown",e=>{y=e.clientY;g.setPointerCapture(e.pointerId);s.style.transition="none"});g.addEventListener("pointermove",e=>{if(y!==null)s.style.transform="translateY("+Math.max(0,e.clientY-y)+"px)"});
+const up=e=>{if(y===null)return;const d=e.clientY-y;y=null;s.style.transition="";s.style.transform="";if(d>60)s.close()};g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up)}`;
+/** A button and the card it opens. `card` is HTML. */
+export const opens = (cls: string, label: string, title: string, card: string) => `<button type="button" class="${cls}" data-sheet aria-haspopup="dialog">${label}</button><template><h3>${title}</h3>${card}</template>`;
 
 /** Id of the deployed version, set per request. Pages carry it so an open page can tell when a newer one is live. */
 export const build = { id: "dev", test: false };
 
 export const page = (title: string, inner: string, extra: { script?: string; css?: string; head?: string } = {}) =>
   new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="build" content="${esc(build.id)}"><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${extra.head ?? ""}<style>${CSS}${extra.css ?? ""}</style></head><body><main>${inner}</main>${extra.script ? `<script>${extra.script}</script>` : ""}</body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><link rel="preload" href="${FONT_PATH}" as="font" type="font/woff2" crossorigin><meta name="build" content="${esc(build.id)}"><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${extra.head ?? ""}<style>${CSS}${extra.css ?? ""}</style></head><body><main>${inner}</main>${inner.includes("data-sheet") || inner.includes('id="live"') ? `<dialog id="sheet" tabindex="-1"><button class="grab" aria-label="Close"></button><div></div></dialog><script>${SHEET}</script>` : ""}${extra.script ? `<script>${extra.script}</script>` : ""}</body></html>`,
     { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
 

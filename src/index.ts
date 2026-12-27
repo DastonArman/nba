@@ -50,16 +50,17 @@ import { scoreTick, calibrate, digest } from "./kbscore";
 import { caught } from "./log";
 import { pregameTick } from "./pregame";
 import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
+import { FONT_PATH, fontFile } from "./font";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
-import { boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, queuedReadTick } from "./live";
+import { boardFragment, gameFragment, gamePage, gamesPage, homeGames, nightPage, liveReadTick, queuedReadTick } from "./live";
 
 async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
     `SELECT i.*, s.name source FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
   ).bind(id).first<{ title: string; author: string; url: string | null; published_at: string; ingested_at: string; body: string; source: string }>();
-  if (!r) return page("Not found", `<p><a href="/">← Ask</a></p><p>No such item.</p>`);
-  return page(r.title, `<p class="meta"><a href="/">← Ask</a></p><h1>${esc(r.title)}</h1>
+  if (!r) return page("Not found", `<p><a href="/">← Games</a></p><p>No such item.</p>`);
+  return page(r.title, `<p class="meta"><a href="/">← Games</a></p><h1>${esc(r.title)}</h1>
 <div class="meta">${r.author && r.author !== r.source ? `${esc(r.author)} · ` : ""}${esc(r.source)} · ${fmtDate(r.published_at)}${sourceLink(r.url) ? ` · <a href="${esc(r.url)}">original</a>` : ""} · ingested ${esc(r.ingested_at)} UTC</div>
 <h2>Full text</h2><div class="body">${esc(r.body)}</div>`);
 }
@@ -247,6 +248,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       return Response.json((await env.DB.prepare("SELECT * FROM chat_runs WHERE at >= ? AND status != 'running' AND user_id NOT LIKE 'v:%' ORDER BY id LIMIT ?").bind(since, lim).all()).results);
     }
 
+    if (url.pathname === FONT_PATH) return fontFile();
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData(), uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
       const r = await checkLogin(env, req, uid, pw);
@@ -319,7 +321,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       }
     }
     if (url.pathname === "/") {
-      return askPage(user, await chatBudget(env), await boardFragment(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1", (await getSetting(env, "chat_research")) === "1");
+      return askPage(user, await chatBudget(env), await homeGames(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1", (await getSetting(env, "chat_research")) === "1");
     }
     if (req.method !== "GET" || url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
     const gone = page("Not found", `${nav("none")}<h1>There's no page here</h1><p class="sub">Try <a href="/games">tonight's games</a> or <a href="/">ask a question</a>.</p>`);
