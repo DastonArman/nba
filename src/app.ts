@@ -35,6 +35,8 @@ const fire=(v,type)=>v.hooks.forEach(h=>{if(h.t===window&&h.type===type)h.fn(new
 const run=fn=>{const v=cur;fn({when:(t,type,fn)=>{const g=e=>{if(v===cur)fn(e)};t.addEventListener(type,g);v.hooks.push({t,type,fn,g})},every:(fn,ms)=>v.timers.push(setInterval(()=>{if(v===cur)fn()},ms)),redo:()=>{if(v===cur)go(v.url,{how:"replace",fresh:true,y:scrollY,quiet:true});else drop(v)}})};
 const ui=(()=>{const l=D.createElement("div");l.id="load";D.body.append(l);const o=D.createElement("div");o.id="oops";o.hidden=true;o.setAttribute("role","status");D.body.append(o);return{on:x=>l.classList.toggle("on",x),oops:t=>{o.textContent=t;o.hidden=false;clearTimeout(o.t);o.t=setTimeout(()=>{o.hidden=true},4000)}}})();
 const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),html:await r.text()}));
+// going back, the browser scrolls the page still showing to where the next one was. This undoes it before anything is drawn
+const hold=()=>{const y=scrollY;requestAnimationFrame(()=>scrollTo(0,y))};
 // puts a page in place of the one showing. A page seen before comes back as it was left
 const show=(v,o)=>{const u=new URL(o.to||v.url,location.href),k=o.key||(o.how==="replace"&&H.state&&H.state.k)||id();
 if(o.how==="push")H.pushState({k,prev:cur.url},"",u);else if(o.how==="replace")H.replaceState({k,prev:H.state&&H.state.prev},"",u);
@@ -43,7 +45,7 @@ v.keys.add(k);cur=v;const i=kept.indexOf(v);if(i>=0)kept.splice(i,1);kept.push(v
 D.title=v.title;mark(v.on);scrollTo(0,o.y??v.y);if(!o.quiet){v.main.tabIndex=-1;v.main.focus({preventScroll:true})}
 if(v.code!==null){const s=D.createElement("script");s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow")};
 const calm=!o.dir||!D.startViewTransition||matchMedia("(prefers-reduced-motion:reduce)").matches;if(calm)return swap();
-D.documentElement.dataset.go=o.dir;const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
+D.documentElement.dataset.go=o.dir;if(o.how==="pop")hold();const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
 const go=async(to,o)=>{const u=new URL(to,location.href),n=++seq;if(ctrl)ctrl.abort();const full=()=>{o.how==="pop"?location.reload():o.how==="replace"?location.replace(u):location.assign(u)};
 let r;const c=ctrl=new AbortController(),timer=setTimeout(()=>c.abort(),20000);if(!o.quiet)ui.on(true);
 try{r=ready&&ready.u===u.pathname+u.search&&Date.now()-ready.t<8000?await ready.p.catch(()=>get(u,c.signal)):await get(u,c.signal)}catch(e){r=null}clearTimeout(timer);ready=null;if(n!==seq)return;ui.on(false);
@@ -56,7 +58,8 @@ const tab=u=>kept.findLast(v=>v.url===u&&v!==cur&&KEEP[u]&&Date.now()-v.left<KEE
 const open=(href,dir)=>{const u=new URL(href,location.href),url=at(u);if(url===cur.url)return go(u,{how:"replace",fresh:true});const v=!u.hash&&tab(url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);return show(v,{how:"push",dir})}go(u,{how:"push",dir})};
 const linkOf=e=>{const a=e.target.closest?.("a[href]");if(!a||a.target||a.hasAttribute("download")||a.origin!==location.origin||!INSIDE.test(a.pathname))return null;return a};
 const inBar=a=>a.closest(".nav")||a.classList.contains("back");
-H.scrollRestoration="manual";const s=H.state;if(s&&s.k){cur.keys.add(s.k);let y=0;try{y=+sessionStorage.getItem("y:"+s.k)||0}catch(e){}if(y)addEventListener("DOMContentLoaded",()=>scrollTo(0,y))}else{const k=id();cur.keys.add(k);H.replaceState({k,prev:null},"")}
+// "auto", though the scrolling is done here: with "manual" an iPhone shows a white page under a swipe back whenever the two pages are scrolled differently (WebKit's ViewGestureControllerIOS drops its picture of the page)
+H.scrollRestoration="auto";const s=H.state;if(s&&s.k){cur.keys.add(s.k);let y=0;try{y=+sessionStorage.getItem("y:"+s.k)||0}catch(e){}if(y)addEventListener("DOMContentLoaded",()=>scrollTo(0,y))}else{const k=id();cur.keys.add(k);H.replaceState({k,prev:null},"")}
 // only the bar and the back arrow load ahead of the tap: opening a game starts work on the server, so a thumb that is only scrolling must not
 D.addEventListener("pointerdown",e=>{const a=linkOf(e);if(!a||!inBar(a)||at(a.href)===cur.url||tab(at(a.href)))return;const p=get(a.href);p.catch(()=>{});ready={u:a.pathname+a.search,t:Date.now(),p}},{passive:true});D.addEventListener("touchstart",()=>{},{passive:true});
 D.addEventListener("click",e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=linkOf(e);if(!a)return;e.preventDefault();const url=at(a.href);
@@ -64,7 +67,7 @@ if(a.closest(".nav")){if(url===cur.url&&scrollY>0)return scrollTo({top:0,behavio
 if(a.classList.contains("back")){if(H.state&&H.state.prev===url){mineBack=true;return H.back()}return open(a.href,"out")}open(a.href,"in")});
 D.addEventListener("submit",e=>{const f=e.target,u=new URL(f.action,location.href);if(e.defaultPrevented||f.method!=="get"||u.origin!==location.origin||!INSIDE.test(u.pathname))return;e.preventDefault();u.search=new URLSearchParams(new FormData(f));D.activeElement?.blur();open(u.href)});
 addEventListener("popstate",e=>{const url=at(location.href),k=e.state&&e.state.k,dir=mineBack?"out":"";mineBack=false;if(!k){H.replaceState({k:[...cur.keys][0],prev:null},"");if(url===cur.url)return}
-const v=kept.find(v=>v.keys.has(k)&&v.url===url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);if(v!==cur)show(v,{how:"pop",key:k,dir})}else go(location.href,{how:"pop",key:k,dir})});
+const v=kept.find(v=>v.keys.has(k)&&v.url===url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);if(v!==cur)show(v,{how:"pop",key:k,dir})}else{hold();go(location.href,{how:"pop",key:k,dir})}});
 const keep=()=>{try{sessionStorage.setItem("y:"+(H.state&&H.state.k),String(Math.round(scrollY)))}catch(e){}};addEventListener("pagehide",keep);
 // an app left in the background for a while opens on what is true now, without anyone refreshing it
 D.addEventListener("visibilitychange",()=>{if(D.hidden){hid=Date.now();keep();return}if(hid&&Date.now()-hid>6e5&&/^\\/(news|brief(\\/off)?)?$/.test(cur.url)&&!D.querySelector("dialog[open]"))go(cur.url,{how:"replace",fresh:true,quiet:true,y:scrollY});hid=0});
