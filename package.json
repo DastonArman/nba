@@ -24,11 +24,7 @@
     "test:stuck": "esbuild scripts/stuck-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/stuck-test.cjs --log-level=error && node --no-warnings /tmp/stuck-test.cjs",
     "test:watchdog": "esbuild scripts/watchdog-test.ts --bundle --platform=node --outfile=/tmp/watchdog-test.cjs --log-level=error && node --no-warnings /tmp/watchdog-test.cjs",
     "test:preview": "node scripts/preview-test.mjs",
-<<<<<<< Updated upstream
-    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief briefoff sync names report share story nuggets research headroom notespilot cover preview spend visitor watchdog bigstories stuck parts; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
-=======
-    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync names report share story nuggets research headroom notespilot cover preview spend visitor stuck watchdog bigstories ytwatch parts; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
->>>>>>> Stashed changes
+    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief briefoff sync names report share story nuggets research headroom notespilot cover preview spend visitor watchdog bigstories stuck ytwatch parts; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
     "test:bigstories": "esbuild scripts/bigstories-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/bigstories-test.cjs --log-level=error && node --no-warnings /tmp/bigstories-test.cjs",
     "test:ytwatch": "esbuild scripts/ytwatch-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/ytwatch-test.cjs --log-level=error && node --no-warnings /tmp/ytwatch-test.cjs",
     "test:names": "esbuild scripts/names-test.ts --bundle --platform=node --outfile=/tmp/names-test.cjs --log-level=error && node --no-warnings /tmp/names-test.cjs",
