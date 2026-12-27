@@ -73,7 +73,7 @@ export type Metric = keyof typeof METRICS;
 export const METRIC_KEYS = Object.keys(METRICS) as Metric[];
 export interface Team { id: number; espn: string; name: string; nick: string; city: string; gp: number; v: Record<Metric, number>; rank: Record<Metric, number> }
 export interface Hurt { status: string; comment: string | null; reported: string | null }
-export interface Player { id: number; name: string; team: Team | null; cur: V | null; last: V | null; hurt: Hurt | null }
+export interface Player { id: number; name: string; team: Team | null; cur: V | null; last: V | null; hurt: Hurt | null; /** Games for his team now, when he played for another one earlier this season. */ joined?: number }
 export interface League { teams: Team[]; avg: Record<Metric, number>; players: Player[]; asOf: string }
 
 const div = (a: number, b: number) => (b ? a / b : 0);
@@ -85,12 +85,13 @@ export async function leagueOf(env: Env, now = new Date()): Promise<League> {
   const db = env.STATS_DB; if (!db) throw new Error("stats database is not connected");
   const season = seasonOf(now), y = +season.slice(0, 4), before = `${y - 1}-${String(y % 100).padStart(2, "0")}`;
   const all = async (sql: string, ...b: unknown[]) => (await db.prepare(sql).bind(...b).all<any>()).results;
-  const [tr, pr, inj, snap] = await Promise.all([
+  const [tr, pr, inj, snap, two] = await Promise.all([
     all(`SELECT t.team_id id, t.espn_id espn, t.name, l.split, l.vals FROM teams t JOIN stat_latest l ON l.entity_kind = 'team' AND l.entity_id = t.team_id AND l.source = 'pbpstats' AND l.dataset = 'team_totals' AND l.phase = 'regular' AND l.season = ?`, season),
     all(`SELECT p.player_id id, p.name, p.team_espn_id espn, (SELECT vals FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND season=?1 AND phase='regular' AND split='player' AND entity_kind='player' AND entity_id=p.player_id) cur,
       (SELECT vals FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND season=?2 AND phase='regular' AND split='player' AND entity_kind='player' AND entity_id=p.player_id) last FROM players p WHERE p.active = 1`, season, before),
     all("SELECT player_id id, status, short_comment c, reported_at r FROM injury_latest"),
     all("SELECT MAX(source_as_of) a FROM snapshots WHERE source = 'pbpstats' AND dataset = 'team_totals' AND season = ? AND phase = 'regular' AND status = 'ok'", season), // a team that hasn't played keeps its older row
+    all("SELECT p.player_id id, COALESCE(SUM(CASE WHEN t.espn_id = p.team_espn_id THEN pt.games END), 0) games FROM player_teams pt JOIN players p ON p.player_id = pt.player_id JOIN teams t ON t.team_id = pt.team_id WHERE pt.season = ? GROUP BY p.player_id HAVING SUM(t.espn_id != p.team_espn_id) > 0", season),
   ]);
   const own = tr.filter((r) => r.split === "team"), opp = new Map(tr.filter((r) => r.split === "opponent").map((r) => [r.id, JSON.parse(r.vals) as V]));
   const teams: Team[] = own.filter((r) => opp.has(r.id)).map((r) => {
@@ -103,8 +104,8 @@ export async function leagueOf(env: Env, now = new Date()): Promise<League> {
     avg[m] = teams.reduce((a, t) => a + t.v[m], 0) / 30;
     const all = teams.map((t) => t.v[m]); for (const t of teams) t.rank[m] = placeIn(all, t.v[m], !METRICS[m].low);
   }
-  const byEspn = new Map(teams.map((t) => [t.espn, t])), hurt = new Map(inj.map((r) => [r.id, { status: r.status, comment: r.c, reported: r.r }]));
-  return { teams, avg, asOf: String(snap[0].a), players: pr.map((r) => ({ id: r.id, name: r.name, team: byEspn.get(String(r.espn)) ?? null, cur: r.cur ? JSON.parse(r.cur) : null, last: r.last ? JSON.parse(r.last) : null, hurt: hurt.get(r.id) ?? null })) };
+  const byEspn = new Map(teams.map((t) => [t.espn, t])), joined = new Map(two.map((r) => [r.id, Number(r.games)])), hurt = new Map(inj.map((r) => [r.id, { status: r.status, comment: r.c, reported: r.r }]));
+  return { teams, avg, asOf: String(snap[0].a), players: pr.map((r) => ({ id: r.id, name: r.name, team: byEspn.get(String(r.espn)) ?? null, cur: r.cur ? JSON.parse(r.cur) : null, last: r.last ? JSON.parse(r.last) : null, hurt: hurt.get(r.id) ?? null, joined: joined.get(r.id) })) };
 }
 
 /* ---------- names ---------- */
@@ -135,5 +136,7 @@ function seasonLine(v: V): string {
   const g = v.GamesPlayed || 1, per = (k: string) => f1((v[k] ?? 0) / g), n = shots(v), poss = ((v.OffPoss ?? 0) + (v.DefPoss ?? 0)) / 2;
   return `${g} games, ${Math.round((v.Minutes ?? 0) / g)} min, ${per("Points")} points, true shooting ${p1(v.Points ?? 0, 2 * (n + 0.44 * (v.FTA ?? 0)))}, threes ${v.FG3M ?? 0}/${v.FG3A ?? 0} (${p1(v.FG3M ?? 0, v.FG3A ?? 0)}), twos ${p1(v.FG2M ?? 0, v.FG2A ?? 0)}, shots by area: ${AREAS.map(([, w, k]) => { const a = areaOf(v, k); return `${w} ${p1(a.a, n)}${k === "FG3" ? "" : ` (makes ${p1(a.m, a.a)})`}`; }).join(", ")}; per game: ${per("Assists")} assists, ${per("Turnovers")} turnovers, ${per("Rebounds")} rebounds, ${f1(n / g)} shots, ${per("FTA")} free throws; team ${f1(100 * div(v.PlusMinus ?? 0, poss))} per 100 with him on`;
 }
+/** Too new for his team's season numbers to say much about him. Dec 27 2026: Denver's rank over 29 games was shown as what Dunn's pressure left behind, and he had played 4. */
+export const newHere = (p: Player | undefined, t: Team) => p?.joined !== undefined && p.team?.id === t.id && p.joined < t.gp / 2;
 /** Says only that he is listed. Code writes the injury line itself: the report's own words name games that are over by morning. */
-export const playerLine = (p: Player) => `${p.name}, ${p.team?.name ?? "no team"}. ${p.cur ? `This season: ${seasonLine(p.cur)}.` : "No games this season."}${p.last ? ` Last season: ${seasonLine(p.last)}.` : ""}${p.hurt ? ` On the injury report now (${p.hurt.status}). A separate line will say so.` : ""}`;
+export const playerLine = (p: Player) => `${p.name}, ${p.team?.name ?? "no team"}. ${p.team && p.joined !== undefined ? `Joined during the season: ${p.joined} of the ${p.team.name}' ${p.team.gp} games. ` : ""}${p.cur ? `This season: ${seasonLine(p.cur)}.` : "No games this season."}${p.last ? ` Last season: ${seasonLine(p.last)}.` : ""}${p.hurt ? ` On the injury report now (${p.hurt.status}). A separate line will say so.` : ""}`;

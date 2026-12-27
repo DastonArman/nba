@@ -154,8 +154,8 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Dec 25 and 26 at 390 px. Easy to read in a minute, the chart is clear.",
-   "next": "Check the Dec 27 brief: the first with the fixes for leaving out its main evidence and stating a guess as settled.",
+   "proof": "Dec 25 and 26 at 390 px: easy to read in a minute, the chart is clear. Dec 27 read line by line against its clips and stats: every number right, two lines misled.",
+   "next": "Read the first brief with the Dec 27 fixes: whole-season team ranks were used to judge Dunn, who had played 4 of Denver's 29 games, and a small line added a doubt no clip had while dropping its best number.",
    "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts"],
    "pages": ["/brief"],
    "tests": ["scripts/brief-test.ts"]

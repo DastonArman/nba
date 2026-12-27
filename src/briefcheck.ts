@@ -4,7 +4,7 @@
  */
 import { esc } from "./ui";
 import { windowOf } from "./answernow";
-import { AREAS, areaOf, lastName, METRICS, namesSomeone, plainName, resolve, shots, type Hurt, type League, type Metric, type Player, type Team } from "./briefdata";
+import { AREAS, areaOf, lastName, METRICS, namesSomeone, newHere, plainName, resolve, shots, type Hurt, type League, type Metric, type Player, type Team } from "./briefdata";
 
 export interface Line { tag: string; bold: string; rest: string; flag: string; used: string[] }
 export interface Draft { headline: string; call: string; used: string[]; rows: Line[]; graph: { id: string; title: string } | null; also: Line[]; trade: Line | null }
@@ -149,7 +149,7 @@ export function mainGraph(L: League, d: Draft, who: LeadWho): Graph | null {
       const svg = dumbbell(p, kind === "makes"), have = digits(svg.match(/aria-label="([^"]+)"/)![1]).map((x) => x.n), fine = title && words(title) <= 14 && digits(title).every((x) => have.includes(Math.round(x.n)));
       return { title: fine ? title : kind === "mix" ? `Where ${p.name} shoots from` : `How often ${p.name} scores, by area`, sub: kind === "mix" ? "Share of his shots from each area." : "Share of his shots that go in, by area.", svg };
     }
-    const m = kind as Metric, t = who.teams.find((x) => x.id === id); if (!t || !METRICS[m]) return null;
+    const m = kind as Metric, t = who.teams.find((x) => x.id === id); if (!t || !METRICS[m] || (who.main === "player" && newHere(who.players[0], t))) return null;
     const rankOk = [...title.matchAll(ORD_RE)].every((o) => { const n = ordOf(o[1]); return n === t.rank[m] || (/^[- ](?:worst|lowest|fewest)/i.test(title.slice(o.index! + o[0].length)) && n === 31 - t.rank[m]); });
     const numOk = digits(title.replace(ORD_RE, " ").replace(/76ers/gi, " ")).every((x) => [...ALWAYS, t.v[m], L.avg[m]].some((s) => near(x.n, x.d, s)));
     return { title: title && rankOk && numOk && words(title) <= 14 ? title : `${say(t)}: ${nth(t.rank[m])} of 30`, sub: `${METRICS[m].sub}, all 30 teams.${METRICS[m].low ? " Lower is better." : ""}`, svg: strip(L, m, t) };
