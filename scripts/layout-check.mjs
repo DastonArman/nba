@@ -1,5 +1,5 @@
 /**
- * Finds text that overlaps other text, or runs off the side, at 320 and 390 px. Daston has had to point this out by hand more than once.
+ * Finds text that overlaps other text, runs off the side, or a row too wide for its box, at 320 and 390 px. Daston has had to point this out by hand more than once.
  *   node scripts/layout-check.mjs page.html [more.html | http://localhost:8787/games ...]
  *   node scripts/layout-check.mjs --self   proves it still catches a page with a known overlap (scripts/fixtures/overlap.html)
  * Needs Playwright with Chromium. Text inside a drawing, and a bar fixed over scrolling text, don't count.
@@ -23,6 +23,8 @@ const find = () => {
     const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
     if (x > 2 && y > Math.min(a.r.height, b.r.height) * 0.3) out.push(`overlap: "${a.t}" and "${b.t}"`);
   }
+  // a row wider than the box it sits in: its last piece ends up in the margin or past it
+  for (const e of document.body.querySelectorAll("*")) if (!e.closest("svg,dialog:not([open])") && e.clientWidth > 40 && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display === "flex" && e.clientHeight < 120 && getComputedStyle(e).overflowX === "visible" && e.checkVisibility()) out.push(`too wide for its row: "${e.innerText.trim().replace(/\s+/g, " ").slice(0, 40)}"`);
   return [...new Set(out)];
 };
 
