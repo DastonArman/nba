@@ -4,6 +4,8 @@
  */
 import { esc } from "./ui";
 import { windowOf } from "./answernow";
+import type { Strip } from "./charts";
+import { nick } from "./rows";
 import { AREAS, areaOf, lastName, METRICS, namesSomeone, newHere, plainName, resolve, shots, type Hurt, type League, type Metric, type Player, type Team } from "./briefdata";
 
 export interface Line { tag: string; bold: string; rest: string; flag: string; used: string[] }
@@ -122,15 +124,16 @@ export function injuryNote(name: string, h: Hurt, now: Date): { bold: string; re
 }
 
 /* ---------- graph ---------- */
-export interface Graph { title: string; sub: string; svg: string }
+/** strip: one team against the league, saved as numbers and drawn when the page opens (src/charts.ts). svg: a finished drawing, for shots and for every brief before Dec 28 2026. */
+export interface Graph { title: string; sub: string; svg?: string; strip?: Strip; /** whose strip it is, for its color */ team?: string }
 export interface LeadWho { teams: Team[]; players: Player[]; main?: "player" | "team" }
 const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 const say = (t: Team) => (/^(?:LA|Los Angeles)$/.test(t.city) ? t.nick : t.city);
-function strip(L: League, m: Metric, t: Team): string {
-  const xs = L.teams.map((x) => x.v[m]), lo = Math.min(...xs), hi = Math.max(...xs), X = (a: number) => 22 + ((a - lo) / (hi - lo || 1)) * 276, av = L.avg[m], u = METRICS[m].pct ? "%" : "", px = X(t.v[m]), an = px < 60 ? "start" : px > 260 ? "end" : "middle";
-  const dots = [...L.teams].sort((a, b) => +(a.id === t.id) - +(b.id === t.id)).map((x) => `<circle cx="${X(x.v[m]).toFixed(1)}" cy="50" r="${x.id === t.id ? 6.5 : 4.5}" fill="${x.id === t.id ? "#3b2f26" : "#b9b0a1"}"${x.id === t.id ? "" : ' fill-opacity=".75"'}/>`).join("");
-  return `<svg viewBox="0 0 320 92" role="img" aria-label="${esc(`${METRICS[m].sub}: ${t.name} ${t.v[m].toFixed(1)}${u}, ${nth(t.rank[m])} of 30`)}"><line x1="14" x2="306" y1="50" y2="50" stroke="#b9b0a1"/><line x1="${X(av).toFixed(1)}" x2="${X(av).toFixed(1)}" y1="34" y2="64" stroke="#6e655c" stroke-dasharray="3 2"/><text x="${X(av).toFixed(1)}" y="80" text-anchor="middle" class="g">average ${Math.round(av) || 0}${u}</text>${dots}<text x="${(px + (an === "start" ? -8 : an === "end" ? 8 : 0)).toFixed(1)}" y="28" text-anchor="${an}" class="i b">${esc(t.nick)} ${m === "net" && t.v[m] > 0 ? "+" : ""}${t.v[m].toFixed(1)}${u}</text></svg>`;
-}
+/** Shares of a team's own shots: more isn't better or worse. */
+const TASTE = new Set<Metric>(["threerate", "rimrate"]);
+/** The numbers were read in the morning, so they count games through the night before. */
+const through = (asOf: string) => new Date(Date.parse(`${asOf.slice(0, 10)}T12:00:00Z`) - 86400_000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const stripOf = (L: League, m: Metric, t: Team): Strip => ({ rows: L.teams.map((x) => [nick({ short: x.nick }), +x.v[m].toFixed(3)]), me: nick({ short: t.nick }), pct: METRICS[m].pct, signed: m === "net", label: METRICS[m].sub });
 /** Where his shots come from, or how many go in, this season against last. */
 function dumbbell(p: Player, makes: boolean): string {
   const rows = AREAS.map(([name, , k]) => { const c = areaOf(p.cur!, k), l = areaOf(p.last!, k), r = (a: { m: number; a: number }, n: number) => (makes ? (a.a >= 15 ? (100 * a.m) / a.a : null) : (100 * a.a) / n); return { name, t: r(c, shots(p.cur)), l: r(l, shots(p.last)) }; }).flatMap((r) => (r.t === null || r.l === null ? [] : [{ name: r.name, t: r.t, l: r.l }]));
@@ -152,7 +155,7 @@ export function mainGraph(L: League, d: Draft, who: LeadWho): Graph | null {
     const m = kind as Metric, t = who.teams.find((x) => x.id === id); if (!t || !METRICS[m] || (who.main === "player" && newHere(who.players[0], t))) return null;
     const rankOk = [...title.matchAll(ORD_RE)].every((o) => { const n = ordOf(o[1]); return n === t.rank[m] || (/^[- ](?:worst|lowest|fewest)/i.test(title.slice(o.index! + o[0].length)) && n === 31 - t.rank[m]); });
     const numOk = digits(title.replace(ORD_RE, " ").replace(/76ers/gi, " ")).every((x) => [...ALWAYS, t.v[m], L.avg[m]].some((s) => near(x.n, x.d, s)));
-    return { title: title && rankOk && numOk && words(title) <= 14 ? title : `${say(t)}: ${nth(t.rank[m])} of 30`, sub: `${METRICS[m].sub}, all 30 teams.${METRICS[m].low ? " Lower is better." : ""}`, svg: strip(L, m, t) };
+    return { title: title && rankOk && numOk && words(title) <= 14 ? title : `${say(t)}: ${nth(t.rank[m])} of 30`, sub: `${METRICS[m].sub}, this season through ${through(L.asOf).replace(" ", "\u00a0")}.${TASTE.has(m) ? "" : METRICS[m].low ? " Lower is better." : " Higher is better."}`, strip: stripOf(L, m, t), team: t.espn };
   };
   const [kind, id] = (d.graph?.id ?? "").split(":"), asked = kind ? make(kind, Number(id), d.graph!.title ?? "") : null; if (asked) return asked;
   const said = [d.headline, ...d.rows.map(textOf)];

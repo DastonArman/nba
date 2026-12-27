@@ -47,7 +47,8 @@ function dbs(asOf = "2026-12-24") {
   put("totals", "2026-27", "player", "player", 1, P({})); put("totals", "2025-26", "player", "player", 1, P({ GamesPlayed: 60, FG3A: 520, FG3M: 180, FG2A: 800 }));
   put("totals", "2026-27", "player", "player", 2, P({ GamesPlayed: 4, Minutes: 136, FG2A: 59, FG3A: 45, FG3M: 18 }));
   stats.exec(`INSERT INTO injury_latest VALUES (2,'Out','2026-12-20T20:00Z','Edwards (knee) has been ruled out for Monday''s game against the Suns.','x','h','2026-12-01T00:00Z','2026-12-24T10:00Z')`);
-  kb.exec(`CREATE TABLE jobs_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE sources(id INTEGER PRIMARY KEY, name TEXT);
+  kb.exec(`CREATE TABLE game_reports(event_id TEXT, night TEXT, status TEXT, facts TEXT); INSERT INTO game_reports VALUES ('1','2026-12-20','ok','{"home":{"id":"18","color":"#111111"},"away":{"id":"2","color":"#008348"}}'),('2','2026-12-23','ok','{"home":{"id":"2","color":"#008348"},"away":{"id":"18","color":"#266092"}}');
+  CREATE TABLE jobs_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE sources(id INTEGER PRIMARY KEY, name TEXT);
   CREATE TABLE items(id INTEGER PRIMARY KEY, source_id INT, url TEXT, title TEXT, published_at TEXT, ep_status TEXT DEFAULT 'live'); CREATE TABLE segments(id INTEGER PRIMARY KEY, item_id INT, text TEXT);
   CREATE TABLE positions(id INTEGER PRIMARY KEY, item_id INT, variant TEXT DEFAULT 'main', speaker TEXT, facet TEXT, centrality TEXT, conviction TEXT, speech_act TEXT DEFAULT 'genuine', summary TEXT, said_at TEXT, recorded_at TEXT, status TEXT DEFAULT 'ok');
   CREATE TABLE position_entities(position_id INT, entity TEXT, role TEXT); CREATE TABLE position_quotes(position_id INT, segment_id INT, quote TEXT, role TEXT); CREATE TABLE source_ratings(person TEXT, strength TEXT, rating TEXT);
@@ -167,8 +168,11 @@ function dbs(asOf = "2026-12-24") {
   ok(/allowed/i.test(mainGraph(L, D({ bold: "The defense is strong" }), lead)?.sub ?? ""), "no graph chosen: code picks the one the reasons talk about");
   ok(mainGraph(L, D({ bold: "They play harder", rest: "They rank 19th in points allowed." }, { headline: "Minnesota plays harder now." }), lead) === null, "a stat mentioned in passing does not get a graph");
   ok(mainGraph(L, D({ bold: "They play harder" }, { headline: "Minnesota plays harder now." }), lead) === null, "no graph when none fits");
+  const mg = mainGraph(L, D({}, { graph: { id: `def:${min.id}`, title: "" } }), lead)!;
+  ok(mg.sub === "Points allowed per 100 possessions, this season through Dec\u00a023. Lower is better." && mg.strip?.me === "Wolves" && mg.strip.rows.length === 30, `the chart says which season, the last day counted and which way is better (${mg.sub})`);
+  ok(!/better/.test(mainGraph(L, D({}, { graph: { id: `rimrate:${min.id}`, title: "" } }), lead)!.sub), "a matter of style is not called better or worse");
   const lg = mainGraph(L, D({ bold: "More threes" }, { graph: { id: "mix:1", title: "More threes, less midrange" } }), { teams: [], players: [luka] });
-  ok(lg?.svg.includes("Threes") && !/NaN|undefined/.test(lg.svg), "shot mix graph draws");
+  ok(lg?.svg?.includes("Threes") && !/NaN|undefined/.test(lg.svg), "shot mix graph draws");
   ok(mainGraph(L, D({}, { graph: { id: "mix:2", title: "x" } }), { teams: [], players: [ed] }) === null, "no shot graph from four games");
 
   /* ---------- plan ---------- */
@@ -231,9 +235,10 @@ function dbs(asOf = "2026-12-24") {
     ok(r.usd > 0.02 && r.usd < 0.04, "books what it really cost");
     await briefTick(x.env, morning); ok(sent.length === 2, "never pays twice for a day");
     const html = await (await briefPage(x.env, undefined, morning)).text();
-    ok(/Minnesota looks even better once Anthony Edwards returns/.test(html) && /Anthony Edwards is listed as out/.test(html) && !/Monday|Suns/.test(html), "page: headline plus the injury line from code");
+    ok(/Minnesota looks even better once Anthony Edwards returns/.test(html) && /Anthony Edwards is listed as out/.test(html) && !/Monday|Suns/.test(html.replace(/<svg.*?<\/svg>/gs, "")), "page: headline plus the injury line from code");
     ok(/Full strength is the real test\./.test(html), "page: bold points end with a period");
-    ok(html.indexOf("Full strength") < html.indexOf('class="bv"') && html.indexOf('class="bv"') < html.indexOf("Boston guards the rim"), "page: reasons, then graph, then the smaller ones");
+    ok(html.indexOf("Full strength") < html.indexOf('class="ls"') && html.indexOf('class="ls"') < html.indexOf("Boston guards the rim"), "page: reasons, then graph, then the smaller ones");
+    ok(/class="f"[^>]*>Wolves /.test(html) && html.includes("#266092") && JSON.parse(row(x.kb).brief).graph.svg === undefined, "the chart is saved as numbers, and drawn in the color from the team's latest game");
     ok(/Thinking Basketball, Dec 23/.test(html) && !/private-token|\(audio\)/.test(html), "page: sources by name, never a feed address");
     ok(/looks even better/.test(await briefHome(x.env, morning)), "home page shows today's headline");
     ok(await briefHome(x.env, new Date("2026-12-25T13:00:00Z")) === "", "home page never shows yesterday's as today's");
