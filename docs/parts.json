@@ -126,9 +126,9 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Then read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed.",
+  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed.",
   "misses": [
-   "A2: 7 of the 8 saved reads come from before the reasoning fix, and the fix rests on one read"
+   "A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"
   ],
   "estimates": [
    {
@@ -137,7 +137,7 @@
     "ends": "Injury cost in points (approved)"
    }
   ],
-  "next": "Run pregame_test on 6 real games (today's writer, a second reading, Terra), read them slowly, and switch on the best. pregame_second = 1 turns the second reading on.",
+  "next": "Daston picks the writer: jobs_settings pregame_writer = terra switches it. After that, compare the reads with how the games went.",
   "files": [
    "src/livepre.ts",
    "src/livepack.ts",
@@ -195,11 +195,11 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks is written and switched off (chat_quick_read).",
+  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks was run on 8 real questions (Dec 27): 4 clearly better, 3 about even, 1 slightly narrower (Lakers experts); about 1.9 cents and 14 to 33 s, against 1.5 cents and 12 to 22 s. Off until Daston picks (chat_quick_read).",
   "misses": [
    "A4: said the evidence \"does not establish why Robinson left\"; Go deeper found it in the same library"
   ],
-  "next": "Run the same real questions with chat_quick_read on and off, show Daston the before and after, then switch it on.",
+  "next": "Daston has the before and after. If he says yes, set chat_quick_read = 1.",
   "files": [
    "src/answer*.ts",
    "src/chat.ts"
@@ -232,11 +232,11 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. A switch that makes it give the Deep answer is written and off (chat_deeper_deep).",
+  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. The Deep way was run on 4 real questions (Dec 27): about 6 cents instead of up to 26, organized by the question, and the 15 claims checked against the library all held. Off until Daston picks (chat_deeper_deep).",
   "misses": [
    "A3: most bullets are who said what, a style Daston ruled out for answers"
   ],
-  "next": "Show Daston a before and after, then switch chat_deeper_deep on and remove the Sonnet writer.",
+  "next": "Daston has the before and after. If he says yes, set chat_deeper_deep = 1 and remove the Sonnet writer.",
   "files": [
    "src/chat.ts"
   ],

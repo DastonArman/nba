@@ -3,12 +3,10 @@
  * Each minute the job takes the next missing pair and saves it in kb_report as pregame:test:<game>:<arm>. "evidence" only builds the notes and costs nothing. The rest make paid calls, up to CAP_USD in all.
  */
 import type { Env } from "./ingest";
-import { aiOf } from "./spend";
 import { getSetting, setSetting } from "./jobs";
 import { loadGame } from "./live";
-import { callHaiku, qOf, writeRead } from "./livepre";
+import { askTerra, callHaiku, qOf, writeRead } from "./livepre";
 import { buildPack, packText, READ_SCHEMA, READ_SYSTEM, type PackSide } from "./livepack";
-import { costOf, readChat, WRITERS } from "./writertest";
 import type { Side } from "./live";
 
 export const CAP_USD = 0.3, ARMS = ["evidence", "haiku", "second", "terra"] as const;
@@ -20,13 +18,6 @@ export function todo(setting: string, have: Set<string>): { id: string; arm: Arm
   let j: any; try { j = JSON.parse(setting); } catch { return []; }
   const ids: string[] = (Array.isArray(j?.ids) ? j.ids : []).map(String).filter((x: string) => /^\d{6,12}$/.test(x)).slice(0, 12), arms = ARMS.filter((a) => Array.isArray(j?.arms) && j.arms.includes(a));
   return arms.flatMap((arm) => ids.map((id) => ({ id, arm }))).filter((x) => !have.has(keyOf(x.id, x.arm)));
-}
-
-async function askTerra(env: Env, user: string): Promise<{ data: any; usd: number }> {
-  const ai = aiOf(env), w = WRITERS.terra; if (!ai) throw new Error("no AI binding");
-  const r = readChat(await ai.run(w.model, { messages: [{ role: "system", content: `${READ_SYSTEM}\n\nReply with the JSON only.` }, { role: "user", content: user }], max_completion_tokens: 8000, ...w.extra, response_format: { type: "json_schema", json_schema: { name: "read", strict: true, schema: READ_SCHEMA } } }, { gateway: { id: "default" } }));
-  const usd = costOf("terra", r.inTok, r.outTok);
-  try { return { data: JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)), usd }; } catch { throw Object.assign(new Error(`reply is not JSON: ${r.text.slice(0, 80)}`), { usd }); }
 }
 
 export async function pretestTick(env: Env, now = new Date()): Promise<void> {
