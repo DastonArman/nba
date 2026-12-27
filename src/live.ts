@@ -350,9 +350,9 @@ export const LIVE_CSS = `
 .err{border:1px solid var(--warn);color:var(--warn);background:var(--card);padding:10px 12px;font-size:14px}
 .tk p{margin:8px 0 0;font-size:14px}.tk .by{font-size:13px;color:var(--mut)}
 .bh{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:0 2px 8px}
-.gr{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-top:0;padding:11px 12px}
+.gr{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-top:0;padding:11px 12px}
 .bh+.gr{border-top:3px solid var(--acc)}
-.gr .wh{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);white-space:nowrap}.gr .lvt{color:var(--fg)}.gr .lvt:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-right:4px;vertical-align:1px}
+.gr .wh{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--fg);white-space:nowrap}.gr .lvt{color:var(--fg);display:block;white-space:normal;line-height:1.3;overflow-wrap:anywhere}.gr .lvt i{display:block;font-style:normal}.gr .lvt i:first-child:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-right:4px;vertical-align:1px}.gr .lvt:not(:has(i)):before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-right:4px;vertical-align:1px}
 .gr .tms{font-size:15px;line-height:1.35}.gr .tms>div{white-space:nowrap}.gr .tms .n{font-variant-numeric:tabular-nums}.gr .tms small{color:var(--mut);font-size:12px;margin-left:6px}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.tvc{font-size:11px;padding:0 5px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}.tvc.bad{border-color:var(--warn);color:var(--warn);font-weight:700}
 .gr .rt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.wt{font-size:11px;text-align:right}.wt summary{list-style:none;cursor:pointer;border:1px solid;padding:0 6px;white-space:nowrap;display:inline-block;font-weight:700}.wt summary::-webkit-details-marker{display:none}.wt{position:relative}.wt .why{position:absolute;right:0;top:calc(100% + 4px);z-index:5;width:210px;font-size:12px;color:var(--fg);background:var(--card);border:1px solid var(--line);padding:8px 10px;box-shadow:0 4px 14px #0000001a;white-space:normal;text-align:left}.wt.must summary{color:var(--call);border-color:var(--call)}.wt.may summary,.wt.skip summary{color:var(--mut);border-color:var(--line)}
@@ -514,6 +514,13 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
   return `<div class="gl" data-state="${g.state}"><div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}</div>${main}<div class="src">${cite}</div></div>`;
 }
 
+/** Live status for the board's narrow time column: "10:01 - 4th" becomes the period over the clock; "Halftime" and "End of 2nd" wrap by word. */
+export function liveWhen(detail: string): string {
+  const d = detail.trim().replace(/^halftime$/i, "Half").replace(/^end of /i, "End "); // same short words as the game page
+  const m = /^(.+?) - (.+)$/.exec(d);
+  return `<span class="lvt">${m ? `<i>${esc(m[2])}</i><i>${esc(m[1])}</i>` : esc(d)}</span>`;
+}
+
 export function renderBoard(games: GameRow[], night: string, fetchedAt: number, stars: StarRow[] = []): string {
   const d = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   if (!games.length) return `<div data-state="post"><p class="sub">No games on ${esc(d)}.</p></div>`;
@@ -523,7 +530,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   const rows = sorted.map((g) => {
     const { tv, w } = info.get(g.id)!;
     const tm = (s: "away" | "home") => `<b>${esc(g[s].abbr)}</b>${g.state === "pre" ? "" : ` <b class="n">${g[s].score}</b>`}<small>${esc(g[s].record)}</small>`;
-    const when = g.state === "pre" ? esc(tipET(g.start).replace(/\s*ET$/, "")) : g.state === "in" ? `<span class="lvt">${esc(g.detail)}</span>` : esc(g.detail || "Final");
+    const when = g.state === "pre" ? esc(tipET(g.start).replace(/\s*ET$/, "")) : g.state === "in" ? liveWhen(g.detail) : esc(g.detail || "Final");
     const chips = tv.chips.map((c) => `<span class="tvc${tv.cantWatch ? " bad" : ""}">${esc(c)}</span>`).join("") + (tv.cantWatch ? `<span class="tvc bad">Can't watch</span>` : "");
     const label = w.tier === "Skip" ? "Low interest" : w.tier;
     const tier = g.state === "post" ? "" : `<details class="wt ${w.tier === "Must watch" || (g.id === best && games.length > 1) ? "must" : w.tier === "Maybe" ? "may" : "skip"}"><summary>${g.id === best && games.length > 1 ? "Best tonight" : label}</summary><div class="why">${esc(w.why.join(", ") || "No teams or players you follow")} (score ${w.score})</div></details>`;
