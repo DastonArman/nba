@@ -15,8 +15,9 @@ import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { rankLink } from "./rankings";
 import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
-import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
-import { seenNow, todaysPicks } from "./picks";
+import { tvChips } from "./watch";
+import { comingUp, dayName, listKey, LIST_CSS, LIST_JS } from "./gamelist";
+import { seenNow, todaysPicks, type Today } from "./picks";
 import { saveTap, tapsOn } from "./taps";
 import { finalLuck, modelGame, SHOT_MODEL, shotTotals } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
@@ -90,7 +91,7 @@ export function parseScoreboard(sb: any): GameRow[] {
   }
   return out;
 }
-/** Live first, then upcoming best watch score first (tip time breaks ties), then finals. */
+/** Live first, then upcoming, then finals. Inside each, the best score first, and tip time breaks ties. */
 export function sortBoard(games: GameRow[], score: (g: GameRow) => number = () => 0): GameRow[] {
   const rank = (g: GameRow) => (g.state === "in" ? 0 : g.state === "pre" ? 1 : 2);
   return [...games].sort((a, b) => rank(a) - rank(b) || score(b) - score(a) || a.start.localeCompare(b.start));
@@ -331,7 +332,7 @@ export const LIVE_CSS = `${ROWS_CSS}
 .gh{all:unset;display:flex;align-items:center;min-height:44px;margin-top:14px;font-size:17px;font-weight:600;letter-spacing:-.01em;cursor:pointer}.gh:focus-visible{outline:3px solid #2f6bff}h2.gh{cursor:default}
 .nx{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 0;border-top:1px solid var(--line);text-decoration:none}.gh+template+.nx,.gh+.nx,.gh+.f,.gh+template+.f{border-top:0}.ti{text-align:right;flex:none;max-width:45%}.ti b{display:block;font-size:17px;font-weight:600}.ti small{display:block;font-size:14px;line-height:1.3;color:var(--mut)}.ti small.bad{color:var(--fg);font-weight:600}
 .rl{min-height:56px;margin-top:20px;font-size:17px}.rl b{font-weight:600}
-.nx.best .w,.nx.best .ti b,.lg .w,.lg .ti b{font-size:24px;letter-spacing:-.03em}.nx.best .t,.lg .t{width:14px;height:14px}
+.lg .w,.lg .ti b{font-size:24px;letter-spacing:-.03em}.lg .t{width:14px;height:14px}
 .lg{display:block;text-decoration:none;padding:4px 0 10px}.lg .lh{display:flex;align-items:center;gap:20px;padding-bottom:12px}.lg .tw{flex:1}.lg .w strong{font-size:34px;line-height:1.12;letter-spacing:-.04em}.lg .gl{margin:0 -18px;width:calc(100% + 36px)}.lg .hl{display:block;padding-top:12px;font-size:17px;line-height:1.35;font-weight:500;text-wrap:pretty}
 .whys{margin:0;padding:0;list-style:none}.whys li{padding:10px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--body)}.whys li:first-child{border:0;padding-top:0}.whys b{display:block;color:var(--fg);font-weight:600}
 .sc{position:sticky;top:0;z-index:4;background:#fff;display:flex;align-items:center;margin:-16px -18px 0;padding:6px 18px 6px 6px;min-height:62px}.sc .back{margin:0;flex:none}.sr{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}.tm{display:flex;align-items:center;gap:7px;font-weight:600;font-size:16px;white-space:nowrap}.tm small{color:var(--mut);font-weight:400;font-size:14px}.sr strong{font-size:35px;font-weight:700;letter-spacing:-.045em;line-height:1.1}.clk{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;min-width:36px}.sr.tight{gap:4px}.tight .tm{font-size:14.5px;gap:5px;letter-spacing:-.01em}.tight strong{font-size:28px}@media(max-width:350px){.tight .tm{font-size:12.5px;gap:3px}.tight strong{font-size:23px}.tight .clk{min-width:0;font-size:12px}}.clk b{display:block;font-weight:500;white-space:nowrap}
@@ -542,26 +543,24 @@ export function liveWhen(detail: string): string {
   return m ? `<b>${esc(m[1])}</b><small>${esc(m[2])}</small>` : `<b>${esc(d)}</b>`;
 }
 
-/** Tonight's games. Live first, each with its line; then what's left, best first; then what has finished. `full` holds the games that have more to show than a score: their line and what decided them. */
-export function renderBoard(games: GameRow[], night: string, fetchedAt: number, stars: StarRow[] = [], full: Map<string, LiveGame> = new Map()): string {
+/**
+ * The Games page. What is on now comes first, each game with its line; then what is still to come, in time order (src/gamelist.ts); then what has finished.
+ * `full` holds the games that have more to show than a score. `today` = picks, stars and taps; null when they couldn't be read, and the list then shows teams and times only.
+ */
+export function renderBoard(games: GameRow[], night: string, fetchedAt: number, today: Today | null = null, full: Map<string, LiveGame> = new Map(), who: string | null = null): string {
   const day = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`), d = day.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
   if (!games.length) return `<div data-state="post" data-night="${night}"><div class="top"><h1>No games today</h1><span>${esc(d)}</span></div></div>`;
-  const info = new Map(games.map((g) => { const tv = tvChips(g); return [g.id, { tv, w: watchScore(g, stars, tv) }]; }));
-  const sorted = sortBoard(games, (g) => info.get(g.id)!.w.score), live = sorted.filter((g) => g.state === "in"), pre = sorted.filter((g) => g.state === "pre"), done = sorted.filter((g) => g.state === "post");
-  const best = games.length > 1 ? [...games].filter((g) => g.state !== "post").sort((a, b) => info.get(b.id)!.w.score - info.get(a.id)!.w.score)[0]?.id : undefined;
-  const label = (g: GameRow) => (g.id === best ? "Best tonight" : info.get(g.id)!.w.tier), href = (g: GameRow) => `/game/${esc(g.id)}`;
-  // a tap on the label says why, for every game under it
-  const head = (html: string, title: string, l: GameRow[], tag = false) => opens("gh", html, title, `<ul class="whys">${l.map((g) => { const w = info.get(g.id)!.w; return `<li><b>${esc(nick(g.away))} at ${esc(nick(g.home))}${tag ? `: ${label(g).toLowerCase()}` : ""}</b>${esc(w.why.join(", ") || "No teams or players you follow")} (score ${w.score})</li>`; }).join("")}</ul>`);
-  const tv = (g: GameRow) => { const t = info.get(g.id)!.tv; return `<small>${esc(t.chips.join(", "))}</small>${t.cantWatch ? `<small class="bad">Can't watch</small>` : ""}`; };
-  const of = (g: GameRow) => { const f = full.get(g.id); return { id: g.id, state: g.state, home: g.home, away: g.away, why: f?.why ?? null }; };
+  const sorted = sortBoard(games, (g) => today?.picks.get(g.id)?.score ?? 0), live = sorted.filter((g) => g.state === "in"), pre = sorted.filter((g) => g.state === "pre"), done = sorted.filter((g) => g.state === "post");
+  const href = (g: GameRow) => `/game/${esc(g.id)}`, of = (g: GameRow) => { const f = full.get(g.id); return { id: g.id, state: g.state, home: g.home, away: g.away, why: f?.why ?? null }; };
+  const tv = (g: GameRow) => { const t = tvChips(g); return `<small>${esc(t.chips.join(", "))}</small>${t.cantWatch ? `<small class="bad">Can’t watch</small>` : ""}`; };
   const liveRow = (g: GameRow, i: number) => { const f = full.get(g.id), say = f?.why?.edges ? topLines(f, f.why.edges).head : f?.why?.verdict ?? "";
     return i ? resultRow(of(g), href(g), esc(say), g.detail.replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half")) : `<a class="lg" href="${href(g)}"><span class="lh">${names(g)}<span class="ti">${liveWhen(g.detail)}${tv(g)}</span></span>${rowLine(of(g), 132)}${say ? `<span class="hl">${esc(say)}</span>` : ""}</a>`; };
-  const up = (g: GameRow) => `<a class="nx${g.id === best ? " best" : ""}" href="${href(g)}">${names(g)}<span class="ti"><b>${esc(tipET(g.start).replace(/\s*ET$/, ""))}</b>${tv(g)}</span></a>`;
-  const groups = ["Best tonight", "Must watch", "Maybe", "Skip"].map((name) => ({ name, l: pre.filter((g) => label(g) === name) })).filter((x) => x.l.length);
-  const parts = [live.length ? head(`On now${live.some((g) => g.id === best) ? `&nbsp;<span class="mk">Best tonight</span>` : ""}`, "On now", live, true) + live.map(liveRow).join("") : "",
-    ...groups.map((x) => head(x.name === "Best tonight" ? `<span class="mk">${x.name}</span>` : x.name, x.name, x.l) + x.l.map(up).join("")),
-    done.length ? `${live.length + pre.length ? `<h2 class="gh">Finished</h2>` : ""}${done.map((g) => { const f = full.get(g.id); return resultRow(of(g), href(g), esc(f?.why?.verdict ?? ""), /OT/.test(g.detail) ? "Overtime." : ""); }).join("")}` : ""].filter(Boolean);
-  return `<div data-state="${live.length + pre.length ? "in" : "post"}" data-night="${night}"><section class="one"><div class="top"><h1>${esc(d.replace(/,.*/, ""))}</h1><span>${esc(d.replace(/^.*?, /, ""))}, ${games.length} game${games.length === 1 ? "" : "s"}</span></div>${parts[0]}</section><section class="rest">${parts.slice(1).join("")}<p class="src">${pre.length + live.length ? "Best games first. Tap a label to see why. Times are Eastern. " : ""}ESPN, updated ${ago(fetchedAt)}.</p></section></div>`;
+  const head = (t: string) => `<h2 class="gh">${t}</h2>`;
+  const parts = [live.length ? head("On now") + live.map(liveRow).join("") : "",
+    pre.length ? (live.length ? head("Later") : "") + comingUp(pre, today, who) : "",
+    done.length ? `${live.length + pre.length ? head("Finished") : ""}${done.map((g) => { const f = full.get(g.id); return resultRow(of(g), href(g), esc(f?.why?.verdict ?? ""), /OT/.test(g.detail) ? "Overtime." : ""); }).join("")}` : ""];
+  const name = dayName(night, new Date(fetchedAt)), sw = `<div class="sg dy" role="group" aria-label="Which games"><button type="button" data-d="today" aria-pressed="true"><span>${name}</span></button><button type="button" data-d="last" aria-pressed="false"><span>Last night</span></button></div>`;
+  return `<div data-state="${live.length + pre.length ? "in" : "post"}" data-night="${night}"><div class="top"><h1>Games</h1><span>${esc(d)}</span></div>${sw}<div class="td">${parts.join("")}<p class="src">${pre.length ? `${listKey(today)} ` : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div></div>`;
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
@@ -583,13 +582,6 @@ setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener(
 
 const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>Games</h1></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
 
-let starCache: { at: number; rows: StarRow[] } | null = null;
-async function stars(env: Env, now: number): Promise<StarRow[]> {
-  if (starCache && now - starCache.at < 600_000) return starCache.rows;
-  const rows = await loadStars(env.STATS_DB).catch(() => starCache?.rows ?? []);
-  starCache = { at: now, rows };
-  return rows;
-}
 const etHour = (d: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(d);
 const nextDay = (ymd: string) => { const d = new Date(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10).replace(/-/g, ""); };
 /** What a row shows beyond the score: a live game read now, a finished one from its saved report. One that can't be read is just a score. */
@@ -598,10 +590,12 @@ async function fullGames(env: Env, games: GameRow[], fetcher: typeof fetch, now:
   await Promise.all(games.filter((g) => g.state !== "pre").map(async (g) => { const f = (g.state === "post" ? await readReport(env, g.id).catch(() => null) : null) ?? (g.state === "in" ? await loadGame(env, g.id, fetcher, now).catch(() => null) : null); if (f) out.set(g.id, f); }));
   return out;
 }
-export async function boardFragment(env: Env, fetcher: typeof fetch = fetch, now = new Date()): Promise<string> {
+/** `who` = the signed-in person, or null for a visitor: only a signed-in person can tap a game. */
+export async function boardFragment(env: Env, who: string | null = null, fetcher: typeof fetch = fetch, now = new Date()): Promise<string> {
   try {
-    const [{ games, day }, st] = await Promise.all([slateNow(fetcher, now), stars(env, now.getTime())]);
-    return renderBoard(games, day, now.getTime(), st, await fullGames(env, games, fetcher, now));
+    const { games, day } = await slateNow(fetcher, now);
+    const [today, full] = await Promise.all([todaysPicks(env, games, now).catch((e) => { console.warn("picks for the list:", e); return null; }), fullGames(env, games, fetcher, now)]);
+    return renderBoard(games, day, now.getTime(), today, full, who);
   } catch (e) { return errBox(e); }
 }
 
@@ -676,15 +670,16 @@ export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): 
   if (!(await buildRead(env, g, budgetOk)) && old?.status === "ok") await env.DB.prepare("UPDATE live_reads SET status = 'ok', read = ? WHERE event_id = ?").bind(old.read, id).run(); // a failed redo keeps the read it had
 }
 
-/** Everything under the question screen on home: tonight, then the last finished night. */
-export async function homeGames(env: Env, peek = false): Promise<{ board: string; last: string }> {
-  const board = await boardFragment(env), n = /data-night="(\d{4})(\d\d)(\d\d)"/.exec(board), before = n ? n.slice(1).join("-") : new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
-  return { board, last: (await lastNight(env, before, peek).catch(() => "")) + (await rankLink(env).catch(() => "")) };
+/** The Games page, which is home: today's games, and the last finished night behind the switch. */
+export async function gamesPage(env: Env, who: string | null = null, peek = false) {
+  const board = await boardFragment(env, who), n = /data-night="(\d{4})(\d\d)(\d\d)"/.exec(board), before = n ? n.slice(1).join("-") : new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+  const last = await lastNight(env, before, peek).catch(() => "");
+  const prev = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), was = last.includes(`>${nightTitle(prev)}<`) ? "Last night" : "Earlier"; // the last finished night can be days ago
+  return homeHtml(board, last, was, await rankLink(env).catch(() => ""));
 }
-export async function gamesPage(env: Env, peek = false) {
-  const { board, last } = await homeGames(env, peek);
-  return page("Games", `${nav("games")}<div id="live" data-src="/api/live/board">${board}</div>${last}`, { css: LIVE_CSS + STORY_CSS, script: POLL });
-}
+export const homeHtml = (board: string, last: string, was: string, ranks = "") => page("NBA", `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { css: LIVE_CSS + STORY_CSS + LIST_CSS, script: HASH + POLL + LIST_JS });
+/** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
+const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
 export async function nightPage(env: Env, night: string, peek = false) {
   const l = await nightResults(env, night, peek).catch(() => "");

@@ -113,7 +113,7 @@ const COUNT = ["No team is", "One team is", "Two teams are", "Three teams are", 
 function renderMap(d: Rankings): string {
   const T = d.teams.filter((t): t is RankedTeam & { off: number; def: number } => t.off !== null && t.def !== null); if (T.length !== 30) return "";
   const at = new Map(spread(T).map((p) => [p.abbr, p])), W = MAP.w - MAP.chip;
-  const chips = T.map((t) => { const p = at.get(t.abbr)!; return `<button type="button" class="mc" style="background:${readable(t.color, 4.5)};left:calc((100% - ${MAP.chip}px)*${(p.x / W).toFixed(4)});top:${p.y.toFixed(1)}px" data-s="${esc(t.name)}: ${ord(t.off)} on offense, ${ord(t.def)} on defense" aria-label="${esc(t.name)}">${esc(t.abbr)}</button>`; }).join("");
+  const chips = T.map((t) => { const p = at.get(t.abbr)!; return `<button type="button" class="mc" style="background:${readable(t.color, 4.5)};left:calc((100% - ${MAP.chip}px)*${(p.x / W).toFixed(4)});top:${p.y.toFixed(1)}px" data-s="${esc(t.name)}: offense ${ord(t.off)}, defense ${ord(t.def)}" aria-label="${esc(t.name)}">${esc(t.abbr)}</button>`; }).join("");
   return `<p class="ms" id="ms" aria-live="polite">${COUNT[T.filter((t) => t.off <= 10 && t.def <= 10).length]} top ten at both ends</p><div class="mp" id="mp"><span>Better defense ↑</span><span>Good at both</span><span>Bad at both</span><span>Better offense →</span>${chips}</div>`;
 }
 /** Anywhere on the map picks the nearest team, so small chips are easy to hit. */

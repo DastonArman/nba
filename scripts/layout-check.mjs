@@ -2,7 +2,7 @@
  * Finds text that overlaps other text, runs off the side, or a row too wide for its box, at 320 and 390 px. Daston has had to point this out by hand more than once.
  *   node scripts/layout-check.mjs page.html [more.html | http://localhost:8787/games ...]
  *   node scripts/layout-check.mjs --self   proves it still catches a page with a known overlap (scripts/fixtures/overlap.html)
- * Needs Playwright with Chromium. Text inside a drawing, and a bar fixed over scrolling text, don't count.
+ * Needs Playwright with Chromium. Text inside a drawing, text only a screen reader gets, and a bar fixed over scrolling text, don't count.
  */
 import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ const find = () => {
   const scrolls = (e) => { for (let x = e; x; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowX) && x.scrollWidth > x.clientWidth + 1 && x !== document.documentElement && x !== document.body) return true; return false; };
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
-    const n = walk.currentNode, e = n.parentElement; if (!n.textContent.trim() || e.closest("svg,script,style,noscript") || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const n = walk.currentNode, e = n.parentElement; if (!n.textContent.trim() || (e.offsetWidth <= 1 && getComputedStyle(e).clipPath !== "none") || e.closest("svg,script,style,noscript") || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const g = document.createRange(); g.selectNodeContents(n); const layer = floats(e), side = scrolls(e);
     for (const r of g.getClientRects()) if (r.width > 1 && r.height > 1) { bits.push({ r, n, layer, t: n.textContent.trim().replace(/\s+/g, " ").slice(0, 30) }); if (!side && (r.right > w + 1 || r.left < -1)) out.push(`runs off the side: "${n.textContent.trim().slice(0, 30)}"`); }
   }

@@ -3,28 +3,30 @@
  "parts": [
   {
    "id": "home",
-   "name": "Home page and ask box",
+   "name": "Ask page and bottom bar",
    "kind": "page",
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "New look, The line. Drawn at 320 and 390 px with games on, before tip-off, two games on at once and no games; asking a question tried as far as the send. Not yet used on a real phone.",
+   "daston": [{"day": "2026-12-27", "words": "definitely it's weird to have like answers be one tab and then the question be something else. Like those are the same thing", "about": "asking and past questions"}, {"day": "2026-12-27", "words": "I'm fine if our nav bar is relatively simple right now", "about": "the bottom bar"}],
+   "proof": "Signed in at 390 and 320 px on a local copy: nothing overlaps, old links to the ask box still land here, and asking works from start to finish. Not yet used on a real phone.",
    "next": "Open the question screen on a real iPhone and check that the keyboard never covers the Ask button.",
    "files": ["src/chatui.ts", "src/ui.ts", "src/font.ts", "src/rows.ts"],
-   "pages": ["/"]
+   "pages": ["/ask"]
   },
   {
    "id": "board",
-   "name": "Tonight's games",
+   "name": "Home: today's games in time order",
    "kind": "page",
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Live board of 12 games at 390 px, with every reason opened. The day before a game only; not seen with games in progress.",
-   "estimates": [{"what": "The watch rating uses hand-set weights for teams, players and TV", "since": "2026-12-20", "ends": "Weights learned from what he actually opens"}],
-   "next": "Say why a game is rated in words, not points: the card a label opens still reads \"Team quality (records) +66\".",
-   "files": ["src/rows.ts", "src/live.ts", "src/watch.ts"],
-   "pages": ["/games", "/api/live/board"],
+   "daston": [{"day": "2026-12-27", "words": "look through all the games, and then we pick out the ones we might want to watch", "about": "what home is for"}, {"day": "2026-12-27", "words": "we def need to rank starts within this list better", "about": "the order of each team's stars"}, {"day": "2026-12-27", "words": "im not perfectly in love with our circle idea and im still considering changing to either thumbs up/down or something else", "about": "how a game is tapped"}, {"day": "2026-12-27", "words": "1. + and × (card)", "about": "how a game is tapped, over thumbs and × only on our picks"}, {"day": "2026-12-27", "words": "im not in love with the yellow callout things you are doing here visually", "about": "yellow boxes around our reasons; he picked a thin yellow edge instead (card)"}, {"day": "2026-12-27", "words": "i really hate when i tap on a button like the + or x buttons you proposed and then the UI elements all shift", "about": "every button on the site"}, {"day": "2026-12-27", "words": "when we tap + or x on a game, the yellow bar should change too, and all changes like this should be live for all viewers of the site", "about": "the yellow edge"}],
+   "proof": "Today's 12 games of Dec 27 drawn by the real code at 390 and 320 px, with the saved stars and margins. Every + and × tapped twice in the same spot: nothing moved, each second tap undid the first. Another person's tap moved the edge without a reload. Not seen with games in progress.",
+   "estimates": [{"what": "Two wanted games overlap if they tip within 2 hours 15 minutes of each other: a round number, not measured", "since": "2026-12-27", "ends": "Measured from how long this season's games took"}],
+   "next": "Look at it with games in progress, then ask whether two days of taps felt easy.",
+   "files": ["src/rows.ts", "src/live.ts", "src/watch.ts", "src/gamelist.ts"],
+   "pages": ["/", "/games", "/api/live/board"],
    "tests": ["scripts/live-test.ts"]
   },
   {

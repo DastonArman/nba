@@ -5,7 +5,7 @@
  */
 import type { Env } from "./ingest";
 import { aiOf } from "./spend";
-import { esc, nav, page } from "./ui";
+import { back, esc, nav, page } from "./ui";
 import { getSetting } from "./jobs";
 import { OFF_DDL, type OffBrief } from "./briefoff";
 import { sentWindow } from "./kbtools";
@@ -275,10 +275,10 @@ const offRows = async (env: Env, day?: string) => ((await getSetting(env, "brief
 const others = (rows: Row[], one: string, path: string, day: string | undefined) => { const more = rows.filter((r) => r.day !== one).slice(0, 6); return more.length ? `<h2>${day ? "Other days" : "Earlier"}</h2><div class="be">${more.map((r) => `<a href="${path}${r.day}"><i>${shortDay(r.day)}</i>${typo(JSON.parse(r.brief!).headline)}</a>`).join("")}</div>` : ""; };
 async function offPage(env: Env, day: string | undefined, now: Date): Promise<Response> {
   const all = await offRows(env), rows = all.filter((r) => r.status === "ok"), today = et(now), asked = day ? all.find((r) => r.day === day) ?? (await offRows(env, day))[0] : undefined, one = day ? (asked?.status === "ok" ? asked : undefined) : rows[0];
-  if (!one) return page("Off the court", `${nav("brief")}<div class="brief"><h1>${asked ? "Nothing big off the court that day" : day ? "No off-court brief for that day" : "No off-court brief yet"}</h1><p class="sub">It only comes out when something big happens. <a href="/brief">Read the on-court brief</a></p>${others(rows, "", "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
+  if (!one) return page("Off the court", `${nav("news")}${back("/news", "News")}<div class="brief"><h1>${asked ? "Nothing big off the court that day" : day ? "No off-court brief for that day" : "No off-court brief yet"}</h1><p class="sub">It only comes out when something big happens. <a href="/brief">Read the on-court brief</a></p>${others(rows, "", "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
   const on = (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", one.day))[0], trade: Line | null = on ? JSON.parse(on.brief!).trade : null;
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Nothing yet today." : "Nothing big today."} This is the latest one.</p>` : "";
-  return page(`Off the court, ${longDay(one.day)}`, `${nav("brief")}<div class="brief">${on ? twoWays(one.day, true) : ""}${old}${renderOff(JSON.parse(one.brief!), one.day, moves(trade) ? trade : null)}${others(rows, one.day, "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
+  return page(`Off the court, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${on ? twoWays(one.day, true) : ""}${old}${renderOff(JSON.parse(one.brief!), one.day, moves(trade) ? trade : null)}${others(rows, one.day, "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
 }
 /** Only an idea moves. A trade that happened stays in the on-court brief too: it changes who plays. */
 const moves = (t: Line | null) => t?.flag === "just talk";
@@ -286,9 +286,9 @@ export async function briefPage(env: Env, day: string | undefined, now = new Dat
   if (off) return offPage(env, day, now);
   const rows = await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' ORDER BY day DESC LIMIT 8"), today = et(now);
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
-  if (!one) return page("Brief", `${nav("brief")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`);
+  if (!one) return page("Brief", `${nav("news")}${back("/news", "News")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`);
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", both = (await offRows(env, one.day))[0]?.status === "ok", b = JSON.parse(one.brief!) as Brief;
-  return page(`Brief, ${longDay(one.day)}`, `${nav("brief")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS });
+  return page(`Brief, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS });
 }
 /** A box for each of today's briefs, only on the morning it was written for. No off-court box on a day with nothing big. */
 export async function briefHome(env: Env, now = new Date()): Promise<string> {
@@ -298,7 +298,7 @@ export async function briefHome(env: Env, now = new Date()): Promise<string> {
 }
 export const BRIEF_HOME_CSS = `.bl{display:block;background:var(--pale);border-radius:16px;padding:15px 18px;margin:18px 0 4px;font-size:18px;font-weight:600;line-height:1.3;letter-spacing:-.01em;text-decoration:none;text-wrap:pretty}.bl+.bl{margin-top:10px}.bl i{display:block;font-style:normal;font-size:14px;font-weight:400;letter-spacing:0;color:#4b5463;margin-bottom:3px}`;
 /** The saved graphs were drawn in the old brown colors, so their fills are re-colored here instead of redrawn. */
-const BRIEF_CSS = `.bh{display:flex;justify-content:space-between;color:var(--mut);font-size:15px}.bh b{font-weight:400}.bq{color:var(--mut);margin:0 0 14px}.brief h1{margin:8px 0 9px}.bc{font-size:17px;line-height:1.42;color:var(--body);margin:0 0 20px}
+export const BRIEF_CSS = `.bh{display:flex;justify-content:space-between;color:var(--mut);font-size:15px}.bh b{font-weight:400}.bq{color:var(--mut);margin:0 0 14px}.brief h1{margin:8px 0 9px}.bc{font-size:17px;line-height:1.42;color:var(--body);margin:0 0 20px}
 .bt,.bt tbody,.bt tr,.bt td{display:block}.bt{font-size:17px}.bt tr{border-top:1px solid var(--line);padding:14px 0}.bt td{padding:0;border:0;line-height:1.45;color:var(--body)}.bt td b{color:var(--fg);font-weight:600}.bt .k{color:var(--mut);font-size:14px;margin-bottom:2px}.bt em{font-style:normal;background:var(--say);color:var(--fg);font-weight:600;padding:1px 6px;border-radius:4px;margin-left:7px;white-space:nowrap}
 .bg{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin:30px 0 0}.bs{color:var(--mut);font-size:15px;margin:3px 0 10px}.bv svg{display:block;width:100%;max-width:480px;margin:0 auto}.bv text{font:500 12px Wix,system-ui,sans-serif}.bv .g{fill:#5b6474}.bv .i{fill:#0c1220}.bv .b{font-weight:700}
 .bv [fill="#3b2f26"]{fill:#0c1220}.bv [fill="#fbfaf7"]{fill:#fff}.bv [fill="#b9b0a1"]{fill:#aab2bf}.bv [stroke="#6e655c"]{stroke:#5b6474}.bv [stroke="#b9b0a1"]{stroke:#aab2bf}.bv [stroke="#3b2f26"]{stroke:#0c1220}

@@ -13,12 +13,14 @@ import { isLate, learnedNow, NOTHING_LEARNED, scoreWith, tapsOn, type Learned, t
 
 /** A team in points a game against an average one: with everyone in, and as it is tonight. `margin` = home minus away. */
 export interface Outlook { margin: number; home: { full: number; tonight: number }; away: { full: number; tonight: number } }
-export interface Pick { score: number; pick: boolean; /** about 45 characters */ reason: string; parts: { good: number; close: number; stars: number; follow: number; tv: number } }
+export interface Pick { score: number; pick: boolean; /** about 45 characters */ reason: string; /** the part a row of names and records can't show: how close it should be. Empty when there is nothing to add */ news: string; parts: { good: number; close: number; stars: number; follow: number; tv: number } }
 
 /** Teams they follow, by ESPN id: Warriors, Knicks, Sixers, Rockets, Spurs. Small on purpose, so a bad team they like can't top a good game. */
 export const TEAMS_FOLLOWED: Record<string, number> = { "9": 5, "18": 4, "20": 4, "10": 2, "24": 1 };
 const FOLLOW_PLAYER = 5, FOLLOW_MOST = 10;
 const SURE: Record<Star["playing"], number> = { playing: 1, maybe: 0.5, doubtful: 0.15, out: 0 };
+/** Points: the expected margin we call close, and the one we call easy. */
+const CLOSE = 5, ROUT = 11;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
 /** From the record alone, for a game whose margin isn't saved yet: a team winning 70% is about 5 points better than average. Held toward average early in a season. */
@@ -37,14 +39,14 @@ export function rateGame(g: Pick0<GameRow, "home" | "away" | "tv">, o: Outlook, 
   const lit = men.map((m) => clamp(m.power * 1.6, 2, 12) * SURE[m.playing]).sort((x, y) => y - x).slice(0, 6), starPts = Math.min(30, lit.reduce((t, x, i) => t + x * [1.2, 1, 0.7, 0.5, 0.3, 0.2][i], 0));
   const follow = Math.min(FOLLOW_MOST, [g.away.id, g.home.id].reduce((t, id) => t + (TEAMS_FOLLOWED[id] ?? 0), 0) + men.filter((m) => m.followed).reduce((t, m) => t + FOLLOW_PLAYER * SURE[m.playing], 0));
   const tv = tvChips(g).cantWatch ? -20 : 0;
-  return { score: Math.round(good + close + starPts + follow + tv), reason: reasonFor(g, o, men, tv < 0), parts: { good, close, stars: starPts, follow, tv } };
+  return { score: Math.round(good + close + starPts + follow + tv), reason: reasonFor(g, o, men, tv < 0), news: Math.abs(o.margin) <= CLOSE ? "Should be close" : Math.abs(o.margin) >= ROUT ? `${nick(o.margin > 0 ? g.home : g.away)} should win easily` : "", parts: { good, close, stars: starPts, follow, tv } };
 }
 /** The one or two things that decide it, in a fan's words: what is good about the game, then the biggest star who may not be there. */
 function reasonFor(g: Pick0<GameRow, "home" | "away">, o: Outlook, men: Star[], blackout: boolean): string {
   if (blackout) return "Blacked out in New York";
   const fav = nick(o.margin >= 0 ? g.home : g.away), by = Math.abs(o.margin), a = level(o.away), h = level(o.home);
   const names = men.filter((m) => m.playing === "playing" && (m.power >= 3.7 || m.followed)).sort((x, y) => +y.followed - +x.followed || y.power - x.power).slice(0, 2).map((m) => m.short).join(" and ");
-  const close = by <= 5, rout = by >= 11, both = Math.min(a, h) >= 0, low = a + h <= -5;
+  const close = by <= CLOSE, rout = by >= ROUT, both = Math.min(a, h) >= 0, low = a + h <= -5;
   const say = rout ? `${fav} should win easily` : both && close ? "Two good teams, should be close" : low && !names ? "Two struggling teams" : names ? (close ? `${names}, should be close` : low ? `${names}, against a weak team` : names) : both ? "Two good teams" : close ? "Should be close" : `${fav} should win`;
   const gone = men.filter((m) => m.playing !== "playing" && m.power >= 4.5).sort((x, y) => y.power - x.power)[0];
   const but = gone ? (gone.playing === "out" ? `, no ${gone.short}` : gone.playing === "doubtful" ? `, but ${gone.short} is doubtful` : `, but ${gone.short} may sit`) : "";
@@ -69,7 +71,7 @@ export async function outlooks(db: D1Database, ids: string[]): Promise<Map<strin
 /** Everything a list of today's games needs: which are picks and why, each team's stars and whether they play, and who tapped what. `stars` is empty when the saved list is too old to trust. */
 export interface Today { picks: Map<string, Pick>; stars: Record<string, Star[]>; /** when ESPN's injury report was last read */ report: string | null; taps: Map<string, Record<string, Tap>> }
 export async function todaysPicks(env: Env, games: GameRow[], now = new Date()): Promise<Today> {
-  const ids = games.map((g) => g.id), [s, o, l, taps] = await Promise.all([todaysStars(env, now), outlooks(env.DB, ids), learnedNow(env), tapsOn(env, ids)]);
+  const ids = games.map((g) => g.id), [s, o, l, taps] = await Promise.all([todaysStars(env, now), outlooks(env.DB, ids), learnedNow(env, ids), tapsOn(env, ids)]);
   return { picks: pickGames(games, s?.teams ?? {}, o, l), stars: s?.teams ?? {}, report: s?.report ?? null, taps };
 }
 /** The night as a tap finds it, kept so the learning later sees the same numbers. */

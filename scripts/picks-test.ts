@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { outlookFromRecords, pickGames, type Outlook } from "../src/picks";
 import { findStars, isStar, playingOf, starPower, todaysStars, topStars, type Star } from "../src/stars";
-import { gettingBetter, isLate, learn, NOTHING_LEARNED, pairsOf, saveTap, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
+import { gettingBetter, isLate, learn, learnedNow, NOTHING_LEARNED, pairsOf, saveTap, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
 import { tapRoute } from "../src/live";
 let bad = 0; const ok = (c: unknown, m: string) => { if (!c) { bad++; console.error("FAIL", m); } };
 
@@ -91,6 +91,8 @@ const main = async () => {
   ok(JSON.stringify((await tapsOn(env, ["a"])).get("a")) === '{"daston":1,"deanna":-1}', "each person's tap is kept");
   await saveTap(env, "daston", "a", 0, s1, noon); ok(!("daston" in (await tapsOn(env, ["a"])).get("a")!), "undone means gone");
   ok(!(await saveTap(env, "daston", "zzz", 1, s1, noon)), "a game that isn't on the list is refused");
+  await saveTap(env, "daston", "c", 1, { ...s1, tips: new Map([["c", "2026-12-28T00:00Z"]]) }, noon);
+  ok((await learnedNow(env, ["a", "b", "c"])).from === 0 && (await learnedNow(env)).from > 0, "a tap on a game on tonight's list teaches the next night, so it never re-marks another game tonight");
   const post = (b: unknown) => tapRoute(new Request("https://x/api/taps", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }), env, "daston", (async () => { throw new Error("no fetch for a bad request"); }) as any, noon);
   ok((await post({ id: "1 OR 1", tap: 1 })).status === 400 && (await post({ id: "401910201", tap: 5 })).status === 400, "only a game id and 1, -1 or 0");
   console.log(bad ? `${bad} failed` : "picks: ok"); process.exit(bad ? 1 : 0);

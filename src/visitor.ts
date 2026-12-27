@@ -8,12 +8,12 @@
  */
 import { hmac, network, safeEqual } from "./auth";
 import { answerRoutes, askRoute, type Asker } from "./asking";
-import { briefHome, briefPage } from "./brief";
+import { briefPage } from "./brief";
 import { chatBudget, readsOk, recentQuestions, runsOf } from "./chat";
 import { askPage, historyPage, questionPage } from "./chatui";
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
-import { boardFragment, gameFragment, gamePage, gamesPage, homeGames, nightPage } from "./live";
+import { boardFragment, gameFragment, gamePage, gamesPage, nightPage } from "./live";
 import { newsPage } from "./news";
 import { rankingsPage } from "./rankings";
 import { build, loginPage, nav, page } from "./ui";
@@ -118,8 +118,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/api/live/board") return frag(await boardFragment(env));
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true);
-  if (path === "/") return asVisitor(askPage(me, { ...(await chatBudget(env, "visitor")), sonnet_ok: false, closed: await closedWhy(env) }, await homeGames(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1", false));
-  if (path === "/games") return asVisitor(await gamesPage(env));
+  if (path === "/" || path === "/games") return asVisitor(await gamesPage(env));
+  if (path === "/ask") return asVisitor(askPage(me, { ...(await chatBudget(env, "visitor")), sonnet_ok: false, closed: await closedWhy(env) }, (await getSetting(env, "chat_modes")) === "1", false));
   const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1]));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));
   const bm = path.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[2], new Date(), !!bm[1]));

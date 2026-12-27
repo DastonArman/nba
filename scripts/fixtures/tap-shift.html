@@ -1,0 +1,12 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Known shifts</title>
+<style>body{font:16px/1.4 sans-serif;margin:16px 16px 80px}button{min-height:44px}#note:empty{display:none}.g[aria-pressed=true]{font-weight:900;padding:0 20px}.sp{height:500px}#bar{position:fixed;bottom:0;left:0;right:0;height:90px;background:#eee}#bar[hidden]{display:none}</style>
+<p id="note"></p>
+<div><button aria-pressed="false" id="a">jumps</button></div><p>Text under it.</p>
+<div><button aria-pressed="false" class="g" id="b">grows</button> <span>beside it</span></div>
+<div><button aria-pressed="false" id="s">still</button></div>
+<details><summary>more below</summary><p>Opens under the thumb, which is fine.</p></details>
+<div id="up" hidden><p>Shown above the button.</p></div><button aria-expanded="false" id="u">opens above</button>
+<div class="sp"></div><div><button aria-pressed="false" id="c">covered</button></div><div class="sp"></div>
+<div id="bar" hidden>Your list</div>
+<script>const t=(id,f)=>document.getElementById(id).onclick=e=>{const b=e.currentTarget,on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",on);f&&f(on)};
+t("a",on=>{note.textContent=on?"Saved":""});t("b");t("s");t("c",on=>{bar.hidden=!on});u.onclick=()=>{up.hidden=!up.hidden;u.setAttribute("aria-expanded",String(!up.hidden))}</script>

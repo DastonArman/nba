@@ -1,0 +1,40 @@
+/** Draws the site's pages with buttons from saved test data, for scripts/tap-check.mjs and scripts/layout-check.mjs. Run: npm run check:taps */
+import * as fs from "fs";
+import { gunzipSync } from "node:zlib";
+import { renderBrief, BRIEF_CSS } from "../src/brief";
+import { askPage, questionPage } from "../src/chatui";
+import { buildReport } from "../src/gamereport";
+import { homeHtml, LIVE_CSS, POLL, renderBoard, renderGame, type GameRow } from "../src/live";
+import { READ_CSS, renderRead, type PreRead } from "../src/livepre";
+import { STORY_CSS } from "../src/gamestoryview";
+import type { Pick, Today } from "../src/picks";
+import { FONT_PATH, fontFile } from "../src/font";
+import { nav, page } from "../src/ui";
+
+const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true });
+const side = (id: string, short: string, color: string, record: string) => ({ id, abbr: short.slice(0, 3).toUpperCase(), name: short, short, color, score: 0, record });
+const T = [["8", "Pistons", "#1d428a", "18-13"], ["22", "Trail Blazers", "#e03a3e", "17-14"], ["24", "Spurs", "#000000", "27-6"], ["25", "Thunder", "#007ac1", "17-14"], ["9", "Warriors", "#1d428a", "15-16"], ["16", "Timberwolves", "#266092", "21-11"], ["20", "76ers", "#1d428a", "20-11"], ["5", "Cavaliers", "#860038", "14-17"]].map((t) => side(...(t as [string, string, string, string])));
+const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 28, h, m)).toISOString();
+const games = Array.from({ length: 12 }, (_, i) => ({ id: String(401900000 + i), state: "pre", detail: "", start: at([20, 23, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27][i] - 24, i === 8 ? 30 : 0), home: T[(2 * i) % 8], away: T[(2 * i + 1) % 8], tv: i === 3 ? ["NBA TV"] : [] })) as unknown as GameRow[];
+const star = (short: string, playing = "playing") => ({ pid: 0, name: short, short, power: 9, followed: false, playing });
+const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: at(-6), taps: new Map([[games[1].id, { deanna: 1 }]]),
+  stars: { "24": [star("Wemby", "doubtful"), star("Fox", "out"), star("Harper"), star("Castle")], "25": [star("SGA", "out"), star("Holmgren", "out"), star("Jalen Williams", "out"), star("Hartenstein", "maybe")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe")], "9": [star("Steph")] } } as unknown as Today;
+
+const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), done = buildReport(inputs, Date.now()), live = { ...done, state: "in", detail: "Q4 4:00" } as typeof done;
+const words = "They give up the third fewest shots at the rim and rebound almost everything, which is why the first six minutes matter so much.";
+const read: PreRead = { v: 3, verdict: "New York should win, but not by much.", rec: { home: "15-16", away: "8-24" }, season: [{ side: "home", text: words }, { side: "away", text: words }], out: [], watch: [{ chip: "Watch", call: null, lead: "The boards", text: words }], players: [{ name: "Jalen Brunson", side: "home", call: null, text: words }],
+  takes: [{ speaker: "A Host", show: "A Show", episode: "An episode", date: "Dec 22", quote: words, link: null }], regulars: [], dropped: 0, tries: 1, stats_as_of: "2026-12-22", players_as_of: "2026-12-22", model: "terra", usd: 0, at: "2026-12-23T12:00:00Z" };
+const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why are the Knicks giving up so many threes?", model: "terra", deeper: 0, at: 1798300000, status: "ok", answer: `**They help off shooters.** ${words}\n\n- ${words}\n- ${words}`, sources: JSON.stringify([{ show: "A Show", episode: "An episode", speaker: "A Host", date: "2026-12-20", quote: words }]), usd: 0, error: null } as any;
+const game = (g: typeof done, pre = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre)}</div>`, { css: LIVE_CSS + READ_CSS + STORY_CSS, script: POLL });
+const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, court: "", used: [] }) as any;
+
+(async () => {
+  const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, budget = { sonnet_ok: true, haiku_ok: true, follow: true };
+  const pages: Record<string, Response> = {
+    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
+    finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false)),
+    ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, true), answer: questionPage([run], budget, "Daston"),
+    brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: null, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS }),
+  };
+  for (const [k, r] of Object.entries(pages)) fs.writeFileSync(`${dir}/${k}.html`, (await r.text()).replaceAll(FONT_PATH, font));
+})();

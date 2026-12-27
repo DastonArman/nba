@@ -1,7 +1,9 @@
 /** Tests for the live game view parsers and renderers (src/live.ts). Run: npm run test:live
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
 import { shade, boardFragment, parseSummary, parseScoreboard, sortBoard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
-import { watchScore, tvChips } from "../src/watch";
+import { tvChips } from "../src/watch";
+import { dayName, LIST_JS } from "../src/gamelist";
+import type { Today } from "../src/picks";
 import { minutes, parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
 
 let fails = 0, n = 0;
@@ -92,23 +94,27 @@ const sb = { events: [
 const rows = parseScoreboard(sb);
 ok(sortBoard(rows).map((r) => r.id).join() === "3,4,2,1", "live, then pre by tip, then final");
 ok(sortBoard(rows, (g) => (g.id === "2" ? 50 : 0)).map((r) => r.id).join() === "3,2,4,1", "pre sorted by watch score");
-const stars = [{ name_norm: "stephen curry", team_espn_id: "9", status: null }, { name_norm: "luka doncic", team_espn_id: "13", status: "Out" }, { name_norm: "kevin durant", team_espn_id: "10", status: null }];
-const bh = renderBoard(rows, "20261219", 0, stars);
-ok(bh.includes('href="/game/3"') && bh.includes("<h1>Saturday</h1><span>Dec 19, 4 games") && !bh.includes("Your team"), "board render, no lens pin");
-ok(bh.indexOf('href="/game/2"') < bh.indexOf('href="/game/4"'), "GS-LAL (favorites) ranks above CLE-DET");
-// watch score: matchup first, favorites only (no dislike penalties)
-const w2 = watchScore(rows[1], stars, tvChips(rows[1]));
-ok(w2.why.some((x) => x.startsWith("Warriors")) && w2.why.some((x) => x.startsWith("Stephen Curry")) && !w2.why.some((x) => /Luka/.test(x)), `favorites only ${w2.why}`);
-ok(watchScore({ ...rows[1], state: "pre" }, [{ name_norm: "stephen curry", team_espn_id: "9", status: "Out" }], tvChips(rows[1])).why.every((x) => !/Curry/.test(x)), "favorite who is out adds nothing");
-// regression (his Dec 19 slate, real ESPN records + TV): LAL 22-6 @ DEN 14-12 on NBA TV must rank first
-const R = (id: string, a: [string, string, string], h: [string, string, string], tv: string[]) => ({ id, state: "pre" as const, detail: "", start: "2026-12-20T01:00Z", tv,
-  away: { id: a[0], abbr: a[1], name: a[1], short: a[1], score: 0, record: a[2], color: "#000" }, home: { id: h[0], abbr: h[1], name: h[1], short: h[1], score: 0, record: h[2], color: "#000" } });
-const slate = [R("145", ["22", "POR", "17-11"], ["30", "CHA", "9-18"], ["NBA League Pass", "KUNP 16"]), R("146", ["19", "ORL", "14-13"], ["1", "ATL", "17-10"], ["NBA League Pass"]),
-  R("147", ["4", "CHI", "12-16"], ["6", "DAL", "16-11"], ["NBA League Pass", "KFAA-TV"]), R("148", ["13", "LAL", "22-6"], ["7", "DEN", "14-12"], ["NBA TV", "Spectrum Sports Net"])];
-const ranked = sortBoard(slate, (g) => watchScore(g, stars, tvChips(g)).score);
-ok(ranked[0].id === "148", `LAL@DEN ranks first (${ranked.map((g) => g.away.abbr + ":" + watchScore(g, stars, tvChips(g)).score).join(" ")})`);
-const sh = renderBoard(slate, "20261219", 0, stars);
-ok(sh.indexOf('href="/game/148"') < sh.indexOf('href="/game/146"') && sh.indexOf('<span class="mk">Best tonight</span>') > 0 && sh.indexOf('<span class="mk">Best tonight</span>') < sh.indexOf('href="/game/148"'), "board: LAL@DEN on top, marked Best tonight");
+// what the list reads: picks, stars and taps (src/picks.ts, src/stars.ts, src/taps.ts)
+const parts = { good: 0, close: 0, stars: 0, follow: 0, tv: 0 }, star = (short: string, playing: "playing" | "maybe" | "doubtful" | "out", power: number) => ({ pid: power, name: short, short, power, followed: false, playing });
+const today: Today = { picks: new Map([["2", { score: 80, pick: true, reason: "Steph and Luka", news: "Should be <close>", parts }], ["4", { score: 90, pick: false, reason: "Not shown", news: "Not shown", parts }]]), report: "2026-12-19T17:30:00Z", taps: new Map([["2", { daston: 1 as const, deanna: -1 as const }]]),
+  stars: { "24": [star("Wemby", "doubtful", 12), star("Harper", "playing", 5)], "13": [star("Luka", "out", 12), star("Reaves", "maybe", 6)], "9": [star("Steph", "playing", 11)] } };
+const bh = renderBoard(rows, "20261219", Date.parse("2026-12-19T20:00:00Z"), today, new Map(), "daston");
+ok(bh.includes("<h1>Games</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
+ok(bh.indexOf('href="/game/3"') < bh.indexOf('href="/game/4"') && bh.indexOf('href="/game/4"') < bh.indexOf('href="/game/2"') && bh.indexOf('href="/game/2"') < bh.indexOf('href="/game/1"'), "on now, then what is left by tip time even when a later game rates higher, then finished");
+ok(bh.includes('<s>Luka<u> out</u></s>, <i>Reaves?</i>') && bh.includes("<span>Steph</span>"), "stars: out is crossed out, unsure has a ?, in the order given");
+ok(bh.includes("Should be &lt;close&gt;") && !bh.includes("Steph and Luka") && !bh.includes("Not shown"), "one pick marked, a note only on it, never repeating the names in the row, and it can't hold code");
+{ // the yellow edge: our pick, unless someone tapped; a yes from either wins; the same for a visitor, who never sees who tapped
+  const T = (o: Record<string, Record<string, number>>, who: string | null) => { const h = renderBoard(rows, "20261219", 0, { ...today, taps: new Map(Object.entries(o)) as Today["taps"] }, new Map(), who); return [h, ["2", "4"].map((id) => new RegExp(`class="pg our[^>]*><?[^]{0,120}?/game/${id}"`).test(h)).join()] as const; };
+  for (const who of ["daston", null]) ok(T({}, who)[1] === "true,false" && T({ "2": { deanna: -1 }, "4": { daston: 1 } }, who)[1] === "false,true" && T({ "2": { deanna: -1, daston: 1 } }, who)[1] === "true,false", `yellow edge follows the taps, seen by ${who ?? "a visitor"}`, T({}, who)[1]);
+  ok(!/daston|deanna|data-[vxp]=/i.test(T({ "2": { deanna: 1 } }, null)[0]), "a visitor never sees who tapped");
+}
+ok(bh.includes("No names means no big star") && !renderBoard(rows, "20261219", 0).includes("no big star") && renderBoard(rows, "20261219", 0).includes("Injury news hasn’t loaded"), "no star list: say so, never that a team has none");
+ok(/data-g="2" data-v="1"/.test(bh) && /data-g="2" data-v="-1"/.test(renderBoard(rows, "20261219", 0, today, new Map(), "deanna")), "each person sees their own tap");
+ok((bh.match(/ vt"/g) ?? []).length === 2 && !renderBoard(rows, "20261219", 0, today).includes(' vt"'), "a circle on games that haven't started, none for a visitor");
+ok((bh.match(/data-to="1"/g) ?? []).length === 2 && (bh.match(/data-to="-1"/g) ?? []).length === 2, "a yes and a no on every game");
+{ const same = renderBoard([rows[1], { ...rows[3], start: rows[1].start }], "20261219", 0, today); ok((same.match(/<time[^>]*>10:00<\/time>/g) ?? []).length === 1, "one time for games that start together"); }
+ok(dayName("20261219", new Date("2026-12-20T04:00:00Z")) === "Today" && dayName("20261219", new Date("2026-12-20T06:00:00Z")) === "Tonight", "a night that runs past midnight is Tonight");
+ok((() => { try { new Function(LIST_JS); return true; } catch { return false; } })(), "the list's script parses");
 // TV: national beats local; Knicks/Nets with only MSG/YES = can't watch
 const nyk = (tv: string[]) => ({ tv, home: { id: "18" } as any, away: { id: "2" } as any });
 ok(JSON.stringify(tvChips(nyk(["MSG", "NBC Sports Boston"]))) === JSON.stringify({ chips: ["MSG"], cantWatch: true, national: false }), "MSG-only Knicks game flagged");
@@ -119,10 +125,9 @@ ok(tvChips(nyk(["ESPN", "MSG"])).cantWatch === false && tvChips(nyk(["ESPN", "MS
 ok(tvChips({ tv: ["Prime Video", "FanDuel SN"], home: { id: "1" } as any, away: { id: "2" } as any }).chips.join() === "Prime", "Prime normalized");
 ok(tvChips({ tv: ["Space City Home Network"], home: { id: "10" } as any, away: { id: "29" } as any }).chips.join() === "League Pass", "local-only = League Pass");
 const nb = renderBoard([{ ...rows[3], home: { ...rows[3].home, id: "18", abbr: "NYK" }, tv: ["MSG"] }], "20261219", 0);
-ok(nb.includes("Can't watch") && nb.includes("Blacked out −20"), "board shows blackout flag + math");
-ok(/data-sheet aria-haspopup="dialog">(Must watch|Maybe|Skip)<\/button>/.test(nb) && !/Skip \d|Skip -/.test(nb), "plain label, no raw score on the chip");
+ok(nb.includes("Can’t watch in New York"), "the list says a game is blacked out");
 const fin = renderBoard([rows[0]], "20261219", 0);
-ok(!fin.includes("data-sheet") && !/Skip|Maybe|Must watch/.test(fin), "no watch label on finals");
+ok(!fin.includes(" vt\"") && !fin.includes("Crossed out"), "nothing to pick on finals");
 
 // time helpers
 ok(nightOf(new Date("2026-12-20T04:50:00Z")) === "20261219", "11:50 PM ET is Dec 19 night");
@@ -228,8 +233,8 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
   ok(calls === 2, `cache 15s (${calls} calls)`);
   const finals = { events: [sb.events[0]] }, next = { events: [sb.events[1]] };
   const roll = (async (u: string) => new Response(JSON.stringify(String(u).includes("20261220") ? next : finals))) as unknown as typeof fetch;
-  const rb = await boardFragment({} as any, roll, new Date("2026-12-20T05:45:00Z"));
-  ok(rb.includes('href="/game/2"') && rb.includes("<h1>Sunday</h1><span>Dec 20, 1 game<") && !rb.includes('href="/game/1"'), "after midnight with all finals, board shows the next slate");
+  const rb = await boardFragment({} as any, null, roll, new Date("2026-12-20T05:45:00Z"));
+  ok(rb.includes('href="/game/2"') && rb.includes("<h1>Games</h1><span>Sunday, Dec 20<") && !rb.includes('href="/game/1"'), "after midnight with all finals, board shows the next slate");
   const bad = (async () => new Response("no", { status: 503 })) as unknown as typeof fetch;
   let threw = false; try { await espnJson("u2", bad, 0); } catch { threw = true; }
   ok(threw, "ESPN error throws (page shows banner, never guesses)");
