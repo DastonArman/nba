@@ -65,7 +65,7 @@ This is a broad question, so the answer also covers what a fan would hear about 
 Basketball still comes first and gets most of the words. Then add one section headed "## Off the court", two to four bullets, the story people are most likely to bring up first.
 - Here it matters who said it, so name the reporter or the show and the date. Say "reported" only for reporting. If the sources were unnamed, or a team or player denied it, say that.
 - The loudest talk gets a bullet too, even when it is unfair, because that is what a friend will bring up. Always call it talk and say what it rests on: "A video with 370,000 views says his teammates are tired of him, and no reporter has said that." Never pass on a video or post title as a fact. If a video is only listed here by its title, say what it claims, not that you know what is in it.
-- Cover each different story, not two angles on one. Trouble in the front office, with the coach or between teammates belongs even when he is not part of it: say so in a few words ("he is not named in it, but it is what people say about his team").
+- Cover each different story, not two angles on one. Trouble in the front office, with the coach or between teammates belongs even when he is not part of it: say so in a few words ("he is not named in it, but it is what people say about his team"). A clip of teammates or a coach reacting badly to him belongs too: say what happened in it.
 - If a story explains something on the court (his minutes, his role, a trade), say it there too.
 - Leave out family, relationships, health and private life unless a news outlet reported it and it affects his playing.
 - Trade talk belongs here only when something happened (a request, a fallout, a deal) or a trusted voice gives reasons for it. Never list suitors or landing spots.
@@ -131,23 +131,28 @@ export async function webStories(env: Env, about: string, team: string | null, t
 }
 
 // ---------- YouTube ----------
-/** Popular videos about someone, by title only. Web search doesn't list them: neither of two searches found the 372,573-view video that started this. YouTube's own search is free (100 a day). */
-export interface Video { id: string; title: string; channel: string; date: string; views: number }
+/** Popular videos about someone; only the title is passed on. Web search doesn't list them: neither of two searches found the 372,573-view video that started this. YouTube's own search is free (100 a day). */
+export interface Video { id: string; title: string; channel: string; date: string; views: number; long: boolean }
+/** "PT8M12S" as seconds. */
+const seconds = (d: unknown) => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(String(d ?? "")); return m ? +(m[1] ?? 0) * 3600 + +(m[2] ?? 0) * 60 + +(m[3] ?? 0) : 0; };
 const MIN_VIEWS = 50_000;
 const PLAIN_CLIP = /highlight|full game|recap|\bvs\.?\b|press conference|interview|#shorts|\bpoints\b|\bpts\b/i;
 /** Videos that name them in the title, have been seen a lot and aren't plain highlights, most seen first. */
+/** About him only when his full name is in the title, description or tags: a last name alone also finds his namesakes, and the title that started this never names him.
+ *  A few minutes of someone talking carries a story and a short clip rarely does, so longer videos come first, then views. */
 export function pickVideos(items: any[], who: string, max = 3): Video[] {
-  const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), last = plain(who).replace(/\s+(jr|sr|ii|iii)\.?$/, "").split(" ").pop()!;
-  return items.map((v) => ({ id: String(v?.id ?? ""), title: words(v?.snippet?.title, 140), channel: words(v?.snippet?.channelTitle, 60), date: String(v?.snippet?.publishedAt ?? "").slice(0, 10), views: Number(v?.statistics?.viewCount) || 0 }))
-    .filter((v) => /^[\w-]{11}$/.test(v.id) && plain(v.title).includes(last) && v.views >= MIN_VIEWS && !PLAIN_CLIP.test(v.title)).sort((a, b) => b.views - a.views).slice(0, max);
+  const plain = (t: unknown) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), name = plain(who).replace(/ (jr|sr|ii|iii|iv)$/, ""), tight = name.replace(/ /g, "");
+  const names = (v: any) => { const t = plain([v?.snippet?.title, v?.snippet?.description, ...(v?.snippet?.tags ?? [])].join(" ")); return ` ${t} `.includes(` ${name} `) || t.split(" ").includes(tight); };
+  return items.filter(names).map((v) => ({ id: String(v?.id ?? ""), title: words(v?.snippet?.title, 140), channel: words(v?.snippet?.channelTitle, 60), date: String(v?.snippet?.publishedAt ?? "").slice(0, 10), views: Number(v?.statistics?.viewCount) || 0, long: seconds(v?.contentDetails?.duration) >= 180 }))
+    .filter((v) => /^[\w-]{11}$/.test(v.id) && v.views >= MIN_VIEWS && !PLAIN_CLIP.test(v.title)).sort((a, b) => Number(b.long) - Number(a.long) || b.views - a.views).slice(0, max);
 }
-export const videoPassages = (xs: Video[]): Passage[] => xs.map((v, i) => ({ seg: -(101 + i), item: -(101 + i), idx: 0, speaker: v.channel || null, show: "YouTube", episode: null, date: v.date, link: `https://www.youtube.com/watch?v=${v.id}`,
-  text: `Found on YouTube. Only talk: a video by ${v.channel} called "${v.title}", seen about ${v.views >= 1e6 ? `${(v.views / 1e6).toFixed(1)} million` : `${Math.round(v.views / 1000)},000`} times. Only its title is known here.`, before: null, tier: 0, rated: "", why: FROM_WEB, probably: false, relayed: null, score: 5.5 }));
+export const videoPassages = (xs: Video[], who: string): Passage[] => xs.map((v, i) => ({ seg: -(101 + i), item: -(101 + i), idx: 0, speaker: v.channel || null, show: "YouTube", episode: null, date: v.date, link: `https://www.youtube.com/watch?v=${v.id}`,
+  text: `Found on YouTube. Only talk: a video about ${who} by ${v.channel} called "${v.title}", seen about ${v.views >= 1e6 ? `${(v.views / 1e6).toFixed(1)} million` : `${Math.round(v.views / 1000)},000`} times. Only its title is known here.`, before: null, tier: 0, rated: "", why: FROM_WEB, probably: false, relayed: null, score: 5.5 }));
 export async function popularVideos(env: Env, who: string, now = new Date()): Promise<{ videos: Video[]; ms: number; error?: string }> {
   const t0 = Date.now(); if (!env.YOUTUBE_API_KEY) return { videos: [], ms: 0, error: "no key" };
   try {
-    const found = await ytGet(env, "search", { part: "id", type: "video", q: who, maxResults: "25", publishedAfter: new Date(now.getTime() - 21 * 86400_000).toISOString(), relevanceLanguage: "en" });
+    const found = await ytGet(env, "search", { part: "id", type: "video", q: who, maxResults: "50", publishedAfter: new Date(now.getTime() - 21 * 86400_000).toISOString(), relevanceLanguage: "en" });
     const ids = (found.items ?? []).map((x: any) => x?.id?.videoId).filter(Boolean).join(","); if (!ids) return { videos: [], ms: Date.now() - t0 };
-    return { videos: pickVideos((await ytGet(env, "videos", { part: "snippet,statistics", id: ids })).items ?? [], who), ms: Date.now() - t0 };
+    return { videos: pickVideos((await ytGet(env, "videos", { part: "snippet,statistics,contentDetails", id: ids })).items ?? [], who), ms: Date.now() - t0 };
   } catch (e) { console.warn("youtube search failed, answering without it", e); return { videos: [], ms: Date.now() - t0, error: String(e).slice(0, 240) }; }
 }
