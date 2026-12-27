@@ -582,6 +582,14 @@
    "state": "not built",
    "next": "One sentence each, in a fan's words.",
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+  },
+  {
+   "id": "idea-without-star",
+   "name": "How a team does without its injured star",
+   "kind": "idea",
+   "state": "not built",
+   "next": "On team pages: record, average margin, who scores more, and how many games. The pregame read already works this out for recent games; reuse it.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
   }
  ]
 }
