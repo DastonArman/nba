@@ -14,7 +14,7 @@ import { seasonOf } from "./live";
 
 export type Kind = "firing" | "trade" | "extension" | "ruling" | "expansion" | "injury" | "signing" | "other";
 export type Standing = "confirmed" | "reported" | "talk";
-export interface BigStory { id: number; title: string; what: string | null; size: number; standing: Standing; kind: Kind; court: "on" | "off"; claim: string | null; basis: string | null; firstAt: string; updatedAt: string; itemIds: number[]; names: string[]; /** false = a rumor. Daston, Dec 27 2026: a rumor is worth showing only when experts he rates are talking about it. */ happened: boolean; /** The people he rates Gold or Expert who talked about it on the shows. */ experts: string[] }
+export interface BigStory { id: number; title: string; what: string | null; size: number; standing: Standing; kind: Kind; court: "on" | "off"; claim: string | null; basis: string | null; firstAt: string; updatedAt: string; itemIds: number[]; names: string[]; /** false = a rumor. Daston, Dec 27 2026: a rumor is worth showing only when experts he rates are talking about it. */ happened: boolean; /** The people he rates Gold or Expert who talked about it on the shows; for a deal or a rumor, only those rated on insider, off-court or trade news who gave a take of their own. */ experts: string[] }
 /** At this size a story is front-page news. */
 export const BIG = 60;
 
@@ -23,7 +23,7 @@ export const BIG = 60;
 export type Weight = 0 | 1 | 2;
 export const weightOf = (points: number, assists: number, minutes: number): Weight => (points >= 20 || points + assists >= 24 ? 2 : points >= 12 || minutes >= 26 ? 1 : 0);
 const BOSS = /\b(coach|general manager|gm|president)\b/i;
-const TALK = /\b(rumou?rs?|could|might|interest(ed)?|potential|target(s|ing)?|top choice|wants?|not getting|can't be|if he|if they|discuss\w*|talks?|evaluating|barrier|market)\b/i;
+const TALK = /\b(rumou?rs?|could|might|interest(ed)?|potential|target(s|ing)?|top choice|wants?|not getting|can't be|if he|if they|discuss\w*|talks?|evaluating|barrier|market|eyeing|linked to|suitors?|pursu\w+)\b/i;
 /** Whether something happened, or somebody might do something. */
 export const happened = (s: string): boolean => !TALK.test(s) || judge(s).kind === "injury";
 /** The kind of story a sentence tells, and its size before counting who it is about. The first match wins. */
@@ -51,7 +51,9 @@ const ROUNDUP = /\b(notes|rumors|latest|and-ones)\b[^:]*:/i;
 /** A roundup often opens by looking back at old news, and an old injury reads like a new one. */
 const LOOKS_BACK = /^(speaking|after|although|though|returning|when|while|within|with|as|at a time)\b|\btrade (that|sending)\b|\blast (week|month|season|summer)\b|\b(days|weeks|months) (ago|after|to face)\b/i;
 const NEW_INJURY = /\b(will miss|(is|be|are) out (for|at least|indefinitely)|season-ending|torn|ruptured)\b/i;
-const NOT_NEWS = /glossary|live chat|^more notes|players who|^hoops rumors|community shootaround|poll:/i;
+/** The reporter of a story is not who it is about. */
+const credit = (s: string) => s.replace(/^[^,]*?\b(reports?|reported|writes|wrote)\b[^,]*? that /, "").replace(/,? \b(according to|per|reports|writes|tweets|tells)\b (?=[A-Z]|the |multiple |league |a ).*$/, "");
+const NOT_NEWS = /landing spots?|\bmonitoring\b|(trade|buyout) candidates|potential destinations|glossary|live chat|^more notes|players who|^hoops rumors|community shootaround|poll:/i;
 export function sentences(s: string): string[] { return plain(s).split(/(?<!\b(?:Jr|Sr|St|No|Dr|Mr|vs|[A-Z]))[.!?]"? (?=[A-Z"'])/); }
 export function headline(title: string, body: string): { text: string; roundup: boolean } | null {
   const t = plain(title); if (NOT_NEWS.test(t)) return null;
@@ -73,9 +75,9 @@ export interface Post { id: number; title: string; body: string; at: string }
 export interface Found { title: string; what: string; kind: Kind; court: "on" | "off"; size: number; happened: boolean; at: string; item: number; roundup: boolean; main: string[]; also: string[] }
 export function storyFrom(p: Post, ix: NameIndex, weight: (key: string) => Weight): Found | null {
   const h = headline(p.title, p.body); if (!h) return null;
-  const isPerson = (k: string) => ix.byKey.get(k)!.kind === "person", named = namesIn(h.text, ix), j = judge(h.text);
+  const isPerson = (k: string) => ix.byKey.get(k)!.kind === "person", named = namesIn(credit(h.text), ix), j = judge(h.text);
   // "DeRozan's Future In Question": the headline has only a last name, and the first sentence says whose
-  if (!named.some(isPerson)) named.push(...namesIn(sentences(p.body).slice(0, 2).join(". "), ix).filter((k) => isPerson(k) && nameNorm(h.text.replace(/'s\b/g, "")).split(/[^a-z'-]+/).includes(ix.byKey.get(k)!.last)));
+  if (!named.some(isPerson)) named.push(...namesIn(sentences(p.body).slice(0, 2).map(credit).join(". "), ix).filter((k) => isPerson(k) && nameNorm(h.text.replace(/'s\b/g, "")).split(/[^a-z'-]+/).includes(ix.byKey.get(k)!.last)));
   const people = named.filter(isPerson);
   // the size counts the first person named; in a trade, the best player in it
   const who = Math.max(0, ...(j.kind === "trade" ? people : people.slice(0, 1)).map(weight)) as Weight, size = sizeOf(h.text, who);
@@ -122,30 +124,32 @@ async function save(env: Env, f: Found): Promise<void> {
 /** Reads the posts that arrived since the last run. Running it twice on a post changes nothing. */
 export async function bigStoriesTick(env: Env, now = new Date()): Promise<{ read: number; saved: number }> {
   const last = Number((await getSetting(env, "stories_item")) ?? 0);
-  const posts = (await env.DB.prepare("SELECT i.id, i.title, i.body, i.published_at at FROM items i JOIN sources s ON s.id = i.source_id WHERE s.name = ? AND i.id > ? AND NOT EXISTS (SELECT 1 FROM story_items x WHERE x.item_id = i.id) ORDER BY i.published_at LIMIT 200").bind(HOOPS_SOURCE, last).all<Post>()).results;
+  const posts = (await env.DB.prepare("SELECT i.id, i.title, i.body, i.published_at at FROM items i JOIN sources s ON s.id = i.source_id WHERE s.name = ? AND i.id > ? AND NOT EXISTS (SELECT 1 FROM story_items x WHERE x.item_id = i.id) ORDER BY i.id LIMIT 200").bind(HOOPS_SOURCE, last).all<Post>()).results.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); // taken by id so a backlog over 200 loses nothing, then read oldest first
   if (!posts.length) return { read: 0, saved: 0 };
   const ix = await nameIndex(env), weight = await weights(env, ix, now); let saved = 0;
   for (const p of posts) { const f = storyFrom(p, ix, weight); if (f) { await save(env, f); saved++; } }
   await env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('stories_item', ?)").bind(String(Math.max(last, ...posts.map((p) => p.id)))).run();
   return { read: posts.length, saved };
 }
+/** What makes someone worth hearing on a deal, from the trade news rules (read from TrueHoop and his words, Dec 27 2026; he has not approved them yet). Repeating a report, a hypothetical and a trade idea of their own don't count. */
+const NEWS = ["insider", "off_court", "trade_cap"] as const;
 /** Who among the people he rates talked about each story: takes about the same person or team, from a day before it broke to five days after its last update. Worked out when asked, because shows arrive hours or days later. */
 async function expertsOn(env: Env, stories: { id: number; kind: string; happened: number; first_at: string; updated_at: string }[]): Promise<Map<number, string[]>> {
   const out = new Map<number, string[]>(); if (!stories.length) return out;
   const rated = ratingsFrom((await env.DB.prepare("SELECT person, strength, rating FROM source_ratings WHERE rating IN ('Gold','Expert')").all<any>()).results);
-  const takes = env.DB.prepare("SELECT DISTINCT p.speaker, p.facet FROM story_names n JOIN position_entities e ON e.who = n.who AND e.role = 'primary' JOIN positions p ON p.id = e.position_id WHERE n.story_id = ? AND n.main = 1 AND p.variant = 'main' AND p.status != 'held' AND p.centrality != 'passing' AND substr(p.said_at, 1, 10) BETWEEN ? AND ?");
+  const takes = env.DB.prepare("SELECT DISTINCT p.speaker, p.facet, p.kind, coalesce(p.act_detail, p.speech_act) act FROM story_names n JOIN position_entities e ON e.who = n.who AND e.role = 'primary' JOIN positions p ON p.id = e.position_id WHERE n.story_id = ? AND n.main = 1 AND p.variant = 'main' AND p.status != 'held' AND p.centrality != 'passing' AND substr(p.said_at, 1, 10) BETWEEN ? AND ?");
   const day = (t: string, add: number) => new Date(Date.parse(t) + add * 86400_000).toISOString().slice(0, 10);
-  const r = await env.DB.batch<{ speaker: string; facet: string }>(stories.map((s) => takes.bind(s.id, day(s.first_at, -1), day(s.updated_at, 5))));
+  const r = await env.DB.batch<{ speaker: string; facet: string; kind: string; act: string | null }>(stories.map((s) => takes.bind(s.id, day(s.first_at, -1), day(s.updated_at, 5))));
   stories.forEach((s, i) => {
     const money = !s.happened || s.kind === "trade" || s.kind === "extension" || s.kind === "signing"; // people always talk about a star, so a deal or a rumor needs a take about deals
-    out.set(s.id, [...new Set(r[i].results.filter((t) => rated.has(personKey(t.speaker)) && (!money || TRADE.test(t.facet))).map((t) => t.speaker))]);
+    out.set(s.id, [...new Set(r[i].results.filter((t) => { const on = rated.get(personKey(t.speaker)); return on && (!money || (NEWS.some((k) => on[k]) && TRADE.test(t.facet) && t.act === "genuine" && t.kind !== "recommendation")); }).map((t) => t.speaker))]);
   });
   return out;
 }
-/** Stories that first appeared in the window, biggest first. A private one is never returned. One that is only being talked about always has a claim and a basis: say it as a claim. */
+/** Stories that first appeared in the window, biggest first. Something that happened needs the size; a rumor of any size needs an expert talking about it, and is dropped without one. A private one is never returned. One that is only being talked about always has a claim and a basis: say it as a claim. */
 export async function bigStories(env: Env, from: Date, to: Date, min = BIG): Promise<BigStory[]> {
   const r = await env.DB.prepare(`SELECT s.*, (SELECT json_group_array(item_id) FROM story_items WHERE story_id = s.id) items, (SELECT json_group_array(who) FROM (SELECT who FROM story_names WHERE story_id = s.id ORDER BY main DESC, rowid)) people
-    FROM stories s WHERE s.private = 0 AND s.size >= ? AND s.first_at >= ? AND s.first_at < ? ORDER BY s.size DESC, s.first_at DESC`).bind(min, from.toISOString(), to.toISOString()).all<any>();
+    FROM stories s WHERE s.private = 0 AND (s.size >= ? OR s.happened = 0) AND s.first_at >= ? AND s.first_at < ? ORDER BY s.size DESC, s.first_at DESC`).bind(min, from.toISOString(), to.toISOString()).all<any>();
   const experts = await expertsOn(env, r.results);
-  return r.results.map((s) => ({ id: s.id, title: s.title, what: s.what, size: s.size, standing: s.standing, kind: s.kind, court: s.court, claim: s.claim, basis: s.basis, firstAt: s.first_at, updatedAt: s.updated_at, itemIds: JSON.parse(s.items), names: JSON.parse(s.people), happened: !!s.happened, experts: experts.get(s.id) ?? [] }));
+  return r.results.map((s) => ({ id: s.id, title: s.title, what: s.what, size: s.size, standing: s.standing, kind: s.kind, court: s.court, claim: s.claim, basis: s.basis, firstAt: s.first_at, updatedAt: s.updated_at, itemIds: JSON.parse(s.items), names: JSON.parse(s.people), happened: !!s.happened, experts: experts.get(s.id) ?? [] })).filter((s) => s.happened || s.experts.length);
 }

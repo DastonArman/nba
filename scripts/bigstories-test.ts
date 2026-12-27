@@ -47,6 +47,9 @@ const swap = read("Nets Trade LaVine, Draft Picks To Pelicans For Embiid", "The 
 ok(swap && swap.size >= BIG && swap.main.length === 2, "a trade headline with last names only", swap);
 for (const t of ["Vegas Franchise Could Be Approved Next Week; Expansion Valuations Total $18.5 Billion", "Nuggets, Hornets Have Discussed Gordon, Reid Swap", "Raptors Rule Out Kawhi Leonard Another Week", "Spurs Re-Sign Harrison Barnes"]) { const f = read(t); ok(!f || f.size < BIG, `not big: ${t}`, f); }
 
+const reporter = read("Rockets Notes: Durant, Thompson", "Rockets forward Joel Embiid had his partnership with Nike terminated on Monday, according to ESPN's Zach LaVine. More.");
+ok(reporter && reporter.main.join() === "joel embiid", "who reported it is not who it is about", reporter);
+
 /* ---------- saved in the real tables ---------- */
 function d1(db: DatabaseSync): any {
   const go = (sql: string, a: unknown[]) => db.prepare(sql).all(...(a as any[])) as any[];
@@ -57,8 +60,8 @@ async function main() {
   const db = new DatabaseSync(":memory:"), stats = new DatabaseSync(":memory:"); db.exec("PRAGMA foreign_keys = ON");
   db.exec(`CREATE TABLE sources (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE items (id INTEGER PRIMARY KEY, source_id INTEGER, title TEXT, body TEXT, published_at TEXT);
     CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE names (key TEXT PRIMARY KEY, name TEXT, kind TEXT, active INTEGER, team TEXT, stats_id INTEGER); CREATE TABLE name_spellings (spelling TEXT PRIMARY KEY, key TEXT);
-    CREATE TABLE positions (id INTEGER PRIMARY KEY, item_id INTEGER, speaker TEXT, facet TEXT, variant TEXT, status TEXT, centrality TEXT, said_at TEXT); CREATE TABLE position_entities (position_id INTEGER, who TEXT, heard TEXT, entity TEXT, role TEXT);
-    CREATE TABLE source_ratings (person TEXT, strength TEXT, rating TEXT); INSERT INTO source_ratings VALUES ('Nate Duncan','iq','Gold'), ('Adam Mares','iq','Expert'), ('Tim Legler','analytics','Average'); INSERT INTO sources VALUES (1, 'Hoops Rumors'), (2, 'Another');`);
+    CREATE TABLE positions (id INTEGER PRIMARY KEY, item_id INTEGER, speaker TEXT, facet TEXT, variant TEXT, status TEXT, centrality TEXT, said_at TEXT, kind TEXT, act_detail TEXT, speech_act TEXT); CREATE TABLE position_entities (position_id INTEGER, who TEXT, heard TEXT, entity TEXT, role TEXT);
+    CREATE TABLE source_ratings (person TEXT, strength TEXT, rating TEXT); INSERT INTO source_ratings VALUES ('Nate Duncan','iq','Gold'), ('Adam Mares','trade_cap','Expert'), ('Ben Taylor','iq','Gold'), ('Tim Legler','analytics','Average'); INSERT INTO sources VALUES (1, 'Hoops Rumors'), (2, 'Another');`);
   db.exec(fs.readFileSync("migrations/0020_stories.sql", "utf8"));
   stats.exec("CREATE TABLE stat_latest (source TEXT, dataset TEXT, phase TEXT, split TEXT, entity_kind TEXT, entity_id INTEGER, season TEXT, vals TEXT)");
   const addName = db.prepare("INSERT INTO names VALUES (?, ?, ?, ?, ?, ?)");
@@ -82,15 +85,20 @@ async function main() {
   ok(d && d.title.startsWith("DeMar DeRozan Away") && d.court === "off" && d.standing === "reported", "the newest headline names a story of the same size", d);
   ok((await bigStories(env, from, to, 0)).length === 3, "small stories are kept, and asked for by size");
   // who he rates has talked about it
-  const take = (i: number, speaker: string, facet: string, who: string, day: string) => { db.prepare("INSERT INTO positions VALUES (?, 1, ?, ?, 'main', 'ok', 'headline', ?)").run(i, speaker, facet, day); db.prepare("INSERT INTO position_entities VALUES (?, ?, 'x', 'x', 'primary')").run(i, who); };
+  const take = (i: number, speaker: string, facet: string, who: string, day: string, kind = "evaluation", act = "genuine") => { db.prepare("INSERT INTO positions VALUES (?, 1, ?, ?, 'main', 'ok', 'headline', ?, ?, ?, ?)").run(i, speaker, facet, day, kind, act, act); db.prepare("INSERT INTO position_entities VALUES (?, ?, 'x', 'x', 'primary')").run(i, who); };
   take(1, "Nate Duncan", "player_eval", "demar derozan", "2026-12-26"); take(2, "Somebody Else", "trade_fit", "demar derozan", "2026-12-26"); take(3, "Adam Mares", "trade_fit", "demar derozan", "2026-11-02"); take(4, "Tim Legler", "trade_fit", "demar derozan", "2026-12-26");
   ok((await bigStories(env, from, to)).find((x) => x.names[0] === "demar derozan")?.experts.join() === "Nate Duncan", "experts: rated Gold or Expert, and about this story's days");
   post(8, "Heat Are Reportedly Zach LaVine's Top Choice If He's Bought Out", "2026-12-22T20:02:00.000Z"); take(5, "Nate Duncan", "player_eval", "zach lavine", "2026-12-23"); take(6, "Adam Mares", "trade_fit", "zach lavine", "2026-12-23");
+  post(9, "Kings Eyeing Zach Collins", "2026-12-22T21:00:00.000Z"); post(10, "Potential Landing Spots For Joel Embiid", "2026-12-22T21:30:00.000Z");
+  take(7, "Ben Taylor", "trade_fit", "zach lavine", "2026-12-23"); take(8, "Adam Mares", "trade_fit", "naz reid", "2026-12-23", "recommendation"); take(9, "Adam Mares", "trade_market", "naz reid", "2026-12-23", "evaluation", "reported_other");
+  post(11, "Raptors, Blazers Among Teams Interested In Naz Reid", "2026-12-22T22:00:00.000Z");
   await bigStoriesTick(env, now); const rumor = (await bigStories(env, from, to, 0)).find((x) => x.names[0] === "zach lavine");
   ok(rumor && !rumor.happened && rumor.experts.join() === "Adam Mares", "a rumor is marked as one, and counts only takes about deals", rumor);
+  ok(db.prepare("SELECT count(*) n FROM stories WHERE title LIKE '%Naz Reid%' AND happened = 0").get()!.n === 1 && !(await bigStories(env, from, to, 0)).some((x) => /Naz Reid|Landing/.test(x.title)), "a rumor no expert gave a take on is dropped: a trade idea and a repeated report don't count, and a landing-spot list isn't a story");
+  ok((await bigStories(env, from, to)).some((x) => x.names[0] === "zach lavine"), "a rumor his experts discuss shows at the usual size too");
   const count = () => (db.prepare("SELECT (SELECT count(*) FROM stories) + (SELECT count(*) FROM story_items) * 100 n").get() as any).n, before = count();
   db.exec("DELETE FROM jobs_settings"); await bigStoriesTick(env, now); ok(count() === before, "running it again changes nothing");
-  db.exec("UPDATE stories SET private = 1 WHERE title LIKE 'DeMar%'"); ok((await bigStories(env, from, to)).length === 1, "a private story is never returned");
+  db.exec("UPDATE stories SET private = 1 WHERE title LIKE 'DeMar%'"); const open = await bigStories(env, from, to, 0); ok(open.length > 0 && !open.some((x) => x.names[0] === "demar derozan"), "a private story is never returned");
   let refused = false; try { db.exec("INSERT INTO stories (title, standing, court, kind, size, first_at, updated_at) VALUES ('x','talk','off','other',70,'2026-12-20','2026-12-20')"); } catch { refused = true; }
   ok(refused, "talk without a claim and a basis can't be saved");
   let threw = false; db.exec("DELETE FROM jobs_settings"); post(7, "Knicks Sign Someone", "2026-12-26T00:00:00.000Z"); try { await bigStoriesTick({ ...env, STATS_DB: undefined }, now); } catch { threw = true; }
