@@ -1,10 +1,11 @@
 /**
  * Pregame read (v3): who should win and why, how each season has gone, who's out, what could swing tonight, and three or four players who matter.
- * Code builds the evidence (src/livepack.ts), Haiku 5.5 writes the sentences, code checks each line against the evidence and drops what doesn't hold.
+ * Code builds the evidence (src/livepack.ts), a model writes the sentences (Haiku 5.5, or Terra when jobs_settings `pregame_writer` = terra), code checks each line against the evidence and drops what doesn't hold.
  * Built only the first time someone opens that game, then saved.
  */
 import type { Env } from "./ingest";
-import { anthropicUrl, paidFetch } from "./spend";
+import { aiOf, anthropicUrl, paidFetch } from "./spend";
+import { costOf, readChat, WRITERS } from "./writertest";
 import { esc } from "./ui";
 import { MODELS, PRICES } from "./kbreplay";
 import type { Side } from "./live";
@@ -53,6 +54,14 @@ export async function callHaiku(env: Env, system: string, user: string, schema: 
   try { return { data: JSON.parse(text), usd }; } catch { throw bad(`reply is not JSON: ${text.slice(0, 80)}`); }
 }
 
+/** The same notes and the same shape of answer, written by Terra. */
+export async function askTerra(env: Env, user: string): Promise<{ data: any; usd: number }> {
+  const ai = aiOf(env), w = WRITERS.terra; if (!ai) throw new Error("no AI binding");
+  const r = readChat(await ai.run(w.model, { messages: [{ role: "system", content: `${READ_SYSTEM}\n\nReply with the JSON only.` }, { role: "user", content: user }], max_completion_tokens: 8000, ...w.extra, response_format: { type: "json_schema", json_schema: { name: "read", strict: true, schema: READ_SCHEMA } } }, { gateway: { id: "default" } }));
+  const usd = costOf("terra", r.inTok, r.outTok);
+  try { return { data: JSON.parse(r.text.slice(r.text.indexOf("{"), r.text.lastIndexOf("}") + 1)), usd }; } catch { throw Object.assign(new Error(`reply is not JSON: ${r.text.slice(0, 80)}`), { usd }); }
+}
+
 /**
  * Asks for a read. The writer thinks before it writes, which can take longer than the 30 seconds Cloudflare allows after a page is sent, so the page only leaves this note and the every-minute job (queuedReads) does the work.
  */
@@ -73,24 +82,26 @@ export async function queuedReads(env: Env, now = new Date()): Promise<string[]>
  * Every call's cost is added to the row as soon as it is known, and stays there through a failure or a rebuild, so the site cap sees all of it.
  * At most two calls: the second only when the first is missing its verdict, a season line or most of the points.
  */
-export async function buildRead(env: Env, g: { id: string; away: Side; home: Side }, budgetOk: () => Promise<boolean>, now = new Date(), llm: typeof callHaiku = callHaiku): Promise<PreRead | null> {
+export async function buildRead(env: Env, g: { id: string; away: Side; home: Side }, budgetOk: () => Promise<boolean>, now = new Date(), llm: typeof callHaiku = callHaiku, terra: typeof askTerra = askTerra): Promise<PreRead | null> {
   await ensureLiveReads(env);
   if (!(await budgetOk())) return null;
-  const at = Math.floor(now.getTime() / 1000);
+  const at = Math.floor(now.getTime() / 1000), set = async (key: string) => (await env.DB.prepare("SELECT value FROM jobs_settings WHERE key = ?").bind(key).first<{ value: string }>().catch(() => null))?.value;
+  let model = (await set("pregame_writer")) === "terra" ? WRITERS.terra.model : MODELS.haiku;
   const claim = await env.DB.prepare(`INSERT INTO live_reads (event_id, at, model, usd, status) VALUES (?, ?, ?, 0, 'building')
     ON CONFLICT(event_id) DO UPDATE SET at = excluded.at, model = excluded.model, status = 'building'
-    WHERE NOT (live_reads.status = 'building' AND live_reads.at > ?) AND NOT (live_reads.status = 'ok' AND COALESCE(json_extract(live_reads.read, '$.v'), 0) = 3)`).bind(g.id, at, MODELS.haiku, at - BUILD_S).run();
+    WHERE NOT (live_reads.status = 'building' AND live_reads.at > ?) AND NOT (live_reads.status = 'ok' AND COALESCE(json_extract(live_reads.read, '$.v'), 0) = 3)`).bind(g.id, at, model, at - BUILD_S).run();
   if (!claim.meta.changes) return null;
   const before = await env.DB.prepare("SELECT error FROM live_reads WHERE event_id = ?").bind(g.id).first<{ error: string | null }>(); // why an earlier build failed; kept next to this one's notes
   let usd = 0;
   const paid = async (x: number) => { if (!x) return; usd += x; await env.DB.prepare("UPDATE live_reads SET usd = usd + ? WHERE event_id = ?").bind(x, g.id).run(); };
-  const ask = async (user: string, think = true) => { try { const r = await llm(env, READ_SYSTEM, user, READ_SCHEMA, { think }); await paid(r.usd); return r.data; } catch (e) { await paid(Number((e as { usd?: number })?.usd) || 0); throw e; } };
+  // think = false is the try after a lost reply. Haiku takes that one, so a Terra outage never leaves a game without a read.
+  const ask = async (user: string, think = true) => { if (!think) model = MODELS.haiku; try { const r = model === MODELS.haiku ? await llm(env, READ_SYSTEM, user, READ_SCHEMA, { think }) : await terra(env, user); await paid(r.usd); return r.data; } catch (e) { await paid(Number((e as { usd?: number })?.usd) || 0); throw e; } };
   try {
     if (!env.STATS_DB) throw new Error("stats database is not connected");
     const ps = (s: Side): PackSide => ({ espn_id: s.id, abbr: s.abbr, name: s.name, short: s.short, record: s.record });
     const pg = { away: ps(g.away), home: ps(g.home) };
     const pack = await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), text = packText(pack, pg);
-    const { c, tries } = await writeRead(pack, pg, text, ask, budgetOk, (await env.DB.prepare("SELECT value FROM jobs_settings WHERE key = 'pregame_second'").first<{ value: string }>().catch(() => null))?.value === "1");
+    const { c, tries } = await writeRead(pack, pg, text, ask, budgetOk, (await set("pregame_second")) === "1");
     if (!c.verdict && !c.season.length) throw new Error("no line passed the check and there are no team stats to fall back on");
     const byId = new Map(pack.items.map((i) => [i.id, i]));
     const used = new Set([c.verdict, ...c.season, ...c.watch, ...c.players].flatMap((x) => x?.refs ?? []).filter((r) => byId.get(r)?.kind === "take"));
@@ -98,9 +109,9 @@ export async function buildRead(env: Env, g: { id: string; away: Side; home: Sid
       v: 3, verdict: c.verdict?.text ?? "", rec: { away: g.away.record, home: g.home.record }, season: c.season.map((x) => ({ side: x.side, text: x.text })), out: pack.out,
       watch: c.watch.map((x) => ({ chip: x.chip, call: x.call, lead: x.lead, text: x.text })), players: c.players.map((x) => ({ name: x.name, side: byId.get(x.ref)!.side as S, call: x.call, text: x.text })),
       takes: [...used].map((r) => { const t = byId.get(r)!; return { speaker: t.speaker!, show: t.show!, episode: t.episode ?? "", date: t.date!, quote: t.quote ?? "", link: t.link ?? null }; }),
-      regulars: pack.regulars, dropped: c.dropped.length, tries, stats_as_of: pack.stats_as_of, players_as_of: pack.players_as_of, model: MODELS.haiku, usd, at: now.toISOString(),
+      regulars: pack.regulars, dropped: c.dropped.length, tries, stats_as_of: pack.stats_as_of, players_as_of: pack.players_as_of, model, usd, at: now.toISOString(),
     };
-    await env.DB.prepare("UPDATE live_reads SET status='ok', read=?, error=? WHERE event_id=?").bind(JSON.stringify(read), c.dropped.length || before?.error ? JSON.stringify([...(before?.error ? [{ where: "earlier build", text: "", why: before.error.slice(0, 300) }] : []), ...c.dropped]).slice(0, 2000) : null, g.id).run();
+    await env.DB.prepare("UPDATE live_reads SET status='ok', read=?, error=?, model=? WHERE event_id=?").bind(JSON.stringify(read), c.dropped.length || before?.error ? JSON.stringify([...(before?.error ? [{ where: "earlier build", text: "", why: before.error.slice(0, 300) }] : []), ...c.dropped]).slice(0, 2000) : null, model, g.id).run();
     return read;
   } catch (e) {
     console.error("pregame read failed:", e);
@@ -174,7 +185,7 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: stri
   const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => Date.parse(`${b} 2000`) - Date.parse(`${a} 2000`));
   const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote && !bare ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${!bare && episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
   return box(`${r.verdict ? `<p class="pv">${esc(r.verdict)}</p>` : ""}${changed.length ? `<p class="chg"><b>Since this was written:</b> ${esc(changed.join(" "))}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
-<div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by Haiku ${esc(saved)} ET, each line checked against those numbers</div>`);
+<div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by ${/terra/i.test(r.model) ? "Terra" : "Haiku"} ${esc(saved)} ET, each line checked against those numbers</div>`);
 }
 export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}
 .pre .pv{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:-.025em;margin:4px 0 12px;text-wrap:pretty}.pre .chg{margin:0 0 12px;background:var(--pale);border-radius:12px;padding:12px 14px}`;

@@ -450,7 +450,7 @@ function sideNamed(text: string, p: Pack): S | null {
   let best = -1, side: S | null = null;
   for (const t of p.items) if (t.kind === "team" && t.side) {
     const full = t.text.split(":")[0], w = full.split(" "), city = w.slice(0, -1).join(" ");
-    for (const n of [full, city, w[w.length - 1], t.id.replace(/^T-/, ""), ...(city === "Philadelphia" ? ["Philly", "Sixers"] : [])]) { const at = n ? text.lastIndexOf(n) : -1; if (at > best) { best = at; side = t.side; } }
+    for (const n of [full, city, w[w.length - 1], t.id.replace(/^T-/, ""), ...(city === "Philadelphia" ? ["Philly", "Sixers"] : city === "Portland Trail" ? ["Portland"] : [])]) { const at = n ? text.lastIndexOf(n) : -1; if (at > best) { best = at; side = t.side; } }
   }
   return side;
 }
@@ -469,9 +469,11 @@ export function reasonProblem(where: string, text: string, cited: PackItem[], p:
   if (where === "verdict" || where === "watch") for (const m of text.matchAll(/\b(?:path|route)\b[^.;]*/gi)) {
     const owner = sideNamed(text.slice(0, m.index), p) ?? (paper?.side ? (paper.side === "home" ? "away" : "home") : null); if (!owner) continue;
     const lead = /[^.;]*$/.exec(text.slice(0, m.index))![0], is = /^(.*)\bis (?:the|their|its|one)\b[^.;]*$/i.exec(lead)?.[1]; // "Towns at the line is the one route": what comes before is the route
-    const path = (is ?? m[0]).split(/\bbut\b|\bthough\b|\bsince\b|\bbecause\b/)[0];
+    const path = (is ?? m[0].split(/:|, (?:against|where|while|with|and)\b/)[0]).split(/\bbut\b|\bthough\b|\bsince\b|\bbecause\b/)[0]; // what follows is the other team's side of it: "Indiana's route is the glass: Denver is 27th at its own misses" is not about Indiana's misses
+    if (/\b(?:no|lacks? an?|without an?) (?:\w+ )?$/i.test(text.slice(0, m.index))) continue; // "Golden State has no clear route, so Minnesota would have to give the ball away": nothing is named as its path
+    const own = path.replace(/\b(?:deny|limit|prevent|cut|stop|allow|give|giving)\w*\b[^,;.]{0,30}\bsecond chances?\b/gi, ""); // denying the other team second chances is defensive rebounding
     for (const o of p.out) if (o.side === owner && new RegExp(`${lastName(o.name)}'s absence|without ${lastName(o.name)}`).test(path)) return `makes a team's own missing player (${o.name}) its route to winning`;
-    for (const [re, what] of HABITS) { const at = rankAt(team(owner), what); if (re.test(path) && at >= 21) return `names ${what} as a team's path, but it ranks ${ord(at)} at that`; }
+    for (const [re, what] of HABITS) { const at = rankAt(team(owner), what); if (re.test(own) && at >= 21) return `names ${what} as a team's path, but it ranks ${ord(at)} at that`; }
   }
   for (const part of text.split(/[.;]\s/)) if (/\b(?:of|than) (?:anyone|anybody|any team)\b/i.test(part) && (part.match(ORD) ?? []).some((o) => !/^(?:1st|30th)$/i.test(o))) return "says most or least of anyone about a rank that is neither 1st nor 30th";
   const absent = new Set(p.out.filter((o) => o.avail === "out" || o.avail === "doubtful").map((o) => lastName(o.name))), playing = new Set(p.people.map(lastName).filter((l) => !p.out.some((o) => lastName(o.name) === l)));

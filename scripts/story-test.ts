@@ -30,6 +30,8 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   ok(broke((d) => { d.reasons[1].text = 'Hardy said "We wanted to run them off the line."'; }).length === 1, "a made-up quote is caught");
   ok(broke((d) => { d.reasons[1].text = "They had no answer for Wembanyama inside."; }).length === 1, "a name from outside the notes is caught");
   ok(!broke((d) => { d.reasons[1].text = "They never solved the George-Markkanen pick-and-roll."; }).length && broke((d) => { d.reasons[1].text = "They never solved the Doncic-Markkanen pick-and-roll."; }).length > 0, "two players joined by a hyphen are two names, and both must be in the notes");
+  ok(!broke((d) => { d.reasons[1].text = "Utah broke the tie on a George-assisted jumper."; }).length && broke((d) => { d.reasons[1].text = "Utah broke the tie on a Doncic-assisted jumper."; }).length > 0, "an ordinary word after the hyphen is not a name");
+  ok(!broke((d) => { d.reasons[1].text = "Markkanen missed 5 of 12 threes."; }).length && broke((d) => { d.reasons[1].text = "Markkanen missed 7 of 12 threes."; }).length > 0, "misses are checked against the makes");
   ok(!broke((d) => { d.reasons[1].text = "The Knicks' defense never recovered."; d.players[0].detail = "Added 5 rebounds"; }).length, "a plural owner or a detail that opens with a verb is fine");
   ok(broke((d) => { d.reasons[1].text = "Utah had 61 paint points."; }).length === 1, "a number only heard in a clip is caught");
   ok(/First half shots\. UTAH: 8 of 20 on threes/.test(facts) && /Of Keyonte George's 17 assists, 7 were for threes/.test(facts) && /The bench scored 13 of 114\./.test(facts), "the notes say how each half was played, who set up what, and the bench");

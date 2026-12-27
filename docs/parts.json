@@ -125,9 +125,9 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Then read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed.",
+  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed.",
   "misses": [
-   "A2: 7 of the 8 saved reads come from before the reasoning fix, and the fix rests on one read"
+   "A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"
   ],
   "estimates": [
    {
@@ -136,7 +136,7 @@
     "ends": "Injury cost in points (approved)"
    }
   ],
-  "next": "Run pregame_test on 6 real games (today's writer, a second reading, Terra), read them slowly, and switch on the best. pregame_second = 1 turns the second reading on.",
+  "next": "Daston picks the writer: jobs_settings pregame_writer = terra switches it. After that, compare the reads with how the games went.",
   "files": [
    "src/livepre.ts",
    "src/livepack.ts",
@@ -153,8 +153,8 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Dec 25 and 26 at 390 px. Easy to read in a minute, the chart is clear.",
-   "next": "Check the Dec 27 brief: the first with the fixes for leaving out its main evidence and stating a guess as settled.",
+   "proof": "Dec 25 and 26 at 390 px: easy to read in a minute, the chart is clear. Dec 27 read line by line against its clips and stats: every number right, two lines misled.",
+   "next": "Read the first brief with the Dec 27 fixes: whole-season team ranks were used to judge Dunn, who had played 4 of Denver's 29 games, and a small line added a doubt no clip had while dropping its best number.",
    "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts"],
    "pages": ["/brief"],
    "tests": ["scripts/brief-test.ts"]
@@ -180,9 +180,9 @@
    "state": "below",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Ten self-test runs (Dec 27), off-court section read in each: broad answers 32 to 44 s and about 6 cents (Lakers 8.9), and the web search added no wait. Fears, DeRozan, the Bucks, Kawhi, the Lakers and Edwards each got real stories, and a narrow stats question got none. Daston tapped to turn it on Dec 27.",
-   "misses": ["A4: the video that started this, whose title never names Fears, has not shown up in a real answer yet"],
-   "next": "Run Fears once more to check the YouTube ranking rule on the real search. Then read the shared story list (bigStories) too.",
+   "proof": "Fourteen self-test runs (Dec 27), off-court section read in each: broad answers 32 to 50 s and about 6 cents (Lakers 8.9). Fears, DeRozan, the Bucks, Kawhi, the Lakers and Edwards each got real stories, and a narrow stats question got none. The last Fears run has all three stories he missed, the viral video included. Daston tapped to turn it on Dec 27.",
+   "misses": ["A4: for a video only the title is known, so the answer can't say what the host claims"],
+   "next": "Read the first real questions that use it. Then read the shared story list (bigStories) too.",
    "files": ["src/offcourt.ts"],
    "pages": ["/api/chat"],
    "tests": ["scripts/answerpack-test.ts", "scripts/spend-test.ts"]
@@ -194,11 +194,11 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks is written and switched off (chat_quick_read).",
+  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks was run on 8 real questions (Dec 27): 4 clearly better, 3 about even, 1 slightly narrower (Lakers experts); about 1.9 cents and 14 to 33 s, against 1.5 cents and 12 to 22 s. Off until Daston picks (chat_quick_read).",
   "misses": [
    "A4: said the evidence \"does not establish why Robinson left\"; Go deeper found it in the same library"
   ],
-  "next": "Run the same real questions with chat_quick_read on and off, show Daston the before and after, then switch it on.",
+  "next": "Daston has the before and after. If he says yes, set chat_quick_read = 1.",
   "files": [
    "src/answer*.ts",
    "src/chat.ts"
@@ -231,11 +231,11 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. A switch that makes it give the Deep answer is written and off (chat_deeper_deep).",
+  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. The Deep way was run on 4 real questions (Dec 27): about 6 cents instead of up to 26, organized by the question, and the 15 claims checked against the library all held. Off until Daston picks (chat_deeper_deep).",
   "misses": [
    "A3: most bullets are who said what, a style Daston ruled out for answers"
   ],
-  "next": "Show Daston a before and after, then switch chat_deeper_deep on and remove the Sonnet writer.",
+  "next": "Daston has the before and after. If he says yes, set chat_deeper_deep = 1 and remove the Sonnet writer.",
   "files": [
    "src/chat.ts"
   ],
@@ -400,9 +400,9 @@
   "bar": 1,
   "proof": "Read every unnamed line of the three episodes the alarm named (Dec 27): all correct as unnamed (fans at a live show, old news clips, a producer). Then counted all 1,209 live episodes since October: half have none, 99% have under 8%, but 8 have a guest nobody named for 20 to 47% of the talk. The host says who it is in 5 of them, and in one more at 15% (185).",
   "misses": [
-   "D3: 8 October to December episodes have an unnamed guest for 20 to 47% of the talk, so what they said has no speaker (169, 183, 234, 242, 243, 244, 316, 1235)"
+   "D3: 3 October to December episodes still have an unnamed guest for 20 to 47% of the talk (243, 316, 1235): nobody on air makes clear who it is"
   ],
-  "next": "Name the guests the host introduces: J. Kyle Mann (169), Tyrese Haliburton (183, from line 53), Mat Ishbia (234), Michael C. Wright (242), Anthony Slater (244), Joanna Robinson (185). Needs Daston's OK because it changes live episodes and re-reads them (about 4 cents each).",
+  "next": "Find out who the guests in 243, 316 and 1235 are. Six others were named on Dec 27 on Daston's OK (169, 183, 185, 234, 242, 244): reading line by line showed two guests, not one, in both 169 and 183.",
   "alarm": "mon:latest",
   "files": [
    "src/namelist.ts",
