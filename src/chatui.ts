@@ -181,10 +181,10 @@ form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3)
  ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;q.value="";q.focus()})};
 resumeRun(box,after);replyNote(box);
 q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});` + (board ? POLL : "");
-  return page("Ask", `${nav("ask")}<div class="hero"><h1>Ask the library</h1>
+  return page("Ask", `${nav("ask")}<div class="hero"><h1>Ask about the NBA</h1>
 <form id="f" class="askbox"><textarea id="q" rows="1" placeholder="What are people saying about…" autofocus></textarea>${budget.haiku_ok ? `<button id="go">Ask</button>` : `<span class="warn">Budget used up this month.</span>`}</form>
 ${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true">Quick<small>about 10 s</small></button><button type="button" data-m="deep" aria-pressed="false">Deep<small>30 to 60 s</small></button>${research ? `<button type="button" data-m="research" aria-pressed="false">Research<small>1 to 2 min</small></button>` : ""}</div>` : ""}
-<p class="sub">Answers come only from the shows you follow. <a href="/history">Past questions</a></p></div>
+<p class="sub">Answers come from NBA podcasts, newsletters and stats. <a href="/history">Past questions</a></p></div>
 <div id="out"></div>
 ${brief}
 ${board ? `<section class="tonight"><div id="live" data-src="/api/live/board">${board}</div></section>` : ""}`, { script, css: LIVE_CSS + HOME_CSS + CHART_CSS + BRIEF_HOME_CSS });
