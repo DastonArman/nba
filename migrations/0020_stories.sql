@@ -8,13 +8,15 @@ CREATE TABLE IF NOT EXISTS stories (
   standing TEXT NOT NULL CHECK (standing IN ('confirmed','reported','talk')),
   first_reporter TEXT, answer_to_it TEXT,
   court TEXT NOT NULL CHECK (court IN ('on','off')),
-  kind TEXT NOT NULL CHECK (kind IN ('firing','trade','extension','ruling','expansion','injury','signing','other')),
+  kind TEXT NOT NULL CHECK (kind IN ('firing','trade','extension','ruling','expansion','injury','signing','game','other')),
   size INTEGER NOT NULL CHECK (size BETWEEN 0 AND 100),
   happened INTEGER NOT NULL DEFAULT 1 CHECK (happened IN (0,1)),  -- 0 = a rumor: interest, wishes, what a team might do
   private INTEGER NOT NULL DEFAULT 0 CHECK (private IN (0,1)),  -- family, health or dating with no real reporting: never shown
+  event_id TEXT,             -- the game in game_reports, for a big performance or a blowout; those have no post behind them
   first_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   CHECK (standing <> 'talk' OR (claim IS NOT NULL AND basis IS NOT NULL)));
 CREATE INDEX IF NOT EXISTS stories_first ON stories(first_at);
+CREATE INDEX IF NOT EXISTS stories_event ON stories(event_id);
 CREATE TABLE IF NOT EXISTS story_items (
   story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
   item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
