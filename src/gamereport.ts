@@ -12,7 +12,8 @@
  */
 import { luckSwitch } from "./luckswitch";
 import type { Env } from "./ingest";
-import { ESPN, baselines, espnJson, idsIn, lineOf, nightOf, parseScoreboard, parseSummary, seasonOf, type LiveGame } from "./live";
+import { finalLuck, SHOT_MODEL } from "./luckmodel";
+import { ESPN, shotBase, baselines, espnJson, idsIn, lineOf, nightOf, parseScoreboard, parseSummary, seasonOf, type LiveGame } from "./live";
 import { boxFrom, matchBox, parsePlays, type PlayerBase, type TeamBase, type WhyBase } from "./livewhy";
 
 /** Raise when the facts or the reading change: the cron then reworks every saved game from its inputs. */
@@ -32,7 +33,7 @@ export interface GameReport extends LiveGame {
   /** Shots added to or dropped from ESPN's play list to match the box score. */
   playsOff: number;
 }
-interface Base { asOf: string | null; usual: GameReport["usual"]; players: [string, PlayerBase][]; teams: [string, TeamBase][]; league: WhyBase["league"] }
+interface Base { asOf: string | null; usual: GameReport["usual"]; players: [string, PlayerBase][]; teams: [string, TeamBase][]; league: WhyBase["league"]; /** the shot model, as it stood that night (src/luckmodel.ts) */ shots?: WhyBase["shots"] }
 interface Inputs { espn: any; base: Base }
 
 const PHASE: Record<number, GameReport["phase"]> = { 2: "regular", 3: "playoffs", 5: "play-in" };
@@ -43,7 +44,7 @@ const dash = (n: string) => `${n.slice(0, 4)}-${n.slice(4, 6)}-${n.slice(6)}`;
 export function buildReport({ espn: j, base }: Inputs, fetchedAt: number): GameReport {
   const c = comp(j); if (!c?.status?.type?.completed) throw new Error("not final");
   const phase = PHASE[j.header?.season?.type]; if (!phase) throw new Error("not a season or playoff game");
-  const wb: WhyBase = { players: new Map(base.players), teams: new Map(base.teams), league: base.league };
+  const wb: WhyBase = { players: new Map(base.players), teams: new Map(base.teams), league: base.league, shots: base.shots };
   const g = parseSummary(j, new Map(base.players.map(([id, p]) => [id, lineOf(p)])), fetchedAt, wb), tip = new Date(c.date);
   if (g.state !== "post" || !g.id || !g.teams || !g.players.length || !(g.home.score + g.away.score)) throw new Error("no final box score");
   g.baseAsOf = base.asOf; if (g.why) g.moments = [];
@@ -91,6 +92,12 @@ async function counted(env: Env, j: any, b: WhyBase): Promise<boolean> {
   return held > before + 0.5 * Math.max(1, r?.that ?? 0);
 }
 
+/** Adds the shot model once it is on. Totals are kept from the first save, before they had learned from this game; the stats job's own score replaces the live one as soon as it is there. */
+async function withShots(env: Env, id: string, j: any, base: Base): Promise<Base> {
+  if (!SHOT_MODEL || !env.STATS_DB) return base;
+  const final = (await finalLuck(env.STATS_DB, id)) ?? base.shots?.final ?? null, totals = base.shots?.totals ?? (final ? null : (await shotBase(env.STATS_DB, j))?.totals ?? null);
+  return totals || final ? { ...base, shots: { totals, final } } : base;
+}
 /** Safe to run twice. A second save keeps the season averages of the first, so a correction from ESPN can't move "usual". */
 export async function saveReport(env: Env, id: string, now = new Date(), fetcher: typeof fetch = fetch): Promise<GameReport> {
   const old = await env.DB.prepare("SELECT inputs FROM game_reports WHERE event_id = ? AND status = 'ok'").bind(id).first<{ inputs: number[] }>();
@@ -103,6 +110,7 @@ export async function saveReport(env: Env, id: string, now = new Date(), fetcher
     base = { asOf: b.asOf, usual: "before", players: [...b.why.players], teams: [...b.why.teams], league: b.why.league };
     if (PHASE[j.header?.season?.type] === "regular" && inside) base = without(base, j);
   }
+  base = await withShots(env, id, j, base);
   const r = buildReport({ espn: j, base }, now.getTime()); if (r.id !== id) throw new Error(`asked for ${id}, got ${r.id}`);
   const settled = now.getTime() - tip.getTime() > 6 * 3600_000 ? 1 : 0; // ESPN corrects box scores in the first hours
   await env.DB.prepare(`INSERT INTO game_reports (event_id, v, night, season, phase, home, away, home_score, away_score, facts, status, inputs, settled, tries, saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,'ok',?,?,1,?)
@@ -133,7 +141,7 @@ export async function reportTick(env: Env, now = new Date(), fetcher: typeof fet
   }
   for (const r of (await env.DB.prepare("SELECT event_id id, inputs, saved_at FROM game_reports WHERE status = 'ok' AND v <> ? ORDER BY night DESC LIMIT ?").bind(REPORT_V, 2 * PER_RUN).all<{ id: string; inputs: number[]; saved_at: number }>()).results) {
     try {
-      const [, v, night, season, phase, home, away, hs, as, facts] = has(buildReport(await unzip(r.inputs), r.saved_at * 1000));
+      const [, v, night, season, phase, home, away, hs, as, facts] = has(buildReport(await unzip(r.inputs).then(async (x: Inputs) => ({ ...x, base: await withShots(env, r.id, x.espn, x.base) })), r.saved_at * 1000));
       await env.DB.prepare("UPDATE game_reports SET v=?, night=?, season=?, phase=?, home=?, away=?, home_score=?, away_score=?, facts=?, note=NULL WHERE event_id=?").bind(v, night, season, phase, home, away, hs, as, facts, r.id).run(); out.reworked.push(r.id);
     } catch (e) { console.error("game report not reworked:", e); out.failed.push(`${r.id}: ${(e as Error).message}`); await env.DB.prepare("UPDATE game_reports SET note = ? WHERE event_id = ?").bind(`rework: ${(e as Error).message}`.slice(0, 200), r.id).run(); }
   }

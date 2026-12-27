@@ -20,7 +20,7 @@ export function reportProblems(r: GameReport): string[] {
   }
   const m = r.home.score - r.away.score, sum = Object.values(r.why.parts).reduce((a, b) => a + b, 0);
   if (Math.abs(sum - m) > 0.01) bad(`the margin split adds up to ${sum.toFixed(1)}, margin ${m}`);
-  if (r.luck && Math.abs(r.luck.home - r.luck.away - (m - r.why.parts.threes - r.why.parts.ftmake)) > 1.01) bad("the shooting luck-adjusted score doesn't match the margin split");
+  if (r.luck && r.luck.sd === undefined && Math.abs(r.luck.home - r.luck.away - (m - r.why.parts.threes - r.why.parts.ftmake)) > 1.01) bad("the shooting luck-adjusted score doesn't match the margin split");
   const to = r.why.rows.find((x) => x.key === "to" && /points off turnovers/i.test(x.sub)); // the row under the headline and the comparison table once said 28 and 26
   if (to && !(["home", "away"] as const).every((s) => to.sub.includes(`${r[s].abbr} ${r.teams![s].offTo}`))) bad(`points off turnovers are ${r.away.abbr} ${r.teams.away.offTo}, ${r.home.abbr} ${r.teams.home.offTo} in the comparison, but the reasons say: ${to.sub}`);
   if (!gameText(r).includes(`${Math.max(r.home.score, r.away.score)}, `)) bad("the words don't carry the final score");
@@ -43,6 +43,9 @@ export async function syncCheck(env: Env, now = new Date()): Promise<SyncResult>
     for (const [what, here, there] of [["points", r.home.score + r.away.score, b.pts], ["threes", t.home.tpm + t.away.tpm, b.tpm], ["free throws", t.home.ftm + t.away.ftm, b.ftm]] as const) if (here !== there) problems.push(`${name}: ${what} are ${here} in the report and ${there} in the stats database`);
   }
   for (const r of reports.values()) problems.push(...reportProblems(r));
+  // the shot model's score of a finished game is the stats job's, on every page
+  const judged = (await db.prepare("SELECT event_id id, home, away FROM shot_games WHERE event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...reports.values()].filter((r) => r.luck?.sd !== undefined).map((r) => r.id))).all<{ id: string; home: number; away: number }>()).results;
+  for (const s of judged) { const r = reports.get(s.id)!, l = r.luck!; if (Math.max(Math.abs(l.home - s.home), Math.abs(l.away - s.away)) > 1.5) problems.push(`${r.away.abbr} at ${r.home.abbr} ${r.night}: the shooting luck-adjusted score is ${l.away}-${l.home} on the page and ${s.away.toFixed(1)}-${s.home.toFixed(1)} in the shot model`); }
   // 2. the brief and chat give the same season numbers (three teams a day, all thirty every ten days)
   const L = await leagueOf(env, now), k = Math.floor(now.getTime() / 86400_000) % 10, teams = [...L.teams].sort((a, b) => a.name.localeCompare(b.name)).slice(3 * k, 3 * k + 3), r1 = (x: number) => Math.round(x * 10) / 10;
   for (const t of teams) {

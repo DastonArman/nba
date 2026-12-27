@@ -91,8 +91,8 @@
    "bar": 1,
    "proof": "Seen on 3 finals and 3 live moments, with a note saying it is a rough estimate. Compared with a published version on 11 games: margins differ by 5.8 points on average, 2.9 if shots in the paint are left alone.",
    "estimates": [{"what": "The whole number: threes and free throws only, ignores defense", "since": "2026-12-26", "ends": "Shot model round 2"}],
-   "next": "Replace it with the better shot model being tested now, shown as a score and a range (his pick Dec 27).",
-   "files": ["src/livewhy.ts", "src/luckswitch.ts"],
+   "next": "The better shot model, shown as a score and a range (his pick Dec 27), is built and switched off (SHOT_MODEL in src/luckmodel.ts). Turn it on when he says so, and rewrite saved explanations that quote the old number.",
+   "files": ["src/livewhy.ts", "src/luckswitch.ts", "src/luckmodel.ts"],
    "tests": ["scripts/report-test.ts"]
   },
   {

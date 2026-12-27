@@ -10,6 +10,7 @@
  *   pace            leftover possessions (quarter ends, team rebounds)
  * Bullets are ranked by how many points of margin they explain, so a loud stat that isn't moving the game stays out.
  */
+import type { ModelBase } from "./luckmodel";
 import { esc } from "./ui";
 
 export type HA = "home" | "away";
@@ -19,7 +20,7 @@ export interface PlayerBase { three: ShotBase; rim: ShotBase; mid: ShotBase; ft:
 /** Per-game team habits, so "tonight vs usual" is one multiplication by the share of the game played. */
 export interface TeamBase { to: number; fta: number; gp: number }
 export interface LeagueBase { three: number; rim: number; mid: number; ft: number }
-export interface WhyBase { players: Map<string, PlayerBase>; teams: Map<string, TeamBase>; league: LeagueBase }
+export interface WhyBase { players: Map<string, PlayerBase>; teams: Map<string, TeamBase>; league: LeagueBase; /** the shot model's side (src/luckmodel.ts); absent while it is switched off */ shots?: ModelBase }
 export const LEAGUE_DEFAULT: LeagueBase = { three: 0.36, rim: 0.66, mid: 0.43, ft: 0.78 };
 
 type F = "threes" | "twos" | "mix" | "oreb" | "to" | "ftall";
@@ -158,9 +159,17 @@ export function decompose(box: Box, b: WhyBase): Record<string, number> {
 }
 
 /* ---------- the shooting luck-adjusted score ---------- */
-export type LuckScore = Record<HA, number>;
+export type LuckScore = Record<HA, number> & { /** how far off the margin could be, one standard deviation. Only the shot model knows it */ sd?: number };
+/** The margins the shot model finds likely (9 times in 10), for the team ahead without luck. Null when they include both teams, undefined without a model. */
+export function luckRange(l: LuckScore): [number, number] | null | undefined {
+  if (l.sd === undefined) return undefined;
+  const m = Math.abs(l.home - l.away), z = 1.645 * l.sd;
+  return m <= z ? null : [Math.max(1, Math.round(m - z)), Math.round(m + z)];
+}
 /** What LuckScore changes, in the words the page shows. */
-export const LUCK_NOTE = "What the score would be if both teams had made threes and free throws at their usual rates. A rough estimate: it doesn't account for defense.";
+const LUCK_NOTE = "What the score would be if both teams had made threes and free throws at their usual rates. A rough estimate: it doesn't account for defense.";
+const MODEL_NOTE = "What the score would be if every shot had been worth its usual value: who took it, from where, what kind of shot and how late in the play. Blocked shots stay misses. Turnovers, rebounds and trips to the line stay as they happened. It can't see how open a shot was, so it comes with a range.";
+export const luckNote = (l: LuckScore) => (l.sd === undefined ? LUCK_NOTE : MODEL_NOTE);
 /**
  * The score if every three and free throw had gone in at the shooter's season rate, on the same shots. Twos stay as they were: the defense has a big say in those.
  * The only home of this number. A better model of each shot's value goes in here, and every page, note and test follows.
@@ -176,7 +185,7 @@ export const luckText = (l: LuckScore, n: Record<HA, string>) => (l.home >= l.aw
 export function luckTake(l: LuckScore, real: Record<HA, number>, n: Record<HA, string>, live: boolean): string {
   const m = real.home - real.away, s: HA = m > 0 || (!m && l.home < l.away) ? "home" : "away", o = other(s), was = Math.abs(m), is = l[s] - l[o];
   if (Math.abs(is - was) <= 2) return live ? "Shooting luck is about even so far." : "Shooting luck was about even.";
-  const without = `Without it, ${Math.abs(is) <= 2 ? "a toss-up" : `${n[is > 0 ? s : o]} by ${Math.abs(is)}`}.`;
+  const by = luckRange(l), without = by === null ? (live ? "Without it, too close to call." : "Without it, it could have gone either way.") : by ? `Without it, ${n[is > 0 ? s : o]} by ${by[0]} to ${by[1]}.` : `Without it, ${Math.abs(is) <= 2 ? "a toss-up" : `${n[is > 0 ? s : o]} by ${Math.abs(is)}`}.`;
   return is > was ? `Bad luck ${live ? "is hurting" : "hurt"} ${n[s]} more. ${without}` : `Luck ${live ? "is helping" : "helped"} ${n[s]} more. ${without}`;
 }
 /** What the estimate says about a finished game: who shot well or badly, and whether it changed the result. */
@@ -184,8 +193,8 @@ export function luckVerdict(l: LuckScore, real: Record<HA, number>, n: Record<HA
   const w: HA = real.home > real.away ? "home" : "away", o = other(w), was = real[w] - real[o], is = l[w] - l[o], score = luckText(l, n), up = (s: HA) => real[s] - l[s], hot = (s: HA) => (up(s) >= 4 ? 1 : up(s) <= -4 ? -1 : 0);
   const word = (s: HA) => (hot(s) > 0 ? "hot" : "cold"), a: HA = Math.abs(up(w)) >= Math.abs(up(o)) ? w : o, b = other(a);
   const how = !hot(w) && !hot(o) ? "Neither team was far from its usual shooting." : hot(w) === hot(o) ? `Both teams shot ${word(w)}${Math.abs(up(a) - up(b)) >= 2 ? `, the ${n[a]} more so` : ""}.` : hot(a) && hot(b) ? `The ${n[a]} shot ${word(a)} and the ${n[b]} shot ${word(b)}.` : `The ${n[a]} shot ${word(a)}.`;
-  const then = Math.abs(is) <= 2 ? `Adjusted for shooting luck, it is close to even: ${score}.` : is < 0 ? `Adjusted for shooting luck, the ${n[o]} probably win: ${score}.` : `Adjusted for shooting luck, the ${n[w]} still win${Math.abs(is - was) <= 2 ? " by about the same" : is < was ? ", but it is closer" : ", and by more"}: ${score}.`;
-  return `${how} ${then} This is a rough estimate that ignores defense.`;
+  const by = luckRange(l), then = by === null ? `Adjusted for shooting luck, it could have gone either way: ${score}.` : by ? `Adjusted for shooting luck, the ${n[is < 0 ? o : w]} ${is < 0 ? "probably win" : "still win"}, by about ${by[0]} to ${by[1]}: ${score}.` : Math.abs(is) <= 2 ? `Adjusted for shooting luck, it is close to even: ${score}.` : is < 0 ? `Adjusted for shooting luck, the ${n[o]} probably win: ${score}.` : `Adjusted for shooting luck, the ${n[w]} still win${Math.abs(is - was) <= 2 ? " by about the same" : is < was ? ", but it is closer" : ", and by more"}: ${score}.`;
+  return `${how} ${then} ${by === undefined ? "This is a rough estimate that ignores defense." : "This is an estimate: it can't see how open each shot was."}`;
 }
 
 /* ---------- words ---------- */
@@ -201,7 +210,7 @@ const pc = (x: number) => Math.round(100 * x);
 const pn = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
 const last = (n: string) => { const p = n.replace(/^[A-Z][A-Za-z']*\.\s+/, ""); return p || n; };
 
-export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; /** points off turnovers from the box score (finals only), so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; base: WhyBase }
+export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; /** points off turnovers from the box score (finals only), so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; /** the shot model's luck-adjusted score right now, when it is on */ luck?: LuckScore; base: WhyBase }
 
 /* ---------- runs ---------- */
 interface Run { side: HA; a: number; b: number; i: number; j: number }
@@ -227,7 +236,7 @@ const FT_RANK = 0.75, weigh = (f: F | undefined, v: number) => (f === "ftall" ? 
 const teamRow = (r: WhyRow) => !!r.f && !r.key.includes(":");
 
 /** The luck-adjusted score as the threes row says it. */
-const luckLine = (g: WhyInput) => `Shooting luck-adjusted score: ${luckText(luckScore(boxFrom(g.counted ?? g.evs), g.base, { home: g.home.score, away: g.away.score }), { home: g.home.abbr, away: g.away.abbr })}.`;
+const luckLine = (g: WhyInput) => `Shooting luck-adjusted score: ${luckText(g.luck ?? luckScore(boxFrom(g.counted ?? g.evs), g.base, { home: g.home.score, away: g.away.score }), { home: g.home.abbr, away: g.away.abbr })}.`;
 
 /* ---------- main ---------- */
 export function explain(g: WhyInput): Why | null {
