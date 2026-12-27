@@ -152,11 +152,14 @@ export function pickVideos(items: any[], who: string, order: string[] = [], max 
 }
 export const videoPassages = (xs: Video[], who: string): Passage[] => xs.map((v, i) => ({ seg: -(101 + i), item: -(101 + i), idx: 0, speaker: v.channel || null, show: "YouTube", episode: null, date: v.date, link: `https://www.youtube.com/watch?v=${v.id}`,
   text: `Found on YouTube. Only talk: a video ${v.named ? `about ${who} ` : ""}by ${v.channel} called "${v.title}", seen about ${v.views >= 1e6 ? `${(v.views / 1e6).toFixed(1)} million` : `${Math.round(v.views / 1000)},000`} times. ${v.named ? "" : `Its title does not name ${who}, but YouTube shows it near the top when you search that name, so it is probably about them: say "probably". `}Only its title is known here.`, before: null, tier: 0, rated: "", why: FROM_WEB, probably: false, relayed: null, score: 5.5 }));
-export async function popularVideos(env: Env, who: string, now = new Date()): Promise<{ videos: Video[]; ms: number; error?: string }> {
+export async function popularVideos(env: Env, who: string, now = new Date()): Promise<{ videos: Video[]; ms: number; error?: string; seen?: string[] }> {
   const t0 = Date.now(); if (!env.YOUTUBE_API_KEY) return { videos: [], ms: 0, error: "no key" };
   try {
-    const found = await ytGet(env, "search", { part: "id", type: "video", q: who, maxResults: "50", publishedAfter: new Date(now.getTime() - 21 * 86400_000).toISOString(), relevanceLanguage: "en" });
-    const ids = (found.items ?? []).map((x: any) => x?.id?.videoId).filter(Boolean); if (!ids.length) return { videos: [], ms: Date.now() - t0 };
-    return { videos: pickVideos((await ytGet(env, "videos", { part: "snippet,statistics,contentDetails", id: ids.join(",") })).items ?? [], who, ids), ms: Date.now() - t0 };
+    // YouTube's API doesn't rank like its site, so ask twice: the best matches, and the most watched of the last two weeks
+    const ask = async (days: number, order: string): Promise<string[]> => ((await ytGet(env, "search", { part: "id", type: "video", q: who, order, maxResults: "25", publishedAfter: new Date(now.getTime() - days * 86400_000).toISOString(), relevanceLanguage: "en", regionCode: "US" })).items ?? []).map((x: any) => x?.id?.videoId).filter(Boolean);
+    const [best, watched] = await Promise.all([ask(21, "relevance"), ask(14, "viewCount")]), ids = [...new Set([...best, ...watched])]; if (!ids.length) return { videos: [], ms: Date.now() - t0 };
+    const items: any[] = (await ytGet(env, "videos", { part: "snippet,statistics,contentDetails", id: ids.join(",") })).items ?? [], at = (xs: string[], id: string) => xs.indexOf(id) + 1 || "-";
+    const seen = items.filter((v) => Number(v?.statistics?.viewCount) >= MIN_VIEWS).map((v) => `${at(best, v.id)}/${at(watched, v.id)} ${v.statistics.viewCount} ${v.contentDetails?.duration} ${v.snippet?.categoryId} ${words(v.snippet?.title, 90)}`).slice(0, 30);
+    return { videos: pickVideos(items, who, best), ms: Date.now() - t0, seen };
   } catch (e) { console.warn("youtube search failed, answering without it", e); return { videos: [], ms: Date.now() - t0, error: String(e).slice(0, 240) }; }
 }

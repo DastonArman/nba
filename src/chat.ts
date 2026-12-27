@@ -334,7 +334,7 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
   const [found, web] = await Promise.all([researchFor(env, pl.plan, o.question), webFor(env, pl.plan, o.question)]);
-  let pack = found; if (web?.passages.length) { pack.passages.push(...web.passages); pack.plan.offcourt = true; } if (web) { pl.usd += web.usd; o.trace.push({ step: "web", ms: web.ms, usd: web.usd, found: web.found, stories: web.passages.map((p) => [p.speaker, p.link, p.text]), ...(web.error ? { error: web.error } : {}) }); }
+  let pack = found; if (web?.passages.length) { pack.passages.push(...web.passages); pack.plan.offcourt = true; } if (web) { pl.usd += web.usd; o.trace.push({ step: "web", ms: web.ms, usd: web.usd, found: web.found, stories: web.passages.map((p) => [p.speaker, p.link, p.text]), videosSeen: web.seen, ...(web.error ? { error: web.error } : {}) }); }
   if (o.follow) pack.talk = o.follow.note;
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
