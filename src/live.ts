@@ -14,7 +14,7 @@ import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips } from "./watch";
-import { comingUp, type Mark, dayName, listKey, LIST_CSS, LIST_JS } from "./gamelist";
+import { comingUp, dayName, listKey, LIST_CSS, LIST_JS } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { saveTap, tapsOn } from "./taps";
 import { finalLuck, modelGame, SHOT_MODEL, shotTotals } from "./luckmodel";
@@ -546,7 +546,7 @@ export function liveWhen(detail: string): string {
  * The Games page. What is on now comes first, each game with its line; then what is still to come, in time order (src/gamelist.ts); then what has finished.
  * `full` holds the games that have more to show than a score. `today` = picks, stars and taps; null when they couldn't be read, and the list then shows teams and times only.
  */
-export function renderBoard(games: GameRow[], night: string, fetchedAt: number, today: Today | null = null, full: Map<string, LiveGame> = new Map(), who: string | null = null, mark: Mark = "words"): string {
+export function renderBoard(games: GameRow[], night: string, fetchedAt: number, today: Today | null = null, full: Map<string, LiveGame> = new Map(), who: string | null = null): string {
   const day = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`), d = day.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
   if (!games.length) return `<div data-state="post" data-night="${night}"><div class="top"><h1>No games today</h1><span>${esc(d)}</span></div></div>`;
   const sorted = sortBoard(games, (g) => today?.picks.get(g.id)?.score ?? 0), live = sorted.filter((g) => g.state === "in"), pre = sorted.filter((g) => g.state === "pre"), done = sorted.filter((g) => g.state === "post");
@@ -556,10 +556,10 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
     return i ? resultRow(of(g), href(g), esc(say), g.detail.replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half")) : `<a class="lg" href="${href(g)}"><span class="lh">${names(g)}<span class="ti">${liveWhen(g.detail)}${tv(g)}</span></span>${rowLine(of(g), 132)}${say ? `<span class="hl">${esc(say)}</span>` : ""}</a>`; };
   const head = (t: string) => `<h2 class="gh">${t}</h2>`;
   const parts = [live.length ? head("On now") + live.map(liveRow).join("") : "",
-    pre.length ? (live.length ? head("Later") : "") + comingUp(pre, today, who, mark) : "",
+    pre.length ? (live.length ? head("Later") : "") + comingUp(pre, today, who) : "",
     done.length ? `${live.length + pre.length ? head("Finished") : ""}${done.map((g) => { const f = full.get(g.id); return resultRow(of(g), href(g), esc(f?.why?.verdict ?? ""), /OT/.test(g.detail) ? "Overtime." : ""); }).join("")}` : ""];
   const name = dayName(night, new Date(fetchedAt)), sw = `<div class="sg dy" role="group" aria-label="Which games"><button type="button" data-d="today" aria-pressed="true"><span>${name}</span></button><button type="button" data-d="last" aria-pressed="false"><span>Last night</span></button></div>`;
-  return `<div data-state="${live.length + pre.length ? "in" : "post"}" data-night="${night}"><div class="top"><h1>Games</h1><span>${esc(d)}</span></div>${sw}<div class="td">${parts.join("")}<p class="src">${pre.length ? `${listKey(today, mark)} ` : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div></div>`;
+  return `<div data-state="${live.length + pre.length ? "in" : "post"}" data-night="${night}"><div class="top"><h1>Games</h1><span>${esc(d)}</span></div>${sw}<div class="td">${parts.join("")}<p class="src">${pre.length ? `${listKey(today)} ` : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div></div>`;
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;

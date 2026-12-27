@@ -78,10 +78,10 @@ export function gettingBetter(nights: Map<string, Seen[]>, taps: TapRow[]): { pa
 const DDL = ["CREATE TABLE IF NOT EXISTS game_taps (event_id TEXT NOT NULL, who TEXT NOT NULL, night TEXT NOT NULL, tap INTEGER NOT NULL CHECK (tap IN (1, -1)), late_tap INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (event_id, who))",
   "CREATE TABLE IF NOT EXISTS tap_nights (night TEXT PRIMARY KEY, games TEXT NOT NULL, at TEXT NOT NULL)"];
 const none = (e: unknown) => { if (/no such table/.test(String(e))) return []; throw e; };
-/** What the picks have learned so far. Small tables: a season is under a thousand taps. */
-export async function learnedNow(env: Env): Promise<Learned> {
+/** What the picks have learned so far. Small tables: a season is under a thousand taps. `today` = games on the list now: a tap on one teaches tomorrow's picks, so tapping one game never re-marks another. */
+export async function learnedNow(env: Env, today: string[] = []): Promise<Learned> {
   const [taps, nights] = await Promise.all([env.DB.prepare("SELECT night, event_id, who, tap, late_tap FROM game_taps").all<TapRow>().then((r) => r.results).catch(none), env.DB.prepare("SELECT night, games FROM tap_nights").all<{ night: string; games: string }>().then((r) => r.results).catch(none)]);
-  return learn(new Map(nights.map((n) => [n.night, JSON.parse(n.games) as Seen[]])), taps as TapRow[]);
+  return learn(new Map(nights.map((n) => [n.night, JSON.parse(n.games) as Seen[]])), (taps as TapRow[]).filter((t) => !today.includes(t.event_id)));
 }
 /** Everyone's taps on these games: event id, then who. */
 export async function tapsOn(env: Env, ids: string[]): Promise<Map<string, Record<string, Tap>>> {

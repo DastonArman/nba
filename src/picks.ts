@@ -71,7 +71,7 @@ export async function outlooks(db: D1Database, ids: string[]): Promise<Map<strin
 /** Everything a list of today's games needs: which are picks and why, each team's stars and whether they play, and who tapped what. `stars` is empty when the saved list is too old to trust. */
 export interface Today { picks: Map<string, Pick>; stars: Record<string, Star[]>; /** when ESPN's injury report was last read */ report: string | null; taps: Map<string, Record<string, Tap>> }
 export async function todaysPicks(env: Env, games: GameRow[], now = new Date()): Promise<Today> {
-  const ids = games.map((g) => g.id), [s, o, l, taps] = await Promise.all([todaysStars(env, now), outlooks(env.DB, ids), learnedNow(env), tapsOn(env, ids)]);
+  const ids = games.map((g) => g.id), [s, o, l, taps] = await Promise.all([todaysStars(env, now), outlooks(env.DB, ids), learnedNow(env, ids), tapsOn(env, ids)]);
   return { picks: pickGames(games, s?.teams ?? {}, o, l), stars: s?.teams ?? {}, report: s?.report ?? null, taps };
 }
 /** The night as a tap finds it, kept so the learning later sees the same numbers. */

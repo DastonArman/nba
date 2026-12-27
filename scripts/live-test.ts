@@ -102,7 +102,12 @@ const bh = renderBoard(rows, "20261219", Date.parse("2026-12-19T20:00:00Z"), tod
 ok(bh.includes("<h1>Games</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
 ok(bh.indexOf('href="/game/3"') < bh.indexOf('href="/game/4"') && bh.indexOf('href="/game/4"') < bh.indexOf('href="/game/2"') && bh.indexOf('href="/game/2"') < bh.indexOf('href="/game/1"'), "on now, then what is left by tip time even when a later game rates higher, then finished");
 ok(bh.includes('<s>Luka<u> out</u></s>, <i>Reaves?</i>') && bh.includes("<span>Steph</span>"), "stars: out is crossed out, unsure has a ?, in the order given");
-ok(bh.includes("Our pick, should be &lt;close&gt;") && !bh.includes("Steph and Luka") && !bh.includes("Not shown"), "a note only on a pick, never repeating the names in the row, and it can't hold code");
+ok(bh.includes("Should be &lt;close&gt;") && !bh.includes("Steph and Luka") && !bh.includes("Not shown"), "one pick marked, a note only on it, never repeating the names in the row, and it can't hold code");
+{ // the yellow edge: our pick, unless someone tapped; a yes from either wins; the same for a visitor, who never sees who tapped
+  const T = (o: Record<string, Record<string, number>>, who: string | null) => { const h = renderBoard(rows, "20261219", 0, { ...today, taps: new Map(Object.entries(o)) as Today["taps"] }, new Map(), who); return [h, ["2", "4"].map((id) => new RegExp(`class="pg our[^>]*><?[^]{0,120}?/game/${id}"`).test(h)).join()] as const; };
+  for (const who of ["daston", null]) ok(T({}, who)[1] === "true,false" && T({ "2": { deanna: -1 }, "4": { daston: 1 } }, who)[1] === "false,true" && T({ "2": { deanna: -1, daston: 1 } }, who)[1] === "true,false", `yellow edge follows the taps, seen by ${who ?? "a visitor"}`, T({}, who)[1]);
+  ok(!/daston|deanna|data-[vxp]=/i.test(T({ "2": { deanna: 1 } }, null)[0]), "a visitor never sees who tapped");
+}
 ok(bh.includes("No names means no big star") && !renderBoard(rows, "20261219", 0).includes("no big star") && renderBoard(rows, "20261219", 0).includes("Injury news hasn’t loaded"), "no star list: say so, never that a team has none");
 ok(/data-g="2" data-v="1"/.test(bh) && /data-g="2" data-v="-1"/.test(renderBoard(rows, "20261219", 0, today, new Map(), "deanna")), "each person sees their own tap");
 ok((bh.match(/ vt"/g) ?? []).length === 2 && !renderBoard(rows, "20261219", 0, today).includes(' vt"'), "a circle on games that haven't started, none for a visitor");
