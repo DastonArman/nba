@@ -96,13 +96,13 @@ ok(sortBoard(rows).map((r) => r.id).join() === "3,4,2,1", "live, then pre by tip
 ok(sortBoard(rows, (g) => (g.id === "2" ? 50 : 0)).map((r) => r.id).join() === "3,2,4,1", "pre sorted by watch score");
 // what the list reads: picks, stars and taps (src/picks.ts, src/stars.ts, src/taps.ts)
 const parts = { good: 0, close: 0, stars: 0, follow: 0, tv: 0 }, star = (short: string, playing: "playing" | "maybe" | "doubtful" | "out", power: number) => ({ pid: power, name: short, short, power, followed: false, playing });
-const today: Today = { picks: new Map([["2", { score: 80, pick: true, reason: "Steph and Luka <close>", parts }], ["4", { score: 90, pick: false, reason: "Not shown", parts }]]), report: "2026-12-19T17:30:00Z", taps: new Map([["2", { daston: 1 as const, deanna: -1 as const }]]),
+const today: Today = { picks: new Map([["2", { score: 80, pick: true, reason: "Steph and Luka", news: "Should be <close>", parts }], ["4", { score: 90, pick: false, reason: "Not shown", news: "Not shown", parts }]]), report: "2026-12-19T17:30:00Z", taps: new Map([["2", { daston: 1 as const, deanna: -1 as const }]]),
   stars: { "24": [star("Wemby", "doubtful", 12), star("Harper", "playing", 5)], "13": [star("Luka", "out", 12), star("Reaves", "maybe", 6)], "9": [star("Steph", "playing", 11)] } };
 const bh = renderBoard(rows, "20261219", Date.parse("2026-12-19T20:00:00Z"), today, new Map(), "daston");
 ok(bh.includes("<h1>Games</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
 ok(bh.indexOf('href="/game/3"') < bh.indexOf('href="/game/4"') && bh.indexOf('href="/game/4"') < bh.indexOf('href="/game/2"') && bh.indexOf('href="/game/2"') < bh.indexOf('href="/game/1"'), "on now, then what is left by tip time even when a later game rates higher, then finished");
 ok(bh.includes('<s>Luka<u> out</u></s>, <i>Reaves?</i>') && bh.includes("<span>Steph</span>"), "stars: out is crossed out, unsure has a ?, in the order given");
-ok(bh.includes("Steph and Luka &lt;close&gt;") && !bh.includes("Not shown"), "a reason only on a pick, and it can't hold code");
+ok(bh.includes("Our pick, should be &lt;close&gt;") && !bh.includes("Steph and Luka") && !bh.includes("Not shown"), "a note only on a pick, never repeating the names in the row, and it can't hold code");
 ok(bh.includes("No names means no big star") && !renderBoard(rows, "20261219", 0).includes("no big star") && renderBoard(rows, "20261219", 0).includes("Injury news hasn’t loaded"), "no star list: say so, never that a team has none");
 ok(/data-g="2" data-v="1"/.test(bh) && /data-g="2" data-v="-1"/.test(renderBoard(rows, "20261219", 0, today, new Map(), "deanna")), "each person sees their own tap");
 ok((bh.match(/ vt"/g) ?? []).length === 2 && !renderBoard(rows, "20261219", 0, today).includes(' vt"'), "a circle on games that haven't started, none for a visitor");

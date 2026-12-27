@@ -25,36 +25,38 @@ const starList = (l: Star[]) => l.map((s) => (s.playing === "out" ? `<s>${esc(s.
 const svg = (d: string) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const FACE = { add: `<i class="ad">${svg('<path class="p" d="M12 6v12M6 12h12"/><path class="c" d="M6 12.500l4 4 8-9"/>')}</i>`, no: svg('<path d="M8 8l8 8M16 8l-8 8"/>') };
 
+/** How our picks are marked: gray words, a thin yellow edge, or bold team names. */
+export type Mark = "words" | "edge" | "bold";
 /** One game that hasn't started: a line for each team, home on top. `who` = the signed-in person whose taps show; a visitor has nothing to tap. */
-function row(g: GameRow, first: boolean, today: Today | null, who: string | null): string {
+function row(g: GameRow, first: boolean, today: Today | null, who: string | null, mark: Mark): string {
   const ink = inksOf(g), pick = today?.picks.get(g.id), tv = tvChips(g);
   const team = (s: "home" | "away") => { const l = today?.stars[g[s].id] ?? [];
     return `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b><small>${esc(g[s].record)}</small></span><span class="ps">${starList(l)}</span></span>`; };
   const label = esc(`${nick(g.home)} vs ${nick(g.away)}`), btn = (to: 1 | -1, face: string) => `<button type="button" data-to="${to}" aria-pressed="false" aria-label="${label}: ${to === 1 ? "want to watch" : "not for us"}">${face}</button>`;
-  const why = pick?.pick && !tv.cantWatch ? `<span class="mk">${esc(pick.reason)}</span>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
+  const ours = !!pick?.pick && !tv.cantWatch, news = ours ? pick!.news : "", why = !ours || mark === "bold" ? "" : mark === "words" ? `<small>${esc(news ? `Our pick, ${news[0].toLowerCase()}${news.slice(1)}` : "Our pick")}</small>` : news ? `<small>${esc(news)}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
   const vote = !who ? "" : `<span class="tap">${btn(1, FACE.add)}${btn(-1, FACE.no)}</span>`;
   const attrs = who ? ` data-g="${esc(g.id)}" data-v="${today?.taps.get(g.id)?.[who] ?? 0}" data-m="${Math.round(Date.parse(g.start) / 60_000)}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` : "";
-  return `<div class="pg${first ? " ft" : ""}${who ? " vt" : ""}"${attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}<a href="/game/${esc(g.id)}">${team("home")}${team("away")}</a>${vote}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
+  return `<div class="pg${ours ? " our" : ""}${first ? " ft" : ""}${who ? " vt" : ""}"${attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}<a href="/game/${esc(g.id)}">${team("home")}${team("away")}</a>${vote}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }
 
-export function comingUp(games: GameRow[], today: Today | null, who: string | null): string {
+export function comingUp(games: GameRow[], today: Today | null, who: string | null, mark: Mark = "words"): string {
   const l = [...games].sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)); if (!l.length) return "";
-  return `<div class="up">${l.map((g, i) => row(g, !i || l[i - 1].start !== g.start, today, who)).join("")}${who ? `<p class="yp" id="yp" aria-live="polite" hidden></p>` : ""}</div>`;
+  return `<div class="up m-${mark}">${l.map((g, i) => row(g, !i || l[i - 1].start !== g.start, today, who, mark)).join("")}${who ? `<p class="yp" id="yp" aria-live="polite" hidden></p>` : ""}</div>`;
 }
 /** How to read the names, and how fresh they are. */
-export function listKey(today: Today | null): string {
+export function listKey(today: Today | null, mark: Mark = "words"): string {
   const names = today && Object.keys(today.stars).length ? `<s>Crossed out</s> means not playing. A ? means he may not. No names means no big star.${today.report ? ` Injuries as of ${new Date(today.report).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY })}.` : ""}` : "Injury news hasn’t loaded, so no players are shown.";
-  return `${names} Home team on top. Times are New York time. On League Pass unless it says otherwise.`;
+  return `${mark === "edge" ? "A yellow edge means we’d pick it. " : mark === "bold" ? "Bold teams are the games we’d pick. " : ""}${names} Home team on top. Times are New York time. On League Pass unless it says otherwise.`;
 }
 
 export const LIST_CSS = `.dy{margin:4px 0 6px}.dy button{flex:1}#days[data-on=last] .td{display:none}#days:not([data-on=last]):has(.dy)>.last{display:none}
 .pg{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;border-top:1px solid transparent;padding-bottom:7px}.pg.ft{border-top-color:var(--line)}.pg time{grid-column:1/-1;font-size:15px;font-weight:600;line-height:1.5;padding-top:9px}.pg>a{min-width:0;padding:7px 0 0;text-decoration:none}.pg>a:active{opacity:.55}
-.pt{display:grid;grid-template-columns:117px minmax(0,1fr);gap:6px;align-items:baseline}.pt .w{font-size:16px;gap:6px}.pt .w small{font-size:13px}.ps{font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pt{display:grid;grid-template-columns:117px minmax(0,1fr);gap:6px;align-items:baseline}.pt .w{font-size:16px;gap:5px}.pt .w small{font-size:13px}.ps{font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .pw{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;font-size:14px;line-height:1.4}.pw small{font-size:14px;color:var(--mut)}
 .tap{display:flex;margin-right:-8px}.vt button{width:42px;height:52px;min-height:0;padding:0;background:none;color:var(--mut);display:grid;place-items:center;border-radius:12px}.tap button+button{margin-left:-4px}
 .ad{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pale);color:var(--fg)}.ad svg{width:18px;height:18px}.ad .c,[aria-pressed=true] .ad .p{display:none}[aria-pressed=true] .ad{background:var(--fg);color:#fff}[aria-pressed=true] .ad .c{display:inline}
 .tap [data-to="-1"] svg{width:19px;height:19px}.tap [data-to="-1"][aria-pressed=true]{color:var(--fg)}
-.vt[data-v="-1"]>a{opacity:.42}.vt[data-v="-1"] .mk{background:var(--pale)}
+.vt[data-v="-1"]>a{opacity:.42}.m-edge .our>a{position:relative}.m-edge .our>a:before{content:"";position:absolute;left:-12px;top:11px;bottom:4px;width:4px;border-radius:2px;background:var(--say)}.m-bold .pg:not(.our) .w b{font-weight:400}.m-bold .our .w b{font-weight:700}
 .yp{position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:10px 18px;background:#fff;border-top:1px solid var(--line);font-size:15px;line-height:1.4;color:var(--mut)}.yp[hidden]{display:none}.yp b{color:var(--fg);font-weight:600}
 @media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}}`;
 
