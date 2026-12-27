@@ -58,6 +58,14 @@ const tests = {
     await p.click("main .back"); ok(await t.at("/") && Math.abs(await t.y() - y) < 60 && await t.same(), "its back arrow returns to the same spot", `${await t.y()} not ${y}`);
     const len = await p.evaluate(() => history.length); await p.goForward(); ok(await t.at(href) && len === await p.evaluate(() => history.length), "and it went back, not on"); await t.done();
   },
+  async "back from a page scrolled differently"() {
+    for (const motion of [false, true]) {
+      const t = await visit("/", { motion }), { p } = t, to = (y) => p.evaluate((y) => scrollTo(0, y), y); await to(400); const y = await t.y(); await p.locator('main a[href^="/game/"]').nth(6).evaluate((a) => a.click()); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.waitForTimeout(400); await to(150); const g = await t.y();
+      await p.evaluate(() => { window.seen = []; const c = new MessageChannel(), f = () => c.port1.postMessage(0); /* a message is read after the frame is drawn */ c.port2.onmessage = () => { seen.push([document.querySelector("main .back") ? "game" : "home", Math.round(scrollY)]); if (seen.length < 40) requestAnimationFrame(f); }; document.querySelector("main .back").click(); requestAnimationFrame(f); }); await p.waitForFunction(() => window.seen.length >= 40);
+      const seen = await p.evaluate(() => seen); ok(await t.at("/") && await t.y() === y, `the last page is where it was left${motion ? ", with the slide" : ""}`, `${await t.y()} not ${y}`);
+      ok(seen.at(-1)[0] === "home" && seen.filter((s) => s[0] === "home").every((s) => s[1] === y), "and never shows at another spot", JSON.stringify(seen.slice(0, 8))); ok(seen.filter((s) => s[0] === "game").every((s) => s[1] === g), "and the one being left doesn't jump first", JSON.stringify(seen.slice(0, 8))); await p.goForward(); await p.waitForTimeout(400); ok(await t.y() === g, "forward too", `${await t.y()} not ${g}`); await t.done();
+    }
+  },
   async "opened on a game"() { const t = await visit("/game/401900003"); await t.p.click("main .back"); ok(await t.at("/") && await t.same() && await t.on() === "Games", "the back arrow leads home when there is nothing to go back to"); await t.done(); },
   async "updates only while showing"() {
     const t = await visit("/", { clock: true }), { p } = t, polls = () => hits.filter((h) => h === "/api/live/board").length;

@@ -1,6 +1,6 @@
 /** The home screen files, and the rule that a page's script never listens or repeats by itself (src/app.ts). How moving between pages behaves in a real browser: npm run check:app. */
-import { INSIDE } from "../src/app";
-import { appFile, iconPath, manifest, MANIFEST_PATH, TAB_PATH } from "../src/appicon";
+import { APP_JS, INSIDE } from "../src/app";
+import { appFile, iconPath, launchLinks, manifest, MANIFEST_PATH, TAB_PATH } from "../src/appicon";
 import { askPage, historyPage, questionPage, sharedPage } from "../src/chatui";
 import { homeHtml, POLL } from "../src/live";
 import { newsHtml } from "../src/news";
@@ -15,8 +15,9 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
 (async () => {
   const m = manifest();
   ok(m.display === "standalone" && m.start_url === "/" && m.scope === "/" && m.id === "/", "it opens full screen on the games");
+  ok(APP_JS.includes('scrollRestoration="auto"') && !APP_JS.includes('scrollRestoration="manual"'), "an iPhone keeps its picture of the last page for the swipe back");
   ok(m.short_name.length <= 12, "the name fits under the icon");
-  for (const i of [...m.icons, { src: TAB_PATH, sizes: "96x96" }, { src: iconPath(180), sizes: "180x180" }]) {
+  for (const i of [...m.icons, ...[...launchLinks().matchAll(/launch-(\d+x\d+)\.png/g)].map((x) => ({ src: `/f/${x[0]}`, sizes: x[1] })), { src: TAB_PATH, sizes: "96x96" }, { src: iconPath(180), sizes: "180x180" }]) {
     const r = appFile(i.src), b = r && new DataView(await r.arrayBuffer());
     ok(b && b.getUint32(0) === 0x89504e47 && `${b.getUint32(16)}x${b.getUint32(20)}` === i.sizes, `${i.src} is a picture of the size it says`);
   }
