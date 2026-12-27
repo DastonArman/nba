@@ -82,6 +82,9 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
     ok(v("Detroit should win by a modest margin. Portland's route is its offensive glass, sixth in the league.") === "" && /ranks 24th/.test(v("Portland should win. Detroit's route is its offensive glass.")), "real read: Portland's route is judged by Portland's rank");
     const ind: any = { items: [it("PAPER", "home", "paper", "On paper: DEN has a modest edge."), it("T-IND", "away", "team", "Indiana Pacers: offensive rebounding 29th (25%)"), it("T-DEN", "home", "team", "Denver Nuggets: offensive rebounding 27th (27%)")], out: [], people: [] }, w = (t: string) => reasonProblem("verdict", t, [], ind);
     ok(w("Denver should win, but only modestly. Indiana's route is the glass: Denver is 27th at recovering its own misses, while Indiana is 5th at grabbing defensive rebounds.") === "" && w("Denver should win, but only modestly. Indiana's route is the defensive glass, against a Denver team that is 27th at getting its own misses back.") === "" && /ranks 29th/.test(w("Denver should win. Indiana's route is the offensive glass.")), "real read: the other team's weakness is not mistaken for the route");
+    ok(w("Denver has a modest edge. Indiana's route to an upset is to control the defensive glass and deny second chances.") === "" && /ranks 29th/.test(w("Denver should win. Indiana's route is second chances.")), "real read: denying second chances is defensive rebounding, not offensive");
+    const gs: any = { items: [it("PAPER", "away", "paper", "On paper: MIN has a modest edge."), it("T-GS", "home", "team", "Golden State Warriors: avoiding turnovers 26th (16%)"), it("T-MIN", "away", "team", "Minnesota Timberwolves: avoiding turnovers 18th (15%)")], out: [], people: [] }, x = (t: string) => reasonProblem("verdict", t, [], gs);
+    ok(x("Minnesota should win. Golden State has no clear route, so Minnesota would have to slip up on avoiding turnovers.") === "" && /ranks 26th/.test(x("Minnesota should win. Golden State's clear route is avoiding turnovers.")), "real read: saying a team has no route names none");
   }
   ok(moreShots("Victor Wembanyama", "doubtful") === "Wembanyama is doubtful, which would leave more shots for him" && moreShots("Shai Gilgeous-Alexander", "out").startsWith("Gilgeous-Alexander is out,"), "pack: a doubtful star is never called out");
   ok(edgeWords("When OKC has the ball: OKC's rank at avoiding turnovers is 2nd of 30 (11%); HOU's rank at forcing them is 22nd (13%). Edge OKC: its strength meets a weakness.") === "OKC's rank at avoiding turnovers is 2nd of 30 (11%); HOU's rank at forcing them is 22nd (13%)" && !/unusual shooting night/.test(txt), "pack: the underdog's edge says which side of the ball it is", /best route[^\n]*/.exec(txt)?.[0]);
@@ -238,6 +241,15 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   { // the first try thinks; if it is cut off, the second is the short way and still gives a read
     const modes: any[] = []; const r = await buildRead(env, { ...g, id: "413" }, async () => true, now, async (_e: any, _s: any, _u: any, _c: any, o: any) => { modes.push(o.think); if (o.think) throw Object.assign(new Error("cut off"), { usd: 0.004 }); return { data: good, usd: 0.001 }; });
     ok(modes.join() === "true,false" && r?.verdict.startsWith("Houston") && r.tries === 2 && Math.abs(r.usd - 0.005) < 1e-9, "a cut-off first try falls back to one without thinking, both paid for");
+  }
+  { // jobs_settings pregame_writer = terra: Terra writes, and Haiku steps in when Terra's reply is lost
+    kb.exec("CREATE TABLE IF NOT EXISTS jobs_settings (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)");
+    const by: string[] = [], hk = async () => { by.push("haiku"); return { data: good, usd: 0.001 }; }, set = (v: string) => kb.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('pregame_writer', ?)").run(v);
+    const run = (id: string, terra: any) => buildRead(env, { ...g, id }, async () => true, now, hk as any, terra);
+    const terra = async () => { by.push("terra"); return { data: good, usd: 0.01 }; }, down = async () => { by.push("terra"); throw Object.assign(new Error("model is down"), { usd: 0.002 }); };
+    set("0"); const off = await run("440", terra); set("terra"); const on = await run("441", terra), back = await run("442", down); set("0");
+    ok(by.join() === "haiku,terra,terra,haiku" && /haiku/.test(off!.model) && /terra/.test(on!.model) && /haiku/.test(back!.model) && Math.abs(back!.usd - 0.003) < 1e-9, "the switch picks the writer; if Terra is down the game still gets a read, both paid for", by);
+    ok(renderRead(on!, g, true).includes("Written by Terra") && renderRead(back!, g, true).includes("Written by Haiku"), "the page says who wrote it");
   }
   { // opening a game leaves a note; the every-minute job builds it once
     const at = new Date(), seen: string[] = []; await Promise.all([queueRead(env, "430", at), queueRead(env, "430", at)]); await queueRead(env, "401", at);
