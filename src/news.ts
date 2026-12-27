@@ -3,6 +3,7 @@
  * His layout: biggest first, five on top, then the rest, with an on-court / off-court switch.
  * Stories and their size come from bigStories. This file decides only the order (size, minus age), and which headline and link stand for a story.
  * This morning's brief sits on top: he called the brief and the news "the same user job" (Dec 27 2026).
+ * What players said (src/pquotes.ts) sits under the stories, on a morning that has any.
  * No video list: a "Most watched on YouTube" group was live for a few minutes on Dec 27 2026 and he hated it ("just like highlights and jokes"). Views reward clips, not news.
  * A visitor gets headlines and links. The opening lines of an article are shown only to someone signed in: they are another site's words.
  */
@@ -10,6 +11,8 @@ import { BRIEF_HOME_CSS, briefHome } from "./brief";
 import { bigStories, headline, plain, sizeOf, type BigStory } from "./bigstories";
 import type { Env } from "./ingest";
 import { sourceLink } from "./kbnames";
+import { todaysQuotes, type PlayerQuote } from "./pquotes";
+import { caught } from "./log";
 import { nick } from "./rows";
 import { esc, nav, opens, page } from "./ui";
 
@@ -55,16 +58,17 @@ async function shortNames(env: Env, now: Date) {
   return short.by;
 }
 
-export interface News { rows: NewsRow[]; checked: number | null }
+export interface News { rows: NewsRow[]; checked: number | null; quotes?: PlayerQuote[] }
 async function newsData(env: Env, now: Date): Promise<News> {
   const stories = await bigStories(env, new Date(+now - 10 * DAY), now, 0), ids = [...new Set(stories.flatMap((s) => s.itemIds))], keys = [...new Set(stories.flatMap((s) => s.names))];
-  const [items, people, teams, last] = await Promise.all([
+  const [items, people, teams, last, quotes] = await Promise.all([
     env.DB.prepare("SELECT i.id, i.title, substr(i.body, 1, 1500) body, i.url, i.published_at at, o.name source FROM items i JOIN sources o ON o.id = i.source_id WHERE i.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<Article>(),
     env.DB.prepare("SELECT key, coalesce(team, key) team FROM names WHERE key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).all<{ key: string; team: string }>(),
     shortNames(env, now),
-    env.DB.prepare("SELECT value FROM kb_report WHERE key = 'hoops:last'").first<{ value: string }>()]);
+    env.DB.prepare("SELECT value FROM kb_report WHERE key = 'hoops:last'").first<{ value: string }>(),
+    todaysQuotes(env, now).catch(caught("news quotes"))]);
   const team = new Map(people.results.map((p) => [p.key, p.team]));
-  return { rows: newsRows(stories, new Map(items.results.map((i) => [i.id, i])), (ks) => ks.map((k) => teams.get(team.get(k) ?? "")).find(Boolean) ?? null, now), checked: last ? JSON.parse(last.value).at : null };
+  return { rows: newsRows(stories, new Map(items.results.map((i) => [i.id, i])), (ks) => ks.map((k) => teams.get(team.get(k) ?? "")).find(Boolean) ?? null, now), checked: last ? JSON.parse(last.value).at : null, quotes: quotes ?? [] };
 }
 
 const SAVED = "news:page", EVERY = 5 * 60; // seconds
@@ -98,18 +102,21 @@ function row(r: NewsRow, i: number, now: Date, visitor: boolean): string {
   return `<li class="${cls}" ${attr}>${opens("nr", face, typo(r.title), card)}</li>`;
 }
 
+/** What players said this morning (src/pquotes.ts). Each is a sentence or two with a link to its article, so a visitor sees them too. */
+const said = (q: PlayerQuote[]) => (q.length ? `<section id="qs"><h2>What players said</h2><ul class="nl">${q.map((x) => `<li class="ns"><a class="nr" target="_blank" rel="noopener" href="${esc(x.url)}"><span class="qt">“${typo(x.text)}”</span><span class="qw"><b>${esc(x.who)}</b>, ${typo(x.about)}</span></a></li>`).join("")}</ul></section>` : "");
+
 export function renderNews(d: News, now: Date, visitor: boolean, brief = ""): string {
   const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000, li = d.rows.map((r, i) => row(r, i, now, visitor));
   if (li.length > TOP) li.splice(TOP, 0, `<li class="nmore"><h2>The rest</h2></li>`);
   return `<h1>News</h1>${brief}<p class="sub">Last three days. The order is our call.</p>${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
 ${li.length ? `<div class="sg nsg" role="group" aria-label="Which stories"><button type="button" data-k="" aria-pressed="true"><span>All</span></button><button type="button" data-k="on" aria-pressed="false"><span>On the court</span></button><button type="button" data-k="off" aria-pressed="false"><span>Off the court</span></button></div>
-<ul class="nl" id="nl">${li.join("")}</ul><p class="sub" id="none" hidden>Nothing here in the last three days.</p>` : `<p>No NBA stories in the last three days.</p>`}`;
+<ul class="nl" id="nl">${li.join("")}</ul><p class="sub" id="none" hidden>Nothing here in the last three days.</p>` : `<p>No NBA stories in the last three days.</p>`}${said(d.quotes ?? [])}`;
 }
 
 const CSS = `.nsg{margin:16px 0 6px}.nsg button{flex:1}.nsg button span{padding:7px 4px}.nl{list-style:none;margin:0;padding:0}.ns{border-top:1px solid var(--line)}.nl .ns:first-child,.nmore+.ns,.ns.one{border-top:0}.nmore h2{margin:26px 0 2px}
 .nr{all:unset;box-sizing:border-box;display:block;width:100%;padding:14px 0;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr:focus-visible{outline:3px solid #2f6bff}.nr:active{opacity:.55}
 .nm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:14px;font-weight:400;color:var(--mut)}.nw{color:var(--fg)}.nh{display:block;font-size:17px;font-weight:600;line-height:1.3;letter-spacing:-.01em;margin:3px 0 0;text-wrap:pretty}.top .nh{font-size:21px;font-weight:700;line-height:1.22;letter-spacing:-.02em}.top .nr{padding:17px 0}
-#sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}[hidden]{display:none!important}`;
+#sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}#qs h2{margin:30px 0 4px}.qt{display:block;font-size:19px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:15px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}[hidden]{display:none!important}`;
 /** The switch, and "New" on what arrived since the last visit. The first visit marks nothing: everything would be new. A reload within the hour keeps the marks. */
 const JS = `{const L=document.getElementById("nl");if(L){const S=[...L.querySelectorAll(".ns")],M=L.querySelector(".nmore"),B=[...document.querySelectorAll(".nsg button")];
 const show=k=>{B.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k)));const on=S.filter(s=>{s.hidden=!!k&&s.dataset.c!==k;return !s.hidden});S.forEach(s=>s.classList.remove("top","one"));if(on[0])on[0].classList.add("one");on.slice(0,${TOP}).forEach(s=>s.classList.add("top"));if(M){M.hidden=on.length<=${TOP};if(on[${TOP}])on[${TOP}].before(M)}document.getElementById("none").hidden=on.length>0};
