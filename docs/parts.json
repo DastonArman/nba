@@ -21,10 +21,10 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "daston": [{"day": "2026-12-27", "words": "look through all the games, and then we pick out the ones we might want to watch", "about": "what home is for"}, {"day": "2026-12-27", "words": "we def need to rank starts within this list better", "about": "the order of each team's stars"}, {"day": "2026-12-27", "words": "im not perfectly in love with our circle idea and im still considering changing to either thumbs up/down or something else", "about": "how a game is tapped"}],
+   "daston": [{"day": "2026-12-27", "words": "look through all the games, and then we pick out the ones we might want to watch", "about": "what home is for"}, {"day": "2026-12-27", "words": "we def need to rank starts within this list better", "about": "the order of each team's stars"}, {"day": "2026-12-27", "words": "im not perfectly in love with our circle idea and im still considering changing to either thumbs up/down or something else", "about": "how a game is tapped"}, {"day": "2026-12-27", "words": "1. + and × (card)", "about": "how a game is tapped, over thumbs and × only on our picks"}],
    "proof": "Today's 12 games of Dec 27 drawn by the real code at 390 and 320 px, with taps and the overlap line tried. Picks and stars in that drawing came from saved data, not a live run; not seen with games in progress.",
    "estimates": [{"what": "Two wanted games overlap if they tip within 2 hours 15 minutes of each other: a round number, not measured", "since": "2026-12-27", "ends": "Measured from how long this season's games took"}],
-   "next": "He picks how a game is tapped; then delete the other controls in src/gamelist.ts. Look at it with games in progress.",
+   "next": "Look at it with games in progress, then ask whether two days of taps felt easy.",
    "files": ["src/rows.ts", "src/live.ts", "src/watch.ts", "src/gamelist.ts"],
    "pages": ["/", "/games", "/api/live/board"],
    "tests": ["scripts/live-test.ts"]
