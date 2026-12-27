@@ -40,6 +40,7 @@ Rules
 - Use only what the reports and stats say. Never add a fact, a name, a number or a cause from memory.
 - How sure it is matters. "confirmed": state it. "reported": hedge once ("agreed to", "is expected to", "reportedly"), in the headline or the first row, then write plainly. "talk": word it as a claim ("may", "is said to"), always.
 - Give the consequence a fan would not work out alone: what a team can no longer do, which of its own picks it still controls and until when, who gains or loses minutes. After a signing or a trade, go straight to fit, age, health and cost. A stat goes in only if it explains the story.
+- When a report holds an argument for why a team is stuck, or a before and after (since a player went out, since a trade), that is usually the best row. State it plainly, and use it before a season rank.
 - If the reports leave something important open, one row says what is not known yet.
 - Plain words. Explain a cap rule by what it does to the team, or leave it out. No hype, no dashes between clauses.
 - One or two numbers a row. Copy them exactly. Write seasons as 2029-30 and money as "$15 million".
