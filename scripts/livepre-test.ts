@@ -168,6 +168,8 @@ for (let i = 0; i < 6; i++) {
   const t0 = new Date("2026-12-23T22:00:00Z");
   ok(availOf("Out", "Curry (elbow) is out for Tuesday's game against the Mavericks.", t0, "2026-12-22T20:00:00Z", 1) === "unclear", "out for a game already played is not out tonight");
   ok(availOf("Out", "Embiid (knee) is out for Wednesday's game against the Rockets.", t0, "2026-12-22T20:00:00Z") === "out", "out for tonight is out");
+  ok(availOf("Out", "Embiid (ankle) is listed as questionable for Wednesday's game versus the Clippers.", t0, "2026-12-23T01:16:00Z") === "questionable", "ESPN's Out next to a note that he is questionable tonight is questionable (Embiid and Shamet, Dec 27 2026)");
+  ok(availOf("Out", "Embiid (ankle) was listed as questionable but is out for Wednesday's game.", t0, "2026-12-23T18:00:00Z") === "out", "questionable, then ruled out, is out");
   ok(availOf("Day-To-Day", "Brunson (wrist) is questionable for Wednesday's game.", t0, "2026-12-23T18:00:00Z") === "questionable", "questionable stays questionable");
   ok(fixSpelling("I love what Zubats does", ["Ivica Zubac"]) === "I love what Zubac does" && fixSpelling("I love what Curry does", ["Ivica Zubac"]) === "I love what Curry does", "spelling fix touches only near misses");
   ok(episodeLink("https://show.com/", 5) === null && episodeLink("javascript:alert(1)", 5) === null && episodeLink("https://show.com/ep/12", 5) === "https://show.com/ep/12", "a homepage or a non-web link is no episode link");
