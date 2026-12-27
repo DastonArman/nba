@@ -14,7 +14,7 @@ import { normName } from "../stats/src/norm";
 /** Keyed like `players.name_norm`. */
 export const CALLED: Record<string, string> = {
   // Daston's picks, Dec 27 2026 (Embiid, Maxey, Tatum, Jokic, Sengun and Flagg are his too, and are last names already)
-  "kevin durant": "KD", "victor wembanyama": "Wemby", "damian lillard": "Dame", "lebron james": "LeBron", "shai gilgeous alexander": "SGA", "jaylen brown": "JB", "amen thompson": "Amen", "luka doncic": "Luka", "kyrie irving": "Kyrie",
+  "kevin durant": "KD", "victor wembanyama": "Wemby", "damian lillard": "Dame", "lebron james": "LeBron", "shai gilgeous alexander": "SGA", "jaylen brown": "JB", "amen thompson": "Amen", "luka doncic": "Luka", "kyrie irving": "Kyrie", "jaren jackson": "JJJ",
   // hosts use this far more than the last name
   "stephen curry": "Steph", "giannis antetokounmpo": "Giannis", "lamelo ball": "LaMelo", "anthony edwards": "Ant", "kawhi leonard": "Kawhi", "draymond green": "Draymond", "klay thompson": "Klay", "ausar thompson": "Ausar", "zion williamson": "Zion",
   "cade cunningham": "Cade", "chet holmgren": "Chet", "bam adebayo": "Bam", "paolo banchero": "Paolo", "franz wagner": "Franz", "scoot henderson": "Scoot", "deni avdija": "Deni", "og anunoby": "OG", "trae young": "Trae", "anthony davis": "AD",
