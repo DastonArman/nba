@@ -181,7 +181,6 @@ export default {
   },
   async scheduled(e: ScheduledController, env: Env) {
     const safe = async (f: () => Promise<unknown>) => { try { await f(); } catch (err) { console.error("stats job failed:", err); } };
-    if (e.cron === "*/10 * * * *") return safe(() => runShots(env)); // for one afternoon: the shot model works through past seasons faster
     if (e.cron === "30 10 * * *") {
       await safe(() => runEspn(env)); await safe(() => runBoxscores(env, getJson, etDate(-1)));
       await safe(() => fillPlays(env, getJson)); await safe(() => fillQuotes(env, getText)); // 5:30 AM ET: most postgame quotes are up by now
