@@ -1,4 +1,5 @@
 import { followNote, fullQuestion, talkOf } from "./answerfollow";
+import { steadyDb } from "./steady";
 import { anthropicUrl, isSpendStop, paidFetch, payer, pots, type Pot } from "./spend";
 import { visitorGuard } from "./shortquotes";
 import { withInjuries } from "./injuries";
@@ -219,6 +220,7 @@ export interface AskIn { question: string; deeper?: boolean; qid?: number; lens?
 type Send = (o: Record<string, unknown>) => void;
 
 export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (string & {}); name: string; team: string }, a: AskIn, send: Send, force?: "pack" | "tools"): Promise<void> {
+  env = { ...env, DB: steadyDb(env.DB) };
   await ensureChat(env);
   const question = String(a.question ?? "").trim().slice(0, 500);
   const visitor = user.id.startsWith("v:"), pot: Pot = visitor ? "visitor" : question.startsWith("[selftest]") ? "auto" : "home"; // the site's own test questions don't use up theirs
@@ -453,14 +455,21 @@ export async function oldAnswer(env: Env, question: string): Promise<{ text: str
   return { text: r.answer_plain, sources: r.sources, usd: r.usd };
 }
 
+/** Past the longest real run. */
+const STUCK_S = 200, NEVER_FINISHED = "Interrupted: the run never finished.";
+/** Every minute: a question that died without saying so is closed, whether or not anyone is looking at it. Run 68 said "running" for nine hours because only opening it would have closed it. */
+export async function closeStuck(env: Env, now = Math.floor(Date.now() / 1000)): Promise<number> {
+  await ensureChat(env);
+  const n = (await env.DB.prepare("UPDATE chat_runs SET status = 'error', error = ? WHERE status = 'running' AND at < ? AND at > ?").bind(NEVER_FINISHED, now - STUCK_S, now - 7 * 86400).run()).meta.changes ?? 0;
+  if (n) console.error("question never finished: closed by the every-minute job");
+  return n;
+}
+
 /** One run's current state, for a phone whose stream dropped before the answer arrived. */
 export async function runStatus(env: Env, id: number): Promise<RunRow | null> {
   await ensureChat(env);
   const r = await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart FROM chat_runs WHERE id = ?").bind(id).first<RunRow>();
-  // a run the Worker never finished (killed mid-answer) would poll forever: after 200s (past the longest real run) call it interrupted
-  if (r && r.status === "running" && Date.now() / 1000 - r.at > 200) {
-    await env.DB.prepare("UPDATE chat_runs SET status='error', error='Interrupted: the run never finished.' WHERE id = ? AND status='running'").bind(id).run();
-    r.status = "error"; r.error = "Interrupted: the run never finished.";
-  }
+  // a run the Worker never finished would poll forever
+  if (r && r.status === "running" && Date.now() / 1000 - r.at > STUCK_S) { await closeStuck(env); r.status = "error"; r.error = NEVER_FINISHED; }
   return r;
 }

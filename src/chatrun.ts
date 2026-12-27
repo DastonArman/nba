@@ -6,6 +6,7 @@ import { runChat, type AskIn } from "./chat";
 import type { Env } from "./ingest";
 import { caught } from "./log";
 import { ownerOf } from "./asking";
+import { steadyDb } from "./steady";
 
 type Ev = Record<string, any>;
 interface Snap {
@@ -99,9 +100,12 @@ export class ChatRun extends DurableObject<Env> {
     if (s.final) return;
     if (ev.code === "interrupted") console.error("chat run interrupted: it stopped midway");
     this.apply(ev);
-    if (ev.code === "interrupted") await this.env.DB.prepare("UPDATE chat_runs SET status='error', error='Interrupted: the run stopped midway.' WHERE rid = ? AND status='running'").bind(s.rid).run().catch(caught("chat run interrupted, not saved"));
+    await this.close("Interrupted: the run stopped midway.");
     await this.ctx.storage.setAlarm(Date.now() + KEEP_MS); // cleanup later; history lives in D1
   }
+
+  /** The phone was told it failed, so the saved row must say so too. A row that is already finished is left alone. */
+  private async close(why: string) { await steadyDb(this.env.DB).prepare("UPDATE chat_runs SET status='error', error=? WHERE rid = ? AND status='running'").bind(why.slice(0, 300), this.snap!.rid).run().catch(caught("chat run failed, not saved")); }
 
   private closeReaders() { for (const w of this.readers) w.close().catch(() => undefined); this.readers.clear(); }
 
@@ -117,6 +121,7 @@ export class ChatRun extends DurableObject<Env> {
     } catch (e) {
       console.error("chat run failed:", e);
       this.apply({ t: "error", d: "Couldn't answer that just now. Try again in a minute.", detail: String(e).slice(0, 200) });
+      await this.close(String(e)); // runChat threw while saving, so its row still says "running"
     } finally { clearInterval(ping); this.running = false; }
     if (!s.final) await this.finish({ t: "error", code: "interrupted", d: INTERRUPTED });
     else await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
