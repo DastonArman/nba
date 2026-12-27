@@ -23,7 +23,7 @@ export function dayName(night: string, now: Date): string {
 const starList = (l: Star[]) => l.map((s) => (s.playing === "out" ? `<s>${esc(s.short)}<u> out</u></s>` : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`)).join(", ");
 
 const svg = (d: string) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const FACE = { add: `<i class="ad">${svg('<path class="p" d="M12 6v12M6 12h12"/><path class="c" d="M6 12.500l4 4 8-9"/>')}</i>`, no: svg('<path d="M8 8l8 8M16 8l-8 8"/>') };
+const FACE = { add: `<i class="ad">${svg('<path class="p" d="M12 6v12M6 12h12"/><path class="c" d="M6 12.500l4 4 8-9"/>')}</i>`, no: `<i class="no">${svg('<path d="M8 8l8 8M16 8l-8 8"/>')}</i>` };
 
 /** The yellow edge: a game they said yes to, or our pick when nobody has tapped it. One yes beats one no, and everyone sees the same edge (his ask, Dec 27 2026). LIST_JS works it out the same way the moment someone taps. */
 export function edged(pick: boolean, taps: Partial<Record<string, number>> = {}): boolean { const t = Object.values(taps); return t.includes(1) || (!t.includes(-1) && pick); }
@@ -56,8 +56,8 @@ export const LIST_CSS = `.dy{margin:4px 0 6px}.dy button{flex:1}#days[data-on=la
 .pw{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;font-size:14px;line-height:1.4}.pw small{font-size:14px;color:var(--mut)}
 .tap{display:flex;margin-right:-8px}.vt button{width:42px;height:52px;min-height:0;padding:0;background:none;color:var(--mut);display:grid;place-items:center;border-radius:12px}.tap button+button{margin-left:-4px}
 .ad{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pale);color:var(--fg)}.ad svg{width:18px;height:18px}.ad .c,[aria-pressed=true] .ad .p{display:none}[aria-pressed=true] .ad{background:var(--fg);color:#fff}[aria-pressed=true] .ad .c{display:inline}
-.tap [data-to="-1"] svg{width:19px;height:19px}.tap [data-to="-1"][aria-pressed=true]{color:var(--fg)}
-.vt[data-v="-1"]>a>span{opacity:.42}.pg>a{position:relative}.pg>a:before{content:"";opacity:0;position:absolute;left:-12px;top:11px;bottom:4px;width:4px;border-radius:2px;background:var(--say)}.our>a:before{opacity:1}
+.no{display:grid;place-items:center;width:28px;height:28px;border-radius:50%}.no svg{width:19px;height:19px}[aria-pressed=true] .no{background:var(--fg);color:#fff}
+.vt[data-v="-1"]>a>span,.vt[data-v="-1"]>.pw{opacity:.42}.pg>a{position:relative}.pg>a:before{content:"";opacity:0;position:absolute;left:-12px;top:11px;bottom:4px;width:4px;border-radius:2px;background:var(--say)}.our>a:before{opacity:1}
 .yp{box-sizing:border-box;height:46px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:0 18px;background:#fff;border-top:1px solid var(--line);font-size:15px;line-height:1.4;color:var(--mut)}.yp>*{white-space:nowrap;overflow-x:auto;scrollbar-width:none}.yp b{color:var(--fg);font-weight:600}
 @media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}}`;
 
