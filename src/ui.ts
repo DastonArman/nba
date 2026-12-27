@@ -1,6 +1,6 @@
 import { USERS } from "./auth";
 import { APP_CSS, APP_JS } from "./app";
-import { iconPath, MANIFEST_PATH } from "./appicon";
+import { appName, iconPath, MANIFEST_PATH, NAME } from "./appicon";
 import { FONT_PATH } from "./font";
 
 export const esc = (s: unknown) =>
@@ -83,7 +83,7 @@ export const opens = (cls: string, label: string, title: string, card: string) =
 export const build = { id: "dev", test: false };
 
 /** What makes a phone open the site full screen from its home screen (src/appicon.ts). */
-const homeScreen = () => `<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><link rel="icon" type="image/png" sizes="192x192" href="${iconPath(192)}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${build.test ? "NBA test" : "NBA"}">`;
+const homeScreen = () => `<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><link rel="icon" type="image/png" sizes="192x192" href="${iconPath(192)}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${appName(build.test)}">`;
 const NAV = /^<div class="nav">.*?<\/nav><\/div>/s;
 
 /** A whole page. Its own styles and script are marked data-page: src/app.ts swaps them, with <main>, when someone moves between pages. The bottom bar sits outside <main> so it never moves. A page without the bar (sign in, a shared answer) stands alone and gets neither. */
@@ -97,7 +97,7 @@ export const page = (title: string, inner: string, extra: { script?: string; css
 };
 
 export const loginPage = (err = "", open = false) =>
-  page("Sign in", `<h1>NBA</h1><p class="sub">${open ? `For Daston and Deanna. <a href="/">Everyone else can go straight in.</a>` : "Private."}</p>
+  page("Sign in", `<h1>${NAME}</h1><p class="sub">${open ? `For Daston and Deanna. <a href="/">Everyone else can go straight in.</a>` : "Private."}</p>
 <form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${i === 0 ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div>
 <input type="password" name="pw" placeholder="Password" autofocus required><div class="row"><button>Sign in</button></div></form>
 ${err ? `<p class="warn">${esc(err)}</p>` : ""}`);

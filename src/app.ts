@@ -48,7 +48,7 @@ const go=async(to,o)=>{const u=new URL(to,location.href),n=++seq;if(ctrl)ctrl.ab
 let r;const c=ctrl=new AbortController(),timer=setTimeout(()=>c.abort(),20000);if(!o.quiet)ui.on(true);
 try{r=ready&&ready.u===u.pathname+u.search&&Date.now()-ready.t<8000?await ready.p.catch(()=>get(u,c.signal)):await get(u,c.signal)}catch(e){r=null}clearTimeout(timer);ready=null;if(n!==seq)return;ui.on(false);
 if(!r){if(o.quiet)return;mark(cur.on);if(o.how!=="pop")return ui.oops("Couldn’t load that. Try again.");
-const d=new DOMParser().parseFromString('<title>NBA</title><style data-page></style><main><h1>Couldn’t load this page</h1><p class="sub">Check your signal.</p><p><button type="button">Try again</button></p></main>',"text/html"),v=view(d,u);v.on=cur.on;v.main.querySelector("button").onclick=()=>go(v.url,{how:"replace",fresh:true});return show(v,{...o,fresh:true})}
+const d=new DOMParser().parseFromString('<title>Couldn’t load</title><style data-page></style><main><h1>Couldn’t load this page</h1><p class="sub">Check your signal.</p><p><button type="button">Try again</button></p></main>',"text/html"),v=view(d,u);v.on=cur.on;v.main.querySelector("button").onclick=()=>go(v.url,{how:"replace",fresh:true});return show(v,{...o,fresh:true})}
 if(!r.ok)return full();const d=new DOMParser().parseFromString(r.html,"text/html");if(!d.querySelector(".nav")||d.querySelector("meta[name=build]")?.content!==mine)return full();
 const v=view(d,u);v.code=d.querySelector("script[data-page]")?.textContent??"";show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
 const tab=u=>kept.findLast(v=>v.url===u&&v!==cur&&KEEP[u]&&Date.now()-v.left<KEEP[u]*6e4);
