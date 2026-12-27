@@ -26,6 +26,8 @@ const PRICES: [RegExp, number, number][] = [
 const UNKNOWN = [5, 30] as const;
 /** Haiku costs five times as much when the prompt is over 100,000 tokens. */
 const priceOf = (model: string, inTok: number) => { const p = PRICES.find(([re]) => re.test(model)), x = /^claude-haiku-5-5/.test(model) && inTok > 100_000 ? 5 : 1; return p ? ([p[1] * x, p[2] * x] as const) : UNKNOWN; };
+/** Anthropic: $10 per 1,000 searches, on top of the tokens (read Dec 27 2026). */
+const WEB_SEARCH_USD = 0.01;
 const WHISPER_USD = 0.01; // one 1 MB piece of audio, rounded up
 const OUT_DEFAULT = 16_000; // a call that names no limit on its answer
 
@@ -35,16 +37,17 @@ export function usdOf(model: string, u: any): number | null {
   const inp = u.input_tokens ?? u.prompt_tokens ?? u.promptTokenCount, out = u.output_tokens ?? u.completion_tokens ?? ((u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0));
   if (inp == null) return null;
   const cw = u.cache_creation_input_tokens ?? 0, cr = u.cache_read_input_tokens ?? 0, [pi, po] = priceOf(model, inp + cw + cr);
-  return ((inp + cw * 1.25 + cr * 0.1) * pi + out * po) / 1e6;
+  return ((inp + cw * 1.25 + cr * 0.1) * pi + out * po) / 1e6 + (u.server_tool_use?.web_search_requests ?? 0) * WEB_SEARCH_USD;
 }
 /** The most one request can cost. Three characters a token is more tokens than English uses. */
 export function worstUsd(model: string, body: any): number {
   if (/whisper/.test(model)) return WHISPER_USD;
   const g = body?.generationConfig;
   const out = body?.max_tokens ?? body?.max_completion_tokens ?? body?.max_output_tokens ?? g?.maxOutputTokens ?? OUT_DEFAULT;
-  const inp = JSON.stringify(body ?? "").length / 3 + (body?.mcp_servers ? 100_000 : 0); // tool results the company fetches itself never pass through here
+  const searches = (body?.tools ?? []).filter((t: any) => /^web_search/.test(t?.type ?? "")).reduce((a: number, t: any) => a + (t.max_uses ?? 20), 0);
+  const inp = JSON.stringify(body ?? "").length / 3 + (body?.mcp_servers ? 100_000 : 0) + searches * 40_000; // tool results the company fetches itself never pass through here
   const [pi, po] = priceOf(model, inp);
-  return ((inp * 1.25 * pi + out * po) / 1e6) * (body?.service_tier === "fast" ? 2 : 1);
+  return ((inp * 1.25 * pi + out * po) / 1e6) * (body?.service_tier === "fast" ? 2 : 1) + searches * WEB_SEARCH_USD;
 }
 
 /** Thrown in place of a call that would pass a limit. */

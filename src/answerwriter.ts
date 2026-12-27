@@ -8,6 +8,7 @@ import { aiOf } from "./spend";
 import { sentWindow } from "./kbtools";
 import { getSetting } from "./jobs";
 import { callHaiku } from "./livepre";
+import { FROM_WEB, isOff } from "./offcourt";
 import { BEHIND, DIRECT, isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
 import { byTheme, GROUPED } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
@@ -52,7 +53,8 @@ export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
   // Haiku left out 13 of 14 passages on the Lakers with and without LeBron, September talk mostly, and they were the point of the question (Dec 25 2026)
   const direct = pack.passages.map((p, i) => [p.score, i + 1, p.why] as const).filter(([, , why]) => why === DIRECT).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, n]) => n);
   const behind = pack.passages.map((p, i) => (p.why === BEHIND && !p.gist ? i + 1 : 0)).filter(Boolean); // asked why: what the last answer stood on has to be there
-  const keep = new Set([...at, ...direct, ...behind]);
+  const off = pack.passages.map((p, i) => [p.score, i + 1, p.why] as const).filter(([, , why]) => isOff(why)).sort((a, b) => b[0] - a[0]), offKeep = [...off.filter(([, , why]) => why === FROM_WEB), ...off.filter(([, , why]) => why !== FROM_WEB).slice(0, 6)].map(([, n]) => n); // the picker reads for basketball: it had the Murray report on Fears and left it out (Dec 27 2026)
+  const keep = new Set([...at, ...direct, ...behind, ...offKeep]);
   return byTheme({ ...pack, thin: isThin(pack), passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
 }
 
