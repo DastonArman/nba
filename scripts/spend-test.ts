@@ -91,6 +91,9 @@ async function main() {
   ok(worstUsd("brand-new-model", { max_tokens: 1000 }) >= 0.03 && usdOf("brand-new-model", { input_tokens: 1e6, output_tokens: 0 })! >= 5, "an unknown model counts at the top price");
   { const { env } = fakeEnv(); const c = await pots({ ...env, TEST_COPY: "1" }); ok(Object.values(c).reduce((a, p) => a + p.month, 0) <= 6, "a test copy has its own small pots"); }
 
+  // a web search is charged on top of the tokens (Dec 27 2026)
+  { const b = { max_tokens: 1000, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }] }; ok(near(usdOf(HAIKU, { input_tokens: 1000, output_tokens: 100, server_tool_use: { web_search_requests: 2 } })!, 0.02 + (1000 * 0.1 + 100 * 0.5) / 1e6), "web searches count at a cent each"); ok(worstUsd(HAIKU, b) > 0.028, "and are booked before the call", worstUsd(HAIKU, b)); }
+
   // 11. prices that are easy to get wrong, and the warnings
   ok(near(usdOf(HAIKU, { input_tokens: 90_000, cache_read_input_tokens: 20_000, output_tokens: 1000 })!, (92_000 * 0.5 + 1000 * 2.5) / 1e6), "Haiku costs five times as much over 100,000 tokens, cached ones included");
   { const b = { max_tokens: 1000, mcp_servers: [1] }; ok(near(worstUsd(HAIKU, b), ((JSON.stringify(b).length / 3 + 100_000) * 1.25 * 0.5 + 1000 * 2.5) / 1e6), "a call that may grow past 100,000 tokens is booked at the higher price"); }

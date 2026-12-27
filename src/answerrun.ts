@@ -11,7 +11,8 @@ import { queryStats } from "./kbstats";
 import { visibleCond } from "./kbchange";
 import { callHaiku } from "./livepre";
 import { teamFor, cleanPlan, comparesPast, planFallback, DEEP_PLAN_SCHEMA, DEEP_PLAN_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
-import { buildAnswerPack, fold, packHeader, passageBlock, type AnswerPack, type Passage } from "./answerpack";
+import { buildAnswerPack, fold, packHeader, passageBlock, teamsOfPlayers, type AnswerPack, type Passage } from "./answerpack";
+import { asksBroadly, asPassages, webStories } from "./offcourt";
 import { byTheme } from "./answertheme";
 import { packSystem, QUICK_STYLE, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
@@ -35,8 +36,10 @@ export const deepOn = async (env: Env) => (await getSetting(env, "chat_depth")) 
 /** Finding more (answernames.ts): off until jobs_settings chat_wide = 1. Test packs whose version starts with "deepw" use it either way. */
 export const wideOn = async (env: Env) => (await getSetting(env, "chat_wide")) === "1";
 /** Two more switches, each off until its setting is 1. Test packs: "deepwn" = players, "deepwq" = players and the fast search. */
+/** 1 = on, "test" = only for [selftest] questions, anything else = off. */
+export const switchOn = async (env: Env, key: string, question: string) => { const v = String(await getSetting(env, key)); return v === "1" || (v === "test" && question.startsWith("[selftest]")); };
 /** chat_own: 1 = on, "test" = only for [selftest] questions, anything else = off. */
-export const extrasOn = async (env: Env, ver = "", question = ""): Promise<Pick<Plan, "byPlayer" | "quick" | "change" | "own">> => ({ own: !ver && ["1", ...(question.startsWith("[selftest]") ? ["test"] : [])].includes(String(await getSetting(env, "chat_own"))), byPlayer: /^deepw[nqc]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1"), change: ver.startsWith("deepwc") || (!ver && (await getSetting(env, "chat_change")) === "1") });
+export const extrasOn = async (env: Env, ver = "", question = ""): Promise<Pick<Plan, "byPlayer" | "quick" | "change" | "own" | "offcourt">> => ({ offcourt: !ver && (await switchOn(env, "chat_offcourt", question)), own: !ver && ["1", ...(question.startsWith("[selftest]") ? ["test"] : [])].includes(String(await getSetting(env, "chat_own"))), byPlayer: /^deepw[nqc]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1"), change: ver.startsWith("deepwc") || (!ver && (await getSetting(env, "chat_change")) === "1") });
 export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
   team = teamFor(question, team);
   try {
@@ -47,7 +50,7 @@ export async function planQuestion(env: Env, question: string, team: string | nu
 
 export async function researchFor(env: Env, plan: Plan, question = "", rerank?: string): Promise<AnswerPack> {
   const q = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
-  plan = { ...plan, change: !!plan.change && comparesPast(question) };
+  plan = { ...plan, change: !!plan.change && comparesPast(question), offcourt: !!plan.offcourt && asksBroadly(plan, question) };
   const pack = await within(RESEARCH_MS, buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
@@ -73,8 +76,15 @@ export async function researchFor(env: Env, plan: Plan, question = "", rerank?: 
 async function teamsAsked(env: Env, pack: AnswerPack): Promise<string[]> {
   const teams = pack.subjects.filter((s) => s.kind === "team").map((s) => s.name), ps = pack.subjects.filter((s) => s.kind === "player" && !s.staff).map((s) => fold(s.name));
   if (teams.length || !ps.length || !env.STATS_DB) return teams;
-  const rows = (await env.STATS_DB.prepare("SELECT p.name, t.name team FROM players p JOIN teams t ON t.espn_id = p.team_espn_id").all<{ name: string; team: string }>()).results;
-  return [...new Set(rows.filter((r) => ps.includes(fold(r.name))).map((r) => r.team))];
+  return teamsOfPlayers(async (sql, binds = []) => (await env.STATS_DB!.prepare(sql).bind(...binds).all<any>()).results, ps);
+}
+/** The web half of off-court news (jobs_settings chat_web), run beside the library search. null = switched off, or not a broad question. */
+export async function webFor(env: Env, plan: Plan, question: string): Promise<{ passages: Passage[]; usd: number; ms: number; found: number; error?: string } | null> {
+  if (!asksBroadly(plan, question) || !(await switchOn(env, "chat_web", question))) return null;
+  const who = plan.players[0] ?? plan.staff?.[0] ?? plan.teams[0], day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  const team = plan.players[0] && env.STATS_DB ? (await teamsOfPlayers(async (sql, binds = []) => (await env.STATS_DB!.prepare(sql).bind(...binds).all<any>()).results, [who]).catch(() => []))[0] ?? null : null;
+  const r = await webStories(env, who, team, day);
+  return { passages: asPassages(r.stories, day), usd: r.usd, ms: r.ms, found: r.stories.length, ...(r.error ? { error: r.error } : {}) };
 }
 
 /**
