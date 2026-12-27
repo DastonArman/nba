@@ -402,7 +402,7 @@
    "kind": "data",
    "state": "not checked",
    "next": "List which ones are finished and remove them. Five still start every minute just to find they are switched off.",
-   "files": ["src/headroom.ts", "src/notespilot.ts", "src/research.ts", "src/writertest.ts", "src/kbe2e.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"]
+   "files": ["src/headroom.ts", "src/pretest.ts", "src/notespilot.ts", "src/research.ts", "src/writertest.ts", "src/kbe2e.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"]
   },
   {
    "id": "team-player-stats",

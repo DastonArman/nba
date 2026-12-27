@@ -8,7 +8,7 @@ import { anthropicUrl, paidFetch } from "./spend";
 import { esc } from "./ui";
 import { MODELS, PRICES } from "./kbreplay";
 import type { Side } from "./live";
-import { buildPack, episodeLink, packText, checkRead, repairNote, mergeChecked, fillGaps, READ_SYSTEM, READ_SCHEMA, type PackSide, type OutRow } from "./livepack";
+import { buildPack, episodeLink, packText, checkRead, repairNote, mergeChecked, fillGaps, READ_SYSTEM, READ_SCHEMA, SECOND_NOTE, type Checked, type Pack, type PackSide, type OutRow } from "./livepack";
 
 type S = "away" | "home";
 export interface PreRead {
@@ -28,7 +28,7 @@ export async function liveReadSpend(env: Env, since: number): Promise<number> {
   try { return (await env.DB.prepare("SELECT COALESCE(SUM(usd),0) s FROM live_reads WHERE at >= ?").bind(since).first<{ s: number }>())?.s ?? 0; } catch { return 0; }
 }
 
-const qOf = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
+export const qOf = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
 
 /** How long a build may take before another may start. */
 export const BUILD_S = 300;
@@ -90,16 +90,7 @@ export async function buildRead(env: Env, g: { id: string; away: Side; home: Sid
     const ps = (s: Side): PackSide => ({ espn_id: s.id, abbr: s.abbr, name: s.name, short: s.short, record: s.record });
     const pg = { away: ps(g.away), home: ps(g.home) };
     const pack = await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), text = packText(pack, pg);
-    let first: any, tries = 1, lost = "";
-    // A cut-off or empty first reply uses up the second try, without thinking, which is the short and sure way.
-    try { first = await ask(text); } catch (e) { lost = String((e as Error).message ?? e).slice(0, 200); if (!(await budgetOk())) throw e; tries = 2; first = await ask(text, false); }
-    let c = checkRead(first, pack); if (lost) c.dropped.push({ where: "first try", text: "", why: lost });
-    const fix = tries === 1 ? repairNote(c, pack) : null;
-    if (fix && (await budgetOk())) {
-      tries = 2;
-      try { c = mergeChecked(c, checkRead(await ask(`${text}\n\n## Your last draft\n${JSON.stringify(first)}\n\n${fix}`), pack)); } catch (e) { c.dropped.push({ where: "second try", text: "", why: String((e as Error).message ?? e).slice(0, 200) }); }
-    }
-    c = fillGaps(c, pack, pg);
+    const { c, tries } = await writeRead(pack, pg, text, ask, budgetOk, (await env.DB.prepare("SELECT value FROM jobs_settings WHERE key = 'pregame_second'").first<{ value: string }>().catch(() => null))?.value === "1");
     if (!c.verdict && !c.season.length) throw new Error("no line passed the check and there are no team stats to fall back on");
     const byId = new Map(pack.items.map((i) => [i.id, i]));
     const used = new Set([c.verdict, ...c.season, ...c.watch, ...c.players].flatMap((x) => x?.refs ?? []).filter((r) => byId.get(r)?.kind === "take"));
@@ -116,6 +107,24 @@ export async function buildRead(env: Env, g: { id: string; away: Side; home: Sid
     await env.DB.prepare("UPDATE live_reads SET status='failed', error=? WHERE event_id=?").bind(String((e as Error).message ?? e).slice(0, 300), g.id).run();
     return null;
   }
+}
+
+/** From evidence to checked lines: a draft, one repair when parts are missing, then the second reading when it is on. */
+export async function writeRead(pack: Pack, pg: { away: PackSide; home: PackSide }, text: string, ask: (user: string, think?: boolean) => Promise<any>, budgetOk: () => Promise<boolean>, second = false): Promise<{ c: Checked; tries: number }> {
+  let first: any, tries = 1, lost = "";
+  // A cut-off or empty first reply uses up the second try, without thinking, which is the short and sure way.
+  try { first = await ask(text); } catch (e) { lost = String((e as Error).message ?? e).slice(0, 200); if (!(await budgetOk())) throw e; tries = 2; first = await ask(text, false); }
+  let c = checkRead(first, pack); if (lost) c.dropped.push({ where: "first try", text: "", why: lost });
+  const fix = tries === 1 ? repairNote(c, pack) : null;
+  if (fix && (await budgetOk())) {
+    tries = 2;
+    try { const again = await ask(`${text}\n\n## Your last draft\n${JSON.stringify(first)}\n\n${fix}`); c = mergeChecked(c, checkRead(again, pack)); } catch (e) { c.dropped.push({ where: "second try", text: "", why: String((e as Error).message ?? e).slice(0, 200) }); }
+  }
+  if (second && c.verdict && (await budgetOk())) {
+    const draft = { verdict: c.verdict, season: c.season, watch: c.watch.map(({ lead, text, refs }) => ({ lead, text, refs })), players: c.players.map(({ ref, text, refs }) => ({ ref, text, refs })) };
+    try { const e = checkRead(await ask(`${text}\n\n## The draft\n${JSON.stringify(draft)}\n\n${SECOND_NOTE}`), pack); c = { ...mergeChecked(c, e), dropped: [...c.dropped, ...e.dropped.map((d) => ({ ...d, where: `edit ${d.where}` }))] }; } catch (e) { c.dropped.push({ where: "second reading", text: "", why: String((e as Error).message ?? e).slice(0, 200) }); }
+  }
+  return { c: fillGaps(c, pack, pg), tries };
 }
 
 /** status "old" = written by the previous version for a game that may not have been played yet, so the game page builds a new one. */
