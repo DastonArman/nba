@@ -24,7 +24,7 @@
     "test:stuck": "esbuild scripts/stuck-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/stuck-test.cjs --log-level=error && node --no-warnings /tmp/stuck-test.cjs",
     "test:watchdog": "esbuild scripts/watchdog-test.ts --bundle --platform=node --outfile=/tmp/watchdog-test.cjs --log-level=error && node --no-warnings /tmp/watchdog-test.cjs",
     "test:preview": "node scripts/preview-test.mjs",
-    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief sync names report share story nuggets research headroom notespilot cover preview spend visitor stuck watchdog bigstories parts; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
+    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre brief briefoff sync names report share story nuggets research headroom notespilot cover preview spend visitor watchdog bigstories stuck parts; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
     "test:bigstories": "esbuild scripts/bigstories-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/bigstories-test.cjs --log-level=error && node --no-warnings /tmp/bigstories-test.cjs",
     "test:names": "esbuild scripts/names-test.ts --bundle --platform=node --outfile=/tmp/names-test.cjs --log-level=error && node --no-warnings /tmp/names-test.cjs",
     "test:share": "esbuild scripts/share-test.ts --bundle --platform=node --outfile=/tmp/share-test.cjs --log-level=error && node --no-warnings /tmp/share-test.cjs",
@@ -34,6 +34,7 @@
     "test:notespilot": "esbuild scripts/notespilot-test.ts --bundle --platform=node --outfile=/tmp/notespilot-test.cjs --log-level=error && node --no-warnings /tmp/notespilot-test.cjs",
     "test:headroom": "esbuild scripts/headroom-test.ts --bundle --platform=node --outfile=/tmp/headroom-test.cjs --log-level=error && node --no-warnings /tmp/headroom-test.cjs",
     "test:story": "esbuild scripts/story-test.ts --bundle --platform=node --outfile=/tmp/story-test.cjs --log-level=error && node --no-warnings /tmp/story-test.cjs",
+    "test:briefoff": "esbuild scripts/briefoff-test.ts --bundle --platform=node --outfile=/tmp/briefoff-test.cjs --log-level=error && node --no-warnings /tmp/briefoff-test.cjs",
     "test:brief": "esbuild scripts/brief-test.ts --bundle --platform=node --outfile=/tmp/brief-test.cjs --log-level=error && node --no-warnings /tmp/brief-test.cjs"
   },
   "devDependencies": {

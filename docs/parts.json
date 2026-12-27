@@ -142,9 +142,23 @@
    "bar": 1,
    "proof": "Dec 25 and 26 at 390 px. Easy to read in a minute, the chart is clear.",
    "next": "Check the Dec 27 brief: the first with the fixes for leaving out its main evidence and stating a guess as settled.",
-   "files": ["src/brief*.ts"],
+   "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts"],
    "pages": ["/brief"],
    "tests": ["scripts/brief-test.ts"]
+  },
+  {
+   "id": "brief-off",
+   "name": "Off-court brief",
+   "kind": "answer",
+   "state": "below",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Dec 27: trial briefs from five real December days, read against their reports. The numbers checked were right; early drafts led with a rumor and leaned on unrelated ranks, since fixed.",
+   "misses": ["A2: It can still pass over a report's sharpest point: the first Bucks drafts left out that other teams' picks are their way to improve"],
+   "next": "Switched off, with no page yet. Build its page and home box in the new site look, then turn it on.",
+   "files": ["src/briefoff.ts"],
+   "tests": ["scripts/briefoff-test.ts"],
+   "daston": [{"day": "2026-12-27", "words": "Two separate briefs (card)", "about": "how big off-court news joins the daily brief"}]
   },
   {
    "id": "offcourt",
