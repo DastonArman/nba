@@ -147,6 +147,19 @@
    "tests": ["scripts/brief-test.ts"]
   },
   {
+   "id": "offcourt",
+   "name": "Off-court news in answers",
+   "kind": "answer",
+   "state": "not checked",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Built and switched off. The library search was tried on four real cases (Fears, DeRozan, Bucks, Kawhi) and found each story; no real answer has been read yet.",
+   "next": "Run ten real broad questions with both switches on for self-tests only, read every answer, and check cost and wait. Then read the shared story list (pull request 205) too.",
+   "files": ["src/offcourt.ts"],
+   "pages": ["/api/chat"],
+   "tests": ["scripts/answerpack-test.ts", "scripts/spend-test.ts"]
+  },
+  {
    "id": "quick",
    "name": "Quick answers",
    "kind": "answer",
