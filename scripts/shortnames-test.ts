@@ -12,7 +12,7 @@ is("Kelly Oubre Jr.", "Oubre"); is("Jaren Jackson Jr.", "JJJ"); is("Tristan da S
 // a namesake never borrows a star's name, on the list or not
 is("Bronny James", "Bronny"); is("Mikal Bridges", "Bridges"); is("Miles Bridges", "Miles Bridges"); is("Sion James", "Sion James"); is("Justin Edwards", "Justin Edwards"); is("Seth Curry", "Seth Curry"); is("Thanasis Antetokounmpo", "Thanasis Antetokounmpo"); is("Jamal Murray", "Jamal Murray"); is("Michael Porter Jr.", "MPJ"); is("Tari Eason", "Tari"); is("Jabari Smith Jr.", "Jabari"); is("Jabari Walker", "Jabari Walker"); is("Brandin Podziemski", "Podz"); is("Keegan Murray", "Keegan Murray"); is("Donovan Mitchell", "Mitchell"); is("Ajay Mitchell", "Ajay Mitchell"); is("Mitchell Robinson", "Mitchell Robinson");
 // someone nobody has heard of yet
-is("Bennett Stirtz", "Stirtz"); is("Some Johnson", "Some Johnson");
+is("Jalen Williams", "J-Dub"); is("Jaylin Williams", "Jaylin Williams"); is("Mark Williams", "Mark Williams"); is("Bennett Stirtz", "Stirtz"); is("Some Johnson", "Some Johnson");
 
 const m = shortNames(["Jalen Williams", "Jaylin Williams", "Ace Sengun", "Alperen Sengun", "Kevin Durant", "Pat Newguy", "Pat Newguy Jr."]);
 ok(m.get("Ace Sengun") === "Ace Sengun" && m.get("Alperen Sengun") === "Alperen Sengun", "two with the same last name in one game show both names", [...m]);
