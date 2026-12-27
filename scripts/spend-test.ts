@@ -94,7 +94,7 @@ async function main() {
   // 11. prices that are easy to get wrong, and the warnings
   ok(near(usdOf(HAIKU, { input_tokens: 90_000, cache_read_input_tokens: 20_000, output_tokens: 1000 })!, (92_000 * 0.5 + 1000 * 2.5) / 1e6), "Haiku costs five times as much over 100,000 tokens, cached ones included");
   { const b = { max_tokens: 1000, mcp_servers: [1] }; ok(near(worstUsd(HAIKU, b), ((JSON.stringify(b).length / 3 + 100_000) * 1.25 * 0.5 + 1000 * 2.5) / 1e6), "a call that may grow past 100,000 tokens is booked at the higher price"); }
-  { const { env } = fakeEnv(); ok(potWarnings(await pots(env)).length === 0, "nothing spent, no warning, and a closed pot is not a problem"); await book(payer(env, "home"), "m", 5.5); ok(potWarnings(await pots(env)).map((w) => w.pot).join() === "home", "a pot at nine tenths warns"); }
+  { const { env } = fakeEnv(); ok(potWarnings(await pots(env)).length === 0, "nothing spent, no warning, and a closed pot is not a problem"); await book(payer(env, "home"), "m", 0.92 * LIMITS(etDay().slice(0, 7)).home.day); ok(potWarnings(await pots(env)).map((w) => w.pot).join() === "home", "a pot at nine tenths warns"); }
 
   globalThis.fetch = real;
   console.log(fails ? `${fails} of ${n} FAILED` : `spend: ${n}/${n} ok`); process.exit(fails ? 1 : 0);
