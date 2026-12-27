@@ -44,6 +44,7 @@ import { revalTick, ensureReplay } from "./kbreplay";
 import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
 import { caught } from "./log";
+import { pregameTick } from "./pregame";
 import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
@@ -331,6 +332,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(writerTestTick(env).catch(caught("cron writerTestTick")));
     ctx.waitUntil(briefTick(env).catch(caught("cron briefTick")));
     ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));
+    ctx.waitUntil(pregameTick(env).catch(caught("cron pregameTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
     ctx.waitUntil(queuedReadTick(env, () => readsOk(env)).catch(caught("cron queuedReadTick")));
     ctx.waitUntil(liveReadTick(env, () => readsOk(env)).catch(caught("cron liveReadTick")));
