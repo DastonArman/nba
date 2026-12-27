@@ -7,7 +7,7 @@
  *  3. A last name that says nothing alone (shared, someone else's first name, a city or a plain word) shows the full name.
  *
  * Chosen Dec 27 2026 from how the library's hosts say each name, counted only in episodes that say his full name and no namesake's. Transcripts misspell bare
- * first names ("Shea", "Denny"), so those spellings were counted too. A role player only hosts call by his first name (Ayo, Tari, Svi) keeps his last name. Daston's own picks are marked: don't change them.
+ * first names ("Shea", "Denny"), so those spellings were counted too. Where hosts really use a short, clear name, it wins over the last name: "Podz" is Daston's favorite kind (Dec 27 2026). Daston's own picks are marked: don't change them.
  */
 import { normName } from "../stats/src/norm";
 
@@ -18,7 +18,7 @@ export const CALLED: Record<string, string> = {
   // hosts use this far more than the last name
   "stephen curry": "Steph", "giannis antetokounmpo": "Giannis", "lamelo ball": "LaMelo", "anthony edwards": "Ant", "kawhi leonard": "Kawhi", "draymond green": "Draymond", "klay thompson": "Klay", "ausar thompson": "Ausar", "zion williamson": "Zion",
   "cade cunningham": "Cade", "chet holmgren": "Chet", "bam adebayo": "Bam", "paolo banchero": "Paolo", "franz wagner": "Franz", "scoot henderson": "Scoot", "deni avdija": "Deni", "og anunoby": "OG", "trae young": "Trae", "anthony davis": "AD",
-  "karl anthony towns": "KAT", "kentavious caldwell pope": "KCP", "michael porter": "MPJ", "yaxel lendeborg": "Yaxel", "brandin podziemski": "Podz", "sandro mamukelashvili": "Mamu", "bronny james": "Bronny",
+  "karl anthony towns": "KAT", "kentavious caldwell pope": "KCP", "michael porter": "MPJ", "yaxel lendeborg": "Yaxel", "tari eason": "Tari", "ayo dosunmu": "Ayo", "jabari smith": "Jabari", "rui hachimura": "Rui", "dejounte murray": "Dejounte", "brandin podziemski": "Podz", "sandro mamukelashvili": "Mamu", "bronny james": "Bronny",
   // the one people mean by a shared last name; the others show their full name
   "donovan mitchell": "Mitchell", "scottie barnes": "Barnes", "dylan harper": "Harper", "norman powell": "Powell", "brandon ingram": "Ingram", "andrew nembhard": "Nembhard", "reed sheppard": "Sheppard",
   "darryn peterson": "Peterson", "brook lopez": "Lopez", "max christie": "Christie", "dillon brooks": "Brooks", "mikal bridges": "Bridges",
