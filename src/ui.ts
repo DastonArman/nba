@@ -1,6 +1,6 @@
 import { USERS } from "./auth";
 import { APP_CSS, APP_JS } from "./app";
-import { iconPath, MANIFEST_PATH, NAME, SHORT } from "./appicon";
+import { iconPath, MANIFEST_PATH, NAME } from "./appicon";
 import { FONT_PATH } from "./font";
 
 export const esc = (s: unknown) =>
@@ -83,7 +83,7 @@ export const opens = (cls: string, label: string, title: string, card: string) =
 export const build = { id: "dev", test: false };
 
 /** What makes a phone open the site full screen from its home screen (src/appicon.ts). */
-const homeScreen = () => `<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><link rel="icon" type="image/png" sizes="192x192" href="${iconPath(192)}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${SHORT}">`;
+const homeScreen = () => `<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><link rel="icon" type="image/png" sizes="192x192" href="${iconPath(192)}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${NAME}">`;
 const NAV = /^<div class="nav">.*?<\/nav><\/div>/s;
 
 /** A whole page. Its own styles and script are marked data-page: src/app.ts swaps them, with <main>, when someone moves between pages. The bottom bar sits outside <main> so it never moves. A page without the bar (sign in, a shared answer) stands alone and gets neither. */
