@@ -1,4 +1,5 @@
 /** How a written explanation looks on a finished game's page, and the list of a night's results. The numbers come from the saved report; the words from gamestory.ts. */
+import { inShort, writtenOut } from "./shortnames";
 import type { Env } from "./ingest";
 import { esc, teamDot } from "./ui";
 import { inksOf, resultRow } from "./rows";
@@ -12,6 +13,11 @@ const dot = (s: string) => (/[.?!]["”]?$/.test(s) ? s : `${s}.`);
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 export const winner = (g: Pick<LiveGame, "home" | "away">): HA => (g.home.score > g.away.score ? "home" : "away");
 
+/** The saved story with every player called what the rest of the page calls him. The saved words stay as they were checked. */
+export function storyNames(s: GameStory, g: Pick<LiveGame, "players">): GameStory {
+  const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(t, all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text) });
+  return { ...s, verdict: say(s.verdict), reasons: s.reasons.map(both), last: s.last.map(both), players: s.players.map((p) => ({ ...p, detail: say(p.detail) })), shade: s.shade && { ...s.shade, caption: say(s.shade.caption) } };
+}
 export const storyReasons = (s: GameStory) => `<div class="sec">How it was won</div><div class="st"><ol>${s.reasons.map((x) => `<li><b>${typo(dot(x.head))}</b> ${typo(x.text)}</li>`).join("")}</ol></div>`;
 const UNIT: Record<string, [string, string]> = { pts: ["point", "points"], reb: ["rebound", "rebounds"], ast: ["assist", "assists"], TO: ["turnover", "turnovers"], "3s": ["threes", "threes"], FT: ["free throws", "free throws"], "": ["shots", "shots"] };
 /** A player's big number with what it counts in plain words, so nobody has to know the shorthand. Read from the saved short form ("+10", "2 of 13", "6 TO"), so stories already written say it too. */
@@ -37,7 +43,7 @@ export const storySources = (s: GameStory) => (s.sources.length ? `<details clas
 export async function nightResults(env: Env, night: string, peek = false): Promise<string> {
   const l = (await findReports(env, { night, limit: 16 }).catch(() => [] as GameReport[])).sort((a, b) => (a.start < b.start ? -1 : 1)); if (!l.length) return "";
   const said = await Promise.all(l.map((r) => readStory(env, r.id, peek)));
-  return l.map((r, i) => resultRow(r, `/game/${esc(r.id)}${peek ? "?story=1" : ""}`, typo(said[i]?.verdict ?? r.why?.verdict ?? ""), r.period > 4 ? "Overtime." : "")).join("");
+  return l.map((r, i) => resultRow(r, `/game/${esc(r.id)}${peek ? "?story=1" : ""}`, typo((said[i] && inShort(said[i]!.verdict, r.players.map((p) => p.full))) ?? r.why?.verdict ?? ""), r.period > 4 ? "Overtime." : "")).join("");
 }
 const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** Under tonight's games: the last finished night, and the way to earlier ones. Nothing until the explanations are live. */
