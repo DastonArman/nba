@@ -14,7 +14,7 @@ import { costOf, readChat, WRITERS } from "./writertest";
 import { canShoot, checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
 import { fold } from "./answerpack";
 import { gameInClips, gameText } from "./gamenotes";
-import { iqRatings, leagueOf, METRIC_KEYS, METRICS, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
+import { iqRatings, leagueOf, METRIC_KEYS, METRICS, newHere, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
 
 /** His card, Dec 24 2026: about 80 cents a month, never more than $1.25. */
 export const BRIEF_CAP_USD = 1.25;
@@ -56,7 +56,7 @@ The lead
 - graph: pick the one from the graph list that shows the insight best. Use null only if none has anything to do with it. title: its takeaway in under 9 words, true of the numbers in the stats.
 
 Each smaller insight, and the trade
-- tag: the team's nickname ("Trade idea" for a trade, "Contract" for an extension or a signing). bold: the point, under 10 words. rest: one short sentence of why or evidence, under 18 words. flag: as above. For the trade the flag is "done" if the trade or signing has already happened, otherwise "just talk".
+- tag: the team's nickname ("Trade idea" for a trade, "Contract" for an extension or a signing). bold: the point, under 10 words. rest: one short sentence with the clips' most telling evidence, under 18 words, such as the number that surprised the speakers. A doubt goes in only if a clip or a stat shows it. flag: as above. For the trade the flag is "done" if the trade or signing has already happened, otherwise "just talk".
 
 Rules
 - Plain words. No jargon a casual fan would need explained, or explain it in passing. No filler, no hype, no dashes between clauses.
@@ -69,6 +69,7 @@ Rules
 - Before you call something a rise or a drop, check every comparison you were given, not just the one in the clip. If a number doubled since October but is still far below last season, the reader must be told both. Leaving out the half that changes the meaning is the worst mistake you can make here.
 - Clips marked EARLIER are from the two weeks before. They are there to correct or limit the new point: use them when they change its meaning, such as "still well below last season". They are never the news. A number from one carries its date ("as of Dec 18"), unless it is about last season.
 - When you say one thing replaced another, check that the stats show it. Name the area that really shrank the most.
+- "Joined during the season" in a stat line: his team's season numbers are mostly from before him, and his own mostly from his old team. Never use them to judge what he changed. Say how few games it has been.
 - Copy ranks and numbers exactly from the stat line. "4 of 30" is fourth.
 - Injuries: never write that a player is out, questionable or was ruled out, and never name a day or a game he missed. A separate line does that. You may write about how the team plays without him, or how an injury changes his play.
 - Never state a win-loss record. The ones in the clips are out of date.
@@ -157,7 +158,7 @@ async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<F
     if (game && !statOf.has("g" + game.id)) { const n = `S${++s}`, text = `One game, not the season. ${gameText(game)}`; statOf.set("g" + game.id, n); refs[n] = { text, sec }; stats.push(`${n} ${text}`); }
     out.push(`# ${label}: ${st.subject}\nGuessed point: ${st.point}\n${lines.join("\n\n")}\n\nStats\n${stats.join("\n")}`);
   }
-  const graphs = [...who.players.filter(canShoot).flatMap((p) => [`mix:${p.id} = where ${p.name}'s shots come from, this season and last`, `makes:${p.id} = how often ${p.name} scores by area, this season and last`]), ...who.teams.flatMap((t) => METRIC_KEYS.map((m) => `${m}:${t.id} = ${METRICS[m].sub}, all 30 teams, ${t.name} marked`))];
+  const graphs = [...who.players.filter(canShoot).flatMap((p) => [`mix:${p.id} = where ${p.name}'s shots come from, this season and last`, `makes:${p.id} = how often ${p.name} scores by area, this season and last`]), ...who.teams.filter((t) => who.main !== "player" || !newHere(who.players[0], t)).flatMap((t) => METRIC_KEYS.map((m) => `${m}:${t.id} = ${METRICS[m].sub}, all 30 teams, ${t.name} marked`))];
   return { text: `${out.join("\n\n\n")}\n\n\n# GRAPH LIST (for the lead)\n${graphs.join("\n")}`, refs, sources, who };
 }
 

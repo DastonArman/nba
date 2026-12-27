@@ -87,6 +87,16 @@ function dbs(asOf = "2026-12-24") {
   ok(/Anthony Edwards, Minnesota Timberwolves\. This season: 4 games/.test(el) && !/Monday|Suns/.test(el), "player line never carries the injury report's old game");
   ok(/Last season: 60 games/.test(playerLine(luka)), "player line has last season");
 
+  /* ---------- a player who just changed teams ---------- */
+  { // Dec 27 2026: Dunn had played 4 of Denver's 29 games, and the brief showed Denver's whole-season defense as what was left behind his pressure
+    const x = dbs(), team = (id: number, t: number, g: number) => x.stats.prepare("INSERT INTO player_teams(player_id,season,team_id,games,minutes) VALUES (?,?,?,?,1)").run(id, "2026-27", t, g);
+    team(1, 13, 25); team(1, 14, 4); team(2, 18, 4); const L2 = await leagueOf(x.env), moved = L2.players.find((p) => p.id === 1)!, stayed = L2.players.find((p) => p.id === 2)!, lakers = L2.teams.find((t) => t.id === 14)!;
+    ok(/Joined during the season: 4 of the Los Angeles Lakers' 30 games\./.test(playerLine(moved)), `a new arrival's stat line says how few games he has played there (${playerLine(moved).slice(-260)})`);
+    ok(!/Joined during/.test(playerLine(stayed)), "few games because of injury is not a move");
+    const g = (p: typeof moved, t: typeof lakers) => mainGraph(L2, { headline: "x", call: "", used: [], rows: [], graph: { id: `def:${t.id}`, title: "" }, also: [], trade: null } as any, { teams: [t], players: [p], main: "player" });
+    ok(g(moved, lakers) === null && g(stayed, stayed.team!) !== null, "no graph of a season he mostly wasn't there for");
+  }
+
   /* ---------- injury line written by code ---------- */
   const at = new Date("2026-12-24T12:00:00Z"), inj = (status: string, c: string, r = "2026-12-20T20:00Z") => injuryNote("Anthony Edwards", { status, comment: c, reported: r }, at);
   ok(inj("Out", "Edwards (knee) has been ruled out for Monday's game against the Suns.")?.bold === "Anthony Edwards is listed as out", "injury: status in plain words");
