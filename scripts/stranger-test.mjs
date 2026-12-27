@@ -41,7 +41,7 @@ ok((await ask(null, { question: "who is best?" })).status === 401 && !(await pas
 set({ visitors: "on" });
 
 // 2. open: what a stranger sees
-for (const p of ["/", "/games", "/brief", "/history", "/login"]) { const r = await go(p), t = await r.text(); ok(r.status === 200 && r.headers.get("x-robots-tag")?.includes("noindex"), `${p} opens, and stays out of search engines`, r.status); ok(!t.includes("/account") && !/PRIVATEKEY|\/item\//.test(t), `${p} has no private links`); }
+for (const p of ["/", "/games", "/brief", "/brief/off", "/history", "/login"]) { const r = await go(p), t = await r.text(); ok(r.status === 200 && r.headers.get("x-robots-tag")?.includes("noindex"), `${p} opens, and stays out of search engines`, r.status); ok(!t.includes("/account") && !/PRIVATEKEY|\/item\//.test(t), `${p} has no private links`); }
 ok((await html("/")).includes("Sign in") && (await html("/")).includes('id="go"'), "a stranger can ask and can sign in");
 const secretItem = sql(`SELECT id FROM items WHERE title = 'Private episode ${uid}'`)[0].id, h = await ask(daston, { question: "Private question of the house " + uid, mode: "quick" }, "198.51.100.7");
 ok(h.done && longest(h.raw) > 300, "Daston asks as before, nothing is cut", h.raw?.slice(-200));

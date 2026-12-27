@@ -121,7 +121,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/games") return asVisitor(await gamesPage(env));
   const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1]));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));
-  const bm = path.match(/^\/brief(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[1]));
+  const bm = path.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[2], new Date(), !!bm[1]));
   if (path === "/news") return asVisitor(await newsPage(env, true));
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v ? await recentQuestions(env, me.id, q, before, 30) : [];

@@ -1,8 +1,8 @@
 /**
  * How good each team is, in points a game against an average one, and what each regular is worth to it. The only home of both: the pregame margin (`paperOf` in
  * src/livepack.ts) reads it, and the page ranking all 30 teams will.
- * Method: ridge regression on final margins with a term for home court. Every minute counts: leaving blowout minutes out predicted later games no better
- * (2,144 games of 2023-24 and 2024-25, squared error 0.0 +/- 0.6). Allowing for who was out did help (-7.2 +/- 2.3).
+ * Method: ridge regression on margins with a term for home court. Minutes after a game was decided are left out (src/decided.ts), Daston's pick on Dec 27 2026:
+ * on 2,144 games of 2023-24 and 2024-25 that predicted later games no better and no worse (squared error -0.2 +/- 0.6). Allowing for who was out did help (-7.2 +/- 2.3).
  * No Worker bindings on purpose, like livepack.ts.
  */
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
@@ -17,7 +17,7 @@ const MIN_GAMES = 5, MIN_MPG = 12;
 export const worth = (epm: number | null | undefined, dpm: number | null | undefined, mpg: number) =>
   (Math.max(0, (epm != null && dpm != null ? (epm + dpm) / 2 : epm ?? dpm ?? -1.5) + 2) * mpg) / 48;
 
-/** A finished game. `mins` = everyone who played, by the team he played for that night. Teams are named by whatever key the caller uses. */
+/** A finished game. `margin` = home minus away, blowout minutes left out. `mins` = everyone who played, by the team he played for that night. Teams are named by whatever key the caller uses. */
 export interface RatedGame { night: string; home: string; away: string; margin: number; mins: { home: Map<number, number>; away: Map<number, number> } }
 export interface Rated {
   games: number;
@@ -61,7 +61,7 @@ export function rateTeams(played: RatedGame[], value: (pid: number, mpg: number)
 /** This season's ratings, by ESPN team id. Scores come from the saved game reports (every finished game has one; the play lists don't), minutes from the box scores. */
 export async function teamRatings(qs: Q, qk: Q, season: string): Promise<Ratings> {
   const [finals, box, teams, vals, moved] = await Promise.all([
-    qk("SELECT event_id id, night, home, away, home_score hs, away_score aws FROM game_reports WHERE status='ok' AND season=? AND phase='regular'", [season])
+    qk("SELECT event_id id, night, home, away, home_score hs, away_score aws, json_extract(facts,'$.decided.full') early FROM game_reports WHERE status='ok' AND season=? AND phase='regular'", [season])
       .catch((e) => { if (/no such table/.test(String(e))) return []; throw e; }), // a fresh test copy: no games, so no ratings
     qs(`SELECT s.split id, r.entity_id pid, p.team_espn_id team, json_extract(r.vals,'$.MIN') m FROM snapshots s JOIN stat_rows r ON r.snapshot_id = s.snapshot_id JOIN players p ON p.player_id = r.entity_id
       WHERE s.source='espn' AND s.dataset='boxscore' AND s.status='ok' AND s.season=? AND s.phase='regular-season' AND r.entity_kind='player'`, [season]),
@@ -80,7 +80,7 @@ export async function teamRatings(qs: Q, qk: Q, season: string): Promise<Ratings
       const t = [String(r.team), ...(had.get(r.pid) ?? [])].find((x) => x === home || x === away);
       if (t && r.m > 0) mins[t === home ? "home" : "away"].set(r.pid, r.m);
     }
-    return [{ night: f.night, home, away, margin: f.hs - f.aws, mins }];
+    return [{ night: f.night, home, away, margin: f.early ?? f.hs - f.aws, mins }];
   });
   return rateTeams(games, (pid, mpg) => worth(epm.get(pid), dpm.get(pid), mpg));
 }

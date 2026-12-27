@@ -62,11 +62,11 @@ const side = (id: string, abbr: string, name: string, color: string) => ({ id, a
 const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), home: side("10", "HOU", "Houston Rockets", "#ce1141"), injuries: [{ side: "away" as const, name: "J. Morant", status: "Out" }] };
 
 // Finished games behind the team ratings. Houston wins, Memphis loses; Durant plays 34 minutes in each of six games.
-kb.exec("CREATE TABLE game_reports (event_id TEXT PRIMARY KEY, night TEXT, season TEXT, phase TEXT, home TEXT, away TEXT, home_score INT, away_score INT, status TEXT)");
+kb.exec("CREATE TABLE game_reports (event_id TEXT PRIMARY KEY, night TEXT, season TEXT, phase TEXT, home TEXT, away TEXT, home_score INT, away_score INT, status TEXT, facts TEXT)");
 stats.exec("UPDATE teams SET abbr='HOU' WHERE espn_id='10'; UPDATE teams SET abbr='MEM' WHERE espn_id='29'");
 stats.exec("INSERT INTO player_teams(player_id,season,team_id,games,minutes) VALUES (2,'2026-27',10,6,204)");
 for (let i = 0; i < 6; i++) {
-  kb.exec(`INSERT INTO game_reports VALUES ('r${i}','2026-11-${10 + 2 * i}','2026-27','regular','HOU','T5',110,100,'ok'),('q${i}','2026-11-${10 + 2 * i}','2026-27','regular','T6','MEM',108,100,'ok')`);
+  kb.exec(`INSERT INTO game_reports VALUES ('r${i}','2026-11-${10 + 2 * i}','2026-27','regular','HOU','T5',110,100,'ok','{"decided":null}'),('q${i}','2026-11-${10 + 2 * i}','2026-27','regular','T6','MEM',108,100,'ok','{}')`);
   stats.exec(`INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (${500 + i},'espn','boxscore','2026-27','regular-season','r${i}','2026-11-${10 + 2 * i}','x','u',1,'ok')`);
   stats.exec(`INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,vals,row_hash) VALUES (${500 + i},'player',2,'{"MIN":34}','h')`);
 }
@@ -126,6 +126,9 @@ for (let i = 0; i < 6; i++) {
   ok(noBox.healthy === noBox.asPlayed, "ratings: a score with no box score yet calls nobody absent");
   const sold = rateTeams([...Array(6).keys()].map((i) => gm(day(i), "A", "B", 0)).concat([{ ...gm(day(9), "C", "D", 0), mins: { home: new Map([[A0, 30]]), away: new Map() } }]), val);
   ok(!sold.teams.get("A")!.regulars.has(A0), "ratings: a traded player is no longer missed by his old team");
+  const early = async (full: number | null) => { kb.prepare("UPDATE game_reports SET facts=? WHERE home='HOU'").run(JSON.stringify({ decided: full == null ? null : { full } })); return (await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now, { paperOnly: true })).paper!.sides.home.rating; };
+  const e0 = await early(null), e20 = await early(20); await early(null);
+  ok(e20 > e0 + 2, "ratings: a game decided early counts at the margin when it was decided");
   const cut = async () => (await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now, { paperOnly: true })).paper!, whole0 = await cut();
   stats.exec("UPDATE players SET team_espn_id=NULL WHERE player_id=2"); const waived = await cut(); stats.exec("UPDATE players SET team_espn_id='10' WHERE player_id=2");
   ok(whole0.lost.home === 0 && waived.lost.home > 2 && waived.sides.home.men[0].gone === true, "a regular who left the roster comes off the team's rating");
@@ -149,7 +152,7 @@ for (let i = 0; i < 6; i++) {
   const saved = () => kb.prepare("SELECT * FROM pregame_estimates WHERE event_id='900'").get() as any;
   const tipT = "2026-12-20T23:00:00Z", at = (h: string) => new Date(`2026-12-20T${h}:00Z`);
   await pregameTick(env, at("16:04"), board("pre", tipT)); const s1 = saved();
-  ok(s1.home === "HOU" && s1.first_margin === s1.margin && Math.abs(s1.margin - pack.paper!.margin) < 0.01 && JSON.parse(s1.facts).rating.home > 0 && s1.v === 2, "a game today is saved with its ingredients");
+  ok(s1.home === "HOU" && s1.first_margin === s1.margin && Math.abs(s1.margin - pack.paper!.margin) < 0.01 && JSON.parse(s1.facts).rating.home > 0 && s1.v === 3, "a game today is saved with its ingredients");
   stats.exec("INSERT INTO injury_latest(player_id,status,reported_at,short_comment,row_hash,first_seen,last_seen) VALUES (2,'Out','2026-12-20T17:00:00Z','Durant (knee) is out for Sunday''s game.','h','x','x')");
   await pregameTick(env, at("16:14"), board("pre", tipT)); ok(saved().saved_at === s1.saved_at, "not redone every ten minutes hours before tip");
   await pregameTick(env, at("22:54"), board("pre", tipT)); const s2 = saved();

@@ -167,10 +167,11 @@
    "state": "below",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Dec 27: trial briefs from five real December days, read against their reports. The numbers checked were right; early drafts led with a rumor and leaned on unrelated ranks, since fixed.",
+   "proof": "Dec 27: trial briefs from five real December days, read against their reports. The numbers checked were right; early drafts led with a rumor and leaned on unrelated ranks, since fixed. Page and box looked at with real text at 390 px, no overlaps at 320 or 390.",
    "misses": ["A2: It can still pass over a report's sharpest point: the first Bucks drafts left out that other teams' picks are their way to improve"],
-   "next": "Switched off, with no page yet. Build its page and home box in the new site look, then turn it on.",
+   "next": "Page and home box are built and switched off. After Daston turns it on, read the first real morning line by line: the whole chain has not yet run live.",
    "files": ["src/briefoff.ts"],
+   "pages": ["/brief/off"],
    "tests": ["scripts/briefoff-test.ts"],
    "daston": [{"day": "2026-12-27", "words": "Two separate briefs (card)", "about": "how big off-court news joins the daily brief"}]
   },
@@ -516,7 +517,7 @@
    "estimates": [{"what": "Tested on four seasons: a typical miss is 14.1 points. One player's cost is off by about 3 either way. Past seasons were tested with December 2026 player ratings, the only ones stored", "since": "2026-12-27", "ends": "When a season of daily player ratings is stored (saved since Dec 9)"}],
    "next": "Compare the first night's saved margins with the results, and check every game got one.",
    "alarm": "pregame_missing in watch:latest",
-   "files": ["src/pregame.ts", "src/teamrating.ts"],
+   "files": ["src/pregame.ts", "src/teamrating.ts", "src/decided.ts"],
    "tests": ["scripts/livepre-test.ts"]
   },
   {
@@ -655,7 +656,7 @@
    "name": "Ranking page for all 30 teams",
    "kind": "idea",
    "state": "not built",
-   "next": "The numbers are ready: `asPlayed` in src/teamrating.ts. Show how firm each place is (the middle of the league spans about 14 places). Needs the new look.",
+   "next": "The numbers are ready: `asPlayed` in src/teamrating.ts, blowout minutes left out. Show how firm each place is (the middle of the league spans about 14 places). Needs the new look.",
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
   },
   {
@@ -663,8 +664,8 @@
    "name": "Leave out blowout minutes, tag games decided early",
    "kind": "idea",
    "state": "not built",
-   "next": "He still has to pick the rule for what counts as decided.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "next": "The rule is built (src/decided.ts, Cleaning the Glass's) and the ratings leave those minutes out. About 33% of games count as decided early. The tag itself needs the new look.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "Leave blowout minutes out (card)", "about": "rankings, after seeing it predicts no better"}]
   },
   {
    "id": "idea-top5",
