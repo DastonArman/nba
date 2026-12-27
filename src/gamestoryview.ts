@@ -27,7 +27,7 @@ export function storyPlayers(s: GameStory, g: LiveGame): string {
   const team = (t: HA) => { const l = s.players.filter((p) => p.side === t && name.has(p.id)); return l.length ? `<div><h3>${logo(g[t].abbr, 36)}${typo(g[t].name)}</h3>${box(l.filter((p) => p.effect === "helped"), true)}${box(l.filter((p) => p.effect === "hurt"), false)}</div>` : ""; };
   return s.players.length ? `<div class="sec">Who made the difference</div><div class="two">${team(w)}${team(w === "home" ? "away" : "home")}</div>` : "";
 }
-/** Shooting luck comes from the numbers, never the writer: one score with normal shooting. Older stories that counted expected makes lose that line here. */
+/** Shooting luck comes from the numbers, never the writer: one shooting luck-adjusted score. Older stories that counted expected makes lose that line here. */
 export function storyLast(s: GameStory, g: LiveGame): string {
   const l = [...(g.luck ? [{ head: "Shooting luck", text: luckVerdict(g.luck, { home: g.home.score, away: g.away.score }, { home: g.home.short, away: g.away.short }) }] : []), ...s.last.filter((x) => !COUNTS_LUCK.test(x.text) && !(g.luck && x.head === "Mostly luck" && /\b(?:threes?|3s|free throws?|line)\b/i.test(x.text)))];
   return l.length ? `<div class="sec">One night, or something real?</div><div class="st"><ul>${l.map((x) => `<li><b>${typo(x.head)}:</b> ${typo(x.text)}</li>`).join("")}</ul></div>` : "";

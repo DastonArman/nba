@@ -100,7 +100,7 @@ export interface LiveGame {
   points: Record<"home" | "away", Sources> | null;
   /** Second-chance points: scored after an offensive rebound, before the other team gets the ball. ESPN has no such number, so it is counted from the plays. */
   second: Record<"home" | "away", number> | null;
-  /** The score with normal shooting (luckScore in src/livewhy.ts), now and at each break. Null until there is enough to say. */
+  /** The shooting luck-adjusted score (luckScore in src/livewhy.ts), now and at each break. Null until there is enough to say. */
   luck: (LuckScore & { breaks: { period: number; real: LuckScore; luck: LuckScore }[] }) | null;
   id: string; state: "pre" | "in" | "post"; detail: string; period: number; clock: string; start: string;
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
@@ -315,7 +315,8 @@ export function trimQuote(t: string, max = 260): string {
 export const LIVE_CSS = `
 .gl{display:flex;flex-direction:column;gap:12px}
 .sc{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;background:var(--acc);color:#fff;padding:12px 6px;margin-top:4px}
-.sc:has(.lk){grid-template-columns:minmax(0,1fr) 46% minmax(0,1fr)}.tm i,.lk b{white-space:nowrap}@media(max-width:350px){.sc:has(.lk){grid-template-columns:minmax(0,1fr) 36% minmax(0,1fr)}}.lk{grid-column:1/4;display:grid;grid-template-columns:subgrid;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid #ffffff40}.lk b{font:700 24px/1 "Helvetica Neue",Arial,system-ui;font-variant-numeric:tabular-nums}.lk span{font-size:13px;font-weight:700}.lk small{display:block;font-size:11px;line-height:1.3;font-weight:400;opacity:.8;margin-top:2px}
+.tm i,.lk b{white-space:nowrap}.lk{grid-column:1/4;margin:10px 6px 0;padding-top:8px;border-top:1px solid #ffffff40}.lk>span{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.9}
+.lk p{display:flex;justify-content:center;gap:30px;margin:4px 0 5px}.lk b{font:700 22px/1.1 "Helvetica Neue",Arial,system-ui;font-variant-numeric:tabular-nums}.lk b u{display:inline-block;text-decoration:none;border-bottom:2px solid;padding:0 3px 1px;margin-bottom:2px}.lk b i{display:block;font:700 11px/1.3 system-ui;letter-spacing:.04em}.lk small{display:block;font-size:11px;line-height:1.3;opacity:.75}
 .tm{font-weight:700;font-size:13px;letter-spacing:.04em}.tm i{display:inline-block;font-style:normal;font:700 38px/1.05 "Helvetica Neue",Arial,system-ui;font-variant-numeric:tabular-nums;border-bottom:3px solid;padding:0 4px;margin-bottom:4px}
 .tm small{display:block;font-weight:400;opacity:.75;font-size:11px;letter-spacing:0}.tm .ab{display:block}
 .clk{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.9}.clk b{display:block;font-size:15px;letter-spacing:.02em}.lv{font-weight:700;font-size:11px}.lv:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;margin-right:5px;vertical-align:1px}
@@ -499,7 +500,7 @@ function fullBox(g: LiveGame): string {
 }
 
 /** The luck-adjusted score, right under the real one so the two read together. */
-const luckRow = (g: LiveGame) => (g.luck ? `<div class="lk"><b>${g.luck.away}</b><span>With normal shooting<small>${esc(LUCK_NOTE)}</small></span><b>${g.luck.home}</b></div>` : "");
+const luckRow = (g: LiveGame) => (g.luck ? `<div class="lk"><span>Shooting luck-adjusted</span><p><b><u style="border-color:${g.away.color}">${g.luck.away}</u><i>${esc(g.away.abbr)}</i></b><b><u style="border-color:${g.home.color}">${g.luck.home}</u><i>${esc(g.home.abbr)}</i></b></p><small>${esc(LUCK_NOTE)}</small></div>` : "");
 
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null): string {

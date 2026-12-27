@@ -157,10 +157,10 @@ export function decompose(box: Box, b: WhyBase): Record<string, number> {
   };
 }
 
-/* ---------- the score with normal shooting ---------- */
+/* ---------- the shooting luck-adjusted score ---------- */
 export type LuckScore = Record<HA, number>;
 /** What LuckScore changes, in the words the page shows. */
-export const LUCK_NOTE = "Rough estimate: only adjusts threes and free throws, ignores defense";
+export const LUCK_NOTE = "Rough estimate: threes and free throws only, ignores defense";
 /**
  * The score if every three and free throw had gone in at the shooter's season rate, on the same shots. Twos stay as they were: the defense has a big say in those.
  * The only home of this number. A better model of each shot's value goes in here, and every page, note and test follows.
@@ -177,7 +177,7 @@ export function luckVerdict(l: LuckScore, real: Record<HA, number>, n: Record<HA
   const w: HA = real.home > real.away ? "home" : "away", o = other(w), was = real[w] - real[o], is = l[w] - l[o], score = luckText(l, n), up = (s: HA) => real[s] - l[s], hot = (s: HA) => (up(s) >= 4 ? 1 : up(s) <= -4 ? -1 : 0);
   const word = (s: HA) => (hot(s) > 0 ? "hot" : "cold"), a: HA = Math.abs(up(w)) >= Math.abs(up(o)) ? w : o, b = other(a);
   const how = !hot(w) && !hot(o) ? "Neither team was far from its usual shooting." : hot(w) === hot(o) ? `Both teams shot ${word(w)}${Math.abs(up(a) - up(b)) >= 2 ? `, the ${n[a]} more so` : ""}.` : hot(a) && hot(b) ? `The ${n[a]} shot ${word(a)} and the ${n[b]} shot ${word(b)}.` : `The ${n[a]} shot ${word(a)}.`;
-  const then = Math.abs(is) <= 2 ? `With normal shooting it is close to even: ${score}.` : is < 0 ? `With normal shooting the ${n[o]} probably win: ${score}.` : `With normal shooting the ${n[w]} still win${Math.abs(is - was) <= 3 ? " by about the same" : is < was ? ", but it is closer" : ", and by more"}: ${score}.`;
+  const then = Math.abs(is) <= 2 ? `Adjusted for shooting luck, it is close to even: ${score}.` : is < 0 ? `Adjusted for shooting luck, the ${n[o]} probably win: ${score}.` : `Adjusted for shooting luck, the ${n[w]} still win${Math.abs(is - was) <= 3 ? " by about the same" : is < was ? ", but it is closer" : ", and by more"}: ${score}.`;
   return `${how} ${then} This is a rough estimate that ignores defense.`;
 }
 
@@ -270,12 +270,12 @@ export function explain(g: WhyInput): Why | null {
   for (const [id, p] of box.players) {
     const m = p.three.m + p.rim.m + p.mid.m, a = p.three.a + p.rim.a + p.mid.a, d = residAll(id, p); if (a < 10 || d > -7) continue;
     const ex = rows.findIndex((r) => r.key === `p3:${id}`), was = ex >= 0 ? rows[ex].call : undefined, call = was === "warmed up late" ? undefined : was, d3 = 3 * (p.three.m - p.three.a * rate(base, id, "three")); if (ex >= 0) rows.splice(ex, 1);
-    push({ side: other(p.side), tag: "Shooting", f: d3 < d / 2 ? "threes" : "twos", key: `cold:${id}`, pts: -d, fact: `${nm(id)} ${m} of ${a} from the floor.`, sub: p.ft.m >= 8 ? `${p.ft.m} of ${p.ft.a} at the line is how he has ${p.pts}.` : `That cost ${W[p.side].n} about ${Math.round(-d)} points against a normal night.`, call });
+    push({ side: other(p.side), tag: "Shooting", f: d3 < d / 2 ? "threes" : "twos", key: `cold:${id}`, pts: -d, fact: `${nm(id)} ${m} of ${a} from the floor.`, sub: p.ft.m >= 8 ? `${p.ft.m} of ${p.ft.a} at the line is how he has ${p.pts}.` : `That cost ${W[p.side].n} about ${Math.round(-d)} points compared with ${poss({ n: nm(id) })} usual shooting.`, call });
   }
   // threes, both teams side by side: always a candidate, because a headline that credits the threes must show them
-  const luck = `With normal shooting: ${luckText(luckScore(box, base, { home: g.home.score, away: g.away.score }), { home: g.home.abbr, away: g.away.abbr })}.`;
+  const luck = `Shooting luck-adjusted score: ${luckText(luckScore(box, base, { home: g.home.score, away: g.away.score }), { home: g.home.abbr, away: g.away.abbr })}.`;
   /** Twos as shares, next to what these shooters make on such shots, so there is nothing to work out. */
-  const share = (s: HA, ...zs: Zone[]) => { const of = (x: HA) => zs.reduce((n, z) => ({ m: n.m + box.teams[x][z].m, a: n.a + box.teams[x][z].a }), { m: 0, a: 0 }), A = of(s), B = of(other(s)); if (!A.a || !B.a) return ""; return `${pc(A.m / A.a)}% against ${pc(B.m / B.a)}%. About ${pc(zs.reduce((n, z) => n + expZ("home", z) + expZ("away", z), 0) / (A.a + B.a))}% is normal.`; };
+  const share = (s: HA, ...zs: Zone[]) => { const of = (x: HA) => zs.reduce((n, z) => ({ m: n.m + box.teams[x][z].m, a: n.a + box.teams[x][z].a }), { m: 0, a: 0 }), A = of(s), B = of(other(s)); if (!A.a || !B.a) return ""; return `${pc(A.m / A.a)}% against ${pc(B.m / B.a)}%. About ${pc(zs.reduce((n, z) => n + expZ("home", z) + expZ("away", z), 0) / (A.a + B.a))}% is usual for these shooters.`; };
   { const v = parts.threes, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s].three, B = box.teams[o].three;
     if (Math.abs(v) >= 2 && A.a + B.a >= 3) push({ side: s, tag: "Threes", f: "threes", key: "threes", pts: Math.abs(v), fact: `${N[s]} ${A.m} of ${A.a} from three, ${N[o]} ${B.m} of ${B.a}.`, sub: luck, call: callable && Math.abs(v) >= 4 ? "likely to even out" : undefined }); }
   /* one row about threes: when the teams' line is there, the shooters go inside it instead of getting rows of their own (his ask). A player's big
