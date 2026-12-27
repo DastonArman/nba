@@ -18,7 +18,7 @@ import { ESPN, shotBase, baselines, espnJson, idsIn, lineOf, nightOf, parseScore
 import { boxFrom, matchBox, parsePlays, type PlayerBase, type TeamBase, type WhyBase } from "./livewhy";
 
 /** Raise when the facts or the reading change: the cron then reworks every saved game from its inputs. */
-export const REPORT_V = 13;
+export const REPORT_V = 14;
 /** The first version that says when a game was decided early, which the team ratings read. Raise it to REPORT_V only when that rule changes (src/decided.ts): the rankings then wait for the games to be worked out again. */
 export const EARLY_V = 10;
 
