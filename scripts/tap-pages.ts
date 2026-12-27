@@ -30,7 +30,12 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
 
 (async () => {
   const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, budget = { sonnet_ok: true, haiku_ok: true, follow: true };
+  // two games on, both cut from the saved real one: the visitor trails on the scoreboard of the first while its line is about the chance to win
+  const cut = (id: string, t: number, flip: boolean) => { const w = done.why!, d = w.diff.filter((q) => q.x <= t), l = w.line.filter((q) => q.x <= t), y = d[d.length - 1].y, s = flip ? -1 : 1; const h = 60 + Math.max(0, s * y), a = 60 + Math.max(0, -s * y);
+    return { row: { ...games[0], id, state: "in", detail: "7:12 - 2nd", home: { ...T[flip ? 1 : 0], score: h }, away: { ...T[flip ? 0 : 1], score: a } } as GameRow, full: { ...done, id, state: "in", why: { ...w, diff: d.map((q) => ({ x: q.x, y: s * q.y })), line: l.map((q) => ({ x: q.x, p: flip ? 1 - q.p : q.p })) } } as any }; };
+  const on = [cut("401900100", 1440, false), cut("401900101", 2000, true)], board = [...on.map((g) => g.row), ...games.slice(4)];
   const pages: Record<string, Response> = {
+    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), today, new Map(on.map((g) => [g.row.id, g.full])), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night"),
     home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
     finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false)),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, true), answer: questionPage([run], budget, "Daston"),

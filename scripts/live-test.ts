@@ -126,6 +126,12 @@ ok(tvChips({ tv: ["Prime Video", "FanDuel SN"], home: { id: "1" } as any, away: 
 ok(tvChips({ tv: ["Space City Home Network"], home: { id: "10" } as any, away: { id: "29" } as any }).chips.join() === "League Pass", "local-only = League Pass");
 const nb = renderBoard([{ ...rows[3], home: { ...rows[3].home, id: "18", abbr: "NYK" }, tv: ["MSG"] }], "20261219", 0);
 ok(nb.includes("Can’t watch in New York"), "the list says a game is blacked out");
+{ // on now: win chance first, the lead one switch away, both labeled with the team and the number (Daston, Dec 27 2026)
+  const g = { ...rows[3], state: "in" as const, home: { ...rows[3].home, score: 35 }, away: { ...rows[3].away, score: 38 } }, why = { diff: [{ x: 0, y: 0 }, { x: 900, y: 4 }, { x: 980, y: -1 }], line: [{ x: 0, p: 0.8 }, { x: 980, p: 0.61 }], verdict: "" }, b = (w: unknown) => renderBoard([g], "20261219", 0, null, new Map([[g.id, { why: w } as any]]));
+  const h = b(why), nm = (s: "home" | "away") => [...h.matchAll(/<span class="w">.*?<b>([^<]+)<\/b>/g)][s === "home" ? 0 : 1][1];
+  ok(h.includes(`Chance to win: ${nm("home")} 61%`) && h.includes(`Lead: ${nm("away")} by 3`) && h.indexOf('class="lc vw"') < h.indexOf('class="lc vm"'), "a live line says what it is; the lead is the score's, not the play list's");
+  ok(/data-view="wp" aria-pressed="true"/.test(h) && /data-view="margin"/.test(h) && LIVE_CSS.includes(".vm{display:none}"), "win chance shows first, with a switch");
+  const one = b({ ...why, line: [] }); ok(!one.includes("data-view") && !/class="lc vm"/.test(one) && one.includes("Lead: "), "no win chance from ESPN: the lead alone, no switch"); }
 const fin = renderBoard([rows[0]], "20261219", 0);
 ok(!fin.includes(" vt\"") && !fin.includes("Crossed out"), "nothing to pick on finals");
 
