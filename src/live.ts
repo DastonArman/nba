@@ -600,7 +600,7 @@ async function fullGames(env: Env, games: GameRow[], fetcher: typeof fetch, now:
   await Promise.all(games.filter((g) => g.state !== "pre").map(async (g) => { const f = (g.state === "post" ? await readReport(env, g.id).catch(() => null) : null) ?? (g.state === "in" ? await loadGame(env, g.id, fetcher, now).catch(() => null) : null); if (f) out.set(g.id, f); }));
   return out;
 }
-/** `who` = the signed-in person, or null for a visitor: only a signed-in person has circles to tap. */
+/** `who` = the signed-in person, or null for a visitor: only a signed-in person can tap a game. */
 export async function boardFragment(env: Env, who: string | null = null, fetcher: typeof fetch = fetch, now = new Date()): Promise<string> {
   try {
     const { games, day } = await slateNow(fetcher, now);

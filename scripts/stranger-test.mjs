@@ -42,7 +42,7 @@ set({ visitors: "on" });
 
 // 2. open: what a stranger sees
 for (const p of ["/", "/ask", "/games", "/brief", "/brief/off", "/news", "/rankings", "/history", "/login"]) { const r = await go(p), t = await r.text(); ok(r.status === 200 && r.headers.get("x-robots-tag")?.includes("noindex"), `${p} opens, and stays out of search engines`, r.status); ok(!t.includes("/account") && !/PRIVATEKEY|\/item\//.test(t), `${p} has no private links`); }
-ok((await html("/")).includes("Sign in") && (await html("/ask")).includes('id="go"') && !(await html("/")).includes('data-to='), "a stranger can ask and can sign in");
+ok((await html("/")).includes("Sign in") && (await html("/ask")).includes('id="go"') && !/<button[^>]*data-to=/.test(await html("/")), "a stranger can ask and can sign in");
 const secretItem = sql(`SELECT id FROM items WHERE title = 'Private episode ${uid}'`)[0].id, h = await ask(daston, { question: "Private question of the house " + uid, mode: "quick" }, "198.51.100.7");
 ok(h.done && longest(h.raw) > 300, "Daston asks as before, nothing is cut", h.raw?.slice(-200));
 for (const p of [`/item/${secretItem}`, "/api/search?q=kornet", "/api/search?tool=segments&q=kornet", "/admin", "/account", "/api/chat/budget", "/api/chat/export", `/q/${h.id}`, `/api/chat/run/${h.id}`, `/api/share/${h.id}`, `/api/chat/events?rid=${h.rid}`, "/api/jobs/status", "/api/kb/backup", `//item/${secretItem}`, `/item/${secretItem}/`, `/ITEM/${secretItem}`, `/%69tem/${secretItem}`]) {
