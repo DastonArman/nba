@@ -52,11 +52,12 @@ import { scoreTick, calibrate, digest } from "./kbscore";
 import { caught } from "./log";
 import { pregameTick } from "./pregame";
 import { rankTick, rankingsPage } from "./rankings";
+import { starsTick } from "./stars";
 import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
-import { boardFragment, gameFragment, gamePage, gamesPage, homeGames, nightPage, liveReadTick, queuedReadTick } from "./live";
+import { tapRoute, boardFragment, gameFragment, gamePage, gamesPage, homeGames, nightPage, liveReadTick, queuedReadTick } from "./live";
 
 async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
@@ -271,6 +272,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 
     if (url.pathname === "/api/chat" && req.method === "POST") return askRoute(req, env, ctx, user);
     const answer = await answerRoutes(req, env, url, user); if (answer) return answer;
+    if (url.pathname === "/api/taps") return tapRoute(req, env, user.id);
     if (url.pathname === "/api/chat/budget") return Response.json(await chatBudget(env));
     if (url.pathname === "/history") {
       const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
@@ -348,6 +350,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));
     ctx.waitUntil(pregameTick(env).catch(caught("cron pregameTick")));
     ctx.waitUntil(rankTick(env).catch(caught("cron rankTick")));
+    ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
     ctx.waitUntil(queuedReadTick(env, () => readsOk(env)).catch(caught("cron queuedReadTick")));
     ctx.waitUntil(liveReadTick(env, () => readsOk(env)).catch(caught("cron liveReadTick")));
