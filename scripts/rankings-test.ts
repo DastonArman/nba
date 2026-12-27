@@ -1,9 +1,9 @@
 /** The team rankings page: order, records, notes and the tied stretch, on a made-up season in a real SQLite copy. Run: npm run test:rankings. `--html <file>` also writes the page, for scripts/layout-check.mjs. */
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
-import { REPORT_V } from "../src/gamereport";
+import { EARLY_V, REPORT_V } from "../src/gamereport";
 import { FONT_PATH, fontFile } from "../src/font";
-import { notesOf, MAP, placed, spread, rankingsHtml, rankingsPage, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
+import { notesOf, MAP, placed, spread, rankingsHtml, rankingsPage, rankLink, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
 import { teamRatings } from "../src/teamrating";
 import { visitorRoutes } from "../src/visitor";
 
@@ -61,8 +61,9 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   }
   const w = world(29), now = new Date(Date.parse(w.last + "T12:07:00Z") + 86400_000);
   ok((await rankTick(w.env, new Date(+now + 60_000))) === false, "only every ten minutes");
-  w.kb.exec(`UPDATE game_reports SET v = v - 1 WHERE event_id > '0100'`); ok((await rankTick(w.env, now)) === false, "waits while games are being reworked"); w.kb.exec(`UPDATE game_reports SET v = ${REPORT_V}`);
-  ok((await rankTick(w.env, now)) === true, "worked out and saved");
+  w.kb.exec(`UPDATE game_reports SET v = ${EARLY_V - 1} WHERE event_id > '0100'`); ok((await rankTick(w.env, now)) === false, "waits while many games don't say yet when they were decided early"); ok(!(await rankLink(w.env)).includes("/rankings"), "no link on home to an empty page");
+  w.kb.exec(`UPDATE game_reports SET v = ${EARLY_V}`);
+  ok((await rankTick(w.env, now)) === true, "worked out and saved, though the games wait for a newer report version that changes no margin"); ok((await rankLink(w.env)).includes("/rankings"), "then home links to it");
   const d = (await readRankings(w.env, now))!, r = await teamRatings(async (s, b = []) => w.stats.prepare(s).all(...(b as any[])), async (s, b = []) => w.kb.prepare(s).all(...(b as any[])), "2026-27");
   ok(d.teams.length === 30 && d.through === w.last && !d.behind, "all thirty, through the last night");
   ok(d.teams.every((t, i) => t.place === i + 1 && (!i || t.rating <= d.teams[i - 1].rating)), "best to worst");

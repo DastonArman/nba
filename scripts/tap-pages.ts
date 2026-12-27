@@ -31,7 +31,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
 (async () => {
   const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, budget = { sonnet_ok: true, haiku_ok: true, follow: true };
   const pages: Record<string, Response> = {
-    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night"),
+    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
     finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false)),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, true), answer: questionPage([run], budget, "Daston"),
     brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: null, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS }),
