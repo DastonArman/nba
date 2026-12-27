@@ -558,7 +558,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
     const tier = g.state === "post" ? "" : `<details class="wt ${w.tier === "Must watch" || (g.id === best && games.length > 1) ? "must" : w.tier === "Maybe" ? "may" : "skip"}"><summary>${g.id === best && games.length > 1 ? "Best tonight" : label}</summary><div class="why">${esc(w.why.join(", ") || "No teams or players you follow")} (score ${w.score})</div></details>`;
     return `<div class="gr"><div class="wh">${when}</div><div class="mt"><div class="tms"><div>${tm("away")}</div><div>${tm("home")}</div></div><div class="chips">${chips}</div></div><div class="rt">${tier}<a class="op" href="/game/${esc(g.id)}">Details ›</a></div></div>`;
   }).join("");
-  return `<div data-state="${games.some((g) => g.state !== "post") ? "in" : "post"}" data-night="${night}"><div class="bh">Tonight · ${esc(d)} · ET</div>${rows}<p class="src">ESPN scoreboard, updated ${ago(fetchedAt)}. Best games first, ranked for you from your teams and players, national TV and injuries. Tap a label to see why.</p></div>`;
+  return `<div data-state="${games.some((g) => g.state !== "post") ? "in" : "post"}" data-night="${night}"><div class="bh">Tonight · ${esc(d)} · ET</div>${rows}<p class="src">ESPN scoreboard, updated ${ago(fetchedAt)}. Best games first, ranked by star players, teams, national TV and injuries. Tap a label to see why.</p></div>`;
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;

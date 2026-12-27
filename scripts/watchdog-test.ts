@@ -1,7 +1,7 @@
 /** The watchdog's "episodes waiting" alarm (src/kbwatch.ts) on a database made from the real migrations, with the clock moved by hand. Run: npm run test:watchdog */
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
-import { runWatch } from "../src/kbwatch";
+import { recordHeartbeat, runWatch } from "../src/kbwatch";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string, more: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", msg, more); } };
@@ -33,5 +33,13 @@ const episode = (id: number, status: string) => {
   db.exec("DELETE FROM kb_done_items");
   r = await say(34); ok(r.x.waiting === 2 && r.x.oldest_wait_h === 2 && !r.stale, "its text is replaced: its wait starts again", r);
   r = await say(70); ok(/oldest 38h/.test(r.stale), "and a real stall after that still alarms", r);
+
+  // the learning loop: silent until its first run, then two missed days or a failed run raise an alarm
+  const learn = async (h: number) => (await runWatch(env, T + h * H)).alerts.find((a) => a.key.startsWith("learn_"))?.msg ?? "";
+  ok(!(await learn(500)), "never switched on: quiet");
+  await recordHeartbeat(env, { source: "learn", status: "ok" });
+  ok(!(await learn(49)), "one missed day: quiet"); ok(/not had a good run for 5[12]h/.test(await learn(52)), "two missed days: alarm", await learn(52));
+  await recordHeartbeat(env, { source: "learn", status: "failed", detail: "the project chat could not be read" });
+  ok(/failed: the project chat/.test(await learn(0)), "a failed run: alarm");
   console.log(fails ? `${fails} of ${n} FAILED` : `${n} watchdog checks passed`); process.exit(fails ? 1 : 0);
 })();
