@@ -12,8 +12,9 @@ Two features that show the same fact call the same code. Before computing a numb
 | A speaker's rating | `ratingsFrom` + `personKey` in `src/answerpack.ts` (never match `person` by exact name: transcripts drop "Jr.") |
 | Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
 | A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
+| The headline over a game's reasons | `topLines` in `src/livewhy.ts` (built from the score on the page and `why.edges`, never from the play list, which can be a basket behind) |
 | Second-chance points in a game | `boxFrom(...).second` in `src/livewhy.ts`, shown from `LiveGame.second` (counted from plays; ESPN has no such number) |
-| The shooting luck-adjusted score (an estimate) | `luckScore` in `src/livewhy.ts`, shown from `LiveGame.luck`; its words are `luckText` / `luckVerdict`. A better shot model replaces the inside of `luckScore` only. `jobs_settings` `luck_score` = `off` hides it everywhere at once (`src/luckswitch.ts`). Never show how many shots "should" have gone in |
+| The shooting luck-adjusted score (an estimate) | `luckScore` in `src/livewhy.ts`, shown from `LiveGame.luck`; its words are `luckText` / `luckVerdict` / `luckTake`. A better shot model replaces the inside of `luckScore` only. `jobs_settings` `luck_score` = `off` hides it everywhere at once (`src/luckswitch.ts`). Never show how many shots "should" have gone in |
 | The same game in words, for a writer's notes | `gameText` / `gameLine` in `src/gamenotes.ts` |
 | Why a finished game was won, in writing | `readStory` in `src/gamestory.ts` (written the next morning from the saved report, coach quotes and show clips; it never works out a number the report already has) |
 | A link to one answer, and what it shows without a login | `shareLink` / `sharedRun` in `src/share.ts`, `sharedPage` in `src/chatui.ts` |
