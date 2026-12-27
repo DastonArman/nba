@@ -39,7 +39,7 @@ also: each other story, one row each, in the order given. Leave one out only if 
 Rules
 - Use only what the reports and stats say. Never add a fact, a name, a number or a cause from memory.
 - How sure it is matters. "confirmed": state it. "reported": hedge once ("agreed to", "is expected to", "reportedly"), in the headline or the first row, then write plainly. "talk": word it as a claim ("may", "is said to"), always.
-- Give the consequence a fan would not work out alone: what a team can no longer do, what it still controls, who gains or loses minutes. After a signing or a trade, go straight to fit, age, health and cost. A stat goes in only if it explains the story.
+- Give the consequence a fan would not work out alone: what a team can no longer do, which of its own picks it still controls and until when, who gains or loses minutes. After a signing or a trade, go straight to fit, age, health and cost. A stat goes in only if it explains the story.
 - If the reports leave something important open, one row says what is not known yet.
 - Plain words. Explain a cap rule by what it does to the team, or leave it out. No hype, no dashes between clauses.
 - One or two numbers a row. Copy them exactly. Write seasons as 2029-30 and money as "$15 million".
@@ -73,8 +73,8 @@ export async function offFacts(env: Env, L: League, stories: BigStory[]): Promis
       lines.push(`${k} (${mine[0].at.slice(0, 10)}, "${mine[0].title}"): ${text}`);
     }
     if (!lines.length) continue;
-    // a shoe deal or a new city has nothing to do with how a team shoots, and the writer uses whatever it is given
-    const stats = (st.kind === "other" || st.kind === "expansion" ? [] : resolve(L, `${st.title} . ${st.names.join(" . ")}`).teams.slice(0, 2)).map((t) => { const was = Object.keys(refs).find((r) => r[0] === "S" && refs[r].text.startsWith(t.name)); if (was) return `${was} is above.`; const k = `S${++s}`; refs[k] = { text: teamLine(L, t), ranks: t.rank, sec }; return `${k} ${refs[k].text}`; });
+    // only a move changes how a team plays, and the writer uses whatever it is given (a rebounding rank beside a firing)
+    const stats = (!["trade", "extension", "signing"].includes(st.kind) ? [] : resolve(L, `${st.title} . ${st.names.join(" . ")}`).teams.slice(0, 2)).map((t) => { const was = Object.keys(refs).find((r) => r[0] === "S" && refs[r].text.startsWith(t.name)); if (was) return `${was} is above.`; const k = `S${++s}`; refs[k] = { text: teamLine(L, t), ranks: t.rank, sec }; return `${k} ${refs[k].text}`; });
     out.push(`# STORY ${out.length + 1} (${sure(st)}): ${st.title}\n${lines.join("\n\n")}${stats.length ? `\n\nStats\n${stats.join("\n")}` : ""}`);
   }
   return { text: out.join("\n\n\n"), refs, sources };

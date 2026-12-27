@@ -326,6 +326,17 @@
    "tests": ["scripts/intake-test.mjs"]
   },
   {
+   "id": "bigstories",
+   "name": "Shared list of NBA stories",
+   "kind": "data",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [{"what": "How big a story is comes from a word rule and the player's points, assists and minutes, not from how many people care", "since": "2026-12-27", "ends": "Tuned on what he opens or asks about"}, {"what": "Which expert takes keep a trade rumor on the list follows rules read from TrueHoop and his words, which he has not approved yet", "since": "2026-12-27", "ends": "His yes or changes to the trade news rules"}],
+   "next": "Look at the first full day it saves. Then add on-court feats (ESPN headlines, game reports) and YouTube-style drama, which Hoops Rumors doesn't carry.",
+   "files": ["src/bigstories.ts"],
+   "tests": ["scripts/bigstories-test.ts"]
+  },
+  {
    "id": "posts",
    "name": "Newsletters, Hoops Rumors and Bluesky",
    "kind": "data",
