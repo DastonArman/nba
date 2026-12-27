@@ -57,7 +57,7 @@ import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
-import { tapRoute, boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, queuedReadTick } from "./live";
+import { tapRoute, boardFragment, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick } from "./live";
 
 async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
@@ -354,6 +354,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
     ctx.waitUntil(queuedReadTick(env, () => readsOk(env)).catch(caught("cron queuedReadTick")));
+    ctx.waitUntil(keepReadsFresh(env, () => readsOk(env)).catch(caught("cron keepReadsFresh")));
     ctx.waitUntil(liveReadTick(env, () => readsOk(env)).catch(caught("cron liveReadTick")));
     ctx.waitUntil(usageDigestTick(env).catch(caught("cron usageDigestTick")));
     ctx.waitUntil(checkTick(env).catch(caught("cron checkTick")));

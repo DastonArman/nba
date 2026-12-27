@@ -9,7 +9,7 @@ import { caught } from "./log";
 import type { Env } from "./ingest";
 import { back, esc, nav, opens, page, teamDot } from "./ui";
 import { inksOf, names, nick, resultRow, rowLine, ROWS_CSS, wholeGame } from "./rows";
-import { BUILD_S, buildRead, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
+import { BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
@@ -110,7 +110,7 @@ export interface LiveGame {
   luck: (LuckScore & { breaks: { period: number; real: LuckScore; luck: LuckScore }[] }) | null;
   id: string; state: "pre" | "in" | "post"; detail: string; period: number; clock: string; start: string;
   away: Side; home: Side; tv: string[]; lines: { away: string[]; home: string[] };
-  players: PlayerLine[]; wp: number[]; moments: Moment[]; injuries: { side: "home" | "away"; name: string; status: string }[];
+  players: PlayerLine[]; wp: number[]; moments: Moment[];
   baseAsOf: string | null; fetchedAt: number;
   /** The read (src/livewhy.ts). Null when ESPN sends no usable play-by-play; the page then falls back to `moments`. */
   why: (Why & { asOf: string | null }) | null;
@@ -237,14 +237,6 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const players = state === "pre" ? [] : parseBoxLines(j, home.id);
   const wp = (j?.winprobability ?? []).map((w: any) => num(w.homeWinPercentage)).filter((x: number) => x >= 0 && x <= 1);
   const g = { state, period, clock, home, away };
-  const injuries: LiveGame["injuries"] = [];
-  for (const t of j?.injuries ?? []) {
-    const s = String(t.team?.id) === home.id ? "home" : "away";
-    for (const i of t.injuries ?? []) {
-      const status = String(i.status ?? i.type?.description ?? "");
-      if (/out|doubtful|questionable/i.test(status)) injuries.push({ side: s, name: String(i.athlete?.shortName ?? i.athlete?.displayName ?? "?"), status });
-    }
-  }
   const names = new Map<string, string>();
   for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) names.set(String(a.athlete.id), String(a.athlete.shortName ?? a.athlete.displayName ?? "?"));
   const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
@@ -260,7 +252,7 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   return {
     luck, teams, points: evs.length ? sources(counted) : null, second: evs.length ? boxFrom(counted).second : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
-    players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), injuries, baseAsOf: null, fetchedAt,
+    players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), baseAsOf: null, fetchedAt,
   };
 }
 
@@ -531,10 +523,7 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<div class="tm">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></div>` : s === "home" ? `<span class="tm">${teamDot(ink.home)}${esc(nick(g.home))}</span><strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong>` : `<strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong><span class="tm">${esc(nick(g.away))}${teamDot(ink.away)}</span>`;
   let body = "";
-  if (g.state === "pre") {
-    const inj = g.injuries.length ? g.injuries.map((i) => `<tr><td class="k">${esc(g[i.side].abbr)}</td><td>${esc(i.name)} <b>${esc(i.status)}</b></td></tr>`).join("") : `<tr><td class="none" colspan="2">No one listed out.</td></tr>`;
-    body = `<div class="sec">Injury report</div><div class="why"><table>${inj}</table></div>`;
-  } else {
+  if (g.state !== "pre") { // before tip the page is the pregame read, which also holds who's out
     const w = g.why, mo = w ? whyTable(w.rows, w.heads) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["home", "away"] as const).flatMap((s) => top3(g.players, s).map((p) => `<div class="pl">${teamDot(ink[s])}<span><b>${esc(p.full)}</b><small>${esc(secondary(p))}</small></span><strong>${p.pts}<small>pts</small></strong></div>`)).join("");
     body = `${gameChart(g)}${headline(g)}${w && w.rows.length ? `<div class="wh0">` : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}`}${w?.asOf ? `<span class="asof">${esc(asOfText(w.asOf))}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${teamTable(g)}`;
@@ -655,6 +644,7 @@ export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeo
       opts.waitUntil(queueRead(env, id, now).catch(caught("pregame read queue")));
       pre = WRITING;
     } else if (st?.status === "failed" && g.state !== "post") pre = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
+    if (g.state === "pre" && !(st?.status === "ok" && st.read)) pre += await whosOut(env, g, now).catch((e) => { console.warn("who's out:", e); return ""; });
     return renderGame(g, pre);
   } catch (e) { return errBox(e); }
 }
@@ -666,6 +656,8 @@ export async function queuedReadTick(env: Env, budgetOk: () => Promise<boolean>,
   for (const d of done) if (d.status === "rejected") console.warn("queued pregame read:", d.reason); // still queued, so the next minute tries again
   return ids.length;
 }
+/** Keeps every saved read right until tip (freshenTick in livepre.ts). */
+export const keepReadsFresh = (env: Env, budgetOk: () => Promise<boolean>, now = new Date()) => freshenTick(env, budgetOk, (id) => loadGame(env, id), now);
 /** Cron hook: jobs_settings live_read_build=<event id> rebuilds that game's pregame read once (real Haiku call), then clears itself. */
 export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): Promise<void> {
   const id = (await env.DB.prepare("SELECT value FROM jobs_settings WHERE key='live_read_build'").first<{ value: string }>().catch(() => null))?.value;
