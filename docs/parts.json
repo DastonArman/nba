@@ -137,7 +137,8 @@
     "ends": "Injury cost in points (approved)"
    }
   ],
-  "next": "Daston picks the writer: jobs_settings pregame_writer = terra switches it. After that, compare the reads with how the games went.",
+  "next": "Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
+  "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}],
   "files": [
    "src/livepre.ts",
    "src/livepack.ts",
@@ -195,11 +196,12 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks was run on 8 real questions (Dec 27): 4 clearly better, 3 about even, 1 slightly narrower (Lakers experts); about 1.9 cents and 14 to 33 s, against 1.5 cents and 12 to 22 s. Off until Daston picks (chat_quick_read).",
+  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks was run on 8 real questions (Dec 27): 4 clearly better, 3 about even, 1 slightly narrower (Lakers experts); about 1.9 cents and 14 to 33 s, against 1.5 cents and 12 to 22 s. On since Dec 27 (chat_quick_read = 1; 0 goes back).",
   "misses": [
-   "A4: said the evidence \"does not establish why Robinson left\"; Go deeper found it in the same library"
+   "A4: fixed in the test, but no real question has been read since it went on"
   ],
-  "next": "Daston has the before and after. If he says yes, set chat_quick_read = 1.",
+  "next": "Read the first real Quick answers. Then cut the wait: the pick took up to 7 s of it.",
+  "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "reading passages before picking them"}],
   "files": [
    "src/answer*.ts",
    "src/chat.ts"
@@ -232,11 +234,12 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. The Deep way was run on 4 real questions (Dec 27): about 6 cents instead of up to 26, organized by the question, and the 15 claims checked against the library all held. Off until Daston picks (chat_deeper_deep).",
+  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. The Deep way was run on 4 real questions (Dec 27): about 6 cents instead of up to 26, organized by the question, and the 15 claims checked against the library all held. On since Dec 27 (chat_deeper_deep = 1; 0 goes back).",
   "misses": [
-   "A3: most bullets are who said what, a style Daston ruled out for answers"
+   "A3: fixed in the test, but no real answer has been read since it went on"
   ],
-  "next": "Daston has the before and after. If he says yes, set chat_deeper_deep = 1 and remove the Sonnet writer.",
+  "next": "Read the first real answers, then remove the Sonnet writer.",
+  "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "using the Deep writer"}],
   "files": [
    "src/chat.ts"
   ],
