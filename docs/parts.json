@@ -511,6 +511,29 @@
    "tests": ["scripts/sync-test.ts"]
   },
   {
+   "id": "short-names",
+   "name": "What each player is called",
+   "kind": "data",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "All 530 players on a roster Dec 27 read through, with how podcast hosts say about 380 of them counted; no two share a name. One finished game drawn at 390 and 320 px.",
+   "next": "Recaps, the brief and chat answers still write full or last names, because a writer model words them.",
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "develop a good \"short name\" for every key rotation player to use, like \"KD\", not \"Durant\"",
+     "about": "names Deanna would know at a glance"
+    }
+   ],
+   "files": [
+    "src/shortnames.ts"
+   ],
+   "tests": [
+    "scripts/shortnames-test.ts"
+   ]
+  },
+  {
    "id": "picks",
    "name": "Which games they'd want to watch, each team's stars, and taps",
    "kind": "data",

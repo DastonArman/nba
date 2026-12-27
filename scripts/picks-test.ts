@@ -58,7 +58,7 @@ const noon = new Date("2026-12-27T17:35:00Z"), qs = async (sql: string, b: unkno
 const main = async () => {
   const f = await findStars(qs, noon), is = (t: string) => f.teams[t]?.map((s) => `${s.short} ${s.playing}`).join();
   ok(is("9") === "Steph playing" && is("16") === "Edwards out" && is("13") === "Luka doubtful", `Dec 27 as ESPN had it: ${JSON.stringify(f.teams)}`);
-  ok(is("27") === "Davis maybe", "a note about yesterday's game says nothing about today");
+  ok(is("27") === "AD maybe", "a note about yesterday's game says nothing about today");
   const kv = (value: string) => ({ DB: { prepare: () => ({ bind: () => ({ first: async () => ({ value }) }) }) } }) as any;
   ok((await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 3600_000)))?.teams["9"].length === 1 && (await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 5 * 3600_000))) === null, "an hours-old list is not shown: a hurt player could read as playing");
 

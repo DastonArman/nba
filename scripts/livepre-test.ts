@@ -300,7 +300,7 @@ for (let i = 0; i < 6; i++) {
   ok(html.includes("&lt;b&gt;Best&lt;/b&gt;") && html.includes(" open>") && html.includes("Who&#39;s out") && html.includes("Sources (1)") && html.includes("Everything Houston does"), "render escapes, opens before tip, shows who's out and sources");
   ok(html.includes("PBPStats through Dec 17") && html.includes("team numbers stop at Dec 17"), "render says when the numbers are behind");
   const r2: any = { ...st!.read!, regulars: [{ side: "away", name: "Ja Morant" }, { side: "home", name: "Kevin Durant" }], out: [{ side: "home", name: "Kevin Durant", avail: "out", what: "knee", regular: true, reported: "Dec 19", since: "new" }] };
-  ok(sinceWritten(r2, g.injuries).join(" ") === "Morant is now out. Durant is no longer listed as out." && sinceWritten(r2, []).length === 0, "news after the read was written shows on top; an empty list changes nothing");
+  ok(sinceWritten(r2, g.injuries).join(" ") === "Morant is now out. KD is no longer listed as out." && sinceWritten(r2, []).length === 0, "news after the read was written shows on top; an empty list changes nothing");
   ok(renderRead(r2, g, true).includes("Since this was written:") && !renderRead(r2, { ...g, state: "post" } as any, false).includes("Since this was written:"), "the update line is for games not started");
   // reads from the previous version
   const v2 = JSON.stringify({ v: 2, season: [{ side: "home", text: "Old line." }], storylines: ["Old story."], players: [{ name: "Kevin Durant", side: "home", text: "Old." }], takes: [], stats_as_of: "2026-12-18", at: now.toISOString() });

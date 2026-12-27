@@ -5,6 +5,7 @@
  * (EPM and DARKO), how much he scores, honors won, and how famous he is. All four are facts with a source, never a hand-typed list of names on teams. Biggest name
  * first whether or not he plays, so a team that is missing Wembanyama still starts with him. The team is the stats database's, today's status is ESPN's report read by `availOf`, the same code as the pregame read.
  */
+import { shortName } from "./shortnames";
 import type { Env } from "./ingest";
 import { availOf, recentGames, seasonFor, type Avail, type Q } from "./livepack";
 
@@ -25,8 +26,6 @@ const FAME = new Map("lebron james 477; stephen curry 266; victor wembanyama 251
 const UNKNOWN = 10, ORDINARY = 25;
 /** Players Daston and Deanna follow: always on the list, whatever the numbers say. */
 export const FOLLOWED = new Set(["anthony edwards", "lamelo ball", "stephen curry", "lebron james"]);
-/** What a fan calls him when it isn't his last name. */
-const CALLED: Record<string, string> = { "stephen curry": "Steph", "lamelo ball": "LaMelo", "lebron james": "LeBron", "luka doncic": "Luka", "giannis antetokounmpo": "Giannis", "victor wembanyama": "Wemby", "shai gilgeous alexander": "Shai", "karl anthony towns": "Towns", "kawhi leonard": "Kawhi", "kyrie irving": "Kyrie", "jalen johnson": "Jalen Johnson", "jalen williams": "Jalen Williams", "jaren jackson": "Jaren Jackson", "trae young": "Trae", "zion williamson": "Zion", "cade cunningham": "Cade", "bam adebayo": "Bam", "og anunoby": "OG", "paolo banchero": "Paolo", "paul george": "Paul George" };
 
 /** What the page says about a star. A player ESPN calls probable, or says nothing about, is playing; "maybe" also covers a note about a game that is over. */
 export type Playing = "playing" | "maybe" | "doubtful" | "out";
@@ -54,7 +53,6 @@ export function topStars(all: Star[]): Star[] {
   const by = [...all].sort((a, b) => b.power - a.power), kept = by.filter((s, i) => i < MOST || s.followed || (i === MOST && s.power >= FOURTH));
   return kept.length > MOST + 1 ? kept.filter((s, i) => s.followed || i < MOST) : kept;
 }
-export const shortName = (name: string, norm: string) => CALLED[norm] ?? name.replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").slice(1).join(" ");
 
 /** Every team's stars with today's status, best first. Cheap enough for every ten minutes: a few thousand rows. */
 export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
@@ -77,7 +75,7 @@ export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
     if (!isStar(f)) continue;
     let avail: Avail | null = null;
     if (r.status) { const gs = played(String(r.team)), i = gs.findIndex((x) => x.mins.has(r.pid)); avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, i < 0 ? gs.length : i); }
-    (teams[String(r.team)] ??= []).push({ pid: r.pid, name: r.name, short: shortName(r.name, r.name_norm), power: starPower(f).power, followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail) });
+    (teams[String(r.team)] ??= []).push({ pid: r.pid, name: r.name, short: shortName(r.name), power: starPower(f).power, followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail) });
   }
   for (const t of Object.keys(teams)) teams[t] = topStars(teams[t]);
   return { at: now.toISOString(), report: seen[0]?.t ?? null, teams };
