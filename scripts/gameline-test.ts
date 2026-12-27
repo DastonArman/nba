@@ -17,6 +17,7 @@ ok(end(gameLine(pts.map(([t, v]) => [t, -v]), { ...opts, height: 58 })).y < end(
 for (const c of ["#fdb927", "#ffffff", "#c4ced4", "#000000"]) ok(onWhite(readable(c)) >= 3, `${c} reads on white`);
 ok(readable("#1d428a") === "#1d428a", "a color that already reads is left alone");
 ok(inks({ short: "Nets", color: "#000000" }, { short: "Pelicans", color: "#0a2240", alt: "#b4975a" }).away !== "#0a2240", "look-alike teams: the visitor wears its second color");
+ok(inks({ short: "Wizards", color: "#e31837" }, { short: "Blazers", color: "#e03a3e" }).away === "#0c1220" && inks({ short: "Spurs", color: "#000000" }, { short: "Nets", color: "#000000", alt: "#111111" }).away === "#7a8496", "look-alikes with no usable second color still differ");
 ok(inks({ short: "Hawks", color: "#c8102e" }, { short: "Hornets", color: "#008ca8", alt: "#1d1060" }).away === readable("#008ca8"), "teams that differ keep their own color");
 ok(gameLine([[0, 0]], { ...opts, height: 58 }) === "", "a game with no baskets draws nothing");
 ok(/class="now"/.test(gameLine(pts, { ...opts, height: 240, live: true })) && !/class="now"/.test(gameLine(pts, { ...opts, height: 240 })), "only a live game has the moving dot");
