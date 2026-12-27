@@ -15,7 +15,7 @@ import { briefHome, briefPage, briefTick } from "./brief";
 import { offTick } from "./briefoff";
 import { headroomJudgeTick, headroomTick } from "./headroom";
 import { notesPilotTick } from "./notespilot";
-import { chatSelftestTick, oldAnswer, chatBudget, ensureChat, readsOk, recentQuestions, runsOf } from "./chat";
+import { chatSelftestTick, closeStuck, oldAnswer, chatBudget, ensureChat, readsOk, recentQuestions, runsOf } from "./chat";
 export { ChatRun } from "./chatrun";
 import { accountPage, askPage, historyPage, questionPage, sharedPage } from "./chatui";
 import { sharedRun } from "./share";
@@ -325,6 +325,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv).catch(caught("cron whisperStep")));
     ctx.waitUntil(chatSelftestTick(env).catch(caught("cron chatSelftestTick")));
+    ctx.waitUntil(closeStuck(env).catch(caught("cron closeStuck")));
     ctx.waitUntil(headroomTick(env).catch(caught("cron headroomTick")));
     ctx.waitUntil(notesPilotTick(env).catch(caught("cron notesPilotTick")));
     ctx.waitUntil(headroomJudgeTick(env).catch(caught("cron headroomJudgeTick")));
