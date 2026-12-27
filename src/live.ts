@@ -19,6 +19,8 @@ import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayer
 import { tvChips } from "./watch";
 import { comingUp, dayName, listKey, LIST_CSS, LIST_JS } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
+import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
+import { PERSON_JS } from "./chatui";
 import { saveTap, tapsOn } from "./taps";
 import { finalLuck, modelGame, SHOT_MODEL, shotTotals } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
@@ -297,6 +299,9 @@ export async function baselines(db: D1Database | undefined, espnIds: string[], s
 }
 const baseCache = new Map<string, { at: number; v: Awaited<ReturnType<typeof baselines>> }>();
 
+/** Season shooting and minutes of everyone in a game that loadGame has just read, by ESPN id. */
+export const seasonLines = (id: string): Map<string, PlayerBase> => baseCache.get(id)?.v.why.players ?? new Map();
+
 /** ESPN ids of everyone in a game's box score. */
 export const idsIn = (j: any): string[] => (j?.boxscore?.players ?? []).flatMap((t: any) => (t.statistics?.[0]?.athletes ?? []).map((a: any) => String(a.athlete?.id ?? ""))).filter(Boolean);
 /** The shot model's side of one game; undefined while it is switched off, or when it can't be read (the page then shows the simple score). */
@@ -336,7 +341,7 @@ export const LIVE_CSS = `${ROWS_CSS}
 .lg .w,.lg .ti b{font-size:24px;letter-spacing:-.03em}.lg .t{width:14px;height:14px}
 .lg{display:block;text-decoration:none;padding:4px 0 10px}.lg .lh{display:flex;align-items:center;gap:20px;padding-bottom:12px}.lg .tw{flex:1}.lg .w strong{font-size:34px;line-height:1.12;letter-spacing:-.04em}.lvh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 8px}.lvh .gh{margin:0}.lg .lt{font-size:16px;padding-bottom:6px}.lg .gl{margin:0 -18px;width:calc(100% + 36px)}.lg .hl{display:block;padding-top:12px;font-size:17px;line-height:1.35;font-weight:500;text-wrap:pretty}
 .whys{margin:0;padding:0;list-style:none}.whys li{padding:10px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--body)}.whys li:first-child{border:0;padding-top:0}.whys b{display:block;color:var(--fg);font-weight:600}
-.sc{position:sticky;top:0;z-index:4;background:#fff;display:flex;align-items:center;margin:-16px -18px 0;padding:6px 18px 6px 6px;min-height:62px}.sc .back{margin:0;flex:none}.sr{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}.tm{display:flex;align-items:center;gap:7px;font-weight:600;font-size:16px;white-space:nowrap}.tm small{color:var(--mut);font-weight:400;font-size:14px}.sr strong{font-size:35px;font-weight:700;letter-spacing:-.045em;line-height:1.1}.clk{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;min-width:36px}.sr.tight{gap:4px}.tight .tm{font-size:14.5px;gap:5px;letter-spacing:-.01em}.tight strong{font-size:28px}@media(max-width:350px){.tight .tm{font-size:12.5px;gap:3px}.tight strong{font-size:23px}.tight .clk{min-width:0;font-size:12px}}.clk b{display:block;font-weight:500;white-space:nowrap}
+.sc{position:sticky;top:env(safe-area-inset-top);z-index:4;background:#fff;display:flex;align-items:center;margin:-16px -18px 0;padding:6px 18px 6px 6px;min-height:62px}.sc .back{margin:0;flex:none}.sr{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}.tm{display:flex;align-items:center;gap:7px;font-weight:600;font-size:16px;white-space:nowrap}.tm small{color:var(--mut);font-weight:400;font-size:14px}.sr strong{font-size:35px;font-weight:700;letter-spacing:-.045em;line-height:1.1}.clk{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;min-width:36px}.sr.tight{gap:4px}.tight .tm{font-size:14.5px;gap:5px;letter-spacing:-.01em}.tight strong{font-size:28px}@media(max-width:350px){.tight .tm{font-size:12.5px;gap:3px}.tight strong{font-size:23px}.tight .clk{min-width:0;font-size:12px}}.clk b{display:block;font-weight:500;white-space:nowrap}
 .pre0 .tm{display:block;line-height:1.3}.pre0 .tm small{display:block}.pre0 .tm:last-child{text-align:right}.pre0 .clk b{color:var(--fg);font-size:17px;font-weight:600}
 .lk{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 6px;padding:4px 12px;min-height:44px;background:none;color:var(--mut);font-weight:400;font-size:15px;border-radius:12px}.lk b{font-size:19px;font-weight:600;letter-spacing:-.02em}.lk i{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:6px;border:1.3px solid;border-radius:50%;font-size:12px;line-height:1;font-weight:600;font-style:normal}
 .sec{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:32px 0 8px}
@@ -521,7 +526,7 @@ function storyTop(v: string): string {
 /** A hyphenated word in a headline stays on one line. */
 const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `<span class="nb">${x}</span>`);
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null): string {
+export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = ""): string {
   if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<div class="tm">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></div>` : s === "home" ? `<span class="tm">${teamDot(ink.home)}${esc(nick(g.home))}</span><strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong>` : `<strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong><span class="tm">${esc(nick(g.away))}${teamDot(ink.away)}</span>`;
@@ -536,7 +541,7 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
   }
   const cite = `ESPN ${g.state === "in" ? "live" : g.state === "post" ? "box score" : "game data"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win chance is ESPN's model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
   const main = g.state === "pre" ? pre + body : body.replace("%%PRE%%", pre);
-  return `<div class="gm" data-state="${g.state}"><div class="sc${pre0 ? " pre0" : ""}">${back("/", "All games")}<div class="sr${`${nick(g.home)}${nick(g.away)}${g.home.score}${g.away.score}`.length > 18 || pre0 && `${nick(g.home)}${nick(g.away)}`.length > 13 ? " tight" : ""}">${team("home")}<div class="clk">${status}</div>${team("away")}</div></div>${luckRow(g)}${main}<p class="src">${cite}</p></div>`;
+  return `<div class="gm" data-state="${g.state}"><div class="sc${pre0 ? " pre0" : ""}">${back("/", "All games")}<div class="sr${`${nick(g.home)}${nick(g.away)}${g.home.score}${g.away.score}`.length > 18 || pre0 && `${nick(g.home)}${nick(g.away)}`.length > 13 ? " tight" : ""}">${team("home")}<div class="clk">${status}</div>${team("away")}</div></div>${luckRow(g)}${main}<p class="src">${cite}</p>${box}</div>`;
 }
 
 /** Live status in a row's narrow time column: "10:01 - 4th" reads as the clock over the quarter. */
@@ -578,9 +583,15 @@ el.addEventListener("pointermove",e=>{if(held)say(e)});const drop=()=>{if(!held)
 const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0;const t0=Date.now();
 const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:9;background:#0c1220;color:#fff;border-radius:22px;padding:12px 16px;font-size:15px;text-align:center;cursor:pointer";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
 const fresh=v=>{if(!mine||!v||v===mine||mine==="dev"||!el.isConnected)return;if(app.busy())bar();else location.reload()};
-const tick=async(force)=>{if(busy||held||(document.hidden&&!force))return;const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src,{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();if(held)return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);el.innerHTML=html;seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});chart();fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
+// the ask box is never replaced: someone may be typing in it or reading an answer. Everything above it is, and the page is moved by as much as that grew, so the box stays under the thumb
+const put=html=>{const b=el.querySelector("#box");if(!b){el.innerHTML=html;return}const t=document.createElement("template");t.innerHTML=html;const n=t.content.querySelector(".gm"),o=b.parentNode;if(!n)return;const nb=n.querySelector("#box"),y=b.getBoundingClientRect().top;
+[...o.childNodes].forEach(c=>{if(c!==b)c.remove()});o.dataset.state=n.dataset.state;[...n.childNodes].forEach(c=>{if(c!==nb)o.insertBefore(c,b)});const y2=b.getBoundingClientRect().top;if(y<innerHeight){if(y2!==y)scrollBy(0,y2-y)}else if(nb&&!b.querySelector("#talk").firstChild)b.querySelector(".sug").replaceWith(nb.querySelector(".sug"))};
+const tick=async(force)=>{if(busy||held||(document.hidden&&!force))return;const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src,{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();if(held)return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);put(html);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});chart();fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
 every(tick,20000);every(ages,5000);ages();when(document,"visibilitychange",()=>{if(!document.hidden)tick(true)});when(window,"pageshow",()=>{ages();tick(true)});when(window,"online",()=>tick(true));tick(true)}`;
+
+/** A game's page: the live updates, and the ask box. */
+export const GAME_JS = `${POLL}{const el=document.getElementById("live");${PERSON_JS}${ASK_BOX_JS}}`;
 
 const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>Games</h1></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
 
@@ -620,7 +631,7 @@ export async function tapRoute(req: Request, env: Env, who: string, fetcher: typ
 }
 
 /* ---------- Live starts by itself. Only games on the scoreboard (tonight or the next day) are loaded, so a made-up game id never costs an ESPN fetch or a pregame read. ---------- */
-async function onBoard(id: string, fetcher: typeof fetch, now: Date): Promise<boolean> {
+export async function onBoard(id: string, fetcher: typeof fetch, now: Date): Promise<boolean> {
   const night = nightOf(now);
   for (const day of [night, nextDay(night)]) {
     try { if (parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${day}`, fetcher, now.getTime())).some((x) => x.id === id)) return true; } catch { return true; } // ESPN down: let the game load show its own error
@@ -648,7 +659,7 @@ export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeo
       pre = WRITING;
     } else if (st?.status === "failed" && g.state !== "post") pre = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
     if (g.state === "pre" && !(st?.status === "ok" && st.read)) pre += await whosOut(env, g, now).catch((e) => { console.warn("who's out:", e); return ""; });
-    return renderGame(g, pre);
+    return renderGame(g, pre, null, await boxFor(env, g, opts.fetcher ?? fetch, now));
   } catch (e) { return errBox(e); }
 }
 
@@ -689,5 +700,5 @@ export async function nightPage(env: Env, night: string, peek = false) {
 }
 export async function gamePage(env: Env, id: string, opts: Parameters<typeof gameFragment>[2] = {}) {
   const frag = await gameFragment(env, id, opts), q = opts?.peek ? "?story=1" : "";
-  return page("Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${frag}</div>`, { css: LIVE_CSS + READ_CSS + STORY_CSS, script: POLL });
+  return page("Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${frag}</div>`, { css: LIVE_CSS + READ_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 }

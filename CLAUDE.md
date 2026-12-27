@@ -55,6 +55,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | A player's shots by area with percentiles, and his spots on the floor | `mapsOf` in `stats/src/shotmap.ts`, saved nightly in `shot_maps` (stats database). Points per shot counts free throws from shooting fouls, a fouled miss being a shot. Changing the math: raise `MAP_V` |
 | The colors of a percentile, any stat | `percentColor` in `src/charts.ts`: five colors, 20 points each. Where lower is better, turn the percentile around first, so 100 is always best |
 | A team's or player's numbers game by game | `teamGames` / `playerGames` in `src/gamelog.ts`, from the saved game reports. Points per 100 possessions are scaled so the season matches `teamNumbers` |
+| Answers to a question asked on a live game's page, and the facts behind them (who is on the floor, the score with and without a player, stretches on the bench) | `src/gameask.ts`: `factsOf` works them out, `answerOf` words them, `checkAnswer` drops a line with a number that isn't in them or belongs to another player. Season and news questions belong to Ask. Switch `jobs_settings` `live_ask`. The box is never redrawn by the page's updates (`put` in `src/live.ts`) |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - A mention is saved as a key of `names`, as a topic, or as unsure, and the database refuses anything else (`migrations/0017_names.sql`). Never write a name as free text. `position_entities.heard` is what the extractor wrote: evidence, not a name to show.

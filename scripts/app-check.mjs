@@ -12,13 +12,14 @@ const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${d
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div><section class="last">/.exec(h)[1];
 const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/rankings": file("rankings"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
-let hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null;
+let grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null;
 const server = createServer((req, res) => {
   const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy();
   const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...more }); res.end(body); };
   if (path === "/api/live/board") return send(board(P["/"]), "text/html", { "x-build": build });
-  if (path.startsWith("/api/live/game/")) return send(/<div id="live"[^>]*>([\s\S]*?)<\/div><\/main>/.exec(game)[1], "text/html", { "x-build": build });
+  if (path.startsWith("/api/live/game/")) return send(/<div id="live"[^>]*>([\s\S]*?)<\/div><\/main>/.exec(game)[1].replace(/<p class="src">/, `${grow}$&`), "text/html", { "x-build": build });
   if (path === "/api/taps") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { taps.push(JSON.parse(b)); send("{}", "application/json"); }); }
+  if (path === "/api/live/ask") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { asks.push(JSON.parse(b)); setTimeout(() => send(JSON.stringify({ html: `<p class="aq">${asks.at(-1).q}</p><p class="ab">An answer.</p><ul class="al"><li>A point.</li></ul>` }), "application/json"), 150); }); }
   if (path === "/api/chat") return send(`{"rid":"r"}`, "application/json");
   if (path === "/api/chat/events") { res.writeHead(200, { "content-type": "text/event-stream" }); const w = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`); w({ t: "snap", text: "First half. ", run: { model: "", who: "Daston" } }); finish = () => { w({ t: "text", d: "Second half." }); w({ t: "done", id: 1, qid: 1 }); res.end(); }; return; }
   if (path.startsWith("/api/")) { res.writeHead(404); return res.end(); }
@@ -96,6 +97,18 @@ const tests = {
     ok((await p.inputValue("#q")).startsWith("What's the story here") && !(await p.evaluate(() => document.getElementById("sheet").open)) && await t.same(), "the card closes and the question is filled in"); await p.goBack(); ok(await t.at("/news") && await p.isVisible("#nl"), "back leads to the news"); await t.done();
   },
   async "past questions"() { const t = await visit("/history"), { p } = t; await p.fill("[name=q]", "knicks & nets"); await p.click("main form button"); ok(await t.at("/history?q=knicks+%26+nets") && await t.same(), "a search doesn't reload", p.url()); await p.click("#one"); ok(await t.at("/q/1") && await p.isVisible(".ans"), "an answer opens"); await t.done(); },
+  async "asking on a live game"() {
+    grow = ""; asks = []; const t = await visit("/game/401900003", { clock: true }), { p } = t, top = (s) => p.locator(s).first().evaluate((e) => Math.round(e.getBoundingClientRect().top)), tick = async () => { await p.clock.runFor(20000); await p.waitForTimeout(80); };
+    await p.evaluate(() => scrollTo(0, 150)); await t.tab("Ask"); ok(await t.at("/game/401900003") && Math.abs(await top("#box") - 62) < 3, "the Ask tab goes to the box under the score", await top("#box"));
+    await t.tab("Ask"); ok(await t.y() === 150, "a second tap goes back", await t.y()); await t.tab("Ask");
+    const s = p.locator(".sug button").nth(1), y = await top(".sug button:nth-child(2)"), q = await s.textContent(); await s.click(); await p.clock.runFor(300); await p.waitForSelector("#talk .ab");
+    ok(asks.length === 1 && asks[0].q === q && Math.abs(await top(".sug button:nth-child(2)") - y) < 2, "a question is asked once and its button stays put"); ok(await p.evaluate(() => app.busy()), "an answer being read counts as something to lose");
+    await p.fill(".askf input", "half typed"); await p.focus(".askf input"); const b = await top("#box"); grow = `<p style="height:240px">More happened.</p>`; await tick();
+    ok(await p.locator("text=More happened.").count() === 1 && Math.abs(await top("#box") - b) < 2, "the page above updates and the box stays under the thumb", `${await top("#box")} not ${b}`);
+    ok(await p.inputValue(".askf input") === "half typed" && await p.isVisible("#talk .ab") && await p.evaluate(() => document.activeElement.matches(".askf input")), "what was typed, the answer and the keyboard stay");
+    await s.click(); ok(await p.locator("#talk .one").count() === 0 && asks.length === 1, "a second tap on the same question closes it"); await p.fill(".askf input", "Who is number 24?"); await p.click(".askf button"); await p.clock.runFor(300); await p.waitForSelector("#talk .ab"); await s.click(); await p.clock.runFor(300); await p.waitForFunction(() => document.querySelectorAll("#talk .old").length === 1 && document.querySelector("#talk .one .ab"));
+    ok(asks.length === 3 && await p.locator(".old summary").textContent() === "Who is number 24?", "the last answer folds away when another comes"); await p.click(".bh a"); ok(await t.at("/ask"), "Any topic opens the Ask page"); grow = ""; await t.done();
+  },
   async "no signal"() {
     const t = await visit(), { p } = t; down = true; await t.tab("News"); await p.waitForSelector("#oops:not([hidden])"); ok(await t.at("/") && await t.on() === "Games" && await t.same(), "it says so and stays where you were"); down = false; await t.tab("News"); ok(await t.at("/news") && await t.same(), "the next tap works");
     await p.reload(); await p.evaluate(() => { window.same = true; }); down = true; await p.goBack(); await p.waitForSelector("main button"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "going back without a signal says so"); down = false; await p.click("main button"); await p.waitForSelector("#live"); ok(await t.same(), "and Try again loads it"); await t.done();

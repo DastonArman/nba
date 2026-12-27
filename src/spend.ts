@@ -18,14 +18,14 @@ const COPY_LIMITS: Record<Pot, Limit> = { home: { day: 1, month: 2 }, visitor: {
 
 /** Dollars per million tokens, read Dec 27 2026 from the companies' pages or the table each feature already used. A model that isn't listed is booked at UNKNOWN. */
 const PRICES: [RegExp, number, number][] = [
-  [/^claude-haiku-5-5/, 0.1, 0.5], [/^claude-sonnet-5/, 2, 10],
+  [/^(?:anthropic\/)?claude-haiku-5[-.]5/, 0.1, 0.5], [/^claude-sonnet-5/, 2, 10],
   [/^gemini-3\.5-flash-lite/, 0.3, 2.5], [/^gemini-helium/, 1.5, 7.5], [/^gemini-.*flash/, 0.75, 5], [/^gemini-.*pro/, 2.5, 15],
   [/^openai\/gpt-6\.1-terra/, 1.05, 5.25], [/gpt-oss-120b/, 0.35, 0.75], [/llama-3\.3-70b/, 0.3, 2.3], [/llama-4-scout/, 0.27, 0.85],
   [/deepseek-v4\.1-flash/, 0.3, 1.2], [/gemma-4-26b/, 0.1, 0.3], [/bge-small/, 0.02, 0], [/bge-reranker/, 0.003, 0],
 ];
 const UNKNOWN = [5, 30] as const;
 /** Haiku costs five times as much when the prompt is over 100,000 tokens. */
-const priceOf = (model: string, inTok: number) => { const p = PRICES.find(([re]) => re.test(model)), x = /^claude-haiku-5-5/.test(model) && inTok > 100_000 ? 5 : 1; return p ? ([p[1] * x, p[2] * x] as const) : UNKNOWN; };
+const priceOf = (model: string, inTok: number) => { const p = PRICES.find(([re]) => re.test(model)), x = /^(?:anthropic\/)?claude-haiku-5[-.]5/.test(model) && inTok > 100_000 ? 5 : 1; return p ? ([p[1] * x, p[2] * x] as const) : UNKNOWN; };
 /** Anthropic: $10 per 1,000 searches, on top of the tokens (read Dec 27 2026). */
 const WEB_SEARCH_USD = 0.01;
 const WHISPER_USD = 0.01; // one 1 MB piece of audio, rounded up

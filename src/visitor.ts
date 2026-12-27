@@ -13,6 +13,7 @@ import { chatBudget, readsOk, recentQuestions, runsOf } from "./chat";
 import { askPage, historyPage, questionPage } from "./chatui";
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
+import { gameAskRoute } from "./gameask";
 import { boardFragment, gameFragment, gamePage, gamesPage, nightPage } from "./live";
 import { newsPage } from "./news";
 import { rankingsPage } from "./rankings";
@@ -85,12 +86,13 @@ async function closedWhy(env: Env): Promise<string> {
 }
 const no = (status: number, error: string, more: object = {}) => Response.json({ error, ...more }, { status, headers: { "cache-control": "no-store" } });
 
-async function visitorAsk(req: Request, env: VEnv, ctx: ExecutionContext, v: Visitor | null): Promise<Response> {
+/** Why this question may not run, or null: every way a visitor can ask goes through here. */
+async function stopAsk(req: Request, env: VEnv, v: Visitor | null): Promise<Response | null> {
   if (Number(req.headers.get("content-length") ?? 0) > 10_000) return no(413, "That question is too long.");
   const why = await closedWhy(env); if (why) return no(429, why);
   if (!v?.human) return no(403, "Couldn't check that you're a person. Reload the page and try again.", { check: siteKey(env) });
   if (!(await countAsk(env, v.id, await network(req, env.SESSION_SECRET)))) return no(429, "That's a lot of questions at once. Try again in a few minutes.");
-  return askRoute(req, env, ctx, askerOf(v));
+  return null;
 }
 
 /** A visitor's menu ends in Sign in, not Account. */
@@ -108,7 +110,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
       const id = v?.id ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
       return Response.json({ ok: true }, { headers: { "cache-control": "no-store", "set-cookie": await visitorCookie(env.SESSION_SECRET, id) } });
     }
-    return path === "/api/chat" ? visitorAsk(req, env, ctx, v) : new Response("not found", { status: 404 });
+    if (path !== "/api/chat" && path !== "/api/live/ask") return new Response("not found", { status: 404 });
+    return (await stopAsk(req, env, v)) ?? (path === "/api/chat" ? askRoute(req, env, ctx, me) : gameAskRoute(req, env, me));
   }
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
   const own = await answerRoutes(req, env, url, me); if (own) return own;

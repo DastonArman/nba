@@ -4,7 +4,8 @@ import { gunzipSync } from "node:zlib";
 import { renderBrief, BRIEF_CSS } from "../src/brief";
 import { askPage, questionPage } from "../src/chatui";
 import { buildReport } from "../src/gamereport";
-import { homeHtml, LIVE_CSS, POLL, renderBoard, renderGame, type GameRow } from "../src/live";
+import { GAME_JS, homeHtml, LIVE_CSS, renderBoard, renderGame, type GameRow } from "../src/live";
+import { ASK_BOX_CSS, askBox, factsOf } from "../src/gameask";
 import { READ_CSS, renderRead, type PreRead } from "../src/livepre";
 import { STORY_CSS } from "../src/gamestoryview";
 import type { Pick, Today } from "../src/picks";
@@ -26,7 +27,7 @@ const words = "They give up the third fewest shots at the rim and rebound almost
 const read: PreRead = { v: 3, verdict: "New York should win, but not by much.", rec: { home: "15-16", away: "8-24" }, season: [{ side: "home", text: words }, { side: "away", text: words }], out: [], watch: [{ chip: "Watch", call: null, lead: "The boards", text: words }], players: [{ name: "Jalen Brunson", side: "home", call: null, text: words }],
   takes: [{ speaker: "A Host", show: "A Show", episode: "An episode", date: "Dec 22", quote: words, link: null }], regulars: [], dropped: 0, tries: 1, stats_as_of: "2026-12-22", players_as_of: "2026-12-22", model: "terra", usd: 0, at: "2026-12-23T12:00:00Z" };
 const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why are the Knicks giving up so many threes?", model: "terra", deeper: 0, at: 1798300000, status: "ok", answer: `**They help off shooters.** ${words}\n\n- ${words}\n- ${words}`, sources: JSON.stringify([{ show: "A Show", episode: "An episode", speaker: "A Host", date: "2026-12-20", quote: words }]), usd: 0, error: null } as any;
-const game = (g: typeof done, pre = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre)}</div>`, { css: LIVE_CSS + READ_CSS + STORY_CSS, script: POLL });
+const game = (g: typeof done, pre = "", box = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre, null, box)}</div>`, { css: LIVE_CSS + READ_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, court: "", used: [] }) as any;
 
 (async () => {
@@ -38,7 +39,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   const pages: Record<string, Response> = {
     homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), today, new Map(on.map((g) => [g.row.id, g.full])), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night"),
     home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
-    finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false)),
+    finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false), askBox(factsOf(inputs.espn, live, new Map()))),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, true), answer: questionPage([run], budget, "Daston"),
     brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS }),
   };
