@@ -181,7 +181,7 @@ How to think
 - Coaching and strategy (matchups, coverages, lineups, adjustments) come only from the coaches' and analysts' words here. If nobody explained the strategy, explain the game from the plays and the numbers and say nothing about schemes. Never guess at one, and never say that something is missing.
 - Before you write, go through what the coaches, players and analysts said and list every real explanation of this game: a matchup, a coverage, a lineup choice, an adjustment, effort, a player who left hurt, where the shots came from. Each one the facts support belongs in the answer, joined with the number that shows it. Leaving out the best basketball explanation in the notes is the worst mistake you can make. Skip talk about trades, contracts, other games, and lines that explain nothing.
 - Join several sources in one point. Do not go through people one by one. When the analysts' view and the numbers disagree, say so in the point.
-- Separate what will last from luck. Three-point shooting far from the usual is mostly luck; shot mix, role, and lineup problems that show up all season usually last.
+- Separate what will last from luck. Three-point shooting far from the usual is mostly luck, and the notes give the score with normal shooting: don't call it luck when that score barely moves, and don't credit a hot or cold night as skill when it does. Shot mix, role, and lineup problems that show up all season usually last.
 - Free throws are worth a point only when they truly decided the game.
 - A team that won by a lot may simply be better or healthier. Say so when that is the reason.
 
@@ -193,7 +193,7 @@ How to write
 - Say plus-minus in words: "they won Dent's 22 minutes by 22 and lost the rest by 17", never "+22 with Dent and -17 without Dent", and never "coincided with". A big gap needs its cause: who was out there, what they did.
 - Use a number once. Do not repeat a fact from one section in another.
 - Words in quotation marks must be exact.
-- "Points from threes" and "above the usual" are different things. Say which one.
+- Never say how many threes or shots a team would normally make: the reader has to do the math. If shooting luck matters to a point, give the score with normal shooting, at the end or at that break, next to the real score.
 - No em dashes. No pronouns for a player unless the notes use one: repeat the last name.
 
 Give JSON:
@@ -201,7 +201,7 @@ Give JSON:
 - shade: the full name of one player marked [can be shaded] whose minutes on or off the floor best show the story, or "" when none does. Only pick a player whose minutes are part of the verdict or of one of your first two reasons. The page shades those minutes on the chart of the lead.
 - reasons: 3 to 5, biggest first. head: the point as a full sentence, 14 words at most. text: the evidence and how it worked, 2 to 4 short sentences, 60 words at most. used: ids of the clips it rests on, like ["Q1","C4"], or [].
 - players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, a different fact from that stat and from the reasons above. For a "hurt" player, both the stat and the detail must show the damage: missed shots, turnovers, fouls, what the other team did with them on the floor. Never a good number alone, like "9 assists": say what went wrong. The winner can have players who hurt, the loser players who helped.
-- last: 1 to 3 items on whether this was one night or something real. head is one of "Likely to last", "Should ease", "Mostly luck", "Debated". text: 45 words at most. used as above.
+- last: 1 to 3 items on whether this was one night or something real. The page already prints a line on three-point and free-throw luck, so leave that out here. head is one of "Likely to last", "Should ease", "Mostly luck", "Debated". text: 45 words at most. used as above.
 
 The voice, with invented teams and people. Never reuse these facts:
 Weak head: "The Comets won the game from three." Strong head: "The Comets' second unit won it by pulling the center out of the paint."
@@ -229,12 +229,15 @@ export function lineTrouble(text: string, n: Pick<Notes, "text" | "facts">, r: G
   return out;
 }
 const words = (s: string) => s.trim().split(/\s+/).length;
+/** A sentence that counts how many shots should have gone in ("would normally make 10 threes"). */
+export const COUNTS_LUCK = /\b(?:would|should|usual(?:ly)?|normal(?:ly)?|expect(?:ed)?)\b[^.]*\b\d+ (?:threes|3s|shots|makes)\b|\b\d+ (?:threes|3s|shots|makes)\b[^.]*\b(?:usual(?:ly)?|normal(?:ly)?|expected)\b/i;
+const luckTrouble = (s: string) => (COUNTS_LUCK.test(s) ? [`never count how many shots should have gone in; give the score with normal shooting instead: "${s}"`] : []);
 /** What is wrong with a draft, by place. */
 export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; why: string }[] {
   const out: { at: string; why: string }[] = [], say = (at: string, l: string[]) => l.forEach((why) => out.push({ at, why }));
-  say("verdict", lineTrouble(d.verdict, n, r)); if (words(d.verdict) > 45) say("verdict", ["the verdict is too long: 35 words at most"]);
-  d.reasons.forEach((x, i) => { say(`reasons.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r)]); if (words(x.text) > 85) say(`reasons.${i}`, ["too long: 60 words at most"]); });
-  d.last.forEach((x, i) => say(`last.${i}`, lineTrouble(x.text, n, r)));
+  say("verdict", [...lineTrouble(d.verdict, n, r), ...luckTrouble(d.verdict)]); if (words(d.verdict) > 45) say("verdict", ["the verdict is too long: 35 words at most"]);
+  d.reasons.forEach((x, i) => { say(`reasons.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text)]); if (words(x.text) > 85) say(`reasons.${i}`, ["too long: 60 words at most"]); });
+  d.last.forEach((x, i) => say(`last.${i}`, [...lineTrouble(x.text, n, r), ...luckTrouble(x.text)]));
   d.players.forEach((x, i) => { const p = r.players.find((q) => q.full === x.name); if (!p) say(`players.${i}`, [`${x.name} did not play`]); else say(`players.${i}`, [...lineTrouble(`${last(p.full)}: ${x.detail}`, n, r), ...(x.effect === "hurt" && x.detail.trim() && !WRONG.test(x.detail) ? [`${x.name} is listed as hurt, but the detail never says what went wrong`] : [])]); });
   return out;
 }

@@ -2,9 +2,9 @@
 import type { Env } from "./ingest";
 import { esc } from "./ui";
 import { findReports, type GameReport } from "./gamereport";
-import { last, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
+import { COUNTS_LUCK, last, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
 import type { LiveGame } from "./live";
-import type { HA } from "./livewhy";
+import { luckVerdict, type HA } from "./livewhy";
 
 const typo = (s: string) => esc(s).replace(/&#39;/g, "’").replace(/(^|[\s(])&quot;/g, "$1“").replace(/&quot;/g, "”");
 const dot = (s: string) => (/[.?!]["”]?$/.test(s) ? s : `${s}.`);
@@ -27,7 +27,11 @@ export function storyPlayers(s: GameStory, g: LiveGame): string {
   const team = (t: HA) => { const l = s.players.filter((p) => p.side === t && name.has(p.id)); return l.length ? `<div><h3>${logo(g[t].abbr, 36)}${typo(g[t].name)}</h3>${box(l.filter((p) => p.effect === "helped"), true)}${box(l.filter((p) => p.effect === "hurt"), false)}</div>` : ""; };
   return s.players.length ? `<div class="sec">Who made the difference</div><div class="two">${team(w)}${team(w === "home" ? "away" : "home")}</div>` : "";
 }
-export const storyLast = (s: GameStory) => (s.last.length ? `<div class="sec">One night, or something real?</div><div class="st"><ul>${s.last.map((x) => `<li><b>${typo(x.head)}:</b> ${typo(x.text)}</li>`).join("")}</ul></div>` : "");
+/** Shooting luck comes from the numbers, never the writer: one score with normal shooting. Older stories that counted expected makes lose that line here. */
+export function storyLast(s: GameStory, g: LiveGame): string {
+  const l = [...(g.luck ? [{ head: "Shooting luck", text: luckVerdict(g.luck, { home: g.home.score, away: g.away.score }, { home: g.home.short, away: g.away.short }) }] : []), ...s.last.filter((x) => !COUNTS_LUCK.test(x.text))];
+  return l.length ? `<div class="sec">One night, or something real?</div><div class="st"><ul>${l.map((x) => `<li><b>${typo(x.head)}:</b> ${typo(x.text)}</li>`).join("")}</ul></div>` : "";
+}
 export const storySources = (s: GameStory) => (s.sources.length ? `<details class="more"><summary>Sources</summary><div class="inner"><ul class="so">${s.sources.map((x) => `<li>${x.url ? `<a href="${esc(x.url)}" rel="noopener">${typo(x.name)}</a>` : typo(x.name)}, ${day(x.date)}</li>`).join("")}<li>Box score and plays: ESPN. Season numbers: PBPStats.</li></ul></div></details>` : "");
 
 /** A night's finals, each with its one-line answer. `peek` shows explanations that are not live yet. */
