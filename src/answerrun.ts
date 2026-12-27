@@ -84,7 +84,7 @@ export async function webFor(env: Env, plan: Plan, question: string): Promise<{ 
   const who = plan.players[0] ?? plan.staff?.[0] ?? plan.teams[0], day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
   const team = plan.players[0] && env.STATS_DB ? (await teamsOfPlayers(async (sql, binds = []) => (await env.STATS_DB!.prepare(sql).bind(...binds).all<any>()).results, [who]).catch(() => []))[0] ?? null : null;
   const [r, y] = await Promise.all([webStories(env, who, team, day), popularVideos(env, who)]), error = [r.error, y.error].filter(Boolean).join(" | ");
-  return { passages: [...asPassages(r.stories), ...videoPassages(y.videos)], usd: r.usd, ms: Math.max(r.ms, y.ms), found: r.stories.length + y.videos.length, ...(error ? { error } : {}) };
+  return { passages: [...asPassages(r.stories), ...videoPassages(y.videos, who)], usd: r.usd, ms: Math.max(r.ms, y.ms), found: r.stories.length + y.videos.length, ...(error ? { error } : {}) };
 }
 
 /**
