@@ -150,11 +150,12 @@
    "id": "offcourt",
    "name": "Off-court news in answers",
    "kind": "answer",
-   "state": "not checked",
+   "state": "below",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Built and switched off. The library search was tried on four real cases (Fears, DeRozan, Bucks, Kawhi) and found each story; no real answer has been read yet.",
-   "next": "Run ten real broad questions with both switches on for self-tests only, read every answer, and check cost and wait. Then read the shared story list (pull request 205) too.",
+   "proof": "One self-test answer read in full (Fears, Dec 27): 38 s, 6.3 cents, the web search added no wait because the library search took longer.",
+   "misses": ["A4: the first test answer (Fears) had the teammate story and the bench reaction, but left out the front office report, dated an old clip as today, and did not find the viral video"],
+   "next": "Read ten self-test answers after the fixes for those three. The video needs a free YouTube key. Then read the shared story list (pull request 205) too.",
    "files": ["src/offcourt.ts"],
    "pages": ["/api/chat"],
    "tests": ["scripts/answerpack-test.ts", "scripts/spend-test.ts"]
@@ -429,6 +430,17 @@
    "tests": ["scripts/sync-test.ts"]
   },
   {
+   "id": "pregame-margin",
+   "name": "Expected margins, saved before tip",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [{"what": "Home court 2.5, a second night in a row 1.5, and what a missing player costs are guesses, not fitted", "since": "2026-12-27", "ends": "The tests in thread \"Work out team rankings and injury cost\""}],
+   "next": "Compare the first night's saved margins with the results, and check every game got one.",
+   "alarm": "pregame_missing in watch:latest",
+   "files": ["src/pregame.ts"],
+   "tests": ["scripts/livepre-test.ts"]
+  },
+  {
    "id": "injuries",
    "name": "Injury reports",
    "kind": "data",
@@ -588,7 +600,7 @@
    "name": "Last night sorted by surprise",
    "kind": "idea",
    "state": "not built",
-   "next": "The expected margin must be saved before tip-off first.",
+   "next": "Expected margins are saved before tip since Dec 27 (src/pregame.ts). Build the list once the new look is picked.",
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
   },
   {
