@@ -14,6 +14,16 @@ export interface GamePlays { v: 1; event_id: string; tip: string | null; season:
 const COLS = ["id", "type", "team", "period", "clock", "home", "away", "scoring", "pts", "shot", "att", "who", "x", "y", "text", "wp"] as const;
 const PHASE: Record<number, string> = { 1: "preseason", 2: "regular-season", 3: "post-season", 5: "play-in-season" };
 
+/** ESPN's play list in our shape. Works on a game still being played. */
+export function playsOf(j: any): Play[] {
+  const wp = new Map<string, number>((j.winprobability ?? []).map((w: any) => [String(w.playId), Math.round(w.homeWinPercentage * 1000)]));
+  const spot = (n: any) => (typeof n === "number" && Math.abs(n) < 1000 ? n : null); // ESPN writes about -214748340 for "no spot"
+  return (j?.plays ?? []).map((p: any) => ({
+    id: String(p.id), type: String(p.type?.text ?? ""), team: p.team?.id ? String(p.team.id) : null, period: p.period?.number ?? 0, clock: String(p.clock?.displayValue ?? ""),
+    home: p.homeScore ?? 0, away: p.awayScore ?? 0, scoring: !!p.scoringPlay, pts: p.scoreValue ?? 0, shot: !!p.shootingPlay, att: p.pointsAttempted ?? 0,
+    who: (p.participants ?? []).map((x: any) => String(x.athlete?.id ?? "")), x: spot(p.coordinate?.x), y: spot(p.coordinate?.y), text: String(p.text ?? ""), wp: wp.get(String(p.id)) ?? null }));
+}
+
 /** ESPN summary -> the parts a game explanation needs. Throws when it is not a complete final game: a cut-off feed must never be stored as the whole game. */
 export function parsePlays(j: any, eventId: string): { game: GamePlays; missing_pts: number } {
   const comp = j?.header?.competitions?.[0];
@@ -24,12 +34,7 @@ export function parsePlays(j: any, eventId: string): { game: GamePlays; missing_
     line: (c.linescores ?? []).map((l: any) => parseInt(l.displayValue ?? l.value)) }));
   const home = teams.find(t => t.home), away = teams.find(t => !t.home);
   if (teams.length !== 2 || !home || !away || !Number.isFinite(home.score) || !Number.isFinite(away.score)) throw new Error("contract: no final score");
-  const wp = new Map<string, number>((j.winprobability ?? []).map((w: any) => [String(w.playId), Math.round(w.homeWinPercentage * 1000)]));
-  const spot = (n: any) => (typeof n === "number" && Math.abs(n) < 1000 ? n : null); // ESPN writes about -214748340 for "no spot"
-  const plays: Play[] = j.plays.map((p: any) => ({
-    id: String(p.id), type: String(p.type?.text ?? ""), team: p.team?.id ? String(p.team.id) : null, period: p.period?.number ?? 0, clock: String(p.clock?.displayValue ?? ""),
-    home: p.homeScore ?? 0, away: p.awayScore ?? 0, scoring: !!p.scoringPlay, pts: p.scoreValue ?? 0, shot: !!p.shootingPlay, att: p.pointsAttempted ?? 0,
-    who: (p.participants ?? []).map((x: any) => String(x.athlete?.id ?? "")), x: spot(p.coordinate?.x), y: spot(p.coordinate?.y), text: String(p.text ?? ""), wp: wp.get(String(p.id)) ?? null }));
+  const plays = playsOf(j);
   const last = plays[plays.length - 1];
   if (last.home !== home.score || last.away !== away.score) throw new Error(`contract: plays end ${last.away}-${last.home}, final ${away.score}-${home.score}`);
   const players: GamePlayer[] = (j.boxscore?.players ?? []).flatMap((t: any) => (t.statistics?.[0]?.athletes ?? [])
