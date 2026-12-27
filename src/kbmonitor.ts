@@ -53,7 +53,8 @@ export async function runMonitors(env: Env): Promise<{ date: string; alerts: str
 
   // per-episode speaker coverage for episodes ingested in the last 48 h (Mac-side gates hold these; this is a second look)
   const unk = (await env.DB.prepare(`SELECT i.id, ROUND(100.0 * SUM(CASE WHEN g.speaker IS NULL THEN length(g.text) ELSE 0 END) / MAX(1, SUM(length(g.text))), 1) pct FROM items i JOIN segments g ON g.item_id = i.id AND g.kind != 'ad' WHERE i.ep_status = 'live' AND i.ingested_at >= datetime('now', '-48 hours') GROUP BY i.id HAVING pct > 8`).all<any>()).results;
-  checks.unknown_over_8pct_last48h = unk; if (unk.length) alerts.push(`${unk.length} recent episodes with Unknown speech over 8%`);
+  // Over 15% is a guest nobody named. The three it flagged at 8 to 9% on Dec 27 2026 were read line by line and were right as they were: fans asking questions, old news clips, a producer cutting in.
+  checks.unknown_over_8pct_last48h = unk; const lost = unk.filter((u: any) => u.pct > 15).map((u: any) => u.id); if (lost.length) alerts.push(`${lost.length} new episodes with a guest nobody named (over 15% of the talk): ${lost.slice(0, 6).join(", ")}`);
 
   // ingest recency (cannot tell whether the Mac is on; only whether new episodes arrived)
   const last = await one<any>("SELECT MAX(ingested_at) m, ROUND((julianday('now') - julianday(MAX(ingested_at))) * 24, 1) hrs FROM items WHERE ep_status = 'live'");

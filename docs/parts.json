@@ -120,19 +120,33 @@
    "tests": ["scripts/story-test.ts"]
   },
   {
-   "id": "pregame",
-   "name": "Pregame read",
-   "kind": "answer",
-   "state": "below",
-   "checked": "2026-12-27",
-   "bar": 1,
-   "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well.",
-   "misses": ["A2: 7 of the 8 saved reads come from before the reasoning fix, and the fix rests on one read"],
-   "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
-   "next": "Read the next 10 for reasoning. Nobody has checked that the Dec 26 fix works beyond one game.",
-   "files": ["src/livepre.ts", "src/livepack.ts"],
-   "tests": ["scripts/livepre-test.ts"]
-  },
+  "id": "pregame",
+  "name": "Pregame read",
+  "kind": "answer",
+  "state": "below",
+  "checked": "2026-12-27",
+  "bar": 1,
+  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well.",
+  "misses": [
+   "A2: 7 of the 8 saved reads come from before the reasoning fix, and the fix rests on one read"
+  ],
+  "estimates": [
+   {
+    "what": "How many points a missing player costs",
+    "since": "2026-12-24",
+    "ends": "Injury cost in points (approved)"
+   }
+  ],
+  "next": "Run pregame_test on 6 real games (today's writer, a second reading, Terra), read them slowly, and switch on the best. pregame_second = 1 turns the second reading on.",
+  "files": [
+   "src/livepre.ts",
+   "src/livepack.ts",
+   "src/pretest.ts"
+  ],
+  "tests": [
+   "scripts/livepre-test.ts"
+  ]
+ },
   {
    "id": "brief",
    "name": "Daily brief",
@@ -175,19 +189,29 @@
    "tests": ["scripts/answerpack-test.ts", "scripts/spend-test.ts"]
   },
   {
-   "id": "quick",
-   "name": "Quick answers",
-   "kind": "answer",
-   "state": "below",
-   "checked": "2026-12-27",
-   "bar": 1,
-   "proof": "The Dolan question (Dec 26) at 390 px beside its Go deeper answer, and the run times of the last 20 real questions.",
-   "misses": ["A4: said the evidence \"does not establish why Robinson left\"; Go deeper found it in the same library"],
-   "next": "Find why Quick missed the reason Mitchell Robinson left when it was in the library, then fix that search. Also say 15 s, not 10: measured 12 to 18.",
-   "files": ["src/answer*.ts", "src/chat.ts"],
-   "pages": ["/api/chat"],
-   "tests": ["scripts/answerpack-test.ts", "scripts/answercheck-test.ts"]
-  },
+  "id": "quick",
+  "name": "Quick answers",
+  "kind": "answer",
+  "state": "below",
+  "checked": "2026-12-27",
+  "bar": 1,
+  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks is written and switched off (chat_quick_read).",
+  "misses": [
+   "A4: said the evidence \"does not establish why Robinson left\"; Go deeper found it in the same library"
+  ],
+  "next": "Run the same real questions with chat_quick_read on and off, show Daston the before and after, then switch it on.",
+  "files": [
+   "src/answer*.ts",
+   "src/chat.ts"
+  ],
+  "pages": [
+   "/api/chat"
+  ],
+  "tests": [
+   "scripts/answerpack-test.ts",
+   "scripts/answercheck-test.ts"
+  ]
+ },
   {
    "id": "deep",
    "name": "Deep answers",
@@ -202,18 +226,24 @@
    "tests": ["scripts/answerpack-test.ts", "scripts/playbook-test.ts", "scripts/cover-test.ts"]
   },
   {
-   "id": "deeper",
-   "name": "Go deeper",
-   "kind": "answer",
-   "state": "below",
-   "checked": "2026-12-27",
-   "bar": 1,
-   "proof": "The Dolan answer (Dec 26) at 390 px. It found more than Quick did.",
-   "misses": ["A3: most bullets are who said what, a style Daston ruled out for answers"],
-   "next": "Rewrite its instructions to give the analysis first and a name only where it matters, and see if the cheaper Deep writer can do it: 26 cents against 4.",
-   "files": ["src/chat.ts"],
-   "pages": ["/api/chat"]
-  },
+  "id": "deeper",
+  "name": "Go deeper",
+  "kind": "answer",
+  "state": "below",
+  "checked": "2026-12-27",
+  "bar": 1,
+  "proof": "All 5 saved ones against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. A switch that makes it give the Deep answer is written and off (chat_deeper_deep).",
+  "misses": [
+   "A3: most bullets are who said what, a style Daston ruled out for answers"
+  ],
+  "next": "Show Daston a before and after, then switch chat_deeper_deep on and remove the Sonnet writer.",
+  "files": [
+   "src/chat.ts"
+  ],
+  "pages": [
+   "/api/chat"
+  ]
+ },
   {
    "id": "answer-chart",
    "name": "Charts inside answers",
@@ -353,20 +383,31 @@
    "files": ["src/kbhoops.ts", "src/kbbsky.ts", "src/kbtext.ts"]
   },
   {
-   "id": "speakers",
-   "name": "Who is speaking",
-   "kind": "data",
-   "state": "below",
-   "checked": "2026-12-27",
-   "bar": 1,
-   "proof": "The alarm of Dec 27, 07:00 UTC. No transcript was compared with its audio.",
-   "misses": ["D3: 3 recent episodes have more than 8% of the talk with no speaker"],
-   "next": "Fix the three episodes the alarm names (1530, 1531, 1540).",
-   "alarm": "mon:latest",
-   "files": ["src/namelist.ts", "src/kbchange.ts", "src/kbversion.ts"],
-   "pages": ["/api/ingest-segments"],
-   "tests": ["scripts/segments-test.mjs"]
-  },
+  "id": "speakers",
+  "name": "Who is speaking",
+  "kind": "data",
+  "state": "below",
+  "checked": "2026-12-27",
+  "bar": 1,
+  "proof": "Read every unnamed line of the three episodes the alarm named (Dec 27): all correct as unnamed (fans at a live show, old news clips, a producer). Then counted all 1,209 live episodes since October: half have none, 99% have under 8%, but 8 have a guest nobody named for 20 to 47% of the talk. The host says who it is in 5 of them, and in one more at 15% (185).",
+  "misses": [
+   "D3: 8 October to December episodes have an unnamed guest for 20 to 47% of the talk, so what they said has no speaker (169, 183, 234, 242, 243, 244, 316, 1235)"
+  ],
+  "next": "Name the guests the host introduces: J. Kyle Mann (169), Tyrese Haliburton (183, from line 53), Mat Ishbia (234), Michael C. Wright (242), Anthony Slater (244), Joanna Robinson (185). Needs Daston's OK because it changes live episodes and re-reads them (about 4 cents each).",
+  "alarm": "mon:latest",
+  "files": [
+   "src/namelist.ts",
+   "src/kbchange.ts",
+   "src/kbversion.ts",
+   "src/kbmonitor.ts"
+  ],
+  "pages": [
+   "/api/ingest-segments"
+  ],
+  "tests": [
+   "scripts/segments-test.mjs"
+  ]
+ },
   {
    "id": "names",
    "name": "Who a name means",
@@ -428,7 +469,7 @@
    "kind": "data",
    "state": "not checked",
    "next": "List which ones are finished and remove them. Five still start every minute just to find they are switched off.",
-   "files": ["src/headroom.ts", "src/notespilot.ts", "src/research.ts", "src/writertest.ts", "src/kbe2e.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"]
+   "files": ["src/headroom.ts", "src/pretest.ts", "src/notespilot.ts", "src/research.ts", "src/writertest.ts", "src/kbe2e.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"]
   },
   {
    "id": "team-player-stats",

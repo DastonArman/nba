@@ -176,3 +176,7 @@ const QUICK_BLOCK = `Quick answer length. These rules win over anything above or
 - Still say why, and still say what looks real and what will fade.`;
 const QUICK_CORE = CORE.slice(0, CORE.indexOf(LAST_BLOCK)) + QUICK_BLOCK;
 export const QUICK_STYLE: StyleOver = { core: QUICK_CORE };
+/** Quick when its passages were chosen by reading (jobs_settings chat_quick_read). It sees 14 passages of about 200, so it must not speak for the library: "the evidence does not establish why Robinson left" was false (Dec 26 2026). */
+export const QUICK_READ_STYLE: StyleOver = { core: `${QUICK_CORE}
+- When the question asks several things, answer each one, in its own section, before anything else.
+- You see a small part of what was found. Never write that the evidence does not show or establish something. If a part has no answer here, say in one short line what is known about it and stop.` };

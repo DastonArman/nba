@@ -412,6 +412,16 @@ The shape, with an invented game:
 "watch":[{"lead":"Hale's absence opens the glass","text":"He cleared out big men, and Dunmore is already 3rd at rebounding its own misses. Fairview was only 14th at stopping that with him.","refs":["I-FAI-1","M1"]}],
 "players":[{"ref":"P1","text":"Getting to the rim more is what turned him around (31% of his shots, up from 22%), and Fairview is one of the worst teams at stopping that.","refs":["P1","L3"]}]}`;
 
+/** A slow second reading of the draft (jobs_settings pregame_second = 1). The checker proves that facts are real, not that a reason leads to its conclusion: on Christmas about 14 of 49 lines were true and still made no sense. Each question below is a mistake from those reads. */
+export const SECOND_NOTE = `## Second reading
+Above is the evidence and a finished draft. You are the editor who didn't write it. Take each line on its own, slowly, and ask:
+1. Which team or player does each fact belong to? A strength of one side must never be sold as the other side's hope.
+2. Does the reason lead to the conclusion? Two true facts joined by "so", "but", "with" or "where" must bear on each other. A team's rank at drawing fouls says nothing about one player's scoring. If the link is missing, use a fact that has it, or keep only the fact that matters.
+3. Is the route open? What a team is poor at, or what the other side is best at stopping, is not its way to win. "They need to shoot well" is true of anyone: name the kind of shot, and why it is there tonight.
+4. Do two lines disagree, about who is better, who is out, or whether something will last?
+5. Would a fan understand it on first reading? Spell out squeezed phrases: "3rd at its own misses" is "3rd at rebounding its own misses".
+Fix only the lines that fail, with facts from the evidence and the ids they come from. Copy every other line and its refs unchanged. If nothing fails, return the draft as it is: finding nothing is a fine result. Return the whole JSON.`;
+
 /* ---------- the checker: drops any line the evidence does not support ---------- */
 const NUM = /[−+-]?\d+(?:\.\d+)?/g, ORD = /\b\d+(?:st|nd|rd|th)\b/gi;
 const numsIn = (s: string) => new Set((s.replace(/,(?=\d{3})/g, "").replace(/76ers/gi, "Sixers").match(NUM) ?? []).map((x) => x.replace(/^[−+-]/, "")));

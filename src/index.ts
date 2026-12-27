@@ -14,6 +14,7 @@ import { writerTestTick } from "./writertest";
 import { briefHome, briefPage, briefTick } from "./brief";
 import { offTick } from "./briefoff";
 import { headroomJudgeTick, headroomTick } from "./headroom";
+import { pretestTick } from "./pretest";
 import { notesPilotTick } from "./notespilot";
 import { chatSelftestTick, closeStuck, oldAnswer, chatBudget, ensureChat, readsOk, recentQuestions, runsOf } from "./chat";
 export { ChatRun } from "./chatrun";
@@ -328,6 +329,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(chatSelftestTick(env).catch(caught("cron chatSelftestTick")));
     ctx.waitUntil(closeStuck(env).catch(caught("cron closeStuck")));
     ctx.waitUntil(headroomTick(env).catch(caught("cron headroomTick")));
+    ctx.waitUntil(pretestTick(env).catch(caught("cron pretestTick")));
     ctx.waitUntil(notesPilotTick(env).catch(caught("cron notesPilotTick")));
     ctx.waitUntil(headroomJudgeTick(env).catch(caught("cron headroomJudgeTick")));
     ctx.waitUntil(calibrateTick(env).catch(caught("cron calibrateTick")));

@@ -2,7 +2,8 @@
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { spendDb } from "./fixtures/spend-db";
-import { buildRead, queuedReads, queueRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
+import { todo } from "../src/pretest";
+import { writeRead, buildRead, queuedReads, queueRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, queuedReadTick } from "../src/live";
 import { pregameTick, missingEstimates } from "../src/pregame";
 import { checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames, paperOf } from "../src/livepack";
@@ -207,6 +208,16 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   const g6 = { ...g, id: "411" }; calls = 0; const junk = { ...good, verdict: { text: "They win by 77.", refs: ["PAPER"] } }; replies.push(junk, junk);
   const filled = await buildRead(env, g6, async () => true, now, fakeLlm);
   ok(calls === 2 && /^On paper, HOU/.test(filled!.verdict), "never a third call; code writes the plain verdict");
+
+  // the second reading (Dec 27 2026): true facts, joined badly, go back once to be fixed
+  { const { pack: pk, pg: g2 } = { pack, pg }, txt2 = packText(pk, g2), draft = { ...good, verdict: { text: "Houston should win. Memphis's hope is the offense, 1st.", refs: ["PAPER", "T-HOU"] } }, asked: string[] = [];
+    const run = (rs: any[], second: boolean) => writeRead(pk, g2, txt2, async (u) => { asked.push(u); const r = rs.shift(); if (r instanceof Error) throw r; return r; }, async () => true, second);
+    const off = await run([draft], false), on = await run([draft, good], true);
+    ok(asked.length === 3 && off.c.verdict!.text.startsWith("Houston should win. Memphis") && on.c.verdict!.text.includes("Best") && asked[2].includes("## Second reading") && asked[2].includes("Memphis's hope"), "second reading: off = one call, on = the draft is read again and the fixed line wins", asked.length);
+    const bad2 = await run([draft, { ...good, verdict: { text: "They win by 77.", refs: ["PAPER"] } }], true), lost2 = await run([draft, new Error("busy")], true);
+    ok(bad2.c.verdict!.text === draft.verdict.text && bad2.c.dropped.some((d) => d.where === "edit verdict") && lost2.c.verdict!.text === draft.verdict.text && lost2.c.watch.length === 2, "second reading: an edit that breaks a rule, or fails, leaves the checked draft");
+    const left = todo('{"ids":["401910193","x; DROP","401910194"],"arms":["terra","evidence","nope"]}', new Set(["pregame:test:401910193:evidence"]));
+    ok(left.map((x) => `${x.id}:${x.arm}`).join() === "401910194:evidence,401910193:terra,401910194:terra" && !todo("oops", new Set()).length, "test runs: free ones first, done ones skipped, junk ignored", left); }
 
   // cost survives failures and rebuilds
   const usdOf = (id: string) => (kb.prepare("SELECT usd FROM live_reads WHERE event_id=?").get(id) as any).usd;

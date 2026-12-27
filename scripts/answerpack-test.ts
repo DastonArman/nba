@@ -1,7 +1,7 @@
 import { asksBroadly, asPassages, NO_DATE, OFFCOURT, offScore, pageDay, pickVideos, readStories, videoPassages } from "../src/offcourt";
 import { nuggetsOf } from "../src/nuggets";
 import { spendDb } from "./fixtures/spend-db";
-import { askLine, withRest, keepPicked, pickAndWrite, readLive, PICK_MAX, spoken, withBackup } from "../src/answerwriter";
+import { alsoSays, askWords, quickPick, askLine, withRest, keepPicked, pickAndWrite, readLive, PICK_MAX, spoken, withBackup } from "../src/answerwriter";
 import { GROUPED } from "../src/answertheme";
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { coverage, queryPositions } from "../src/kbtools";
@@ -364,7 +364,20 @@ const main = async () => {
     const slow: any = { DB, AI: { run: () => new Promise((r) => setTimeout(() => r(good), 60)) } }; ok(await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 10 }).then(() => false, (e) => String(e).includes("timed out")) && (await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 900 })).tries === 1, "the wait limit can be set");
     const bad = await pickAndWrite(env(blank, new Error("down")), pk, "q", "today", null, {}, undefined, pick).then(() => null, (e) => e);
     ok(bad && bad.usd > 0.004, "two failures raise an error that carries the cost", bad);
-    ok((await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, (async () => { throw new Error("x"); }) as any)).pack.passages.length === PICK_MAX, "a failed pick still gets an answer"); }
+    ok((await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, (async () => { throw new Error("x"); }) as any)).pack.passages.length === PICK_MAX, "a failed pick still gets an answer");
+    // Dec 26 2026: Quick kept the 14 best-scored of 196 and said the evidence did not show why Robinson left. Lowe's reason was in the pool, inside a turn filed under another subject.
+    { const plan: any = { kind: "why", players: ["Mitchell Robinson"], staff: ["James Dolan"], terms: ["apron"], focus: [], teams: [], people: [], queries: [] }, asked = "Is Dolan cheap? Why did they let Mitchell Robinson go?", sum = "Lowe thinks the Knicks can keep Brunson and Towns while staying under the second apron.";
+      const turn = "The three guys are Bridges, Anunoby and Hart. You and I, before the season, and after the Mitchell Robinson thing, which was clearly an edict from James Dolan. Like, we're not going over it, and it has really hurt them. " + "There are ways if you project fair extensions for all of them. ".repeat(60);
+      const words = askWords(asked, plan), a = alsoSays(turn, sum, words);
+      ok(a?.startsWith("You and I, before the season") && a.includes("edict from James Dolan") && a.length <= 320, "a one-line take also shows what its turn says about the question", a);
+      ok(alsoSays(turn, "Lowe says letting Mitchell Robinson go was an edict from James Dolan.", words) === null && alsoSays("Robinson played well. " + "Nothing else. ".repeat(5), sum, words) === null, "nothing is added when the summary has it, or for one passing word");
+      const pool: any = byTheme({ ...pk, plan, passages: Array.from({ length: 40 }, (_, i) => (i === 7 ? { ...P(7), text: "There are ways", gist: sum, score: 0 } : P(i))) } as any), db: any = { prepare: (q: string) => (q.includes("FROM segments") ? { bind: () => ({ all: async () => ({ results: [{ id: 7, text: turn }] }) }) } : DB.prepare(q)) }, e = (...rs: any[]): any => ({ ...env(...rs), DB: db });
+      let read = ""; const reader: any = async (_e: any, sys: string, user: string) => { read = sys + user; const n = Number(/\[(\d+)\][^\n]*Also says/.exec(user)?.[1]); return { data: { passages: [n, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12] }, usd: 0.003 }; };
+      sent.length = 0; const w = await pickAndWrite(e(good), pool, asked, "today", null, {}, undefined, reader, { take: 8, read: true }), shown = String(sent[0].messages[1].content);
+      ok(w.pack.passages.length === 8 && w.pack.passages.some((p) => p.seg === 7) && w.usd > 0.003 && read.includes("Choose 6 to 8 passages") && !/Choose 20/.test(read), "Quick picks by reading and keeps to its size", w.pack.passages.map((p) => p.seg));
+      ok(shown.includes("edict from James Dolan") && !shown.includes("Also says"), "the writer sees that part in the speaker's own words", shown.slice(0, 300));
+      const old = await pickAndWrite(e(good), pool, asked, "today", null, {}, undefined, reader, { take: 8 }), down = await pickAndWrite(e(good), pool, asked, "today", null, {}, undefined, (async () => { throw new Error("busy"); }) as any, { take: 8, read: true });
+      ok(!old.pack.passages.some((p) => p.seg === 7) && down.pack.passages.length === 8 && down.pack.passages.map((p) => p.seg).join() === old.pack.passages.map((p) => p.seg).join(), "switched off, or with the reader down, the best-scored passages are used"); ok(quickPick(14).includes("Choose 12 to 14"), "size in words"); } }
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 };
 main();
