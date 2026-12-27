@@ -7,6 +7,7 @@ import { runBoxscores, fillBoxDays } from "./boxscore";
 import { crossCheckMinutes } from "./check";
 import { fillPlays, playsStatus } from "./plays";
 import { fillPast, pastStatus } from "./pastplays";
+import { runShots } from "./shotrun";
 import { fillQuotes, quotesStatus } from "./quotes";
 import { runPbpPlayers, seedMetrics } from "./pbpstats";
 import { runDarko, seedDarkoMetrics } from "./darko";
@@ -165,6 +166,7 @@ export default {
     if (u.pathname === "/run/box-fill") { const y = +currentSeason().slice(0, 4); return json(await fillBoxDays(env, getJson, u.searchParams.get("from") ?? y + "1001", u.searchParams.get("to") ?? etDate(-1), Math.min(10, +(u.searchParams.get("days") ?? 5)))); }
     if (u.pathname === "/run/plays") return json(await fillPlays(env, getJson, Math.min(30, +(u.searchParams.get("max") ?? 15))));
     if (u.pathname === "/run/past-plays") return json(await fillPast(env, getJson, { max: Math.min(60, +(u.searchParams.get("max") ?? 10)) }));
+    if (u.pathname === "/run/shots") return json(await runShots(env));
     if (u.pathname === "/run/quotes") return json(await fillQuotes(env, getText, Math.min(40, +(u.searchParams.get("max") ?? 25))));
     if (u.pathname === "/run/check-minutes") return json(await crossCheckMinutes(env.DB, u.searchParams.get("season") ?? currentSeason(), u.searchParams.get("phase") === "playoffs" ? "playoffs" : "regular", new Date().toISOString(), true));
     if (u.pathname === "/status") {
@@ -193,5 +195,6 @@ export default {
     // same-day retry: any daily feed with no good snapshot in its window is asked again at every later run (not at the 10:30 run itself, which already retried in place)
     if (e.cron !== "30 10 * * *") await safe(() => catchUp(env, getJson, getText));
     await safe(() => fillPlayerTeams(env, getJson)); // last: up to 4 seasons of 30 requests while the past is being filled, then once a week
+    await safe(() => runShots(env)); // the shot model's score for each new final; 600 games a run while it works through past seasons
   },
 };
