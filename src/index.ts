@@ -24,6 +24,7 @@ import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whi
 import { searchClaims, searchSegments } from "./contract";
 import { recordFact, expireClaims, type FactIn } from "./claims";
 import { adminPage } from "./admin";
+import { partsPage } from "./partslist";
 import { oauthRoutes } from "./oauth";
 import { enqueue, getSetting, setSetting, status as jobStatus, tick as jobTick, HANDLERS } from "./jobs";
 import { KB_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
@@ -306,6 +307,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/login") return new Response(null, { status: 302, headers: { location: "/" } });
     if (url.pathname.startsWith("/admin") && user.id === "daston") {
       if (url.pathname === "/admin") return adminPage(env);
+      if (url.pathname === "/admin/parts") return partsPage();
       if (url.pathname === "/admin/visitors" && req.method === "POST") { // the pause button: visitors' questions stop at once, pages stay open
         await setSetting(env, "visitor_asking", (await req.formData()).get("asking") === "paused" ? "paused" : "on");
         return new Response(null, { status: 303, headers: { location: "/admin" } });
@@ -314,7 +316,9 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/") {
       return askPage(user, await chatBudget(env), await boardFragment(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1", (await getSetting(env, "chat_research")) === "1");
     }
-    return new Response("not found", { status: 404 });
+    if (req.method !== "GET" || url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
+    const gone = page("Not found", `${nav("none")}<h1>There's no page here</h1><p class="sub">Try <a href="/games">tonight's games</a> or <a href="/">ask a question</a>.</p>`);
+    return new Response(gone.body, { status: 404, headers: gone.headers });
 }
 async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv).catch(caught("cron whisperStep")));

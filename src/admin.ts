@@ -25,10 +25,10 @@ export async function adminPage(env: Env): Promise<Response> {
   const get = async (k: string) => (await env.DB.prepare("SELECT value FROM jobs_settings WHERE key = ?").bind(k).first<{ value: string }>())?.value;
   const open = (await get("visitors")) === "on", paused = (await get("visitor_asking")) === "paused", asks = (await env.DB.prepare("SELECT COUNT(*) n, COUNT(DISTINCT user_id) who FROM chat_runs WHERE user_id LIKE 'v:%' AND at > unixepoch() - 86400").first<{ n: number; who: number }>().catch(() => null)) ?? { n: 0, who: 0 };
   const visitors = open ? `<p>${paused ? "Questions are paused. The pages are open." : "Open: anyone can read and ask."} ${asks.n} question${asks.n === 1 ? "" : "s"} from ${asks.who} visitor${asks.who === 1 ? "" : "s"} in the last 24 hours.</p><form method="post" action="/admin/visitors"><input type="hidden" name="asking" value="${paused ? "on" : "paused"}"><button class="ghost">${paused ? "Let visitors ask again" : "Pause visitor questions"}</button></form>` : `<p>Closed: only you and Deanna can open the site.</p>`;
-  return page("Admin", `${nav("none")}<h1>Admin</h1><div class="sub">${total} items from ${rows.filter((r) => r.items).length} sources. Read-only.</div>
+  return page("Admin", `${nav("none")}<h1>Admin</h1><div class="sub">${total} items from ${rows.filter((r) => r.items).length} sources. Read-only. <a href="/admin/parts">How polished is each part</a></div>
 <h2>Spending</h2><div class="scroll"><table><tr><th>Budget</th><th class="n">Today</th><th class="n">This month</th><th>State</th></tr>${money}</table></div>
 <p class="meta">Every paid call stops at these limits. Days and months are New York time.</p>
 <h2>Visitors</h2>${visitors}
 <h2>Ingest status</h2><div class="scroll"><table><tr><th>Source</th><th class="v">Via</th><th class="n">Items</th><th>Newest</th><th class="n">Queued</th><th>State</th></tr>${body}</table></div>
-<p class="meta">A source is flagged after ${STALE_HOURS} hours with nothing new. Ratings and notes arrive with the people table.</p>`, { css: "td.d,td.n,th.n{white-space:nowrap}@media(max-width:520px){.v{display:none}}" });
+<p class="meta">A source is flagged after ${STALE_HOURS} hours with nothing new. Ratings and notes arrive with the people table.</p>`, { css: "th{overflow-wrap:normal}td.d,td.n,th.n{white-space:nowrap}@media(max-width:520px){.v{display:none}}" });
 }
