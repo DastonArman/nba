@@ -4,7 +4,8 @@ import * as fs from "fs";
 import { spendDb } from "./fixtures/spend-db";
 import { buildRead, queuedReads, queueRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, queuedReadTick } from "../src/live";
-import { checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames } from "../src/livepack";
+import { pregameTick, missingEstimates } from "../src/pregame";
+import { checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames, paperOf } from "../src/livepack";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -77,6 +78,47 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   kb.exec("UPDATE source_ratings SET person = 'Tim Legler Jr.'");
   ok(/rated Gold for basketball IQ/.test(packText(await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), pg)), "pack: a Jr. in the ratings still matches the transcript name");
   kb.exec("UPDATE source_ratings SET person = 'Tim Legler'");
+
+  // the margin behind [PAPER], saved before tip (src/pregame.ts)
+  const side0 = (net: number, men: any[] = []) => ({ net, b2b: false, men });
+  const star = { avail: "out" as const, epm: 5, dpm: 9, mpg: 36, played: 1 };
+  ok(paperOf(side0(4), side0(4)).margin === 2.5 && paperOf(side0(0), side0(6)).margin === 8.5, "paper margin is home minus away plus home court");
+  ok(paperOf(side0(4), { ...side0(4), b2b: true }).margin === 1 && paperOf({ ...side0(4), b2b: true }, side0(4)).margin === 4, "a second night in a row costs 1.5");
+  ok(paperOf(side0(4), side0(4, [star])).lost.home === 4.5 && paperOf(side0(4, [star]), side0(4)).margin === 7, "a +5 player out for 36 minutes costs (5+1) x 36/48");
+  ok(paperOf(side0(4), side0(4, [{ ...star, avail: "questionable" }])).lost.home === 2.25 && paperOf(side0(4), side0(4, [{ ...star, played: 0.5 }])).lost.home === 2.25 && paperOf(side0(4), side0(4, [{ ...star, avail: "probable" }])).lost.home === 0, "half for questionable, half for one who missed half the season, nothing for probable");
+  ok(paperOf(side0(4), side0(4, [{ ...star, epm: null, dpm: 3 }])).lost.home === 3 && paperOf(side0(4), side0(4, [{ ...star, epm: null, dpm: null }])).lost.home === 0, "DARKO stands in for a missing EPM; unrated costs nothing");
+  const box = (id: string, tip: string | null, d: string) => { // Houston wins by 5, with the tip saved or not
+    const sid = Number(stats.prepare("INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES ('espn','boxscore','2026-27','regular-season',?,?,'x','u',2,'ok') RETURNING snapshot_id").get(id, d)!.snapshot_id);
+    for (const [pid, pts, pm] of [[1, 10, 25], [4, 5, -25]]) stats.prepare("INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,vals,row_hash) VALUES (?,'player',?,?,'h')").run(sid, pid, JSON.stringify({ PTS: pts, "+/-": pm }));
+    if (tip) stats.prepare("INSERT INTO game_plays(event_id,tip_utc,status,fetched_at) VALUES (?,?,'ok','x')").run(id, tip);
+    return () => { stats.prepare("DELETE FROM stat_rows WHERE snapshot_id=?").run(sid); stats.prepare("DELETE FROM snapshots WHERE snapshot_id=?").run(sid); stats.prepare("DELETE FROM game_plays WHERE event_id=?").run(id); };
+  };
+  const restOn = async (iso: string) => (await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, new Date(iso), { paperOnly: true })).paper!.sides;
+  let undo = box("b1", "2026-12-19T20:30Z", "2026-12-19");
+  ok((await restOn("2026-12-20T17:00:00Z")).home.b2b === true && (await restOn("2026-12-21T17:00:00Z")).home.b2b === false, "an afternoon game yesterday is still a second night in a row"); undo();
+  undo = box("b2", "2026-12-20T01:00Z", "2026-12-20");
+  ok((await restOn("2026-12-20T17:00:00Z")).home.b2b === true && (await restOn("2026-12-19T17:00:00Z")).home.b2b === false, "last night's late game too"); undo();
+  undo = box("b3", null, "2026-12-20");
+  ok((await restOn("2026-12-20T17:00:00Z")).home.b2b === true, "with no saved tip time, the stored UTC date decides as before"); undo();
+  const only = await buildPack(qOf(env.STATS_DB), async () => { throw new Error("library read"); }, pg, now, { paperOnly: true });
+  ok(only.paper!.margin === pack.paper!.margin && only.items.some((i) => i.id === "PAPER") && !only.items.some((i) => i.kind === "take"), "the saved margin is the pregame read's own, and saving it never reads the library");
+
+  const board = (state: string, tip: string) => (async () => new Response(JSON.stringify({ events: [{ id: "900", date: tip, competitions: [{ status: { type: { state } }, competitors: [{ homeAway: "home", team: { id: "10", abbreviation: "HOU", displayName: "Houston Rockets" }, records: [{ summary: "19-7" }] }, { homeAway: "away", team: { id: "29", abbreviation: "MEM", displayName: "Memphis Grizzlies" }, records: [{ summary: "18-8" }] }] }] }] }))) as unknown as typeof fetch;
+  const saved = () => kb.prepare("SELECT * FROM pregame_estimates WHERE event_id='900'").get() as any;
+  const tipT = "2026-12-20T23:00:00Z", at = (h: string) => new Date(`2026-12-20T${h}:00Z`);
+  await pregameTick(env, at("16:04"), board("pre", tipT)); const s1 = saved();
+  ok(s1.home === "HOU" && s1.first_margin === s1.margin && Math.abs(s1.margin - pack.paper!.margin) < 0.01 && JSON.parse(s1.facts).net.home > 0, "a game today is saved with its ingredients");
+  stats.exec("INSERT INTO injury_latest(player_id,status,reported_at,short_comment,row_hash,first_seen,last_seen) VALUES (2,'Out','2026-12-20T17:00:00Z','Durant (knee) is out for Sunday''s game.','h','x','x')");
+  await pregameTick(env, at("16:14"), board("pre", tipT)); ok(saved().saved_at === s1.saved_at, "not redone every ten minutes hours before tip");
+  await pregameTick(env, at("22:54"), board("pre", tipT)); const s2 = saved();
+  ok(s2.margin < s1.margin - 1 && s2.first_margin === s1.margin && JSON.parse(s2.facts).men.home[0].name === "Kevin Durant", "a late scratch moves the last estimate; the first is kept");
+  await pregameTick(env, at("23:04"), board("pre", tipT)); await pregameTick(env, at("23:14"), board("in", tipT));
+  ok(saved().saved_at === s2.saved_at, "nothing is written after the scheduled tip, even if the game starts late");
+  ok(await pregameTick(env, at("16:05"), board("pre", tipT)) === null, "runs every ten minutes, not every minute");
+  kb.exec("CREATE TABLE IF NOT EXISTS game_reports (event_id TEXT PRIMARY KEY, night TEXT, season TEXT, phase TEXT, home TEXT, away TEXT, status TEXT)");
+  kb.exec("INSERT INTO game_reports(event_id,night,phase,home,away,status) VALUES ('900','2026-12-20','regular','HOU','MEM','ok'),('901','2026-12-20','regular','SA','NY','ok'),('902','2026-12-18','regular','SA','NY','ok')");
+  ok((await missingEstimates(env, new Date("2026-12-21T13:00:00Z"))).join() === "NY at SA 2026-12-20", "a finished game with no estimate is reported, but not games from before the first save");
+  kb.exec("DELETE FROM game_reports; DROP TABLE game_reports"); stats.exec("DELETE FROM injury_latest");
 
   // helpers
   const t0 = new Date("2026-12-23T22:00:00Z");

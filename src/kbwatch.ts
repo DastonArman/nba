@@ -2,6 +2,7 @@ import { potRows, pots, potWarnings } from "./spend";
 import type { NamesCheck } from "./namelist";
 import type { Env } from "./ingest";
 import { enqueue, type Handler } from "./jobs";
+import { missingEstimates } from "./pregame";
 import { syncCheck, type SyncResult } from "./synccheck";
 import { ELIGIBLE_SQL, INTAKE_DDL, notOnboarded } from "./kbintake";
 
@@ -209,7 +210,11 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   const names = await getR<NamesCheck>(env, "names:check");
   if (names) { checks.names = { at: names.at, wrong_share: names.wrong_share }; if (names.problems.length) alerts.push({ key: "names_wrong", msg: `Names: ${names.problems.slice(0, 3).join("; ")}`.slice(0, 400), fix: "kb_report names:check. Add the missing person or spelling in src/nameseed.ts, with proof." }); }
 
-  // 11. the one spending stop (src/spend.ts): a budget nearly or fully used
+  // 11. an estimate not saved before tip is gone for good (src/pregame.ts)
+  const noEst = await missingEstimates(env, new Date(t * 1000)); checks.pregame_missing = noEst.length;
+  if (noEst.length) alerts.push({ key: "pregame_missing", msg: `No expected margin was saved before tip for ${noEst.length} game${noEst.length > 1 ? "s" : ""}: ${noEst.slice(0, 4).join("; ")}`.slice(0, 400), fix: "Cloudflare logs: 'pregame estimate not saved'. Past ones can't be made; fix it before tonight (src/pregame.ts)." });
+
+  // 12. the one spending stop (src/spend.ts): a budget nearly or fully used
   const money = await pots(env, new Date(t * 1000));
   checks.spend = Object.fromEntries(potRows(money).map((p) => [p.pot, { today: p.today, month: p.spent, refused: p.refused }]));
   for (const w of potWarnings(money)) alerts.push({ key: `spend_${w.pot}`, msg: `Spending stop: ${w.msg}`, fix: "SELECT model, usd, calls, refused FROM spend_days for today shows what used it. If that is expected, it clears tomorrow (or next month); raising a limit in src/spend.ts needs Daston's OK." });
