@@ -142,9 +142,7 @@
    "bar": 1,
    "proof": "Dec 25 and 26 at 390 px. Easy to read in a minute, the chart is clear.",
    "next": "Check the Dec 27 brief: the first with the fixes for leaving out its main evidence and stating a guess as settled.",
-   "files": ["src/brief.ts",
-    "src/briefcheck.ts",
-    "src/briefdata.ts"],
+   "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts"],
    "pages": ["/brief"],
    "tests": ["scripts/brief-test.ts"]
   },
@@ -153,20 +151,24 @@
    "name": "Off-court brief",
    "kind": "answer",
    "state": "not checked",
-   "next": "Switched off, with no page yet. Run it on real December days, then build its page and home box in the new site look.",
-   "files": [
-    "src/briefoff.ts"
-   ],
-   "tests": [
-    "scripts/briefoff-test.ts"
-   ],
-   "daston": [
-    {
-     "day": "2026-12-27",
-     "words": "Two separate briefs (card)",
-     "about": "how big off-court news joins the daily brief"
-    }
-   ]
+   "bar": 1,
+   "next": "Switched off, with no page yet. Build its page and home box in the new site look, then turn it on.",
+   "files": ["src/briefoff.ts"],
+   "tests": ["scripts/briefoff-test.ts"],
+   "daston": [{"day": "2026-12-27", "words": "Two separate briefs (card)", "about": "how big off-court news joins the daily brief"}]
+  },
+  {
+   "id": "offcourt",
+   "name": "Off-court news in answers",
+   "kind": "answer",
+   "state": "not checked",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Built and switched off. The library search was tried on four real cases (Fears, DeRozan, Bucks, Kawhi) and found each story; no real answer has been read yet.",
+   "next": "Run ten real broad questions with both switches on for self-tests only, read every answer, and check cost and wait. Then read the shared story list (pull request 205) too.",
+   "files": ["src/offcourt.ts"],
+   "pages": ["/api/chat"],
+   "tests": ["scripts/answerpack-test.ts", "scripts/spend-test.ts"]
   },
   {
    "id": "quick",
