@@ -27,11 +27,11 @@ export async function pregameTick(env: Env, now = new Date(), fetcher: typeof fe
     if (last !== undefined && now.getTime() - last < wait * MIN) continue;
     try {
       const { paper, stats_as_of } = await buildPack(qOf(env.STATS_DB), qOf(env.DB), { away: side(g.away), home: side(g.home) }, now, { paperOnly: true });
-      if (!paper) throw new Error("no season numbers for one of the teams");
+      if (!paper) throw new Error("no season numbers or rating for one of the teams");
       const at = now.toISOString(), m = r2(paper.margin);
       await env.DB.prepare(`INSERT INTO pregame_estimates (event_id, night, tip, home, away, v, margin, facts, stats_as_of, saved_at, first_margin, first_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(event_id) DO UPDATE SET night=excluded.night, tip=excluded.tip, v=excluded.v, margin=excluded.margin, facts=excluded.facts, stats_as_of=excluded.stats_as_of, saved_at=excluded.saved_at`)
-        .bind(g.id, today, g.start, g.home.abbr, g.away.abbr, paper.v, m, JSON.stringify({ lost: paper.lost, net: { away: paper.sides.away.net, home: paper.sides.home.net }, b2b: { away: paper.sides.away.b2b, home: paper.sides.home.b2b }, men: { away: paper.sides.away.men, home: paper.sides.home.men } }), stats_as_of, at, m, at).run();
+        .bind(g.id, today, g.start, g.home.abbr, g.away.abbr, paper.v, m, JSON.stringify({ lost: paper.lost, rating: { away: paper.sides.away.rating, home: paper.sides.home.rating }, home_edge: paper.home_edge, b2b: { away: paper.sides.away.b2b, home: paper.sides.home.b2b }, men: { away: paper.sides.away.men, home: paper.sides.home.men } }), stats_as_of, at, m, at).run();
       out.saved.push(g.id);
     } catch (e) { console.warn("pregame estimate not saved:", e); out.failed.push(g.id); } // asked again in ten minutes; a game that ends without one raises the watchdog's alert
   }

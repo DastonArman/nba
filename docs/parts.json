@@ -501,10 +501,10 @@
    "name": "Expected margins, saved before tip",
    "kind": "data",
    "state": "not checked",
-   "estimates": [{"what": "Home court 2.5, a second night in a row 1.5, and what a missing player costs are guesses, not fitted", "since": "2026-12-27", "ends": "The tests in thread \"Work out team rankings and injury cost\""}],
+   "estimates": [{"what": "Tested on four seasons: a typical miss is 14.1 points. One player's cost is off by about 3 either way. Past seasons were tested with December 2026 player ratings, the only ones stored", "since": "2026-12-27", "ends": "When a season of daily player ratings is stored (saved since Dec 9)"}],
    "next": "Compare the first night's saved margins with the results, and check every game got one.",
    "alarm": "pregame_missing in watch:latest",
-   "files": ["src/pregame.ts"],
+   "files": ["src/pregame.ts", "src/teamrating.ts"],
    "tests": ["scripts/livepre-test.ts"]
   },
   {
@@ -635,7 +635,7 @@
    "name": "What an injury costs, in points",
    "kind": "idea",
    "state": "not built",
-   "next": "A rough version already exists inside the pregame read.",
+   "next": "The numbers are ready: `worth` in src/teamrating.ts, right on average (0.92 of the formula, SE 0.07), about 3 points either way for one player. Show the range. Needs the new look.",
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
   },
   {
@@ -643,7 +643,7 @@
    "name": "Ranking page for all 30 teams",
    "kind": "idea",
    "state": "not built",
-   "next": "Build together with leaving out blowout minutes.",
+   "next": "The numbers are ready: `asPlayed` in src/teamrating.ts. Show how firm each place is (the middle of the league spans about 14 places). Needs the new look.",
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
   },
   {

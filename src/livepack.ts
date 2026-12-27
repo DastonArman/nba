@@ -1,4 +1,5 @@
 import { placeOf, teamNumbers, type TeamNums } from "../stats/src/teamnums";
+import { teamRatings, TIRED } from "./teamrating";
 import { fold, FOLD_SQL, personKey, ratingsFrom } from "./answerpack";
 import { injuryLine } from "./answernow";
 import { isFeed } from "./kbnames";
@@ -19,19 +20,19 @@ export interface PackItem { id: string; side: S | null; kind: "paper" | "team" |
 export interface OutRow { side: S; name: string; avail: Avail; what: string; regular: boolean; reported: string | null; since: "new" | "long" }
 export interface Pack { items: PackItem[]; out: OutRow[]; people: string[]; /** The expected margin behind [PAPER]. Never shown; src/pregame.ts saves it before tip. */ paper: Paper | null; stats_as_of: string | null; players_as_of: string | null; regulars: { side: S; name: string }[]; season: string; prev: string; league_ts: number | null; built_for: string }
 
-/** A player on tonight's injury report. `played` = share of the team's games he was in: the season numbers already miss him for the rest. */
-export interface PaperMan { name?: string; avail: Avail; epm: number | null; dpm: number | null; mpg: number; played: number }
-export interface PaperSide { net: number; b2b: boolean; men: PaperMan[] }
-export interface Paper { v: number; /** home minus away */ margin: number; lost: Record<S, number>; sides: Record<S, PaperSide> }
-/** Raise when the formula changes, so saved estimates from two formulas are never mixed. */
-export const PAPER_V = 1;
-const HOME_EDGE = 2.5, TIRED = 1.5;
-/** Points a night the team loses without him, against a bench player rated -1. His EPM stands, then DARKO; an unrated player costs nothing. */
-export const manCost = (p: PaperMan) => p.avail === "probable" ? 0 : (Math.max(-1, p.epm ?? p.dpm ?? -1) + 1) * (p.mpg / 48) * p.played * (p.avail === "out" || p.avail === "doubtful" ? 1 : 0.5);
-/** Expected margin: season net rating, home court, rest, and what the absences take away. */
-export function paperOf(away: PaperSide, home: PaperSide): Paper {
+/** A regular who may miss tonight. `worth` = points a night he adds (src/teamrating.ts). `played` = share of the team's games he was in: the season numbers already miss him for the rest. */
+export interface PaperMan { name?: string; avail: Avail; worth: number; played: number; /** no longer on the roster: the rating still counts him, so he comes off */ gone?: true }
+/** `rating` = points better than an average team with every regular in. */
+export interface PaperSide { rating: number; b2b: boolean; men: PaperMan[] }
+export interface Paper { v: number; /** home minus away */ margin: number; home_edge: number; lost: Record<S, number>; sides: Record<S, PaperSide> }
+/** Raise when the formula changes, so saved estimates from two formulas are never mixed. 1 = season net rating (until Dec 2026); 2 = schedule-adjusted rating, absences taken off in past games too. */
+export const PAPER_V = 2;
+/** Points a night the team loses without him tonight: half when nobody knows yet, nothing when he is likely to play. */
+export const manCost = (p: PaperMan) => p.worth * (p.avail === "out" || p.avail === "doubtful" ? 1 : p.avail === "probable" ? 0 : 0.5);
+/** Expected margin: team ratings, home court, rest, and what the absences take away. Tested on four seasons: a typical miss of 14.1 points. */
+export function paperOf(away: PaperSide, home: PaperSide, homeEdge: number): Paper {
   const cost = (s: PaperSide) => s.men.reduce((a, p) => a + manCost(p), 0), lost = { away: cost(away), home: cost(home) };
-  return { v: PAPER_V, margin: home.net - lost.home - (away.net - lost.away) + HOME_EDGE - (home.b2b ? TIRED : 0) + (away.b2b ? TIRED : 0), lost, sides: { away, home } };
+  return { v: PAPER_V, margin: home.rating - lost.home - (away.rating - lost.away) + homeEdge - (home.b2b ? TIRED : 0) + (away.b2b ? TIRED : 0), home_edge: homeEdge, lost, sides: { away, home } };
 }
 
 const whole = (x: number) => Math.round(x);
@@ -230,13 +231,18 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     if (n && gpAll >= 15) { const fair = gpAll * Math.min(0.95, Math.max(0.05, 0.5 + n.net / 31)), extra = won - fair; // one point of margin per 100 possessions is worth about 2.6 wins over 82 games
       if (Math.abs(extra) >= 3.5) items.push({ id: `R-${g[s].abbr}`, side: s, kind: "luck", chip: "Record", call: extra > 0 ? "likely to fade" : "likely to improve", text: `${g[s].abbr}'s ${g[s].record} record is about ${whole(Math.abs(extra))} wins ${extra > 0 ? "better" : "worse"} than its point margin normally produces. That usually comes from close games, which even out. The margin is the better guide to how good the team is.` }); }
   }
-  // ---- on paper: season margin + home court + rest + what the absences take away. A label, never a predicted score. ----
-  if (opts.paperOnly && !(N.away && N.home)) return done([]); // no season numbers yet: no margin
-  if (N.away && N.home) {
-    const men = (s: S): PaperMan[] => pls.filter((p) => p.side === s && p.avail && p.v.GamesPlayed).map((p) => ({ name: p.name, avail: p.avail!, epm: p.epm, dpm: p.dpm, mpg: p.v.Minutes / p.v.GamesPlayed, played: Math.min(1, p.v.GamesPlayed / N[s]!.games) }));
-    const sideOf = (s: S): PaperSide => ({ net: N[s]!.net, b2b: b2b(s), men: men(s) });
-    onPaper = paperOf(sideOf("away"), sideOf("home"));
-    const lost = (s: S) => onPaper!.lost[s], m = onPaper.margin, fav: S = m >= 0 ? "home" : "away", a = Math.abs(m);
+  // ---- on paper: team ratings + home court + rest + what the absences take away. A label, never a predicted score. ----
+  const rated = await teamRatings(qs, qk, season), R = { away: rated.teams.get(g.away.espn_id), home: rated.teams.get(g.home.espn_id) };
+  if (opts.paperOnly && !(N.away && N.home && R.away && R.home)) return done([]); // nothing played yet: no margin
+  if (N.away && N.home && R.away && R.home) {
+    const men = (s: S): PaperMan[] => [...R[s]!.regulars].flatMap(([pid, w]): PaperMan[] => {
+      const p = pls.find((x) => x.pid === pid); if (!p || p.side !== s) return [{ avail: "out", worth: w, played: 0, gone: true }];
+      return p.avail ? [{ name: p.name, avail: p.avail, worth: w, played: Math.min(1, (p.v.GamesPlayed ?? 0) / N[s]!.games) }] : [];
+    });
+    const sideOf = (s: S): PaperSide => ({ rating: R[s]!.healthy, b2b: b2b(s), men: men(s) });
+    onPaper = paperOf(sideOf("away"), sideOf("home"), rated.home);
+    // the sentence below sits beside season net ratings, which already miss a man for the games he missed
+    const lost = (s: S) => onPaper!.sides[s].men.reduce((a, p) => a + manCost(p) * p.played, 0), m = onPaper.margin, fav: S = m >= 0 ? "home" : "away", a = Math.abs(m);
     const gap = N.home.net - N.away.net, better: S = gap >= 0 ? "home" : "away";
     items.push({ id: "PAPER", side: a < 3 ? null : fav, kind: "paper", text: `On paper: ${a < 3 ? "close to even, neither side has a real edge" : `${g[fav].abbr} ${a < 7 ? "has a modest edge" : a < 12 ? "is the clear favorite" : "is a heavy favorite"}`}. ${whole(Math.abs(gap)) < 1 ? "The two season net ratings are about the same" : `${g[better].abbr} has the better season net rating, ${ord(rk(better, "net"))} of ${nT} (${sgn(N[better]!.net)}) against ${ord(rk(other(better), "net"))} (${sgn(N[other(better)]!.net)})`}.${lost("away") - lost("home") > 1.5 ? ` ${g.away.abbr} loses more to injury tonight.` : lost("home") - lost("away") > 1.5 ? ` ${g.home.abbr} loses more to injury tonight.` : ""}` });
     if (opts.paperOnly) return done([]);
