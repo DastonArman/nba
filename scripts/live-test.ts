@@ -42,7 +42,7 @@ const g = parseSummary(summary("in"), base, 1000);
 ok(g.state === "in" && g.home.abbr === "HOU" && g.home.score === 74 && g.away.score === 61, "score + sides");
 ok(g.home.record === "18-8" && g.home.color === "#ce1141", "record + color");
 ok(g.players.length === 18, `DNP skipped (${g.players.length})`);
-ok(top3(g.players, "home").map((p) => p.name).join() === "A. Sengun,M. Smart,K. Durant", "top 3 HOU");
+ok(top3(g.players, "home").map((p) => p.name).join() === "Sengun,Smart,K. Durant", "top 3 HOU");
 ok(top3(g.players, "away")[0].name === "C. Spencer", "top MEM");
 const kinds = g.moments.map((m) => m.kind);
 console.log("moments:", g.moments.map((m) => m.html.replace(/<[^>]+>/g, "")));

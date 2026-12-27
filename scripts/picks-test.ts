@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { outlookFromRecords, pickGames, type Outlook } from "../src/picks";
 import { findStars, isStar, playingOf, starPower, todaysStars, topStars, type Star } from "../src/stars";
-import { gettingBetter, isLate, learn, NOTHING_LEARNED, pairsOf, saveTap, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
+import { gettingBetter, isLate, learn, learnedNow, NOTHING_LEARNED, pairsOf, saveTap, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
 import { tapRoute } from "../src/live";
 let bad = 0; const ok = (c: unknown, m: string) => { if (!c) { bad++; console.error("FAIL", m); } };
 
@@ -57,8 +57,8 @@ add(5, "Bench Player", "bench player", "9", -1, 6);
 const noon = new Date("2026-12-27T17:35:00Z"), qs = async (sql: string, b: unknown[] = []) => db.prepare(sql).all(...(b as any[])) as any[];
 const main = async () => {
   const f = await findStars(qs, noon), is = (t: string) => f.teams[t]?.map((s) => `${s.short} ${s.playing}`).join();
-  ok(is("9") === "Steph playing" && is("16") === "Edwards out" && is("13") === "Luka doubtful", `Dec 27 as ESPN had it: ${JSON.stringify(f.teams)}`);
-  ok(is("27") === "Davis maybe", "a note about yesterday's game says nothing about today");
+  ok(is("9") === "Steph playing" && is("16") === "Ant out" && is("13") === "Luka doubtful", `Dec 27 as ESPN had it: ${JSON.stringify(f.teams)}`);
+  ok(is("27") === "AD maybe", "a note about yesterday's game says nothing about today");
   const kv = (value: string) => ({ DB: { prepare: () => ({ bind: () => ({ first: async () => ({ value }) }) }) } }) as any;
   ok((await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 3600_000)))?.teams["9"].length === 1 && (await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 5 * 3600_000))) === null, "an hours-old list is not shown: a hurt player could read as playing");
 
@@ -86,6 +86,8 @@ const main = async () => {
   ok(JSON.stringify((await tapsOn(env, ["a"])).get("a")) === '{"daston":1,"deanna":-1}', "each person's tap is kept");
   await saveTap(env, "daston", "a", 0, s1, noon); ok(!("daston" in (await tapsOn(env, ["a"])).get("a")!), "undone means gone");
   ok(!(await saveTap(env, "daston", "zzz", 1, s1, noon)), "a game that isn't on the list is refused");
+  await saveTap(env, "daston", "c", 1, { ...s1, tips: new Map([["c", "2026-12-28T00:00Z"]]) }, noon);
+  ok((await learnedNow(env, ["a", "b", "c"])).from === 0 && (await learnedNow(env)).from > 0, "a tap on a game on tonight's list teaches the next night, so it never re-marks another game tonight");
   const post = (b: unknown) => tapRoute(new Request("https://x/api/taps", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }), env, "daston", (async () => { throw new Error("no fetch for a bad request"); }) as any, noon);
   ok((await post({ id: "1 OR 1", tap: 1 })).status === 400 && (await post({ id: "401910201", tap: 5 })).status === 400, "only a game id and 1, -1 or 0");
   console.log(bad ? `${bad} failed` : "picks: ok"); process.exit(bad ? 1 : 0);

@@ -3,6 +3,7 @@
  * Code builds the evidence (src/livepack.ts), a model writes the sentences (Haiku 5.5, or Terra when jobs_settings `pregame_writer` = terra), code checks each line against the evidence and drops what doesn't hold.
  * Built the first time someone opens that game, then saved and kept right until tip: freshenTick.
  */
+import { shortName } from "./shortnames";
 import type { Env } from "./ingest";
 import { aiOf, anthropicUrl, etDay, paidFetch } from "./spend";
 import { costOf, readChat, WRITERS } from "./writertest";
@@ -213,13 +214,12 @@ export async function storedRead(env: Env, id: string, now = Date.now()): Promis
   return { status: r.status === "ok" && read?.v !== 3 && now / 1000 - r.at < 12 * 3600 ? "old" : r.status, read, at: r.at };
 }
 
-const short = (n: string) => { const p = n.split(" "); return p.length > 1 && !/^(Jr\.?|Sr\.?|II|III|IV)$/.test(p[p.length - 1]) ? p.slice(1).join(" ") : p.slice(-2).join(" "); };
 const day = (d: string) => new Date(d.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const row = (tag: string, html: string, call?: string | null) => `<tr><td class="k">${esc(tag)}${call ? `<em>${esc(call)}</em>` : ""}</td><td>${html}</td></tr>`;
 
 /** One line a team: tonight's absences first, then the doubtful ones, then those out for a long time. Written by code from ESPN's report, never by the model. */
 function outLine(out: OutRow[], s: S): string {
-  const mine = out.filter((o) => o.side === s && o.regular && o.avail !== "probable"), name = (o: OutRow) => `${esc(o.name)}${o.what ? ` (${esc(o.what)})` : ""}`;
+  const mine = out.filter((o) => o.side === s && o.regular && o.avail !== "probable"), name = (o: OutRow) => `${esc(shortName(o.name))}${o.what ? ` (${esc(o.what)})` : ""}`;
   const part = (label: string, f: (o: OutRow) => boolean) => { const xs = mine.filter(f); return xs.length ? `<b>${label}:</b> ${xs.map(name).join(", ")}.` : ""; };
   return [part("Out", (o) => o.avail === "out" && o.since === "new"), part("Doubtful", (o) => o.avail === "doubtful"), part("Questionable", (o) => o.avail === "questionable"), part("No word yet for tonight", (o) => o.avail === "unclear"), part("Out most of the season", (o) => o.avail === "out" && o.since === "long")].filter(Boolean).join(" ") || "No regulars out or in doubt.";
 }
@@ -237,12 +237,12 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: bool
   const box = (inner: string) => `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary><div class="inner">${inner}</div></details>`;
   const saved = new Date(r.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
   const first = (tag: string, i: number) => (i ? "" : tag);
-  if (old) return box(`<div class="why"><table>${old.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join("")}${old.storylines.map((x, i) => row(first("Watch", i), esc(x))).join("")}${old.players.map((x, i) => row(first("Players", i), `<b>${esc(short(x.name))}:</b> ${esc(x.text)}`)).join("")}</table></div><div class="src">PBPStats${old.stats_as_of ? `, as of ${esc(old.stats_as_of)}` : ""}. Written ${esc(saved)} ET.</div>`);
+  if (old) return box(`<div class="why"><table>${old.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join("")}${old.storylines.map((x, i) => row(first("Watch", i), esc(x))).join("")}${old.players.map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))}:</b> ${esc(x.text)}`)).join("")}</table></div><div class="src">PBPStats${old.stats_as_of ? `, as of ${esc(old.stats_as_of)}` : ""}. Written ${esc(saved)} ET.</div>`);
   const rows = [
     ...r.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${esc(x.text)}`)),
     outRows(r.out, g),
     ...r.watch.map((x) => row(x.chip, `<b>${esc(x.lead)}.</b> ${esc(x.text)}`, x.call)),
-    ...r.players.map((x, i) => row(first("Players", i), `<b>${esc(short(x.name))} (${esc(g[x.side].abbr)}):</b> ${esc(x.text)}`, x.call)),
+    ...r.players.map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${esc(x.text)}`, x.call)),
   ].join("");
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
