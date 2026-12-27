@@ -33,7 +33,7 @@ const pct = (rec: string) => { const m = rec.match(/^(\d+)-(\d+)/); return m && 
 /**
  * Matchup first: both teams' win% (0-100 for two .500 teams = 50) plus up to 15 for an even matchup,
  * then favorites, national TV +10, NYC blackout -20. Injuries never adjust finished games.
- * Tiers: Must watch >= 75, Maybe 55-74, Low interest < 55. The board ranks the night best first.
+ * Tiers: Must watch >= 75, Maybe 55-74, Skip < 55. The board ranks the night best first.
  */
 export function watchScore(g: GameRow, stars: StarRow[], tv: Tv): Watch {
   let score = 0; const why: string[] = [];

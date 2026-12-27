@@ -120,7 +120,7 @@ ok(tvChips({ tv: ["Prime Video", "FanDuel SN"], home: { id: "1" } as any, away: 
 ok(tvChips({ tv: ["Space City Home Network"], home: { id: "10" } as any, away: { id: "29" } as any }).chips.join() === "League Pass", "local-only = League Pass");
 const nb = renderBoard([{ ...rows[3], home: { ...rows[3].home, id: "18", abbr: "NYK" }, tv: ["MSG"] }], "20261219", 0);
 ok(nb.includes("Can't watch") && nb.includes("Blacked out −20"), "board shows blackout flag + math");
-ok(/<summary>(Must watch|Maybe|Low interest)<\/summary>/.test(nb) && !/Skip \d|Skip -/.test(nb), "plain label, no raw score on the chip");
+ok(/<summary>(Must watch|Maybe|Skip)<\/summary>/.test(nb) && !/Skip \d|Skip -/.test(nb), "plain label, no raw score on the chip");
 const fin = renderBoard([rows[0]], "20261219", 0);
 ok(!fin.includes('class="wt'), "no watch label on finals");
 
