@@ -343,7 +343,7 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   const terra = async (began: () => void, fastRead = false): Promise<Draft> => {
     let out = markFilter(show);
     const live = streaming ? { text: (d: string) => out.push(d), restart: () => { out = markFilter(show); if (sentAny && !over) { sentAny = false; o.send({ t: "fix", d: "" }); } } } : undefined;
-    const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? QUICK_STYLE : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); }, undefined, { live, ...(fastRead ? { effort: "low", take: Math.min(30, Math.max(4, Number(await getSetting(env, "chat_quick_take")) || 8)) } : {}) });
+    const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? QUICK_STYLE : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); }, undefined, { live, ...(!fastRead && o.question.startsWith("[selftest]") && (await getSetting(env, "chat_selftest_variant")) === "cover" ? { cover: true } : {}), ...(fastRead ? { effort: "low", take: Math.min(30, Math.max(4, Number(await getSetting(env, "chat_quick_take")) || 8)) } : {}) });
     if (live) out.end();
     extraUsd += w.usd;
     o.trace.push({ step: "write", writer: "terra", ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, ...(live ? { first_ms: first } : {}), picked: w.pack.passages.filter((p) => !p.gist).map((p) => p.seg), lines: w.pack.passages.filter((p) => p.gist).length });
