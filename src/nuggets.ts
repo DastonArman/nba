@@ -10,7 +10,7 @@ const FILLER = /^(yeah|so|um|uh|well|okay|right|and|but|like|i mean|you know)\b[
 /** Up to `max` lines. A line is one sentence of 8 to 15 words that holds a number or a name, from the best-scored passages, one per speaker and episode. */
 export function nuggetsOf(passages: Passage[], max = 6): string[] {
   const out: string[] = [], seen = new Set<string>();
-  for (const p of [...passages].filter((x) => !x.gist).sort((a, b) => b.score - a.score)) {
+  for (const p of [...passages].filter((x) => !x.gist && x.seg > 0).sort((a, b) => b.score - a.score)) {
     const key = `${p.item}|${p.speaker ?? ""}`; if (seen.has(key)) continue;
     const sents = clean(p.text).split(/(?<=[.!?])\s+/).map((s) => s.replace(FILLER, "").replace(/^[“"…\s]+|[”"…\s]+$/g, "")).filter((s) => { const n = s.split(" ").length; return n >= 8 && n <= 15; });
     const pick = sents.find((s) => /\d/.test(s)) ?? sents.find((s) => /\b[A-Z][a-z]{2,}\b/.test(s.slice(1)));
