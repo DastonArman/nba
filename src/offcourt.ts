@@ -6,6 +6,7 @@
  * Two parts, each behind its own switch in jobs_settings (1 = on, "test" = self-tests only): chat_offcourt reads the library, chat_web also searches the web.
  * A title is never a fact: every web item says who is behind it and whether it was reported or is only talk.
  */
+import { ytGet } from "./youtube";
 import type { Plan } from "./answerplan";
 import type { Passage } from "./answerpack";
 import type { Env } from "./ingest";
@@ -132,7 +133,7 @@ export async function webStories(env: Env, about: string, team: string | null, t
 // ---------- YouTube ----------
 /** Popular videos about someone, by title only. Web search doesn't list them: neither of two searches found the 372,573-view video that started this. YouTube's own search is free (100 a day). */
 export interface Video { id: string; title: string; channel: string; date: string; views: number }
-const MIN_VIEWS = 50_000, YT = "https://www.googleapis.com/youtube/v3";
+const MIN_VIEWS = 50_000;
 const PLAIN_CLIP = /highlight|full game|recap|\bvs\.?\b|press conference|interview|#shorts|\bpoints\b|\bpts\b/i;
 /** Videos that name them in the title, have been seen a lot and aren't plain highlights, most seen first. */
 export function pickVideos(items: any[], who: string, max = 3): Video[] {
@@ -144,10 +145,9 @@ export const videoPassages = (xs: Video[]): Passage[] => xs.map((v, i) => ({ seg
   text: `Found on YouTube. Only talk: a video by ${v.channel} called "${v.title}", seen about ${v.views >= 1e6 ? `${(v.views / 1e6).toFixed(1)} million` : `${Math.round(v.views / 1000)},000`} times. Only its title is known here.`, before: null, tier: 0, rated: "", why: FROM_WEB, probably: false, relayed: null, score: 5.5 }));
 export async function popularVideos(env: Env, who: string, now = new Date()): Promise<{ videos: Video[]; ms: number; error?: string }> {
   const t0 = Date.now(); if (!env.YOUTUBE_API_KEY) return { videos: [], ms: 0, error: "no key" };
-  const get = async (path: string, q: Record<string, string>) => { const r = await fetch(`${YT}/${path}?${new URLSearchParams(q)}`, { headers: { "x-goog-api-key": env.YOUTUBE_API_KEY! }, signal: AbortSignal.timeout(5000) }), j: any = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`youtube ${r.status}: ${String(j?.error?.message ?? "").slice(0, 160)}`); return j; };
   try {
-    const found = await get("search", { part: "id", type: "video", q: who, maxResults: "25", publishedAfter: new Date(now.getTime() - 21 * 86400_000).toISOString(), relevanceLanguage: "en" });
+    const found = await ytGet(env, "search", { part: "id", type: "video", q: who, maxResults: "25", publishedAfter: new Date(now.getTime() - 21 * 86400_000).toISOString(), relevanceLanguage: "en" });
     const ids = (found.items ?? []).map((x: any) => x?.id?.videoId).filter(Boolean).join(","); if (!ids) return { videos: [], ms: Date.now() - t0 };
-    return { videos: pickVideos((await get("videos", { part: "snippet,statistics", id: ids })).items ?? [], who), ms: Date.now() - t0 };
+    return { videos: pickVideos((await ytGet(env, "videos", { part: "snippet,statistics", id: ids })).items ?? [], who), ms: Date.now() - t0 };
   } catch (e) { console.warn("youtube search failed, answering without it", e); return { videos: [], ms: Date.now() - t0, error: String(e).slice(0, 240) }; }
 }

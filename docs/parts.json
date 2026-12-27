@@ -371,6 +371,16 @@
    "tests": ["scripts/bigstories-test.ts"]
   },
   {
+   "id": "ytwatch",
+   "name": "Most-watched NBA videos on YouTube",
+   "kind": "data",
+   "state": "not checked",
+   "bar": 1,
+   "next": "Look at the first real mornings: how much is junk, and how many titles in capitals or with last names only are missed.",
+   "files": ["src/ytwatch.ts", "src/youtube.ts"],
+   "tests": ["scripts/ytwatch-test.ts"]
+  },
+  {
    "id": "posts",
    "name": "Newsletters, Hoops Rumors and Bluesky",
    "kind": "data",
