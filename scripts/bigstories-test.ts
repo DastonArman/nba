@@ -133,6 +133,7 @@ async function main() {
   const game = (change: (p: PlayerLine) => void) => { const g = JSON.parse(JSON.stringify(real)); g.players[0].full = "Zach LaVine"; g.players[0].name = "Z. LaVine"; change(g.players[0]); return g; };
   ok(featsIn(real, full).length === 0, "an ordinary game is not a story", featsIn(real, full));
   ok(featsIn(game((p) => { p.pts = 44; p.reb = 9; p.ast = 9; p.tpm = 9; }), full).length === 0, "just under the bar is not a story");
+  ok(featsIn(game((p) => { p.pts = 41; p.reb = 5; p.ast = 15; }), full)[0]?.title.includes("has 41 points and 15 assists"), "40 points with 15 assists, as Flagg had on Dec 26");
   const f50 = featsIn(game((p) => { p.pts = 52; p.reb = 5; p.ast = 11; }), full)[0], tri = featsIn(game((p) => { p.pts = 41; p.reb = 12; p.ast = 10; }), full)[0];
   ok(f50?.title.startsWith("Zach LaVine scores 52 points against the ") && f50.size === 75 && f50.who.join() === "zach lavine" && f50.also.length === 2 && tri?.title.includes("41-point triple-double"), "a 52-point game and a 40-point triple-double", [f50, tri]);
   const put = (g: any, at: number) => db.prepare("INSERT OR REPLACE INTO game_reports (event_id, v, status, night, saved_at, facts) VALUES (?, 9, 'ok', '2026-12-25', ?, ?)").run(g.id, at, JSON.stringify(g)), sec = +now / 1000, feats = async () => (await bigStories(env, new Date(0), now)).filter((x) => x.kind === "game");
