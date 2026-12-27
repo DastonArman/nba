@@ -136,8 +136,8 @@
     "ends": "Injury cost in points (approved)"
    }
   ],
-  "next": "Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
-  "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}],
+  "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
+  "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
   "files": [
    "src/livepre.ts",
    "src/livepack.ts",
