@@ -61,7 +61,7 @@ export const plain = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.from
 /** Posts that collect several stories, and posts that aren't stories. */
 const ROUNDUP = /\b(notes|rumors|latest|and-ones)\b[^:]*:/i;
 /** A roundup often opens by looking back at old news, and an old injury reads like a new one. */
-const LOOKS_BACK = /^(speaking|after|although|though|returning|when|while|within|with|as|at a time)\b|\btrade (that|sending)\b|\blast (week|month|season|summer)\b|\b(days|weeks|months) (ago|after|to face)\b/i;
+const LOOKS_BACK = /^(speaking|after|although|though|returning|when|while|within|with|as|at a time)\b|\btrade (that|sending)\b|\blast (week|month|season|summer)\b|\b(days|weeks|months) (ago|after|to face)\b|\bearlier (this|in the) (week|month|season|year)\b|\b(after|since|when)\b[^,]*\b(acquir(ed|ing)|traded|dealt)\b/i;
 const NEW_INJURY = /\b(will miss|(is|be|are) out (for|at least|indefinitely)|season-ending|torn|ruptured)\b/i;
 /** The reporter of a story is not who it is about. */
 const credit = (s: string) => s.replace(/^[^,]*?\b(reports?|reported|writes|wrote)\b[^,]*? that /, "").replace(/,? \b(according to|per|reports|writes|tweets|tells)\b (?=[A-Z]|the |multiple |league |a ).*$/, "");
