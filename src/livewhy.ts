@@ -538,7 +538,7 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
 export function whyTable(rows: WhyRow[], heads: Record<HA, string>): string {
   let was = "";
   return rows.map((r) => {
-    const h = r.tag === "Fouls" ? "Worth watching" : heads[r.side], top = h === was ? "" : `<tr class="g"><th colspan="2">${esc(h)}</th></tr>`; was = h;
+    const h = r.tag === "Fouls" ? "Foul trouble" : heads[r.side], top = h === was ? "" : `<tr class="g"><th colspan="2">${esc(h)}</th></tr>`; was = h;
     return `${top}<tr><td class="k">${esc(r.tag)}${r.call ? `<em>${esc(r.call)}</em>` : ""}</td><td><b>${esc(r.fact)}</b>${r.sub ? ` <span>${esc(r.sub)}</span>` : ""}</td></tr>`;
   }).join("");
 }
