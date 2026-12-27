@@ -161,7 +161,7 @@ async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<F
     out.push(`# ${label}: ${st.subject}\nGuessed point: ${st.point}\n${lines.join("\n\n")}\n\nStats\n${stats.join("\n")}`);
   }
   await floorsOf(env, who.players).catch(caught("brief: no shot maps")); // without them the lead still runs, with another graph
-  const graphs = [...who.players.flatMap((p) => (p.floor ? [`shots:${p.id} = where ${p.name} shoots from and his points per shot there, this season, as percentiles among all players. ${shotsSaid(p.floor.map)}`] : [])), ...who.teams.filter((t) => who.main !== "player" || !newHere(who.players[0], t)).flatMap((t) => METRIC_KEYS.map((m) => `${m}:${t.id} = ${METRICS[m].sub}, all 30 teams, ${t.name} marked`))];
+  const graphs = [...who.players.flatMap((p) => (p.floor ? [`shots:${p.id} = where ${p.name} shoots from and his points per shot there, this season, as percentiles among all players; code writes its title. Shots he was fouled on count here, so never put these shares beside the other ones. ${shotsSaid(p.floor.map)}`] : [])), ...who.teams.filter((t) => who.main !== "player" || !newHere(who.players[0], t)).flatMap((t) => METRIC_KEYS.map((m) => `${m}:${t.id} = ${METRICS[m].sub}, all 30 teams, ${t.name} marked`))];
   return { text: `${out.join("\n\n\n")}\n\n\n# GRAPH LIST (for the lead)\n${graphs.join("\n")}`, refs, sources, who };
 }
 

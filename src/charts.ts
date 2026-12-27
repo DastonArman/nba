@@ -212,10 +212,16 @@ function shotRows(m: ShotMap, W: number): string {
 export const shotsSaid = (m: ShotMap): string => m.areas.map((a, i) => `${SHOT_AREAS[i]}: ${a.share.n}% of his shots (${nth(a.share.p)} percentile)${a.pps ? `, ${a.pps.n.toFixed(2)} points per shot (${nth(a.pps.p)} percentile)` : ", too few to rank how well"}`).join("; ");
 
 /** The line under the title. through: the last day counted. */
-export const shotSub = (through: string) => `This season through ${new Date(`${through}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).replace(" ", "\u00a0")}, leaving out spots with only one shot. Color is his points per shot, free throws included, against the league’s from the same spots. The bold number is his percentile among all players.`;
-/** What stands out most: his percentile furthest from the middle. about: only how much he shoots there, or only how well. */
-export function shotTitle(name: string, m: ShotMap, about?: "share" | "pps"): string {
-  const all = m.areas.flatMap((a, i) => [{ k: "share", i, p: a.share.p }, ...(a.pps ? [{ k: "pps", i, p: a.pps.p }] : [])]), L = all.filter((x) => !about || x.k === about), b = (L.length ? L : all).reduce((a, x) => (Math.abs(x.p - 50) > Math.abs(a.p - 50) ? x : a));
+export const shotSub = (through: string) => `This season through ${new Date(`${through}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).replace(" ", "\u00a0")}, counting shots he was fouled on and leaving out spots with only one. Color is his points per shot, free throws included, against the league’s from the same spots. The bold number is his percentile among all players.`;
+/** What some words are about: one area or none, and how much he shoots there or how well. */
+export interface ShotAbout { area?: number; k?: "share" | "pps" }
+export function shotAbout(t: string): ShotAbout {
+  const at = [/\brim\b|\blayups?\b|\bdunks?\b|\bpaint\b/i, /\bfloaters?\b|\bshort (?:twos|mid)/i, /\blong (?:twos|mid)|\bmid-?range\b/i, /\bthrees?\b|\b3s\b|\bfrom deep\b/i].map((r) => t.search(r)), first = at.filter((x) => x >= 0).sort((a, b) => a - b)[0];
+  return { area: first === undefined ? undefined : at.indexOf(first), k: /\bfinish|\bmak(?:es|ing)\b|\bmiss|\bpercent|\befficien|\bshoot(?:s|ing)?\b|points per shot/i.test(t) ? "pps" : /\bshare\b|\bdiet\b|\bmix\b|\bselection\b|\bcome from\b|\b(?:more|fewer) (?:threes|shots|midrange)|\btak(?:es|ing)\b/i.test(t) ? "share" : undefined };
+}
+/** What stands out most: his percentile furthest from the middle, among what the page is about when it has enough shots. */
+export function shotTitle(name: string, m: ShotMap, about: ShotAbout = {}): string {
+  const all = m.areas.flatMap((a, i) => [{ k: "share", i, p: a.share.p }, ...(a.pps ? [{ k: "pps", i, p: a.pps.p }] : [])]), fits = (a: ShotAbout) => all.filter((x) => (a.k === undefined || x.k === a.k) && (a.area === undefined || x.i === a.area)), b = [about, { area: about.area }, { k: about.k }, {}].map(fits).find((x) => x.length)!.reduce((a, x) => (Math.abs(x.p - 50) > Math.abs(a.p - 50) ? x : a));
   const up = b.p >= 50, share = up ? b.p : 100 - b.p, who = share > 98 ? "almost every player" : `${share}% of players`, where = ["at the rim", "on short twos", "on long twos", "on threes"][b.i];
   return b.k === "pps" ? `${name} ${where}: ${up ? "more" : "fewer"} points per shot than ${who}` : `${name} takes a ${up ? "bigger" : "smaller"} share of his shots ${where} than ${who}`;
 }

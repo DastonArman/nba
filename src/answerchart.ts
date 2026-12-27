@@ -6,7 +6,7 @@ import { shortName } from "./shortnames";
 import { TEAMS_FULL, type Plan } from "./answerplan";
 import { fold } from "./answerpack";
 import type { ShotMap } from "../stats/src/shotmap";
-import { averageOf, SHOT_AREAS, SHOT_CSS, shotChart, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
+import { averageOf, SHOT_AREAS, SHOT_CSS, shotChart, shotAbout, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
 import { paceOf, playerGames, teamGames, type PlayerGame, type TeamGame } from "./gamelog";
 import { seasonOf } from "./live";
 import { nick } from "./rows";
@@ -22,7 +22,7 @@ const SUMS = ["Points", "OffPoss", "OpponentPoints", "DefPoss", "FG3M", "FG3A"].
 const PBP = "source='pbpstats' AND dataset='totals' AND phase='regular' AND split='player' AND entity_kind='player'";
 const asOf = async (qs: Qs, source: string, dataset: string): Promise<string | null> => { const r = (await qs("SELECT MAX(source_as_of) d FROM snapshots WHERE source=? AND dataset=? AND status='ok' AND season=(SELECT MAX(season) FROM snapshots WHERE source=? AND dataset=?)", [source, dataset, source, dataset]))[0]; return r?.d ? String(r.d).slice(0, 10) : null; };
 
-const OFF = /\b(offen[cs]e|offensive|scoring)\b/i, DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:ers?|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection))\b/i;
+const OFF = /\b(offen[cs]e|offensive|scoring)\b/i, DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:ers?|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection|chart|profile)|shots? come from|where (?:does|do|is|has) .{2,40} (?:shoot|shooting|shot|score|scoring)(?: from| best)?)\b/i;
 
 /** A ranking of one group: the league-wide list would put other players under it (guards under "best big men defenders", in the sealed test). */
 const GROUP = /\b(bigs?|big m[ae]n|centers?|forwards?|wings?|guards?|point guards?|rookies?|bench|sixth m[ae]n|shooters?|passers?|playmakers?|rebounders?|young|under \d+|(?:east|west)(?:ern)?)\b/i;
@@ -94,7 +94,7 @@ async function playerChart(question: string, name: string, qs: Qs, qk: Qs | null
   const trend = log && !LOOKS_BACK.test(question) && !SHOTS.test(question) && !DEF.test(question) ? playerTrend(question, last, log.games, log.color) : null; if (trend) return trend;
   if (SHOTS.test(question) && !DEF.test(question) && !LOOKS_BACK.test(question) && ids[0].espn_id) { // too few shots to rank him: the plain shares below
     const f = (await qs("SELECT data, through FROM shot_maps WHERE season=? AND espn_id=?", [seasonOf(now), String(ids[0].espn_id)]))[0], m = f?.data ? (JSON.parse(f.data) as ShotMap) : null;
-    if (m) return { form: "shots", title: shotTitle(last, m), sub: shotSub(f.through), shots: m, pts: m.areas.map((a, i) => ({ x: SHOT_AREAS[i], y: a.share.n })), unit: "%", dec: 0, source: "ESPN play by play", as_of: f.through };
+    if (m) return { form: "shots", title: shotTitle(last, m, shotAbout(question)), sub: shotSub(f.through), shots: m, pts: m.areas.map((a, i) => ({ x: SHOT_AREAS[i], y: a.share.n })), unit: "%", dec: 0, source: "ESPN play by play", as_of: f.through };
   }
   const rows = (await qs(`SELECT season, vals FROM stat_latest WHERE ${PBP} AND entity_id=? ORDER BY season DESC LIMIT 10`, [ids[0].player_id])).reverse().map((r) => ({ s: String(r.season), v: JSON.parse(r.vals) as Record<string, number> })).filter((r) => n(r.v.GamesPlayed) >= 5);
   if (rows.length < 2) return null; // one season has no trend

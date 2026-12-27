@@ -173,9 +173,8 @@ function dbs(asOf = "2026-12-24") {
   ok(mg.sub === "Points allowed per 100 possessions, this season through Dec\u00a023. Lower is better." && mg.strip?.me === "Wolves" && mg.strip.rows.length === 30, `the chart says which season, the last day counted and which way is better (${mg.sub})`);
   ok(!/better/.test(mainGraph(L, D({}, { graph: { id: `rimrate:${min.id}`, title: "" } }), lead)!.sub), "a matter of style is not called better or worse");
   const floor = { map: (JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8")) as { name: string; map: ShotMap }[]).find((p) => p.name === "Giannis")!.map, through: "2026-12-23" }, him = { ...luka, floor };
-  const lg = mainGraph(L, D({ bold: "More threes" }, { graph: { id: "shots:1", title: "He lives at the rim" } }), { teams: [], players: [him] });
-  ok(lg?.title === "He lives at the rim" && lg.shots?.areas[0].share.p === 93 && !lg.svg && /through Dec\u00a023/.test(lg.sub), "a player's shots are saved as numbers, not a drawing");
-  ok(/93% of players$/.test(mainGraph(L, D({}, { graph: { id: "shots:1", title: "He takes 77% at the rim" } }), { teams: [], players: [him] })?.title ?? ""), "a title with a number the chart lacks is replaced");
+  const lg = mainGraph(L, D({ bold: "More threes" }, { graph: { id: "shots:1", title: "His rim share has fallen" } }), { teams: [], players: [him] });
+  ok(/bigger share of his shots at the rim than 93% of players$/.test(lg?.title ?? "") && lg?.shots?.areas[0].share.p === 93 && !lg.svg && /through Dec\u00a023/.test(lg.sub), "a player's shots are saved as numbers, under a title the chart backs");
   ok(/points per shot/.test(mainGraph(L, D({ bold: "He is missing shots" }, { headline: "His shooting is off." }), { teams: [], players: [him], main: "player" } as LeadWho)?.title ?? ""), "no graph chosen: how well he shoots, when that is the point");
   ok(mainGraph(L, D({}, { graph: { id: "shots:2", title: "x" } }), { teams: [], players: [{ ...ed, floor: null }] }) === null, "no shot graph for a player with too few shots");
 

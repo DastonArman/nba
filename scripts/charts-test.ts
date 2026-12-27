@@ -3,7 +3,7 @@
  * --html <file> also writes a page with eight real cases and twelve trends, for scripts/layout-check.mjs. --all <file> writes all 420, to look for overlaps after a change.
  */
 import * as fs from "fs";
-import { averageOf, HEAT, leagueStrip, percentColor, SHOT_CSS, shotChart, shotsSaid, shotSub, shotTitle, STRIP_CSS, STRIP_JS, STRIP_WIDTHS, textWidth, trendChart, TREND_CSS, type Strip, type Trend } from "../src/charts";
+import { averageOf, HEAT, leagueStrip, percentColor, SHOT_CSS, shotAbout, shotChart, shotsSaid, shotSub, shotTitle, STRIP_CSS, STRIP_JS, STRIP_WIDTHS, textWidth, trendChart, TREND_CSS, type Strip, type Trend } from "../src/charts";
 import { METRICS, type Metric } from "../src/briefdata";
 import type { ShotMap } from "../stats/src/shotmap";
 import { fontFile, FONT_PATH } from "../src/font";
@@ -84,8 +84,9 @@ ok([0, 19, 20, 39, 40, 59, 60, 79, 80, 100].map((p) => HEAT.indexOf(percentColor
 const gi = put(tables(man("Giannis"))[2]).map((x) => x.s), gm = man("Giannis");
 ok(["61%", "93", "1.50", "89", "too few shots"].every((x) => gi.includes(x)), `Giannis: percentiles, plain numbers, and no rank from ten threes: ${gi.join(" / ")}`);
 ok((shotChart(gm).match(/<path class="hx"/g) ?? []).length === 5 && (shotChart(gm).match(/M-?[\d.]+ -?[\d.]+L/g) ?? []).length >= gm.hex.split(/[ |]/).length, "every saved spot is drawn");
-ok(shotTitle("Giannis", gm) === "Giannis takes a bigger share of his shots at the rim than 93% of players" && shotTitle("Giannis", gm, "pps") === "Giannis at the rim: more points per shot than 89% of players", `the title says what stands out: ${shotTitle("Giannis", gm)}`);
-ok(shotTitle("X", edge(100, 1.5), "pps") === "X at the rim: more points per shot than almost every player" && /smaller share.*than almost every player$/.test(shotTitle("X", edge(0, 1), "share")), "never better than 100% of players");
+ok(shotTitle("Giannis", gm) === "Giannis takes a bigger share of his shots at the rim than 93% of players" && shotTitle("Giannis", gm, { k: "pps" }) === "Giannis at the rim: more points per shot than 89% of players", `the title says what stands out: ${shotTitle("Giannis", gm)}`);
+ok(shotTitle("X", edge(100, 1.5), { k: "pps" }) === "X at the rim: more points per shot than almost every player" && /smaller share.*than almost every player$/.test(shotTitle("X", edge(0, 1), { k: "share" })), "never better than 100% of players");
+ok(shotTitle("Anunoby", man("OG"), shotAbout("Anunoby's rim finishing has dropped")) === "Anunoby at the rim: fewer points per shot than 66% of players" && /^X takes .* on threes than/.test(shotTitle("X", gm, shotAbout("fewer threes this year"))) && /^Giannis takes .* on threes than 92%/.test(shotTitle("Giannis", gm, shotAbout("Is he making threes?"))), "the title is about what the page is about, or the nearest thing it has shots for");
 ok(/At the rim: 61% of his shots \(93rd percentile\), 1\.50 points per shot \(89th percentile\)/.test(shotsSaid(gm)) && /through Dec\u00a026,/.test(shotSub("2026-12-26")), "the same numbers in words");
 
 (async () => {

@@ -5,7 +5,7 @@
 import { esc } from "./ui";
 import { windowOf } from "./answernow";
 import type { ShotMap } from "../stats/src/shotmap";
-import { shotsSaid, shotSub, shotTitle, type Strip } from "./charts";
+import { shotAbout, shotSub, shotTitle, type Strip } from "./charts";
 import { nick } from "./rows";
 import { lastName, METRICS, namesSomeone, newHere, plainName, resolve, type Hurt, type League, type Metric, type Player, type Team } from "./briefdata";
 
@@ -136,11 +136,11 @@ const TASTE = new Set<Metric>(["threerate", "rimrate"]);
 const through = (asOf: string) => new Date(Date.parse(`${asOf.slice(0, 10)}T12:00:00Z`) - 86400_000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const stripOf = (L: League, m: Metric, t: Team): Strip => ({ rows: L.teams.map((x) => [nick({ short: x.nick }), +x.v[m].toFixed(3)]), me: nick({ short: t.nick }), pct: METRICS[m].pct, signed: m === "net", label: METRICS[m].sub });
 export function mainGraph(L: League, d: Draft, who: LeadWho): Graph | null {
-  const make = (kind: string, id: number, title: string, about?: "share" | "pps"): Graph | null => {
+  const make = (kind: string, id: number, title: string): Graph | null => {
     if (kind === "shots") {
       const p = who.players.find((x) => x.id === id); if (!p?.floor) return null; // too few shots to rank him
-      const said = digits(shotsSaid(p.floor.map)).map((x) => x.n), fine = title && words(title) <= 14 && digits(title).every((x) => said.includes(x.n));
-      return { title: fine ? title : shotTitle(p.name, p.floor.map, about), sub: shotSub(p.floor.through), shots: p.floor.map };
+      return { title: shotTitle(lastName(p.name), p.floor.map, shotAbout(title || d.headline)), // made here: a model writes "has dropped", and the chart shows this season only
+        sub: shotSub(p.floor.through), shots: p.floor.map };
     }
     const m = kind as Metric, t = who.teams.find((x) => x.id === id); if (!t || !METRICS[m] || (who.main === "player" && newHere(who.players[0], t))) return null;
     const rankOk = [...title.matchAll(ORD_RE)].every((o) => { const n = ordOf(o[1]); return n === t.rank[m] || (/^[- ](?:worst|lowest|fewest)/i.test(title.slice(o.index! + o[0].length)) && n === 31 - t.rank[m]); });
@@ -149,7 +149,7 @@ export function mainGraph(L: League, d: Draft, who: LeadWho): Graph | null {
   };
   const [kind, id] = (d.graph?.id ?? "").split(":"), asked = kind ? make(kind, Number(id), d.graph!.title ?? "") : null; if (asked) return asked;
   const said = [d.headline, ...d.rows.map(textOf)];
-  if (who.main === "player") { const p = who.players[0], t = said.join(" "); return !p ? null : /shot mix|midrange|more threes|fewer threes|shots? (?:come|diet|selection)/i.test(t) ? make("shots", p.id, "", "share") : /percent|\bmak(?:es|ing)\b|miss|shooting/i.test(t) ? make("shots", p.id, "", "pps") : null; }
+  if (who.main === "player") { const p = who.players[0], t = said.join(" "); return !p ? null : /shot mix|midrange|more threes|fewer threes|shots? (?:come|diet|selection)|percent|\bmak(?:es|ing)\b|miss|shooting/i.test(t) ? make("shots", p.id, "") : null; }
   if (who.teams[0]) for (const s of [d.headline, ...d.rows.slice(0, 2).map((r) => r.bold)]) { const m = topicAt(s); if (m) return make(m, who.teams[0].id, ""); }
   return null;
 }

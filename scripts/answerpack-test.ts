@@ -227,6 +227,7 @@ const main = async () => {
     const at = new Date("2026-12-27T17:00:00Z"), go = (q: string, has: boolean) => chartFor(q, pl("checkin"), ["Nikola Jokic"], qs(has), async () => [], at), c = await go("What does Jokic's shot diet look like?", true);
     ok(c?.form === "shots" && c.shots!.areas[0].share.p === 93 && asked[0]?.toString() === "2026-27,3112335", "shot questions get the shot chart", c);
     ok(/At the rim: 61% of his shots \(93rd percentile\)/.test(chartNote(c!).text) && /through Dec\u00a026/.test(chartSvg(c!)) && /class="hx"/.test(chartSvg(JSON.parse(JSON.stringify(c)))), "the writer gets its numbers, and a saved answer draws it again", chartNote(c!));
+    ok((await go("Where does Jokic shoot best?", true))?.form === "shots" && (await go("How is Jokic shooting?", true))?.form !== "shots", "asking where, not how it is going lately");
     ok((await go("What does Jokic's shot diet look like?", false))?.form === "rows", "too few shots to rank: the plain shares"); }
   const cn = chartNote({ form: "line", title: "T", name: "With him", pts: [{ x: "25-26", y: 110.4 }], other: { name: "League", pts: [{ x: "25-26", y: 114 }] }, unit: "", dec: 0, source: "S", as_of: null }); ok(/With him: 25-26 110\. League: 25-26 114\./.test(cn.text), "writer is told what the chart shows", cn);
   // ---- coverage ----
