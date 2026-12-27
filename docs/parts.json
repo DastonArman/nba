@@ -103,9 +103,9 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Seen on 3 finals and 3 live moments. The win chance is ESPN's and says so.",
-   "next": "Mark the biggest swing with the play behind it. Today the labels are runs only.",
-   "files": ["src/live.ts"],
-   "tests": ["scripts/live-test.ts"]
+   "next": "Mark the biggest swing with the play behind it. Today the labels are runs only. src/gameline.ts is the drawing for the new look (The line, his pick Dec 27); no page uses it yet.",
+   "files": ["src/live.ts", "src/gameline.ts"],
+   "tests": ["scripts/live-test.ts", "scripts/gameline-test.ts"]
   },
   {
    "id": "story",
