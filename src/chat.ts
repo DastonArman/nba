@@ -239,7 +239,7 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
   const id = Number(ins.meta.last_row_id);
   if (!a.qid) await env.DB.prepare("UPDATE chat_runs SET qid = id WHERE id = ?").bind(id).run();
   const qid = a.qid || id;
-  send({ t: "start", id, qid, model: deeper ? "Sonnet" : "Haiku", who: user.name });
+  send({ t: "start", id, qid, model: deeper ? "Sonnet" : "", who: user.name });
 
   const t0 = Date.now(), st: State = { srcs: [], bySeg: new Map(), sr: [], trace: [] };
   const cited = new Map<number, string>(), citations: any[] = [];

@@ -13,6 +13,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
 | A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
 | The headline over a game's reasons | `topLines` in `src/livewhy.ts` (built from the score on the page and `why.edges`, never from the play list, which can be a basket behind) |
+| Points off turnovers in a finished game | `LiveGame.teams.*.offTo` (box score), used by the table and the reasons alike |
 | Second-chance points in a game | `boxFrom(...).second` in `src/livewhy.ts`, shown from `LiveGame.second` (counted from plays; ESPN has no such number) |
 | The shooting luck-adjusted score (an estimate) | `luckScore` in `src/livewhy.ts`, shown from `LiveGame.luck`; its words are `luckText` / `luckVerdict` / `luckTake`. A better shot model replaces the inside of `luckScore` only. `jobs_settings` `luck_score` = `off` hides it everywhere at once (`src/luckswitch.ts`). Never show how many shots "should" have gone in |
 | The same game in words, for a writer's notes | `gameText` / `gameLine` in `src/gamenotes.ts` |
@@ -33,6 +34,10 @@ Two features that show the same fact call the same code. Before computing a numb
 - Changing what a report holds or how a game is read: raise `REPORT_V` in `src/gamereport.ts`. Every saved game is then reworked from its stored inputs, with no fetch.
 - "Points from threes" and "threes above expected" are different facts. Label which one.
 
+## Polish
+
+Every part has a row in `docs/parts.json`: how good it is, what was looked at, what is still an estimate, what to improve next, and Daston's own words about it. Read the row before changing a part (`node scripts/parts.mjs show live.ts`) and update it in the same change. The minimum each part must clear is in `docs/polish.md`. "Done" is Daston's word, never yours.
+
 ## Tests
 
 `npm run typecheck && npm test`, and the same in `stats/`. They run on each pull request, and again before each deploy (`scripts/gate.mjs`): if one fails, the site keeps the last good version.
@@ -40,6 +45,7 @@ Two features that show the same fact call the same code. Before computing a numb
 - `scripts/sync-test.ts`: season numbers, ratings and rosters agree across features.
 - `scripts/report-test.ts`: one saved real game goes through the page, chat and the brief, and the numbers must match. When a feature starts showing a fact another one shows, add it to one of these two.
 - `scripts/names-test.ts`: sound-alikes and namesakes that went wrong before go to the right person or stay unsure, and random text can't be saved. Add each new mix-up here.
+- `scripts/parts.mjs check`: every source file and page has a row in `docs/parts.json`.
 - `scripts/story-test.ts`: a written explanation can't hold a number, name or quote its notes don't.
 - `scripts/visitor-test.ts` and `scripts/stranger-test.mjs` (local, against `wrangler dev`): what a stranger can reach, copy or spend. Run the second one after changing a route, sign-in or chat.
 - `src/synccheck.ts`: the same idea every day on real games. Problems reach the watchdog's alerts; the full list is in `kb_report` key `sync:latest`.

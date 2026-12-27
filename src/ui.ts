@@ -33,7 +33,7 @@ blockquote{margin:6px 0 0;padding-left:12px;border-left:3px solid var(--line);fo
 .card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--acc);border-radius:0;padding:16px 18px;margin:14px 0}
 .who{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut);margin-bottom:6px}
 .shr{margin:-13px -14px -13px auto;padding:13px 14px;background:none;color:var(--mut);line-height:0;border-radius:0;-webkit-tap-highlight-color:transparent}.cp{margin-left:auto;align-self:center;font-size:12px;color:var(--mut)}.cp+.shr{margin-left:0}.shr:hover{color:var(--acc)}.shr svg{width:18px;height:18px;display:block}
-.tag{padding:1px 6px;border-radius:0;background:none;border:1px solid var(--line);color:var(--fg);font-weight:700;font-size:11px;letter-spacing:.05em;text-transform:uppercase}.tag.d2{color:var(--mut)}
+.tag{padding:1px 6px;border-radius:0;background:none;border:1px solid var(--line);color:var(--fg);font-weight:700;font-size:11px;letter-spacing:.05em;text-transform:uppercase}.tag.d2{color:var(--mut)}.tag:empty{display:none}
 .q{font:700 19px/1.3 Georgia,ui-serif,serif;margin:0 0 10px}
 .ans h3{font:700 18px/1.3 "Helvetica Neue",Arial,system-ui;color:var(--fg);margin:18px 0 6px}.ans .tw{overflow-x:auto;margin:6px 0 12px}.ans table{font-size:13px;min-width:480px}.ans th{padding-right:10px}.ans p{margin:0 0 10px}.ans ul{margin:0 0 10px;padding-left:20px}.ans li{margin:7px 0;line-height:1.45}
 .chip{display:inline-block;font:12px/1.5 "Helvetica Neue",Arial,system-ui;padding:0 6px;margin:0 2px;border-radius:0;background:var(--chip);color:var(--fg);text-decoration:none;white-space:nowrap;vertical-align:1px}
