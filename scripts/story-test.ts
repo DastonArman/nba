@@ -51,7 +51,7 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   // page
   const story = finish(good, [], notes, r)!, html = renderGame(r, "", story);
   ok(/How it was won/.test(html) && /Who made the difference/.test(html) && html.indexOf("Utah Jazz</h3>") < html.indexOf("New York Knicks</h3>") && /Team comparison/.test(html) && /opacity="\.09"/.test(html), "the page holds every part, winner first");
-  ok(!/What decided it/.test(html) && /What decided it/.test(renderGame(r)), "without an explanation the page keeps its automatic reasons");
+  ok(!/Why Utah won/.test(html) && /Why Utah won/.test(renderGame(r)), "without an explanation the page keeps its automatic reasons");
   ok(renderGame(r) === renderGame(r, "", null), "nothing else changes");
   const evil = copy(story); evil.verdict = "<img src=x>"; evil.reasons[0].text = "<script>1</script>"; ok(!/<img src=x|<script>1/.test(renderGame(r, "", evil)), "words are escaped");
   // storage
@@ -72,7 +72,7 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   { const m = r.players.find((p) => p.full === "Lauri Markkanen")!, one = (stat: string, detail: string) => finish({ ...good, players: [{ name: m.full, effect: "helped", stat, detail }] }, [], notes, r)!.players[0].key;
     ok(one("assists", `Had ${m.ast} assists.`) === `${m.pts} pts` && one("points", `Scored ${m.pts} points.`) === `${m.fgm} of ${m.fga}` && one("points", "Hit the big shots.") === `${m.pts} pts`, "the big number never repeats the line beside it"); }
   { set("game_story", "preview"); const get = async (p: Promise<Response>) => (await p).text(), [shut, peek, night, list] = await Promise.all([get(gamePage(env, r.id)), get(gamePage(env, r.id, { peek: true })), get(nightPage(env, r.night, true)), lastNight(env, "2026-12-25", true)]);
-    ok(!/How it was won/.test(shut) && /What decided it/.test(shut) && /How it was won/.test(peek) && peek.includes(`/api/live/game/${r.id}?story=1`), "the real page shows it in preview only when asked, and keeps asking on refresh");
+    ok(!/How it was won/.test(shut) && /Why Utah won/.test(shut) && /How it was won/.test(peek) && peek.includes(`/api/live/game/${r.id}?story=1`), "the real page shows it in preview only when asked, and keeps asking on refresh");
     ok(night.includes(`/game/${r.id}?story=1`) && /<b>Jazz<\/b><strong>127</.test(night) && /class="gl"/.test(night) && /Wed, Dec 23/.test(list) && (await lastNight(env, "2026-12-25")) === "", "the night's page and the list under tonight's games"); set("game_story", "on"); }
   await buildStory(env, r.id, now, { notes, ask: async () => { throw Object.assign(new Error("x"), { usd: 0.02 }); } }); ok(row().status === "ok" && row().story && Math.abs(row().usd - 0.033) < 1e-9, "a failed rewrite keeps the story and counts its cost");
   db.prepare("UPDATE game_stories SET usd = ?").run(STORY_CAP_USD); let paid = 0; ok(!(await buildStory(env, r.id, now, { notes, ask: async () => { paid++; return { data: good, usd: 0.01 }; } })) && !paid, "the monthly cap stops every call");

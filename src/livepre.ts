@@ -177,5 +177,4 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: stri
 <div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by Haiku ${esc(saved)} ET, each line checked against those numbers</div>`);
 }
 export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}
-.pre .pv{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:-.025em;margin:4px 0 12px;text-wrap:pretty}.pre .chg{margin:0 0 12px;background:var(--pale);border-radius:12px;padding:12px 14px}
-details.qs summary{cursor:pointer;min-height:44px;line-height:44px;color:var(--mut)}`;
+.pre .pv{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:-.025em;margin:4px 0 12px;text-wrap:pretty}.pre .chg{margin:0 0 12px;background:var(--pale);border-radius:12px;padding:12px 14px}`;

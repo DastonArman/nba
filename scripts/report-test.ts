@@ -122,7 +122,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
 
   /* ---------- the page ---------- */
   const html = await gameFragment(b.env, ID, { fetcher: quiet });
-  ok(html === renderGame((await readReport(b.env, ID))!) && /What decided it/.test(html) && /17 of 46/.test(html) && /data-state="post"/.test(html), "the game page shows the saved report, with no fetch and no Start tap");
+  ok(html === renderGame((await readReport(b.env, ID))!) && /Why Utah won/.test(html) && /17 of 46/.test(html) && /data-state="post"/.test(html), "the game page shows the saved report, with no fetch and no Start tap");
   /* ---------- the same game in words ---------- */
   const text = gameText(r), at = new Date("2026-12-24T17:00:00Z");
   ok(/Dec 23: Utah Jazz 127, New York Knicks 114 \(at New York Knicks\)/.test(text) && /threes UTAH 51 \(17 of 46\), NY 42 \(14 of 44\)/.test(text) && text.includes(r.why!.verdict) && r.why!.rows.every((x) => text.includes(x.fact)), "the words carry the report's own numbers and reasons");
