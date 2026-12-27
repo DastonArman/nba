@@ -10,7 +10,7 @@ import { gameFragment, parseSummary, renderGame, shotBase } from "../src/live";
 import { parsePlays as statPlays } from "../stats/src/plays";
 import { judge, readShots } from "../stats/src/shotmodel";
 import { WEIGHTS } from "../stats/src/shotweights";
-import { ftEdge, luckRange, luckTake, luckText, luckVerdict, topLines } from "../src/livewhy";
+import { ftEdge, luckRange, luckTake, luckText, luckVerdict, parsePlays, topLines } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -112,13 +112,14 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   ok(gp(w, played.id) === gp(inputs.base, played.id) - 1 && w.usual === "without this game" && w.teams.length === 30, "taking a game out drops one game from everyone who played");
 
   { // live: the reasons can be up to 3 game minutes old, but the luck-adjusted score in them is always the one at the top of the page
-    const b = { players: new Map(inputs.base.players), teams: new Map(inputs.base.teams), league: inputs.base.league } as any, plays = inputs.espn.plays; let old = 0, off = 0;
+    const b = { players: new Map(inputs.base.players), teams: new Map(inputs.base.teams), league: inputs.base.league } as any, plays = inputs.espn.plays; let old = 0, off = 0, late = 0;
     for (let i = 60; i < plays.length; i += 5) {
       const p = plays[i], x = copy({ ...inputs.espn, plays: plays.slice(0, i + 1) }), c = x.header.competitions[0];
       c.status = { period: p.period.number, displayClock: p.clock.displayValue, type: { state: "in" } }; for (const t of c.competitors) t.score = String(t.homeAway === "home" ? p.homeScore : p.awayScore);
       const v = parseSummary(x, new Map(), 0, b), row = JSON.stringify(v.why?.rows ?? []).match(/luck-adjusted score: ([^.]*)\./); if (!v.luck || !row) continue;
-      if (v.why!.asOf) old++; if (row[1] !== luckText(v.luck, { home: v.home.abbr, away: v.away.abbr })) off++;
+      if (v.why!.asOf) { old++; if (/score and stats are newer/i.test(renderGame(v))) off++; for (const r of v.why!.rows) { const n = /(\d+) of (\d+) from three, .* (\d+) of (\d+)\.$/.exec(r.fact); if (r.key === "threes" && n && +n[2] + +n[4] !== parsePlays(x, v.home.id).filter((e) => e.k === "three").length) late++; } } if (row[1] !== luckText(v.luck, { home: v.home.abbr, away: v.away.abbr })) off++;
     }
+    ok(!late, `live, a reason chosen minutes ago still carries the numbers of this moment (${late} late)`);
     ok(old > 10 && !off, `live, the luck-adjusted score in the reasons matches the top (${off} off, ${old} older reads checked)`);
   }
 

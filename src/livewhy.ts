@@ -532,8 +532,8 @@ function lineTitle(g: WhyInput, evs: Ev[], sc: Ev[], W: Record<HA, { n: string; 
 const MOVE = 6;
 /**
  * What the page shows. Rechecking every basket made the verdict flip back and forth (4 of 10 changes undid the last one), so the
- * verdict and rows are read every 3 game minutes, at every quarter break, right away when the margin has moved 6+, the leader changed or a close game opened up (and the reverse), and on every play in the
- * last 3 minutes. The chart and its title are always current. Worked out from the clock alone, so every viewer sees the same read.
+ * verdict and the choice of rows are read every 3 game minutes, at every quarter break, right away when the margin has moved 6+, the leader changed or a close game opened up (and the reverse), and on every play in the
+ * last 3 minutes. The chart, its title and every number in the rows are always current, so the page never needs a note that something on it is older. `asOf` says when the choice was made, for tests only. Worked out from the clock alone, so every viewer sees the same read.
  */
 export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   const full = explain(g); if (!full || g.state !== "in") return full && { ...full, asOf: null };
@@ -549,8 +549,9 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   // the live win chance is on the page, so a model line that no longer matches it can't wait either
   const model = (v: string) => v.match(/ESPN's model[^.]*\./)?.[0]; if (model(at.verdict) && model(at.verdict) !== model(full.verdict)) return fresh;
   const verdict = at.verdict.replace(/\bby \d+/, `by ${Math.abs(cur)}`).replace(/\bwith \d+:\d\d left/, `with ${g.clock} left`); // the lead and the clock are always the live ones; only the reasons wait
-  // so is the luck-adjusted score: the same number sits under the real score at the top of the page
-  const rows = at.rows.map((r) => ({ ...r, sub: r.sub.replace(/Shooting luck-adjusted score: [^.]*\./, () => luckLine(g)) }));
+  // so are the numbers: which reasons are shown waits, what each one says doesn't. A reason that no longer holds is gone, and if the headline rests on it the whole read is done again
+  const current = new Map(full.rows.map((r) => [`${r.side} ${r.key}`, r])), rows = at.rows.flatMap((r) => current.get(`${r.side} ${r.key}`) ?? []);
+  if (!rows.length || at.cites.some((c) => !rows.some((r) => r.f === c.f && r.side === c.side))) return fresh;
   return { ...full, verdict, edges: at.edges, note: at.note, rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: now - cut < 1 ? null : brk ? (period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` };
 }
 
