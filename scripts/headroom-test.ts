@@ -1,0 +1,21 @@
+import { batchesOf, placeOf, readPool, shuffled, tidy, type Row } from "../src/headroom";
+let bad = 0; const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log("FAIL", m); } };
+const rows = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: 100 + i, text: `passage ${i}`, speaker: "A B", date: "2026-12-01", show: "Show" }));
+ok(shuffled([1, 2, 3, 4, 5, 6]).join() === shuffled([1, 2, 3, 4, 5, 6]).join(), "same order for the same seed");
+ok(shuffled([1, 2, 3, 4, 5, 6], 9).join() !== shuffled([1, 2, 3, 4, 5, 6]).join(), "other seed, other order");
+ok(batchesOf(rows(120)).map((b) => b.length).join() === "50,50,20", "batches of 50");
+const shown = new Set([101, 102, 103]);
+const t = tidy([{ id: "p1", point: " A  point ", vital: true, ids: [101, 999, 101] }, { id: "p2", point: "a point", vital: false, ids: [102] }, { id: "p3", point: "no evidence", vital: true, ids: [999] }, { id: "p4", point: "Second", vital: false, ids: [102, 103] }], shown);
+ok(t.length === 2 && t[0].ids.join() === "101" && t[0].vital && t[1].point === "Second", "tidy drops unseen ids, duplicates and points with no evidence: " + JSON.stringify(t));
+const pk = new Set([101]), pool = new Set([101, 102]);
+ok(placeOf({ id: "x", point: "p", vital: true, ids: [101, 102] }, pk, pool) === "in30", "any id in the 30 counts");
+ok(placeOf({ id: "x", point: "p", vital: true, ids: [102] }, pk, pool) === "pool" && placeOf({ id: "x", point: "p", vital: true, ids: [500] }, pk, pool) === "manual", "pool and manual");
+(async () => {
+  let calls = 0; const seen: string[] = [];
+  const r = await readPool("q?", rows(120), async (user) => { calls++; seen.push(user); const ids = [...user.matchAll(/\n\[(\d+)\]/g)].map((m) => Number(m[1])); return { data: { points: [{ id: "p1", point: "batch " + calls, vital: true, ids: ids.slice(0, 2) }] }, usd: 0.01 }; });
+  ok(r.batches === 3 && calls === 3 && !r.stoppedEarly && Math.abs(r.usd - 0.03) < 1e-9, "three batches, cost added up");
+  ok(seen[1].includes("batch 1") && seen[0].includes("(empty)"), "later batches see the list so far");
+  const c = await readPool("q?", rows(200), async () => ({ data: { points: [] }, usd: 0.1 }), 0.15);
+  ok(c.stoppedEarly && c.batches === 2, "stops at the spend cap: " + c.batches);
+  console.log(bad ? `${bad} failed` : "headroom: all ok"); process.exit(bad ? 1 : 0);
+})();
