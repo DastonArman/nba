@@ -75,7 +75,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed.",
+   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments.",
    "estimates": [{"what": "What counts as \"usual\" for a player early in the season rests on few games", "since": "2026-12-23", "ends": "Blend with last season"}],
    "next": "Check the live reasons against the box score for points off turnovers. Finals were fixed Dec 27; during a game the reasons still count plays while the table uses the box score.",
    "files": ["src/livewhy.ts"],
