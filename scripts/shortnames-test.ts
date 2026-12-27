@@ -10,7 +10,7 @@ for (const [full, s] of [["Kevin Durant", "KD"], ["Victor Wembanyama", "Wemby"],
 // suffixes, accents, particles, double names
 is("Kelly Oubre Jr.", "Oubre"); is("Jaren Jackson Jr.", "Jaren Jackson"); is("Tristan da Silva", "Da Silva"); is("Nickeil Alexander-Walker", "Alexander-Walker"); is("P.J. Washington", "PJ Washington"); is("De'Aaron Fox", "Fox"); is("Nene", "Nene"); is("?", "?");
 // a namesake never borrows a star's name, on the list or not
-is("Bronny James", "Bronny"); is("Mikal Bridges", "Bridges"); is("Miles Bridges", "Miles Bridges"); is("Sion James", "Sion James"); is("Justin Edwards", "Justin Edwards"); is("Seth Curry", "Seth Curry"); is("Thanasis Antetokounmpo", "Thanasis Antetokounmpo"); is("Keegan Murray", "Keegan Murray"); is("Donovan Mitchell", "Mitchell"); is("Ajay Mitchell", "Ajay Mitchell"); is("Mitchell Robinson", "Mitchell Robinson");
+is("Bronny James", "Bronny"); is("Mikal Bridges", "Bridges"); is("Miles Bridges", "Miles Bridges"); is("Sion James", "Sion James"); is("Justin Edwards", "Justin Edwards"); is("Seth Curry", "Seth Curry"); is("Thanasis Antetokounmpo", "Thanasis Antetokounmpo"); is("Jamal Murray", "Jamal Murray"); is("Michael Porter Jr.", "MPJ"); is("Tari Eason", "Eason"); is("Keegan Murray", "Keegan Murray"); is("Donovan Mitchell", "Mitchell"); is("Ajay Mitchell", "Ajay Mitchell"); is("Mitchell Robinson", "Mitchell Robinson");
 // someone nobody has heard of yet
 is("Bennett Stirtz", "Stirtz"); is("Some Johnson", "Some Johnson");
 

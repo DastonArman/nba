@@ -7,7 +7,7 @@
  *  3. A last name that says nothing alone (shared, someone else's first name, a city or a plain word) shows the full name.
  *
  * Chosen Dec 27 2026 from how the library's hosts say each name, counted only in episodes that say his full name and no namesake's. Transcripts misspell bare
- * first names ("Shea", "Denny", "Io"), so those spellings were counted too. Daston's own picks are marked: don't change them.
+ * first names ("Shea", "Denny"), so those spellings were counted too. A role player only hosts call by his first name (Ayo, Tari, Svi) keeps his last name. Daston's own picks are marked: don't change them.
  */
 import { normName } from "../stats/src/norm";
 
@@ -18,9 +18,9 @@ export const CALLED: Record<string, string> = {
   // hosts use this far more than the last name
   "stephen curry": "Steph", "giannis antetokounmpo": "Giannis", "lamelo ball": "LaMelo", "anthony edwards": "Ant", "kawhi leonard": "Kawhi", "draymond green": "Draymond", "klay thompson": "Klay", "ausar thompson": "Ausar", "zion williamson": "Zion",
   "cade cunningham": "Cade", "chet holmgren": "Chet", "bam adebayo": "Bam", "paolo banchero": "Paolo", "franz wagner": "Franz", "scoot henderson": "Scoot", "deni avdija": "Deni", "og anunoby": "OG", "trae young": "Trae", "anthony davis": "AD",
-  "karl anthony towns": "KAT", "kentavious caldwell pope": "KCP", "jabari smith": "Jabari", "tari eason": "Tari", "yaxel lendeborg": "Yaxel", "brandin podziemski": "Podz", "ayo dosunmu": "Ayo", "sandro mamukelashvili": "Mamu", "svi mykhailiuk": "Svi", "bronny james": "Bronny",
+  "karl anthony towns": "KAT", "kentavious caldwell pope": "KCP", "michael porter": "MPJ", "yaxel lendeborg": "Yaxel", "brandin podziemski": "Podz", "sandro mamukelashvili": "Mamu", "bronny james": "Bronny",
   // the one people mean by a shared last name; the others show their full name
-  "donovan mitchell": "Mitchell", "jamal murray": "Murray", "scottie barnes": "Barnes", "dylan harper": "Harper", "norman powell": "Powell", "michael porter": "Porter", "brandon ingram": "Ingram", "andrew nembhard": "Nembhard", "reed sheppard": "Sheppard",
+  "donovan mitchell": "Mitchell", "scottie barnes": "Barnes", "dylan harper": "Harper", "norman powell": "Powell", "brandon ingram": "Ingram", "andrew nembhard": "Nembhard", "reed sheppard": "Sheppard",
   "darryn peterson": "Peterson", "brook lopez": "Lopez", "max christie": "Christie", "dillon brooks": "Brooks", "mikal bridges": "Bridges",
   // a full name, the way it is said
   "naz reid": "Naz Reid", "herbert jones": "Herb Jones", "cameron johnson": "Cam Johnson", "cameron thomas": "Cam Thomas", "robert williams": "Rob Williams", "moritz wagner": "Mo Wagner", "p j washington": "PJ Washington", "yanic konan niederhauser": "Niederhauser",
@@ -28,7 +28,7 @@ export const CALLED: Record<string, string> = {
 const set = (s: string) => new Set(s.split(" "));
 /** Last names that don't say who on their own. Surnames of the players above are added by the code. */
 const VAGUE = new Set([
-  ...set("johnson wiggins wilson carter george harper robinson white williams brown mann nelson porter sharpe allen anderson miller collins jones smith bryant thomas martin green reed jackson nance walker dunn spencer black gillespie champagnie davis king lee hill moore scott taylor clark"), // shared now, or common enough that the next draft brings another
+  ...set("johnson wiggins wilson carter george harper robinson white williams brown mann nelson porter sharpe allen anderson miller collins jones smith bryant thomas martin green reed jackson murray nance walker dunn spencer black gillespie champagnie davis king lee hill moore scott taylor clark"), // shared now, or common enough that the next draft brings another
   ...set("dennis austin cooper payton grant ryan jordan isaac bradley walter paul james harrison"), // someone else's first name
   ...set("joe washington battle post love wade houston hall small key fall dick jerome"), // a plain word, a city, or a retired star
 ]);
