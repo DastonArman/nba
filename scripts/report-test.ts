@@ -6,7 +6,7 @@ import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V,
 import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
 import { reportProblems, syncCheck } from "../src/synccheck";
 import { gameFragment, renderGame } from "../src/live";
-import { luckTake, luckText, luckVerdict, topLines } from "../src/livewhy";
+import { ftEdge, luckTake, luckText, luckVerdict, topLines } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -60,6 +60,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     ok(/close to even: Knicks 104, Spurs 102/.test(luckVerdict({ home: 104, away: 102 }, { home: 91, away: 93 }, { home: "Knicks", away: "Spurs" })) && /Both teams shot cold, the Knicks more so/.test(says(104, 102)) && /Knicks probably win/.test(says(104, 95)) && /Jazz still win, and by more/.test(says(91, 101)) && /Neither team/.test(says(92, 95)), "the words fit the numbers");
     const N = { home: "Dallas", away: "Phoenix" }, take = (h: number, a: number, rh: number, ra: number, live = true) => luckTake({ home: h, away: a }, { home: rh, away: ra }, N, live);
     ok(take(97, 99, 102, 105) === "Shooting luck is about even so far." && take(104, 95, 102, 105) === "Luck is helping Phoenix more. Without it, Dallas by 9." && take(100, 101, 100, 112) === "Luck is helping Phoenix more. Without it, a toss-up." && take(100, 112, 100, 104) === "Bad luck is hurting Phoenix more. Without it, Phoenix by 12." && take(100, 110, 100, 100) === "Luck is helping Dallas more. Without it, Phoenix by 10." && take(98, 90, 80, 100, false) === "Luck helped Phoenix more. Without it, Dallas by 8.", "the takeaway fits the numbers");
+    ok(ftEdge({ m: 26, a: 33 }, { m: 13, a: 17 }, 5) === "More trips to the line" && ftEdge({ m: 20, a: 21 }, { m: 14, a: 20 }, -4) === "Better free-throw shooting" && ftEdge({ m: 18, a: 20 }, { m: 17, a: 26 }, 1) === "Better free-throw shooting", "the free-throw reason is the one the numbers support");
     ok(reportProblems({ ...r, luck: { ...l, home: l.home + 9 } }).some((x) => /luck-adjusted/.test(x)), "the daily check catches one that drifts");
   }
   ok(r.night === "2026-12-23" && r.season === "2026-27" && r.phase === "regular" && r.v === REPORT_V && r.usual === "before", "filed under the night it was watched");

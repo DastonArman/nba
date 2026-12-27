@@ -391,8 +391,8 @@ export function explain(g: WhyInput): Why | null {
   const ord = (r: WhyRow) => (r.tag === "Fouls" ? 2 : r.side === ahead ? 0 : 1);
   pick.sort((a, b) => ord(a) - ord(b) || +named.has(b) - +named.has(a) || size(b) - size(a));
   const heads = { home: "", away: "" }, tr = other(ahead), aw = W[ahead];
-  heads[ahead] = !margin ? `Working for ${W[ahead].n}` : live ? `Why ${aw.n} ${has(aw, "leads", "lead")}` : `Why ${aw.n} won`;
-  heads[tr] = margin && Math.abs(margin) <= 8 ? `${live ? "Keeping" : "Kept"} ${W[tr].n} close` : `${live ? "Working" : "Worked"} for ${W[tr].n}`;
+  heads[ahead] = !margin ? `What's working for ${W[ahead].n}` : live ? `Why ${aw.n} ${has(aw, "leads", "lead")}` : `Why ${aw.n} won`;
+  heads[tr] = margin && Math.abs(margin) <= 8 ? `${live ? "Keeping" : "Kept"} ${W[tr].n} close` : `What${live ? "'s working" : " worked"} for ${W[tr].n}`;
 
   const diff = [{ x: 0, y: 0 }]; // home margin after every basket
   for (const e of sc) if (e.t >= diff[diff.length - 1].x) diff.push({ x: e.t, y: e.home - e.away });
@@ -401,20 +401,26 @@ export function explain(g: WhyInput): Why | null {
   const sid = star && star.big! >= 2 ? star.key.split(":")[1] : "", sp = sid ? box.players.get(sid) : undefined;
   const text = sp && sp.pts >= 16 + 16 * now1 && frac >= 0.4 ? `${V.text} ${nm(sid)} ${live ? "has" : "had"} ${sp.pts} for ${W[sp.side].n}.` : V.text;
   const edges: Record<HA, string[]> = { home: [], away: [] };
-  for (const c of V.cites) { const t = c.f === "mix" ? mixEdge(rows.find((r) => r.tag === "Shot selection" && r.side === c.side)?.fact) : c.text; if (!edges[c.side].includes(t)) edges[c.side].push(t); }
+  for (const c of V.cites) { const o = other(c.side), t = c.f === "mix" ? mixEdge(W[o].n, rows.find((r) => r.tag === "Shot selection" && r.side === c.side)?.fact) : c.f === "ftall" ? ftEdge(box.teams[c.side].ft, box.teams[o].ft, (c.side === "home" ? 1 : -1) * (parts.ft - parts.ftmake)) : c.text; if (!edges[c.side].includes(t)) edges[c.side].push(t); }
+  for (const s of ["home", "away"] as const) { const two = V.cites.filter((c) => c.side === s).slice(0, 2).map((c) => c.f).sort().join(); if (two === "threes,twos") edges[s].splice(0, 2, "Better shooting inside and out"); }
   if (sp && text !== V.text) edges[sp.side].push(`${nm(sid)}'s ${sp.pts} points`);
-  const none = !edges.home.length && !edges.away.length, note = [/^Too early/.test(V.text) ? "It's too early to say why." : / all but over\./.test(V.text) ? "It's all but over." : /the whole gap/.test(V.text) ? `Threes ${live ? "are" : "were"} the whole difference.` : none ? (Math.abs(margin) <= 3 ? "Neither team has a real edge anywhere." : "There is no single big reason.") : "", V.text.match(/ESPN's model[^.]*\./)?.[0] ?? ""].filter(Boolean).join(" ");
+  const none = !edges.home.length && !edges.away.length, note = [/^Too early/.test(V.text) ? "It's too early to say why." : / all but over\./.test(V.text) ? "It's all but over." : /the whole gap/.test(V.text) ? `Threes ${live ? "are" : "were"} the whole difference.` : none ? (Math.abs(margin) <= 3 ? "Neither team has a real edge anywhere." : "No single big reason.") : "", V.text.match(/ESPN's model[^.]*\./)?.[0] ?? ""].filter(Boolean).join(" ");
   return { verdict: text, edges, note, heads, cites: V.cites.map(({ f, side }) => ({ f, side })), rows: pick, ...lineTitle(g, evs, sc, W), line, diff, parts, margin };
 }
 
 /* ---------- verdict ---------- */
 interface Cite { f: F; side: HA; /** the edge on its own, for the line under the headline */ text: string }
 /** "Better shots" reads as shots that went in, so say which shots: taken from the row under it, so the two can't differ. */
-function mixEdge(fact?: string): string {
+function mixEdge(them: string, fact?: string): string {
   const n = (fact?.match(/\d+(?= |\.)/g) ?? []).map(Number); if (!fact || n.length < 2 || n[0] <= n[1]) return EDGE.mix;
-  return /at the rim/.test(fact) ? "More shots at the rim" : /threes taken/.test(fact) ? "More three-point tries" : "Fewer mid-range shots";
+  return /at the rim/.test(fact) ? "More shots at the rim" : /threes taken/.test(fact) ? "More three-point attempts" : `${cap(them)} settling for mid-range shots`;
 }
-const EDGE: Record<Exclude<F, "threes" | "twos">, string> = { mix: "Better shot selection", oreb: "More offensive rebounds", to: "Fewer turnovers", ftall: "More free-throw points" };
+/** Free throws the way a fan says it: did they get there more, or make more of them? `trips` is how much more of the edge came from getting there. */
+export function ftEdge(us: ShotBase, them: ShotBase, trips: number): string {
+  const more = us.a > them.a, better = us.m * them.a > them.m * us.a;
+  return more && (trips >= 0 || !better) ? "More trips to the line" : better ? "Better free-throw shooting" : EDGE.ftall;
+}
+const EDGE: Record<Exclude<F, "threes" | "twos">, string> = { mix: "Better shot selection", oreb: "More offensive rebounds", to: "Fewer turnovers", ftall: "More made free throws" };
 const FACT: F[] = ["threes", "twos", "mix", "oreb", "to", "ftall"];
 function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac: number, left: number, over: boolean, wp: number | null, W: Record<HA, { n: string; pl: boolean }>, r3: { side: HA; d: number }[], hasRow: (f: F, s: HA) => boolean, rimLed: boolean, p3: Record<HA, number>): { text: string; cites: Cite[] } {
   const cites: Cite[] = [];
@@ -426,8 +432,8 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
     const say = (text: string, edge = cap(text)) => { cites.push({ f, side: s, text: edge }); return text; };
     if (f === "threes") { // both teams hot, or both cold: naming one side's shooting would contradict the row under it
       const hot = res(s) >= -res(o); if ((hot ? res(o) >= 2 : res(s) <= -2) && p3[s] > p3[o]) return say("better three-point shooting");
-      return hot ? say("hot threes", "Hot three-point shooting") : say(`${poss(W[o])} cold threes`, `${cap(W[o].n)} missing threes`); }
-    if (f === "twos") return say(rimLed ? "better finishing at the rim" : "better two-point shooting");
+      return hot ? say("hot threes", "Hot three-point shooting") : say(`${poss(W[o])} cold threes`, `${cap(W[o].n)} going cold from three`); }
+    if (f === "twos") return say(rimLed ? "better finishing at the rim" : "better shooting inside the arc");
     if (f === "mix") return say("better shot selection", EDGE.mix);
     if (f === "oreb") return say("the offensive glass", EDGE.oreb);
     if (f === "to") return say(`${poss(W[o])} turnovers`, EDGE.to);
@@ -437,7 +443,7 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
   const list = (xs: { f: F }[], s: HA) => { const y = xs.slice(0, 2).map((x) => phrase(x.f, s)); return xs.slice(0, 2).map((x) => x.f).sort().join() === "threes,twos" ? "better shooting inside and out" : y.join(" and "); };
   const out = (text: string) => ({ text, cites });
   const l = W[L], t = W[T], lp = wp == null ? null : L === "home" ? wp : 1 - wp;
-  const model = !live || lp == null || frac > 0.9 ? "" : lp <= 0.45 && m >= 3 ? ` ESPN's model still favors ${t.n}.` : m <= 5 && Math.max(lp, 1 - lp) >= 0.78 && frac < 0.75 ? ` ESPN's model leans hard to ${lp > 0.5 ? l.n : t.n}.` : "";
+  const model = !live || lp == null || frac > 0.9 ? "" : lp <= 0.45 && m >= 3 ? ` ESPN's model still favors ${t.n}.` : m <= 5 && Math.max(lp, 1 - lp) >= 0.78 && frac < 0.75 ? ` ESPN's model strongly favors ${lp > 0.5 ? l.n : t.n}.` : "";
   if (live && frac < 0.12) return out(`Too early to read much into it.${model}`);
   if (over) { const xs = rank(1, 5); return out(`${cap(l.n)} by ${m}, and it's all but over.${xs.length ? ` ${cap(list(xs, L))} did the damage.` : ""}`); }
   const up = rank(1, 3), dn = rank(-1, 3);
@@ -470,11 +476,11 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
 export function topLines(g: { state: string; home: WhySide; away: WhySide }, edges: Record<HA, string[]>): { head: string; under: { label: string; text: string }[] } {
   const m = g.home.score - g.away.score, live = g.state === "in", L: HA = m > 0 ? "home" : "away", n = Math.abs(m), low = (x: string) => (EDGE_WORDS.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
   const list = (s: HA) => edges[s].slice(0, 2).map(low).join(" and "), line = (s: HA, label: string) => (edges[s].length ? [{ label, text: cap(list(s)) }] : []);
-  if (!m) return { head: "Tied game", under: (["away", "home"] as const).flatMap((s) => line(s, `Helping ${who(g[s]).n}`)) };
+  if (!m) return { head: "Tied game", under: (["away", "home"] as const).flatMap((s) => line(s, `What's working for ${who(g[s]).n}`)) };
   const l = who(g[L]), t = who(g[other(L)]).n;
-  return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${edges[L].length ? ` thanks to ${list(L)}` : ""}`, under: line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `${live ? "Working" : "Worked"} for ${t}`) };
+  return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${edges[L].length ? ` thanks to ${list(L)}` : ""}`, under: line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`) };
 }
-const EDGE_WORDS = /^(?:Better|More|Fewer|Hot) /;
+const EDGE_WORDS = /^(?:Better|More|Fewer|Hot|The) /;
 
 /* ---------- win line: x by game clock, title = its takeaway, labels on the swings ---------- */
 function winLine(g: WhyInput, evs: Ev[]): { x: number; p: number }[] {
