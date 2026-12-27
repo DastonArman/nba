@@ -33,9 +33,9 @@
 - E4. An estimate says it is one, where it is shown.
 
 **A page**
-- P1. At 390 px wide nothing is cut off, overlaps, scrolls sideways or breaks inside a word.
+- P1. At 390 px wide nothing is cut off, overlaps, scrolls sideways or breaks inside a word. `node scripts/layout-check.mjs <page>` finds overlapping and runaway text at 320 and 390 px.
 - P2. A friend opening it for the first time understands it: a fan's words, no internal terms, no raw times or codes.
-- P3. It has the site's look: square corners, the stone and walnut palette, red only for a judgment.
+- P3. It has the site's look, "The line" (his pick, Dec 27 2026): white, one typeface (Wix Madefor Display), text 14 px or larger, no boxes inside boxes. A team's color means only that team, yellow only our own judgment, red only something broken. Games are drawn as their line, home above. Explanations open in the slide-up card (`opens` in `src/ui.ts`). Anything to tap is at least 44 px tall.
 - P4. Empty, waiting, failed and not-found states say what is going on and what to do next.
 - P5. Nobody waits for something that could have been prepared.
 

@@ -58,7 +58,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     const l = r.luck!, real = { home: r.home.score, away: r.away.score }, o = { home: "Knicks", away: "Jazz" }, html = renderGame(r), says = (h: number, a: number) => luckVerdict({ home: h, away: a }, { home: 91, away: 93 }, o);
     ok(Math.abs(l.home - l.away - (real.home - real.away - r.why!.parts.threes - r.why!.parts.ftmake)) <= 1.01, `the shooting luck-adjusted score matches the margin split (${luckText(l, o)})`);
     ok(l.breaks.length === r.period - 1 && l.breaks.every((b) => b.real.home > 0 && Math.abs(b.luck.home - b.real.home) < 25), "it is there at each break too");
-    ok(html.split("Shooting luck-adjusted</span>").length === 2 && html.includes(`<small>UTAH</small><u style="border-color:${r.away.color}">${l.away}</u>`) && html.includes(`>${l.home}</u><small>NY</small>`) && html.includes(`Shooting luck-adjusted score: ${luckText(l, { home: "NY", away: "UTAH" })}.`) && gameText(r).includes(luckText(l, o)), "the page, its reasons and the writers' notes give the same one");
+    ok(html.split("Shooting luck-adjusted<i").length === 2 && html.includes(`<b>${l.home}</b><span>Shooting luck-adjusted`) && html.includes(`</i></span><b>${l.away}</b></button>`) && html.includes(`Shooting luck-adjusted score: ${luckText(l, { home: "NY", away: "UTAH" })}.`) && gameText(r).includes(luckText(l, o)), "the page, its reasons and the writers' notes give the same one");
     ok(!/Usual for these shooters: |would be normal|[Nn]ormal shooting/.test(html + gameText(r)), "no reason counts the shots that should have gone in");
     ok(/close to even: Knicks 104, Spurs 102/.test(luckVerdict({ home: 104, away: 102 }, { home: 91, away: 93 }, { home: "Knicks", away: "Spurs" })) && /Both teams shot cold, the Knicks more so/.test(says(104, 102)) && /Knicks probably win/.test(says(104, 95)) && /Jazz still win, and by more/.test(says(91, 101)) && /Neither team/.test(says(92, 95)), "the words fit the numbers");
     const N = { home: "Dallas", away: "Phoenix" }, take = (h: number, a: number, rh: number, ra: number, live = true) => luckTake({ home: h, away: a }, { home: rh, away: ra }, N, live);
@@ -70,7 +70,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     const totals: any = [0, 1, 2, 3, 4].map((k) => [`league:${k}`, { r: 0, w: 5000, d: 20800 }]), x = copy(inputs); x.base.shots = { totals, final: null };
     const g = buildReport(x, 0), l = g.luck!, html = renderGame(g), short = `Shooting luck-adjusted score: ${luckText(l, { home: "NY", away: "UTAH" })}.`;
     ok(l.sd! > 1.5 && l.sd! < 5 && (l.home !== r.luck!.home || l.away !== r.luck!.away), `the model gives its own score and a spread (${JSON.stringify([l.away, l.home, l.sd])})`);
-    ok(html.includes(`>${l.home}</u><small>NY</small>`) && JSON.stringify(g.why!.rows).includes(short) && gameText(g).includes(luckText(l, { home: "Knicks", away: "Jazz" })) && /can't see how open/.test(html + gameText(g)) && !/ignores defense|doesn't account for defense/.test(html + gameText(g)), "the page, its reasons and the notes give the model's score, with the right limits");
+    ok(html.includes(`<b>${l.home}</b><span>Shooting luck-adjusted`) && JSON.stringify(g.why!.rows).includes(short) && gameText(g).includes(luckText(l, { home: "Knicks", away: "Jazz" })) && /can't see how open/.test(html + gameText(g)) && !/ignores defense|doesn't account for defense/.test(html + gameText(g)), "the page, its reasons and the notes give the model's score, with the right limits");
     const hs = g.home.score, as = g.away.score, plays = x.espn.plays, at = { home: g.home.id, away: g.away.id, season: "2026-27", day: tip / 864e5 };
     const own = copy(x.espn); own.plays[own.plays.length - 1].homeScore = hs; own.plays[own.plays.length - 1].awayScore = as; const j = judge(new Map(totals), WEIGHTS, readShots(statPlays(own, ID).game), at, { home: hs, away: as });
     ok(Math.round(j.home) === l.home && Math.round(j.away) === l.away, "the site and the stats job read the same shots and get the same score");
@@ -143,7 +143,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
 
   /* ---------- the page ---------- */
   const html = await gameFragment(b.env, ID, { fetcher: quiet });
-  ok(html === renderGame((await readReport(b.env, ID))!) && /What decided it/.test(html) && /17 of 46/.test(html) && /data-state="post"/.test(html), "the game page shows the saved report, with no fetch and no Start tap");
+  ok(html === renderGame((await readReport(b.env, ID))!) && /Why Utah won/.test(html) && /17 of 46/.test(html) && /data-state="post"/.test(html), "the game page shows the saved report, with no fetch and no Start tap");
   /* ---------- the same game in words ---------- */
   const text = gameText(r), at = new Date("2026-12-24T17:00:00Z");
   ok(/Dec 23: Utah Jazz 127, New York Knicks 114 \(at New York Knicks\)/.test(text) && /threes UTAH 51 \(17 of 46\), NY 42 \(14 of 44\)/.test(text) && text.includes(r.why!.verdict) && r.why!.rows.every((x) => text.includes(x.fact)), "the words carry the report's own numbers and reasons");
