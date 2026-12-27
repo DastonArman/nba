@@ -14,8 +14,9 @@ import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
+import { finalLuck, modelGame, SHOT_MODEL, shotTotals } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
-import { boxFrom, luckScore, luckTake, LUCK_NOTE, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
+import { boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -247,10 +248,12 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const counted = state === "post" && evs.length && players.some((p) => p.fga > 0) ? matchBox(evs, players).evs : evs;
   // the plays can trail the score box by a basket, so a live read always takes the score the page shows: it once said "Tied" beside 105-102
   const teams = state === "pre" ? null : parseTeamLines(j, home.id), offTo = state === "post" && teams && teams.home.offTo + teams.away.offTo > 0 ? { home: teams.home.offTo, away: teams.away.offTo } : undefined;
-  const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: state === "in" || counted !== evs ? home.score : le.home }, away: { ...away, score: state === "in" || counted !== evs ? away.score : le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, counted, offTo, base: whyBase });
+  const now = { home: home.score, away: away.score }, sb = whyBase.shots, model = sb?.totals && le ? modelGame(j, sb.totals, { home: home.id, away: away.id, season: seasonOf(new Date(comp.date)), tip: String(comp.date) }) : null;
+  const adj = (state === "post" && sb?.final) || (model && model(now)) || null;
+  const why = state === "pre" || !le ? null : whyNow({ luck: adj ?? undefined, state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: state === "in" || counted !== evs ? home.score : le.home }, away: { ...away, score: state === "in" || counted !== evs ? away.score : le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, counted, offTo, base: whyBase });
   // same leader, one basket apart: the headline follows the score box above it
   const box = home.score - away.score, last = why ? why.diff[why.diff.length - 1].y : 0; if (why && box && Math.sign(box) === Math.sign(last) && Math.abs(box - last) <= 4) why.verdict = why.verdict.replace(/\bby \d+/, `by ${Math.abs(box)}`);
-  const enough = le && (state === "post" || le.t >= 360) && why, luck: LiveGame["luck"] = enough ? { ...luckScore(boxFrom(counted), whyBase, { home: home.score, away: away.score }), breaks: Array.from({ length: le.period - 1 }, (_, i) => { const past = evs.filter((e) => e.period <= i + 1), end = past[past.length - 1], real = { home: end?.home ?? 0, away: end?.away ?? 0 }; return { period: i + 1, real, luck: luckScore(boxFrom(past), whyBase, real) }; }) } : null;
+  const enough = le && (state === "post" || le.t >= 360) && why, luck: LiveGame["luck"] = enough ? { ...(adj ?? luckScore(boxFrom(counted), whyBase, now)), breaks: adj && !model ? [] : Array.from({ length: le.period - 1 }, (_, i) => { const past = evs.filter((e) => e.period <= i + 1), end = past[past.length - 1], real = { home: end?.home ?? 0, away: end?.away ?? 0 }; return { period: i + 1, real, luck: model ? model(real, i + 1) : luckScore(boxFrom(past), whyBase, real) }; }) } : null;
   return {
     luck, teams, points: evs.length ? sources(counted) : null, second: evs.length ? boxFrom(counted).second : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
@@ -295,12 +298,21 @@ const baseCache = new Map<string, { at: number; v: Awaited<ReturnType<typeof bas
 
 /** ESPN ids of everyone in a game's box score. */
 export const idsIn = (j: any): string[] => (j?.boxscore?.players ?? []).flatMap((t: any) => (t.statistics?.[0]?.athletes ?? []).map((a: any) => String(a.athlete?.id ?? ""))).filter(Boolean);
+/** The shot model's side of one game; undefined while it is switched off, or when it can't be read (the page then shows the simple score). */
+export async function shotBase(db: D1Database | undefined, j: any, on = SHOT_MODEL): Promise<WhyBase["shots"]> {
+  const c = j?.header?.competitions?.[0], team = (s: string) => String((c?.competitors ?? []).find((t: any) => t.homeAway === s)?.team?.id ?? "");
+  if (!on || !db || !c?.date) return undefined;
+  try {
+    const [totals, final] = await Promise.all([shotTotals(db, idsIn(j), team("home"), team("away"), seasonOf(new Date(c.date))), finalLuck(db, String(j.header.id ?? ""))]);
+    return totals || final ? { totals, final } : undefined;
+  } catch (e) { console.warn("shot model not read:", e); return undefined; }
+}
 export async function loadGame(env: Env, id: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<LiveGame> {
   const j = await espnJson(`${ESPN}/summary?event=${encodeURIComponent(id)}`, fetcher, now.getTime());
   const ids = idsIn(j);
   let b = baseCache.get(id);
   if (!b || now.getTime() - b.at > 600_000 || b.v.map.size === 0) {
-    b = { at: now.getTime(), v: await baselines(env.STATS_DB, ids, seasonOf(now)).catch(() => ({ map: new Map<string, Baseline>(), asOf: null, why: emptyBase() })) };
+    b = { at: now.getTime(), v: await baselines(env.STATS_DB, ids, seasonOf(now)).then(async (v) => { v.why.shots = await shotBase(env.STATS_DB, j); return v; }).catch(() => ({ map: new Map<string, Baseline>(), asOf: null, why: emptyBase() })) };
     baseCache.set(id, b);
   }
   const g = parseSummary(j, b.v.map, now.getTime(), b.v.why);
@@ -491,7 +503,7 @@ function fullBox(g: LiveGame): string {
 
 /** The luck-adjusted score, right under the real one so the two read together. */
 const luckRow = (g: LiveGame) => { if (!g.luck) return ""; const l = g.luck, ink = inksOf(g), big = (s: "home" | "away") => `<div><b>${l[s]}</b><span>${teamDot(ink[s])}${esc(nick(g[s]))}</span></div>`;
-  return opens("lk", `<b>${l.home}</b><span>Shooting luck-adjusted<i aria-hidden="true">i</i></span><b>${l.away}</b>`, "Shooting luck-adjusted score", `<div class="sv">${big("home")}${big("away")}</div><p>${esc(luckTake(l, { home: g.home.score, away: g.away.score }, { home: who(g.home).n, away: who(g.away).n }, g.state === "in"))}</p><p>${esc(LUCK_NOTE)}</p>`); };
+  return opens("lk", `<b>${l.home}</b><span>Shooting luck-adjusted<i aria-hidden="true">i</i></span><b>${l.away}</b>`, "Shooting luck-adjusted score", `<div class="sv">${big("home")}${big("away")}</div><p>${esc(luckTake(l, { home: g.home.score, away: g.away.score }, { home: who(g.home).n, away: who(g.away).n }, g.state === "in"))}</p><p>${esc(luckNote(l))}</p>`); };
 /** What the page says first after the score: one headline, then the other side's case. */
 function headline(g: LiveGame): string {
   const w = g.why; if (!w) return ""; if (!w.edges) return `<p class="vd">${esc(w.verdict)}</p>`; // a report saved before edges, until it is reworked
