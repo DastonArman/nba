@@ -62,7 +62,9 @@ export const LIST_CSS = `.dy{margin:4px 0 6px}.dy button{flex:1}#days[data-on=la
 @media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}}`;
 
 /** The switch, the taps and the line of wanted games. A tap must not move or cover anything, so the same spot always undoes it (Daston, Dec 27 2026): the line rides above the bottom bar at one fixed height, empty or not (it names the games and when they start, never how long two overlap, which he found not worth showing), and scripts/tap-check.mjs taps every game to prove it. The list replaces itself every 20 seconds, so all of it is put back after each refresh. Only where a game ends up is sent, a moment after the last tap. */
-export const LIST_JS = `{const D=document.getElementById("days"),L=document.getElementById("live"),mine={},wait={};let on="today",failed=false;
+export const LIST_JS = `{const D=document.getElementById("days"),L=document.getElementById("live"),mine={},wait={};let on=history.state?.day||"today",failed=false;
+// kept with this place in the history, so a reload for a new version of the site (or one the phone does by itself) comes back to the same night
+const keep=()=>history.replaceState({...history.state,day:on},"");
 const show=()=>{D.dataset.on=on;D.querySelectorAll(".dy button").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.d===on));if(b.dataset.d==="last")b.firstElementChild.textContent=D.dataset.last});
 const w=[];D.querySelectorAll(".vt").forEach(r=>{const p=mine[r.dataset.g];if(p&&p.till>Date.now())r.dataset.v=p.v;r.querySelectorAll("[data-to]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.to===r.dataset.v)));const v=r.dataset.v,x=r.dataset.x,yes=v==="1"||x==="1";r.classList.toggle("our",yes||(v!=="-1"&&x!=="-1"&&r.dataset.p==="1"));if(yes)w.push({t:r.dataset.t,n:r.dataset.n})});
 const y=document.getElementById("yp");if(!y)return;const say=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;y.append(e)};y.textContent="";
@@ -70,6 +72,7 @@ if(failed)return say("span","Couldn’t save that tap. Try again.");if(!w.length
 say("b","Watching: "+w.map(x=>x.n+" "+x.t).join(", "));};
 const post=(g,o)=>fetch("/api/taps",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:g,tap:mine[g].v}),...o});
 const send=async(g,was)=>{const v=mine[g].v;try{const r=await post(g);if(r.status===401){location.href="/";return}if(!r.ok)throw 0;if(mine[g].v===v)mine[g].till=Date.now()+3e4}catch(e){if(mine[g].v!==v)return;mine[g]={v:was,till:Date.now()+3e4};failed=true;show()}};
-D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;show();return}const b=e.target.closest("[data-to]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,n=v===+b.dataset.to?0:+b.dataset.to,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show()});
+D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();return}const b=e.target.closest("[data-to]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,n=v===+b.dataset.to?0:+b.dataset.to,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show()});
 when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}});
+when(window,"pageshow",keep);
 new MutationObserver(show).observe(L,{childList:true});show()}`;

@@ -66,6 +66,12 @@ const tests = {
       ok(seen.at(-1)[0] === "home" && seen.filter((s) => s[0] === "home").every((s) => s[1] === y), "and never shows at another spot", JSON.stringify(seen.slice(0, 8))); ok(seen.filter((s) => s[0] === "game").every((s) => s[1] === g), "and the one being left doesn't jump first", JSON.stringify(seen.slice(0, 8))); await p.goForward(); await p.waitForTimeout(400); ok(await t.y() === g, "forward too", `${await t.y()} not ${g}`); await t.done();
     }
   },
+  async "a new version while on Last night"() {
+    const t = await visit(), { p } = t, on = () => p.getAttribute("#days", "data-on"), reloaded = async () => { await p.waitForFunction(() => window.same === undefined); await p.waitForSelector("#days[data-on]"); };
+    await p.click('[data-d="last"]'); await p.locator('main a[href="/rankings"]').click(); await t.at("/rankings"); build = "newer"; await p.goBack(); await reloaded(); ok(await t.at("/") && await on() === "last", "back on Last night, the reload for a new version stays there", await on());
+    await p.evaluate(() => { window.same = true; }); await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); ok(await on() === "last" && await t.same(), "and so does the Games tab"); build = "newest"; await p.evaluate(() => dispatchEvent(new Event("online"))); await reloaded(); ok(await on() === "last", "also when it reloads there", await on());
+    await p.click('[data-d="today"]'); await p.reload(); await p.waitForSelector("#days[data-on]"); ok(await on() === "today", "Today is kept the same way"); await t.done();
+  },
   async "opened on a game"() { const t = await visit("/game/401900003"); await t.p.click("main .back"); ok(await t.at("/") && await t.same() && await t.on() === "Games", "the back arrow leads home when there is nothing to go back to"); await t.done(); },
   async "updates only while showing"() {
     const t = await visit("/", { clock: true }), { p } = t, polls = () => hits.filter((h) => h === "/api/live/board").length;
