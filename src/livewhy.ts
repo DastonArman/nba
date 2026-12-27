@@ -160,7 +160,7 @@ export function decompose(box: Box, b: WhyBase): Record<string, number> {
 /* ---------- the score with normal shooting ---------- */
 export type LuckScore = Record<HA, number>;
 /** What LuckScore changes, in the words the page shows. */
-export const LUCK_NOTE = "Estimate: season-average threes and free throws";
+export const LUCK_NOTE = "Rough estimate: only adjusts threes and free throws, ignores defense";
 /**
  * The score if every three and free throw had gone in at the shooter's season rate, on the same shots. Twos stay as they were: the defense has a big say in those.
  * The only home of this number. A better model of each shot's value goes in here, and every page, note and test follows.
@@ -178,7 +178,7 @@ export function luckVerdict(l: LuckScore, real: Record<HA, number>, n: Record<HA
   const word = (s: HA) => (hot(s) > 0 ? "hot" : "cold"), a: HA = Math.abs(up(w)) >= Math.abs(up(o)) ? w : o, b = other(a);
   const how = !hot(w) && !hot(o) ? "Neither team was far from its usual shooting." : hot(w) === hot(o) ? `Both teams shot ${word(w)}${Math.abs(up(a) - up(b)) >= 2 ? `, the ${n[a]} more so` : ""}.` : hot(a) && hot(b) ? `The ${n[a]} shot ${word(a)} and the ${n[b]} shot ${word(b)}.` : `The ${n[a]} shot ${word(a)}.`;
   const then = Math.abs(is) <= 2 ? `With normal shooting it is close to even: ${score}.` : is < 0 ? `With normal shooting the ${n[o]} probably win: ${score}.` : `With normal shooting the ${n[w]} still win${Math.abs(is - was) <= 3 ? " by about the same" : is < was ? ", but it is closer" : ", and by more"}: ${score}.`;
-  return `${how} ${then}`;
+  return `${how} ${then} This is a rough estimate that ignores defense.`;
 }
 
 /* ---------- words ---------- */
