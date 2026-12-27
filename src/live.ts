@@ -13,6 +13,7 @@ import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
+import { luckSwitch } from "./luckswitch";
 import { boxFrom, luckScore, LUCK_NOTE, matchBox, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
@@ -301,7 +302,7 @@ export async function loadGame(env: Env, id: string, fetcher: typeof fetch = fet
   }
   const g = parseSummary(j, b.v.map, now.getTime(), b.v.why);
   g.baseAsOf = b.v.asOf;
-  return g;
+  return (await luckSwitch(env, [g]))[0];
 }
 
 export function trimQuote(t: string, max = 260): string {

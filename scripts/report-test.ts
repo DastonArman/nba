@@ -84,6 +84,9 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   const t3 = await reportTick(a.env, new Date(night.getTime() + 4 * 3600_000), fetcher), s3 = (await readReport(a.env, ID))!;
   ok(t3?.saved.join() === ID && JSON.stringify(s3.why) === JSON.stringify(s1.why), "one later save picks up ESPN's corrections and keeps that night's averages");
   const t4 = await reportTick(a.env, new Date(night.getTime() + 9 * 3600_000), fetcher); ok(t4?.saved.length === 0, "then the game is settled");
+  { // the off switch: every reader loses the estimate at once, and gets it back
+    a.kb.exec("CREATE TABLE IF NOT EXISTS jobs_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT OR REPLACE INTO jobs_settings VALUES ('luck_score','off')"); const x = (await readReport(a.env, ID))!, [y] = await findReports(a.env, { teams: ["NY"] });
+    ok(!/normal shooting/i.test(renderGame(x) + gameText(x) + gameText(y)) && !reportProblems(x).length && x.why!.rows.length === s3.why!.rows.length, "off hides the estimate everywhere"); a.kb.exec("DELETE FROM jobs_settings WHERE key = 'luck_score'"); ok(/ignores defense/.test(renderGame((await readReport(a.env, ID))!)), "on again, and the page says how rough it is"); }
   a.kb.exec("UPDATE game_reports SET v = 0, facts = '{}' WHERE status = 'ok'"); const t5 = await reportTick(a.env, new Date(night.getTime() + 30 * 3600_000), quiet);
   ok(t5?.reworked.join() === ID && JSON.stringify((await readReport(a.env, ID))!.why) === JSON.stringify(s1.why), "a new version reworks saved games with no fetch");
   ok((await reportTick(a.env, new Date(night.getTime() + 61_000), fetcher)) === null, "runs every 5 minutes, not every minute");
