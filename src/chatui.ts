@@ -185,7 +185,7 @@ export function askPage(user: { id: string; name: string; team: string }, budget
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go"),fresh=$("#new"),again=$("#again");
 // one thing at a time: the question box steps aside for its answer, and comes back if there is none
 const busy=on=>{fresh.hidden=on;again.hidden=!on};
-const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(null,"","/ask");if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);q.focus()};fromHash();addEventListener("hashchange",fromHash);
+const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(history.state,"","/ask");if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);q.focus()};fromHash();when(window,"hashchange",fromHash);
 let mode="quick";try{mode=["deep","research"].includes(localStorage.getItem("nbaMode"))?localStorage.getItem("nbaMode"):"quick"}catch(e){}
 const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.sonnet_ok},replies=${!!budget.follow && budget.haiku_ok};
@@ -193,6 +193,8 @@ const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3||btn.disabled)return;btn.disabled=true;q.blur();busy(true);scrollTo(0,0);
  const c=card({question:text,model:"",who:${JSON.stringify(user.name)}});box.prepend(c);
  ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;if(c._done)q.value="";else busy(false)})};
+// a finished answer stays saved in case the page closes on it, so asking something else has to let go of it
+again.firstElementChild.addEventListener("click",()=>{if(!btn.disabled)try{localStorage.removeItem("nbaRun")}catch(e){}});
 resumeRun(box,after);if(box.children.length&&!q.value)busy(true);replyNote(box);
 q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});`;
   const shut = !!budget.closed || !budget.haiku_ok;
@@ -229,7 +231,7 @@ export function questionPage(runs: RunRow[], budget: { sonnet_ok: boolean; deepe
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
 RUNS.forEach((r,i)=>{if(i&&r.deeper)r.label="Go deeper";box.appendChild(card(r))});
-RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,()=>location.reload()))}});
+RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,redo))}});
 const haiku=box.firstChild;if(haiku&&!RUNS.some(r=>r.deeper))deeperBtn(haiku,${first.qid},box,${budget.sonnet_ok && !(budget.deeper_deep && first.deep)});
 if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.sonnet_ok}&&!ev.deep)};replyBox(box,${first.qid},${JSON.stringify(who)},done)}`;
   return page(first.question, `${nav("ask")}${back("/history", "Past questions")}<div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
