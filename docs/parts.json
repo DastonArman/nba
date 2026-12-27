@@ -373,6 +373,18 @@
    "tests": ["scripts/bigstories-test.ts"]
   },
   {
+   "id": "news",
+   "name": "News page",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [{"what": "The order is a story's size minus 10 points a day, a fade set by eye on the stories of Dec 24 to 27", "since": "2026-12-27", "ends": "Tuned on what he opens"}],
+   "next": "Look at a normal week, not the holidays. Then player quotes (he said 1 to 5 a day), and a plain line of our own under the top five, which his picked mock had.",
+   "files": ["src/news.ts"],
+   "pages": ["/news"],
+   "tests": ["scripts/news-test.ts"]
+  },
+  {
    "id": "ytwatch",
    "name": "Most-watched NBA videos on YouTube",
    "kind": "data",

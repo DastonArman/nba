@@ -14,6 +14,7 @@ import { askPage, historyPage, questionPage } from "./chatui";
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { boardFragment, gameFragment, gamePage, gamesPage, homeGames, nightPage } from "./live";
+import { newsPage } from "./news";
 import { build, loginPage, nav, page } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
@@ -121,6 +122,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1]));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));
   const bm = path.match(/^\/brief(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[1]));
+  if (path === "/news") return asVisitor(await newsPage(env, true));
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v ? await recentQuestions(env, me.id, q, before, 30) : [];
     return asVisitor(historyPage(rows, q, rows.length === 30 ? rows[rows.length - 1].at : null, "What you've asked on this device."));

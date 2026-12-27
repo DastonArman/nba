@@ -188,7 +188,7 @@ export function askPage(user: { id: string; name: string; team: string }, budget
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go"),view0=$("#askv");
 const openAsk=()=>{view0.showModal();q.focus()},shut=()=>view0.close();
 document.querySelectorAll(".askb").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();openAsk()}));$("#askx").onclick=shut;
-if(location.hash==="#ask"){history.replaceState(null,"","/");openAsk()}addEventListener("hashchange",()=>{if(location.hash==="#ask"){history.replaceState(null,"","/");openAsk()}});
+const fromHash=()=>{const h=location.hash;if(h!=="#ask"&&!h.startsWith("#ask="))return;history.replaceState(null,"","/");if(h.length>5)try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}openAsk()};fromHash();addEventListener("hashchange",fromHash);
 let mode="quick";try{mode=["deep","research"].includes(localStorage.getItem("nbaMode"))?localStorage.getItem("nbaMode"):"quick"}catch(e){}
 const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.sonnet_ok},replies=${!!budget.follow && budget.haiku_ok};

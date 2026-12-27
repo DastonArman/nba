@@ -2,6 +2,7 @@ import { iscTick, bskyTick, feedFailed } from "./kbbsky";
 import { bigStoriesTick, gameStoriesTick } from "./bigstories";
 import { hoopsTick } from "./kbhoops";
 import { fosTick } from "./kbfos";
+import { newsPage } from "./news";
 import { ytTick } from "./ytwatch";
 import { checkTick, checkAnswers } from "./kbanswercheck";
 import { glossaryTick } from "./kbglossary";
@@ -303,6 +304,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), peek: url.searchParams.get("story") === "1" };
     const bm = url.pathname.match(/^\/brief(?:\/(\d{4}-\d{2}-\d{2}))?$/);
     if (bm) return briefPage(env, bm[1]);
+    if (url.pathname === "/news") return newsPage(env, false);
     if (url.pathname === "/games") return gamesPage(env, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
     if (gn) return nightPage(env, gn[1], liveOpts.peek);
