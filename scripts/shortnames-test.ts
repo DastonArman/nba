@@ -24,4 +24,6 @@ says("Coach Mike Brown called James Harden over. Williams and Klay Thompson watc
 says('Redick said "Doncic is fine" and “Durant was great.” Durant agreed.', 'Redick said "Doncic is fine" and “Durant was great.” KD agreed.');
 says("Brownsville and Durant-like shots stay as they are.", "Brownsville and Durant-like shots stay as they are.");
 ok(inShort("Losing James hurts. Bronny James sat.", ["LeBron James", "Bronny James"]) === "Losing LeBron hurts. Bronny sat.", "James is LeBron, even with Bronny in the game");
+ok(inShort("Both missed stars: Luka Doncic and Joel Embiid. Doncic’s absence hurt.", ["Austin Reaves"]) === "Both missed stars: Luka and Joel Embiid. Luka’s absence hurt.", "a star who sat is in no box score and still gets his name");
+ok(inShort("Luka Doncic’s 30 and Michael Porter Jr.'s 20", ["Luka Dončić", "Michael Porter Jr."]) === "Luka’s 30 and MPJ's 20", "one player spelled two ways is one player", inShort("Luka Doncic’s 30 and Michael Porter Jr.'s 20", ["Luka Dončić", "Michael Porter Jr."]));
 console.log(`${n - fails}/${n} short name checks passed`); if (fails) process.exit(1);
