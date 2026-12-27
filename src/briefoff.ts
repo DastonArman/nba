@@ -26,7 +26,7 @@ const SYSTEM = `You write a one-minute brief on big NBA news off the court, for 
 
 You get up to ${MOST} stories, the biggest first. Each has its reports (N1, N2...), how sure it is, and current stats for its teams (S1, S2...).
 
-The lead is one story: the one that will change the most for a team or the league. It is usually the first.
+The lead is one story: of the biggest ones, the one that changes the most for a team's basketball, now or in the next few seasons. News that touches no team for years goes under also. A story marked talk never leads.
 - headline: what happened and why it matters, under 14 words. Name the team or person.
 - call: one short sentence of judgment, under 14 words: what to expect next. This is the only opinion line.
 - rows: 3 or 4 facts that explain it, most telling first. tag: 1 or 2 plain words, such as "Why now", "Way out", "Next". bold: the point, under 9 words. rest: one or two short sentences, under 26 words. One row says what it changes on the court: the team's play, roster, picks or options.
@@ -38,7 +38,9 @@ also: each other story, one row each, in the order given. Leave one out only if 
 
 Rules
 - Use only what the reports and stats say. Never add a fact, a name, a number or a cause from memory.
-- How sure it is matters. "confirmed": state it. "reported": state it as expected or reported, never as finished, unless the report says it is official. "talk": word it as a claim ("may", "is said to"), always.
+- How sure it is matters. "confirmed": state it. "reported": hedge once ("agreed to", "is expected to", "reportedly"), in the headline or the first row, then write plainly. "talk": word it as a claim ("may", "is said to"), always.
+- Give the consequence a fan would not work out alone: what a team can no longer do, what it still controls, who gains or loses minutes. After a signing or a trade, go straight to fit, age, health and cost. A stat goes in only if it explains the story.
+- If the reports leave something important open, one row says what is not known yet.
 - Plain words. Explain a cap rule by what it does to the team, or leave it out. No hype, no dashes between clauses.
 - One or two numbers a row. Copy them exactly. Write seasons as 2029-30 and money as "$15 million".
 - Never give a win-loss record, and never name a weekday: they are out of date by morning. Use the team's rank from the stats, and say what it ranks.
@@ -51,25 +53,29 @@ Answer with JSON only:
 /* ---------- what the writer reads ---------- */
 export interface OffRef extends Ref { standing?: BigStory["standing"] }
 export interface OffFacts { text: string; refs: Record<string, OffRef>; sources: Record<string, OffSource> }
+const plain = (t: string) => t.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, "&");
 const words = (s: string) => new Set((fold(s).match(/[a-z]{5,}/g) ?? []));
 export async function offFacts(env: Env, L: League, stories: BigStory[]): Promise<OffFacts> {
   const refs: Record<string, OffRef> = {}, sources: Record<string, OffSource> = {}, out: string[] = [], had = new Map<number, string>(); let n = 0, s = 0;
+  const sure = (st: BigStory): BigStory["standing"] => (st.happened ? st.standing : "talk");
   const room = Math.floor(NOTES / Math.max(1, stories.length + 1));
   for (const [sec, st] of stories.entries()) {
     const rows = (await env.DB.prepare(`SELECT i.id, i.title, i.url, i.published_at at, s.name show, g.text FROM items i JOIN sources s ON s.id = i.source_id JOIN segments g ON g.item_id = i.id
       WHERE i.id IN (SELECT value FROM json_each(?)) ORDER BY i.id, g.id`).bind(JSON.stringify(st.itemIds.slice(0, 4))).all<{ id: number; title: string; url: string | null; at: string; show: string; text: string }>()).results;
+    for (const r of rows) r.title = plain(r.title);
     const ids = st.itemIds.filter((id, i, a) => a.indexOf(id) === i && rows.some((r) => r.id === id)).slice(0, 4), most = Math.floor((sec ? room : 2 * room) / Math.max(1, ids.length)), lines: string[] = [], key = words(st.title);
     for (const id of ids) {
       const mine = rows.filter((r) => r.id === id), all = mine.map((r) => r.text.trim()).join("\n");
       // an article opens with its news; in a roundup or an episode only the parts that name the story count
       const text = (all.length <= most ? all : words(mine[0].title).size && [...key].filter((w) => words(mine[0].title).has(w)).length >= 2 ? all : mine.map((r) => r.text.trim()).filter((t) => [...words(t)].filter((w) => key.has(w)).length >= 2).join("\n") || all).slice(0, most);
-      const k = `N${++n}`; refs[k] = { text: `${mine[0].title}. ${text}`, sec, standing: st.standing }; had.set(id, k);
+      const k = `N${++n}`; refs[k] = { text: `${mine[0].title}. ${text}`, sec, standing: sure(st) }; had.set(id, k);
       sources[k] = { title: mine[0].title, show: showName(mine[0].show), date: mine[0].at.slice(0, 10), url: sourceLink(mine[0].url) };
       lines.push(`${k} (${mine[0].at.slice(0, 10)}, "${mine[0].title}"): ${text}`);
     }
     if (!lines.length) continue;
-    const stats = resolve(L, st.title).teams.slice(0, 2).map((t) => { const was = Object.keys(refs).find((r) => r[0] === "S" && refs[r].text.startsWith(t.name)); if (was) return `${was} is above.`; const k = `S${++s}`; refs[k] = { text: teamLine(L, t), ranks: t.rank, sec }; return `${k} ${refs[k].text}`; });
-    out.push(`# STORY ${out.length + 1} (${st.standing}): ${st.title}\n${lines.join("\n\n")}${stats.length ? `\n\nStats\n${stats.join("\n")}` : ""}`);
+    // a shoe deal or a new city has nothing to do with how a team shoots, and the writer uses whatever it is given
+    const stats = (st.kind === "other" || st.kind === "expansion" ? [] : resolve(L, `${st.title} . ${st.names.join(" . ")}`).teams.slice(0, 2)).map((t) => { const was = Object.keys(refs).find((r) => r[0] === "S" && refs[r].text.startsWith(t.name)); if (was) return `${was} is above.`; const k = `S${++s}`; refs[k] = { text: teamLine(L, t), ranks: t.rank, sec }; return `${k} ${refs[k].text}`; });
+    out.push(`# STORY ${out.length + 1} (${sure(st)}): ${st.title}\n${lines.join("\n\n")}${stats.length ? `\n\nStats\n${stats.join("\n")}` : ""}`);
   }
   return { text: out.join("\n\n\n"), refs, sources };
 }
@@ -88,7 +94,7 @@ export function strangers(text: string, used: string[], refs: Record<string, Off
   for (const y of text.match(/\b20\d\d\b/g) ?? []) if (!src.includes(y)) out.push(y); // the number check skips years
   return [...new Set(out)];
 }
-const HEDGE = /\b(?:may|might|could(?! have)|expected|likely|reported(?:ly)?|said to|possible|possibly|considering|talks?|interest(?:ed)?|if|would|weighing|open to|unclear)\b/i, SAID = /\b(?:according to|per |sources|told reporters)\b/i;
+const HEDGE = /\b(?:may|might|could(?! have)|expected|likely|reported(?:ly)?|said to|possible|possibly|considering|talks?|interest(?:ed)?|if|would|weighing|open to|unclear)\b/i, SAID = /\b(?:[Aa]ccording to|[Pp]er [A-Z]\w+|sources|told reporters)\b/;
 const count = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const textOf = (l: OffLine) => `${/[.?!]$/.test(l.bold) ? l.bold : `${l.bold}.`} ${l.rest}`.trim();
 const topUsed = (d: OffDraft) => [...new Set([...d.used, ...d.rows.flatMap((r) => r.used)])];
@@ -99,6 +105,8 @@ export function checkOff(d: OffDraft, refs: Record<string, OffRef>): Problem[] {
     const st = used.map((u) => refs[u]?.standing).filter(Boolean); if (st.length && st.every((x) => x === "talk") && !HEDGE.test(text)) add(where, "states as fact something that is only being talked about");
     if (SAID.test(text)) add(where, "reports who said it instead of stating it", false);
   };
+  const talk = (u: string[]) => { const st = u.map((x) => refs[x]?.standing).filter(Boolean); return st.length > 0 && st.every((x) => x === "talk"); };
+  if (talk(d.used)) add("headline", "leads with a rumor; lead with something that happened");
   line("headline", d.headline, topUsed(d)); if (count(d.headline) > 16) add("headline", "is too long", false); if (d.call) line("call", d.call, topUsed(d));
   for (const k of ["rows", "also"] as const) d[k].forEach((l, i) => { line(`${k} ${i + 1}`, textOf(l), l.used); if (l.court) line(`court ${i + 1}`, l.court, l.used); if (count(textOf(l)) > 44) add(`${k} ${i + 1}`, "is too long", false); if (k === "also" && !l.court) add(`also ${i + 1}`, "does not say what it changes on the court", false); });
   return out;
@@ -137,7 +145,9 @@ export async function offTick(env: Env, now = new Date(), find = bigStories): Pr
   const last = await env.DB.prepare("SELECT cutoff FROM briefs_off WHERE day < ? AND status IN ('ok','empty') AND cutoff IS NOT NULL ORDER BY day DESC LIMIT 1").bind(day).first<{ cutoff: string }>();
   const from = new Date(Math.min(now.getTime() - DAY_MS, Math.max(now.getTime() - 2 * DAY_MS, Date.parse(last?.cutoff ?? "") || Infinity))), t = Math.floor(now.getTime() / 1000);
   // finding the stories is free, so a quiet day costs nothing and holds nothing
-  const stories = (await find(env, from, now)).filter((s) => s.court === "off" && s.itemIds.length).slice(0, MOST);
+  const found = (await find(env, from, now)).filter((s) => s.court === "off" && s.itemIds.length), real = found.filter((s) => s.happened);
+  // Daston, Dec 27 2026: ignore "the 99% of stuff that never turns into anything". A rumor can ride along when his experts discuss it, never make a brief by itself.
+  const stories = real.length ? [...real, ...found.filter((s) => !s.happened)].slice(0, MOST) : [];
   await env.DB.prepare("INSERT OR IGNORE INTO briefs_off (day, status, at) VALUES (?, 'new', 0)").bind(day).run();
   if (!stories.length) { await env.DB.prepare("UPDATE briefs_off SET status = 'empty', at = ?, cutoff = ?, error = NULL WHERE day = ? AND status IN ('new','failed')").bind(t, now.toISOString(), day).run(); return; }
   const month = `${day.slice(0, 7)}-01`;

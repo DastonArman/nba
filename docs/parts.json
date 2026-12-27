@@ -155,8 +155,7 @@
    "state": "not checked",
    "next": "Switched off, with no page yet. Run it on real December days, then build its page and home box in the new site look.",
    "files": [
-    "src/briefoff.ts",
-    "src/bigstories.ts"
+    "src/briefoff.ts"
    ],
    "tests": [
     "scripts/briefoff-test.ts"

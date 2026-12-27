@@ -25,6 +25,7 @@ ok(row("They may call Masai Ujiri.").some((p) => /Masai|Ujiri/.test(p.why)), "a 
 ok(row("The Bucks are 5-26.").length > 0, "a win-loss record fails: it is old by morning");
 ok(row("Horst was fired Tuesday.").length > 0, "a weekday fails");
 ok(row("Ryan Rollins is going to the Nets.", ["N3"]).some((p) => /talked about/.test(p.why)) && row("The Nets may want Ryan Rollins.", ["N3"]).length === 0, "talk has to be worded as talk");
+ok(facts(D({ headline: "The Nets may want Ryan Rollins.", used: ["N3"] })).some((p) => /rumor/.test(p.why)), "a rumor never leads (Bulls, Dec 22)");
 ok(strangers("Horst's exit hurts.", ["N1"], refs).length === 0 && strangers("Losing hurts Milwaukee.", ["N1"], refs).join() === "Milwaukee", "a possessive is the same name; the first word of a sentence is not a name");
 ok(tidyOff(D({ headline: "Lakers fire Jon Horst." }), refs) === null, "a wrong headline means no brief");
 { const t = tidyOff(D({ also: [{ tag: "League", bold: "The new Vegas team joins the league", rest: "", court: "Nothing until 2035.", used: ["N2"] }] }), refs); ok(t?.also.length === 1 && t.also[0].court === "", "a wrong on-court line goes, its story stays"); }
@@ -36,11 +37,12 @@ const world = (on = true) => {
   const kb = new DatabaseSync(":memory:"); kb.exec(`CREATE TABLE jobs_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE briefs(day TEXT PRIMARY KEY, usd REAL); ${OFF_DDL}`);
   if (on) kb.exec("INSERT INTO jobs_settings VALUES ('brief_off','on')"); return { kb, env: { DB: d1(kb) } as any };
 };
-const story = (o: Partial<BigStory> = {}): BigStory => ({ id: "a", title: "Bucks fire Jon Horst", size: 3, standing: "confirmed", kind: "firing", firstAt: "2026-12-22T22:49:00Z", itemIds: [1], court: "off", ...o }), at = new Date("2026-12-23T11:40:00Z");
+const story = (o: Partial<BigStory> = {}): BigStory => ({ id: 1, title: "Bucks fire Jon Horst", what: null, size: 72, standing: "confirmed", kind: "firing", claim: null, basis: null, firstAt: "2026-12-22T22:49:00Z", updatedAt: "2026-12-22T22:49:00Z", itemIds: [1], names: [], happened: true, experts: [], court: "off", ...o }), at = new Date("2026-12-23T11:40:00Z");
 (async () => {
   let asked = 0; const find = (l: BigStory[]) => async () => { asked++; return l; };
   { const w = world(false); await offTick(w.env, at, find([story()])); ok(asked === 0, "nothing runs until it is switched on"); }
   { const w = world(); await offTick(w.env, at, find([story({ court: "on" })])); const r = w.kb.prepare("SELECT status, usd FROM briefs_off").get() as any; ok(r.status === "empty" && r.usd === 0, "a day with nothing big off the court costs nothing"); await offTick(w.env, new Date(at.getTime() + 3600_000), find([story()])); ok(asked === 1, "and is not looked at twice"); }
+  { const w = world(); await offTick(w.env, at, find([story({ happened: false, experts: ["Zach Lowe"] })])); ok((w.kb.prepare("SELECT status FROM briefs_off").get() as any).status === "empty", "a rumor alone never makes a brief"); }
   { const w = world(); w.kb.prepare("INSERT INTO briefs VALUES ('2026-12-10', ?)").run(BRIEF_CAP_USD - WORST_OFF / 2); await offTick(w.env, at, find([story()])); const r = w.kb.prepare("SELECT status, attempts FROM briefs_off").get() as any; ok(r.status === "new" && r.attempts === 0, "both briefs share one monthly limit, and it stops before any call"); }
   console.log(`${n - fails}/${n} off-court brief checks passed`); process.exit(fails ? 1 : 0);
 })();
