@@ -2,6 +2,19 @@
  "bar": 1,
  "parts": [
   {
+   "id": "app",
+   "name": "App feel: home screen icon, full screen, no reloads",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "daston": [{"day": "2026-12-27", "words": "I feel like app is nicer and better, but I may be technically wrong", "about": "an iPhone app or the website"}, {"day": "2026-12-27", "words": "Start it now (card)", "about": "making the website feel like an app: icon, full screen, no page reloads; game alerts later"}],
+   "proof": "Moved through every main page in Chromium at 390 px with saved test data: no reload, back returns to the same spot, a tap and an answer both survive leaving the page, and only the page showing keeps updating. Not yet used on a real iPhone, where full screen and the swipe back can only be seen.",
+   "next": "Add it to the home screen of a real iPhone: check the top edge under the clock, the swipe back, and that he is still signed in.",
+   "files": ["src/app.ts", "src/appicon.ts"],
+   "tests": ["scripts/app-test.ts", "scripts/app-check.mjs"]
+  },
+  {
    "id": "home",
    "name": "Ask page and bottom bar",
    "kind": "page",
