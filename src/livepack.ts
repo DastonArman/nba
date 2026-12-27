@@ -101,7 +101,8 @@ export function availOf(status: string, comment: string, now: Date, reported: st
   if (/that game has been played/.test(injuryLine(comment, now, reported))) return status === "Out" && missed >= 5 ? "out" : "unclear"; // out for weeks is still out; one or two missed games could end tonight
   if (/\bdoubtful\b/i.test(comment) && !/upgraded (?:from doubtful|to)|\bnow questionable\b/i.test(comment)) return "doubtful";
   if (/\bprobable\b/i.test(comment)) return "probable";
-  if (/\b(?:is|has been ruled|ruled|remains?) out\b|won't play|will not play/i.test(comment) || status === "Out") return "out";
+  if (/\b(?:is|has been ruled|ruled|remains?) out\b|won't play|will not play/i.test(comment)) return "out";
+  if (status === "Out" && !/\b(?:is|listed as|now) questionable\b/i.test(comment)) return "out"; // ESPN can leave "Out" up after its own note says he may play tonight
   return "questionable";
 }
 const lastName = (n: string) => { const p = n.replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/, "").split(" "); return p.length > 1 ? p.slice(1).join(" ") : n; };
