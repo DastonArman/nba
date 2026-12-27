@@ -10,6 +10,7 @@
  *
  * No model runs here. One ESPN request when a game ends, one more a few hours later for ESPN's corrections.
  */
+import { decidedAt, type Decided } from "./decided";
 import { luckSwitch } from "./luckswitch";
 import type { Env } from "./ingest";
 import { finalLuck, SHOT_MODEL } from "./luckmodel";
@@ -17,7 +18,7 @@ import { ESPN, shotBase, baselines, espnJson, idsIn, lineOf, nightOf, parseScore
 import { boxFrom, matchBox, parsePlays, type PlayerBase, type TeamBase, type WhyBase } from "./livewhy";
 
 /** Raise when the facts or the reading change: the cron then reworks every saved game from its inputs. */
-export const REPORT_V = 9;
+export const REPORT_V = 10;
 
 /**
  * Field guide. `teams`: ESPN's team line per side. `points`: makes and tries by spot, so raw points from threes = 3 x points.home.three.m.
@@ -32,6 +33,8 @@ export interface GameReport extends LiveGame {
   usual: "before" | "without this game";
   /** Shots added to or dropped from ESPN's play list to match the box score. */
   playsOff: number;
+  /** When it was decided early and the margin then, or null (src/decided.ts). The team rankings use it. */
+  decided: Decided | null;
 }
 interface Base { asOf: string | null; usual: GameReport["usual"]; players: [string, PlayerBase][]; teams: [string, TeamBase][]; league: WhyBase["league"]; /** the shot model, as it stood that night (src/luckmodel.ts) */ shots?: WhyBase["shots"] }
 interface Inputs { espn: any; base: Base }
@@ -48,7 +51,8 @@ export function buildReport({ espn: j, base }: Inputs, fetchedAt: number): GameR
   const g = parseSummary(j, new Map(base.players.map(([id, p]) => [id, lineOf(p)])), fetchedAt, wb), tip = new Date(c.date);
   if (g.state !== "post" || !g.id || !g.teams || !g.players.length || !(g.home.score + g.away.score)) throw new Error("no final box score");
   g.baseAsOf = base.asOf; if (g.why) g.moments = [];
-  return { ...g, v: REPORT_V, night: dash(nightOf(tip)), season: seasonOf(tip), phase, usual: base.usual, playsOff: matchBox(parsePlays(j, g.home.id), g.players).off };
+  const evs = parsePlays(j, g.home.id), starters = new Set<string>((j.boxscore?.players ?? []).flatMap((t: any) => (t.statistics?.[0]?.athletes ?? []).filter((a: any) => a.starter).map((a: any) => String(a.athlete?.id))));
+  return { ...g, v: REPORT_V, decided: decidedAt(evs, starters), night: dash(nightOf(tip)), season: seasonOf(tip), phase, usual: base.usual, playsOff: matchBox(evs, g.players).off };
 }
 
 /** Season averages with this game taken out, for a game the averages already count. */

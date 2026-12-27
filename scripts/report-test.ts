@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V, saveReport, without } from "../src/gamereport";
+import { decidedAt } from "../src/decided";
 import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
 import { reportProblems, syncCheck } from "../src/synccheck";
 import { gameFragment, parseSummary, renderGame, shotBase } from "../src/live";
@@ -47,6 +48,18 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
 (async () => {
   /* ---------- the facts ---------- */
   const r = buildReport(inputs, 0);
+  { // when a game was decided: up 25, 20 or 10 by the time left, two starters or fewer, and never close again
+    const ev = (left: number, margin: number, x: any = {}, period = 4): any => ({ id: "", k: "mid", side: "home", who: "b1", made: true, pts: 2, t: period * 720 - left, period, clock: `${left}`, home: 100 + margin, away: 100, ...x });
+    const S = new Set(["s1", "s2", "s3"]), three = ["s1", "s2", "s3"].map((who) => ev(700, 18, { who })), out = (at: number, m: number) => ev(at, m, { k: "other", side: null, who: "b2", sub: ["b2", "s1"] });
+    const at = (evs: any[]) => decidedAt(evs, S)?.t ?? null, T = (left: number) => 2880 - left;
+    ok(at([...three, ev(500, 22), out(450, 22), ev(400, 21), ev(300, 14), ev(0, 14)]) === T(450), "decided when the third starter sits, not before");
+    ok(at([...three, out(450, 22), ev(400, 21), ev(380, 19), ev(300, 14), ev(0, 14)]) === T(300), "a lead back under the line starts the count again");
+    ok(at([...three, out(450, 22), ev(100, 9), ev(0, 12)]) === null && at([...three, ev(300, 30), ev(0, 30)]) === null, "a late scare, or starters who never sat: not decided early");
+    ok(at([...three, out(450, 22), ev(200, 20), ev(100, 4, {}, 5)]) === null, "an overtime game never was");
+    const d = decidedAt([...Array(90).fill(0).map((_, i) => ev(700, 18, { who: S.has(`s${i + 1}`) ? `s${i + 1}` : "b1" })), out(300, 18), ...Array(10).fill(0).map(() => ev(200, 12))], S)!;
+    ok(d.margin === 18 && d.full === 20, "the margin then, stretched to a whole game");
+    ok(r.decided === null, `Utah at New York was not decided early (${r.decided?.clock})`);
+  }
   for (const s of ["home", "away"] as const) {
     const p = r.points![s], t = r.teams![s];
     ok(p.three.m === t.tpm && p.three.a === t.tpa && p.ft.m === t.ftm && p.ft.a === t.fta, `${r[s].abbr}: threes and free throws match the box score`);
