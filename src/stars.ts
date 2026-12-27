@@ -40,12 +40,12 @@ export interface Stars { at: string; /** when ESPN's injury report was last read
 export interface StarFacts { name_norm: string; epm: number | null; dpm: number | null; games: number; ppg: number; mpg: number; prevGames: number; prevPpg: number; prevMpg: number; share: number }
 /**
  * How big a star, about 2 to 10: points a night he adds when he plays, + 0.2 for each All-Star team and 0.3 for each All-NBA team since 2024 (0.1 for 2023), + a point for
- * every 25 he scores over 15 a game. Early in a season, or back from injury, last season's minutes and scoring stand in. `rank` takes up to a quarter off for the games he has missed.
+ * every 25 he scores over 15 a game. Early in a season, or back from injury, last season's minutes and scoring stand in. `rank` takes up to two fifths off for the games he has missed: "Barnes ahead of Kawhi definitely" (Daston, Dec 27 2026, Kawhi with 2 games and Barnes with 20).
  */
 export function starPower(p: StarFacts): { power: number; rank: number; /** All-Star or All-NBA: in the latest season, before that, or never */ won: "now" | "before" | "never" } {
   const won = HONORS.filter((h) => h.names.includes(p.name_norm)), honors = won.reduce((a, h) => a + (h.what === "allnba" ? 0.3 : h.year < 2024 ? 0.1 : 0.2), 0), last = Math.max(...HONORS.map((h) => h.year));
   const mpg = p.games >= 5 || !p.prevGames ? p.mpg : p.prevMpg, ppg = p.games >= 5 || !p.prevGames ? p.ppg : Math.max(p.prevPpg, p.games >= 3 ? p.ppg : 0), power = worth(p.epm, p.dpm, mpg) + honors + Math.max(0, ppg - 15) / 25;
-  return { power: Math.round(10 * power) / 10, rank: power * (0.75 + 0.25 * Math.min(1, p.share)), won: won.some((h) => h.year === last) ? "now" : won.length ? "before" : "never" };
+  return { power: Math.round(10 * power) / 10, rank: power * (0.6 + 0.4 * Math.min(1, p.share)), won: won.some((h) => h.year === last) ? "now" : won.length ? "before" : "never" };
 }
 /** Points a night to count. Last season's All-Stars get the benefit of a slow start; anyone else has to be worth it now. */
 const BAR = { now: 1.8, before: 2.5, never: 2.7 }, MOST = 4;
