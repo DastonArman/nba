@@ -232,7 +232,7 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "All 5 saved ones against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. A switch that makes it give the Deep answer is written and off (chat_deeper_deep).",
+  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. A switch that makes it give the Deep answer is written and off (chat_deeper_deep).",
   "misses": [
    "A3: most bullets are who said what, a style Daston ruled out for answers"
   ],
