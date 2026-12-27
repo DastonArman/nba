@@ -183,6 +183,9 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
       if (/^Too early/.test(x.verdict)) continue;
       if (m === 0 ? !/^Tied/.test(x.verdict) : !by || +by[1] !== Math.abs(m) || !x.verdict.slice(0, x.verdict.indexOf(by[0])).includes(lead)) wrong.push(`${p.homeScore}-${p.awayScore}: ${x.verdict}`);
     }
+    { // the play list a basket behind, with the plays tied: the page once said "Tied" beside 105-102
+      const j: any = JSON.parse(JSON.stringify(J)), c = j.header.competitions[0].competitors, tie = j.plays.findLastIndex((p: any) => p.scoringPlay && p.homeScore === p.awayScore && p.homeScore > 8); j.plays = j.plays.slice(0, tie + 1); const p = j.plays[tie], h = c.find((x: any) => x.homeAway === "home"), a = c.find((x: any) => x.homeAway === "away"); h.score = String(p.homeScore); a.score = String(p.awayScore + 3); j.header.competitions[0].status = { ...j.header.competitions[0].status, period: p.period.number, displayClock: p.clock.displayValue, type: { ...j.header.competitions[0].status.type, name: "STATUS_IN_PROGRESS", state: "in", completed: false } };
+      const g = parseSummary(j, new Map(), 1), top = /<p class="vd">([^<]*)/.exec(renderGame(g))![1]; ok(tie > 0 && /leads? by 3/.test(top) && !/Tied/.test(top + g.why!.verdict + JSON.stringify(g.why!.heads)), `plays tied, score box ahead by 3: ${top}`); }
     cs[0].score = String(end[0] + 2); const ahead = parseSummary(J, new Map(), 1).why!.verdict; ok(ahead.includes(`by ${end[0] + 2 - end[1]}`), `plays a basket behind the score box: the headline follows the box (${ahead})`); cs[0].score = String(end[0]);
     Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
   ok(w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "margin line: in game order, ending at the current margin");

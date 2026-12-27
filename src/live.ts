@@ -14,7 +14,7 @@ import { readStory, type GameStory } from "./gamestory";
 import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
 import { luckSwitch } from "./luckswitch";
-import { boxFrom, luckScore, LUCK_NOTE, matchBox, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
+import { boxFrom, luckScore, luckTake, LUCK_NOTE, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -243,8 +243,8 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) names.set(String(a.athlete.id), String(a.athlete.shortName ?? a.athlete.displayName ?? "?"));
   const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
   const counted = state === "post" && evs.length && players.some((p) => p.fga > 0) ? matchBox(evs, players).evs : evs;
-  // the plays can trail the score box by a basket; the margin split only adds up on the plays' own score
-  const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: counted === evs ? le.home : home.score }, away: { ...away, score: counted === evs ? le.away : away.score }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, counted, base: whyBase });
+  // the plays can trail the score box by a basket, so a live read always takes the score the page shows: it once said "Tied" beside 105-102
+  const why = state === "pre" || !le ? null : whyNow({ state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: state === "in" || counted !== evs ? home.score : le.home }, away: { ...away, score: state === "in" || counted !== evs ? away.score : le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, counted, base: whyBase });
   // same leader, one basket apart: the headline follows the score box above it
   const box = home.score - away.score, last = why ? why.diff[why.diff.length - 1].y : 0; if (why && box && Math.sign(box) === Math.sign(last) && Math.abs(box - last) <= 4) why.verdict = why.verdict.replace(/\bby \d+/, `by ${Math.abs(box)}`);
   const enough = le && (state === "post" || le.t >= 360) && why, luck: LiveGame["luck"] = enough ? { ...luckScore(boxFrom(counted), whyBase, { home: home.score, away: away.score }), breaks: Array.from({ length: le.period - 1 }, (_, i) => { const past = evs.filter((e) => e.period <= i + 1), end = past[past.length - 1], real = { home: end?.home ?? 0, away: end?.away ?? 0 }; return { period: i + 1, real, luck: luckScore(boxFrom(past), whyBase, real) }; }) } : null;
@@ -315,8 +315,9 @@ export function trimQuote(t: string, max = 260): string {
 export const LIVE_CSS = `
 .gl{display:flex;flex-direction:column;gap:12px}
 .sc{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;background:var(--acc);color:#fff;padding:12px 6px;margin-top:4px}
-.tm i,.lk b{white-space:nowrap}.lk{grid-column:1/4;margin:10px 6px 0;padding-top:8px;border-top:1px solid #ffffff40}.lk>span{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.9}
-.lk p{display:flex;justify-content:center;gap:30px;margin:4px 0 5px}.lk b{font:700 22px/1.1 "Helvetica Neue",Arial,system-ui;font-variant-numeric:tabular-nums}.lk b u{display:inline-block;text-decoration:none;border-bottom:2px solid;padding:0 3px 1px;margin-bottom:2px}.lk b i{display:block;font:700 11px/1.3 system-ui;letter-spacing:.04em}.lk small{display:block;font-size:11px;line-height:1.3;opacity:.75}
+.tm i,.lk b{white-space:nowrap}.lk{grid-column:1/4;margin:9px 4px 0;padding-top:7px;border-top:1px solid #ffffff40}.lk summary{list-style:none;cursor:pointer}.lk summary::-webkit-details-marker{display:none}
+.lk .r{display:flex;justify-content:center;align-items:center;gap:9px}.lk .t{font-size:11px;line-height:1.3;font-weight:600;opacity:.85;letter-spacing:.03em;text-transform:uppercase}.lk .w i{display:inline-block;width:14px;height:14px;margin-left:5px;border:1px solid;border-radius:50%;font:700 10px/13px Georgia,serif;text-align:center;opacity:.8}
+.lk b{font:700 18px/1.1 "Helvetica Neue",Arial,system-ui;font-variant-numeric:tabular-nums}.lk u{text-decoration:none;border-bottom:2px solid;padding:0 2px}.lk b small{font:700 11px/1 system-ui;letter-spacing:.03em;margin:0 4px}.lk .w{display:block;font-size:12.5px;opacity:.85;line-height:1.35;margin-top:6px}.lk p{font-size:12px;line-height:1.4;margin:6px 8px 0;opacity:.85}
 .tm{font-weight:700;font-size:13px;letter-spacing:.04em}.tm i{display:inline-block;font-style:normal;font:700 38px/1.05 "Helvetica Neue",Arial,system-ui;font-variant-numeric:tabular-nums;border-bottom:3px solid;padding:0 4px;margin-bottom:4px}
 .tm small{display:block;font-weight:400;opacity:.75;font-size:11px;letter-spacing:0}.tm .ab{display:block}
 .clk{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.9}.clk b{display:block;font-size:15px;letter-spacing:.02em}.lv{font-weight:700;font-size:11px}.lv:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;margin-right:5px;vertical-align:1px}
@@ -327,6 +328,7 @@ export const LIVE_CSS = `
 .why td.k em{display:block;font-style:normal;text-transform:none;letter-spacing:0;font-size:12px;margin-top:2px;color:var(--call)}
 .why td b+span{color:var(--mut)}
 .why tr.g th{padding:9px 0 0;border:0;text-align:left;font:700 14.5px/1.3 Georgia,"Times New Roman",serif;letter-spacing:0;text-transform:none;color:var(--fg)}.why tr+tr.g th{padding-top:12px}
+.vb{margin:4px 0 0}.vb .vd{margin:0;font-size:22px;line-height:1.22}.vb .dk{font-size:15px;line-height:1.45;margin:6px 0 0}.vb .nt{font-size:13px;color:var(--mut);margin:7px 0 0}
 .vd{font-family:Georgia,"Times New Roman",serif;font-size:20px;line-height:1.25;font-weight:700;margin:4px 0 -2px}
 .sec .asof{float:right;font-weight:400;letter-spacing:0;text-transform:none;color:var(--mut)}
 .ct{font-family:Georgia,"Times New Roman",serif;font-weight:700;font-size:15px;margin:4px 0 -6px}
@@ -500,7 +502,18 @@ function fullBox(g: LiveGame): string {
 }
 
 /** The luck-adjusted score, right under the real one so the two read together. */
-const luckRow = (g: LiveGame) => (g.luck ? `<div class="lk"><span>Shooting luck-adjusted</span><p><b><u style="border-color:${g.away.color}">${g.luck.away}</u><i>${esc(g.away.abbr)}</i></b><b><u style="border-color:${g.home.color}">${g.luck.home}</u><i>${esc(g.home.abbr)}</i></b></p><small>${esc(LUCK_NOTE)}</small></div>` : "");
+const luckRow = (g: LiveGame) => { if (!g.luck) return ""; const n = (s: "home" | "away") => `<u style="border-color:${g[s].color}">${g.luck![s]}</u>`;
+  return `<details class="lk"><summary><span class="r"><b><small>${esc(g.away.abbr)}</small>${n("away")}</b><span class="t">Shooting luck-adjusted</span><b>${n("home")}<small>${esc(g.home.abbr)}</small></b></span><span class="w">${esc(luckTake(g.luck, { home: g.home.score, away: g.away.score }, { home: who(g.home).n, away: who(g.away).n }, g.state === "in"))}<i>i</i></span></summary><p>${esc(LUCK_NOTE)}</p></details>`; };
+/** What the page says first after the score: one headline, then the other side's case. */
+function headline(g: LiveGame): string {
+  const w = g.why; if (!w) return ""; if (!w.edges) return `<p class="vd">${esc(w.verdict)}</p>`; // a report saved before edges, until it is reworked
+  const t = topLines(g, w.edges);
+  return `<div class="vb"><p class="vd">${esc(t.head)}</p>${t.under.map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${w.note ? `<p class="nt">${esc(w.note)}</p>` : ""}</div>`;
+}
+/** A written verdict: its first sentence is the headline, the rest reads as plain text under it. */
+function storyTop(v: string): string {
+  const m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(v); return `<div class="vb"><p class="vd">${esc(m ? m[1] : v)}</p>${m ? `<p class="dk">${esc(m[2])}</p>` : ""}</div>`;
+}
 
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null): string {
@@ -513,8 +526,8 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
   } else {
     const w = g.why, mo = w ? whyTable(w.rows, w.heads) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).map((s, k) => top3(g.players, s).map((p, i) => `<div class="pl${k && !i ? " sep" : ""}"><span><span class="dt" style="display:inline-block;margin:0 8px 1px 0;background:${g[s].color}"></span>${esc(p.name)}</span><span>${p.pts} pts</span><span>${esc(secondary(p))}</span></div>`).join("")).join("");
-    body = `${w ? `<p class="vd">${esc(w.verdict)}</p>` : ""}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${teamTable(g)}${gameChart(g)}`;
-    if (story && g.state === "post") body = `<p class="vd">${esc(story.verdict)}</p>${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyReasons(story)}${storyPlayers(story, g)}${storyLast(story, g)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
+    body = `${headline(g)}<div class="sec">${w ? (g.state === "in" ? "Why" : "What decided it") : g.state === "in" ? "What matters right now" : "What mattered"}${w?.asOf ? `<span class="asof">${esc(w.asOf)}</span>` : ""}</div><div class="why"><table>${mo}</table></div>${teamTable(g)}${gameChart(g)}`;
+    if (story && g.state === "post") body = `${storyTop(story.verdict)}${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyReasons(story)}${storyPlayers(story, g)}${storyLast(story, g)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
     body = body + "%%PRE%%" + players + (story ? storySources(story) : "");
   }

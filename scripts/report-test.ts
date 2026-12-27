@@ -6,7 +6,7 @@ import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V,
 import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
 import { reportProblems, syncCheck } from "../src/synccheck";
 import { gameFragment, renderGame } from "../src/live";
-import { luckText, luckVerdict } from "../src/livewhy";
+import { luckTake, luckText, luckVerdict, topLines } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -55,9 +55,11 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     const l = r.luck!, real = { home: r.home.score, away: r.away.score }, o = { home: "Knicks", away: "Jazz" }, html = renderGame(r), says = (h: number, a: number) => luckVerdict({ home: h, away: a }, { home: 91, away: 93 }, o);
     ok(Math.abs(l.home - l.away - (real.home - real.away - r.why!.parts.threes - r.why!.parts.ftmake)) <= 1.01, `the shooting luck-adjusted score matches the margin split (${luckText(l, o)})`);
     ok(l.breaks.length === r.period - 1 && l.breaks.every((b) => b.real.home > 0 && Math.abs(b.luck.home - b.real.home) < 25), "it is there at each break too");
-    ok(html.split("Shooting luck-adjusted</span>").length === 2 && html.includes(`>${l.away}</u><i>UTAH</i>`) && html.includes(`>${l.home}</u><i>NY</i>`) && html.includes(`Shooting luck-adjusted score: ${luckText(l, { home: "NY", away: "UTAH" })}.`) && gameText(r).includes(luckText(l, o)), "the page, its reasons and the writers' notes give the same one");
+    ok(html.split("Shooting luck-adjusted</span>").length === 2 && html.includes(`<small>UTAH</small><u style="border-color:${r.away.color}">${l.away}</u>`) && html.includes(`>${l.home}</u><small>NY</small>`) && html.includes(`Shooting luck-adjusted score: ${luckText(l, { home: "NY", away: "UTAH" })}.`) && gameText(r).includes(luckText(l, o)), "the page, its reasons and the writers' notes give the same one");
     ok(!/Usual for these shooters: |would be normal|[Nn]ormal shooting/.test(html + gameText(r)), "no reason counts the shots that should have gone in");
     ok(/close to even: Knicks 104, Spurs 102/.test(luckVerdict({ home: 104, away: 102 }, { home: 91, away: 93 }, { home: "Knicks", away: "Spurs" })) && /Both teams shot cold, the Knicks more so/.test(says(104, 102)) && /Knicks probably win/.test(says(104, 95)) && /Jazz still win, and by more/.test(says(91, 101)) && /Neither team/.test(says(92, 95)), "the words fit the numbers");
+    const N = { home: "Dallas", away: "Phoenix" }, take = (h: number, a: number, rh: number, ra: number, live = true) => luckTake({ home: h, away: a }, { home: rh, away: ra }, N, live);
+    ok(take(97, 99, 102, 105) === "Shooting luck is about even so far." && take(104, 95, 102, 105) === "Luck is helping Phoenix more. Without it, Dallas by 9." && take(100, 101, 100, 112) === "Luck is helping Phoenix more. Without it, a toss-up." && take(100, 112, 100, 104) === "Bad luck is hurting Phoenix more. Without it, Phoenix by 12." && take(100, 110, 100, 100) === "Luck is helping Dallas more. Without it, Phoenix by 10." && take(98, 90, 80, 100, false) === "Luck helped Phoenix more. Without it, Dallas by 8.", "the takeaway fits the numbers");
     ok(reportProblems({ ...r, luck: { ...l, home: l.home + 9 } }).some((x) => /luck-adjusted/.test(x)), "the daily check catches one that drifts");
   }
   ok(r.night === "2026-12-23" && r.season === "2026-27" && r.phase === "regular" && r.v === REPORT_V && r.usual === "before", "filed under the night it was watched");
@@ -86,7 +88,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   const t4 = await reportTick(a.env, new Date(night.getTime() + 9 * 3600_000), fetcher); ok(t4?.saved.length === 0, "then the game is settled");
   { // the off switch: every reader loses the estimate at once, and gets it back
     a.kb.exec("CREATE TABLE IF NOT EXISTS jobs_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT OR REPLACE INTO jobs_settings VALUES ('luck_score','off')"); const x = (await readReport(a.env, ID))!, [y] = await findReports(a.env, { teams: ["NY"] });
-    ok(!/luck-adjusted|for shooting luck/i.test(renderGame(x) + gameText(x) + gameText(y)) && !reportProblems(x).length && x.why!.rows.length === s3.why!.rows.length, "off hides the estimate everywhere"); a.kb.exec("DELETE FROM jobs_settings WHERE key = 'luck_score'"); ok(/ignores defense/.test(renderGame((await readReport(a.env, ID))!)), "on again, and the page says how rough it is"); }
+    ok(!/luck-adjusted|for shooting luck/i.test(renderGame(x) + gameText(x) + gameText(y)) && !reportProblems(x).length && x.why!.rows.length === s3.why!.rows.length, "off hides the estimate everywhere"); a.kb.exec("DELETE FROM jobs_settings WHERE key = 'luck_score'"); ok(/account for defense/.test(renderGame((await readReport(a.env, ID))!)), "on again, and the page says how rough it is"); }
   a.kb.exec("UPDATE game_reports SET v = 0, facts = '{}' WHERE status = 'ok'"); const t5 = await reportTick(a.env, new Date(night.getTime() + 30 * 3600_000), quiet);
   ok(t5?.reworked.join() === ID && JSON.stringify((await readReport(a.env, ID))!.why) === JSON.stringify(s1.why), "a new version reworks saved games with no fetch");
   ok((await reportTick(a.env, new Date(night.getTime() + 61_000), fetcher)) === null, "runs every 5 minutes, not every minute");
@@ -128,7 +130,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   const saved = (await readReport(b.env, ID))!, three = saved.teams!, words = (await note("Why did the Knicks lose last night?", ["New York Knicks"]))!, flat = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   for (const s of ["home", "away"] as const) { const line = `${three[s].tpm} of ${three[s].tpa}`; ok(flat.includes(line) && words.includes(line), `${saved[s].abbr} threes read ${line} on the page and in chat and the brief`); ok(flat.includes(String(saved[s].score)) && words.includes(`${saved[s].name} ${saved[s].score}`), `${saved[s].abbr} has one final score everywhere`); }
   const plain = (x: string) => x.replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-  ok(plain(flat).includes(saved.why!.verdict) && saved.why!.rows.every((x) => plain(flat).includes(x.fact) && words.includes(x.fact)), "the page, chat and the brief give the same reasons");
+  ok(plain(flat).includes(topLines(saved, saved.why!.edges).head) && saved.why!.verdict.includes("by 13") && saved.why!.rows.every((x) => plain(flat).includes(x.fact) && words.includes(x.fact)), "the page, chat and the brief give the same reasons");
   ok(!reportProblems(saved).length, `the nightly check is happy with it (${reportProblems(saved)})`);
   { const x = copy(saved); x.points!.away.three = { m: 16, a: 45 }; const p = reportProblems(x).join("; "); ok(/16 of 45 in the reasons and 17 of 46/.test(p) && /add up to 124, final 127/.test(p), "the nightly check catches the mismatch that started this"); }
   { // against the stats database's own copy of the box score
