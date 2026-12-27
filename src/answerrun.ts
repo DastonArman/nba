@@ -12,7 +12,7 @@ import { visibleCond } from "./kbchange";
 import { callHaiku } from "./livepre";
 import { teamFor, cleanPlan, comparesPast, planFallback, DEEP_PLAN_SCHEMA, DEEP_PLAN_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, type Plan } from "./answerplan";
 import { buildAnswerPack, fold, packHeader, passageBlock, teamsOfPlayers, type AnswerPack, type Passage } from "./answerpack";
-import { asksBroadly, asPassages, webStories } from "./offcourt";
+import { asksBroadly, asPassages, popularVideos, videoPassages, webStories } from "./offcourt";
 import { byTheme } from "./answertheme";
 import { packSystem, QUICK_STYLE, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
@@ -83,8 +83,8 @@ export async function webFor(env: Env, plan: Plan, question: string): Promise<{ 
   if (!asksBroadly(plan, question) || !(await switchOn(env, "chat_web", question))) return null;
   const who = plan.players[0] ?? plan.staff?.[0] ?? plan.teams[0], day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
   const team = plan.players[0] && env.STATS_DB ? (await teamsOfPlayers(async (sql, binds = []) => (await env.STATS_DB!.prepare(sql).bind(...binds).all<any>()).results, [who]).catch(() => []))[0] ?? null : null;
-  const r = await webStories(env, who, team, day);
-  return { passages: asPassages(r.stories, day), usd: r.usd, ms: r.ms, found: r.stories.length, ...(r.error ? { error: r.error } : {}) };
+  const [r, y] = await Promise.all([webStories(env, who, team, day), popularVideos(env, who)]), error = [r.error, y.error].filter(Boolean).join(" | ");
+  return { passages: [...asPassages(r.stories), ...videoPassages(y.videos)], usd: r.usd, ms: Math.max(r.ms, y.ms), found: r.stories.length + y.videos.length, ...(error ? { error } : {}) };
 }
 
 /**

@@ -17,7 +17,22 @@ type S = "away" | "home";
 export type Avail = "out" | "doubtful" | "questionable" | "probable" | "unclear";
 export interface PackItem { id: string; side: S | null; kind: "paper" | "team" | "injury" | "matchup" | "luck" | "player" | "take"; text: string; chip?: string; call?: string; must?: boolean; speaker?: string; tier?: number; quote?: string; name?: string; show?: string; episode?: string; date?: string; link?: string | null }
 export interface OutRow { side: S; name: string; avail: Avail; what: string; regular: boolean; reported: string | null; since: "new" | "long" }
-export interface Pack { items: PackItem[]; out: OutRow[]; people: string[]; stats_as_of: string | null; players_as_of: string | null; regulars: { side: S; name: string }[]; season: string; prev: string; league_ts: number | null; built_for: string }
+export interface Pack { items: PackItem[]; out: OutRow[]; people: string[]; /** The expected margin behind [PAPER]. Never shown; src/pregame.ts saves it before tip. */ paper: Paper | null; stats_as_of: string | null; players_as_of: string | null; regulars: { side: S; name: string }[]; season: string; prev: string; league_ts: number | null; built_for: string }
+
+/** A player on tonight's injury report. `played` = share of the team's games he was in: the season numbers already miss him for the rest. */
+export interface PaperMan { name?: string; avail: Avail; epm: number | null; dpm: number | null; mpg: number; played: number }
+export interface PaperSide { net: number; b2b: boolean; men: PaperMan[] }
+export interface Paper { v: number; /** home minus away */ margin: number; lost: Record<S, number>; sides: Record<S, PaperSide> }
+/** Raise when the formula changes, so saved estimates from two formulas are never mixed. */
+export const PAPER_V = 1;
+const HOME_EDGE = 2.5, TIRED = 1.5;
+/** Points a night the team loses without him, against a bench player rated -1. His EPM stands, then DARKO; an unrated player costs nothing. */
+export const manCost = (p: PaperMan) => p.avail === "probable" ? 0 : (Math.max(-1, p.epm ?? p.dpm ?? -1) + 1) * (p.mpg / 48) * p.played * (p.avail === "out" || p.avail === "doubtful" ? 1 : 0.5);
+/** Expected margin: season net rating, home court, rest, and what the absences take away. */
+export function paperOf(away: PaperSide, home: PaperSide): Paper {
+  const cost = (s: PaperSide) => s.men.reduce((a, p) => a + manCost(p), 0), lost = { away: cost(away), home: cost(home) };
+  return { v: PAPER_V, margin: home.net - lost.home - (away.net - lost.away) + HOME_EDGE - (home.b2b ? TIRED : 0) + (away.b2b ? TIRED : 0), lost, sides: { away, home } };
+}
 
 const whole = (x: number) => Math.round(x);
 const sgn = (x: number) => (whole(x) > 0 ? "+" : whole(x) < 0 ? "−" : "") + Math.abs(whole(x));
@@ -50,9 +65,9 @@ const STRENGTH: Record<string, string> = { iq: "basketball IQ", trade_cap: "trad
 
 
 /* ---------- recent games, from the stored ESPN box scores ---------- */
-interface Recent { date: string; margin: number; mins: Map<number, V>; gone: number[] }
+interface Recent { date: string; tip: string | null; margin: number; mins: Map<number, V>; gone: number[] }
 /** One entry per stored game of this team, newest first. A box row has no team, so a player who has since been traded is placed on the side that makes points and plus-minus agree; a game that never agrees is skipped. */
-export function recentGames(rows: { split: string; d: string; pid: number; team: string | null; vals: string }[], team: string): Recent[] {
+export function recentGames(rows: { split: string; d: string; tip?: string | null; pid: number; team: string | null; vals: string }[], team: string): Recent[] {
   const games = new Map<string, typeof rows>(); for (const r of rows) games.set(r.split, [...(games.get(r.split) ?? []), r]);
   const out: Recent[] = [];
   for (const rs of games.values()) {
@@ -64,7 +79,7 @@ export function recentGames(rows: { split: string; d: string; pid: number; team:
     for (let m = 0; m < 1 << stray.length; m++) {
       const us = [...mine, ...stray.filter((_, i) => m & (1 << i))], them = [...other, ...stray.filter((_, i) => !(m & (1 << i)))];
       const margin = sum(us, "PTS") - sum(them, "PTS"); if (!margin || sum(us, "+/-") !== margin * 5) continue;
-      out.push({ date: rs[0].d, margin, mins: new Map(us.map((p) => [p.pid, p.v])), gone: us.filter((p) => p.team !== team).map((p) => p.pid) }); break;
+      out.push({ date: rs[0].d, tip: rs[0].tip ?? null, margin, mins: new Map(us.map((p) => [p.pid, p.v])), gone: us.filter((p) => p.team !== team).map((p) => p.pid) }); break;
     }
   }
   return out.sort((x, y) => y.date.localeCompare(x.date));
@@ -128,10 +143,12 @@ export const episodeLink = (url: string | null | undefined, start: number | null
   try { const u = new URL(String(url)); if (u.protocol !== "https:" || (u.pathname.replace(/\/+$/, "") === "" && !u.search) || isFeed(u.toString())) return null; if (start != null && /youtu/.test(u.hostname)) u.searchParams.set("t", String(Math.floor(start))); return u.toString(); } catch { return null; }
 };
 
-export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSide }, now = new Date(), opts: { takes?: number; leadDays?: number; sinceDays?: number } = {}): Promise<Pack> {
+export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSide }, now = new Date(), opts: { takes?: number; leadDays?: number; sinceDays?: number; /** stop after the margin on paper: no library reads */ paperOnly?: boolean } = {}): Promise<Pack> {
   const { season, prev } = seasonFor(now), today = etDay(now);
   const nTakes = opts.takes ?? 6, ago = (n: number) => etDay(new Date(now.getTime() - n * 86400_000)), since = ago(opts.sinceDays ?? 30), lead = ago(opts.leadDays ?? 14);
   const items: PackItem[] = [], out: OutRow[] = [], SIDES = ["away", "home"] as const, other = (s: S): S => (s === "away" ? "home" : "away");
+  const done = (regulars: Pack["regulars"]): Pack => ({ items, out, people, paper: onPaper, stats_as_of: dayBefore(asOf), players_as_of: dayBefore(playersAsOf), regulars, season, prev, league_ts: leagueTs == null ? null : whole(leagueTs), built_for: `${g.away.abbr} at ${g.home.abbr}` });
+  let onPaper: Paper | null = null;
   // ---- teams: ratings + four factors + shot mix ranked among all 30 (PBPStats) ----
   const tt = await qs("SELECT t.espn_id, l.split, l.vals, s.source_as_of FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id JOIN snapshots s ON s.snapshot_id = l.snapshot_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.season=? AND l.phase='regular' AND l.entity_kind='team'", [season]);
   const own = new Map<string, V>(), opp = new Map<string, V>(); let asOf: string | null = null;
@@ -145,12 +162,13 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   const N = { away: nums.get(g.away.espn_id), home: nums.get(g.home.espn_id) };
   const rk = (s: S, k: K) => placeOf([...nums.values()], N[s]!, k);
   // ---- recent games ----
-  const box = await qs(`SELECT s.split, s.source_as_of d, r.entity_id pid, p.team_espn_id team, r.vals FROM snapshots s JOIN stat_rows r ON r.snapshot_id = s.snapshot_id JOIN players p ON p.player_id = r.entity_id
+  const box = await qs(`SELECT s.split, s.source_as_of d, g.tip_utc tip, r.entity_id pid, p.team_espn_id team, r.vals FROM snapshots s LEFT JOIN game_plays g ON g.event_id = s.split JOIN stat_rows r ON r.snapshot_id = s.snapshot_id JOIN players p ON p.player_id = r.entity_id
     WHERE s.source='espn' AND s.dataset='boxscore' AND s.status='ok' AND s.source_as_of >= ? AND s.source_as_of <= ? AND s.snapshot_id IN (SELECT r2.snapshot_id FROM stat_rows r2 JOIN players p2 ON p2.player_id = r2.entity_id WHERE p2.team_espn_id IN (?, ?))`, [ago(21), today, g.away.espn_id, g.home.espn_id]);
   const games = { away: recentGames(box, g.away.espn_id), home: recentGames(box, g.home.espn_id) };
   const moves = { away: rosterMoves(box, g.away.espn_id, games.away), home: rosterMoves(box, g.home.espn_id, games.home) };
   const goneIds = [...moves.away.left, ...moves.home.left], goneNames = goneIds.length ? new Map((await qs("SELECT player_id, name FROM players WHERE player_id IN (SELECT value FROM json_each(?))", [JSON.stringify(goneIds)])).map((r) => [r.player_id as number, r.name as string])) : new Map<number, string>();
-  const b2b = (s: S) => games[s][0]?.date === today; // the stored date is the UTC date of tip, so last night's 7 PM game carries today's date
+  // the box score's date is the UTC date of tip: right for a night game (it carries today's date), a day early for an afternoon one, so the saved tip time decides when there is one
+  const yesterday = dayBefore(today), b2b = (s: S) => { const last = games[s][0]; return !!last && (last.tip ? etDay(new Date(last.tip)) === yesterday : last.date === today); };
   // ---- players on tonight's rosters ----
   const all = await qs("SELECT vals FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND season=? AND phase='regular' AND split='player' AND entity_kind='player'", [season]);
   let lp = 0, ld = 0, l3 = 0, l3a = 0, lu = 0, lo = 0; for (const r of all) { const v = JSON.parse(r.vals) as V; lp += v.Points ?? 0; ld += 2 * (fga(v) + 0.44 * (v.FTA ?? 0)); l3 += v.FG3M ?? 0; l3a += v.FG3A ?? 0; lu += plays(v); lo += v.OffPoss ?? 0; }
@@ -213,11 +231,15 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       if (Math.abs(extra) >= 3.5) items.push({ id: `R-${g[s].abbr}`, side: s, kind: "luck", chip: "Record", call: extra > 0 ? "likely to fade" : "likely to improve", text: `${g[s].abbr}'s ${g[s].record} record is about ${whole(Math.abs(extra))} wins ${extra > 0 ? "better" : "worse"} than its point margin normally produces. That usually comes from close games, which even out. The margin is the better guide to how good the team is.` }); }
   }
   // ---- on paper: season margin + home court + rest + what the absences take away. A label, never a predicted score. ----
+  if (opts.paperOnly && !(N.away && N.home)) return done([]); // no season numbers yet: no margin
   if (N.away && N.home) {
-    const lost = (s: S) => pls.filter((p) => p.side === s && p.avail && p.avail !== "probable" && p.v.GamesPlayed).reduce((a, p) => a + (Math.max(-1, p.epm ?? p.dpm ?? -1) + 1) * (p.v.Minutes / p.v.GamesPlayed / 48) * Math.min(1, p.v.GamesPlayed / N[s]!.games) * (p.avail === "out" || p.avail === "doubtful" ? 1 : 0.5), 0);
-    const m = N.home.net - lost("home") - (N.away.net - lost("away")) + 2.5 - (b2b("home") ? 1.5 : 0) + (b2b("away") ? 1.5 : 0), fav: S = m >= 0 ? "home" : "away", a = Math.abs(m);
+    const men = (s: S): PaperMan[] => pls.filter((p) => p.side === s && p.avail && p.v.GamesPlayed).map((p) => ({ name: p.name, avail: p.avail!, epm: p.epm, dpm: p.dpm, mpg: p.v.Minutes / p.v.GamesPlayed, played: Math.min(1, p.v.GamesPlayed / N[s]!.games) }));
+    const sideOf = (s: S): PaperSide => ({ net: N[s]!.net, b2b: b2b(s), men: men(s) });
+    onPaper = paperOf(sideOf("away"), sideOf("home"));
+    const lost = (s: S) => onPaper!.lost[s], m = onPaper.margin, fav: S = m >= 0 ? "home" : "away", a = Math.abs(m);
     const gap = N.home.net - N.away.net, better: S = gap >= 0 ? "home" : "away";
     items.push({ id: "PAPER", side: a < 3 ? null : fav, kind: "paper", text: `On paper: ${a < 3 ? "close to even, neither side has a real edge" : `${g[fav].abbr} ${a < 7 ? "has a modest edge" : a < 12 ? "is the clear favorite" : "is a heavy favorite"}`}. ${whole(Math.abs(gap)) < 1 ? "The two season net ratings are about the same" : `${g[better].abbr} has the better season net rating, ${ord(rk(better, "net"))} of ${nT} (${sgn(N[better]!.net)}) against ${ord(rk(other(better), "net"))} (${sgn(N[other(better)]!.net)})`}.${lost("away") - lost("home") > 1.5 ? ` ${g.away.abbr} loses more to injury tonight.` : lost("home") - lost("away") > 1.5 ? ` ${g.home.abbr} loses more to injury tonight.` : ""}` });
+    if (opts.paperOnly) return done([]);
     // ---- matchups: one side's habit against what the other allows ----
     // o and d arrive as "3rd (34%)": the rank says how good that is, the number how much.
     const F: { chip: string; o: K; d: K; oGood: boolean; dGood: boolean; say: (o: string, d: string, on: string, dn: string) => string }[] = [
@@ -328,7 +350,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     items.push({ id: `P${i + 1}`, side: p.side, kind: "player", name: p.name, call: hot ? (t.p > base3 ? "likely to cool" : "likely to warm up") : undefined, text: parts.join("; ") + "." });
   });
   out.sort((a, b) => Number(b.regular) - Number(a.regular) || ORDER.indexOf(a.avail) - ORDER.indexOf(b.avail));
-  return { items, out, people, stats_as_of: dayBefore(asOf), players_as_of: dayBefore(playersAsOf), regulars: SIDES.flatMap((s) => reg(s).map((p) => ({ side: s, name: p.name }))), season, prev, league_ts: leagueTs == null ? null : whole(leagueTs), built_for: `${g.away.abbr} at ${g.home.abbr}` };
+  return done(SIDES.flatMap((s) => reg(s).map((p) => ({ side: s, name: p.name }))));
 }
 const ORDER: Avail[] = ["out", "doubtful", "questionable", "unclear", "probable"];
 

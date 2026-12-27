@@ -32,7 +32,8 @@ async function main() {
     const code = readFileSync(`${dir}/${f}`, "utf8");
     const bad = code.match(/api\.anthropic\.com|generativelanguage\.googleapis|api\.openai\.com|gateway\.ai\.cloudflare|api\.cloudflare\.com[^\n]*\/ai\/run|(?:env|as any\)|as Env[^)]*\))\.AI\b(?!\s*\?:)|[^d]fetch\([^\n]*(?:ANTHROPIC|GEMINI|anthropicUrl|geminiUrl)/);
     ok(!bad, `${dir}/${f} reaches a paid company without the stop`, bad?.[0]);
-    for (const m of code.matchAll(/["'](?:x-api-key|x-goog-api-key)["']/g)) { const line = code.slice(code.lastIndexOf("\n", m.index) + 1, code.indexOf("\n", m.index)), above = code.slice(Math.max(0, m.index! - 260), m.index); ok(/paidFetch\(/.test(line) || /paidFetch\(/.test(above), `${dir}/${f} sends a key outside paidFetch`, line.slice(0, 120)); }
+    // the YouTube Data API has no price, only a daily quota, and its key can open nothing else
+    for (const m of code.matchAll(/["'](?:x-api-key|x-goog-api-key)["']/g)) { const line = code.slice(code.lastIndexOf("\n", m.index) + 1, code.indexOf("\n", m.index)), above = code.slice(Math.max(0, m.index! - 260), m.index); ok(/paidFetch\(/.test(line) || /paidFetch\(/.test(above) || /": env\.YOUTUBE_API_KEY!? /.test(line), `${dir}/${f} sends a key outside paidFetch`, line.slice(0, 120)); }
   }
 
   // 2. the real cost replaces the booked one, in the right pot
