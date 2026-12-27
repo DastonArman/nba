@@ -20,7 +20,7 @@ export function reportProblems(r: GameReport): string[] {
   }
   const m = r.home.score - r.away.score, sum = Object.values(r.why.parts).reduce((a, b) => a + b, 0);
   if (Math.abs(sum - m) > 0.01) bad(`the margin split adds up to ${sum.toFixed(1)}, margin ${m}`);
-  if (r.luck && Math.abs(r.luck.home - r.luck.away - (m - r.why.parts.threes - r.why.parts.ftmake)) > 1.01) bad("the score with normal shooting doesn't match the margin split");
+  if (r.luck && Math.abs(r.luck.home - r.luck.away - (m - r.why.parts.threes - r.why.parts.ftmake)) > 1.01) bad("the shooting luck-adjusted score doesn't match the margin split");
   if (!gameText(r).includes(`${Math.max(r.home.score, r.away.score)}, `)) bad("the words don't carry the final score");
   return out;
 }

@@ -181,7 +181,7 @@ How to think
 - Coaching and strategy (matchups, coverages, lineups, adjustments) come only from the coaches' and analysts' words here. If nobody explained the strategy, explain the game from the plays and the numbers and say nothing about schemes. Never guess at one, and never say that something is missing.
 - Before you write, go through what the coaches, players and analysts said and list every real explanation of this game: a matchup, a coverage, a lineup choice, an adjustment, effort, a player who left hurt, where the shots came from. Each one the facts support belongs in the answer, joined with the number that shows it. Leaving out the best basketball explanation in the notes is the worst mistake you can make. Skip talk about trades, contracts, other games, and lines that explain nothing.
 - Join several sources in one point. Do not go through people one by one. When the analysts' view and the numbers disagree, say so in the point.
-- Separate what will last from luck. Three-point shooting far from the usual is mostly luck, and the notes give the score with normal shooting: don't call it luck when that score barely moves, and don't credit a hot or cold night as skill when it does. Shot mix, role, and lineup problems that show up all season usually last.
+- Separate what will last from luck. Three-point shooting far from the usual is mostly luck, and the notes give the shooting luck-adjusted score: don't call it luck when that score barely moves, and don't credit a hot or cold night as skill when it does. Shot mix, role, and lineup problems that show up all season usually last.
 - Free throws are worth a point only when they truly decided the game.
 - A team that won by a lot may simply be better or healthier. Say so when that is the reason.
 
@@ -193,7 +193,7 @@ How to write
 - Say plus-minus in words: "they won Dent's 22 minutes by 22 and lost the rest by 17", never "+22 with Dent and -17 without Dent", and never "coincided with". A big gap needs its cause: who was out there, what they did.
 - Use a number once. Do not repeat a fact from one section in another.
 - Words in quotation marks must be exact.
-- Never say how many threes or shots a team would normally make: the reader has to do the math. If shooting luck matters to a point, give the score with normal shooting, at the end or at that break, next to the real score.
+- Never say how many threes or shots a team would normally make: the reader has to do the math. If shooting luck matters to a point, give the shooting luck-adjusted score, at the end or at that break, next to the real score.
 - No em dashes. No pronouns for a player unless the notes use one: repeat the last name.
 
 Give JSON:
@@ -231,7 +231,7 @@ export function lineTrouble(text: string, n: Pick<Notes, "text" | "facts">, r: G
 const words = (s: string) => s.trim().split(/\s+/).length;
 /** A sentence that counts how many shots should have gone in ("would normally make 10 threes"). */
 export const COUNTS_LUCK = /\b(?:would|should|usual(?:ly)?|normal(?:ly)?|expect(?:ed)?)\b[^.]*\b\d+ (?:threes|3s|shots|makes)\b|\b\d+ (?:threes|3s|shots|makes)\b[^.]*\b(?:usual(?:ly)?|normal(?:ly)?|expected)\b/i;
-const luckTrouble = (s: string) => (COUNTS_LUCK.test(s) ? [`never count how many shots should have gone in; give the score with normal shooting instead: "${s}"`] : []);
+const luckTrouble = (s: string) => (COUNTS_LUCK.test(s) ? [`never count how many shots should have gone in; give the shooting luck-adjusted score instead: "${s}"`] : []);
 /** What is wrong with a draft, by place. */
 export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; why: string }[] {
   const out: { at: string; why: string }[] = [], say = (at: string, l: string[]) => l.forEach((why) => out.push({ at, why }));
