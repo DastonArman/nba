@@ -50,7 +50,11 @@ export async function isPerson(env: VEnv, token: unknown, host: string): Promise
   if (!secret || typeof token !== "string" || !token || token.length > 2048) return false;
   try {
     const r = await fetch(`${env.TURNSTILE_BASE ?? "https://challenges.cloudflare.com"}/turnstile/v0/siteverify`, { method: "POST", signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ secret, response: token }) });
-    const j = (await r.json()) as { success?: boolean; action?: string; hostname?: string };
+    const j = (await r.json()) as { success?: boolean; action?: string; hostname?: string; "error-codes"?: string[] };
+    // A wrong secret would turn away every visitor while the page only says "couldn't check", so it has to be loud. The other codes are a bad or used token.
+    const codes = j["error-codes"] ?? [];
+    if (codes.some((c) => c.endsWith("input-secret"))) console.error("bot check: Cloudflare refused the site's own secret");
+    else if (!j.success) console.warn("bot check failed:", codes.join(", ") || "no reason given");
     return r.ok && j.success === true && (test || (j.action === "ask" && j.hostname === host));
   } catch (e) { console.warn("bot check could not be read, so it counts as failed:", e); return false; }
 }
