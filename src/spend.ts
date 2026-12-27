@@ -12,7 +12,7 @@ export type Pot = "home" | "visitor" | "auto";
 /** Dollars. Days and months are New York time. A setting can only lower a limit: `limit_<pot>_day` or `limit_<pot>_month` in jobs_settings. */
 export interface Limit { day: number; month: number }
 /** auto: the features' own caps add up to about $70 in December (one-time tests included) and about $30 from January. */
-export const LIMITS = (month: string): Record<Pot, Limit> => ({ home: { day: 6, month: 6 }, visitor: { day: 0, month: 0 }, auto: { day: 12, month: month <= "2026-12" ? 70 : 30 } });
+export const LIMITS = (month: string): Record<Pot, Limit> => ({ home: { day: 10, month: 30 }, visitor: { day: 5, month: 15 }, auto: { day: 12, month: month <= "2026-12" ? 70 : 30 } });
 /** A test copy of the site has its own database, so it gets its own small pots. */
 const COPY_LIMITS: Record<Pot, Limit> = { home: { day: 1, month: 2 }, visitor: { day: 1, month: 2 }, auto: { day: 1, month: 2 } };
 
