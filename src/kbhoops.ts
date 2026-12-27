@@ -23,7 +23,9 @@ const tag = (block: string, name: string) => {
 const text = (html: string) => unxml(unxml(html).replace(/<\/p>/gi, "\n\n").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""))
   .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 
-export function parseHoopsFeed(xml: string): { items: InItem[]; skippedTeasers: number } {
+export const parseHoopsFeed = (xml: string) => parseFeed(xml, { source: HOOPS_SOURCE, id: "hoops", via: "hoopsrumors-rss", minBody: MIN_BODY, teaser: TEASER_RE });
+/** Any WordPress feed that carries whole articles. Items with a short body, or matching `teaser`, are skipped and counted. */
+export function parseFeed(xml: string, from: { source: string; id: string; via: string; minBody: number; teaser?: RegExp }): { items: InItem[]; skippedTeasers: number } {
   const items: InItem[] = [];
   let skippedTeasers = 0;
   for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)) {
@@ -35,16 +37,16 @@ export function parseHoopsFeed(xml: string): { items: InItem[]; skippedTeasers: 
     const body = text(tag(b, "content:encoded") || tag(b, "description"))
       .replace(/The post .* appeared first on .*\.?\s*$/i, "").trim();
     if (!title || !guid || isNaN(d.getTime())) continue;
-    if (body.length < MIN_BODY || TEASER_RE.test(body)) { skippedTeasers++; continue; }
+    if (body.length < from.minBody || from.teaser?.test(body)) { skippedTeasers++; continue; }
     items.push({
-      source: HOOPS_SOURCE,
-      external_id: `hoops:${guid}`,
+      source: from.source,
+      external_id: `${from.id}:${guid}`,
       title,
       url: link || null,
       published_at: d.toISOString(),
       body,
-      author: text(tag(b, "dc:creator")) || HOOPS_SOURCE,
-      via: "hoopsrumors-rss",
+      author: text(tag(b, "dc:creator")) || from.source,
+      via: from.via,
     });
   }
   return { items, skippedTeasers };
