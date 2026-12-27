@@ -48,6 +48,9 @@ Two features that show the same fact call the same code. Before computing a numb
 | The look: colors, type, bottom bar, slide-up card | `src/ui.ts`. A game in any list is `resultRow` / `names` / `rowLine` in `src/rows.ts`; the drawn line is `gameLine` in `src/gameline.ts` |
 | One team against the other 29 on a season stat, as a chart | `leagueStrip` in `src/charts.ts`, the house charts' home (Daston's pick, Dec 27 2026). Pass numbers, never a finished drawing, so a better drawing reaches old pages too. A new kind of house chart goes in that file, after he has picked it from mocks |
 | How a team or player has changed, as a chart | `trendChart` in `src/charts.ts` (game by game, or by season; his pick, Dec 27 2026). Chat decides when in `chartFor` (`src/answerchart.ts`) |
+| Where a player shoots from and how well, as a chart | `shotChart` in `src/charts.ts` (his pick, Dec 27 2026), with its title `shotTitle`, line `shotSub` and words `shotsSaid`. Used by the brief (graph `shots:ID`) and chat |
+| A player's shots by area with percentiles, and his spots on the floor | `mapsOf` in `stats/src/shotmap.ts`, saved nightly in `shot_maps` (stats database). Points per shot counts free throws from shooting fouls, a fouled miss being a shot. Changing the math: raise `MAP_V` |
+| The colors of a percentile, any stat | `percentColor` in `src/charts.ts`: five colors, 20 points each. Where lower is better, turn the percentile around first, so 100 is always best |
 | A team's or player's numbers game by game | `teamGames` / `playerGames` in `src/gamelog.ts`, from the saved game reports. Points per 100 possessions are scaled so the season matches `teamNumbers` |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 

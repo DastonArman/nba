@@ -3,8 +3,9 @@
  * --html <file> also writes a page with eight real cases and twelve trends, for scripts/layout-check.mjs. --all <file> writes all 420, to look for overlaps after a change.
  */
 import * as fs from "fs";
-import { averageOf, leagueStrip, STRIP_CSS, STRIP_JS, STRIP_WIDTHS, textWidth, trendChart, TREND_CSS, type Strip, type Trend } from "../src/charts";
+import { averageOf, HEAT, leagueStrip, percentColor, SHOT_CSS, shotChart, shotsSaid, shotSub, shotTitle, STRIP_CSS, STRIP_JS, STRIP_WIDTHS, textWidth, trendChart, TREND_CSS, type Strip, type Trend } from "../src/charts";
 import { METRICS, type Metric } from "../src/briefdata";
+import type { ShotMap } from "../stats/src/shotmap";
 import { fontFile, FONT_PATH } from "../src/font";
 import { nav, page } from "../src/ui";
 
@@ -67,10 +68,31 @@ ok(trendChart({ ...det, pts: det.pts.slice(0, 9) }) === "" && trendChart({ ...de
 { const y = (s: string) => +/r="5.5"/.exec(s)!.input.match(/cy="([\d.]+)" r="5.5"/)![1], flat = { ...det, ref: null, pts: det.pts.map((p, i) => ({ at: p.at, n: 110 + (i % 2), k: 100 })) }; ok(Math.abs(y(drawn(flat)[0]) - 103) < 30, "one point up and down stays near the middle: the scale never zooms in on nothing"); }
 ok(!/<script/.test(trendChart({ ...det, label: "<script>", ref: { name: "<script>", v: 114 } })), "trend names are escaped");
 
+// ---------- a player's shots ----------
+const P = JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8")) as { name: string; map: ShotMap }[], man = (k: string) => P.find((p) => p.name.includes(k))!.map, off = new Set<string>();
+const edge = (p: number, v: number): ShotMap => ({ areas: [0, 1, 2, 3].map(() => ({ share: { n: 100, p }, pps: { n: v, p } })), hex: "0:0.9e|1:-1.2a" }); // the widest numbers, at both ends
+const put = (svg: string) => [...svg.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)"((?: [a-z-]+="[^"]*")*)>([^<]*)</g)].map(([, x, y, o, s]) => { const c = /class="([^"]*)"/.exec(o)?.[1] ?? "", a = /text-anchor="(\w+)"/.exec(o)?.[1], z = c && c !== "p" && !/\bs\b/.test(c) ? 15 : 14, w = textWidth(s, z, c === "p" ? 700 : c === "h" ? 600 : 400), l = a === "end" ? +x - w : a === "middle" ? +x - w / 2 : +x; return { s, c, l, r: l + w, t: +y - z * 0.75, b: +y + z * 0.22 }; });
+const tables = (m: ShotMap) => shotChart(m).split('<div class="ls sh">')[1].split("<svg").slice(1);
+for (const { name, map } of [...P, { name: "lowest", map: edge(0, 0.55) }, { name: "highest", map: edge(100, 1.99) }, { name: "middle", map: edge(50, 1) }]) tables(map).forEach((svg, i) => {
+  const W = STRIP_WIDTHS[i], L = put(svg), where = `${name} at ${W}`;
+  if (/NaN|undefined|Infinity/.test(svg)) off.add(`${where}: not a number`);
+  L.forEach((a, k) => { if (a.l < -1 || a.r > W + 1) off.add(`${where}: "${a.s}" runs off`); for (const b of L.slice(k + 1)) if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0) off.add(`${where}: "${a.s}" on "${b.s}"`); });
+  for (const [, x, y] of svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)) for (const a of L) if (Math.min(a.r, +x + 7) - Math.max(a.l, +x - 7) > 0 && Math.min(a.b, +y + 7) - Math.max(a.t, +y - 7) > 0) off.add(`${where}: a dot on "${a.s}"`);
+});
+ok(P.length === 6 && !off.size, `every player and size is clean: ${[...off].slice(0, 6).join(" | ")}`);
+ok([0, 19, 20, 39, 40, 59, 60, 79, 80, 100].map((p) => HEAT.indexOf(percentColor(p))).join() === "0,0,1,1,2,2,3,3,4,4", "five colors, 20 points each");
+const gi = put(tables(man("Giannis"))[2]).map((x) => x.s), gm = man("Giannis");
+ok(["61%", "93", "1.50", "89", "too few shots"].every((x) => gi.includes(x)), `Giannis: percentiles, plain numbers, and no rank from ten threes: ${gi.join(" / ")}`);
+ok((shotChart(gm).match(/<path class="hx"/g) ?? []).length === 5 && (shotChart(gm).match(/M-?[\d.]+ -?[\d.]+L/g) ?? []).length >= gm.hex.split(/[ |]/).length, "every saved spot is drawn");
+ok(shotTitle("Giannis", gm) === "Giannis takes a bigger share of his shots at the rim than 93% of players" && shotTitle("Giannis", gm, "pps") === "Giannis at the rim: more points per shot than 89% of players", `the title says what stands out: ${shotTitle("Giannis", gm)}`);
+ok(shotTitle("X", edge(100, 1.5), "pps") === "X at the rim: more points per shot than almost every player" && /smaller share.*than almost every player$/.test(shotTitle("X", edge(0, 1), "share")), "never better than 100% of players");
+ok(/At the rim: 61% of his shots \(93rd percentile\), 1\.50 points per shot \(89th percentile\)/.test(shotsSaid(gm)) && /through Dec\u00a026,/.test(shotSub("2026-12-26")), "the same numbers in words");
+
 (async () => {
   const arg = (k: string) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`;
-  const write = async (file: string, L: Strip[], more = "") => fs.writeFileSync(file, (await page("Charts", `${nav("none")}${L.map((s) => `<p class="sub">${s.label}</p>${leagueStrip(s)}`).join("")}${more}`, { css: STRIP_CSS + TREND_CSS, script: STRIP_JS }).text()).replaceAll(FONT_PATH, font));
+  const write = async (file: string, L: Strip[], more = "") => fs.writeFileSync(file, (await page("Charts", `${nav("none")}${L.map((s) => `<p class="sub">${s.label}</p>${leagueStrip(s)}`).join("")}${more}`, { css: STRIP_CSS + TREND_CSS + SHOT_CSS, script: STRIP_JS }).text()).replaceAll(FONT_PATH, font));
   if (arg("--html")) await write(arg("--html")!, [strip("def", "DEN", "#0e2240"), strip("off", "HOU", "#ce0e2d"), strip("def", "MIL", "#00471b"), strip("threepct", "GS", "#fdb927"), strip("otov", "TOR", "#d91244"), strip("orb", "ATL", "#c8102e"), strip("net", "BOS", "#008348"), strip("rimrate", "UTAH")], F.map((f) => `<p class="sub">${f.name}</p>${trendChart(f.t)}`).join(""));
+  if (arg("--shots")) await write(arg("--shots")!, [], P.map((p) => `<h2>${shotTitle(p.name, p.map)}</h2><p class="sub">${shotSub("2026-12-26")}</p>${shotChart(p.map)}`).join(""));
   if (arg("--all")) await write(arg("--all")!, KEYS.flatMap((m) => T.map((t) => strip(m, t.a))));
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 })();

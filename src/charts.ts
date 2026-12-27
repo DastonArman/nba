@@ -14,10 +14,17 @@
  *  - The latest number and the league average sit past the right edge, off the dots. An open circle and its number show where the line started.
  *  - The scale is never tighter than `span`, so a steady team looks steady. More than two weeks away is a dotted stretch that says how long.
  *
+ * `shotChart`: where a player shoots from and how well, a shot chart in Kirk Goldsberry's style over a table of percentiles. Daston chose it over eight rounds the
+ * same day. What they settled:
+ *  - A bigger hexagon is more shots, a warmer one more points per shot than the league from that spot. Fouls count. Spots with one shot are left out.
+ *  - Percentiles among all players lead, the plain numbers are small. A bar grows from the middle player to a small dot, its number above.
+ *  - Every percentile on the site has the same five colors, whatever the stat (`percentColor`). Where lower is better, turn the percentile around: 100 is always best.
+ *
  * Say the stat, the season and the last day counted, and which way is better in the line above the chart: the caller writes it.
  */
 import { esc } from "./ui";
 import { readable } from "./gameline";
+import type { ShotMap } from "../stats/src/shotmap";
 
 export interface Strip { /** short team names with their values, any order */ rows: [name: string, value: number][]; me: string; color?: string | null; pct?: boolean; /** a plus sign above zero */ signed?: boolean; /** read out before the numbers: "Points allowed per 100 possessions" */ label: string }
 
@@ -166,3 +173,53 @@ export const trendChart = (t: Trend): string => t.pts.length < (t.seasons ? 2 : 
 
 /** Goes after STRIP_CSS, which picks the drawing that fits. */
 export const TREND_CSS = `.ls.tr{margin:0}.tr text{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}.tr text.st{font-size:15px;font-weight:600;fill:var(--body)}.tr path{fill:none;stroke-linejoin:round;stroke-linecap:round}.tr .gr{stroke:#e3e7ec}.tr .ax{stroke:#8a94a3;stroke-width:1.5;stroke-linecap:butt}.tr .rf{stroke:var(--mut);stroke-width:1.5;stroke-dasharray:5 4;stroke-linecap:butt}.tr .gm{stroke:#b4bbc7}.tr-k{display:flex;align-items:center;font-size:14px;color:var(--mut);margin:0 0 12px}.tr-k i{width:8px;height:8px;border-radius:4px;background:#b4bbc7;margin-right:7px}.tr-k b{width:20px;height:3px;border-radius:2px;margin:0 7px 0 14px}`;
+
+
+// ---------- a player's shots ----------
+/** The five colors of a percentile, 20 points each, from cold to hot: dark blue, light blue, gray, light orange, orange. */
+export const HEAT = ["#2b6cb0", "#9cc3e6", "#d3d7de", "#f6b27a", "#de5a12"];
+export const percentColor = (p: number) => HEAT[Math.max(0, Math.min(4, Math.floor(p / 20)))];
+export const SHOT_AREAS = ["At the rim", "Short twos", "Long twos", "Threes"];
+const hexagon = (x: number, y: number, r: number) => { const n = (v: number) => String(+v.toFixed(2)); return `M${[0, 1, 2, 3, 4, 5].map((i) => { const t = Math.PI / 6 + (i * Math.PI) / 3; return `${n(x + r * Math.cos(t))} ${n(y + r * Math.sin(t))}`; }).join("L")}Z`; };
+
+/** Half a court in feet, hoop at the bottom, seen from above. */
+function court(hex: string): string {
+  const paths = HEAT.map(() => "");
+  for (const row of hex ? hex.split("|") : []) {
+    const [r, list] = row.split(":");
+    for (const cell of list.split(" ")) { const m = /^(-?\d+)\.(\d+)([a-e])$/.exec(cell); if (!m) continue; const x = +m[1] * 2 + Math.abs(+r % 2), y = +r * Math.sqrt(3), n = +m[2]; if (y > -5) paths["abcde".indexOf(m[3])] += hexagon(x, -y, n >= 5 ? 1.1 : n >= 3 ? 0.9 : 0.7); }
+  }
+  const arc = Math.sqrt(23.75 ** 2 - 22 ** 2).toFixed(2);
+  return `<svg class="sc" viewBox="-26.5 -31.6 53 37" aria-hidden="true"><path d="M-25 5.25H25M-22 5.25V-${arc}A23.75 23.75 0 0 1 22 -${arc}V5.25M-8 5.25V-13.75H8V5.25M-6 -13.75A6 6 0 0 1 6 -13.75M-4 0A4 4 0 0 1 4 0"/>${paths.map((d, i) => (d ? `<path class="hx" fill="${HEAT[i]}" d="${d}"/>` : "")).join("")}<path class="rim" d="M-3 1.25H3M-.75 0a.75 .75 0 1 0 1.5 0a.75 .75 0 1 0 -1.5 0"/></svg>`;
+}
+const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+
+/** The key to the court, then a line per area: how much he shoots there and how well. */
+function shotRows(m: ShotMap, W: number): string {
+  const n = (v: number) => String(+v.toFixed(1)), text = (x: number, y: number, s: string, o = "") => `<text x="${n(x)}" y="${n(y)}"${o}>${s}</text>`, END = ' text-anchor="end"', small = W < 340;
+  let g = "", x = 5; for (const r of small ? [5, 8] : [5, 6.6, 8]) { g += `<path fill="#aab1bd" d="${hexagon(x + r / 2, 9, r)}"/>`; x += r + 10; } g += text(x + 2, 14, "more shots") + text(W, 14, "hot", END);
+  let e = W - textWidth("hot", 14); for (const c of [...HEAT].reverse()) { e -= small ? 14.5 : 17; g += `<path fill="${c}" d="${hexagon(e, 9, small ? 7 : 8)}"/>`; } g += text(e - 15, 14, "cold", END);
+  const gap = small ? 12 : 20, L = small ? 76 : 84, G = (W - L - gap) / 2, B = L + G + gap, tail = textWidth("100%", 15) + 2, H = 44, top = 62; g += text(L, 50, "Share of shots", ' class="h"') + text(B, 50, small ? "Pts per shot" : "Points per shot", ' class="h"');
+  const cell = (x: number, y: number, p: number | null, v: string) => {
+    if (p === null) { g += text(x, y + 27, "too few shots"); return; }
+    const R = x + G - tail, X = (q: number) => x + 6 + (q / 100) * (R - x - 12), at = X(p), mid = X(50), Y = y + 30, c = percentColor(p), half = textWidth(String(p), 14, 700) / 2;
+    g += `<path class="tk" d="M${n(x + 2)} ${Y}H${n(R - 2)}"/><path class="md" d="M${n(mid)} ${Y - 8}V${Y + 8}"/><path stroke="${c}" stroke-width="6" d="M${n(mid)} ${Y}H${n(at)}"/><circle cx="${n(at)}" cy="${Y}" r="7" fill="${c}"/>` + text(Math.max(x + half, Math.min(R - half, at)), Y - 12, String(p), ' class="p" text-anchor="middle"') + text(x + G, Y + 5, v, `${END} class="v"`);
+  };
+  m.areas.forEach((a, i) => { const y = top + i * H; g += `<path class="ru" d="M0 ${y}H${W}"/>` + text(0, y + 30, SHOT_AREAS[i], small ? ' class="a s"' : ' class="a"'); cell(L, y, a.share.p, `${a.share.n}%`); cell(B, y, a.pps?.p ?? null, a.pps?.n.toFixed(2) ?? ""); });
+  return `<svg viewBox="0 0 ${W} ${top + 4 * H}" role="img" aria-label="${esc(shotsSaid(m))}">${g}</svg>`;
+}
+/** The table in words, for a screen reader and for whoever writes about the chart. */
+export const shotsSaid = (m: ShotMap): string => m.areas.map((a, i) => `${SHOT_AREAS[i]}: ${a.share.n}% of his shots (${nth(a.share.p)} percentile)${a.pps ? `, ${a.pps.n.toFixed(2)} points per shot (${nth(a.pps.p)} percentile)` : ", too few to rank how well"}`).join("; ");
+
+/** The line under the title. through: the last day counted. */
+export const shotSub = (through: string) => `This season through ${new Date(`${through}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).replace(" ", "\u00a0")}, leaving out spots with only one shot. Color is his points per shot, free throws included, against the league’s from the same spots. The bold number is his percentile among all players.`;
+/** What stands out most: his percentile furthest from the middle. about: only how much he shoots there, or only how well. */
+export function shotTitle(name: string, m: ShotMap, about?: "share" | "pps"): string {
+  const all = m.areas.flatMap((a, i) => [{ k: "share", i, p: a.share.p }, ...(a.pps ? [{ k: "pps", i, p: a.pps.p }] : [])]), L = all.filter((x) => !about || x.k === about), b = (L.length ? L : all).reduce((a, x) => (Math.abs(x.p - 50) > Math.abs(a.p - 50) ? x : a));
+  const up = b.p >= 50, share = up ? b.p : 100 - b.p, who = share > 98 ? "almost every player" : `${share}% of players`, where = ["at the rim", "on short twos", "on long twos", "on threes"][b.i];
+  return b.k === "pps" ? `${name} ${where}: ${up ? "more" : "fewer"} points per shot than ${who}` : `${name} takes a ${up ? "bigger" : "smaller"} share of his shots ${where} than ${who}`;
+}
+export const shotChart = (m: ShotMap): string => `<div class="sw">${court(m.hex)}<div class="ls sh">${STRIP_WIDTHS.map((w) => shotRows(m, w)).join("")}</div></div>`;
+
+/** Goes after STRIP_CSS, which picks the table that fits. */
+export const SHOT_CSS = `.sw{max-width:560px}.sc{display:block;width:100%;max-width:420px;margin:0 auto;overflow:visible}.sc path{fill:none;stroke:#c3c9d2;stroke-width:1.5;vector-effect:non-scaling-stroke}.sc .hx{stroke:none}${HEAT.map((c) => `.sc .hx[fill="${c}"]{fill:${c}}`).join("")}.sc .rim{stroke:#0c1220;stroke-width:2}.ls.sh{margin:10px 0 0}.sh text.h{font-size:15px;font-weight:600;fill:var(--fg)}.sh text.a{font-size:15px;fill:var(--fg)}.sh text.a.s{font-size:14px}.sh text.v{font-size:15px;fill:var(--body)}.sh text.p{font-weight:700;fill:var(--fg)}.sh .ru{stroke:#e8eaee}.sh .tk{stroke:#dfe3e9;stroke-width:4;stroke-linecap:round}.sh .md{stroke:#8a94a3;stroke-width:1.5}.sh circle{stroke:#fff;stroke-width:1.5}`;

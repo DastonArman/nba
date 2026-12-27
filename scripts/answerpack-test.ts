@@ -25,6 +25,7 @@ import { pctRank } from "../stats/src/query";
 import { followNote, fullQuestion, turnsBefore } from "../src/answerfollow";
 
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.error("FAIL", m, x); } };
+import { readFileSync } from "node:fs";
 
 // planning
 ok(teamsIn("Why are the Cavs and Blazers bad?").join() === "Portland Trail Blazers,Cleveland Cavaliers", "nicknames", teamsIn("Why are the Cavs and Blazers bad?"));
@@ -220,6 +221,13 @@ const main = async () => {
     for (const [q, k] of [["How has Jokic changed over his career?", qk()], ["Is Jokic better than last season?", qk()], ["How is Jokic on defense?", qk()], ["How is Jokic doing?", qk(6, true)], ["How is Jokic from three?", qk(2)]] as const) { const c = await tr(q, "Nikola Jokic", k); ok(c && c.form !== "trend", `by season instead: ${q}`, c?.title); }
     c = await tr("Has the Rockets defense gotten worse?", "Houston Rockets"); ok(c?.title === "Rockets defense: 1st in their first 10 games, 30th in their last 10" && Math.round(c.trend!.ref!.v as number) === 114 && /Lower is better/.test(c.sub!) && /out of 30 teams/.test(c.note!), "a team's places at first and lately", c);
     c = await tr("Catch me up on the Rockets", "Houston Rockets"); ok(c?.form === "cols", "no change asked about: the 30 teams, as before", c?.form); }
+  { // where he shoots from: the saved map, a rookie's too
+    const map = (JSON.parse(readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8")) as { name: string; map: unknown }[]).find((p) => p.name === "Giannis")!.map, asked: unknown[] = [];
+    const qs = (has: boolean) => async (x: string, b?: unknown[]) => { if (/FROM shot_maps/.test(x)) { asked.push(b); return has ? [{ data: JSON.stringify(map), through: "2026-12-26" }] : []; } if (/FROM players WHERE/.test(x)) return [{ player_id: 1, name: "Nikola Jokić", espn_id: "3112335" }]; return has && /entity_id=/.test(x) ? [] : fake(x); };
+    const at = new Date("2026-12-27T17:00:00Z"), go = (q: string, has: boolean) => chartFor(q, pl("checkin"), ["Nikola Jokic"], qs(has), async () => [], at), c = await go("What does Jokic's shot diet look like?", true);
+    ok(c?.form === "shots" && c.shots!.areas[0].share.p === 93 && asked[0]?.toString() === "2026-27,3112335", "shot questions get the shot chart", c);
+    ok(/At the rim: 61% of his shots \(93rd percentile\)/.test(chartNote(c!).text) && /through Dec\u00a026/.test(chartSvg(c!)) && /class="hx"/.test(chartSvg(JSON.parse(JSON.stringify(c)))), "the writer gets its numbers, and a saved answer draws it again", chartNote(c!));
+    ok((await go("What does Jokic's shot diet look like?", false))?.form === "rows", "too few shots to rank: the plain shares"); }
   const cn = chartNote({ form: "line", title: "T", name: "With him", pts: [{ x: "25-26", y: 110.4 }], other: { name: "League", pts: [{ x: "25-26", y: 114 }] }, unit: "", dec: 0, source: "S", as_of: null }); ok(/With him: 25-26 110\. League: 25-26 114\./.test(cn.text), "writer is told what the chart shows", cn);
   // ---- coverage ----
   const cp: any = { passages: [{ seg: 1, speaker: "A", show: "B", date: "2026-12-01", text: "x" }, { seg: 2, speaker: "A", show: "B", date: "2026-12-02", text: "y" }], dropped_segs: [9], notes: [] }, ans = "**He is hurt.**\n- **Role:** He now starts at center for them.";
