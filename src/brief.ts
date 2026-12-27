@@ -7,7 +7,7 @@ import type { Env } from "./ingest";
 import { aiOf } from "./spend";
 import { esc, nav, page } from "./ui";
 import { getSetting } from "./jobs";
-import { OFF_DDL } from "./briefoff";
+import { OFF_DDL, type OffBrief } from "./briefoff";
 import { sentWindow } from "./kbtools";
 import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
@@ -251,7 +251,17 @@ const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en
 const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const typo = (s: string) => esc(s).replace(/&#39;/g, "’").replace(/(^|[\s(])&quot;/g, "$1“").replace(/&quot;/g, "”");
 const dot = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
-const table = (l: Line[]) => (l.length ? `<table class="bt">${l.map((r) => `<tr><td class="k">${typo(r.tag)}${r.flag ? `<em>${typo(r.flag)}</em>` : ""}</td><td><b>${typo(dot(r.bold))}</b>${r.rest ? ` <span>${typo(r.rest)}</span>` : ""}</td></tr>`).join("")}</table>` : "");
+const table = (l: (Omit<Line, "used"> & { more?: string })[]) => (l.length ? `<table class="bt">${l.map((r) => `<tr><td class="k">${typo(r.tag)}${r.flag ? `<em>${typo(r.flag)}</em>` : ""}</td><td><b>${typo(dot(r.bold))}</b>${r.rest ? ` <span>${typo(r.rest)}</span>` : ""}${r.more ? `<small>${typo(r.more)}</small>` : ""}</td></tr>`).join("")}</table>` : "");
+/** Two briefs, one switch, only on a day that has both. */
+const twoWays = (day: string, off: boolean) => `<nav class="b2" aria-label="Which brief"><a href="/brief/${day}"${off ? "" : ' aria-current="page"'}>On the court</a><a href="/brief/off/${day}"${off ? ' aria-current="page"' : ""}>Off the court</a></nav>`;
+/** The day's off-court brief. A trade idea is off-court talk, so it moves over from the on-court brief on a day that has both. */
+export function renderOff(b: OffBrief, day: string, trade: Line | null = null): string {
+  const also = b.also.map((l) => ({ ...l, flag: "", more: l.court ? `On the court: ${dot(l.court)}` : "" }));
+  return `<div class="bh"><b>${longDay(day)}</b><span>1 min read</span></div>
+<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${table(b.rows.map((l) => ({ ...l, flag: "" })))}
+${also.length || trade ? `<h2>Also off the court</h2>${table([...also, ...(trade ? [trade] : [])])}` : ""}
+<details class="bd"><summary>Sources</summary><ul>${b.sources.map((s) => `<li>${s.url && /^https:/.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${typo(s.title)}</a>` : typo(s.title)}<br>${typo(s.show)}, ${shortDay(s.date)}</li>`).join("")}</ul></details>`;
+}
 export function renderBrief(b: Brief, day: string): string {
   return `<div class="bh"><b>${longDay(day)}</b><span>${b.quietFrom ? "30 sec read" : "1 min read"}</span></div>
 ${b.quietFrom ? `<p class="bq">Nothing strong today. This one is from ${longDay(b.quietFrom)}.</p>` : ""}<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${table(b.rows)}
@@ -260,23 +270,39 @@ ${b.also.length || b.trade ? `<h2>Also new</h2>${table([...b.also, ...(b.trade ?
 <details class="bd"><summary>Sources</summary><p>${b.sources.map((s) => `${typo(s.show)}, ${shortDay(s.date)}`).join(". ")}. Stats: PBPStats. Injuries: ESPN. Stats as of ${shortDay(b.asOf)}.</p></details>`;
 }
 const load = async (env: Env, sql: string, ...b: unknown[]) => { try { return (await env.DB.prepare(sql).bind(...b).all<Row>()).results; } catch { return []; } }; // no table until the first run
-export async function briefPage(env: Env, day: string | undefined, now = new Date()): Promise<Response> {
+/** The off-court brief's rows, newest first. None while it is switched off, so its box, switch and page go with one setting. */
+const offRows = async (env: Env, day?: string) => ((await getSetting(env, "brief_off")) !== "on" ? [] : load(env, `SELECT day, status, brief FROM briefs_off WHERE status IN ('ok','empty')${day ? " AND day = ?" : ""} ORDER BY day DESC LIMIT 14`, ...(day ? [day] : [])));
+const others = (rows: Row[], one: string, path: string, day: string | undefined) => { const more = rows.filter((r) => r.day !== one).slice(0, 6); return more.length ? `<h2>${day ? "Other days" : "Earlier"}</h2><div class="be">${more.map((r) => `<a href="${path}${r.day}"><i>${shortDay(r.day)}</i>${typo(JSON.parse(r.brief!).headline)}</a>`).join("")}</div>` : ""; };
+async function offPage(env: Env, day: string | undefined, now: Date): Promise<Response> {
+  const all = await offRows(env), rows = all.filter((r) => r.status === "ok"), today = et(now), asked = day ? all.find((r) => r.day === day) ?? (await offRows(env, day))[0] : undefined, one = day ? (asked?.status === "ok" ? asked : undefined) : rows[0];
+  if (!one) return page("Off the court", `${nav("brief")}<div class="brief"><h1>${asked ? "Nothing big off the court that day" : day ? "No off-court brief for that day" : "No off-court brief yet"}</h1><p class="sub">It only comes out when something big happens. <a href="/brief">Read the on-court brief</a></p>${others(rows, "", "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
+  const on = (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", one.day))[0], trade: Line | null = on ? JSON.parse(on.brief!).trade : null;
+  const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Nothing yet today." : "Nothing big today."} This is the latest one.</p>` : "";
+  return page(`Off the court, ${longDay(one.day)}`, `${nav("brief")}<div class="brief">${on ? twoWays(one.day, true) : ""}${old}${renderOff(JSON.parse(one.brief!), one.day, moves(trade) ? trade : null)}${others(rows, one.day, "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
+}
+/** Only an idea moves. A trade that happened stays in the on-court brief too: it changes who plays. */
+const moves = (t: Line | null) => t?.flag === "just talk";
+export async function briefPage(env: Env, day: string | undefined, now = new Date(), off = false): Promise<Response> {
+  if (off) return offPage(env, day, now);
   const rows = await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' ORDER BY day DESC LIMIT 8"), today = et(now);
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
   if (!one) return page("Brief", `${nav("brief")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`);
-  const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", more = rows.filter((r) => r.day !== one.day).slice(0, 6);
-  return page(`Brief, ${longDay(one.day)}`, `${nav("brief")}<div class="brief">${old}${renderBrief(JSON.parse(one.brief!), one.day)}${more.length ? `<h2>${day ? "Other days" : "Earlier"}</h2><div class="be">${more.map((r) => `<a href="/brief/${r.day}"><i>${shortDay(r.day)}</i>${typo(JSON.parse(r.brief!).headline)}</a>`).join("")}</div>` : ""}</div>`, { css: BRIEF_CSS });
+  const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", both = (await offRows(env, one.day))[0]?.status === "ok", b = JSON.parse(one.brief!) as Brief;
+  return page(`Brief, ${longDay(one.day)}`, `${nav("brief")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS });
 }
-/** One line on the home page, only on the morning it was written for. */
+/** A box for each of today's briefs, only on the morning it was written for. No off-court box on a day with nothing big. */
 export async function briefHome(env: Env, now = new Date()): Promise<string> {
-  const r = (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", et(now).day))[0];
-  return r ? `<a class="bl" href="/brief"><i>Today’s brief</i>${typo(JSON.parse(r.brief!).headline)}</a>` : "";
+  const day = et(now).day, r = (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0], o = (await offRows(env, day)).find((x) => x.status === "ok");
+  const box = (href: string, name: string, x: Row | undefined) => (x ? `<a class="bl" href="${href}"><i>${name}</i>${typo(JSON.parse(x.brief!).headline)}</a>` : "");
+  return box("/brief", "Today’s brief", r) + box("/brief/off", "Off the court", o);
 }
-export const BRIEF_HOME_CSS = `.bl{display:block;background:var(--pale);border-radius:16px;padding:15px 18px;margin:18px 0 4px;font-size:18px;font-weight:600;line-height:1.3;letter-spacing:-.01em;text-decoration:none;text-wrap:pretty}.bl i{display:block;font-style:normal;font-size:14px;font-weight:400;letter-spacing:0;color:#4b5463;margin-bottom:3px}`;
+export const BRIEF_HOME_CSS = `.bl{display:block;background:var(--pale);border-radius:16px;padding:15px 18px;margin:18px 0 4px;font-size:18px;font-weight:600;line-height:1.3;letter-spacing:-.01em;text-decoration:none;text-wrap:pretty}.bl+.bl{margin-top:10px}.bl i{display:block;font-style:normal;font-size:14px;font-weight:400;letter-spacing:0;color:#4b5463;margin-bottom:3px}`;
 /** The saved graphs were drawn in the old brown colors, so their fills are re-colored here instead of redrawn. */
 const BRIEF_CSS = `.bh{display:flex;justify-content:space-between;color:var(--mut);font-size:15px}.bh b{font-weight:400}.bq{color:var(--mut);margin:0 0 14px}.brief h1{margin:8px 0 9px}.bc{font-size:17px;line-height:1.42;color:var(--body);margin:0 0 20px}
 .bt,.bt tbody,.bt tr,.bt td{display:block}.bt{font-size:17px}.bt tr{border-top:1px solid var(--line);padding:14px 0}.bt td{padding:0;border:0;line-height:1.45;color:var(--body)}.bt td b{color:var(--fg);font-weight:600}.bt .k{color:var(--mut);font-size:14px;margin-bottom:2px}.bt em{font-style:normal;background:var(--say);color:var(--fg);font-weight:600;padding:1px 6px;border-radius:4px;margin-left:7px;white-space:nowrap}
 .bg{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin:30px 0 0}.bs{color:var(--mut);font-size:15px;margin:3px 0 10px}.bv svg{display:block;width:100%;max-width:480px;margin:0 auto}.bv text{font:500 12px Wix,system-ui,sans-serif}.bv .g{fill:#5b6474}.bv .i{fill:#0c1220}.bv .b{font-weight:700}
 .bv [fill="#3b2f26"]{fill:#0c1220}.bv [fill="#fbfaf7"]{fill:#fff}.bv [fill="#b9b0a1"]{fill:#aab2bf}.bv [stroke="#6e655c"]{stroke:#5b6474}.bv [stroke="#b9b0a1"]{stroke:#aab2bf}.bv [stroke="#3b2f26"]{stroke:#0c1220}
+.bt small{display:block;font-size:15px;color:var(--mut);margin-top:4px}.b2{display:flex;background:var(--pale);border-radius:14px;padding:4px;margin:0 0 20px}.b2 a{flex:1;min-height:44px;display:grid;place-items:center;border-radius:11px;color:#4b5463;font-size:15px;font-weight:600;text-decoration:none}.b2 [aria-current]{background:#fff;color:var(--fg);box-shadow:0 1px 2px rgba(12,18,32,.18)}
+.bd ul{list-style:none;margin:0;padding:0}.bd li{margin:0 0 14px}.bd li a{display:inline-block;padding:4px 0;color:var(--fg)}
 .bd{margin-top:18px;font-size:15px;color:var(--mut)}.bd p{margin:0}
 .be a{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line);text-decoration:none;line-height:1.35}.be i{flex:none;width:54px;font-style:normal;color:var(--mut);font-size:15px}`;

@@ -137,6 +137,19 @@ export async function writeOff(f: OffFacts, call: Asker): Promise<{ brief: OffBr
 
 /* ---------- storage and the morning run ---------- */
 export const OFF_DDL = "CREATE TABLE IF NOT EXISTS briefs_off (day TEXT PRIMARY KEY, status TEXT NOT NULL, at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0, cutoff TEXT, stories TEXT, draft TEXT, brief TEXT, error TEXT)";
+/**
+ * What a morning's brief is about. The list dates a story by its first post, but "Bucks evaluating Horst" (Dec 20 2026) only became news when they fired him on Dec 22,
+ * so a story counts from the post its headline comes from. The list joins posts up to five days apart, hence the longer look back.
+ */
+export async function offStories(env: Env, from: Date, to: Date, find: (env: Env, from: Date, to: Date) => Promise<BigStory[]> = bigStories): Promise<BigStory[]> {
+  const near = (await find(env, new Date(from.getTime() - 10 * DAY_MS), to)).filter((s) => s.court === "off" && s.itemIds.length && Date.parse(s.updatedAt) >= from.getTime()); if (!near.length) return [];
+  const posts = (await env.DB.prepare("SELECT id, title, published_at at FROM items WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(near.flatMap((s) => s.itemIds))).all<{ id: number; title: string; at: string }>()).results;
+  const ran = new Map<number, number>(); for (const r of (await env.DB.prepare("SELECT stories FROM briefs_off WHERE status = 'ok' AND stories IS NOT NULL ORDER BY day DESC LIMIT 14").all<{ stories: string }>()).results) for (const s of JSON.parse(r.stories) as { id: number; size: number }[]) ran.set(s.id, Math.max(ran.get(s.id) ?? 0, s.size));
+  const since = (s: BigStory) => Date.parse(posts.filter((p) => s.itemIds.includes(p.id) && fold(plain(p.title)) === fold(plain(s.title))).map((p) => p.at).sort()[0] ?? s.firstAt);
+  const found = near.filter((s) => since(s) >= from.getTime() && since(s) < to.getTime() && s.size > (ran.get(s.id) ?? -1)), real = found.filter((s) => s.happened);
+  // Daston, Dec 27 2026: ignore "the 99% of stuff that never turns into anything". A rumor can ride along when his experts discuss it, never make a brief by itself.
+  return real.length ? [...real, ...found.filter((s) => !s.happened)].slice(0, MOST) : [];
+}
 /** Cron hook, in the same hours as the on-court brief. Off unless jobs_settings brief_off = on. */
 export async function offTick(env: Env, now = new Date(), find = bigStories): Promise<void> {
   const { day, min } = et(now); if (min < START || min >= END || min % 5) return;
@@ -146,9 +159,7 @@ export async function offTick(env: Env, now = new Date(), find = bigStories): Pr
   const last = await env.DB.prepare("SELECT cutoff FROM briefs_off WHERE day < ? AND status IN ('ok','empty') AND cutoff IS NOT NULL ORDER BY day DESC LIMIT 1").bind(day).first<{ cutoff: string }>();
   const from = new Date(Math.min(now.getTime() - DAY_MS, Math.max(now.getTime() - 2 * DAY_MS, Date.parse(last?.cutoff ?? "") || Infinity))), t = Math.floor(now.getTime() / 1000);
   // finding the stories is free, so a quiet day costs nothing and holds nothing
-  const found = (await find(env, from, now)).filter((s) => s.court === "off" && s.itemIds.length), real = found.filter((s) => s.happened);
-  // Daston, Dec 27 2026: ignore "the 99% of stuff that never turns into anything". A rumor can ride along when his experts discuss it, never make a brief by itself.
-  const stories = real.length ? [...real, ...found.filter((s) => !s.happened)].slice(0, MOST) : [];
+  const stories = await offStories(env, from, now, find);
   await env.DB.prepare("INSERT OR IGNORE INTO briefs_off (day, status, at) VALUES (?, 'new', 0)").bind(day).run();
   if (!stories.length) { await env.DB.prepare("UPDATE briefs_off SET status = 'empty', at = ?, cutoff = ?, error = NULL WHERE day = ? AND status IN ('new','failed')").bind(t, now.toISOString(), day).run(); return; }
   const month = `${day.slice(0, 7)}-01`;
