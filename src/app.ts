@@ -39,7 +39,7 @@ const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/htm
 const hold=()=>{const y=scrollY;requestAnimationFrame(()=>scrollTo(0,y))};
 // puts a page in place of the one showing. A page seen before comes back as it was left
 const show=(v,o)=>{const u=new URL(o.to||v.url,location.href),k=o.key||(o.how==="replace"&&H.state&&H.state.k)||id();
-if(o.how==="push")H.pushState({k,prev:cur.url},"",u);else if(o.how==="replace")H.replaceState({k,prev:H.state&&H.state.prev},"",u);
+if(o.how==="push")H.pushState({k,prev:cur.url},"",u);else if(o.how==="replace")H.replaceState({...(o.quiet&&H.state),k,prev:H.state&&H.state.prev},"",u);
 const swap=()=>{const old=cur;if(old!==v){fire(old,"pagehide");old.left=Date.now();old.y=scrollY;D.getElementById("sheet")?.close();old.main.replaceWith(v.main);old.css.replaceWith(v.css);if(o.how!=="push")old.keys.delete(k)}
 v.keys.add(k);cur=v;const i=kept.indexOf(v);if(i>=0)kept.splice(i,1);kept.push(v);if(o.fresh&&old!==v&&old.url===v.url)drop(old);while(kept.length>8)drop(kept[0]);
 D.title=v.title;mark(v.on);scrollTo(0,o.y??v.y);if(!o.quiet){v.main.tabIndex=-1;v.main.focus({preventScroll:true})}
