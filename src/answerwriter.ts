@@ -16,7 +16,7 @@ import { costOf, readChat, WRITERS, type Reply } from "./writertest";
 
 export const PICK_MAX = 25;
 const pickMax = (pack: AnswerPack) => (pack.plan.deep ? 30 : PICK_MAX);
-const PICK_MIN = 5, PICK_MS = 25_000, WRITE_MS = 50_000, RETRY_BEFORE_MS = 20_000, MAX_OUT = 8000;
+const PICK_MIN = 5, PICK_MS = 25_000, QUICK_PICK_MS = 8_000, WRITE_MS = 50_000, RETRY_BEFORE_MS = 20_000, MAX_OUT = 8000;
 
 const PICK_SYSTEM = `You choose the evidence for an NBA answer. Another writer will write the answer and will see only the passages you choose, plus the stats and notes. You do not write the answer.
 
@@ -35,6 +35,10 @@ Give the passage numbers, most important first.`;
 const DEEP_PICK = `${PICK_SYSTEM.replace(`20 to ${PICK_MAX} passages`, "20 to 30 passages")}
 
 Prefer a passage that explains how or why something works (a scheme, a play, a matchup, what changed) over one that only gives a verdict. When the question asks several things, keep at least two or three passages for each, even if the best one is not from a top voice.`;
+/** Quick, chosen by reading instead of by score. The score says who is speaking and how central the take is, not whether it answers the question: on "why did they let Mitchell Robinson go" 14 of 196 were kept and none said why, though two in the pool did (Dec 26 2026). */
+export const quickPick = (n: number) => `${PICK_SYSTEM.replace(/Choose 20 to[^\n]*\n/, `Choose ${n - 2} to ${n} passages, fewer only when fewer are useful. This is a short answer, so each one has to earn its place.\n`)}
+
+First split the question into the separate things it asks. Each one needs at least two passages that answer it outright, even when the best one is a single line or is not from a top voice. A passage that gives the reason beats one that only describes the result. A line marked "Also says" quotes a part of that passage its summary leaves out: judge the passage by both.`;
 const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["passages"], properties: { passages: { type: "array", items: { type: "integer" } } } };
 
 /** The question, and each thing it asks when it asks several: "do players like him" got half a sentence in a four-part question (Dec 25 2026). */
@@ -46,9 +50,10 @@ export function withRest(pack: AnswerPack, full: AnswerPack): AnswerPack {
   const have = new Set(pack.passages.map((p) => p.seg)), rest = full.passages.filter((p) => !have.has(p.seg)).map((p) => ({ ...p, gist: p.gist ?? p.short ?? p.text.replace(/\s+/g, " ").slice(0, 220) }));
   return byTheme({ ...pack, passages: [...pack.passages, ...rest], notes: pack.notes.filter((n) => n.title !== GROUPED) });
 }
+const goodNums = (nums: unknown[], pack: AnswerPack) => [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length);
 /** The pack with only the chosen passages, in their old order, regrouped so the numbers and ranges match. A pick that is nearly empty falls back to the best-scored passages. */
 export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
-  let at = [...new Set(nums.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= pack.passages.length).slice(0, pickMax(pack));
+  let at = goodNums(nums, pack).slice(0, pickMax(pack));
   if (at.length < Math.min(PICK_MIN, pack.passages.length)) at = pack.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, pickMax(pack)).map(([, n]) => n);
   // Haiku left out 13 of 14 passages on the Lakers with and without LeBron, September talk mostly, and they were the point of the question (Dec 25 2026)
   const direct = pack.passages.map((p, i) => [p.score, i + 1, p.why] as const).filter(([, , why]) => why === DIRECT).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, n]) => n);
@@ -63,8 +68,30 @@ export async function spoken(env: Env, pack: AnswerPack): Promise<AnswerPack> {
   const want = pack.passages.filter((p) => p.gist).map((p) => p.seg); if (!want.length) return pack;
   try {
     const got = new Map((await env.DB.prepare("SELECT id, text FROM segments WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(want)).all<{ id: number; text: string }>()).results.map((r) => [r.id, r.text]));
-    return { ...pack, passages: pack.passages.map((p) => { const t = p.gist ? got.get(p.seg) : null; return t ? { ...p, text: sentWindow(String(t), p.text, 1500, 700), short: p.gist, gist: undefined } : p; }) };
+    return { ...pack, passages: pack.passages.map((p) => { const t = p.gist ? got.get(p.seg) : null; return t ? { ...p, text: sentWindow(String(t).includes(p.text) ? String(t) : String(t).replace(/\s+/g, " "), p.text, 1500, 700), short: p.gist!.replace(/ Also says: "[\s\S]*$/, ""), gist: undefined } : p; }) };
   } catch { return pack; } // the one-line version still works
+}
+
+const PLAIN = new Set("about after again also been before being best better could does done doing down even every from getting good have having here into just know last left like look made make many more most much need only other over really right said same says season should some still such team teams than that their them then there these they thing things think this those today very want week well were what when where which while will with without wondering would year your".split(" "));
+const flat = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** The words worth finding in a passage: the question's own, plus the names and subject words of the plan. */
+export const askWords = (question: string, plan: AnswerPack["plan"]): string[] => [...new Set([question, ...plan.players, ...(plan.staff ?? []), ...(plan.terms ?? []), ...plan.focus].flatMap((x) => flat(x).replace(/['’]s\b/g, "").match(/[a-z]{4,}/g) ?? []).filter((w) => !PLAIN.has(w)))];
+/** The part of a turn that speaks to the question and that its one-line summary leaves out, or null. One turn can hold several takes: Lowe's was filed as a note on the Knicks' cap, and "that was an edict from James Dolan" sat in the middle of it. */
+export function alsoSays(turn: string, summary: string, words: string[]): string | null {
+  const have = flat(summary), miss = words.filter((w) => !have.includes(w)); if (!miss.length) return null;
+  const ss = turn.replace(/\s+/g, " ").split(/(?<=[.!?])\s+/), hits = (t: string) => { const f = flat(t); return miss.filter((w) => new RegExp(`\\b${w}`).test(f)).length; };
+  let best = 1, at = -1; ss.forEach((_, i) => { const n = hits(ss.slice(i, i + 2).join(" ")); if (n > best) { best = n; at = i; } }); // two words it did not have, or it is not worth a line
+  if (at < 0) return null;
+  if (!hits(ss[at])) at++;
+  return ss.slice(at, at + 3).join(" ").slice(0, 320);
+}
+/** One-line takes with what else their turn says about the question. text moves to that part, so the writer is shown it too. */
+export async function withAlso(env: Env, pack: AnswerPack, question: string): Promise<AnswerPack> {
+  const want = pack.passages.filter((p) => p.gist).map((p) => p.seg), words = askWords(question, pack.plan); if (!want.length || !words.length) return pack;
+  try {
+    const got = new Map((await env.DB.prepare("SELECT id, text FROM segments WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(want)).all<{ id: number; text: string }>()).results.map((r) => [r.id, String(r.text)]));
+    return { ...pack, passages: pack.passages.map((p) => { const a = p.gist && got.has(p.seg) ? alsoSays(got.get(p.seg)!, p.gist, words) : null; return a ? { ...p, text: a, gist: `${p.gist} Also says: "${a}"` } : p; }) };
+  } catch (e) { console.warn("quick pick: the fuller lines could not be read", e); return pack; } // the summaries still work
 }
 
 /** Nothing sent outside names the two readers. */
@@ -97,7 +124,7 @@ export function finalOf(text: string): string {
 }
 
 /** For test runs only; the site always uses the defaults. waitMs: a slow answer is timed instead of lost. fast: OpenAI's faster tier, which costs about twice as much. */
-export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** Self-tests only: adds COVER_BLOCK to the writer instructions. */ cover?: boolean; /** Self-tests only: the ledger variant (LEDGER_BLOCK). */ ledger?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
+export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** With take: Haiku reads the lines and picks, instead of the best-scored ones. */ read?: boolean; /** Self-tests only: adds COVER_BLOCK to the writer instructions. */ cover?: boolean; /** Self-tests only: the ledger variant (LEDGER_BLOCK). */ ledger?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
 
 /** Reads a streamed reply, passing the words on as they come. A reply that came whole is read as before. */
 export async function readLive(r: unknown, text: (d: string) => void): Promise<Reply> {
@@ -117,7 +144,15 @@ export async function readLive(r: unknown, text: (d: string) => void): Promise<R
 export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<Written> {
   const ai = aiOf(env); if (!ai) throw failed("no AI binding", 0);
   let usd = 0, pack = full; const t0 = Date.now(), waitMs = opt.waitMs ?? WRITE_MS, price = (i: number, o: number) => costOf("terra", i, o) * (opt.fast ? 2 : 1);
-  if (opt.take) pack = await spoken(env, keepPicked(full, full.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, opt.take).map(([, n]) => n)));
+  if (opt.take) {
+    let nums: number[] = full.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, opt.take).map(([, n]) => n), from = full;
+    if (opt.read && full.passages.length > opt.take) {
+      on("pick"); const more = await withAlso(env, full, question);
+      try { const r = await timed(ask(env, quickPick(opt.take), userText(more, question), PICK_SCHEMA, { think: true }), QUICK_PICK_MS); usd += r.usd; const got = goodNums(r.data?.passages ?? [], more).slice(0, opt.take); if (got.length >= PICK_MIN) { nums = got; from = more; } }
+      catch (e) { usd += Number((e as { usd?: number })?.usd) || 0; console.warn("quick pick failed, using the best-scored passages", e); }
+    }
+    pack = await spoken(env, keepPicked(from, nums));
+  }
   else if (full.passages.length > pickMax(full)) {
     on("pick");
     try { const r = await timed(ask(env, full.plan.deep ? DEEP_PICK : PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
