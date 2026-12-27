@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
 import { gameText } from "../src/gamenotes";
 import { buildStory, draftTrouble, finish, flowLines, pickClips, playerLines, readStory, readyAt, shadeOf, STORY_CAP_USD, STORY_DDL, storySchema, storyTick, writeStory, type Draft, type Notes } from "../src/gamestory";
-import { lastNight, nightResults } from "../src/gamestoryview";
+import { lastNight, nightResults, plainKey } from "../src/gamestoryview";
 import { parsePlays, stints } from "../src/livewhy";
 import { gamePage, nightPage, renderGame } from "../src/live";
 
@@ -61,6 +61,10 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   good.reasons.push(copy(good.reasons[0])); ok(await buildStory(env, r.id, now, { ask, notes }), "written"); ok(row().status === "ok" && Math.abs(row().usd - 0.013) < 1e-9, "the real cost replaces the hold");
   ok((await readStory(env, r.id)) === null && (await readStory(env, r.id, true)) !== null, "preview shows only when asked for");
   ok(!/fell apart/.test(await nightResults(env, r.night)) && /fell apart/.test(await nightResults(env, r.night, true)), "the night's list follows the same switch"); set("game_story", "on"); ok((await readStory(env, r.id)) !== null, "on shows everyone");
+  { const k = (key: string, side: "home" | "away" = "away") => { const x = plainKey({ id: "", side, effect: "helped", key, detail: "" }, r, "Jaren Jackson Jr."); return [`${x.big} ${x.unit}`.trim(), x.line].filter(Boolean).join(" | "); };
+    ok(k("+10") === "Jazz +10 | Outscored the Knicks by 10 while Jackson played." && k("-31", "home") === "Knicks \u221231 | The Jazz outscored them by 31 while Jackson played." && k("0") === "Jazz 0 | The score was even while Jackson played.", "a bare plus-minus says whose score it is and when");
+    ok(plainKey({ id: "", side: "away", effect: "helped", key: "+18", detail: "" }, r, "Nickeil Alexander-Walker").big === "UTAH +18", "a long name gets the team's short code, so the row stays on one line on a phone");
+    ok(["41 pts", "11 reb", "1 ast", "6 TO", "2 of 13", "4 of 9 3s", "9 of 10 FT"].map((x) => k(x)).join("; ") === "41 points; 11 rebounds; 1 assist; 6 turnovers; 2 of 13 shots; 4 of 9 threes; 9 of 10 free throws", "every other big number says what it counts"); }
   { const m = r.players.find((p) => p.full === "Lauri Markkanen")!, one = (stat: string, detail: string) => finish({ ...good, players: [{ name: m.full, effect: "helped", stat, detail }] }, [], notes, r)!.players[0].key;
     ok(one("assists", `Had ${m.ast} assists.`) === `${m.pts} pts` && one("points", `Scored ${m.pts} points.`) === `${m.fgm} of ${m.fga}` && one("points", "Hit the big shots.") === `${m.pts} pts`, "the big number never repeats the line beside it"); }
   { set("game_story", "preview"); const get = async (p: Promise<Response>) => (await p).text(), [shut, peek, night, list] = await Promise.all([get(gamePage(env, r.id)), get(gamePage(env, r.id, { peek: true })), get(nightPage(env, r.night, true)), lastNight(env, "2026-12-25", true)]);

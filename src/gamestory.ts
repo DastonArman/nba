@@ -37,7 +37,7 @@ export interface Notes { text: string; facts: string; clips: Clip[]; chars: numb
 const other = (s: HA): HA => (s === "home" ? "away" : "home");
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 const pct = (x: { m: number; a: number }) => (x.a >= 20 ? `${Math.round((100 * x.m) / x.a)}%` : null);
-const last = (n: string) => n.replace(/\s+(Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop()!;
+export const last = (n: string) => n.replace(/\s+(Jr\.?|Sr\.?|II|III|IV)$/, "").split(" ").pop()!;
 export const gameMinutes = (r: GameReport) => 48 + 5 * Math.max(0, r.period - 4);
 /** The stretches a player sat (or played), when they match his box score minutes and plus-minus. Anything that doesn't match is not drawn. */
 export function shadeOf(r: GameReport, id: string, st: Map<string, [number, number][]>): GameStory["shade"] {

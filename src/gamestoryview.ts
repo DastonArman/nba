@@ -2,7 +2,7 @@
 import type { Env } from "./ingest";
 import { esc } from "./ui";
 import { findReports, type GameReport } from "./gamereport";
-import { readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
+import { last, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
 import type { LiveGame } from "./live";
 import type { HA } from "./livewhy";
 
@@ -14,9 +14,16 @@ export const logo = (abbr: string, px = 32) => `<img class="lg" src="https://a.e
 export const winner = (g: Pick<LiveGame, "home" | "away">): HA => (g.home.score > g.away.score ? "home" : "away");
 
 export const storyReasons = (s: GameStory) => `<div class="sec">How it was won</div><div class="st"><ol>${s.reasons.map((x) => `<li><b>${typo(dot(x.head))}</b> ${typo(x.text)}</li>`).join("")}</ol></div>`;
+const UNIT: Record<string, [string, string]> = { pts: ["point", "points"], reb: ["rebound", "rebounds"], ast: ["assist", "assists"], TO: ["turnover", "turnovers"], "3s": ["threes", "threes"], FT: ["free throws", "free throws"], "": ["shots", "shots"] };
+/** A player's big number with what it counts in plain words, so nobody has to know the shorthand. Read from the saved short form ("+10", "2 of 13", "6 TO"), so stories already written say it too. */
+export function plainKey(p: StoryPlayer, g: Pick<LiveGame, "home" | "away">, name: string): { big: string; unit: string; line: string } {
+  const us = g[p.side].short, them = g[p.side === "home" ? "away" : "home"].short, pm = /^[+-]?\d+$/.test(p.key) ? Number(p.key) : null;
+  if (pm !== null) return { big: `${name.length + us.length > 26 ? g[p.side].abbr : us} ${p.key.replace("-", "\u2212")}`, unit: "", line: pm > 0 ? `Outscored the ${them} by ${pm} while ${last(name)} played.` : pm < 0 ? `The ${them} outscored them by ${-pm} while ${last(name)} played.` : `The score was even while ${last(name)} played.` };
+  const [, n, u] = /^(\d+(?: of \d+)?)\s*(.*)$/.exec(p.key) ?? [], w = UNIT[u ?? "?"]; return w ? { big: n, unit: w[n === "1" ? 0 : 1], line: "" } : { big: p.key, unit: "", line: "" };
+}
 export function storyPlayers(s: GameStory, g: LiveGame): string {
   const name = new Map(g.players.map((p) => [p.id, p.full])), w = winner(g);
-  const box = (l: StoryPlayer[], up: boolean) => (l.length ? `<div class="hb ${up ? "up" : "dn"}"><p><i aria-hidden="true">${up ? "▲" : "▼"}</i>${up ? "Helped" : "Hurt"}</p><ul>${l.map((p) => `<li><b>${typo(name.get(p.id) ?? "")}</b><strong>${esc(p.key)}</strong>${p.detail ? `<span>${typo(p.detail)}</span>` : ""}</li>`).join("")}</ul></div>` : "");
+  const box = (l: StoryPlayer[], up: boolean) => (l.length ? `<div class="hb ${up ? "up" : "dn"}"><p><i aria-hidden="true">${up ? "▲" : "▼"}</i>${up ? "Helped" : "Hurt"}</p><ul>${l.map((p) => { const n = name.get(p.id) ?? "", k = plainKey(p, g, n), d = [k.line, p.detail].filter(Boolean).join(" "); return `<li><b>${typo(n)}</b><strong>${typo(k.big)}${k.unit ? ` <small>${k.unit}</small>` : ""}</strong>${d ? `<span>${typo(d)}</span>` : ""}</li>`; }).join("")}</ul></div>` : "");
   const team = (t: HA) => { const l = s.players.filter((p) => p.side === t && name.has(p.id)); return l.length ? `<div><h3>${logo(g[t].abbr, 36)}${typo(g[t].name)}</h3>${box(l.filter((p) => p.effect === "helped"), true)}${box(l.filter((p) => p.effect === "hurt"), false)}</div>` : ""; };
   return s.players.length ? `<div class="sec">Who made the difference</div><div class="two">${team(w)}${team(w === "home" ? "away" : "home")}</div>` : "";
 }
@@ -45,7 +52,7 @@ export const STORY_CSS = `
 .st ul{list-style:none;padding:0}.shc{font-size:13px;color:var(--mut);margin:-6px 0 0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:18px 20px}.two h3{display:flex;align-items:center;gap:9px;font:700 17px/1.2 Georgia,"Times New Roman",serif;margin:4px 0 0}.lg{flex:none;object-fit:contain}
 .hb{margin-top:8px;border:1px solid var(--line);background:var(--card)}.hb p{margin:0;color:#fff;font-weight:700;font-size:13px;padding:4px 10px;background:var(--acc)}.hb p i{font-style:normal;font-size:11px;margin-right:6px}.dn p{background:#a02c1c}.dn strong{color:#a02c1c}
-.hb ul{list-style:none;margin:0;padding:0 10px}.hb li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:baseline;padding:7px 0;font-size:15px}.hb li+li{border-top:1px solid var(--line)}.hb strong{font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}.hb li span{grid-column:1/3;font-size:13.5px;line-height:1.35;color:var(--mut)}
+.hb ul{list-style:none;margin:0;padding:0 10px}.hb li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:baseline;padding:7px 0;font-size:15px}.hb li+li{border-top:1px solid var(--line)}.hb strong{font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}.hb small{font-size:12.5px;font-weight:600}.hb li span{grid-column:1/3;font-size:13.5px;line-height:1.35;color:var(--mut)}
 .so{margin:0;padding-left:18px;font-size:13.5px}.so li{margin:4px 0}
 .nr{border-top:3px solid var(--acc)}.nr a{display:block;background:var(--card);border:1px solid var(--line);border-top:0;padding:11px 12px;color:var(--fg);text-decoration:none}.rs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:16px}.rs b+.lg{margin-left:8px}.rs span{color:var(--mut)}.rv{display:block;margin-top:5px;font-size:14.5px;line-height:1.4}
 .en{font-size:14px;color:var(--mut)}.en a{display:inline-block;padding:10px 6px}
