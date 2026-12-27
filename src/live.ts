@@ -10,7 +10,7 @@ import { shortNames } from "./shortnames";
 import { caught } from "./log";
 import type { Env } from "./ingest";
 import { back, esc, nav, opens, page, teamDot } from "./ui";
-import { inksOf, names, nick, resultRow, rowLine, ROWS_CSS, wholeGame } from "./rows";
+import { inksOf, names, nick, resultRow, rowLine, ROWS_CSS, twoLines, wholeGame } from "./rows";
 import { BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
@@ -334,7 +334,7 @@ export const LIVE_CSS = `${ROWS_CSS}
 .nx{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 0;border-top:1px solid var(--line);text-decoration:none}.gh+template+.nx,.gh+.nx,.gh+.f,.gh+template+.f{border-top:0}.ti{text-align:right;flex:none;max-width:45%}.ti b{display:block;font-size:17px;font-weight:600}.ti small{display:block;font-size:14px;line-height:1.3;color:var(--mut)}.ti small.bad{color:var(--fg);font-weight:600}
 .rl{min-height:56px;margin-top:20px;font-size:17px}.rl b{font-weight:600}
 .lg .w,.lg .ti b{font-size:24px;letter-spacing:-.03em}.lg .t{width:14px;height:14px}
-.lg{display:block;text-decoration:none;padding:4px 0 10px}.lg .lh{display:flex;align-items:center;gap:20px;padding-bottom:12px}.lg .tw{flex:1}.lg .w strong{font-size:34px;line-height:1.12;letter-spacing:-.04em}.lg .gl{margin:0 -18px;width:calc(100% + 36px)}.lg .hl{display:block;padding-top:12px;font-size:17px;line-height:1.35;font-weight:500;text-wrap:pretty}
+.lg{display:block;text-decoration:none;padding:4px 0 10px}.lg .lh{display:flex;align-items:center;gap:20px;padding-bottom:12px}.lg .tw{flex:1}.lg .w strong{font-size:34px;line-height:1.12;letter-spacing:-.04em}.lvh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 8px}.lvh .gh{margin:0}.lg .lt{font-size:16px;padding-bottom:6px}.lg .gl{margin:0 -18px;width:calc(100% + 36px)}.lg .hl{display:block;padding-top:12px;font-size:17px;line-height:1.35;font-weight:500;text-wrap:pretty}
 .whys{margin:0;padding:0;list-style:none}.whys li{padding:10px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--body)}.whys li:first-child{border:0;padding-top:0}.whys b{display:block;color:var(--fg);font-weight:600}
 .sc{position:sticky;top:0;z-index:4;background:#fff;display:flex;align-items:center;margin:-16px -18px 0;padding:6px 18px 6px 6px;min-height:62px}.sc .back{margin:0;flex:none}.sr{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}.tm{display:flex;align-items:center;gap:7px;font-weight:600;font-size:16px;white-space:nowrap}.tm small{color:var(--mut);font-weight:400;font-size:14px}.sr strong{font-size:35px;font-weight:700;letter-spacing:-.045em;line-height:1.1}.clk{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;min-width:36px}.sr.tight{gap:4px}.tight .tm{font-size:14.5px;gap:5px;letter-spacing:-.01em}.tight strong{font-size:28px}@media(max-width:350px){.tight .tm{font-size:12.5px;gap:3px}.tight strong{font-size:23px}.tight .clk{min-width:0;font-size:12px}}.clk b{display:block;font-weight:500;white-space:nowrap}
 .pre0 .tm{display:block;line-height:1.3}.pre0 .tm small{display:block}.pre0 .tm:last-child{text-align:right}.pre0 .clk b{color:var(--fg);font-size:17px;font-weight:600}
@@ -424,6 +424,8 @@ function wpTitle(g: LiveGame): string {
   const t = nm(g.home.score > g.away.score ? "away" : "home"), best = Math.round(100 * Math.max(...wps(g).map((v) => (g.home.score > g.away.score ? 1 - v : v))));
   return `${t.n}${t.ps} win chance ${best > 50 ? "got as high as" : "never topped"} ${best}%`;
 }
+/** The switch over a game's line, on home and on a game's page: one choice for both, remembered on that phone. */
+const CHART_TABS = `<div class="sg" role="group" aria-label="Chart">${[["wp", "Win chance"], ["margin", "Lead"]].map(([v, name]) => `<button type="button" data-view="${v}" aria-pressed="${v === "wp"}"><span>${name}</span></button>`).join("")}</div>`;
 /** One chart spot, two views. The choice lives on #live (data-chart), outside what the 20-second refresh replaces; win probability shows first (his pick). */
 /** `bands` shades stretches of the game, the same in both views. */
 export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = []): string {
@@ -431,8 +433,7 @@ export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = [
   // what a thumb on the line reads out: the margin after every basket and the win chance, by game second
   const t = (s: "home" | "away") => nick(g[s]), drag = g.why && g.why.diff.length > 2 ? ` data-drag="${esc(JSON.stringify({ home: t("home"), away: t("away"), end: wholeGame(g.why.diff[g.why.diff.length - 1].x) / 0.955, m: g.why.diff.map((q) => [Math.round(q.x), q.y]), w: g.why.line.map((q) => [Math.round(q.x), Math.round(q.p * 100)]) }))}"` : "";
   if (!m || !w) return `<div class="gc"${drag}>${(m || w).replace(/class="cv v[mw]"/, 'class="cv"')}</div>`;
-  const tab = (v: string, on: boolean, name: string) => `<button type="button" data-view="${v}" aria-pressed="${on}"><span>${name}</span></button>`;
-  return `<div class="gc"${drag}><div class="sg" role="group" aria-label="Chart">${tab("wp", true, "Win chance")}${tab("margin", false, "Lead")}</div>${w}${m}</div>`;
+  return `<div class="gc"${drag}>${CHART_TABS}${w}${m}</div>`;
 }
 
 /** How far apart two teams usually finish, from 13 games on Dec 21-22 2026: the yardstick for how dark a cell gets. */
@@ -557,7 +558,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   const liveRow = (g: GameRow, i: number) => { const f = full.get(g.id), say = f?.why?.edges ? topLines(f, f.why.edges).head : f?.why?.verdict ?? "";
     return i ? resultRow(of(g), href(g), esc(say), g.detail.replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half")) : `<a class="lg" href="${href(g)}"><span class="lh">${names(g)}<span class="ti">${liveWhen(g.detail)}${tv(g)}</span></span>${rowLine(of(g), 132)}${say ? `<span class="hl">${esc(say)}</span>` : ""}</a>`; };
   const head = (t: string) => `<h2 class="gh">${t}</h2>`;
-  const parts = [live.length ? head("On now") + live.map(liveRow).join("") : "",
+  const parts = [live.length ? (live.some((g) => twoLines(of(g))) ? `<div class="lvh">${head("On now")}${CHART_TABS}</div>` : head("On now")) + live.map(liveRow).join("") : "",
     pre.length ? (live.length ? head("Later") : "") + comingUp(pre, today, who) : "",
     done.length ? `${live.length + pre.length ? head("Finished") : ""}${done.map((g) => { const f = full.get(g.id); return resultRow(of(g), href(g), esc(f?.why?.verdict ?? ""), /OT/.test(g.detail) ? "Overtime." : ""); }).join("")}` : ""];
   const name = dayName(night, new Date(fetchedAt)), sw = `<div class="sg dy" role="group" aria-label="Which games"><button type="button" data-d="today" aria-pressed="true"><span>${name}</span></button><button type="button" data-d="last" aria-pressed="false"><span>Last night</span></button></div>`;
