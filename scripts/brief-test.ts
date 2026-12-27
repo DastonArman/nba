@@ -2,7 +2,8 @@
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { leagueOf, playerLine, resolve, sortTakes, teamLine, type League, type TakeRow } from "../src/briefdata";
-import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Ref } from "../src/briefcheck";
+import type { ShotMap } from "../stats/src/shotmap";
+import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type LeadWho, type Ref } from "../src/briefcheck";
 import { BRIEF_CAP_USD, briefHome, briefPage, briefTick, earlier, planOf, WORST_DAY } from "../src/brief";
 
 let fails = 0, n = 0;
@@ -171,9 +172,11 @@ function dbs(asOf = "2026-12-24") {
   const mg = mainGraph(L, D({}, { graph: { id: `def:${min.id}`, title: "" } }), lead)!;
   ok(mg.sub === "Points allowed per 100 possessions, this season through Dec\u00a023. Lower is better." && mg.strip?.me === "Wolves" && mg.strip.rows.length === 30, `the chart says which season, the last day counted and which way is better (${mg.sub})`);
   ok(!/better/.test(mainGraph(L, D({}, { graph: { id: `rimrate:${min.id}`, title: "" } }), lead)!.sub), "a matter of style is not called better or worse");
-  const lg = mainGraph(L, D({ bold: "More threes" }, { graph: { id: "mix:1", title: "More threes, less midrange" } }), { teams: [], players: [luka] });
-  ok(lg?.svg?.includes("Threes") && !/NaN|undefined/.test(lg.svg), "shot mix graph draws");
-  ok(mainGraph(L, D({}, { graph: { id: "mix:2", title: "x" } }), { teams: [], players: [ed] }) === null, "no shot graph from four games");
+  const floor = { map: (JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8")) as { name: string; map: ShotMap }[]).find((p) => p.name === "Giannis")!.map, through: "2026-12-23" }, him = { ...luka, floor };
+  const lg = mainGraph(L, D({ bold: "More threes" }, { graph: { id: "shots:1", title: "His rim share has fallen" } }), { teams: [], players: [him] });
+  ok(/bigger share of his shots at the rim than 93% of players$/.test(lg?.title ?? "") && lg?.shots?.areas[0].share.p === 93 && !lg.svg && /through Dec\u00a023/.test(lg.sub), "a player's shots are saved as numbers, under a title the chart backs");
+  ok(/points per shot/.test(mainGraph(L, D({ bold: "He is missing shots" }, { headline: "His shooting is off." }), { teams: [], players: [him], main: "player" } as LeadWho)?.title ?? ""), "no graph chosen: how well he shoots, when that is the point");
+  ok(mainGraph(L, D({}, { graph: { id: "shots:2", title: "x" } }), { teams: [], players: [{ ...ed, floor: null }] }) === null, "no shot graph for a player with too few shots");
 
   /* ---------- plan ---------- */
   const pick = (strength: number) => ({ leads: [{ takes: [1], subject: "Boston Celtics", point: "p", strength }], also: [{ takes: [2], subject: "Luka Doncic", point: "p", strength: 7 }, { takes: [3], subject: "Los Angeles Lakers", point: "p", strength: 7 }, { takes: [4], subject: "Boston Celtics", point: "p", strength: 9 }, { takes: [2], subject: "Utah Jazz", point: "p", strength: 5 }], trade: { takes: [3], subject: "Denver Nuggets", point: "p" } });

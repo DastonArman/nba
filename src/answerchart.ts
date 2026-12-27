@@ -5,7 +5,8 @@
 import { shortName } from "./shortnames";
 import { TEAMS_FULL, type Plan } from "./answerplan";
 import { fold } from "./answerpack";
-import { averageOf, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
+import type { ShotMap } from "../stats/src/shotmap";
+import { averageOf, SHOT_AREAS, SHOT_CSS, shotChart, shotAbout, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
 import { paceOf, playerGames, teamGames, type PlayerGame, type TeamGame } from "./gamelog";
 import { seasonOf } from "./live";
 import { nick } from "./rows";
@@ -13,7 +14,7 @@ import { placeIn, teamNumbers, type Counts } from "../stats/src/teamnums";
 
 type Qs = (sql: string, binds?: unknown[]) => Promise<any[]>;
 export interface Point { x: string; y: number; hi?: boolean; label?: string }
-export interface Chart { form: "line" | "cols" | "rows" | "trend"; /** game by game (form "trend"); `pts` is then where it started and where it is now */ trend?: Trend; /** the line under a trend's title */ sub?: string; title: string; pts: Point[]; other?: { name: string; pts: Point[] }; name?: string; unit: "" | "%"; dec: number; note?: string; source: string; as_of: string | null; /** the team's color */ color?: string | null }
+export interface Chart { form: "line" | "cols" | "rows" | "trend" | "shots"; /** where a player shoots from and how well (form "shots"); `pts` is then his share of shots by area */ shots?: ShotMap; /** game by game (form "trend"); `pts` is then where it started and where it is now */ trend?: Trend; /** the line under a trend's title */ sub?: string; title: string; pts: Point[]; other?: { name: string; pts: Point[] }; name?: string; unit: "" | "%"; dec: number; note?: string; source: string; as_of: string | null; /** the team's color */ color?: string | null }
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const short = (season: string) => season.slice(2);
@@ -21,7 +22,7 @@ const SUMS = ["Points", "OffPoss", "OpponentPoints", "DefPoss", "FG3M", "FG3A"].
 const PBP = "source='pbpstats' AND dataset='totals' AND phase='regular' AND split='player' AND entity_kind='player'";
 const asOf = async (qs: Qs, source: string, dataset: string): Promise<string | null> => { const r = (await qs("SELECT MAX(source_as_of) d FROM snapshots WHERE source=? AND dataset=? AND status='ok' AND season=(SELECT MAX(season) FROM snapshots WHERE source=? AND dataset=?)", [source, dataset, source, dataset]))[0]; return r?.d ? String(r.d).slice(0, 10) : null; };
 
-const OFF = /\b(offen[cs]e|offensive|scoring)\b/i, DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:ers?|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection))\b/i;
+const OFF = /\b(offen[cs]e|offensive|scoring)\b/i, DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:ers?|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection|chart|profile)|shots? come from|where (?:does|do|is|has) .{2,40} (?:shoot|shooting|shot|score|scoring)(?: from| best)?)\b/i;
 
 /** A ranking of one group: the league-wide list would put other players under it (guards under "best big men defenders", in the sealed test). */
 const GROUP = /\b(bigs?|big m[ae]n|centers?|forwards?|wings?|guards?|point guards?|rookies?|bench|sixth m[ae]n|shooters?|passers?|playmakers?|rebounders?|young|under \d+|(?:east|west)(?:ern)?)\b/i;
@@ -91,6 +92,10 @@ async function playerChart(question: string, name: string, qs: Qs, qk: Qs | null
   // this season, game by game, unless he asks about seasons past; how he defends and where he shoots from are only kept by season
   const log = qk && ids[0].espn_id ? await playerGames(qk, seasonOf(now), String(ids[0].espn_id)) : null;
   const trend = log && !LOOKS_BACK.test(question) && !SHOTS.test(question) && !DEF.test(question) ? playerTrend(question, last, log.games, log.color) : null; if (trend) return trend;
+  if (SHOTS.test(question) && !DEF.test(question) && !LOOKS_BACK.test(question) && ids[0].espn_id) { // too few shots to rank him: the plain shares below
+    const f = (await qs("SELECT data, through FROM shot_maps WHERE season=? AND espn_id=?", [seasonOf(now), String(ids[0].espn_id)]))[0], m = f?.data ? (JSON.parse(f.data) as ShotMap) : null;
+    if (m) return { form: "shots", title: shotTitle(last, m, shotAbout(question)), sub: shotSub(f.through), shots: m, pts: m.areas.map((a, i) => ({ x: SHOT_AREAS[i], y: a.share.n })), unit: "%", dec: 0, source: "ESPN play by play", as_of: f.through };
+  }
   const rows = (await qs(`SELECT season, vals FROM stat_latest WHERE ${PBP} AND entity_id=? ORDER BY season DESC LIMIT 10`, [ids[0].player_id])).reverse().map((r) => ({ s: String(r.season), v: JSON.parse(r.vals) as Record<string, number> })).filter((r) => n(r.v.GamesPlayed) >= 5);
   if (rows.length < 2) return null; // one season has no trend
   const base = { color: log?.color, source: "PBPStats", as_of: await asOf(qs, "pbpstats", "totals") }, form = rows.length > 5 ? "line" as const : "cols" as const;
@@ -127,7 +132,7 @@ const ordinal = (i: number) => `${i}${i % 100 > 10 && i % 100 < 14 ? "th" : ["th
 /** What the chart shows, for the writer, so the words never contradict it ("no past seasons to compare" above a ten-season chart did happen). */
 export function chartNote(c: Chart): { title: string; text: string } {
   const f = (p: Point) => `${p.x} ${p.y.toFixed(c.dec)}${c.unit}`, hi = c.pts.filter((p) => p.hi && p.label);
-  const main = hi.length ? hi.map((p) => `${p.label}: ${p.y.toFixed(1)}${c.unit}`).join("; ") : c.pts.map(f).join(", ");
+  const main = c.shots ? shotsSaid(c.shots) : hi.length ? hi.map((p) => `${p.label}: ${p.y.toFixed(1)}${c.unit}`).join("; ") : c.pts.map(f).join(", ");
   return { title: "Chart shown under your answer", text: `${c.title}. ${c.trend ? `${c.sub} A dot for each game and a line for the average of the last ${TREND_OVER}. ` : ""}${c.name ? `${c.name}: ` : ""}${main}.${c.other ? ` ${c.other.name}: ${c.other.pts.map(f).join(", ")}.` : ""}${c.note ? ` ${c.note}` : ""} Source: ${c.source}. The reader sees it, so use what it shows if it matters, don't list its numbers, and never say this comparison is missing.` };
 }
 
@@ -139,6 +144,7 @@ const house = (title: string, sub: string, t: Trend, foot: string) => `<figure c
 /** Plain SVG. Colors come from the page: --acc for the subject, --mut for everything else. */
 export function chartSvg(c: Chart): string {
   const through = niceDate(c.as_of), credit = `${c.source}${through && c.form === "line" ? `, through ${through}` : ""}.`;
+  if (c.shots) return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? "")}</p>${shotChart(c.shots)}<div class="chn">${esc(credit)}</div></figure>`;
   if (c.trend) return house(c.title, c.sub ?? "", c.trend, `${c.note ? `${c.note} ` : ""}${credit}`);
   if (c.form === "line" && c.pts.length > 1) return house(c.title, `20${c.pts[0].x} to 20${c.pts[c.pts.length - 1].x}.`, { seasons: true, pts: c.pts.map((p) => ({ at: p.x, n: p.y })), pct: c.unit === "%", dec: c.dec, span: c.dec ? 4 : c.unit === "%" ? 10 : 12, color: c.color, label: c.title, ref: c.other ? { name: "league", v: c.other.pts.map((p) => p.y) } : null }, `${c.note ? `${c.note} ` : ""}${credit}`);
   const f = (y: number, sign = false) => `${sign && Number(y.toFixed(c.dec)) > 0 ? "+" : ""}${y.toFixed(c.dec).replace(/^-(0(\.0+)?)$/, "$1")}${c.unit}`, W = 420, A = "var(--acc,#b5541c)", M = "var(--mut,#75695a)";
@@ -165,4 +171,4 @@ export function chartSvg(c: Chart): string {
   const d = niceDate(c.as_of), alt = `${c.title}: ${c.pts.map((p) => `${p.x} ${f(p.y)}`).join(", ")}`;
   return `<figure class="ch"><figcaption>${esc(c.title)}</figcaption>${key}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(alt)}">${g}</svg><div class="chn">${c.note ? `${esc(c.note)} ` : ""}${esc(c.source)}${d ? `, through ${d}` : ""}.</div></figure>`;
 }
-export const CHART_CSS = `${STRIP_CSS}${TREND_CSS}.ch.hc{max-width:560px}.hc .chn{font-size:14px}.ch.hc figcaption{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0;text-wrap:balance}.chs{color:var(--mut);font-size:15px;line-height:1.4;margin:4px 0 10px}.ch{margin:18px 0 6px;max-width:460px}.ch figcaption{font-weight:650;font-size:15px;margin-bottom:6px}.ch>svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}.chk,.chn{font-size:13px;color:var(--mut,#75695a)}.chk{margin-bottom:6px}.chn{margin-top:6px}`;
+export const CHART_CSS = `${STRIP_CSS}${TREND_CSS}${SHOT_CSS}.ch.hc{max-width:560px}.hc .chn{font-size:14px}.ch.hc figcaption{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0;text-wrap:balance}.chs{color:var(--mut);font-size:15px;line-height:1.4;margin:4px 0 10px}.ch{margin:18px 0 6px;max-width:460px}.ch figcaption{font-weight:650;font-size:15px;margin-bottom:6px}.ch>svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}.chk,.chn{font-size:13px;color:var(--mut,#75695a)}.chk{margin-bottom:6px}.chn{margin-top:6px}`;

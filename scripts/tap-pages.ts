@@ -10,6 +10,7 @@ import { STORY_CSS } from "../src/gamestoryview";
 import type { Pick, Today } from "../src/picks";
 import { FONT_PATH, fontFile } from "../src/font";
 import { nav, page } from "../src/ui";
+import { SHOT_CSS, shotSub, STRIP_CSS } from "../src/charts";
 
 const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true });
 const side = (id: string, short: string, color: string, record: string) => ({ id, abbr: short.slice(0, 3).toUpperCase(), name: short, short, color, score: 0, record });
@@ -39,7 +40,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
     finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false)),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, true), answer: questionPage([run], budget, "Daston"),
-    brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: null, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS }),
+    brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS }),
   };
   for (const [k, r] of Object.entries(pages)) fs.writeFileSync(`${dir}/${k}.html`, (await r.text()).replaceAll(FONT_PATH, font));
 })();

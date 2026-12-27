@@ -11,11 +11,12 @@ import { OFF_DDL, type OffBrief } from "./briefoff";
 import { sentWindow } from "./kbtools";
 import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
-import { canShoot, checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
-import { leagueStrip, STRIP_CSS, STRIP_JS } from "./charts";
+import { caught } from "./log";
+import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
+import { leagueStrip, SHOT_CSS, shotChart, shotsSaid, STRIP_CSS, STRIP_JS } from "./charts";
 import { fold } from "./answerpack";
 import { gameInClips, gameText } from "./gamenotes";
-import { iqRatings, leagueOf, METRIC_KEYS, METRICS, newHere, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
+import { floorsOf, iqRatings, leagueOf, METRIC_KEYS, METRICS, newHere, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
 
 /** His card, Dec 24 2026: about 80 cents a month, never more than $1.25. */
 export const BRIEF_CAP_USD = 1.25;
@@ -159,7 +160,8 @@ async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<F
     if (game && !statOf.has("g" + game.id)) { const n = `S${++s}`, text = `One game, not the season. ${gameText(game)}`; statOf.set("g" + game.id, n); refs[n] = { text, sec }; stats.push(`${n} ${text}`); }
     out.push(`# ${label}: ${st.subject}\nGuessed point: ${st.point}\n${lines.join("\n\n")}\n\nStats\n${stats.join("\n")}`);
   }
-  const graphs = [...who.players.filter(canShoot).flatMap((p) => [`mix:${p.id} = where ${p.name}'s shots come from, this season and last`, `makes:${p.id} = how often ${p.name} scores by area, this season and last`]), ...who.teams.filter((t) => who.main !== "player" || !newHere(who.players[0], t)).flatMap((t) => METRIC_KEYS.map((m) => `${m}:${t.id} = ${METRICS[m].sub}, all 30 teams, ${t.name} marked`))];
+  await floorsOf(env, who.players).catch(caught("brief: no shot maps")); // without them the lead still runs, with another graph
+  const graphs = [...who.players.flatMap((p) => (p.floor ? [`shots:${p.id} = where ${p.name} shoots from and his points per shot there, this season, as percentiles among all players; code writes its title. Shots he was fouled on count here, so never put these shares beside the other ones. ${shotsSaid(p.floor.map)}`] : [])), ...who.teams.filter((t) => who.main !== "player" || !newHere(who.players[0], t)).flatMap((t) => METRIC_KEYS.map((m) => `${m}:${t.id} = ${METRICS[m].sub}, all 30 teams, ${t.name} marked`))];
   return { text: `${out.join("\n\n\n")}\n\n\n# GRAPH LIST (for the lead)\n${graphs.join("\n")}`, refs, sources, who };
 }
 
@@ -269,7 +271,7 @@ ${also.length || trade ? `<h2>Also off the court</h2>${table([...also, ...(trade
 export function renderBrief(b: Brief, day: string): string {
   return `<div class="bh"><b>${longDay(day)}</b><span>${b.quietFrom ? "30 sec read" : "1 min read"}</span></div>
 ${b.quietFrom ? `<p class="bq">Nothing strong today. This one is from ${longDay(b.quietFrom)}.</p>` : ""}<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${table(b.rows)}
-${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${typo(b.graph.sub)}</p>${b.graph.strip ? leagueStrip(b.graph.strip) : `<div class="bv">${b.graph.svg}</div>`}` : ""}
+${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${typo(b.graph.sub)}</p>${b.graph.strip ? leagueStrip(b.graph.strip) : b.graph.shots ? shotChart(b.graph.shots) : `<div class="bv">${b.graph.svg}</div>`}` : ""}
 ${b.also.length || b.trade ? `<h2>Also new</h2>${table([...b.also, ...(b.trade ? [b.trade] : [])])}` : ""}
 <details class="bd"><summary>Sources</summary><p>${b.sources.map((s) => `${typo(s.show)}, ${shortDay(s.date)}`).join(". ")}. Stats: PBPStats. Injuries: ESPN. Stats as of ${shortDay(b.asOf)}.</p></details>`;
 }
@@ -292,7 +294,7 @@ export async function briefPage(env: Env, day: string | undefined, now = new Dat
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
   if (!one) return page("Brief", `${nav("news")}${back("/news", "News")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`);
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", both = (await offRows(env, one.day))[0]?.status === "ok", b = JSON.parse(one.brief!) as Brief;
-  return page(`Brief, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + STRIP_CSS, script: b.graph?.strip ? STRIP_JS : undefined });
+  return page(`Brief, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS, script: b.graph?.strip ? STRIP_JS : undefined });
 }
 /** A box for each of today's briefs, only on the morning it was written for. No off-court box on a day with nothing big. */
 export async function briefHome(env: Env, now = new Date()): Promise<string> {
