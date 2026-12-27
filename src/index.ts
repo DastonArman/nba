@@ -44,7 +44,7 @@ import { caught } from "./log";
 import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
-import { boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, queuedReadTick, startGame } from "./live";
+import { boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, queuedReadTick } from "./live";
 const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
 async function itemPage(env: Env, id: number): Promise<Response> {
@@ -319,8 +319,6 @@ export default {
     if (gm) return gamePage(env, gm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
     if (url.pathname === "/api/live/board") return frag(await boardFragment(env));
-    const ls = url.pathname.match(/^\/api\/live\/start\/(\d{6,12})$/);
-    if (ls && req.method === "POST") { await startGame(env, ls[1], user.id); return Response.json({ ok: true }); }
     const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
     if (lg) return frag(await gameFragment(env, lg[1], liveOpts));
     if (url.pathname === "/admin") return adminPage(env);

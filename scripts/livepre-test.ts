@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { buildRead, queuedReads, queueRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
-import { gameFragment, queuedReadTick, startGame } from "../src/live";
+import { gameFragment, queuedReadTick } from "../src/live";
 import { checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames } from "../src/livepack";
 
 let fails = 0, n = 0;
@@ -207,21 +207,19 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   await buildRead(env, g2, async () => true, new Date(), async () => { throw new Error("boom"); });
   ok((await storedRead(env, "402"))?.status === "failed", "failure recorded");
 
-  // gameFragment: before Start only the scoreboard is read and no build is queued; after Start a live game queues one build, a final never does
+  // gameFragment: no Start tap. A game on the scoreboard loads at once and a live one queues one build; a final never does; a made-up id costs no summary fetch and no build
   const summary = (state: string, id: string) => ({ header: { id, competitions: [{ status: { period: 1, displayClock: "5:00", type: { state } }, competitors: [{ homeAway: "home", score: "10", team: { id: "10", abbreviation: "HOU", displayName: "Houston Rockets" } }, { homeAway: "away", score: "8", team: { id: "29", abbreviation: "MEM", displayName: "Memphis Grizzlies" } }] }] }, boxscore: { players: [] }, plays: [] });
   const urls: string[] = [];
-  const fetcherFor = (state: string, id: string) => (async (u: string) => { urls.push(String(u)); return new Response(JSON.stringify(String(u).includes("scoreboard") ? { events: [] } : summary(state, id))); }) as unknown as typeof fetch;
+  const ev = (id: string) => ({ id, date: "2026-12-27T00:00Z", status: { type: { state: "in", detail: "Q1" } }, competitions: [{ id, status: { type: { state: "in" } }, competitors: [{ homeAway: "home", score: "10", team: { id: "10", abbreviation: "HOU", displayName: "Houston Rockets" } }, { homeAway: "away", score: "8", team: { id: "29", abbreviation: "MEM", displayName: "Memphis Grizzlies" } }] }] });
+  const fetcherFor = (state: string, id: string) => (async (u: string) => { urls.push(String(u)); return new Response(JSON.stringify(String(u).includes("scoreboard") ? { events: [ev("403"), ev("404")] } : summary(state, id))); }) as unknown as typeof fetch;
   let q0 = 0;
-  const idle = await gameFragment(env, "405", { fetcher: fetcherFor("in", "405"), waitUntil: () => { q0++; }, budgetOk: async () => true });
-  ok(idle.includes(">Start</button>") && idle.includes('data-state="idle"') && q0 === 0 && !urls.some((u) => u.includes("summary")), "unstarted: Start button, no summary fetch, no build");
+  const fake = await gameFragment(env, "405", { fetcher: fetcherFor("in", "405"), waitUntil: () => { q0++; }, budgetOk: async () => true });
+  ok(fake.includes("isn't on tonight's board") && q0 === 0 && !urls.some((u) => u.includes("summary")), "id not on the board: no summary fetch, no build");
   for (const [state, id, expect] of [["in", "403", 1], ["post", "404", 0]] as const) {
-    await startGame(env, id, "daston");
     let queued = 0;
     const html2 = await gameFragment(env, id, { fetcher: fetcherFor(state, id), waitUntil: () => { queued++; }, budgetOk: async () => true });
-    ok(queued === expect && (expect ? html2.includes("Writing the pregame read") : !html2.includes("pregame")), `${state}: queued ${queued}`);
+    ok(queued === expect && !html2.includes("Start</button>") && (expect ? html2.includes("Writing the pregame read") : !html2.includes("pregame")), `${state}: queued ${queued}`);
   }
-  await startGame(env, "403", "deanna");
-  ok((kb.prepare("SELECT started_by FROM live_started WHERE event_id='403'").get() as any).started_by === "daston", "started state shared, first starter kept");
   console.log(`${n - fails}/${n} passed`);
   if (fails) process.exit(1);
 })();

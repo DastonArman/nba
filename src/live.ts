@@ -365,7 +365,6 @@ export const LIVE_CSS = `
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.tvc{font-size:11px;padding:0 5px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}.tvc.bad{border-color:var(--warn);color:var(--warn);font-weight:700}
 .gr .rt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.wt{font-size:11px;text-align:right}.wt summary{list-style:none;cursor:pointer;border:1px solid;padding:0 6px;white-space:nowrap;display:inline-block;font-weight:700}.wt summary::-webkit-details-marker{display:none}.wt summary::after{content:" ▾";font-size:9px}.wt{position:relative}.wt .why{position:absolute;right:0;top:calc(100% + 4px);z-index:5;width:210px;font-size:12px;color:var(--fg);background:var(--card);border:1px solid var(--line);padding:8px 10px;box-shadow:0 4px 14px #0000001a;white-space:normal;text-align:left}.wt.must summary{color:var(--call);border-color:var(--call)}.wt.may summary,.wt.skip summary{color:var(--mut);border-color:var(--line)}
 .op{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--acc);text-decoration:none}
-.startbox{text-align:center;padding:10px 0}.startbox button{padding:12px 34px;font-size:16px}.startbox .sub{max-width:420px;margin:10px auto 0}
 details.more{background:var(--card);border:1px solid var(--line)}details.more>summary{cursor:pointer;font-weight:700;font-size:14px;padding:10px 12px;list-style:none;display:flex;justify-content:space-between}
 details.more>summary::-webkit-details-marker{display:none}details.more>summary:after{content:"+";color:var(--mut)}details.more[open]>summary:after{content:"–"}
 details.more>.inner{padding:0 12px 10px}
@@ -565,10 +564,10 @@ export const POLL = `{const el=document.getElementById("live"),src=el.dataset.sr
 const chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem("chart",v)}catch(e){}}el.querySelectorAll(".sw button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"wp")))};
 try{if(localStorage.getItem("chart")==="margin")el.dataset.chart="margin"}catch(e){}chart();
 el.addEventListener("click",e=>{const b=e.target.closest(".sw button");if(b)chart(b.dataset.view)});
-const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0;
+const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0;const t0=Date.now();
 const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:9;background:#1d1d1b;color:#fff;border-radius:12px;padding:12px 14px;font:14px system-ui;text-align:center";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
 const fresh=v=>{if(!mine||!v||v===mine||mine==="dev")return;const q=document.getElementById("q"),o=document.getElementById("out");if((q&&q.value)||(o&&o.children.length)||document.activeElement===q)bar();else location.reload()};
-const tick=async(force)=>{if(busy||(document.hidden&&!force))return;if(!force&&el.firstElementChild?.dataset.state==="post"&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src,{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text(),open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);el.innerHTML=html;seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});chart();fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
+const tick=async(force)=>{if(busy||(document.hidden&&!force))return;const fin=el.firstElementChild?.dataset.state==="post";if(fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src,{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text(),open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);el.innerHTML=html;seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});chart();fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
 setInterval(tick,20000);setInterval(ages,5000);ages();document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick(true)});addEventListener("pageshow",()=>tick(true));addEventListener("online",()=>tick(true));tick(true)}`;
 
@@ -597,36 +596,24 @@ export async function boardFragment(env: Env, fetcher: typeof fetch = fetch, now
   } catch (e) { return errBox(e); }
 }
 
-/* ---------- Start: nothing per-game is fetched or written until someone taps Start (shared by both users) ---------- */
-const STARTED_DDL = "CREATE TABLE IF NOT EXISTS live_started (event_id TEXT PRIMARY KEY, started_by TEXT NOT NULL, at INTEGER NOT NULL)";
-export async function isStarted(env: Env, id: string): Promise<boolean> {
-  await env.DB.prepare(STARTED_DDL).run();
-  return !!(await env.DB.prepare("SELECT 1 x FROM live_started WHERE event_id = ?").bind(id).first());
+/* ---------- Live starts by itself. Only games on the scoreboard (tonight or the next day) are loaded, so a made-up game id never costs an ESPN fetch or a pregame read. ---------- */
+async function onBoard(id: string, fetcher: typeof fetch, now: Date): Promise<boolean> {
+  const night = nightOf(now);
+  for (const day of [night, nextDay(night)]) {
+    try { if (parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${day}`, fetcher, now.getTime())).some((x) => x.id === id)) return true; } catch { return true; } // ESPN down: let the game load show its own error
+  }
+  return false;
 }
-export async function startGame(env: Env, id: string, user: string, now = new Date()): Promise<void> {
-  await env.DB.prepare(STARTED_DDL).run();
-  await env.DB.prepare("INSERT OR IGNORE INTO live_started (event_id, started_by, at) VALUES (?, ?, ?)").bind(id, user, Math.floor(now.getTime() / 1000)).run();
-}
-/** Before Start: only the scoreboard row (shared, cached 15s with the homepage). */
-async function basicsFragment(id: string, fetcher: typeof fetch, now: Date): Promise<string> {
-  let g: GameRow | undefined;
-  try { g = parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${nightOf(now)}`, fetcher, now.getTime())).find((x) => x.id === id); } catch { /* basics are optional */ }
-  const tv = g ? tvChips(g) : null;
-  const team = (s: "home" | "away") => g ? `<div class="tm"><i style="color:${g[s].color}">${g.state === "pre" ? "&nbsp;" : g[s].score}</i>${esc(g[s].abbr)}<small>${esc(g[s].record)}</small></div>` : "";
-  const status = !g ? "" : g.state === "in" ? `<span class="lv">LIVE</span><b>${esc(g.detail)}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tv!.chips.join(" · "))}`;
-  return `<div class="gl" data-state="idle">${g ? `<div class="sc">${team("away")}<div class="clk">${status}</div>${team("home")}</div>` : `<p class="sub">This game isn't on tonight's board.</p>`}
-<div class="startbox"><button type="button" onclick="this.disabled=true;fetch('/api/live/start/${esc(id)}',{method:'POST'}).then(()=>location.reload())">Start</button>
-<p class="sub">Loads the live stats and writes the pregame read. Nothing else runs for this game until then. Starting it starts it for both of you.</p></div></div>`;
-}
+const NOT_TONIGHT = `<div class="gl" data-state="post"><p class="sub">This game isn't on tonight's board.</p></div>`;
 
-/** Opening a game is the opt-in: the first open before or during the game queues the pregame read (Haiku, saved once). Finished games never build one. */
+/** Opening a game queues its pregame read once (Haiku, saved once, only inside the chat budget), however many people open it. Finished games never build one. */
 const WRITING = `<div class="src">Writing the pregame read. It takes a minute or two and shows up here by itself.</div>`;
 export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean>; /** show an explanation that is not live yet */ peek?: boolean } = {}): Promise<string> {
   const now = opts.now ?? new Date();
-  // A finished game is worked out once and saved (gamereport.ts): no fetch, no Start tap, and the numbers never drift with the season averages.
+  // A finished game is worked out once and saved (gamereport.ts): no fetch, and the numbers never drift with the season averages.
   const done = await readReport(env, id).catch(() => null);
   if (done) { const st = await storedRead(env, id).catch(() => null); return renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false) : "", await readStory(env, id, opts.peek).catch(() => null)); }
-  if (!(await isStarted(env, id).catch(() => false))) return basicsFragment(id, opts.fetcher ?? fetch, now);
+  if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return NOT_TONIGHT;
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
     let pre = "";
