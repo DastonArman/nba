@@ -103,11 +103,11 @@ ok(bh.includes("<h1>Games</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best
 ok(bh.indexOf('href="/game/3"') < bh.indexOf('href="/game/4"') && bh.indexOf('href="/game/4"') < bh.indexOf('href="/game/2"') && bh.indexOf('href="/game/2"') < bh.indexOf('href="/game/1"'), "on now, then what is left by tip time even when a later game rates higher, then finished");
 ok(bh.includes('<s>Luka<u> out</u></s>, <i>Reaves?</i>') && bh.includes("<span>Steph</span>"), "stars: out is crossed out, unsure has a ?, in the order given");
 ok(bh.includes("Steph and Luka &lt;close&gt;") && !bh.includes("Not shown"), "a reason only on a pick, and it can't hold code");
-ok(bh.includes("No big star") && !renderBoard(rows, "20261219", 0).includes("No big star") && renderBoard(rows, "20261219", 0).includes("Injury news hasn’t loaded"), "no star list: say so, never that a team has none");
+ok(bh.includes("No names means no big star") && !renderBoard(rows, "20261219", 0).includes("no big star") && renderBoard(rows, "20261219", 0).includes("Injury news hasn’t loaded"), "no star list: say so, never that a team has none");
 ok(/data-g="2" data-v="1"/.test(bh) && /data-g="2" data-v="-1"/.test(renderBoard(rows, "20261219", 0, today, new Map(), "deanna")), "each person sees their own tap");
 ok((bh.match(/ vt"/g) ?? []).length === 2 && !renderBoard(rows, "20261219", 0, today).includes(' vt"'), "a circle on games that haven't started, none for a visitor");
 for (const c of ["thumbs", "plus"] as const) { const x = renderBoard(rows, "20261219", 0, today, new Map(), "daston", c); ok((x.match(/data-to="1"/g) ?? []).length === 2 && (x.match(/data-to="-1"/g) ?? []).length === 2, `${c}: yes and no on every game`); }
-ok((bh.match(/data-to="1"/g) ?? []).length === 2 && (bh.match(/data-to="-1"/g) ?? []).length === 1, "label: the no sits on our own pick");
+{ const x = renderBoard(rows, "20261219", 0, today, new Map(), "daston", "label"); ok((x.match(/data-to="1"/g) ?? []).length === 2 && (x.match(/data-to="-1"/g) ?? []).length === 1, "label: the no sits on our own pick"); }
 { const same = renderBoard([rows[1], { ...rows[3], start: rows[1].start }], "20261219", 0, today); ok((same.match(/<time[^>]*>10:00<\/time>/g) ?? []).length === 1, "one time for games that start together"); }
 ok(dayName("20261219", new Date("2026-12-20T04:00:00Z")) === "Today" && dayName("20261219", new Date("2026-12-20T06:00:00Z")) === "Tonight", "a night that runs past midnight is Tonight");
 ok((() => { try { new Function(LIST_JS); return true; } catch { return false; } })(), "the list's script parses");
