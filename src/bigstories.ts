@@ -1,7 +1,7 @@
 /**
  * The one list of NBA stories (tables stories, story_items, story_names) and the one rule for how big a story is.
  * No model runs here. The kind of story and who it is about set the size: on the first morning only 0 to 3 of our other sources have covered even the biggest ones (counted on December 2026 stories), so coverage comes too late.
- * Filled from Hoops Rumors. It reads the headline of a single-story post, and the first sentence of a roundup: Nike dropping Kevin Durant was only ever the top of a "Rockets Notes".
+ * Filled from Hoops Rumors, and from our own game reports for big performances and blowouts. For a post, it reads the headline of a single-story post, and the first sentence of a roundup: Nike dropping Kevin Durant was only ever the top of a "Rockets Notes".
  */
 import type { Env } from "./ingest";
 import { personKey, ratingsFrom } from "./answerpack";
@@ -11,10 +11,11 @@ import { getSetting } from "./jobs";
 import { nameIndex } from "./namelist";
 import { nameNorm, type NameIndex } from "./names";
 import { seasonOf } from "./live";
+import { readReport, type GameReport } from "./gamereport";
 
-export type Kind = "firing" | "trade" | "extension" | "ruling" | "expansion" | "injury" | "signing" | "other";
+export type Kind = "firing" | "trade" | "extension" | "ruling" | "expansion" | "injury" | "signing" | "game" | "other";
 export type Standing = "confirmed" | "reported" | "talk";
-export interface BigStory { id: number; title: string; what: string | null; size: number; standing: Standing; kind: Kind; court: "on" | "off"; claim: string | null; basis: string | null; firstAt: string; updatedAt: string; itemIds: number[]; names: string[]; /** false = a rumor. Daston, Dec 27 2026: a rumor is worth showing only when experts he rates are talking about it. */ happened: boolean; /** The people he rates Gold or Expert who talked about it on the shows; for a deal or a rumor, only those rated on insider, off-court or trade news who gave a take of their own. */ experts: string[] }
+export interface BigStory { id: number; title: string; what: string | null; size: number; standing: Standing; kind: Kind; court: "on" | "off"; claim: string | null; basis: string | null; firstAt: string; updatedAt: string; itemIds: number[]; /** The game to link to, when the story is one. */ eventId: string | null; names: string[]; /** false = a rumor. Daston, Dec 27 2026: a rumor is worth showing only when experts he rates are talking about it. */ happened: boolean; /** The people he rates Gold or Expert who talked about it on the shows; for a deal or a rumor, only those rated on insider, off-court or trade news who gave a take of their own. */ experts: string[] }
 /** At this size a story is front-page news. */
 export const BIG = 60;
 
@@ -94,7 +95,7 @@ const DAYS = 5 * 86400_000;
 export function sameStory(a: { kind: string; main: string[]; updated: string }, f: Found): boolean {
   if (Math.abs(Date.parse(f.at) - Date.parse(a.updated)) > DAYS) return false;
   if (f.kind === "expansion" && a.kind === "expansion") return true;
-  const g = (k: string) => (k === "injury" || k === "ruling" || k === "trade" || k === "extension" ? k : "rest");
+  const g = (k: string) => (k === "injury" || k === "ruling" || k === "trade" || k === "extension" || k === "game" ? k : "rest");
   return a.main[0] === f.main[0] && g(a.kind) === g(f.kind);
 }
 
@@ -120,6 +121,45 @@ async function save(env: Env, f: Found): Promise<void> {
   } else id = (await env.DB.prepare("INSERT INTO stories (title, what, basis, standing, court, kind, size, happened, first_at, updated_at) VALUES (?, ?, 'reporter', 'reported', ?, ?, ?, ?, ?, ?) RETURNING id").bind(f.title, f.what, f.court, f.kind, f.size, +f.happened, f.at, f.at).first<{ id: number }>())!.id;
   const name = env.DB.prepare("INSERT OR IGNORE INTO story_names (story_id, who, main) VALUES (?, ?, ?)");
   await env.DB.batch([env.DB.prepare("INSERT OR IGNORE INTO story_items (story_id, item_id) VALUES (?, ?)").bind(id, f.item), ...f.main.map((k) => name.bind(id, k, near ? 0 : 1)), ...f.also.map((k) => name.bind(id, k, 0))]);
+}
+/** A game worth a front page, from its saved report. Of the 466 games from Oct 20 to Dec 26 2026, 21 had a performance like these and 2 a 50-point margin: about two stories a week. "Against his usual" is a different question, for the night's best performances. */
+export interface Feat { title: string; what: string; size: number; who: string[]; also: string[] }
+export function featsIn(g: GameReport, ix: NameIndex): Feat[] {
+  const out: Feat[] = [], team = (s: "home" | "away") => namesIn(g[s].name, ix)[0], [w, l] = g.home.score! > g.away.score! ? (["home", "away"] as const) : (["away", "home"] as const);
+  const score = `${g[w].short} ${g[w].score}, ${g[l].short} ${g[l].score}`, teams = [team(w), team(l)].filter(Boolean);
+  for (const p of g.players) {
+    const triple = p.pts >= 40 && p.reb >= 10 && p.ast >= 10;
+    const did = triple ? `has a ${p.pts}-point triple-double` : p.pts >= 45 ? `scores ${p.pts} points` : p.tpm >= 10 ? `makes ${p.tpm} threes` : p.ast >= 20 ? `has ${p.ast} assists` : p.reb >= 25 ? `has ${p.reb} rebounds` : "";
+    const key = did ? namesIn(p.full, ix)[0] : null; if (!key) continue;
+    out.push({ title: `${p.full} ${did} against the ${g[p.side === "home" ? "away" : "home"].short}`, what: `${p.pts} points, ${p.reb} rebounds, ${p.ast} assists. ${score}.`, size: p.pts >= 50 || triple ? 75 : 65, who: [key], also: teams });
+  }
+  const by = Math.abs(g.home.score! - g.away.score!);
+  if (by >= 50 && teams.length === 2) out.push({ title: `${g[w].short} beat the ${g[l].short} by ${by}`, what: `${score}.`, size: 62, who: teams, also: [] });
+  return out;
+}
+/** Reads the game reports saved since the last run, a few at a time. A corrected box score updates its story, or removes it. */
+export async function gameStoriesTick(env: Env, now = new Date()): Promise<{ read: number; saved: number }> {
+  const last = Number((await getSetting(env, "stories_report")) ?? 0), since = new Date(+now - 10 * 86400_000).toISOString().slice(0, 10);
+  let games = (await env.DB.prepare("SELECT event_id id, saved_at at FROM game_reports WHERE status = 'ok' AND night >= ? AND saved_at > ? AND saved_at < ? ORDER BY saved_at, event_id LIMIT 11").bind(since, last, Math.floor(+now / 1000) - 60).all<{ id: string; at: number }>()).results;
+  if (!games.length) return { read: 0, saved: 0 };
+  const end = games[games.length - 1].at; if (games.length === 11 && games[0].at !== end) games = games.filter((g) => g.at !== end); // games saved in the same second stay together, so the mark never passes one that wasn't read
+  const ix = await nameIndex(env); let saved = 0;
+  for (const { id } of games) {
+    const g = await readReport(env, id); if (!g) continue;
+    const feats = featsIn(g, ix), at = new Date(g.start).toISOString();
+    const old = (await env.DB.prepare("SELECT s.id, (SELECT who FROM story_names WHERE story_id = s.id AND main = 1 ORDER BY rowid LIMIT 1) who, (SELECT count(*) FROM story_names WHERE story_id = s.id AND main = 1) n FROM stories s WHERE s.event_id = ?").bind(id).all<{ id: number; who: string; n: number }>()).results;
+    const kept = new Set<number>();
+    for (const f of feats) {
+      const o = old.find((x) => x.who === f.who[0] && x.n === f.who.length); saved++;
+      if (o) { kept.add(o.id); await env.DB.prepare("UPDATE stories SET title = ?, what = ?, size = ? WHERE id = ?").bind(f.title, f.what, f.size, o.id).run(); continue; }
+      const s = (await env.DB.prepare("INSERT INTO stories (title, what, standing, court, kind, size, happened, event_id, first_at, updated_at) VALUES (?, ?, 'confirmed', 'on', 'game', ?, 1, ?, ?, ?) RETURNING id").bind(f.title, f.what, f.size, id, at, at).first<{ id: number }>())!.id;
+      const name = env.DB.prepare("INSERT OR IGNORE INTO story_names (story_id, who, main) VALUES (?, ?, ?)");
+      await env.DB.batch([...f.who.map((k) => name.bind(s, k, 1)), ...f.also.map((k) => name.bind(s, k, 0))]);
+    }
+    for (const o of old) if (!kept.has(o.id)) await env.DB.prepare("DELETE FROM stories WHERE id = ?").bind(o.id).run();
+  }
+  await env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('stories_report', ?)").bind(String(games[games.length - 1].at)).run();
+  return { read: games.length, saved };
 }
 /** Reads the posts that arrived since the last run. Running it twice on a post changes nothing. */
 export async function bigStoriesTick(env: Env, now = new Date()): Promise<{ read: number; saved: number }> {
@@ -151,5 +191,5 @@ export async function bigStories(env: Env, from: Date, to: Date, min = BIG): Pro
   const r = await env.DB.prepare(`SELECT s.*, (SELECT json_group_array(item_id) FROM story_items WHERE story_id = s.id) items, (SELECT json_group_array(who) FROM (SELECT who FROM story_names WHERE story_id = s.id ORDER BY main DESC, rowid)) people
     FROM stories s WHERE s.private = 0 AND (s.size >= ? OR s.happened = 0) AND s.first_at >= ? AND s.first_at < ? ORDER BY s.size DESC, s.first_at DESC`).bind(min, from.toISOString(), to.toISOString()).all<any>();
   const experts = await expertsOn(env, r.results);
-  return r.results.map((s) => ({ id: s.id, title: s.title, what: s.what, size: s.size, standing: s.standing, kind: s.kind, court: s.court, claim: s.claim, basis: s.basis, firstAt: s.first_at, updatedAt: s.updated_at, itemIds: JSON.parse(s.items), names: JSON.parse(s.people), happened: !!s.happened, experts: experts.get(s.id) ?? [] })).filter((s) => s.happened || s.experts.length);
+  return r.results.map((s) => ({ id: s.id, title: s.title, what: s.what, size: s.size, standing: s.standing, kind: s.kind, court: s.court, claim: s.claim, basis: s.basis, firstAt: s.first_at, updatedAt: s.updated_at, itemIds: JSON.parse(s.items), eventId: s.event_id ?? null, names: JSON.parse(s.people), happened: !!s.happened, experts: experts.get(s.id) ?? [] })).filter((s) => s.happened || s.experts.length);
 }

@@ -1,7 +1,10 @@
 /** The shared list of stories: what counts as big, who a story is about, and that it is saved once. Real Hoops Rumors headlines and openings, Dec 17 to 26 2026. Run: npm run test:bigstories */
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
-import { BIG, bigStories, bigStoriesTick, judge, storyFrom, weightOf, type Weight } from "../src/bigstories";
+import { gunzipSync } from "node:zlib";
+import { buildReport, REPORT_DDL } from "../src/gamereport";
+import type { PlayerLine } from "../src/live";
+import { BIG, bigStories, bigStoriesTick, featsIn, gameStoriesTick, judge, storyFrom, weightOf, type Weight } from "../src/bigstories";
 import { buildIndex, nameNorm, type NameRow } from "../src/names";
 
 let fails = 0, n = 0;
@@ -99,6 +102,21 @@ async function main() {
   const count = () => (db.prepare("SELECT (SELECT count(*) FROM stories) + (SELECT count(*) FROM story_items) * 100 n").get() as any).n, before = count();
   db.exec("DELETE FROM jobs_settings"); await bigStoriesTick(env, now); ok(count() === before, "running it again changes nothing");
   db.exec("UPDATE stories SET private = 1 WHERE title LIKE 'DeMar%'"); const open = await bigStories(env, from, to, 0); ok(open.length > 0 && !open.some((x) => x.names[0] === "demar derozan"), "a private story is never returned");
+
+  // games, from one real saved game with one line changed
+  db.exec(REPORT_DDL[0]); const real = buildReport(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), 0);
+  for (const s of [real.home, real.away]) if (!ix.byNorm.has(nameNorm(s.name))) db.prepare("INSERT OR IGNORE INTO names VALUES (?, ?, 'team', 1, NULL, NULL)").run(s.name.toLowerCase(), s.name);
+  const full = buildIndex(db.prepare("SELECT key, name, kind, active, team, stats_id FROM names").all() as any[], db.prepare("SELECT spelling, key FROM name_spellings").all() as any[]);
+  const game = (change: (p: PlayerLine) => void) => { const g = JSON.parse(JSON.stringify(real)); g.players[0].full = "Zach LaVine"; g.players[0].name = "Z. LaVine"; change(g.players[0]); return g; };
+  ok(featsIn(real, full).length === 0, "an ordinary game is not a story", featsIn(real, full));
+  ok(featsIn(game((p) => { p.pts = 44; p.reb = 9; p.ast = 9; p.tpm = 9; }), full).length === 0, "just under the bar is not a story");
+  const f50 = featsIn(game((p) => { p.pts = 52; p.reb = 5; p.ast = 11; }), full)[0], tri = featsIn(game((p) => { p.pts = 41; p.reb = 12; p.ast = 10; }), full)[0];
+  ok(f50?.title.startsWith("Zach LaVine scores 52 points against the ") && f50.size === 75 && f50.who.join() === "zach lavine" && f50.also.length === 2 && tri?.title.includes("41-point triple-double"), "a 52-point game and a 40-point triple-double", [f50, tri]);
+  const put = (g: any, at: number) => db.prepare("INSERT OR REPLACE INTO game_reports (event_id, v, status, night, saved_at, facts) VALUES (?, 9, 'ok', '2026-12-25', ?, ?)").run(g.id, at, JSON.stringify(g)), sec = +now / 1000, feats = async () => (await bigStories(env, new Date(0), now)).filter((x) => x.kind === "game");
+  put(game((p) => { p.pts = 52; }), sec - 9000); await gameStoriesTick(env, now); await gameStoriesTick(env, now); let gs = await feats();
+  ok(gs.length === 1 && gs[0].eventId === real.id && gs[0].court === "on" && gs[0].standing === "confirmed", "a big game is saved once and links to its game", gs);
+  put(game((p) => { p.pts = 50; }), sec - 5000); await gameStoriesTick(env, now); gs = await feats(); ok(gs.length === 1 && gs[0].title.includes("50 points"), "a corrected box score corrects the story", gs);
+  put(game((p) => { p.pts = 30; }), sec - 4000); await gameStoriesTick(env, now); ok((await feats()).length === 0, "and removes it when it no longer counts");
   let refused = false; try { db.exec("INSERT INTO stories (title, standing, court, kind, size, first_at, updated_at) VALUES ('x','talk','off','other',70,'2026-12-20','2026-12-20')"); } catch { refused = true; }
   ok(refused, "talk without a claim and a basis can't be saved");
   let threw = false; db.exec("DELETE FROM jobs_settings"); post(7, "Knicks Sign Someone", "2026-12-26T00:00:00.000Z"); try { await bigStoriesTick({ ...env, STATS_DB: undefined }, now); } catch { threw = true; }
