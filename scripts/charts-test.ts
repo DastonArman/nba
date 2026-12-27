@@ -1,9 +1,9 @@
 /**
  * Tests for the house charts (src/charts.ts) on every team and all 14 team stats, real numbers through Dec 26 2026. No network. Run: npm run test:charts
- * --html <file> also writes a page with eight real cases, for scripts/layout-check.mjs. --all <file> writes all 420, to look for overlaps after a change.
+ * --html <file> also writes a page with eight real cases and twelve trends, for scripts/layout-check.mjs. --all <file> writes all 420, to look for overlaps after a change.
  */
 import * as fs from "fs";
-import { leagueStrip, STRIP_CSS, STRIP_JS, STRIP_WIDTHS, textWidth, type Strip } from "../src/charts";
+import { averageOf, leagueStrip, STRIP_CSS, STRIP_JS, STRIP_WIDTHS, textWidth, trendChart, TREND_CSS, type Strip, type Trend } from "../src/charts";
 import { METRICS, type Metric } from "../src/briefdata";
 import { fontFile, FONT_PATH } from "../src/font";
 import { nav, page } from "../src/ui";
@@ -44,10 +44,33 @@ ok(words(strip("net", "BOS")).includes("Celtics +10.0") && words(strip("net", "B
 ok(words({ rows: T.map((_, i) => [`T${i}`, 5]), me: "T3", label: "x" }).every((w) => !/NaN/.test(w)), "thirty equal numbers still draw");
 ok(!/<script/.test(leagueStrip({ rows: [["<script>", 1], ["B", 2], ["C", 3]], me: "B", label: "<script>" })), "names are escaped");
 
+// ---------- a trend ----------
+const F = JSON.parse(fs.readFileSync("scripts/fixtures/season-trends-dec26.json", "utf8")) as { name: string; t: Trend }[], trend = (k: string) => F.find((f) => f.name.includes(k))!.t;
+const at = (svg: string) => [...svg.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)"(?: class="(\w+)")?(?: text-anchor="(\w+)")?>([^<]*)</g)].map(([, x, y, c, a, s]) => { const z = c === "f" ? 17 : c ? 15 : 14, w = textWidth(s, z, c === "f" ? 700 : c ? 600 : 400), l = a === "end" ? +x - w : a === "middle" ? +x - w / 2 : +x; return { s, c, l, r: l + w, t: +y - z * 0.72, b: +y }; });
+const drawn = (t: Trend) => trendChart(t).split("<svg").slice(1), said = (t: Trend) => at(drawn(t)[2]).map((x) => x.s), wrong = new Set<string>();
+const cut = F.flatMap(({ name, t }) => [t, ...(t.seasons ? [] : [11, 15, 20].map((k) => ({ ...t, pts: t.pts.slice(0, k) })))].map((t) => ({ name: `${name} (${t.pts.length})`, t }))); // the same seasons as they looked in November too
+for (const { name, t } of cut) drawn(t).forEach((svg, i) => {
+  const W = STRIP_WIDTHS[i], L = at(svg), where = `${name} at ${W}`;
+  if (/NaN|undefined|Infinity/.test(svg)) wrong.add(`${where}: not a number`);
+  if (!t.seasons && (/class="gm" d="([^"]*)"/.exec(svg)![1].match(/M/g) ?? []).length !== t.pts.length) wrong.add(`${where}: a game is missing`);
+  if (!t.seasons && !L.some((x) => x.c === "st")) wrong.add(`${where}: no starting number`);
+  L.forEach((a, k) => { if (a.l < -1 || a.r > W + 1 || a.b > 224) wrong.add(`${where}: "${a.s}" runs off`); for (const b of L.slice(k + 1)) if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0) wrong.add(`${where}: "${a.s}" on "${b.s}"`); });
+});
+ok(F.length === 12 && !wrong.size, `every trend and size is clean: ${[...wrong].slice(0, 6).join(" | ")}`);
+const det = trend("Detroit"), gia = trend("Giannis");
+ok(["120", "106", "league", "avg 114", "Oct", "Nov", "Dec"].every((x) => said(det).includes(x)), `Detroit: the latest number, where the line started, the league, the months: ${said(det).join(" / ")}`);
+ok(said(trend("Chicago")).includes("even") && said(trend("Chicago")).includes("−15") && said(trend("Chicago")).includes("+2"), "signs around zero, and even instead of an average");
+ok(said(trend("Stephen")).includes("out 25 days") && /stroke-dasharray="2 5"/.test(trendChart(trend("Stephen"))) && !/out \d/.test(trendChart(trend("Portland"))), "a long absence is dotted and named");
+ok(Math.round(averageOf(trend("Charlotte"), 0, 10)) === 29 && Math.round(averageOf({ ...det, mul: 1, pts: [{ at: "2026-10-20", n: 1, k: 1 }, { at: "2026-10-21", n: 0, k: 9 }] }, 0, 2) * 100) === 10, "ten games average by attempts, not by game");
+ok(said(gia).includes("27") && said(gia).includes("’27") && !/one game/.test(trendChart(gia)), "by season: years along the bottom, no key");
+ok(trendChart({ ...det, pts: det.pts.slice(0, 9) }) === "" && trendChart({ ...det, pts: det.pts.map((p) => ({ ...p, n: 110, k: 100 })) }).length > 0, "too few games draw nothing; a flat season draws");
+{ const y = (s: string) => +/r="5.5"/.exec(s)!.input.match(/cy="([\d.]+)" r="5.5"/)![1], flat = { ...det, ref: null, pts: det.pts.map((p, i) => ({ at: p.at, n: 110 + (i % 2), k: 100 })) }; ok(Math.abs(y(drawn(flat)[0]) - 103) < 30, "one point up and down stays near the middle: the scale never zooms in on nothing"); }
+ok(!/<script/.test(trendChart({ ...det, label: "<script>", ref: { name: "<script>", v: 114 } })), "trend names are escaped");
+
 (async () => {
   const arg = (k: string) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`;
-  const write = async (file: string, L: Strip[]) => fs.writeFileSync(file, (await page("Charts", `${nav("none")}${L.map((s) => `<p class="sub">${s.label}</p>${leagueStrip(s)}`).join("")}`, { css: STRIP_CSS, script: STRIP_JS }).text()).replaceAll(FONT_PATH, font));
-  if (arg("--html")) await write(arg("--html")!, [strip("def", "DEN", "#0e2240"), strip("off", "HOU", "#ce0e2d"), strip("def", "MIL", "#00471b"), strip("threepct", "GS", "#fdb927"), strip("otov", "TOR", "#d91244"), strip("orb", "ATL", "#c8102e"), strip("net", "BOS", "#008348"), strip("rimrate", "UTAH")]);
+  const write = async (file: string, L: Strip[], more = "") => fs.writeFileSync(file, (await page("Charts", `${nav("none")}${L.map((s) => `<p class="sub">${s.label}</p>${leagueStrip(s)}`).join("")}${more}`, { css: STRIP_CSS + TREND_CSS, script: STRIP_JS }).text()).replaceAll(FONT_PATH, font));
+  if (arg("--html")) await write(arg("--html")!, [strip("def", "DEN", "#0e2240"), strip("off", "HOU", "#ce0e2d"), strip("def", "MIL", "#00471b"), strip("threepct", "GS", "#fdb927"), strip("otov", "TOR", "#d91244"), strip("orb", "ATL", "#c8102e"), strip("net", "BOS", "#008348"), strip("rimrate", "UTAH")], F.map((f) => `<p class="sub">${f.name}</p>${trendChart(f.t)}`).join(""));
   if (arg("--all")) await write(arg("--all")!, KEYS.flatMap((m) => T.map((t) => strip(m, t.a))));
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);
 })();
