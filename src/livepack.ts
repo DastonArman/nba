@@ -450,7 +450,7 @@ function sideNamed(text: string, p: Pack): S | null {
   let best = -1, side: S | null = null;
   for (const t of p.items) if (t.kind === "team" && t.side) {
     const full = t.text.split(":")[0], w = full.split(" "), city = w.slice(0, -1).join(" ");
-    for (const n of [full, city, w[w.length - 1], t.id.replace(/^T-/, ""), ...(city === "Philadelphia" ? ["Philly", "Sixers"] : [])]) { const at = n ? text.lastIndexOf(n) : -1; if (at > best) { best = at; side = t.side; } }
+    for (const n of [full, city, w[w.length - 1], t.id.replace(/^T-/, ""), ...(city === "Philadelphia" ? ["Philly", "Sixers"] : city === "Portland Trail" ? ["Portland"] : [])]) { const at = n ? text.lastIndexOf(n) : -1; if (at > best) { best = at; side = t.side; } }
   }
   return side;
 }
