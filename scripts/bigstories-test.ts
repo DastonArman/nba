@@ -1,0 +1,100 @@
+/** The shared list of stories: what counts as big, who a story is about, and that it is saved once. Real Hoops Rumors headlines and openings, Dec 17 to 26 2026. Run: npm run test:bigstories */
+import { DatabaseSync } from "node:sqlite";
+import * as fs from "fs";
+import { BIG, bigStories, bigStoriesTick, judge, storyFrom, weightOf, type Weight } from "../src/bigstories";
+import { buildIndex, nameNorm, type NameRow } from "../src/names";
+
+let fails = 0, n = 0;
+const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
+const TEAMS: [string, string][] = [["Milwaukee Bucks", "bucks"], ["Oklahoma City Thunder", "thunder"], ["Denver Nuggets", "nuggets"], ["New York Knicks", "knicks"], ["Houston Rockets", "rockets"], ["Detroit Pistons", "pistons"], ["Atlanta Hawks", "hawks"], ["Raptors Toronto", "raptors"], ["Indiana Pacers", "pacers"], ["Philadelphia 76ers", "sixers"], ["Miami Heat", "heat"], ["Utah Jazz", "jazz"], ["Los Angeles Lakers", "lakers"], ["LA Clippers", "clippers"], ["Minnesota Timberwolves", "wolves"], ["Orlando Magic", "magic"], ["Sacramento Kings", "kings"], ["Golden State Warriors", "warriors"], ["Portland Trail Blazers", "blazers"], ["Cleveland Cavaliers", "cavs"]];
+const PEOPLE: [string, string, Weight][] = [["Kawhi Leonard", "raptors", 2], ["Scottie Barnes", "raptors", 2], ["Tyrese Haliburton", "pacers", 2], ["Ajay Mitchell", "thunder", 1], ["Aaron Wiggins", "hawks", 1], ["Goga Bitadze", "magic", 0], ["Gary Trent Jr.", "blazers", 0], ["Kevin Durant", "rockets", 2], ["Karl-Anthony Towns", "knicks", 2], ["Jalen Brunson", "knicks", 2], ["DeMar DeRozan", "nuggets", 2], ["Nikola Jokic", "nuggets", 2], ["Cade Cunningham", "pistons", 2], ["Joel Embiid", "sixers", 2], ["LeBron James", "sixers", 2], ["Zach LaVine", "kings", 1], ["Luka Doncic", "lakers", 2], ["Aaron Gordon", "clippers", 1], ["Anthony Edwards", "wolves", 2], ["Jaylon Tyson", "cavs", 1], ["Kobe Bufkin", "jazz", 0], ["Rui Hachimura", "nuggets", 1], ["Stephen Curry", "warriors", 2]];
+const teamKey = (nick: string) => nameNorm(TEAMS.find((t) => t[1] === nick)![0]);
+const names: NameRow[] = [...TEAMS.map(([name]) => ({ key: nameNorm(name), name, kind: "team" as const, active: 1, team: null })), ...PEOPLE.map(([name, t]) => ({ key: name.toLowerCase(), name, kind: "person" as const, active: 1, team: teamKey(t) }))];
+const ix = buildIndex(names, TEAMS.map(([name, s]) => ({ spelling: s, key: nameNorm(name) })));
+const weight = (k: string): Weight => PEOPLE.find((p) => p[0].toLowerCase() === k)?.[2] ?? 0;
+let id = 0; const read = (title: string, body = "", at = "2026-12-20T12:00:00.000Z") => storyFrom({ id: ++id, title, body, at }, ix, weight);
+
+ok(weightOf(18.6, 9.2, 33) === 2 && weightOf(22, 3, 33) === 2 && weightOf(13, 2, 24) === 1 && weightOf(6, 2, 28) === 1 && weightOf(6, 1, 15) === 0, "who counts as a star");
+
+for (const [title, kind, who] of [
+  ["Kawhi Leonard (Knee) Undergoes Arthroscopic Surgery, Out Through All-Star Break", "injury", "kawhi leonard"],
+  ["Tyrese Haliburton (Hamstring) Facing Another Extended Absence", "injury", "tyrese haliburton"],
+  ["Ajay Mitchell Suffers Season-Ending Torn Left ACL, MCL", "injury", "ajay mitchell"],
+  ["Cade Cunningham Out At Least Two More Weeks, Won't Qualify For Postseason Awards", "injury", "cade cunningham"],
+  ["Bucks Found Guilty Of Salary Cap Circumvention For Gary Trent Jr.'s Contract", "ruling", "gary trent jr."],
+  ["NBA's Board Of Governors Unanimously Approves Las Vegas Expansion Team", "expansion", undefined],
+  ["Bucks Fire General Manager Jon Horst", "firing", "milwaukee bucks"],
+  ["Karl-Anthony Towns, Knicks Agree To Four-Year Extension", "extension", "karl-anthony towns"],
+  ["DeMar DeRozan Away From Nuggets, Sides May Part Ways", "other", "demar derozan"],
+] as [string, string, string | undefined][]) { const f = read(title); ok(f && f.size >= BIG && f.kind === kind && f.main[0] === who, `big: ${title}`, f); }
+
+for (const title of ["Aaron Wiggins Out At Least 10-14 Days With Achilles Tendinitis", "Goga Bitadze Sustains Season-Ending Ruptured Pectoral Tendon", "Scottie Barnes (Right Knee) Out At Least One Week", "Cavs' Jaylon Tyson (Right Ankle) To Miss At Least 7-10 Days", "Jazz To Waive Kobe Bufkin", "Gary Trent Jr. To Sign With Blazers After Being Cut By Bucks", "Sixers' Embiid: &#8216;I'm Not Getting Traded'", "Heat Are Reportedly Zach LaVine's Top Choice If He's Bought Out", "Bucks Evaluating Future Of General Manager Jon Horst", "NBA's Asking Price A &#8216;Barrier' In Seattle Expansion Talks", "Nikola Jokic, Ja Morant Fined $25K By NBA", "Luka Doncic Not Expected To Require MRI After Injuring Quad"]) { const f = read(title); ok(!f || f.size < BIG, `not big: ${title}`, f); }
+
+// The opening of a roundup counts when it is big and new, and never when it looks back.
+const nike = read("Rockets Notes: Durant, Smith, Adams, Thompson", "Rockets forward Kevin Durant, who previously signed a lifetime endorsement deal with Nike, had his partnership with the company terminated on Monday, according to ESPN's Shams Charania.\n\nNike didn't publicly share a reason.");
+ok(nike && nike.size >= BIG && nike.main[0] === "kevin durant" && nike.also.includes("houston rockets"), "Nike and Durant, found at the top of a roundup", nike);
+for (const b of ["Speaking for the first time on Thursday about the trade sending Aaron Gordon to the Clippers, Nuggets head coach David Adelman admitted that it was a tough 24 hours.", "Aaron Gordon is expected to face his former team tonight as he makes his Clippers debut against the Nuggets, who traded him to L.A. last week, per Ohm Youngmisuk of ESPN.", "Jalen Brunson is still trying to shake off the lingering effects of the wrist surgery he underwent in the summer and is set to miss his first game of the season on Monday.", "Rui Hachimura took over Aaron Gordon's spot in the starting lineup as the Nuggets played their first game tonight after this week's trade with the Clippers, according to Bennett Durando.", "The Warriors have ruled out guard Stephen Curry (right elbow injury management) for Tuesday."])
+  ok(!read("Team Notes: Several, Names", b), `a roundup opening that is not big news: ${b.slice(0, 60)}`);
+for (const t of ["Hoops Rumors Glossary: Starter Criteria", "Hoops Rumors Live Chat: 12/23/2026", "NBA Players Who Can't Be Traded This Season", "More Notes On Nuggets/Clippers Trade"]) ok(!read(t, "The NBA has suspended Kevin Durant."), `not a story: ${t}`);
+ok(read("Haynes: DeRozan's Future With Nuggets &#8216;In Question'", "DeMar DeRozan's future with the Nuggets is in question, Chris Haynes reports.")?.main[0] === "demar derozan", "a last name in the headline is settled by the first sentence");
+ok(judge("LeBron James Faces Bronny In Successful Return To L.A.").kind !== "injury", "a return to a city is not a return from injury");
+ok(judge("Raptors Rule Out Kawhi Leonard Another Week").lift[2] < 45, "one more week is not a long absence");
+ok(judge("Clippers Trade Kawhi Leonard To Raptors").kind === "trade" && judge("Kings Acquire Zach LaVine").kind === "trade" && judge("Trade Rumors: Davis, Embiid").kind !== "trade", "trades");
+
+// Headlines the rule had not seen when it was written (archive pages of June, November and December 2026). It got two of 63 wrong, both fixed: "Another Week" and "Could Be Approved". Star weights were set by hand for that count; some names below are swapped for ones in this test's list.
+ok(read("Grizzlies Trade Kawhi Leonard To Trail Blazers")!.size >= BIG && read("Nuggets Trade Aaron Gordon To Clippers In Five-Player Deal")!.size >= BIG && read("Cade Cunningham To Miss At Least Two More Weeks")!.size >= BIG, "real trades and a star's long absence");
+const swap = read("Nets Trade LaVine, Draft Picks To Pelicans For Embiid", "The Nets have agreed to trade Zach LaVine and two picks to New Orleans for Joel Embiid, sources tell ESPN.");
+ok(swap && swap.size >= BIG && swap.main.length === 2, "a trade headline with last names only", swap);
+for (const t of ["Vegas Franchise Could Be Approved Next Week; Expansion Valuations Total $18.5 Billion", "Nuggets, Hornets Have Discussed Gordon, Reid Swap", "Raptors Rule Out Kawhi Leonard Another Week", "Spurs Re-Sign Harrison Barnes"]) { const f = read(t); ok(!f || f.size < BIG, `not big: ${t}`, f); }
+
+/* ---------- saved in the real tables ---------- */
+function d1(db: DatabaseSync): any {
+  const go = (sql: string, a: unknown[]) => db.prepare(sql).all(...(a as any[])) as any[];
+  const stmt = (sql: string, args: unknown[] = []): any => ({ bind: (...a: unknown[]) => stmt(sql, a), first: async () => go(sql, args)[0] ?? null, all: async () => ({ results: go(sql, args), meta: {} }), run: async () => ({ results: go(sql, args), meta: {} }) });
+  return { prepare: (sql: string) => stmt(sql), batch: async (s: any[]) => { const r = []; for (const x of s) r.push(await x.all()); return r; } };
+}
+async function main() {
+  const db = new DatabaseSync(":memory:"), stats = new DatabaseSync(":memory:"); db.exec("PRAGMA foreign_keys = ON");
+  db.exec(`CREATE TABLE sources (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE items (id INTEGER PRIMARY KEY, source_id INTEGER, title TEXT, body TEXT, published_at TEXT);
+    CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE names (key TEXT PRIMARY KEY, name TEXT, kind TEXT, active INTEGER, team TEXT, stats_id INTEGER); CREATE TABLE name_spellings (spelling TEXT PRIMARY KEY, key TEXT);
+    CREATE TABLE positions (id INTEGER PRIMARY KEY, item_id INTEGER, speaker TEXT, facet TEXT, variant TEXT, status TEXT, centrality TEXT, said_at TEXT); CREATE TABLE position_entities (position_id INTEGER, who TEXT, heard TEXT, entity TEXT, role TEXT);
+    CREATE TABLE source_ratings (person TEXT, strength TEXT, rating TEXT); INSERT INTO source_ratings VALUES ('Nate Duncan','iq','Gold'), ('Adam Mares','iq','Expert'), ('Tim Legler','analytics','Average'); INSERT INTO sources VALUES (1, 'Hoops Rumors'), (2, 'Another');`);
+  db.exec(fs.readFileSync("migrations/0020_stories.sql", "utf8"));
+  stats.exec("CREATE TABLE stat_latest (source TEXT, dataset TEXT, phase TEXT, split TEXT, entity_kind TEXT, entity_id INTEGER, season TEXT, vals TEXT)");
+  const addName = db.prepare("INSERT INTO names VALUES (?, ?, ?, ?, ?, ?)");
+  names.forEach((x, i) => addName.run(x.key, x.name, x.kind, x.active, x.team, i));
+  for (let i = 0; i < 1000; i++) addName.run(`filler ${i}`, `Filler Q${i}`, "person", 0, null, null); // the real list refuses to load when it looks incomplete
+  for (const [name, s] of TEAMS) db.prepare("INSERT INTO name_spellings VALUES (?, ?)").run(s, nameNorm(name));
+  names.forEach((x, i) => { if (x.kind === "person") stats.prepare("INSERT INTO stat_latest VALUES ('pbpstats','totals','regular','player','player',?,'2024-25',?)").run(i, JSON.stringify({ GamesPlayed: 10, Points: [50, 130, 250][weight(x.key)], Minutes: 200, Assists: 10 })); });
+  const post = (i: number, title: string, at: string, body = "", src = 1) => db.prepare("INSERT INTO items VALUES (?, ?, ?, ?, ?)").run(i, src, title, body, at);
+  post(1, "Thunder's Ajay Mitchell Suffers Apparent Left Knee Injury", "2026-12-19T02:15:16.000Z");
+  post(2, "Ajay Mitchell Suffers Season-Ending Torn Left ACL, MCL", "2026-12-19T19:22:00.000Z");
+  post(3, "Haynes: DeRozan's Future With Nuggets &#8216;In Question'", "2026-12-24T16:19:00.000Z", "DeMar DeRozan's future with the Nuggets is in question, Chris Haynes reports.");
+  post(4, "DeMar DeRozan Away From Nuggets, Sides May Part Ways", "2026-12-24T23:35:00.000Z");
+  post(5, "Jazz To Waive Kobe Bufkin", "2026-12-24T20:46:00.000Z");
+  post(6, "Bucks Fire General Manager Jon Horst", "2026-12-22T22:49:00.000Z", "", 2);
+  const env: any = { DB: d1(db), STATS_DB: d1(stats) }, now = new Date("2026-12-27T08:00:00Z"), from = new Date("2026-12-17"), to = now;
+  await bigStoriesTick(env, now);
+  const s = await bigStories(env, from, to);
+  ok(s.length === 2, "two big stories, each saved once; a source that isn't read adds none", s.map((x) => x.title));
+  const a = s.find((x) => x.names[0] === "ajay mitchell"), d = s.find((x) => x.names[0] === "demar derozan");
+  ok(a && a.title.includes("Season-Ending") && a.itemIds.length === 2 && a.firstAt === "2026-12-19T02:15:16.000Z" && a.names.includes("oklahoma city thunder") && a.court === "on", "the injury and its diagnosis are one story, findable by team", a);
+  ok(d && d.title.startsWith("DeMar DeRozan Away") && d.court === "off" && d.standing === "reported", "the newest headline names a story of the same size", d);
+  ok((await bigStories(env, from, to, 0)).length === 3, "small stories are kept, and asked for by size");
+  // who he rates has talked about it
+  const take = (i: number, speaker: string, facet: string, who: string, day: string) => { db.prepare("INSERT INTO positions VALUES (?, 1, ?, ?, 'main', 'ok', 'headline', ?)").run(i, speaker, facet, day); db.prepare("INSERT INTO position_entities VALUES (?, ?, 'x', 'x', 'primary')").run(i, who); };
+  take(1, "Nate Duncan", "player_eval", "demar derozan", "2026-12-26"); take(2, "Somebody Else", "trade_fit", "demar derozan", "2026-12-26"); take(3, "Adam Mares", "trade_fit", "demar derozan", "2026-11-02"); take(4, "Tim Legler", "trade_fit", "demar derozan", "2026-12-26");
+  ok((await bigStories(env, from, to)).find((x) => x.names[0] === "demar derozan")?.experts.join() === "Nate Duncan", "experts: rated Gold or Expert, and about this story's days");
+  post(8, "Heat Are Reportedly Zach LaVine's Top Choice If He's Bought Out", "2026-12-22T20:02:00.000Z"); take(5, "Nate Duncan", "player_eval", "zach lavine", "2026-12-23"); take(6, "Adam Mares", "trade_fit", "zach lavine", "2026-12-23");
+  await bigStoriesTick(env, now); const rumor = (await bigStories(env, from, to, 0)).find((x) => x.names[0] === "zach lavine");
+  ok(rumor && !rumor.happened && rumor.experts.join() === "Adam Mares", "a rumor is marked as one, and counts only takes about deals", rumor);
+  const count = () => (db.prepare("SELECT (SELECT count(*) FROM stories) + (SELECT count(*) FROM story_items) * 100 n").get() as any).n, before = count();
+  db.exec("DELETE FROM jobs_settings"); await bigStoriesTick(env, now); ok(count() === before, "running it again changes nothing");
+  db.exec("UPDATE stories SET private = 1 WHERE title LIKE 'DeMar%'"); ok((await bigStories(env, from, to)).length === 1, "a private story is never returned");
+  let refused = false; try { db.exec("INSERT INTO stories (title, standing, court, kind, size, first_at, updated_at) VALUES ('x','talk','off','other',70,'2026-12-20','2026-12-20')"); } catch { refused = true; }
+  ok(refused, "talk without a claim and a basis can't be saved");
+  let threw = false; db.exec("DELETE FROM jobs_settings"); post(7, "Knicks Sign Someone", "2026-12-26T00:00:00.000Z"); try { await bigStoriesTick({ ...env, STATS_DB: undefined }, now); } catch { threw = true; }
+  ok(threw, "without the stats database it stops rather than call every star a nobody");
+  console.log(fails ? `${fails} of ${n} failed` : `bigstories: ${n} checks passed`); process.exit(fails ? 1 : 0);
+}
+main();

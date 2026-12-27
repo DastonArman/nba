@@ -26,6 +26,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | Who a voice or a credited source is | table `voices` (`linkVoices` in `src/namelist.ts`): a confirmed person, unnamed, or unsure |
 | What a paid call costs, what each budget has left, and the stop itself | `src/spend.ts`. Every call to a paid company goes through `paidFetch` or `aiOf` there; never call one with plain `fetch` or `env.AI`. Raising a limit needs Daston's OK |
 | What someone who isn't signed in may open | `visitorRoutes` in `src/visitor.ts`: a list, so a new page is private until it is added there. Whose question it is: `sameOwner` in `src/asking.ts`. What a visitor's answer may repeat from a show: `src/shortquotes.ts` |
+| A piece of NBA news: what happened, what is only claimed, who it is about, how big it is, which rated experts discussed it | tables `stories`, `story_items`, `story_names`, filled and sized only by `src/bigstories.ts`, read through `bigStories` there. A headline or video title is never the fact; a story that is only talk needs a claim and what it rests on, and is worded as a claim |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - A mention is saved as a key of `names`, as a topic, or as unsure, and the database refuses anything else (`migrations/0017_names.sql`). Never write a name as free text. `position_entities.heard` is what the extractor wrote: evidence, not a name to show.
@@ -45,6 +46,7 @@ Every part has a row in `docs/parts.json`: how good it is, what was looked at, w
 - `scripts/sync-test.ts`: season numbers, ratings and rosters agree across features.
 - `scripts/report-test.ts`: one saved real game goes through the page, chat and the brief, and the numbers must match. When a feature starts showing a fact another one shows, add it to one of these two.
 - `scripts/names-test.ts`: sound-alikes and namesakes that went wrong before go to the right person or stay unsure, and random text can't be saved. Add each new mix-up here.
+- `scripts/bigstories-test.ts`: which real headlines are big news, who they are about, and that one story is saved once. Add each headline it gets wrong.
 - `scripts/parts.mjs check`: every source file and page has a row in `docs/parts.json`.
 - `scripts/story-test.ts`: a written explanation can't hold a number, name or quote its notes don't.
 - `scripts/visitor-test.ts` and `scripts/stranger-test.mjs` (local, against `wrangler dev`): what a stranger can reach, copy or spend. Run the second one after changing a route, sign-in or chat.
