@@ -160,7 +160,7 @@ export function decompose(box: Box, b: WhyBase): Record<string, number> {
 /* ---------- the score with normal shooting ---------- */
 export type LuckScore = Record<HA, number>;
 /** What LuckScore changes, in the words the page shows. */
-export const LUCK_NOTE = "Estimate: threes and free throws at each shooter's season average";
+export const LUCK_NOTE = "Estimate: season-average threes and free throws";
 /**
  * The score if every three and free throw had gone in at the shooter's season rate, on the same shots. Twos stay as they were: the defense has a big say in those.
  * The only home of this number. A better model of each shot's value goes in here, and every page, note and test follows.
