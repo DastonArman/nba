@@ -226,6 +226,9 @@ const FT_RANK = 0.75, weigh = (f: F | undefined, v: number) => (f === "ftall" ? 
 /** A line about both teams, not one player or one stretch: the only kind that can back a reason in the headline. */
 const teamRow = (r: WhyRow) => !!r.f && !r.key.includes(":");
 
+/** The luck-adjusted score as the threes row says it. */
+const luckLine = (g: WhyInput) => `Shooting luck-adjusted score: ${luckText(luckScore(boxFrom(g.counted ?? g.evs), g.base, { home: g.home.score, away: g.away.score }), { home: g.home.abbr, away: g.away.abbr })}.`;
+
 /* ---------- main ---------- */
 export function explain(g: WhyInput): Why | null {
   const { evs, base } = g, live = g.state === "in";
@@ -280,7 +283,7 @@ export function explain(g: WhyInput): Why | null {
     push({ side: other(p.side), tag: "Shooting", f: d3 < d / 2 ? "threes" : "twos", key: `cold:${id}`, pts: -d, fact: `${nm(id)} ${m} of ${a} from the floor.`, sub: p.ft.m >= 8 ? `${p.ft.m} of ${p.ft.a} at the line is how he has ${p.pts}.` : `That cost ${W[p.side].n} about ${Math.round(-d)} points compared with ${poss({ n: nm(id) })} usual shooting.`, call });
   }
   // threes, both teams side by side: always a candidate, because a headline that credits the threes must show them
-  const luck = `Shooting luck-adjusted score: ${luckText(luckScore(box, base, { home: g.home.score, away: g.away.score }), { home: g.home.abbr, away: g.away.abbr })}.`;
+  const luck = luckLine(g);
   /** Twos as shares, next to what these shooters make on such shots, so there is nothing to work out. */
   const share = (s: HA, ...zs: Zone[]) => { const of = (x: HA) => zs.reduce((n, z) => ({ m: n.m + box.teams[x][z].m, a: n.a + box.teams[x][z].a }), { m: 0, a: 0 }), A = of(s), B = of(other(s)); if (!A.a || !B.a) return ""; return `${pc(A.m / A.a)}% against ${pc(B.m / B.a)}%. About ${pc(zs.reduce((n, z) => n + expZ("home", z) + expZ("away", z), 0) / (A.a + B.a))}% is usual for these shooters.`; };
   { const v = parts.threes, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s].three, B = box.teams[o].three;
@@ -537,7 +540,9 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   // the live win chance is on the page, so a model line that no longer matches it can't wait either
   const model = (v: string) => v.match(/ESPN's model[^.]*\./)?.[0]; if (model(at.verdict) && model(at.verdict) !== model(full.verdict)) return fresh;
   const verdict = at.verdict.replace(/\bby \d+/, `by ${Math.abs(cur)}`).replace(/\bwith \d+:\d\d left/, `with ${g.clock} left`); // the lead and the clock are always the live ones; only the reasons wait
-  return { ...full, verdict, edges: at.edges, note: at.note, rows: at.rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: now - cut < 1 ? null : brk ? (period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` };
+  // so is the luck-adjusted score: the same number sits under the real score at the top of the page
+  const rows = at.rows.map((r) => ({ ...r, sub: r.sub.replace(/Shooting luck-adjusted score: [^.]*\./, () => luckLine(g)) }));
+  return { ...full, verdict, edges: at.edges, note: at.note, rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: now - cut < 1 ? null : brk ? (period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` };
 }
 
 /** The rows, split by which way they push: why the leader leads, then why it's close. Fouls push neither way yet. */
