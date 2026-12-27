@@ -12,6 +12,7 @@ import { calibrateTick, tasteTick } from "./answerrun";
 import { writerTestTick } from "./writertest";
 import { briefHome, briefPage, briefTick } from "./brief";
 import { headroomJudgeTick, headroomTick } from "./headroom";
+import { notesPilotTick } from "./notespilot";
 import { chatSelftestTick, oldAnswer, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, runStatus, traceOf } from "./chat";
 export { ChatRun } from "./chatrun";
 import { accountPage, askPage, historyPage, questionPage, runJson, sharedPage } from "./chatui";
@@ -333,6 +334,7 @@ export default {
     ctx.waitUntil(whisperStep(env as WhisperEnv).catch(caught("cron whisperStep")));
     ctx.waitUntil(chatSelftestTick(env).catch(caught("cron chatSelftestTick")));
     ctx.waitUntil(headroomTick(env).catch(caught("cron headroomTick")));
+    ctx.waitUntil(notesPilotTick(env).catch(caught("cron notesPilotTick")));
     ctx.waitUntil(headroomJudgeTick(env).catch(caught("cron headroomJudgeTick")));
     ctx.waitUntil(calibrateTick(env).catch(caught("cron calibrateTick")));
     ctx.waitUntil(tasteTick(env, (q) => oldAnswer(env, q)).catch(caught("cron tasteTick")));
