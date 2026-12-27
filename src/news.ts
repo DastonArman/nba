@@ -35,10 +35,11 @@ export function lead(s: Pick<BigStory, "title">, items: Article[]): { title: str
 /** When there was last something new: a story's own articles count, a mention in a roundup doesn't. */
 export const freshAt = (s: Pick<BigStory, "firstAt">, items: Article[]): string => items.filter((a) => { const h = headline(a.title, a.body); return h && !h.roundup; }).map((a) => a.at).sort().pop() ?? s.firstAt;
 
+/** The experts are named only on a deal or a rumor, where bigStories checks that the take was about deals. On other stories it knows only that they talked about the same player or team, so saying they talked about the story would be a guess. */
 export function newsRows(stories: BigStory[], items: Map<number, Article>, teamOf: (keys: string[]) => NewsRow["team"], now: Date): NewsRow[] {
   return stories.map((s) => {
     const own = s.itemIds.map((i) => items.get(i)!).filter(Boolean), l = lead(s, own), at = freshAt(s, own), from = l.from, body = tidy(s.what ?? "");
-    return { id: s.id, title: calm(l.title), what: body.startsWith(l.title) && body.length < l.title.length + 20 ? "" : body, court: s.court, rumor: !s.happened, at, size: s.size, rank: s.size - (FADE * Math.max(0, +now - Date.parse(at))) / DAY, team: teamOf(s.names), game: s.eventId, link: sourceLink(from?.url), source: from?.source ?? null, experts: s.experts };
+    return { id: s.id, title: calm(l.title), what: body.startsWith(l.title) && body.length < l.title.length + 20 ? "" : body, court: s.court, rumor: !s.happened, at, size: s.size, rank: s.size - (FADE * Math.max(0, +now - Date.parse(at))) / DAY, team: teamOf(s.names), game: s.eventId, link: sourceLink(from?.url), source: from?.source ?? null, experts: !s.happened || s.kind === "trade" || s.kind === "extension" ? s.experts : [] };
   }).filter((r) => +now - Date.parse(r.at) < WINDOW).sort((a, b) => b.rank - a.rank || b.id - a.id).slice(0, MOST);
 }
 
