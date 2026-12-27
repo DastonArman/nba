@@ -17,6 +17,7 @@ export interface PackSide { espn_id: string; abbr: string; name: string; short: 
 type S = "away" | "home";
 export type Avail = "out" | "doubtful" | "questionable" | "probable" | "unclear";
 export interface PackItem { id: string; side: S | null; kind: "paper" | "team" | "injury" | "matchup" | "luck" | "player" | "take"; text: string; chip?: string; call?: string; must?: boolean; speaker?: string; tier?: number; quote?: string; name?: string; show?: string; episode?: string; date?: string; link?: string | null }
+/** One man's status for tonight. Every place that shows or uses it (the list, the written lines, the expected margin) reads this row, never ESPN's own label. */
 export interface OutRow { side: S; name: string; avail: Avail; what: string; regular: boolean; reported: string | null; since: "new" | "long" }
 export interface Pack { items: PackItem[]; out: OutRow[]; people: string[]; /** The expected margin behind [PAPER]. Never shown; src/pregame.ts saves it before tip. */ paper: Paper | null; stats_as_of: string | null; players_as_of: string | null; regulars: { side: S; name: string }[]; season: string; prev: string; league_ts: number | null; built_for: string }
 
@@ -101,10 +102,11 @@ export function availOf(status: string, comment: string, now: Date, reported: st
   if (/that game has been played/.test(injuryLine(comment, now, reported))) return status === "Out" && missed >= 5 ? "out" : "unclear"; // out for weeks is still out; one or two missed games could end tonight
   if (/\bdoubtful\b/i.test(comment) && !/upgraded (?:from doubtful|to)|\bnow questionable\b/i.test(comment)) return "doubtful";
   if (/\bprobable\b/i.test(comment)) return "probable";
-  if (/\b(?:is|has been ruled|ruled|remains?) out\b|won't play|will not play/i.test(comment) || status === "Out") return "out";
+  if (/\b(?:is|has been ruled|ruled|remains?) out\b|won't play|will not play/i.test(comment)) return "out";
+  if (status === "Out" && !/\b(?:is|listed as|now) questionable\b/i.test(comment)) return "out"; // ESPN can leave "Out" up after its own note says he may play tonight
   return "questionable";
 }
-const lastName = (n: string) => { const p = n.replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/, "").split(" "); return p.length > 1 ? p.slice(1).join(" ") : n; };
+export const lastName = (n: string) => { const p = n.replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/, "").split(" "); return p.length > 1 ? p.slice(1).join(" ") : n; };
 const plays = (v: V) => fga(v) + 0.44 * (v.FTA ?? 0) + (v.Turnovers ?? 0);
 const threes = (v: V) => ({ a: v.FG3A ?? 0, p: v.FG3A ? (100 * (v.FG3M ?? 0)) / v.FG3A : 0 });
 const moved = (x: number, was: number) => (whole(x) > whole(was) ? "up from" : whole(x) < whole(was) ? "down from" : "same as");
@@ -396,6 +398,7 @@ How to think
 - A top player who is newly out always gets a watch point or a place in the verdict.
 - An absence is news only if the team was built with him until recently. If the evidence says the season numbers already show the team without him, do not sell it as a loss tonight.
 - "Questionable" and "unclear" are not "out". Say what changes if he sits.
+- Who is out and who is in doubt is printed right above your points, so never write that a status is unknown or that ESPN has not said. Write only what his absence changes on the court. At most one injury point for each team, and put two absences on one team into the same point.
 - Separate luck from what lasts. Records from close games and three-point shooting drift back. Rebounding, turnovers, shots at the rim and free throws are habits.
 - If the season numbers mostly describe a roster that has since changed, say so.
 - Labels like WHY HIM, TONIGHT and ROSTER CHANGE are notes to you, and so is the wording around them. Say the thing itself.
@@ -494,6 +497,10 @@ export function reasonProblem(where: string, text: string, cited: PackItem[], p:
   }
   return "";
 }
+/** Whether a line leaves open if he plays. */
+const undecided = (text: string, last: string) => new RegExp(`${last}(?: \\w+\\.?)? (?:is|remains|listed as) (?:listed as )?(?:questionable|doubtful|uncertain|unclear|a question mark)\\b|\\bif ${last} (?:sits|plays|can't|cannot|misses|is out|is in|goes|returns)\\b|${last} sitting\\b|${last}'s status\\b`, "i").test(text);
+/** Who is out and who is in doubt is printed by code above the points, from the newest report. A point that only repeats it wastes the reader's time (Daston, Dec 27 2026: the same injury stood in four places). */
+const STATUS_ONLY = /\bESPN (?:has|hasn't|says|lists)\b|\bstatus is (?:still )?(?:un\w+|not known|up in the air)|\bno word\b/i;
 export function checkRead(raw: any, p: Pack): Checked {
   const byId = new Map(p.items.map((i) => [i.id, i])), dropped: Checked["dropped"] = [];
   const clean = (t: unknown) => String(t ?? "").replace(/\s*[—–]\s*(?=\D)/g, ", ").replace(/\s+/g, " ").trim(), all = (x: any): string[] => [...new Set(((x?.refs ?? []) as unknown[]).map((r) => String(r).replace(/[[\]]/g, "")))];
@@ -517,8 +524,9 @@ export function checkRead(raw: any, p: Pack): Checked {
       for (const [l, full] of lasts) if (has(text, l) && !cited.some((c) => has(c.text, l))) return `names ${full[0]} without citing him`;
       for (const o of p.out) {
         const l = lastName(o.name); if (o.avail === "out" || !has(text, l) || (lasts.get(l)?.length ?? 0) > 1) continue;
-        if (new RegExp(`${l}(?: \\w+\\.?)? (?:is|remains) (?:out|sidelined)\\b|\\b(?:without|missing) ${l}\\b|${l}'s absence`).test(text) && !/\bif\b|\bcould\b|\bmight\b|\bmay\b|\b(?:games?|sample|went \d)\b/i.test(text)) return `calls ${o.name} out, but he is ${o.avail}`;
+        if (new RegExp(`${l}(?: \\w+\\.?)? (?:is|remains) (?:out|sidelined)\\b|\\b(?:without|missing) ${l}\\b|\\b[Ww]ith ${l} (?:out|sidelined)\\b|${l}'s absence`).test(text) && !/\bif\b|\bcould\b|\bmight\b|\bmay\b|\b(?:games?|sample|went \d)\b/i.test(text)) return `calls ${o.name} out, but he is ${o.avail}`;
       }
+      const settled = p.out.find((o) => o.avail === "out" && (lasts.get(lastName(o.name))?.length ?? 0) === 1 && undecided(text, lastName(o.name))); if (settled) return `treats ${settled.name} as undecided, but he is out`;
       for (const c of cited) if (c.kind === "take" && /OLDER THAN TWO WEEKS/.test(c.text) && !text.includes(c.date!)) return `uses ${c.id} without its date`;
       for (const [l, c] of speakers) if (has(text, l) && !lasts.has(l)) { if (c.tier !== 0) return `names ${c.speaker}, who is not Gold`; if (!refs.includes(c.id)) return `names ${c.speaker} without citing him`; if (named >= 1) return "names a second analyst"; named++; }
       for (const m of text.matchAll(/["“]([^"”]{4,})["”]/g)) { const qt = m[1].toLowerCase().replace(/\s+/g, " ").replace(/[.,;:!?]+$/, "").trim(); if (!cited.some((c) => c.kind === "take" && (c.quote ?? "").toLowerCase().includes(qt))) return "quote not found in cited take"; }
@@ -532,11 +540,13 @@ export function checkRead(raw: any, p: Pack): Checked {
   const v = { text: clean(raw?.verdict?.text), refs: refsOf(raw?.verdict) }, verdict = ok("verdict", v.text, v.refs, 44) ? v : null;
   const season: Checked["season"] = [];
   for (const s of ["away", "home"] as const) { const x = (raw?.season ?? []).find((y: any) => y?.side === s); if (!x) { dropped.push({ where: `season ${s}`, text: "", why: "missing" }); continue; } const text = clean(x.text), refs = refsOf(x); if (ok(`season ${s}`, text, refs, 40)) season.push({ side: s, text, refs }); }
-  const watch: Checked["watch"] = [], points = new Set<string>();
+  const watch: Checked["watch"] = [], points = new Set<string>(), hurt = new Set<S>();
   for (const x of (raw?.watch ?? []).slice(0, 4)) {
     const lead = clean(x?.lead).replace(/[.:]+$/, ""), text = clean(x?.text), refs = refsOf(x); if (!ok("watch", `${lead}: ${text}`, refs, 48) || watch.length >= 3) continue;
     const cited = refs.map((r) => byId.get(r)!); if (cited.every((c) => c.kind === "player")) { dropped.push({ where: "watch", text: lead, why: "about one player, who has his own line" }); continue; }
     const main = cited.find((c) => c.chip) ?? cited[0], luck = cited.find((c) => c.kind === "luck");
+    if (main.kind === "injury" && STATUS_ONLY.test(`${lead}. ${text}`)) { dropped.push({ where: "watch", text: `${lead}: ${text}`, why: "repeats the injury list: say only what changes on the court" }); continue; }
+    if (main.kind === "injury" && main.side) { if (hurt.has(main.side)) { dropped.push({ where: "watch", text: lead, why: "a second injury point on the same team" }); continue; } hurt.add(main.side); }
     if (points.has(main.id)) { dropped.push({ where: "watch", text: lead, why: `second point on ${main.id}` }); continue; } points.add(main.id);
     watch.push({ lead, text, refs, chip: main.chip ?? (main.kind === "take" ? "On film" : main.kind === "player" ? "Player" : "Form"), call: main.kind === "luck" ? luck!.call ?? null : null });
   }
