@@ -150,6 +150,20 @@
   ]
  },
   {
+   "id": "house-charts",
+   "name": "House chart: one team against the league",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "All 14 team stats for all 30 teams at 320, 360, 390, 430, 560, 700 and 1100 px: no overlapping or cut-off label. Eight cases looked at by eye at 390 px, and tapping a dot moves nothing.",
+   "estimates": [{"what": "An outlier is a team more than 1.5 standard deviations from average, a cutoff set by eye", "since": "2026-12-27", "ends": "Stays unless it names too many or too few teams"}],
+   "next": "Look at it on the first live brief that uses it. Then the next charts, one at a time from mocks: a trend over a season, two teams compared, a player's shots (still the old drawing in briefcheck.ts).",
+   "files": ["src/charts.ts"],
+   "tests": ["scripts/charts-test.ts"],
+   "daston": [{"day": "2026-12-27", "words": "hard to understand who the outlier teams are and what the actual range of values is, and what the timeframe is", "about": "the brief's old dot chart"}, {"day": "2026-12-27", "words": "i dont want a bracket for 1 team", "about": "round five"}, {"day": "2026-12-27", "words": "instead of the range at each end, just show the min/max value", "about": "round six"}, {"day": "2026-12-27", "words": "This is great now!", "about": "round seven, Names lead"}]
+  },
+  {
    "id": "brief",
    "name": "Daily brief",
    "kind": "answer",

@@ -12,6 +12,7 @@ import { sentWindow } from "./kbtools";
 import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
 import { canShoot, checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
+import { leagueStrip, STRIP_CSS, STRIP_JS } from "./charts";
 import { fold } from "./answerpack";
 import { gameInClips, gameText } from "./gamenotes";
 import { iqRatings, leagueOf, METRIC_KEYS, METRICS, newHere, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
@@ -197,6 +198,8 @@ async function choose(env: Env, L: League, day: string, from: Date, to: Date, sp
   const picked: Pick = list.ids.length > 1 ? await ask(env, PICK_SYSTEM, list.text, spent) : { leads: [], also: [] };
   return planOf(L, picked, list.ids, led, old, day);
 }
+/** The team's color, from its latest saved game. Without one the chart uses near-black. */
+const colorOf = async (env: Env, espn: string): Promise<string | null> => (await env.DB.prepare(["home", "away"].map((s) => `SELECT json_extract(facts,'$.${s}.color') color, night FROM game_reports WHERE status = 'ok' AND json_extract(facts,'$.${s}.id') = ?1`).join(" UNION ALL ") + " ORDER BY night DESC LIMIT 1").bind(espn).first<{ color: string }>().catch((e) => { console.warn("brief: no team color:", e); return null; }))?.color ?? null;
 async function write(env: Env, L: League, plan: Plan, day: string, now: Date, spent: Spent): Promise<{ brief: Brief; draft: Draft; notes: string[] }> {
   const f = await factsFor(env, L, plan, day); if (!Object.keys(f.sources).length) throw new Error("no clips for the lead");
   const check = (x: Draft) => [...checkBrief(x, f.refs, L), ...missed(x, plan.lead!.point, plan.trade?.point, f.refs)];
@@ -211,7 +214,8 @@ async function write(env: Env, L: League, plan: Plan, day: string, now: Date, sp
   const rows = [...t.rows, ...hurt]; if (!t.rows.length || rows.length < 2) throw new Error("too few reasons passed the check");
   const cited = new Set([...t.used, ...[...t.rows, ...t.also, ...(t.trade ? [t.trade] : [])].flatMap((l) => l.used)]);
   const sources = [...new Map(Object.entries(f.sources).filter(([id]) => cited.has(id)).map(([, s]) => [`${s.show}|${s.date}`, s])).values()];
-  return { draft: d, notes: bad.map((p) => `${p.where}: ${p.why}`), brief: { headline: t.headline, call: t.call, rows, graph: mainGraph(L, t, f.who), also: plan.quiet ? [] : t.also, trade: plan.quiet ? null : t.trade, quietFrom: plan.quiet ? plan.lead!.day : null, sources, asOf: L.asOf } };
+  const graph = mainGraph(L, t, f.who); if (graph?.strip) graph.strip.color = await colorOf(env, graph.team!);
+  return { draft: d, notes: bad.map((p) => `${p.where}: ${p.why}`), brief: { headline: t.headline, call: t.call, rows, graph, also: plan.quiet ? [] : t.also, trade: plan.quiet ? null : t.trade, quietFrom: plan.quiet ? plan.lead!.day : null, sources, asOf: L.asOf } };
 }
 
 /** Cron hook. The stats refresh ends about 5:30 AM ET; the brief is meant to be up by 7. */
@@ -265,7 +269,7 @@ ${also.length || trade ? `<h2>Also off the court</h2>${table([...also, ...(trade
 export function renderBrief(b: Brief, day: string): string {
   return `<div class="bh"><b>${longDay(day)}</b><span>${b.quietFrom ? "30 sec read" : "1 min read"}</span></div>
 ${b.quietFrom ? `<p class="bq">Nothing strong today. This one is from ${longDay(b.quietFrom)}.</p>` : ""}<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${table(b.rows)}
-${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${typo(b.graph.sub)}</p><div class="bv">${b.graph.svg}</div>` : ""}
+${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${typo(b.graph.sub)}</p>${b.graph.strip ? leagueStrip(b.graph.strip) : `<div class="bv">${b.graph.svg}</div>`}` : ""}
 ${b.also.length || b.trade ? `<h2>Also new</h2>${table([...b.also, ...(b.trade ? [b.trade] : [])])}` : ""}
 <details class="bd"><summary>Sources</summary><p>${b.sources.map((s) => `${typo(s.show)}, ${shortDay(s.date)}`).join(". ")}. Stats: PBPStats. Injuries: ESPN. Stats as of ${shortDay(b.asOf)}.</p></details>`;
 }
@@ -288,7 +292,7 @@ export async function briefPage(env: Env, day: string | undefined, now = new Dat
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
   if (!one) return page("Brief", `${nav("news")}${back("/news", "News")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`);
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", both = (await offRows(env, one.day))[0]?.status === "ok", b = JSON.parse(one.brief!) as Brief;
-  return page(`Brief, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS });
+  return page(`Brief, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + STRIP_CSS, script: b.graph?.strip ? STRIP_JS : undefined });
 }
 /** A box for each of today's briefs, only on the morning it was written for. No off-court box on a day with nothing big. */
 export async function briefHome(env: Env, now = new Date()): Promise<string> {
