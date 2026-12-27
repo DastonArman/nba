@@ -23,6 +23,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | Who joins the name list without being typed in | `findPeople` in `src/namefind.ts` (weekly: ESPN head coaches, writers named with their outlet in saved articles, Wikidata for names heard and not placed) |
 | Who a name means (every person, team, league and college, with proof, and every spelling) | table `names`, read through `keyFor` in `src/namelist.ts`; the matcher is `src/names.ts`; people and spellings the stats database lacks go in `src/nameseed.ts`, each with proof |
 | Who a voice or a credited source is | table `voices` (`linkVoices` in `src/namelist.ts`): a confirmed person, unnamed, or unsure |
+| What a paid call costs, what each budget has left, and the stop itself | `src/spend.ts`. Every call to a paid company goes through `paidFetch` or `aiOf` there; never call one with plain `fetch` or `env.AI`. Raising a limit needs Daston's OK |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - A mention is saved as a key of `names`, as a topic, or as unsure, and the database refuses anything else (`migrations/0017_names.sql`). Never write a name as free text. `position_entities.heard` is what the extractor wrote: evidence, not a name to show.

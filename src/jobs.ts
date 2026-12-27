@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { isSpendStop } from "./spend";
 
 /** Cron-driven job runner. One job per tick (free-plan CPU and subrequest limits), claimed with a conditional UPDATE
  *  and a random lease token. Every later write is guarded by that token, so a stale worker cannot overwrite a newer one.
@@ -135,6 +136,11 @@ export async function tick(env: Env, handlers: Record<string, Handler> = HANDLER
     const out = await h.run(env, payload, job);
     return { ran: job.id, outcome: (await complete(env, job, out)) ? "done" : "lost-lease" };
   } catch (e) {
+    if (isSpendStop(e)) { // nothing was bought, so the reserve goes back and the job waits without losing a try
+      await fail(env, { ...job, attempts: 1, max_attempts: 2 }, String((e as Error).message), true);
+      await env.DB.prepare("UPDATE jobs SET attempts = MAX(0, attempts - 1), run_after = ? WHERE id = ? AND status = 'pending'").bind(now() + 900, job.id).run();
+      return { ran: job.id, outcome: "parked" };
+    }
     const retry = e instanceof JobError ? e.retry : false;
     const ok = await fail(env, job, String((e as Error)?.message ?? e), retry), again = retry && job.attempts < job.max_attempts;
     (again ? console.warn : console.error)(`job ${job.kind} ${again ? "failed, will retry" : "failed for good"}:`, e);

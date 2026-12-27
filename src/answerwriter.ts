@@ -4,6 +4,7 @@
  * Terra runs through Cloudflare's AI binding and is billed to his Cloudflare credits. Names of the two readers are taken out of everything sent to it.
  */
 import type { Env } from "./ingest";
+import { aiOf } from "./spend";
 import { sentWindow } from "./kbtools";
 import { getSetting } from "./jobs";
 import { callHaiku } from "./livepre";
@@ -74,7 +75,7 @@ export interface Written { text: string; pack: AnswerPack; usd: number; inTok: n
 /** An error carries what was already spent, so the budget stays honest. */
 const failed = (why: string, usd: number) => Object.assign(new Error(why), { usd });
 
-export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await getSetting(env, "pack_writer")) === "haiku" || !(env as any).AI ? "haiku" : "terra");
+export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await getSetting(env, "pack_writer")) === "haiku" || !aiOf(env) ? "haiku" : "terra");
 
 /** Test only (Dec 27 2026, his card: "Drop Research; test a Deep fix"). The headroom check found Deep leaves out about 16% of the must-know points, mostly ones that were in the 30 passages it wrote from. This asks the writer to list every point first and to let length follow the evidence. Used only by self-tests (chat_selftest_variant = cover), never on a real question. */
 export const COVER_BLOCK = `Coverage. These rules win over any word count above.
@@ -112,7 +113,7 @@ export async function readLive(r: unknown, text: (d: string) => void): Promise<R
 }
 
 export async function pickAndWrite(env: Env, full: AnswerPack, question: string, today: string, team: string | null, over: StyleOver = {}, on: (step: "pick" | "write") => void = () => undefined, ask: typeof callHaiku = callHaiku, opt: WriteOpt = {}): Promise<Written> {
-  const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw failed("no AI binding", 0);
+  const ai = aiOf(env); if (!ai) throw failed("no AI binding", 0);
   let usd = 0, pack = full; const t0 = Date.now(), waitMs = opt.waitMs ?? WRITE_MS, price = (i: number, o: number) => costOf("terra", i, o) * (opt.fast ? 2 : 1);
   if (opt.take) pack = await spoken(env, keepPicked(full, full.passages.map((p, i) => [p.score, i + 1]).sort((a, b) => b[0] - a[0]).slice(0, opt.take).map(([, n]) => n)));
   else if (full.passages.length > pickMax(full)) {

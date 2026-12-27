@@ -4,10 +4,10 @@
  * To run one again, delete its answer row. Nothing on the site reads these.
  */
 import type { Env } from "./ingest";
+import { aiOf, geminiUrl, paidFetch } from "./spend";
 import { getSetting, setSetting } from "./jobs";
 
 export interface Reply { text: string; inTok: number; outTok: number; stop: string }
-type Ai = { run(m: string, i: unknown, o?: unknown): Promise<any> };
 /** Dollars per million tokens, Dec 22 2026. Thinking is billed as output everywhere. */
 export const WRITERS: Record<string, { model: string; in: number; out: number; via: "ai" | "google"; extra?: Record<string, unknown> }> = {
   terra: { model: "openai/gpt-6.1-terra", in: 1.05, out: 5.25, via: "ai", extra: { reasoning_effort: "medium" } }, // with Cloudflare's 5% credit fee
@@ -33,12 +33,12 @@ async function ask(env: Env, arm: string, p: { system: string; user: string }): 
   const w = WRITERS[arm];
   if (w.via === "google") {
     if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY missing");
-    const res = await fetch(`${env.GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${w.model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(WAIT_MS), headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    const res = await paidFetch(env, geminiUrl(env, w.model), { method: "POST", signal: AbortSignal.timeout(WAIT_MS), headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: p.system }] }, contents: [{ role: "user", parts: [{ text: p.user }] }], generationConfig: { maxOutputTokens: MAX_OUT, thinkingConfig: { thinkingLevel: "medium" } } }) });
     if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
     return readGemini(await res.json());
   }
-  const ai = (env as Env & { AI?: Ai }).AI; if (!ai) throw new Error("no AI binding");
+  const ai = aiOf(env); if (!ai) throw new Error("no AI binding");
   const input = { messages: [{ role: "system", content: p.system }, { role: "user", content: p.user }], max_completion_tokens: MAX_OUT, ...w.extra };
   const call = w.model.startsWith("@cf/") ? ai.run(w.model, input) : ai.run(w.model, input, { gateway: { id: "default" } });
   return readChat(await Promise.race([call, new Promise<never>((_, no) => setTimeout(() => no(new Error("timed out")), WAIT_MS))]));

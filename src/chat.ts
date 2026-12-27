@@ -1,4 +1,5 @@
 import { followNote, fullQuestion, talkOf } from "./answerfollow";
+import { anthropicUrl, isSpendStop, paidFetch, payer } from "./spend";
 import { withInjuries } from "./injuries";
 import { stamp } from "./answerstamp";
 import type { Env } from "./ingest";
@@ -169,7 +170,7 @@ async function streamOnce(env: Env, body: unknown, on: { text: (d: string) => vo
   if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY not set");
   let res: Response | undefined, lastErr = "";
   for (let attempt = 0; attempt < 3; attempt++) {
-    res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal, headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ ...(body as object), stream: true }) });
+    res = await paidFetch(env, anthropicUrl(env), { method: "POST", signal, headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ ...(body as object), stream: true }) });
     if (res.ok) break;
     lastErr = `messages ${res.status}: ${(await res.text()).slice(0, 300)}`;
     if (![408, 429, 500, 502, 503, 529].includes(res.status)) throw new Error(lastErr);
@@ -216,6 +217,7 @@ type Send = (o: Record<string, unknown>) => void;
 export async function runChat(env: Env, user: { id: UserId; name: string; team: string }, a: AskIn, send: Send, force?: "pack" | "tools"): Promise<void> {
   await ensureChat(env);
   const question = String(a.question ?? "").trim().slice(0, 500);
+  env = payer(env, question.startsWith("[selftest]") ? "auto" : "home"); // the site's own test questions don't use up theirs
   if (question.length < 3) { send({ t: "error", d: "Ask a question." }); return; }
   const deeper = a.deeper === true, model = deeper ? MODELS.sonnet : MODELS.haiku;
   const research = a.mode === "research" && !deeper && (await getSetting(env, "chat_modes")) === "1" && (await getSetting(env, "chat_research")) === "1";
@@ -292,7 +294,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
     }
     }
   } catch (e) { err = String(e).slice(0, 300); }
-  if (err) console.error("chat answer failed:", err);
+  if (err) (isSpendStop(err) ? console.warn : console.error)("chat answer failed:", err);
 
   usd += costOf(model, tot);
   const plain = stripMarks(marked), srcs = packed ? packed.srcs : st.srcs.filter((s) => cited.has(s.n)).map((s) => ({ ...s, quote: cited.get(s.n)!.slice(0, 600) }));
@@ -300,7 +302,7 @@ export async function runChat(env: Env, user: { id: UserId; name: string; team: 
   if (plain && !err) { try { const r = (await logAnswer(env, { question: asked, answer: plain, why: `web chat run ${id} (${user.id}, ${model}${deeper ? ", deeper" : ""})` })) as { id: number }; uaId = r.id; } catch { /* log only */ } }
   await env.DB.prepare(`UPDATE chat_runs SET status=?, answer=?, answer_plain=?, sources=?, citations=?, trace=?, reasoning=?, in_tok=?, out_tok=?, cache_read_tok=?, cache_write_tok=?, usd=?, ms=?, error=?, usage_answer_id=? WHERE id=?`)
     .bind(err ? "error" : "ok", marked, plain, JSON.stringify(srcs), JSON.stringify(citations).slice(0, 200_000), JSON.stringify(st.trace).slice(0, 900_000), reasoning.slice(0, 20_000), tot.in, tot.out, tot.cr, tot.cw, usd, Date.now() - t0, err, uaId, id).run();
-  if (err) send({ t: "error", d: friendlyError(err), id }); else send({ t: "done", id, qid, usd });
+  if (err) send({ t: "error", ...(isSpendStop(err) ? { code: "cap" } : {}), d: friendlyError(err), id }); else send({ t: "done", id, qid, usd });
 }
 
 /** 'pack' = fixed research steps, then one written answer, then the quote check. Anything else = the tool loop above. One setting switches back. */
@@ -393,6 +395,7 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
 export function friendlyError(raw: string | null): string {
   const e = String(raw ?? "");
   if (/^(The model declined|Answer was cut off)/.test(e)) return e;
+  if (isSpendStop(e)) return "The budget for questions is used up for now.";
   return "Couldn't answer that just now. Try again in a minute.";
 }
 

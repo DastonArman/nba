@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { anthropicUrl, paidFetch } from "./spend";
 import { getSetting, takeLease } from "./jobs";
 import { sha256Hex } from "./oauth";
 import { MODELS, MCP_BETA, REPLAY_PREFIX, costOf, ensureReplay, reserveEval, settleEval } from "./kbreplay";
@@ -31,7 +32,7 @@ async function mintToken(env: Env): Promise<{ token: string; hash: string }> {
 
 async function callMessages(env: Env, body: unknown, signal: AbortSignal): Promise<any> {
   if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY not set");
-  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal, headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "anthropic-beta": MCP_BETA }, body: JSON.stringify(body) });
+  const res = await paidFetch(env, anthropicUrl(env), { method: "POST", signal, headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "anthropic-beta": MCP_BETA }, body: JSON.stringify(body) });
   const txt = await res.text(); if (!res.ok) throw new Error(`messages ${res.status}: ${txt.slice(0, 300)}`);
   return JSON.parse(txt);
 }

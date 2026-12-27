@@ -6,6 +6,7 @@
  * jobs_settings: game_story = on (everyone sees it), preview (written, shown only with ?story=1) or off. game_story_run = <event id> writes one game now.
  */
 import type { Env } from "./ingest";
+import { aiOf } from "./spend";
 import { getSetting, setSetting } from "./jobs";
 import { visibleCond } from "./kbchange";
 import { iqRatings, leagueOf, showName, teamLine, type League } from "./briefdata";
@@ -261,7 +262,7 @@ export function finish(d: Draft, bad: { at: string }[], n: Notes, r: GameReport)
 type Ask = (system: string, user: string, schema: object) => Promise<{ data: Draft; usd: number }>;
 const spent = (e: unknown) => Number((e as { usd?: number })?.usd) || 0;
 const terra = (env: Env): Ask => async (system, user, schema) => {
-  const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw new Error("no AI binding");
+  const ai = aiOf(env); if (!ai) throw new Error("no AI binding");
   const w = WRITERS.terra, input = { messages: [{ role: "system", content: noReaders(system) }, { role: "user", content: noReaders(user) }], max_completion_tokens: 8000, ...w.extra, response_format: { type: "json_schema", json_schema: { name: "game_story", strict: true, schema } } };
   let t: ReturnType<typeof setTimeout>; const r = readChat(await Promise.race([ai.run(w.model, input, { gateway: { id: "default" } }), new Promise<never>((_, no) => { t = setTimeout(() => no(Object.assign(new Error("timed out"), { usd: 0.03 })), 180_000); })]).finally(() => clearTimeout(t))), usd = costOf("terra", r.inTok, r.outTok);
   try { if (r.stop !== "stop") throw new Error(`stopped: ${r.stop}`); return { data: JSON.parse(r.text.replace(/^```(?:json)?\s*|\s*```$/g, "")), usd }; } catch (e) { throw Object.assign(e as Error, { usd }); }

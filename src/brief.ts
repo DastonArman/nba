@@ -4,6 +4,7 @@
  * Code checks every number, writes the injury line and draws the graph (briefcheck.ts). Off unless jobs_settings brief = "on". Billed to his Cloudflare credits, capped here.
  */
 import type { Env } from "./ingest";
+import { aiOf } from "./spend";
 import { esc, nav, page } from "./ui";
 import { getSetting } from "./jobs";
 import { sentWindow } from "./kbtools";
@@ -162,7 +163,7 @@ async function factsFor(env: Env, L: League, plan: Plan, day: string): Promise<F
 /* ---------- the calls ---------- */
 class Spent { usd = 0; }
 async function ask(env: Env, system: string, user: string, spent: Spent): Promise<any> {
-  const ai = (env as any).AI as { run(m: string, i: unknown, o?: unknown): Promise<unknown> } | undefined; if (!ai) throw new Error("no AI binding");
+  const ai = aiOf(env); if (!ai) throw new Error("no AI binding");
   let t: ReturnType<typeof setTimeout> | undefined, r;
   try {
     r = readChat(await Promise.race([ai.run(WRITERS.terra.model, { messages: [{ role: "system", content: system }, { role: "user", content: noReaders(user) }], max_completion_tokens: MAX_OUT, ...WRITERS.terra.extra }, { gateway: { id: "default" } }), new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("timed out")), WAIT_MS); })]));

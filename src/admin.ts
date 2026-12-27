@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { potRows, pots } from "./spend";
 import { esc, fmtDate, nav, page } from "./ui";
 
 interface Row { name: string; kind: string; items: number; newest: string | null; synced: string | null; queued: number }
@@ -19,7 +20,11 @@ export async function adminPage(env: Env): Promise<Response> {
   };
   const total = rows.reduce((a, r) => a + r.items, 0);
   const body = rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${via(r.kind)}</td><td class="n">${r.items}</td><td>${fmtDate(r.newest)}</td><td class="n">${r.queued || "-"}</td><td>${state(r)}</td></tr>`).join("");
+  const usd = (n: number) => `$${n.toFixed(2)}`;
+  const money = potRows(await pots(env)).map((p) => `<tr><td>${p.name}</td><td class="n">${usd(p.today)} of $${p.day}</td><td class="n">${usd(p.spent)} of $${p.month}</td><td>${p.month === 0 ? "Closed" : p.refused ? `<span class="dot w"></span>Turned away ${p.refused} today` : `<span class="dot"></span>OK`}</td></tr>`).join("");
   return page("Admin", `${nav("none")}<h1>Admin</h1><div class="sub">${total} items from ${rows.filter((r) => r.items).length} sources. Read-only.</div>
+<h2>Spending</h2><div class="scroll"><table><tr><th>Budget</th><th class="n">Today</th><th class="n">This month</th><th>State</th></tr>${money}</table></div>
+<p class="meta">Every paid call stops at these limits. Days and months are New York time.</p>
 <h2>Ingest status</h2><div class="scroll"><table><tr><th>Source</th><th>Via</th><th class="n">Items</th><th>Newest</th><th class="n">Queued</th><th>State</th></tr>${body}</table></div>
 <p class="meta">A source is flagged after ${STALE_HOURS} hours with nothing new. Ratings and notes arrive with the people table.</p>`);
 }

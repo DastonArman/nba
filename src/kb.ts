@@ -1,4 +1,5 @@
 import { stampVersion } from "./kbchange";
+import { anthropicUrl, geminiUrl, paidFetch, settleBatch } from "./spend";
 import type { Env } from "./ingest";
 import { enqueue, JobError, type Handler } from "./jobs";
 
@@ -225,11 +226,10 @@ Return only JSON: {"summary":"3-4 sentences on what the episode was about","take
 Rules: 3 to 5 takeaways, each cites at least one position id from the list; host_disagreements only where two positions with different speakers on the same subject have opposite stance; empty list if none. Use only ids that appear in the list.`;
 
 // ---------- Anthropic transport ----------
-const base = (env: Env) => (env as any).ANTHROPIC_BASE ?? "https://api.anthropic.com";
 async function anth(env: Env, path: string, init: RequestInit = {}): Promise<Response> {
   const key = (env as any).ANTHROPIC_API_KEY;
   if (!key) throw new JobError("ANTHROPIC_API_KEY missing", false);
-  const r = await fetch(base(env) + path, { ...init, headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", ...(init.headers ?? {}) } });
+  const r = await paidFetch(env, anthropicUrl(env, path), { ...init, headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", ...(init.headers ?? {}) } });
   if (!r.ok) { const t = (await r.text()).slice(0, 300); throw new JobError(`anthropic ${r.status} ${t}`, [408, 425, 429, 500, 502, 503, 504, 529].includes(r.status)); }
   return r;
 }
@@ -267,6 +267,7 @@ async function poll(env: Env, b: { pass: string; batch_id: string; est_usd: numb
     stmts.push(env.DB.prepare("INSERT OR REPLACE INTO kb_results (custom_id, pass, text, tin, tout, usd, ok) VALUES (?,?,?,?,?,?,?)").bind(x.custom_id, b.pass, text, msg?.usage?.input_tokens ?? 0, msg?.usage?.output_tokens ?? 0, u, ok ? 1 : 0));
   }
   await batch(env, stmts);
+  await settleBatch(env, b.batch_id, usd);
   await run(env, "UPDATE kb_batches SET status='ingested', actual_usd=? WHERE pass=?", usd, b.pass);
   return { action: `stored ${lines.length} ${b.pass} results ($${usd.toFixed(4)} actual vs $${b.est_usd.toFixed(4)} estimated)`, usd: usd - b.est_usd };
 }
@@ -463,7 +464,7 @@ async function processP3(env: Env): Promise<Step | null> {
 async function judge(env: Env, prompt: string): Promise<string> {
   const key = env.GEMINI_API_KEY; if (!key) throw new JobError("GEMINI_API_KEY missing", false);
   const model = (env as any).GEMINI_JUDGE_MODEL ?? "gemini-3.5-flash-lite";
-  const r = await fetch(`${env.GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }) });
+  const r = await paidFetch(env, geminiUrl(env, model), { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }) });
   if (!r.ok) throw new JobError(`gemini ${r.status}`, [429, 500, 503].includes(r.status));
   const t = ((await r.json()) as any).candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
   return String(parseJson(t)?.verdict ?? "unclear");

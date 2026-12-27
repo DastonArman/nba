@@ -1,6 +1,7 @@
 /** Tests for the pregame read (src/livepre.ts) against a real SQLite copy of the stats schema. Run: npm run test:livepre */
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
+import { spendDb } from "./fixtures/spend-db";
 import { buildRead, queuedReads, queueRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, queuedReadTick } from "../src/live";
 import { checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames } from "../src/livepack";
@@ -186,7 +187,7 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
     await queueRead(env, "431", new Date(Date.now() - 700_000)); ok(!(await queuedReads(env)).length, "a request nobody renewed for ten minutes is dropped");
   }
   const realFetch = globalThis.fetch; globalThis.fetch = (async () => new Response(JSON.stringify({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }], usage: { input_tokens: 1000, output_tokens: 8000 } }))) as any;
-  const err: any = await callHaiku({ ANTHROPIC_API_KEY: "k" } as any, "s", "u").catch((e) => e); globalThis.fetch = realFetch;
+  const err: any = await callHaiku({ ANTHROPIC_API_KEY: "k", DB: spendDb() } as any, "s", "u").catch((e) => e); globalThis.fetch = realFetch;
   ok(/cut off/.test(err.message) && err.usd > 0, "a cut-off reply reports what it cost");
 
   // rendering
