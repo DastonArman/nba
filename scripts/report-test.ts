@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V, saveReport, without } from "../src/gamereport";
 import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
 import { reportProblems, syncCheck } from "../src/synccheck";
-import { gameFragment, renderGame } from "../src/live";
+import { gameFragment, parseSummary, renderGame } from "../src/live";
 import { ftEdge, luckTake, luckText, luckVerdict, topLines } from "../src/livewhy";
 
 let fails = 0, n = 0;
@@ -76,6 +76,17 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   }
   const w = without(inputs.base, inputs.espn), gp = (b: any, id: string) => new Map<string, any>(b.players).get(id)?.gp, played = r.players[0];
   ok(gp(w, played.id) === gp(inputs.base, played.id) - 1 && w.usual === "without this game" && w.teams.length === 30, "taking a game out drops one game from everyone who played");
+
+  { // live: the reasons can be up to 3 game minutes old, but the luck-adjusted score in them is always the one at the top of the page
+    const b = { players: new Map(inputs.base.players), teams: new Map(inputs.base.teams), league: inputs.base.league } as any, plays = inputs.espn.plays; let old = 0, off = 0;
+    for (let i = 60; i < plays.length; i += 5) {
+      const p = plays[i], x = copy({ ...inputs.espn, plays: plays.slice(0, i + 1) }), c = x.header.competitions[0];
+      c.status = { period: p.period.number, displayClock: p.clock.displayValue, type: { state: "in" } }; for (const t of c.competitors) t.score = String(t.homeAway === "home" ? p.homeScore : p.awayScore);
+      const v = parseSummary(x, new Map(), 0, b), row = JSON.stringify(v.why?.rows ?? []).match(/luck-adjusted score: ([^.]*)\./); if (!v.luck || !row) continue;
+      if (v.why!.asOf) old++; if (row[1] !== luckText(v.luck, { home: v.home.abbr, away: v.away.abbr })) off++;
+    }
+    ok(old > 10 && !off, `live, the luck-adjusted score in the reasons matches the top (${off} off, ${old} older reads checked)`);
+  }
 
   /* ---------- saving ---------- */
   const a = world(405), night = new Date(tip + 3 * 3600_000 - ((tip / 60_000) % 5) * 60_000);
