@@ -684,8 +684,8 @@ export const homeHtml = (board: string, last: string, was: string, ranks = "") =
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
 export async function nightPage(env: Env, night: string, peek = false) {
-  const l = await nightResults(env, night, peek).catch(() => "");
-  return page(`Games, ${nightTitle(night)}`, `${nav("games")}${back(`/games${peek ? "?story=1" : ""}`, "All games")}<h1>${nightTitle(night)}</h1>${l || `<p class="sub">No finished games saved for this night.</p>`}`, { css: LIVE_CSS + STORY_CSS });
+  const h = `<h1>${nightTitle(night)}</h1>`, l = await nightResults(env, night, peek, h).catch(() => "");
+  return page(`Games, ${nightTitle(night)}`, `${nav("games")}${back(`/games${peek ? "?story=1" : ""}`, "All games")}${l || `${h}<p class="sub">No finished games saved for this night.</p>`}`, { css: LIVE_CSS + STORY_CSS });
 }
 export async function gamePage(env: Env, id: string, opts: Parameters<typeof gameFragment>[2] = {}) {
   const frag = await gameFragment(env, id, opts), q = opts?.peek ? "?story=1" : "";
