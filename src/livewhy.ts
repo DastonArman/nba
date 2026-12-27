@@ -403,7 +403,7 @@ export function explain(g: WhyInput): Why | null {
   const edges: Record<HA, string[]> = { home: [], away: [] };
   for (const c of V.cites) { const t = c.f === "mix" ? mixEdge(rows.find((r) => r.tag === "Shot selection" && r.side === c.side)?.fact) : c.text; if (!edges[c.side].includes(t)) edges[c.side].push(t); }
   if (sp && text !== V.text) edges[sp.side].push(`${nm(sid)}'s ${sp.pts} points`);
-  const none = !edges.home.length && !edges.away.length, note = [/^Too early/.test(V.text) ? "It's too early to say why." : / all but over\./.test(V.text) ? "It's all but over." : /the whole gap/.test(V.text) ? "The threes are the whole gap." : none ? (Math.abs(margin) <= 3 ? "Neither team has a real edge anywhere." : "There is no single big reason.") : "", V.text.match(/ESPN's model[^.]*\./)?.[0] ?? ""].filter(Boolean).join(" ");
+  const none = !edges.home.length && !edges.away.length, note = [/^Too early/.test(V.text) ? "It's too early to say why." : / all but over\./.test(V.text) ? "It's all but over." : /the whole gap/.test(V.text) ? `Threes ${live ? "are" : "were"} the whole difference.` : none ? (Math.abs(margin) <= 3 ? "Neither team has a real edge anywhere." : "There is no single big reason.") : "", V.text.match(/ESPN's model[^.]*\./)?.[0] ?? ""].filter(Boolean).join(" ");
   return { verdict: text, edges, note, heads, cites: V.cites.map(({ f, side }) => ({ f, side })), rows: pick, ...lineTitle(g, evs, sc, W), line, diff, parts, margin };
 }
 
