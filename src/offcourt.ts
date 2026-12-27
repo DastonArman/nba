@@ -132,22 +132,22 @@ export async function webStories(env: Env, about: string, team: string | null, t
 
 // ---------- YouTube ----------
 /** Popular videos about someone; only the title is passed on. Web search doesn't list them: neither of two searches found the 372,573-view video that started this. YouTube's own search is free (100 a day). */
-export interface Video { id: string; title: string; channel: string; date: string; views: number; long: boolean; named: boolean }
+export interface Video { id: string; title: string; channel: string; date: string; views: number; long: boolean; named: boolean; sports: boolean }
 /** "PT8M12S" as seconds. */
 const seconds = (d: unknown) => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(String(d ?? "")); return m ? +(m[1] ?? 0) * 3600 + +(m[2] ?? 0) * 60 + +(m[3] ?? 0) : 0; };
-const MIN_VIEWS = 50_000, TOP = 8;
+const MIN_VIEWS = 50_000, TOP = 15;
 const PLAIN_CLIP = /highlight|full game|recap|\bvs\.?\b|press conference|interview|#shorts|\bpoints\b|\bpts\b/i;
 /** Videos that name them in the title, have been seen a lot and aren't plain highlights, most seen first. */
 /** About him when his full name is in the title, description or tags: a last name alone also finds his namesakes.
  *  The video that started this, "A Horrible Case Of Main Character Syndrome", names him in none of them, and only YouTube's search ties it to him. So a long, popular video
- *  among the first results for his name counts too, marked as not naming him, unless its title has a namesake's name.
+ *  among the first results for his name (it came 11th on Dec 27) counts too if YouTube files it under Sports, marked as not naming him, unless its title has a namesake's name.
  *  A few minutes of someone talking carries a story and a short clip rarely does, so longer videos come first, then views. `order` is the ids as the search ranked them. */
 export function pickVideos(items: any[], who: string, order: string[] = [], max = 3): Video[] {
   const plain = (t: unknown) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), name = plain(who).replace(/ (jr|sr|ii|iii|iv)$/, ""), tight = name.replace(/ /g, ""), last = name.split(" ").pop()!;
   const names = (v: any) => { const t = plain([v?.snippet?.title, v?.snippet?.description, ...(v?.snippet?.tags ?? [])].join(" ")); return ` ${t} `.includes(` ${name} `) || t.split(" ").includes(tight); };
   const top = new Set(order.slice(0, TOP));
-  return items.map((v) => ({ id: String(v?.id ?? ""), title: words(v?.snippet?.title, 140), channel: words(v?.snippet?.channelTitle, 60), date: String(v?.snippet?.publishedAt ?? "").slice(0, 10), views: Number(v?.statistics?.viewCount) || 0, long: seconds(v?.contentDetails?.duration) >= 180, named: names(v) }))
-    .filter((v) => /^[\w-]{11}$/.test(v.id) && !PLAIN_CLIP.test(v.title) && (v.named ? v.views >= MIN_VIEWS : v.long && top.has(v.id) && v.views >= 2 * MIN_VIEWS && !plain(v.title).split(" ").includes(last)))
+  return items.map((v) => ({ id: String(v?.id ?? ""), title: words(v?.snippet?.title, 140), channel: words(v?.snippet?.channelTitle, 60), date: String(v?.snippet?.publishedAt ?? "").slice(0, 10), views: Number(v?.statistics?.viewCount) || 0, long: seconds(v?.contentDetails?.duration) >= 180, named: names(v), sports: String(v?.snippet?.categoryId) === "17" }))
+    .filter((v) => /^[\w-]{11}$/.test(v.id) && !PLAIN_CLIP.test(v.title) && (v.named ? v.views >= MIN_VIEWS : v.long && v.sports && top.has(v.id) && v.views >= 2 * MIN_VIEWS && !plain(v.title).split(" ").includes(last)))
     .sort((a, b) => Number(b.long) - Number(a.long) || b.views - a.views).slice(0, max);
 }
 export const videoPassages = (xs: Video[], who: string): Passage[] => xs.map((v, i) => ({ seg: -(101 + i), item: -(101 + i), idx: 0, speaker: v.channel || null, show: "YouTube", episode: null, date: v.date, link: `https://www.youtube.com/watch?v=${v.id}`,
