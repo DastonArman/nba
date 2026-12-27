@@ -10,6 +10,8 @@ export const PAST: Record<string, [string, string]> = {
 /** Days after the season starts that are loaded first: early, middle and late. */
 const SAMPLE = [14, 80, 140];
 const DAY_TRIES = 3;
+/** Failed requests in a row that end a run: ESPN is refusing or down, and asking on would use up every day's tries. */
+const STOP_AFTER = 4;
 /** Smallest share of shots that must have each detail before the rest of a season is loaded. */
 export const BAR = { spots: 0.98, typed: 0.95, timed: 0.98, games: 0.85 };
 
@@ -34,9 +36,10 @@ async function typesNow(db: D1Database): Promise<Set<string>> {
 }
 
 export interface SeasonCheck { season: string; days: number; done: number; sample_left: number; games: number; saved: number; shots: number; spots: number; typed: number; timed: number }
+/** Counts finished days only: a day still being retried says nothing about how good a season's data is. */
 export async function pastStatus(db: D1Database): Promise<(SeasonCheck & { pass: boolean | null })[]> {
-  const rows = (await db.prepare(`SELECT season, COUNT(*) days, SUM(done) done, SUM(sample=1 AND done=0) sample_left, SUM(COALESCE(games,0)) games, SUM(COALESCE(saved,0)) saved,
-    SUM(COALESCE(shots,0)) shots, SUM(COALESCE(spots,0)) spots, SUM(COALESCE(typed,0)) typed, SUM(COALESCE(timed,0)) timed FROM past_days GROUP BY season ORDER BY season DESC`).all<SeasonCheck>()).results;
+  const rows = (await db.prepare(`SELECT season, COUNT(*) days, SUM(done) done, SUM(sample=1 AND done=0) sample_left, SUM(done*COALESCE(games,0)) games, SUM(done*COALESCE(saved,0)) saved,
+    SUM(done*COALESCE(shots,0)) shots, SUM(done*COALESCE(spots,0)) spots, SUM(done*COALESCE(typed,0)) typed, SUM(done*COALESCE(timed,0)) timed FROM past_days GROUP BY season ORDER BY season DESC`).all<SeasonCheck>()).results;
   return rows.map((r) => ({ ...r, pass: r.sample_left ? null : passes(r) }));
 }
 export const passes = (r: Pick<SeasonCheck, "games" | "saved" | "shots" | "spots" | "typed" | "timed">) =>
@@ -54,12 +57,12 @@ export async function fillPast(env: { DB: D1Database }, getJson: J, o: { max?: n
   if (!days.length) return { asked: 0, held };
   const known = await typesNow(db), nba = new Set((await db.prepare("SELECT espn_id FROM teams").all<{ espn_id: string }>()).results.map((t) => String(t.espn_id)));
   if (known.size < 20) throw new Error(`past plays: only ${known.size} shot types to compare with`);
-  let asked = 0; const failed: string[] = [];
+  let asked = 0, down = 0; const failed: string[] = [];
   for (const d of days) {
-    if (asked >= max) break;
+    if (asked >= max || down >= STOP_AFTER) break;
     const c = { games: 0, saved: 0, shots: 0, spots: 0, typed: 0, timed: 0 }, bad: string[] = [];
     try {
-      const sb = await getJson(`${ESPN}/scoreboard?dates=${d.day}`); await wait();
+      const sb = await getJson(`${ESPN}/scoreboard?dates=${d.day}`).catch((e) => { down++; throw e; }); await wait();
       if (!Array.isArray(sb.events)) throw new Error("scoreboard without events");
       for (const ev of sb.events) {
         const sides = ev.competitions?.[0]?.competitors ?? [];
@@ -72,13 +75,15 @@ export async function fillPast(env: { DB: D1Database }, getJson: J, o: { max?: n
           if (old) plays = (await unpack(old.data)).plays;
           else {
             asked++;
-            const { game, missing_pts } = parsePlays(await getJson(`${ESPN}/summary?event=${id}`), id); await wait();
+            const raw = await getJson(`${ESPN}/summary?event=${id}`).catch((e) => { down++; throw e; }); down = 0; await wait();
+            const { game, missing_pts } = parsePlays(raw, id);
             game.season = d.season; game.phase = "regular-season";
             await savePlays(db, game, missing_pts, now); plays = game.plays;
           }
           c.saved++;
           for (const p of plays) if (isFieldGoal(p)) { c.shots++; if (p.x !== null && p.y !== null) c.spots++; if (known.has(p.type)) c.typed++; if (p.who[0] && p.clock && p.period) c.timed++; }
         } catch (e: any) {
+          if (down >= STOP_AFTER) throw e; // not this game's fault: leave the day for the next run
           bad.push(id + ": " + String(e.message).slice(0, 80));
           await db.prepare(`INSERT INTO game_plays(event_id,season,phase,status,tries,note,fetched_at) VALUES(?,?,'regular-season','rejected',1,?,?)
             ON CONFLICT(event_id) DO UPDATE SET tries=game_plays.tries+1,note=excluded.note,fetched_at=excluded.fetched_at`).bind(id, d.season, String(e.message).slice(0, 300), now).run();

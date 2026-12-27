@@ -48,4 +48,11 @@ st = await pastStatus(db);
 ok(st.find((s) => s.season === old)!.pass === false && h.held.join() === old, "a season whose shots have no spot is held after its sample");
 for (let i = 0; i < 12; i++) await run(db);
 ok((await pastStatus(db)).find((s) => s.season === old)!.done === 3, "and stays held while the others load");
+
+db = await fresh(); noSpot = () => false; await run(db);
+asked = []; const dead = async (u: string) => { asked.push(u); if (u.includes("event=")) throw new Error("HTTP 403"); return getJson(u); };
+await fillPast({ DB: db }, dead, { max: 60, gapMs: 0 });
+ok(asked.filter((u) => u.includes("event=")).length === 4, "ESPN refusing requests ends the run after four in a row");
+for (let i = 0; i < 60; i++) await run(db);
+ok((await pastStatus(db)).every((s) => s.done === s.days && s.saved === s.games), "and nothing is lost once it answers again");
 console.log(fails ? `${fails} FAILED` : "ALL PASS"); process.exit(fails ? 1 : 0);
