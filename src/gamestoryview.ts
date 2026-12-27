@@ -1,5 +1,5 @@
 /** How a written explanation looks on a finished game's page, and the list of a night's results. The numbers come from the saved report; the words from gamestory.ts. */
-import { inShort } from "./shortnames";
+import { inShort, writtenOut } from "./shortnames";
 import type { Env } from "./ingest";
 import { esc, teamDot } from "./ui";
 import { inksOf, resultRow } from "./rows";
@@ -15,7 +15,7 @@ export const winner = (g: Pick<LiveGame, "home" | "away">): HA => (g.home.score 
 
 /** The saved story with every player called what the rest of the page calls him. The saved words stay as they were checked. */
 export function storyNames(s: GameStory, g: Pick<LiveGame, "players">): GameStory {
-  const all = g.players.map((p) => p.full), say = (t: string) => inShort(t, all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text) });
+  const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(t, all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text) });
   return { ...s, verdict: say(s.verdict), reasons: s.reasons.map(both), last: s.last.map(both), players: s.players.map((p) => ({ ...p, detail: say(p.detail) })), shade: s.shade && { ...s.shade, caption: say(s.shade.caption) } };
 }
 export const storyReasons = (s: GameStory) => `<div class="sec">How it was won</div><div class="st"><ol>${s.reasons.map((x) => `<li><b>${typo(dot(x.head))}</b> ${typo(x.text)}</li>`).join("")}</ol></div>`;
