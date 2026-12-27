@@ -5,7 +5,7 @@
  * The rating is `asPlayed` from src/teamrating.ts. Worked out ahead of time by the cron and kept in kb_report, so nobody waits. $0: database reads.
  */
 import { leagueOf } from "./briefdata";
-import { REPORT_V } from "./gamereport";
+import { EARLY_V } from "./gamereport";
 import { readable } from "./gameline";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
@@ -48,9 +48,9 @@ export function notesOf(t: RankedTeam, since: string | null): string[] {
 
 /** What the saved ranking was made from; when this changes, it is made again. */
 const signature = async (env: Env, season: string) => {
-  const r = await env.DB.prepare("SELECT COUNT(*) n, MAX(saved_at) at, MAX(night) night, SUM(v <> ?2) old FROM game_reports WHERE status='ok' AND season=?1 AND phase='regular'").bind(season, REPORT_V).first<{ n: number; at: number | null; night: string | null; old: number | null }>();
+  const r = await env.DB.prepare("SELECT COUNT(*) n, MAX(saved_at) at, MAX(night) night, SUM(v < ?2) old FROM game_reports WHERE status='ok' AND season=?1 AND phase='regular'").bind(season, EARLY_V).first<{ n: number; at: number | null; night: string | null; old: number | null }>();
   const s = await env.STATS_DB!.prepare("SELECT MAX(snapshot_id) id FROM snapshots WHERE source='pbpstats' AND dataset='team_totals' AND season=? AND status='ok'").bind(season).first<{ id: number | null }>();
-  return { sig: `${RANK_V}:${season}:${r?.n ?? 0}:${r?.at ?? 0}:${s?.id ?? 0}`, night: r?.night ?? null, mixed: (r?.old ?? 0) > (r?.n ?? 0) / 20 };
+  return { sig: `${RANK_V}:${season}:${r?.n ?? 0}:${r?.at ?? 0}:${r?.old ?? 0}:${s?.id ?? 0}`, night: r?.night ?? null, mixed: (r?.old ?? 0) > (r?.n ?? 0) / 20 };
 };
 
 export async function buildRankings(env: Env, season: string, sig: string, through: string, now: Date): Promise<Rankings> {
@@ -72,7 +72,7 @@ export async function buildRankings(env: Env, season: string, sig: string, throu
 
 const saved = async (env: Env): Promise<Rankings | null> => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(); return r ? JSON.parse(r.value) : null; };
 
-/** Cron, every ten minutes: works the ranking out again when a game has been added or reworked. Waits while the saved games are being moved to a new report version: half old, half new isn't a fair ranking. */
+/** Cron, every ten minutes: works the ranking out again when a game has been added or reworked. Waits while over 5% of the saved games don't say yet when they were decided early: half with that rule, half without isn't a fair ranking. Any other new report version changes no margin, so it doesn't wait for one. */
 export async function rankTick(env: Env, now = new Date()): Promise<boolean> {
   if (now.getUTCMinutes() % 10 !== 7 || !env.STATS_DB) return false;
   const season = seasonOf(now), { sig, night, mixed } = await signature(env, season);
@@ -132,4 +132,6 @@ export function renderRankings(d: Awaited<ReturnType<typeof readRankings>>): str
   return `${HEAD}${map}<h2>Best to worst, through ${day(d.through)}</h2>${d.behind ? `<p class="warn">The latest games aren’t counted yet, so this is out of date.</p>` : ""}<ol class="rks">${li}</ol><p class="sub">Ranked by margin and opponent, not wins. Blowout minutes left out.${map && d.statsAsOf! <= d.through ? ` Offense and defense as of ${day(d.statsAsOf!)}.` : ""}</p>`;
 }
 export const rankingsHtml = (d: Awaited<ReturnType<typeof readRankings>>): Response => page("Team rankings", `${nav("games")}${renderRankings(d)}`, { css: CSS, script: JS });
+/** The way there from home and Games. Nothing until there is a ranking to show. */
+export const rankLink = async (env: Env): Promise<string> => (await env.DB.prepare("SELECT 1 x FROM kb_report WHERE key = ?").bind(KEY).first()) ? `<a class="nx rl" href="/rankings"><b>Team rankings</b><span aria-hidden="true">›</span></a>` : "";
 export const rankingsPage = async (env: Env, now = new Date()): Promise<Response> => rankingsHtml(await readRankings(env, now));

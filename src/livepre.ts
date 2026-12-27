@@ -1,15 +1,16 @@
 /**
  * Pregame read (v3): who should win and why, how each season has gone, who's out, what could swing tonight, and three or four players who matter.
  * Code builds the evidence (src/livepack.ts), a model writes the sentences (Haiku 5.5, or Terra when jobs_settings `pregame_writer` = terra), code checks each line against the evidence and drops what doesn't hold.
- * Built only the first time someone opens that game, then saved.
+ * Built the first time someone opens that game, then saved and kept right until tip: freshenTick.
  */
+import { shortName } from "./shortnames";
 import type { Env } from "./ingest";
-import { aiOf, anthropicUrl, paidFetch } from "./spend";
+import { aiOf, anthropicUrl, etDay, paidFetch } from "./spend";
 import { costOf, readChat, WRITERS } from "./writertest";
 import { esc } from "./ui";
 import { MODELS, PRICES } from "./kbreplay";
 import type { Side } from "./live";
-import { buildPack, episodeLink, packText, checkRead, repairNote, mergeChecked, fillGaps, READ_SYSTEM, READ_SCHEMA, SECOND_NOTE, type Checked, type Pack, type PackSide, type OutRow } from "./livepack";
+import { buildPack, episodeLink, packText, checkRead, repairNote, mergeChecked, fillGaps, manCost, lastName, READ_SYSTEM, READ_SCHEMA, SECOND_NOTE, type Checked, type Pack, type PackSide, type OutRow } from "./livepack";
 
 type S = "away" | "home";
 export interface PreRead {
@@ -18,6 +19,7 @@ export interface PreRead {
   players: { name: string; side: S; call: string | null; text: string }[];
   takes: { speaker: string; show: string; episode: string; date: string; quote: string; link: string | null }[];
   regulars: { side: S; name: string }[]; dropped: number; tries: number; stats_as_of: string | null; players_as_of: string | null; model: string; usd: number; at: string;
+  /** the injury report and rosters it was written from (newsSig) */ sig?: string; /** expected margin then, home minus away */ margin?: number | null; /** times it was written again */ rewrites?: number; /** a change that matters came in and the new version isn't written yet */ due?: boolean;
 }
 /** Reads saved before Dec 24 2026. Still shown for games already played; a game that hasn't finished gets a new one. */
 interface OldRead { v: 2; season: { side: S; text: string }[]; storylines: string[]; players: { name: string; side: S; text: string }[]; stats_as_of: string | null; at: string }
@@ -30,6 +32,8 @@ export async function liveReadSpend(env: Env, since: number): Promise<number> {
 }
 
 export const qOf = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
+
+const packSide = (s: Side): PackSide => ({ espn_id: s.id, abbr: s.abbr, name: s.name, short: s.short, record: s.record });
 
 /** How long a build may take before another may start. */
 export const BUILD_S = 300;
@@ -91,15 +95,16 @@ export async function buildRead(env: Env, g: { id: string; away: Side; home: Sid
     ON CONFLICT(event_id) DO UPDATE SET at = excluded.at, model = excluded.model, status = 'building'
     WHERE NOT (live_reads.status = 'building' AND live_reads.at > ?) AND NOT (live_reads.status = 'ok' AND COALESCE(json_extract(live_reads.read, '$.v'), 0) = 3)`).bind(g.id, at, model, at - BUILD_S).run();
   if (!claim.meta.changes) return null;
-  const before = await env.DB.prepare("SELECT error FROM live_reads WHERE event_id = ?").bind(g.id).first<{ error: string | null }>(); // why an earlier build failed; kept next to this one's notes
+  const before = await env.DB.prepare("SELECT error, read FROM live_reads WHERE event_id = ?").bind(g.id).first<{ error: string | null; read: string | null }>(); // why an earlier build failed; kept next to this one's notes
+  const last: PreRead | null = before?.read ? JSON.parse(before.read) : null;
   let usd = 0;
   const paid = async (x: number) => { if (!x) return; usd += x; await env.DB.prepare("UPDATE live_reads SET usd = usd + ? WHERE event_id = ?").bind(x, g.id).run(); };
   // think = false is the try after a lost reply. Haiku takes that one, so a Terra outage never leaves a game without a read.
   const ask = async (user: string, think = true) => { if (!think) model = MODELS.haiku; try { const r = model === MODELS.haiku ? await llm(env, READ_SYSTEM, user, READ_SCHEMA, { think }) : await terra(env, user); await paid(r.usd); return r.data; } catch (e) { await paid(Number((e as { usd?: number })?.usd) || 0); throw e; } };
   try {
     if (!env.STATS_DB) throw new Error("stats database is not connected");
-    const ps = (s: Side): PackSide => ({ espn_id: s.id, abbr: s.abbr, name: s.name, short: s.short, record: s.record });
-    const pg = { away: ps(g.away), home: ps(g.home) };
+    const pg = { away: packSide(g.away), home: packSide(g.home) };
+    const sig = (await newsSig(env, now))([g.away.id, g.home.id]); // read before the evidence, so news that lands in between is seen as news next time
     const pack = await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), text = packText(pack, pg);
     const { c, tries } = await writeRead(pack, pg, text, ask, budgetOk, (await set("pregame_second")) === "1");
     if (!c.verdict && !c.season.length) throw new Error("no line passed the check and there are no team stats to fall back on");
@@ -110,6 +115,7 @@ export async function buildRead(env: Env, g: { id: string; away: Side; home: Sid
       watch: c.watch.map((x) => ({ chip: x.chip, call: x.call, lead: x.lead, text: x.text })), players: c.players.map((x) => ({ name: x.name, side: byId.get(x.ref)!.side as S, call: x.call, text: x.text })),
       takes: [...used].map((r) => { const t = byId.get(r)!; return { speaker: t.speaker!, show: t.show!, episode: t.episode ?? "", date: t.date!, quote: t.quote ?? "", link: t.link ?? null }; }),
       regulars: pack.regulars, dropped: c.dropped.length, tries, stats_as_of: pack.stats_as_of, players_as_of: pack.players_as_of, model, usd, at: now.toISOString(),
+      sig, margin: pack.paper?.margin ?? null, rewrites: last?.v === 3 ? (last.rewrites ?? 0) + 1 : 0,
     };
     await env.DB.prepare("UPDATE live_reads SET status='ok', read=?, error=?, model=? WHERE event_id=?").bind(JSON.stringify(read), c.dropped.length || before?.error ? JSON.stringify([...(before?.error ? [{ where: "earlier build", text: "", why: before.error.slice(0, 300) }] : []), ...c.dropped]).slice(0, 2000) : null, model, g.id).run();
     return read;
@@ -138,54 +144,112 @@ export async function writeRead(pack: Pack, pg: { away: PackSide; home: PackSide
   return { c: fillGaps(c, pack, pg), tries };
 }
 
+/* ---------- keeping a read right until tip ---------- */
+/** How many times one game's read may be written again. After that code alone keeps it correct. */
+export const MAX_REWRITES = 6;
+/** What a read depends on that can change during the day, in one string per game: the day, and for each team its roster and every line of its injury report. One query for the league. */
+export async function newsSig(env: Env, now = new Date()): Promise<(teams: string[]) => string> {
+  const rows = await qOf(env.STATS_DB!)("SELECT p.team_espn_id t, p.player_id id, i.row_hash h FROM players p LEFT JOIN injury_latest i ON i.player_id = p.player_id WHERE p.active = 1 AND p.team_espn_id IS NOT NULL ORDER BY p.player_id");
+  return (teams) => { let h = 5381; for (const r of rows) if (teams.includes(String(r.t))) for (const c of `${r.t}:${r.id}:${r.h ?? ""};`) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return `${etDay(now)}:${h.toString(36)}`; };
+}
+const IN = (a?: string) => !a || a === "probable";
+const wrote = (r: PreRead) => [r.verdict, ...r.season.map((x) => x.text), ...r.watch.map((x) => `${x.lead}. ${x.text}`), ...r.players.map((x) => x.text)].join(" ");
+const names = (text: string, name: string) => new RegExp(`(?<!\\p{L})${lastName(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "u").test(text);
+/** The men whose news changes what the read says: his new status takes away or gives back half a point or more, or a written line rests on him. Anyone else only moves in the list of who's out. */
+export function changedMen(r: PreRead, pack: Pick<Pack, "out" | "paper">): string[] {
+  const was = new Map(r.out.map((o) => [`${o.side} ${o.name}`, o])), is = new Map(pack.out.map((o) => [`${o.side} ${o.name}`, o])), text = wrote(r), res: string[] = [];
+  for (const k of new Set([...was.keys(), ...is.keys()])) {
+    const a = was.get(k), b = is.get(k), o = (b ?? a)!; if (a?.avail === b?.avail || (IN(a?.avail) && IN(b?.avail))) continue;
+    const worth = pack.paper?.sides[o.side].men.find((m) => m.name === o.name)?.worth, cost = (x?: OutRow) => (x ? manCost({ avail: x.avail, worth: worth ?? 0, played: 1 }) : 0);
+    if (names(text, o.name) || Math.abs(cost(b) - cost(a)) >= 0.5 || (o.regular && !b)) res.push(o.name); // back from the report: his worth is no longer in the margin's list, so any regular counts
+  }
+  return res;
+}
+/** The read put right by code alone: the new list of who's out, and no line that rests on old news. The verdict becomes the plain one until the writer has done it again. $0. */
+export function correctRead(r: PreRead, men: string[], pack: Pack, g: { away: PackSide; home: PackSide }, shifted: boolean): PreRead {
+  const old = (t: string) => men.some((m) => names(t, m)), none = { watch: [], players: [], dropped: [] };
+  const plain = fillGaps({ ...none, verdict: shifted || old(r.verdict) ? null : { text: r.verdict, refs: [] }, season: r.season.filter((x) => !old(x.text)).map((x) => ({ ...x, refs: [] })) }, pack, g);
+  return { ...r, out: pack.out, verdict: plain.verdict?.text ?? "", season: plain.season.map((x) => ({ side: x.side, text: x.text })), watch: r.watch.filter((x) => !old(`${x.lead} ${x.text}`)), players: r.players.filter((x) => !men.includes(x.name) && !old(x.text)) };
+}
+/**
+ * Every five minutes until tip: a saved read whose injury report, roster or day has changed. Who's out is brought up to date for free. When the change matters to what is written,
+ * code takes out the lines it made wrong at once and the writer does the whole read again (about half a cent). Nothing is left on the page with a note that it is old.
+ */
+export async function freshenTick(env: Env, budgetOk: () => Promise<boolean>, load: (id: string) => Promise<{ id: string; away: Side; home: Side; state?: string }>, now = new Date(), build: typeof buildRead = buildRead): Promise<{ updated: string[]; rewritten: string[] } | null> {
+  if (now.getUTCMinutes() % 5 !== 2 || !env.STATS_DB) return null;
+  const done = { updated: [] as string[], rewritten: [] as string[] }, at = Math.floor(now.getTime() / 1000);
+  const rows = (await env.DB.prepare(`SELECT r.event_id id, r.read, p.away, p.home FROM live_reads r JOIN pregame_estimates p ON p.event_id = r.event_id
+    WHERE p.tip > ? AND r.read IS NOT NULL AND json_extract(r.read, '$.v') = 3 AND NOT (r.status = 'building' AND r.at > ?)`).bind(now.toISOString().slice(0, 16), at - BUILD_S).all<{ id: string; read: string; away: string; home: string }>().catch((e) => { if (/no such table/.test(String(e))) return { results: [] }; throw e; })).results;
+  if (!rows.length) return done;
+  const sig = await newsSig(env, now), ids = new Map((await qOf(env.STATS_DB)("SELECT abbr, espn_id FROM teams")).map((t) => [String(t.abbr), String(t.espn_id)]));
+  const due = rows.map((x) => ({ ...x, r: JSON.parse(x.read) as PreRead })).filter(({ r, away, home }) => r.due || r.sig !== sig([ids.get(away) ?? "", ids.get(home) ?? ""]));
+  const one = async ({ id, r, read: was }: (typeof due)[number]) => {
+    const g = await load(id); if (g.state && g.state !== "pre") return;
+    const pg = { away: packSide(g.away), home: packSide(g.home) }, newSig = sig([g.away.id, g.home.id]), pack = await buildPack(qOf(env.STATS_DB!), qOf(env.DB), pg, now, { paperOnly: true });
+    const men = changedMen(r, pack), margin = pack.paper?.margin ?? null, shifted = margin != null && r.margin != null && Math.abs(margin - r.margin) >= 1.5;
+    const next: PreRead = { ...(men.length || shifted ? correctRead(r, men, pack, pg, shifted) : { ...r, out: pack.out }), rec: { away: g.away.record, home: g.home.record }, sig: newSig };
+    next.margin = men.length || shifted || r.margin == null ? margin : r.margin; // small moves add up against the margin it was written at
+    next.due = r.due || !r.sig || men.length > 0 || shifted || etDay(new Date(r.at)) < etDay(now) || undefined; // a read written yesterday has yesterday's ranks
+    if (next.due && (r.rewrites ?? 0) >= MAX_REWRITES) next.due = undefined;
+    const saved = await env.DB.prepare("UPDATE live_reads SET read = ?, status = 'ok' WHERE event_id = ? AND read = ? AND NOT (status = 'building' AND at > ?)").bind(JSON.stringify(next), id, was, at - BUILD_S).run();
+    if (!saved.meta.changes) return; // someone else got here first
+    done.updated.push(id);
+    if (!next.due || !(await budgetOk())) return; // no budget: it stays due, and what is on the page is already correct
+    await env.DB.prepare("UPDATE live_reads SET status = 'redo' WHERE event_id = ?").bind(id).run();
+    if (await build(env, g, budgetOk, now)) { done.rewritten.push(id); return; }
+    // a failed try counts, so a broken writer can't be paid over and over
+    await env.DB.prepare("UPDATE live_reads SET status = 'ok', read = ? WHERE event_id = ? AND status IN ('redo', 'failed')").bind(JSON.stringify({ ...next, rewrites: (r.rewrites ?? 0) + 1 }), id).run();
+  };
+  for (let i = 0; i < due.length; i += 4) for (const x of await Promise.allSettled(due.slice(i, i + 4).map(one))) if (x.status === "rejected") console.warn("pregame read not brought up to date:", x.reason); // asked again in five minutes
+  return done;
+}
+
 /** status "old" = written by the previous version for a game that may not have been played yet, so the game page builds a new one. */
 export async function storedRead(env: Env, id: string, now = Date.now()): Promise<{ status: string; read: PreRead | null; at: number } | null> {
   await ensureLiveReads(env);
   const r = await env.DB.prepare("SELECT status, read, at FROM live_reads WHERE event_id = ?").bind(id).first<{ status: string; read: string | null; at: number }>();
   if (!r) return null;
   const read = r.read ? JSON.parse(r.read) : null;
+  if (read?.v === 3) return { status: "ok", read, at: r.at }; // while a new version is being written, or if that failed, the one it replaces stays up
   return { status: r.status === "ok" && read?.v !== 3 && now / 1000 - r.at < 12 * 3600 ? "old" : r.status, read, at: r.at };
 }
 
-const short = (n: string) => { const p = n.split(" "); return p.length > 1 && !/^(Jr\.?|Sr\.?|II|III|IV)$/.test(p[p.length - 1]) ? p.slice(1).join(" ") : p.slice(-2).join(" "); };
 const day = (d: string) => new Date(d.slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const row = (tag: string, html: string, call?: string | null) => `<tr><td class="k">${esc(tag)}${call ? `<em>${esc(call)}</em>` : ""}</td><td>${html}</td></tr>`;
 
 /** One line a team: tonight's absences first, then the doubtful ones, then those out for a long time. Written by code from ESPN's report, never by the model. */
 function outLine(out: OutRow[], s: S): string {
-  const mine = out.filter((o) => o.side === s && o.regular && o.avail !== "probable"), name = (o: OutRow) => `${esc(short(o.name))}${o.what ? ` (${esc(o.what)})` : ""}`;
+  const mine = out.filter((o) => o.side === s && o.regular && o.avail !== "probable"), name = (o: OutRow) => `${esc(shortName(o.name))}${o.what ? ` (${esc(o.what)})` : ""}`;
   const part = (label: string, f: (o: OutRow) => boolean) => { const xs = mine.filter(f); return xs.length ? `<b>${label}:</b> ${xs.map(name).join(", ")}.` : ""; };
   return [part("Out", (o) => o.avail === "out" && o.since === "new"), part("Doubtful", (o) => o.avail === "doubtful"), part("Questionable", (o) => o.avail === "questionable"), part("No word yet for tonight", (o) => o.avail === "unclear"), part("Out most of the season", (o) => o.avail === "out" && o.since === "long")].filter(Boolean).join(" ") || "No regulars out or in doubt.";
 }
-/** What ESPN's live list says now against what it said when the read was written. The page's list uses short names ("J. Morant") and only marks "Out" reliably. */
-export function sinceWritten(r: PreRead, inj: { side: S; name: string; status: string }[]): string[] {
-  if (!inj.length) return [];
-  const nm = (n: string) => n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.]/g, ""), key = (n: string) => { const p = nm(n).split(" "); return `${p[0][0]} ${p.slice(1).join(" ")}`; };
-  const nowOut = new Set(inj.filter((i) => /^out/i.test(i.status)).map((i) => `${i.side} ${key(i.name)}`)), was = new Map(r.out.map((o) => [`${o.side} ${key(o.name)}`, o])), res: string[] = [];
-  for (const p of r.regulars) if (nowOut.has(`${p.side} ${key(p.name)}`) && was.get(`${p.side} ${key(p.name)}`)?.avail !== "out") res.push(`${short(p.name)} is now out.`);
-  for (const o of r.out) if (o.regular && o.avail === "out" && !nowOut.has(`${o.side} ${key(o.name)}`)) res.push(`${short(o.name)} is no longer listed as out.`);
-  return res;
+/** Both teams' absences as table rows: the one place a page says who is out. */
+const outRows = (out: OutRow[], g: { away: Side; home: Side }) => (["away", "home"] as const).map((s, i) => row(i ? "" : "Who's out", `<b>${esc(g[s].abbr)}</b> ${outLine(out, s)}`)).join("");
+/** The same list for a game with no read yet. */
+export async function whosOut(env: Env, g: { away: Side; home: Side }, now = new Date()): Promise<string> {
+  if (!env.STATS_DB) return "";
+  const { out } = await buildPack(qOf(env.STATS_DB), qOf(env.DB), { away: packSide(g.away), home: packSide(g.home) }, now, { paperOnly: true });
+  return `<div class="why"><table>${outRows(out, g)}</table></div>`;
 }
-export function renderRead(r: PreRead, g: { away: Side; home: Side; state?: string; injuries?: { side: S; name: string; status: string }[] }, open: boolean, /** visitors see who said it and where, not the words or the link */ bare = false): string {
+export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: boolean, /** visitors see who said it and where, not the words or the link */ bare = false): string {
   const old = (r as unknown as OldRead)?.v === 2 ? (r as unknown as OldRead) : null;
   if (r?.v !== 3 && !old) return "";
   const box = (inner: string) => `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary><div class="inner">${inner}</div></details>`;
   const saved = new Date(r.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
   const first = (tag: string, i: number) => (i ? "" : tag);
-  if (old) return box(`<div class="why"><table>${old.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join("")}${old.storylines.map((x, i) => row(first("Watch", i), esc(x))).join("")}${old.players.map((x, i) => row(first("Players", i), `<b>${esc(short(x.name))}:</b> ${esc(x.text)}`)).join("")}</table></div><div class="src">PBPStats${old.stats_as_of ? `, as of ${esc(old.stats_as_of)}` : ""}. Written ${esc(saved)} ET.</div>`);
-  const changed = g.state === "pre" || g.state === undefined ? sinceWritten(r, g.injuries ?? []) : [];
+  if (old) return box(`<div class="why"><table>${old.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join("")}${old.storylines.map((x, i) => row(first("Watch", i), esc(x))).join("")}${old.players.map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))}:</b> ${esc(x.text)}`)).join("")}</table></div><div class="src">PBPStats${old.stats_as_of ? `, as of ${esc(old.stats_as_of)}` : ""}. Written ${esc(saved)} ET.</div>`);
   const rows = [
     ...r.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${esc(x.text)}`)),
-    ...(["away", "home"] as const).map((s, i) => row(first("Who's out", i), `<b>${esc(g[s].abbr)}</b> ${outLine(r.out, s)}`)),
+    outRows(r.out, g),
     ...r.watch.map((x) => row(x.chip, `<b>${esc(x.lead)}.</b> ${esc(x.text)}`, x.call)),
-    ...r.players.map((x, i) => row(first("Players", i), `<b>${esc(short(x.name))} (${esc(g[x.side].abbr)}):</b> ${esc(x.text)}`, x.call)),
+    ...r.players.map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${esc(x.text)}`, x.call)),
   ].join("");
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
   const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => Date.parse(`${b} 2000`) - Date.parse(`${a} 2000`));
   const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote && !bare ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${!bare && episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
-  return box(`${r.verdict ? `<p class="pv">${esc(r.verdict)}</p>` : ""}${changed.length ? `<p class="chg"><b>Since this was written:</b> ${esc(changed.join(" "))}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
+  return box(`${r.verdict ? `<p class="pv">${esc(r.verdict)}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
 <div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by ${/terra/i.test(r.model) ? "Terra" : "Haiku"} ${esc(saved)} ET, each line checked against those numbers</div>`);
 }
 export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}
-.pre .pv{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:-.025em;margin:4px 0 12px;text-wrap:pretty}.pre .chg{margin:0 0 12px;background:var(--pale);border-radius:12px;padding:12px 14px}`;
+.pre .pv{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:-.025em;margin:4px 0 12px;text-wrap:pretty}`;

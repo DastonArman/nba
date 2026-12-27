@@ -107,6 +107,8 @@ export function etDate(offsetDays: number, now = Date.now()): string {
   return f.format(new Date(now + offsetDays * 86400000)).replace(/-/g, "");
 }
 
+/** Between the hourly runs, only the injury report: most stars are ruled in or out in the last hour before tip. */
+const LATE_NEWS = "15,30,45 0-4,16-23 * * *";
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const u = new URL(req.url);
@@ -181,7 +183,7 @@ export default {
   },
   async scheduled(e: ScheduledController, env: Env) {
     const safe = async (f: () => Promise<unknown>) => { try { await f(); } catch (err) { console.error("stats job failed:", err); } };
-    if (e.cron === "*/10 * * * *") return safe(() => runShots(env)); // for one afternoon: the shot model works through past seasons faster
+    if (e.cron === LATE_NEWS) return safe(() => runInjuries(env, getJson));
     if (e.cron === "30 10 * * *") {
       await safe(() => runEspn(env)); await safe(() => runBoxscores(env, getJson, etDate(-1)));
       await safe(() => fillPlays(env, getJson)); await safe(() => fillQuotes(env, getText)); // 5:30 AM ET: most postgame quotes are up by now

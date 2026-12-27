@@ -2,6 +2,7 @@
  * One simple chart for a pack answer, when a chart shows something the words can't. Code picks it and every number comes from the stats database:
  * the model never sees a chart request and can't make up a point. No fitting chart = no chart. Never a pie chart (Daston, Dec 18 2026).
  */
+import { shortName } from "./shortnames";
 import { TEAMS_FULL, type Plan } from "./answerplan";
 import { fold } from "./answerpack";
 
@@ -38,7 +39,7 @@ async function leagueThrees(qs: Qs): Promise<Chart | null> {
 }
 
 async function playerChart(question: string, name: string, qs: Qs): Promise<Chart | null> {
-  const last = name.split(" ").pop()!, ids = (await qs("SELECT player_id, name FROM players WHERE active=1")).filter((p) => fold(p.name) === fold(name));
+  const last = shortName(name), ids = (await qs("SELECT player_id, name FROM players WHERE active=1")).filter((p) => fold(p.name) === fold(name));
   if (ids.length !== 1) return null;
   const rows = (await qs(`SELECT season, vals FROM stat_latest WHERE ${PBP} AND entity_id=? ORDER BY season DESC LIMIT 10`, [ids[0].player_id])).reverse().map((r) => ({ s: String(r.season), v: JSON.parse(r.vals) as Record<string, number> })).filter((r) => n(r.v.GamesPlayed) >= 5);
   if (rows.length < 2) return null; // one season has no trend

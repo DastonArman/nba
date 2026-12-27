@@ -7,8 +7,8 @@ import { judge, readShots, type State, type Total } from "../stats/src/shotmodel
 import { SHOT_V, WEIGHTS } from "../stats/src/shotweights";
 import type { HA, LuckScore } from "./livewhy";
 
-/** The switch. Off: the site shows threes and free throws at season rates. Turning it on is Daston's call; raise REPORT_V in the same change so finished games follow. */
-export const SHOT_MODEL = false;
+/** The switch, on since Dec 27 2026 (his card). Off: the site shows threes and free throws at season rates. Raise REPORT_V when flipping it, so finished games follow. */
+export const SHOT_MODEL = true;
 
 /** What a game needs from the model. `totals` is null for a game older than the switch, `final` until the stats job has scored it. */
 export interface ModelBase { totals: [string, Total][] | null; final: LuckScore | null }

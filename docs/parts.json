@@ -89,8 +89,8 @@
    "checked": "2026-12-27",
    "bar": 1,
    "proof": "Seen on 3 finals and 3 live moments, with a note saying it is a rough estimate. Compared with a published version on 11 games: margins differ by 5.8 points on average, 2.9 if shots in the paint are left alone.",
-   "estimates": [{"what": "The whole number: threes and free throws only, ignores defense", "since": "2026-12-26", "ends": "Shot model round 2"}],
-   "next": "The better shot model, shown as a score and a range (his pick Dec 27), is built and switched off (SHOT_MODEL in src/luckmodel.ts). Turn it on when he says so, and rewrite saved explanations that quote the old number.",
+   "estimates": [{"what": "The whole number: it can't see how open a shot was, so it shows a range of about 5 points either way", "since": "2026-12-27", "ends": "Defender distance, if we ever get it"}],
+   "next": "Test rim defenders on the floor, and a one-time check against NBA tracking data (ask him first).",
    "files": ["src/livewhy.ts", "src/luckswitch.ts", "src/luckmodel.ts"],
    "tests": ["scripts/report-test.ts"]
   },
@@ -136,8 +136,8 @@
     "ends": "Injury cost in points (approved)"
    }
   ],
-  "next": "Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
-  "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}],
+  "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
+  "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
   "files": [
    "src/livepre.ts",
    "src/livepack.ts",
@@ -509,6 +509,41 @@
    "alarm": "sync:latest and the feed freshness check",
    "files": ["stats/src/*.ts"],
    "tests": ["scripts/sync-test.ts"]
+  },
+  {
+   "id": "short-names",
+   "name": "What each player is called",
+   "kind": "data",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "All 530 players on a roster Dec 27 read through, with how podcast hosts say about 380 of them counted; no two share a name. One finished game drawn at 390 and 320 px.",
+   "next": "Recaps, the brief and chat answers still write full or last names, because a writer model words them.",
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "develop a good \"short name\" for every key rotation player to use, like \"KD\", not \"Durant\"",
+     "about": "names Deanna would know at a glance"
+    }, {"day": "2026-12-27", "words": "\"Podz\" is perfect short name, i love that kind of style! Easily indentifiable, and very short and compact!", "about": "the style to lean toward"}
+   ],
+   "files": [
+    "src/shortnames.ts"
+   ],
+   "tests": [
+    "scripts/shortnames-test.ts"
+   ]
+  },
+  {
+   "id": "picks",
+   "name": "Which games they'd want to watch, each team's stars, and taps",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [{"what": "The weights for good teams, close games, stars and teams they follow are set by hand. On 68 games of Dec 16-26 the picks finished within 8 points as often as the old order's (11 of 24 against 12 of 24), so the gain is in good teams and who is playing, not closer finishes", "since": "2026-12-27", "ends": "About 45 nights with taps, compared by gettingBetter in src/taps.ts"}, {"what": "How famous a star is comes from one reading of Wikipedia page views (Dec 27 2026) for about 100 players, and how much it counts is set by hand. A player not on the list counts as little known", "since": "2026-12-27", "ends": "When the views are read by code each month"}],
+   "next": "Nobody sees it until the new list on the landing page reads todaysPicks. Then check a real evening: a star ruled out late must change within 20 minutes.",
+   "daston": [{"day": "2026-12-27", "words": "Yes, in the new list (card)", "about": "using the new order for the picks"}, {"day": "2026-12-27", "words": "we def need to rank starts within this list better", "about": "the star names in the mock"}],
+   "files": ["src/picks.ts", "src/stars.ts", "src/taps.ts"],
+   "pages": ["/api/taps"],
+   "tests": ["scripts/picks-test.ts"]
   },
   {
    "id": "pregame-margin",

@@ -40,7 +40,7 @@ const g = parseSummary(summary("in"), base, 1000);
 ok(g.state === "in" && g.home.abbr === "HOU" && g.home.score === 74 && g.away.score === 61, "score + sides");
 ok(g.home.record === "18-8" && g.home.color === "#ce1141", "record + color");
 ok(g.players.length === 18, `DNP skipped (${g.players.length})`);
-ok(top3(g.players, "home").map((p) => p.name).join() === "A. Sengun,M. Smart,K. Durant", "top 3 HOU");
+ok(top3(g.players, "home").map((p) => p.name).join() === "Sengun,Smart,K. Durant", "top 3 HOU");
 ok(top3(g.players, "away")[0].name === "C. Spencer", "top MEM");
 const kinds = g.moments.map((m) => m.kind);
 console.log("moments:", g.moments.map((m) => m.html.replace(/<[^>]+>/g, "")));
@@ -62,11 +62,11 @@ const f = parseSummary(summary("post"), base);
 ok(f.state === "post" && !f.moments.some((m) => m.kind === "run" || m.kind === "fouls"), "final has no run/foul moments");
 ok(renderGame(f).includes('data-state="post"') && renderGame(f).includes("What mattered"), "final render");
 
-// pregame: no score, injuries Out only
+// pregame: no score
 const pre = parseSummary(summary("pre"), base);
 const ph = renderGame(pre, `<details class="more pre" open><summary>Pregame read</summary>x</details>`);
-ok(pre.players.length === 0 && pre.injuries.length === 1 && pre.injuries[0].name === "J. Morant", "pregame injuries filtered");
-ok(ph.indexOf("Pregame read") < ph.indexOf("Injury report"), "pregame read leads before tip");
+ok(pre.players.length === 0 && !("injuries" in pre), "before tip: no players, and ESPN's bare Out label is not passed on (it can mean last night's game)");
+ok(ph.includes("Pregame read") && !ph.includes("Injury report"), "before tip the page is the pregame read, with no second injury list under it");
 { const r = renderGame(g, "PRE"); ok(r.indexOf('class="gc"') > 0 && r.indexOf('class="gc"') < r.indexOf('class="why"') && r.indexOf("PRE") > r.indexOf('class="why"') && r.indexOf("PRE") < r.indexOf("Top players"), "order: the line, why, then pregame read and top players folded away"); }
 { const sd = (id: string, abbr: string) => ({ id, abbr, name: abbr, short: abbr, score: 50, record: "", color: "#000" });
   const pl = [{ id: "p", name: "A. B", side: "home" as const, min: 20, pts: 15, reb: 0, ast: 0, to: 0, pf: 0, fgm: 5, fga: 8, tpm: 5, tpa: 6, pm: 0 },

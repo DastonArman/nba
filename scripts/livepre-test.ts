@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { spendDb } from "./fixtures/spend-db";
 import { todo } from "../src/pretest";
-import { writeRead, buildRead, queuedReads, queueRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
+import { writeRead, buildRead, queuedReads, queueRead, storedRead, renderRead, freshenTick, changedMen, whosOut, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, queuedReadTick } from "../src/live";
 import { pregameTick, missingEstimates } from "../src/pregame";
 import { moreShots, edgeWords, checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames, paperOf } from "../src/livepack";
@@ -59,7 +59,7 @@ for (let i = 1; i <= 30; i++) {
 }
 const env: any = { DB: d1(kb), STATS_DB: d1(stats) };
 const side = (id: string, abbr: string, name: string, color: string) => ({ id, abbr, name, short: name.split(" ").pop()!, score: 0, record: "18-8", color });
-const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), home: side("10", "HOU", "Houston Rockets", "#ce1141"), injuries: [{ side: "away" as const, name: "J. Morant", status: "Out" }] };
+const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), home: side("10", "HOU", "Houston Rockets", "#ce1141") };
 
 // Finished games behind the team ratings. Houston wins, Memphis loses; Durant plays 34 minutes in each of six games.
 kb.exec("CREATE TABLE game_reports (event_id TEXT PRIMARY KEY, night TEXT, season TEXT, phase TEXT, home TEXT, away TEXT, home_score INT, away_score INT, status TEXT, facts TEXT)");
@@ -301,9 +301,45 @@ for (let i = 0; i < 6; i++) {
   const html = renderRead(st!.read!, g, true);
   ok(html.includes("&lt;b&gt;Best&lt;/b&gt;") && html.includes(" open>") && html.includes("Who&#39;s out") && html.includes("Sources (1)") && html.includes("Everything Houston does"), "render escapes, opens before tip, shows who's out and sources");
   ok(html.includes("PBPStats through Dec 17") && html.includes("team numbers stop at Dec 17"), "render says when the numbers are behind");
-  const r2: any = { ...st!.read!, regulars: [{ side: "away", name: "Ja Morant" }, { side: "home", name: "Kevin Durant" }], out: [{ side: "home", name: "Kevin Durant", avail: "out", what: "knee", regular: true, reported: "Dec 19", since: "new" }] };
-  ok(sinceWritten(r2, g.injuries).join(" ") === "Morant is now out. Durant is no longer listed as out." && sinceWritten(r2, []).length === 0, "news after the read was written shows on top; an empty list changes nothing");
-  ok(renderRead(r2, g, true).includes("Since this was written:") && !renderRead(r2, { ...g, state: "post" } as any, false).includes("Since this was written:"), "the update line is for games not started");
+  { // Dec 27 2026, his words: "just update the info, dont just print the same info and add a new disclaimer". News comes in, the read changes, and no line says it is old
+    const t = new Date("2026-12-20T00:02:00Z"), id = "450", say = (o: any = {}) => ({ ...good, ...o }), sideG = { ...g, id, state: "pre" }, load = async () => sideG as any;
+    const hurt = (pid: number, status: string, note: string) => stats.prepare("INSERT OR REPLACE INTO injury_latest(player_id,status,reported_at,short_comment,long_comment,row_hash,first_seen,last_seen) VALUES (?,?,?,?,'',?,'x','x')").run(pid, status, "2026-12-19T20:00Z", note, `${status}|${note}`);
+    const had = stats.prepare("SELECT * FROM injury_latest").all() as any[]; stats.exec("DELETE FROM injury_latest");
+    const fill = (user: string) => { const ids = [...user.matchAll(/^\[(P\d)\]/gm)].map((m) => m[1]); return { verdict: { text: "Houston should win.", refs: ["PAPER"] }, season: good.season, watch: [{ lead: "Memphis gives it away", text: /Durant \(HOU\) is out/.test(user) ? "Houston takes it, even without Durant." : "Houston takes it, and Durant finishes the breaks.", refs: [good.watch[0].refs[0], /Durant \(HOU\) is out/.test(user) ? "I-HOU-1" : "P1", "P2", "T-HOU"] }, good.watch[1]], players: ids.map((ref) => ({ ref, text: "Steady so far.", refs: [ref] })) }; };
+    let wrote = 0; const llm = async (_e: any, _s: any, user: string) => { wrote++; return { data: fill(user), usd: 0.004 }; };
+    const tick = (at = t, okd = true, l: any = llm) => freshenTick(env, async () => okd, load, at, ((e: any, x: any, b: any, w: any) => buildRead(e, x, b, w, l)) as any);
+    const get = async () => (await storedRead(env, id))!.read!, page = async () => renderRead(await get(), sideG as any, true);
+    await buildRead(env, sideG as any, async () => true, new Date("2026-12-19T23:50:00Z"), llm as any);
+    kb.exec("CREATE TABLE IF NOT EXISTS pregame_estimates (event_id TEXT PRIMARY KEY, night TEXT, tip TEXT, home TEXT, away TEXT, v INT, margin REAL, facts TEXT, stats_as_of TEXT, saved_at TEXT, first_margin REAL, first_at TEXT)");
+    kb.prepare("INSERT INTO pregame_estimates VALUES (?, '2026-12-19', '2026-12-20T01:00Z', ?, ?, 3, 5, '{}', '', '', 5, '')").run(id, ...["10", "29"].map((t) => (stats.prepare("SELECT abbr FROM teams WHERE espn_id = ?").get(t) as any).abbr));
+    ok((await page()).includes("Durant finishes") && (await tick())!.updated.length === 0 && wrote === 1, "nothing new: nothing is touched or paid for");
+    hurt(3, "Out", "Played (knee) is out for Saturday's game."); const small = await tick();
+    ok(small!.updated.length === 1 && !small!.rewritten.length && wrote === 1 && (await get()).out.some((o) => o.name === "Barely Played"), "a deep bench player only changes the list, for free");
+    hurt(2, "Out", "Durant (knee) has been ruled out for Saturday's game."); const no = await tick(t, false), code = await page();
+    ok(no!.updated.length === 1 && wrote === 1 && /KD \(knee\)/.test(code) && !/Durant finishes/.test(code) && (await get()).due === true, "no budget: the list is right and the line he made wrong is gone");
+    const yes = await tick(), now2 = await page();
+    ok(yes!.rewritten.join() === id && wrote === 2 && now2.includes("even without Durant") && !(await get()).due && (await get()).rewrites === 1, "a regular ruled out: the read is written again");
+    ok(![code, now2].some((h) => /since this was written|now out|no longer/i.test(h)) && (now2.match(/KD/g) ?? []).length === 1, "no note that anything is old; his status stands in one place");
+    ok((await tick())!.updated.length === 0 && wrote === 2, "and only once");
+    stats.exec("DELETE FROM injury_latest WHERE player_id = 2"); await tick(t, true, async () => { throw new Error("busy"); });
+    const kept = await storedRead(env, id); ok(kept?.status === "ok" && !/without Durant/.test(await page()) && !kept.read!.out.some((o) => o.name === "Kevin Durant"), "he is cleared and the writer fails: the page still holds nothing wrong");
+    kb.prepare("UPDATE live_reads SET read = json_set(read, '$.rewrites', 6, '$.due', json('true')) WHERE event_id = ?").run(id); const paid = wrote; hurt(2, "Out", "Durant (knee) is out for Saturday's game."); await tick();
+    ok(wrote === paid && (await get()).out.some((o) => o.name === "Kevin Durant"), "at most six rewrites a game; the list goes on being right");
+    hurt(2, "Day-To-Day", "Durant (knee) is questionable for Saturday's game."); ok(await tick(new Date("2026-12-20T01:02:00Z")).then((x) => x!.updated.length === 0), "after tip the read stays as it was before the game");
+    const list = await whosOut(env, sideG as any, t); ok(/Questionable:<\/b> KD/.test(list), "a game with no read yet shows the same list", list);
+    const o = (name: string, avail: any, regular = true) => ({ side: "away" as const, name, avail, what: "", regular, reported: null, since: "new" as const }), rd = (out: any[], verdict = "") => ({ v: 3, verdict, season: [], watch: [], players: [], out }) as any;
+    ok(!changedMen(rd([o("Isaiah Jackson", "unclear", false)]), { out: [o("Isaiah Jackson", "out", false)], paper: null }).length && changedMen(rd([o("Joel Embiid", "out")], "The only route is Embiid sitting."), { out: [o("Joel Embiid", "questionable")], paper: null }).join() === "Joel Embiid", "who counts: a man a line rests on, not a reserve nobody wrote about");
+    stats.exec("DELETE FROM injury_latest"); for (const r of had) stats.prepare(`INSERT INTO injury_latest(${Object.keys(r).join()}) VALUES (${Object.keys(r).map(() => "?").join()})`).run(...(Object.values(r) as any[]));
+  }
+  { // the same man can't be out in the list and in doubt in a sentence, and the list is not written out again
+    const inj = (id: string, name: string, side: "away" | "home", avail: string) => ({ id, side, kind: "injury" as const, chip: "Injury", name, text: `${name} is ${avail}. top rebounder` });
+    const pk: any = { ...pack, people: [...pack.people, "Joel Embiid", "Darius Garland", "Paul Reed"], out: [{ side: "away", name: "Joel Embiid", avail: "out", regular: true }, { side: "home", name: "Darius Garland", avail: "questionable", regular: true }], items: [...pack.items, inj("I-A", "Joel Embiid", "away", "out"), inj("I-B", "Darius Garland", "home", "questionable"), inj("I-C", "Paul Reed", "away", "out")] };
+    const w = (lead: string, text: string, ref: string) => checkRead({ ...good, watch: [{ lead, text, refs: [ref] }] }, pk).watch.length;
+    ok(w("The glass opens up", "If Embiid sits, the top rebounder is gone.", "I-A") === 0 && w("The glass opens up", "Embiid is questionable, and he is the top rebounder.", "I-A") === 0 && w("The glass opens up", "Without Embiid the top rebounder is gone.", "I-A") === 1, "a man who is out is never written as in doubt");
+    ok(w("More shots for others", "With Garland out, others shoot.", "I-B") === 0 && w("More shots for others", "If Garland sits, others shoot.", "I-B") === 1, "a man in doubt is never written as out");
+    ok(w("Garland's status is unknown", "ESPN has not said if he plays tonight.", "I-B") === 0, "a point that only repeats the injury list is dropped");
+    ok(checkRead({ ...good, watch: [{ lead: "The glass opens up", text: "The top rebounder is gone.", refs: ["I-A"] }, { lead: "Thin up front", text: "A second big is missing.", refs: ["I-C"] }] }, pk).watch.length === 1, "one injury point a team");
+  }
   // reads from the previous version
   const v2 = JSON.stringify({ v: 2, season: [{ side: "home", text: "Old line." }], storylines: ["Old story."], players: [{ name: "Kevin Durant", side: "home", text: "Old." }], takes: [], stats_as_of: "2026-12-18", at: now.toISOString() });
   kb.prepare("INSERT INTO live_reads (event_id, at, model, usd, status, read) VALUES ('420', ?, 'm', 0.001, 'ok', ?)").run(Math.floor(now.getTime() / 1000), v2);
