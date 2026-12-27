@@ -37,7 +37,11 @@ async function main() {
   const real = globalThis.fetch, say = (o: any, st = 200) => { globalThis.fetch = (async () => Response.json(o, { status: st })) as any; }, h = "dastonarman.com", E = { ...env, TURNSTILE_SECRET: "k" };
   say({ success: true, action: "ask", hostname: h }); ok(await isPerson(E, "t", h), "a passed check counts"); ok(!(await isPerson(env, "t", h)), "no secret set: nobody passes"); ok(!(await isPerson(E, "", h)) && !(await isPerson(E, "x".repeat(3000), h)) && !(await isPerson(E, { a: 1 }, h)), "a missing, huge or odd token fails");
   say({ success: true, action: "login", hostname: h }); ok(!(await isPerson(E, "t", h)), "a token for something else fails"); say({ success: true, action: "ask", hostname: "evil.com" }); ok(!(await isPerson(E, "t", h)), "a token from another site fails");
-  say({ success: false }); ok(!(await isPerson(E, "t", h)), "a failed check fails"); globalThis.fetch = (async () => { throw new Error("down"); }) as any; ok(!(await isPerson(E, "t", h)), "Cloudflare not answering fails"); globalThis.fetch = real;
+  say({ success: false }); ok(!(await isPerson(E, "t", h)), "a failed check fails");
+  { const real = console.error; let loud = 0; console.error = () => { loud++; };
+    say({ success: false, "error-codes": ["invalid-input-response"] }); await isPerson(E, "t", h); ok(loud === 0, "a bad token is not an alarm");
+    say({ success: false, "error-codes": ["invalid-input-secret"] }); ok(!(await isPerson(E, "t", h)) && loud === 1, "a wrong secret fails and raises an alarm"); console.error = real; }
+  globalThis.fetch = (async () => { throw new Error("down"); }) as any; ok(!(await isPerson(E, "t", h)), "Cloudflare not answering fails"); globalThis.fetch = real;
   // the switch, and whose question it is
   const open = (host: string, e: any = env) => visitorsOpen(e, new URL(`https://${host}/`)); ok(!(await open(h)), "closed until the setting says on"); await env.DB.prepare("INSERT INTO jobs_settings VALUES ('visitors','on')").run();
   ok(await open(h) && !(await open("nba-kb.example.workers.dev")), "opens at the site's own address only");
