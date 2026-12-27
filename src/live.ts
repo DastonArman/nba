@@ -14,6 +14,8 @@ import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { lastNight, nightResults, nightTitle, storyLast, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips, watchScore, loadStars, type StarRow } from "./watch";
+import { seenNow, todaysPicks } from "./picks";
+import { saveTap, tapsOn } from "./taps";
 import { finalLuck, modelGame, SHOT_MODEL, shotTotals } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
 import { boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
@@ -606,17 +608,28 @@ async function fullGames(env: Env, games: GameRow[], fetcher: typeof fetch, now:
   return out;
 }
 export async function boardFragment(env: Env, fetcher: typeof fetch = fetch, now = new Date()): Promise<string> {
-  const night = nightOf(now);
   try {
-    const [sb, st] = await Promise.all([espnJson(`${ESPN}/scoreboard?dates=${night}`, fetcher, now.getTime()), stars(env, now.getTime())]);
-    let games = parseScoreboard(sb), day = night;
-    if (games.length && games.every((g) => g.state === "post") && etHour(now) < 12) {
-      day = nextDay(night);
-      const nx = parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${day}`, fetcher, now.getTime()));
-      if (nx.length) games = nx; else day = night;
-    }
+    const [{ games, day }, st] = await Promise.all([slateNow(fetcher, now), stars(env, now.getTime())]);
     return renderBoard(games, day, now.getTime(), st, await fullGames(env, games, fetcher, now));
   } catch (e) { return errBox(e); }
+}
+
+/** Tonight's games, or the next day's once every game is over and it isn't noon yet: the one answer to "which games is the list about". */
+async function slateNow(fetcher: typeof fetch, now: Date): Promise<{ games: GameRow[]; day: string }> {
+  const night = nightOf(now), at = async (d: string) => parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${d}`, fetcher, now.getTime()));
+  const games = await at(night);
+  if (games.length && games.every((g) => g.state === "post") && etHour(now) < 12) { const day = nextDay(night), nx = await at(day); if (nx.length) return { games: nx, day }; }
+  return { games, day: night };
+}
+/** POST {id, tap}: want to watch (1), not for us (-1) or neither (0). Signed-in people only; the row's final state, not every touch on the way. */
+export async function tapRoute(req: Request, env: Env, who: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<Response> {
+  const no = (status: number, error: string) => Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
+  if (req.method !== "POST" || !(req.headers.get("content-type") ?? "").includes("application/json")) return no(400, "bad request");
+  const d = (await req.json().catch(() => null)) as { id?: unknown; tap?: unknown } | null, id = String(d?.id ?? ""), tap = d?.tap;
+  if (!/^\d{6,12}$/.test(id) || (tap !== 1 && tap !== -1 && tap !== 0)) return no(400, "bad request");
+  const { games, day } = await slateNow(fetcher, now), { picks } = await todaysPicks(env, games, now);
+  const ok = await saveTap(env, who, id, tap, { night: day, tips: new Map(games.map((g) => [g.id, g.start])), seen: seenNow(games, picks) }, now);
+  return ok ? Response.json({ ok: true, taps: Object.fromEntries(await tapsOn(env, games.map((g) => g.id))) }, { headers: { "cache-control": "no-store" } }) : no(404, "That game isn't on today's list.");
 }
 
 /* ---------- Live starts by itself. Only games on the scoreboard (tonight or the next day) are loaded, so a made-up game id never costs an ESPN fetch or a pregame read. ---------- */
