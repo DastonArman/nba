@@ -1,12 +1,13 @@
 /**
  * The one list of NBA stories (tables stories, story_items, story_names) and the one rule for how big a story is.
  * No model runs here. The kind of story and who it is about set the size: on the first morning only 0 to 3 of our other sources have covered even the biggest ones (counted on December 2026 stories), so coverage comes too late.
- * Filled from Hoops Rumors, and from our own game reports for big performances and blowouts. For a post, it reads the headline of a single-story post, and the first sentence of a roundup: Nike dropping Kevin Durant was only ever the top of a "Rockets Notes".
+ * Filled from Hoops Rumors, Front Office Sports (lawsuits, shoe deals), and from our own game reports for big performances and blowouts. For a post, it reads the headline of a single-story post, and the first sentence of a roundup: Nike dropping Kevin Durant was only ever the top of a "Rockets Notes".
  */
 import type { Env } from "./ingest";
 import { personKey, ratingsFrom } from "./answerpack";
 import { TRADE } from "./briefdata";
 import { HOOPS_SOURCE } from "./kbhoops";
+import { FOS_SOURCE } from "./kbfos";
 import { getSetting } from "./jobs";
 import { nameIndex } from "./namelist";
 import { nameNorm, type NameIndex } from "./names";
@@ -34,6 +35,12 @@ export function judge(s: string): { kind: Kind; base: number; lift: [number, num
   if (is(/\b(suspend(s|ed)?|suspension|banned|guilty|circumvent\w*|indicted|arrested|charged)\b/i)) return { kind: "ruling", base: 62, lift: [0, 5, 15] };
   if (is(/\bfined?\b/i)) return { kind: "ruling", base: 20, lift: [0, 0, 5] };
   if (is(/\b(expansion|relocat\w+)\b/i)) return { kind: "expansion", base: !talk && is(/\b(approv\w+|award\w*|vote[sd]?|unanimous\w*)\b/i) ? 70 : 30, lift: [0, 0, 0] };
+  if (is(/\b(sue[sd]?|suing|lawsuits?|countersu\w+)\b/i)) return { kind: "ruling", base: talk ? 30 : 60, lift: [0, 5, 15] };
+  // a shoe or endorsement deal, before contracts: "signs extension with Nike" is not a contract extension
+  if (is(/\b(nike|adidas|anta|jordan brand|under armour|puma|new balance|converse|reebok|skechers|li-ning|sneakers?|shoes?|endorsement)\b/i) && is(/\b(deals?|sign(s|ed|ing)?|joins?|leav(es|ing)|partnership|contract|extension|terminat\w+|drop(s|ped)?|cut(s|ting)? ties|part(s|ed)? ways)\b/i)) {
+    if (talk) return { kind: "other", base: 10, lift: [0, 5, 15] };
+    return is(/\b(leav(es|ing)|terminat\w+|drop(s|ped)?|ties|ways)\b/i) ? { kind: "other", base: 30, lift: [0, 15, 45] } : { kind: "other", base: 20, lift: [0, 12, 42] }; // losing a deal is bigger than signing one
+  }
   if (is(/\bextension\b/i) && is(/\b(agree\w*|sign(s|ed)?|finaliz\w+)\b/i)) return { kind: "extension", base: 35, lift: [0, 15, 35] };
   if (!talk && (is(/\b(acquir(e|es|ed|ing)|trad(ed|ing)\b.*\bto|to trade|dealt to|(three|four|five|3|4|5)-team (trade|deal))\b/i) || is(/\bTrade [A-Z].* To\b/))) return { kind: "trade", base: 45, lift: [0, 18, 40] };
   if (is(/\b(away from|part ways|future .*in question|terminat\w+|request\w* (a )?trade|demand\w* (a )?trade|sent home|retir(e|es|ing|ement))\b/i)) return { kind: "other", base: 30, lift: [0, 25, 45] };
@@ -164,7 +171,7 @@ export async function gameStoriesTick(env: Env, now = new Date()): Promise<{ rea
 /** Reads the posts that arrived since the last run. Running it twice on a post changes nothing. */
 export async function bigStoriesTick(env: Env, now = new Date()): Promise<{ read: number; saved: number }> {
   const last = Number((await getSetting(env, "stories_item")) ?? 0);
-  const posts = (await env.DB.prepare("SELECT i.id, i.title, i.body, i.published_at at FROM items i JOIN sources s ON s.id = i.source_id WHERE s.name = ? AND i.id > ? AND NOT EXISTS (SELECT 1 FROM story_items x WHERE x.item_id = i.id) ORDER BY i.id LIMIT 200").bind(HOOPS_SOURCE, last).all<Post>()).results.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); // taken by id so a backlog over 200 loses nothing, then read oldest first
+  const posts = (await env.DB.prepare("SELECT i.id, i.title, i.body, i.published_at at FROM items i JOIN sources s ON s.id = i.source_id WHERE s.name IN (?, ?) AND i.id > ? AND NOT EXISTS (SELECT 1 FROM story_items x WHERE x.item_id = i.id) ORDER BY i.id LIMIT 200").bind(HOOPS_SOURCE, FOS_SOURCE, last).all<Post>()).results.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); // taken by id so a backlog over 200 loses nothing, then read oldest first
   if (!posts.length) return { read: 0, saved: 0 };
   const ix = await nameIndex(env), weight = await weights(env, ix, now); let saved = 0;
   for (const p of posts) { const f = storyFrom(p, ix, weight); if (f) { await save(env, f); saved++; } }

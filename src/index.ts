@@ -1,6 +1,7 @@
 import { iscTick, bskyTick, feedFailed } from "./kbbsky";
 import { bigStoriesTick, gameStoriesTick } from "./bigstories";
 import { hoopsTick } from "./kbhoops";
+import { fosTick } from "./kbfos";
 import { ytTick } from "./ytwatch";
 import { checkTick, checkAnswers } from "./kbanswercheck";
 import { glossaryTick } from "./kbglossary";
@@ -354,6 +355,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(glossaryTick(env).catch(caught("cron glossaryTick")));
     ctx.waitUntil(iscTick(env).catch((e) => feedFailed(env, "isc", e)).catch(caught("cron isc feedFailed")));
     ctx.waitUntil(hoopsTick(env).catch((e) => feedFailed(env, "hoops", e)).catch(caught("cron hoops feedFailed")));
+    ctx.waitUntil(fosTick(env).catch((e) => feedFailed(env, "fos", e)).catch(caught("cron fos feedFailed")));
     ctx.waitUntil(bigStoriesTick(env).catch(caught("cron bigStoriesTick")));
     ctx.waitUntil(gameStoriesTick(env).catch(caught("cron gameStoriesTick")));
     ctx.waitUntil(ytTick(env).catch(caught("cron ytTick")));

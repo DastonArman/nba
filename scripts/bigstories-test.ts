@@ -6,6 +6,8 @@ import { buildReport, REPORT_DDL } from "../src/gamereport";
 import type { PlayerLine } from "../src/live";
 import { BIG, bigStories, bigStoriesTick, featsIn, gameStoriesTick, judge, storyFrom, weightOf, type Weight } from "../src/bigstories";
 import { buildIndex, nameNorm, type NameRow } from "../src/names";
+import { isNba } from "../src/kbfos";
+import { parseFeed } from "../src/kbhoops";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
@@ -53,6 +55,17 @@ for (const t of ["Vegas Franchise Could Be Approved Next Week; Expansion Valuati
 const reporter = read("Rockets Notes: Durant, Thompson", "Rockets forward Joel Embiid had his partnership with Nike terminated on Monday, according to ESPN's Zach LaVine. More.");
 ok(reporter && reporter.main.join() === "joel embiid", "who reported it is not who it is about", reporter);
 
+// Front Office Sports: real headlines from its feed, Dec 24 to 26 2026; the sentences are ours unless noted.
+for (const [title, kind, who] of [["Lakers Sued by Charter Over $200M Annual TV Deal", "ruling", "los angeles lakers"], ["Kevin Durant Says 'My Heart Is With Nike' After Losing Lifetime Deal", "other", "kevin durant"], ["Stephen Curry Signs Extension With Under Armour", "other", "stephen curry"]]) { const f = read(title); ok(f && f.size >= BIG && f.kind === kind && f.main[0] === who && f.happened, `big: ${title}`, f); }
+for (const t of ["Goga Bitadze Signs Sneaker Deal With Puma", "Kevin Durant Could Sign Shoe Deal With Adidas", "Lakers Could Be Sued Over TV Deal"]) { const f = read(t); ok(!f || f.size < BIG, `not big: ${t}`, f); }
+const sports = "It was a big night. Nobody commented. The NBA watched.", nba = (title: string, body = sports) => isNba({ title, body }, ixTeams), ixTeams = buildIndex(names, [...TEAMS.map(([name, s]) => ({ spelling: s, key: nameNorm(name) })), { spelling: "bucs", key: "milwaukee bucks" }]);
+ok(nba("Lakers Sued by Charter Over $200M Annual TV Deal", "Charter is suing the team. It wants money back. The NBA did not comment.") && nba("Jaylen Brown's Anta Deal Adds to NBA Sneaker Shake-Up") && nba("Kevin Durant Says 'My Heart Is With Nike' After Losing Lifetime Deal", "Durant wants to return. He said so. He is an NBA star."), "NBA articles are kept");
+for (const [t, b] of [["Northwestern Has Money, Momentum, and CFP Ambitions", "Northwestern has a goal. The NBA is not it."], ["Bills' $330 Million Super Bowl Bet on Josh Allen Closer Than Ever to Paying Off", sports], ["How the NHL Threads the Winter Classic Between the Football Slate", "The Kings played. Fans came. The NBA plays too."], ["Bucs Loss Imperils Playoff Chances", "An NFL team lost. It was close. The NBA is on Christmas too."], ["Kings Name New Captain", "Los Angeles has a captain. He skates."]]) ok(!nba(t, b), `another sport: ${t}`);
+
+const xml = (n: number) => `<item><title>Lakers Sued &#038; More</title><link>https://frontofficesports.com/article/x/</link><guid isPermaLink="false">https://frontofficesports.com/?p=${n}</guid><pubDate>Thu, 24 Dec 2026 17:36:06 +0000</pubDate><description>One line.</description><content:encoded><![CDATA[<p>${"Charter is suing the team. ".repeat(n)}</p><p>Subscribe to our newsletter.</p>]]></content:encoded></item>`;
+const fed = parseFeed(xml(40) + xml(2), { source: "Front Office Sports", id: "fos", via: "fos-rss", minBody: 600 });
+ok(fed.items.length === 1 && fed.skippedTeasers === 1 && fed.items[0].external_id === "fos:https://frontofficesports.com/?p=40" && fed.items[0].source === "Front Office Sports" && fed.items[0].body.startsWith("Charter is suing"), "the whole article is read, a newsletter plug doesn't drop it, and a stub is skipped", fed);
+
 /* ---------- saved in the real tables ---------- */
 function d1(db: DatabaseSync): any {
   const go = (sql: string, a: unknown[]) => db.prepare(sql).all(...(a as any[])) as any[];
@@ -64,7 +77,7 @@ async function main() {
   db.exec(`CREATE TABLE sources (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE items (id INTEGER PRIMARY KEY, source_id INTEGER, title TEXT, body TEXT, published_at TEXT);
     CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE names (key TEXT PRIMARY KEY, name TEXT, kind TEXT, active INTEGER, team TEXT, stats_id INTEGER); CREATE TABLE name_spellings (spelling TEXT PRIMARY KEY, key TEXT);
     CREATE TABLE positions (id INTEGER PRIMARY KEY, item_id INTEGER, speaker TEXT, facet TEXT, variant TEXT, status TEXT, centrality TEXT, said_at TEXT, kind TEXT, act_detail TEXT, speech_act TEXT); CREATE TABLE position_entities (position_id INTEGER, who TEXT, heard TEXT, entity TEXT, role TEXT);
-    CREATE TABLE source_ratings (person TEXT, strength TEXT, rating TEXT); INSERT INTO source_ratings VALUES ('Nate Duncan','iq','Gold'), ('Adam Mares','trade_cap','Expert'), ('Ben Taylor','iq','Gold'), ('Tim Legler','analytics','Average'); INSERT INTO sources VALUES (1, 'Hoops Rumors'), (2, 'Another');`);
+    CREATE TABLE source_ratings (person TEXT, strength TEXT, rating TEXT); INSERT INTO source_ratings VALUES ('Nate Duncan','iq','Gold'), ('Adam Mares','trade_cap','Expert'), ('Ben Taylor','iq','Gold'), ('Tim Legler','analytics','Average'); INSERT INTO sources VALUES (1, 'Hoops Rumors'), (2, 'Another'), (3, 'Front Office Sports');`);
   db.exec(fs.readFileSync("migrations/0020_stories.sql", "utf8"));
   stats.exec("CREATE TABLE stat_latest (source TEXT, dataset TEXT, phase TEXT, split TEXT, entity_kind TEXT, entity_id INTEGER, season TEXT, vals TEXT)");
   const addName = db.prepare("INSERT INTO names VALUES (?, ?, ?, ?, ?, ?)");
@@ -99,6 +112,9 @@ async function main() {
   ok(rumor && !rumor.happened && rumor.experts.join() === "Adam Mares", "a rumor is marked as one, and counts only takes about deals", rumor);
   ok(db.prepare("SELECT count(*) n FROM stories WHERE title LIKE '%Naz Reid%' AND happened = 0").get()!.n === 1 && !(await bigStories(env, from, to, 0)).some((x) => /Naz Reid|Landing/.test(x.title)), "a rumor no expert gave a take on is dropped: a trade idea and a repeated report don't count, and a landing-spot list isn't a story");
   ok((await bigStories(env, from, to)).some((x) => x.names[0] === "zach lavine"), "a rumor his experts discuss shows at the usual size too");
+  post(20, "Rockets Notes: Durant, Smith", "2026-12-22T04:15:46.000Z", "Rockets forward Kevin Durant, who previously signed a lifetime endorsement deal with Nike, had his partnership with the company terminated on Monday, according to ESPN's Shams Charania. More."); post(21, "Kevin Durant Says 'My Heart Is With Nike' After Losing Lifetime Deal", "2026-12-24T16:04:58.000Z", "", 3);
+  await bigStoriesTick(env, now); const kd = (await bigStories(env, from, to)).filter((x) => x.names[0] === "kevin durant");
+  ok(kd.length === 1 && kd[0].itemIds.length === 2 && kd[0].title.includes("terminated"), "Front Office Sports joins the story Hoops Rumors started, and its follow-up doesn't take over the headline", kd);
   const count = () => (db.prepare("SELECT (SELECT count(*) FROM stories) + (SELECT count(*) FROM story_items) * 100 n").get() as any).n, before = count();
   db.exec("DELETE FROM jobs_settings"); await bigStoriesTick(env, now); ok(count() === before, "running it again changes nothing");
   db.exec("UPDATE stories SET private = 1 WHERE title LIKE 'DeMar%'"); const open = await bigStories(env, from, to, 0); ok(open.length > 0 && !open.some((x) => x.names[0] === "demar derozan"), "a private story is never returned");

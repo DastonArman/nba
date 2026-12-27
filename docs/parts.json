@@ -366,7 +366,7 @@
    "state": "not checked",
    "bar": 1,
    "estimates": [{"what": "How big a story is comes from a word rule and the player's points, assists and minutes, not from how many people care", "since": "2026-12-27", "ends": "Tuned on what he opens or asks about"}, {"what": "Which expert takes keep a trade rumor on the list follows rules read from TrueHoop and his words, which he has not approved yet", "since": "2026-12-27", "ends": "His yes or changes to the trade news rules"}],
-   "next": "Look at the first full day it saves. Then add YouTube-style drama, which Hoops Rumors doesn't carry, and moments like a buzzer-beater or a cup win.",
+   "next": "Look at the first full day it saves. Then add team sales, which no rule sizes yet, and moments like a buzzer-beater or a cup win.",
    "files": ["src/bigstories.ts"],
    "tests": ["scripts/bigstories-test.ts"]
   },
@@ -382,7 +382,7 @@
   },
   {
    "id": "posts",
-   "name": "Newsletters, Hoops Rumors and Bluesky",
+   "name": "Newsletters, Hoops Rumors, Front Office Sports and Bluesky",
    "kind": "data",
    "state": "meets",
    "checked": "2026-12-27",
@@ -390,7 +390,7 @@
    "proof": "Newest item per source on the admin page, Dec 27.",
    "next": "Check that a writer who posts rarely isn't mistaken for a broken feed: several show \"no new item\".",
    "alarm": "each feed reports its own failure",
-   "files": ["src/kbhoops.ts", "src/kbbsky.ts", "src/kbtext.ts"]
+   "files": ["src/kbhoops.ts", "src/kbfos.ts", "src/kbbsky.ts", "src/kbtext.ts"]
   },
   {
   "id": "speakers",
