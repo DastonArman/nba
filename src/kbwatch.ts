@@ -22,7 +22,7 @@ export const STALE_H = 30;          // no episode ingested / extracted for this 
 export const PAUSE_ALERT_H = 24;    // a pause older than this without an expiry = alert
 export const MAC_SILENT_H = 26;     // no Mac daily heartbeat for this long = alert
 export const FEED_STALE_H = 24;      // a polled text feed failing for this long = alert (they run every 3-6 h)
-const FEEDS = [["hoops", "Hoops Rumors"], ["isc", "In Street Clothes"], ["bsky", "The Bluesky accounts"]] as const;
+const FEEDS = [["hoops", "Hoops Rumors"], ["fos", "Front Office Sports"], ["isc", "In Street Clothes"], ["bsky", "The Bluesky accounts"]] as const;
 const CHAINS = ["kb_intake", "kb_embed", "kb_passages", "kb_judge", "kb_monitor"] as const;
 
 export interface Alert { key: string; msg: string; fix: string; critical?: boolean }
@@ -139,7 +139,7 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   for (const [k, name] of FEEDS) {
     const ok = await getR<{ at: number }>(env, `${k}:last`), bad = await getR<{ at: number; error: string }>(env, `${k}:error`);
     feeds[k] = ok ? Math.round((t - ok.at) / H) : null;
-    if (bad && t - Math.max(ok?.at ?? 0, first) > FEED_STALE_H * H && bad.at > (ok?.at ?? 0)) alerts.push({ key: `feed_down:${k}`, msg: `${name} has not loaded for ${Math.round((t - Math.max(ok?.at ?? 0, first)) / H)}h: ${bad.error}`.slice(0, 300), fix: `Open the feed address in ${k === "hoops" ? "src/kbhoops.ts" : "src/kbbsky.ts"}. If it moved or blocks us, fix the address; if it is only down, it retries every 15 minutes.` });
+    if (bad && t - Math.max(ok?.at ?? 0, first) > FEED_STALE_H * H && bad.at > (ok?.at ?? 0)) alerts.push({ key: `feed_down:${k}`, msg: `${name} has not loaded for ${Math.round((t - Math.max(ok?.at ?? 0, first)) / H)}h: ${bad.error}`.slice(0, 300), fix: `Open the feed address in ${k === "hoops" ? "src/kbhoops.ts" : k === "fos" ? "src/kbfos.ts" : "src/kbbsky.ts"}. If it moved or blocks us, fix the address; if it is only down, it retries every 15 minutes.` });
   }
   checks.feed_hours = feeds;
 

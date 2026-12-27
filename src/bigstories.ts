@@ -1,12 +1,13 @@
 /**
  * The one list of NBA stories (tables stories, story_items, story_names) and the one rule for how big a story is.
  * No model runs here. The kind of story and who it is about set the size: on the first morning only 0 to 3 of our other sources have covered even the biggest ones (counted on December 2026 stories), so coverage comes too late.
- * Filled from Hoops Rumors, and from our own game reports for big performances and blowouts. For a post, it reads the headline of a single-story post, and the first sentence of a roundup: Nike dropping Kevin Durant was only ever the top of a "Rockets Notes".
+ * Filled from Hoops Rumors, Front Office Sports (lawsuits, shoe deals), and from our own game reports for big performances and blowouts. For a post, it reads the headline of a single-story post, and the first sentence of a roundup: Nike dropping Kevin Durant was only ever the top of a "Rockets Notes".
  */
 import type { Env } from "./ingest";
 import { personKey, ratingsFrom } from "./answerpack";
 import { TRADE } from "./briefdata";
 import { HOOPS_SOURCE } from "./kbhoops";
+import { FOS_SOURCE } from "./kbfos";
 import { getSetting } from "./jobs";
 import { nameIndex } from "./namelist";
 import { nameNorm, type NameIndex } from "./names";
@@ -27,6 +28,7 @@ const BOSS = /\b(coach|general manager|gm|president)\b/i;
 const TALK = /\b(rumou?rs?|could|might|interest(ed)?|potential|target(s|ing)?|top choice|wants?|not getting|can't be|if he|if they|discuss\w*|talks?|evaluating|barrier|market|eyeing|linked to|suitors?|pursu\w+)\b/i;
 /** Whether something happened, or somebody might do something. */
 export const happened = (s: string): boolean => !TALK.test(s) || judge(s).kind === "injury";
+const SUIT = /\b(sue[sd]?|suing|lawsuits?|countersu\w+)\b/i;
 /** The kind of story a sentence tells, and its size before counting who it is about. The first match wins. */
 export function judge(s: string): { kind: Kind; base: number; lift: [number, number, number] } {
   const is = (re: RegExp) => re.test(s), talk = is(TALK);
@@ -34,6 +36,12 @@ export function judge(s: string): { kind: Kind; base: number; lift: [number, num
   if (is(/\b(suspend(s|ed)?|suspension|banned|guilty|circumvent\w*|indicted|arrested|charged)\b/i)) return { kind: "ruling", base: 62, lift: [0, 5, 15] };
   if (is(/\bfined?\b/i)) return { kind: "ruling", base: 20, lift: [0, 0, 5] };
   if (is(/\b(expansion|relocat\w+)\b/i)) return { kind: "expansion", base: !talk && is(/\b(approv\w+|award\w*|vote[sd]?|unanimous\w*)\b/i) ? 70 : 30, lift: [0, 0, 0] };
+  if (is(SUIT)) return { kind: "ruling", base: talk ? 30 : 60, lift: [0, 5, 15] };
+  // a shoe or endorsement deal, before contracts: "signs extension with Nike" is not a contract extension
+  if (is(/\b(nike|adidas|anta|jordan brand|under armour|puma|new balance|converse|reebok|skechers|li-ning|sneakers?|shoes?|endorsement)\b/i) && is(/\b(deals?|sign(s|ed|ing)?|joins?|leav(es|ing)|partnership|contract|extension|terminat\w+|drop(s|ped)?|cut(s|ting)? ties|part(s|ed)? ways)\b/i)) {
+    if (talk) return { kind: "other", base: 10, lift: [0, 5, 15] };
+    return is(/\b(leav(es|ing)|terminat\w+|drop(s|ped)?|ties|ways)\b/i) ? { kind: "other", base: 30, lift: [0, 15, 45] } : { kind: "other", base: 20, lift: [0, 12, 42] }; // losing a deal is bigger than signing one
+  }
   if (is(/\bextension\b/i) && is(/\b(agree\w*|sign(s|ed)?|finaliz\w+)\b/i)) return { kind: "extension", base: 35, lift: [0, 15, 35] };
   if (!talk && (is(/\b(acquir(e|es|ed|ing)|trad(ed|ing)\b.*\bto|to trade|dealt to|(three|four|five|3|4|5)-team (trade|deal))\b/i) || is(/\bTrade [A-Z].* To\b/))) return { kind: "trade", base: 45, lift: [0, 18, 40] };
   if (is(/\b(away from|part ways|future .*in question|terminat\w+|request\w* (a )?trade|demand\w* (a )?trade|sent home|retir(e|es|ing|ement))\b/i)) return { kind: "other", base: 30, lift: [0, 25, 45] };
@@ -91,12 +99,19 @@ export function storyFrom(p: Post, ix: NameIndex, weight: (key: string) => Weigh
 
 /* ---------- the same story again ---------- */
 const DAYS = 5 * 86400_000;
-/** A follow-up belongs to a story when it is the same person (or, with nobody named, the same team), a kind that can follow from it, and within five days of its last update. */
-export function sameStory(a: { kind: string; main: string[]; updated: string }, f: Found): boolean {
+/** The longer words of a text, without the names in `who` and words any headline has. */
+const topic = (s: string, who: string): string[] => nameNorm(plain(s).replace(/'s\b/g, "")).split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !who.includes(w) && !/^(with|after|over|that|this|from|says|said|will|have|been|about|year|game|season|team|their|expected|return)$/.test(w));
+/** A follow-up belongs to a story when it is the same person (or, with nobody named, the same team), a kind that can follow from it, and within five days of its last update.
+ *  A ruling on a team also joins the one on its player. Two stories of no particular kind must share a subject too: LeBron leaving a league's backers and LeBron facing his son are two stories. */
+export function sameStory(a: { kind: string; title: string; what: string | null; main: string[]; also: string[]; updated: string }, f: Found): boolean {
   if (Math.abs(Date.parse(f.at) - Date.parse(a.updated)) > DAYS) return false;
   if (f.kind === "expansion" && a.kind === "expansion") return true;
   const g = (k: string) => (k === "injury" || k === "ruling" || k === "trade" || k === "extension" || k === "game" ? k : "rest");
-  return a.main[0] === f.main[0] && g(a.kind) === g(f.kind);
+  if (g(a.kind) !== g(f.kind) || SUIT.test(a.title) !== SUIT.test(f.title)) return false;
+  if (a.main[0] !== f.main[0]) return a.kind === "ruling" && (a.also.includes(f.main[0]) || f.also.includes(a.main[0])) && topic(f.title, "").some((w) => topic(a.title, [...a.main, ...a.also].join(" ")).includes(w));
+  if (a.kind !== "other" || f.kind !== "other") return true;
+  const who = f.main[0], has = (title: string, all: string) => { const w = new Set(topic(all, who)); return topic(title, who).some((x) => w.has(x)); };
+  return has(f.title, `${a.title} ${a.what ?? ""}`) || has(a.title, `${f.title} ${f.what}`);
 }
 
 /* ---------- saving and reading ---------- */
@@ -110,14 +125,14 @@ async function weights(env: Env, ix: NameIndex, now: Date): Promise<(key: string
   return (key) => best.get(ids.get(key) ?? -1) ?? 0;
 }
 async function save(env: Env, f: Found): Promise<void> {
-  const near = (await env.DB.prepare("SELECT s.id, s.kind, s.size, s.updated_at updated, (SELECT json_group_array(who) FROM (SELECT who FROM story_names WHERE story_id = s.id AND main = 1 ORDER BY rowid)) main FROM stories s WHERE s.standing <> 'talk' AND s.updated_at >= ? ORDER BY s.updated_at DESC")
-    .bind(new Date(Date.parse(f.at) - DAYS).toISOString()).all<any>()).results.find((s) => sameStory({ ...s, main: JSON.parse(s.main) }, f));
+  const near = (await env.DB.prepare("SELECT s.id, s.kind, s.title, s.what, s.size, s.updated_at updated, (SELECT json_group_array(who) FROM story_names WHERE story_id = s.id AND main = 0) also, (SELECT json_group_array(who) FROM (SELECT who FROM story_names WHERE story_id = s.id AND main = 1 ORDER BY rowid)) main FROM stories s WHERE s.standing <> 'talk' AND s.updated_at >= ? ORDER BY s.updated_at DESC")
+    .bind(new Date(Date.parse(f.at) - DAYS).toISOString()).all<any>()).results.find((s) => sameStory({ ...s, main: JSON.parse(s.main), also: JSON.parse(s.also) }, f));
   let id: number;
   if (near) {
     id = near.id;
     // the biggest version names the story, and between equals the newest headline; a small follow-up only moves its date
-    if (f.size > near.size || (f.size === near.size && !f.roundup)) await env.DB.prepare("UPDATE stories SET title = ?, what = ?, kind = ?, court = ?, size = ?, happened = ?, updated_at = max(updated_at, ?) WHERE id = ?").bind(f.title, f.what, f.kind, f.court, f.size, +f.happened, f.at, id).run();
-    else await env.DB.prepare("UPDATE stories SET updated_at = max(updated_at, ?) WHERE id = ?").bind(f.at, id).run();
+    if (f.size > near.size || (f.size === near.size && !f.roundup && f.at >= near.updated)) await env.DB.prepare("UPDATE stories SET title = ?, what = ?, kind = ?, court = ?, size = ?, happened = ? WHERE id = ?").bind(f.title, f.what, f.kind, f.court, f.size, +f.happened, id).run();
+    await env.DB.prepare("UPDATE stories SET first_at = min(first_at, ?), updated_at = max(updated_at, ?) WHERE id = ?").bind(f.at, f.at, id).run(); // a second source can be read later and still be the older one
   } else id = (await env.DB.prepare("INSERT INTO stories (title, what, basis, standing, court, kind, size, happened, first_at, updated_at) VALUES (?, ?, 'reporter', 'reported', ?, ?, ?, ?, ?, ?) RETURNING id").bind(f.title, f.what, f.court, f.kind, f.size, +f.happened, f.at, f.at).first<{ id: number }>())!.id;
   const name = env.DB.prepare("INSERT OR IGNORE INTO story_names (story_id, who, main) VALUES (?, ?, ?)");
   await env.DB.batch([env.DB.prepare("INSERT OR IGNORE INTO story_items (story_id, item_id) VALUES (?, ?)").bind(id, f.item), ...f.main.map((k) => name.bind(id, k, near ? 0 : 1)), ...f.also.map((k) => name.bind(id, k, 0))]);
@@ -164,7 +179,7 @@ export async function gameStoriesTick(env: Env, now = new Date()): Promise<{ rea
 /** Reads the posts that arrived since the last run. Running it twice on a post changes nothing. */
 export async function bigStoriesTick(env: Env, now = new Date()): Promise<{ read: number; saved: number }> {
   const last = Number((await getSetting(env, "stories_item")) ?? 0);
-  const posts = (await env.DB.prepare("SELECT i.id, i.title, i.body, i.published_at at FROM items i JOIN sources s ON s.id = i.source_id WHERE s.name = ? AND i.id > ? AND NOT EXISTS (SELECT 1 FROM story_items x WHERE x.item_id = i.id) ORDER BY i.id LIMIT 200").bind(HOOPS_SOURCE, last).all<Post>()).results.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); // taken by id so a backlog over 200 loses nothing, then read oldest first
+  const posts = (await env.DB.prepare("SELECT i.id, i.title, i.body, i.published_at at FROM items i JOIN sources s ON s.id = i.source_id WHERE s.name IN (?, ?) AND i.id > ? AND NOT EXISTS (SELECT 1 FROM story_items x WHERE x.item_id = i.id) ORDER BY i.id LIMIT 200").bind(HOOPS_SOURCE, FOS_SOURCE, last).all<Post>()).results.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); // taken by id so a backlog over 200 loses nothing, then read oldest first
   if (!posts.length) return { read: 0, saved: 0 };
   const ix = await nameIndex(env), weight = await weights(env, ix, now); let saved = 0;
   for (const p of posts) { const f = storyFrom(p, ix, weight); if (f) { await save(env, f); saved++; } }

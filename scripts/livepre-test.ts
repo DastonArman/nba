@@ -6,7 +6,7 @@ import { todo } from "../src/pretest";
 import { writeRead, buildRead, queuedReads, queueRead, storedRead, renderRead, sinceWritten, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, queuedReadTick } from "../src/live";
 import { pregameTick, missingEstimates } from "../src/pregame";
-import { checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames, paperOf } from "../src/livepack";
+import { moreShots, edgeWords, checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames, paperOf } from "../src/livepack";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -76,6 +76,8 @@ const g = { id: "401", away: side("29", "MEM", "Memphis Grizzlies", "#5d76a9"), 
   ok(/record 19-7 \(ESPN\)/.test(txt) && /offense 1st \(122\)/.test(txt), "pack: record from ESPN, ranks among 30");
   ok(/\[PAPER\] On paper: HOU/.test(txt) && /Where the gap is widest/.test(txt), "pack: favorite and the biggest gap");
   ok(pack.items.some((i) => i.kind === "matchup" && /MEM's rank at avoiding turnovers is 30th of 30 \(\d+%\); HOU's rank at forcing them is/.test(i.text) && /Edge HOU/.test(i.text)), "pack: weakness against strength becomes a matchup");
+  ok(moreShots("Victor Wembanyama", "doubtful") === "Wembanyama is doubtful, which would leave more shots for him" && moreShots("Shai Gilgeous-Alexander", "out").startsWith("Gilgeous-Alexander is out,"), "pack: a doubtful star is never called out");
+  ok(edgeWords("When OKC has the ball: OKC's rank at avoiding turnovers is 2nd of 30 (11%); HOU's rank at forcing them is 22nd (13%). Edge OKC: its strength meets a weakness.") === "OKC's rank at avoiding turnovers is 2nd of 30 (11%); HOU's rank at forcing them is 22nd (13%)" && !/unusual shooting night/.test(txt), "pack: the underdog's edge says which side of the ball it is", /best route[^\n]*/.exec(txt)?.[0]);
   kb.exec("UPDATE source_ratings SET person = 'Tim Legler Jr.'");
   ok(/rated Gold for basketball IQ/.test(packText(await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now), pg)), "pack: a Jr. in the ratings still matches the transcript name");
   kb.exec("UPDATE source_ratings SET person = 'Tim Legler'");

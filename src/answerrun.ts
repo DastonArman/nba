@@ -36,8 +36,8 @@ export const deepOn = async (env: Env) => (await getSetting(env, "chat_depth")) 
 /** Finding more (answernames.ts): off until jobs_settings chat_wide = 1. Test packs whose version starts with "deepw" use it either way. */
 export const wideOn = async (env: Env) => (await getSetting(env, "chat_wide")) === "1";
 /** Two more switches, each off until its setting is 1. Test packs: "deepwn" = players, "deepwq" = players and the fast search. */
-/** 1 = on, "test" = only for [selftest] questions, anything else = off. */
-export const switchOn = async (env: Env, key: string, question: string) => { const v = String(await getSetting(env, key)); return v === "1" || (v === "test" && question.startsWith("[selftest]")); };
+/** 1 = on, "test" = only for [selftest] questions, "people" = for everyone but those (so a switch can be live while another test runs without it), anything else = off. */
+export const switchOn = async (env: Env, key: string, question: string) => { const v = String(await getSetting(env, key)); const own = question.startsWith("[selftest]"); return v === "1" || (v === "test" && own) || (v === "people" && !own); };
 /** chat_own: 1 = on, "test" = only for [selftest] questions, anything else = off. */
 export const extrasOn = async (env: Env, ver = "", question = ""): Promise<Pick<Plan, "byPlayer" | "quick" | "change" | "own" | "offcourt">> => ({ offcourt: !ver && (await switchOn(env, "chat_offcourt", question)), own: !ver && ["1", ...(question.startsWith("[selftest]") ? ["test"] : [])].includes(String(await getSetting(env, "chat_own"))), byPlayer: /^deepw[nqc]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1"), change: ver.startsWith("deepwc") || (!ver && (await getSetting(env, "chat_change")) === "1") });
 export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
@@ -84,7 +84,7 @@ export async function webFor(env: Env, plan: Plan, question: string): Promise<{ 
   const who = plan.players[0] ?? plan.staff?.[0] ?? plan.teams[0], day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
   const team = plan.players[0] && env.STATS_DB ? (await teamsOfPlayers(async (sql, binds = []) => (await env.STATS_DB!.prepare(sql).bind(...binds).all<any>()).results, [who]).catch(() => []))[0] ?? null : null;
   const [r, y] = await Promise.all([webStories(env, who, team, day), popularVideos(env, who)]), error = [r.error, y.error].filter(Boolean).join(" | ");
-  return { passages: [...asPassages(r.stories), ...videoPassages(y.videos)], usd: r.usd, ms: Math.max(r.ms, y.ms), found: r.stories.length + y.videos.length, ...(error ? { error } : {}) };
+  return { passages: [...asPassages(r.stories), ...videoPassages(y.videos, who)], usd: r.usd, ms: Math.max(r.ms, y.ms), found: r.stories.length + y.videos.length, ...(error ? { error } : {}) };
 }
 
 /**

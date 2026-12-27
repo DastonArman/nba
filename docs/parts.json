@@ -125,7 +125,7 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well.",
+  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Then read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed.",
   "misses": [
    "A2: 7 of the 8 saved reads come from before the reasoning fix, and the fix rests on one read"
   ],
@@ -180,9 +180,9 @@
    "state": "below",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "One self-test answer read in full (Fears, Dec 27): 38 s, 6.3 cents, the web search added no wait because the library search took longer.",
-   "misses": ["A4: the first test answer (Fears) had the teammate story and the bench reaction, but left out the front office report, dated an old clip as today, and did not find the viral video"],
-   "next": "Read ten self-test answers after the fixes for those three. The video needs a free YouTube key. Then read the shared story list (pull request 205) too.",
+   "proof": "Ten self-test runs (Dec 27), off-court section read in each: broad answers 32 to 44 s and about 6 cents (Lakers 8.9), and the web search added no wait. Fears, DeRozan, the Bucks, Kawhi, the Lakers and Edwards each got real stories, and a narrow stats question got none. Daston tapped to turn it on Dec 27.",
+   "misses": ["A4: the video that started this, whose title never names Fears, has not shown up in a real answer yet"],
+   "next": "Run Fears once more to check the YouTube ranking rule on the real search. Then read the shared story list (bigStories) too.",
    "files": ["src/offcourt.ts"],
    "pages": ["/api/chat"],
    "tests": ["scripts/answerpack-test.ts", "scripts/spend-test.ts"]
@@ -231,7 +231,7 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "All 5 saved ones against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. A switch that makes it give the Deep answer is written and off (chat_deeper_deep).",
+  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. A switch that makes it give the Deep answer is written and off (chat_deeper_deep).",
   "misses": [
    "A3: most bullets are who said what, a style Daston ruled out for answers"
   ],
@@ -365,7 +365,7 @@
    "state": "not checked",
    "bar": 1,
    "estimates": [{"what": "How big a story is comes from a word rule and the player's points, assists and minutes, not from how many people care", "since": "2026-12-27", "ends": "Tuned on what he opens or asks about"}, {"what": "Which expert takes keep a trade rumor on the list follows rules read from TrueHoop and his words, which he has not approved yet", "since": "2026-12-27", "ends": "His yes or changes to the trade news rules"}],
-   "next": "Look at the first full day it saves. Then add YouTube-style drama, which Hoops Rumors doesn't carry, and moments like a buzzer-beater or a cup win.",
+   "next": "Look at the first full day it saves. Then add team sales, which no rule sizes yet, and moments like a buzzer-beater or a cup win.",
    "files": ["src/bigstories.ts"],
    "tests": ["scripts/bigstories-test.ts"]
   },
@@ -381,7 +381,7 @@
   },
   {
    "id": "posts",
-   "name": "Newsletters, Hoops Rumors and Bluesky",
+   "name": "Newsletters, Hoops Rumors, Front Office Sports and Bluesky",
    "kind": "data",
    "state": "meets",
    "checked": "2026-12-27",
@@ -389,7 +389,7 @@
    "proof": "Newest item per source on the admin page, Dec 27.",
    "next": "Check that a writer who posts rarely isn't mistaken for a broken feed: several show \"no new item\".",
    "alarm": "each feed reports its own failure",
-   "files": ["src/kbhoops.ts", "src/kbbsky.ts", "src/kbtext.ts"]
+   "files": ["src/kbhoops.ts", "src/kbfos.ts", "src/kbbsky.ts", "src/kbtext.ts"]
   },
   {
   "id": "speakers",
