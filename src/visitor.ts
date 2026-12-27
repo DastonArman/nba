@@ -1,0 +1,132 @@
+/**
+ * The site for someone who hasn't signed in. jobs_settings `visitors` = "on" opens it; anything else shows the sign-in page, as before.
+ * `visitor_asking` = "paused" stops visitors' questions while the pages stay open (a button on /admin).
+ *
+ * visitorRoutes is a list of what a visitor may open. A route that isn't in it doesn't exist for them, so a new page is private until it is added here.
+ * Money: visitors have their own budget (src/spend.ts, pot "visitor"), so nothing here can use up Daston's and Deanna's.
+ * Bots: the first question needs one Cloudflare Turnstile check, good for a day on that device.
+ */
+import { hmac, network, safeEqual } from "./auth";
+import { answerRoutes, askRoute, type Asker } from "./asking";
+import { briefHome, briefPage } from "./brief";
+import { chatBudget, readsOk, recentQuestions, runsOf } from "./chat";
+import { askPage, historyPage, questionPage } from "./chatui";
+import type { Env } from "./ingest";
+import { getSetting } from "./jobs";
+import { boardFragment, gameFragment, gamePage, gamesPage, nightPage } from "./live";
+import { build, loginPage, nav, page } from "./ui";
+
+const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
+const COOKIE = "nbav", KEEP_S = 180 * 86400, HUMAN_S = 86400;
+/** Per device, and a loose one per network: 20 friends on one Wi-Fi look like one address. */
+export const ASK_LIMITS = { device: { n: 6, s: 300 }, deviceDay: { n: 30, s: 86400 }, net: { n: 60, s: 600 } };
+const now = () => Math.floor(Date.now() / 1000);
+
+type VEnv = Env & { TURNSTILE_SECRET?: string; TURNSTILE_BASE?: string };
+/** The site key is public by design. Test copies use Cloudflare's published test pair, which always passes. */
+export const SITE_KEY = "0x4AAAAAAHDttGTaEuYCDpcZ";
+const TEST_SITE_KEY = "1x00000000000000000000AA", TEST_SECRET = "1x0000000000000000000000000000000AA";
+const siteKey = (env: Env) => (env.TEST_COPY === "1" ? TEST_SITE_KEY : SITE_KEY);
+
+/** Only at the site's own address: the workers.dev one goes around the zone's flood rule. */
+export const visitorsOpen = async (env: Env, url: URL) => (HOSTS.includes(url.hostname) || env.TEST_COPY === "1") && (await getSetting(env, "visitors")) === "on";
+
+// ---- who a visitor is: a random id in a signed cookie, given after the bot check. No name, no account. ----
+interface Visitor { id: string; human: boolean }
+export async function visitorCookie(secret: string, id: string, until = now() + HUMAN_S): Promise<string> {
+  const body = `${id}.${until}`;
+  return `${COOKIE}=${body}.${await hmac(secret, `visitor:${body}`)}; Max-Age=${KEEP_S}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+}
+export async function readVisitor(req: Request, env: Env): Promise<Visitor | null> {
+  const m = (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${COOKIE}=([0-9a-f]{32})\\.(\\d{1,12})\\.([0-9a-f]{64})(?:;|$)`));
+  if (!m || !safeEqual(m[3], await hmac(env.SESSION_SECRET, `visitor:${m[1]}.${m[2]}`))) return null;
+  return { id: m[1], human: Number(m[2]) > now() };
+}
+const askerOf = (v: Visitor | null): Asker => ({ id: `v:${v?.id ?? "new"}`, name: "You", team: "" });
+
+/** Cloudflare says whether this was a person. No answer, no secret, or the wrong page or action all count as no. */
+export async function isPerson(env: VEnv, token: unknown, host: string): Promise<boolean> {
+  const test = env.TEST_COPY === "1", secret = test ? TEST_SECRET : env.TURNSTILE_SECRET;
+  if (!secret || typeof token !== "string" || !token || token.length > 2048) return false;
+  try {
+    const r = await fetch(`${env.TURNSTILE_BASE ?? "https://challenges.cloudflare.com"}/turnstile/v0/siteverify`, { method: "POST", signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ secret, response: token }) });
+    const j = (await r.json()) as { success?: boolean; action?: string; hostname?: string };
+    return r.ok && j.success === true && (test || (j.action === "ask" && j.hostname === host));
+  } catch (e) { console.warn("bot check could not be read, so it counts as failed:", e); return false; }
+}
+
+const ASKS_DDL = ["CREATE TABLE IF NOT EXISTS visitor_asks (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, who TEXT NOT NULL, net TEXT NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS visitor_asks_who ON visitor_asks (who, at)", "CREATE INDEX IF NOT EXISTS visitor_asks_net ON visitor_asks (net, at)"];
+let ready: Promise<unknown> | undefined;
+const ensureAsks = (env: Env) => (ready ??= env.DB.batch(ASKS_DDL.map((d) => env.DB.prepare(d))).catch((e) => { ready = undefined; throw e; }));
+/** Counts one question before it runs, in one statement, so parallel questions can't slip past the limits. False = too many. */
+export async function countAsk(env: Env, who: string, net: string, t = now()): Promise<boolean> {
+  await ensureAsks(env);
+  const L = ASK_LIMITS, r = await env.DB.prepare(`INSERT INTO visitor_asks (at, who, net) SELECT ?1, ?2, ?3
+    WHERE (SELECT COUNT(*) FROM visitor_asks WHERE who = ?2 AND at > ?1 - ${L.device.s}) < ${L.device.n}
+      AND (SELECT COUNT(*) FROM visitor_asks WHERE who = ?2 AND at > ?1 - ${L.deviceDay.s}) < ${L.deviceDay.n}
+      AND (SELECT COUNT(*) FROM visitor_asks WHERE net = ?3 AND at > ?1 - ${L.net.s}) < ${L.net.n}`).bind(t, who, net).run();
+  if (r.meta.changes && r.meta.last_row_id % 50 === 0) await env.DB.prepare("DELETE FROM visitor_asks WHERE at < ?").bind(t - 2 * 86400).run();
+  return !!r.meta.changes;
+}
+
+const PAUSED = "Questions from visitors are paused right now. Everything else still works.";
+const SPENT = "Visitor questions are used up for now. Everything else still works.";
+/** Why visitors can't ask right now, or "" when they can. */
+async function closedWhy(env: Env): Promise<string> {
+  if ((await getSetting(env, "visitor_asking")) === "paused") return PAUSED;
+  return (await chatBudget(env, "visitor")).haiku_ok ? "" : SPENT;
+}
+const no = (status: number, error: string, more: object = {}) => Response.json({ error, ...more }, { status, headers: { "cache-control": "no-store" } });
+
+async function visitorAsk(req: Request, env: VEnv, ctx: ExecutionContext, v: Visitor | null): Promise<Response> {
+  if (Number(req.headers.get("content-length") ?? 0) > 10_000) return no(413, "That question is too long.");
+  const why = await closedWhy(env); if (why) return no(429, why);
+  if (!v?.human) return no(403, "Couldn't check that you're a person. Reload the page and try again.", { check: siteKey(env) });
+  if (!(await countAsk(env, v.id, await network(req, env.SESSION_SECRET)))) return no(429, "That's a lot of questions at once. Try again in a few minutes.");
+  return askRoute(req, env, ctx, askerOf(v));
+}
+
+/** A visitor's menu ends in Sign in, not Account. */
+async function asVisitor(res: Response): Promise<Response> {
+  if (!(res.headers.get("content-type") ?? "").includes("text/html")) return res;
+  return new Response((await res.text()).replace(/<a href="\/account"[^>]*>Account<\/a>/, `<a href="/login">Sign in</a>`), res);
+}
+
+export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionContext, url: URL): Promise<Response> {
+  const path = url.pathname, v = await readVisitor(req, env), me = askerOf(v);
+  if (req.method === "POST") {
+    if (path === "/api/visitor/check") {
+      const d = (await req.json().catch(() => null)) as { token?: string } | null;
+      if (!(await isPerson(env, d?.token, url.hostname))) return no(403, "Couldn't check that you're a person. Reload the page and try again.");
+      const id = v?.id ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      return Response.json({ ok: true }, { headers: { "cache-control": "no-store", "set-cookie": await visitorCookie(env.SESSION_SECRET, id) } });
+    }
+    return path === "/api/chat" ? visitorAsk(req, env, ctx, v) : new Response("not found", { status: 404 });
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
+  const own = await answerRoutes(req, env, url, me); if (own) return own;
+
+  const live = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), visitor: true };
+  const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
+  if (path === "/api/live/board") return frag(await boardFragment(env));
+  const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
+  if (path === "/login") return loginPage("", true);
+  if (path === "/") return asVisitor(askPage(me, { ...(await chatBudget(env, "visitor")), sonnet_ok: false, closed: await closedWhy(env) }, await boardFragment(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1", false));
+  if (path === "/games") return asVisitor(await gamesPage(env));
+  const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1]));
+  const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));
+  const bm = path.match(/^\/brief(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[1]));
+  if (path === "/history") {
+    const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v ? await recentQuestions(env, me.id, q, before, 30) : [];
+    return asVisitor(historyPage(rows, q, rows.length === 30 ? rows[rows.length - 1].at : null, "What you've asked on this device."));
+  }
+  const qm = path.match(/^\/q\/(\d{1,12})$/);
+  if (qm) {
+    const runs = v ? await runsOf(env, Number(qm[1]), me.id) : [];
+    if (runs.length) return asVisitor(questionPage(runs, { ...(await chatBudget(env, "visitor")), sonnet_ok: false }, me.name));
+  }
+  if (path.startsWith("/api/")) return new Response("not found", { status: 404 });
+  const r = await asVisitor(page("Not found", `${nav("none")}<p>There's no page here, or you need to <a href="/login">sign in</a> to see it.</p>`));
+  return new Response(r.body, { status: 404, headers: r.headers });
+}

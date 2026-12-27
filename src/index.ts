@@ -7,16 +7,18 @@ import { linkTick } from "./kblinks";
 import { namesTick } from "./namelist";
 import { sourceLink } from "./kbnames";
 import { usageDigestTick } from "./kbusage";
-import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, safeEqual, sessionUser, setPassword } from "./auth";
+import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, renewed, safeEqual, sessionUser, setPassword } from "./auth";
 import { calibrateTick, tasteTick } from "./answerrun";
 import { writerTestTick } from "./writertest";
 import { briefHome, briefPage, briefTick } from "./brief";
 import { headroomJudgeTick, headroomTick } from "./headroom";
 import { notesPilotTick } from "./notespilot";
-import { chatSelftestTick, oldAnswer, chatBudget, chatStream, ensureChat, recentQuestions, runsOf, runStatus, traceOf } from "./chat";
+import { chatSelftestTick, oldAnswer, chatBudget, ensureChat, readsOk, recentQuestions, runsOf } from "./chat";
 export { ChatRun } from "./chatrun";
-import { accountPage, askPage, historyPage, questionPage, runJson, sharedPage } from "./chatui";
-import { sharedRun, shareLink } from "./share";
+import { accountPage, askPage, historyPage, questionPage, sharedPage } from "./chatui";
+import { sharedRun } from "./share";
+import { answerRoutes, askRoute } from "./asking";
+import { visitorRoutes, visitorsOpen } from "./visitor";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
@@ -45,7 +47,6 @@ import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
 import { boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, queuedReadTick } from "./live";
-const TEAMS = ["Rockets", "Warriors", "Knicks", "Spurs", "Timberwolves", "76ers", "Cavaliers", "Celtics", "Nuggets", "Pistons"];
 
 async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
@@ -59,6 +60,16 @@ async function itemPage(env: Env, id: number): Promise<Response> {
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    if (new URL(req.url).pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /api/\nDisallow: /q/\nDisallow: /game\n", { headers: { "content-type": "text/plain" } });
+    const r = await handle(req, env, ctx), h = new Headers(r.headers);
+    h.set("x-robots-tag", "noindex, nofollow"); h.set("x-content-type-options", "nosniff"); h.set("x-frame-options", "DENY"); // in no search engine, and in nobody else's page
+    if (!h.has("set-cookie") && req.method === "GET" && (h.get("content-type") ?? "").includes("text/html")) { const c = await renewed(req, env); if (c) h.append("set-cookie", c); }
+    return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+  },
+  scheduled,
+} satisfies ExportedHandler<Env>;
+
+async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     build.id = env.CF_VERSION_METADATA?.id ?? "dev"; build.test = env.TEST_COPY === "1"; // a private test copy says so in the tab title
 
@@ -227,14 +238,14 @@ export default {
       }
       await ensureChat(env);
       const since = Number(url.searchParams.get("since")) || 0, lim = Math.min(Number(url.searchParams.get("limit")) || 50, 200);
-      return Response.json((await env.DB.prepare("SELECT * FROM chat_runs WHERE at >= ? AND status != 'running' ORDER BY id LIMIT ?").bind(since, lim).all()).results);
+      return Response.json((await env.DB.prepare("SELECT * FROM chat_runs WHERE at >= ? AND status != 'running' AND user_id NOT LIKE 'v:%' ORDER BY id LIMIT ?").bind(since, lim).all()).results);
     }
 
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData(), uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
       const r = await checkLogin(env, req, uid, pw);
       if (r.ok) return new Response(null, { status: 302, headers: { location: "/", "set-cookie": await makeSessionCookie(env.SESSION_SECRET, uid) } });
-      return loginPage(r.reason);
+      return loginPage(r.reason, await visitorsOpen(env, url));
     }
     if (url.pathname === "/logout") return new Response(null, { status: 302, headers: { location: "/", "set-cookie": clearCookie() } });
 
@@ -244,49 +255,20 @@ export default {
     }
 
     const user = await sessionUser(req, env);
+    if (!user && (await visitorsOpen(env, url))) return visitorRoutes(req, env, ctx, url);
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
 
-    if (url.pathname === "/api/chat" && req.method === "POST") {
-      if (!(req.headers.get("content-type") ?? "").includes("application/json")) return new Response("bad request", { status: 400 });
-      const d = (await req.json().catch(() => null)) as { question?: string; deeper?: boolean; qid?: number; lens?: string; mode?: string } | null;
-      if (!d) return new Response("bad request", { status: 400 });
-      let question = String(d.question ?? ""), qid = 0;
-      if (d.deeper) { // Go deeper re-asks the stored question, never client text
-        const first = await traceOf(env, Number(d.qid)) as { question?: string; qid?: number } | null;
-        if (!first?.question) return new Response("unknown question", { status: 404 });
-        question = first.question; qid = Number(first.qid);
-      } else if (Number(d.qid) > 0 && (await getSetting(env, "chat_follow")) === "1") { // a reply under an answer: runChat looks up what was said before it
-        const first = await traceOf(env, Number(d.qid)) as { qid?: number } | null;
-        if (!first) return new Response("unknown question", { status: 404 });
-        qid = Number(first.qid);
-      }
-      const ask = { question, deeper: d.deeper === true, qid, lens: d.lens, ...(d.mode === "quick" ? { mode: "quick" as const } : d.mode === "deep" ? { mode: "deep" as const } : d.mode === "research" ? { mode: "research" as const } : {}) };
-      const rid = String((d as { rid?: string }).rid ?? "");
-      // jobs_settings chat_transport=do: the question runs inside its own Durable Object and the page attaches to it; anything else = the old single stream
-      if (/^[0-9a-f-]{36}$/.test(rid) && env.CHAT_RUN && (await getSetting(env, "chat_transport")) === "do") {
-        const r = await env.CHAT_RUN.get(env.CHAT_RUN.idFromName(rid)).fetch("https://run/start", { method: "POST", body: JSON.stringify({ rid, user, ask }) });
-        return Response.json({ rid, ...(await r.json() as object) }, { headers: { "cache-control": "no-store" } });
-      }
-      return chatStream(env, ctx, user, ask);
-    }
-    if (url.pathname === "/api/chat/events" && req.method === "GET") {
-      const rid = url.searchParams.get("rid") ?? "";
-      if (!/^[0-9a-f-]{36}$/.test(rid) || !env.CHAT_RUN) return new Response("bad request", { status: 400 });
-      return env.CHAT_RUN.get(env.CHAT_RUN.idFromName(rid)).fetch("https://run/events");
-    }
-    const rm = url.pathname.match(/^\/api\/chat\/run\/(\d+)$/);
-    if (rm && req.method === "GET") { const r = await runStatus(env, Number(rm[1])); return r ? Response.json(runJson(r), { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 }); }
-    const sm = url.pathname.match(/^\/api\/share\/(\d{1,12})$/);
-    if (sm && req.method === "GET") { const path = await shareLink(env, Number(sm[1])); return path ? Response.json({ path }, { headers: { "cache-control": "no-store" } }) : new Response("not found", { status: 404 }); }
+    if (url.pathname === "/api/chat" && req.method === "POST") return askRoute(req, env, ctx, user);
+    const answer = await answerRoutes(req, env, url, user); if (answer) return answer;
     if (url.pathname === "/api/chat/budget") return Response.json(await chatBudget(env));
     if (url.pathname === "/history") {
       const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
-      const rows = await recentQuestions(env, q, before, 30);
+      const rows = await recentQuestions(env, user.id, q, before, 30);
       return historyPage(rows.map((r) => ({ ...r, qid: r.qid })), q, rows.length === 30 ? rows[rows.length - 1].at : null);
     }
     const qm = url.pathname.match(/^\/q\/(\d+)$/);
     if (qm) {
-      const runs = await runsOf(env, Number(qm[1]));
+      const runs = await runsOf(env, Number(qm[1]), user.id);
       if (!runs.length) return page("Not found", `${nav("history")}<p>No such question.</p>`);
       return questionPage(runs, await chatBudget(env), user.name);
     }
@@ -309,7 +291,7 @@ export default {
       const params = { query: (q.get("q") ?? "").slice(0, 300), show: q.get("show") ?? undefined, since: q.get("since") ?? undefined, limit: Number(q.get("limit")) || undefined, cursor: q.get("cursor") ?? undefined, as_of: q.get("as_of") ?? undefined };
       return Response.json(q.get("tool") === "segments" ? await searchSegments(env, params) : await searchClaims(env, params));
     }
-    const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: async () => (await chatBudget(env)).haiku_ok, peek: url.searchParams.get("story") === "1" };
+    const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), peek: url.searchParams.get("story") === "1" };
     const bm = url.pathname.match(/^\/brief(?:\/(\d{4}-\d{2}-\d{2}))?$/);
     if (bm) return briefPage(env, bm[1]);
     if (url.pathname === "/games") return gamesPage(env, liveOpts.peek);
@@ -321,14 +303,20 @@ export default {
     if (url.pathname === "/api/live/board") return frag(await boardFragment(env));
     const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
     if (lg) return frag(await gameFragment(env, lg[1], liveOpts));
-    if (url.pathname === "/admin") return adminPage(env);
+    if (url.pathname === "/login") return new Response(null, { status: 302, headers: { location: "/" } });
+    if (url.pathname.startsWith("/admin") && user.id === "daston") {
+      if (url.pathname === "/admin") return adminPage(env);
+      if (url.pathname === "/admin/visitors" && req.method === "POST") { // the pause button: visitors' questions stop at once, pages stay open
+        await setSetting(env, "visitor_asking", (await req.formData()).get("asking") === "paused" ? "paused" : "on");
+        return new Response(null, { status: 303, headers: { location: "/admin" } });
+      }
+    }
     if (url.pathname === "/") {
-      const recent = (await recentQuestions(env, "", 4e9, 5)).map((r) => ({ qid: r.qid, question: r.question, user_id: r.user_id, at: r.at }));
-      return askPage(user, recent, await chatBudget(env), TEAMS, await boardFragment(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1", (await getSetting(env, "chat_research")) === "1");
+      return askPage(user, await chatBudget(env), await boardFragment(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1", (await getSetting(env, "chat_research")) === "1");
     }
     return new Response("not found", { status: 404 });
-  },
-  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
+}
+async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv).catch(caught("cron whisperStep")));
     ctx.waitUntil(chatSelftestTick(env).catch(caught("cron chatSelftestTick")));
     ctx.waitUntil(headroomTick(env).catch(caught("cron headroomTick")));
@@ -340,8 +328,8 @@ export default {
     ctx.waitUntil(briefTick(env).catch(caught("cron briefTick")));
     ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
-    ctx.waitUntil(queuedReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(caught("cron queuedReadTick")));
-    ctx.waitUntil(liveReadTick(env, async () => (await chatBudget(env)).haiku_ok).catch(caught("cron liveReadTick")));
+    ctx.waitUntil(queuedReadTick(env, () => readsOk(env)).catch(caught("cron queuedReadTick")));
+    ctx.waitUntil(liveReadTick(env, () => readsOk(env)).catch(caught("cron liveReadTick")));
     ctx.waitUntil(usageDigestTick(env).catch(caught("cron usageDigestTick")));
     ctx.waitUntil(checkTick(env).catch(caught("cron checkTick")));
     ctx.waitUntil(playbookTick(env).catch(caught("cron playbookTick")));
@@ -356,5 +344,4 @@ export default {
     ctx.waitUntil(bskyTick(env).catch((e) => feedFailed(env, "bsky", e)).catch(caught("cron bsky feedFailed")));
     // the watchdog is re-created from the cron every half hour (idempotent slot), so it cannot die with a failed job
     ctx.waitUntil(enqueue(env, "kb_watch", "main", watchSlot()).catch(caught("cron kb_watch enqueue")).then(() => jobTick(env, ALL_HANDLERS)).catch(caught("cron jobTick")));
-  },
-} satisfies ExportedHandler<Env>;
+}

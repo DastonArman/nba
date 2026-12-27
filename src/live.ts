@@ -608,17 +608,17 @@ const NOT_TONIGHT = `<div class="gl" data-state="post"><p class="sub">This game 
 
 /** Opening a game queues its pregame read once (Haiku, saved once, only inside the chat budget), however many people open it. Finished games never build one. */
 const WRITING = `<div class="src">Writing the pregame read. It takes a minute or two and shows up here by itself.</div>`;
-export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean>; /** show an explanation that is not live yet */ peek?: boolean } = {}): Promise<string> {
+export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean>; visitor?: boolean; /** show an explanation that is not live yet */ peek?: boolean } = {}): Promise<string> {
   const now = opts.now ?? new Date();
   // A finished game is worked out once and saved (gamereport.ts): no fetch, and the numbers never drift with the season averages.
   const done = await readReport(env, id).catch(() => null);
-  if (done) { const st = await storedRead(env, id).catch(() => null); return renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false) : "", await readStory(env, id, opts.peek).catch(() => null)); }
+  if (done) { const st = await storedRead(env, id).catch(() => null); return renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false, opts.visitor) : "", await readStory(env, id, opts.peek).catch(() => null)); }
   if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return NOT_TONIGHT;
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
     let pre = "";
     const st = await storedRead(env, id).catch(() => null);
-    if (st?.status === "ok" && st.read) pre = renderRead(st.read, g, g.state === "pre");
+    if (st?.status === "ok" && st.read) pre = renderRead(st.read, g, g.state === "pre", opts.visitor);
     else if ((st?.status === "building" || st?.status === "queued") && now.getTime() / 1000 - st.at < BUILD_S) pre = WRITING;
     else if (g.state !== "post" && opts.waitUntil && opts.budgetOk && (st?.status !== "failed" || now.getTime() / 1000 - st.at > 600)) {
       opts.waitUntil(queueRead(env, id, now).catch(caught("pregame read queue")));

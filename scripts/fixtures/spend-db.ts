@@ -1,8 +1,8 @@
-/** An empty database with just what the spending stop needs, for tests that make a pretend paid call. */
+/** An empty database with just the settings tables, for tests that make a pretend paid call. */
 import { DatabaseSync } from "node:sqlite";
 export function spendDb(): any {
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT)");
-  const stmt = (sql: string, a: any[] = []): any => ({ bind: (...x: any[]) => stmt(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
-  return { prepare: (sql: string) => stmt(sql) };
+  const stmt = (sql: string, a: any[] = []): any => ({ bind: (...x: any[]) => stmt(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => { const r = db.prepare(sql).run(...a); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; } });
+  return { prepare: (sql: string) => stmt(sql), batch: async (l: any[]) => { const out = []; for (const x of l) out.push(await x.run()); return out; } };
 }

@@ -140,17 +140,17 @@ const rf = await chat(dCookie, { question: "FAILME please" });
 const fe = rf.evs.at(-1); ok(fe.t === "error" && fe.d === "Couldn't answer that just now. Try again in a minute." && !fe.d.includes("{"), "API failure shows a short friendly error", JSON.stringify(fe));
 ok(sql("SELECT error FROM chat_runs WHERE question LIKE 'FAILME%'")[0].error.includes("messages 400"), "raw error kept in D1");
 // caps: Sonnet stops first, Haiku keeps answering
-const spent = () => sql("SELECT ROUND(SUM(usd),4) s FROM chat_runs")[0].s;
-sql(`INSERT INTO chat_runs (qid,user_id,question,model,at,status,usd) VALUES (0,'daston','filler','claude-haiku-5-5',${Math.floor(Date.now() / 1000)},'ok',${(4.1 - spent()).toFixed(4)})`);
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()), spendTo = (usd) => sql(`DELETE FROM spend_days WHERE pot = 'home'; INSERT INTO spend_days (day,pot,model,usd) VALUES ('${today}','home','filler',${usd})`);
+spendTo(4.1);
 reqs = [];
 const r4 = await chat(dCookie, { deeper: true, qid: row.qid });
 ok(r4.evs.at(-1).t === "error" && r4.evs.at(-1).code === "cap" && reqs.length === 0, "past 2/3 of the cap: Go deeper refused, no API call", JSON.stringify(r4.evs.at(-1)));
 const r5 = await chat(dCookie, { question: "Haiku still answers at $4.10 spent?" });
 ok(r5.evs.at(-1).t === "done", "Haiku keeps answering after Sonnet stops");
-sql(`INSERT INTO chat_runs (qid,user_id,question,model,at,status,usd) VALUES (0,'daston','filler2','claude-haiku-5-5',${Math.floor(Date.now() / 1000)},'ok',${(6 - spent()).toFixed(4)})`);
+spendTo(5.99);
 reqs = [];
 const r6 = await chat(dCookie, { question: "Anything at the cap?" });
-ok(r6.evs.at(-1).code === "cap" && reqs.length === 0, "at $6: Haiku refused too, no API call");
+ok(r6.evs.at(-1).code === "cap" && reqs.length === 0, "at the limit: Haiku refused too, no API call");
 const bud = await (await fetch(`${BASE}/api/chat/budget`, { headers: { cookie: dCookie } })).json(); ok(bud.cap === 6 && !bud.sonnet_ok && !bud.haiku_ok, "budget endpoint", JSON.stringify(bud));
 
 // export for the answer-quality loop
