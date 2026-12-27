@@ -14,7 +14,7 @@ import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, renewed, safeEqual, sessionUser, setPassword } from "./auth";
 import { calibrateTick, tasteTick } from "./answerrun";
 import { writerTestTick } from "./writertest";
-import { briefHome, briefPage, briefTick } from "./brief";
+import { briefPage, briefTick } from "./brief";
 import { offTick } from "./briefoff";
 import { headroomJudgeTick, headroomTick } from "./headroom";
 import { pretestTick } from "./pretest";
@@ -57,7 +57,7 @@ import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
-import { tapRoute, boardFragment, gameFragment, gamePage, gamesPage, homeGames, nightPage, liveReadTick, queuedReadTick } from "./live";
+import { tapRoute, boardFragment, gameFragment, gamePage, gamesPage, nightPage, liveReadTick, queuedReadTick } from "./live";
 
 async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
@@ -282,7 +282,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const qm = url.pathname.match(/^\/q\/(\d+)$/);
     if (qm) {
       const runs = await runsOf(env, Number(qm[1]), user.id);
-      if (!runs.length) return page("Not found", `${nav("history")}<p>No such question.</p>`);
+      if (!runs.length) return page("Not found", `${nav("ask")}<p>No such question.</p>`);
       return questionPage(runs, await chatBudget(env), user.name);
     }
     if (url.pathname === "/account" && req.method === "GET") {
@@ -309,13 +309,13 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (bm) return briefPage(env, bm[2], new Date(), !!bm[1]);
     if (url.pathname === "/rankings") return rankingsPage(env);
     if (url.pathname === "/news") return newsPage(env, false);
-    if (url.pathname === "/games") return gamesPage(env, liveOpts.peek);
+    if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
     if (gn) return nightPage(env, gn[1], liveOpts.peek);
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
-    if (url.pathname === "/api/live/board") return frag(await boardFragment(env));
+    if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.id));
     const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
     if (lg) return frag(await gameFragment(env, lg[1], liveOpts));
     if (url.pathname === "/login") return new Response(null, { status: 302, headers: { location: "/" } });
@@ -327,11 +327,12 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         return new Response(null, { status: 303, headers: { location: "/admin" } });
       }
     }
-    if (url.pathname === "/") {
-      return askPage(user, await chatBudget(env), await homeGames(env), await briefHome(env), (await getSetting(env, "chat_modes")) === "1", (await getSetting(env, "chat_research")) === "1");
+    if (url.pathname === "/") return gamesPage(env, user.id, liveOpts.peek);
+    if (url.pathname === "/ask") {
+      return askPage(user, await chatBudget(env), (await getSetting(env, "chat_modes")) === "1", (await getSetting(env, "chat_research")) === "1");
     }
     if (req.method !== "GET" || url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
-    const gone = page("Not found", `${nav("none")}<h1>There's no page here</h1><p class="sub">Try <a href="/games">tonight's games</a> or <a href="/">ask a question</a>.</p>`);
+    const gone = page("Not found", `${nav("none")}<h1>There's no page here</h1><p class="sub">Try <a href="/">tonight's games</a> or <a href="/ask">ask a question</a>.</p>`);
     return new Response(gone.body, { status: 404, headers: gone.headers });
 }
 async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {

@@ -2,9 +2,11 @@
  * /news: what a fan would have read on r/nba, without the junk (Daston, Dec 27 2026: "replace my browing r/nba for daily nba info").
  * His layout: biggest first, five on top, then the rest, with an on-court / off-court switch.
  * Stories and their size come from bigStories. This file decides only the order (size, minus age), and which headline and link stand for a story.
+ * This morning's brief sits on top: he called the brief and the news "the same user job" (Dec 27 2026).
  * No video list: a "Most watched on YouTube" group was live for a few minutes on Dec 27 2026 and he hated it ("just like highlights and jokes"). Views reward clips, not news.
  * A visitor gets headlines and links. The opening lines of an article are shown only to someone signed in: they are another site's words.
  */
+import { BRIEF_HOME_CSS, briefHome } from "./brief";
 import { bigStories, headline, plain, sizeOf, type BigStory } from "./bigstories";
 import type { Env } from "./ingest";
 import { sourceLink } from "./kbnames";
@@ -92,14 +94,14 @@ function row(r: NewsRow, i: number, now: Date, visitor: boolean): string {
   const attr = `data-c="${r.court}" data-at="${Date.parse(r.at)}"`, cls = i < TOP ? "ns top" : "ns";
   if (r.game) return `<li class="${cls}" ${attr}><a class="nr" href="/game/${esc(r.game)}">${face}</a></li>`;
   const link = r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">Read the article</a>` : "";
-  const card = `${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}${r.link ? `<p class="src">From ${esc(r.source)}</p>` : ""}<div class="na">${link}<a class="btn ghost" href="/#ask=${encodeURIComponent(`What's the story here: ${r.title}`)}">Ask about it</a></div>`;
+  const card = `${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}${r.link ? `<p class="src">From ${esc(r.source)}</p>` : ""}<div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.title}`)}">Ask about it</a></div>`;
   return `<li class="${cls}" ${attr}>${opens("nr", face, typo(r.title), card)}</li>`;
 }
 
-export function renderNews(d: News, now: Date, visitor: boolean): string {
+export function renderNews(d: News, now: Date, visitor: boolean, brief = ""): string {
   const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000, li = d.rows.map((r, i) => row(r, i, now, visitor));
   if (li.length > TOP) li.splice(TOP, 0, `<li class="nmore"><h2>The rest</h2></li>`);
-  return `<h1>News</h1><p class="sub">Last three days. The order is our call.</p>${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
+  return `<h1>News</h1>${brief}<p class="sub">Last three days. The order is our call.</p>${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
 ${li.length ? `<div class="sg nsg" role="group" aria-label="Which stories"><button type="button" data-k="" aria-pressed="true"><span>All</span></button><button type="button" data-k="on" aria-pressed="false"><span>On the court</span></button><button type="button" data-k="off" aria-pressed="false"><span>Off the court</span></button></div>
 <ul class="nl" id="nl">${li.join("")}</ul><p class="sub" id="none" hidden>Nothing here in the last three days.</p>` : `<p>No NBA stories in the last three days.</p>`}`;
 }
@@ -114,5 +116,5 @@ const show=k=>{B.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k
 B.forEach(b=>b.onclick=()=>show(b.dataset.k));
 try{const n=Date.now(),v=JSON.parse(localStorage.getItem("newsSeen")||"null");let from=v&&v.from,last=v?v.last:0;if(v&&n-last>36e5)from=last;if(from)S.forEach(s=>{if(+s.dataset.at>from)s.querySelector(".nw").hidden=false});localStorage.setItem("newsSeen",JSON.stringify({from:from||0,last:n}))}catch(e){}}}`;
 
-export const newsHtml = (d: News, now: Date, visitor: boolean): Response => page("News", `${nav("news")}${renderNews(d, now, visitor)}`, { css: CSS, script: JS });
-export const newsPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => newsHtml(await savedNews(env), now, visitor);
+export const newsHtml = (d: News, now: Date, visitor: boolean, brief = ""): Response => page("News", `${nav("news")}${renderNews(d, now, visitor, brief)}`, { css: BRIEF_HOME_CSS + CSS, script: JS });
+export const newsPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => { const [d, brief] = await Promise.all([savedNews(env), briefHome(env, now)]); return newsHtml(d, now, visitor, brief); };

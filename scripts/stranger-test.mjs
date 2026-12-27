@@ -41,8 +41,8 @@ ok((await ask(null, { question: "who is best?" })).status === 401 && !(await pas
 set({ visitors: "on" });
 
 // 2. open: what a stranger sees
-for (const p of ["/", "/games", "/brief", "/brief/off", "/news", "/rankings", "/history", "/login"]) { const r = await go(p), t = await r.text(); ok(r.status === 200 && r.headers.get("x-robots-tag")?.includes("noindex"), `${p} opens, and stays out of search engines`, r.status); ok(!t.includes("/account") && !/PRIVATEKEY|\/item\//.test(t), `${p} has no private links`); }
-ok((await html("/")).includes("Sign in") && (await html("/")).includes('id="go"'), "a stranger can ask and can sign in");
+for (const p of ["/", "/ask", "/games", "/brief", "/brief/off", "/news", "/rankings", "/history", "/login"]) { const r = await go(p), t = await r.text(); ok(r.status === 200 && r.headers.get("x-robots-tag")?.includes("noindex"), `${p} opens, and stays out of search engines`, r.status); ok(!t.includes("/account") && !/PRIVATEKEY|\/item\//.test(t), `${p} has no private links`); }
+ok((await html("/")).includes("Sign in") && (await html("/ask")).includes('id="go"') && !(await html("/")).includes('data-to='), "a stranger can ask and can sign in");
 const secretItem = sql(`SELECT id FROM items WHERE title = 'Private episode ${uid}'`)[0].id, h = await ask(daston, { question: "Private question of the house " + uid, mode: "quick" }, "198.51.100.7");
 ok(h.done && longest(h.raw) > 300, "Daston asks as before, nothing is cut", h.raw?.slice(-200));
 for (const p of [`/item/${secretItem}`, "/api/search?q=kornet", "/api/search?tool=segments&q=kornet", "/admin", "/account", "/api/chat/budget", "/api/chat/export", `/q/${h.id}`, `/api/chat/run/${h.id}`, `/api/share/${h.id}`, `/api/chat/events?rid=${h.rid}`, "/api/jobs/status", "/api/kb/backup", `//item/${secretItem}`, `/item/${secretItem}/`, `/ITEM/${secretItem}`, `/%69tem/${secretItem}`]) {
@@ -76,13 +76,13 @@ sql("DELETE FROM visitor_asks"); { const got = await Promise.all(Array.from({ le
 sql("DELETE FROM visitor_asks"); sql("DELETE FROM spend_days"); slow = 300; set({ limit_visitor_day: 0.1 });
 { const ids = await Promise.all(Array.from({ length: 40 }, (_, i) => pass(null, "good", "192.0.2." + i))), got = await Promise.all(ids.map((c, i) => ask(c, { question: "drain " + i, mode: "quick" }, "192.0.2." + i))), spent = sql("SELECT COALESCE(SUM(usd),0) u FROM spend_days WHERE pot='visitor'")[0].u;
   ok(spent <= 0.1, "40 devices at once can't pass the visitor budget", spent); ok(got.filter((g) => g.done).length >= 1 && got.filter((g) => !g.done).length >= 20, "some are answered, the rest are told", got.filter((g) => g.done).length);
-  set({ limit_visitor_day: 0.02 }); const p = await html("/"); ok(p.includes("used up for now") && p.includes("Games") && (await go("/games")).status === 200, "budget gone: it says so, and the pages still open"); ok((await ask(v2, { question: "one more" }, "203.0.113.51")).status === 429, "and a question is refused");
+  set({ limit_visitor_day: 0.02 }); const p = await html("/ask"); ok(p.includes("used up for now") && p.includes("Games") && (await go("/games")).status === 200, "budget gone: it says so, and the pages still open"); ok((await ask(v2, { question: "one more" }, "203.0.113.51")).status === 429, "and a question is refused");
   ok((await ask(daston, { question: "Daston still can " + uid, mode: "quick" }, "198.51.100.7")).done, "Daston can still ask"); }
 slow = 0; sql("DELETE FROM jobs_settings WHERE key='limit_visitor_day'"); sql("DELETE FROM visitor_asks"); sql("UPDATE chat_runs SET status='error' WHERE status='running'");
 
 // 7. the pause button, and who may press it
 ok((await go("/admin", { cookie: deanna })).status === 404 && (await go("/admin/visitors", { cookie: deanna, form: true, body: { asking: "paused" } })).status === 404, "Admin is Daston's only");
-ok((await go("/admin/visitors", { cookie: daston, form: true, body: { asking: "paused" } })).status === 303 && (await ask(v2, { question: "while paused" }, "203.0.113.51")).status === 429 && (await html("/")).includes("paused right now") && (await go("/games")).status === 200, "paused: questions stop, pages stay");
+ok((await go("/admin/visitors", { cookie: daston, form: true, body: { asking: "paused" } })).status === 303 && (await ask(v2, { question: "while paused" }, "203.0.113.51")).status === 429 && (await html("/ask")).includes("paused right now") && (await go("/games")).status === 200, "paused: questions stop, pages stay");
 await go("/admin/visitors", { cookie: daston, form: true, body: { asking: "on" } }); ok((await html("/admin", { cookie: daston })).includes("Pause visitor questions"), "and back on");
 
 // 8. odd input
