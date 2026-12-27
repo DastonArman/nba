@@ -200,7 +200,7 @@ Give JSON:
 - verdict: one or two short sentences, 35 words at most. The real reason, not the score.
 - shade: the full name of one player marked [can be shaded] whose minutes on or off the floor best show the story, or "" when none does. Only pick a player whose minutes are part of the verdict or of one of your first two reasons. The page shades those minutes on the chart of the lead.
 - reasons: 3 to 5, biggest first. head: the point as a full sentence, 14 words at most. text: the evidence and how it worked, 2 to 4 short sentences, 60 words at most. used: ids of the clips it rests on, like ["Q1","C4"], or [].
-- players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, a different fact from that stat and from the reasons above. The winner can have players who hurt, the loser players who helped.
+- players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, a different fact from that stat and from the reasons above. For a "hurt" player, both the stat and the detail must show the damage: missed shots, turnovers, fouls, what the other team did with them on the floor. Never a good number alone, like "9 assists": say what went wrong. The winner can have players who hurt, the loser players who helped.
 - last: 1 to 3 items on whether this was one night or something real. head is one of "Likely to last", "Should ease", "Mostly luck", "Debated". text: 45 words at most. used as above.
 
 The voice, with invented teams and people. Never reuse these facts:
@@ -235,17 +235,21 @@ export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; w
   say("verdict", lineTrouble(d.verdict, n, r)); if (words(d.verdict) > 45) say("verdict", ["the verdict is too long: 35 words at most"]);
   d.reasons.forEach((x, i) => { say(`reasons.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r)]); if (words(x.text) > 85) say(`reasons.${i}`, ["too long: 60 words at most"]); });
   d.last.forEach((x, i) => say(`last.${i}`, lineTrouble(x.text, n, r)));
-  d.players.forEach((x, i) => { const p = r.players.find((q) => q.full === x.name); if (!p) say(`players.${i}`, [`${x.name} did not play`]); else say(`players.${i}`, lineTrouble(`${last(p.full)}: ${x.detail}`, n, r)); });
+  d.players.forEach((x, i) => { const p = r.players.find((q) => q.full === x.name); if (!p) say(`players.${i}`, [`${x.name} did not play`]); else say(`players.${i}`, [...lineTrouble(`${last(p.full)}: ${x.detail}`, n, r), ...(x.effect === "hurt" && x.detail.trim() && !WRONG.test(x.detail) ? [`${x.name} is listed as hurt, but the detail never says what went wrong`] : [])]); });
   return out;
 }
 const STAT: Record<string, (p: GameReport["players"][0]) => string> = { points: (p) => `${p.pts} pts`, rebounds: (p) => `${p.reb} reb`, assists: (p) => `${p.ast} ast`, turnovers: (p) => `${p.to} TO`, "plus-minus": (p) => signed(p.pm), shooting: (p) => `${p.fgm} of ${p.fga}`, threes: (p) => `${p.tpm} of ${p.tpa} 3s`, "free throws": (p) => `${p.ftm} of ${p.fta} FT` };
 const clean = (s: string) => s.replace(/\s*\[(?:[QCB]\d+(?:,\s*)?)+\]/g, "").replace(/\s*—\s*/g, ", ").replace(/\s+/g, " ").trim();
+/** Does a line under Hurt say what went wrong? "9 assists" alone reads like praise. */
+const WRONG = /\b(?:but|only|just|despite|without|not|never|no|none|couldn't|didn't|wasn't|miss\w*|turnovers?|turned|fouls?|fouled|foul(?:ing)?|lost|los(?:e|ing)|outscored|trailed|struggl\w*|poor\w*|cold|empty|bad\w*|beaten|burned|exposed|targeted|hunted|late|blocked|stripped|forced|fail\w*|allowed|gave|scoreless|quiet|limited|held|short|injur\w*|ejected|benched|\d+ of \d+)\b/i;
+/** The big number beside a hurt player: the writer's pick when it can show harm, else the worst thing in the box score. */
+const hurtStat = (stat: string, p: GameReport["players"][number]) => !["points", "rebounds", "assists"].includes(stat) ? stat : p.pm <= -5 ? "plus-minus" : p.fga >= 6 && p.fgm / p.fga < 0.4 ? "shooting" : p.to >= 4 ? "turnovers" : p.pm < 0 ? "plus-minus" : "shooting";
 /** The page's version of a draft, without the parts that failed the check. Null when too little is left to be an explanation. Player numbers come from the box score, never from the writer. */
 export function finish(d: Draft, bad: { at: string }[], n: Notes, r: GameReport): GameStory | null {
   const drop = new Set(bad.map((b) => b.at)); if (drop.has("verdict")) return null;
   const reasons = d.reasons.filter((_, i) => !drop.has(`reasons.${i}`)).slice(0, 5), lasts = d.last.filter((_, i) => !drop.has(`last.${i}`)).slice(0, 3); if (reasons.length < 2) return null;
-  const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); const free = (k: string) => !new RegExp(`\\b${/\d+( of \d+)?/.exec(STAT[k](p))?.[0]}\\b`).test(x.detail), key = [x.stat, ...(p.pts >= 8 ? ["points"] : []), "shooting"].find(free) ?? x.stat; // the big number and the line under it never say the same thing
-    return [{ id: p.id, side: p.side, effect: x.effect === "hurt" ? "hurt" : "helped", key: STAT[key](p), detail: drop.has(`players.${i}`) ? "" : clean(x.detail) }]; });
+  const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); const free = (k: string) => !new RegExp(`\\b${/\d+( of \d+)?/.exec(STAT[k](p))?.[0]}\\b`).test(x.detail), hurt = x.effect === "hurt", key = [hurt ? hurtStat(x.stat, p) : x.stat, ...(hurt ? (p.pm < 0 ? ["plus-minus"] : ["turnovers"]) : p.pts >= 8 ? ["points"] : []), "shooting"].find(free) ?? x.stat; // the big number and the line under it never say the same thing
+    return [{ id: p.id, side: p.side, effect: hurt ? "hurt" : "helped", key: STAT[key](p), detail: drop.has(`players.${i}`) ? "" : clean(x.detail) }]; });
   const used = new Set([...reasons, ...lasts].flatMap((x) => x.used)), src = new Map<string, StorySource>(); for (const c of n.clips) if (used.has(c.id)) src.set(`${c.source.name}|${c.source.date}|${c.source.url}`, c.source);
   const pt = (x: Point) => ({ head: clean(x.head), text: clean(x.text) });
   return { v: STORY_V, verdict: clean(d.verdict), reasons: reasons.map(pt), players, last: lasts.map(pt), shade: n.shades.get(d.shade) ?? null, sources: [...src.values()] };
