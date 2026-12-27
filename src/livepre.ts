@@ -4,6 +4,7 @@
  * Built only the first time someone opens that game, then saved.
  */
 import type { Env } from "./ingest";
+import { anthropicUrl, paidFetch } from "./spend";
 import { esc } from "./ui";
 import { MODELS, PRICES } from "./kbreplay";
 import type { Side } from "./live";
@@ -35,7 +36,7 @@ export const BUILD_S = 300;
 export async function callHaiku(env: Env, system: string, user: string, schema: object = READ_SCHEMA, o: { model?: string; think?: boolean } = {}): Promise<{ data: any; usd: number }> {
   const model = o.model ?? MODELS.haiku;
   if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY not set");
-  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, {
+  const res = await paidFetch(env, anthropicUrl(env), {
     method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model, max_tokens: o.think ? 16000 : 8000, system, thinking: { type: o.think ? "adaptive" : "disabled" }, output_config: { effort: o.think ? "medium" : "low", format: { type: "json_schema", schema } }, messages: [{ role: "user", content: user }] }),
   });

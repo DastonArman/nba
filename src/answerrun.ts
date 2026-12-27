@@ -3,6 +3,7 @@
  * and by the taste test queue (table taste_runs), where every arm can be handed the same saved research.
  */
 import type { Env } from "./ingest";
+import { aiOf, anthropicUrl, paidFetch } from "./spend";
 import { getSetting, setSetting } from "./jobs";
 import { MODELS, PRICES } from "./kbreplay";
 import { getEvidence } from "./kbevidence";
@@ -112,8 +113,8 @@ export async function turnTexts(env: Env, pack: AnswerPack): Promise<Map<number,
 }
 /** The model half of the quote check caught 10 of 20 planted errors and flagged 5 of 20 good quotes (Dec 22 2026), so it stays off. The code half always runs. */
 export const judgeFor = async (env: Env): Promise<Judge | null> => ((await getSetting(env, "guard_judge")) === "1" ? ossJudge(env) : null);
-const ossJudge = (env: Env): Judge | null => (env as any).AI ? async (items) => {
-  const out: any = await Promise.race([(env as any).AI.run("@cf/openai/gpt-oss-120b", { input: JUDGE_PROMPT(items), reasoning: { effort: "low" }, max_output_tokens: 2500 }), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))]);
+const ossJudge = (env: Env): Judge | null => aiOf(env) ? async (items) => {
+  const out: any = await Promise.race([aiOf(env)!.run("@cf/openai/gpt-oss-120b", { input: JUDGE_PROMPT(items), reasoning: { effort: "low" }, max_output_tokens: 2500 }), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))]);
   return parseVerdicts((out?.output ?? []).filter((o: any) => o.type === "message").map((o: any) => (o.content ?? []).map((c: any) => c.text).join("")).join(""), items.length);
 } : null;
 
@@ -152,7 +153,7 @@ export const factCheck = (env: Env, draft: string, pack: AnswerPack, question: s
 
 const styleFor = async (env: Env, ver: string | null): Promise<StyleOver> => { if (ver === "quick1") return QUICK_STYLE; const v = ver ? await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(`taste:style:${ver}`).first<{ value: string }>() : null; if (ver && !v) throw new Error(`no style ${ver}`); return v ? JSON.parse(v.value) : {}; };
 async function writeOnce(env: Env, model: string, pack: AnswerPack, question: string, effort: string, over: StyleOver): Promise<{ text: string; cited: Map<number, string>; inTok: number; outTok: number; usd: number; written: string; check: Checked | null; checkMs: number }> {
-  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(180_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
+  const res = await paidFetch(env, anthropicUrl(env), { method: "POST", signal: AbortSignal.timeout(180_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model, max_tokens: 16000, system: packSystem(pack.plan.kind, today(), null, over, pack.plan.deep), messages: packMessage(pack, question), thinking: { type: "adaptive" }, output_config: { effort } }) });
   if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const j: any = await res.json(), written = (j.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");

@@ -1,4 +1,5 @@
 import { visibleCond } from "./kbchange";
+import { aiOf } from "./spend";
 import { meaningHits, rrf } from "./kbembed";
 import { passageLists, type PassageHit } from "./kbpassages";
 import type { Env } from "./ingest";
@@ -145,7 +146,7 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
     } catch { /* keep the fused order */ }
   }
   let order = fusedAll.slice(0, limit + 10); // a few spare so folding adjacent turns can refill the page
-  const ai = (env as any).AI, query = String(qtext ?? "");
+  const ai = aiOf(env), query = String(qtext ?? "");
   if (ai && query && fusedAll.length > 1 && variant !== "none") {
     try {
       const need = fusedAll.filter((id) => !best.has(id));

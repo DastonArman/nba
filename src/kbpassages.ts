@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { aiOf } from "./spend";
 import { enqueue, type Handler } from "./jobs";
 import { visibleCond } from "./kbchange";
 import { EMBED_MODEL, DIMS } from "./kbembed";
@@ -42,7 +43,7 @@ export async function passageStep(env: Env): Promise<{ action: string; more: boo
     for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
     return { action: `cut ${stmts.length} passages from ${todo.length} turns`, more: true };
   }
-  const ai = (env as any).AI, vec = (env as any).VECW;
+  const ai = aiOf(env), vec = (env as any).VECW;
   if (!ai || !vec) return { action: "no AI or VECW binding", more: false };
   const used = (await env.DB.prepare("SELECT neurons FROM kb_embed_usage WHERE day = ?").bind(day() + 1).first<{ neurons: number }>())?.neurons ?? 0; // day+1 = passage ledger, separate from the digest/block/position one
   if (used > DAILY_PASSAGE_NEURONS) return { action: `guard: ${used.toFixed(0)} passage neurons today`, more: false };
@@ -104,7 +105,7 @@ export async function passageLists(env: Env, query: string, f: { show?: string; 
     try { kw = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE passages_fts MATCH ? AND ${where.join(" AND ")} ORDER BY bm25(passages_fts) LIMIT 60`).bind(match, ...args).all<any>()).results.map((r) => ({ ...r, via: "kw" as const })); } catch { /* passages not migrated */ }
   }
   let vecs: PassageHit[] = [];
-  const ai = (env as any).AI, vec = (env as any).VECW;
+  const ai = aiOf(env), vec = (env as any).VECW;
   if (ai && vec) {
     try {
       const e = await ai.run(EMBED_MODEL, { text: [query.slice(0, 500)] });

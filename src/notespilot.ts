@@ -6,6 +6,7 @@
  * nothing on the site reads them. A guess above CAP_USD stops the run before any call. Result: kb_report notes_pilot:result.
  */
 import type { Env } from "./ingest";
+import { anthropicUrl, paidFetch, settleBatch } from "./spend";
 import { getSetting, setSetting } from "./jobs";
 import { buildP2, gatePosition, loadTurns, p2Sys, parseJson, type Block, type Prior } from "./kb";
 
@@ -23,7 +24,7 @@ const get = async <T,>(env: Env, key: string): Promise<T | null> => { const r = 
 async function anth(env: Env, path: string, init: RequestInit = {}): Promise<Response> {
   const key = (env as any).ANTHROPIC_API_KEY;
   if (!key) throw new Error("ANTHROPIC_API_KEY missing");
-  const r = await fetch((((env as any).ANTHROPIC_BASE as string | undefined) ?? "https://api.anthropic.com") + path, { ...init, headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", ...(init.headers ?? {}) } });
+  const r = await paidFetch(env, anthropicUrl(env, path), { ...init, headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", ...(init.headers ?? {}) } });
   if (!r.ok) throw new Error(`anthropic ${r.status} ${(await r.text()).slice(0, 300)}`);
   return r;
 }
@@ -76,7 +77,7 @@ async function finish(env: Env, st: State): Promise<void> {
     perBlock.push({ block: blockId, item: b.item_id, words: b.words, sonnet: n, sonnet_rejected: rej, haiku: h?.n ?? 0, haiku_headline: h?.hl ?? 0 });
   }
   const haiku = await env.DB.prepare("SELECT COUNT(*) n FROM positions WHERE variant = 'main' AND item_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(st.items)).first<{ n: number }>();
-  const usd = usdOf(inTok, outTok);
+  const usd = usdOf(inTok, outTok); await settleBatch(env, st.batch_id, usd);
   await put(env, RESULT, {
     at: new Date().toISOString(), model: MODEL, items: st.items, blocks: st.blocks, failed, in_tok: inTok, out_tok: outTok,
     usd_batch: +usd.toFixed(4), usd_per_1k_input_tok: +((usd / Math.max(1, inTok)) * 1000).toFixed(5), guess_usd: st.guess_usd,

@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { aiOf } from "./spend";
 import { enqueue, type Handler } from "./jobs";
 import { visibleCond } from "./kbchange";
 
@@ -40,7 +41,7 @@ async function pending(env: Env, limit: number): Promise<{ vec_id: string; kind:
 
 export async function embedBatch(env: Env): Promise<{ action: string; more: boolean }> {
   for (const d of EMBED_DDL) await env.DB.prepare(d).run();
-  const ai = (env as any).AI, vec = (env as any).VEC;
+  const ai = aiOf(env), vec = (env as any).VEC;
   if (!ai || !vec) return { action: "no AI or VEC binding", more: false };
   const stored = (await env.DB.prepare("SELECT COUNT(*) n FROM kb_embedded").first<{ n: number }>())?.n ?? 0;
   if ((stored + BATCH) * DIMS > STORED_DIMS_CAP) return { action: `guard: ${stored * DIMS} stored dims, cap ${STORED_DIMS_CAP}`, more: false };
@@ -63,7 +64,7 @@ export async function embedBatch(env: Env): Promise<{ action: string; more: bool
 
 /** Meaning hits for a query, best first: [{ key: 'b12', score, kind, ref }]. Empty list when Vectorize or AI is unavailable. */
 export async function meaningHits(env: Env, query: string, k = 12): Promise<{ key: string; score: number; kind: string; ref: number; item_id: number }[]> {
-  const ai = (env as any).AI, vec = (env as any).VEC; if (!ai || !vec) return [];
+  const ai = aiOf(env), vec = (env as any).VEC; if (!ai || !vec) return [];
   try {
     const out = await ai.run(EMBED_MODEL, { text: [query.slice(0, 500)] });
     const res = await vec.query(out.data[0], { topK: k, returnMetadata: "all" });

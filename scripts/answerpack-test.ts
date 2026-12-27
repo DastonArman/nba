@@ -1,3 +1,4 @@
+import { spendDb } from "./fixtures/spend-db";
 import { askLine, withRest, keepPicked, pickAndWrite, readLive, PICK_MAX, spoken, withBackup } from "../src/answerwriter";
 import { GROUPED } from "../src/answertheme";
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
@@ -312,7 +313,7 @@ const main = async () => {
   { const P = (i: number): any => ({ seg: i, item: 1, idx: i, speaker: "A", show: "S", episode: "E", date: "2026-12-01", link: null, text: `line ${i} about defense`, before: null, tier: 0, rated: "", why: "", probably: false, relayed: null, score: i });
     const pk: any = byTheme({ plan: { kind: "why" }, built: "2026-12-22T00:00:00Z", season_start: "2026-10-20", subjects: [], passages: Array.from({ length: 40 }, (_, i) => P(i)), notes: [{ title: "Stats", text: "x" }], chars: 0, dropped: 0, ms: {} } as any);
     const good = { choices: [{ message: { content: "**They defend.** " + "x".repeat(60) + " [1]" }, finish_reason: "stop" }], usage: { prompt_tokens: 1000, completion_tokens: 100 } }, blank = { choices: [{ message: { content: "" }, finish_reason: "length" }], usage: { prompt_tokens: 1000, completion_tokens: 100 } };
-    const sent: any[] = [], env = (...rs: any[]): any => ({ AI: { run: async (_m: string, i: any) => { sent.push(i); const r = rs.shift(); if (r instanceof Error) throw r; return r; } } }), pick: any = async () => ({ data: { passages: [3, 9, 9, 1, 12, 20, 999, 40] }, usd: 0.004 });
+    const sent: any[] = [], DB = spendDb(), env = (...rs: any[]): any => ({ DB, AI: { run: async (_m: string, i: any) => { sent.push(i); const r = rs.shift(); if (r instanceof Error) throw r; return r; } } }), pick: any = async () => ({ data: { passages: [3, 9, 9, 1, 12, 20, 999, 40] }, usd: 0.004 });
     const k = keepPicked(pk, [3, 9, 9, 1, 12, 20, 999, 40]);
     ok(k.passages.length === 6 && k.notes.filter((x: any) => x.title === GROUPED).length === 1 && k.notes.find((x: any) => x.title === GROUPED)!.text.includes("to [6]"), "the pick keeps each passage once and renumbers the groups", k.notes);
     ok(keepPicked(pk, []).passages.length === PICK_MAX, "an empty pick uses the best-scored passages");
@@ -336,11 +337,11 @@ const main = async () => {
       const wire = chunk(body) + chunk("More of it.", "stop") + `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 900, completion_tokens: 40 } })}\n\ndata: [DONE]`, bytes = new TextEncoder().encode(wire), cut = wire.indexOf("é") + 1; let heard = "";
       const r = await readLive(new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, cut)); c.enqueue(bytes.slice(cut)); c.close(); } }), (d) => { heard += d; });
       ok(r.text === body + "More of it." && heard === r.text && r.stop === "stop" && r.inTok === 900 && r.outTok === 40, "a streamed answer reads the same, even when a letter is split between two parts", r); ok((await readLive(good, () => undefined)).text.length > 40, "a reply that comes whole still works");
-      const ev: string[] = [], live = { text: (d: string) => { ev.push(d); }, restart: () => { ev.push("RESTART"); } }, two = [sse([chunk("Half an ans", "length")]), sse([chunk(body, "stop")])], w = await pickAndWrite({ AI: { run: async () => two.shift() } } as any, pk, "q", "today", null, {}, undefined, pick, { live });
+      const ev: string[] = [], live = { text: (d: string) => { ev.push(d); }, restart: () => { ev.push("RESTART"); } }, two = [sse([chunk("Half an ans", "length")]), sse([chunk(body, "stop")])], w = await pickAndWrite({ DB, AI: { run: async () => two.shift() } } as any, pk, "q", "today", null, {}, undefined, pick, { live });
       ok(ev.join("|") === `Half an ans|RESTART|${body}` && w.text === body && w.tries === 2 && w.inTok > 0, "a failed try is wiped before the next one shows", ev); }
     sent.length = 0; const std = await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, pick), fast = await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, pick, { fast: true });
     ok(!("service_tier" in sent[0]) && sent[1].service_tier === "fast" && Math.abs(fast.usd - 0.004 - 2 * (std.usd - 0.004)) < 1e-9, "the fast tier is asked for only when wanted, and counted at twice the price", sent.map((x) => x.service_tier));
-    const slow: any = { AI: { run: () => new Promise((r) => setTimeout(() => r(good), 60)) } }; ok(await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 10 }).then(() => false, (e) => String(e).includes("timed out")) && (await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 900 })).tries === 1, "the wait limit can be set");
+    const slow: any = { DB, AI: { run: () => new Promise((r) => setTimeout(() => r(good), 60)) } }; ok(await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 10 }).then(() => false, (e) => String(e).includes("timed out")) && (await pickAndWrite(slow, pk, "q", "today", null, {}, undefined, pick, { waitMs: 900 })).tries === 1, "the wait limit can be set");
     const bad = await pickAndWrite(env(blank, new Error("down")), pk, "q", "today", null, {}, undefined, pick).then(() => null, (e) => e);
     ok(bad && bad.usd > 0.004, "two failures raise an error that carries the cost", bad);
     ok((await pickAndWrite(env(good), pk, "q", "today", null, {}, undefined, (async () => { throw new Error("x"); }) as any)).pack.passages.length === PICK_MAX, "a failed pick still gets an answer"); }

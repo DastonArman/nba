@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { geminiUrl, paidFetch } from "./spend";
 import { enqueue, JobError, type Handler } from "./jobs";
 
 /**
@@ -60,7 +61,7 @@ needs_context: would the quotes mislead without the surrounding turns?`;
 async function callGemini(env: Env, prompt: string): Promise<{ text: string; usd: number }> {
   const key = env.GEMINI_API_KEY; if (!key) throw new JobError("GEMINI_API_KEY missing", false);
   const model = (env as any).GEMINI_JUDGE_MODEL ?? "gemini-3.5-flash-lite";
-  const r = await fetch(`${env.GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 400 } }) });
+  const r = await paidFetch(env, geminiUrl(env, model), { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0, maxOutputTokens: 400 } }) });
   if (!r.ok) throw new JobError(`gemini ${r.status}`, [408, 429, 500, 502, 503, 504].includes(r.status));
   const j: any = await r.json();
   const u = j.usageMetadata ?? {};

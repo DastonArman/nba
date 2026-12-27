@@ -1,4 +1,5 @@
 import { Env, ingestItems } from "./ingest";
+import { aiOf } from "./spend";
 
 const MODEL = "@cf/openai/whisper-large-v3-turbo";
 const USD_PER_MIN = 0.000513; // developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo, checked 2026-12-05
@@ -50,7 +51,8 @@ export async function status(env: WhisperEnv) {
 
 /** Transcribe up to CHUNKS_PER_STEP chunks of the oldest pending job. Hard-stops at the spend cap. */
 export async function step(env: WhisperEnv) {
-  if (!env.AI) return { ok: false, reason: "AI binding missing" };
+  const ai = aiOf(env);
+  if (!ai) return { ok: false, reason: "AI binding missing" };
   const limit = cap(env);
   if (limit <= 0) return { ok: false, reason: "disabled: WHISPER_MAX_USD not set" };
   const job = await env.DB.prepare("SELECT * FROM whisper_jobs WHERE status='pending' ORDER BY published_at DESC LIMIT 1").first<any>();
@@ -75,7 +77,7 @@ export async function step(env: WhisperEnv) {
       if (r.status !== 206 && r.status !== 200) throw new Error(`audio fetch ${r.status}`);
       const buf = new Uint8Array(await r.arrayBuffer());
       let b64 = ""; for (let k = 0; k < buf.length; k += 0x8000) b64 += String.fromCharCode(...buf.subarray(k, k + 0x8000));
-      const out = await env.AI.run(MODEL, { audio: btoa(b64) });
+      const out = await ai.run(MODEL, { audio: btoa(b64) });
       const t = (out.text ?? "").trim();
       if (t) text += (text ? "\n\n" : "") + `[~${mmss((pos / total) * duration)}] ${t}`;
       pos = end + 1; usd += cost; total_spent += cost;

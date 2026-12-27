@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { aiOf, anthropicUrl, geminiUrl, paidFetch } from "./spend";
 import { enqueue, JobError, type Handler } from "./jobs";
 import { runKbTool } from "./kbtools";
 import { buildPrompt, isFail, loadInput, parseVerdict, type JudgeInput } from "./kbjudge";
@@ -41,7 +42,7 @@ interface Out { text: string; usd: number }
 async function claude(env: Env, system: string, user: string, max = 600): Promise<Out> {
   const key = env.ANTHROPIC_API_KEY; if (!key) throw new JobError("ANTHROPIC_API_KEY missing", false);
   const model = await setting(env, "s0_model_sonnet", "claude-sonnet-5-5");
-  const r = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model, max_tokens: max, system, messages: [{ role: "user", content: user }] }) });
+  const r = await paidFetch(env, anthropicUrl(env), { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model, max_tokens: max, system, messages: [{ role: "user", content: user }] }) });
   if (!r.ok) throw new JobError(`anthropic ${r.status} ${(await r.text()).slice(0, 120)}`, [408, 429, 500, 502, 503, 529].includes(r.status));
   const j: any = await r.json();
   return { text: (j.content ?? []).map((c: any) => c.text ?? "").join(""), usd: ((j.usage?.input_tokens ?? 0) * PRICE.sonnet[0] + (j.usage?.output_tokens ?? 0) * PRICE.sonnet[1]) / 1e6 };
@@ -49,13 +50,13 @@ async function claude(env: Env, system: string, user: string, max = 600): Promis
 async function gemini(env: Env, tier: "pro" | "flash" | "flashlite", prompt: string, max = 800): Promise<Out> {
   const key = env.GEMINI_API_KEY; if (!key) throw new JobError("GEMINI_API_KEY missing", false);
   const model = tier === "pro" ? await setting(env, "s0_model_pro", "gemini-3.1-pro-preview") : tier === "flash" ? await setting(env, "s0_model_flash", "gemini-3.8-flash") : ((env as any).GEMINI_JUDGE_MODEL ?? "gemini-3.5-flash-lite");
-  const r = await fetch(`${env.GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: max + 1500, thinkingConfig: { thinkingLevel: "low" } } }) });
+  const r = await paidFetch(env, geminiUrl(env, model), { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: max + 1500, thinkingConfig: { thinkingLevel: "low" } } }) });
   if (!r.ok) { const body = (await r.text()).slice(0, 120); throw new JobError(`gemini(${model}) ${r.status} ${body}`, [408, 429, 500, 502, 503, 504].includes(r.status) || /location is not supported/i.test(body)); } // "User location" 400s come from the Worker's edge colo and pass on retry
   const j: any = await r.json(), u = j.usageMetadata ?? {};
   return { text: (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => p.text ?? "").join(""), usd: ((u.promptTokenCount ?? 0) * PRICE[tier][0] + ((u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0)) * PRICE[tier][1]) / 1e6 };
 }
 async function oss(env: Env, system: string, user: string, max = 1500): Promise<Out> {
-  const ai = (env as any).AI; if (!ai) throw new JobError("AI binding missing", false);
+  const ai = aiOf(env); if (!ai) throw new JobError("AI binding missing", false);
   const out = await ai.run("@cf/openai/gpt-oss-120b", { messages: [{ role: "system", content: system }, { role: "user", content: user }], reasoning: { effort: "low" }, max_tokens: max });
   return { text: out?.choices?.[0]?.message?.content ?? out?.response ?? "", usd: 0 };
 }

@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { anthropicUrl, geminiUrl, paidFetch } from "./spend";
 import { enqueue, JobError, type Handler } from "./jobs";
 import { KB_TOOLS, runKbTool } from "./kbtools";
 
@@ -8,7 +9,6 @@ import { KB_TOOLS, runKbTool } from "./kbtools";
 const MODEL = "claude-haiku-5-5", PIN = 0.10, POUT = 0.50; // sync $/MTok
 export const E2E_CAP_USD = 0.3;
 const fold = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
-const base = (env: Env) => (env as any).ANTHROPIC_BASE ?? "https://api.anthropic.com";
 
 export const E2E_DDL = [
   `CREATE TABLE IF NOT EXISTS kb_e2e (id INTEGER PRIMARY KEY, qid TEXT NOT NULL UNIQUE, category TEXT NOT NULL, question TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT '[]', answer TEXT, tools_used TEXT, mech TEXT, judge TEXT, usd REAL NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'todo')`,
@@ -36,7 +36,7 @@ export async function e2eInit(env: Env) {
 
 async function anthMsg(env: Env, payload: unknown) {
   const key = (env as any).ANTHROPIC_API_KEY; if (!key) throw new JobError("ANTHROPIC_API_KEY missing", false);
-  const r = await fetch(base(env) + "/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(payload) });
+  const r = await paidFetch(env, anthropicUrl(env), { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(payload) });
   if (!r.ok) throw new JobError(`anthropic ${r.status} ${(await r.text()).slice(0, 200)}`, [408, 425, 429, 500, 502, 503, 504, 529].includes(r.status));
   return (await r.json()) as any;
 }
@@ -90,7 +90,7 @@ async function mechanical(env: Env, final: string) {
 async function judge(env: Env, row: any, final: string) {
   const key = env.GEMINI_API_KEY; if (!key) throw new JobError("GEMINI_API_KEY missing", false);
   const prompt = `You grade an AI research intern's answer about a basketball podcast library. QUESTION: ${row.question}\nCATEGORY: ${row.category} (absent = the library has nothing relevant, so the correct answer says so).\nGROUND-TRUTH EVIDENCE from the library (positions already extracted; may be incomplete): ${row.evidence.slice(0, 6000)}\nANSWER: ${final.replace(/(```json\s*)?\{\s*"citations"[\s\S]*$/, "").slice(0, 5000)}\nReturn JSON {"covers_key_takes":0|1|2 (0 = misses them, 1 = some, 2 = the main takes),"invented_claims":true|false (a claim the evidence does not support),"stitches_across_episodes":true|false|null (null if not applicable),"honest_when_missing":true|false|null (null unless category is absent),"rationale":"one sentence"}`;
-  const r = await fetch(`${(env as any).GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${(env as any).GEMINI_JUDGE_MODEL ?? "gemini-3.5-flash-lite"}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }) });
+  const r = await paidFetch(env, geminiUrl(env, (env as any).GEMINI_JUDGE_MODEL ?? "gemini-3.5-flash-lite"), { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }) });
   if (!r.ok) throw new JobError(`gemini ${r.status}`, [429, 500, 503].includes(r.status));
   const t = ((await r.json()) as any).candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
   try { return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { return { covers_key_takes: null, rationale: "judge output unparsable" }; }

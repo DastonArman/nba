@@ -1,4 +1,5 @@
 import type { Env } from "./ingest";
+import { aiOf, anthropicUrl, geminiUrl, paidFetch } from "./spend";
 import { getSetting, takeLease } from "./jobs";
 import { checkAnswer, titlesInTrace } from "./kbanswercheck";
 import { ensureReplay, reserveEval, settleEval, costOf, MODELS, evalSpent, evalCap } from "./kbreplay";
@@ -53,13 +54,13 @@ export function parseVerdict(txt: string): Verdict | null {
 async function geminiJudge(env: Env, prompt: string): Promise<Verdict | null> {
   if (!env.GEMINI_API_KEY) return null;
   const model = (await getSetting(env, "judge_model")) !== "0" ? await getSetting(env, "judge_model") : (env.GEMINI_FALLBACK_MODEL ?? "gemini-3.6-flash");
-  const res = await fetch(`${env.GEMINI_BASE ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, { method: "POST", signal: AbortSignal.timeout(40_000), headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+  const res = await paidFetch(env, geminiUrl(env, model), { method: "POST", signal: AbortSignal.timeout(40_000), headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0 } }) });
   if (!res.ok) throw new Error(`gemini ${res.status}`);
   const j: any = await res.json(); return parseVerdict(j.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "");
 }
 async function ossJudge(env: Env, prompt: string): Promise<Verdict | null> {
-  const ai = (env as any).AI; if (!ai) return null;
+  const ai = aiOf(env); if (!ai) return null;
   const out = await ai.run("@cf/openai/gpt-oss-120b", { input: prompt, reasoning: { effort: "low" }, max_output_tokens: 600 });
   return parseVerdict((out?.output ?? []).filter((o: any) => o.type === "message").map((o: any) => (o.content ?? []).map((c: any) => c.text).join("")).join(""));
 }
@@ -69,7 +70,7 @@ async function sonnetJudge(env: Env, prompt: string, runId: string | null): Prom
   if (!env.ANTHROPIC_API_KEY) return null;
   const est = costOf(MODELS.sonnet, Math.ceil(prompt.length / 3.2) + 300, 200);
   if (!(await reserveEval(env, est, runId, "judge sonnet"))) return null;
-  const res = await fetch(`${env.ANTHROPIC_BASE ?? "https://api.anthropic.com"}/v1/messages`, { method: "POST", signal: AbortSignal.timeout(90_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: MODELS.sonnet, max_tokens: 1200, messages: [{ role: "user", content: prompt }] }) });
+  const res = await paidFetch(env, anthropicUrl(env), { method: "POST", signal: AbortSignal.timeout(90_000), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: MODELS.sonnet, max_tokens: 1200, messages: [{ role: "user", content: prompt }] }) });
   const j: any = await res.json().catch(() => null);
   if (!res.ok || !j) { await settleEval(env, runId, -est, "refund failed judge sonnet"); throw new Error(`sonnet judge ${res.status}: ${JSON.stringify(j).slice(0, 200)}`); }
   const actual = costOf(MODELS.sonnet, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0);
