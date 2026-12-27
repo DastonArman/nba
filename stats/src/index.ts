@@ -19,6 +19,8 @@ import { fetchRetry } from "./retry";
 import { catchUp } from "./daily";
 import { freshness } from "./freshness";
 
+/** Same text as in wrangler.toml. */
+const PAST_CRON = "*/10 * * * *";
 export interface Env { DB: D1Database; STATS_TOKEN: string }
 
 const UA = "nba-stats-personal/0.1";
@@ -179,6 +181,7 @@ export default {
   },
   async scheduled(e: ScheduledController, env: Env) {
     const safe = async (f: () => Promise<unknown>) => { try { await f(); } catch (err) { console.error("stats job failed:", err); } };
+    if (e.cron === PAST_CRON) return void await safe(() => fillPast(env, getJson, { max: 150 })); // past seasons' plays; take the cron out once they are all in
     if (e.cron === "30 10 * * *") {
       await safe(() => runEspn(env)); await safe(() => runBoxscores(env, getJson, etDate(-1)));
       await safe(() => fillPlays(env, getJson)); await safe(() => fillQuotes(env, getText)); // 5:30 AM ET: most postgame quotes are up by now
@@ -193,6 +196,5 @@ export default {
     // same-day retry: any daily feed with no good snapshot in its window is asked again at every later run (not at the 10:30 run itself, which already retried in place)
     if (e.cron !== "30 10 * * *") await safe(() => catchUp(env, getJson, getText));
     await safe(() => fillPlayerTeams(env, getJson)); // last: up to 4 seasons of 30 requests while the past is being filled, then once a week
-    await safe(() => fillPast(env, getJson)); // past seasons' plays, until they are all in; then one cheap read
   },
 };
