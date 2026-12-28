@@ -67,13 +67,14 @@ const score = (g: GameRow, s: "home" | "away") => `<strong${g[s].score < g[s ===
 /**
  * Home once a game has started (Daston, Dec 28 2026, "Scores and stars", over the same thing in sentences): what to watch now and later, what is unexpected, then the rest as plain scores.
  * It has to work for someone who never tapped a game, so our picks stand in. What is said about a game, and its group, come from src/gamenow.ts. No graphs here: they are on each game's page.
+ * A visitor's groups come from our picks alone: where Daston and Deanna tapped must not show through which games sit under Watch.
  * `keep` = games tapped during this visit ("id:1,id:0", or 3 and 2 for a game already on): each stays in the group it was tapped in (1 and 3 = under Watch) until the page is opened again, so the next refresh doesn't move it from under a thumb.
  */
 export function onNow(games: GameRow[], today: Today | null, full: Full, who: string | null, keep: string | null = null): string {
   const kept = new Map((keep ?? "").split(",").filter((k) => /^\d{6,12}:[0-3]$/.test(k)).map((k) => [k.split(":")[0], +k.slice(-1)]));
-  const place = (g: GameRow): Placed<GameRow> => { const k = kept.get(g.id), taps = Object.values(today?.taps.get(g.id) ?? {}), p = today?.picks.get(g.id), dark = tvChips(g).cantWatch, yes = taps.includes(1), win = g.home.score > g.away.score ? "home" : "away";
+  const place = (g: GameRow): Placed<GameRow> => { const k = kept.get(g.id), marks = who ? today?.taps.get(g.id) : undefined, taps = Object.values(marks ?? {}), p = today?.picks.get(g.id), dark = tvChips(g).cantWatch, yes = taps.includes(1), win = g.home.score > g.away.score ? "home" : "away";
     const without = g.state === "post" ? starsIn(g, win, today, full).filter((m) => m.playing === "out" && m.power >= 4).slice(0, 2).map((m) => m.short) : [];
-    return { g, now: g.state === "pre" ? null : nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null, without), held: g.state === "in" && k !== undefined && k > 1 ? k === 3 : undefined, want: g.state === "pre" && k !== undefined && k < 2 ? k === 1 : wanted(!!p?.pick && !dark, today?.taps.get(g.id)), yes, no: !yes && taps.includes(-1), dark, score: p?.score ?? 0 }; };
+    return { g, now: g.state === "pre" ? null : nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null, without), held: g.state === "in" && k !== undefined && k > 1 ? k === 3 : undefined, want: g.state === "pre" && k !== undefined && k < 2 ? k === 1 : wanted(!!p?.pick && !dark, marks), yes, no: !yes && taps.includes(-1), dark, score: p?.score ?? 0 }; };
   const s = groupsOf(games.map(place)), head = (t: string) => `<h2 class="gh">${t}</h2>`, over = games.every((g) => g.state === "post");
   const row = (g: GameRow, link: string) => { const t = thumbs(g, today, who); return `<div class="on${t.cls}"${t.attrs}>${link}${t.html}</div>`; };
   const card = ({ g, now, dark }: Placed<GameRow>) => { const ink = inksOf(g), tv = tvChips(g), team = (t: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[t])}<b>${esc(nick(g[t]))}</b>${score(g, t)}</span><span class="ps">${starList(starsIn(g, t, today, full))}</span></span>`, where = dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";

@@ -602,7 +602,8 @@ export async function tapRoute(req: Request, env: Env, who: string, fetcher: typ
   if (req.method !== "POST" || !(req.headers.get("content-type") ?? "").includes("application/json")) return no(400, "bad request");
   const d = (await req.json().catch(() => null)) as { id?: unknown; tap?: unknown } | null, id = String(d?.id ?? ""), tap = d?.tap;
   if (!/^\d{6,12}$/.test(id) || (tap !== 1 && tap !== -1 && tap !== 0)) return no(400, "bad request");
-  const { games, day } = await slateNow(fetcher, now), { picks } = await todaysPicks(env, games, now);
+  let slate: Awaited<ReturnType<typeof slateNow>>; try { slate = await slateNow(fetcher, now); } catch (e) { console.warn("tap not saved, no list of games:", e); return no(502, "ESPN isn’t answering. Try again in a minute."); } // the page says the tap wasn't saved
+  const { games, day } = slate, { picks } = await todaysPicks(env, games, now);
   const ok = await saveTap(env, who, id, tap, { night: day, tips: new Map(games.map((g) => [g.id, g.start])), seen: seenNow(games, picks) }, now);
   return ok ? Response.json({ ok: true, taps: Object.fromEntries(await tapsOn(env, games.map((g) => g.id))) }, { headers: { "cache-control": "no-store" } }) : no(404, "That game isn't on today's list.");
 }
@@ -672,6 +673,7 @@ export const homeHtml = (board: string, last: string, was: string, ranks = "") =
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
 export async function nightPage(env: Env, night: string, peek = false) {
+  if (Number.isNaN(Date.parse(`${night}T12:00:00Z`))) { const gone = page("Not found", `${nav("games")}${back("/games", "All games")}<h1>There’s no such night</h1>`); return new Response(gone.body, { status: 404, headers: gone.headers }); } // /games/9999-99-99 used to be titled "Invalid Date"
   const h = `<h1>${nightTitle(night)}</h1>`, l = await nightResults(env, night, peek, h).catch(() => "");
   return page(`Games, ${nightTitle(night)}`, `${nav("games")}${back(`/games${peek ? "?story=1" : ""}`, "All games")}${l || `${h}<p class="sub">No finished games saved for this night.</p>`}`, { css: LIVE_CSS + STORY_CSS });
 }
