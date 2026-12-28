@@ -3,34 +3,35 @@
  * figure out: what games do i want to watch either now or later in the day; anything unexpected happening in any games otherwise I should be aware of or just normal course of business?"
  * The page does the comparing with what we expected before tip, and never prints our margin beside a score. Every word comes from the score, the lead so far and that saved margin: no model writes it.
  * A finished game follows the Last night rule (`surpriseOf`). A live one is replayed minute by minute, and each call is harder to earn than to keep, so a game doesn't hop between groups at every basket.
- * Checked on all 469 games of 2026-27 to Dec 27 (margins from each team's other games): 10% of games are called unexpected after a quarter, 21% at half, 31% after three, 36% at the end; about one change a game.
+ * Checked on all 469 games of 2026-27 to Dec 27 (margins from each team's other games): 9% of games are called unexpected after a quarter, 18% at half, 26% after three, 29% at the end, 25% of finals; under one change a game.
  * An upset called at half or after three quarters came true 68% of the time. The first rules tried flagged 72% of games late.
  */
 import type { LiveGame } from "./live";
 import { nick } from "./rows";
-import { BLOWOUT, heavyFavorite, surpriseOf } from "./surprise";
+import { routAt, surpriseOf } from "./surprise";
 
 type G = Pick<LiveGame, "state" | "home" | "away">; type S = "home" | "away";
 export interface Now { /** what stands out, or "" */ text: string; /** null: no margin was saved, so nothing can be called expected or not */ odd: boolean | null; /** how much a live game asks for a look: 2 = close at the end, 1 = an upset or a comeback still in reach */ hot: 0 | 1 | 2; /** a live game that looks decided */ gone: boolean }
 
-const FAVORITE = 3, /** points: to earn a call, and to keep it */ UPSET = [5, 1], ROUT = [BLOWOUT, BLOWOUT - 4], SHORT = [20, 16], LATE = [5, 8], GONE = [18, 12], GONE_LATE = [12, 8], COMEBACK = 18, HOLE = 15;
+const FAVORITE = 3, /** points: to earn a call, and to keep it */ UPSET = [5, 1], SHORT = [20, 16], LATE = [5, 8], GONE = [18, 12], GONE_LATE = [12, 8], COMEBACK = 18, HOLE = 15;
 const FULL = 2880, QUARTER = 0.25, END = 0.875;
 const an = (n: number) => (n === 8 || n === 11 || n === 18 || (n >= 80 && n < 90) ? "an" : "a");
 
 /** `margin` = home minus away as saved before tip; `diff` = the lead over time, home minus away; `without` = the winner's biggest names who didn't play. */
 export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | null, without: string[] = []): Now {
   const m = g.home.score - g.away.score, A = Math.abs(m), lead: S = m >= 0 ? "home" : "away", N = nick(g[lead]), T = nick(g[lead === "home" ? "away" : "home"]);
+  const far = (what: string) => `${routAt(margin!, m).favored ? `Much bigger ${what} than expected` : "Should have been close"}: ${N} by ${A}`; // says why it is a surprise, not only that it is
   if (g.state === "post") {
     if (margin === null) return { text: "", odd: null, hot: 0, gone: true };
     const s = surpriseOf(margin, g), up = /pset/.test(s.tag);
-    return { text: !s.big ? "" : up ? `${s.tag}: ${N} won${without.length ? ` without ${without.join(" and ")}` : ""}` : s.tag === "Blowout" ? `${N} won big` : `Closer than expected: ${N} by ${A}`, odd: s.big, hot: 0, gone: true };
+    return { text: !s.big ? "" : up ? `${s.tag}: ${N} won${without.length ? ` without ${without.join(" and ")}` : ""}` : s.tag === "Blowout" ? far("win") : `Closer than expected: ${N} by ${A}`, odd: s.big, hot: 0, gone: true };
   }
   const last = diff.at(-1)?.x ?? 0, e = margin ?? 0, fav = margin === null || Math.round(Math.abs(e)) < FAVORITE ? 0 : Math.sign(e);
   if (diff.length < 2) return { text: "", odd: margin === null ? null : false, hot: 0, gone: false }; // just started, or no plays from ESPN
   let up = false, rout = false, short = false, late = false, gone = false, back = 0, hi = 0, lo = 0, i = 0;
   const step = (x: number, y: number) => { const t = Math.min(1, x / FULL), a = Math.abs(y), keep = (on: boolean, [earn, stay]: number[], v: number) => v >= (on ? stay : earn);
     up = t >= QUARTER && !!fav && y * fav < 0 && keep(up, UPSET, -fav * (y + e * (1 - t)));
-    rout = margin !== null && t >= QUARTER && !heavyFavorite(e, y) && keep(rout, ROUT, a);
+    rout = margin !== null && t >= QUARTER && a >= routAt(e, y).lead - (rout ? 4 : 0);
     short = margin !== null && t >= QUARTER && Math.abs(y) < Math.abs(e) * t && keep(short, SHORT, Math.abs(y - e * t)); // a heavy favorite that isn't pulling away
     late = t >= END && a <= LATE[+late]; gone = t >= QUARTER && a >= (t >= END ? GONE_LATE : GONE)[+gone];
     if (back * y < 0) back = 0; if (!back) back = lo <= -COMEBACK && y > 0 ? 1 : hi >= COMEBACK && y < 0 ? -1 : 0; };
@@ -39,7 +40,7 @@ export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | n
   for (let x = 60, y = 0; x < last; x += 60) { while (i < diff.length && diff[i].x <= x) { y = diff[i++].y; hi = Math.max(hi, y); lo = Math.min(lo, y); } step(x, y); }
   hi = top; lo = low; step(last, m); // ends on the score the page prints, even when the play list is a basket behind
   const t = Math.min(1, last / FULL), hole = Math.max(0, m > 0 ? -lo : hi), most = m > 0 ? hi : -lo, half = t >= 0.5;
-  const text = !m ? (t >= END ? "Tied late" : "Tied") : back ? `${N} came back from ${hole} down` : late ? `Close late: ${N} by ${A}` : up ? `Upset so far: ${N} by ${A}` : short ? `Closer than expected: ${N} by ${A}`
+  const text = !m ? (t >= END ? "Tied late" : "Tied") : back ? `${N} came back from ${hole} down` : late ? `Close late: ${N} by ${A}` : up ? `Upset so far: ${N} by ${A}` : rout ? far("lead") : short ? `Closer than expected: ${N} by ${A}`
     : most >= HOLE && A <= 7 ? `${T} cut ${an(most)} ${most}-point hole to ${A}` : gone || A >= 15 ? (half ? `${N} running away with it` : `${N} off to a huge start`) : A <= 5 ? `Close: ${N} by ${A}` : `${N} by ${A}`;
   return { text, odd: margin === null ? null : up || rout || short || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0, gone };
 }

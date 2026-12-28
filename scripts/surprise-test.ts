@@ -14,7 +14,9 @@ ok(say(7.5, game("1", "Wizards", 123, "Trail Blazers", 113)) === "Upset | Wizard
 ok(say(8.4, game("2", "Bulls", 143, "Heat", 110)) === "Big upset | Bulls 41 points better than expected", "a big upset");
 ok(say(9.3, game("3", "Raptors", 104, "Grizzlies", 141)) === "Blowout | Grizzlies 28 points better than expected", "the favorite by far more is a blowout, never an upset");
 ok(say(10.3, game("3", "Raptors", 104, "Grizzlies", 141)).startsWith("quiet") && say(-10, game("3", "Grizzlies", 141, "Raptors", 104)).startsWith("quiet"), "a team favored by about 10 is supposed to win big (his rule)");
-ok(say(8, game("3", "Raptors", 100, "Grizzlies", 121)).startsWith("Blowout") && say(2, game("3", "Raptors", 100, "Grizzlies", 118)).startsWith("quiet"), "a blowout is 20 or more, whatever the gap to our estimate");
+ok(say(4.47, game("3", "Bucks", 92, "Magic", 113)).startsWith("quiet") && say(-4.47, game("3", "Magic", 113, "Bucks", 92)).startsWith("quiet"), "real: a favorite winning big isn't a surprise, even favored by only 4 (his word on Magic and Bucks, Dec 27)");
+ok(say(4, game("3", "Raptors", 100, "Grizzlies", 129)).startsWith("Blowout") && say(4, game("3", "Raptors", 100, "Grizzlies", 128)).startsWith("quiet"), "unless it is 25 past what we expected");
+ok(say(2, game("3", "Raptors", 100, "Grizzlies", 120)).startsWith("Blowout") && say(2, game("3", "Raptors", 100, "Grizzlies", 119)).startsWith("quiet"), "an even game won by 20 is one");
 ok(say(0.1, game("4", "Pistons", 102, "Hawks", 129)) === "Blowout | Hawks 27 points better than expected", "no favorite, so no upset");
 ok(say(-20, game("5", "Thunder", 100, "Nets", 97)) === "Closer than expected | Nets 17 points better than expected", "a loser can be the surprise");
 ok(say(4, game("6", "Kings", 100, "Bulls", 97)).startsWith("quiet"), "a small favorite losing by a basket is not news");

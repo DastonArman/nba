@@ -17,8 +17,12 @@ is(say(game("2", "Knicks", 58, "Nets", 68), "0:0 912:0 1392:-4 1549:-10", 7.37),
 is(say(game("3", "Heat", 74, "Raptors", 76), "0:0 720:11 1008:20 1200:14 1344:7 1440:4 1680:1 1728:-2", 10.77), "odd 1 | Raptors came back from 20 down", "real: a 20-point lead erased");
 is(say(game("4", "Pistons", 31, "Hawks", 14), "0:0 288:6 480:10 624:17 648:17", 3.3), "usual 0 | Pistons off to a huge start", "real: nothing is unexpected in the first quarter");
 is(say(game("5", "Magic", 71, "Wizards", 55), "0:0 720:2 1248:12 1440:7 1743:16", 4.47), "usual 0 | Magic running away with it", "real: up 16 isn't a blowout yet");
-is(say(game("5", "Magic", 113, "Wizards", 91), "0:0 720:2 1743:16 2828:22", 4.47), "odd 0 | Magic running away with it", "real: a blowout is unexpected when that team was a small favorite (his rule)");
-is(say(game("5", "Pistons", 65, "Hawks", 40, "in", "Halftime"), "0:0 624:17 1440:25", 3.3), "odd 0 | Pistons running away with it", "real: the same at half");
+is(say(game("5", "Magic", 113, "Wizards", 91), "0:0 720:2 1743:16 2828:22", 4.47), "usual 0 | Magic running away with it", "real: a small favorite running away with it is no surprise (his word)");
+is(say(game("5", "Pistons", 65, "Hawks", 40, "in", "Halftime"), "0:0 624:17 1440:25", 3.3), "usual 0 | Pistons running away with it", "real: the same at half");
+is(say(game("5", "Spurs", 95, "Hawks", 63), "0:0 1440:20 2010:32", 2.55), "odd 0 | Much bigger lead than expected: Spurs by 32", "real: far past what we expected, and the line says why");
+is(say(game("5", "Magic", 113, "Bucks", 92, "post", "Final"), "0:0 2880:21", 4.47), "usual 0 | ", "real: the one he flagged");
+is(say(game("5", "Magic", 121, "Bucks", 90, "post", "Final"), "0:0 2880:31", 4.47), "odd 0 | Much bigger win than expected: Magic by 31", "a finished one says why too");
+is(say(game("5", "Kings", 60, "Jazz", 82), "0:0 1440:-20 1600:-22", -0.58), "odd 0 | Should have been close: Jazz by 22", "a blowout in an even game");
 is(say(game("5", "Nuggets", 70, "Pacers", 40), "0:0 720:15 1600:30", 11.64), "usual 0 | Nuggets running away with it", "and not when it was favored by about 10");
 is(say(game("5", "Pacers", 40, "Nuggets", 70), "0:0 720:-15 1600:-30", -9.6), "usual 0 | Nuggets running away with it", "9.6 is about 10, home or away");
 is(say(game("6", "Rockets", 102, "Thunder", 119, "post", "Final"), "0:0 2880:-17", 21.38, ["SGA", "Chet"]), "odd 0 | Big upset: Thunder won without SGA and Chet", "real: a finished game follows the Last night rule");
