@@ -290,13 +290,13 @@
   "name": "Quick answers",
   "kind": "answer",
   "state": "below",
-  "checked": "2026-12-27",
+  "checked": "2026-12-28",
   "bar": 1,
-  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks was run on 8 real questions (Dec 27): 4 clearly better, 3 about even, 1 slightly narrower (Lakers experts); about 1.9 cents and 14 to 33 s, against 1.5 cents and 12 to 22 s. On since Dec 27 (chat_quick_read = 1; 0 goes back).",
+  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks was run on 8 real questions (Dec 27): 4 clearly better, 3 about even, 1 slightly narrower (Lakers experts); about 1.9 cents and 14 to 33 s, against 1.5 cents and 12 to 22 s. On since Dec 27 (chat_quick_read = 1; 0 goes back). First real one read Dec 28 (why the Rockets lost to the Thunder): 1.2 cents, 16 s, and its shooting, scoring and bench numbers matched the box score and its sources.",
   "misses": [
-   "A4: fixed in the test, but no real question has been read since it went on"
+   "A4: fixed in the test and right in the one real answer so far; one is a small sample"
   ],
-  "next": "Read the first real Quick answers. Then cut the wait: the pick took up to 7 s of it.",
+  "next": "Read a few more real Quick answers, above all ones about news. Then cut the wait: the pick took up to 7 s of it in the test (1 s in the real one).",
   "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "reading passages before picking them"}],
   "files": [
    "src/answer*.ts",
@@ -328,13 +328,13 @@
   "name": "Go deeper",
   "kind": "answer",
   "state": "below",
-  "checked": "2026-12-27",
+  "checked": "2026-12-28",
   "bar": 1,
-  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. The Deep way was run on 4 real questions (Dec 27): about 6 cents instead of up to 26, organized by the question, and the 15 claims checked against the library all held. On since Dec 27 (chat_deeper_deep = 1; 0 goes back).",
+  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. The Deep way was run on 4 real questions (Dec 27): about 6 cents instead of up to 26, organized by the question, and the 15 claims checked against the library all held. On since Dec 27. First real one read Dec 28 (why the Rockets lost to the Thunder): 2.8 cents, 26 s, organized by reason, and its game numbers matched the box score. The Sonnet writer is removed; answers it wrote before keep their tag.",
   "misses": [
-   "A3: fixed in the test, but no real answer has been read since it went on"
+   "A3: fixed in the test and right in the one real answer so far; one is a small sample"
   ],
-  "next": "Read the first real answers, then remove the Sonnet writer.",
+  "next": "Read a few more real ones. Check that Go deeper after a Quick answer adds enough: on the Rockets loss it added free throws, rebounds and the coach, but kept the same main reasons.",
   "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "using the Deep writer"}],
   "files": [
    "src/chat.ts"

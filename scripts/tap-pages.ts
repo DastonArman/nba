@@ -32,7 +32,7 @@ const game = (g: typeof done, pre = "", box = "") => page("Game", `${nav("games"
 const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, court: "", used: [] }) as any;
 
 (async () => {
-  const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, budget = { sonnet_ok: true, haiku_ok: true, follow: true };
+  const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, budget = { deeper_ok: true, haiku_ok: true, follow: true };
   // a night under way, cut from the saved real game: two games on in Watch, a surprise, normal ones, and games still to come
   const cut = (id: string, t: number, k: number, home: number, detail: string, state = "in") => { const w = done.why!, d = w.diff.filter((q) => q.x <= t).map((q) => ({ x: q.x, y: Math.round(k * q.y) })), y = d[d.length - 1].y;
     return { row: { ...games[0], id, state, detail, home: { ...T[home], score: 101 + Math.max(0, y) }, away: { ...T[home + 1], score: 101 + Math.max(0, -y) } } as GameRow, full: { ...done, id, state, players: [], why: { ...w, diff: d } } as any }; };

@@ -27,12 +27,10 @@ import { pickAndWrite, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf } 
 import { chartSvg } from "./answerchart";
 import { guardAnswer } from "./answerguard";
 
-/** Website chat (Phase 1). Messages API (Haiku 5.5 by default, Sonnet 5.5 only on "Go deeper"), tools run in process,
+/** Website chat (Phase 1). Messages API (Haiku 5.5), tools run in process,
  *  hits go back as search_result blocks so the API's native citations come out as source chips. Everything is traced in D1
  *  and mirrored into usage_log / usage_answers so the answer-quality loop and the quote checker see website answers too. */
-/** Sonnet stops first: once the month's questions have used this share of their budget only Haiku answers. */
-export const SONNET_STOP_FRAC = 2 / 3;
-const EST = { haiku: 0.03, sonnet: 0.25, deep: 0.08 }; // reserved before the call, replaced by the real cost after
+const EST = { haiku: 0.03, deep: 0.08 }; // reserved before the call, replaced by the real cost after
 const MAX_LOOPS = 5;
 const NBA_TEAMS = ["Hawks", "Celtics", "Nets", "Hornets", "Bulls", "Cavaliers", "Mavericks", "Nuggets", "Pistons", "Warriors", "Rockets", "Pacers", "Clippers", "Lakers", "Grizzlies", "Heat", "Bucks", "Timberwolves", "Pelicans", "Knicks", "Thunder", "Magic", "76ers", "Suns", "Trail Blazers", "Kings", "Spurs", "Raptors", "Jazz", "Wizards"];
 
@@ -47,13 +45,11 @@ export const CHAT_DDL = [
 let ready: Promise<unknown> | undefined;
 export const ensureChat = (env: Env) => (ready ??= (async () => { for (const d of CHAT_DDL) { try { await env.DB.prepare(d).run(); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; } } })().catch((e) => { ready = undefined; throw e; }));
 
-/** jobs_settings chat_deeper_deep = 1: Go deeper gives the Deep answer (Terra, about 6 cents) instead of a third kind written by Sonnet (26 cents, and 33 to 100% of its bullets were "X says" where Deep's were about 11%, Dec 27 2026). */
-const deeperIsDeep = (env: Env, question: string) => switchOn(env, "chat_deeper_deep", question);
 /** Whether a question can still be asked. The money itself is kept in one place, src/spend.ts. */
 export async function chatBudget(env: Env, pot: Pot = "home") {
   await ensureChat(env);
-  const p = (await pots(env))[pot], sonnet = Math.min(p.left, p.month * SONNET_STOP_FRAC - p.spent), deep = await deeperIsDeep(env, "");
-  return { cap: p.month, spent: p.spent, left: p.left, sonnet_left: sonnet, follow: (await getSetting(env, "chat_follow")) === "1", sonnet_ok: deep ? EST.deep <= p.left : EST.sonnet <= sonnet, deeper_deep: deep, haiku_ok: EST.haiku <= p.left };
+  const p = (await pots(env))[pot];
+  return { cap: p.month, spent: p.spent, left: p.left, follow: (await getSetting(env, "chat_follow")) === "1", deeper_ok: EST.deep <= p.left, haiku_ok: EST.haiku <= p.left };
 }
 /** Pregame reads are the site's own work, written once per game however many people open it, and may use up to $3 a month of that budget. */
 export async function readsOk(env: Env): Promise<boolean> {
@@ -229,11 +225,11 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
   const guard = visitor ? visitorGuard(send) : null; if (guard) { send = guard.send; force = "pack"; }
   env = payer(env, pot);
   if (question.length < 3) { send({ t: "error", d: "Ask a question." }); return; }
-  const deeper = a.deeper === true && !visitor, deepOnce = await deeperIsDeep(env, question), bySonnet = deeper && !deepOnce, model = bySonnet ? MODELS.sonnet : MODELS.haiku;
+  const deeper = a.deeper === true && !visitor, model = MODELS.haiku; // Go deeper is the Deep answer (his pick, Dec 27 2026)
   const research = a.mode === "research" && !deeper && !visitor && (await getSetting(env, "chat_modes")) === "1" && (await getSetting(env, "chat_research")) === "1";
   const lens = a.lens === "none" ? null : NBA_TEAMS.includes(String(a.lens)) ? String(a.lens) : user.team || null;
-  const mode = await toolsMode(env), est = bySonnet ? EST.sonnet : deeper ? EST.deep : research ? RESEARCH_CAP_USD : EST.haiku;
-  const b = await chatBudget(env, pot), left = bySonnet ? b.sonnet_left : b.left, now = Math.floor(Date.now() / 1000);
+  const mode = await toolsMode(env), est = deeper ? EST.deep : research ? RESEARCH_CAP_USD : EST.haiku;
+  const b = await chatBudget(env, pot), left = b.left, now = Math.floor(Date.now() / 1000);
   // A question starts only if its budget has room for it and for the ones already running in the same budget. src/spend.ts then checks every paid call inside it.
   const mine = visitor ? "user_id LIKE 'v:%'" : pot === "auto" ? "question LIKE '[selftest]%'" : "user_id NOT LIKE 'v:%' AND question NOT LIKE '[selftest]%'";
   const ins = await env.DB.prepare(`INSERT INTO chat_runs (qid, user_id, team, question, model, deeper, tools_mode, at, status, usd)
@@ -243,7 +239,7 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
   const id = Number(ins.meta.last_row_id);
   if (!a.qid) await env.DB.prepare("UPDATE chat_runs SET qid = id WHERE id = ?").bind(id).run();
   const qid = a.qid || id;
-  send({ t: "start", id, qid, model: bySonnet ? "Sonnet" : "", who: user.name });
+  send({ t: "start", id, qid, model: "", who: user.name });
 
   const t0 = Date.now(), st: State = { srcs: [], bySeg: new Map(), sr: [], trace: [] };
   const cited = new Map<number, string>(), citations: any[] = [];
@@ -260,12 +256,12 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
       st.trace.push({ step: "follow", ms: Date.now() - tf, asked, about: f.about, turns: talk.length, fallback: f.fallback, usd: f.usd });
     }
     if ((force ?? (await chatMode(env))) === "pack") {
-      const modes = (await getSetting(env, "chat_modes")) === "1", r = await runPack(env, { question: asked, follow, lens, model, deeper: bySonnet, modes, quick: modes && a.mode === "quick" && !deeper, research, guard, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
+      const modes = (await getSetting(env, "chat_modes")) === "1", r = await runPack(env, { question: asked, follow, lens, model, modes, quick: modes && a.mode === "quick" && !deeper, research, guard, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
       packed = { text: r.text, srcs: r.srcs }; usd += r.extraUsd; marked = r.text; err = r.err;
     } else {
     const tools = await chatTools(env), system = systemPrompt(lens, await teamsNow(env));
-    // jobs_settings chat_effort_haiku / chat_effort_sonnet (low|medium|high) tune thinking depth without a deploy; defaults medium / high
-    const ev = await getSetting(env, deeper ? "chat_effort_sonnet" : "chat_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : deeper ? "high" : "medium";
+    // jobs_settings chat_effort_haiku (low|medium|high) tunes thinking depth without a deploy; default medium
+    const ev = await getSetting(env, "chat_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
     const ac = AbortSignal.timeout(150_000);
     const messages: any[] = [...talk.flatMap((t) => [{ role: "user", content: t.q }, { role: "assistant", content: t.a }]), { role: "user", content: question }];
     for (let loop = 0; loop <= MAX_LOOPS; loop++) {
@@ -313,14 +309,14 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
   if (plain && !err && !visitor) { try { const r = (await logAnswer(env, { question: asked, answer: plain, why: `web chat run ${id} (${user.id}, ${model}${deeper ? ", deeper" : ""})` })) as { id: number }; uaId = r.id; } catch { /* log only */ } }
   await env.DB.prepare(`UPDATE chat_runs SET status=?, answer=?, answer_plain=?, sources=?, citations=?, trace=?, reasoning=?, in_tok=?, out_tok=?, cache_read_tok=?, cache_write_tok=?, usd=?, ms=?, error=?, usage_answer_id=? WHERE id=?`)
     .bind(err ? "error" : "ok", marked, plain, JSON.stringify(srcs), JSON.stringify(citations).slice(0, 200_000), JSON.stringify(st.trace).slice(0, 900_000), reasoning.slice(0, 20_000), tot.in, tot.out, tot.cr, tot.cw, usd, Date.now() - t0, err, uaId, id).run();
-  if (err) send({ t: "error", ...(isSpendStop(err) ? { code: "cap" } : {}), d: friendlyError(err), id }); else send({ t: "done", id, qid, usd, ...(deepOnce && st.trace.some((x) => x.plan?.deep) ? { deep: true } : {}) });
+  if (err) send({ t: "error", ...(isSpendStop(err) ? { code: "cap" } : {}), d: friendlyError(err), id }); else send({ t: "done", id, qid, usd, ...(st.trace.some((x) => x.plan?.deep) ? { deep: true } : {}) });
 }
 
 /** 'pack' = fixed research steps, then one written answer, then the quote check. Anything else = the tool loop above. One setting switches back. */
 export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await getSetting(env, "chat_mode")) === "pack" ? "pack" : "tools");
 
 interface Follow { note: string; keep: number[] }
-async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; deeper: boolean; modes?: boolean; quick?: boolean; research?: boolean; guard?: ReturnType<typeof visitorGuard> | null; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
+async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; modes?: boolean; quick?: boolean; research?: boolean; guard?: ReturnType<typeof visitorGuard> | null; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
   o.send({ t: "status", d: "Working out what to look up" });
   let quick = !!o.quick; const readQuick = quick && (await switchOn(env, "chat_quick_read", o.question)); // Quick plans like Deep (each part of the question, owners and coaches by name) but still searches the short way
@@ -368,7 +364,7 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   };
   const haiku = async (quiet: boolean): Promise<Draft> => {
     const t0 = Date.now(); let marked = "";
-    const ev = await getSetting(env, o.deeper ? "chat_effort_sonnet" : "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
+    const ev = await getSetting(env, "pack_effort_haiku"), effort = ["low", "medium", "high"].includes(ev) ? ev : "medium";
     const checking = await checkOn(env), live = markFilter((d) => { if (!checking && !quiet) o.send({ t: "text", d }); }); // a draft that is still to be checked is never shown
     const r = await streamOnce(env, { model: o.model, max_tokens: 16000, system: packSystem(pl.plan.kind, today(), o.lens, {}, pl.plan.deep), messages: packMessage(full, o.question), thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } }, {
       text: (d) => { marked += d; live.push(d); }, thinking: o.onReason, cite: () => undefined,
@@ -387,7 +383,7 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   let d: Draft;
   if (quick) { // one writer, no second one racing it: Quick is the cheap path
     try { d = await terra(() => undefined, true); } catch (e) { extraUsd += (e as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", mode: "quick", error: String(e).slice(0, 200) }); d = await haiku(false); }
-  } else if (!o.deeper && (await writerOf(env)) === "terra") {
+  } else if ((await writerOf(env)) === "terra") {
     let slow = false;
     const r = await withBackup(terra, () => haiku(slow), full.plan.deep ? DEEP_SLOW_MS : SLOW_MS, () => { slow = true; }); over = true;
     if (r.error) { extraUsd += (r.error as any)?.usd ?? 0; o.trace.push({ step: "write", writer: "terra", error: String(r.error).slice(0, 200) }); }
