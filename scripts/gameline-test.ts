@@ -14,9 +14,14 @@ ok(thin(pts).length < 70 && thin(pts).every((q, i, a) => !i || q[0] >= a[i - 1][
 const end = (h: string) => { const d = /<path d="(M[^"]+)" fill="none"/.exec(h)![1], mid = +/<path d="M0 ([\d.]+)H400"/.exec(h)![1]; return { y: +d.split("V").pop()!, mid }; };
 for (const height of [58, 240]) { const e = end(gameLine(pts, { ...opts, height })); ok(won < 0 ? e.y > e.mid : e.y < e.mid, `the visitor's lead is below the middle at ${height}px`); }
 ok(end(gameLine(pts.map(([t, v]) => [t, -v]), { ...opts, height: 58 })).y < end(gameLine(pts.map(([t, v]) => [t, -v]), { ...opts, height: 58 })).mid, "the home team's lead is above the middle");
-// one scale for every game: the same lead sits at the same height whatever else happened, and a blowout rides the edge
-const topOf = (p: Pt[], height: number) => Math.min(...[.../<path d="(M[^"]+)" fill="none"/.exec(gameLine(p, { ...opts, height }))![1].matchAll(/V([\d.]+)/g)].map((m) => +m[1])), close: Pt[] = [[0, 0], [600, 5], [1200, 2]];
-for (const height of [58, 132]) { const pad = height > 90 ? 10 : 3, mid = height / 2; ok(Math.abs(mid - topOf(close, height) - (5 / 20) * (mid - pad)) < 0.11, `a 5-point lead is a quarter of the way up at ${height}px`); ok(topOf([...close, [1800, 45], [2400, 5]], height) === pad, "a 45-point lead stays inside the picture"); ok(end(gameLine([...close, [1800, 45], [2400, 5]], { ...opts, height })).y === topOf(close, height), "a blowout never rescales the rest of its line"); }
+// one scale until a lead passes 20: the same lead sits at the same height in every such game. Past it the picture stretches, and nothing is cut off
+const ys = (p: Pt[], height: number) => [.../<path d="(M[^"]+)" fill="none"/.exec(gameLine(p, { ...opts, height }))![1].matchAll(/V([\d.]+)/g)].map((m) => +m[1]), close: Pt[] = [[0, 0], [600, 5], [1200, 2]], big = (v: number): Pt[] => [...close, [1800, v / 2], [2400, v]];
+for (const height of [58, 132]) {
+  const pad = height > 90 ? 10 : 3, mid = height / 2, top = (p: Pt[]) => Math.min(...ys(p, height));
+  ok(Math.abs(mid - top(close) - (5 / 20) * (mid - pad)) < 0.11 && ys(big(18), height).includes(top(close)), `a 5-point lead is a quarter of the way up at ${height}px, also beside an 18-point one`);
+  { const h = ys(big(45), height), zero = end(gameLine(big(45), { ...opts, height })).mid; ok(top(big(45)) === pad && h.some((v) => Math.abs(v - (zero + pad) / 2) < 0.11), "a 45-point lead is drawn in full: 45 at the edge, and half of it halfway up"); }
+  ok(Math.max(...ys(big(-45), height)) === height - pad, "the same for the visitor");
+}
 for (const c of ["#fdb927", "#ffffff", "#c4ced4", "#000000"]) ok(onWhite(readable(c)) >= 3, `${c} reads on white`);
 ok(readable("#1d428a") === "#1d428a", "a color that already reads is left alone");
 ok(inks({ short: "Nets", color: "#000000" }, { short: "Pelicans", color: "#0a2240", alt: "#b4975a" }).away !== "#0a2240", "look-alike teams: the visitor wears its second color");
