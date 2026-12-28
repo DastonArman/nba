@@ -78,6 +78,20 @@ const tests = {
       await p.click("main .back"); await t.at("/"); await p.waitForTimeout(600); ok(!await p.locator(".rg").count(), `${how}opening the game took its ring away`); await t.done();
     }
   },
+  /** News after a day or two away (src/news.ts): what is new comes first, biggest on top, and a missed brief gets its line. */
+  async "catching up on News"() {
+    const t = await visit("/news"), { p } = t, seen = (v) => p.evaluate((x) => localStorage.setItem("newsSeen", JSON.stringify(x)), v), list = () => p.evaluate(() => [...document.querySelectorAll("#nl>li:not([hidden])")].map((l) => l.classList.contains("ng") ? l.textContent : { at: +l.dataset.at, s: +l.dataset.s })), missed = () => p.locator(".mb:visible").count();
+    const first = await list(); ok(first.every((x) => x.at) && await missed() === 0, "a first visit has no headings and no missed brief");
+    const times = first.map((x) => x.at).sort((a, b) => a - b), from = times[times.length >> 1]; await seen({ from: 0, last: from }); await p.reload(); await t.at("/news");
+    const now = await list(), cut = now.indexOf("You’ve seen these"), fresh = now.slice(1, cut), old = now.slice(cut + 1);
+    ok(/^New since /.test(now[0]) && cut > 1 && fresh.every((x) => x.at > from) && old.length && old.every((x) => x.at <= from) && fresh.length + old.length === first.length, "new ones first, seen ones under them, none lost", JSON.stringify(now));
+    ok(fresh.every((x, i) => !i || fresh[i - 1].s >= x.s) && JSON.stringify(old) === JSON.stringify(first.filter((x) => x.at <= from)), "the biggest new one is on top, and seen ones keep their order", JSON.stringify(now));
+    ok(await missed() === await p.evaluate((f) => [...document.querySelectorAll(".mb")].filter((a) => +a.dataset.at > f).length, from), "only the briefs written since get a line");
+    await p.reload(); await t.at("/news"); ok(JSON.stringify(await list()) === JSON.stringify(now), "a reload keeps the page as it was");
+    for (const k of ["on", "off", ""]) { await p.click(`.nsg [data-k="${k}"]`); const l = await list(); ok(l.every((x, i) => typeof x !== "string" || typeof l[i + 1] === "object"), "no heading over nothing", k); } ok(JSON.stringify(await list()) === JSON.stringify(now), "All brings everything back");
+    await seen({ from: 0, last: Date.now() - 2 * 36e5 }); await p.reload(); await t.at("/news"); const none = await list(); ok(/^Nothing new since /.test(none[0]) && none.length === first.length + 1 && await missed() === 0, "nothing new says so, over the usual list", none[0]);
+    await p.click('.nsg [data-k="off"]'); ok(/^Nothing new/.test((await list())[0]), "and still says so for one side"); await t.done();
+  },
   async "tabs and pages"() {
     const t = await visit(), { p } = t, css = await p.evaluate(() => document.querySelector("style[data-page]").textContent);
     await t.tab("News"); ok(await t.at("/news") && await t.same(), "News opens without a reload"); ok(await t.on() === "News" && await p.title() === "News", "the bar and the title follow");
