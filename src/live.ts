@@ -21,6 +21,7 @@ import { rankLink } from "./rankings";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
 import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips } from "./watch";
+import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { comingUp, dayName, listKey, nightHead, onNow, LIST_CSS, LIST_JS, MARK_CSS, tipShort } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
@@ -687,7 +688,7 @@ export async function gamesPage(env: Env, who: string | null = null, peek = fals
   const prev = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), was = last.includes(`>${nightTitle(prev)}<`) ? "Last night" : "Earlier"; // the last finished night can be days ago
   return homeHtml(board, last, was, await rankLink(env).catch(() => ""));
 }
-export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board" data-keep="">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { link: "Tonight’s NBA games", css: LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS, script: HASH + POLL + LIST_JS, lion: true });
+export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}">${COMEBACK}<div id="live" data-src="/api/live/board" data-keep="">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { link: "Tonight’s NBA games", css: LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS + COMEBACK_CSS, script: HASH + POLL + LIST_JS, lion: true });
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
