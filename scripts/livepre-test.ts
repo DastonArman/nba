@@ -301,6 +301,11 @@ for (let i = 0; i < 6; i++) {
   const html = renderRead(st!.read!, g, true);
   ok(html.includes("&lt;b&gt;Best&lt;/b&gt;") && html.includes(" open>") && html.includes("Who&#39;s out") && html.includes("Sources (1)") && html.includes("Everything Houston does"), "render escapes, opens before tip, shows who's out and sources");
   ok(html.includes("PBPStats through Dec 17") && html.includes("team numbers stop at Dec 17"), "render says when the numbers are behind");
+  { // the newest injury report across New Year: Jan 2 is newer than Dec 30
+    const base = st!.read!, o = { ...(base.out[0] ?? { side: "away", name: "Test Man", avail: "out", what: "knee", since: "new" }), regular: true };
+    const jan = renderRead({ ...base, at: "2027-01-03T00:00:00Z", out: [{ ...o, reported: "Dec 30" }, { ...o, name: "Other Man", reported: "Jan 2" }] } as any, g, true);
+    ok(jan.includes("newest Jan 2"), "the newest injury report in January is January's, not December's");
+  }
   { // Dec 27 2026, his words: "just update the info, dont just print the same info and add a new disclaimer". News comes in, the read changes, and no line says it is old
     const t = new Date("2026-12-20T00:02:00Z"), id = "450", say = (o: any = {}) => ({ ...good, ...o }), sideG = { ...g, id, state: "pre" }, load = async () => sideG as any;
     const hurt = (pid: number, status: string, note: string) => stats.prepare("INSERT OR REPLACE INTO injury_latest(player_id,status,reported_at,short_comment,long_comment,row_hash,first_seen,last_seen) VALUES (?,?,?,?,'',?,'x','x')").run(pid, status, "2026-12-19T20:00Z", note, `${status}|${note}`);

@@ -179,7 +179,7 @@
   "state": "below",
   "checked": "2026-12-27",
   "bar": 1,
-  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed.",
+  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test.",
   "misses": [
    "A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"
   ],
