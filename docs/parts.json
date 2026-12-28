@@ -39,6 +39,18 @@
    "tests": ["scripts/app-test.ts", "scripts/gamenow-test.ts", "scripts/live-test.ts", "scripts/surprise-test.ts"]
   },
   {
+   "id": "playerart",
+   "name": "Our own posters of the stars, in today's team colors",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}],
+   "proof": "All 65 stars of Dec 28 looked at one by one at four times their size on the page: no marks or logos, no grins, clean edges. The first eight were each named by a fresh AI reader from a gray picture with no name or team; the other 57 were drawn from notes on each man's current ESPN photo and have not had that test.",
+   "next": "A star who joins the list has no poster until someone draws him: draw new ones by hand from the notes in player-art, or on a schedule. Look at them on a real phone.",
+   "files": ["src/playerart.ts", "src/playerart.data.ts"],
+   "tests": ["scripts/playerart-test.ts"]
+  },
+  {
    "id": "board",
    "name": "Home: today's games, in time order before the first tip, then by what to watch and what is unexpected",
    "kind": "page",
@@ -482,7 +494,7 @@
    "bar": 1,
    "estimates": [{"what": "The order is a story's size minus 20 points a day (10 until Dec 28), a fade set by eye on the stories of Dec 24 to 28", "since": "2026-12-27", "ends": "Tuned on what he opens"}],
    "daston": [{"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "pages in general"}, {"day": "2026-12-27", "words": "Turn it on (card)", "about": "the News page going live"}, {"day": "2026-12-27", "words": "I hate this section it's just like highlights and jokes. Not what I care about from a section like this at all. Very slop", "about": "the Most watched on YouTube list, taken off the same day"}, {"day": "2026-12-27", "words": "id be oka with 1-5 player quotes a day based on what is interesting", "about": "player quotes"}, {"day": "2026-12-27", "words": "Build it like this (card)", "about": "the player quotes mock"}, {"day": "2026-12-28", "words": "I like side by side for news", "about": "the new look of News and the brief, over two other mocks"}],
-   "next": "Look at the first week of the new layout on real days: which stories get a drawing, and whether the headline wording reads right. Then his player art beside a big story, and the first week of player quotes.",
+   "next": "Look at the first week of the new layout on real days: which stories get a drawing, and whether the headline wording reads right, how the posters look beside stories with no drawing, and the first week of player quotes.",
    "files": ["src/news.ts", "src/newspic.ts", "src/pquotes.ts"],
    "pages": ["/news"],
    "tests": ["scripts/news-test.ts", "scripts/pquotes-test.ts"]

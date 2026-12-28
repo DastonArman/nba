@@ -3,7 +3,8 @@
  * A drawing is there only when it says something the headline doesn't, so most small stories have none. Which one is a rule here, never a model:
  *  - a game: its line, with how far behind the winner was;
  *  - an injury to a player who has already missed games: the season with and without him, and the record without him;
- *  - a player leaving or losing his place: his minutes, when they have really dropped.
+ *  - a player leaving or losing his place: his minutes, when they have really dropped;
+ *  - none of these, but the story is about a star we have drawn: his poster (src/playerart.ts), once a page.
  * Pure. Saved as numbers with the page, drawn when it opens.
  */
 import type { Kind } from "./bigstories";
@@ -11,12 +12,14 @@ import { minuteBars, seasonBars } from "./charts";
 import { gameLine, lineLabel, thin, type LineTeam, type Pt } from "./gameline";
 import type { TeamNight } from "./gamelog";
 import type { GameReport } from "./gamereport";
+import { poster } from "./playerart";
 import { LEAD_SPAN, nick, wholeGame } from "./rows";
 import { esc } from "./ui";
 
 export type Pic =
   | { k: "season"; who: string; color: string | null; games: [number, boolean][] }
   | { k: "minutes"; who: string; color: string | null; mins: (number | null)[]; from: number; to: number }
+  | { k: "face"; pid: number; /** ESPN id of the team he is on today */ team: string | null }
   | { k: "game"; home: LineTeam; away: LineTeam; pts: Pt[]; /** true when the team the story is about won */ won: boolean; by: number; /** the most the winner trailed by */ down: number };
 
 /** Fewer games than this on either side and a record says nothing. */
@@ -41,6 +44,7 @@ export function gamePic(g: Pick<GameReport, "home" | "away" | "why">, team: stri
 
 /** The drawing with its caption. `id` is unique on the page. */
 export function drawPic(p: Pic, id: string): string {
+  if (p.k === "face") return poster(p, 92);
   if (p.k === "season") { const out = record(p.games, false); return `${seasonBars(p.games, p.color, `Every game this season, wins up and losses down. ${record(p.games, true)} with ${p.who}, ${out} without.`)}<span class="pc"><b>${out}</b> without him</span>`; }
   if (p.k === "minutes") return `${minuteBars(p.mins, p.color, `${p.who}'s minutes in each game: about ${p.from} early in the season, ${p.to} lately.`)}<span class="pc"><b>${p.from}</b> minutes a game, now <b>${p.to}</b></span>`;
   const back = p.down >= COMEBACK, said = p.won ? `${back ? `down <b>${p.down}</b>, ` : ""}won by <b>${p.by}</b>` : `${back ? `up <b>${p.down}</b>, ` : ""}lost by <b>${p.by}</b>`;
