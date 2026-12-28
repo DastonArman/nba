@@ -7,11 +7,11 @@ import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V,
 import { decidedAt } from "../src/decided";
 import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
 import { reportProblems, syncCheck } from "../src/synccheck";
-import { gameFragment, parseSummary, renderGame, shotBase } from "../src/live";
+import { gameFragment, parseBoxLines, parseSummary, renderGame, shotBase } from "../src/live";
 import { parsePlays as statPlays } from "../stats/src/plays";
 import { judge, night as dayOf, ratingsOn, readTries } from "../stats/src/shotskill";
 import { LEAGUE } from "../stats/src/shotleague";
-import { ftEdge, luckRange, luckTake, luckText, luckVerdict, parsePlays, topLines } from "../src/livewhy";
+import { boxFrom, ftEdge, luckRange, luckTake, luckText, luckVerdict, parsePlays, topLines } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -66,6 +66,12 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     ok(p.three.m === t.tpm && p.three.a === t.tpa && p.ft.m === t.ftm && p.ft.a === t.fta, `${r[s].abbr}: threes and free throws match the box score`);
     ok(3 * p.three.m + 2 * (p.rim.m + p.paint.m + p.mid.m) + p.ft.m === r[s].score, `${r[s].abbr}: points by spot add up to the score`);
   }
+  {
+    // a charge is logged as "Offensive Charge" then "Offensive Foul Turnover": it was counted as a turnover only, so live foul trouble ran short (Jackson Jr. 2, not 4)
+    const hid = String(inputs.espn.header.competitions[0].competitors.find((c: any) => c.homeAway === "home").team.id), pf = boxFrom(parsePlays(inputs.espn, hid)).players;
+    const off = parseBoxLines(inputs.espn, hid).filter((p) => (pf.get(p.id)?.pf ?? 0) !== p.pf).map((p) => `${p.name} ${pf.get(p.id)?.pf ?? 0} for ${p.pf}`);
+    ok(!off.length, `fouls counted from the plays match the box score for every player (${off.join(", ")})`);
+  }
   ok(r.playsOff > 0 && /Utah 17 of 46 from three/.test(JSON.stringify(r.why!.rows)) && !/16 of 45/.test(JSON.stringify(r.why!.rows)), "the reasons use the same three-point line as the comparison");
   ok(Math.abs(Object.values(r.why!.parts).reduce((a, b) => a + b, 0) - (r.home.score - r.away.score)) < 1e-6, "the margin split adds up to the margin");
   { // one shooting luck-adjusted score, told the same way everywhere, and no counts of shots that "should" have gone in
@@ -113,14 +119,30 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   ok(gp(w, played.id) === gp(inputs.base, played.id) - 1 && w.usual === "without this game" && w.teams.length === 30, "taking a game out drops one game from everyone who played");
 
   { // live: the reasons can be up to 3 game minutes old, but the luck-adjusted score in them is always the one at the top of the page
-    const b = { players: new Map(inputs.base.players), teams: new Map(inputs.base.teams), league: inputs.base.league } as any, plays = inputs.espn.plays; let old = 0, off = 0, late = 0;
+    const b = { players: new Map(inputs.base.players), teams: new Map(inputs.base.teams), league: inputs.base.league } as any, plays = inputs.espn.plays; let old = 0, off = 0, late = 0, flips = 0, was = "";
     for (let i = 60; i < plays.length; i += 5) {
       const p = plays[i], x = copy({ ...inputs.espn, plays: plays.slice(0, i + 1) }), c = x.header.competitions[0];
       c.status = { period: p.period.number, displayClock: p.clock.displayValue, type: { state: "in" } }; for (const t of c.competitors) t.score = String(t.homeAway === "home" ? p.homeScore : p.awayScore);
       const v = parseSummary(x, new Map(), 0, b), row = JSON.stringify(v.why?.rows ?? []).match(/luck-adjusted score: ([^.]*)\./); if (!v.luck || !row) continue;
+      { const key = `${v.why!.asOf} ${JSON.stringify(v.why!.edges)}`; if (v.why!.asOf && was.startsWith(`${v.why!.asOf} `) && key !== was) flips++; was = key; }
       if (v.why!.asOf) { old++; if (/score and stats are newer/i.test(renderGame(v))) off++; for (const r of v.why!.rows) { const n = /(\d+) of (\d+) from three, .* (\d+) of (\d+)\.$/.exec(r.fact); if (r.key === "threes" && n && +n[2] + +n[4] !== parsePlays(x, v.home.id).filter((e) => e.k === "three").length) late++; } } if (row[1] !== luckText(v.luck, { home: v.home.abbr, away: v.away.abbr })) off++;
     }
     ok(!late, `live, a reason chosen minutes ago still carries the numbers of this moment (${late} late)`);
+    ok(!flips, `live, the headline's reasons hold from one read to the next (they changed ${flips} times between reads: the earlier read was counting every play so far)`);
+    { // a standout's points in the headline are a number of this moment too
+      const sb = { ...b, players: new Map<string, any>(copy(inputs.base.players)) }, mk = r.players.find((p) => p.name === "Markkanen")!; sb.players.get(mk.id).ppg = 5;
+      const ft = plays.find((p: any) => /^free throw/i.test(p.type.text) && p.scoringPlay && String(p.participants?.[0]?.athlete?.id) === mk.id), side = r.home.abbr === "UTAH" ? "homeScore" : "awayScore";
+      let w: any = null, row: string | undefined, head: string | undefined, said: string | undefined;
+      for (let end = 60; end < plays.length && !(w?.asOf && head); end++) { // one more point for him after each read in turn, until a read that names him is still standing
+        const now = plays[end], secs = (c: string) => { const [m, s] = c.includes(":") ? c.split(":") : ["0", c]; return +m * 60 + +s; }, t = secs(now.clock.displayValue); if (t % 180 > 120 || t % 180 < 30 || now.period.number > 3) continue;
+        const cut = plays.findIndex((p: any) => p.period.number === now.period.number && secs(p.clock.displayValue) < Math.ceil(t / 180) * 180 - 5); if (cut < 41 || cut > end) continue;
+        const mine = copy(plays.slice(0, end + 1)); for (let k = 0; k < 10; k++) { mine.splice(40, 0, { ...copy(ft), id: `early-${k}`, period: { number: 1 }, clock: { displayValue: mine[40].clock.displayValue }, homeScore: mine[39].homeScore, awayScore: mine[39].awayScore }); for (let i = 40; i < mine.length; i++) mine[i][side]++; }
+        mine.splice(cut + 10, 0, { ...copy(ft), id: "made-up", period: { number: now.period.number }, clock: { displayValue: mine[cut + 10].clock.displayValue }, homeScore: mine[cut + 9].homeScore, awayScore: mine[cut + 9].awayScore }); for (let i = cut + 10; i < mine.length; i++) mine[i][side]++;
+        const x = copy({ ...inputs.espn, plays: mine }), c = x.header.competitions[0], l = mine[mine.length - 1]; c.status = { period: now.period.number, displayClock: now.clock.displayValue, type: { state: "in" } }; for (const t of c.competitors) t.score = String(t.homeAway === "home" ? l.homeScore : l.awayScore);
+        w = parseSummary(x, new Map(), 0, sb).why; row = String(boxFrom(parsePlays(x, String(c.competitors.find((t: any) => t.homeAway === "home").team.id))).players.get(mk.id)?.pts); head = /Markkanen's (\d+) points/.exec(JSON.stringify(w?.edges))?.[1]; said = /Markkanen has (\d+) for/.exec(w?.verdict ?? "")?.[1];
+      }
+      ok(!!w.asOf && !!row && head === row && said === row, `live, a standout's points in the headline and the verdict are the ones he has now (${head}, ${said}, has ${row}, ${w.asOf})`);
+    }
     ok(old > 10 && !off, `live, the luck-adjusted score in the reasons matches the top (${off} off, ${old} older reads checked)`);
   }
 

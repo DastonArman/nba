@@ -78,6 +78,7 @@ const tests = {
     try {
       const t = await visit(), { p } = t, keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), b = p.locator('.wl [data-to="-1"]').first(), id = await b.evaluate((x) => x.closest("[data-g]").dataset.g);
       ok(await keep() === "", "nothing is held in place before a tap"); await b.click(); ok(await keep() === `${id}:1`, "a tapped game is held in its group while the page is open", await keep());
+      const on = p.locator('.on:not(.fin):has(.wc) [data-to="-1"]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
       await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await keep() === "", "and sorted again on the next visit", await keep());
       await p.evaluate(() => { const l = document.getElementById("live"); l.firstElementChild.dataset.mark = 1; dispatchEvent(new Event("scroll")); dispatchEvent(new Event("online")); }); await p.waitForTimeout(600); ok(await p.evaluate(() => !!document.querySelector("#live [data-mark]")), "an update waits while a thumb is moving the page");
       await p.waitForFunction(() => !document.querySelector("#live [data-mark]"), null, { timeout: 4000 }); ok(true, "and comes right after");

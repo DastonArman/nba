@@ -38,6 +38,7 @@ export function visitorGuard(send: (o: Ev) => void) {
         if (cut && at >= 0) { const line = buf.slice(0, at + 1); buf = buf.slice(at + 1); send({ t: "text", d: cut(line, state) }); }
       } else if (o.t === "fix") { buf = ""; state = { used: 0 }; send({ t: "fix", d: whole(String(o.d)) }); }
       else if (o.t === "src") send({ t: "src", s: bareSource(o.s as BareIn) });
+      else if (o.t === "nuggets") return; // the "found so far" lines are a show's own words, up to 90 of them, and would not count toward the limit above
       else send(o);
     },
   };

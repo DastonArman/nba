@@ -34,5 +34,9 @@ ok(firstSentence("Trey Murphy III and Mikel Brown Jr. Won it. The rest was even.
   db.exec("CREATE TABLE pregame_estimates (event_id TEXT, margin REAL, facts TEXT)"); const save = (m: number) => { db.exec("DELETE FROM pregame_estimates"); db.prepare("INSERT INTO pregame_estimates VALUES (?,?,?)").run(r.id, m, JSON.stringify({ rating: { home: 5, away: -2 }, lost: { home: 0, away: 0 } })); };
   save(7.4); const up = await nightResults(env, r.night); ok(/<b>Upset<\/b><span>Jazz 20 points better than expected</.test(up) && /Biggest surprise first/.test(up) && /class="gl"/.test(up) && !/About as expected/.test(up), "a surprise says so, with its line");
   save(-10); const calm = await nightResults(env, r.night); ok(/No big surprises/.test(calm) && /About as expected/.test(calm) && /class="qr" href="\/game\/401910178"/.test(calm) && /<b>Jazz<\/b> 127/.test(calm) && !/class="gl"/.test(calm), "a normal game is a quiet score that still opens the game");
+  // what they marked stays on the game the next day; someone who isn't signed in never sees it
+  db.exec("CREATE TABLE game_taps (event_id TEXT, who TEXT, tap INTEGER)"); const tap = (who: string, t: number) => db.prepare("INSERT INTO game_taps VALUES (?,?,?)").run(r.id, who, t); tap("daston", -1);
+  for (const m of [7.4, -10]) { save(m); const h = await nightResults(env, r.night, false, "", "deanna"); ok(/aria-label="Not interested"[^]*<em>Daston<\/em>/.test(h) && !/Wanted to watch/.test(h) && /Thumbs up: wanted to watch/.test(h) && !/<button/.test(h), `a mark on ${m > 0 ? "a surprise" : "a quiet game"}`); ok(!/Daston|class="tap|humb/.test(await nightResults(env, r.night)), "none for a visitor"); }
+  tap("deanna", -1); ok(/<em>Both<\/em>/.test(await nightResults(env, r.night, false, "", "daston")), "both of them");
   console.log(bad ? `${bad} failed` : "surprise ok"); process.exit(bad ? 1 : 0);
 })();

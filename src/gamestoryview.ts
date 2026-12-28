@@ -2,6 +2,8 @@
 import { inShort, writtenOut } from "./shortnames";
 import type { Env } from "./ingest";
 import { esc, teamDot } from "./ui";
+import { marks } from "./gamelist";
+import { tapsOn } from "./taps";
 import { inksOf, names, nick, resultRow, rowLine } from "./rows";
 import { findReports, type GameReport } from "./gamereport";
 import { COUNTS_LUCK, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
@@ -42,30 +44,32 @@ export function storyLast(s: GameStory, g: LiveGame): string {
 export const storySources = (s: GameStory) => (s.sources.length ? `<details class="more"><summary>Sources</summary><div class="inner"><ul class="so">${s.sources.map((x) => `<li>${x.url ? `<a href="${esc(x.url)}" rel="noopener">${typo(x.name)}</a>` : typo(x.name)}, ${day(x.date)}</li>`).join("")}<li>Box score and plays: ESPN. Season numbers: PBPStats.</li></ul></div></details>` : "");
 
 /** A night's finals, biggest surprise first (src/surprise.ts), then a quiet list of the games that went about as expected. A night from before margins were saved is a plain list in time order. `head` is the heading, so the order can be named beside it. `peek` shows explanations that are not live yet. */
-export async function nightResults(env: Env, night: string, peek = false, head = ""): Promise<string> {
+/** `who` = the person signed in, who sees what each of them marked. Nobody signed in: no marks, no names. */
+export async function nightResults(env: Env, night: string, peek = false, head = "", who: string | null = null): Promise<string> {
   const l = await findReports(env, { night, limit: 16 }).catch(() => [] as GameReport[]); if (!l.length) return "";
-  const [said, saved] = await Promise.all([Promise.all(l.map(async (r) => [r.id, await readStory(env, r.id, peek)] as const)).then((x) => new Map(x)), outlooks(env.DB, l.map((r) => r.id)).catch((e) => { console.warn("expected margins for a night:", e); return new Map<string, Outlook>(); })]);
-  const { big, quiet, rest } = bySurprise(l, new Map([...saved].map(([id, o]) => [id, o.margin]))), ranked = rest.length < l.length;
+  const [said, saved, taps] = await Promise.all([Promise.all(l.map(async (r) => [r.id, await readStory(env, r.id, peek)] as const)).then((x) => new Map(x)), outlooks(env.DB, l.map((r) => r.id)).catch((e) => { console.warn("expected margins for a night:", e); return new Map<string, Outlook>(); }),
+    who ? tapsOn(env, l.map((r) => r.id)).catch((e) => { console.warn("marks for a night:", e); return new Map() as Awaited<ReturnType<typeof tapsOn>>; }) : new Map() as Awaited<ReturnType<typeof tapsOn>>]);
+  const { big, quiet, rest } = bySurprise(l, new Map([...saved].map(([id, o]) => [id, o.margin]))), ranked = rest.length < l.length, mark = (r: GameReport) => marks(taps.get(r.id)), any = l.some(mark);
   const href = (r: GameReport) => `/game/${esc(r.id)}${peek ? "?story=1" : ""}`, why = (r: GameReport) => { const st = said.get(r.id); return (st && inShort(st.verdict, r.players.map((p) => p.full))) ?? r.why?.verdict ?? ""; }, ot = (r: GameReport) => (r.period > 4 ? "Overtime." : "");
-  const top = big.map(({ g, s }) => `<a class="f sp" href="${href(g)}"><span class="sv1"><b>${s.tag}</b><span>${esc(surpriseWords(s, g))}</span></span>${names(g)}<span class="ln">${rowLine(g, 58)}</span><span class="y">${ot(g) ? "<b>Overtime.</b> " : ""}${typo(firstSentence(why(g)))}</span></a>`).join("");
-  const low = quiet.map(({ g }) => { const w = winner(g), o = w === "home" ? "away" : "home"; return `<a class="qr" href="${href(g)}"><span>${teamDot(inksOf(g)[w])}<b>${esc(nick(g[w]))}</b> ${g[w].score}</span><span>${esc(nick(g[o]))} ${g[o].score}${ot(g) ? ", OT" : ""}</span></a>`; }).join("");
-  const plain = rest.map((r) => resultRow(r, href(r), typo(why(r)), ot(r))).join("");
-  return `<div class="hd">${head}${ranked ? `<span>${big.length ? "Biggest surprise first" : "No big surprises"}</span>` : ""}</div>${top}${low ? `<h2 class="gh qh">About as expected</h2>${low}` : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${ranked ? `<p class="src">Expected means our own estimate before the game. An upset is when the team we expected to win lost.</p>` : ""}`;
+  const top = big.map(({ g, s }) => `<a class="f sp" href="${href(g)}"><span class="sv1"><b>${s.tag}</b><span>${esc(surpriseWords(s, g))}</span>${mark(g)}</span>${names(g)}<span class="ln">${rowLine(g, 58)}</span><span class="y">${ot(g) ? "<b>Overtime.</b> " : ""}${typo(firstSentence(why(g)))}</span></a>`).join("");
+  const low = quiet.map(({ g }) => { const w = winner(g), o = w === "home" ? "away" : "home"; return `<a class="qr${any ? " mk3" : ""}" href="${href(g)}"><span>${teamDot(inksOf(g)[w])}<b>${esc(nick(g[w]))}</b> ${g[w].score}</span><span>${esc(nick(g[o]))} ${g[o].score}${ot(g) ? ", OT" : ""}</span>${any ? mark(g) || "<span></span>" : ""}</a>`; }).join("");
+  const plain = rest.map((r) => resultRow(r, href(r), typo(why(r)), ot(r), mark(r))).join("");
+  return `<div class="hd">${head}${ranked ? `<span>${big.length ? "Biggest surprise first" : "No big surprises"}</span>` : ""}</div>${top}${low ? `<h2 class="gh qh">About as expected</h2>${low}` : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${ranked ? `<p class="src">Expected means our own estimate before the game. An upset is when the team we expected to win lost.${any ? " Thumbs up: wanted to watch. Thumbs down: not interested." : ""}</p>` : ""}`;
 }
 const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** Under tonight's games: the last finished night, and the way to earlier ones. Nothing until the explanations are live. */
-export async function lastNight(env: Env, before: string, peek = false): Promise<string> {
+export async function lastNight(env: Env, before: string, peek = false, who: string | null = null): Promise<string> {
   const m = await storyMode(env); if (m === "off" || (m === "preview" && !peek)) return "";
   const nights = (await env.DB.prepare("SELECT DISTINCT night FROM game_reports WHERE status = 'ok' AND night < ? ORDER BY night DESC LIMIT 8").bind(before).all<{ night: string }>().catch(() => ({ results: [] as { night: string }[] }))).results.map((x) => x.night); if (!nights.length) return "";
   const q = peek ? "?story=1" : "";
-  return `${await nightResults(env, nights[0], peek, `<h2 class="gh">${longDay(nights[0])}</h2>`)}${nights.length > 1 ? `<p class="en">Earlier: ${nights.slice(1).map((n) => `<a href="/games/${n}${q}">${day(n)}</a>`).join("")}</p>` : ""}`;
+  return `${await nightResults(env, nights[0], peek, `<h2 class="gh">${longDay(nights[0])}</h2>`, who)}${nights.length > 1 ? `<p class="en">Earlier: ${nights.slice(1).map((n) => `<a href="/games/${n}${q}">${day(n)}</a>`).join("")}</p>` : ""}`;
 }
 export const nightTitle = longDay;
 
 export const STORY_CSS = `
 .hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.hd h1{margin:0}.hd .gh{margin-top:4px}.hd span{color:var(--mut);font-size:14px;white-space:nowrap}.hd+.f,.qh+.f{border-top:0}
-.sp{row-gap:9px;padding:16px 0}.sv1{grid-column:1/-1;display:grid;gap:1px}.sv1 b{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}
-.qh{margin-top:22px;color:var(--mut)}.qr{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:11px 0;border-top:1px solid var(--line);font-size:15px;color:var(--mut);text-decoration:none}.qr b{font-weight:600}.qr span{white-space:nowrap}.qr .t{margin-right:8px}.qr:active{opacity:.55}
+.sp{row-gap:9px;padding:16px 0}.sv1{grid-column:1/-1;display:grid;gap:1px;position:relative}.sv1>.mks{position:absolute;right:0;top:-2px}.sv1:has(.mks){padding-right:44px;min-height:52px;align-content:start}.sv1:has(.mks>span+span){padding-right:92px}.sv1 b{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}
+.qh{margin-top:22px;color:var(--mut)}.qr{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:11px 0;border-top:1px solid var(--line);font-size:15px;color:var(--mut);text-decoration:none}.qr.mk3{grid-template-columns:1fr 1fr 39px;align-items:center}.qr.mk3:has(.mks>span+span){grid-template-columns:1fr 1fr 87px;gap:8px}@media(max-width:350px){.qr.mk3:has(.mks>span+span){grid-template-columns:1fr 1fr}.qr .mks:has(span+span){grid-column:1/-1}}.mks>span{flex:none}.qr .mks{justify-content:flex-end}.qr .mks,.f>.mks{margin-top:-3px;margin-bottom:-6px}.f>.mks{grid-column:1/-1;justify-content:flex-end}.qr b{font-weight:600}.qr span{white-space:nowrap}.qr .t{margin-right:8px}.qr:active{opacity:.55}
 .st ol,.st ul{margin:0;padding:0;list-style:none}.st li{padding:0 0 15px;font-size:17px;line-height:1.48;color:#262f3e}.st li b{color:var(--fg);font-weight:700}.shc{font-size:15px;color:var(--mut);margin:6px 0 0}
 .two{display:grid;gap:22px}.two h3{display:flex;align-items:center;gap:9px;margin:4px 0 0;font-size:17px}
 .hb p{margin:12px 0 0;color:var(--mut);font-size:14px}.hb ul{list-style:none;margin:0;padding:0}.hb li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:8px 0}.hb li+li{border-top:1px solid var(--line)}.hb b{font-weight:600}.hb strong{font-size:22px;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}.hb small{font-size:15px;font-weight:500;letter-spacing:0}.hb li span{grid-column:1/3;font-size:15px;line-height:1.38;color:var(--body)}

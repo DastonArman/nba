@@ -23,8 +23,8 @@ export function rowLine(g: G & Pick<LiveGame, "why">, height: number): string {
   const d: Pt[] = g.why?.diff.map((q) => [q.x, q.y]) ?? [], t = (s: "home" | "away") => ({ short: g[s].short, color: g[s].color, alt: g[s].alt });
   return d.length < 2 ? "" : gameLine(d, { id: `r${g.id}`, home: t("home"), away: t("away"), height, span: LEAD_SPAN, steps: true, end: wholeGame(d[d.length - 1][0]), live: false, label: lineLabel(d, nick(g.home), nick(g.away)) });
 }
-export const resultRow = (g: G & Pick<LiveGame, "why">, href: string, under: string, note = "") =>
-  `<a class="f" href="${href}">${names(g)}<span class="ln">${rowLine(g, 58)}</span>${note || under ? `<span class="y">${note ? `<b>${esc(note)}</b> ` : ""}${under}</span>` : ""}</a>`;
+export const resultRow = (g: G & Pick<LiveGame, "why">, href: string, under: string, note = "", mark = "") =>
+  `<a class="f" href="${href}">${names(g)}<span class="ln">${rowLine(g, 58)}</span>${note || under ? `<span class="y">${note ? `<b>${esc(note)}</b> ` : ""}${under}</span>` : ""}${mark}</a>`;
 
 export const ROWS_CSS = `.tw{display:grid;gap:3px;min-width:0}.w{display:flex;align-items:center;gap:8px;font-size:17px;letter-spacing:-.01em;line-height:1.4;white-space:nowrap}.w b{font-weight:600}.w small{color:var(--mut);font-size:14px;letter-spacing:0}.w strong{margin-left:auto;font-weight:700;font-size:20px;line-height:1.2}.lo{color:var(--mut);font-weight:500!important}
 .gl{display:block;position:relative;width:100%;color:var(--fg)}.gl svg{display:block;background:var(--pale)}.now{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 0 0 1px rgba(12,18,32,.25)}

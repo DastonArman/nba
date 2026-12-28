@@ -258,7 +258,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === FONT_PATH) return fontFile();
     const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) : null; if (af) return af;
     if (url.pathname === "/login" && req.method === "POST") {
-      const f = await req.formData(), uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
+      const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
+      const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
       const r = await checkLogin(env, req, uid, pw);
       if (r.ok) return new Response(null, { status: 302, headers: { location: "/", "set-cookie": await makeSessionCookie(env.SESSION_SECRET, uid) } });
       return loginPage(r.reason, await visitorsOpen(env, url));
@@ -295,7 +296,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       return accountPage(user, has, url.searchParams.get("m") ?? "");
     }
     if (url.pathname === "/account/password" && req.method === "POST") {
-      const f = await req.formData(), target = String(f.get("for") ?? ""), pw = String(f.get("pw") ?? "");
+      const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 });
+      const target = String(f.get("for") ?? ""), pw = String(f.get("pw") ?? "");
       if (target !== user.id && user.id !== "daston") return new Response("forbidden", { status: 403 });
       try { await setPassword(env, target, pw); } catch (e) { return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent(String(e).replace("Error: ", "")) } }); }
       // a new password ends that person's older sessions, so whoever changed their own gets a fresh one here
@@ -316,7 +318,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/news") return newsPage(env, false);
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
-    if (gn) return nightPage(env, gn[1], liveOpts.peek);
+    if (gn) return nightPage(env, gn[1], liveOpts.peek, user.id);
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
@@ -328,7 +330,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (url.pathname === "/admin") return adminPage(env);
       if (url.pathname === "/admin/parts") return partsPage();
       if (url.pathname === "/admin/visitors" && req.method === "POST") { // the pause button: visitors' questions stop at once, pages stay open
-        await setSetting(env, "visitor_asking", (await req.formData()).get("asking") === "paused" ? "paused" : "on");
+        const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 });
+        await setSetting(env, "visitor_asking", f.get("asking") === "paused" ? "paused" : "on");
         return new Response(null, { status: 303, headers: { location: "/admin" } });
       }
     }
