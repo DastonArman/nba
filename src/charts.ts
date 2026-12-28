@@ -20,6 +20,9 @@
  *  - Percentiles among all players lead, the plain numbers are small. A bar grows from the middle player to a small dot, its number above.
  *  - Every percentile on the site has the same five colors, whatever the stat (`percentColor`). Where lower is better, turn the percentile around: 100 is always best.
  *
+ * `seasonBars` and `minuteBars`: a player's season small enough to stand beside a headline (part of his pick "Side by side", Dec 28 2026). One bar a game, in the team's
+ * color when he played and gray when he didn't. Up is a win and down a loss, as tall as the margin; or as tall as his minutes. The caller's caption gives the numbers.
+ *
  * Say the stat, the season and the last day counted, and which way is better in the line above the chart: the caller writes it.
  */
 import { esc } from "./ui";
@@ -229,3 +232,16 @@ export const shotChart = (m: ShotMap): string => `<div class="sw">${court(m.hex)
 
 /** Goes after STRIP_CSS, which picks the table that fits. */
 export const SHOT_CSS = `.sw{max-width:560px}.sc{display:block;width:100%;max-width:420px;margin:0 auto;overflow:visible}.sc path{fill:none;stroke:#c3c9d2;stroke-width:1.5;vector-effect:non-scaling-stroke}.sc .hx{stroke:none}${HEAT.map((c) => `.sc .hx[fill="${c}"]{fill:${c}}`).join("")}.sc .rim{stroke:#0c1220;stroke-width:2}.ls.sh{margin:10px 0 0}.sh text.h{font-size:15px;font-weight:600;fill:var(--fg)}.sh text.a{font-size:15px;fill:var(--fg)}.sh text.a.s{font-size:14px}.sh text.v{font-size:15px;fill:var(--body)}.sh text.p{font-weight:700;fill:var(--fg)}.sh .ru{stroke:#e8eaee}.sh .tk{stroke:#dfe3e9;stroke-width:4;stroke-linecap:round}.sh .md{stroke:#8a94a3;stroke-width:1.5}.sh circle{stroke:#fff;stroke-width:1.5}`;
+
+const OFF = "#c3cad5", BAR_W = 320, BAR_H = 140;
+const bars = (label: string, all: { y: number; h: number; ink: string }[]): string => { const b = BAR_W / Math.max(20, all.length); return `<svg class="pic" viewBox="0 0 ${BAR_W} ${BAR_H}" role="img" aria-label="${esc(label)}">${all.map((x, i) => `<rect x="${(i * b + 1).toFixed(1)}" width="${(b - 2).toFixed(1)}" y="${x.y.toFixed(1)}" height="${x.h.toFixed(1)}" rx="1.5" fill="${x.ink}"/>`).join("")}</svg>`; };
+/** Every game his team has played, [margin, whether he played]. A margin past 30 is drawn as 30. */
+export const seasonBars = (games: [margin: number, played: boolean][], color: string | null, label: string): string => {
+  const z = BAR_H / 2, ink = color ? readable(color) : "#0c1220";
+  return bars(label, games.map(([m, on]) => { const h = Math.max(4, (Math.min(30, Math.abs(m)) / 30) * (z - 3)); return { y: m > 0 ? z - 1 - h : z + 1, h, ink: on ? ink : OFF }; }));
+};
+/** His minutes in each of his team's games, null when he didn't play. */
+export const minuteBars = (mins: (number | null)[], color: string | null, label: string): string => {
+  const top = Math.max(30, ...mins.map((m) => m ?? 0)), ink = color ? readable(color) : "#0c1220";
+  return bars(label, mins.map((m) => { const h = m === null ? 3 : Math.max(4, (m / top) * (BAR_H - 4)); return { y: BAR_H - h, h, ink: m === null ? OFF : ink }; }));
+};

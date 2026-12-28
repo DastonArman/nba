@@ -3,6 +3,7 @@ import { APP_JS, INSIDE } from "../src/app";
 import { appFile, CARD_PATH, iconPath, launchLinks, manifest, MANIFEST_PATH, TAB_PATH } from "../src/appicon";
 import { askPage, historyPage, questionPage, sharedPage } from "../src/chatui";
 import { gameLink, homeHtml, POLL } from "../src/live";
+import { MOTION_CSS, MOTION_JS } from "../src/motion";
 import { newsHtml } from "../src/news";
 import { rankingsHtml } from "../src/rankings";
 import { emptyPage, loginPage, nav, page } from "../src/ui";
@@ -50,6 +51,10 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   const gone = emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>`), gh = await gone.text();
   ok(gone.status === 404 && gh.includes('class="lz"') && /<\/main><div class="nav">/.test(gh), "a page with nothing on it still answers 404, with her asleep and the bar in place");
   ok(/\.lion\{[^}]*pointer-events:none/.test(gh), "her picture never covers a link or a button above it");
+  // the strip behind the iPhone's clock: a real, solid, fixed element outside the swapped part, or iOS lays a blur over the first heading (src/app.ts, CLOCK)
+  for (const [k, r] of [["home", homeHtml("", "", "")], ["news", newsHtml(d, new Date(), true)], ["sign in", loginPage()]] as const) ok(/<\/main>[\s\S]*<div id="clock" aria-hidden="true"><\/div>/.test(await r.text()), `${k}: has the strip behind the clock`);
+  ok(/#clock\{position:fixed;z-index:3;top:0;left:0;right:0;height:env\(safe-area-inset-top\);background:var\(--bg\)\}/.test(gh) && !/body:{1,2}before/.test(gh), "that strip is solid, full width and not a :before, which WebKit can't see");
+  ok(!loose(MOTION_JS).length && !/<\/script/i.test(MOTION_JS) && !/infinite/.test(MOTION_CSS + MOTION_JS) && MOTION_JS.includes("prefers-reduced-motion"), "small animations run once, leave nothing running, and are off with Reduce Motion");
   ok(!/<\/script/i.test(APP_JS), "the page kept for no signal can't end the script it sits in");
   // Lion moving (src/lionlive.ts)
   const lionJs = /<script data-page>([\s\S]*?)<\/script>/.exec(gh)?.[1] ?? "", homeJs = await (await homeHtml("<div></div>", "", "")).text();

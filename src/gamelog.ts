@@ -33,5 +33,18 @@ export async function playerGames(qk: Q, season: string, espnId: string): Promis
   return { games, color: rows[rows.length - 1]?.color ?? null };
 }
 
+export interface TeamNight { night: string; /** his team's margin */ m: number; /** his minutes, null when he didn't play */ min: number | null }
+/** Every game his team has played this season, with or without him. For someone who changed teams, only the games since. */
+export async function teamNights(qk: Q, season: string, espnId: string, team: string): Promise<TeamNight[]> {
+  if (!/^\d+$/.test(espnId)) return [];
+  const him = "(SELECT json_extract(p.value,'$.side') || ':' || json_extract(p.value,'$.min') FROM json_each(g.facts,'$.players') p WHERE json_extract(p.value,'$.id') = ?2)";
+  const [rows, else_] = await Promise.all([
+    qk(`SELECT g.night, g.home, g.home_score hs, g.away_score aws, ${him} him FROM game_reports g WHERE ${FINISHED} AND (g.home = ?3 OR g.away = ?3) ORDER BY g.night`, [season, espnId, team]),
+    qk(`SELECT max(g.night) night FROM game_reports g WHERE ${FINISHED} AND g.home <> ?3 AND g.away <> ?3 AND instr(g.facts, ?2) > 0`, [season, `"id":"${espnId}"`, team])]);
+  const all = rows.map((r) => { const home = r.home === team, [side, min] = String(r.him ?? "").split(":"); return { night: r.night as string, m: home ? r.hs - r.aws : r.aws - r.hs, min: side === (home ? "home" : "away") && +min > 0 ? +min : null, against: !!r.him && side !== (home ? "home" : "away") }; });
+  const from = [else_[0]?.night ?? "", ...all.filter((x) => x.against).map((x) => x.night)].sort().pop()!;
+  return all.filter((x) => x.night > from).map(({ night, m, min }) => ({ night, m, min }));
+}
+
 /** Possessions a game for `teamGames`, from the season counts behind `teamNumbers`. */
 export const paceOf = (v: { OffPoss?: number; DefPoss?: number; GamesPlayed?: number }) => (v.OffPoss && v.DefPoss && v.GamesPlayed ? (v.OffPoss + v.DefPoss) / 2 / v.GamesPlayed : undefined);

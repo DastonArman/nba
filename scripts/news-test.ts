@@ -2,6 +2,9 @@
 import * as fs from "fs";
 import { judge, sizeOf, type BigStory } from "../src/bigstories";
 import { ago, calm, freshAt, lead, newsHtml, newsRows, renderNews, type Article } from "../src/news";
+import { drawPic, gamePic, playerPic, record } from "../src/newspic";
+import { teamNights, type TeamNight } from "../src/gamelog";
+import { DatabaseSync } from "node:sqlite";
 import { FONT_PATH, fontFile } from "../src/font";
 
 let fails = 0, n = 0;
@@ -31,12 +34,24 @@ const stories: BigStory[] = S.map(([title, what, size, team, court, arts, more],
 });
 const rows = newsRows(stories, items, (k) => k[0] ?? null, now), at = (t: string) => rows.findIndex((r) => r.title.includes(t));
 
-ok(rows.slice(0, 5).map((r) => r.team).join() === "Nuggets,Mavs,Pistons,Knicks,76ers", "the top five", rows.map((r) => [r.title, Math.round(r.rank)]));
+ok(rows.slice(0, 4).map((r) => r.team).join() === "Mavs,Pistons,Nuggets,Knicks", "the top four: last night's news passes Thursday's bigger story", rows.map((r) => [r.title, Math.round(r.rank)]));
 ok(at("Las Vegas") < 0 && at("Anthony Edwards") < 0, "a story leaves after three days, and a mention in a roundup doesn't bring it back");
 ok(at("LeBron") > at("Jaylen Brown") && at("LaVine") > 0 && at("Bulls Waive") < 0 && at("Caleb Wilson") < 0, "small news sits low, waivers and role players due back are left out, and a rumor his experts are on stays");
 const kd = lead(stories[1], stories[1].itemIds.map((i) => items.get(i)!));
 ok(kd.title.startsWith("Kevin Durant Says") && kd.from?.source === F, "a roundup's opening sentence gives way to a real headline, and the link goes with it", kd);
-ok(calm("Wolves' Anthony Edwards Aiming To Return In 3-4 Weeks") === "Wolves' Anthony Edwards Aiming to Return in 3-4 Weeks" && calm("Cunningham Out At Least Two Weeks: A Guide To It") === "Cunningham Out at Least Two Weeks: A Guide to It", "short words in lower case");
+// headlines come In Capitals from our sources; the page writes them as sentences
+const D3 = "Haynes reports that DeRozan was away from the team. The Nuggets and the Kings talked. Players said the front office will handle it.";
+for (const [from, to, body, names] of [
+  ["DeMar DeRozan Away From Nuggets, Sides May Part Ways", "DeMar DeRozan away from Nuggets, sides may part ways", D3, ["DeMar DeRozan", "Denver Nuggets"]],
+  ["Stephen Curry To Undergo MRI On Right Knee", "Stephen Curry to undergo MRI on right knee", "", ["Stephen Curry"]],
+  ["Cade Cunningham Out At Least Two More Weeks, Won't Qualify For Postseason Awards", "Cade Cunningham out at least two more weeks, won't qualify for postseason awards", "", ["Cade Cunningham"]],
+  ["Trey Murphy's 'Heart Sank' When Pelicans Dealt Him", "Trey Murphy's 'heart sank' when Pelicans dealt him", "", ["Trey Murphy III"]],
+  ["LeBron's Sixers Are All-In on Prediction Markets", "LeBron's Sixers are all-in on prediction markets", "", ["LeBron James"]],
+  ["LeBron James Faces Bronny In Successful Return To L.A.", "LeBron James faces Bronny in successful return to L.A.", "Coach JJ Redick brought in Bronny James.", ["LeBron James"]],
+  ["Lakers Sued by Charter Over $200M Annual TV Deal", "Lakers sued by Charter over $200M annual TV deal", "The team says Charter owes it money. A Charter lawyer said so.", ["Los Angeles Lakers"]],
+  ["Karl-Anthony Towns, Knicks Agree To Four-Year Extension", "Karl-Anthony Towns, Knicks agree to four-year extension", "", ["Karl-Anthony Towns"]],
+  ["Warriors Guard Heads To New York For All-NBA Dinner", "Warriors guard heads to New York for All-NBA dinner", "", []],
+  ["Cooper Flagg has 41 points and 15 assists against the Suns", "Cooper Flagg has 41 points and 15 assists against the Suns", "", []]] as [string, string, string, string[]][]) ok(calm(from, body, names) === to, `a headline as a sentence: ${from}`, calm(from, body, names));
 const dr = rows[at("DeMar")]; ok(dr.what.includes("Chris Haynes. Shams"), "notes about links are taken out", dr.what);
 const bw = newsRows([{ ...stories[5], size: 40 }], items, () => null, now)[0]; ok(!bw.what.includes("12:48"), "time stamps are taken out", bw.what);
 ok(lead({ title: "Bucks fire someone, according to ESPN's Shams Charania" }, []).title === "Bucks fire someone", "the reporter's credit is not part of a headline");
@@ -49,17 +64,40 @@ ok(mine.includes("didn’t travel") && !open.includes("didn’t travel") && open
 ok(mine.includes('href="/game/401910193"') && !/youtube|views/i.test(mine), "games open here, and there is no list of popular videos: he hated it");
 ok(renderNews({ ...d, rows: [{ ...rows[0], title: "A <b>title</b>" }] }, now, true).includes("&lt;b&gt;"), "a headline can't hold code");
 ok(open.includes("What players said") && open.indexOf('id="qs"') > open.indexOf('id="nl"') && open.includes('href="https://frontofficesports.com/article/kd/"') && !renderNews({ ...d, quotes: [] }, now, true).includes("What players"), "quotes sit under the stories with a link each, and a dull day has no heading");
-ok(mine.includes("<span>Rumor</span>") && mine.includes("Nate Duncan and Danny Leroux") && !mine.includes("Tim Legler"), "a rumor says so, and experts are named only where we know they talked about the deal");
+ok(mine.includes(", rumor<b") && mine.includes("Nate Duncan and Danny Leroux") && !mine.includes("Tim Legler"), "a rumor says so, and experts are named only where we know they talked about the deal");
 ok(!mine.includes("may be out of date") && renderNews({ ...d, checked: +now / 1000 - 90000 }, now, true).includes("may be out of date"), "a feed that stopped is said on the page");
 ok(renderNews({ ...d, rows: [] }, now, true).includes("No NBA stories"), "an empty list says so");
 for (const t of ["LeBron James Exits New Youth League, Recommits to Nike"]) ok(sizeOf(t, 2) >= 60, `a star leaving a business is big: ${t}`, judge(t));
 for (const t of ["LeBron James Leaves Game With Ankle Injury", "Kevin Durant Leads League In Scoring"]) ok(sizeOf(t, 2) < 60, `not big: ${t}`, judge(t));
 
+/* ---------- the small drawings: real games of Dec 28 2026, from game_reports ---------- */
+const nights = (s: string): TeamNight[] => s.split(" ").map((x, i) => { const [m, min] = x.split(","); return { night: String(i), m: +m, min: min === "" ? null : +min }; });
+const curry = nights("-22,21 -3,30 -9, 20,27 5,32 17,31 12, 3,33 20,28 7,36 51,21 -7,6 -38, -21, -22, -28, 1, 19, -22, 2, -4, 1,31 25,27 10,30 -6,33 -23, -3,34 15,31 -10, -5,31 -8,30 1,32");
+const demar = nights("-12,28 6,24 -20,29 13,26 7,24 -8,20 19, 12,22 -10,19 5,20 8,24 -12,14 4,25 9,22 6,18 -19,17 13,22 -13,21 -13, -16,10 13,30 -25,23 14,21 9,22 -7,21 -8,13 38,17 22,6 8, 23,");
+const hurt = playerPic({ kind: "injury", title: "Stephen Curry to undergo MRI" }, "Steph", "#1d428a", curry), going = playerPic({ kind: "other", title: "DeRozan away from Nuggets" }, "DeRozan", "#0e2240", demar);
+ok(hurt?.k === "season" && record(hurt.games, false) === "4-9" && record(hurt.games, true) === "12-7" && drawPic(hurt, "a").includes("<b>4-9</b> without him"), "an injury shows the record without him", hurt);
+ok(going?.k === "minutes" && going.from === 24 && going.to === 16, "a player on his way out shows his minutes falling", going);
+ok(!playerPic({ kind: "injury", title: "x" }, "x", null, demar.slice(0, 7)) && !playerPic({ kind: "other", title: "Curry signs a shoe deal" }, "x", null, demar) && !playerPic({ kind: "other", title: "Curry could be traded" }, "x", null, curry.filter((x) => x.min)), "no drawing when it would say nothing: one missed game, a story not about playing, or minutes that held");
+const side = (short: string, color: string) => ({ short, color }) as any, game = (d: number[][], team: string) => gamePic({ home: side("Mavericks", "#0064b1"), away: side("Suns", "#29127a"), why: { diff: d.map(([x, y]) => ({ x, y })) } as any }, team), G = [[0, 0], [900, 5], [2032, -14], [2880, 8]];
+const line = game(G, "Mavs"), lost = game(G, "Suns"), easy = game([[0, 0], [900, 12], [2880, 20]], "Mavs");
+ok(drawPic(line!, "b").includes("down <b>14</b>, won by <b>8</b>") && drawPic(lost!, "b").includes("up <b>14</b>, lost by <b>8</b>") && />won by <b>20</.test(drawPic(easy!, "b")) && !game([[0, 0]], "Mavs"), "a game shows its line, and the comeback when there was one");
+const drawn = renderNews({ ...d, rows: rows.map((r, i) => (i === 0 ? { ...r, pic: line } : i === 1 ? { ...r, pic: hurt } : i === 2 ? { ...r, pic: going } : r)) }, now, true); ok((drawn.match(/class="nr two"/g) ?? []).length === 3 && (drawn.match(/class="np"/g) ?? []).length === 3, "a story without a drawing takes the whole width");
+ok(renderNews({ ...d, rows: [{ ...rows[0], game: null, title: "Stephen Curry to undergo MRI", people: ["Stephen Curry"] }] }, now, true).includes(">Steph to undergo MRI<"), "names are the ones fans use");
+const brief = { top: '<section class="bn"><h1>One idea</h1></section>', more: "<section><h2>Smaller</h2></section>" }, whole = renderNews(d, now, true, brief);
+ok(!whole.includes("<h1>News</h1>") && ["One idea", "The news", 'id="nl"', "Smaller", "What players said"].every((x, i, a) => !i || whole.indexOf(a[i - 1]) < whole.indexOf(x)) && open.includes("<h1>News</h1>"), "brief, stories, smaller points, quotes; without a brief the page has its name");
+
 (async () => {
+  { // a player traded in midseason counts only since the trade, and a game against his old team is still his new team's
+    const db = new DatabaseSync(":memory:"), put = (night: string, home: string, away: string, hs: number, as: number, him?: [string, number]) => db.prepare("INSERT INTO g VALUES ('ok','regular','2026-27',?,?,?,?,?,?)").run(night, home, away, hs, as, JSON.stringify({ players: him ? [{ side: him[0], id: "7", min: him[1] }] : [] }));
+    db.exec("CREATE TABLE g (status TEXT, phase TEXT, season TEXT, night TEXT, home TEXT, away TEXT, home_score INT, away_score INT, facts TEXT); CREATE VIEW game_reports AS SELECT * FROM g");
+    put("2026-11-01", "BKN", "BOS", 90, 100); put("2026-11-03", "BKN", "NO", 99, 100, ["away", 30]); put("2026-11-05", "NO", "BOS", 90, 100, ["home", 30]); put("2026-11-07", "BKN", "BOS", 90, 100); put("2026-11-09", "NO", "BKN", 90, 104, ["away", 33]); put("2026-11-11", "BKN", "MIA", 110, 104, ["home", 0]);
+    const qk = async (q: string, b: unknown[] = []) => db.prepare(q).all(...(b as any[])) as any[], mine = async (t: string) => (await teamNights(qk, "2026-27", "7", t)).map((x) => `${x.m}:${x.min}`).join();
+    ok(await mine("BKN") === "-10:null,14:33,6:null", "games since a trade", await mine("BKN"));
+  }
   const f = process.argv.indexOf("--html");
   if (f > 0) for (const visitor of [false, true]) {
     const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`;
-    fs.writeFileSync(process.argv[f + 1].replace(/\.html$/, visitor ? "-visitor.html" : ".html"), (await newsHtml(d, now, visitor).text()).replaceAll(FONT_PATH, font));
+    fs.writeFileSync(process.argv[f + 1].replace(/\.html$/, visitor ? "-visitor.html" : ".html"), (await newsHtml({ ...d, rows: rows.map((r, i) => ({ ...r, pic: [line, hurt, going][i] ?? null })) }, now, visitor, { top: `<section class="bn"><p class="bw">This morning’s brief, Sunday</p><h1>One idea about one team</h1><p class="bc">It should hold.</p><div class="sd"><div class="sk"><b style="font-size:27px">33.9%</b>from three in December</div><div class="sb"><b>The threes stopped.</b> Bottom seven.</div></div><a class="bm" href="/brief">Chart, sources and earlier days</a></section>`, more: "" }).text()).replaceAll(FONT_PATH, font));
   }
   console.log(fails ? `${fails} of ${n} failed` : `news: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();

@@ -4,7 +4,7 @@ import * as fs from "fs";
 import { leagueOf, playerLine, resolve, sortTakes, teamLine, type League, type TakeRow } from "../src/briefdata";
 import type { ShotMap } from "../stats/src/shotmap";
 import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type LeadWho, type Ref } from "../src/briefcheck";
-import { BRIEF_CAP_USD, briefHome, briefPage, briefTick, earlier, planOf, WORST_DAY } from "../src/brief";
+import { BRIEF_CAP_USD, briefNews, briefPage, briefTick, earlier, planOf, WORST_DAY } from "../src/brief";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -137,6 +137,15 @@ function dbs(asOf = "2026-12-24") {
   ok(checkBrief(D({}, { headline: "Passing is the most encouraging sign." }), refs, L).some((p) => p.where === "headline"), "a headline must name a team or player");
   ok(checkBrief(D({}, { headline: "The second-best offense belongs to Minnesota." }), refs, L).some((p) => p.where === "headline" && p.fact), "headline numbers are checked too");
 
+  /* ---------- the number beside a row ---------- */
+  {
+    const side = (num: string, unit: string, used = ["S1", "C1"]) => tidy(D({ num, unit, used }), refs, L)?.rows[0];
+    ok(side("3rd", "in points allowed")?.num === "3rd" && side("27th", "in offensive rebounds")?.num === "27th" && side("13.8", "open threes a game")?.num === "13.8", "a number from its sources stands beside the row");
+    ok(side("4th", "in points allowed")?.bold === "It ranks third" && side("4th", "in points allowed")?.num === undefined, "a wrong one goes and the row stays");
+    ok(side("about 14 or so", "threes")?.num === undefined && side("13.8", "")?.num === undefined, "one that is too long, or doesn't say what it counts, goes too");
+    ok(missed(D({ num: "25%", unit: "of paint shots blocked" }), "25% of his paint shots are blocked.", undefined, { C1: { text: "He had been blocked on 25% of shots in the paint.", sec: 0 } }).length === 0, "the number beside a row counts as said");
+  }
+
   /* ---------- tidy ---------- */
   const t = tidy(D({ bold: "It allows 200 points" }, { trade: { tag: "Trade idea", bold: "Denver gave up a first", rest: "", flag: "done", used: ["C1"] }, also: [{ tag: "Jazz", bold: "They run", rest: "", flag: "", used: ["C1"] }] }), refs, L);
   ok(t && t.rows.length === 0 && t.trade?.tag === "Trade" && t.trade.flag === "done", "failed rows go; a finished trade is not called an idea");
@@ -243,8 +252,8 @@ function dbs(asOf = "2026-12-24") {
     ok(html.indexOf("Full strength") < html.indexOf('class="ls"') && html.indexOf('class="ls"') < html.indexOf("Boston guards the rim"), "page: reasons, then graph, then the smaller ones");
     ok(/class="f"[^>]*>Wolves /.test(html) && html.includes("#266092") && JSON.parse(row(x.kb).brief).graph.svg === undefined, "the chart is saved as numbers, and drawn in the color from the team's latest game");
     ok(/Thinking Basketball, Dec 23/.test(html) && !/private-token|\(audio\)/.test(html), "page: sources by name, never a feed address");
-    ok(/looks even better/.test(await briefHome(x.env, morning)), "home page shows today's headline");
-    ok(await briefHome(x.env, new Date("2026-12-25T13:00:00Z")) === "", "home page never shows yesterday's as today's");
+    const news = await briefNews(x.env, morning); ok(/<h1>[^<]*looks even better/.test(news.top) && /Full strength/.test(news.top) && /Boston guards the rim/.test(news.more), "the News page holds today's brief: its reasons on top, the smaller points for under the stories");
+    ok((await briefNews(x.env, new Date("2026-12-25T13:00:00Z"))).top === "", "the News page never shows yesterday's as today's");
     ok(/latest one/.test(await (await briefPage(x.env, undefined, new Date("2026-12-25T18:00:00Z"))).text()), "page: an old brief says so");
     ok(hurtInLead(L, D({}, { headline: "Edwards can shoot." }), [ed]).length === 1 && hurtInLead(L, D({}, { headline: "Minnesota defends." }), [ed]).length === 0, "the injury line follows a last name in the lead");
     ok(!/Daston|Deanna/i.test(JSON.stringify(sent)), "no reader is named to the model");
