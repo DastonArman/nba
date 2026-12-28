@@ -122,7 +122,7 @@ export function factsOf(j: any, g: LiveGame, season: ReturnType<typeof seasonLin
 export function tapsFor(g: LiveGame, people: Person[], margin: (t: number) => number, end: number): string[] {
   const out: string[] = [], key = people.filter((p) => p.ppg >= 14 || p.mpg >= 29).sort((a, b) => b.ppg - a.ppg), used = new Set<string>(), live = g.state === "in", n = (s: HA) => nick(g[s]);
   const add = (q: string, id = "") => { if (out.length < 3 && !(id && used.has(id)) && !out.includes(q)) { out.push(q); if (id) used.add(id); } };
-  const sat = live ? key.filter((p) => !p.now && (p.pf >= Math.min(5, g.period + 1) || p.sat >= 420)).sort((a, b) => b.pf - a.pf)[0] : undefined; if (sat) add(`Why is ${sat.name} on the bench?`, sat.id);
+  const between = /^0*:?0+(\.0+)?$/.test(g.clock), sat = live && !between /* at a break everyone sits */ ? key.filter((p) => !p.now && (p.pf >= Math.min(5, g.period + 1) || p.sat >= 420)).sort((a, b) => b.pf - a.pf)[0] : undefined; if (sat) add(`Why is ${sat.name} on the bench?`, sat.id);
   const now = g.home.score - g.away.score, moved = end > 480 ? now - margin(end - 480) : 0;
   if (Math.abs(moved) >= 8) { const s: HA = moved > 0 ? "home" : "away", ahead = (s === "home" ? now : -now) > 0; add(ahead ? `How did the ${n(s)} take over?` : `How did the ${n(s)} get back in it?`); }
   const cold = key.filter((p) => p.fga >= 7 && p.fgm / p.fga <= 0.25).sort((a, b) => a.fgm / a.fga - b.fgm / b.fga)[0]; if (cold) add(`What’s wrong with ${cold.name}?`, cold.id);
