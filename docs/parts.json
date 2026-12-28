@@ -47,7 +47,7 @@
    "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}],
    "proof": "All 65 stars of Dec 28 looked at one by one at four times their size on the page: no marks or logos, no grins, clean edges. The first eight were each named by a fresh AI reader from a gray picture with no name or team; the other 57 were drawn from notes on each man's current ESPN photo and have not had that test.",
    "next": "A star who joins the list has no poster until someone draws him: draw new ones by hand from the notes in player-art, or on a schedule. Look at them on a real phone.",
-   "files": ["src/playerart.ts", "src/playerart.data.ts"],
+   "files": ["src/playerart.ts", "src/playerart.data.ts", "src/playerart.big.ts"],
    "tests": ["scripts/playerart-test.ts"]
   },
   {
@@ -779,12 +779,18 @@
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "which part of the feel comes first"}]
   },
   {
-   "id": "idea-player-team",
-   "name": "Player and team pages",
-   "kind": "idea",
-   "state": "not built",
-   "next": "Trends, shot map, lineups, what experts say now. This season first.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "what the analyst side starts with"}]
+   "id": "player-team",
+   "name": "Player page and team page",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "what the analyst side starts with"}, {"day": "2026-12-28", "words": "2. Poster (card)", "about": "round 1, over one sentence (recommended) and every game as bars"}, {"day": "2026-12-28", "words": "345", "about": "round 2: the name stays on top as you scroll, the team's main color and never gray, hurt players gray and not faded; not a giant name or a line saying what changed"}],
+   "proof": "Drawn from the real Mavs and Pistons games through Dec 27 (Flagg, Cade hurt, Jenkins with no drawing, a team with three faces, two and none) at 390 and 320 px, top to bottom and scrolled: nothing cut off or overlapping. Every number comes from the same code as the rankings, the shot chart and the trend chart.",
+   "estimates": [{"what": "Lately is the last 10 games, and shows only from 15 games on", "since": "2026-12-28", "ends": "Stays unless he wants another span"}, {"what": "Quotes are picked by rules (short, stands alone, rated hosts, two weeks), so a dull one can get through", "since": "2026-12-28", "ends": "Read 30 players' quotes on the live site"}],
+   "next": "Look at both on the live site and a real iPhone. Five-man lineups are left out: the Pistons' most used five had only 217 possessions, too few to say anything.",
+   "files": ["src/playerpage.ts", "src/teampage.ts", "src/posterpage.ts", "src/expertsay.ts", "src/nextgame.ts", "src/links.ts"],
+   "pages": ["/player", "/team"],
+   "tests": ["scripts/pages-test.ts"]
   },
   {
    "id": "idea-rotation",
