@@ -11,7 +11,7 @@
  * No model runs here. One ESPN request when a game ends, one more a few hours later for ESPN's corrections.
  */
 import { decidedAt, type Decided } from "./decided";
-import { luckSwitch } from "./luckswitch";
+import { luckOff, luckSwitch } from "./luckswitch";
 import type { Env } from "./ingest";
 import { finalLuck, SHOT_MODEL } from "./luckmodel";
 import { ESPN, shotBase, baselines, espnJson, idsIn, lineOf, nightOf, parseScoreboard, parseSummary, seasonOf, type LiveGame } from "./live";
@@ -158,8 +158,8 @@ export async function reportTick(env: Env, now = new Date(), fetcher: typeof fet
 /* ---------- reading ---------- */
 /** A finished game's report by ESPN event id, or null when it isn't saved (yet). */
 export async function readReport(env: Env, id: string): Promise<GameReport | null> {
-  const r = await env.DB.prepare("SELECT facts FROM game_reports WHERE event_id = ? AND status = 'ok'").bind(id).first<{ facts: string }>();
-  return r ? (await luckSwitch(env, [JSON.parse(r.facts) as GameReport]))[0] : null;
+  const off = luckOff(env), r = await env.DB.prepare("SELECT facts FROM game_reports WHERE event_id = ? AND status = 'ok'").bind(id).first<{ facts: string }>();
+  return r ? (await luckSwitch(env, [JSON.parse(r.facts) as GameReport], off))[0] : null;
 }
 /** Saved reports, newest first. `teams` are ESPN abbreviations (NY, GS, SA); two of them means the games between those two. `night` is the ET date, YYYY-MM-DD. */
 export async function findReports(env: Env, q: { teams?: string[]; night?: string; since?: string; limit?: number }): Promise<GameReport[]> {
