@@ -66,6 +66,8 @@ Rules
 - A rank always says what it ranks. "27th in offensive rebounding", never "27th offensively", unless it is the rank for points scored.
 - Keep how sure the speaker was, and every limit they put on it. One person's guess is not a fact: write "looks" or "may". If something shows up "in flashes", "at times" or "against bad teams", the line says so.
 - Noise or lasting: where shots come from and role settle fast. One player's or team's three-point percentage, opponents' three-point percentage, close games and on/off numbers are slow and lucky.
+- Shooting luck limits a point, it does not replace it. Every item leads with what the speakers argued and the cause they gave. Opponents' three-point percentage goes in a headline or in bold only when a clip makes that argument; otherwise it is one short limit at the end of a line, and only if there is room.
+- When the point is that something may slip or improve, first say where it stands now, with its rank: "the top-ranked offense".
 - Before you call something a rise or a drop, check every comparison you were given, not just the one in the clip. If a number doubled since October but is still far below last season, the reader must be told both. Leaving out the half that changes the meaning is the worst mistake you can make here.
 - Clips marked EARLIER are from the two weeks before. They are there to correct or limit the new point: use them when they change its meaning, such as "still well below last season". They are never the news. A number from one carries its date ("as of Dec 18"), unless it is about last season.
 - When you say one thing replaced another, check that the stats show it. Name the area that really shrank the most.
