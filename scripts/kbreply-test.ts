@@ -1,6 +1,6 @@
 /** A model reply that is not valid JSON (src/kb.ts): the positions that are whole are still read, and nothing made up comes back.
  *  The three broken shapes are the ones found in saved replies on Dec 28 2026 (76 blocks had lost every position). Run: npm run test:kbreply */
-import { gatePosition, normalizeBlocks, parseJson, salvageList, type Turn } from "../src/kb";
+import { chainGoesOn, gatePosition, normalizeBlocks, parseJson, salvageList, type Turn } from "../src/kb";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string, more: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", msg, more); } };
@@ -38,6 +38,11 @@ const saved = salvageList(cut, "blocks").filter(Boolean), last = saved[saved.len
 const blocks = normalizeBlocks({ blocks: [...saved, { s: last + 1, e: 30, title: "Rest of the episode" }], outline: [] }, long);
 ok(saved.length === 2 && blocks[0].title === "Kings trade talk" && blocks[1].title === "Magic lineups" && blocks[1].e === 16, "the blocks it finished keep their turns and titles", blocks.map((b) => `${b.s}-${b.e} ${b.title}`));
 ok(blocks.slice(2).every((b) => b.title.startsWith("Rest of the episode") && !b.entities.length) && blocks[blocks.length - 1].e === 30, "the turns after them are covered, with no borrowed title or names", blocks.map((b) => `${b.s}-${b.e} ${b.title}`));
+
+// the chain that reads a batch of episodes: tranche 90 began at slot 100,000 and stopped after every step, because the stop looked at the slot number
+ok(chainGoesOn("stored 2 p1 results", 1) && chainGoesOn("p2 processed 6 blocks", 250), "a chain goes on to its next step, however high its slot number");
+ok(!chainGoesOn("all stages complete", 5) && !chainGoesOn("no test items", 1), "a finished chain stops");
+ok(!chainGoesOn("p2 processed 6 blocks", 3000), "a chain that never finishes still stops");
 
 console.log(fails ? `${fails} of ${n} kbreply checks FAILED` : `${n} kbreply checks passed`);
 process.exit(fails ? 1 : 0);

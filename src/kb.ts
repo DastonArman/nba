@@ -685,6 +685,11 @@ export const REFILL_HANDLER: Handler = {
   },
 };
 
+/** Whether a tranche's chain takes another step. The stop against a runaway chain counts this chain's own steps: it used to be the slot number
+ *  (under 100,000), and slots only ever grow, so on Dec 28 2026 tranche 90 began at slot 100,000 and every tranche from then on stopped after one step. */
+export const CHAIN_MAX = 3000;
+export function chainGoesOn(action: string, steps: number): boolean { return !/all stages complete|no test items/.test(action) && steps < CHAIN_MAX; }
+
 /** Job-queue handler: one advance() per tick. Re-enqueues itself until the run is complete. */
 export const KB_HANDLER: Handler = {
   estimate: () => 0.15, // worst case per action; the ledger records the real per-action spend on completion
@@ -693,8 +698,8 @@ export const KB_HANDLER: Handler = {
     const t0 = Date.now(); let s = await advance(env), k = 0;
     const more = (a: string) => (/^p2 processed/.test(a) ? 3 : /^(p1 blocks|p3 digest)/.test(a) ? 10 : 0);
     while (k < more(s.action) && Date.now() - t0 < 12000) { k++; const x = await advance(env); x.usd += s.usd; s = x; }
-    const n = (Number(payload?.n) || 0) + 1;
-    if (!/all stages complete|no test items/.test(s.action) && n < 100000) await enqueue(env, "kb_advance", "test1", String(n).padStart(4, "0"), { n }, { run_after: Math.floor(Date.now() / 1000) + (s.waiting ? 120 : 5) });
+    const n = (Number(payload?.n) || 0) + 1, steps = (Number(payload?.k) || 0) + 1;
+    if (chainGoesOn(s.action, steps)) await enqueue(env, "kb_advance", "test1", String(n).padStart(4, "0"), { n, k: steps }, { run_after: Math.floor(Date.now() / 1000) + (s.waiting ? 120 : 5) });
     return { result: s, usd: s.usd, vendor: "anthropic", model: KB_MODEL };
   },
 };
