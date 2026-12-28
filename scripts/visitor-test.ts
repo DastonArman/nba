@@ -18,7 +18,8 @@ async function main() {
   ok(copied(cut(said.join(", ").toUpperCase(), { used: 0 }).toLowerCase().replace(/,/g, "")) <= 25, "capitals and commas don't hide a copy");
   { const out: any[] = [], g = visitorGuard((o) => out.push(o)); g.send({ t: "text", d: "early " }); ok(out.length === 0, "no text goes out before the passages are known"); g.passages([turn]);
     for (const w of ("Intro line.\n" + turn + "\nEnd").match(/[\s\S]{1,9}/g)!) g.send({ t: "text", d: w }); g.send({ t: "fix", d: turn }); g.send({ t: "src", s: { n: 1, show: "S", speaker: "A", date: "2026-12-01", quote: "secret", link: "https://x", episode: "E", seg: 4 } });
-    const all = JSON.stringify(out); ok(copied(all) <= 25, "a streamed answer is cut too", copied(all)); ok(!/secret|https|seg/.test(all) && all.includes('"speaker":"A"'), "a source is show, speaker and date only"); }
+    const all = JSON.stringify(out); ok(copied(all) <= 25, "a streamed answer is cut too", copied(all)); ok(!/secret|https|seg/.test(all) && all.includes('"speaker":"A"'), "a source is show, speaker and date only");
+    g.send({ t: "nuggets", d: [`“${said.slice(40, 55).join(" ")}” A, Dec 1`] }); ok(!JSON.stringify(out).includes("word41"), "the quotes shown while waiting don't go to a visitor: they are a show's words on top of the limit"); }
   // cookies
   const env: any = { DB: spendDb(), SESSION_SECRET: "s1" }, req = (c: string, ip = "203.0.113.1") => new Request("https://dastonarman.com/", { headers: { cookie: c, "cf-connecting-ip": ip } }), id = "a".repeat(32), c = (await visitorCookie("s1", id)).split(";")[0];
   ok((await readVisitor(req(c), env))?.human, "a visitor's cookie works"); ok(!(await readVisitor(req(c.replace("aaaa", "bbbb")), env)), "another id with the same signature is refused");
