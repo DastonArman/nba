@@ -58,12 +58,19 @@ export function rateTeams(played: RatedGame[], value: (pid: number, mpg: number)
   return { home: X[n][1], teams: new Map(teams.map((t, i) => [t, { games: count[i], asPlayed: X[i][0], healthy: X[i][1], regulars: regulars(t) }])) };
 }
 
+/** Which side a man in a box score played for. `teams` = his team now, then every team he has had this season. `seen` = the side the saved game has him on, which decides when both teams are his. */
+export function sideOn(teams: string[], home: string, away: string, seen?: "home" | "away"): "home" | "away" | null {
+  const h = teams.includes(home), a = teams.includes(away);
+  if (h && a && seen) return seen;
+  const t = teams.find((x) => x === home || x === away);
+  return t ? (t === home ? "home" : "away") : null;
+}
 /** This season's ratings, by ESPN team id, or as they stood after the night `through`. Scores come from the saved game reports (every finished game has one; the play lists don't), minutes from the box scores. */
 export async function teamRatings(qs: Q, qk: Q, season: string, through = "9999"): Promise<Ratings> {
   const [finals, box, teams, vals, moved] = await Promise.all([
     qk("SELECT event_id id, night, home, away, home_score hs, away_score aws, json_extract(facts,'$.decided.full') early FROM game_reports WHERE status='ok' AND season=? AND phase='regular'", [season])
       .catch((e) => { if (/no such table/.test(String(e))) return []; throw e; }), // a fresh test copy: no games, so no ratings
-    qs(`SELECT s.split id, r.entity_id pid, p.team_espn_id team, json_extract(r.vals,'$.MIN') m FROM snapshots s JOIN stat_rows r ON r.snapshot_id = s.snapshot_id JOIN players p ON p.player_id = r.entity_id
+    qs(`SELECT s.split id, r.entity_id pid, p.espn_id eid, p.team_espn_id team, json_extract(r.vals,'$.MIN') m FROM snapshots s JOIN stat_rows r ON r.snapshot_id = s.snapshot_id JOIN players p ON p.player_id = r.entity_id
       WHERE s.source='espn' AND s.dataset='boxscore' AND s.status='ok' AND s.season=? AND s.phase='regular-season' AND r.entity_kind='player'`, [season]),
     qs("SELECT espn_id id, abbr FROM teams"),
     qs("SELECT entity_id pid, source, vals FROM stat_latest WHERE entity_kind='player' AND season=? AND ((source='dunksandthrees' AND dataset='epm') OR (source='darko' AND dataset='dpm'))", [season]),
@@ -73,12 +80,18 @@ export async function teamRatings(qs: Q, qk: Q, season: string, through = "9999"
   for (const r of vals) { const v = JSON.parse(r.vals); if (r.source === "darko") dpm.set(r.pid, v.dpm); else epm.set(r.pid, v.tot); }
   for (const r of moved) had.set(r.pid, [...(had.get(r.pid) ?? []), String(r.team)]);
   for (const r of box) (byGame.get(r.id) ?? byGame.set(r.id, []).get(r.id)!).push(r);
-  const games = finals.filter((f) => f.night <= through).flatMap((f): RatedGame[] => {
+  const played = finals.filter((f) => f.night <= through), mine = (r: any) => [String(r.team), ...(had.get(r.pid) ?? [])];
+  // a game between a traded player's two teams: his teams alone can't say which he played for that night, the saved box score can
+  const both = played.filter((f) => { const home = idOf.get(f.home), away = idOf.get(f.away); return (byGame.get(f.id) ?? []).some((r) => mine(r).includes(home!) && mine(r).includes(away!)); }).map((f) => f.id);
+  const sides = new Map<string, Map<string, "home" | "away">>();
+  if (both.length) for (const g of await qk("SELECT event_id id, json_extract(facts,'$.players') pl FROM game_reports WHERE event_id IN (SELECT value FROM json_each(?))", [JSON.stringify(both)]))
+    sides.set(String(g.id), new Map((JSON.parse(g.pl ?? "[]") as { id: string; side: "home" | "away" }[]).map((p) => [String(p.id), p.side])));
+  const games = played.flatMap((f): RatedGame[] => {
     const home = idOf.get(f.home), away = idOf.get(f.away); if (!home || !away || f.hs == null || f.aws == null) return [];
     const mins = { home: new Map<number, number>(), away: new Map<number, number>() };
     for (const r of byGame.get(f.id) ?? []) { // a traded player counts for the team he was on that night
-      const t = [String(r.team), ...(had.get(r.pid) ?? [])].find((x) => x === home || x === away);
-      if (t && r.m > 0) mins[t === home ? "home" : "away"].set(r.pid, r.m);
+      const side = sideOn(mine(r), home, away, sides.get(String(f.id))?.get(String(r.eid)));
+      if (side && r.m > 0) mins[side].set(r.pid, r.m);
     }
     return [{ night: f.night, home, away, margin: f.early ?? f.hs - f.aws, mins }];
   });
