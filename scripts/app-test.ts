@@ -2,13 +2,13 @@
 import { APP_JS, INSIDE } from "../src/app";
 import { appFile, CARD_PATH, iconPath, launchLinks, manifest, MANIFEST_PATH, TAB_PATH } from "../src/appicon";
 import { askPage, historyPage, questionPage, sharedPage } from "../src/chatui";
-import { gameLink, homeHtml, POLL } from "../src/live";
+import { GAME_JS, gameLink, homeHtml, POLL } from "../src/live";
 import { MOTION_CSS, MOTION_JS } from "../src/motion";
 import { newsHtml } from "../src/news";
 import { rankingsHtml } from "../src/rankings";
 import { emptyPage, loginPage, nav, page } from "../src/ui";
 import { lion } from "../src/lion";
-import { LION_ALONE, LION_JS } from "../src/lionlive";
+import { LION_ALONE, LION_JS, TAIL_JS } from "../src/lionlive";
 
 let n = 0, bad = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { bad++; console.log("FAIL", m); } };
 /** Listeners on document or window, and repeating timers, that outlive the page. A pair that is added and removed inside one function is fine, and so is a timer kept in a name to be stopped. */
@@ -61,6 +61,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   ok(lionJs.startsWith("app.run(") && lionJs.includes(LION_JS) && homeJs.includes(LION_JS) && !loose(LION_JS).length && !/<\/script/i.test(LION_JS), "she moves on a page that draws her and on home, inside app.run, and stops with the page");
   ok(/^\{const root=[^;]+;if\(root&&!matchMedia\("\(prefers-reduced-motion:reduce\)"\)\.matches\)\{/.test(LION_JS), "with Reduce Motion on, nothing of it runs");
   try { new Function("when", LION_JS); new Function(LION_ALONE); ok(true, ""); } catch (e) { ok(false, `her script can't be read: ${e}`); }
+  ok((await (await askPage({ id: "daston", name: "D", team: "" }, budget, true, true)).text()).includes("lionTail(stat,60)") && POLL !== GAME_JS && GAME_JS.includes("const lionTail=") && !loose(TAIL_JS).length && TAIL_JS.includes("prefers-reduced-motion"), "her tail waits on Ask and on a live game's ask box, and stands still with Reduce Motion on");
   ok(!(await (await newsHtml(d, new Date(), false)).text()).includes("class Cat"), "a page without her doesn't carry her script");
   ok(lion("sniff", 48).split("<svg").length === 3 && /^<svg class="lion" data-pose="sniff"/.test(lion("sniff", 48)) && lion("sniff", 48).includes('<svg class="lion alt" data-pose="reach"') && lion("watch", 48).split("<svg").length === 2, "her stretch comes only with the sniff, unseen, after her own picture");
   console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);

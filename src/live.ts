@@ -23,6 +23,7 @@ import { comingUp, dayName, listKey, nightHead, onNow, LIST_CSS, LIST_JS, MARK_C
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { PERSON_JS } from "./chatui";
+import { TAIL_JS } from "./lionlive";
 import { saveTap, tapsOn } from "./taps";
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
@@ -572,7 +573,7 @@ const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round(
 every(tick,20000);every(ages,5000);ages();motion.rings(el);motion.pull(el.closest("main"),${JSON.stringify(lionMark)},()=>{touched=0;return tick(true)});when(document,"visibilitychange",()=>{if(!document.hidden)tick(true)});when(window,"pageshow",()=>{ages();motion.rings(el);tick(true)});when(window,"online",()=>tick(true));tick(true)}`;
 
 /** A game's page: the live updates, and the ask box. */
-export const GAME_JS = `${POLL}{const el=document.getElementById("live");${PERSON_JS}${ASK_BOX_JS}}`;
+export const GAME_JS = `${POLL}{const el=document.getElementById("live");${TAIL_JS}${PERSON_JS}${ASK_BOX_JS}}`;
 
 const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>${NAME}</h1></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
 
