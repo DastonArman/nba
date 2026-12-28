@@ -43,6 +43,41 @@ async function visit(path = "/", o = {}) {
 }
 
 const tests = {
+  /** Pull to refresh (src/motion.ts): one small ball, one fetch, and the page back where it was. */
+  async "pull to refresh"() {
+    const t = await visit("/", { motion: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    const drag = async (x, y, dx, dy) => { await T("touchStart", x, y); for (let i = 1; i <= 8; i++) await T("touchMove", x + dx * i / 8, y + dy * i / 8); }, still = () => p.evaluate(() => !document.querySelector("main").style.transform && !document.querySelector(".pull")), board = () => hits.filter((h) => h.startsWith("/api/live/board")).length;
+    await p.waitForTimeout(400); hits = []; await drag(150, 140, 0, 160); ok(!await still() && await p.locator(".pull").count() === 1, "the ball follows the thumb"); await T("touchEnd"); await p.waitForTimeout(500); ok(board() === 1, "letting go asks for the scores once", board()); await p.waitForTimeout(1100); ok(await still(), "and the page goes back");
+    hits = []; await drag(150, 140, 0, 40); await T("touchEnd"); await p.waitForTimeout(400); ok(!board() && await still(), "a short pull does nothing"); await drag(150, 140, 120, 30); ok(await still(), "a sideways swipe does nothing"); await T("touchEnd"); await drag(8, 140, 0, 160); ok(await still(), "nor does one from the edge"); await T("touchEnd"); await p.waitForTimeout(200);
+    await p.evaluate(() => scrollTo(0, 200)); await drag(150, 300, 0, 60); ok(await still(), "nor does scrolling up from the middle of the page"); await T("touchEnd"); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300);
+    down = true; await drag(150, 140, 0, 160); await T("touchEnd"); await p.waitForTimeout(1600); ok(await still() && await t.same(), "with no signal it closes and stays as it was"); down = false; ok(!t.errors.length, "no errors", t.errors.join()); await p.context().close();
+  },
+  /** src/motion.ts: each small animation runs once, for a real change, moves nothing beside it and leaves the page exactly as the server drew it. */
+  async "small animations"() {
+    for (const motion of [true, false]) {
+      const how = motion ? "" : "Reduce Motion: ", t = await visit("/ask", { motion }), { p } = t, busy = () => p.evaluate(() => document.getAnimations().filter((a) => !(a instanceof CSSTransition)).length), spots = () => p.evaluate(() => [...document.querySelectorAll("#live .on, #live .pg, #live strong, #live .us, #live h2")].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width].map(Math.round); }).join("|"));
+      const night = file("homelive"), again = () => p.evaluate(() => window.dispatchEvent(new Event("online")));
+      await p.route(BASE + "/", (r) => r.fulfill({ contentType: "text/html", body: night.replace('name="build" content="dev"', 'name="build" content="v1"') })); await p.route("**/api/live/board*", (r) => r.fulfill({ contentType: "text/html", body: board(night), headers: { "x-build": "v1" } }));
+      await p.goto(BASE + "/"); await p.waitForTimeout(500); ok(!await busy() && !await p.locator(".rg").count(), `${how}nothing moves and no ring when home opens`);
+      await again(); await p.waitForTimeout(150); ok(!await busy(), `${how}nothing moves when nothing changed`);
+      // a tap on an empty ball, and the one that takes it back
+      const b = p.locator("#live [data-tap][aria-pressed=false]").first(), g = await b.evaluate((e) => e.closest(".vt").dataset.g), same = p.locator(`#live [data-g="${g}"] [data-tap]`), was = await spots();
+      await b.click(); ok(!!await busy() === motion, `${how}the ball ${motion ? "pops" : "just turns orange"}`); ok(was === await spots(), `${how}and nothing else moves`); await p.waitForTimeout(650); ok(!await busy() && !await p.locator(".spark").count(), `${how}once`);
+      await same.click(); ok(!await busy() && await same.getAttribute("aria-pressed") === "false", `${how}the same spot takes it back, quietly`);
+      // a basket, and a game that has become a surprise since the last look
+      await p.waitForTimeout(1600); const id = await p.evaluate(() => { const s = document.querySelector('#live a[href="/game/401900101"] strong:not(.lo)'), o = document.querySelector('#live .on[data-odd="1"] a'), k = JSON.parse(localStorage.rings), id = /\d+$/.exec(o.href)[0]; s.textContent = "103"; k.g[id] = 0; localStorage.rings = JSON.stringify(k); return id; });
+      const top = p.locator('#live a[href="/game/401900101"] strong:not(.lo)'), place = await top.boundingBox(); await again(); await p.waitForTimeout(140);
+      ok(await p.locator("#live .dg").count() === (motion ? 1 : 0), `${how}${motion ? "only the digit that changed rolls" : "the number just changes"}`, await p.locator("#live .dg").count()); ok(Math.abs((await top.boundingBox()).x - place.x) < 1.5, `${how}the score stays in its place`);
+      ok(await p.locator(".rg").count() === 1, `${how}one ring`); await p.waitForTimeout(900); ok(await top.innerHTML() === "105" && !await busy(), `${how}the score ends as plain text`, await top.innerHTML());
+      await again(); await p.waitForTimeout(200); ok(await p.locator(".rg").count() === 1 && !await busy(), `${how}the ring stands still until the game is opened`);
+      await p.route(`**/game/${id}`, (r) => r.fulfill({ contentType: "text/html", body: game.replace('name="build" content="dev"', 'name="build" content="v1"') })); await p.locator(`#live a[href="/game/${id}"]`).click(); await t.at(`/game/${id}`); await p.waitForTimeout(700);
+      // the graph: put back to an earlier moment, then refreshed
+      const cut = await p.evaluate(() => { const l = document.querySelectorAll("#live polyline"), full = l[0].getAttribute("points"); document.querySelectorAll("#live polyline").forEach((x) => x.setAttribute("points", x.getAttribute("points").trim().split(/\s+/).slice(0, -7).join(" "))); return full; });
+      const end = () => p.evaluate(() => { const c = document.querySelector(".cv"), q = c.querySelector("polyline").getAttribute("points"), [x, y] = q.trim().split(/\s+/).at(-1).split(",").map(Number), m = c.querySelector(".lb"); return { q, off: Math.abs(parseFloat(m.style.left) * 3 - x) + Math.abs(parseFloat(m.style.top) - y) }; });
+      await again(); await p.waitForTimeout(250); const mid = await end(); ok((mid.q !== cut) === motion && mid.off < 0.2, `${how}the graph ${motion ? "draws its newest part" : "is just there"}, her ball at its end`, mid.off); await p.waitForTimeout(900); const last = await end(); ok(last.q === cut && last.off < 0.2, `${how}and ends exactly as drawn`);
+      await p.click("main .back"); await t.at("/"); await p.waitForTimeout(600); ok(!await p.locator(".rg").count(), `${how}opening the game took its ring away`); await t.done();
+    }
+  },
   async "tabs and pages"() {
     const t = await visit(), { p } = t, css = await p.evaluate(() => document.querySelector("style[data-page]").textContent);
     await t.tab("News"); ok(await t.at("/news") && await t.same(), "News opens without a reload"); ok(await t.on() === "News" && await p.title() === "News", "the bar and the title follow");

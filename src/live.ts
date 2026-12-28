@@ -10,7 +10,8 @@ import { shortNames } from "./shortnames";
 import { caught } from "./log";
 import type { Env } from "./ingest";
 import { back, emptyPage, esc, nav, opens, page, teamDot } from "./ui";
-import { LION_CSS, lionAsleep, lionBall } from "./lion";
+import { LION_CSS, lionAsleep, lionBall, lionMark } from "./lion";
+import { MOTION_CSS, MOTION_JS } from "./motion";
 import { LEAD_SPAN, inksOf, nick, ROWS_CSS, wholeGame } from "./rows";
 import { BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
@@ -330,6 +331,7 @@ export function trimQuote(t: string, max = 260): string {
 /* ---------- rendering ---------- */
 export const LIVE_CSS = `${ROWS_CSS}
 ${LION_CSS}
+${MOTION_CSS}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top>span,.top>a{color:var(--mut);font-size:15px;white-space:nowrap}
 .gh{all:unset;display:flex;align-items:center;min-height:44px;margin-top:14px;font-size:17px;font-weight:600;letter-spacing:-.01em;cursor:pointer}.gh:focus-visible{outline:3px solid #2f6bff}h2.gh{cursor:default}
 .nx{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 0;border-top:1px solid var(--line);text-decoration:none}.gh+template+.nx,.gh+.nx,.gh+.f,.gh+template+.f{border-top:0}
@@ -551,7 +553,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   return `<div data-state="${over ? "post" : "in"}" data-night="${night}"><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${sw}<div class="td">${body}<p class="src">${over ? "" : `${listKey(today, who)} `}${begun && today?.margins.size ? "What’s unexpected is judged against our own estimate from before tip. " : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div></div>`;
 }
 
-export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
+export const POLL = `${MOTION_JS}{const el=document.getElementById("live"),src=el.dataset.src;
 // a thumb on either graph reads out that moment on both; they stay put while one is held
 let held=null;const say=e=>{const {box,d,all}=held,r=box.getBoundingClientRect(),last=d.m[d.m.length-1][0],t=Math.max(0,Math.min(last,(e.clientX-r.left)/r.width*d.end)),at=a=>{let v=a[0];for(const q of a){if(q[0]>t)break;v=q}return v[1]},m=at(d.m),i=t<2880?Math.min(3,Math.floor(t/720)):4+Math.floor((Math.min(t,last-1)-2880)/300),l=i<4?720-(t-i*720):300-(t-2880-(i-4)*300),w=d.w.length>1?at(d.w):null,lead=m?(m>0?d.home:d.away)+" by "+Math.abs(m):"Tied",win=w===null?"":w===50?"Even odds":(w>50?d.home:d.away)+" "+Math.max(w,100-w)+"% to win";
 all.forEach((x,k)=>{const c=x.box.querySelector(".cur"),tag=c.firstElementChild;c.style.left=t/d.end*100+"%";tag.textContent=(i<4?["1st","2nd","3rd","4th"][i]:i===4?"OT":i-3+"OT")+" "+Math.floor(l/60)+":"+String(Math.floor(l%60)).padStart(2,"0");tag.style.transform="translateX("+-t/d.end*100+"%)";x.out.textContent=k?win:lead})};
@@ -565,9 +567,9 @@ const fresh=v=>{if(!mine||!v||v===mine||mine==="dev"||!el.isConnected)return;if(
 // the ask box is never replaced: someone may be typing in it or reading an answer. Everything above it is, and the page is moved by as much as that grew, so the box stays under the thumb
 const put=html=>{const b=el.querySelector("#box");if(!b){el.innerHTML=html;return}const t=document.createElement("template");t.innerHTML=html;const n=t.content.querySelector(".gm"),o=b.parentNode;if(!n)return;const nb=n.querySelector("#box"),y=b.getBoundingClientRect().top;
 [...o.childNodes].forEach(c=>{if(c!==b)c.remove()});o.dataset.state=n.dataset.state;[...n.childNodes].forEach(c=>{if(c!==nb)o.insertBefore(c,b)});const y2=b.getBoundingClientRect().top;if(y<innerHeight){if(y2!==y)scrollBy(0,y2-y)}else if(nb&&!b.querySelector("#talk").firstChild)b.querySelector(".sug").replaceWith(nb.querySelector(".sug"))};
-const tick=async(force)=>{if(busy||held||(document.hidden&&!force))return;const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src+(el.dataset.keep?"?keep="+el.dataset.keep:""),{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();while(Date.now()-touched<1500)await new Promise(k=>setTimeout(k,300));if(held)return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);put(html);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
+const tick=async(force)=>{if(busy||held||(document.hidden&&!force))return;const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src+(el.dataset.keep?"?keep="+el.dataset.keep:""),{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();while(Date.now()-touched<1500)await new Promise(k=>setTimeout(k,300));if(held)return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);const was=motion.before(el);put(html);motion.after(el,was);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
-every(tick,20000);every(ages,5000);ages();when(document,"visibilitychange",()=>{if(!document.hidden)tick(true)});when(window,"pageshow",()=>{ages();tick(true)});when(window,"online",()=>tick(true));tick(true)}`;
+every(tick,20000);every(ages,5000);ages();motion.rings(el);motion.pull(el.closest("main"),${JSON.stringify(lionMark)},()=>{touched=0;return tick(true)});when(document,"visibilitychange",()=>{if(!document.hidden)tick(true)});when(window,"pageshow",()=>{ages();motion.rings(el);tick(true)});when(window,"online",()=>tick(true));tick(true)}`;
 
 /** A game's page: the live updates, and the ask box. */
 export const GAME_JS = `${POLL}{const el=document.getElementById("live");${PERSON_JS}${ASK_BOX_JS}}`;
