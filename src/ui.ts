@@ -1,5 +1,5 @@
 import { USERS } from "./auth";
-import { APP_CSS, APP_JS } from "./app";
+import { APP_CSS, APP_JS, CLOCK } from "./app";
 import { CARD_PATH, iconPath, launchLinks, MANIFEST_PATH, NAME, TAB_PATH } from "./appicon";
 import { FONT_PATH } from "./font";
 import { LION_CSS, lionAsleep } from "./lion";
@@ -98,7 +98,7 @@ export const page = (title: string, inner: string, extra: { script?: string; css
 {
   const bar = NAV.exec(inner)?.[0] ?? "", body = inner.slice(bar.length), sheet = !!bar || body.includes("data-sheet");
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><link rel="preload" href="${FONT_PATH}" as="font" type="font/woff2" crossorigin>${bar ? homeScreen() : ""}<meta name="build" content="${esc(build.id)}"><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${linkCard(extra.link ?? title, extra.about)}${extra.head ?? ""}<style>${CSS}</style><style data-page>${extra.css ?? ""}</style></head><body><main>${body}</main>${bar}${sheet ? `<dialog id="sheet" tabindex="-1"><button class="grab" aria-label="Close"></button><div></div></dialog><script>${SHEET}</script>` : ""}${bar ? `<script>${APP_JS}</script>` : ""}${extra.script ? (bar ? `<script data-page>app.run(({when,every,redo})=>{${extra.script}\n})</script>` : `<script>${extra.script}</script>`) : ""}</body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><link rel="preload" href="${FONT_PATH}" as="font" type="font/woff2" crossorigin>${bar ? homeScreen() : ""}<meta name="build" content="${esc(build.id)}"><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${linkCard(extra.link ?? title, extra.about)}${extra.head ?? ""}<style>${CSS}</style><style data-page>${extra.css ?? ""}</style></head><body><main>${body}</main>${bar}${CLOCK}${sheet ? `<dialog id="sheet" tabindex="-1"><button class="grab" aria-label="Close"></button><div></div></dialog><script>${SHEET}</script>` : ""}${bar ? `<script>${APP_JS}</script>` : ""}${extra.script ? (bar ? `<script data-page>app.run(({when,every,redo})=>{${extra.script}\n})</script>` : `<script>${extra.script}</script>`) : ""}</body></html>`,
     { status: extra.status ?? 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
 };
