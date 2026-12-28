@@ -1,6 +1,7 @@
 /**
  * Moves around the site in a real browser and fails if a page reloads, loses its place, keeps working after it is left, or drops a tap or an answer (src/app.ts).
  *   npm run check:app      (draws the pages first; needs Playwright with Chromium)
+ *   node scripts/app-check.mjs /tmp/tap-pages "Last night"      (only the checks with that in their name)
  * The pages are the ones scripts/tap-pages.ts draws from saved test data, served here with a stand-in for the live updates, the taps and one slow answer.
  */
 import { createServer } from "node:http";
@@ -12,7 +13,7 @@ const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${d
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div><section class="last">/.exec(h)[1];
 const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/rankings": file("rankings"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
-let grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null;
+let grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null;
 const server = createServer((req, res) => {
   const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy();
   const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...more }); res.end(body); };
@@ -21,11 +22,11 @@ const server = createServer((req, res) => {
   if (path === "/api/taps") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { taps.push(JSON.parse(b)); send("{}", "application/json"); }); }
   if (path === "/api/live/ask") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { asks.push(JSON.parse(b)); setTimeout(() => send(JSON.stringify({ html: `<p class="aq">${asks.at(-1).q}</p><p class="ab">An answer.</p><ul class="al"><li>A point.</li></ul>` }), "application/json"), 150); }); }
   if (path === "/api/chat") return send(`{"rid":"r"}`, "application/json");
-  if (path === "/api/chat/events") { res.writeHead(200, { "content-type": "text/event-stream" }); const w = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`); w({ t: "snap", text: "First half. ", run: { model: "", who: "Daston" } }); finish = () => { w({ t: "text", d: "Second half." }); w({ t: "done", id: 1, qid: 1 }); res.end(); }; return; }
+  if (path === "/api/chat/events") { res.writeHead(200, { "content-type": "text/event-stream" }); const w = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`); if (script) return script(w, res); w({ t: "snap", text: "First half. ", run: { model: "", who: "Daston" } }); finish = () => { w({ t: "text", d: "Second half." }); w({ t: "done", id: 1, qid: 1 }); res.end(); }; return; }
   if (path.startsWith("/api/")) { res.writeHead(404); return res.end(); }
   if (signedOut) return send(`<!doctype html><title>Sign in</title><style>@view-transition{navigation:auto}</style><main><h1 id="signin">Sign in</h1></main>`);
   const h = path.startsWith("/game/") ? game : P[path]; if (!h) { res.writeHead(404, { "content-type": "text/html" }); return res.end("<h1>Nothing here</h1>"); }
-  send(h.replace('name="build" content="dev"', `name="build" content="${build}"`));
+  setTimeout(() => send(h.replace('name="build" content="dev"', `name="build" content="${build}"`)), slow);
 });
 await new Promise((r) => server.listen(0, r)); const BASE = `http://localhost:${server.address().port}`;
 
@@ -33,7 +34,7 @@ const browser = await chromium.launch(); let n = 0, bad = 0;
 const ok = (c, m, x = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
 /** One visit: a phone, opened on a page, marked so that a reload is noticed. */
 async function visit(path = "/", o = {}) {
-  hits = []; taps = []; build = "v1"; down = signedOut = false; finish = null;
+  hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0;
   const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(5000);
   p.on("pageerror", (e) => errors.push(e.message)); if (o.clock) await p.clock.install();
   await p.goto(BASE + path); await p.evaluate(() => { window.same = true; });
@@ -70,7 +71,7 @@ const tests = {
   async "a new version while on Last night"() {
     const t = await visit(), { p } = t, on = () => p.getAttribute("#days", "data-on"), reloaded = async () => { await p.waitForFunction(() => window.same === undefined); await p.waitForSelector("#days[data-on]"); };
     await p.click('[data-d="last"]'); await p.locator('main a[href="/rankings"]').click(); await t.at("/rankings"); build = "newer"; await p.goBack(); await reloaded(); ok(await t.at("/") && await on() === "last", "back on Last night, the reload for a new version stays there", await on());
-    await p.evaluate(() => { window.same = true; }); await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); ok(await on() === "last" && await t.same(), "and so does the Games tab"); build = "newest"; await p.evaluate(() => dispatchEvent(new Event("online"))); await reloaded(); ok(await on() === "last", "also when it reloads there", await on());
+    await p.evaluate(() => { window.same = true; }); await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); ok(await on() === "last" && await t.same(), "and so does the Games tab"); build = "newest"; await p.waitForTimeout(1900); /* the update asked for on arrival waits for a resting thumb first */ await p.evaluate(() => dispatchEvent(new Event("online"))); await reloaded(); ok(await on() === "last", "also when it reloads there", await on());
     await p.click('[data-d="today"]'); await p.reload(); await p.waitForSelector("#days[data-on]"); ok(await on() === "today", "Today is kept the same way"); await t.done();
   },
   async "home during games, and the two graphs on a game's page"() {
@@ -125,6 +126,31 @@ const tests = {
     await s.click(); ok(await p.locator("#talk .one").count() === 0 && asks.length === 1, "a second tap on the same question closes it"); await p.fill(".askf input", "Who is number 24?"); await p.click(".askf button"); await p.clock.runFor(300); await p.waitForSelector("#talk .ab"); await s.click(); await p.clock.runFor(300); await p.waitForFunction(() => document.querySelectorAll("#talk .old").length === 1 && document.querySelector("#talk .one .ab"));
     ok(asks.length === 3 && await p.locator(".old summary").textContent() === "Who is number 24?", "the last answer folds away when another comes"); await p.click(".bh a"); ok(await t.at("/ask"), "Any topic opens the Ask page"); grow = ""; await t.done();
   },
+  async "a tapped game stays pressed until its page is there"() {
+    const t = await visit("/", { motion: true }), { p } = t; slow = 400; const g = p.locator('main a[href^="/game/"]').first(), dim = () => g.evaluate((a) => +getComputedStyle(a).opacity);
+    await g.click(); await p.waitForTimeout(200); ok(await dim() < 0.7, "it looks tapped while its page is on the way", await dim()); await p.waitForFunction(() => location.pathname.startsWith("/game/"));
+    await p.waitForFunction(() => document.documentElement.go); await p.evaluate(() => document.documentElement.go.ready); const parts = await p.evaluate(() => [...new Set(document.getAnimations().map((a) => a.effect.pseudoElement?.match(/\((.*)\)/)?.[1]).filter(Boolean))].sort().join()); ok(parts === "nav,root" || parts === "root", "the graph slides with its page, not on its own", parts);
+    slow = 0; await p.waitForTimeout(400); await p.click("main .back"); await t.at("/"); await p.waitForTimeout(400); ok(await dim() === 1, "and looks normal on the way back", await dim()); await t.done();
+  },
+  async "the slide-up card"() {
+    const t = await visit("/news", { motion: true }), { p } = t, card = () => p.evaluate(() => { const s = document.getElementById("sheet"); return { open: s.open, top: s.getBoundingClientRect().top }; }); await p.evaluate(() => scrollTo(0, 60)); const y = await t.y();
+    await p.locator("[data-sheet]").first().click(); await p.waitForTimeout(450); const up = await card(), cdp = await p.context().newCDPSession(p), touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 200, y }] });
+    for (const from of [up.top + 90, up.top - 20]) { await touch("touchStart", from); for (let i = 1; i < 12; i++) { await touch("touchMove", from - i * 12); await p.waitForTimeout(16); } await touch("touchEnd"); await p.waitForTimeout(300); ok(await t.y() === y, "a drag on or above the card leaves the page behind alone", `${await t.y()} not ${y}`); }
+    if (!(await card()).open) { await p.locator("[data-sheet]").first().click(); await p.waitForTimeout(450); }
+    await p.mouse.click(200, up.top - 60); await p.waitForTimeout(110); const mid = await card(); ok(mid.open && mid.top > up.top + 10, "it slides away when closed", JSON.stringify([up, mid])); await p.waitForTimeout(350); ok(!(await card()).open, "and is closed after");
+    await p.locator("[data-sheet]").first().click(); await p.waitForTimeout(450); ok(Math.abs((await card()).top - up.top) < 2, "and opens again in the same place"); await p.keyboard.press("Escape"); await p.waitForTimeout(400); ok(!(await card()).open, "Escape closes it"); await t.done();
+  },
+  async "waiting for an answer moves nothing"() {
+    const t = await visit("/ask"), { p } = t; let w, res; script = (a, b) => { w = a; res = b; }; await p.fill("#q", "Why did the rockets lose today"); await p.click("#go"); for (let i = 0; i < 60 && !w; i++) await p.waitForTimeout(50);
+    const at = (s) => p.locator(s).first().evaluate((e) => Math.round(e.getBoundingClientRect().top)), tops = [], look = async () => { await p.waitForTimeout(60); tops.push(await at("#again")); }; await look();
+    for (const e of [{ t: "start", id: 1, model: "", who: "Daston" }, { t: "status", d: "Going through everything on the Houston Rockets and a very long name" }, { t: "nuggets", d: ["“New Year’s here now, All-Star be here before you know it.” Wallace, Dec 27", "Short"] }, { t: "status", d: "Writing the answer" }]) { w(e); await p.waitForTimeout(1050); await look(); }
+    ok(new Set(tops).size === 1, "the buttons stay put while it looks things up", tops); w({ t: "text", d: "**The Rockets lost" }); await look(); ok(tops.at(-1) === tops[0], "and when the first words arrive", tops); ok(!(await p.textContent(".ans")).includes("*"), "with no stray marks");
+    const a = await at(".ans"); w({ t: "text", d: " because** of threes.\n\nMore." }); await p.waitForTimeout(80); const b = await at(".ans"); w({ t: "done", id: 1, qid: 1 }); res.end(); await p.waitForTimeout(150); ok(a === b && a === await at(".ans"), "the answer never moves once it starts", [a, b, await at(".ans")]); await t.done();
+  },
+  async "swiping back over a graph"() {
+    const t = await visit("/game/401900003"), { p } = t, on = (x) => p.evaluate((x) => { const b = document.querySelector(".gc .wpb"), r = b.getBoundingClientRect(); b.setPointerCapture = () => {}; b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: x, clientY: r.top + 20, pointerId: 5 })); const o = b.classList.contains("on"); b.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 5 })); return o; }, x);
+    ok(!(await on(10)), "a swipe from the edge doesn't move the graph"); ok(await on(120), "a thumb on it still does"); await t.done();
+  },
   async "no signal"() {
     const t = await visit(), { p } = t; down = true; await t.tab("News"); await p.waitForSelector("#oops:not([hidden])"); ok(await t.at("/") && await t.on() === "Games" && await t.same(), "it says so and stays where you were"); down = false; await t.tab("News"); ok(await t.at("/news") && await t.same(), "the next tap works");
     await p.reload(); await p.evaluate(() => { window.same = true; }); down = true; await p.goBack(); await p.waitForSelector("main button"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "going back without a signal says so"); down = false; await p.click("main button"); await p.waitForSelector("#live"); ok(await t.same(), "and Try again loads it"); await t.done();
@@ -139,6 +165,6 @@ const tests = {
     ok(await p.evaluate(() => !document.documentElement.dataset.go) && await p.isVisible("#days"), "the slide finishes and cleans up"); for (let i = 0; i < 15; i++) { await p.evaluate(() => document.querySelector('main a[href^="/game/"],main .back').click()); await p.waitForTimeout(30); } ok(await t.same(), "and many pages in a row never reload"); await t.done();
   },
 };
-for (const [name, f] of Object.entries(tests)) try { await f(); } catch (e) { bad++; console.log("FAIL", name, String(e).split("\n")[0]); }
+const only = process.argv[3]; for (const [name, f] of Object.entries(tests).filter(([k]) => !only || k.includes(only))) try { await f(); } catch (e) { bad++; console.log("FAIL", name, String(e).split("\n")[0]); }
 await browser.close(); server.close(); server.closeAllConnections();
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);

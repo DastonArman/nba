@@ -16,11 +16,11 @@ export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|brief(?:\/off)?(?
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer. */
 const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
 
-export const APP_CSS = `main:focus{outline:0}.nav{view-transition-name:nav}.tabs a,.back{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tabs a:active,.back:active{opacity:.5}
+export const APP_CSS = `main:focus{outline:0}.nav{view-transition-name:nav}.tabs a,.back{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tabs a:active,.back:active{opacity:.5}main a.going{opacity:.55}
 body:before{content:"";position:fixed;z-index:6;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg)}
 #load{position:fixed;z-index:7;top:env(safe-area-inset-top);left:0;right:0;height:3px;overflow:hidden;opacity:0;pointer-events:none}#load.on{opacity:1;transition:opacity .1s .25s}#load:before{content:"";display:block;width:40%;height:100%;background:var(--fg);border-radius:2px}#load.on:before{animation:ld 1s ease-in-out infinite}@keyframes ld{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 #oops{position:fixed;z-index:7;left:16px;right:16px;bottom:calc(var(--dock) + 12px + env(safe-area-inset-bottom));max-width:480px;margin:auto;padding:13px 18px;border-radius:14px;background:var(--fg);color:#fff;font-size:15px;text-align:center}#oops[hidden]{display:none}
-::view-transition{pointer-events:none}[data-go] .wpb{view-transition-name:none}[data-go]::view-transition-group(nav){animation:none}
+::view-transition{pointer-events:none}[data-go]::view-transition-group(nav){animation:none}
 [data-go]::view-transition-old(root),[data-go]::view-transition-new(root){mix-blend-mode:normal;animation:.26s cubic-bezier(.2,.8,.2,1) both}
 [data-go=in]::view-transition-old(root){animation-name:off-l}[data-go=in]::view-transition-new(root){animation-name:on-r}[data-go=out]::view-transition-old(root){animation-name:off-r;z-index:1}[data-go=out]::view-transition-new(root){animation-name:on-l}
 @keyframes on-r{from{transform:translateX(100%)}}@keyframes off-l{to{transform:translateX(-25%)}}@keyframes on-l{from{transform:translateX(-25%)}}@keyframes off-r{to{transform:translateX(100%)}}`;
@@ -55,7 +55,8 @@ if(!r.ok)return full();const d=new DOMParser().parseFromString(r.html,"text/html
 const v=view(d,u);v.code=d.querySelector("script[data-page]")?.textContent??"";show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
 const tab=u=>kept.findLast(v=>v.url===u&&v!==cur&&KEEP[u]&&Date.now()-v.left<KEEP[u]*6e4);
 // going to a place: a tab comes back the way it was left, everything else is fetched
-const open=(href,dir)=>{const u=new URL(href,location.href),url=at(u);if(url===cur.url)return go(u,{how:"replace",fresh:true});const v=!u.hash&&tab(url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);return show(v,{how:"push",dir})}go(u,{how:"push",dir})};
+const open=(href,dir,a)=>{const u=new URL(href,location.href),url=at(u);if(url===cur.url)return go(u,{how:"replace",fresh:true});const v=!u.hash&&tab(url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);return show(v,{how:"push",dir})}// what was tapped stays pressed until its page is there
+if(a)a.classList.add("going");go(u,{how:"push",dir}).finally(()=>{if(a)setTimeout(()=>a.classList.remove("going"),300)})};
 const linkOf=e=>{const a=e.target.closest?.("a[href]");if(!a||a.target||a.hasAttribute("download")||a.origin!==location.origin||!INSIDE.test(a.pathname))return null;return a};
 const inBar=a=>a.closest(".nav")||a.classList.contains("back");
 // "auto", though the scrolling is done here: with "manual" an iPhone shows a white page under a swipe back whenever the two pages are scrolled differently (WebKit's ViewGestureControllerIOS drops its picture of the page)
@@ -66,7 +67,7 @@ const here=u=>u!==cur.url&&cur.main.querySelector('[data-tab="'+u+'"]');const ju
 D.addEventListener("pointerdown",e=>{const a=linkOf(e);if(!a||!inBar(a)||at(a.href)===cur.url||here(at(a.href))||tab(at(a.href)))return;const p=get(a.href);p.catch(()=>{});ready={u:a.pathname+a.search,t:Date.now(),p}},{passive:true});D.addEventListener("touchstart",()=>{},{passive:true});
 D.addEventListener("click",e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=linkOf(e);if(!a)return;e.preventDefault();const url=at(a.href);
 if(a.closest(".nav")){const b=here(url);if(b)return jump(b);if(url===cur.url&&scrollY>0)return scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"});mark([...bar.querySelectorAll("a")].indexOf(a));return open(a.href)}
-if(a.classList.contains("back")){if(H.state&&H.state.prev===url){mineBack=true;return H.back()}return open(a.href,"out")}open(a.href,"in")});
+if(a.classList.contains("back")){if(H.state&&H.state.prev===url){mineBack=true;return H.back()}return open(a.href,"out",a)}open(a.href,"in",a)});
 D.addEventListener("submit",e=>{const f=e.target,u=new URL(f.action,location.href);if(e.defaultPrevented||f.method!=="get"||u.origin!==location.origin||!INSIDE.test(u.pathname))return;e.preventDefault();u.search=new URLSearchParams(new FormData(f));D.activeElement?.blur();open(u.href)});
 addEventListener("popstate",e=>{const url=at(location.href),k=e.state&&e.state.k,dir=mineBack?"out":"";mineBack=false;if(!k){H.replaceState({k:[...cur.keys][0],prev:null},"");if(url===cur.url)return}
 const v=kept.find(v=>v.keys.has(k)&&v.url===url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);if(v!==cur)show(v,{how:"pop",key:k,dir})}else{hold();go(location.href,{how:"pop",key:k,dir})}});

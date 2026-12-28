@@ -3,6 +3,7 @@
  * Code builds the evidence (src/livepack.ts), a model writes the sentences (Haiku 5.5, or Terra when jobs_settings `pregame_writer` = terra), code checks each line against the evidence and drops what doesn't hold.
  * Built the first time someone opens that game, then saved and kept right until tip: freshenTick.
  */
+import { once } from "./once";
 import { inShort, shortName } from "./shortnames";
 import type { Env } from "./ingest";
 import { aiOf, anthropicUrl, etDay, paidFetch } from "./spend";
@@ -25,7 +26,7 @@ export interface PreRead {
 interface OldRead { v: 2; season: { side: S; text: string }[]; storylines: string[]; players: { name: string; side: S; text: string }[]; stats_as_of: string | null; at: string }
 
 const LIVE_READS_DDL = "CREATE TABLE IF NOT EXISTS live_reads (event_id TEXT PRIMARY KEY, at INTEGER NOT NULL, model TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, status TEXT NOT NULL, read TEXT, error TEXT)";
-export const ensureLiveReads = (env: Env) => env.DB.prepare(LIVE_READS_DDL).run();
+export const ensureLiveReads = (env: Env) => once(env.DB, "live_reads", () => env.DB.prepare(LIVE_READS_DDL).run());
 /** Month-to-date pregame-read spend, added to the website chat cap. */
 export async function liveReadSpend(env: Env, since: number): Promise<number> {
   try { return (await env.DB.prepare("SELECT COALESCE(SUM(usd),0) s FROM live_reads WHERE at >= ?").bind(since).first<{ s: number }>())?.s ?? 0; } catch { return 0; }

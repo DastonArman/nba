@@ -289,8 +289,9 @@ export const STORY_DDL = "CREATE TABLE IF NOT EXISTS game_stories (event_id TEXT
 export const storyMode = async (env: Env): Promise<"on" | "preview" | "off"> => { const m = await getSetting(env, "game_story").catch(() => ""); return m === "on" || m === "preview" ? m : "off"; };
 /** The saved explanation, or null: not written yet, or not live and not asked for. */
 export async function readStory(env: Env, id: string, peek = false): Promise<GameStory | null> {
-  const m = await storyMode(env); if (m === "off" || (m === "preview" && !peek)) return null;
-  const r = await env.DB.prepare("SELECT story FROM game_stories WHERE event_id = ? AND story IS NOT NULL").bind(id).first<{ story: string }>().catch(() => null); return r ? JSON.parse(r.story) : null;
+  const [m, r] = await Promise.all([storyMode(env), env.DB.prepare("SELECT story FROM game_stories WHERE event_id = ? AND story IS NOT NULL").bind(id).first<{ story: string }>().catch(() => null)]);
+  if (m === "off" || (m === "preview" && !peek)) return null;
+  return r ? JSON.parse(r.story) : null;
 }
 /** The first morning after a night: 5:45 AM ET, once box scores are corrected and the coaches' quotes are in. */
 export const readyAt = (night: string) => Date.parse(`${night}T10:45:00Z`) + 86400_000;

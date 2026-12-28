@@ -35,8 +35,9 @@ function chip(s){const l=[s.show,s.speaker?last(s.speaker):"",short(s.date)].fil
  return s.link?'<a class="chip" target="_blank" rel="noopener" href="'+E(s.link)+'" title="'+E(s.quote||"")+'">'+E(l)+'</a>':'<span class="chip" title="'+E(s.quote||"")+'">'+E(l)+'</span>'}
 function md(text,S){
  let t=E(text);
- t=t.replace(/⟦[\d,]+⟧/g,"").replace(/[ \t]+([.,;:!?])/g,"$1").replace(/[ \t]{2,}/g," ");
- const inl=x=>x.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g,"$1<em>$2</em>");
+ t=t.replace(/⟦[\d,]+⟧/g,"").replace(/⟦[\d,]*$/,"").replace(/[ \t]+([.,;:!?])/g,"$1").replace(/[ \t]{2,}/g," ");
+ // while an answer is still arriving a line can end inside bold: draw it bold to the end of the line, never as raw ** marks
+ const inl=x=>x.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/\*{1,2}$/,"").replace(/\*\*(?=\S)([^*]+)$/,"<strong>$1</strong>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g,"$1<em>$2</em>").replace(/(^|\s)\*(?=[^\s*])([^*]+)$/,"$1<em>$2</em>");
  const out=[],L=t.split("\n");let ul=false;const end=()=>{if(ul){out.push("</"+ul+">");ul=false}};
  for(let i=0;i<L.length;i++){const l=L[i].trim();
   const b=l.match(/^(?:[-*•]|(\d+)\.)\s+(.*)$/),h=l.match(/^#{1,4}\s+(.*)$/);
@@ -77,22 +78,25 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // One view of a running answer. Both ways of receiving events (the Durable Object feed and the old single stream) feed it.
 function view(d,onDone,t0){
  const stat=$(".stat",d);let step="Thinking",done=false,paint=0;t0=t0||Date.now();
- const show=()=>{if(done)return;const s=Math.max(0,Math.round((Date.now()-t0)/1000));stat.textContent=step+" · "+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 15s)":" (still going)"):d._payload&&d._payload.mode==="research"?(s<120?" (usually 1–2 min)":" (a big one — still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
+ // While it waits, the status is always two lines with room for what was found under it. Once words arrive it moves below them. So nothing above or below jumps.
+ const put=()=>{const on=d._t?$(".ans",d):$(".q",d);if(stat.previousElementSibling!==on)on.after(stat)};d.classList.add("run");
+ const show=()=>{if(done)return;const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 15s)":" (still going)"):d._payload&&d._payload.mode==="research"?(s<120?" (usually 1–2 min)":" (a big one — still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
  const tick=setInterval(show,1000);show();
- const nug=(L)=>{if(!L||!L.length)return;if(d._nug){d._nug.L=L;return}const el=document.createElement("div");el.className="nug";el.setAttribute("aria-live","off");stat.after(el);let i=0;const put=()=>{const Z=d._nug?d._nug.L:L;el.textContent="Found so far: "+Z[i%Z.length];i++};d._nug={el,L,t:0};put();d._nug.t=setInterval(put,3000)};
+ const nug=(L)=>{if(!L||!L.length||!d._nug)return;const N=d._nug,was=N.L;N.L=L;if(was)return;let i=0;const say=()=>{N.el.textContent="Found so far: "+N.L[i%N.L.length];i++};say();N.t=setInterval(say,3000)};
  const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug=null}};
- const stop=()=>{done=true;clearInterval(tick);nugOff()};
+ const stop=()=>{done=true;clearInterval(tick);nugOff();d.classList.remove("run")};
+ if(!d._t){const el=document.createElement("div");el.className="nug";el.setAttribute("aria-live","off");stat.after(el);d._nug={el,L:null,t:0}}
  const v={get done(){return done},step:s=>{step=s;show()},stop,
   err(m){stop();stat.textContent=m;stat.classList.add("warn")},
   ev(e){if(done)return;
-   if(e.t==="snap"){d._t=e.text||"";d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);$(".cht",d).innerHTML=e.chart||"";step=e.step||step;if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
+   if(e.t==="snap"){d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);$(".cht",d).innerHTML=e.chart||"";step=e.step||step;if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
     if(e.run){$(".tag",d).textContent=e.run.model;$(".by",d).textContent=e.run.who;if(e.run.model==="Sonnet")$(".tag",d).classList.add("d2")}
     if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);d.paint();show();if(e.final)v.ev(e.final)}
    else if(e.t==="start"){d._run=e;$(".tag",d).textContent=e.model;$(".by",d).textContent=e.who;if(e.model==="Sonnet")$(".tag",d).classList.add("d2")}
    else if(e.t==="status")step=e.d;
    else if(e.t==="nuggets")nug(e.d);
    else if(e.t==="src")d._S[e.s.n]=e.s;
-   else if(e.t==="text"){nugOff();d._t+=e.d;step="Writing";if(!paint)paint=requestAnimationFrame(()=>{paint=0;d.paint()})}
+   else if(e.t==="text"){nugOff();const first=!d._t;d._t+=e.d;step="Writing";if(first)show();if(!paint)paint=requestAnimationFrame(()=>{paint=0;d.paint()})}
    else if(e.t==="fix"){d._t=e.d;d.paint()}
    else if(e.t==="chart")$(".cht",d).innerHTML=e.d;
    else if(e.t==="error"){v.err(e.d);if(e.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove());if(e.code==="interrupted")retryBtn(d)}
@@ -165,7 +169,7 @@ ${PERSON_JS}async function ask(payload,d,onDone){
   if(!v.done&&id)await recover();else if(!v.done)v.err("Connection lost. Ask again.")}
  finally{document.removeEventListener("visibilitychange",vis);window.removeEventListener("online",vis);v.stop()}}
 function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("button");b.className="ghost";b.textContent="Go deeper";b.setAttribute("data-deeper","1");
- b.onclick=()=>{b.remove();const c=card({question:d._q,label:"Go deeper",model:""});box.insertBefore(c,$(".reply",box));ask({question:d._q,deeper:true,qid},c)};
+ b.onclick=()=>{b.remove();const c=card({question:d._q,label:"Go deeper",model:"",who:$(".by",d).textContent});box.insertBefore(c,$(".reply",box));ask({question:d._q,deeper:true,qid},c)};
  $(".acts",d).appendChild(b)}
 // On Ask, when a reply was still being answered as its page closed: one line that leads back to the conversation. Shown once.
 function replyNote(box){try{const j=JSON.parse(localStorage.getItem("nbaReply")||"null");localStorage.removeItem("nbaReply");
@@ -208,10 +212,10 @@ ${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="butt
 <p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS });
 }
 const ASKBOX_CSS = `#modes{display:flex;gap:8px;margin:12px 0 0}#modes button{flex:1;min-width:0;background:var(--pale);border-radius:14px;padding:9px 6px;color:var(--fg)}#modes button small{display:block;font-weight:400;font-size:14px;color:var(--mut)}#modes button[aria-pressed=true]{background:#fff;box-shadow:inset 0 0 0 2px var(--fg)}
-.nug{color:var(--mut);font-size:15px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.nug{color:var(--mut);font-size:15px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
 .reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}
 .conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:21px}.acts .shr{margin-right:-14px}`;
-const ASK_CSS = `h1{margin:0 0 14px}#q{resize:none;font-size:20px;line-height:1.35;border-radius:18px;padding:14px 16px}#go{width:100%;height:52px;border-radius:26px;margin-top:12px}#again{margin:26px 0 0}[hidden]{display:none!important}
+const ASK_CSS = `#out>.conv{margin:14px 0}h1{margin:0 0 14px}#q{resize:none;font-size:20px;line-height:1.35;border-radius:18px;padding:14px 16px}#go{width:100%;height:52px;border-radius:26px;margin-top:12px}#again{margin:26px 0 0}[hidden]{display:none!important}
 ${ASKBOX_CSS}`;
 
 const TOP_CSS = `.top{display:flex;justify-content:space-between;align-items:center;min-height:44px}.top h1{margin:0}.top a{display:inline-block;padding:11px 0;color:var(--mut)}`;
