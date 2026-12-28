@@ -11,6 +11,8 @@
  *   redo()                             loads this page again, now or when it is next opened.
  * Listeners on the page's own elements are fine. scripts/app-test.ts fails on a page script that breaks this.
  */
+import { LION_CSS, lionAsleep } from "./lion";
+
 /** Pages this can swap in. The rest (sign in, account, admin, shared answers) load normally. */
 export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|brief(?:\/off)?(?:\/[\d-]+)?|rankings|ask|history|q\/\d+)?$/;
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer. */
@@ -25,6 +27,8 @@ body:before{content:"";position:fixed;z-index:6;top:0;left:0;right:0;height:env(
 [data-go=in]::view-transition-old(root){animation-name:off-l}[data-go=in]::view-transition-new(root){animation-name:on-r}[data-go=out]::view-transition-old(root){animation-name:off-r;z-index:1}[data-go=out]::view-transition-new(root){animation-name:on-l}
 @keyframes on-r{from{transform:translateX(100%)}}@keyframes off-l{to{transform:translateX(-30%);filter:brightness(.88)}}@keyframes on-l{from{transform:translateX(-30%);filter:brightness(.88)}}@keyframes off-r{to{transform:translateX(100%)}}`;
 
+/** What going back shows with no signal. It is sent with every page, because it can't be fetched then. */
+const NO_LOAD = `<title>Couldn’t load</title><style data-page>${LION_CSS}</style><main><h1>Couldn’t load this page</h1><p class="sub">Check your signal.</p><p><button type="button">Try again</button></p>${lionAsleep()}</main>`;
 export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content;
 const at=u=>{const x=new URL(u,location.href);return(x.pathname==="/games"?"/":x.pathname)+x.search},id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const view=(d,u)=>({url:at(u),main:d.querySelector("main"),css:d.querySelector("style[data-page]"),title:d.title,on:[...d.querySelectorAll(".tabs a")].findIndex(a=>a.className==="on"),keys:new Set(),hooks:[],timers:[],y:0,left:0,code:null});
@@ -50,7 +54,7 @@ const go=async(to,o)=>{const u=new URL(to,location.href),n=++seq;if(ctrl)ctrl.ab
 let r;const c=ctrl=new AbortController(),timer=setTimeout(()=>c.abort(),20000);if(!o.quiet)ui.on(true);
 try{r=ready&&ready.u===u.pathname+u.search&&Date.now()-ready.t<8000?await ready.p.catch(()=>get(u,c.signal)):await get(u,c.signal)}catch(e){r=null}clearTimeout(timer);ready=null;if(n!==seq)return;ui.on(false);
 if(!r){if(o.quiet)return;mark(cur.on);if(o.how!=="pop")return ui.oops("Couldn’t load that. Try again.");
-const d=new DOMParser().parseFromString('<title>Couldn’t load</title><style data-page></style><main><h1>Couldn’t load this page</h1><p class="sub">Check your signal.</p><p><button type="button">Try again</button></p></main>',"text/html"),v=view(d,u);v.on=cur.on;v.main.querySelector("button").onclick=()=>go(v.url,{how:"replace",fresh:true});return show(v,{...o,fresh:true})}
+const d=new DOMParser().parseFromString(${JSON.stringify(NO_LOAD)},"text/html"),v=view(d,u);v.on=cur.on;v.main.querySelector("button").onclick=()=>go(v.url,{how:"replace",fresh:true});return show(v,{...o,fresh:true})}
 if(!r.ok)return full();const d=new DOMParser().parseFromString(r.html,"text/html");if(!d.querySelector(".nav")||d.querySelector("meta[name=build]")?.content!==mine)return full();
 const v=view(d,u);v.code=d.querySelector("script[data-page]")?.textContent??"";show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
 const tab=u=>kept.findLast(v=>v.url===u&&v!==cur&&KEEP[u]&&Date.now()-v.left<KEEP[u]*6e4);

@@ -34,6 +34,7 @@ async function main() {
   ok(html.includes("Barnes leads") && html.includes("From The Lowe Post") && html.includes('og:title" content="Top 10 &lt;raptors&gt;'), "it shows the question, the answer and the shows");
   ok(!/private-token|private quote|Secret Ep|Zach Lowe|Second answer/.test(html), "no source links, quotes, episodes or other answers");
   ok(!/Daston|Rockets|class="nav"/.test(html), "no name of who asked and no site menu");
+  ok(html.includes('<a href="/">') && html.includes('href="/ask"') && !(await sharedPage((await sharedRun(env, good))!, false).text()).includes('href="/ask"'), "the name goes home, and asking is offered only when visitors may ask");
   ok(html.split("</script>").length === 2, "an answer can't close the page's script");
   const f = await sharedPage((await sharedRun(env, `/s/11-${await shareSig("s", 11)}`))!).text();
   ok(f.includes("How good is Scottie Barnes on defense?") && !f.includes("what about his defense?") && !f.includes("Barnes leads"), "a short follow-up is titled with the full question and stands alone");

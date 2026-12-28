@@ -55,7 +55,7 @@ import { caught } from "./log";
 import { pregameTick } from "./pregame";
 import { rankTick, rankingsPage } from "./rankings";
 import { starsTick } from "./stars";
-import { build, esc, fmtDate, loginPage, nav, page } from "./ui";
+import { build, emptyPage, esc, fmtDate, loginPage, nav, page } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
@@ -66,7 +66,7 @@ async function itemPage(env: Env, id: number): Promise<Response> {
   const r = await env.DB.prepare(
     `SELECT i.*, s.name source FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
   ).bind(id).first<{ title: string; author: string; url: string | null; published_at: string; ingested_at: string; body: string; source: string }>();
-  if (!r) return page("Not found", `<p><a href="/">← Games</a></p><p>No such item.</p>`);
+  if (!r) return emptyPage("Not found", `${nav("none")}<h1>There’s no such item</h1><p class="sub">Try <a href="/">tonight’s games</a> or <a href="/ask">ask a question</a>.</p>`);
   return page(r.title, `<p class="meta"><a href="/">← Games</a></p><h1>${esc(r.title)}</h1>
 <div class="meta">${r.author && r.author !== r.source ? `${esc(r.author)} · ` : ""}${esc(r.source)} · ${fmtDate(r.published_at)}${sourceLink(r.url) ? ` · <a href="${esc(r.url)}">original</a>` : ""} · ingested ${esc(r.ingested_at)} UTC</div>
 <h2>Full text</h2><div class="body">${esc(r.body)}</div>`);
@@ -268,7 +268,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 
     if (url.pathname.startsWith("/s/")) { // the one page that opens without a login: a single shared answer (src/share.ts)
       const r = await sharedRun(env, url.pathname);
-      if (r) return sharedPage(r);
+      if (r) return sharedPage(r, await visitorsOpen(env, url));
     }
 
     const user = await sessionUser(req, env);
@@ -288,7 +288,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const qm = url.pathname.match(/^\/q\/(\d+)$/);
     if (qm) {
       const runs = await runsOf(env, Number(qm[1]), user.id);
-      if (!runs.length) return page("Not found", `${nav("ask")}<p>No such question.</p>`);
+      if (!runs.length) return emptyPage("Not found", `${nav("ask")}<h1>There’s no such question</h1><p class="sub">Look in <a href="/history">past questions</a> or <a href="/ask">ask a new one</a>.</p>`);
       return questionPage(runs, await chatBudget(env), user.name);
     }
     if (url.pathname === "/account" && req.method === "GET") {
@@ -340,8 +340,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       return askPage(user, await chatBudget(env), (await getSetting(env, "chat_modes")) === "1", (await getSetting(env, "chat_research")) === "1");
     }
     if (req.method !== "GET" || url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
-    const gone = page("Not found", `${nav("none")}<h1>There's no page here</h1><p class="sub">Try <a href="/">tonight's games</a> or <a href="/ask">ask a question</a>.</p>`);
-    return new Response(gone.body, { status: 404, headers: gone.headers });
+    return emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1><p class="sub">Try <a href="/">tonight’s games</a> or <a href="/ask">ask a question</a>.</p>`);
 }
 async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv).catch(caught("cron whisperStep")));
