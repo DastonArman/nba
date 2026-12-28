@@ -10,6 +10,7 @@ import { findReports, type GameReport } from "./gamereport";
 import { COUNTS_LUCK, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
 import type { LiveGame } from "./live";
 import { outlooks, type Outlook } from "./picks";
+import { bestOf } from "./bestfive";
 import { bySurprise, firstSentence, surpriseWords } from "./surprise";
 import { luckVerdict, type HA } from "./livewhy";
 
@@ -48,8 +49,8 @@ export const storySources = (s: GameStory) => (s.sources.length ? `<details clas
 /** `who` = the person signed in, who sees what each of them marked. Nobody signed in: no marks, no names. */
 export async function nightResults(env: Env, night: string, peek = false, head = "", who: string | null = null): Promise<string> {
   const l = await findReports(env, { night, limit: 16 }).catch(() => [] as GameReport[]); if (!l.length) return "";
-  const [said, saved, taps] = await Promise.all([Promise.all(l.map(async (r) => [r.id, await readStory(env, r.id, peek)] as const)).then((x) => new Map(x)), outlooks(env.DB, l.map((r) => r.id)).catch((e) => { console.warn("expected margins for a night:", e); return new Map<string, Outlook>(); }),
-    who ? tapsOn(env, l.map((r) => r.id)).catch((e) => { console.warn("marks for a night:", e); return new Map() as Awaited<ReturnType<typeof tapsOn>>; }) : new Map() as Awaited<ReturnType<typeof tapsOn>>]);
+  const [said, saved, taps, best] = await Promise.all([Promise.all(l.map(async (r) => [r.id, await readStory(env, r.id, peek)] as const)).then((x) => new Map(x)), outlooks(env.DB, l.map((r) => r.id)).catch((e) => { console.warn("expected margins for a night:", e); return new Map<string, Outlook>(); }),
+    who ? tapsOn(env, l.map((r) => r.id)).catch((e) => { console.warn("marks for a night:", e); return new Map() as Awaited<ReturnType<typeof tapsOn>>; }) : new Map() as Awaited<ReturnType<typeof tapsOn>>, bestOf(env, night, l).catch((e) => { console.warn("best performances of a night:", e); return ""; })]);
   const { big, quiet, rest } = bySurprise(l, new Map([...saved].map(([id, o]) => [id, o.margin]))), ranked = rest.length < l.length, mark = (r: GameReport) => marks(taps.get(r.id)), any = l.some(mark);
   const href = (r: GameReport) => `/game/${esc(r.id)}${peek ? "?story=1" : ""}`, why = (r: GameReport) => { const st = said.get(r.id); return (st && inShort(st.verdict, r.players.map((p) => p.full))) ?? r.why?.verdict ?? ""; }, ot = (r: GameReport) => (r.period > 4 ? "Overtime." : "");
   const top = big.map(({ g, s }) => `<a class="f sp" href="${href(g)}"><span class="sv1"><b>${s.tag}</b><span>${esc(surpriseWords(s, g))}</span>${mark(g)}</span>${names(g)}<span class="ln">${rowLine(g, 58)}</span><span class="y">${ot(g) ? "<b>Overtime.</b> " : ""}${typo(firstSentence(why(g)))}</span></a>`).join("");
@@ -57,7 +58,7 @@ export async function nightResults(env: Env, night: string, peek = false, head =
   const plain = rest.map((r) => resultRow(r, href(r), typo(why(r)), ot(r), mark(r))).join("");
   const date = /<h2/.test(head) ? ` <small>${head.replace(/<[^>]+>/g, "")}</small>` : ""; // a night's own page already has its date on top
   const open = ranked ? `${date ? "" : `<div class="hd">${head}</div>`}${top ? lionHead(`Unexpected${date}`, "sniff") : ""}` : `<div class="hd">${head}</div>`;
-  return `${open}${top}${low ? lionHead(`Went as expected${top ? "" : date}`, "nap") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${ranked ? `<p class="src">Expected means our own estimate before the game. An upset is when the team we expected to win lost.${any ? " Orange ball: wanted to watch." : ""}</p>` : ""}`;
+  return `${open}${top}${top ? best : ""}${low ? lionHead(`Went as expected${top ? "" : date}`, "nap") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${top ? "" : best}${ranked ? `<p class="src">Expected means our own estimate before the game. An upset is when the team we expected to win lost.${any ? " Orange ball: wanted to watch." : ""}</p>` : ""}`;
 }
 const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** Under tonight's games: the last finished night, and the way to earlier ones. Nothing until the explanations are live. */

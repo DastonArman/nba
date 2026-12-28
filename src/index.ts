@@ -54,6 +54,7 @@ import { scoreTick, calibrate, digest } from "./kbscore";
 import { caught } from "./log";
 import { pregameTick } from "./pregame";
 import { rankTick, rankingsPage } from "./rankings";
+import { bestTick } from "./bestfive";
 import { starsTick } from "./stars";
 import { askFacts, askTick } from "./askstart";
 import { build, emptyPage, esc, fmtDate, loginPage, nav, page } from "./ui";
@@ -360,6 +361,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(offTick(env).catch(caught("cron offTick")));
     ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));
     ctx.waitUntil(pregameTick(env).catch(caught("cron pregameTick")));
+    ctx.waitUntil(bestTick(env).catch(caught("cron bestTick")));
     ctx.waitUntil(rankTick(env).catch(caught("cron rankTick")));
     ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
