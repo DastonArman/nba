@@ -42,7 +42,7 @@ async function main() {
   for (const u of [feed, feed + "&t=31", "https://feeds.megaphone.fm/x", "https://rss.art19.com/x", "https://a.example/pod.xml", "javascript:alert(1)", null]) ok(sourceLink(u, 31) === null, `not a link: ${u}`);
   ok(sourceLink("https://www.youtube.com/watch?v=a", 31.7) === "https://www.youtube.com/watch?v=a&t=31" && sourceLink("https://a.example/p/1") === "https://a.example/p/1", "an episode link keeps its time, an article link is unchanged");
   const old = { ...(await sharedRun(env, good))!, sources: JSON.stringify([{ n: 1, seg: 9, show: "Dunc'd On Prime (audio)", speaker: "Nate Duncan", episode: "Ep", date: "2026-12-20", link: feed + "&t=31", quote: "q" }]) };
-  ok(![await questionPage([old], { sonnet_ok: true }).text(), JSON.stringify(runJson(old)), await sharedPage(old).text()].some((h) => h.includes("private-token")), "an answer saved with a feed link never shows it");
+  ok(![await questionPage([old], { deeper_ok: true }).text(), JSON.stringify(runJson(old)), await sharedPage(old).text()].some((h) => h.includes("private-token")), "an answer saved with a feed link never shows it");
   ok(cleanSrc({ speaker: "A", show: "B", link: "https://a.example/p/1" }).link === "https://a.example/p/1", "other saved links stay");
   mode("0");
   ok(await sharedRun(env, good) === null, "turning it off closes links already sent");

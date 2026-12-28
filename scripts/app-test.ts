@@ -23,7 +23,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   }
   ok(appFile(MANIFEST_PATH)?.headers.get("content-type")?.includes("manifest") && appFile("/f/icon-1.png") === null, "only the real files are served");
 
-  const budget = { sonnet_ok: true, haiku_ok: true, follow: true }, d = { rows: [], checked: null, quotes: [] } as any;
+  const budget = { deeper_ok: true, haiku_ok: true, follow: true }, d = { rows: [], checked: null, quotes: [] } as any;
   const pages: Record<string, Response> = { home: await homeHtml("<div></div>", "", "Last night"), game: page("Game", `${nav("games")}<div id="live"></div>`, { script: POLL }), ask: askPage({ id: "daston", name: "D", team: "" }, budget, true, true), answer: questionPage([run], budget, "D"), history: historyPage([], "", null), news: newsHtml(d, new Date(), false), rankings: rankingsHtml(null as any) };
   for (const [k, r] of Object.entries(pages)) {
     const h = await r.text(), js = /<script data-page>([\s\S]*?)<\/script>/.exec(h)?.[1] ?? "", bare = h.replace(/<script[\s\S]*?<\/script>/g, "");

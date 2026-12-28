@@ -95,7 +95,7 @@ const ua = sql("SELECT * FROM usage_answers ORDER BY id DESC LIMIT 1")[0]; ok(ua
 // shared history, tagged by who asked
 const h = await (await fetch(`${BASE}/history`, { headers: { cookie: nCookie } })).text();
 ok(h.includes("Kornet as a rim protector") && h.includes("Daston"), "Deanna sees Daston's question in the shared history, tagged");
-ok((await (await fetch(`${BASE}/history?q=zzzz`, { headers: { cookie: nCookie } })).text()).includes("Nothing yet"), "history search filters");
+ok((await (await fetch(`${BASE}/history?q=zzzz`, { headers: { cookie: nCookie } })).text()).includes("Nothing matches"), "history search filters");
 const qp = await (await fetch(`${BASE}/q/${row.qid}`, { headers: { cookie: nCookie } })).text();
 ok(qp.includes("RUNS=") && qp.includes("Nate Duncan") && !qp.includes("<b>x</b>"), "question page embeds the run, HTML-escaped");
 ok(!/(share|send|copy)[^<]{0,20}(recap|deanna)/i.test(await (await fetch(`${BASE}/`, { headers: { cookie: dCookie } })).text()), "no share/send button on the ask page");
@@ -106,10 +106,10 @@ const r2 = await chat(nCookie, { question: "Is Wemby changing shots at the rim?"
 ok(r2.evs.at(-1).t === "done" && JSON.stringify(reqs[0].system).includes("Warriors"), "Deanna's default lens is Warriors");
 ok(sql("SELECT user_id FROM chat_runs ORDER BY id DESC LIMIT 1")[0].user_id === "deanna", "question tagged with who asked");
 
-// Go deeper = Sonnet, re-asks the stored question
+// Go deeper re-asks the stored question
 reqs = [];
 const r3 = await chat(dCookie, { deeper: true, qid: row.qid, question: "IGNORED" });
-ok(r3.evs[0].model === "Sonnet" && reqs[0].model === "claude-sonnet-5-5" && reqs[0].messages[0].content.startsWith("What does Nate Duncan"), "Go deeper: Sonnet, stored question text", JSON.stringify(r3.evs[0]));
+ok(r3.evs[0].model === "" && reqs.every((q) => q.model === "claude-haiku-5-5") && reqs[0].messages[0].content.startsWith("What does Nate Duncan"), "Go deeper: stored question text, never Sonnet", JSON.stringify(r3.evs[0]));
 const deep = sql("SELECT qid, deeper FROM chat_runs ORDER BY id DESC LIMIT 1")[0]; ok(deep.qid === row.qid && deep.deeper === 1, "deeper run grouped under the same question");
 
 // pack mode: research in code, one written answer, quotes checked, one switch back
@@ -139,19 +139,20 @@ sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_mode','tools
 const rf = await chat(dCookie, { question: "FAILME please" });
 const fe = rf.evs.at(-1); ok(fe.t === "error" && fe.d === "Couldn't answer that just now. Try again in a minute." && !fe.d.includes("{"), "API failure shows a short friendly error", JSON.stringify(fe));
 ok(sql("SELECT error FROM chat_runs WHERE question LIKE 'FAILME%'")[0].error.includes("messages 400"), "raw error kept in D1");
-// caps: Sonnet stops first, Haiku keeps answering
+// caps: Go deeper costs more, so it stops first; plain questions keep answering
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()), spendTo = (usd) => sql(`DELETE FROM spend_days WHERE pot = 'home'; INSERT INTO spend_days (day,pot,model,usd) VALUES ('${today}','home','filler',${usd})`);
-spendTo(4.1);
+spendTo(0); const room = (await (await fetch(`${BASE}/api/chat/budget`, { headers: { cookie: dCookie } })).json()).left; // what today and this month still allow: read, never typed, because the limits change
+spendTo(room - 0.05);
 reqs = [];
 const r4 = await chat(dCookie, { deeper: true, qid: row.qid });
-ok(r4.evs.at(-1).t === "error" && r4.evs.at(-1).code === "cap" && reqs.length === 0, "past 2/3 of the cap: Go deeper refused, no API call", JSON.stringify(r4.evs.at(-1)));
-const r5 = await chat(dCookie, { question: "Haiku still answers at $4.10 spent?" });
-ok(r5.evs.at(-1).t === "done", "Haiku keeps answering after Sonnet stops");
-spendTo(5.99);
+ok(r4.evs.at(-1).t === "error" && r4.evs.at(-1).code === "cap" && reqs.length === 0, "5 cents left: Go deeper refused, no API call", JSON.stringify(r4.evs.at(-1)));
+const r5 = await chat(dCookie, { question: "Still answers with 5 cents left?" });
+ok(r5.evs.at(-1).t === "done", "a plain question still answers after Go deeper stops", JSON.stringify(r5.evs.at(-1)) + JSON.stringify(sql("SELECT error FROM chat_runs ORDER BY id DESC LIMIT 1")));
+spendTo(room - 0.01);
 reqs = [];
 const r6 = await chat(dCookie, { question: "Anything at the cap?" });
 ok(r6.evs.at(-1).code === "cap" && reqs.length === 0, "at the limit: Haiku refused too, no API call");
-const bud = await (await fetch(`${BASE}/api/chat/budget`, { headers: { cookie: dCookie } })).json(); ok(bud.cap === 6 && !bud.sonnet_ok && !bud.haiku_ok, "budget endpoint", JSON.stringify(bud));
+const bud = await (await fetch(`${BASE}/api/chat/budget`, { headers: { cookie: dCookie } })).json(); ok(bud.cap > 0 && bud.left < 0.02 && !bud.deeper_ok && !bud.haiku_ok, "budget endpoint", JSON.stringify(bud));
 
 // export for the answer-quality loop
 const ex = await (await fetch(`${BASE}/api/chat/export?limit=2`, { headers: { authorization: `Bearer ${INGEST}` } })).json(); ok(ex.length === 2 && ex[0].trace, "export route returns full traces for the quality loop");

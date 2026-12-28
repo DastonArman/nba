@@ -122,7 +122,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true);
   if (path === "/" || path === "/games") return asVisitor(await gamesPage(env));
-  if (path === "/ask") return asVisitor(askPage(me, { ...(await chatBudget(env, "visitor")), sonnet_ok: false, closed: await closedWhy(env) }, (await getSetting(env, "chat_modes")) === "1", false));
+  if (path === "/ask") return asVisitor(askPage(me, { ...(await chatBudget(env, "visitor")), deeper_ok: false, closed: await closedWhy(env) }, (await getSetting(env, "chat_modes")) === "1", false));
   const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1]));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));
   const bm = path.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[2], new Date(), !!bm[1]));
@@ -135,7 +135,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const qm = path.match(/^\/q\/(\d{1,12})$/);
   if (qm) {
     const runs = v ? await runsOf(env, Number(qm[1]), me.id) : [];
-    if (runs.length) return asVisitor(questionPage(runs, { ...(await chatBudget(env, "visitor")), sonnet_ok: false }, me.name));
+    if (runs.length) return asVisitor(questionPage(runs, { ...(await chatBudget(env, "visitor")), deeper_ok: false }, me.name));
   }
   if (path.startsWith("/api/")) return new Response("not found", { status: 404 });
   const r = await asVisitor(page("Not found", `${nav("none")}<p>There's no page here, or you need to <a href="/login">sign in</a> to see it.</p>`));
