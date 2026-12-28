@@ -42,11 +42,20 @@ ok(newNumbers("after a 27-point loss", "lost by 27").length === 0 && newNumbers(
 ok(newNumbers("after the 76ers lost", "a loss").length === 0, "76ers is a name");
 ok(prompt(a).includes("## ") && prompt(a).includes("S1 Cooper Flagg has 41"), "the notes");
 
+/* the first morning, Dec 28 2026 */
+const green = "I’ve never been a guy who let elephants stay in rooms. They’re too big. They take up too much space. So address the elephant in the room.";
+ok(exact("They're too big. They take up too much space. So address the elephant in the room.", [green]) === null && exact(green, [green]) !== null, "a quote can't open on a “They” that the sentence before explains");
+const again: Asked = { players, stories: [], teams: new Map([["Josh Hart", "New York Knicks"]]), shown: [{ text: "It’s tough looking at them on the other side, but you got to compete.", who: "Trey Murphy III", about: "", url: "", source: "" }], said: [
+  S("Q1", null, ["I know that they wouldn’t let me hear the end of it if they would’ve got that win."], "“It’s one of those things where it’s tough looking at them on the other side,” Murphy said. “I know that they wouldn’t let me hear the end of it if they would’ve got that win.”"),
+  S("Q2", null, ["I might be playing for free next year."], "“I might be playing for free next year,” Hart said."), S("Q3", "Trey Murphy III", ["I never want to play in that building again."], "")] };
+const two = check({ picks: [{ used: ["Q1"], who: "Trey Murphy III", quote: "I know that they wouldn’t let me hear the end of it if they would’ve got that win.", about: "after beating his old team" }, { used: ["Q2"], who: "Josh Hart", quote: "I might be playing for free next year.", about: "on his future with the Knicks" }, { used: ["Q3"], who: "Trey Murphy III", quote: "I never want to play in that building again.", about: "on his return" }] }, again);
+ok(two.picks.map((x) => x.who).join() === "Josh Hart,Trey Murphy III" && two.picks[0].about.endsWith("Knicks"), "an interview already shown is out, the same player on something new is in, and his own team needs no mention in the article", two);
+
 /* a morning */
 (async () => {
   const kb = new DatabaseSync(":memory:"), st = new DatabaseSync(":memory:"), now = new Date("2026-12-27T12:00:00Z");
   kb.exec(`CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE sources (id INTEGER, name TEXT); CREATE TABLE items (id INTEGER, source_id INTEGER, title TEXT, body TEXT, url TEXT, published_at TEXT); CREATE TABLE game_reports (event_id TEXT, status TEXT, facts TEXT); INSERT INTO sources VALUES (28,'Hoops Rumors'); ${DDL}`);
-  st.exec("CREATE TABLE players (name TEXT, active INTEGER, team_espn_id TEXT); CREATE TABLE game_quotes (url TEXT, title TEXT, source TEXT, published TEXT, event_id TEXT, status TEXT, quotes TEXT, fetched_at TEXT); INSERT INTO players VALUES ('Cooper Flagg',1,'6'),('Jalen Brunson',1,'18')");
+  st.exec("CREATE TABLE players (name TEXT, active INTEGER, team_espn_id TEXT); CREATE TABLE game_quotes (url TEXT, title TEXT, source TEXT, published TEXT, event_id TEXT, status TEXT, quotes TEXT, fetched_at TEXT); INSERT INTO players VALUES ('Cooper Flagg',1,'6'),('Jalen Brunson',1,'18'); CREATE TABLE teams (espn_id TEXT, name TEXT); INSERT INTO teams VALUES ('6','Dallas Mavericks'),('18','New York Knicks')");
   const side = (name: string, short: string, score: number) => ({ name, short, score });
   kb.prepare("INSERT INTO game_reports VALUES ('9','ok',?)").run(JSON.stringify({ night: "2026-12-26", home: side("Dallas Mavericks", "Mavericks", 117), away: side("Phoenix Suns", "Suns", 109), players: [{ full: "Cooper Flagg", side: "home", pts: 41 }] }));
   kb.prepare("INSERT INTO items VALUES (1,28,?,?,'https://www.hoopsrumors.com/a.html','2026-12-26T15:00:00Z')").run(art.title, art.body);

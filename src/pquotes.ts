@@ -18,7 +18,7 @@ import { costOf } from "./writertest";
 export interface PlayerQuote { text: string; who: string; about: string; url: string; source: string }
 /** One place a quote was said: the words as saved, cut where our own saving joined two parts, and what the article says around them. */
 export interface Said { id: string; who: string | null; parts: string[]; title: string; around: string; game: string | null; line: string | null; url: string; source: string }
-export interface Asked { said: Said[]; stories: string[]; players: Map<string, string> }
+export interface Asked { said: Said[]; stories: string[]; players: Map<string, string>; /** each player's team, by his name */ teams?: Map<string, string>; /** what the page showed in the last few days */ shown?: PlayerQuote[] }
 
 const MOST = 5, MAX_WORDS = 32, MAX_ABOUT = 18, NOTES = 70_000, MAX_OUT = 5000, DAY_MS = 86400_000;
 const START = 6 * 60 + 50, END = 11 * 60, RETRY_S = 600;
@@ -44,9 +44,10 @@ What stays out
 - Polite praise of a teammate or an opponent, thanks, and plain talk of tactics.
 - Coaches, agents and executives. Players only.
 - A second quote from one player, or about the same point.
+- Anything already shown, and anything else a player said in that same interview or on that same subject. He can come back when something new has happened.
 
 The words
-- quote: copy them exactly from the piece, one run of whole sentences, never joined across a "/" or across "he said". At most ${MAX_WORDS} words: the one or two sentences that carry it, and they must make sense alone.
+- quote: copy them exactly from the piece, one run of whole sentences, never joined across a "/" or across "he said". At most ${MAX_WORDS} words: the one or two sentences that carry it, and they must make sense alone: never start with a "They" or "He" that the sentence before explains.
 - Keep the player's own caveat. If leaving out the next sentence would make him sound harsher or surer than he was, take it too or pick another quote.
 - who: the player's full name.
 - about: what a reader needs to understand it, in under ${MAX_ABOUT - 2} words, starting with a small "on" or "after", names capitalized as usual. Best is what he was talking about, when the title or the text tells you ("on being booed in Boston"). Only if they don't, the game ("after 30 points in a loss to the Hawks"). Use only what the piece, its game or a big story says; copy numbers exactly. Never repeat what the quote says, never explain or praise it. If "it" or "he" in the quote means someone, say who. Name teams by nickname.
@@ -62,12 +63,12 @@ export function fromArticle(a: { title: string; body: string }): { parts: string
 }
 
 type Post = { url: string; title: string; source: string; event_id: string | null; quotes: string };
-export async function gather(env: Env, from: Date, to: Date, stories: string[]): Promise<Asked> {
+export async function gather(env: Env, from: Date, to: Date, stories: string[], shown: PlayerQuote[] = []): Promise<Asked> {
   const S = env.STATS_DB; if (!S) throw new Error("no stats database");
   // posts are read a few times a day, so what counts is when we got them: a post that comes in after this morning's run is there tomorrow
   const [posts, names, arts] = await Promise.all([
     S.prepare("SELECT url, title, source, event_id, quotes FROM game_quotes WHERE status = 'ok' AND published >= ? AND fetched_at >= ? AND fetched_at < ? ORDER BY published").bind(new Date(+from - DAY_MS).toISOString(), from.toISOString(), to.toISOString()).all<Post>(),
-    S.prepare("SELECT name FROM players WHERE active = 1 AND team_espn_id IS NOT NULL").all<{ name: string }>(),
+    S.prepare("SELECT p.name, t.name team FROM players p LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1 AND p.team_espn_id IS NOT NULL").all<{ name: string; team: string | null }>(),
     env.DB.prepare("SELECT i.title, i.body, i.url, o.name source FROM items i JOIN sources o ON o.id = i.source_id WHERE o.name IN ('Hoops Rumors', 'Front Office Sports') AND i.published_at >= ? AND i.published_at < ? AND i.body IS NOT NULL ORDER BY i.published_at").bind(from.toISOString(), to.toISOString()).all<{ title: string; body: string; url: string | null; source: string }>()]);
   const players = new Map(names.results.map((p) => [normName(p.name), p.name])), ids = [...new Set(posts.results.map((p) => p.event_id).filter(Boolean))];
   const games = new Map((await env.DB.prepare("SELECT event_id id, facts FROM game_reports WHERE status = 'ok' AND event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<{ id: string; facts: string }>()).results.map((r) => [r.id, JSON.parse(r.facts) as GameReport]));
@@ -79,7 +80,7 @@ export async function gather(env: Env, from: Date, to: Date, stories: string[]):
     if (q.text.length >= 700) all.pop(); // the saved text was cut there
     add({ who, parts: all, title: p.title, around: q.lead, game: g ? gameLine({ ...g, why: null }) : null, line: g && me ? after(g, me) : null, url: p.url, source: p.source });
   }
-  return { said, stories, players };
+  return { said, stories, players, teams: new Map(names.results.map((p) => [p.name, p.team ?? ""])), shown };
 }
 /** The game, said by the code: used when the model's own words fail the check. */
 function after(g: GameReport, p: GameReport["players"][number]): string {
@@ -92,7 +93,7 @@ export function prompt(a: Asked): string {
     const head = s.url === on ? "" : `\n## ${s.title}${s.game ? `\nGame: ${s.game}` : ""}\n`, t = `${head}${s.id}${s.who ? ` ${s.who}${s.line ? ` (${s.line})` : ""}` : ""}: ${s.who ? `${s.parts.map((x) => `“${x}”`).join(" / ")}${s.around ? `\n  Around it: ${s.around}` : ""}` : s.around}`; // an article's paragraph already holds the quote
     if ((left -= t.length) < 0) break; L.push(t); on = s.url;
   }
-  return `# BIG STORIES\n${a.stories.map((t, i) => `S${i + 1} ${t}`).join("\n") || "none"}\n\n# WHAT WAS SAID\n${L.join("\n")}`;
+  return `# BIG STORIES\n${a.stories.map((t, i) => `S${i + 1} ${t}`).join("\n") || "none"}\n\n# ALREADY SHOWN\n${(a.shown ?? []).map((x) => `${x.who}, ${x.about}: “${x.text}”`).join("\n") || "none"}\n\n# WHAT WAS SAID\n${L.join("\n")}`;
 }
 
 /* ---------- checks ---------- */
@@ -104,6 +105,7 @@ export function exact(quote: string, from: string[]): string | null {
     const t = flat(p), at = t.indexOf(q); if (at < 0) continue;
     let end = at + q.length; while (/[.,!?'"]/.test(t[end] ?? "")) end++;
     const opens = at === 0 || /[.!?]['"]?\s$/.test(t.slice(0, at)), closes = /^,?$/.test(t.slice(end)) || /[.!?]['"]?$/.test(t.slice(0, end));
+    if (at > 0 && /^(?:They|He|She|Them|These|Those)\b/.test(t.slice(at))) continue; // the sentence before says who
     const out = p.slice(at, end).trim().replace(/,(['’"”]?)$/, ".$1");
     if (opens && closes && /^['"‘“]?[\p{Lu}\d]/u.test(out)) return /[.!?…]['’"”]?$/.test(out) ? out : `${out}.`;
   }
@@ -118,6 +120,14 @@ export function newNumbers(text: string, source: string): string[] {
     return !(has(w) || (n >= 0 && has(String(n))) || (o > 0 && (has(["", "1st", "2nd", "3rd"][o] ?? `${o}th`) || has(ORDS[o]))) || (/^\d+$/.test(w) && NUM[+w] && has(NUM[+w])));
   });
 }
+/** Six words in a row that both hold: the same interview, told by another site or cut at another sentence. */
+export function sameTalk(a: string, b: string): boolean {
+  const w = normName(a).split(" "), all = ` ${normName(b)} `;
+  return w.some((_, i) => i + 6 <= w.length && all.includes(` ${w.slice(i, i + 6).join(" ")} `));
+}
+const ALSO: [RegExp, string][] = [[/76ers/, "Sixers"], [/Timberwolves/, "Wolves"], [/Cavaliers/, "Cavs"], [/Mavericks/, "Mavs"]];
+/** His team, as a source: a note about a Knick often never says "Knicks". */
+const teamWords = (a: Asked, who: string) => { const t = a.teams?.get(who) ?? ""; return `${t} ${ALSO.filter(([re]) => re.test(t)).map((x) => x[1]).join(" ")}`; };
 export interface Checked { picks: PlayerQuote[]; notes: string[] }
 export function check(j: any, a: Asked): Checked {
   const notes: string[] = [], picks: PlayerQuote[] = [];
@@ -128,7 +138,8 @@ export function check(j: any, a: Asked): Checked {
     const who = a.players.get(normName(str(p.who))); if (!who) { drop("not a player on a roster"); continue; }
     if (s.who ? s.who !== who : !new RegExp(`(?<![\\p{L}])${normName(who).split(" ").filter((x) => !/^(?:jr|sr|ii|iii|iv)$/.test(x)).pop()}(?![\\p{L}])`, "u").test(normName(`${s.title} ${s.around}`))) { drop(`said by ${s.who ?? "someone else"}`); continue; }
     if (picks.some((x) => x.who === who)) { drop("a second quote from the same player"); continue; }
-    const refs = Object.fromEntries([...a.stories.map((t, i) => [`S${i + 1}`, { text: t }] as const), [s.id, { text: `${s.who ?? ""} ${s.parts.join(" ")} ${s.title} ${s.around} ${s.game ?? ""} ${s.line ?? ""}`.replace(/\bL\.A\./g, "L.A. Los Angeles") }]]);
+    if (a.shown?.some((x) => x.who === who && sameTalk(x.text, `${s.parts.join(" ")} ${s.around}`))) { drop("from an interview already shown"); continue; }
+    const refs = Object.fromEntries([...a.stories.map((t, i) => [`S${i + 1}`, { text: t }] as const), [s.id, { text: `${who} ${teamWords(a, who)} ${s.parts.join(" ")} ${s.title} ${s.around} ${s.game ?? ""} ${s.line ?? ""}`.replace(/\bL\.A\./g, "L.A. Los Angeles") }]]);
     const cites = used.filter((u) => refs[u]), src = cites.map((u) => refs[u].text).join(" ");
     let about = str(p.about).replace(/[.\s]+$/, "").replace(/^(On|After)\b/, (m) => m.toLowerCase());
     const bad = [...(/^(?:on|after) /.test(about) ? [] : ["does not start with on or after"]), ...(count(about) > MAX_ABOUT ? ["is too long"] : []), ...strangers(about, cites, refs).map((w) => `"${w}" is not in its sources`), ...newNumbers(about, src).map((w) => `"${w}" is not in its sources`)];
@@ -147,7 +158,8 @@ export async function quotesTick(env: Env, stories: () => Promise<string[]>, now
   const have = await env.DB.prepare("SELECT status FROM quote_days WHERE day = ?").bind(day).first<{ status: string }>(); if (have?.status === "ok" || have?.status === "empty") return;
   const last = await env.DB.prepare("SELECT cutoff FROM quote_days WHERE day < ? AND status IN ('ok','empty') ORDER BY day DESC LIMIT 1").bind(day).first<{ cutoff: string }>();
   const from = new Date(Math.min(+now - DAY_MS, Math.max(+now - 2 * DAY_MS, Date.parse(last?.cutoff ?? "") || Infinity))), t = Math.floor(+now / 1000);
-  const asked = await gather(env, from, now, await stories());
+  const shown = (await env.DB.prepare("SELECT picks FROM quote_days WHERE day < ? AND day >= ? AND picks IS NOT NULL").bind(day, et(new Date(+now - 7 * DAY_MS)).day).all<{ picks: string }>()).results.flatMap((r) => JSON.parse(r.picks) as PlayerQuote[]);
+  const asked = await gather(env, from, now, await stories(), shown);
   await env.DB.prepare("INSERT OR IGNORE INTO quote_days (day, status, at) VALUES (?, 'new', 0)").bind(day).run();
   if (!asked.said.length) { await env.DB.prepare("UPDATE quote_days SET status = 'empty', at = ?, cutoff = ? WHERE day = ? AND status IN ('new','failed')").bind(t, now.toISOString(), day).run(); return; }
   const got = await env.DB.prepare(`UPDATE quote_days SET status = 'running', at = ?1, attempts = attempts + 1, usd = usd + ?2, cutoff = ?5 WHERE day = ?3 AND attempts < 2 AND status IN ('new','failed','running') AND at <= ?1 - ${RETRY_S}
