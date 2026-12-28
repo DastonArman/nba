@@ -1,0 +1,51 @@
+# The brand, on one page
+
+Check a new screen, picture or sentence against this before showing it. Quotes and picks are Daston's, Dec 27 and 28 2026; the rest is ours and can change.
+
+**The idea.** The site is Lion's NBA. Lion is his real cat, and she watches the games. "Uniquely branded… just unique to me."
+
+**The test.** Could another NBA app have the same thing? If yes, it is plumbing: keep it plain. If it is meant to be ours, make it more hers.
+
+## Lion
+
+- She always says something. Standing up for the ball: watch this. Stretched out to sniff it: unexpected. Asleep: going as expected, or nothing here. The words beside her say the same thing. If she tells the reader nothing, leave her out.
+- She is long only when she stands or stretches. Lying down she is "a cute cinnamon roll".
+- Each pose is drawn from its own photos of her, never one body bent into another. The photos stay out of the repo.
+- Her ball is the one mark for a game worth watching. Never a second sign for the same thing.
+- One Lion for each group of games, and never more than one anywhere else.
+- Code: `src/lion.ts`.
+
+## Name and logo
+
+- **Lion's NBA**, with a curly apostrophe. `NAME` in `src/appicon.ts`; never typed anywhere else.
+- The logo is Lion asleep around a ball (his pick). On light blue where it meets the world: the phone icon and texted links. On white when the app opens, and with no square in a browser tab.
+- A texted link shows her picture and a title that says what it is. Never a score.
+- No tagline and no sign-off.
+
+## Color
+
+| Color | Means |
+| --- | --- |
+| Ink `#0c1220` on white | everything we say |
+| Lion's orange | Lion and her ball, nothing else |
+| A team's color | that team, nothing else |
+| Soft gray `#eef1f5`, black words | our own judgment in a word or two ("likely to cool", "just talk"), and quiet buttons |
+| Red | something is broken |
+| Light blue `#bfe1f6` | behind the logo, outside the site only |
+
+No yellow: Deanna laughed at the yellow bars, and he picked soft gray for the last labels.
+
+## Type and layout
+
+- One typeface, Wix Madefor Display, 14 px or larger. No all caps.
+- One drawn line does the work: it divides, it turns into Lion, and it is a game's lead. No boxes inside boxes.
+- "Don't add visuals for no reason." A picture or chart stays only if it tells the reader something the words don't.
+- A tap never moves the page.
+
+## Voice: plain, with a rare dry joke
+
+- The answer first, in a fan's words. "Big upset: Thunder won without SGA and Chet."
+- A joke only now and then, best when we were wrong. "We had the Rockets. Oops." Never about an injury.
+- Say it once. Don't explain the site, and don't add a note that something is old: fix it.
+- Write for an ordinary night first. "Almost every night has at least one game."
+- An empty page says what to do next, and Lion sleeps.

@@ -36,7 +36,7 @@
 - P1. At 390 px wide nothing is cut off, overlaps, scrolls sideways or breaks inside a word. `node scripts/layout-check.mjs <page>` finds overlapping and runaway text at 320 and 390 px.
 - P1b. A tap never moves the button or what is above it, and an on/off button moves nothing at all, so a second tap in the same spot always undoes the first (Daston, Dec 27 2026: "i hate that kind of jankiness"). Give anything that appears after a tap its space from the start. `npm run check:taps` taps every button on the main pages at both widths.
 - P2. A friend opening it for the first time understands it: a fan's words, no internal terms, no raw times or codes.
-- P3. It has the site's look, "The line" (his pick, Dec 27 2026): white, one typeface (Wix Madefor Display), text 14 px or larger, no boxes inside boxes. A team's color means only that team, yellow only our own judgment, red only something broken. Games are drawn as their line, home above. Explanations open in the slide-up card (`opens` in `src/ui.ts`). Anything to tap is at least 44 px tall.
+- P3. It has the site's look, "The line" (his pick, Dec 27 2026): white, one typeface (Wix Madefor Display), text 14 px or larger, no boxes inside boxes. A team's color means only that team, soft gray behind a word or two only our own judgment, red only something broken. The rest of what makes it ours is in `docs/brand.md`. Games are drawn as their line, home above. Explanations open in the slide-up card (`opens` in `src/ui.ts`). Anything to tap is at least 44 px tall.
 - P4. Empty, waiting, failed and not-found states say what is going on and what to do next.
 - P5. Nobody waits for something that could have been prepared.
 
