@@ -50,7 +50,7 @@ function row(g: GameRow, first: boolean, today: Today | null, who: string | null
   const ink = inksOf(g), pick = today?.picks.get(g.id), tv = tvChips(g);
   const team = (s: "home" | "away") => { const l = today?.stars[g[s].id] ?? [];
     return `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b><small>${esc(g[s].record)}</small></span><span class="ps">${starList(l)}</span></span>`; };
-  const ours = !!pick?.pick && !tv.cantWatch, why = ours ? `<small>Our pick${pick!.news ? `: ${esc(pick!.news[0].toLowerCase() + pick!.news.slice(1))}` : ""}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = thumbs(g, today, who);
+  const ours = !!pick?.pick && !tv.cantWatch, why = ours ? `<small>Our pick${pick!.news ? `: ${esc(pick!.news.replace(/^Should/, "should"))}` : ""}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = thumbs(g, today, who);
   return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}<a href="/game/${esc(g.id)}">${team("home")}${team("away")}</a>${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }
 
