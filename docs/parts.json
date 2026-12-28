@@ -34,7 +34,7 @@
    "state": "not checked",
    "bar": 1,
    "daston": [{"day": "2026-12-28", "words": "I like Lion!", "about": "the idea the brand grows from (card, over the night in sentences and pen marks)"}, {"day": "2026-12-28", "words": "3. Orange cat (card)", "about": "how she is drawn, over an ink line and an orange line"}],
-   "next": "Draw her stripes from a photo of the real Lion, then look at her on a real phone through a whole night.",
+   "next": "Redrawn Dec 28 from his photos of her (soft stripes, ringed tail, pale muzzle, chest and paws; standing up for the ball). Look at her on a real phone through a whole normal game night.",
    "files": ["src/lion.ts"],
    "tests": ["scripts/gamenow-test.ts"]
   },
