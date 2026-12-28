@@ -9,8 +9,8 @@ import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from
 import { reportProblems, syncCheck } from "../src/synccheck";
 import { gameFragment, parseBoxLines, parseSummary, renderGame, shotBase } from "../src/live";
 import { parsePlays as statPlays } from "../stats/src/plays";
-import { judge, readShots } from "../stats/src/shotmodel";
-import { WEIGHTS } from "../stats/src/shotweights";
+import { judge, night as dayOf, ratingsOn, readTries } from "../stats/src/shotskill";
+import { LEAGUE } from "../stats/src/shotleague";
 import { boxFrom, ftEdge, luckRange, luckTake, luckText, luckVerdict, parsePlays, topLines } from "../src/livewhy";
 
 let fails = 0, n = 0;
@@ -87,16 +87,16 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     ok(reportProblems({ ...r, luck: { ...l, home: l.home + 9 } }).some((x) => /luck-adjusted/.test(x)), "the daily check catches one that drifts");
   }
   { // the shot model, switched on by hand: one score with a range on the page, in the reasons and in the notes, live and final
-    const totals: any = [0, 1, 2, 3, 4].map((k) => [`league:${k}`, { r: 0, w: 5000, d: 20800 }]), x = copy(inputs); x.base.shots = { totals, final: null };
+    const ratings = ratingsOn(null, "2026-27", 20800), known: any = [{ k: "ratings", data: JSON.stringify(ratings) }], x = copy(inputs); x.base.shots = { known, final: null };
     const g = buildReport(x, 0), l = g.luck!, html = renderGame(g), short = `Shooting luck-adjusted score: ${luckText(l, { home: "NY", away: "UTAH" })}.`;
     ok(l.sd! > 1.5 && l.sd! < 5 && (l.home !== r.luck!.home || l.away !== r.luck!.away), `the model gives its own score and a spread (${JSON.stringify([l.away, l.home, l.sd])})`);
     ok(html.includes(`<b>${l.home}</b><span>Shooting luck-adjusted`) && JSON.stringify(g.why!.rows).includes(short) && gameText(g).includes(luckText(l, { home: "Knicks", away: "Jazz" })) && /can't see how open/.test(html + gameText(g)) && !/ignores defense|doesn't account for defense/.test(html + gameText(g)), "the page, its reasons and the notes give the model's score, with the right limits");
-    const hs = g.home.score, as = g.away.score, plays = x.espn.plays, at = { home: g.home.id, away: g.away.id, season: "2026-27", day: tip / 864e5 };
-    const own = copy(x.espn); own.plays[own.plays.length - 1].homeScore = hs; own.plays[own.plays.length - 1].awayScore = as; const j = judge(new Map(totals), WEIGHTS, readShots(statPlays(own, ID).game), at, { home: hs, away: as });
+    const hs = g.home.score, as = g.away.score, plays = x.espn.plays, at = { home: g.home.id, away: g.away.id, season: "2026-27", day: dayOf(new Date(tip).toISOString()) };
+    const own = copy(x.espn); own.plays[own.plays.length - 1].homeScore = hs; own.plays[own.plays.length - 1].awayScore = as; const j = judge({ beliefs: new Map(), ratings }, readTries(statPlays(own, ID).game, LEAGUE), at, { home: hs, away: as });
     ok(Math.round(j.home) === l.home && Math.round(j.away) === l.away, "the site and the stats job read the same shots and get the same score");
     ok(l.breaks.length === g.period - 1 && l.breaks.every((b) => b.luck.sd! > 0 && b.luck.sd! < l.sd! + 1), "each break has the model's score too");
-    x.base.shots = { totals: null, final: { home: 111, away: 105, sd: 2.8 } }; const old = buildReport(x, 0); ok(old.luck!.home === 111 && !old.luck!.breaks.length && !reportProblems(old).length, "an older game shows the stats job's saved score");
-    let off = 0, seen = 0; const b = { players: new Map(inputs.base.players), teams: new Map(inputs.base.teams), league: inputs.base.league, shots: { totals, final: null } } as any;
+    x.base.shots = { known: null, final: { home: 111, away: 105, sd: 2.8 } }; const old = buildReport(x, 0); ok(old.luck!.home === 111 && !old.luck!.breaks.length && !reportProblems(old).length, "an older game shows the stats job's saved score");
+    let off = 0, seen = 0; const b = { players: new Map(inputs.base.players), teams: new Map(inputs.base.teams), league: inputs.base.league, shots: { known, final: null } } as any;
     for (let i = 100; i < plays.length; i += 25) { const p = plays[i], y = copy({ ...inputs.espn, plays: plays.slice(0, i + 1) }), c = y.header.competitions[0]; c.status = { period: p.period.number, displayClock: p.clock.displayValue, type: { state: "in" } }; for (const t of c.competitors) t.score = String(t.homeAway === "home" ? p.homeScore : p.awayScore);
       const v = parseSummary(y, new Map(), 0, b), row = JSON.stringify(v.why?.rows ?? []).match(/luck-adjusted score: ([^.]*)\./); if (!v.luck) continue; if (v.luck.sd === undefined) off++; if (row) { seen++; if (row[1] !== luckText(v.luck, { home: v.home.abbr, away: v.away.abbr })) off++; } }
     ok(seen > 3 && !off, `live, the model's score in the reasons matches the top (${off} off, ${seen} checked)`);
