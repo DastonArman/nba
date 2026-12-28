@@ -18,7 +18,7 @@ import { ESPN, shotBase, baselines, espnJson, idsIn, lineOf, nightOf, parseScore
 import { boxFrom, matchBox, parsePlays, type PlayerBase, type TeamBase, type WhyBase } from "./livewhy";
 
 /** Raise when the facts or the reading change: the cron then reworks every saved game from its inputs. */
-export const REPORT_V = 14;
+export const REPORT_V = 15;
 /** The first version that says when a game was decided early, which the team ratings read. Raise it to REPORT_V only when that rule changes (src/decided.ts): the rankings then wait for the games to be worked out again. */
 export const EARLY_V = 10;
 
@@ -98,11 +98,12 @@ async function counted(env: Env, j: any, b: WhyBase): Promise<boolean> {
   return held > before + 0.5 * Math.max(1, r?.that ?? 0);
 }
 
-/** Adds the shot model once it is on. Totals are kept from the first save, before they had learned from this game; the stats job's own score replaces the live one as soon as it is there. */
+/** Adds the shot model once it is on. Beliefs are kept from the first save, before they had learned from this game; the stats job's own score replaces the live one as soon as it is there. */
 async function withShots(env: Env, id: string, j: any, base: Base): Promise<Base> {
   if (!SHOT_MODEL || !env.STATS_DB) return base;
-  const final = (await finalLuck(env.STATS_DB, id)) ?? base.shots?.final ?? null, totals = base.shots?.totals ?? (final ? null : (await shotBase(env.STATS_DB, j))?.totals ?? null);
-  return totals || final ? { ...base, shots: { totals, final } } : base;
+  // games saved before Dec 28 2026 hold the older model's totals and score, which say nothing here
+  const had = base.shots && "known" in base.shots ? base.shots : undefined, final = (await finalLuck(env.STATS_DB, id)) ?? had?.final ?? null, known = had?.known ?? (final ? null : (await shotBase(env.STATS_DB, j))?.known ?? null);
+  return { ...base, shots: known || final ? { known, final } : undefined };
 }
 /** Safe to run twice. A second save keeps the season averages of the first, so a correction from ESPN can't move "usual". */
 export async function saveReport(env: Env, id: string, now = new Date(), fetcher: typeof fetch = fetch): Promise<GameReport> {

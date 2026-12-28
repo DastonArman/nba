@@ -125,6 +125,7 @@ export async function checkDraft(draft: string, pack: AnswerPack, question: stri
   // a heading with nothing left under it goes too, and a numbered list keeps counting
   const kept = lines.filter((l) => l !== "\u0000").filter((l, i, a) => { if (!/^#{1,4}\s/.test(l)) return true; const next = a.slice(i + 1).find((x) => x.trim()); return !!next && !/^#{1,4}\s/.test(next); });
   let item = 0, head = 0; const cut = lines.includes("\u0000");
-  out.text = (cut ? kept.map((l) => (/^\d{1,2}\.\s/.test(l) ? l.replace(/^\d{1,2}/, String(++item)) : /^#{1,4}\s+\d{1,2}\.\s/.test(l) ? l.replace(/\d{1,2}/, String(++head)) : l)) : kept).join("\n").replace(/\n{3,}/g, "\n\n");
+  // a list counts on from where it started, and a new list under the next heading starts again: one dropped line used to renumber every later list in the answer as one (1, 2 then 3, 4, 5 under the next heading)
+  out.text = (cut ? kept.map((l) => { if (/^#{1,4}\s/.test(l)) item = 0; const m = /^(\d{1,2})\.\s/.exec(l); if (m) { item = item ? item + 1 : +m[1] === 2 ? 1 : +m[1]; return l.replace(/^\d{1,2}/, String(item)); } return /^#{1,4}\s+\d{1,2}\.\s/.test(l) ? l.replace(/\d{1,2}/, String(++head)) : l; }) : kept).join("\n").replace(/\n{3,}/g, "\n\n");
   return out;
 }

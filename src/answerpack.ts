@@ -30,7 +30,11 @@ export const DIRECT = "compares before and after";
 export const BEHIND = "behind the last answer";
 export const PACK_CHARS = 200_000;
 const DAY = 86400_000, iso = (d: Date) => d.toISOString().slice(0, 10);
-export const seasonStart = (now: Date) => `${now.getUTCMonth() >= 8 ? now.getUTCFullYear() : now.getUTCFullYear() - 1}-10-20`;
+/**
+ * The day "this season" starts. October opens a season, as in the stats database (`currentSeasonOf`), so September is still the season that ended.
+ * It was September, which put the start weeks in the future from Sept 1 to Oct 19: "this season" then found nothing. In early October, before opening night, it is Oct 1.
+ */
+export const seasonStart = (now: Date) => { const y = now.getUTCMonth() >= 9 ? now.getUTCFullYear() : now.getUTCFullYear() - 1, open = `${y}-10-20`; return open <= iso(now) ? open : `${y}-10-01`; };
 const LABEL: Record<Topic, string> = { iq: "basketball IQ", trade_cap: "trades and cap", insider: "insider news", off_court: "off-court", analytics: "analytics" };
 
 // ---------- ratings ----------
