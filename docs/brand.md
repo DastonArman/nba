@@ -13,7 +13,8 @@ Check a new screen, picture or sentence against this before showing it. Quotes a
 - Each pose is drawn from its own photos of her, never one body bent into another. The photos stay out of the repo.
 - Her ball is the one mark for a game worth watching. Never a second sign for the same thing.
 - One Lion for each group of games, and never more than one anywhere else.
-- Code: `src/lion.ts`.
+- She moves like the real one: "Playful, plus a little sassy, and sometime sweet." She breathes, flicks her tail, has one big stretch; a tap plays, a head scratch purrs, her back end or too much gets a snap. She always settles back into her pose, a touch never moves the page, and the only things that appear around her are one heart and her z's.
+- Code: `src/lion.ts`, and `src/lionlive.ts` for how she moves.
 
 ## Name and logo
 
