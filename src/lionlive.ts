@@ -131,13 +131,14 @@ when(window,"pageshow",go);when(document,"visibilitychange",go);go()}}`;
 export const LION_ALONE = `{const when=(t,e,f)=>t.addEventListener(e,f);${LION_JS}}`;
 
 /**
- * Her tail, waiting with you (his pick, Dec 28 2026: "Yes, her tail waits"). While an answer is on its way and nothing can be read yet, a line runs under the status and her tail
- * stands up from behind it, swaying. When the first words land, it drops behind the line and the line goes. It says one thing: we are working on it.
+ * Her tail, waiting with you (his pick, Dec 28 2026: "Yes, her tail waits"). While an answer is on its way, a line runs under the status and her tail
+ * stands up from behind it, swaying. It stays while the words are landing (his pick over dropping at the first word), smaller (`sm`) so it fits in the one status line under them and
+ * never covers a word. When the answer is finished it drops behind the line and the line goes. It says one thing: we are working on it.
  * `lionTail(stat, h)` puts it under the status line `stat` and returns the function that drops it. It sits in no room of its own, so nothing moves when it comes or goes.
  * With Reduce Motion on it stands still, and comes and goes without sliding.
  */
-export const TAIL_CSS = `.ltw{display:block;position:relative;height:0;pointer-events:none}.ltw span{position:absolute;right:26px;bottom:0;overflow:hidden;line-height:0}.ltw svg{display:block;transform:translateY(100%);transition:transform .4s cubic-bezier(.3,1.3,.5,1)}.ltw.up svg{transform:none}.ltw.off svg{transition:transform .3s ease-in}
-.ltl{box-shadow:0 1.9px 0 var(--fg)}@media(prefers-reduced-motion:reduce){.ltw svg{transition:none}}`;
+export const TAIL_CSS = `.ltw{display:block;position:relative;height:0;pointer-events:none}.ltw span{position:absolute;right:26px;bottom:0;overflow:hidden;line-height:0;transform-origin:50% 100%;transition:transform .3s}.ltw.sm span{transform:scale(.66)}.ltw svg{display:block;transform:translateY(100%);transition:transform .4s cubic-bezier(.3,1.3,.5,1)}.ltw.up svg{transform:none}.ltw.off svg{transition:transform .3s ease-in}
+.ltl{box-shadow:0 1.9px 0 var(--fg)}@media(prefers-reduced-motion:reduce){.ltw svg,.ltw span{transition:none}}`;
 const SWAY = ["M0 30C-4 -50 -34 -100 -14 -146C-2 -170 24 -164 20 -138", "M0 30C4 -50 36 -98 24 -148C16 -174 -10 -172 -8 -146"];
 export const TAIL_JS = `const lionTail=(stat,h)=>{const still=matchMedia("(prefers-reduced-motion:reduce)").matches,s=h/${UNIT},w=document.createElement("span"),A=${JSON.stringify(SWAY[0])},B=${JSON.stringify(SWAY[1])};
 const p=x=>'<path d="'+A+'" '+x+'>'+(still?"":'<animate attributeName="d" dur="1.5s" repeatCount="indefinite" calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1" values="'+A+";"+B+";"+A+'"/>')+"</path>";

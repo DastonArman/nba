@@ -83,9 +83,9 @@ function view(d,onDone,t0){
  const stat=$(".stat",d);let step="Thinking",done=false,paint=0,tl=null;t0=t0||Date.now();
  // While it waits, the status is always two lines with room for what was found under it. Once words arrive it moves below them. So nothing above or below jumps.
  const put=()=>{const on=d._t?$(".ans",d):$(".q",d);if(stat.previousElementSibling!==on){on.after(stat);if(tl)stat.after(tl.el)}};d.classList.add("run");
- // her tail waits with you until there is something to read (src/lionlive.ts)
+ // her tail waits with you until the answer is finished, smaller once words are landing so it never covers them (src/lionlive.ts)
  const drop=()=>{if(tl){tl.drop();tl=null}};
- const show=()=>{if(done)return;if(d._t)drop();const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 15s)":" (still going)"):d._payload&&d._payload.mode==="research"?(s<120?" (usually 1–2 min)":" (a big one — still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
+ const show=()=>{if(done)return;if(d._t&&tl)tl.el.classList.add("sm");const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 15s)":" (still going)"):d._payload&&d._payload.mode==="research"?(s<120?" (usually 1–2 min)":" (a big one — still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
  const tick=setInterval(show,1000);show();
  const nug=(L)=>{if(!L||!L.length||!d._nug)return;const N=d._nug,was=N.L;N.L=L;if(was)return;let i=0;const say=()=>{N.el.textContent="Found so far: "+N.L[i%N.L.length];i++};say();N.t=setInterval(say,3000)};
  const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug=null}};
