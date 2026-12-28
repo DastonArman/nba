@@ -1,3 +1,5 @@
+import { ASK_JS, askTaps, pastList, SEND, TYPE_CSS } from "./askbox";
+import { EVERYONE, PLAIN, type AskStart } from "./askstart";
 import { USERS } from "./auth";
 import { bareSource } from "./shortquotes";
 import { cleanShow, cleanSrc, friendlyError, type RunRow } from "./chat";
@@ -189,36 +191,35 @@ function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.cr
  conv.appendChild(f)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, budget: { deeper_ok: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, modes = false, research = false) {
-  const script = JS + "const MODES=" + (modes ? "true" : "false") + ";" + String.raw`
+export function askPage(user: { id: string; name: string; team: string }, budget: { deeper_ok: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, modes = false, research = false, start: AskStart | null = null, past: { qid: number; question: string }[] = []) {
+  const script = JS + "const MODES=" + (modes ? "true" : "false") + ",AS=" + JSON.stringify({ names: start?.names ?? [], ex: start?.ex ?? PLAIN, every: EVERYONE }).replace(/</g, "\\u003c") + ";" + String.raw`
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go"),fresh=$("#new"),again=$("#again");
 // one thing at a time: the question box steps aside for its answer, and comes back if there is none
 const busy=on=>{fresh.hidden=on;again.hidden=!on};
-const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(history.state,"","/ask");if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);q.focus()};fromHash();when(window,"hashchange",fromHash);
 let mode="quick";try{mode=["deep","research"].includes(localStorage.getItem("nbaMode"))?localStorage.getItem("nbaMode"):"quick"}catch(e){}
 const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.deeper_ok},replies=${!!budget.follow && budget.haiku_ok};
 const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk&&!ev.deep);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3||btn.disabled)return;btn.disabled=true;q.blur();busy(true);scrollTo(0,0);
  const c=card({question:text,model:"",who:${JSON.stringify(user.name)}});box.prepend(c);
- ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;if(c._done)q.value="";else busy(false)})};
+ ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;if(c._done)q.value="";else busy(false);paint()})};
+${ASK_JS}const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(history.state,"","/ask");if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);paint();q.focus()};fromHash();when(window,"hashchange",fromHash);
 // a finished answer stays saved in case the page closes on it, so asking something else has to let go of it
 again.firstElementChild.addEventListener("click",()=>{if(!btn.disabled)try{localStorage.removeItem("nbaRun")}catch(e){}});
 resumeRun(box,after);if(box.children.length&&!q.value)busy(true);replyNote(box);
 q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});`;
   const shut = !!budget.closed || !budget.haiku_ok;
-  return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new"><h1>What do you want to know?</h1>
-<form id="f"><textarea id="q" rows="3" maxlength="500" aria-label="Your question" placeholder="Why are the Knicks giving up so many threes?"></textarea>
-${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true">Quick<small>about 15 sec</small></button><button type="button" data-m="deep" aria-pressed="false">Deep<small>30 to 60 sec</small></button>${research ? `<button type="button" data-m="research" aria-pressed="false">Research<small>1 to 2 min</small></button>` : ""}</div>` : ""}
-<button id="go"${shut ? " disabled" : ""}>Ask</button></form>${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : ""}
+  return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new">
+<form id="f"><label for="q">Ask anything</label><div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" enterkeyhint="send" autocomplete="off"></textarea></div><div id="fin"></div>
+<div class="ctl">${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button>${research ? `<button type="button" data-m="research" aria-pressed="false"><span>Research<small>, 2 min</small></span></button>` : ""}</div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
+${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : askTaps(start)}${pastList(past)}
 <p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS });
 }
-const ASKBOX_CSS = `#modes{display:flex;gap:8px;margin:12px 0 0}#modes button{flex:1;min-width:0;background:var(--pale);border-radius:14px;padding:9px 6px;color:var(--fg)}#modes button small{display:block;font-weight:400;font-size:14px;color:var(--mut)}#modes button[aria-pressed=true]{background:#fff;box-shadow:inset 0 0 0 2px var(--fg)}
-.nug{color:var(--mut);font-size:15px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
+const ASKBOX_CSS = `.nug{color:var(--mut);font-size:15px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
 .reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}
 .conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:21px}.acts .shr{margin-right:-14px}`;
-const ASK_CSS = `#out>.conv{margin:14px 0}h1{margin:0 0 14px}#q{resize:none;font-size:20px;line-height:1.35;border-radius:18px;padding:14px 16px}#go{width:100%;height:52px;border-radius:26px;margin-top:12px}#again{margin:26px 0 0}[hidden]{display:none!important}
-${ASKBOX_CSS}`;
+const ASK_CSS = `#out>.conv{margin:14px 0}#again{margin:26px 0 0}[hidden]{display:none!important}
+${ASKBOX_CSS}${TYPE_CSS}`;
 
 const TOP_CSS = `.top{display:flex;justify-content:space-between;align-items:center;min-height:44px}.top h1{margin:0}.top a{display:inline-block;padding:11px 0;color:var(--mut)}`;
 /** Snippets are cut from the markdown answer: drop the markup so "**" and "- " never show. */

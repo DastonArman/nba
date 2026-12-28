@@ -23,6 +23,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | What a player is called on a page ("KD", "Wemby", "Embiid") | `shortNames` (players shown together) / `shortName` (one) in `src/shortnames.ts`; `inShort` does it inside a sentence a model wrote, when it is drawn (quotes are left as said). A new player needs no entry: he is his last name, or his full name when the last name is shared. The names under "Daston's picks" are his |
 | The same game in words, for a writer's notes | `gameText` / `gameLine` in `src/gamenotes.ts` |
 | Why a finished game was won, in writing | `readStory` in `src/gamestory.ts` (written the next morning from the saved report, coach quotes and show clips; it never works out a number the report already has) |
+| What Ask offers before you type: tonight's and last night's names, the questions about each, the examples that type themselves | `startFrom` in `src/askstart.ts` (rules, never a model; saved every five minutes by `askTick`, so opening the page reads one row). The page is `src/askbox.ts`: his pick "Writes itself" (Dec 28 2026), a combo of names to tap and "at least half the screen" to type in. The typing area stays put and never changes size, and suggestions sit inside it; a tapped name or question fills in, a second tap undoes it, and only the arrow sends (his pick over asking at once) |
 | A link to one answer, and what it shows without a login | `shareLink` / `sharedRun` in `src/share.ts`, `sharedPage` in `src/chatui.ts` |
 | The link to an episode or article | `sourceLink` in `src/kbnames.ts` (never show or return `items.url` directly: some are podcast feeds, and a paid feed's address holds a private key) |
 | Which teams a player was on in a past season | `player_teams` in the stats database (`stats/src/teamhist.ts`, from PBPStats), read through `teamHistory` in `src/namelist.ts`; matching a name uses the team on the day it was said (`teamsOn` in `src/names.ts`) |
@@ -85,6 +86,7 @@ Every part has a row in `docs/parts.json`: how good it is, what was looked at, w
 - `scripts/report-test.ts`: one saved real game goes through the page, chat and the brief, and the numbers must match. When a feature starts showing a fact another one shows, add it to one of these two.
 - `scripts/names-test.ts`: sound-alikes and namesakes that went wrong before go to the right person or stay unsure, and random text can't be saved. Add each new mix-up here.
 - `scripts/bigstories-test.ts`: which real headlines are big news, who they are about, and that one story is saved once. Add each headline it gets wrong.
+- `scripts/ask-test.ts`: the names and questions Ask offers are true that day and nobody is asked about under a team he isn't on.
 - `scripts/rankings-test.ts`: the rankings use the shared ratings and places, and no team on the map covers another.
 - `scripts/gamenow-test.ts`: what home says about a game in progress and where it puts it. Add each game it gets wrong.
 - `scripts/parts.mjs check`: every source file and page has a row in `docs/parts.json`.
