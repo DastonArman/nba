@@ -33,6 +33,20 @@ const episode = (id: number, status: string) => {
   db.exec("DELETE FROM kb_done_items");
   r = await say(34); ok(r.x.waiting === 2 && r.x.oldest_wait_h === 2 && !r.stale, "its text is replaced: its wait starts again", r);
   r = await say(70); ok(/oldest 38h/.test(r.stale), "and a real stall after that still alarms", r);
+  // an episode intake will never take (half its words have no speaker) is not "waiting", but the report counts it
+  episode(3, "live"); db.exec("UPDATE segments SET speaker = NULL WHERE item_id = 3 AND idx % 2 = 0");
+  const h3 = (await runWatch(env, T + 71 * H)).checks.extraction as { waiting: number; held_back: number; held_back_ids: number[] };
+  ok(h3.waiting === 2 && h3.held_back === 1 && h3.held_back_ids[0] === 3, "an episode held back for an unnamed voice shows in the report", h3);
+  db.exec("DELETE FROM segments WHERE item_id = 3; DELETE FROM items WHERE id = 3");
+  // a short news show: 4 turns, every one named, real talk in it: taken. The same with a guessed speaker, or with almost nothing said: held back
+  const short = (id: number, text: string, probably = 0) => {
+    db.prepare("INSERT INTO items (id, source_id, external_id, title, published_at, ingested_at, body, ep_status) VALUES (?, 1, ?, 't', '2026-12-10T00:00:00Z', datetime('now'), 'b', 'live')").run(id, `pod:${id}`);
+    for (let i = 0; i < 4; i++) db.prepare("INSERT INTO segments (item_id, idx, speaker, probably, kind, text) VALUES (?, ?, ?, ?, 'analysis', ?)").run(id, i, i % 2 ? "A" : "B", probably, text);
+  };
+  short(4, "a turn about the news of the day ".repeat(30)); short(5, "a turn about the news of the day ".repeat(30), 1); short(6, "hi");
+  const h4 = (await runWatch(env, T + 72 * H)).checks.extraction as { waiting: number; held_back_ids: number[] };
+  ok(h4.waiting === 3 && String(h4.held_back_ids) === "5,6", "a short, fully named episode is taken; a guessed or empty one is not", h4);
+  db.exec("DELETE FROM segments WHERE item_id IN (4,5,6); DELETE FROM items WHERE id IN (4,5,6)");
 
   // the learning loop: silent until its first run, then two missed days or a failed run raise an alarm
   const learn = async (h: number) => (await runWatch(env, T + h * H)).alerts.find((a) => a.key.startsWith("learn_"))?.msg ?? "";

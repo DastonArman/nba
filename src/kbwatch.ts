@@ -123,6 +123,10 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   const waitH = elig.length ? Math.round((t - Math.min(...Object.values(ready))) / H) : 0;
   const lastDone = (await one<any>("SELECT MAX(done_at) m FROM kb_done_items WHERE tranche > 0"))?.m ?? 0;
   checks.extraction = { waiting: elig.length, oldest_wait_h: waitH, hours_since_tranche_done: lastDone ? Math.round((t - lastDone) / H) : null };
+  // episodes with a transcript that intake will never take as they stand (a voice without a confirmed name, or too few turns): no alarm, but the report must not read as "nothing waiting"
+  const held = (await env.DB.prepare("SELECT i.id FROM items i JOIN sources s ON s.id = i.source_id WHERE i.ep_status = 'live' AND i.id NOT IN (SELECT item_id FROM kb_done_items) AND s.name NOT IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM segments g WHERE g.item_id = i.id) ORDER BY i.id")
+    .bind(JSON.stringify(await notOnboarded(env))).all<{ id: number }>()).results.map((r) => r.id).filter((id) => !(id in ready));
+  Object.assign(checks.extraction as object, { held_back: held.length, held_back_ids: held.slice(0, 40) });
   // a tranche that is running and was started recently is the fix in progress (e.g. a newly onboarded show's backlog), not a stall
   const advBusy = (await one<any>("SELECT COUNT(*) n FROM jobs WHERE kind = 'kb_advance' AND status IN ('pending','running')"))?.n ?? 0;
   const lastStart = Number(await getS(env, "intake_last_start")) || 0;
