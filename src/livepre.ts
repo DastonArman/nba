@@ -248,7 +248,9 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: bool
   ].join("");
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
-  const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => Date.parse(`${b} 2000`) - Date.parse(`${a} 2000`));
+  // "Dec 30" carries no year: a day that would be after the read was written is last year's, so Jan 2 is newer than Dec 30
+  const yr = new Date(r.at).getUTCFullYear(), when = (d: string) => { const t = Date.parse(`${d} ${yr} UTC`); return t > Date.parse(r.at) + 2 * 86400_000 ? Date.parse(`${d} ${yr - 1} UTC`) : t; };
+  const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => when(b) - when(a));
   const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote && !bare ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${!bare && episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
   return box(`${r.verdict ? `<p class="pv">${say(r.verdict)}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
 <div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by ${/terra/i.test(r.model) ? "Terra" : "Haiku"} ${esc(saved)} ET, each line checked against those numbers</div>`);
