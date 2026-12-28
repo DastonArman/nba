@@ -66,7 +66,7 @@
    "bar": 1,
    "proof": "One real game (Suns at Wolves) replayed at the end of Q1, halftime and 3:00 left, at 390 px. Not watched during a real game since the Start button came off.",
    "next": "Ask during the game: first answer in about 5 seconds, with the score and box in hand (he picked it Dec 27).",
-   "daston": [{"day": "2026-12-22", "words": "design is pretty solid", "about": "the page outline"}],
+   "daston": [{"day": "2026-12-22", "words": "design is pretty solid", "about": "the page outline"}, {"day": "2026-12-27", "words": "i want to explore showing both graphs with win % lower than lead in an individual game page", "about": "the graphs; he said the switch wasn't feeling right"}, {"day": "2026-12-28", "words": "1. Both graphs (card)", "about": "lead on top, a shorter win chance under it, no switch, over a color strip, quarter numbers and the switch"}],
    "files": ["src/live.ts", "src/livewhy.ts"],
    "pages": ["/game", "/api/live/game"],
    "tests": ["scripts/live-test.ts"]

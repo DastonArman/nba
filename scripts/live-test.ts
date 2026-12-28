@@ -200,12 +200,12 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     cs[0].score = String(end[0] + 2); const ahead = parseSummary(J, new Map(), 1).why!.verdict; ok(ahead.includes(`by ${end[0] + 2 - end[1]}`), `plays a basket behind the score box: the headline follows the box (${ahead})`); cs[0].score = String(end[0]);
     Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
   ok(w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "margin line: in game order, ending at the current margin");
-  ok(/data-view="wp" aria-pressed="true"/.test(html) && /data-view="margin" aria-pressed="false"/.test(html) && html.indexOf('class="cv vw"') < html.indexOf('class="cv vm"') && LIVE_CSS.includes(".vm{display:none}") && /% chance to win|coin flip/.test(html), "chart selector: win probability first, margin one tap away");
+  ok(!html.includes("data-view") && (html.match(/class="cv"/g) ?? []).length === 2 && html.indexOf("Score margin over time") < html.indexOf('aria-label="Win chance') && /% chance to win|coin flip/.test(html) && html.split('class="qt4"').length === 2, "a game's page: the lead, then win chance under it, no switch, quarters printed once");
   { const late = parseSummary({ ...J, winprobability: [...J.winprobability, { playId: J.plays[2].id, homeWinPercentage: 0.03 }] }, new Map(), 1), pct = (h: string) => h.match(/class="ct">([^<]*\d+%[^<]*)/)?.[1];
     ok(pct(renderGame(late)) === pct(html) && late.why!.verdict === w.verdict, "a late ESPN correction for an old play doesn't become the current win chance"); }
-  ok(!renderGame({ ...gj, wp: [] }).includes('class="sg"') && renderGame({ ...gj, wp: [] }).includes("Rockets ahead</span>"), "no win chance from ESPN: margin alone, no selector");
+  ok(!renderGame({ ...gj, wp: [] }).includes('class="sg"') && (renderGame({ ...gj, wp: [] }).match(/class="cv"/g) ?? []).length === 1 && renderGame({ ...gj, wp: [] }).includes("Rockets ahead</span>"), "no win chance from ESPN: margin alone");
   { const spots = [...html.matchAll(/<rect width="300" height="([\d.]+)"\/>|class="an sd" style="left:[\d.]+%;top:([\d.]+)px;color:[^"]*">(\w+)/g)], bad: string[] = []; let mid = 0, n = 0;
-    for (const m of spots) { if (m[1]) { mid = +m[1]; continue; } n++; if (m[3] === "Rockets" ? +m[2] + 16 > mid : +m[2] < mid || +m[2] + 16 > 210) bad.push(m[0]); }
+    let H = 0; for (const m of spots) { if (m[1]) { mid = +m[1]; H = H ? 104 : 170; continue; } n++; if (m[3] === "Rockets" ? +m[2] + 16 > mid : +m[2] < mid || +m[2] + 16 > H) bad.push(m[0]); }
     ok(n === 4 && !bad.length, `team names sit in their own half of both charts ${bad[0] ?? ""}`); }
   { // the read at the half, free throws that argue against themselves, and one player's big game
     const st = J.header.competitions[0].status, was = structuredClone(st), shot = { m: 72, a: 200 }, pb = (ppg: number) => ({ three: shot, rim: shot, mid: shot, ft: { m: 80, a: 100 }, ppg, mpg: 34, gp: 25 });

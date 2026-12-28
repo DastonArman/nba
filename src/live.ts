@@ -343,12 +343,12 @@ export const LIVE_CSS = `${ROWS_CSS}
 .nb{white-space:nowrap}.wh0{margin-top:22px}.vb{margin:24px 0 0}.vd{font-size:27px;font-weight:700;line-height:1.15;letter-spacing:-.03em;margin:0;text-wrap:pretty}.vb .dk{font-size:17px;line-height:1.42;color:var(--body);margin:9px 0 0}.vb .dk b{color:var(--fg);font-weight:600}.vb .nt{font-size:15px;color:var(--mut);margin:9px 0 0}
 .why table{font-size:16px}.why tr{display:block;border-top:1px solid var(--line);padding:13px 0}.why td{display:block;padding:0;border:0;line-height:1.42;color:var(--body)}.why td b{color:var(--fg);font-weight:600}.why td.k{color:var(--mut);font-size:14px;margin-bottom:2px}.why td.k:empty{display:none}.why td.k em{font-style:normal;background:var(--say);color:var(--fg);font-weight:600;padding:1px 6px;border-radius:4px;margin-left:7px;white-space:nowrap}
 .why tr.g{border:0;padding:18px 0 4px}.why tr.g:first-child{padding-top:4px}.why tr.g th{padding:0;border:0;font-size:17px;font-weight:700;color:var(--fg)}.why tr.g+tr{border-top:0;padding-top:6px}.why td.none{color:var(--mut)}
-.gc{margin:0 -18px}.gc .sg{margin:0 18px 10px}.gc .sg button{flex:1;text-align:center}.gc .sg small{font-size:14px;font-weight:400}
-.cv{display:block}.vm{display:none}[data-chart=margin] .vw{display:none}[data-chart=margin] .vm{display:block}
+.gc{margin:0 -18px}
+.cv+.cv{margin-top:12px}.vm{display:none}[data-chart=margin] .vw{display:none}[data-chart=margin] .vm{display:block}
 .ct{font-size:16px;font-weight:600;line-height:1.3;margin:0 18px 8px;min-height:21px;font-variant-numeric:tabular-nums}
-.wpb{position:relative;background:var(--pale);touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;view-transition-name:ln}.wp{display:block;width:100%}.wpb .an{position:absolute;transform:translateX(-50%);font-size:13px;font-weight:600;line-height:16px;white-space:nowrap}.wpb .sd{transform:none;padding-left:18px;font-size:14px}
+.wpb{position:relative;background:var(--pale);touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;}.cv:first-child .wpb{view-transition-name:ln}.wp{display:block;width:100%}.wpb .an{position:absolute;transform:translateX(-50%);font-size:13px;font-weight:600;line-height:16px;white-space:nowrap}.wpb .sd{transform:none;padding-left:18px;font-size:14px}
 .wpb .tn{position:absolute;right:4px;transform:translateY(-50%);font-size:12px;line-height:12px;color:var(--mut)}.wpb .an,.wpb .tn{transition:opacity .15s}.wpb.on .an,.wpb.on .tn{opacity:0}
-.cur{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fg);box-shadow:0 0 0 1px #fff;display:none;pointer-events:none}.on .cur{display:block}.cur span{position:absolute;top:4px;left:0;background:var(--fg);color:#fff;font-size:14px;font-weight:600;line-height:20px;padding:3px 8px;border-radius:6px;white-space:nowrap}
+.cur{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fg);box-shadow:0 0 0 1px #fff;display:none;pointer-events:none}.on .cur{display:block}.cv+.cv .cur span{display:none}.cur span{position:absolute;top:4px;left:0;background:var(--fg);color:#fff;font-size:14px;font-weight:600;line-height:20px;padding:3px 8px;border-radius:6px;white-space:nowrap}
 .qt4{position:relative;height:22px;font-size:14px;line-height:22px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
 .tc table{table-layout:fixed;font-size:16px}.tc col.n{width:74px}.tc tr{display:table-row}.tc td,.tc th{display:table-cell;padding:3px 0;border:0;border-top:1px solid var(--line);vertical-align:middle}.tc tr.g th,.tc tr.g td{border:0;padding:14px 0 4px;font-size:14px;font-weight:400;color:var(--mut)}.tc tr.g th+th{text-align:right;padding-right:8px}.tc tr.g+tr th,.tc tr.g+tr td{border-top:0}.tc tr.g th:first-child{color:var(--fg);font-size:16px;font-weight:600}
 .tc td{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;margin-left:6px;padding:6px 8px 6px 0;border-radius:7px;font-size:18px;line-height:1.25}.tc td small{display:block;font-size:13px;font-weight:400;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}
@@ -368,10 +368,11 @@ const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
 /**
  * The game as one drawn line, x = the whole game's clock, home above and away below, in the color of whoever is ahead (his pick, Dec 27).
  * "margin" = score margin, basket by basket: the quarter-by-quarter story. "wp" = ESPN's win chance. Labels sit on the biggest runs.
+ * `second` = the graph under another one on the same clock: the runs and the quarters are already named above it.
  */
-function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to: number }[] = []): string {
+function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to: number }[], H: number, second = false): string {
   const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" ? !md : g.wp.length < 2) return "";
-  const M = view === "margin", W = 300, H = 210, IN = 0.955, ink = inksOf(g), ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
+  const M = view === "margin", W = 300, IN = 0.955, ink = inksOf(g), ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
   const end = (ln ? wholeGame(ln[ln.length - 1].x) : 1) / IN; // the line stops short of the edge, so its end can be seen
   // margin: each side gets the room it used, at least 6 points, plus a little air, and always enough for its team's label; win chance is always 0 to 100
   const up = M ? Math.max(6, ...md!.map((q) => q.y)) * 1.15 : 1.05, dn = M ? Math.max(6, ...md!.map((q) => -q.y)) * 1.15 : 0.05;
@@ -397,7 +398,7 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
   };
   const sides = side(g.home, 1, mid - 1, 1, M ? " ahead" : "") + side(g.away, mid + 1, H - 1, H - 17, M ? " ahead" : "");
   const nums = tens.filter((v) => yOf(v) > 10 && !put.some(([a, b, h]) => a - h < 8 && yOf(v) - 11 < b + 13 && yOf(v) > b)); // a gridline number never sits under a team name
-  const labels = ln ? [...w!.labels].sort((a, b) => a.x - b.x).map((l) => {
+  const labels = ln && !second ? [...w!.labels].sort((a, b) => a.x - b.x).map((l) => {
     const c = Math.min(82, Math.max(18, (100 * l.x) / end)), at = seen[Math.min(99, Math.floor((100 * l.x) / end))], y0 = Number.isFinite(at[0]) ? (at[0] + at[1]) / 2 : mid; let best = { x: c, top: 0, n: Infinity };
     for (const x of [c, c - 8, c + 8, c - 16, c + 16, c - 24, c + 24]) for (let top = 0; top <= H - 16; top += 3) {
       if (x < 17 || x > 83) continue;
@@ -409,10 +410,10 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
   const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
   const k = `${M ? "m" : "w"}${esc(g.id)}`, hl = (y: number, o: number) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="var(--fg)" stroke-opacity="${o}" stroke-width="1" vector-effect="non-scaling-stroke"/>`, tail = xy[xy.length - 1];
   const half = (w: "u" | "d", col: string) => `<g clip-path="url(#${k}${w})"><polygon points="${area}" fill="${col}" opacity=".12"/><polyline fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${pts}"/></g>`;
-  return `<div class="cv ${M ? "vm" : "vw"}"><p class="ct">${esc(title)}</p><div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
+  return `<div class="cv"><p class="ct">${esc(title)}</p><div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
 <defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>${ln ? bands.map((b) => `<rect x="${((b.from / end) * W).toFixed(1)}" width="${(((b.to - b.from) / end) * W).toFixed(1)}" y="0" height="${H}" fill="var(--fg)" opacity=".09"/>`).join("") : ""}
 ${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), 0.08)).join("")}${hl(mid, 0.25)}${half("u", ink.home)}${half("d", ink.away)}</svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}${g.state === "in" ? `<i class="now" style="left:${((100 * tail[0]) / W).toFixed(2)}%;top:${tail[1].toFixed(1)}px;background:${tail[1] <= mid ? ink.home : ink.away}"></i>` : ""}<div class="cur"><span></span></div></div>
-${qs.length ? `<div class="qt4">${qs.map((t, i) => `<span style="left:${((100 * (t + (i < 4 ? 360 : 150))) / end).toFixed(1)}%">${i < 4 ? ["1st", "2nd", "3rd", "4th"][i] : i === 4 ? "OT" : `${i - 3}OT`}</span>`).join("")}</div>` : ""}</div>`;
+${qs.length && !second ? `<div class="qt4">${qs.map((t, i) => `<span style="left:${((100 * (t + (i < 4 ? 360 : 150))) / end).toFixed(1)}%">${i < 4 ? ["1st", "2nd", "3rd", "4th"][i] : i === 4 ? "OT" : `${i - 3}OT`}</span>`).join("")}</div>` : ""}</div>`;
 }
 /** Win chances in game order. ESPN appends late corrections to its own list, so that list's last entry can be a quarter old. */
 const wps = (g: LiveGame) => (g.why && g.why.line.length > 1 ? g.why.line.map((q) => q.p) : g.wp);
@@ -422,19 +423,18 @@ function wpTitle(g: LiveGame): string {
   const nm = (s: "home" | "away") => { const t = g[s], x = who({ id: t.id, abbr: t.abbr, name: t.name, short: t.short, score: t.score }); return { n: x.n[0].toUpperCase() + x.n.slice(1), have: x.pl ? "have" : "has", ps: x.n.endsWith("s") ? "'" : "'s" }; };
   if (g.state !== "post") { const { lead, p } = wpNow(g), t = nm(lead === g.home ? "home" : "away"); return p <= 52 ? "About a coin flip right now" : `${t.n} ${t.have} ${p === 8 || p === 11 || p === 18 || (p >= 80 && p < 90) ? "an" : "a"} ${p}% chance to win`; }
   const t = nm(g.home.score > g.away.score ? "away" : "home"), best = Math.round(100 * Math.max(...wps(g).map((v) => (g.home.score > g.away.score ? 1 - v : v))));
-  return `${t.n}${t.ps} win chance ${best > 50 ? "got as high as" : "never topped"} ${best}%`;
+  return `${t.n}${t.ps} win chance ${best > 50 ? "peaked at" : "never topped"} ${best}%`;
 }
-/** The switch over a game's line. Home shows the lead first, a game's page the win chance; each remembers its own choice on that phone (his picks, Dec 27 2026). */
-const chartTabs = (first: "wp" | "margin") => { const all: ["wp" | "margin", string][] = [["wp", "Win chance"], ["margin", "Lead"]]; if (first === "margin") all.reverse();
-  return `<div class="sg" role="group" aria-label="Chart">${all.map(([v, name]) => `<button type="button" data-view="${v}" aria-pressed="${v === first}"><span>${name}</span></button>`).join("")}</div>`; };
-/** One chart spot, two views. The choice lives on #live (data-chart), outside what the 20-second refresh replaces; win probability shows first (his pick). */
+/** The switch beside On now on home: the lead first, win chance one tap away, remembered on that phone. The choice lives on #live (data-chart), outside what the 20-second refresh replaces. */
+const CHART_TABS = `<div class="sg" role="group" aria-label="Chart">${[["margin", "Lead"], ["wp", "Win chance"]].map(([v, name]) => `<button type="button" data-view="${v}" aria-pressed="${v === "margin"}"><span>${name}</span></button>`).join("")}</div>`;
+/** A game's page shows both graphs on one clock: the lead, then a shorter win chance under it (his pick over a switch, Dec 28 2026). One thumb reads both. */
 /** `bands` shades stretches of the game, the same in both views. */
 export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = []): string {
-  const m = chartBox(g, "margin", bands), w = chartBox(g, "wp", bands); if (!m && !w) return "";
+  const hasWp = g.wp.length > 1, hasM = !!g.why && g.why.diff.length > 2;
+  const m = chartBox(g, "margin", bands, hasWp ? 170 : 210), w = chartBox(g, "wp", bands, hasM ? 104 : 210, hasM); if (!m && !w) return "";
   // what a thumb on the line reads out: the margin after every basket and the win chance, by game second
   const t = (s: "home" | "away") => nick(g[s]), drag = g.why && g.why.diff.length > 2 ? ` data-drag="${esc(JSON.stringify({ home: t("home"), away: t("away"), end: wholeGame(g.why.diff[g.why.diff.length - 1].x) / 0.955, m: g.why.diff.map((q) => [Math.round(q.x), q.y]), w: g.why.line.map((q) => [Math.round(q.x), Math.round(q.p * 100)]) }))}"` : "";
-  if (!m || !w) return `<div class="gc"${drag}>${(m || w).replace(/class="cv v[mw]"/, 'class="cv"')}</div>`;
-  return `<div class="gc"${drag}>${chartTabs("wp")}${w}${m}</div>`;
+  return `<div class="gc"${drag}>${m}${w}</div>`;
 }
 
 /** How far apart two teams usually finish, from 13 games on Dec 21-22 2026: the yardstick for how dark a cell gets. */
@@ -559,7 +559,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   const liveRow = (g: GameRow, i: number) => { const f = full.get(g.id), say = f?.why?.edges ? topLines(f, f.why.edges).head : f?.why?.verdict ?? "";
     return i ? resultRow(of(g), href(g), esc(say), g.detail.replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half")) : `<a class="lg" href="${href(g)}"><span class="lh">${names(g)}<span class="ti">${liveWhen(g.detail)}${tv(g)}</span></span>${rowLine(of(g), 132)}${say ? `<span class="hl">${esc(say)}</span>` : ""}</a>`; };
   const head = (t: string) => `<h2 class="gh">${t}</h2>`;
-  const parts = [live.length ? (live.some((g) => twoLines(of(g))) ? `<div class="lvh">${head("On now")}${chartTabs("margin")}</div>` : head("On now")) + live.map(liveRow).join("") : "",
+  const parts = [live.length ? (live.some((g) => twoLines(of(g))) ? `<div class="lvh">${head("On now")}${CHART_TABS}</div>` : head("On now")) + live.map(liveRow).join("") : "",
     pre.length ? (live.length ? head("Later") : "") + comingUp(pre, today, who) : "",
     done.length ? `${live.length + pre.length ? head("Finished") : ""}${done.map((g) => { const f = full.get(g.id); return resultRow(of(g), href(g), esc(f?.why?.verdict ?? ""), /OT/.test(g.detail) ? "Overtime." : ""); }).join("")}` : ""];
   const name = dayName(night, new Date(fetchedAt)), sw = `<div class="sg dy" role="group" aria-label="Which games"><button type="button" data-d="today" aria-pressed="true"><span>${name}</span></button><button type="button" data-d="last" aria-pressed="false"><span>Last night</span></button></div>`;
@@ -567,15 +567,14 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
-const kept=el.dataset.kept||"chart",chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem(kept,v)}catch(e){}}el.querySelectorAll(".sg button[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"wp")))};
+const kept="chart-home",chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem(kept,v)}catch(e){}}el.querySelectorAll(".sg button[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===el.dataset.chart))};
 try{const v=localStorage.getItem(kept);if(v==="margin"||v==="wp")el.dataset.chart=v}catch(e){}chart();
 el.addEventListener("click",e=>{const b=e.target.closest(".sg button[data-view]");if(b)chart(b.dataset.view)});
-// a thumb on the line reads out that moment; the line stays put while it is held
-let held=null;const say=e=>{const {box,d}=held,r=box.getBoundingClientRect(),last=d.m[d.m.length-1][0],t=Math.max(0,Math.min(last,(e.clientX-r.left)/r.width*d.end)),at=a=>{let v=a[0];for(const q of a){if(q[0]>t)break;v=q}return v[1]},m=at(d.m),i=t<2880?Math.min(3,Math.floor(t/720)):4+Math.floor((Math.min(t,last-1)-2880)/300),l=i<4?720-(t-i*720):300-(t-2880-(i-4)*300),c=box.querySelector(".cur"),tag=c.firstElementChild;
-c.style.left=t/d.end*100+"%";tag.textContent=(i<4?["1st","2nd","3rd","4th"][i]:i===4?"OT":i-3+"OT")+" "+Math.floor(l/60)+":"+String(Math.floor(l%60)).padStart(2,"0");tag.style.transform="translateX("+-t/d.end*100+"%)";
-const w=d.w.length>1?at(d.w):null;held.out.textContent=(m?(m>0?d.home:d.away)+" by "+Math.abs(m):"Tied")+(w===null||el.dataset.chart==="margin"?"":", "+(w===50?"even odds":(w>50?d.home:d.away)+" "+Math.max(w,100-w)+"% to win"))};
-el.addEventListener("pointerdown",e=>{const box=e.target.closest(".wpb"),g=box&&box.closest("[data-drag]");if(!g)return;const out=box.previousElementSibling;held={box,out,was:out.textContent,d:JSON.parse(g.dataset.drag)};box.setPointerCapture(e.pointerId);box.classList.add("on");say(e)});
-el.addEventListener("pointermove",e=>{if(held)say(e)});const drop=()=>{if(!held)return;held.out.textContent=held.was;held.box.classList.remove("on");held=null};el.addEventListener("pointerup",drop);el.addEventListener("pointercancel",drop);
+// a thumb on either graph reads out that moment on both; they stay put while one is held
+let held=null;const say=e=>{const {box,d,all}=held,r=box.getBoundingClientRect(),last=d.m[d.m.length-1][0],t=Math.max(0,Math.min(last,(e.clientX-r.left)/r.width*d.end)),at=a=>{let v=a[0];for(const q of a){if(q[0]>t)break;v=q}return v[1]},m=at(d.m),i=t<2880?Math.min(3,Math.floor(t/720)):4+Math.floor((Math.min(t,last-1)-2880)/300),l=i<4?720-(t-i*720):300-(t-2880-(i-4)*300),w=d.w.length>1?at(d.w):null,lead=m?(m>0?d.home:d.away)+" by "+Math.abs(m):"Tied",win=w===null?"":w===50?"Even odds":(w>50?d.home:d.away)+" "+Math.max(w,100-w)+"% to win";
+all.forEach((x,k)=>{const c=x.box.querySelector(".cur"),tag=c.firstElementChild;c.style.left=t/d.end*100+"%";tag.textContent=(i<4?["1st","2nd","3rd","4th"][i]:i===4?"OT":i-3+"OT")+" "+Math.floor(l/60)+":"+String(Math.floor(l%60)).padStart(2,"0");tag.style.transform="translateX("+-t/d.end*100+"%)";x.out.textContent=k?win:lead})};
+el.addEventListener("pointerdown",e=>{const box=e.target.closest(".wpb"),g=box&&box.closest("[data-drag]");if(!g)return;const all=[...g.querySelectorAll(".wpb")].map(b=>{const out=b.previousElementSibling;out.style.minHeight=out.offsetHeight+"px";b.classList.add("on");return{box:b,out,was:out.textContent}});held={box,all,d:JSON.parse(g.dataset.drag)};box.setPointerCapture(e.pointerId);say(e)});
+el.addEventListener("pointermove",e=>{if(held)say(e)});const drop=()=>{if(!held)return;held.all.forEach(x=>{x.out.textContent=x.was;x.out.style.minHeight="";x.box.classList.remove("on")});held=null};el.addEventListener("pointerup",drop);el.addEventListener("pointercancel",drop);
 const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0;const t0=Date.now();
 const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:9;background:#0c1220;color:#fff;border-radius:22px;padding:12px 16px;font-size:15px;text-align:center;cursor:pointer";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
 const fresh=v=>{if(!mine||!v||v===mine||mine==="dev"||!el.isConnected)return;if(app.busy())bar();else location.reload()};
@@ -680,7 +679,7 @@ export async function gamesPage(env: Env, who: string | null = null, peek = fals
   const prev = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), was = last.includes(`>${nightTitle(prev)}<`) ? "Last night" : "Earlier"; // the last finished night can be days ago
   return homeHtml(board, last, was, await rankLink(env).catch(() => ""));
 }
-export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board" data-chart="margin" data-kept="chart-home">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { css: LIVE_CSS + STORY_CSS + LIST_CSS, script: HASH + POLL + LIST_JS });
+export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board" data-chart="margin">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { css: LIVE_CSS + STORY_CSS + LIST_CSS, script: HASH + POLL + LIST_JS });
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
