@@ -98,7 +98,7 @@ const parts = { good: 0, close: 0, stars: 0, follow: 0, tv: 0 }, star = (short: 
 const today: Today = { picks: new Map([["2", { score: 80, pick: true, reason: "Steph and Luka", news: "Should be <close>", parts }], ["4", { score: 90, pick: false, reason: "Not shown", news: "Not shown", parts }]]), report: "2026-12-19T17:30:00Z", taps: new Map([["2", { daston: 1 as const, deanna: -1 as const }]]),
   margins: new Map([["1", 1], ["3", 4]]), stars: { "24": [star("Wemby", "doubtful", 12), star("Harper", "playing", 5)], "13": [star("Luka", "out", 12), star("Reaves", "maybe", 6)], "9": [star("Steph", "playing", 11)] } };
 const bh = renderBoard(rows, "20261219", Date.parse("2026-12-19T20:00:00Z"), today, new Map(), "daston");
-ok(bh.includes("<h1>Games</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
+ok(bh.includes("<h1>Lion’s NBA</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
 { const at = (id: string) => bh.indexOf(`href="/game/${id}"`), h = (t: string) => bh.indexOf(`<h2 class="gh">${t}</h2>`); ok(h("Watch") < at("2") && at("2") < h("Going as expected") && h("Going as expected") < at("3") && at("3") < at("1") && at("1") < h("Also later") && h("Also later") < at("4"), "once a game is on: what to watch, then the rest with games on now first, then what else is later"); }
 ok(bh.includes('<s>Luka<u> out</u></s>, <i>Reaves?</i>') && bh.includes("<span>Steph</span>"), "stars: out is crossed out, unsure has a ?, in the order given");
 ok(bh.includes("<small>Should be &lt;close&gt;</small>") && !bh.includes("Our pick") && !bh.includes("Steph and Luka") && !bh.includes("Not shown"), "a reason only on our pick, never a second label for it, never repeating the names in the row, and it can't hold code");
@@ -243,7 +243,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
   const finals = { events: [sb.events[0]] }, next = { events: [sb.events[1]] };
   const roll = (async (u: string) => new Response(JSON.stringify(String(u).includes("20261220") ? next : finals))) as unknown as typeof fetch;
   const rb = await boardFragment({} as any, null, null, roll, new Date("2026-12-20T05:45:00Z"));
-  ok(rb.includes('href="/game/2"') && rb.includes("<h1>Games</h1><span>Sunday, Dec 20<") && !rb.includes('href="/game/1"'), "after midnight with all finals, board shows the next slate");
+  ok(rb.includes('href="/game/2"') && rb.includes("<h1>Lion’s NBA</h1><span>Sunday, Dec 20<") && !rb.includes('href="/game/1"'), "after midnight with all finals, board shows the next slate");
   const bad = (async () => new Response("no", { status: 503 })) as unknown as typeof fetch;
   let threw = false; try { await espnJson("u2", bad, 0); } catch { threw = true; }
   ok(threw, "ESPN error throws (page shows banner, never guesses)");

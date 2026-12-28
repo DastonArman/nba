@@ -548,7 +548,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   if (!games.length) return `<div data-state="post" data-night="${night}"><div class="top"><h1>No games today</h1><span>${esc(d)}</span></div>${lionAsleep()}</div>`;
   const over = games.every((g) => g.state === "post"), begun = games.some((g) => g.state !== "pre"), body = begun ? onNow(games, today, full, who, keep) : nightHead(games, today, who) + comingUp(games, today, who);
   const name = dayName(night, new Date(fetchedAt)), sw = `<div class="sg dy" role="group" aria-label="Which games"><button type="button" data-d="today" aria-pressed="true"><span>${name}</span></button><button type="button" data-d="last" aria-pressed="false"><span>Last night</span></button></div>`;
-  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"><div class="top"><h1>Games</h1><span>${esc(d)}</span></div>${sw}<div class="td">${body}<p class="src">${over ? "" : `${listKey(today, who)} `}${begun && today?.margins.size ? "What’s unexpected is judged against our own estimate from before tip. " : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div></div>`;
+  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${sw}<div class="td">${body}<p class="src">${over ? "" : `${listKey(today, who)} `}${begun && today?.margins.size ? "What’s unexpected is judged against our own estimate from before tip. " : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div></div>`;
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
@@ -572,7 +572,7 @@ every(tick,20000);every(ages,5000);ages();when(document,"visibilitychange",()=>{
 /** A game's page: the live updates, and the ask box. */
 export const GAME_JS = `${POLL}{const el=document.getElementById("live");${PERSON_JS}${ASK_BOX_JS}}`;
 
-const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>Games</h1></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
+const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>${NAME}</h1></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
 
 const etHour = (d: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(d);
 const nextDay = (ymd: string) => { const d = new Date(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10).replace(/-/g, ""); };
