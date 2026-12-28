@@ -22,7 +22,7 @@ import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { PERSON_JS } from "./chatui";
 import { saveTap, tapsOn } from "./taps";
-import { finalLuck, modelGame, SHOT_MODEL, shotTotals } from "./luckmodel";
+import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
 import { boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
@@ -245,8 +245,8 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const counted = state === "post" && evs.length && players.some((p) => p.fga > 0) ? matchBox(evs, players).evs : evs;
   // the plays can trail the score box by a basket, so a live read always takes the score the page shows: it once said "Tied" beside 105-102
   const teams = state === "pre" ? null : parseTeamLines(j, home.id), offTo = state === "post" && teams && teams.home.offTo + teams.away.offTo > 0 ? { home: teams.home.offTo, away: teams.away.offTo } : undefined;
-  const now = { home: home.score, away: away.score }, sb = whyBase.shots, model = sb?.totals && le ? modelGame(j, sb.totals, { home: home.id, away: away.id, season: seasonOf(new Date(comp.date)), tip: String(comp.date) }) : null;
-  const adj = (state === "post" && sb?.final) || (model && model(now)) || null;
+  const now = { home: home.score, away: away.score }, sb = whyBase.shots, model = sb?.known && le ? modelGame(j, sb.known, { home: home.id, away: away.id, season: seasonOf(new Date(comp.date)), tip: String(comp.date) }) : null;
+  const adj = (state === "post" && sb?.final) || (model && model(now, undefined, state === "in" ? { period: period || le!.period, left: period ? clockSecs(clock) : clockSecs(le!.clock) } : undefined)) || null;
   const why = state === "pre" || !le ? null : whyNow({ luck: adj ?? undefined, state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: state === "in" || counted !== evs ? home.score : le.home }, away: { ...away, score: state === "in" || counted !== evs ? away.score : le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, counted, offTo, base: whyBase });
   // same leader, one basket apart: the headline follows the score box above it
   const box = home.score - away.score, last = why ? why.diff[why.diff.length - 1].y : 0; if (why && box && Math.sign(box) === Math.sign(last) && Math.abs(box - last) <= 4) why.verdict = why.verdict.replace(/\bby \d+/, `by ${Math.abs(box)}`);
@@ -303,8 +303,8 @@ export async function shotBase(db: D1Database | undefined, j: any, on = SHOT_MOD
   const c = j?.header?.competitions?.[0], team = (s: string) => String((c?.competitors ?? []).find((t: any) => t.homeAway === s)?.team?.id ?? "");
   if (!on || !db || !c?.date) return undefined;
   try {
-    const [totals, final] = await Promise.all([shotTotals(db, idsIn(j), team("home"), team("away"), seasonOf(new Date(c.date))), finalLuck(db, String(j.header.id ?? ""))]);
-    return totals || final ? { totals, final } : undefined;
+    const [known, final] = await Promise.all([shotBeliefs(db, idsIn(j), team("home"), team("away")), finalLuck(db, String(j.header.id ?? ""))]);
+    return known || final ? { known, final } : undefined;
   } catch (e) { console.warn("shot model not read:", e); return undefined; }
 }
 export async function loadGame(env: Env, id: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<LiveGame> {
