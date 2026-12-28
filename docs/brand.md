@@ -15,6 +15,14 @@ Check a new screen, picture or sentence against this before showing it. Quotes a
 - One Lion for each group of games, and never more than one anywhere else.
 - Code: `src/lion.ts`.
 
+## Players
+
+- Our own drawings: a calm cut-paper poster, head and shoulders, on his team's color (his pick, Dec 28 2026, over signature moves and comic faces).
+- A face must be recognizable and respectful. No logos, numbers, photos, grins or frowns.
+- A number or a chart that says something goes first. A poster is for a story that has neither, each man once among the stories, and for whoever said a quote.
+- No poster yet: leave the space out, never a gray stand-in.
+- Code: `src/playerart.ts`.
+
 ## Name and logo
 
 - **Lion's NBA**, with a curly apostrophe. `NAME` in `src/appicon.ts`; never typed anywhere else.
