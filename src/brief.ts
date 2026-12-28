@@ -5,7 +5,7 @@
  */
 import type { Env } from "./ingest";
 import { aiOf } from "./spend";
-import { back, esc, nav, page } from "./ui";
+import { back, emptyPage, esc, nav, page } from "./ui";
 import { getSetting } from "./jobs";
 import { OFF_DDL, type OffBrief } from "./briefoff";
 import { sentWindow } from "./kbtools";
@@ -294,7 +294,7 @@ export async function briefPage(env: Env, day: string | undefined, now = new Dat
   if (off) return offPage(env, day, now);
   const rows = await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' ORDER BY day DESC LIMIT 8"), today = et(now);
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
-  if (!one) return page("Brief", `${nav("news")}${back("/news", "News")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`);
+  if (!one) return emptyPage("Brief", `${nav("news")}${back("/news", "News")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`, 200);
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", both = (await offRows(env, one.day))[0]?.status === "ok", b = JSON.parse(one.brief!) as Brief;
   return page(`Brief, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS, script: b.graph?.strip ? STRIP_JS : undefined });
 }

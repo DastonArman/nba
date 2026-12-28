@@ -9,7 +9,7 @@ import { NAME } from "./appicon";
 import { shortNames } from "./shortnames";
 import { caught } from "./log";
 import type { Env } from "./ingest";
-import { back, esc, nav, opens, page, teamDot } from "./ui";
+import { back, emptyPage, esc, nav, opens, page, teamDot } from "./ui";
 import { LION_CSS, lionAsleep, lionBall } from "./lion";
 import { LEAD_SPAN, inksOf, nick, ROWS_CSS, wholeGame } from "./rows";
 import { BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
@@ -18,7 +18,7 @@ import { readStory, type GameStory } from "./gamestory";
 import { rankLink } from "./rankings";
 import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips } from "./watch";
-import { comingUp, dayName, listKey, nightHead, onNow, LIST_CSS, LIST_JS, MARK_CSS } from "./gamelist";
+import { comingUp, dayName, listKey, nightHead, onNow, LIST_CSS, LIST_JS, MARK_CSS, tipShort } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { PERSON_JS } from "./chatui";
@@ -618,17 +618,20 @@ export async function onBoard(id: string, fetcher: typeof fetch, now: Date): Pro
   }
   return false;
 }
-const NOT_TONIGHT = `<div class="gm" data-state="post">${back("/", "All games")}<h1>This game isn't on tonight's list</h1><p class="sub"><a href="/">See tonight's games</a></p></div>`;
+const NOT_TONIGHT = `<div class="gm" data-state="post">${back("/", "All games")}<h1>This game isn't on tonight's list</h1><p class="sub"><a href="/">See tonight's games</a></p>${lionAsleep()}</div>`;
 
 /** Opening a game queues its pregame read once (Haiku, saved once, only inside the chat budget), however many people open it. Finished games never build one. */
 const WRITING = `<div class="src">Writing the pregame read. It takes a minute or two and shows up here by itself.</div>`;
-export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean>; visitor?: boolean; /** show an explanation that is not live yet */ peek?: boolean } = {}): Promise<string> {
+export const gameFragment = async (env: Env, id: string, opts: GameOpts = {}): Promise<string> => (await gameView(env, id, opts)).html;
+type GameOpts = { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean>; visitor?: boolean; /** show an explanation that is not live yet */ peek?: boolean };
+/** A game's page, and the game it read (none when it can't be read). */
+async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: string; g?: LiveGame }> {
   const now = opts.now ?? new Date();
   // A finished game is worked out once and saved (gamereport.ts): no fetch, and the numbers never drift with the season averages.
   // Asked for together, because every wait for the database is time the tapped page isn't there.
   const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
-  if (done) { const st = await read; return renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false, opts.visitor) : "", await story); }
-  if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return NOT_TONIGHT;
+  if (done) { const st = await read; return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false, opts.visitor) : "", await story) }; }
+  if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
     let pre = "";
@@ -640,8 +643,8 @@ export async function gameFragment(env: Env, id: string, opts: { fetcher?: typeo
       pre = WRITING;
     } else if (st?.status === "failed" && g.state !== "post") pre = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
     if (g.state === "pre" && !(st?.status === "ok" && st.read)) pre += await whosOut(env, g, now).catch((e) => { console.warn("who's out:", e); return ""; });
-    return renderGame(g, pre, null, await boxFor(env, g, opts.fetcher ?? fetch, now));
-  } catch (e) { return errBox(e); }
+    return { g, html: renderGame(g, pre, null, await boxFor(env, g, opts.fetcher ?? fetch, now)) };
+  } catch (e) { return { html: errBox(e) }; }
 }
 
 /** Every minute: writes the pregame reads that opened games asked for. */
@@ -671,16 +674,22 @@ export async function gamesPage(env: Env, who: string | null = null, peek = fals
   const prev = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), was = last.includes(`>${nightTitle(prev)}<`) ? "Last night" : "Earlier"; // the last finished night can be days ago
   return homeHtml(board, last, was, await rankLink(env).catch(() => ""));
 }
-export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board" data-keep="">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { css: LIVE_CSS + STORY_CSS + LIST_CSS, script: HASH + POLL + LIST_JS });
+export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board" data-keep="">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { link: "Tonight’s NBA games", css: LIVE_CSS + STORY_CSS + LIST_CSS, script: HASH + POLL + LIST_JS });
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
 export async function nightPage(env: Env, night: string, peek = false, who: string | null = null) {
-  if (Number.isNaN(Date.parse(`${night}T12:00:00Z`))) { const gone = page("Not found", `${nav("games")}${back("/games", "All games")}<h1>There’s no such night</h1>`); return new Response(gone.body, { status: 404, headers: gone.headers }); } // /games/9999-99-99 used to be titled "Invalid Date"
+  if (Number.isNaN(Date.parse(`${night}T12:00:00Z`))) return emptyPage("Not found", `${nav("games")}${back("/games", "All games")}<h1>There’s no such night</h1>`); // /games/9999-99-99 used to be titled "Invalid Date"
   const h = `<h1>${nightTitle(night)}</h1>`, l = await nightResults(env, night, peek, h, who).catch(() => "");
-  return page(`Games, ${nightTitle(night)}`, `${nav("games")}${back(`/games${peek ? "?story=1" : ""}`, "All games")}${l || `${h}<p class="sub">No finished games saved for this night.</p>`}`, { css: LIVE_CSS + STORY_CSS + MARK_CSS });
+  return page(`Games, ${nightTitle(night)}`, `${nav("games")}${back(`/games${peek ? "?story=1" : ""}`, "All games")}${l || `${h}<p class="sub">No finished games saved for this night.</p>${lionAsleep()}`}`, { css: LIVE_CSS + STORY_CSS + MARK_CSS });
 }
-export async function gamePage(env: Env, id: string, opts: Parameters<typeof gameFragment>[2] = {}) {
-  const frag = await gameFragment(env, id, opts), q = opts?.peek ? "?story=1" : "";
-  return page("Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${frag}</div>`, { css: LIVE_CSS + READ_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
+/** A game's title in a text message: "Celtics vs Cavs, 8:00 tonight" until it starts, then the date. Never the score: the message would keep an old one, or give away how it ended. */
+export function gameLink(g: Pick<LiveGame, "home" | "away" | "state" | "start">, now: Date): string {
+  const at = new Date(g.start), ny = (o: Intl.DateTimeFormatOptions, d = at) => d.toLocaleString("en-US", { ...o, timeZone: "America/New_York" }), day = { month: "short", day: "numeric" } as const;
+  const time = tipShort(g.start), today = ny(day) === ny(day, now);
+  return `${g.home.short} vs ${g.away.short}, ${g.state !== "pre" ? ny(day) : `${time} ${today ? (etHour(at) >= 17 ? "tonight" : "today") : `on ${ny(day)}`}`}`;
+}
+export async function gamePage(env: Env, id: string, opts: GameOpts = {}) {
+  const { html: frag, g } = await gameView(env, id, opts), q = opts.peek ? "?story=1" : "";
+  return page(g ? `${g.home.short} vs ${g.away.short}` : "Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${frag}</div>`, { link: g && gameLink(g, opts.now ?? new Date()), css: LIVE_CSS + READ_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 }

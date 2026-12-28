@@ -1,11 +1,11 @@
 /** The home screen files, and the rule that a page's script never listens or repeats by itself (src/app.ts). How moving between pages behaves in a real browser: npm run check:app. */
 import { APP_JS, INSIDE } from "../src/app";
-import { appFile, iconPath, launchLinks, manifest, MANIFEST_PATH, TAB_PATH } from "../src/appicon";
+import { appFile, CARD_PATH, iconPath, launchLinks, manifest, MANIFEST_PATH, TAB_PATH } from "../src/appicon";
 import { askPage, historyPage, questionPage, sharedPage } from "../src/chatui";
-import { homeHtml, POLL } from "../src/live";
+import { gameLink, homeHtml, POLL } from "../src/live";
 import { newsHtml } from "../src/news";
 import { rankingsHtml } from "../src/rankings";
-import { loginPage, nav, page } from "../src/ui";
+import { emptyPage, loginPage, nav, page } from "../src/ui";
 
 let n = 0, bad = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { bad++; console.log("FAIL", m); } };
 /** Listeners on document or window, and repeating timers, that outlive the page. A pair that is added and removed inside one function is fine, and so is a timer kept in a name to be stopped. */
@@ -17,7 +17,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   ok(m.display === "standalone" && m.start_url === "/" && m.scope === "/" && m.id === "/", "it opens full screen on the games");
   ok(APP_JS.includes('scrollRestoration="auto"') && !APP_JS.includes('scrollRestoration="manual"'), "an iPhone keeps its picture of the last page for the swipe back");
   ok(m.short_name.length <= 12, "the name fits under the icon");
-  for (const i of [...m.icons, ...[...launchLinks().matchAll(/launch-(\d+x\d+)\.png/g)].map((x) => ({ src: `/f/${x[0]}`, sizes: x[1] })), { src: TAB_PATH, sizes: "96x96" }, { src: iconPath(180), sizes: "180x180" }]) {
+  for (const i of [...m.icons, ...[...launchLinks().matchAll(/launch-(\d+x\d+)-\d+\.png/g)].map((x) => ({ src: `/f/${x[0]}`, sizes: x[1] })), { src: TAB_PATH, sizes: "96x96" }, { src: CARD_PATH, sizes: "1200x630" }, { src: iconPath(180), sizes: "180x180" }]) {
     const r = appFile(i.src), b = r && new DataView(await r.arrayBuffer());
     ok(b && b.getUint32(0) === 0x89504e47 && `${b.getUint32(16)}x${b.getUint32(20)}` === i.sizes, `${i.src} is a picture of the size it says`);
   }
@@ -37,5 +37,17 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   for (const p of ["/", "/games", "/games/2026-12-26", "/game/401910178", "/news", "/brief", "/brief/off", "/brief/off/2026-12-26", "/rankings", "/ask", "/history", "/q/12"]) ok(INSIDE.test(p), `${p} opens without a reload`);
   for (const p of ["/login", "/logout", "/account", "/admin", "/s/abc", "/item/1", "/api/share/1", "/authorize", "/f/wix-12.woff2"]) ok(!INSIDE.test(p), `${p} loads normally`);
   for (const [k, r] of [["sign in", loginPage()], ["shared answer", sharedPage({ ...run, asked: null } as any)]] as const) ok(!(await r.text()).includes("const app="), `${k}: stands alone`);
+  // a link in a text message: her picture, the name, and a title that says what it is
+  const tag = (h: string, k: string) => [...h.matchAll(new RegExp(`property="og:${k}" content="([^"]*)"`, "g"))].map((x) => x[1]);
+  for (const [k, r, title] of [["home", homeHtml("", "", ""), "Tonight’s NBA games"], ["sign in", loginPage(), "Lion’s NBA"], ["shared answer", sharedPage({ ...run, asked: null } as any), "Why?"], ["news", newsHtml(d, new Date(), true), "News"]] as const) {
+    const h = await r.text(), pic = tag(h, "image");
+    ok(tag(h, "title").join() === title && tag(h, "site_name").join() === "Lion’s NBA" && pic.length === 1 && pic[0] === `https://dastonarman.com${CARD_PATH}`, `${k}: one title and her picture in a text message: ${tag(h, "title")}`);
+  }
+  const g = { home: { short: "Celtics" }, away: { short: "Cavs" }, state: "pre", start: "2026-12-29T01:00:00Z" } as any, noon = new Date("2026-12-28T17:00:00Z");
+  for (const [x, want] of [[g, "Celtics vs Cavs, 8:00 tonight"], [{ ...g, start: "2026-12-28T20:30:00Z" }, "Celtics vs Cavs, 3:30 today"], [{ ...g, start: "2026-12-30T00:30:00Z" }, "Celtics vs Cavs, 7:30 on Dec 29"], [{ ...g, state: "in" }, "Celtics vs Cavs, Dec 28"], [{ ...g, state: "post" }, "Celtics vs Cavs, Dec 28"]] as const) ok(gameLink(x, noon) === want, `${gameLink(x, noon)} should be ${want}`);
+  const gone = emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>`), gh = await gone.text();
+  ok(gone.status === 404 && gh.includes('class="lz"') && /<\/main><div class="nav">/.test(gh), "a page with nothing on it still answers 404, with her asleep and the bar in place");
+  ok(/\.lion\{[^}]*pointer-events:none/.test(gh), "her picture never covers a link or a button above it");
+  ok(!/<\/script/i.test(APP_JS), "the page kept for no signal can't end the script it sits in");
   console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
 })();

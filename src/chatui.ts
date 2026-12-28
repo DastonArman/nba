@@ -2,6 +2,7 @@ import { USERS } from "./auth";
 import { bareSource } from "./shortquotes";
 import { cleanShow, cleanSrc, friendlyError, type RunRow } from "./chat";
 import type { SharedRun } from "./share";
+import { NAME, iconPath } from "./appicon";
 import { back, esc, ICON, nav, page } from "./ui";
 import { chartSvg, CHART_CSS } from "./answerchart";
 
@@ -245,15 +246,16 @@ if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done
   return page(first.question, `${nav("ask")}${back("/history", "Past questions")}<div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
 }
 
-/** What someone without a login sees at a shared link: one question, its answer and chart, and the names of the shows behind it. No quotes, no links, no names of who asked. */
-export function sharedPage(r: SharedRun) {
+const HEAD_CSS = `.hm{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 18px}.hm a{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:17px;letter-spacing:-.02em;text-decoration:none}.hm img{display:block;border-radius:8px}.hm .ak{font-weight:600;font-size:15px;letter-spacing:0;text-decoration:underline}`;
+/** What someone without a login sees at a shared link: one question, its answer and chart, and the names of the shows behind it. No quotes, no links to sources, no names of who asked. The name on top goes home; `open` = visitors may ask too, so it offers that. */
+export function sharedPage(r: SharedRun, open = true) {
   const q = r.asked || r.question, text = r.answer ?? "", about = plain(text.replace(/⟦[\d,]+⟧/g, "")).slice(0, 180);
   const shows = [...new Set((r.sources ? JSON.parse(r.sources) : []).map((s: { show: string | null }) => cleanShow(s.show)).filter(Boolean))] as string[];
   const day = new Date(r.at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
   const data = { question: q, answer: text, when: day, chart: chartOf(r.chart), sources: [] };
   const script = JS + `const c=card(${JSON.stringify(data).replace(/</g, "\\u003c")});$(".tag",c).remove();$(".by",c).remove();$("#one").appendChild(c);`;
-  const res = page(q, `<div id="one"></div>${shows.length ? `<p class="sub">From ${esc(shows.join(", "))}</p>` : ""}`, { script, css: CHART_CSS,
-    head: `<meta name="robots" content="noindex"><meta property="og:type" content="article"><meta property="og:title" content="${esc(q)}"><meta property="og:description" content="${esc(about)}">` });
+  const res = page(q, `<header class="hm"><a href="/"><img src="${iconPath(180)}" width="36" height="36" alt="">${NAME}</a>${open ? `<a class="ak" href="/ask">Ask your own</a>` : ""}</header><div id="one"></div>${shows.length ? `<p class="sub">From ${esc(shows.join(", "))}</p>` : ""}`, { script, about, css: CHART_CSS + HEAD_CSS,
+    head: `<meta name="robots" content="noindex">` });
   res.headers.set("x-robots-tag", "noindex, nofollow"); res.headers.set("referrer-policy", "no-referrer");
   return res;
 }
