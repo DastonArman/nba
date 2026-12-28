@@ -131,6 +131,10 @@ ok(nb.includes("Can’t watch in New York"), "the list says a game is blacked ou
   const h = b(why), nm = (s: "home" | "away") => [...h.matchAll(/<span class="w">.*?<b>([^<]+)<\/b>/g)][s === "home" ? 0 : 1][1];
   ok(h.includes(`Chance to win: ${nm("home")} 61%`) && h.includes(`Lead: ${nm("away")} by 3`) && h.indexOf('class="lc vw"') < h.indexOf('class="lc vm"'), "a live line says what it is; the lead is the score's, not the play list's");
   ok(/data-view="margin" aria-pressed="true".*data-view="wp" aria-pressed="false"/.test(h), "home: the lead first, win chance one tap away");
+  { const r = (away: string[]) => b({ ...why, edges: { home: ["More trips to the line"], away } }), hl = (h: string) => /<span class="hl">(.*?)<\/span><\/a>/.exec(h)![1], x = r(["Fewer turnovers"]); // the visitors lead, the home team is favored
+    ok((x.match(/ by 3/g) ?? []).length === 2 && !/leads? by|thanks to/.test(x), "the lead is said once in words (and once for a screen reader)");
+    ok(hl(x) === `<span class="ry"><span class="rm">Fewer turnovers</span><span class="rw">${nm("away")}: fewer turnovers</span></span>`, `beside the win chance a reason names its team when the other is favored: ${hl(x)}`);
+    ok(hl(r([])) === "" && LIVE_CSS.includes(".hl{display:block;min-height"), "no reason yet: no sentence, and its line is kept free"); }
   const one = b({ ...why, line: [] }); ok(!one.includes("data-view") && !/class="lc vm"/.test(one) && one.includes("Lead: "), "no win chance from ESPN: the lead alone, no switch"); }
 const fin = renderBoard([rows[0]], "20261219", 0);
 ok(!fin.includes(" vt\"") && !fin.includes("Crossed out"), "nothing to pick on finals");

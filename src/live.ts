@@ -22,7 +22,7 @@ import { seenNow, todaysPicks, type Today } from "./picks";
 import { saveTap, tapsOn } from "./taps";
 import { finalLuck, modelGame, SHOT_MODEL, shotTotals } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
-import { boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
+import { boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, topReason, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -334,7 +334,7 @@ export const LIVE_CSS = `${ROWS_CSS}
 .nx{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 0;border-top:1px solid var(--line);text-decoration:none}.gh+template+.nx,.gh+.nx,.gh+.f,.gh+template+.f{border-top:0}.ti{text-align:right;flex:none;max-width:45%}.ti b{display:block;font-size:17px;font-weight:600}.ti small{display:block;font-size:14px;line-height:1.3;color:var(--mut)}.ti small.bad{color:var(--fg);font-weight:600}
 .rl{min-height:56px;margin-top:20px;font-size:17px}.rl b{font-weight:600}
 .lg .w,.lg .ti b{font-size:24px;letter-spacing:-.03em}.lg .t{width:14px;height:14px}
-.lg{display:block;text-decoration:none;padding:4px 0 10px}.lg .lh{display:flex;align-items:center;gap:20px;padding-bottom:12px}.lg .tw{flex:1}.lg .w strong{font-size:34px;line-height:1.12;letter-spacing:-.04em}.lvh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 8px}.lvh .gh{margin:0}.lg .lt{font-size:16px;padding-bottom:6px}.lg .gl{margin:0 -18px;width:calc(100% + 36px)}.lg .hl{display:block;padding-top:12px;font-size:17px;line-height:1.35;font-weight:500;text-wrap:pretty}
+.lg{display:block;text-decoration:none;padding:4px 0 10px}.lg .lh{display:flex;align-items:center;gap:20px;padding-bottom:12px}.lg .tw{flex:1}.lg .w strong{font-size:34px;line-height:1.12;letter-spacing:-.04em}.lvh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 8px}.lvh .gh{margin:0}.lg .lt{font-size:16px;padding-bottom:6px}.lg .gl{margin:0 -18px;width:calc(100% + 36px)}.ry{display:grid}.ry>span{grid-area:1/1}[data-chart=margin] .rw,[data-chart=wp] .rm{visibility:hidden}.lg .hl{display:block;min-height:35px;padding-top:12px;font-size:17px;line-height:1.35;font-weight:500;text-wrap:pretty}
 .whys{margin:0;padding:0;list-style:none}.whys li{padding:10px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--body)}.whys li:first-child{border:0;padding-top:0}.whys b{display:block;color:var(--fg);font-weight:600}
 .sc{position:sticky;top:0;z-index:4;background:#fff;display:flex;align-items:center;margin:-16px -18px 0;padding:6px 18px 6px 6px;min-height:62px}.sc .back{margin:0;flex:none}.sr{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}.tm{display:flex;align-items:center;gap:7px;font-weight:600;font-size:16px;white-space:nowrap}.tm small{color:var(--mut);font-weight:400;font-size:14px}.sr strong{font-size:35px;font-weight:700;letter-spacing:-.045em;line-height:1.1}.clk{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;min-width:36px}.sr.tight{gap:4px}.tight .tm{font-size:14.5px;gap:5px;letter-spacing:-.01em}.tight strong{font-size:28px}@media(max-width:350px){.tight .tm{font-size:12.5px;gap:3px}.tight strong{font-size:23px}.tight .clk{min-width:0;font-size:12px}}.clk b{display:block;font-weight:500;white-space:nowrap}
 .pre0 .tm{display:block;line-height:1.3}.pre0 .tm small{display:block}.pre0 .tm:last-child{text-align:right}.pre0 .clk b{color:var(--fg);font-size:17px;font-weight:600}
@@ -513,8 +513,8 @@ const luckRow = (g: LiveGame) => { if (!g.luck) return ""; const l = g.luck, ink
 /** What the page says first after the score: one headline, then the other side's case. */
 function headline(g: LiveGame): string {
   const w = g.why; if (!w) return ""; if (!w.edges) return `<p class="vd">${esc(w.verdict)}</p>`; // a report saved before edges, until it is reworked
-  const t = topLines(g, w.edges);
-  return `<div class="vb"><p class="vd">${whole(esc(t.head))}</p>${t.under.map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${w.note ? `<p class="nt">${esc(w.note)}</p>` : ""}</div>`;
+  const t = topLines(g, w.edges), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph above already says who the model favors
+  return `<div class="vb"><p class="vd">${whole(esc(t.head))}</p>${t.under.map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${note ? `<p class="nt">${esc(note)}</p>` : ""}</div>`;
 }
 /** A written verdict: its first sentence is the headline, the rest reads as plain text under it. */
 function storyTop(v: string): string {
@@ -558,8 +558,10 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   const sorted = sortBoard(games, (g) => today?.picks.get(g.id)?.score ?? 0), live = sorted.filter((g) => g.state === "in"), pre = sorted.filter((g) => g.state === "pre"), done = sorted.filter((g) => g.state === "post");
   const href = (g: GameRow) => `/game/${esc(g.id)}`, of = (g: GameRow) => { const f = full.get(g.id); return { id: g.id, state: g.state, home: g.home, away: g.away, why: f?.why ?? null }; };
   const tv = (g: GameRow) => { const t = tvChips(g); return `<small>${esc(t.chips.join(", "))}</small>${t.cantWatch ? `<small class="bad">Can’t watch</small>` : ""}`; };
-  const liveRow = (g: GameRow, i: number) => { const f = full.get(g.id), say = f?.why?.edges ? topLines(f, f.why.edges).head : f?.why?.verdict ?? "";
-    return i ? resultRow(of(g), href(g), esc(say), g.detail.replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half")) : `<a class="lg" href="${href(g)}"><span class="lh">${names(g)}<span class="ti">${liveWhen(g.detail)}${tv(g)}</span></span>${rowLine(of(g), 132)}${say ? `<span class="hl">${esc(say)}</span>` : ""}</a>`; };
+  const liveRow = (g: GameRow, i: number) => { const f = full.get(g.id), r = f?.why?.edges ? topReason(g, f.why.edges, nick) : null, p = f?.why?.line.at(-1)?.p ?? 0.5;
+    // the lead is said once, over the line. Beside the win chance a reason names its team when the other one is favored. Both wordings hold the same space, so the switch moves nothing
+    const say = (note: string) => { const b = note ? `<b>${esc(note)}</b> ` : "", t = r ? esc(r.text) : ""; return r && !r.named && twoLines(of(g)) && (p >= 0.5 ? "home" : "away") !== r.side ? `<span class="ry"><span class="rm">${b}${t}</span><span class="rw">${b}${esc(nick(g[r.side]))}: ${t[0].toLowerCase()}${t.slice(1)}</span></span>` : b + t; };
+    return i ? resultRow(of(g), href(g), say(g.detail.replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half"))) : `<a class="lg" href="${href(g)}"><span class="lh">${names(g)}<span class="ti">${liveWhen(g.detail)}${tv(g)}</span></span>${rowLine(of(g), 132)}<span class="hl">${say("")}</span></a>`; };
   const head = (t: string) => `<h2 class="gh">${t}</h2>`;
   const parts = [live.length ? (live.some((g) => twoLines(of(g))) ? `<div class="lvh">${head("On now")}${CHART_TABS}</div>` : head("On now")) + live.map(liveRow).join("") : "",
     pre.length ? (live.length ? head("Later") : "") + comingUp(pre, today, who) : "",
