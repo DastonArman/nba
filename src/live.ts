@@ -17,7 +17,7 @@ import { readStory, type GameStory } from "./gamestory";
 import { rankLink } from "./rankings";
 import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips } from "./watch";
-import { comingUp, dayName, listKey, onNow, LIST_CSS, LIST_JS } from "./gamelist";
+import { comingUp, dayName, listKey, onNow, LIST_CSS, LIST_JS, MARK_CSS } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { PERSON_JS } from "./chatui";
@@ -664,7 +664,7 @@ export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): 
 /** The Games page, which is home: today's games, and the last finished night behind the switch. */
 export async function gamesPage(env: Env, who: string | null = null, peek = false) {
   const board = await boardFragment(env, who), n = /data-night="(\d{4})(\d\d)(\d\d)"/.exec(board), before = n ? n.slice(1).join("-") : new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
-  const last = await lastNight(env, before, peek).catch(() => "");
+  const last = await lastNight(env, before, peek, who).catch(() => "");
   const prev = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), was = last.includes(`>${nightTitle(prev)}<`) ? "Last night" : "Earlier"; // the last finished night can be days ago
   return homeHtml(board, last, was, await rankLink(env).catch(() => ""));
 }
@@ -672,10 +672,10 @@ export const homeHtml = (board: string, last: string, was: string, ranks = "") =
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
-export async function nightPage(env: Env, night: string, peek = false) {
+export async function nightPage(env: Env, night: string, peek = false, who: string | null = null) {
   if (Number.isNaN(Date.parse(`${night}T12:00:00Z`))) { const gone = page("Not found", `${nav("games")}${back("/games", "All games")}<h1>There’s no such night</h1>`); return new Response(gone.body, { status: 404, headers: gone.headers }); } // /games/9999-99-99 used to be titled "Invalid Date"
-  const h = `<h1>${nightTitle(night)}</h1>`, l = await nightResults(env, night, peek, h).catch(() => "");
-  return page(`Games, ${nightTitle(night)}`, `${nav("games")}${back(`/games${peek ? "?story=1" : ""}`, "All games")}${l || `${h}<p class="sub">No finished games saved for this night.</p>`}`, { css: LIVE_CSS + STORY_CSS });
+  const h = `<h1>${nightTitle(night)}</h1>`, l = await nightResults(env, night, peek, h, who).catch(() => "");
+  return page(`Games, ${nightTitle(night)}`, `${nav("games")}${back(`/games${peek ? "?story=1" : ""}`, "All games")}${l || `${h}<p class="sub">No finished games saved for this night.</p>`}`, { css: LIVE_CSS + STORY_CSS + MARK_CSS });
 }
 export async function gamePage(env: Env, id: string, opts: Parameters<typeof gameFragment>[2] = {}) {
   const frag = await gameFragment(env, id, opts), q = opts?.peek ? "?story=1" : "";

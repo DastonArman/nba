@@ -31,6 +31,11 @@ const nameOf = (who: string) => esc(who[0].toUpperCase() + who.slice(1));
 
 /** A game to put under Watch: one they said yes to, or our pick when nobody has tapped it. One yes beats one no. */
 export function wanted(pick: boolean, taps: Partial<Record<string, number>> = {}): boolean { const t = Object.values(taps); return t.includes(1) || (!t.includes(-1) && pick); }
+/** What each of them tapped on a finished night's game, as a record and not buttons. Only for someone signed in: a visitor never sees it, so callers pass no taps for one. */
+export function marks(taps: Partial<Record<string, number>> = {}): string {
+  const by = (to: number) => Object.entries(taps).filter(([, t]) => t === to).map(([w]) => nameOf(w)), one = (to: 1 | -1) => { const l = by(to); return l.length ? `<span class="hit"><i role="img" aria-label="${to === 1 ? "Wanted to watch" : "Not interested"}">${to === 1 ? UP : DOWN}</i><em>${l.length > 1 ? "Both" : l[0]}</em></span>` : ""; }, h = one(1) + one(-1);
+  return h && `<span class="tap mks">${h}</span>`;
+}
 /** The two thumbs of a row and what LIST_JS needs to draw and save them. `who` = the signed-in person. A visitor gets nothing at all: no thumbs, no marks, no names. */
 function thumbs(g: GameRow, today: Today | null, who: string | null): { cls: string; attrs: string; html: string } {
   if (!who) return { cls: "", attrs: "", html: "" };
@@ -92,12 +97,15 @@ export function listKey(today: Today | null, who: string | null = null): string 
   return `${who ? "Thumbs up: wants to watch. Thumbs down: not interested. " : ""}${names} Home team on top. Times are New York time. On League Pass unless it says otherwise.`;
 }
 
+/** A thumb and the name under it, on home and on an earlier night. */
+export const MARK_CSS = `.tap{display:flex;margin-right:-9px}.tap button,.mks>span{position:relative;width:48px;height:56px;padding:0 0 14px;display:grid;place-items:center}.tap i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%}.tap svg{width:19px;height:19px;stroke-width:1.9}.tap .hit i{background:var(--fg);color:#fff}
+.tap em{position:absolute;left:50%;bottom:1px;transform:translateX(-50%);font-style:normal;font-size:12.5px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
 export const LIST_CSS = `.dy{margin:4px 0 6px}.dy button{flex:1}#days[data-on=last] .td{display:none}#days:not([data-on=last]):has(.dy)>.last{display:none}
 .pg{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;border-top:1px solid transparent;padding-bottom:7px}.pg.ft{border-top-color:var(--line)}.pg time{grid-column:1/-1;font-size:15px;font-weight:600;line-height:1.5;padding-top:9px}.pg>a{min-width:0;padding:7px 0 0;text-decoration:none}.pg>a:active{opacity:.55}
 .pt{display:grid;grid-template-columns:117px minmax(0,1fr);gap:6px;align-items:baseline}.pt .w{font-size:16px;gap:5px}.pt .w small{font-size:13px}.ps{font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .pw{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;font-size:14px;line-height:1.4}.pw small{font-size:14px;color:var(--mut)}
-.tap{display:flex;margin-right:-9px}.tap button{position:relative;width:48px;height:56px;min-height:0;padding:0 0 14px;background:none;color:var(--mut);display:grid;place-items:center;border-radius:12px}.tap i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%}.tap svg{width:19px;height:19px;stroke-width:1.9}.tap .hit i{background:var(--fg);color:#fff}
-.tap em{position:absolute;left:50%;bottom:1px;transform:translateX(-50%);font-style:normal;font-size:12.5px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}.fin .tap button:not(.hit,.was){visibility:hidden}
+${MARK_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
+.fin .tap button:not(.hit,.was){visibility:hidden}
 .pg[data-v="-1"]>a>span,.pg[data-v="-1"]>.pw{opacity:.42}
 .yp{box-sizing:border-box;height:46px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:0 18px;background:#fff;border-top:1px solid var(--line);font-size:15px;line-height:1.4;color:var(--mut)}.yp>*{white-space:nowrap;overflow-x:auto;scrollbar-width:none}.yp b{color:var(--fg);font-weight:600}
 .on{position:relative;border-top:1px solid var(--line)}.gh+.on{border-top:0}.on .tap{position:absolute;right:0;top:6px}.on .wc+.tap{top:39px}.wc,.ur{display:block;text-decoration:none}.wc:active,.ur:active{opacity:.55}.wc{padding:12px 0}.wh{display:block;font-size:17px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}.wc .pt{grid-template-columns:134px minmax(0,1fr);gap:12px}.vt .wc .pt,.vt .u1{padding-right:90px}.wc .w{font-size:16px;gap:6px}.wm{display:block;margin-top:6px;font-size:15px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
