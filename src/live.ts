@@ -595,7 +595,7 @@ export async function boardFragment(env: Env, who: string | null = null, keep: s
 }
 
 /** Tonight's games, or the next day's once every game is over and it isn't noon yet: the one answer to "which games is the list about". */
-async function slateNow(fetcher: typeof fetch, now: Date): Promise<{ games: GameRow[]; day: string }> {
+export async function slateNow(fetcher: typeof fetch, now: Date): Promise<{ games: GameRow[]; day: string }> {
   const night = nightOf(now), at = async (d: string) => parseScoreboard(await espnJson(`${ESPN}/scoreboard?dates=${d}`, fetcher, now.getTime()));
   const games = await at(night);
   if (games.length && games.every((g) => g.state === "post") && etHour(now) < 12) { const day = nextDay(night), nx = await at(day); if (nx.length) return { games: nx, day }; }

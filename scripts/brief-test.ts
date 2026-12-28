@@ -253,7 +253,8 @@ function dbs(asOf = "2026-12-24") {
     ok(/class="f"[^>]*>Wolves /.test(html) && html.includes("#266092") && JSON.parse(row(x.kb).brief).graph.svg === undefined, "the chart is saved as numbers, and drawn in the color from the team's latest game");
     ok(/Thinking Basketball, Dec 23/.test(html) && !/private-token|\(audio\)/.test(html), "page: sources by name, never a feed address");
     const news = await briefNews(x.env, morning); ok(/<h1>[^<]*looks even better/.test(news.top) && /Full strength/.test(news.top) && /Boston guards the rim/.test(news.more), "the News page holds today's brief: its reasons on top, the smaller points for under the stories");
-    ok((await briefNews(x.env, new Date("2026-12-25T13:00:00Z"))).top === "", "the News page never shows yesterday's as today's");
+    const next = await briefNews(x.env, new Date("2026-12-25T13:00:00Z")); ok(next.top === "", "the News page never shows yesterday's as today's");
+    ok(/^<a class="mb" hidden data-at="\d{13}" href="\/brief\/2026-12-24"><span>Thursday’s brief, which you missed<\/span><b>[^<]*looks even better/.test(next.missed) && news.missed === "" && (await briefNews(x.env, new Date("2026-12-27T13:00:00Z"))).missed === "", "yesterday's is there as one hidden line for whoever missed it, for two days", next.missed);
     ok(/latest one/.test(await (await briefPage(x.env, undefined, new Date("2026-12-25T18:00:00Z"))).text()), "page: an old brief says so");
     ok(hurtInLead(L, D({}, { headline: "Edwards can shoot." }), [ed]).length === 1 && hurtInLead(L, D({}, { headline: "Minnesota defends." }), [ed]).length === 0, "the injury line follows a last name in the lead");
     ok(!/Daston|Deanna/i.test(JSON.stringify(sent)), "no reader is named to the model");

@@ -78,6 +78,20 @@ const tests = {
       await p.click("main .back"); await t.at("/"); await p.waitForTimeout(600); ok(!await p.locator(".rg").count(), `${how}opening the game took its ring away`); await t.done();
     }
   },
+  /** News after a day or two away (src/news.ts): what is new comes first, biggest on top, and a missed brief gets its line. */
+  async "catching up on News"() {
+    const t = await visit("/news"), { p } = t, seen = (v) => p.evaluate((x) => localStorage.setItem("newsSeen", JSON.stringify(x)), v), list = () => p.evaluate(() => [...document.querySelectorAll("#nl>li:not([hidden])")].map((l) => l.classList.contains("ng") ? l.textContent : { at: +l.dataset.at, s: +l.dataset.s })), missed = () => p.locator(".mb:visible").count();
+    const first = await list(); ok(first.every((x) => x.at) && await missed() === 0, "a first visit has no headings and no missed brief");
+    const times = first.map((x) => x.at).sort((a, b) => a - b), from = times[times.length >> 1]; await seen({ from: 0, last: from }); await p.reload(); await t.at("/news");
+    const now = await list(), cut = now.indexOf("You’ve seen these"), fresh = now.slice(1, cut), old = now.slice(cut + 1);
+    ok(/^New since /.test(now[0]) && cut > 1 && fresh.every((x) => x.at > from) && old.length && old.every((x) => x.at <= from) && fresh.length + old.length === first.length, "new ones first, seen ones under them, none lost", JSON.stringify(now));
+    ok(fresh.every((x, i) => !i || fresh[i - 1].s >= x.s) && JSON.stringify(old) === JSON.stringify(first.filter((x) => x.at <= from)), "the biggest new one is on top, and seen ones keep their order", JSON.stringify(now));
+    ok(await missed() === await p.evaluate((f) => [...document.querySelectorAll(".mb")].filter((a) => +a.dataset.at > f).length, from), "only the briefs written since get a line");
+    await p.reload(); await t.at("/news"); ok(JSON.stringify(await list()) === JSON.stringify(now), "a reload keeps the page as it was");
+    for (const k of ["on", "off", ""]) { await p.click(`.nsg [data-k="${k}"]`); const l = await list(); ok(l.every((x, i) => typeof x !== "string" || typeof l[i + 1] === "object"), "no heading over nothing", k); } ok(JSON.stringify(await list()) === JSON.stringify(now), "All brings everything back");
+    await seen({ from: 0, last: Date.now() - 2 * 36e5 }); await p.reload(); await t.at("/news"); const none = await list(); ok(/^Nothing new since /.test(none[0]) && none.length === first.length + 1 && await missed() === 0, "nothing new says so, over the usual list", none[0]);
+    await p.click('.nsg [data-k="off"]'); ok(/^Nothing new/.test((await list())[0]), "and still says so for one side"); await t.done();
+  },
   async "tabs and pages"() {
     const t = await visit(), { p } = t, css = await p.evaluate(() => document.querySelector("style[data-page]").textContent);
     await t.tab("News"); ok(await t.at("/news") && await t.same(), "News opens without a reload"); ok(await t.on() === "News" && await p.title() === "News", "the bar and the title follow");
@@ -143,6 +157,19 @@ const tests = {
     ok(await p.evaluate(() => app.busy()), "an answer being written counts as something to lose"); await t.tab("Games"); await t.at("/"); build = "newer"; finish = null; await p.evaluate(() => dispatchEvent(new Event("online"))); await p.waitForSelector("#newv"); ok(await t.same(), "so a new version waits for a tap instead of reloading"); build = "v1";
     for (let i = 0; i < 60 && !finish; i++) await p.waitForTimeout(50); /* the wake-up reconnects the answer */ finish(); await p.waitForTimeout(150); await t.tab("Ask"); await t.at("/ask"); ok(/First half\. Second half\./.test(await p.textContent(".ans")) && await t.same(), "the whole answer is there on return"); ok(!(await p.evaluate(() => app.busy())), "and nothing is left to lose");
     await p.click('#again a'); await p.waitForFunction(() => !document.querySelector(".ans")); ok(await p.isVisible("#q") && await t.same(), "Ask something else gives an empty question"); await t.done();
+  },
+  async "names and suggestions on Ask"() {
+    const t = await visit("/ask"), { p } = t, tops = () => p.evaluate(() => ["#q", "#go", "#modes", "#taps button"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top))), offers = () => p.locator("#fin button").allTextContents(), was = await tops(), wrote = await p.waitForFunction(() => document.getElementById("gh").textContent.length > 8, null, { timeout: 5000 }).catch(() => null), name = p.locator("#taps [data-n]").first(), who = await name.textContent();
+    ok(wrote, "an example question is there before anyone types"); await name.click(); ok(await p.inputValue("#q") === who && (await offers()).length > 1 && (await offers()).every((q) => q.includes(who)), "a tapped name offers questions about it", await offers()); ok(await p.evaluate(() => document.activeElement.id !== "q"), "without opening the keyboard");
+    await name.click(); ok(await p.inputValue("#q") === "" && !(await offers()).length, "a second tap undoes it");
+    await p.click("#q"); await p.keyboard.type("why did the rock"); ok(/^ets lose/.test(await p.evaluate(() => document.getElementById("gh").lastChild.textContent)) && (await offers())[0] === "Why did the Rockets lose last night?", "typing finishes the question", await offers());
+    for (const [typed, name] of [["is jalen br", "Brunson"], ["what about kd", "KD"], ["jaylen brown", "JB"], ["minnesota", "Wolves"], ["how is luka's", "Luka"]]) { await p.fill("#q", typed); ok((await offers())[0]?.includes(name), `"${typed}" is about ${name}`, await offers()); }
+    for (const typed of ["will the la", "how many points", "who has the best d", "why do they win"]) { await p.fill("#q", typed); ok(!(await offers()).some((q) => /How is|How have/.test(q)), `"${typed}" is about nobody yet`, await offers()); }
+    ok(JSON.stringify(await tops()) === JSON.stringify(was), "and nothing moved through any of it", [was, await tops()]);
+    await p.fill("#q", "rockets"); const list = await offers(), first = list[0], one = p.locator("#fin button").first();
+    await one.click(); ok(await p.inputValue("#q") === first && await p.isVisible("#q") && !(await p.locator(".card .q").count()) && JSON.stringify(await offers()) === JSON.stringify(list), "a tapped question fills in, sends nothing, and the list stays", await offers());
+    await p.locator("#fin button").nth(1).click(); ok(await p.inputValue("#q") === list[1], "another one takes its place"); await p.locator("#fin button").nth(1).click(); ok(await p.inputValue("#q") === "rockets" && JSON.stringify(await offers()) === JSON.stringify(list), "a second tap puts back what was typed");
+    await one.click(); await p.click("#go"); await p.waitForSelector(".card .q"); ok((await p.textContent(".card .q")).includes(first) && !(await p.isVisible("#q")), "the arrow asks it"); await t.done();
   },
   async "ask about a story"() {
     const t = await visit("/news"), { p } = t; await p.locator("[data-sheet]").first().click(); await p.click("#sheet .btn.ghost"); await t.at("/ask");
