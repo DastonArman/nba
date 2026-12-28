@@ -19,12 +19,12 @@
    "name": "Ask page and bottom bar",
    "kind": "page",
    "state": "meets",
-   "checked": "2026-12-27",
+   "checked": "2026-12-28",
    "bar": 1,
-   "daston": [{"day": "2026-12-27", "words": "definitely it's weird to have like answers be one tab and then the question be something else. Like those are the same thing", "about": "asking and past questions"}, {"day": "2026-12-27", "words": "I'm fine if our nav bar is relatively simple right now", "about": "the bottom bar"}],
-   "proof": "Signed in at 390 and 320 px on a local copy: nothing overlaps, old links to the ask box still land here, and asking works from start to finish. Not yet used on a real phone.",
-   "next": "Open the question screen on a real iPhone and check that the keyboard never covers the Ask button.",
-   "files": ["src/chatui.ts", "src/ui.ts", "src/font.ts", "src/rows.ts"],
+   "daston": [{"day": "2026-12-27", "words": "definitely it's weird to have like answers be one tab and then the question be something else. Like those are the same thing", "about": "asking and past questions"}, {"day": "2026-12-27", "words": "I'm fine if our nav bar is relatively simple right now", "about": "the bottom bar"}, {"day": "2026-12-28", "words": "I think I want a combo of pick a name, but I do want it then to be at least, maybe at least half the screen to be just a simple, a clear interface to start typing in text", "about": "the Ask page, round 2 of the mocks"}, {"day": "2026-12-28", "words": "2 Writes itself (card)", "about": "the Ask page, over big words on white and an area in the team's color"}],
+   "proof": "In Chromium at 390 and 320 px with Dec 28's real games: nothing moves while you type, tap a name or undo it, a suggestion is asked at once, and the names found are the right ones. Not yet used on a real phone.",
+   "next": "On a real iPhone, check that the keyboard never covers the round Ask button and that the suggestions are easy to tap.",
+   "files": ["src/chatui.ts", "src/askbox.ts", "src/askstart.ts", "src/ui.ts", "src/font.ts", "src/rows.ts"],
    "pages": ["/ask"]
   },
   {

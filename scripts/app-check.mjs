@@ -144,6 +144,16 @@ const tests = {
     for (let i = 0; i < 60 && !finish; i++) await p.waitForTimeout(50); /* the wake-up reconnects the answer */ finish(); await p.waitForTimeout(150); await t.tab("Ask"); await t.at("/ask"); ok(/First half\. Second half\./.test(await p.textContent(".ans")) && await t.same(), "the whole answer is there on return"); ok(!(await p.evaluate(() => app.busy())), "and nothing is left to lose");
     await p.click('#again a'); await p.waitForFunction(() => !document.querySelector(".ans")); ok(await p.isVisible("#q") && await t.same(), "Ask something else gives an empty question"); await t.done();
   },
+  async "names and suggestions on Ask"() {
+    const t = await visit("/ask"), { p } = t, tops = () => p.evaluate(() => ["#q", "#go", "#modes", "#taps button"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top))), offers = () => p.locator("#fin button").allTextContents(), was = await tops(), name = p.locator("#taps [data-n]").first(), who = await name.textContent();
+    await name.click(); ok(await p.inputValue("#q") === who && (await offers()).length > 1 && (await offers()).every((q) => q.includes(who)), "a tapped name offers questions about it", await offers()); ok(await p.evaluate(() => document.activeElement.id !== "q"), "without opening the keyboard");
+    await name.click(); ok(await p.inputValue("#q") === "" && !(await offers()).length, "a second tap undoes it");
+    await p.click("#q"); await p.keyboard.type("why did the rock"); ok(/^ets lose/.test(await p.evaluate(() => document.getElementById("gh").lastChild.textContent)) && (await offers())[0] === "Why did the Rockets lose last night?", "typing finishes the question", await offers());
+    for (const [typed, name] of [["is jalen br", "Brunson"], ["what about kd", "KD"], ["jaylen brown", "JB"], ["minnesota", "Wolves"], ["how is luka's", "Luka"]]) { await p.fill("#q", typed); ok((await offers())[0]?.includes(name), `"${typed}" is about ${name}`, await offers()); }
+    for (const typed of ["will the la", "how many points", "who has the best d", "why do they win"]) { await p.fill("#q", typed); ok(!(await offers()).some((q) => /How is|How have/.test(q)), `"${typed}" is about nobody yet`, await offers()); }
+    ok(JSON.stringify(await tops()) === JSON.stringify(was), "and nothing moved through any of it", [was, await tops()]);
+    await p.fill("#q", "rockets"); const first = (await offers())[0]; await p.locator("#fin button").first().click(); await p.waitForSelector(".run .q, .card .q"); ok((await p.textContent(".card .q")).includes(first) && !(await p.isVisible("#q")), "a tapped question is asked at once"); await t.done();
+  },
   async "ask about a story"() {
     const t = await visit("/news"), { p } = t; await p.locator("[data-sheet]").first().click(); await p.click("#sheet .btn.ghost"); await t.at("/ask");
     ok((await p.inputValue("#q")).startsWith("What's the story here") && !(await p.evaluate(() => document.getElementById("sheet").open)) && await t.same(), "the card closes and the question is filled in"); await p.goBack(); ok(await t.at("/news") && await p.isVisible("#nl"), "back leads to the news"); await t.done();

@@ -76,12 +76,12 @@ export function newsRows(stories: BigStory[], items: Map<number, Article>, teamO
 }
 
 /** Each team by its full name, as ESPN gave it in recent saved games, kept for as long as this copy of the Worker lives. */
-interface TeamTag { nick: string; abbr: string; color: string | null }
+export interface TeamTag { /** ESPN's */ id: string; nick: string; abbr: string; color: string | null }
 let tags: { at: number; by: Map<string, TeamTag> } | null = null;
-async function teamTags(env: Env, now: Date) {
+export async function teamTags(env: Env, now: Date) {
   if (tags && +now - tags.at < DAY && tags.by.size >= 30) return tags.by;
   const r = await env.DB.prepare("SELECT json_extract(facts, '$.home') home FROM game_reports WHERE status = 'ok' AND night >= ? ORDER BY night").bind(new Date(+now - 14 * DAY).toISOString().slice(0, 10)).all<{ home: string | null }>();
-  tags = { at: +now, by: new Map(r.results.flatMap((x) => { const h = JSON.parse(x.home ?? "null"); return h?.name ? [[h.name.toLowerCase(), { nick: nick(h), abbr: h.abbr, color: h.color ?? null }] as const] : []; })) };
+  tags = { at: +now, by: new Map(r.results.flatMap((x) => { const h = JSON.parse(x.home ?? "null"); return h?.name ? [[h.name.toLowerCase(), { id: String(h.id), nick: nick(h), abbr: h.abbr, color: h.color ?? null }] as const] : []; })) };
   return tags.by;
 }
 
