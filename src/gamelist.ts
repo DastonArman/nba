@@ -8,7 +8,7 @@
 import { groupsOf, nowOf, type Placed } from "./gamenow";
 import { normBare } from "../stats/src/links";
 import type { GameRow, LiveGame } from "./live";
-import type { Today } from "./picks";
+import { FLOOR, type Today } from "./picks";
 import type { Star } from "./stars";
 import { lionHead, type Pose } from "./lion";
 import { inksOf, nick } from "./rows";
@@ -50,10 +50,16 @@ function row(g: GameRow, first: boolean, today: Today | null, who: string | null
   const ink = inksOf(g), pick = today?.picks.get(g.id), tv = tvChips(g);
   const team = (s: "home" | "away") => { const l = today?.stars[g[s].id] ?? [];
     return `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b><small>${esc(g[s].record)}</small></span><span class="ps">${starList(l)}</span></span>`; };
-  const ours = !!pick?.pick && !tv.cantWatch, why = ours ? `<small>Our pick${pick!.news ? `: ${esc(pick!.news.replace(/^Should/, "should"))}` : ""}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = thumbs(g, today, who);
+  const ours = !!pick?.pick && !tv.cantWatch, why = ours ? `<small>Our pick${pick!.news ? `: ${esc(pick!.news.replace(/^(Should|Lots|Two)\b/, (w) => w.toLowerCase()))}` : ""}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = thumbs(g, today, who);
   return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}<a href="/game/${esc(g.id)}">${team("home")}${team("away")}</a>${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }
 
+/** Before the first tip: how much of a night it is, in one look. She stands when there are games to watch (one they said yes to, or a pick that earns it), and sleeps when nothing on the list does. */
+export function nightHead(games: GameRow[], today: Today | null, who: string | null): string {
+  if (!today?.picks.size) return "";
+  const n = games.filter((g) => { const t = who ? today.taps.get(g.id) : undefined, p = today.picks.get(g.id), ours = !!p && (p.pick || games.length === 1) && p.score >= FLOOR && !tvChips(g).cantWatch; return wanted(ours, t); }).length;
+  return n ? lionHead(n === games.length ? (n === 1 ? "Worth watching" : "All worth watching") : `${n} of ${games.length} worth watching`, "watch") : lionHead("Nothing big today", "nap");
+}
 /** `bar` = the line above the bottom bar naming the games you want. Once games are on, the Watch group does that job. */
 export function comingUp(games: GameRow[], today: Today | null, who: string | null, bar = true): string {
   const l = [...games].sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)); if (!l.length) return "";
@@ -110,7 +116,7 @@ ${MARK_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radi
 .pg[data-v="-1"]>a>span,.pg[data-v="-1"]>.pw{opacity:.42}
 .yp{box-sizing:border-box;height:46px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:0 18px;background:#fff;border-top:1px solid var(--line);font-size:15px;line-height:1.4;color:var(--mut)}.yp>*{white-space:nowrap;overflow-x:auto;scrollbar-width:none}.yp b{color:var(--fg);font-weight:600}
 .on{position:relative;border-top:1px solid var(--line)}.gh+.on,.lh+.on{border-top:0}.on .tap{position:absolute;right:0;top:6px}.on .wc+.tap{top:39px}.wc,.ur{display:block;text-decoration:none}.wc:active,.ur:active{opacity:.55}.wc{padding:12px 0}.wh{display:block;font-size:17px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}.wc .pt{grid-template-columns:134px minmax(0,1fr);gap:12px}.vt .wc .pt,.vt .u1{padding-right:90px}.wc .w{font-size:16px;gap:6px}.wm{display:block;margin-top:6px;font-size:15px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
-.wl{border-top:1px solid var(--line)}.gh+.wl,.lh+.wl{border-top:0}.wl .pg.ft:first-child,.gh+.up>.pg.ft:first-child{border-top-color:transparent}.none{margin:18px 0 0;font-size:16px;color:var(--body)}
+.wl{border-top:1px solid var(--line)}.gh+.wl,.lh+.wl{border-top:0}.wl .pg.ft:first-child,.gh+.up>.pg.ft:first-child,.lh+.up>.pg.ft:first-child{border-top-color:transparent}.none{margin:18px 0 0;font-size:16px;color:var(--body)}
 .ur{padding:9px 0}.u1{display:grid;grid-template-columns:142px minmax(0,1fr);gap:16px;align-items:center;min-height:50px}.ub{display:grid;gap:2px}.us{display:flex;align-items:center;gap:6px;min-width:0;font-size:16px;font-weight:600;white-space:nowrap}.us strong{margin-left:auto;font-weight:700}.ut{font-size:14px;white-space:nowrap;letter-spacing:-.02em}.u2{display:block;margin-top:4px;font-size:15px;line-height:1.4;color:var(--body)}.u2 small{display:block;font-size:14px;color:var(--mut)}
 @media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}.wc .pt{grid-template-columns:1fr;gap:0}.wc .w{width:134px}.u1{grid-template-columns:122px minmax(0,1fr);gap:8px}}`;
 
@@ -127,7 +133,7 @@ if(failed)return say("span","Couldn’t save that tap. Try again.");if(!w.length
 say("b","Watching: "+w.map(x=>x.n+" "+x.t).join(", "));};
 const post=(g,o)=>fetch("/api/taps",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:g,tap:mine[g].v}),...o});
 const send=async(g,was)=>{const v=mine[g].v;try{const r=await post(g);if(r.status===401){location.href="/";return}if(!r.ok)throw 0;if(mine[g].v===v)mine[g].till=Date.now()+3e4}catch(e){if(mine[g].v!==v)return;mine[g]={v:was,till:Date.now()+3e4};failed=true;show()}};
-D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();return}const b=e.target.closest("[data-to]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,n=v===+b.dataset.to?0:+b.dataset.to,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&D.querySelector(".gh")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.matches(".on")?(r.querySelector(".wc")?3:2):r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show()});
+D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();return}const b=e.target.closest("[data-to]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,n=v===+b.dataset.to?0:+b.dataset.to,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&L.querySelector(".on")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.matches(".on")?(r.querySelector(".wc")?3:2):r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show()});
 when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}L.dataset.keep=""});
 when(window,"pageshow",keep);when(document,"visibilitychange",()=>{if(document.hidden)L.dataset.keep=""});
 new MutationObserver(show).observe(L,{childList:true});show()}`;
