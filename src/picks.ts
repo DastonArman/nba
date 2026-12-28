@@ -69,10 +69,10 @@ export async function outlooks(db: D1Database, ids: string[]): Promise<Map<strin
 }
 
 /** Everything a list of today's games needs: which are picks and why, each team's stars and whether they play, and who tapped what. `stars` is empty when the saved list is too old to trust. */
-export interface Today { picks: Map<string, Pick>; stars: Record<string, Star[]>; /** when ESPN's injury report was last read */ report: string | null; taps: Map<string, Record<string, Tap>> }
+export interface Today { picks: Map<string, Pick>; stars: Record<string, Star[]>; /** when ESPN's injury report was last read */ report: string | null; taps: Map<string, Record<string, Tap>>; /** home minus away as saved before tip; a game without one is missing */ margins: Map<string, number> }
 export async function todaysPicks(env: Env, games: GameRow[], now = new Date()): Promise<Today> {
   const ids = games.map((g) => g.id), [s, o, l, taps] = await Promise.all([todaysStars(env, now), outlooks(env.DB, ids), learnedNow(env, ids), tapsOn(env, ids)]);
-  return { picks: pickGames(games, s?.teams ?? {}, o, l), stars: s?.teams ?? {}, report: s?.report ?? null, taps };
+  return { picks: pickGames(games, s?.teams ?? {}, o, l), stars: s?.teams ?? {}, report: s?.report ?? null, taps, margins: new Map([...o].map(([id, x]) => [id, x.margin])) };
 }
 /** The night as a tap finds it, kept so the learning later sees the same numbers. */
 export const seenNow = (games: GameRow[], picks: Map<string, Pick>): Seen[] => games.map((g) => ({ id: g.id, parts: picks.get(g.id)!.parts, late: isLate(g.start), pick: picks.get(g.id)!.pick }));

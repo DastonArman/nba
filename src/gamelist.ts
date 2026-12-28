@@ -4,7 +4,9 @@
  * both answers are one tap, and a second tap on the same one takes it back.
  * Which games get a yellow edge comes from src/picks.ts, the stars (biggest first, never re-sorted here) from src/stars.ts, and what a tap teaches from src/taps.ts. This file only draws.
  */
-import type { GameRow } from "./live";
+import { groupsOf, nowOf, type Placed } from "./gamenow";
+import { normBare } from "../stats/src/links";
+import type { GameRow, LiveGame } from "./live";
 import type { Today } from "./picks";
 import type { Star } from "./stars";
 import { inksOf, nick } from "./rows";
@@ -40,9 +42,41 @@ function row(g: GameRow, first: boolean, today: Today | null, who: string | null
   return `<div class="pg${edged(ours, taps) ? " our" : ""}${first ? " ft" : ""}${who ? " vt" : ""}"${attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}<a href="/game/${esc(g.id)}">${team("home")}${team("away")}</a>${vote}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }
 
-export function comingUp(games: GameRow[], today: Today | null, who: string | null): string {
+/** `bar` = the line above the bottom bar naming the games you want. Once games are on, the Watch group does that job. */
+export function comingUp(games: GameRow[], today: Today | null, who: string | null, bar = true): string {
   const l = [...games].sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)); if (!l.length) return "";
-  return `<div class="up">${l.map((g, i) => row(g, !i || l[i - 1].start !== g.start, today, who)).join("")}${who ? `<p class="yp" id="yp" aria-live="polite"></p>` : ""}</div>`;
+  return `<div class="up">${l.map((g, i) => row(g, !i || l[i - 1].start !== g.start, today, who)).join("")}${who && bar ? `<p class="yp" id="yp" aria-live="polite"></p>` : ""}</div>`;
+}
+type Full = Map<string, Pick<LiveGame, "why" | "players">>;
+/** A team's stars in a game that has started. The box score beats the injury report: someone with minutes is playing, and someone without any after a quarter isn't. */
+function starsIn(g: GameRow, s: "home" | "away", today: Today | null, full: Full): Star[] {
+  const l = today?.stars[g[s].id] ?? [], f = full.get(g.id), box = f?.players.filter((p) => p.side === s && p.min > 0) ?? []; if (!box.length) return l;
+  const in_ = new Set(box.map((p) => normBare(p.full))), known = g.state === "post" || (f!.why?.diff.at(-1)?.x ?? 0) >= 720;
+  return l.map((m) => (in_.has(normBare(m.name)) ? { ...m, playing: "playing" } : known ? { ...m, playing: "out" } : m));
+}
+/** ESPN's "10:01 - 4th" as "4th, 10:01". */
+const clockOf = (g: GameRow) => (g.state === "post" ? g.detail.replace("/", ", ") || "Final" : g.detail.trim().replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half").replace(/^end of /i, "End "));
+const score = (g: GameRow, s: "home" | "away") => `<strong${g[s].score < g[s === "home" ? "away" : "home"].score ? ' class="lo"' : ""}>${g[s].score}</strong>`;
+
+/**
+ * Home once a game has started (Daston, Dec 28 2026, "Scores and stars", over the same thing in sentences): what to watch now and later, what is unexpected, then the rest as plain scores.
+ * It has to work for someone who never tapped a game, so our picks stand in. What is said about a game, and its group, come from src/gamenow.ts. No graphs here: they are on each game's page.
+ * `keep` = games tapped during this visit ("id:1,id:0"): each stays in the group it was tapped in until the page is opened again, so the next refresh doesn't move it from under a thumb.
+ */
+export function onNow(games: GameRow[], today: Today | null, full: Full, who: string | null, keep: string | null = null): string {
+  const kept = new Map((keep ?? "").split(",").filter((k) => /^\d{6,12}:[01]$/.test(k)).map((k) => [k.split(":")[0], k.endsWith("1")]));
+  const place = (g: GameRow): Placed<GameRow> => { const taps = Object.values(today?.taps.get(g.id) ?? {}), p = today?.picks.get(g.id), dark = tvChips(g).cantWatch, yes = taps.includes(1), win = g.home.score > g.away.score ? "home" : "away";
+    const without = g.state === "post" ? starsIn(g, win, today, full).filter((m) => m.playing === "out" && m.power >= 4).slice(0, 2).map((m) => m.short) : [];
+    return { g, now: g.state === "pre" ? null : nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null, without), want: (g.state === "pre" ? kept.get(g.id) : undefined) ?? edged(!!p?.pick && !dark, today?.taps.get(g.id)), yes, no: !yes && taps.includes(-1), dark, score: p?.score ?? 0 }; };
+  const s = groupsOf(games.map(place)), head = (t: string) => `<h2 class="gh">${t}</h2>`, over = games.every((g) => g.state === "post");
+  const card = ({ g, now, want, dark }: Placed<GameRow>) => { const ink = inksOf(g), tv = tvChips(g), team = (t: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[t])}<b>${esc(nick(g[t]))}</b>${score(g, t)}</span><span class="ps">${starList(starsIn(g, t, today, full))}</span></span>`, where = dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
+    return `<a class="wc${want ? " our" : ""}" href="/game/${esc(g.id)}">${now?.text ? `<b class="wh">${esc(now.text)}</b>` : ""}${team("home")}${team("away")}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></a>`; };
+  const small = (words: boolean) => ({ g, now }: Placed<GameRow>) => { const ink = inksOf(g), team = (t: "home" | "away") => `<span class="us">${teamDot(ink[t])}<span>${esc(nick(g[t]))}</span>${score(g, t)}</span>`;
+    const gone = words ? (["home", "away"] as const).flatMap((t) => starsIn(g, t, today, full)).filter((m) => m.playing === "out" && !now?.text.includes(m.short)).map((m) => m.short) : [];
+    return `<a class="ur" href="/game/${esc(g.id)}"><span class="u1">${team("home")}${team("away")}<span class="ut">${esc(clockOf(g))}</span></span>${words ? `<span class="u2">${esc(now!.text)}${gone.length ? `<small>Out: ${esc(gone.join(", "))}</small>` : ""}</span>` : ""}</a>`; };
+  const later = (l: Placed<GameRow>[]) => comingUp(l.map((x) => x.g), today, who, false), group = (t: string, l: Placed<GameRow>[], words: boolean) => (l.length ? head(t) + l.map(small(words)).join("") : "");
+  const calm = !s.odd.length && s.usual.length && !s.live.some((x) => x.now?.odd) ? `<p class="none">Nothing unexpected${over ? "" : " so far"}.</p>` : "";
+  return `${s.live.length || s.later.length ? head("Watch") + s.live.map(card).join("") + (s.later.length ? `<div class="wl">${later(s.later)}</div>` : "") : ""}${group("Unexpected", s.odd, true)}${calm}${group(over ? "Went as expected" : "Going as expected", s.usual, false)}${group(s.usual.length || s.odd.length || s.live.length ? "Other games" : over ? "Finished" : "Started", s.rest, false)}${s.also.length ? head("Also later") + later(s.also) : ""}`;
 }
 /** How to read the names, and how fresh they are. */
 export function listKey(today: Today | null): string {
@@ -59,10 +93,13 @@ export const LIST_CSS = `.dy{margin:4px 0 6px}.dy button{flex:1}#days[data-on=la
 .no{display:grid;place-items:center;width:28px;height:28px;border-radius:50%}.no svg{width:19px;height:19px}[aria-pressed=true] .no{background:var(--fg);color:#fff}
 .vt[data-v="-1"]>a>span,.vt[data-v="-1"]>.pw{opacity:.42}.pg>a{position:relative}.pg>a:before{content:"";opacity:0;position:absolute;left:-12px;top:11px;bottom:4px;width:4px;border-radius:2px;background:var(--say)}.our>a:before{opacity:1}
 .yp{box-sizing:border-box;height:46px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:0 18px;background:#fff;border-top:1px solid var(--line);font-size:15px;line-height:1.4;color:var(--mut)}.yp>*{white-space:nowrap;overflow-x:auto;scrollbar-width:none}.yp b{color:var(--fg);font-weight:600}
-@media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}}`;
+.wc,.ur{position:relative;display:block;border-top:1px solid var(--line);text-decoration:none}.gh+.wc,.gh+.ur{border-top:0}.wc:active,.ur:active{opacity:.55}.wc{padding:12px 0}.wc.our:before{content:"";position:absolute;left:-12px;top:14px;bottom:14px;width:4px;border-radius:2px;background:var(--say)}.wh{display:block;font-size:17px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}.wc .pt{grid-template-columns:134px minmax(0,1fr);gap:12px}.wc .w{font-size:16px;gap:6px}.wm{display:block;margin-top:6px;font-size:15px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
+.wl{border-top:1px solid var(--line)}.gh+.wl{border-top:0}.wl .pg.ft:first-child,.gh+.up>.pg.ft:first-child{border-top-color:transparent}.none{margin:18px 0 0;font-size:16px;color:var(--body)}
+.ur{padding:11px 0}.u1{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 72px;gap:14px;align-items:center;min-height:22px}.us{display:flex;align-items:center;gap:6px;min-width:0;font-size:16px;font-weight:600;white-space:nowrap}.us strong{margin-left:auto;font-weight:700}.ut{font-size:14px;text-align:right;white-space:nowrap;letter-spacing:-.02em}.u2{display:block;margin-top:4px;font-size:15px;line-height:1.4;color:var(--body)}.u2 small{display:block;font-size:14px;color:var(--mut)}
+@media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}.wc .pt{grid-template-columns:120px minmax(0,1fr);gap:8px}.wc .ps{padding-left:0}.u1{gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 62px}.us{font-size:14.5px;gap:4px;letter-spacing:-.01em}.us .t{display:none}}`;
 
 /** The switch, the taps and the line of wanted games. A tap must not move or cover anything, so the same spot always undoes it (Daston, Dec 27 2026): the line rides above the bottom bar at one fixed height, empty or not (it names the games and when they start, never how long two overlap, which he found not worth showing), and scripts/tap-check.mjs taps every game to prove it. The list replaces itself every 20 seconds, so all of it is put back after each refresh. Only where a game ends up is sent, a moment after the last tap. */
-export const LIST_JS = `{const D=document.getElementById("days"),L=document.getElementById("live"),mine={},wait={};let on=history.state?.day||"today",failed=false;
+export const LIST_JS = `{const D=document.getElementById("days"),L=document.getElementById("live"),mine={},wait={};let on=history.state?.day||"today",failed=false;L.dataset.keep="";
 // kept with this place in the history, so a reload for a new version of the site (or one the phone does by itself) comes back to the same night
 const keep=()=>history.replaceState({...history.state,day:on},"");
 const show=()=>{D.dataset.on=on;D.querySelectorAll(".dy button").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.d===on));if(b.dataset.d==="last")b.firstElementChild.textContent=D.dataset.last});
@@ -72,7 +109,7 @@ if(failed)return say("span","Couldn’t save that tap. Try again.");if(!w.length
 say("b","Watching: "+w.map(x=>x.n+" "+x.t).join(", "));};
 const post=(g,o)=>fetch("/api/taps",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:g,tap:mine[g].v}),...o});
 const send=async(g,was)=>{const v=mine[g].v;try{const r=await post(g);if(r.status===401){location.href="/";return}if(!r.ok)throw 0;if(mine[g].v===v)mine[g].till=Date.now()+3e4}catch(e){if(mine[g].v!==v)return;mine[g]={v:was,till:Date.now()+3e4};failed=true;show()}};
-D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();return}const b=e.target.closest("[data-to]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,n=v===+b.dataset.to?0:+b.dataset.to,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show()});
-when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}});
-when(window,"pageshow",keep);
+D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();return}const b=e.target.closest("[data-to]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,n=v===+b.dataset.to?0:+b.dataset.to,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&D.querySelector(".gh"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show()});
+when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}L.dataset.keep=""});
+when(window,"pageshow",keep);when(document,"visibilitychange",()=>{if(document.hidden)L.dataset.keep=""});
 new MutationObserver(show).observe(L,{childList:true});show()}`;

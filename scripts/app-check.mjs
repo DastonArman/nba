@@ -73,12 +73,14 @@ const tests = {
     await p.evaluate(() => { window.same = true; }); await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); ok(await on() === "last" && await t.same(), "and so does the Games tab"); build = "newest"; await p.evaluate(() => dispatchEvent(new Event("online"))); await reloaded(); ok(await on() === "last", "also when it reloads there", await on());
     await p.click('[data-d="today"]'); await p.reload(); await p.waitForSelector("#days[data-on]"); ok(await on() === "today", "Today is kept the same way"); await t.done();
   },
-  async "the line on home and the two graphs on a game's page"() {
+  async "home during games, and the two graphs on a game's page"() {
     const home = P["/"]; P["/"] = file("homelive");
     try {
-      const t = await visit(), { p } = t, on = () => p.evaluate(() => document.querySelector("#live .sg [data-view][aria-pressed=true]").dataset.view + [...document.querySelectorAll("#live .vm,#live .vw")].filter((x) => x.offsetHeight).every((x) => x.classList.contains(document.querySelector("#live").dataset.chart === "margin" ? "vm" : "vw")));
-      await p.evaluate(() => localStorage.setItem("chart", "wp")); await p.reload(); await p.waitForTimeout(100); ok(await on() === "margintrue", "home opens on the lead, whatever an older version saved", await on());
-      await p.click('#live [data-view="wp"]'); await p.reload(); await p.evaluate(() => { window.same = true; }); await p.waitForTimeout(150); ok(await on() === "wptrue", "home remembers the switch", await on());
+      const t = await visit(), { p } = t, keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), b = p.locator('.wl [data-to="-1"]').first(), id = await b.evaluate((x) => x.closest("[data-g]").dataset.g);
+      ok(await keep() === "", "nothing is held in place before a tap"); await b.click(); ok(await keep() === `${id}:1`, "a tapped game is held in its group while the page is open", await keep());
+      await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await keep() === "", "and sorted again on the next visit", await keep());
+      await p.evaluate(() => { const l = document.getElementById("live"); l.firstElementChild.dataset.mark = 1; dispatchEvent(new Event("scroll")); dispatchEvent(new Event("online")); }); await p.waitForTimeout(600); ok(await p.evaluate(() => !!document.querySelector("#live [data-mark]")), "an update waits while a thumb is moving the page");
+      await p.waitForFunction(() => !document.querySelector("#live [data-mark]"), null, { timeout: 4000 }); ok(true, "and comes right after");
       await p.locator('main a[href^="/game/"]').last().evaluate((a) => a.click()); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.waitForTimeout(150);
       const read = () => p.evaluate(() => ({ t: [...document.querySelectorAll(".gc .ct")].map((x) => x.textContent), h: document.querySelector(".gc").offsetHeight, x: [...document.querySelectorAll(".gc .cur")].map((c) => Math.round(c.getBoundingClientRect().left)), seen: [...document.querySelectorAll(".gc .cv")].filter((c) => c.offsetHeight).length }));
       const was = await read(); ok(was.seen === 2, "a game's page shows both graphs"); const boxes = await p.locator(".gc .wpb").all();

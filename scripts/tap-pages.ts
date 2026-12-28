@@ -19,7 +19,7 @@ const T = [["8", "Pistons", "#1d428a", "18-13"], ["22", "Trail Blazers", "#e03a3
 const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 28, h, m)).toISOString();
 const games = Array.from({ length: 12 }, (_, i) => ({ id: String(401900000 + i), state: "pre", detail: "", start: at([20, 23, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27][i] - 24, i === 8 ? 30 : 0), home: T[(2 * i) % 8], away: T[(2 * i + 1) % 8], tv: i === 3 ? ["NBA TV"] : [] })) as unknown as GameRow[];
 const star = (short: string, playing = "playing") => ({ pid: 0, name: short, short, power: 9, followed: false, playing });
-const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: at(-6), taps: new Map([[games[1].id, { deanna: 1 }]]),
+const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: at(-6), taps: new Map([[games[1].id, { deanna: 1 }]]), margins: new Map(),
   stars: { "24": [star("Wemby", "doubtful"), star("Fox", "out"), star("Harper"), star("Castle")], "25": [star("SGA", "out"), star("Holmgren", "out"), star("Jalen Williams", "out"), star("Hartenstein", "maybe")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe")], "9": [star("Steph")] } } as unknown as Today;
 
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), done = buildReport(inputs, Date.now()), live = { ...done, state: "in", detail: "Q4 4:00" } as typeof done;
@@ -32,12 +32,13 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
 
 (async () => {
   const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, budget = { sonnet_ok: true, haiku_ok: true, follow: true };
-  // two games on, both cut from the saved real one: the visitor trails on the scoreboard of the first while its line is about the chance to win
-  const cut = (id: string, t: number, flip: boolean) => { const w = done.why!, d = w.diff.filter((q) => q.x <= t), l = w.line.filter((q) => q.x <= t), y = d[d.length - 1].y, s = flip ? -1 : 1; const h = 60 + Math.max(0, s * y), a = 60 + Math.max(0, -s * y);
-    return { row: { ...games[0], id, state: "in", detail: "7:12 - 2nd", home: { ...T[flip ? 1 : 0], score: h }, away: { ...T[flip ? 0 : 1], score: a } } as GameRow, full: { ...done, id, state: "in", why: { ...w, diff: d.map((q) => ({ x: q.x, y: s * q.y })), line: l.map((q) => ({ x: q.x, p: flip ? 1 - q.p : q.p })) } } as any }; };
-  const on = [cut("401900100", 1440, false), cut("401900101", 2000, true)], board = [...on.map((g) => g.row), ...games.slice(4)];
+  // a night under way, cut from the saved real game: two games on in Watch, a surprise, normal ones, and games still to come
+  const cut = (id: string, t: number, k: number, home: number, detail: string, state = "in") => { const w = done.why!, d = w.diff.filter((q) => q.x <= t).map((q) => ({ x: q.x, y: Math.round(k * q.y) })), y = d[d.length - 1].y;
+    return { row: { ...games[0], id, state, detail, home: { ...T[home], score: 101 + Math.max(0, y) }, away: { ...T[home + 1], score: 101 + Math.max(0, -y) } } as GameRow, full: { ...done, id, state, players: [], why: { ...w, diff: d } } as any }; };
+  const on = [cut("401900100", 2000, 1, 0, "10:01 - 3rd"), cut("401900101", 2750, 0.3, 2, "2:10 - 4th"), cut("401900102", 1500, -1.2, 4, "End of 2nd"), cut("401900103", 1440, 0.5, 6, "Halftime"), cut("401900104", 2880, 1, 2, "Final/OT", "post"), cut("401900105", 2880, 1, 6, "Final", "post")], board = [...on.map((g) => g.row), ...games.slice(4)];
+  const night = { ...today, margins: new Map([["401900100", 3], ["401900101", 6], ["401900102", 9], ["401900103", 2], ["401900104", -14], ["401900105", 4]]), picks: new Map([...today.picks, ...on.map((g, i) => [g.row.id, { ...today.picks.get(games[1].id)!, score: 30, pick: !i }] as const)]) } as Today;
   const pages: Record<string, Response> = {
-    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), today, new Map(on.map((g) => [g.row.id, g.full])), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night"),
+    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night"),
     home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
     finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false), askBox(factsOf(inputs.espn, live, new Map()))),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, true), answer: questionPage([run], budget, "Daston"),
