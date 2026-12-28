@@ -51,7 +51,7 @@ function world() {
   put("games:next", { at: now.toISOString(), games: COMING });
   put("stars:now", { at: now.toISOString(), report: null, teams: { 6: [113, 116].map((pid) => ({ pid })), 8: [143, 144, 159].map((pid) => ({ pid })) } });
   const rk = (abbr: string, name: string, record: string, place: number, byRecord: number, off: number, def: number) => ({ abbr, name, record, place, byRecord, off, def, rating: 0, moved: 0, color: "#111111" });
-  put("rankings:latest", { v: 1, season: "2026-27", through: "2026-12-27", since: null, teams: [rk("DET", "Pistons", "19-13", 6, 11, 20, 4), rk("DAL", "Mavs", "15-15", 17, 17, 14, 19), rk("SAC", "Kings", "4-26", 29, 30, 28, 29)] });
+  put("rankings:latest", { v: 1, season: "2026-27", through: "2026-12-27", since: null, teams: [rk("DET", "Pistons", "19-13", 6, 11, 20, 4), rk("DAL", "Mavs", "19-11", 11, 8, 5, 13), rk("SAC", "Kings", "4-26", 29, 30, 28, 29)] });
   for (const [p, r] of [["Nate Duncan", "Gold"], ["Sam Vecenie", "Gold"], ["Tim Legler", "Gold"], ["Danny Leroux", "Expert"], ["Zach Lowe", "Expert"], ["Adam Mares", "Expert"]]) k.prepare("INSERT INTO source_ratings VALUES (?,'iq',?)").run(p, r);
   k.exec("INSERT INTO names VALUES ('cooper flagg','person',113),('detroit pistons','team',9)");
   SAID.forEach(([who, sp, c, v, at, show, q], i) => { k.prepare("INSERT INTO sources VALUES (?,?)").run(i, show); k.prepare("INSERT INTO items VALUES (?,?,'live')").run(i, i); k.prepare("INSERT INTO positions VALUES (?,?,'main','ok',?,'player_eval','genuine','speaker','verified',?,?,?)").run(i, i, sp, c, v, at); k.prepare("INSERT INTO position_entities VALUES (?,?,'primary')").run(i, who); k.prepare("INSERT INTO position_quotes VALUES (?,?,'thesis')").run(i, q); });

@@ -831,12 +831,18 @@
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "Leave blowout minutes out (card)", "about": "rankings, after seeing it predicts no better"}]
   },
   {
-   "id": "idea-top5",
-   "name": "The night's 5 best performances",
-   "kind": "idea",
-   "state": "not built",
-   "next": "Measured against each player's own normal.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+   "id": "best-performances",
+   "name": "The night's five best performances: Last night, and the bottom of home during games",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-28", "words": "Make the face image slightly bigger even to be more clear", "about": "the face beside each name"}, {"day": "2026-12-28", "words": "1+4", "about": "five small changes: a face beside the name, and shorter rows without the game's result"}, {"day": "2026-12-28", "words": "With the games (card)", "about": "where it lives: with the games, no page of its own"}, {"day": "2026-12-28", "words": "2 His season (card)", "about": "the look, over one big number and a poster on top"}, {"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}],
+   "proof": "Before it was live (Dec 28): the real picks of Dec 23, 26 and 27, and of Dec 27 at 11:05 PM as if live, drawn by the real code at 390 and 320 px with nothing overlapping, and all 65 faces looked at in the closer crop. The order was checked on 478 games. Not yet seen on a live night.",
+   "estimates": [{"what": "The order: Hollinger's game score plus how far it beat his average this season, at least 18, five earlier games needed. Set by hand", "since": "2026-12-28", "ends": "After two weeks: do the five match the performances people talked about that night?"}],
+   "next": "Look at the first real morning and the first live night. Then faces: only 65 players have a poster, and all five had one on 2 of 50 nights.",
+   "files": ["src/bestfive.ts", "src/charts.ts", "src/playerart.ts"],
+   "pages": ["/games"],
+   "tests": ["scripts/bestfive-test.ts"]
   },
   {
    "id": "idea-halfcourt",

@@ -23,6 +23,9 @@
  * `seasonBars` and `minuteBars`: a player's season small enough to stand beside a headline (part of his pick "Side by side", Dec 28 2026). One bar a game, in the team's
  * color when he played and gray when he didn't. Up is a win and down a loss, as tall as the margin; or as tall as his minutes. The caller's caption gives the numbers.
  *
+ * `seasonDots`: one game against all his others (part of his pick "His season", Dec 28 2026). A gray dot per earlier game, better ones further right, the big dot in the
+ * team's color is this one. The scale is the same for everyone, so a star's usual game sits further right than a role player's.
+ *
  * Say the stat, the season and the last day counted, and which way is better in the line above the chart: the caller writes it.
  */
 import { esc } from "./ui";
@@ -245,3 +248,13 @@ export const minuteBars = (mins: (number | null)[], color: string | null, label:
   const top = Math.max(30, ...mins.map((m) => m ?? 0)), ink = color ? readable(color) : "#0c1220";
   return bars(label, mins.map((m) => { const h = m === null ? 3 : Math.max(4, (m / top) * (BAR_H - 4)); return { y: BAR_H - h, h, ink: m === null ? OFF : ink }; }));
 };
+
+const LOW = -8, HIGH = 46, DOT = 3.4, BIG = 8;
+/** `games`: his earlier games, `me`: this one, all as one number (`gameScore` in src/bestfive.ts). Placed for the narrowest phone, in percent, so on a wider one the dots only move apart. */
+export function seasonDots(games: number[], me: number, color: string | null, label: string): string {
+  const N = 284, x = (v: number) => 9 + ((Math.max(LOW, Math.min(HIGH, v)) - LOW) / (HIGH - LOW)) * (N - 18), at = (v: number) => `${((x(v) / N) * 100).toFixed(2)}%`, put: [number, number][] = [];
+  for (const v of [...games].sort((a, b) => a - b)) { let k = 0; while (put.some(([q, z]) => z === k && Math.abs(q - x(v)) < 2 * DOT + 0.4)) k++; put.push([x(v), k]); }
+  const y = Math.max(20, (Math.max(0, ...put.map((p) => p[1])) + 1) * (2 * DOT + 0.6) + 4);
+  return `<svg class="sdt" width="100%" height="${(y + 3).toFixed(0)}" role="img" aria-label="${esc(label)}"><line x1="0" x2="100%" y1="${y}" y2="${y}"/>${put.map(([q, k]) => `<circle cx="${((q / N) * 100).toFixed(2)}%" cy="${(y - DOT - 1 - k * (2 * DOT + 0.6)).toFixed(1)}" r="${DOT}"/>`).join("")}<circle class="me" cx="${at(me)}" cy="${y - BIG}" r="${BIG}" fill="${color ? readable(color) : "#0c1220"}"/></svg>`;
+}
+export const DOTS_CSS = `.sdt{display:block;margin:8px 0 6px;overflow:visible}.sdt line{stroke:#d5dae1}.sdt circle:not(.me){fill:#b9c0cb}.sdt .me{stroke:#fff;stroke-width:2}`;
