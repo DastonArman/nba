@@ -429,8 +429,9 @@ function wpTitle(g: LiveGame): string {
   const t = nm(g.home.score > g.away.score ? "away" : "home"), best = Math.round(100 * Math.max(...wps(g).map((v) => (g.home.score > g.away.score ? 1 - v : v))));
   return `${t.n}${t.ps} win chance ${best > 50 ? "got as high as" : "never topped"} ${best}%`;
 }
-/** The switch over a game's line, on home and on a game's page: one choice for both, remembered on that phone. */
-const CHART_TABS = `<div class="sg" role="group" aria-label="Chart">${[["wp", "Win chance"], ["margin", "Lead"]].map(([v, name]) => `<button type="button" data-view="${v}" aria-pressed="${v === "wp"}"><span>${name}</span></button>`).join("")}</div>`;
+/** The switch over a game's line. Home shows the lead first, a game's page the win chance; each remembers its own choice on that phone (his picks, Dec 27 2026). */
+const chartTabs = (first: "wp" | "margin") => { const all: ["wp" | "margin", string][] = [["wp", "Win chance"], ["margin", "Lead"]]; if (first === "margin") all.reverse();
+  return `<div class="sg" role="group" aria-label="Chart">${all.map(([v, name]) => `<button type="button" data-view="${v}" aria-pressed="${v === first}"><span>${name}</span></button>`).join("")}</div>`; };
 /** One chart spot, two views. The choice lives on #live (data-chart), outside what the 20-second refresh replaces; win probability shows first (his pick). */
 /** `bands` shades stretches of the game, the same in both views. */
 export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = []): string {
@@ -438,7 +439,7 @@ export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = [
   // what a thumb on the line reads out: the margin after every basket and the win chance, by game second
   const t = (s: "home" | "away") => nick(g[s]), drag = g.why && g.why.diff.length > 2 ? ` data-drag="${esc(JSON.stringify({ home: t("home"), away: t("away"), end: wholeGame(g.why.diff[g.why.diff.length - 1].x) / 0.955, m: g.why.diff.map((q) => [Math.round(q.x), q.y]), w: g.why.line.map((q) => [Math.round(q.x), Math.round(q.p * 100)]) }))}"` : "";
   if (!m || !w) return `<div class="gc"${drag}>${(m || w).replace(/class="cv v[mw]"/, 'class="cv"')}</div>`;
-  return `<div class="gc"${drag}>${CHART_TABS}${w}${m}</div>`;
+  return `<div class="gc"${drag}>${chartTabs("wp")}${w}${m}</div>`;
 }
 
 /** How far apart two teams usually finish, from 13 games on Dec 21-22 2026: the yardstick for how dark a cell gets. */
@@ -563,7 +564,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   const liveRow = (g: GameRow, i: number) => { const f = full.get(g.id), say = f?.why?.edges ? topLines(f, f.why.edges).head : f?.why?.verdict ?? "";
     return i ? resultRow(of(g), href(g), esc(say), g.detail.replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half")) : `<a class="lg" href="${href(g)}"><span class="lh">${names(g)}<span class="ti">${liveWhen(g.detail)}${tv(g)}</span></span>${rowLine(of(g), 132)}${say ? `<span class="hl">${esc(say)}</span>` : ""}</a>`; };
   const head = (t: string) => `<h2 class="gh">${t}</h2>`;
-  const parts = [live.length ? (live.some((g) => twoLines(of(g))) ? `<div class="lvh">${head("On now")}${CHART_TABS}</div>` : head("On now")) + live.map(liveRow).join("") : "",
+  const parts = [live.length ? (live.some((g) => twoLines(of(g))) ? `<div class="lvh">${head("On now")}${chartTabs("margin")}</div>` : head("On now")) + live.map(liveRow).join("") : "",
     pre.length ? (live.length ? head("Later") : "") + comingUp(pre, today, who) : "",
     done.length ? `${live.length + pre.length ? head("Finished") : ""}${done.map((g) => { const f = full.get(g.id); return resultRow(of(g), href(g), esc(f?.why?.verdict ?? ""), /OT/.test(g.detail) ? "Overtime." : ""); }).join("")}` : ""];
   const name = dayName(night, new Date(fetchedAt)), sw = `<div class="sg dy" role="group" aria-label="Which games"><button type="button" data-d="today" aria-pressed="true"><span>${name}</span></button><button type="button" data-d="last" aria-pressed="false"><span>Last night</span></button></div>`;
@@ -571,8 +572,8 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
 }
 
 export const POLL = `{const el=document.getElementById("live"),src=el.dataset.src;
-const chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem("chart",v)}catch(e){}}el.querySelectorAll(".sg button[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"wp")))};
-try{if(localStorage.getItem("chart")==="margin")el.dataset.chart="margin"}catch(e){}chart();
+const kept=el.dataset.kept||"chart",chart=v=>{if(v){el.dataset.chart=v;try{localStorage.setItem(kept,v)}catch(e){}}el.querySelectorAll(".sg button[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===(el.dataset.chart||"wp")))};
+try{const v=localStorage.getItem(kept);if(v==="margin"||v==="wp")el.dataset.chart=v}catch(e){}chart();
 el.addEventListener("click",e=>{const b=e.target.closest(".sg button[data-view]");if(b)chart(b.dataset.view)});
 // a thumb on the line reads out that moment; the line stays put while it is held
 let held=null;const say=e=>{const {box,d}=held,r=box.getBoundingClientRect(),last=d.m[d.m.length-1][0],t=Math.max(0,Math.min(last,(e.clientX-r.left)/r.width*d.end)),at=a=>{let v=a[0];for(const q of a){if(q[0]>t)break;v=q}return v[1]},m=at(d.m),i=t<2880?Math.min(3,Math.floor(t/720)):4+Math.floor((Math.min(t,last-1)-2880)/300),l=i<4?720-(t-i*720):300-(t-2880-(i-4)*300),c=box.querySelector(".cur"),tag=c.firstElementChild;
@@ -690,7 +691,7 @@ export async function gamesPage(env: Env, who: string | null = null, peek = fals
   const prev = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), was = last.includes(`>${nightTitle(prev)}<`) ? "Last night" : "Earlier"; // the last finished night can be days ago
   return homeHtml(board, last, was, await rankLink(env).catch(() => ""));
 }
-export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { css: LIVE_CSS + STORY_CSS + LIST_CSS, script: HASH + POLL + LIST_JS });
+export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board" data-chart="margin" data-kept="chart-home">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { css: LIVE_CSS + STORY_CSS + LIST_CSS, script: HASH + POLL + LIST_JS });
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
