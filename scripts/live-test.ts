@@ -2,7 +2,7 @@
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
 import { shade, boardFragment, parseSummary, parseScoreboard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
 import { tvChips } from "../src/watch";
-import { dayName, LIST_JS } from "../src/gamelist";
+import { dayName, LIST_JS, wanted } from "../src/gamelist";
 import type { Today } from "../src/picks";
 import { minutes, parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
 
@@ -100,16 +100,16 @@ const bh = renderBoard(rows, "20261219", Date.parse("2026-12-19T20:00:00Z"), tod
 ok(bh.includes("<h1>Games</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
 { const at = (id: string) => bh.indexOf(`href="/game/${id}"`), h = (t: string) => bh.indexOf(`<h2 class="gh">${t}</h2>`); ok(h("Watch") < at("2") && at("2") < h("Going as expected") && h("Going as expected") < at("3") && at("3") < at("1") && at("1") < h("Also later") && h("Also later") < at("4"), "once a game is on: what to watch, then the rest with games on now first, then what else is later"); }
 ok(bh.includes('<s>Luka<u> out</u></s>, <i>Reaves?</i>') && bh.includes("<span>Steph</span>"), "stars: out is crossed out, unsure has a ?, in the order given");
-ok(bh.includes("Should be &lt;close&gt;") && !bh.includes("Steph and Luka") && !bh.includes("Not shown"), "one pick marked, a note only on it, never repeating the names in the row, and it can't hold code");
-{ // the yellow edge: our pick, unless someone tapped; a yes from either wins; the same for a visitor, who never sees who tapped
-  const T = (o: Record<string, Record<string, number>>, who: string | null) => { const h = renderBoard(rows, "20261219", 0, { ...today, taps: new Map(Object.entries(o)) as Today["taps"] }, new Map(), who); return [h, ["2", "4"].map((id) => new RegExp(`class="pg our[^>]*><?[^]{0,120}?/game/${id}"`).test(h)).join()] as const; };
-  for (const who of ["daston", null]) ok(T({}, who)[1] === "true,false" && T({ "2": { deanna: -1 }, "4": { daston: 1 } }, who)[1] === "false,true" && T({ "2": { deanna: -1, daston: 1 } }, who)[1] === "true,false", `yellow edge follows the taps, seen by ${who ?? "a visitor"}`, T({}, who)[1]);
-  ok(!/daston|deanna|data-[vxp]=/i.test(T({ "2": { deanna: 1 } }, null)[0]), "a visitor never sees who tapped");
+ok(bh.includes("Our pick: should be &lt;close&gt;") && !bh.includes("Steph and Luka") && !bh.includes("Not shown"), "one pick marked, a note only on it, never repeating the names in the row, and it can't hold code");
+{ // a tap stays on its game before, during and after it, with the name of who tapped (Daston, Dec 28 2026); a visitor never sees any of it
+  const T = (o: Record<string, Record<string, number>>, who: string | null) => renderBoard(rows, "20261219", 0, { ...today, taps: new Map(Object.entries(o)) as Today["taps"] }, new Map(), who), all = { "1": { daston: -1 }, "2": { deanna: 1 }, "3": { daston: 1, deanna: -1 }, "4": { daston: 1 } };
+  const h = T(all, "daston"); for (const [id, v, x, by] of [["1", -1, 0, ""], ["2", 0, 1, "Deanna"], ["3", 1, -1, "Deanna"], ["4", 1, 0, ""]] as const) ok(h.includes(`data-g="${id}" data-v="${v}" data-me="Daston" data-x="${x}" data-by="${by}"`), `game ${id} (${rows.find((r) => r.id === id)!.state}) carries its marks`);
+  ok(!/daston|deanna|data-(?:g|v|x|to|by|me)=|thumb/i.test(T(all, null)), "a visitor sees no marks, no names and nothing to tap"); ok(h.includes("Thumbs up: wants to watch"), "the key says what a thumb means");
+  ok(wanted(true) && !wanted(false) && !wanted(true, { deanna: -1 }) && wanted(false, { daston: 1, deanna: -1 }), "under Watch: a yes from either, or our pick nobody turned down"); ok(!/yellow| our"/.test(h), "no yellow edge");
 }
 ok(bh.includes("No names means no big star") && !renderBoard(rows, "20261219", 0).includes("no big star") && renderBoard(rows, "20261219", 0).includes("Injury news hasn’t loaded"), "no star list: say so, never that a team has none");
 ok(/data-g="2" data-v="1"/.test(bh) && /data-g="2" data-v="-1"/.test(renderBoard(rows, "20261219", 0, today, new Map(), "deanna")), "each person sees their own tap");
-ok((bh.match(/ vt"/g) ?? []).length === 2 && !renderBoard(rows, "20261219", 0, today).includes(' vt"'), "a circle on games that haven't started, none for a visitor");
-ok((bh.match(/data-to="1"/g) ?? []).length === 2 && (bh.match(/data-to="-1"/g) ?? []).length === 2, "a yes and a no on every game");
+ok((bh.match(/data-to="1"/g) ?? []).length === rows.length && (bh.match(/data-to="-1"/g) ?? []).length === rows.length, "a thumb up and a thumb down on every game, started or not");
 { const same = renderBoard([rows[1], { ...rows[3], start: rows[1].start }], "20261219", 0, today); ok((same.match(/<time[^>]*>10:00<\/time>/g) ?? []).length === 1, "one time for games that start together"); }
 ok(dayName("20261219", new Date("2026-12-20T04:00:00Z")) === "Today" && dayName("20261219", new Date("2026-12-20T06:00:00Z")) === "Tonight", "a night that runs past midnight is Tonight");
 ok((() => { try { new Function(LIST_JS); return true; } catch { return false; } })(), "the list's script parses");
