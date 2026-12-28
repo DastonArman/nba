@@ -12,11 +12,11 @@ export const fmtDate = (iso: string | null) =>
 
 /**
  * Site look: "The line", Daston's pick of Dec 27 2026. White, one typeface, black type at a few clear sizes. The picture on a page is the game's line (gameline.ts).
- * Color means one thing each: a team's color is that team, yellow (.mk) is our own judgment, red (--warn) is something broken. Nothing else is colored.
+ * Color means one thing each: a team's color is that team, a word or two on soft gray (--pale) is our own judgment (his pick over yellow, Dec 28 2026), red (--warn) is something broken. Nothing else is colored.
  */
 const CSS = `
 @font-face{font-family:Wix;src:url(${FONT_PATH}) format("woff2");font-weight:400 800;font-display:swap}
-:root{color-scheme:light;--bg:#fff;--card:#fff;--fg:#0c1220;--mut:#5b6474;--body:#3a4352;--line:#e8eaee;--pale:#eef1f5;--chip:#eef1f5;--acc:#0c1220;--say:#ffe14d;--warn:#b3261e;--dock:63px}
+:root{color-scheme:light;--bg:#fff;--card:#fff;--fg:#0c1220;--mut:#5b6474;--body:#3a4352;--line:#e8eaee;--pale:#eef1f5;--chip:#eef1f5;--acc:#0c1220;--warn:#b3261e;--dock:63px}
 @view-transition{navigation:auto}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{-webkit-text-size-adjust:100%}body{overflow-wrap:break-word;margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 Wix,system-ui,sans-serif}
 main{max-width:640px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(var(--dock) + 24px + env(safe-area-inset-bottom))}
@@ -31,7 +31,6 @@ textarea{resize:vertical;min-height:58px}input:focus-visible,textarea:focus-visi
 button,.btn{min-height:44px;padding:10px 20px;border:0;border-radius:22px;background:var(--fg);color:#fff;font:600 16px/1.4 Wix,system-ui,sans-serif;cursor:pointer;text-decoration:none;display:inline-block;touch-action:manipulation}
 button,.btn,.chip,.tag{white-space:nowrap;flex:none}
 button.ghost,.btn.ghost{background:var(--pale);color:var(--fg)}button:disabled{opacity:.45;cursor:default}
-.mk{background:var(--say);color:var(--fg);padding:1px 6px;border-radius:4px;font-weight:600;font-style:normal;box-decoration-break:clone;-webkit-box-decoration-break:clone}mark{background:var(--say);color:inherit}
 .t{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}
 .item{padding:14px 0;border-bottom:1px solid var(--line)}.item a.t{font-size:17px;text-decoration:none}.snip{font-size:15px;color:var(--body);margin-top:3px}
 blockquote{margin:6px 0 0;padding-left:14px;border-left:2px solid var(--line);color:var(--body)}.claim{padding:14px 0;border-bottom:1px solid var(--line)}.none{color:var(--mut)}
