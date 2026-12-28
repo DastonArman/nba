@@ -9,6 +9,7 @@ import type { ShotMap } from "../stats/src/shotmap";
 import { averageOf, SHOT_AREAS, SHOT_CSS, shotChart, shotAbout, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
 import { paceOf, playerGames, teamGames, type PlayerGame, type TeamGame } from "./gamelog";
 import { seasonOf } from "./live";
+import { ASKS_GAME } from "./gamenotes";
 import { nick } from "./rows";
 import { placeIn, teamNumbers, type Counts } from "../stats/src/teamnums";
 
@@ -30,12 +31,14 @@ const GROUP = /\b(bigs?|big m[ae]n|centers?|forwards?|wings?|guards?|point guard
 /** He asks how things have changed this season. */
 const CHANGED = /\b(trend\w*|lately|recent(?:ly)?|slump\w*|streak\w*|turn(?:ed|ing)? (?:it |things |their season |his season )?around|improv\w*|declin\w*|regress\w*|fall(?:en|ing)? (?:off|apart)|fell (?:off|apart)|collaps\w*|chang(?:e|ed|ing)|(?:getting|gotten|got|become|been) (?:any |much |a lot )?(?:better|worse)|struggl\w*|wrong with|heat(?:ed|ing) up|cool(?:ed|ing) off|over the (?:course of the )?season|as the season|month (?:by|to) month|still (?:good|bad|elite)|anymore|hot|cold)\b/i;
 /** He looks back past this season, so the chart goes by season. */
+const SEASON = /\b(?:season|year|lately|so (?:many|much|often)|all the time|keeps?)\b/i;
 const LOOKS_BACK = /\b(careers?|last (?:year|season)|(?:past|previous|recent|other) (?:years|seasons)|by season|each season|every season|over the years|year[- ]over[- ]year|all[- ]time|ever|prime|(?:since|in|from) (?:19|20)\d\d)\b/i;
 /** Fewer games than this and the first ten and the last ten are mostly the same games. */
 const ENOUGH = 15;
 
 export async function chartFor(question: string, plan: Plan, subjects: string[], qs: Qs | null, qk: Qs | null = null, now = new Date()): Promise<Chart | null> {
   if (!qs || plan.kind === "didhe" || plan.kind === "injury") return null;
+  if (ASKS_GAME.test(question) && !SEASON.test(question)) return null; // one game: a season chart says nothing about it
   const teams = subjects.filter((s) => TEAMS_FULL.includes(s)), players = subjects.filter((s) => !TEAMS_FULL.includes(s));
   if (players.length === 1 && !(teams.length > 1)) return playerChart(question, players[0], qs, qk, now);
   if (players.length) return null;

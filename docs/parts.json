@@ -210,7 +210,7 @@
    "bar": 1,
    "proof": "All 14 team stats for all 30 teams at 320, 360, 390, 430, 560, 700 and 1100 px: no overlapping or cut-off label. Eight cases looked at by eye at 390 px, and tapping a dot moves nothing.",
    "estimates": [{"what": "An outlier is a team more than 1.5 standard deviations from average, a cutoff set by eye", "since": "2026-12-27", "ends": "Stays unless it names too many or too few teams"}],
-   "next": "Look at it on the first live brief that uses it. Then the next charts, one at a time from mocks: two teams compared.",
+   "next": "First live brief with it (Dec 28, Houston first in offense) checked: numbers and title right. Then the next charts, one at a time from mocks: two teams compared.",
    "files": ["src/charts.ts"],
    "tests": ["scripts/charts-test.ts"],
    "daston": [{"day": "2026-12-27", "words": "hard to understand who the outlier teams are and what the actual range of values is, and what the timeframe is", "about": "the brief's old dot chart"}, {"day": "2026-12-27", "words": "i dont want a bracket for 1 team", "about": "round five"}, {"day": "2026-12-27", "words": "instead of the range at each end, just show the min/max value", "about": "round six"}, {"day": "2026-12-27", "words": "This is great now!", "about": "round seven, Names lead"}]
@@ -224,7 +224,7 @@
    "bar": 1,
    "proof": "Twelve real seasons (teams, players, 82 games, by season) at 320, 360, 390, 430 and 700 px: no overlapping or cut-off label, looked at by eye at 390 px. Seven teams' numbers worked out from the live database land within 0.7 of PBPStats' season averages.",
    "estimates": [{"what": "Possessions in one game come from the box score, scaled to PBPStats' season pace", "since": "2026-12-27", "ends": "Stays: nobody publishes them free per game"}],
-   "next": "Look at the first real answers that use it. Then offer it to the brief for a team whose rank has moved.",
+   "next": "First real answer (Dec 27, how the Rockets have changed) read: right chart, right numbers. Next, offer it to the brief for a team whose rank has moved.",
    "files": ["src/charts.ts", "src/gamelog.ts"],
    "tests": ["scripts/charts-test.ts", "scripts/report-test.ts"],
    "daston": [{"day": "2026-12-27", "words": "I think every game, but i do want more of some kind of gridlines and x and y axis", "about": "round one"}, {"day": "2026-12-27", "words": "1 and 2", "about": "round three: numbers at the right edge, and where the line started"}]
@@ -348,7 +348,7 @@
    "name": "Charts inside answers",
    "kind": "page",
    "state": "not checked",
-   "next": "Look at five saved ones on a phone. The columns of 30 teams are still the old drawing: give them a house chart.",
+   "next": "Look at five saved ones on a phone. The columns of 30 teams are still the old drawing: give them a house chart. They sat under two answers on why the Rockets lost one game (Dec 27); since Dec 28 a question about one game gets no season chart.",
    "files": ["src/answerchart.ts"],
    "tests": ["scripts/answerpack-test.ts"]
   },
