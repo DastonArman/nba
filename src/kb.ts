@@ -626,6 +626,65 @@ async function p1Est(env: Env, items: Awaited<ReturnType<typeof testItems>>) {
   return estUsd((r?.c ?? 0) + items.length * 800, items.length * 3500) * 1.5;
 }
 
+// ---------- refill: topic blocks that lost every take to a broken reply ----------
+/** Live blocks with no takes whose saved reply was not valid JSON. The model is asked again for these blocks only. */
+export async function refillBlocks(env: Env): Promise<{ id: number; item_id: number; start_seg: number }[]> {
+  const rows = await all<{ id: number; item_id: number; start_seg: number }>(env, "SELECT b.id, b.item_id, b.start_seg FROM topic_blocks b JOIN items i ON i.id = b.item_id WHERE i.ep_status = 'live' AND NOT EXISTS (SELECT 1 FROM positions p WHERE p.block_id = b.id AND p.variant = 'main') AND EXISTS (SELECT 1 FROM kb_results r WHERE r.custom_id = 'b' || b.id AND r.processed = 1 AND r.pass != 'refill') ORDER BY b.id");
+  const out: typeof rows = [];
+  for (let k = 0; k < rows.length; k += 20) {
+    const part = rows.slice(k, k + 20), texts = new Map((await all<{ custom_id: string; text: string }>(env, "SELECT custom_id, text FROM kb_results WHERE custom_id IN (SELECT value FROM json_each(?))", JSON.stringify(part.map((r) => "b" + r.id)))).map((r) => [r.custom_id, r.text]));
+    for (const r of part) if (texts.has("b" + r.id) && !parseJson(texts.get("b" + r.id)!)) out.push(r);
+  }
+  return out;
+}
+/** One step: ask (one batch), wait, then write each block's takes through the same gates as any episode. Takes are written a block at a time, so every other block,
+ *  the outline and the episode summary stay as they are. The old replies are replaced by the new ones. */
+export async function refillStep(env: Env): Promise<Step> {
+  const b = await one<{ pass: string; batch_id: string; status: string; est_usd: number }>(env, "SELECT pass, batch_id, status, est_usd FROM kb_batches WHERE pass = 'refill'");
+  if (!b) {
+    const blocks = await refillBlocks(env); if (!blocks.length) return { action: "refill: nothing to do", usd: 0 };
+    const SYS = await p2Sys(env), priors = await all<Prior>(env, "SELECT speaker, notes FROM speaker_priors"), reqs: { custom_id: string; params: any }[] = []; let chars = 0;
+    for (const itemId of [...new Set(blocks.map((x) => x.item_id))]) {
+      const it = await one<{ show: string; title: string; published_at: string }>(env, "SELECT s.name show, i.title, i.published_at FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?", itemId); if (!it) continue;
+      const turns = await loadTurns(env, itemId), bl = await all<any>(env, "SELECT * FROM topic_blocks WHERE item_id = ? ORDER BY idx", itemId);
+      const outline = bl.map((x) => `(${x.start_n}-${x.end_n}) ${x.outline || x.title}`).join(" | ").slice(0, 3000);
+      for (const x of bl.filter((y) => blocks.some((z) => z.id === y.id))) {
+        const u = buildP2(itemMeta(it), { s: x.start_n, e: x.end_n, title: x.title, entities: JSON.parse(x.entities), concepts: JSON.parse(x.concepts), tone: x.tone ?? "", outline: x.outline ?? "" }, turns, outline, priors);
+        chars += u.length + SYS.length; reqs.push({ custom_id: `b${x.id}`, params: body(SYS, u, 16000) });
+      }
+    }
+    await run(env, "INSERT OR REPLACE INTO kb_report (key, value) VALUES ('refill:blocks', ?)", JSON.stringify(blocks));
+    return submit(env, "refill", reqs, estUsd(chars, reqs.length * 3500) * 1.5);
+  }
+  if (b.status === "submitted") return poll(env, b);
+  if (b.status === "ingested") {
+    // a block that was removed or made again while the batch ran is not the block that was asked about: its reply is dropped
+    const asked: { id: number; item_id: number; start_seg: number }[] = JSON.parse((await one<{ value: string }>(env, "SELECT value FROM kb_report WHERE key = 'refill:blocks'"))?.value ?? "[]");
+    const now = new Map((await all<{ id: number; item_id: number; start_seg: number }>(env, "SELECT id, item_id, start_seg FROM topic_blocks WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(asked.map((x) => x.id)))).map((x) => [x.id, x]));
+    const gone = asked.filter((x) => now.get(x.id)?.item_id !== x.item_id || now.get(x.id)?.start_seg !== x.start_seg).map((x) => "b" + x.id);
+    if (gone.length) await run(env, "UPDATE kb_results SET processed = 1 WHERE pass = 'refill' AND processed = 0 AND custom_id IN (SELECT value FROM json_each(?))", JSON.stringify(gone));
+    const s = await processP2(env, [], "refill"); if (s) return { ...s, action: "refill: " + s.action };
+    const got = await one<{ n: number; blocks: number }>(env, "SELECT COUNT(*) n, COUNT(DISTINCT block_id) blocks FROM positions WHERE variant = 'main' AND block_id IN (SELECT value FROM json_each(?))", JSON.stringify(asked.map((x) => x.id)));
+    await batch(env, [
+      env.DB.prepare("UPDATE kb_batches SET status = 'done', pass = ? WHERE pass = 'refill'").bind(`refill_${Math.floor(Date.now() / 1000)}`),
+      env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('refill:last', ?)").bind(JSON.stringify({ at: new Date().toISOString(), asked: asked.length, dropped: gone.length, blocks_with_takes: got?.blocks ?? 0, takes: got?.n ?? 0 })),
+    ]);
+    return { action: `refill finished: ${got?.n ?? 0} takes in ${got?.blocks ?? 0} of ${asked.length} blocks`, usd: 0 };
+  }
+  return { action: "refill: nothing to do", usd: 0 };
+}
+/** Started by hand (one job row, kind kb_refill). Runs until the batch is written, then stops. */
+export const REFILL_HANDLER: Handler = {
+  estimate: () => 0.15,
+  async run(env, payload) {
+    const t0 = Date.now(); let s = await refillStep(env), k = 0;
+    while (/^refill: p2 processed/.test(s.action) && k < 3 && Date.now() - t0 < 12000) { k++; const x = await refillStep(env); x.usd += s.usd; s = x; }
+    const n = (Number(payload?.n) || 0) + 1;
+    if (!/nothing to do|refill finished/.test(s.action) && n < 2000) await enqueue(env, "kb_refill", "main", String(n).padStart(4, "0"), { n }, { run_after: Math.floor(Date.now() / 1000) + (s.waiting ? 120 : 5) });
+    return { result: s, usd: s.usd, vendor: "anthropic", model: KB_MODEL };
+  },
+};
+
 /** Job-queue handler: one advance() per tick. Re-enqueues itself until the run is complete. */
 export const KB_HANDLER: Handler = {
   estimate: () => 0.15, // worst case per action; the ledger records the real per-action spend on completion
