@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { answerHtml, answerOf, askBox, checkAnswer, factsOf, gameAskRoute, numberAnswer, whenOf } from "../src/gameask";
 import { loadGame, renderGame, seasonLines } from "../src/live";
-import { usdOf } from "../src/spend";
 
 let n = 0, bad = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
 const ID = "401909097", snap = JSON.parse(gunzipSync(readFileSync("scripts/fixtures/live-401909097.json.gz")).toString()), now = new Date("2026-12-25T19:30:00Z");
@@ -44,6 +43,5 @@ const comp = snap.g.header.competitions[0], fetcher = (async (u: string) => new 
   ok((await post({ id: "401900001", q: "Who is up?" })).status === 404 && (await post({ id: "x", q: "Who is up?" })).status === 400 && (await post({ id: ID, q: "a" })).status === 400, "only a game on today's list, only a real question");
   res = await post({ id: ID, q: "Why?!" }, async () => { throw new Error("down"); }); ok(res.status === 502 && rows.at(-1)!.includes("error"), "a failure says so and is kept");
   off = true; ok((await post({ id: ID, q: "Who is up?" })).status === 404, "the switch closes it"); off = false;
-  ok(usdOf("anthropic/claude-haiku-5.5", { input_tokens: 1e4, output_tokens: 1e3 }) === usdOf("claude-haiku-5-5", { input_tokens: 1e4, output_tokens: 1e3 }), "the same model costs the same by either name");
   console.log(`gameask: ${n - bad}/${n} ok`); process.exit(bad ? 1 : 0);
 })();

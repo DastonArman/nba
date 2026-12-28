@@ -2,7 +2,7 @@
  * Asking a question on a live game's page (Daston, Dec 27 2026: the box at the bottom of the page, which the Ask tab jumps to).
  *
  * The answer comes from the game alone, so it takes seconds: code works out the facts from ESPN's box score and plays (who is on the floor, fouls, the score with and
- * without each player, runs), Haiku only picks and words them, and code drops any line with a number the facts don't hold. "Who is number 24?" is answered by code, free.
+ * without each player, runs), a model only picks and words them, and code drops any line with a number the facts don't hold. "Who is number 24?" is answered by code, free.
  * Season, news and expert questions belong to Ask, which every answer links to.
  *
  * jobs_settings `live_ask` = off hides the box and closes the route. Every answer is a row in chat_runs, with the facts it was given in `trace`.
@@ -17,6 +17,7 @@ import { inShort } from "./shortnames";
 import { nick } from "./rows";
 import { aiOf, isSpendStop, payer, usdOf } from "./spend";
 import { esc } from "./ui";
+import { readChat } from "./writertest";
 
 const other = (s: HA): HA => (s === "home" ? "away" : "home");
 const SIDES = ["home", "away"] as const;
@@ -186,30 +187,29 @@ export function checkAnswer(raw: any, f: GameFacts, q: string): { a: Answer | nu
   return { a: head && ok(head) ? { head, points } : null, dropped };
 }
 
-export type AskModel = (user: string) => Promise<{ data: any; usd: number }>;
-const WAIT_MS = 15_000, late = <T>(p: Promise<T>) => { let t: ReturnType<typeof setTimeout>; return Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("the model took too long")), WAIT_MS); })]).finally(() => clearTimeout(t)); };
-/** Haiku, straight from Anthropic. A test copy has no key, so there the same model answers through Cloudflare. */
-export const askHaiku = (env: Env): AskModel => async (user) => {
-  if (env.ANTHROPIC_API_KEY) return callHaiku(env, ASK_SYSTEM, user, ASK_SCHEMA);
-  const ai = aiOf(env), model = "anthropic/claude-haiku-5.5"; if (!ai) throw new Error("no model to ask");
-  const r = await ai.run(model, { max_tokens: 1500, system: ASK_SYSTEM, thinking: { type: "disabled" }, output_config: { effort: "low", format: { type: "json_schema", schema: ASK_SCHEMA } }, messages: [{ role: "user", content: user }] }, { gateway: { id: "default" } });
-  return { data: JSON.parse((r?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("")), usd: usdOf(model, r?.usage) ?? 0 };
+export type AskModel = (user: string) => Promise<{ data: any; usd: number; model?: string }>;
+const late = <T>(p: Promise<T>, ms: number) => { let t: ReturnType<typeof setTimeout>; return Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("the model took too long")), ms); })]).finally(() => clearTimeout(t)); };
+/**
+ * Terra writes it. In a trial on five live games (Dec 27 2026) Haiku was as fast without thinking but muddled whose number was whose, and took 4 to 10 seconds with it;
+ * Terra took 3 to 5 and got them right, at about half a cent. Haiku steps in when Terra fails.
+ */
+const TERRA = "openai/gpt-6.1-terra";
+export const askWriter = (env: Env): AskModel => async (user) => {
+  const ai = aiOf(env);
+  try {
+    if (!ai) throw new Error("no AI binding");
+    const r = await late(ai.run(TERRA, { messages: [{ role: "system", content: ASK_SYSTEM }, { role: "user", content: user }], max_completion_tokens: 3000, reasoning_effort: "low", response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: ASK_SCHEMA } } }, { gateway: { id: "default" } }), 9000);
+    return { data: JSON.parse(readChat(r).text), usd: usdOf(TERRA, r?.usage) ?? 0, model: TERRA };
+  } catch (e) { if (isSpendStop(e)) throw e; console.warn("ask a game, first writer failed:", e); return { ...(await callHaiku(env, ASK_SYSTEM, user, ASK_SCHEMA)), model: "claude-haiku-5-5" }; }
 };
-/** TRIAL, test copies only, comes out before this is merged: the same question to three writers. */
-const trial = (env: Env, how: unknown): AskModel | null => env.TEST_COPY !== "1" || typeof how !== "string" ? null : async (user) => {
-  const ai = aiOf(env)!;
-  if (how.startsWith("terra")) { const model = "openai/gpt-6.1-terra", r = await ai.run(model, { messages: [{ role: "system", content: ASK_SYSTEM }, { role: "user", content: user }], max_completion_tokens: 3000, reasoning_effort: how.split("-")[1] ?? "low", response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: ASK_SCHEMA } } }, { gateway: { id: "default" } }); return { data: JSON.parse(r?.choices?.[0]?.message?.content ?? ""), usd: usdOf(model, r?.usage) ?? 0 }; }
-  const model = "anthropic/claude-haiku-5.5", r = await ai.run(model, { max_tokens: 6000, system: ASK_SYSTEM, thinking: { type: "adaptive" }, output_config: { effort: how.split("-")[1] ?? "low", format: { type: "json_schema", schema: ASK_SCHEMA } }, messages: [{ role: "user", content: user }] }, { gateway: { id: "default" } });
-  return { data: JSON.parse((r?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("")), usd: usdOf(model, r?.usage) ?? 0 };
-};
-export async function answerOf(f: GameFacts, j: any, q: string, ask: AskModel): Promise<{ a: Answer; usd: number; by: "code" | "model"; dropped: string[] }> {
+export async function answerOf(f: GameFacts, j: any, q: string, ask: AskModel): Promise<{ a: Answer; usd: number; by: string; dropped: string[] }> {
   const quick = numberAnswer(q, f, j); if (quick) return { a: quick, usd: 0, by: "code", dropped: [] };
-  const base = `THE GAME\n${f.text}\n\nTHE QUESTION\n${q}`; let usd = 0; const dropped: string[] = [];
+  const base = `THE GAME\n${f.text}\n\nTHE QUESTION\n${q}`; let usd = 0, by = "none"; const dropped: string[] = [];
   for (const more of ["", "\n\nYour last answer used a number that isn't in the facts. Answer again using only numbers copied from them, or none."]) {
-    const r = await late(ask(base + more)), c = checkAnswer(r.data, f, q); usd += r.usd; dropped.push(...c.dropped);
-    if (c.a) return { a: c.a, usd, by: "model", dropped };
+    const r = await late(ask(base + more), 20_000), c = checkAnswer(r.data, f, q); usd += r.usd; by = r.model ?? "model"; dropped.push(...c.dropped);
+    if (c.a) return { a: c.a, usd, by, dropped };
   }
-  return { a: { head: "I couldn’t work that one out from the game.", points: [] }, usd, by: "model", dropped };
+  return { a: { head: "I couldn’t work that one out from the game.", points: [] }, usd, by, dropped };
 }
 
 /* ---------- the page ---------- */
@@ -250,17 +250,17 @@ export async function gameAskRoute(req: Request, env: Env, user: Asker, o: { fet
   if (!(await onBoard(id, fetcher, now))) return reply({ error: "That game isn’t on today’s list." }, 404);
   let f: GameFacts, j: any; try { ({ f, j } = await factsNow(env, id, fetcher, now)); } catch (e) { console.warn("ask a game, not read:", e); return reply({ error: "ESPN isn’t answering. Try again in a minute." }, 502); }
   if (f.g.state === "pre") return reply({ error: "This game hasn’t started yet." }, 409);
-  const kept = async (status: string, a: Answer | null, usd: number, more: object, error: string | null) => { // the answer is shown even when it can't be saved
+  const kept = async (status: string, a: Answer | null, usd: number, more: object, error: string | null, by = "none") => { // the answer is shown even when it can't be saved
     try {
       await ensureChat(env); const text = a ? `**${a.head}**${a.points.map((p) => `\n- ${p}`).join("")}` : null;
-      const r = await env.DB.prepare("INSERT INTO chat_runs (qid, user_id, question, model, tools_mode, at, status, answer, answer_plain, sources, trace, usd, ms, error) VALUES (0, ?, ?, 'claude-haiku-5-5', 'game', ?, ?, ?, ?, '[]', ?, ?, ?, ?)")
-        .bind(user.id, `${q} (${nick(f.g.away)} at ${nick(f.g.home)}, ${f.when})`, Math.floor(t0 / 1000), status, text, text?.replace(/\*\*/g, "") ?? null, JSON.stringify([{ step: "game", id, facts: f.text, ...more }]), usd, Date.now() - t0, error).run();
+      const r = await env.DB.prepare("INSERT INTO chat_runs (qid, user_id, question, model, tools_mode, at, status, answer, answer_plain, sources, trace, usd, ms, error) VALUES (0, ?, ?, ?, 'game', ?, ?, ?, ?, '[]', ?, ?, ?, ?)")
+        .bind(user.id, `${q} (${nick(f.g.away)} at ${nick(f.g.home)}, ${f.when})`, by, Math.floor(t0 / 1000), status, text, text?.replace(/\*\*/g, "") ?? null, JSON.stringify([{ step: "game", id, facts: f.text, ...more }]), usd, Date.now() - t0, error).run();
       await env.DB.prepare("UPDATE chat_runs SET qid = id WHERE id = ?").bind(r.meta.last_row_id).run();
     } catch (e) { console.warn("ask a game, not saved:", e); }
   };
   try {
-    const r = await answerOf(f, j, q, o.ask ?? trial(payer(env, "home"), (d as any)?.how) ?? askHaiku(payer(env, isVisitor(user.id) ? "visitor" : "home")));
-    await kept("ok", r.a, r.usd, { by: r.by, how: (d as any)?.how, dropped: r.dropped }, null);
+    const r = await answerOf(f, j, q, o.ask ?? askWriter(payer(env, isVisitor(user.id) ? "visitor" : "home")));
+    await kept("ok", r.a, r.usd, { by: r.by, dropped: r.dropped }, null, r.by);
     return reply({ html: answerHtml(q, f.when, r.a, f.g) });
   } catch (e) {
     console.warn("ask a game failed:", e); await kept("error", null, (e as { usd?: number }).usd ?? 0, {}, String(e).slice(0, 300));
