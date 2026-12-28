@@ -58,6 +58,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   // the strip behind the iPhone's clock: a real, solid, fixed element outside the swapped part, or iOS lays a blur over the first heading (src/app.ts, CLOCK)
   for (const [k, r] of [["home", homeHtml("", "", "")], ["news", newsHtml(d, new Date(), true)], ["sign in", loginPage()]] as const) ok(/<\/main>[\s\S]*<div id="clock" aria-hidden="true"><\/div>/.test(await r.text()), `${k}: has the strip behind the clock`);
   ok(/#clock\{position:fixed;z-index:3;top:0;left:0;right:0;height:env\(safe-area-inset-top\);background:var\(--bg\)\}/.test(gh) && !/body:{1,2}before/.test(gh), "that strip is solid, full width and not a :before, which WebKit can't see");
+  ok(/display-mode:standalone\)\{#clock\{[^}]*\}@supports\(animation-timeline:scroll\(\)\)\{#clock:after\{[^}]*background:inherit;pointer-events:none/.test(gh), "its lower edge fades in the page's own color, on the home screen only, and never takes a tap");
   ok(!loose(MOTION_JS).length && !/<\/script/i.test(MOTION_JS) && !/infinite/.test(MOTION_CSS + MOTION_JS) && MOTION_JS.includes("prefers-reduced-motion"), "small animations run once, leave nothing running, and are off with Reduce Motion");
   ok(!/<\/script/i.test(APP_JS), "the page kept for no signal can't end the script it sits in");
   // Lion moving (src/lionlive.ts)
