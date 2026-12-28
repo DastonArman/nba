@@ -43,6 +43,15 @@ async function visit(path = "/", o = {}) {
 }
 
 const tests = {
+  /** Pull to refresh (src/motion.ts): one small ball, one fetch, and the page back where it was. */
+  async "pull to refresh"() {
+    const t = await visit("/", { motion: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    const drag = async (x, y, dx, dy) => { await T("touchStart", x, y); for (let i = 1; i <= 8; i++) await T("touchMove", x + dx * i / 8, y + dy * i / 8); }, still = () => p.evaluate(() => !document.querySelector("main").style.transform && !document.querySelector(".pull")), board = () => hits.filter((h) => h.startsWith("/api/live/board")).length;
+    await p.waitForTimeout(400); hits = []; await drag(150, 140, 0, 160); ok(!await still() && await p.locator(".pull").count() === 1, "the ball follows the thumb"); await T("touchEnd"); await p.waitForTimeout(500); ok(board() === 1, "letting go asks for the scores once", board()); await p.waitForTimeout(1100); ok(await still(), "and the page goes back");
+    hits = []; await drag(150, 140, 0, 40); await T("touchEnd"); await p.waitForTimeout(400); ok(!board() && await still(), "a short pull does nothing"); await drag(150, 140, 120, 30); ok(await still(), "a sideways swipe does nothing"); await T("touchEnd"); await drag(8, 140, 0, 160); ok(await still(), "nor does one from the edge"); await T("touchEnd"); await p.waitForTimeout(200);
+    await p.evaluate(() => scrollTo(0, 200)); await drag(150, 300, 0, 60); ok(await still(), "nor does scrolling up from the middle of the page"); await T("touchEnd"); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300);
+    down = true; await drag(150, 140, 0, 160); await T("touchEnd"); await p.waitForTimeout(1600); ok(await still() && await t.same(), "with no signal it closes and stays as it was"); down = false; ok(!t.errors.length, "no errors", t.errors.join()); await p.context().close();
+  },
   /** src/motion.ts: each small animation runs once, for a real change, moves nothing beside it and leaves the page exactly as the server drew it. */
   async "small animations"() {
     for (const motion of [true, false]) {
