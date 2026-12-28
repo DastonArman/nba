@@ -80,7 +80,7 @@ export const ROT_CSS = `
 .rot .bn{border-top:1px dashed #d5dae1;margin-top:3px;padding-top:3px}
 .rot .ax{font-size:14px;color:var(--mut);margin-top:4px}.rot .ax div{display:grid;text-align:center}
 .rot .rl svg{display:block;width:100%;height:110px;background:var(--pale)}.rot .rl span{font-size:14px;color:var(--mut);line-height:1.02}
-.rot .r.dim .nm{color:#a3abb8;font-weight:400}.rot .r.dim .tk i{opacity:.25}`;
+.rot .hold.drag .r .nm{color:var(--fg);font-weight:700}.rot .hold.drag .r.dim .nm{color:#a3abb8;font-weight:400}.rot .hold.drag .r.dim .tk i{opacity:.25}`;
 
 /** The thumb, inside POLL: `rot` is what is held, and the page is not redrawn while it is. */
 export const ROT_JS = `let rot=null;const rsay=e=>{const {d,svg,hold,c3,rd,rows}=rot,r=svg.getBoundingClientRect(),h=hold.getBoundingClientRect(),t=Math.max(0,Math.min(d.now-1,(e.clientX-r.left)/r.width*d.end));let m=0;for(const q of d.m){if(q[0]>t)break;m=q[1]}
