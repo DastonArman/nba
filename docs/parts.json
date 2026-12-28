@@ -357,6 +357,7 @@
    "name": "Quotes shown while an answer is written",
    "kind": "page",
    "state": "not checked",
+   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Not yet watched on a phone.",
    "next": "Watch one question from start to finish on a phone.",
    "files": ["src/nuggets.ts", "src/chatui.ts"],
    "tests": ["scripts/nuggets-test.ts"]
