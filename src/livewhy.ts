@@ -52,7 +52,7 @@ export function parsePlays(j: any, homeId: string): Ev[] {
     } else if (/offensive rebound/i.test(type)) k = "oreb";
     else if (/defensive rebound/i.test(type)) k = "dreb";
     else if (TO.test(type)) k = "to";
-    else if (/foul/i.test(type) && !/technical/i.test(type)) k = "foul";
+    else if (/foul|^offensive charge/i.test(type) && !/technical/i.test(type)) k = "foul";
     const sub: Ev["sub"] = /substitution/i.test(type) && p.participants?.length === 2 ? [who, String(p.participants[1]?.athlete?.id ?? "")] : undefined;
     const period = +(p.period?.number ?? 0) || 1, clock = String(p.clock?.displayValue ?? "0:00");
     out.push({ id: String(p.id ?? ""), k, side, who, made: !!p.scoringPlay, pts: p.scoringPlay ? +p.scoreValue || 0 : 0, paint, sub, t: tOf(period, clock), period, clock, home: +p.homeScore || 0, away: +p.awayScore || 0 });
@@ -544,7 +544,7 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   if (Math.abs(cur - old) >= MOVE || Math.sign(cur) !== Math.sign(old) || (Math.abs(old) <= 3 ? Math.abs(cur) > 5 : Math.abs(cur) <= 1)) return fresh;
   const ids = new Set(evs.map((e) => e.id)), brk = cut % 720 === 0 && cut <= 2880, period = cut < 2880 ? Math.floor(cut / 720) + (brk ? 0 : 1) : brk ? 4 : 5 + Math.floor((cut - 2880) / 300);
   const left = period <= 4 ? period * 720 - cut : 2880 + (period - 4) * 300 - cut, clock = mmss(left);
-  const at = explain({ ...g, period, clock, evs, wp: g.wp.filter((w) => ids.has(w.id)), home: { ...g.home, score: l.home }, away: { ...g.away, score: l.away } });
+  const at = explain({ ...g, period, clock, evs, counted: undefined /* live it is every play so far, which made this read a new one on every basket */, wp: g.wp.filter((w) => ids.has(w.id)), home: { ...g.home, score: l.home }, away: { ...g.away, score: l.away } });
   if (!at || (/whole gap/.test(at.verdict) && full.parts.threes * Math.sign(cur) < Math.abs(cur))) return fresh;
   // the live win chance is on the page, so a model line that no longer matches it can't wait either
   const model = (v: string) => v.match(/ESPN's model[^.]*\./)?.[0]; if (model(at.verdict) && model(at.verdict) !== model(full.verdict)) return fresh;
@@ -552,7 +552,10 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   // so are the numbers: which reasons are shown waits, what each one says doesn't. A reason that no longer holds is gone, and if the headline rests on it the whole read is done again
   const current = new Map(full.rows.map((r) => [`${r.side} ${r.key}`, r])), rows = at.rows.flatMap((r) => current.get(`${r.side} ${r.key}`) ?? []);
   if (!rows.length || at.cites.some((c) => !rows.some((r) => r.f === c.f && r.side === c.side))) return fresh;
-  return { ...full, verdict, edges: at.edges, note: at.note, rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: now - cut < 1 ? null : brk ? (period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` };
+  // a monster game's points are a number too: the headline and the verdict carry the ones in the rows, not the ones at the last read
+  const STAR = /^(.+)'s \d+ points$/, star = (who: string) => [...full.edges.home, ...full.edges.away].find((t) => STAR.exec(t)?.[1] === who), nowPts = (l: string[]) => l.flatMap((t) => { const m = STAR.exec(t); return m ? star(m[1]) ?? [] : t; });
+  const HAS = / (\S[^.]*?) has \d+ for [^.]+\.$/, was = HAS.exec(verdict), is = HAS.exec(full.verdict), said = was ? verdict.replace(HAS, is && is[1] === was[1] ? is[0] : "") : verdict;
+  return { ...full, verdict: said, edges: { home: nowPts(at.edges.home), away: nowPts(at.edges.away) }, note: at.note, rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: now - cut < 1 ? null : brk ? (period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` };
 }
 
 /** The rows, split by which way they push: why the leader leads, then why it's close. Fouls push neither way yet. */
