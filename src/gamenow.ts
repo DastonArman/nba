@@ -3,17 +3,17 @@
  * figure out: what games do i want to watch either now or later in the day; anything unexpected happening in any games otherwise I should be aware of or just normal course of business?"
  * The page does the comparing with what we expected before tip, and never prints our margin beside a score. Every word comes from the score, the lead so far and that saved margin: no model writes it.
  * A finished game follows the Last night rule (`surpriseOf`). A live one is replayed minute by minute, and each call is harder to earn than to keep, so a game doesn't hop between groups at every basket.
- * Checked on all 467 games of 2026-27 to Dec 27 (margins from each team's other games): 13% of games are called unexpected after a quarter, 21% at half, 33% late, against 35% of finals; about one change a game.
- * An upset called at half or after three quarters came true 68% of the time, and a game far off our margin ended that way 74%. The first rules tried flagged 72% of games late.
+ * Checked on all 469 games of 2026-27 to Dec 27 (margins from each team's other games): 10% of games are called unexpected after a quarter, 21% at half, 31% after three, 36% at the end; about one change a game.
+ * An upset called at half or after three quarters came true 68% of the time. The first rules tried flagged 72% of games late.
  */
 import type { LiveGame } from "./live";
 import { nick } from "./rows";
-import { surpriseOf } from "./surprise";
+import { BLOWOUT, heavyFavorite, surpriseOf } from "./surprise";
 
 type G = Pick<LiveGame, "state" | "home" | "away">; type S = "home" | "away";
 export interface Now { /** what stands out, or "" */ text: string; /** null: no margin was saved, so nothing can be called expected or not */ odd: boolean | null; /** how much a live game asks for a look: 2 = close at the end, 1 = an upset or a comeback still in reach */ hot: 0 | 1 | 2; /** a live game that looks decided */ gone: boolean }
 
-const FAVORITE = 3, /** points: to earn a call, and to keep it */ UPSET = [5, 1], OFF = [20, 16], LATE = [5, 8], GONE = [18, 12], GONE_LATE = [12, 8], COMEBACK = 18, HOLE = 15;
+const FAVORITE = 3, /** points: to earn a call, and to keep it */ UPSET = [5, 1], ROUT = [BLOWOUT, BLOWOUT - 4], SHORT = [20, 16], LATE = [5, 8], GONE = [18, 12], GONE_LATE = [12, 8], COMEBACK = 18, HOLE = 15;
 const FULL = 2880, QUARTER = 0.25, END = 0.875;
 const an = (n: number) => (n === 8 || n === 11 || n === 18 || (n >= 80 && n < 90) ? "an" : "a");
 
@@ -27,10 +27,11 @@ export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | n
   }
   const last = diff.at(-1)?.x ?? 0, e = margin ?? 0, fav = margin === null || Math.round(Math.abs(e)) < FAVORITE ? 0 : Math.sign(e);
   if (diff.length < 2) return { text: "", odd: margin === null ? null : false, hot: 0, gone: false }; // just started, or no plays from ESPN
-  let up = false, off = false, late = false, gone = false, back = 0, hi = 0, lo = 0, i = 0;
+  let up = false, rout = false, short = false, late = false, gone = false, back = 0, hi = 0, lo = 0, i = 0;
   const step = (x: number, y: number) => { const t = Math.min(1, x / FULL), a = Math.abs(y), keep = (on: boolean, [earn, stay]: number[], v: number) => v >= (on ? stay : earn);
     up = t >= QUARTER && !!fav && y * fav < 0 && keep(up, UPSET, -fav * (y + e * (1 - t)));
-    off = margin !== null && t >= QUARTER && keep(off, OFF, Math.abs(y - e * t));
+    rout = margin !== null && t >= QUARTER && !heavyFavorite(e, y) && keep(rout, ROUT, a);
+    short = margin !== null && t >= QUARTER && Math.abs(y) < Math.abs(e) * t && keep(short, SHORT, Math.abs(y - e * t)); // a heavy favorite that isn't pulling away
     late = t >= END && a <= LATE[+late]; gone = t >= QUARTER && a >= (t >= END ? GONE_LATE : GONE)[+gone];
     if (back * y < 0) back = 0; if (!back) back = lo <= -COMEBACK && y > 0 ? 1 : hi >= COMEBACK && y < 0 ? -1 : 0; };
   for (const q of diff) { hi = Math.max(hi, q.y); lo = Math.min(lo, q.y); }
@@ -38,9 +39,9 @@ export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | n
   for (let x = 60, y = 0; x < last; x += 60) { while (i < diff.length && diff[i].x <= x) { y = diff[i++].y; hi = Math.max(hi, y); lo = Math.min(lo, y); } step(x, y); }
   hi = top; lo = low; step(last, m); // ends on the score the page prints, even when the play list is a basket behind
   const t = Math.min(1, last / FULL), hole = Math.max(0, m > 0 ? -lo : hi), most = m > 0 ? hi : -lo, half = t >= 0.5;
-  const text = !m ? (t >= END ? "Tied late" : "Tied") : back ? `${N} came back from ${hole} down` : late ? `Close late: ${N} by ${A}` : up ? `Upset so far: ${N} by ${A}` : off && fav && !gone && A < Math.abs(e) * t ? `Closer than expected: ${N} by ${A}`
+  const text = !m ? (t >= END ? "Tied late" : "Tied") : back ? `${N} came back from ${hole} down` : late ? `Close late: ${N} by ${A}` : up ? `Upset so far: ${N} by ${A}` : short ? `Closer than expected: ${N} by ${A}`
     : most >= HOLE && A <= 7 ? `${T} cut ${an(most)} ${most}-point hole to ${A}` : gone || A >= 15 ? (half ? `${N} running away with it` : `${N} off to a huge start`) : A <= 5 ? `Close: ${N} by ${A}` : `${N} by ${A}`;
-  return { text, odd: margin === null ? null : up || off || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0, gone };
+  return { text, odd: margin === null ? null : up || rout || short || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0, gone };
 }
 
 /** What a row needs to be placed. `want` = the yellow edge (src/gamelist.ts): a yes from either of them, or our pick that nobody turned down. */

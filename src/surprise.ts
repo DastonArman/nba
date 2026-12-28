@@ -9,13 +9,19 @@ import { nick } from "./rows";
 type G = Pick<LiveGame, "id" | "start" | "home" | "away">;
 type S = "home" | "away";
 export interface Surprise { /** points between the result and our estimate */ gap: number; /** who did better than we expected: not always the winner */ better: S; big: boolean; tag: "Big upset" | "Upset" | "Blowout" | "Closer than expected" }
-/** Set by hand: about a third of games are 14 or more off. Under FAVORITE points we had no favorite, so nobody was upset. */
+/** Set by hand: in 469 games of 2026-27, 31% of finals are called a surprise. Under FAVORITE points we had no favorite, so nobody was upset. */
 const FAVORITE = 3, UPSET = 10, OFF = 15, HUGE = 25;
+/** A lead this big is a blowout. It is only a surprise when that team wasn't a big favorite: "blowouts are unexpected if a team wanst favored by at least like 10ish points before the game" (Daston, Dec 28 2026). */
+export const BLOWOUT = 20;
+const HEAVY = 10;
+/** Whether the team ahead (home minus away `m`) was favored by about ten or more. `margin` = home minus away, as saved before tip. */
+export const heavyFavorite = (margin: number, m: number) => Math.sign(margin) === Math.sign(m) && Math.round(Math.abs(margin)) >= HEAVY;
 
 /** `margin` = home minus away, as saved before tip. It is rounded first, so the gap is one a reader could work out from whole numbers. */
 export function surpriseOf(margin: number, g: Pick<LiveGame, "home" | "away">): Surprise {
   const e = Math.sign(margin) * Math.round(Math.abs(margin)), m = g.home.score - g.away.score, d = m - e, gap = Math.abs(d), better: S = d >= 0 ? "home" : "away", upset = Math.abs(e) >= FAVORITE && Math.sign(m) !== Math.sign(e);
-  return { gap, better, big: gap >= (upset ? UPSET : OFF), tag: upset ? (gap >= HUGE ? "Big upset" : "Upset") : (m > 0) === (d > 0) ? "Blowout" : "Closer than expected" };
+  const more = !upset && (m > 0) === (d > 0);
+  return { gap, better, big: more ? Math.abs(m) >= BLOWOUT && !heavyFavorite(margin, m) : gap >= (upset ? UPSET : OFF), tag: upset ? (gap >= HUGE ? "Big upset" : "Upset") : more ? "Blowout" : "Closer than expected" };
 }
 export const surpriseWords = (s: Surprise, g: Pick<LiveGame, "home" | "away">) => `${nick(g[s.better])} ${s.gap} points better than expected`;
 
