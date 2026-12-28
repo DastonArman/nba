@@ -28,6 +28,17 @@
    "pages": ["/ask"]
   },
   {
+   "id": "lion",
+   "name": "Lion, the cat drawn from the divider: home, a day with no games, a game's lead graph",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-28", "words": "I like Lion!", "about": "the idea the brand grows from (card, over the night in sentences and pen marks)"}, {"day": "2026-12-28", "words": "3. Orange cat (card)", "about": "how she is drawn, over an ink line and an orange line"}],
+   "next": "Draw her stripes from a photo of the real Lion, then look at her on a real phone through a whole night.",
+   "files": ["src/lion.ts"],
+   "tests": ["scripts/gamenow-test.ts"]
+  },
+  {
    "id": "board",
    "name": "Home: today's games, in time order before the first tip, then by what to watch and what is unexpected",
    "kind": "page",

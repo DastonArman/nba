@@ -10,6 +10,7 @@ import { normBare } from "../stats/src/links";
 import type { GameRow, LiveGame } from "./live";
 import type { Today } from "./picks";
 import type { Star } from "./stars";
+import { lionHead, type Pose } from "./lion";
 import { inksOf, nick } from "./rows";
 import { esc, teamDot } from "./ui";
 import { tvChips } from "./watch";
@@ -80,16 +81,16 @@ export function onNow(games: GameRow[], today: Today | null, full: Full, who: st
   const place = (g: GameRow): Placed<GameRow> => { const k = kept.get(g.id), marks = who ? today?.taps.get(g.id) : undefined, taps = Object.values(marks ?? {}), p = today?.picks.get(g.id), dark = tvChips(g).cantWatch, yes = taps.includes(1), win = g.home.score > g.away.score ? "home" : "away";
     const without = g.state === "post" ? starsIn(g, win, today, full).filter((m) => m.playing === "out" && m.power >= 4).slice(0, 2).map((m) => m.short) : [];
     return { g, now: g.state === "pre" ? null : nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null, without), held: g.state === "in" && k !== undefined && k > 1 ? k === 3 : undefined, want: g.state === "pre" && k !== undefined && k < 2 ? k === 1 : wanted(!!p?.pick && !dark, marks), yes, no: !yes && taps.includes(-1), dark, score: p?.score ?? 0 }; };
-  const s = groupsOf(games.map(place)), head = (t: string) => `<h2 class="gh">${t}</h2>`, over = games.every((g) => g.state === "post");
+  const s = groupsOf(games.map(place)), head = (t: string, pose?: Pose) => (pose ? lionHead(t, pose) : `<h2 class="gh">${t}</h2>`), over = games.every((g) => g.state === "post");
   const row = (g: GameRow, link: string) => { const t = thumbs(g, today, who); return `<div class="on${t.cls}"${t.attrs}>${link}${t.html}</div>`; };
   const card = ({ g, now, dark }: Placed<GameRow>) => { const ink = inksOf(g), tv = tvChips(g), team = (t: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[t])}<b>${esc(nick(g[t]))}</b>${score(g, t)}</span><span class="ps">${starList(starsIn(g, t, today, full))}</span></span>`, where = dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
     return row(g, `<a class="wc" href="/game/${esc(g.id)}">${now?.text ? `<b class="wh">${esc(now.text)}</b>` : ""}${team("home")}${team("away")}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></a>`); };
   const small = (words: boolean) => ({ g, now }: Placed<GameRow>) => { const ink = inksOf(g), team = (t: "home" | "away") => `<span class="us">${teamDot(ink[t])}<span>${esc(nick(g[t]))}</span>${score(g, t)}</span>`;
     const gone = words ? (["home", "away"] as const).flatMap((t) => starsIn(g, t, today, full)).filter((m) => m.playing === "out" && !now?.text.includes(m.short)).map((m) => m.short) : [];
     return row(g, `<a class="ur" href="/game/${esc(g.id)}"><span class="u1"><span class="ub">${team("home")}${team("away")}</span><span class="ut">${esc(clockOf(g))}</span></span>${words ? `<span class="u2">${esc(now!.text)}${gone.length ? `<small>Out: ${esc(gone.join(", "))}</small>` : ""}</span>` : ""}</a>`); };
-  const later = (l: Placed<GameRow>[]) => comingUp(l.map((x) => x.g), today, who, false), group = (t: string, l: Placed<GameRow>[], words: boolean) => (l.length ? head(t) + l.map(small(words)).join("") : "");
+  const later = (l: Placed<GameRow>[]) => comingUp(l.map((x) => x.g), today, who, false), group = (t: string, l: Placed<GameRow>[], words: boolean, pose?: Pose) => (l.length ? head(t, pose) + l.map(small(words)).join("") : "");
   const calm = !s.odd.length && s.usual.length && !s.live.some((x) => x.now?.odd) ? `<p class="none">Nothing unexpected${over ? "" : " so far"}.</p>` : "";
-  return `${s.live.length || s.later.length ? head("Watch") + s.live.map(card).join("") + (s.later.length ? `<div class="wl">${later(s.later)}</div>` : "") : ""}${group("Unexpected", s.odd, true)}${calm}${group(over ? "Went as expected" : "Going as expected", s.usual, false)}${group(s.usual.length || s.odd.length || s.live.length ? "Other games" : over ? "Finished" : "Started", s.rest, false)}${s.also.length ? head("Also later") + later(s.also) : ""}`;
+  return `${s.live.length || s.later.length ? head("Watch", "watch") + s.live.map(card).join("") + (s.later.length ? `<div class="wl">${later(s.later)}</div>` : "") : ""}${group("Unexpected", s.odd, true, "push")}${calm}${group(over ? "Went as expected" : "Going as expected", s.usual, false, "nap")}${group(s.usual.length || s.odd.length || s.live.length ? "Other games" : over ? "Finished" : "Started", s.rest, false)}${s.also.length ? head("Also later") + later(s.also) : ""}`;
 }
 /** How to read the thumbs and the names, and how fresh they are. */
 export function listKey(today: Today | null, who: string | null = null): string {
@@ -108,8 +109,8 @@ ${MARK_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radi
 .fin .tap button:not(.hit,.was){visibility:hidden}
 .pg[data-v="-1"]>a>span,.pg[data-v="-1"]>.pw{opacity:.42}
 .yp{box-sizing:border-box;height:46px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:0 18px;background:#fff;border-top:1px solid var(--line);font-size:15px;line-height:1.4;color:var(--mut)}.yp>*{white-space:nowrap;overflow-x:auto;scrollbar-width:none}.yp b{color:var(--fg);font-weight:600}
-.on{position:relative;border-top:1px solid var(--line)}.gh+.on{border-top:0}.on .tap{position:absolute;right:0;top:6px}.on .wc+.tap{top:39px}.wc,.ur{display:block;text-decoration:none}.wc:active,.ur:active{opacity:.55}.wc{padding:12px 0}.wh{display:block;font-size:17px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}.wc .pt{grid-template-columns:134px minmax(0,1fr);gap:12px}.vt .wc .pt,.vt .u1{padding-right:90px}.wc .w{font-size:16px;gap:6px}.wm{display:block;margin-top:6px;font-size:15px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
-.wl{border-top:1px solid var(--line)}.gh+.wl{border-top:0}.wl .pg.ft:first-child,.gh+.up>.pg.ft:first-child{border-top-color:transparent}.none{margin:18px 0 0;font-size:16px;color:var(--body)}
+.on{position:relative;border-top:1px solid var(--line)}.gh+.on,.lh+.on{border-top:0}.on .tap{position:absolute;right:0;top:6px}.on .wc+.tap{top:39px}.wc,.ur{display:block;text-decoration:none}.wc:active,.ur:active{opacity:.55}.wc{padding:12px 0}.wh{display:block;font-size:17px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}.wc .pt{grid-template-columns:134px minmax(0,1fr);gap:12px}.vt .wc .pt,.vt .u1{padding-right:90px}.wc .w{font-size:16px;gap:6px}.wm{display:block;margin-top:6px;font-size:15px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
+.wl{border-top:1px solid var(--line)}.gh+.wl,.lh+.wl{border-top:0}.wl .pg.ft:first-child,.gh+.up>.pg.ft:first-child{border-top-color:transparent}.none{margin:18px 0 0;font-size:16px;color:var(--body)}
 .ur{padding:9px 0}.u1{display:grid;grid-template-columns:142px minmax(0,1fr);gap:16px;align-items:center;min-height:50px}.ub{display:grid;gap:2px}.us{display:flex;align-items:center;gap:6px;min-width:0;font-size:16px;font-weight:600;white-space:nowrap}.us strong{margin-left:auto;font-weight:700}.ut{font-size:14px;white-space:nowrap;letter-spacing:-.02em}.u2{display:block;margin-top:4px;font-size:15px;line-height:1.4;color:var(--body)}.u2 small{display:block;font-size:14px;color:var(--mut)}
 @media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}.wc .pt{grid-template-columns:1fr;gap:0}.wc .w{width:134px}.u1{grid-template-columns:122px minmax(0,1fr);gap:8px}}`;
 

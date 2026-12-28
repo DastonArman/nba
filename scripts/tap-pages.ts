@@ -46,6 +46,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   const pages: Record<string, Response> = {
     lastnight: await nightPage(env, "2026-12-26", false, "daston"),
     homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night"),
+    homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), "<h2 class=\"gh\">Wednesday, Dec 23</h2><p>Eight games.</p>", "Last night"),
     home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
     finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false), askBox(factsOf(inputs.espn, live, new Map()))),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, true), answer: questionPage([run], budget, "Daston"),
