@@ -54,7 +54,13 @@ export function injuryLine(comment: string | null | undefined, now: Date, report
   const c = String(comment ?? ""), add: string[] = [], today = DOW.indexOf(now.toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" }));
   const at = reported ? Date.parse(reported) : NaN, old = Number.isFinite(at) ? Math.floor((now.getTime() - at) / DAY_MS) : 0;
   const m = c.match(new RegExp(`(?:\\b(?:for|to|in|return to|play in) )(${DOW.join("|")})'s (?:game|meeting|matchup|contest|tilt)`)) ?? c.match(new RegExp(`(?:won't|will not) play (?:on )?(${DOW.join("|")})\\b`));
-  if (m) { const ago = (today - DOW.indexOf(m[1]) + 7) % 7; if ((ago >= 1 && ago <= 4) || old >= 7) add.push("that game has been played, so this says nothing about the next one"); }
+  if (m) {
+    // with the report's day the game has a date: the named weekday on or after it, or the night before for a note filed after the game ("Friday's game", filed just after midnight)
+    const etDay = (t: number) => Math.floor(Date.parse(new Date(t).toLocaleDateString("en-US", { timeZone: "America/New_York" }) + " UTC") / DAY_MS);
+    const ahead = Number.isFinite(at) ? (DOW.indexOf(m[1]) - new Date(etDay(at) * DAY_MS).getUTCDay() + 7) % 7 : NaN, ago = (today - DOW.indexOf(m[1]) + 7) % 7;
+    const played = Number.isFinite(ahead) ? etDay(at) + (ahead <= 4 ? ahead : ahead - 7) < etDay(now.getTime()) : ago >= 1 && ago <= 4;
+    if (played || old >= 7) add.push("that game has been played, so this says nothing about the next one");
+  }
   if (/re-?evaluated (?:before|near|at) the end of the (?:regular )?season/i.test(c)) add.push("likely out for the rest of the season");
   if (Number.isFinite(at)) { const w = windowOf(c, at, now); add.push(`reported ${ET(new Date(at).toISOString())}${w ? `; ${w}` : ""}`); }
   return add.length ? `${c} [${add.join("; ")}]` : c;
