@@ -16,7 +16,11 @@ is(say(game("2", "Knicks", 58, "Nets", 63), "0:0 96:7 384:-4 432:1 624:-5 912:0 
 is(say(game("2", "Knicks", 58, "Nets", 68), "0:0 912:0 1392:-4 1549:-10", 7.37), "odd 1 | Upset so far: Nets by 10", "up 10 it is");
 is(say(game("3", "Heat", 74, "Raptors", 76), "0:0 720:11 1008:20 1200:14 1344:7 1440:4 1680:1 1728:-2", 10.77), "odd 1 | Raptors came back from 20 down", "real: a 20-point lead erased");
 is(say(game("4", "Pistons", 31, "Hawks", 14), "0:0 288:6 480:10 624:17 648:17", 3.3), "usual 0 | Pistons off to a huge start", "real: nothing is unexpected in the first quarter");
-is(say(game("5", "Magic", 71, "Wizards", 55), "0:0 720:2 1248:12 1440:7 1743:16", 4.47), "usual 0 | Magic running away with it", "real: a favorite ahead by more than expected isn't news until it is far more");
+is(say(game("5", "Magic", 71, "Wizards", 55), "0:0 720:2 1248:12 1440:7 1743:16", 4.47), "usual 0 | Magic running away with it", "real: up 16 isn't a blowout yet");
+is(say(game("5", "Magic", 113, "Wizards", 91), "0:0 720:2 1743:16 2828:22", 4.47), "odd 0 | Magic running away with it", "real: a blowout is unexpected when that team was a small favorite (his rule)");
+is(say(game("5", "Pistons", 65, "Hawks", 40, "in", "Halftime"), "0:0 624:17 1440:25", 3.3), "odd 0 | Pistons running away with it", "real: the same at half");
+is(say(game("5", "Nuggets", 70, "Pacers", 40), "0:0 720:15 1600:30", 11.64), "usual 0 | Nuggets running away with it", "and not when it was favored by about 10");
+is(say(game("5", "Pacers", 40, "Nuggets", 70), "0:0 720:-15 1600:-30", -9.6), "usual 0 | Nuggets running away with it", "9.6 is about 10, home or away");
 is(say(game("6", "Rockets", 102, "Thunder", 119, "post", "Final"), "0:0 2880:-17", 21.38, ["SGA", "Chet"]), "odd 0 | Big upset: Thunder won without SGA and Chet", "real: a finished game follows the Last night rule");
 is(say(game("7", "Spurs", 104, "Hornets", 100, "post", "Final"), "0:0 2880:4", 6), "usual 0 | ", "a normal result says nothing");
 is(say(game("8", "Spurs", 104, "Hornets", 80, "post", "Final"), "0:0 2880:24", null), "? 0 | ", "no margin saved: never called expected or not");
