@@ -10,7 +10,7 @@ export const inksOf = (g: Pick<LiveGame, "home" | "away">) => inks({ short: g.ho
 /** Seconds in the whole game, so a live line stops partway across and overtime still fits. */
 export const wholeGame = (last: number) => (last <= 2880 ? 2880 : 2880 + 300 * Math.ceil((last - 2880) / 300));
 
-/** Points from the middle of a lead graph to its edge, on every list and at least that much on a game's page. In 467 games of 2026-27, 9% of the minutes were played past it. */
+/** Points each side of a lead graph always shows, in every list and on a game's page. A game whose lead passed it stretches that side to fit. In 467 games of 2026-27, 39% passed it at some point. */
 export const LEAD_SPAN = 20;
 type G = Pick<LiveGame, "id" | "state" | "home" | "away">;
 export function names(g: G): string {
