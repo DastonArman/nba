@@ -60,10 +60,12 @@ const linkOf=e=>{const a=e.target.closest?.("a[href]");if(!a||a.target||a.hasAtt
 const inBar=a=>a.closest(".nav")||a.classList.contains("back");
 // "auto", though the scrolling is done here: with "manual" an iPhone shows a white page under a swipe back whenever the two pages are scrolled differently (WebKit's ViewGestureControllerIOS drops its picture of the page)
 H.scrollRestoration="auto";const s=H.state;if(s&&s.k){cur.keys.add(s.k);let y=0;try{y=+sessionStorage.getItem("y:"+s.k)||0}catch(e){}if(y)addEventListener("DOMContentLoaded",()=>scrollTo(0,y))}else{const k=id();cur.keys.add(k);H.replaceState({k,prev:null},"")}
+// a page that holds the thing a tab is for (the ask box on a live game) marks it data-tab: the tab jumps there, and a second tap goes back to where you were
+const here=u=>u!==cur.url&&cur.main.querySelector('[data-tab="'+u+'"]');const jump=b=>{const y=Math.min(D.documentElement.scrollHeight-innerHeight,Math.round(b.getBoundingClientRect().top+scrollY-(parseFloat(getComputedStyle(b).scrollMarginTop)||0)));if(cur.from!=null&&Math.abs(scrollY-y)<4){scrollTo(0,cur.from);cur.from=null}else{cur.from=scrollY;scrollTo(0,y)}};
 // only the bar and the back arrow load ahead of the tap: opening a game starts work on the server, so a thumb that is only scrolling must not
-D.addEventListener("pointerdown",e=>{const a=linkOf(e);if(!a||!inBar(a)||at(a.href)===cur.url||tab(at(a.href)))return;const p=get(a.href);p.catch(()=>{});ready={u:a.pathname+a.search,t:Date.now(),p}},{passive:true});D.addEventListener("touchstart",()=>{},{passive:true});
+D.addEventListener("pointerdown",e=>{const a=linkOf(e);if(!a||!inBar(a)||at(a.href)===cur.url||here(at(a.href))||tab(at(a.href)))return;const p=get(a.href);p.catch(()=>{});ready={u:a.pathname+a.search,t:Date.now(),p}},{passive:true});D.addEventListener("touchstart",()=>{},{passive:true});
 D.addEventListener("click",e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=linkOf(e);if(!a)return;e.preventDefault();const url=at(a.href);
-if(a.closest(".nav")){if(url===cur.url&&scrollY>0)return scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"});mark([...bar.querySelectorAll("a")].indexOf(a));return open(a.href)}
+if(a.closest(".nav")){const b=here(url);if(b)return jump(b);if(url===cur.url&&scrollY>0)return scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"});mark([...bar.querySelectorAll("a")].indexOf(a));return open(a.href)}
 if(a.classList.contains("back")){if(H.state&&H.state.prev===url){mineBack=true;return H.back()}return open(a.href,"out")}open(a.href,"in")});
 D.addEventListener("submit",e=>{const f=e.target,u=new URL(f.action,location.href);if(e.defaultPrevented||f.method!=="get"||u.origin!==location.origin||!INSIDE.test(u.pathname))return;e.preventDefault();u.search=new URLSearchParams(new FormData(f));D.activeElement?.blur();open(u.href)});
 addEventListener("popstate",e=>{const url=at(location.href),k=e.state&&e.state.k,dir=mineBack?"out":"";mineBack=false;if(!k){H.replaceState({k:[...cur.keys][0],prev:null},"");if(url===cur.url)return}
@@ -72,5 +74,5 @@ const keep=()=>{try{sessionStorage.setItem("y:"+(H.state&&H.state.k),String(Math
 // an app left in the background for a while opens on what is true now, without anyone refreshing it
 D.addEventListener("visibilitychange",()=>{if(D.hidden){hid=Date.now();keep();return}if(hid&&Date.now()-hid>6e5&&/^\\/(news|brief(\\/off)?)?$/.test(cur.url)&&!D.querySelector("dialog[open]"))go(cur.url,{how:"replace",fresh:true,quiet:true,y:scrollY});hid=0});
 /** true while a kept page holds words someone typed or an answer being written: a reload would lose them */
-const busy=()=>kept.some(v=>[...v.main.querySelectorAll("textarea")].some(t=>t.value)||[...v.main.querySelectorAll(".stat:not(.warn)")].some(s=>s.textContent));
+const busy=()=>kept.some(v=>[...v.main.querySelectorAll("textarea,#box input,#box .one")].some(t=>t.value||t.className==="one")||[...v.main.querySelectorAll(".stat:not(.warn)")].some(s=>s.textContent));
 return{run,busy}})();`;

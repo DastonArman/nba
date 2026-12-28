@@ -1,7 +1,7 @@
 /** What protects the open site, without a server: copied words are cut, cookies can't be forged, question limits hold in parallel, the bot check fails closed. Run: npm run test:visitor
  *  scripts/stranger-test.mjs attacks the running site. */
 import { quoteLimiter, visitorGuard } from "../src/shortquotes";
-import { ASK_LIMITS, countAsk, isPerson, readVisitor, visitorCookie, visitorsOpen } from "../src/visitor";
+import { ASK_LIMITS, countAsk, isPerson, readVisitor, visitorCookie, visitorRoutes, visitorsOpen } from "../src/visitor";
 import { makeSessionCookie, renewed, sessionUser, hmac } from "../src/auth";
 import { ownerOf, sameOwner } from "../src/asking";
 import { spendDb } from "./fixtures/spend-db";
@@ -33,6 +33,9 @@ async function main() {
   const got = (await Promise.all(Array.from({ length: 40 }, () => countAsk(env, "dev1", "net1")))).filter(Boolean).length; ok(got === ASK_LIMITS.device.n, "40 questions at once from one phone: only the limit gets through", got);
   const party = (await Promise.all(Array.from({ length: 20 }, (_, i) => Promise.all([countAsk(env, "f" + i, "wifi"), countAsk(env, "f" + i, "wifi")])))).flat().filter(Boolean).length; ok(party === 40, "20 friends on one Wi-Fi ask two each without being blocked", party);
   const bots = (await Promise.all(Array.from({ length: 200 }, (_, i) => countAsk(env, "b" + i, "bad")))).filter(Boolean).length; ok(bots === ASK_LIMITS.net.n, "new cookies from one network still meet the network limit", bots);
+  // asking during a game is guarded the same way as Ask, and a visitor can post nowhere else
+  { const post = (path: string) => { const u = new URL("https://dastonarman.com" + path); return visitorRoutes(new Request(u, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.9" }, body: JSON.stringify({ id: "401909097", q: "Who is up?", question: "Who is up?" }) }), env, {} as any, u); };
+    const [a, b] = await Promise.all([post("/api/chat"), post("/api/live/ask")]); ok(a.status === b.status && a.status >= 400 && JSON.stringify(await a.json()) === JSON.stringify(await b.json()), "a stranger who hasn't passed the check can't ask during a game either", b.status); ok((await post("/api/taps")).status === 404, "and can't save a tap"); }
   // bot check
   const real = globalThis.fetch, say = (o: any, st = 200) => { globalThis.fetch = (async () => Response.json(o, { status: st })) as any; }, h = "dastonarman.com", E = { ...env, TURNSTILE_SECRET: "k" };
   say({ success: true, action: "ask", hostname: h }); ok(await isPerson(E, "t", h), "a passed check counts"); ok(!(await isPerson(env, "t", h)), "no secret set: nobody passes"); ok(!(await isPerson(E, "", h)) && !(await isPerson(E, "x".repeat(3000), h)) && !(await isPerson(E, { a: 1 }, h)), "a missing, huge or odd token fails");

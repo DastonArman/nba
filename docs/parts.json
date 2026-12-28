@@ -58,6 +58,21 @@
    "tests": ["scripts/story-test.ts", "scripts/surprise-test.ts"]
   },
   {
+   "id": "game-ask",
+   "name": "Ask about a live game, at the bottom of its page",
+   "kind": "page",
+   "state": "not checked",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "daston": [{"day": "2026-12-27", "words": "i think bar at bottom will be too nosiy?", "about": "a bar over the bottom tabs, dropped"}, {"day": "2026-12-27", "words": "can we do full box in page, but put it near bottom of the game page?", "about": "where the box goes"}, {"day": "2026-12-27", "words": "Box at the bottom (card)", "about": "the look; the Ask tab jumps to it"}, {"day": "2026-12-27", "words": "i prolly would only ask a question on a game once or twice a week", "about": "how often, so the answer matters more than the entry"}],
+   "proof": "20 questions on five live games, Dec 27, answers compared with the box score by Claude: no wrong number, about 3 seconds and half a cent each. The facts agree with ESPN's plus-minus for all 19 players in the saved Dec 25 game, and for 271 of 281 in 13 finished games. The box was used in a real browser at phone size on the test copy.",
+   "estimates": [{"what": "When a player's plus-minus and the plays disagree, the score with him is left out", "since": "2026-12-27", "ends": "If ESPN logs changes between quarters"}],
+   "next": "Say which team a player who isn't in this game plays for. Have Daston judge the answers.",
+   "files": ["src/gameask.ts"],
+   "pages": ["/api/live/ask"],
+   "tests": ["scripts/gameask-test.ts"]
+  },
+  {
    "id": "live-game",
    "name": "Live game page",
    "kind": "page",

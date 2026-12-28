@@ -25,6 +25,7 @@ export { ChatRun } from "./chatrun";
 import { accountPage, askPage, historyPage, questionPage, sharedPage } from "./chatui";
 import { sharedRun } from "./share";
 import { answerRoutes, askRoute } from "./asking";
+import { gameAskRoute } from "./gameask";
 import { visitorRoutes, visitorsOpen } from "./visitor";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
@@ -275,6 +276,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 
     if (url.pathname === "/api/chat" && req.method === "POST") return askRoute(req, env, ctx, user);
     const answer = await answerRoutes(req, env, url, user); if (answer) return answer;
+    if (url.pathname === "/api/live/ask") return gameAskRoute(req, env, user);
     if (url.pathname === "/api/taps") return tapRoute(req, env, user.id);
     if (url.pathname === "/api/chat/budget") return Response.json(await chatBudget(env));
     if (url.pathname === "/history") {

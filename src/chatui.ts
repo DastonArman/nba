@@ -14,6 +14,16 @@ const sourcesOf = (r: RunRow) => (r.sources ? JSON.parse(r.sources).map(cleanSrc
 const when = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
 const modelName = (m: string) => (m.includes("sonnet") ? "Sonnet" : "");
 
+/** `person(key, card)`, used wherever a visitor can ask. The card holds a .stat line. */
+export const PERSON_JS = String.raw`// A visitor's first question of the day: Cloudflare's check, which almost always passes without a tap. True = passed and remembered on this device.
+async function person(key,d){
+ const T=()=>window.turnstile,el=document.createElement("div");d.querySelector(".stat").after(el);d.querySelector(".stat").textContent="Checking that you're a person";
+ try{if(!T())await new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+  const token=await new Promise((ok,no)=>{T().render(el,{sitekey:key,action:"ask",appearance:"interaction-only",callback:ok,"error-callback":()=>no(0)});setTimeout(()=>no(0),60000)});
+  return(await fetch("/api/visitor/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})})).ok
+ }catch(e){return false}finally{el.remove()}}
+`;
+
 /** Client script: renders marked answers (⟦n⟧ = source chips), streams /api/chat, handles Go deeper. Plain DOM, no libraries. */
 const JS = String.raw`
 const $=(s,r=document)=>r.querySelector(s);
@@ -117,14 +127,7 @@ function resumeRun(box,after){try{const j=JSON.parse(localStorage.getItem("nbaRu
  if(!j||Date.now()-j.at>900000){localStorage.removeItem("nbaRun");return}
  const c=card({question:j.q,model:"",who:j.who});box.prepend(c);const v=view(c,ev=>{localStorage.removeItem("nbaRun");if(after)after(c,ev)});
  attach(j.rid,v).finally(()=>{if(v.done)localStorage.removeItem("nbaRun")})}catch(e){}}
-// A visitor's first question of the day: Cloudflare's check, which almost always passes without a tap. True = passed and remembered on this device.
-async function person(key,d){
- const T=()=>window.turnstile,el=document.createElement("div");$(".stat",d).after(el);$(".stat",d).textContent="Checking that you're a person";
- try{if(!T())await new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";s.onload=ok;s.onerror=no;document.head.appendChild(s)});
-  const token=await new Promise((ok,no)=>{T().render(el,{sitekey:key,action:"ask",appearance:"interaction-only",callback:ok,"error-callback":()=>no(0)});setTimeout(()=>no(0),60000)});
-  return(await fetch("/api/visitor/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})})).ok
- }catch(e){return false}finally{el.remove()}}
-async function ask(payload,d,onDone){
+${PERSON_JS}async function ask(payload,d,onDone){
  d._payload=payload;d._onDone=onDone;d._t="";d._S={};$(".acts",d).innerHTML="";$(".cht",d).innerHTML="";const stat=$(".stat",d);stat.classList.remove("warn");
  const rid=crypto.randomUUID();payload=Object.assign({},payload,{rid});
  const v=view(d,onDone);
