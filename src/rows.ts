@@ -16,7 +16,7 @@ export function names(g: G): string {
   const one = (s: "home" | "away") => `<span class="w">${teamDot(c[s])}<b>${esc(nick(g[s]))}</b>${on ? `<strong${g[s].score < g[s === "home" ? "away" : "home"].score ? ' class="lo"' : ""}>${g[s].score}</strong>` : `<small>${esc(g[s].record)}</small>`}</span>`;
   return `<span class="tw">${one("home")}${one("away")}</span>`;
 }
-/** The line a row shows. Finished: the margin. Live: the win chance and the margin, one at a time, picked by the same switch as on a game's page (`[data-chart]`, win chance first; Daston, Dec 27 2026). A live line always says what it is, with the team and the number: he took an unlabeled one for the score. Nothing when ESPN sent no plays. */
+/** The line a row shows. Finished: the margin. Live: the win chance and the margin, one at a time, picked by the switch beside On now (`[data-chart]`, the lead first; Daston, Dec 27 2026). A live line always says what it is, with the team and the number: he took an unlabeled one for the score. Nothing when ESPN sent no plays. */
 export function rowLine(g: G & Pick<LiveGame, "why">, height: number): string {
   const live = g.state === "in", d: Pt[] = g.why?.diff.map((q) => [q.x, q.y]) ?? [], w: Pt[] = live ? g.why?.line.map((q) => [q.x, q.p * 100 - 50]) ?? [] : [];
   const t = (s: "home" | "away") => ({ short: g[s].short, color: g[s].color, alt: g[s].alt }), draw = (k: string, pts: Pt[], wp: boolean, label: string) => gameLine(pts, { id: `${k}${g.id}`, home: t("home"), away: t("away"), height, span: wp ? 50 : 20, steps: !wp, end: wholeGame(pts[pts.length - 1][0]), live, label });
