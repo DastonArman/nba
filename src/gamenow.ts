@@ -1,0 +1,58 @@
+/**
+ * What is going on in a game that has started, in one line, and which part of home it belongs in. Daston, Dec 28 2026: "at any given moment, im basically looking at the main page to
+ * figure out: what games do i want to watch either now or later in the day; anything unexpected happening in any games otherwise I should be aware of or just normal course of business?"
+ * The page does the comparing with what we expected before tip, and never prints our margin beside a score. Every word comes from the score, the lead so far and that saved margin: no model writes it.
+ * A finished game follows the Last night rule (`surpriseOf`). A live one is replayed minute by minute, and each call is harder to earn than to keep, so a game doesn't hop between groups at every basket.
+ * Checked on all 467 games of 2026-27 to Dec 27 (margins from each team's other games): 13% of games are called unexpected after a quarter, 21% at half, 33% late, against 35% of finals; about one change a game.
+ * An upset called at half or after three quarters came true 68% of the time, and a game far off our margin ended that way 74%. The first rules tried flagged 72% of games late.
+ */
+import type { LiveGame } from "./live";
+import { nick } from "./rows";
+import { surpriseOf } from "./surprise";
+
+type G = Pick<LiveGame, "state" | "home" | "away">; type S = "home" | "away";
+export interface Now { /** what stands out, or "" */ text: string; /** null: no margin was saved, so nothing can be called expected or not */ odd: boolean | null; /** how much a live game asks for a look: 2 = close at the end, 1 = an upset or a comeback still in reach */ hot: 0 | 1 | 2; /** a live game that looks decided */ gone: boolean }
+
+const FAVORITE = 3, /** points: to earn a call, and to keep it */ UPSET = [5, 1], OFF = [20, 16], LATE = [5, 8], GONE = [18, 12], GONE_LATE = [12, 8], COMEBACK = 18, HOLE = 15;
+const FULL = 2880, QUARTER = 0.25, END = 0.875;
+const an = (n: number) => (n === 8 || n === 11 || n === 18 || (n >= 80 && n < 90) ? "an" : "a");
+
+/** `margin` = home minus away as saved before tip; `diff` = the lead over time, home minus away; `without` = the winner's biggest names who didn't play. */
+export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | null, without: string[] = []): Now {
+  const m = g.home.score - g.away.score, A = Math.abs(m), lead: S = m >= 0 ? "home" : "away", N = nick(g[lead]), T = nick(g[lead === "home" ? "away" : "home"]);
+  if (g.state === "post") {
+    if (margin === null) return { text: "", odd: null, hot: 0, gone: true };
+    const s = surpriseOf(margin, g), up = /pset/.test(s.tag);
+    return { text: !s.big ? "" : up ? `${s.tag}: ${N} won${without.length ? ` without ${without.join(" and ")}` : ""}` : s.tag === "Blowout" ? `${N} won big` : `Closer than expected: ${N} by ${A}`, odd: s.big, hot: 0, gone: true };
+  }
+  const last = diff.at(-1)?.x ?? 0, e = margin ?? 0, fav = margin === null || Math.round(Math.abs(e)) < FAVORITE ? 0 : Math.sign(e);
+  if (diff.length < 2) return { text: "", odd: margin === null ? null : false, hot: 0, gone: false }; // just started, or no plays from ESPN
+  let up = false, off = false, late = false, gone = false, back = 0, hi = 0, lo = 0, i = 0;
+  const step = (x: number, y: number) => { const t = Math.min(1, x / FULL), a = Math.abs(y), keep = (on: boolean, [earn, stay]: number[], v: number) => v >= (on ? stay : earn);
+    up = t >= QUARTER && !!fav && y * fav < 0 && keep(up, UPSET, -fav * (y + e * (1 - t)));
+    off = margin !== null && t >= QUARTER && keep(off, OFF, Math.abs(y - e * t));
+    late = t >= END && a <= LATE[+late]; gone = t >= QUARTER && a >= (t >= END ? GONE_LATE : GONE)[+gone];
+    if (back * y < 0) back = 0; if (!back) back = lo <= -COMEBACK && y > 0 ? 1 : hi >= COMEBACK && y < 0 ? -1 : 0; };
+  for (const q of diff) { hi = Math.max(hi, q.y); lo = Math.min(lo, q.y); }
+  const top = hi, low = lo; hi = lo = 0;
+  for (let x = 60, y = 0; x < last; x += 60) { while (i < diff.length && diff[i].x <= x) { y = diff[i++].y; hi = Math.max(hi, y); lo = Math.min(lo, y); } step(x, y); }
+  hi = top; lo = low; step(last, m); // ends on the score the page prints, even when the play list is a basket behind
+  const t = Math.min(1, last / FULL), hole = Math.max(0, m > 0 ? -lo : hi), most = m > 0 ? hi : -lo, half = t >= 0.5;
+  const text = !m ? (t >= END ? "Tied late" : "Tied") : back ? `${N} came back from ${hole} down` : late ? `Close late: ${N} by ${A}` : up ? `Upset so far: ${N} by ${A}` : off && fav && !gone && A < Math.abs(e) * t ? `Closer than expected: ${N} by ${A}`
+    : most >= HOLE && A <= 7 ? `${T} cut ${an(most)} ${most}-point hole to ${A}` : gone || A >= 15 ? (half ? `${N} running away with it` : `${N} off to a huge start`) : A <= 5 ? `Close: ${N} by ${A}` : `${N} by ${A}`;
+  return { text, odd: margin === null ? null : up || off || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0, gone };
+}
+
+/** What a row needs to be placed. `want` = the yellow edge (src/gamelist.ts): a yes from either of them, or our pick that nobody turned down. */
+export interface Placed<T> { g: T; now: Now | null; want: boolean; /** a yes someone tapped: it stays until it is over */ yes: boolean; no: boolean; /** can't be watched in New York */ dark: boolean; /** how good a game it is to watch, from src/picks.ts */ score: number }
+export interface Groups<T> { live: Placed<T>[]; later: Placed<T>[]; odd: Placed<T>[]; usual: Placed<T>[]; /** no saved margin to judge by */ rest: Placed<T>[]; also: Placed<T>[] }
+/** A game nobody asked for is offered only if it is worth it by itself; one close at the end always is. At most this many at once. */
+const WORTH = 35, OFFERS = 2;
+/** What to watch, what is unexpected, and the rest: every game in exactly one group. In each, games on now come before finished ones, in tip order. */
+export function groupsOf<T extends Pick<LiveGame, "id" | "state" | "start">>(all: Placed<T>[]): Groups<T> {
+  const l = [...all].sort((a, b) => a.g.start.localeCompare(b.g.start) || a.g.id.localeCompare(b.g.id)), on = l.filter((x) => x.g.state === "in"), pre = l.filter((x) => x.g.state === "pre");
+  const mine = on.filter((x) => x.yes || (x.want && !x.dark && !x.now?.gone));
+  const offers = on.filter((x) => !mine.includes(x) && !x.no && !x.dark && (x.now?.hot === 2 || (x.now?.hot === 1 && x.score >= WORTH))).sort((a, b) => b.now!.hot - a.now!.hot || b.score - a.score).slice(0, OFFERS);
+  const live = on.filter((x) => mine.includes(x) || offers.includes(x)), left = [...on.filter((x) => !live.includes(x)), ...l.filter((x) => x.g.state === "post")], is = (v: boolean | null) => left.filter((x) => (x.now?.odd ?? null) === v);
+  return { live, later: pre.filter((x) => x.want), odd: is(true), usual: is(false), rest: is(null), also: pre.filter((x) => !x.want) };
+}

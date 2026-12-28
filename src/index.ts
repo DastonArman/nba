@@ -320,7 +320,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
-    if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.id));
+    if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.id, url.searchParams.get("keep")));
     const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
     if (lg) return frag(await gameFragment(env, lg[1], liveOpts));
     if (url.pathname === "/login") return new Response(null, { status: 302, headers: { location: "/" } });

@@ -494,16 +494,6 @@ export function topLines(g: { state: string; home: WhySide; away: WhySide }, edg
   return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${edges[L].length ? ` thanks to ${list(L)}` : ""}`, under: line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`) };
 }
 const EDGE_WORDS = /^(?:Better|More|Fewer|Hot|The) /;
-/**
- * A live game's biggest reason in a few words, for a row that already shows the score and the lead: never who leads or by how much (Daston, Dec 28 2026: "redundant").
- * `side` = the team it helps, the one ahead; `named` = the words say a team themselves ("Knicks going cold from three"). Null when tied or nothing stands out yet.
- */
-export function topReason(g: { home: WhySide; away: WhySide }, edges: Record<HA, string[]>, call: (t: WhySide) => string): { text: string; side: HA; named: boolean } | null {
-  const m = g.home.score - g.away.score, side: HA = m > 0 ? "home" : "away"; if (!m || !edges[side].length) return null;
-  const text = edges[side][0], t = (["home", "away"] as const).find((s) => text.startsWith(`${cap(who(g[s]).n)} `));
-  return t ? { text: call(g[t]) + text.slice(who(g[t]).n.length), side, named: true } : { text, side, named: false };
-}
-
 /* ---------- win line: x by game clock, title = its takeaway, labels on the swings ---------- */
 function winLine(g: WhyInput, evs: Ev[]): { x: number; p: number }[] {
   const at = new Map(evs.map((e) => [e.id, e.t])), out: { x: number; p: number }[] = [];
