@@ -21,7 +21,8 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
 (async () => {
   const t = shades.get("Karl-Anthony Towns"); ok(t && /on the bench\. New York Knicks lost those 10 minutes by 13\./.test(t.caption), `Towns' bench minutes: ${t?.caption}`);
   ok(t && Math.abs(t.bands.reduce((s, b) => s + b.to - b.from, 0) / 60 - 10) < 1, "the shaded stretches add up to his bench minutes");
-  ok(!shades.has("Cam Thomas") && !shades.has("Ace Bailey"), "a player whose stretches don't match his box score is never shaded");
+  { const cam = r.players.find((p) => p.full === "Cam Thomas")!, wrong = new Map(st).set(cam.id, [...st.get(cam.id)!, [2400, 2880] as [number, number]]); // ESPN never logged the change that sent him in: his stretches now match the box score, and once ran 9 minutes long
+    ok(shades.has("Cam Thomas") && shadeOf(r, cam.id, wrong) === null, "a player whose stretches don't match his box score is never shaded"); }
   ok(/Karl-Anthony Towns: 38 minutes, 22 points .*Plus-minus 0; the other 10 minutes without him -13\./.test(notes.text), "his line says what happened without him");
   ok(!draftTrouble(good, notes, r).length, `a true draft passes: ${JSON.stringify(draftTrouble(good, notes, r))}`);
   ok(broke((d) => { d.reasons[0].text = "New York lost those minutes by 97."; }).length === 1, "an invented number is caught");

@@ -12,7 +12,7 @@ import { ensureChat } from "./chat";
 import type { Env } from "./ingest";
 import { ESPN, espnJson, loadGame, onBoard, seasonLines, type LiveGame, type PlayerLine } from "./live";
 import { callHaiku } from "./livepre";
-import { parsePlays, type Ev, type HA } from "./livewhy";
+import { parsePlays, unlogged, type Ev, type HA } from "./livewhy";
 import { inShort } from "./shortnames";
 import { nick } from "./rows";
 import { aiOf, isSpendStop, payer, usdOf } from "./spend";
@@ -38,7 +38,7 @@ export function floorOf(evs: Ev[], sideOf: Map<string, HA>): Floor {
   const enter = (id: string, t: number) => { now.add(id); const o = out.get(id); if (o && seen.has(id) && t > o.from) off.set(id, [...(off.get(id) ?? []), { ...o, to: t, open: false }]); out.delete(id); seen.add(id); };
   for (const q of [...new Set(evs.map((e) => e.period))]) {
     // free throws belong to whoever was on for the foul: a change made at the same moment counts after them
-    const all = evs.filter((e) => e.period === q), lastFt = new Map(all.flatMap((e, i) => (e.k === "ft" ? [[e.t, i] as const] : []))), own = all.map((e, i) => ({ e, at: e.sub && lastFt.has(e.t) ? Math.max(i, lastFt.get(e.t)! + 0.5) : i })).sort((a, b) => a.at - b.at).map((x) => x.e), first = new Set<string>(), came = new Set<string>();
+    const all = unlogged(evs.filter((e) => e.period === q), qStart(q)), lastFt = new Map(all.flatMap((e, i) => (e.k === "ft" ? [[e.t, i] as const] : []))), own = all.map((e, i) => ({ e, at: e.sub && lastFt.has(e.t) ? Math.max(i, lastFt.get(e.t)! + 0.5) : i })).sort((a, b) => a.at - b.at).map((x) => x.e), first = new Set<string>(), came = new Set<string>();
     for (const e of own) { if (e.sub) { if (!came.has(e.sub[1])) first.add(e.sub[1]); came.add(e.sub[0]); came.add(e.sub[1]); } else if (e.who && e.k !== "other" && sideOf.has(e.who) && !came.has(e.who)) { first.add(e.who); came.add(e.who); } }
     for (const id of [...now]) if (!first.has(id)) leave(id, qStart(q));
     for (const id of first) if (!now.has(id)) enter(id, qStart(q));

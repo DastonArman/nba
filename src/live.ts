@@ -28,6 +28,7 @@ import { TAIL_JS } from "./lionlive";
 import { saveTap, tapsOn } from "./taps";
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
+import { rotationChart, rotationOf, ROT_CSS, ROT_JS, type Rotation } from "./rotation";
 import { boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
@@ -117,6 +118,8 @@ export interface LiveGame {
   baseAsOf: string | null; fetchedAt: number;
   /** The read (src/livewhy.ts). Null when ESPN sends no usable play-by-play; the page then falls back to `moments`. */
   why: (Why & { asOf: string | null }) | null;
+  /** Who was on the floor when (src/rotation.ts). Null before tip, and when the play list can't be trusted for it. */
+  rot: Rotation | null;
 }
 
 const num = (s: unknown) => { const n = parseFloat(String(s ?? "")); return Number.isFinite(n) ? n : 0; };
@@ -229,6 +232,9 @@ export function pickMoments(g: { state: string; period: number; clock: string; h
   return pick;
 }
 
+/** The ten ESPN marks as starters, by player id. */
+export const startersOf = (j: any) => new Set<string>((j?.boxscore?.players ?? []).flatMap((t: any) => (t.statistics?.[0]?.athletes ?? []).filter((a: any) => a.starter).map((a: any) => String(a.athlete?.id))));
+
 export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Date.now(), whyBase: WhyBase = emptyBase()): LiveGame {
   const comp = j?.header?.competitions?.[0];
   if (!comp) throw new Error("ESPN summary has no header");
@@ -259,6 +265,7 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
     luck, teams, points: evs.length ? sources(counted) : null, second: evs.length ? boxFrom(counted).second : null, why, id: String(j?.header?.id ?? ""), state, detail: String(st.type?.shortDetail ?? st.type?.detail ?? ""), period, clock, start: String(comp.date ?? ""),
     home, away, tv: tvOf(comp), lines: { home: (hc.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")), away: (ac.linescores ?? []).map((l: any) => String(l.displayValue ?? l.value ?? "")) },
     players, wp, moments: state === "pre" ? [] : pickMoments(g, scoringPlays(j), players, base), baseAsOf: null, fetchedAt,
+    rot: state === "pre" ? null : rotationOf(evs, players, startersOf(j)),
   };
 }
 
@@ -331,7 +338,7 @@ export function trimQuote(t: string, max = 260): string {
   return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")) + " …";
 }
 /* ---------- rendering ---------- */
-export const LIVE_CSS = `${ROWS_CSS}
+export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}
 ${LION_CSS}
 ${MOTION_CSS}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top>span,.top>a{color:var(--mut);font-size:15px;white-space:nowrap}
@@ -536,7 +543,7 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
     body = `${gameChart(g)}${headline(g)}${w && w.rows.length ? `<div class="wh0">` : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}`}</div><div class="why"><table>${mo}</table></div>${teamTable(g)}`;
     if (story && g.state === "post") body = `${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyTop(story.verdict)}${storyReasons(story)}${storyPlayers(story, g)}${storyLast(story, g)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
-    body = body + '<div class="mores">%%PRE%%' + players + (story ? storySources(story) : "") + "</div>";
+    body = body + rotationChart(g) + '<div class="mores">%%PRE%%' + players + (story ? storySources(story) : "") + "</div>";
   }
   const cite = `ESPN ${g.state === "in" ? "live" : g.state === "post" ? "box score" : "game data"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win chance is ESPN's model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
   const main = g.state === "pre" ? pre + body : body.replace("%%PRE%%", pre);
@@ -561,6 +568,7 @@ let held=null;const say=e=>{const {box,d,all}=held,r=box.getBoundingClientRect()
 all.forEach((x,k)=>{const c=x.box.querySelector(".cur"),tag=c.firstElementChild;c.style.left=t/d.end*100+"%";tag.textContent=(i<4?["1st","2nd","3rd","4th"][i]:i===4?"OT":i-3+"OT")+" "+Math.floor(l/60)+":"+String(Math.floor(l%60)).padStart(2,"0");tag.style.transform="translateX("+-t/d.end*100+"%)";x.out.textContent=k?win:lead})};
 el.addEventListener("pointerdown",e=>{const box=e.target.closest(".wpb"),g=box&&box.closest("[data-drag]");if(!g||e.pointerType==="touch"&&e.clientX<26)return;/* that close to the edge it is a swipe back */const all=[...g.querySelectorAll(".wpb")].map(b=>{const out=b.previousElementSibling;out.style.minHeight=out.offsetHeight+"px";b.classList.add("on");return{box:b,out,was:out.textContent}});held={box,all,d:JSON.parse(g.dataset.drag)};box.setPointerCapture(e.pointerId);say(e)});
 el.addEventListener("pointermove",e=>{if(held)say(e)});const drop=()=>{if(!held)return;held.all.forEach(x=>{x.out.textContent=x.was;x.out.style.minHeight="";x.box.classList.remove("on")});held=null};el.addEventListener("pointerup",drop);el.addEventListener("pointercancel",drop);
+${ROT_JS}
 const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0,touched=0;const t0=Date.now();
 // games change places as they go, so home is never redrawn under a moving or resting thumb: it waits a moment
 if(el.dataset.keep!==undefined){const hand=()=>{touched=Date.now()};when(window,"scroll",hand);when(document,"pointerdown",hand)}
@@ -569,7 +577,7 @@ const fresh=v=>{if(!mine||!v||v===mine||mine==="dev"||!el.isConnected)return;if(
 // the ask box is never replaced: someone may be typing in it or reading an answer. Everything above it is, and the page is moved by as much as that grew, so the box stays under the thumb
 const put=html=>{const b=el.querySelector("#box");if(!b){el.innerHTML=html;return}const t=document.createElement("template");t.innerHTML=html;const n=t.content.querySelector(".gm"),o=b.parentNode;if(!n)return;const nb=n.querySelector("#box"),y=b.getBoundingClientRect().top;
 [...o.childNodes].forEach(c=>{if(c!==b)c.remove()});o.dataset.state=n.dataset.state;[...n.childNodes].forEach(c=>{if(c!==nb)o.insertBefore(c,b)});const y2=b.getBoundingClientRect().top;if(y<innerHeight){if(y2!==y)scrollBy(0,y2-y)}else if(nb&&!b.querySelector("#talk").firstChild)b.querySelector(".sug").replaceWith(nb.querySelector(".sug"))};
-const tick=async(force)=>{if(busy||held||(document.hidden&&!force))return;const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src+(el.dataset.keep?"?keep="+el.dataset.keep:""),{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();while(Date.now()-touched<1500)await new Promise(k=>setTimeout(k,300));if(held)return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);const was=motion.before(el);put(html);motion.after(el,was);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
+const tick=async(force)=>{if(busy||held||rot||(document.hidden&&!force))return;const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src+(el.dataset.keep?"?keep="+el.dataset.keep:""),{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();while(Date.now()-touched<1500)await new Promise(k=>setTimeout(k,300));if(held||rot)return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);const was=motion.before(el);put(html);motion.after(el,was);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false}};
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
 every(tick,20000);every(ages,5000);ages();motion.rings(el);motion.pull(el.closest("main"),${JSON.stringify(lionMark)},()=>{touched=0;return tick(true)});when(document,"visibilitychange",()=>{if(!document.hidden)tick(true)});when(window,"pageshow",()=>{ages();motion.rings(el);tick(true)});when(window,"online",()=>tick(true));tick(true)}`;
 

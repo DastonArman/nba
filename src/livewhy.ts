@@ -115,20 +115,51 @@ export function matchBox(evs: Ev[], box: BoxShots[]): { evs: Ev[]; off: number }
 }
 
 /** When each player was on the floor, as [start, end] in game seconds, from substitutions. ESPN logs no changes made between quarters, so a player who
- *  does something (or is taken out) before coming in must have started that quarter. */
+ *  does something (or is taken out) before coming in must have started that quarter. About one game in thirteen also has a change ESPN never logged
+ *  (3 of the first 40 games checked, Dec 2026): then a side seems to start a quarter with six. `unlogged` finds who really came in later, and for whom; checked on 60 games against box-score minutes: 1,317 of 1,318 players within a minute, and always five a side. */
 export function stints(evs: Ev[], now: number): Map<string, [number, number][]> {
   const out = new Map<string, [number, number][]>(), qs = [...new Set(evs.map((e) => e.period))];
   for (const q of qs) {
     const start = tOf(q, q <= 4 ? "12:00" : "5:00"), end = Math.min(now, tOf(q, "0:00")), on = new Map<string, number | null>(); // null = on the bench
     const put = (id: string, t: number) => { const s = on.get(id); if (s == null) return; const l = out.get(id) ?? out.set(id, []).get(id)!, z = l[l.length - 1]; if (t <= s) return; if (z && z[1] === s) z[1] = t; else l.push([s, t]); };
-    for (const e of evs) {
-      if (e.period !== q) continue;
+    for (const e of unlogged(evs.filter((x) => x.period === q), start)) {
       if (e.sub) { const [a, b] = e.sub; if (!on.has(b)) on.set(b, start); put(b, e.t); on.set(b, null); if (on.get(a) == null) on.set(a, e.t); }
       else if (e.who && e.k !== "other" && !on.has(e.who)) on.set(e.who, start);
     }
     for (const id of on.keys()) put(id, end);
   }
   return out;
+}
+/** One quarter's plays, with a change added for each player who can't have started it: a side has five starters, so the sixth to show up came in at a whistle
+ *  nobody logged. He came in for the teammate who had gone quiet the longest (best of all, one who is later "sent in" while supposedly still on the floor). */
+/** One quarter's plays with the changes ESPN never logged put back, and a change with the wrong name on it corrected. */
+export function unlogged(q: Ev[], start: number): Ev[] {
+  for (let pass = 0; pass < 4; pass++) {
+    // for each side: who seems to have started, when each was first seen, and each player's sightings
+    const began = { home: new Map<string, number>(), away: new Map<string, number>() }, seen = new Map<string, number[]>(), known = new Set<string>(), inAt = new Map<string, number[]>(), outAt = new Map<string, number[]>();
+    const note = (id: string, t: number) => seen.set(id, [...(seen.get(id) ?? []), t]);
+    for (const e of q) {
+      if (!e.side) continue;
+      if (e.sub) { const [a, b] = e.sub; if (!known.has(b)) began[e.side].set(b, e.t); known.add(a); known.add(b); note(a, e.t); note(b, e.t); inAt.set(a, [...(inAt.get(a) ?? []), e.t]); outAt.set(b, [...(outAt.get(b) ?? []), e.t]); }
+      else if (e.who && e.k !== "other") { if (!known.has(e.who)) began[e.side].set(e.who, e.t); known.add(e.who); note(e.who, e.t); }
+    }
+    const side = (["home", "away"] as const).find((s) => began[s].size > 5); if (!side) return q;
+    const [late, at] = [...began[side]].sort((a, b) => b[1] - a[1])[0]; if (at <= start) return q;
+    // a change that sends in someone already on the floor has the wrong name on it: the late one is who really came in
+    const floor = new Set<string>(), wrong = q.findIndex((e) => { if (e.side !== side || !e.sub || e.t > at) return false; const [x, y] = e.sub, dup = x !== late && (floor.has(x) || (began[side].has(x) && began[side].get(x)! < e.t && !floor.has(`out:${x}`))); floor.add(x); floor.delete(`out:${x}`); floor.delete(y); floor.add(`out:${y}`); return dup; });
+    if (wrong >= 0) { q = q.map((e, i) => (i === wrong ? { ...e, who: late, sub: [late, e.sub![1]] as [string, string] } : e)); continue; }
+    // on the floor at that moment, as far as the log says: the other starters not yet taken out, and anyone sent in and not yet taken out
+    const there = (id: string) => { const i = (inAt.get(id) ?? []).filter((t) => t <= at), o = (outAt.get(id) ?? []).filter((t) => t <= at); return began[side].has(id) ? o.length <= i.length : i.length > o.length; };
+    const quiet = [...known].filter((id) => id !== late && (began[side].has(id) || q.some((e) => e.side === side && e.sub?.[0] === id)) && there(id)).map((id) => {
+      const s = seen.get(id) ?? [], before = Math.max(start, ...s.filter((t) => t < at)), next = s.find((t) => t >= at), back = next != null && (inAt.get(id) ?? []).includes(next) && !(outAt.get(id) ?? []).some((t) => t >= at && t < next);
+      return { id, before, score: (back ? 1e6 : 0) + (next == null ? 1e5 : 0) + (at - before) + ((next ?? at) - at) };
+    }).sort((a, b) => b.score - a.score)[0];
+    if (!quiet) return q;
+    const whistle = Math.max(quiet.before, ...q.filter((e) => (e.sub || e.k === "foul" || e.k === "ft") && e.t >= quiet.before && e.t <= at).map((e) => e.t)), i = q.findIndex((e) => e.t >= whistle && (e.t > whistle || e.who === late || e.sub?.[1] === late));
+    const add: Ev = { id: `unlogged:${late}:${whistle}`, k: "other", side, who: late, made: false, pts: 0, sub: [late, quiet.id], t: whistle, period: q[0].period, clock: "", home: q[Math.max(0, i - 1)]?.home ?? 0, away: q[Math.max(0, i - 1)]?.away ?? 0 };
+    q = i < 0 ? [...q, add] : [...q.slice(0, i), add, ...q.slice(i)];
+  }
+  return q;
 }
 /** Minutes on the floor so far. */
 export const minutes = (evs: Ev[], now: number): Map<string, number> => new Map([...stints(evs, now)].map(([id, l]) => [id, l.reduce((n, [a, b]) => n + b - a, 0) / 60]));
