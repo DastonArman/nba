@@ -10,7 +10,7 @@ import { shortNames } from "./shortnames";
 import { caught } from "./log";
 import type { Env } from "./ingest";
 import { back, esc, nav, opens, page, teamDot } from "./ui";
-import { inksOf, names, nick, resultRow, rowLine, ROWS_CSS, twoLines, wholeGame } from "./rows";
+import { LEAD_SPAN, inksOf, names, nick, resultRow, rowLine, ROWS_CSS, twoLines, wholeGame } from "./rows";
 import { BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
@@ -379,8 +379,8 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
   const w = g.why, md = w && w.diff.length > 2 ? w.diff : null; if (view === "margin" ? !md : g.wp.length < 2) return "";
   const M = view === "margin", W = 300, IN = 0.955, ink = inksOf(g), ln = M ? md! : w && w.line.length > 1 ? w.line.map((q) => ({ x: q.x, y: q.p })) : null;
   const end = (ln ? wholeGame(ln[ln.length - 1].x) : 1) / IN; // the line stops short of the edge, so its end can be seen
-  // margin: each side gets the room it used, at least 6 points, plus a little air, and always enough for its team's label; win chance is always 0 to 100
-  const up = M ? Math.max(6, ...md!.map((q) => q.y)) * 1.15 : 1.05, dn = M ? Math.max(6, ...md!.map((q) => -q.y)) * 1.15 : 0.05;
+  // margin: each side gets the same 20 points as the lists, so a game keeps its shape when it opens, and more only when a lead passed that, plus a little air; win chance is always 0 to 100
+  const up = M ? Math.max(LEAD_SPAN, ...md!.map((q) => q.y)) * 1.15 : 1.05, dn = M ? Math.max(LEAD_SPAN, ...md!.map((q) => -q.y)) * 1.15 : 0.05;
   const hi = M ? Math.max(up, dn / 4) : up, lo = M ? Math.max(dn, up / 4) : dn, yOf = (v: number) => ((hi - v) / (hi + lo)) * H, mid = yOf(M ? 0 : 0.5);
   const xy: [number, number][] = [];
   if (!ln) g.wp.forEach((v, i) => xy.push([(i / (g.wp.length - 1)) * W * IN, yOf(v)]));
