@@ -14,7 +14,7 @@ export function parseStandings(j: any): Standing[] {
 }
 /** Last season's final record for the teams asked about. ESPN names a season by the year it ends. A table that is not a finished season is not used. */
 export async function lastSeasonNote(teams: string[], now = new Date(), get: (url: string) => Promise<any> = getJson): Promise<{ title: string; text: string } | null> {
-  const end = now.getUTCMonth() >= 8 ? now.getUTCFullYear() : now.getUTCFullYear() - 1, all = parseStandings(await get(`${STANDINGS}?season=${end}`)), done = all.length === 30 && all.every((s) => s.record.split("-").reduce((n, x) => n + +x, 0) >= 80);
+  const end = now.getUTCMonth() >= 9 ? now.getUTCFullYear() : now.getUTCFullYear() - 1, all = parseStandings(await get(`${STANDINGS}?season=${end}`)), done = all.length === 30 && all.every((s) => s.record.split("-").reduce((n, x) => n + +x, 0) >= 80);
   const mine = done ? teams.map((t) => all.find((s) => s.name.toLowerCase() === t.toLowerCase())).filter((s): s is Standing => !!s).slice(0, 2) : [];
   return mine.length ? { title: `Last season's final record (ESPN, ${end - 1}-${String(end).slice(2)})`, text: mine.map((s) => `${s.name}: ${s.record}`).join("\n") } : null;
 }

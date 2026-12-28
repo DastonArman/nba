@@ -44,7 +44,7 @@ export async function syncCheck(env: Env, now = new Date()): Promise<SyncResult>
   }
   for (const r of reports.values()) problems.push(...reportProblems(r));
   // the shot model's score of a finished game is the stats job's, on every page
-  const judged = (await db.prepare("SELECT event_id id, home, away FROM shot_games WHERE event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...reports.values()].filter((r) => r.luck?.sd !== undefined).map((r) => r.id))).all<{ id: string; home: number; away: number }>()).results;
+  const judged = (await db.prepare("SELECT event_id id, home, away FROM shot_luck WHERE event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...reports.values()].filter((r) => r.luck?.sd !== undefined).map((r) => r.id))).all<{ id: string; home: number; away: number }>()).results;
   for (const s of judged) { const r = reports.get(s.id)!, l = r.luck!; if (Math.max(Math.abs(l.home - s.home), Math.abs(l.away - s.away)) > 1.5) problems.push(`${r.away.abbr} at ${r.home.abbr} ${r.night}: the shooting luck-adjusted score is ${l.away}-${l.home} on the page and ${s.away.toFixed(1)}-${s.home.toFixed(1)} in the shot model`); }
   // 2. the brief and chat give the same season numbers (three teams a day, all thirty every ten days)
   const L = await leagueOf(env, now), k = Math.floor(now.getTime() / 86400_000) % 10, teams = [...L.teams].sort((a, b) => a.name.localeCompare(b.name)).slice(3 * k, 3 * k + 3), r1 = (x: number) => Math.round(x * 10) / 10;

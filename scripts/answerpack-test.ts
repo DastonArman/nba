@@ -14,7 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 import { comparesPast, teamFor, cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks, switchOn } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { BEHIND, DIRECT, MOVED, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { BEHIND, DIRECT, MOVED, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, seasonStart, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { heardAs } from "../src/answernames";
 import { hurtIn, injuryExtras } from "../src/injuries";
 import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
@@ -263,6 +263,10 @@ const main = async () => {
     ok(st("- Duncan has him top five. Timpf sees a yearly candidate. [1][2]") === "- Duncan has him top five. Timpf sees a yearly candidate (Oct 29). [1][2]", "the date belongs to the person named", st("- Duncan has him top five. Timpf sees a yearly candidate. [1][2]"));
     ok(st("- He is a future star. [1][2]") === "- He is a future star (Dec 4). [1][2]", "nobody named: the newest take dates it", st("- He is a future star. [1][2]"));
     ok(st("- Gozlan calls it the worst deal. [3][4]") === "- Gozlan calls it the worst deal (Nov 17). [3][4]", "a fresh take beside it does not hide an old one", st("- Gozlan calls it the worst deal. [3][4]")); }
+  { const said = "The Rockets allowed 19 offensive rebounds, and that is the whole game right there.", lp: any = { ...base, passages: [{ ...base.passages[0], seg: 9001, speaker: "Zach Lowe", text: "Houston is a real contender this year in my view." }, { ...base.passages[0], seg: 9002, speaker: "Tim MacMahon", relayed: null, text: said }] };
+    const lg = await guardAnswer(`**Houston lost on the glass.**\n\n- **The glass decided it:** "${said}"`, lp, new Map(lp.passages.map((p: any) => [p.seg, p.text])), "q", null);
+    ok(lg.text.includes("19 offensive rebounds") && !lg.log.some((x) => x.action === "dropped"), "a quote is not dropped because a word near it holds another speaker's name (allowed is not Lowe)", lg.log);
+    const wrong = await guardAnswer(`**Houston lost on the glass.**\n\n- **The glass decided it:** Lowe said "${said}"`, lp, new Map(lp.passages.map((p: any) => [p.seg, p.text])), "q", null); ok(wrong.log.some((x) => x.action === "dropped"), "words in the wrong mouth are still dropped", wrong.log); }
   { const pp: any = { ...base, passages: [{ ...base.passages[0], text: "Just like he looks completely comatose at times on defense, and that's an intractable problem. But a nice win for the Cavs." }] };
     const gg = await guardAnswer('- Lowe said Harden can look "completely comatose at times on defense, and that\'s an intractable problem" some nights.', pp, new Map([[pp.passages[0].seg, pp.passages[0].text]]), "q", null); ok(!gg.text.includes("nice win"), "a quote inside a sentence is never lengthened", gg.text); }
   { const ent = (n: string, a: string, rec: string, seed: string) => ({ team: { displayName: n, abbreviation: a }, stats: [["total", rec], ["playoffseed", seed], ["streak", "W2"], ["lasttengames", "4-6"]].map(([type, displayValue]) => ({ type, displayValue })) });
@@ -298,6 +302,9 @@ const main = async () => {
     { const at = (iso: string, c: string, r: string) => injuryLine(c, new Date(iso), r).includes("has been played"), wed = "Ament (back) has been ruled out for Wednesday's meeting with Minnesota.";
       ok(!at("2026-12-27T20:00:00Z", wed, "2026-12-26T16:33Z") && !at("2026-12-30T20:00:00Z", wed, "2026-12-26T16:33Z") && at("2026-12-31T20:00:00Z", wed, "2026-12-26T16:33Z"), "a game named four days ahead is not history until it is played (it was called played the next day)");
       ok(at("2026-12-19T15:00:00Z", "Adams (back) has been ruled out for Friday's game at Memphis.", "2026-12-19T05:11Z") && at("2026-12-27T15:00:00Z", "He is out for Monday's game.", "2026-12-21T17:00Z"), "a note filed after midnight is about last night, and a game six days back is history too"); }
+    { const S = (d: string) => seasonStart(new Date(`${d}T15:00:00Z`));
+      ok(S("2026-12-28") === "2026-10-20" && S("2027-04-10") === "2026-10-20" && S("2027-09-15") === "2026-10-20" && S("2027-10-05") === "2027-10-01" && S("2027-10-20") === "2027-10-20", `the season never starts in the future (${S("2027-09-15")}, ${S("2027-10-05")})`);
+      ok(["2027-09-01", "2027-09-30", "2027-10-01", "2027-10-19"].every((d) => S(d) <= d && stretches(S(d), new Date(`${d}T15:00:00Z`)).every((x) => x.from < x.to)), "September and early October have a season to look through"); }
     ok(ageOn("2004-01-04", now) === 22 && ageOn("2006-12-21", now) === 20 && ageOn("2006-12-23", now) === 19, "age is as of today");
     { // replies under an answer
       const row = (id: number, question: string, answer_plain: string | null, status = "ok", segs: number[] = []) => ({ id, question, answer_plain, status, at: 1798200000, sources: JSON.stringify(segs.map((seg, i) => ({ n: i + 1, seg }))) });
@@ -328,6 +335,9 @@ const main = async () => {
     const a = await checkDraft(D, pk, "q", "today", say({ 1: "DELETE", 4: "DELETE", 7: "**Fine:** He is at 34%. [1]" }));
     ok(a.text === "**They are bad.** [1]\n\n## 1. Luck\n- **Fine:** He is at 34%. [1]", "a dropped line takes its empty heading along, the verdict stays, the bullet mark is kept", a.text);
     ok(a.log.length === 3 && a.log.filter((x) => x.used).length === 2 && a.usd > 0, "every suggestion is logged", a.log);
+    { const L = "**Verdict.** [1]\n\n## Guards\n1. A is good. [1]\n2. B shoots 20%. [1]\n3. C is fine. [1]\n\n## Bigs\n1. D is good. [1]\n2. E is fine. [1]", r = await checkDraft(L, pk, "q", "today", say({ 5: "DELETE" }));
+      ok(r.text === "**Verdict.** [1]\n\n## Guards\n1. A is good. [1]\n2. C is fine. [1]\n\n## Bigs\n1. D is good. [1]\n2. E is fine. [1]", "a dropped line renumbers its own list only", r.text);
+      const T = "**Verdict.** [1]\n\n6. F is good. [1]\n7. G shoots 20%. [1]\n8. H is fine. [1]", t = await checkDraft(T, pk, "q", "today", say({ 4: "DELETE" })); ok(t.text.endsWith("6. F is good. [1]\n7. H is fine. [1]"), "a list that starts at 6 still does", t.text); }
     const b = await checkDraft(D, pk, "q", "today", say({ 7: "- **Fine:** He is at 47%. [1]" })); ok(b.text === D && b.log[0].why!.includes("47"), "a made-up number is refused", b.log);
     const c = await checkDraft(D, pk, "q", "today", async () => { throw new Error("down"); }); ok(c.text === D && c.failed === c.parts, "a failed check keeps the draft");
     const s = await checkDraft(D, pk, "q", "today", () => new Promise(() => undefined), 20); ok(s.text === D && s.failed === s.parts, "a slow check is not waited for");

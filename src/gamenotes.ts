@@ -30,7 +30,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 /** The ET night a question names, or null. Before 6 AM the evening still belongs to the day before. */
 export function nightAsked(q: string, now: Date): string | null {
   const t = q.toLowerCase(), et = new Date(`${new Date(now.getTime() - 6 * 3600_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" })}T12:00:00Z`), back = (n: number) => iso(new Date(et.getTime() - n * 86400_000));
-  if (/\btonight\b/.test(t)) return back(0);
+  if (/\b(?:tonight|today)\b/.test(t)) return back(0); // "why did the Rockets lose today" named no night, so a day with no finished game was answered from an older one with no word that it was older
   if (/\b(?:last night|yesterday)\b/.test(t)) return back(now.toLocaleTimeString("en-GB", { timeZone: "America/New_York" }) < "06:00" ? 0 : 1);
   if (/\bchristmas\b(?! eve)/.test(t)) { const y = et.getUTCFullYear(); return iso(et) >= `${y}-12-25` ? `${y}-12-25` : `${y - 1}-12-25`; }
   const m = t.match(new RegExp(`\\b(${MON.join("|")})[a-z]*\\.? (\\d{1,2})\\b`)); if (m) { const md = `${String(MON.indexOf(m[1]) + 1).padStart(2, "0")}-${m[2].padStart(2, "0")}`, y = et.getUTCFullYear(); return `${y}-${md}` <= iso(et) ? `${y}-${md}` : `${y - 1}-${md}`; }
