@@ -1,7 +1,7 @@
 /** The News page: order, headlines, what a visitor may see. Stories are the real list of Dec 27 2026, 11:30 AM ET, article text cut short; who talked about each one is made up for the test. Run: npm run test:news. `--html <file>` also writes the page, for scripts/layout-check.mjs. */
 import * as fs from "fs";
 import { judge, sizeOf, type BigStory } from "../src/bigstories";
-import { ago, calm, freshAt, lead, newsHtml, newsRows, renderNews, type Article } from "../src/news";
+import { ago, calm, freshAt, lead, facesFor, newsHtml, newsRows, renderNews, type Article } from "../src/news";
 import { drawPic, gamePic, playerPic, record } from "../src/newspic";
 import { teamNights, type TeamNight } from "../src/gamelog";
 import { DatabaseSync } from "node:sqlite";
@@ -83,6 +83,8 @@ const line = game(G, "Mavs"), lost = game(G, "Suns"), easy = game([[0, 0], [900,
 ok(drawPic(line!, "b").includes("down <b>14</b>, won by <b>8</b>") && drawPic(lost!, "b").includes("up <b>14</b>, lost by <b>8</b>") && />won by <b>20</.test(drawPic(easy!, "b")) && !game([[0, 0]], "Mavs"), "a game shows its line, and the comeback when there was one");
 const drawn = renderNews({ ...d, rows: rows.map((r, i) => (i === 0 ? { ...r, pic: line } : i === 1 ? { ...r, pic: hurt } : i === 2 ? { ...r, pic: going } : r)) }, now, true); ok((drawn.match(/class="nr two"/g) ?? []).length === 3 && (drawn.match(/class="np"/g) ?? []).length === 3, "a story without a drawing takes the whole width");
 ok(renderNews({ ...d, rows: [{ ...rows[0], game: null, title: "Stephen Curry to undergo MRI", people: ["Stephen Curry"] }] }, now, true).includes(">Steph to undergo MRI<"), "names are the ones fans use");
+ok(JSON.stringify(facesFor([{ pic: hurt, pid: 163 }, { pid: 401 }, { pid: 163 }, { pid: 401 }, { pid: 999999 }, { pid: null }])) === "[null,401,null,null,null,null]", "a story without a drawing gets its star's poster, once a page, and nothing for a player we haven't drawn");
+const face = renderNews({ ...d, rows: [{ ...rows[0], game: null, pic: { k: "face", pid: 401, team: "20" } }] }, now, true); ok(face.includes("/f/player-401-") && !face.includes("<p></p>"), "a poster needs no caption");
 const brief = { top: '<section class="bn"><h1>One idea</h1></section>', more: "<section><h2>Smaller</h2></section>" }, whole = renderNews(d, now, true, brief);
 ok(!whole.includes("<h1>News</h1>") && ["One idea", "The news", 'id="nl"', "Smaller", "What players said"].every((x, i, a) => !i || whole.indexOf(a[i - 1]) < whole.indexOf(x)) && open.includes("<h1>News</h1>"), "brief, stories, smaller points, quotes; without a brief the page has its name");
 
@@ -97,7 +99,7 @@ ok(!whole.includes("<h1>News</h1>") && ["One idea", "The news", 'id="nl"', "Smal
   const f = process.argv.indexOf("--html");
   if (f > 0) for (const visitor of [false, true]) {
     const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`;
-    fs.writeFileSync(process.argv[f + 1].replace(/\.html$/, visitor ? "-visitor.html" : ".html"), (await newsHtml({ ...d, rows: rows.map((r, i) => ({ ...r, pic: [line, hurt, going][i] ?? null })) }, now, visitor, { top: `<section class="bn"><p class="bw">This morning’s brief, Sunday</p><h1>One idea about one team</h1><p class="bc">It should hold.</p><div class="sd"><div class="sk"><b style="font-size:27px">33.9%</b>from three in December</div><div class="sb"><b>The threes stopped.</b> Bottom seven.</div></div><a class="bm" href="/brief">Chart, sources and earlier days</a></section>`, more: "" }).text()).replaceAll(FONT_PATH, font));
+    fs.writeFileSync(process.argv[f + 1].replace(/\.html$/, visitor ? "-visitor.html" : ".html"), (await newsHtml({ ...d, rows: rows.map((r, i) => ({ ...r, pic: [line, hurt, going, { k: "face", pid: 354, team: "18" } as const][i] ?? null })) }, now, visitor, { top: `<section class="bn"><p class="bw">This morning’s brief, Sunday</p><h1>One idea about one team</h1><p class="bc">It should hold.</p><div class="sd"><div class="sk"><b style="font-size:27px">33.9%</b>from three in December</div><div class="sb"><b>The threes stopped.</b> Bottom seven.</div></div><a class="bm" href="/brief">Chart, sources and earlier days</a></section>`, more: "" }).text()).replaceAll(FONT_PATH, font));
   }
   console.log(fails ? `${fails} of ${n} failed` : `news: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();
