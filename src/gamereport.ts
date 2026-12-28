@@ -18,7 +18,7 @@ import { ESPN, shotBase, baselines, espnJson, idsIn, lineOf, nightOf, parseScore
 import { boxFrom, matchBox, parsePlays, type PlayerBase, type TeamBase, type WhyBase } from "./livewhy";
 
 /** Raise when the facts or the reading change: the cron then reworks every saved game from its inputs. */
-export const REPORT_V = 15;
+export const REPORT_V = 16;
 /** The first version that says when a game was decided early, which the team ratings read. Raise it to REPORT_V only when that rule changes (src/decided.ts): the rankings then wait for the games to be worked out again. */
 export const EARLY_V = 10;
 
@@ -54,7 +54,8 @@ export function buildReport({ espn: j, base }: Inputs, fetchedAt: number): GameR
   if (g.state !== "post" || !g.id || !g.teams || !g.players.length || !(g.home.score + g.away.score)) throw new Error("no final box score");
   g.baseAsOf = base.asOf; if (g.why) g.moments = [];
   const evs = parsePlays(j, g.home.id), starters = new Set<string>((j.boxscore?.players ?? []).flatMap((t: any) => (t.statistics?.[0]?.athletes ?? []).filter((a: any) => a.starter).map((a: any) => String(a.athlete?.id))));
-  return { ...g, v: REPORT_V, decided: decidedAt(evs, starters), night: dash(nightOf(tip)), season: seasonOf(tip), phase, usual: base.usual, playsOff: matchBox(evs, g.players).off };
+  // ESPN leaves the period out of a finished game, so overtime is read from the score by quarter
+  return { ...g, period: g.period || g.lines.home.length || 4, v: REPORT_V, decided: decidedAt(evs, starters), night: dash(nightOf(tip)), season: seasonOf(tip), phase, usual: base.usual, playsOff: matchBox(evs, g.players).off };
 }
 
 /** Season averages with this game taken out, for a game the averages already count. */
