@@ -316,7 +316,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/news") return newsPage(env, false);
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
-    if (gn) return nightPage(env, gn[1], liveOpts.peek);
+    if (gn) return nightPage(env, gn[1], liveOpts.peek, user.id);
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
