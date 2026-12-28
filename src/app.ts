@@ -18,8 +18,14 @@ export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|brief(?:\/off)?(?
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer. */
 const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
 
+/**
+ * `#clock` is the plain strip behind the iPhone's clock. Without one it can find, iOS 26 and later lays its own blur there, which reached down over the first heading of every page (his screenshots, Dec 28 2026).
+ * WebKit looks for it by asking what is a few pixels from the top, in the middle (`fixedContainerEdges` in LocalFrameView.cpp), so it must be a real element: a `:before` answers as `body`, which isn't fixed. Keep it fixed, full width, opaque and more than 10 px tall.
+ * It reaches 12 px past the clock because apps that stopped at the clock still got the blur; pages start 16 px past it. It sits under a game's score, which stays at the top itself.
+ */
+export const CLOCK = `<div id="clock" aria-hidden="true"></div>`;
 export const APP_CSS = `main:focus{outline:0}.nav{view-transition-name:nav}.tabs a,.back{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tabs a:active,.back:active{opacity:.5}main a.going{opacity:.55}
-body:before{content:"";position:fixed;z-index:6;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg)}
+#clock{position:fixed;z-index:3;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg)}@media(display-mode:standalone){#clock{height:calc(env(safe-area-inset-top) + 12px)}}
 #load{position:fixed;z-index:7;top:env(safe-area-inset-top);left:0;right:0;height:3px;overflow:hidden;opacity:0;pointer-events:none}#load.on{opacity:1;transition:opacity .1s .25s}#load:before{content:"";display:block;width:40%;height:100%;background:var(--fg);border-radius:2px}#load.on:before{animation:ld 1s ease-in-out infinite}@keyframes ld{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 #oops{position:fixed;z-index:7;left:16px;right:16px;bottom:calc(var(--dock) + 12px + env(safe-area-inset-bottom));max-width:480px;margin:auto;padding:13px 18px;border-radius:14px;background:var(--fg);color:#fff;font-size:15px;text-align:center}#oops[hidden]{display:none}
 ::view-transition{pointer-events:none}[data-go]::view-transition-group(nav){animation:none}

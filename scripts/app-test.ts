@@ -48,6 +48,9 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   const gone = emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>`), gh = await gone.text();
   ok(gone.status === 404 && gh.includes('class="lz"') && /<\/main><div class="nav">/.test(gh), "a page with nothing on it still answers 404, with her asleep and the bar in place");
   ok(/\.lion\{[^}]*pointer-events:none/.test(gh), "her picture never covers a link or a button above it");
+  // the strip behind the iPhone's clock: a real, solid, fixed element outside the swapped part, or iOS lays a blur over the first heading (src/app.ts, CLOCK)
+  for (const [k, r] of [["home", homeHtml("", "", "")], ["news", newsHtml(d, new Date(), true)], ["sign in", loginPage()]] as const) ok(/<\/main>[\s\S]*<div id="clock" aria-hidden="true"><\/div>/.test(await r.text()), `${k}: has the strip behind the clock`);
+  ok(/#clock\{position:fixed;z-index:3;top:0;left:0;right:0;height:env\(safe-area-inset-top\);background:var\(--bg\)\}/.test(gh) && !/body:{1,2}before/.test(gh), "that strip is solid, full width and not a :before, which WebKit can't see");
   ok(!/<\/script/i.test(APP_JS), "the page kept for no signal can't end the script it sits in");
   console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
 })();
