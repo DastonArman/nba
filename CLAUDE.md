@@ -14,6 +14,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
 | When a finished game was decided early, and the margin then | `decidedAt` in `src/decided.ts` (Cleaning the Glass's rule), saved as `GameReport.decided` |
 | The headline over a game's reasons | `topLines` in `src/livewhy.ts` (built from the score on the page and `why.edges`, never from the play list, which can be a basket behind) |
+| The one reason under a live game on home | `topReason` in `src/livewhy.ts`. The lead is said once, over the line, so this never says who leads or by how much |
 | Points off turnovers in a finished game | `LiveGame.teams.*.offTo` (box score), used by the table and the reasons alike |
 | Second-chance points in a game | `boxFrom(...).second` in `src/livewhy.ts`, shown from `LiveGame.second` (counted from plays; ESPN has no such number) |
 | The shooting luck-adjusted score (an estimate) | `luckScore` in `src/livewhy.ts`, shown from `LiveGame.luck`; its words are `luckText` / `luckVerdict` / `luckTake`. The number comes from the shot model (`src/luckmodel.ts`, next rows); `luckScore` (threes and free throws only) is the fallback when the model can't be read. `jobs_settings` `luck_score` = `off` hides it everywhere at once (`src/luckswitch.ts`). Never show how many shots "should" have gone in |

@@ -131,6 +131,10 @@ ok(nb.includes("Can’t watch in New York"), "the list says a game is blacked ou
   const h = b(why), nm = (s: "home" | "away") => [...h.matchAll(/<span class="w">.*?<b>([^<]+)<\/b>/g)][s === "home" ? 0 : 1][1];
   ok(h.includes(`Chance to win: ${nm("home")} 61%`) && h.includes(`Lead: ${nm("away")} by 3`) && h.indexOf('class="lc vw"') < h.indexOf('class="lc vm"'), "a live line says what it is; the lead is the score's, not the play list's");
   ok(/data-view="margin" aria-pressed="true".*data-view="wp" aria-pressed="false"/.test(h), "home: the lead first, win chance one tap away");
+  { const r = (away: string[]) => b({ ...why, edges: { home: ["More trips to the line"], away } }), hl = (h: string) => /<span class="hl">(.*?)<\/span><\/a>/.exec(h)![1], x = r(["Fewer turnovers"]); // the visitors lead, the home team is favored
+    ok((x.match(/ by 3/g) ?? []).length === 2 && !/leads? by|thanks to/.test(x), "the lead is said once in words (and once for a screen reader)");
+    ok(hl(x) === `<span class="ry"><span class="rm">Fewer turnovers</span><span class="rw">${nm("away")}: fewer turnovers</span></span>`, `beside the win chance a reason names its team when the other is favored: ${hl(x)}`);
+    ok(hl(r([])) === "" && LIVE_CSS.includes(".hl{display:block;min-height"), "no reason yet: no sentence, and its line is kept free"); }
   const one = b({ ...why, line: [] }); ok(!one.includes("data-view") && !/class="lc vm"/.test(one) && one.includes("Lead: "), "no win chance from ESPN: the lead alone, no switch"); }
 const fin = renderBoard([rows[0]], "20261219", 0);
 ok(!fin.includes(" vt\"") && !fin.includes("Crossed out"), "nothing to pick on finals");
@@ -201,6 +205,9 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
   ok(w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "margin line: in game order, ending at the current margin");
   ok(!html.includes("data-view") && (html.match(/class="cv"/g) ?? []).length === 2 && html.indexOf("Score margin over time") < html.indexOf('aria-label="Win chance') && /% chance to win|coin flip/.test(html) && html.split('class="qt4"').length === 2, "a game's page: the lead, then win chance under it, no switch, quarters printed once");
+  { const cut = (t: number) => ({ ...gj, state: "in" as const, why: { ...w, diff: w.diff.filter((q) => q.x <= t), line: w.line.filter((q) => q.x <= t), labels: [{ x: t - 60, text: "OKC 24-6 run", side: "away" as const }] } }), bad: string[] = []; let shown = 0; // Knicks at the half, Dec 27 2026: a run was named over the 3rd quarter, not played yet
+    for (let t = 600; t <= w.diff[w.diff.length - 1].x; t += 60) { const g = cut(t), m = /class="an" style="left:([\d.]+)%/.exec(renderGame(g)); if (!m) continue; shown++; if (+m[1] + 16 > Math.max(35, (95.5 * g.why.diff[g.why.diff.length - 1].x) / 2880) + 0.1) bad.push(`${t}: ${m[1]}`); }
+    ok(shown > 5 && !bad.length, `a run is never named over the part still to be played ${bad[0] ?? ""}`); }
   { const late = parseSummary({ ...J, winprobability: [...J.winprobability, { playId: J.plays[2].id, homeWinPercentage: 0.03 }] }, new Map(), 1), pct = (h: string) => h.match(/class="ct">([^<]*\d+%[^<]*)/)?.[1];
     ok(pct(renderGame(late)) === pct(html) && late.why!.verdict === w.verdict, "a late ESPN correction for an old play doesn't become the current win chance"); }
   ok(!renderGame({ ...gj, wp: [] }).includes('class="sg"') && (renderGame({ ...gj, wp: [] }).match(/class="cv"/g) ?? []).length === 1 && renderGame({ ...gj, wp: [] }).includes("Rockets ahead</span>"), "no win chance from ESPN: margin alone");

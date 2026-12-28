@@ -494,6 +494,15 @@ export function topLines(g: { state: string; home: WhySide; away: WhySide }, edg
   return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${edges[L].length ? ` thanks to ${list(L)}` : ""}`, under: line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`) };
 }
 const EDGE_WORDS = /^(?:Better|More|Fewer|Hot|The) /;
+/**
+ * A live game's biggest reason in a few words, for a row that already shows the score and the lead: never who leads or by how much (Daston, Dec 28 2026: "redundant").
+ * `side` = the team it helps, the one ahead; `named` = the words say a team themselves ("Knicks going cold from three"). Null when tied or nothing stands out yet.
+ */
+export function topReason(g: { home: WhySide; away: WhySide }, edges: Record<HA, string[]>, call: (t: WhySide) => string): { text: string; side: HA; named: boolean } | null {
+  const m = g.home.score - g.away.score, side: HA = m > 0 ? "home" : "away"; if (!m || !edges[side].length) return null;
+  const text = edges[side][0], t = (["home", "away"] as const).find((s) => text.startsWith(`${cap(who(g[s]).n)} `));
+  return t ? { text: call(g[t]) + text.slice(who(g[t]).n.length), side, named: true } : { text, side, named: false };
+}
 
 /* ---------- win line: x by game clock, title = its takeaway, labels on the swings ---------- */
 function winLine(g: WhyInput, evs: Ev[]): { x: number; p: number }[] {
@@ -511,7 +520,7 @@ function lineTitle(g: WhyInput, evs: Ev[], sc: Ev[], W: Record<HA, { n: string; 
   const when = (s: number) => { const p = s < 2880 ? Math.floor(s / 720) + 1 : 5 + Math.floor((s - 2880) / 300); return p; };
   let title: string;
   const m = Math.abs(cur);
-  if (!cur) title = changes >= 8 ? `Tied, after ${changes} lead changes` : Math.max(maxH, maxA) >= 10 ? `${cap(W[maxH > maxA ? "home" : "away"].n)} led by ${Math.max(maxH, maxA)}; it's tied now` : "Neither side can pull away";
+  if (!cur) title = changes >= 8 ? `${changes} lead changes so far` : Math.max(maxH, maxA) >= 10 ? `${cap(W[maxH > maxA ? "home" : "away"].n)} led by ${Math.max(maxH, maxA)} earlier` : "Neither side can pull away";
   else if (mT === 0 && end > 600) title = `${cap(t.n)} ${has(t, live ? "hasn't" : "never", live ? "haven't" : "never")} led${live ? " all game" : ""}`;
   else if (mT >= 12) title = live ? `${cap(l.n)} ${has(l, "has", "have")} erased a ${mT}-point deficit` : `${cap(l.n)} came back from ${mT} down`;
   else if (mL - m >= 10 && mL >= 14 && (live || m <= 10)) title = live ? `${poss({ n: cap(l.n) })} ${mL}-point lead is down to ${m}` : `${cap(l.n)} held on after leading by ${mL}`;
