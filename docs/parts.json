@@ -33,8 +33,8 @@
    "kind": "page",
    "state": "not checked",
    "bar": 1,
-   "daston": [{"day": "2026-12-28", "words": "I like Lion!", "about": "the idea the brand grows from (card, over the night in sentences and pen marks)"}, {"day": "2026-12-28", "words": "3. Orange cat (card)", "about": "how she is drawn, over an ink line and an orange line"}, {"day": "2026-12-28", "words": "Lion longer tho than that standing photo you did. The one you did is more short and wide than Lion", "about": "the first standing drawing: 2.6 times as tall as wide, she is about 4.5"}],
-   "next": "Redrawn Dec 28 from his photos of her, with her real build measured from them. Look at her on a real phone through a whole normal game night.",
+   "daston": [{"day": "2026-12-28", "words": "I like Lion!", "about": "the idea the brand grows from (card, over the night in sentences and pen marks)"}, {"day": "2026-12-28", "words": "3. Orange cat (card)", "about": "how she is drawn, over an ink line and an orange line"}, {"day": "2026-12-28", "words": "Lion longer tho than that standing photo you did. The one you did is more short and wide than Lion", "about": "the first standing drawing: 2.6 times as tall as wide, she is about 4.5"}, {"day": "2026-12-28", "words": "Longer, sniffs it (card)", "about": "her pose for Unexpected, over knocking the ball off the edge"}, {"day": "2026-12-28", "words": "She's not that long sitting down tho, she's more a cute cinnamon roll", "about": "the sleeping pose, which was a long loaf: long only when she stands or stretches"}],
+   "next": "Redrawn Dec 28, each pose from its own photos of her (named in src/lion.ts). Look at her on a real phone through a whole normal game night.",
    "files": ["src/lion.ts"],
    "tests": ["scripts/gamenow-test.ts"]
   },
