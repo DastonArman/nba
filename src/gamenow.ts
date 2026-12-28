@@ -45,7 +45,7 @@ export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | n
   return { text, odd: margin === null ? null : up || rout || short || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0, gone };
 }
 
-/** What a row needs to be placed. `want` = `wanted` in src/gamelist.ts: a yes from either of them, or our pick that nobody turned down. `held` = tapped during this visit while it was on: true stays under Watch, false stays out of it. */
+/** What a row needs to be placed. `want` = `lit` in src/gamelist.ts: what was tapped, or our pick when nobody has. `held` = tapped during this visit while it was on: true stays under Watch, false stays out of it. */
 export interface Placed<T> { g: T; now: Now | null; want: boolean; held?: boolean; /** a yes someone tapped: it stays until it is over */ yes: boolean; no: boolean; /** can't be watched in New York */ dark: boolean; /** how good a game it is to watch, from src/picks.ts */ score: number }
 export interface Groups<T> { live: Placed<T>[]; later: Placed<T>[]; odd: Placed<T>[]; usual: Placed<T>[]; /** no saved margin to judge by */ rest: Placed<T>[]; also: Placed<T>[] }
 /** A game nobody asked for is offered only if it is worth it by itself; one close at the end always is. At most this many at once. */

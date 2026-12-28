@@ -64,6 +64,9 @@ export const lionAsleep = () => `<div class="lz" style="${fit("nap", 240)}">${li
 /** Her ball, where a game's lead stands: `left` in percent, `top` in pixels. */
 export const lionBall = (left: string, top: string) => `<svg class="lb" style="left:${left}%;top:${top}px" viewBox="-52 -52 104 104" fill="none" aria-hidden="true">${ballAt(0, 0, -18)}</svg>`;
 
+/** Her ball as the one mark for "worth watching" (Daston's pick, Dec 28 2026). Orange = worth watching; without `.hit` around it, MARK_CSS in src/gamelist.ts draws the same ball empty. */
+export const lionMark = `<svg class="mb" viewBox="-54 -54 108 108" width="27" height="27" fill="none" aria-hidden="true">${ballAt(0, 0, 0)}</svg>`;
+
 export const LION_CSS = `.lh{position:relative;height:60px;margin-top:22px}.lh h2.gh{position:absolute;left:0;bottom:12px;margin:0;min-height:0;line-height:1.5}.lion{position:absolute;right:0;bottom:0;overflow:visible}.lh:before,.lz:before,.lz:after{content:"";position:absolute;bottom:calc(var(--fl) - .95px);height:1.9px;background:${INK}}.lh:before{left:0;right:var(--cw)}
 .lz{position:relative;height:190px;margin:12px 0 0}.lz .lion{right:auto;left:50%;transform:translateX(-50%)}.lz:before,.lz:after{width:calc(50% - var(--cw)/2 + 18px)}.lz:before{left:-18px}.lz:after{right:-18px}
 .lb{position:absolute;width:17px;height:17px;margin:-8.5px}`;

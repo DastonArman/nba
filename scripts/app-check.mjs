@@ -77,9 +77,9 @@ const tests = {
   async "home during games, and the two graphs on a game's page"() {
     const home = P["/"]; P["/"] = file("homelive");
     try {
-      const t = await visit(), { p } = t, keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), b = p.locator('.wl [data-to="-1"]').first(), id = await b.evaluate((x) => x.closest("[data-g]").dataset.g);
+      const t = await visit(), { p } = t, keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), b = p.locator('.wl .lit [data-tap]').first(), id = await b.evaluate((x) => x.closest("[data-g]").dataset.g);
       ok(await keep() === "", "nothing is held in place before a tap"); await b.click(); ok(await keep() === `${id}:1`, "a tapped game is held in its group while the page is open", await keep());
-      const on = p.locator('.on:not(.fin):has(.wc) [data-to="-1"]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
+      const on = p.locator('.on:not(.fin):has(.wc) [data-tap]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
       await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await keep() === "", "and sorted again on the next visit", await keep());
       await p.evaluate(() => { const l = document.getElementById("live"); l.firstElementChild.dataset.mark = 1; dispatchEvent(new Event("scroll")); dispatchEvent(new Event("online")); }); await p.waitForTimeout(600); ok(await p.evaluate(() => !!document.querySelector("#live [data-mark]")), "an update waits while a thumb is moving the page");
       await p.waitForFunction(() => !document.querySelector("#live [data-mark]"), null, { timeout: 4000 }); ok(true, "and comes right after");
@@ -100,8 +100,8 @@ const tests = {
     await p.clock.runFor(11 * 60000); await t.tab("News"); await t.at("/news"); await p.clock.runFor(11 * 60000); hits = []; await t.tab("Games"); await t.at("/"); ok(hits.includes("/"), "a page left long ago is fetched again"); await t.done();
   },
   async "a tap on a game is saved when leaving at once"() {
-    const t = await visit(), { p } = t; await p.locator('[data-to="1"]').first().click(); await t.tab("News"); await t.at("/news"); await p.waitForTimeout(1100);
-    ok(taps.length === 1 && taps[0].tap === 1, "it is sent once", JSON.stringify(taps)); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await p.locator('[data-to="1"]').first().getAttribute("aria-pressed") === "true", "and still shows"); await t.done();
+    const t = await visit(), { p } = t, g = await p.locator(".vt:not(.lit)").first().getAttribute("data-g"), b = p.locator(`[data-g="${g}"] [data-tap]`); await b.click(); await t.tab("News"); await t.at("/news"); await p.waitForTimeout(1100);
+    ok(taps.length === 1 && taps[0].tap === 1, "it is sent once", JSON.stringify(taps)); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await b.getAttribute("aria-pressed") === "true", "and still shows"); await t.done();
   },
   async "an answer goes on while you look elsewhere"() {
     const t = await visit("/ask"), { p } = t; await p.fill("#q", "Why are the Knicks slow?"); await p.click("#go"); await p.waitForFunction(() => document.querySelector(".ans")?.textContent.includes("First half"));

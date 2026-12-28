@@ -57,7 +57,7 @@ export async function nightResults(env: Env, night: string, peek = false, head =
   const plain = rest.map((r) => resultRow(r, href(r), typo(why(r)), ot(r), mark(r))).join("");
   const date = /<h2/.test(head) ? ` <small>${head.replace(/<[^>]+>/g, "")}</small>` : ""; // a night's own page already has its date on top
   const open = ranked ? `${date ? "" : `<div class="hd">${head}</div>`}${top ? lionHead(`Unexpected${date}`, "sniff") : ""}` : `<div class="hd">${head}</div>`;
-  return `${open}${top}${low ? lionHead(`Went as expected${top ? "" : date}`, "nap") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${ranked ? `<p class="src">Expected means our own estimate before the game. An upset is when the team we expected to win lost.${any ? " Thumbs up: wanted to watch. Thumbs down: not interested." : ""}</p>` : ""}`;
+  return `${open}${top}${low ? lionHead(`Went as expected${top ? "" : date}`, "nap") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${ranked ? `<p class="src">Expected means our own estimate before the game. An upset is when the team we expected to win lost.${any ? " Orange ball: wanted to watch." : ""}</p>` : ""}`;
 }
 const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** Under tonight's games: the last finished night, and the way to earlier ones. Nothing until the explanations are live. */
