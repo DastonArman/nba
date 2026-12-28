@@ -1,7 +1,7 @@
 /** Tests for the off-court brief (src/briefoff.ts). Report text is from real Hoops Rumors posts, Dec 22 2026. No model is called. Run: npm run test:briefoff */
 import { DatabaseSync } from "node:sqlite";
 import type { BigStory } from "../src/bigstories";
-import { BRIEF_CAP_USD, briefHome, briefPage } from "../src/brief";
+import { BRIEF_CAP_USD, briefNews, briefPage } from "../src/brief";
 import { checkOff, offDraft, OFF_DDL, offStories, offTick, strangers, tidyOff, WORST_OFF, type OffDraft, type OffRef } from "../src/briefoff";
 
 let fails = 0, n = 0;
@@ -61,14 +61,15 @@ const story = (o: Partial<BigStory> = {}): BigStory => ({ id: 1, title: "Bucks f
     const kb = new DatabaseSync(":memory:"); kb.exec(`CREATE TABLE jobs_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE briefs(day TEXT PRIMARY KEY, status TEXT, brief TEXT); ${OFF_DDL}`);
     const env: any = { DB: d1(kb) }, morning = new Date("2026-12-23T13:00:00Z"), read = async (day?: string, o = false, now = morning) => (await briefPage(env, day, now, o)).text(), set = (v: string) => kb.prepare("INSERT OR REPLACE INTO jobs_settings VALUES ('brief_off', ?)").run(v);
     kb.prepare("INSERT INTO briefs VALUES ('2026-12-23','ok',?), ('2026-12-22','ok',?)").run(JSON.stringify(on), JSON.stringify(on)); const put = kb.prepare("INSERT INTO briefs_off(day,status,at,brief) VALUES (?,?,1,?)"); put.run("2026-12-23", "ok", JSON.stringify(off)); put.run("2026-12-22", "empty", null);
-    ok(!/off the court/i.test(await briefHome(env, morning)) && !/brief\/off/.test(await read()) && /Bucks could move Herro/.test(await read()) && !/Horst/.test(await read(undefined, true)), "switched off: no box, no switch, no page, and the trade idea stays where it was");
-    set("on"); const home = await briefHome(env, morning), a = await read(), b = await read(undefined, true);
-    ok(/href="\/brief"/.test(home) && /href="\/brief\/off"[^>]*><i>Off the court<\/i>Bucks fire/.test(home), "home shows a second box with its own headline");
+    ok(!/off the court/i.test((await briefNews(env, morning)).top) && !/brief\/off/.test(await read()) && /Bucks could move Herro/.test(await read()) && !/Horst/.test(await read(undefined, true)), "switched off: nothing on News, no switch, no page, and the trade idea stays where it was");
+    set("on"); const home = await briefNews(env, morning), a = await read(), b = await read(undefined, true);
+    ok(/<h1>The Lakers win on steals\.<\/h1>/.test(home.top) && /Off the court, Wednesday<\/p><h2>Bucks fire Jon Horst\.<\/h2>/.test(home.top) && /He broke the cap rules/.test(home.top) && home.top.indexOf("Lakers") < home.top.indexOf("Horst"), "News holds both briefs in full, on-court first");
+    ok(/Las Vegas gets a team/.test(home.more) && /Bucks could move Herro\.<\/b> <em>just talk<\/em>/.test(home.more) && !/Herro/.test(home.top), "and the smaller points, a trade idea marked as talk, go under the stories");
     ok(/href="\/brief\/off\/2026-12-23"/.test(a) && !/Herro/.test(a), "the on-court brief links to it and hands over the trade idea");
     ok(/Expect a committee/.test(b) && /On the court: Nothing until 2029-30\./.test(b) && /Herro/.test(b) && /href="\/brief\/2026-12-23"/.test(b), "the off-court page holds its stories, what each changes on the court, and the trade idea");
     ok(/<a href="https:\/\/www\.hoopsrumors\.com\/x"[^>]*>Bucks Fire &lt;GM&gt;<\/a>/.test(b) && /No link/.test(b) && !/Stats as of/.test(b), "its sources link to the reports, safely");
     const quiet = await read("2026-12-22"); ok(!/brief\/off/.test(quiet) && /Herro/.test(quiet) && /Nothing big/.test(await read("2026-12-22", true)), "a quiet day has no switch and keeps its trade idea");
-    ok(!/off the court/i.test(await briefHome(env, new Date("2026-12-24T13:00:00Z"))) && /latest one/.test(await read(undefined, true, new Date("2026-12-24T18:00:00Z"))), "yesterday's is never shown as today's");
+    ok((await briefNews(env, new Date("2026-12-24T13:00:00Z"))).top === "" && /latest one/.test(await read(undefined, true, new Date("2026-12-24T18:00:00Z"))), "yesterday's is never shown as today's");
     ok(/No off-court brief/.test(await read("2026-12-01", true)), "a day without one says so");
   }
   console.log(`${n - fails}/${n} off-court brief checks passed`); process.exit(fails ? 1 : 0);

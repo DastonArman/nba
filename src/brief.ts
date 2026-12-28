@@ -13,7 +13,8 @@ import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writertest";
 import { caught } from "./log";
 import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
-import { leagueStrip, SHOT_CSS, shotChart, shotsSaid, STRIP_CSS, STRIP_JS } from "./charts";
+import { leagueStrip, SHOT_CSS, shotChart, shotsSaid, STRIP_CSS, STRIP_JS, textWidth } from "./charts";
+import { nick } from "./rows";
 import { fold } from "./answerpack";
 import { gameInClips, gameText } from "./gamenotes";
 import { floorsOf, iqRatings, leagueOf, METRIC_KEYS, METRICS, newHere, OFF_COURT, pickText, playerLine, resolve, showName, sortTakes, takesBetween, teamLine, teamOf, TRADE, type League } from "./briefdata";
@@ -54,6 +55,7 @@ The lead
 - headline: the finding in one or two short sentences, under 16 words. Name the team or player. Give the part a fan would not guess: the cause, the contradiction, or what happens next. Never a topic or a mild compliment. Flat: "Acuff's passing is his most encouraging sign." Sharp: "Brunson's shots aren't harder this year. He has stopped beating them." Flat: "Miami's Giannis screens more than at the start." Sharp: "Lakers win the turnover battle to survive the league's third-worst defensive rebounding."
 - call: one short sentence of judgment, under 14 words: will it last, how sure to be. This is the only opinion line.
 - rows: 3 or 4 reasons, strongest first. Each has a tag (1 or 2 plain words, such as "Shot mix", "Glass", "Other side"), bold (the point, under 10 words), rest (the evidence or the why, one or two short sentences, under 24 words), and flag (a judgment of 1 to 3 words such as "likely to slip", "looks real", "still open", or empty when the row is just a fact). If there is a real case against the insight, one row gives it.
+- Each row also has num and unit. The page prints num large beside the row, so a reader who only looks at the numbers still gets the story. num: the one number that proves the row, 8 characters or fewer, copied exactly from a clip or a stat line, such as "33.9%", "9th" or "5 of 26". unit: what it counts and when, 2 to 6 words, such as "from three in December" or "in points allowed". Don't repeat that number in bold or rest: use rest for what it means or what to compare it with. Leave both empty when no single number proves the row, and never use one number twice.
 - The rows must hold the clips' most telling evidence, not only the stat lines: the number that surprised the speakers, what they saw on film, and the cause they gave. Stats back that up, they don't replace it. If you mention a concern, say what it is.
 - graph: pick the one from the graph list that shows the insight best. Use null only if none has anything to do with it. title: its takeaway in under 9 words, true of the numbers in the stats.
 
@@ -84,7 +86,7 @@ Rules
 - used: for each item, list the clip and stat numbers it rests on, such as ["C1","S2"].
 
 Answer with JSON only:
-{"headline":"","call":"","used":[],"rows":[{"tag":"","bold":"","rest":"","flag":"","used":[]}],"graph":{"id":"","title":""},"also":[{"tag":"","bold":"","rest":"","flag":"","used":[]}],"trade":{"tag":"Trade idea","bold":"","rest":"","flag":"just talk","used":[]}}
+{"headline":"","call":"","used":[],"rows":[{"tag":"","num":"","unit":"","bold":"","rest":"","flag":"","used":[]}],"graph":{"id":"","title":""},"also":[{"tag":"","bold":"","rest":"","flag":"","used":[]}],"trade":{"tag":"Trade idea","bold":"","rest":"","flag":"just talk","used":[]}}
 Use null for trade when none is given.`;
 
 /* ---------- choosing ---------- */
@@ -182,7 +184,7 @@ export async function ask(env: Env, system: string, user: string, spent: Spent, 
 export const str = (x: unknown) => (typeof x === "string" ? x.trim() : "");
 /** The model's JSON in the shape the rest expects, whatever it left out. */
 function draftOf(j: any): Draft {
-  const used = (u: unknown) => (Array.isArray(u) ? u.map(String) : []), line = (l: any): Line => ({ tag: str(l?.tag), bold: str(l?.bold).replace(/\.$/, ""), rest: str(l?.rest), flag: str(l?.flag), used: used(l?.used) }), lines = (l: unknown) => (Array.isArray(l) ? l.map(line).filter((x) => x.bold) : []);
+  const used = (u: unknown) => (Array.isArray(u) ? u.map(String) : []), line = (l: any): Line => ({ tag: str(l?.tag), bold: str(l?.bold).replace(/\.$/, ""), rest: str(l?.rest), flag: str(l?.flag), used: used(l?.used), ...(str(l?.num) ? { num: str(l.num), unit: str(l?.unit) } : {}) }), lines = (l: unknown) => (Array.isArray(l) ? l.map(line).filter((x) => x.bold) : []);
   return { headline: str(j?.headline), call: str(j?.call), used: used(j?.used), rows: lines(j?.rows), graph: str(j?.graph?.id) ? { id: str(j.graph.id), title: str(j.graph.title) } : null, also: lines(j?.also), trade: str(j?.trade?.bold) ? line(j.trade) : null };
 }
 
@@ -259,22 +261,30 @@ const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en
 const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const typo = (s: string) => esc(s).replace(/&#39;/g, "’").replace(/(^|[\s(])&quot;/g, "$1“").replace(/&quot;/g, "”");
 const dot = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
-const table = (l: (Omit<Line, "used"> & { more?: string })[]) => (l.length ? `<table class="bt">${l.map((r) => `<tr><td class="k">${typo(r.tag)}${r.flag ? `<em>${typo(r.flag)}</em>` : ""}</td><td><b>${typo(dot(r.bold))}</b>${r.rest ? ` <span>${typo(r.rest)}</span>` : ""}${r.more ? `<small>${typo(r.more)}</small>` : ""}</td></tr>`).join("")}</table>` : "");
+/**
+ * The brief's rows, "Side by side" (his pick, Dec 28 2026): a number and what it counts on the left, the point on the right. A row with no number of its own has its tag there.
+ * The number shrinks a little when it is long, so it never runs into the point.
+ */
+const SIDE = 86, big = (n: string) => Math.max(18, Math.min(27, Math.floor((27 * SIDE) / (textWidth(n, 27, 700) * 1.04))));
+type Side = Omit<Line, "used"> & { more?: string };
+const sides = (l: Side[], flags = true) => l.map((r) => `<div class="sd">${r.num ? `<div class="sk"><b style="font-size:${big(r.num)}px">${typo(r.num)}</b>${typo(r.unit ?? "")}</div>` : `<div class="sk">${typo(nick({ short: r.tag }))}</div>`}<div class="sb"><b>${typo(dot(r.bold))}</b>${r.rest ? ` ${typo(r.rest)}` : ""}${flags && r.flag ? ` <em>${typo(r.flag)}</em>` : ""}${r.more ? `<small>${typo(r.more)}</small>` : ""}</div></div>`).join("");
+export const SIDE_CSS = `.sd{display:grid;grid-template-columns:${SIDE}px minmax(0,1fr);gap:14px;padding:16px 0;border-top:1px solid var(--line)}.sk{font-size:14px;line-height:1.25;color:var(--mut);padding-top:3px}.sk b{display:block;line-height:1.05;font-weight:800;letter-spacing:-.045em;color:var(--fg);margin:-3px 0 4px;white-space:nowrap}
+.sb{font-size:17px;line-height:1.4;color:var(--body)}.sb b{color:var(--fg);font-weight:700}.sb em{font-style:normal;font-size:14px;font-weight:600;background:var(--pale);color:var(--fg);padding:2px 7px;border-radius:5px;white-space:nowrap}.sb small{display:block;font-size:15px;color:var(--mut);margin-top:4px}`;
 /** Two briefs, one switch, only on a day that has both. */
 const twoWays = (day: string, off: boolean) => `<nav class="b2" aria-label="Which brief"><a href="/brief/${day}"${off ? "" : ' aria-current="page"'}>On the court</a><a href="/brief/off/${day}"${off ? ' aria-current="page"' : ""}>Off the court</a></nav>`;
 /** The day's off-court brief. A trade idea is off-court talk, so it moves over from the on-court brief on a day that has both. */
 export function renderOff(b: OffBrief, day: string, trade: Line | null = null): string {
   const also = b.also.map((l) => ({ ...l, flag: "", more: l.court ? `On the court: ${dot(l.court)}` : "" }));
   return `<div class="bh"><b>${longDay(day)}</b><span>1 min read</span></div>
-<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${table(b.rows.map((l) => ({ ...l, flag: "" })))}
-${also.length || trade ? `<h2>Also off the court</h2>${table([...also, ...(trade ? [trade] : [])])}` : ""}
+<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${sides(b.rows.map((l) => ({ ...l, flag: "" })))}
+${also.length || trade ? `<h2>Also off the court</h2>${sides([...also, ...(trade ? [trade] : [])])}` : ""}
 <details class="bd"><summary>Sources</summary><ul>${b.sources.map((s) => `<li>${s.url && /^https:/.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${typo(s.title)}</a>` : typo(s.title)}<br>${typo(s.show)}, ${shortDay(s.date)}</li>`).join("")}</ul></details>`;
 }
 export function renderBrief(b: Brief, day: string): string {
   return `<div class="bh"><b>${longDay(day)}</b><span>${b.quietFrom ? "30 sec read" : "1 min read"}</span></div>
-${b.quietFrom ? `<p class="bq">Nothing strong today. This one is from ${longDay(b.quietFrom)}.</p>` : ""}<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${table(b.rows)}
+${b.quietFrom ? `<p class="bq">Nothing strong today. This one is from ${longDay(b.quietFrom)}.</p>` : ""}<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${sides(b.rows)}
 ${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${typo(b.graph.sub)}</p>${b.graph.strip ? leagueStrip(b.graph.strip) : b.graph.shots ? shotChart(b.graph.shots) : `<div class="bv">${b.graph.svg}</div>`}` : ""}
-${b.also.length || b.trade ? `<h2>Also new</h2>${table([...b.also, ...(b.trade ? [b.trade] : [])])}` : ""}
+${b.also.length || b.trade ? `<h2>Also new</h2>${sides([...b.also, ...(b.trade ? [b.trade] : [])])}` : ""}
 <details class="bd"><summary>Sources</summary><p>${b.sources.map((s) => `${typo(s.show)}, ${shortDay(s.date)}`).join(". ")}. Stats: PBPStats. Injuries: ESPN. Stats as of ${shortDay(b.asOf)}.</p></details>`;
 }
 const load = async (env: Env, sql: string, ...b: unknown[]) => { try { return (await env.DB.prepare(sql).bind(...b).all<Row>()).results; } catch { return []; } }; // no table until the first run
@@ -298,19 +308,21 @@ export async function briefPage(env: Env, day: string | undefined, now = new Dat
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", both = (await offRows(env, one.day))[0]?.status === "ok", b = JSON.parse(one.brief!) as Brief;
   return page(`Brief, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS, script: b.graph?.strip ? STRIP_JS : undefined });
 }
-/** A box for each of today's briefs, only on the morning it was written for. No off-court box on a day with nothing big. */
-export async function briefHome(env: Env, now = new Date()): Promise<string> {
-  const day = et(now).day, r = (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0], o = (await offRows(env, day)).find((x) => x.status === "ok");
-  const box = (href: string, name: string, x: Row | undefined) => (x ? `<a class="bl" href="${href}"><i>${name}</i>${typo(JSON.parse(x.brief!).headline)}</a>` : "");
-  return box("/brief", "Today’s brief", r) + box("/brief/off", "Off the court", o);
+/** Today's briefs, read right on the News page (his card, Dec 28 2026: "Right on News, no extra tap"): `top` above the stories, `more` (the smaller points) under them. Only on the day they were written for, and no off-court one on a day with nothing big. */
+export async function briefNews(env: Env, now = new Date()): Promise<{ top: string; more: string }> {
+  const day = et(now).day, [on, offs] = await Promise.all([load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day), offRows(env, day)]);
+  const b = on[0] ? (JSON.parse(on[0].brief!) as Brief) : null, o = offs[0]?.status === "ok" ? (JSON.parse(offs[0].brief!) as OffBrief) : null, name = new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  const one = (href: string, h: "h1" | "h2", said: string, x: { headline: string; call: string }, rows: Side[], link: string) => `<section class="bn"><p class="bw">${said}</p><${h}>${typo(x.headline)}</${h}>${x.call ? `<p class="bc">${typo(x.call)}</p>` : ""}${sides(rows, false)}<a class="bm" href="${href}">${link}</a></section>`;
+  const top = (b ? one("/brief", "h1", b.quietFrom ? `The brief, from ${longDay(b.quietFrom)}` : `This morning’s brief, ${name}`, b, b.rows, b.graph ? "Chart, sources and earlier days" : "Sources and earlier days") : "") + (o ? one("/brief/off", b ? "h2" : "h1", `Off the court, ${name}`, o, o.rows.map((l) => ({ ...l, flag: "" })), "Sources and earlier days") : "");
+  const small: Side[] = b ? [...b.also.map((l) => ({ ...l, flag: "" })), ...(b.trade ? [b.trade] : [])] : [], off: Side[] = (o?.also ?? []).map((l) => ({ ...l, flag: "", more: l.court ? `On the court: ${dot(l.court)}` : "" }));
+  return { top, more: small.length || off.length ? `<section><h2 class="hs">Smaller things from the shows</h2>${sides([...small, ...off])}</section>` : "" };
 }
-export const BRIEF_HOME_CSS = `.bl{display:block;background:var(--pale);border-radius:16px;padding:15px 18px;margin:18px 0 4px;font-size:18px;font-weight:600;line-height:1.3;letter-spacing:-.01em;text-decoration:none;text-wrap:pretty}.bl+.bl{margin-top:10px}.bl i{display:block;font-style:normal;font-size:14px;font-weight:400;letter-spacing:0;color:#4b5463;margin-bottom:3px}`;
+export const BRIEF_NEWS_CSS = `${SIDE_CSS}.bw{font-size:14px;color:var(--mut);margin:0}.bn h1{font-size:30px;line-height:1.16;margin:3px 0 0}.bn h2{font-size:24px;margin:3px 0 0}.bn .bc{font-size:18px;line-height:1.4;color:var(--body);margin:8px 0 18px}.bn+.bn{margin-top:30px}.bm{display:block;border-top:1px solid var(--line);padding:12px 0;font-size:15px;color:var(--mut)}`;
 /** The saved graphs were drawn in the old brown colors, so their fills are re-colored here instead of redrawn. */
-export const BRIEF_CSS = `.bh{display:flex;justify-content:space-between;color:var(--mut);font-size:15px}.bh b{font-weight:400}.bq{color:var(--mut);margin:0 0 14px}.brief h1{margin:8px 0 9px}.bc{font-size:17px;line-height:1.42;color:var(--body);margin:0 0 20px}
-.bt,.bt tbody,.bt tr,.bt td{display:block}.bt{font-size:17px}.bt tr{border-top:1px solid var(--line);padding:14px 0}.bt td{padding:0;border:0;line-height:1.45;color:var(--body)}.bt td b{color:var(--fg);font-weight:600}.bt .k{color:var(--mut);font-size:14px;margin-bottom:2px}.bt em{font-style:normal;background:var(--pale);color:var(--fg);font-weight:600;padding:1px 6px;border-radius:4px;margin-left:7px;white-space:nowrap}
+export const BRIEF_CSS = `${SIDE_CSS}.bh{display:flex;justify-content:space-between;color:var(--mut);font-size:15px}.bh b{font-weight:400}.bq{color:var(--mut);margin:0 0 14px}.brief h1{margin:8px 0 9px}.bc{font-size:17px;line-height:1.42;color:var(--body);margin:0 0 20px}
 .bg{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin:30px 0 0}.bs{color:var(--mut);font-size:15px;margin:3px 0 10px}.bv svg{display:block;width:100%;max-width:480px;margin:0 auto}.bv text{font:500 12px Wix,system-ui,sans-serif}.bv .g{fill:#5b6474}.bv .i{fill:#0c1220}.bv .b{font-weight:700}
 .bv [fill="#3b2f26"]{fill:#0c1220}.bv [fill="#fbfaf7"]{fill:#fff}.bv [fill="#b9b0a1"]{fill:#aab2bf}.bv [stroke="#6e655c"]{stroke:#5b6474}.bv [stroke="#b9b0a1"]{stroke:#aab2bf}.bv [stroke="#3b2f26"]{stroke:#0c1220}
-.bt small{display:block;font-size:15px;color:var(--mut);margin-top:4px}.b2{display:flex;background:var(--pale);border-radius:14px;padding:4px;margin:0 0 20px}.b2 a{flex:1;min-height:44px;display:grid;place-items:center;border-radius:11px;color:#4b5463;font-size:15px;font-weight:600;text-decoration:none}.b2 [aria-current]{background:#fff;color:var(--fg);box-shadow:0 1px 2px rgba(12,18,32,.18)}
+.b2{display:flex;background:var(--pale);border-radius:14px;padding:4px;margin:0 0 20px}.b2 a{flex:1;min-height:44px;display:grid;place-items:center;border-radius:11px;color:#4b5463;font-size:15px;font-weight:600;text-decoration:none}.b2 [aria-current]{background:#fff;color:var(--fg);box-shadow:0 1px 2px rgba(12,18,32,.18)}
 .bd ul{list-style:none;margin:0;padding:0}.bd li{margin:0 0 14px}.bd li a{display:inline-block;padding:4px 0;color:var(--fg)}
 .bd{margin-top:18px;font-size:15px;color:var(--mut)}.bd p{margin:0}
 .be a{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line);text-decoration:none;line-height:1.35}.be i{flex:none;width:54px;font-style:normal;color:var(--mut);font-size:15px}`;
