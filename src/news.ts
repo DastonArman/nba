@@ -159,8 +159,8 @@ const list = (a: string[]) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).joi
 
 function row(r: NewsRow, now: Date, visitor: boolean): string {
   const title = inShort(r.title, r.people ?? []), pic = r.pic ? `<span class="np">${drawPic(r.pic, `n${r.id}`)}</span>` : "";
-  const face = `<span class="nx"><span class="nm">${esc(r.team ?? "League")}, ${ago(r.at, now)}${r.rumor ? ", rumor" : ""}<b class="nw" hidden>New</b></span><span class="nh">${typo(title)}</span></span>${pic}`;
-  const attr = `data-c="${r.court}" data-at="${Date.parse(r.at)}"`, cls = pic ? "nr two" : "nr";
+  const face = `<span class="nx"><span class="nm">${esc(r.team ?? "League")}, ${ago(r.at, now)}${r.rumor ? ", rumor" : ""}</span><span class="nh">${typo(title)}</span></span>${pic}`;
+  const attr = `data-c="${r.court}" data-at="${Date.parse(r.at)}" data-s="${r.size}"`, cls = pic ? "nr two" : "nr";
   if (r.game) return `<li class="ns" ${attr}><a class="${cls}" href="/game/${esc(r.game)}">${face}</a></li>`;
   const link = r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">Read the article</a>` : "";
   const card = `${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.pic && picNote(r.pic) ? `<p>${typo(picNote(r.pic))}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}${r.link ? `<p class="src">From ${esc(r.source)}</p>` : ""}<div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.title}`)}">Ask about it</a></div>`;
@@ -171,23 +171,32 @@ function row(r: NewsRow, now: Date, visitor: boolean): string {
 const said = (q: Quoted[]) => (q.length ? `<section id="qs"><h2 class="hs">What players said</h2><ul class="nl">${q.map((x) => `<li class="ns"><a class="nr${x.face ? " two qf" : ""}" target="_blank" rel="noopener" href="${esc(x.url)}"><span><span class="qt">“${typo(x.text)}”</span><span class="qw"><b>${esc(x.who)}</b>, ${typo(x.about)}</span></span>${x.face ? poster(x.face, 72) : ""}</a></li>`).join("")}</ul></section>` : "");
 
 /** brief: this morning's, from src/brief.ts. With one, its headline is the page's; without one the page is called News. */
-export function renderNews(d: News, now: Date, visitor: boolean, brief = { top: "", more: "" }): string {
+export function renderNews(d: News, now: Date, visitor: boolean, brief: Partial<BriefNews> = {}): string {
   const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000;
-  return `${brief.top ? `${brief.top}<h2 class="hs">The news</h2>` : "<h1>News</h1>"}${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
+  return `${brief.top ? `${brief.top}${brief.missed ?? ""}<h2 class="hs">The news</h2>` : `<h1>News</h1>${brief.missed ?? ""}`}${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
 ${d.rows.length ? `<div class="sg nsg" role="group" aria-label="Which stories"><button type="button" data-k="" aria-pressed="true"><span>All</span></button><button type="button" data-k="on" aria-pressed="false"><span>On the court</span></button><button type="button" data-k="off" aria-pressed="false"><span>Off the court</span></button></div>
-<ul class="nl" id="nl">${d.rows.map((r) => row(r, now, visitor)).join("")}</ul><p class="sub" id="none" hidden>Nothing here in the last three days.</p>` : `<p>No NBA stories in the last three days.</p>`}${brief.more}${said(d.quotes ?? [])}`;
+<ul class="nl" id="nl">${d.rows.map((r) => row(r, now, visitor)).join("")}</ul><p class="sub" id="none" hidden>Nothing here in the last three days.</p>` : `<p>No NBA stories in the last three days.</p>`}${brief.more ?? ""}${said(d.quotes ?? [])}`;
 }
 
 const CSS = `.hs{font-size:21px;margin:36px 0 12px}.nsg{margin:12px 0 14px}.nsg button{flex:1}.nsg button span{padding:7px 4px}.nl{list-style:none;margin:0;padding:0}.ns{border-top:1px solid var(--line)}
 .nr{all:unset;box-sizing:border-box;display:block;width:100%;padding:15px 0;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr:focus-visible{outline:3px solid #2f6bff}.nr:active{opacity:.55}.nr.two{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:16px;align-items:center}
-.nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.nw{color:var(--fg);margin-left:10px}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:1px 0 0;text-wrap:pretty}
+.nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.ng{padding:22px 0 9px;font-size:15px;color:var(--mut)}.ng:first-child{padding-top:4px}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:1px 0 0;text-wrap:pretty}
 .np{display:block}.np .pic{display:block;width:100%;height:auto}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
 #sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.qt{display:block;font-size:19px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:15px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}.nr.qf{grid-template-columns:minmax(0,1fr) 72px}[hidden]{display:none!important}`;
-/** The switch, and "New" on what arrived since the last visit. The first visit marks nothing: everything would be new. A reload within the hour keeps the marks. */
-const JS = `{const L=document.getElementById("nl");if(L){const S=[...L.querySelectorAll(".ns")],B=[...document.querySelectorAll(".nsg button")];
-const show=k=>{B.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k)));document.getElementById("none").hidden=S.filter(s=>!(s.hidden=!!k&&s.dataset.c!==k)).length>0};
+type BriefNews = Awaited<ReturnType<typeof briefNews>>;
+/**
+ * The switch, and catching up: "generally I'm gonna open this page every day or so for news, maybe 1-2 days" (Daston, Dec 28 2026; his card "Yes, both parts").
+ * What arrived since the last visit on this device comes first, biggest on top, so a big story missed for two days never sits under a small new one; what was seen follows in the usual order.
+ * A brief written after that visit gets its one line. The first visit changes nothing: everything would be new. A reload within the hour keeps the page as it was.
+ */
+const JS = `{const L=document.getElementById("nl"),S=L?[...L.querySelectorAll(".ns")]:[],B=[...document.querySelectorAll(".nsg button")],G=[];
+const show=k=>{B.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k)));document.getElementById("none").hidden=S.filter(s=>!(s.hidden=!!k&&s.dataset.c!==k)).length>0;G.forEach(g=>{g.h.hidden=g.l.length>0&&g.l.every(s=>s.hidden)})};
 B.forEach(b=>b.onclick=()=>show(b.dataset.k));
-try{const n=Date.now(),v=JSON.parse(localStorage.getItem("newsSeen")||"null");let from=v&&v.from,last=v?v.last:0;if(v&&n-last>36e5)from=last;if(from)S.forEach(s=>{if(+s.dataset.at>from)s.querySelector(".nw").hidden=false});localStorage.setItem("newsSeen",JSON.stringify({from:from||0,last:n}))}catch(e){}}}`;
+try{const n=Date.now(),v=JSON.parse(localStorage.getItem("newsSeen")||"null");let from=v&&v.from,last=v?v.last:0;if(v&&n-last>36e5)from=last;localStorage.setItem("newsSeen",JSON.stringify({from:from||0,last:n}));
+if(from){const d=new Date(from),day=t=>new Date(t).toDateString(),h=d.getHours(),part=h<12?"morning":h<18?"afternoon":"evening",ago=n-from,since=day(from)===day(n)?"this "+part:day(from)===day(n-864e5)?"yesterday "+part:ago<6*864e5?d.toLocaleDateString("en-US",{weekday:"long"})+" "+part:d.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+document.querySelectorAll(".mb").forEach(a=>{a.hidden=+a.dataset.at<=from});
+if(L){const nu=S.filter(s=>+s.dataset.at>from).sort((a,b)=>b.dataset.s-a.dataset.s||b.dataset.at-a.dataset.at),old=S.filter(s=>+s.dataset.at<=from),head=(t,l)=>{const e=document.createElement("li");e.className="ng";e.textContent=t;G.push({h:e,l});return e};
+L.replaceChildren(head(nu.length?"New since "+since:"Nothing new since "+since,nu),...nu,...(nu.length&&old.length?[head("You’ve seen these",old)]:[]),...old)}}}catch(e){}}`;
 
-export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: { top: string; more: string }): Response => page("News", `${nav("news")}${renderNews(d, now, visitor, brief)}`, { css: BRIEF_NEWS_CSS + CSS, script: JS });
+export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>): Response => page("News", `${nav("news")}${renderNews(d, now, visitor, brief)}`, { css: BRIEF_NEWS_CSS + CSS, script: JS });
 export const newsPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => { const [d, brief] = await Promise.all([savedNews(env), briefNews(env, now)]); return newsHtml(d, now, visitor, brief); };
