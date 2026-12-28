@@ -72,14 +72,17 @@ const tests = {
     await p.evaluate(() => { window.same = true; }); await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); ok(await on() === "last" && await t.same(), "and so does the Games tab"); build = "newest"; await p.evaluate(() => dispatchEvent(new Event("online"))); await reloaded(); ok(await on() === "last", "also when it reloads there", await on());
     await p.click('[data-d="today"]'); await p.reload(); await p.waitForSelector("#days[data-on]"); ok(await on() === "today", "Today is kept the same way"); await t.done();
   },
-  async "the line on home and on a game's page"() {
+  async "the line on home and the two graphs on a game's page"() {
     const home = P["/"]; P["/"] = file("homelive");
     try {
-      const t = await visit(), { p } = t, on = () => p.evaluate(() => [document.querySelector("#live .sg [data-view][aria-pressed=true]").dataset.view, [...document.querySelectorAll("#live .vm,#live .vw")].filter((x) => x.offsetHeight).every((x) => x.classList.contains(document.querySelector("#live").dataset.chart === "margin" ? "vm" : "vw"))].join());
-      await p.evaluate(() => localStorage.setItem("chart", "wp")); await p.reload(); await p.evaluate(() => { window.same = true; }); await p.waitForTimeout(100); ok(await on() === "margin,true", "home opens on the lead, whatever was picked on a game's page", await on());
-      await p.locator('main a[href^="/game/"]').last().evaluate((a) => a.click()); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.waitForTimeout(150); ok(await on() === "wp,true", "a game's page still opens on the win chance", await on());
-      await p.click('#live [data-view="margin"]'); await t.tab("Games"); await t.at("/"); await p.click('#live [data-view="wp"]'); await p.reload(); await p.waitForTimeout(150); ok(await on() === "wp,true", "home remembers its own choice", await on());
-      ok(await p.evaluate(() => localStorage.getItem("chart")) === "margin", "and leaves the game page's alone"); await p.evaluate(() => { window.same = true; }); await t.done();
+      const t = await visit(), { p } = t, on = () => p.evaluate(() => document.querySelector("#live .sg [data-view][aria-pressed=true]").dataset.view + [...document.querySelectorAll("#live .vm,#live .vw")].filter((x) => x.offsetHeight).every((x) => x.classList.contains(document.querySelector("#live").dataset.chart === "margin" ? "vm" : "vw")));
+      await p.evaluate(() => localStorage.setItem("chart", "wp")); await p.reload(); await p.waitForTimeout(100); ok(await on() === "margintrue", "home opens on the lead, whatever an older version saved", await on());
+      await p.click('#live [data-view="wp"]'); await p.reload(); await p.evaluate(() => { window.same = true; }); await p.waitForTimeout(150); ok(await on() === "wptrue", "home remembers the switch", await on());
+      await p.locator('main a[href^="/game/"]').last().evaluate((a) => a.click()); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.waitForTimeout(150);
+      const read = () => p.evaluate(() => ({ t: [...document.querySelectorAll(".gc .ct")].map((x) => x.textContent), h: document.querySelector(".gc").offsetHeight, x: [...document.querySelectorAll(".gc .cur")].map((c) => Math.round(c.getBoundingClientRect().left)), seen: [...document.querySelectorAll(".gc .cv")].filter((c) => c.offsetHeight).length }));
+      const was = await read(); ok(was.seen === 2, "a game's page shows both graphs"); const boxes = await p.locator(".gc .wpb").all();
+      for (const [k, b] of boxes.entries()) { const r = await b.boundingBox(); await p.mouse.move(120, r.y + 30); await p.mouse.down(); await p.mouse.move(150, r.y + 30); const now = await read(); ok(/ by \d+$|^Tied$/.test(now.t[0]) && /% to win$|^Even odds$/.test(now.t[1]) && now.x[0] === now.x[1] && Math.abs(now.x[0] - 150) < 3 && now.h === was.h, `a thumb on graph ${k + 1} reads both at one moment, and nothing moves`, JSON.stringify(now)); await p.mouse.up(); }
+      ok(JSON.stringify((await read()).t) === JSON.stringify(was.t), "letting go brings the titles back"); await t.done();
     } finally { P["/"] = home; }
   },
   async "opened on a game"() { const t = await visit("/game/401900003"); await t.p.click("main .back"); ok(await t.at("/") && await t.same() && await t.on() === "Games", "the back arrow leads home when there is nothing to go back to"); await t.done(); },
