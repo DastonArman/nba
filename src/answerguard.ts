@@ -87,7 +87,7 @@ export async function guardAnswer(answer: string, pack: AnswerPack, turns: Map<n
     total++;
     const line = lineOf(at).s, near = text.slice(Math.max(0, at - 260), at + q.length + 200).toLowerCase();
     const cands = pack.passages.map((p) => ({ p, c: containment(q, turns.get(p.seg) ?? p.text) })).filter((x) => x.c >= 0.6);
-    const namedNear = speakers.filter((s) => near.includes(personKey(s).split(" ").pop()!));
+    const namedNear = speakers.filter((s) => new RegExp(`\\b${personKey(s).split(" ").pop()!}\\b`).test(near)); // a whole word: "allowed" and "slower" are not Zach Lowe, and a quote lost its line for sitting near one
     cands.sort((x, y) => y.c - x.c || Number(namedNear.includes(y.p.speaker!)) - Number(namedNear.includes(x.p.speaker!)));
     const best = cands[0];
     const pieces = q.split(/\s*(?:…|\.\.\.)\s*/).filter((x) => words(x) >= 2);

@@ -19,7 +19,7 @@ import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
 import { deepOn, switchOn, extrasOn, wideOn, checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, webFor, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
-import { nuggetsOf } from "./nuggets";
+import { aboutWords, nuggetsOf } from "./nuggets";
 import { GAP_SCHEMA, GAP_SYSTEM, RESEARCH_CAP_USD, cleanGaps, gapPrompt, researchRounds } from "./research";
 import { callHaiku } from "./livepre";
 import { QUICK_READ_STYLE, QUICK_STYLE } from "./answerstyle";
@@ -340,16 +340,16 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   let roundsUsd = 0;
   if (o.research) { // Research: the same read, then up to two rounds of "what is missing?" and a search for it (src/research.ts)
-    if (o.modes) { const first = nuggetsOf(pack.passages); if (first.length) o.send({ t: "nuggets", d: first }); }
+    if (o.modes) { const first = nuggetsOf(pack.passages, 6, aboutWords(pack.subjects)); if (first.length) o.send({ t: "nuggets", d: first }); }
     const tr = Date.now(), r = await researchRounds(pack, pl.usd, {
       say: (d) => o.send({ t: "status", d }),
       findGaps: async (ps) => { try { const { data, usd } = await callHaiku(env, GAP_SYSTEM, gapPrompt(o.question, today(), ps), GAP_SCHEMA); return { gaps: cleanGaps(data, new Set()), usd }; } catch (e) { console.warn("research gap finder failed, writing with what was found", e); return { gaps: [], usd: 0 }; } }, // a failed look for gaps must not lose the answer
       search: (gaps) => researchFor(env, { ...pl.plan, queries: gaps, keep: undefined }, o.question),
-      found: (added) => { const lines = nuggetsOf(added); if (lines.length) o.send({ t: "nuggets", d: lines }); },
+      found: (added) => { const lines = nuggetsOf(added, 6, aboutWords(pack.subjects)); if (lines.length) o.send({ t: "nuggets", d: lines }); },
     });
     pack = r.pack; roundsUsd = r.usd - pl.usd; o.trace.push({ step: "rounds", ms: Date.now() - tr, usd: roundsUsd, rounds: r.rounds, passages: pack.passages.length });
   }
-  if (o.modes && !o.research) { const lines = nuggetsOf(pack.passages); if (lines.length) o.send({ t: "nuggets", d: lines }); }
+  if (o.modes && !o.research) { const lines = nuggetsOf(pack.passages, 6, aboutWords(pack.subjects)); if (lines.length) o.send({ t: "nuggets", d: lines }); }
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
   type Draft = { by: "terra" | "haiku"; pack: typeof pack; st: ReturnType<typeof stamp>; seen: string; err: string | null };
   let extraUsd = pl.usd + roundsUsd;

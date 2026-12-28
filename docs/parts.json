@@ -317,7 +317,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "The Jeremiah Fears report (Dec 27) read in full on screen: 33 s, 4 cents, good answer first. Code review Dec 28: an injury line naming a game two to four days ahead was marked as already played (9 of 941 saved lines name one); the game is now dated from its report, with tests.",
+   "proof": "The Jeremiah Fears report (Dec 27) read in full on screen: 33 s, 4 cents, good answer first. Code review Dec 28: an injury line naming a game two to four days ahead was marked as already played (9 of 941 saved lines name one); the game is now dated from its report, with tests. Same review, later: \"this season\" started in the future from Sept 1 to Oct 19 (now October opens a season, as in the stats database), and one line dropped by the checker renumbered every later list in the answer as one; both fixed with tests.",
    "next": "Ask the same five real questions again each month and compare, so a slow decline shows.",
    "files": ["src/answer*.ts", "src/chat.ts"],
    "pages": ["/api/chat"],
@@ -357,6 +357,7 @@
    "name": "Quotes shown while an answer is written",
    "kind": "page",
    "state": "not checked",
+   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Not yet watched on a phone.",
    "next": "Watch one question from start to finish on a phone.",
    "files": ["src/nuggets.ts", "src/chatui.ts"],
    "tests": ["scripts/nuggets-test.ts"]
