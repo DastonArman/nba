@@ -40,5 +40,10 @@ ok(firstSentence("Trey Murphy III and Mikel Brown Jr. Won it. The rest was even.
   db.exec("CREATE TABLE game_taps (event_id TEXT, who TEXT, tap INTEGER)"); const tap = (who: string, t: number) => db.prepare("INSERT INTO game_taps VALUES (?,?,?)").run(r.id, who, t); tap("daston", -1);
   for (const m of [7.4, -10]) { save(m); const h = await nightResults(env, r.night, false, "", "deanna"); ok(/aria-label="Not interested"[^]*<em>Daston<\/em>/.test(h) && !/Wanted to watch/.test(h) && /Thumbs up: wanted to watch/.test(h) && !/<button/.test(h), `a mark on ${m > 0 ? "a surprise" : "a quiet game"}`); ok(!/Daston|class="tap|humb/.test(await nightResults(env, r.night)), "none for a visitor"); }
   tap("deanna", -1); ok(/<em>Both<\/em>/.test(await nightResults(env, r.night, false, "", "daston")), "both of them");
+  { // ESPN sends no period once a game is final, so 18 overtime games in a row were never marked as overtime
+    const x = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), c = x.espn.header.competitions[0]; delete c.status.period; ok(buildReport(x, 0).period === 4, "a finished game without a period went four quarters");
+    for (const t of c.competitors) t.linescores.push({ displayValue: "0" }); const o = buildReport(x, 0); ok(o.period === 5, "five scores by quarter is one overtime");
+    db.prepare("UPDATE game_reports SET facts = ?").run(JSON.stringify(o)); save(7.4); ok((await nightResults(env, r.night)).includes("<b>Overtime.</b> "), "a surprise says it went to overtime"); save(-10); ok((await nightResults(env, r.night)).includes(", OT</span>"), "so does a quiet game");
+  }
   console.log(bad ? `${bad} failed` : "surprise ok"); process.exit(bad ? 1 : 0);
 })();
