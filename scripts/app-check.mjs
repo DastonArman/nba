@@ -152,7 +152,10 @@ const tests = {
     for (const [typed, name] of [["is jalen br", "Brunson"], ["what about kd", "KD"], ["jaylen brown", "JB"], ["minnesota", "Wolves"], ["how is luka's", "Luka"]]) { await p.fill("#q", typed); ok((await offers())[0]?.includes(name), `"${typed}" is about ${name}`, await offers()); }
     for (const typed of ["will the la", "how many points", "who has the best d", "why do they win"]) { await p.fill("#q", typed); ok(!(await offers()).some((q) => /How is|How have/.test(q)), `"${typed}" is about nobody yet`, await offers()); }
     ok(JSON.stringify(await tops()) === JSON.stringify(was), "and nothing moved through any of it", [was, await tops()]);
-    await p.fill("#q", "rockets"); const first = (await offers())[0]; await p.locator("#fin button").first().click(); await p.waitForSelector(".run .q, .card .q"); ok((await p.textContent(".card .q")).includes(first) && !(await p.isVisible("#q")), "a tapped question is asked at once"); await t.done();
+    await p.fill("#q", "rockets"); const list = await offers(), first = list[0], one = p.locator("#fin button").first();
+    await one.click(); ok(await p.inputValue("#q") === first && await p.isVisible("#q") && !(await p.locator(".card .q").count()) && JSON.stringify(await offers()) === JSON.stringify(list), "a tapped question fills in, sends nothing, and the list stays", await offers());
+    await p.locator("#fin button").nth(1).click(); ok(await p.inputValue("#q") === list[1], "another one takes its place"); await p.locator("#fin button").nth(1).click(); ok(await p.inputValue("#q") === "rockets" && JSON.stringify(await offers()) === JSON.stringify(list), "a second tap puts back what was typed");
+    await one.click(); await p.click("#go"); await p.waitForSelector(".card .q"); ok((await p.textContent(".card .q")).includes(first) && !(await p.isVisible("#q")), "the arrow asks it"); await t.done();
   },
   async "ask about a story"() {
     const t = await visit("/news"), { p } = t; await p.locator("[data-sheet]").first().click(); await p.click("#sheet .btn.ghost"); await t.at("/ask");

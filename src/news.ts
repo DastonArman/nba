@@ -17,6 +17,8 @@ import { sourceLink } from "./kbnames";
 import { seasonOf } from "./live";
 import { caught } from "./log";
 import { drawPic, gamePic, picNote, playerPic, type Pic } from "./newspic";
+import { hasPoster, poster } from "./playerart";
+import { normName } from "../stats/src/norm";
 import { todaysQuotes, type PlayerQuote } from "./pquotes";
 import { nick } from "./rows";
 import { inShort, shortName } from "./shortnames";
@@ -85,8 +87,10 @@ export async function teamTags(env: Env, now: Date) {
   return tags.by;
 }
 
-export interface News { rows: NewsRow[]; checked: number | null; quotes?: PlayerQuote[]; /** the last game report the drawings were made from */ drawn?: string }
-interface Known { key: string; name: string; kind: string; team: string; proof: string }
+/** A quote, and its speaker's poster when we have one. */
+export type Quoted = PlayerQuote & { face?: { pid: number; team: string | null } };
+export interface News { rows: NewsRow[]; checked: number | null; quotes?: Quoted[]; /** the last game report the drawings were made from */ drawn?: string }
+interface Known { key: string; name: string; kind: string; team: string; proof: string; /** his player_id in the stats database */ pid?: number | null }
 /** The drawing for one story, from saved game reports. A story's first name is who it is about. */
 async function picFor(env: Env, r: NewsRow, s: BigStory, names: Map<string, Known>, teams: Map<string, TeamTag>, now: Date): Promise<Pic | null> {
   if (r.game) {
@@ -97,11 +101,16 @@ async function picFor(env: Env, r: NewsRow, s: BigStory, names: Map<string, Know
   const qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
   return playerPic(s, shortName(p.name), t.color, await teamNights(qk, seasonOf(now), espn, t.abbr));
 }
+/** Posters for stories without a drawing: only who the story is about, only stars we have drawn, and each man once a page, a drawing of his season or his game included. */
+export function facesFor(rows: { pic?: Pic | null; pid: number | null | undefined }[]): (number | null)[] {
+  const seen = new Set(rows.flatMap((r) => (r.pic && r.pid != null ? [r.pid] : [])));
+  return rows.map((r) => { if (r.pic || !hasPoster(r.pid) || seen.has(r.pid!)) return null; seen.add(r.pid!); return r.pid!; });
+}
 async function newsData(env: Env, now: Date, old: News | null): Promise<News> {
   const stories = await bigStories(env, new Date(+now - 10 * DAY), now, 0), ids = [...new Set(stories.flatMap((s) => s.itemIds))], keys = [...new Set(stories.flatMap((s) => s.names))];
   const [items, people, teams, last, quotes, drawn] = await Promise.all([
     env.DB.prepare("SELECT i.id, i.title, substr(i.body, 1, 1500) body, i.url, i.published_at at, o.name source FROM items i JOIN sources o ON o.id = i.source_id WHERE i.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<Article>(),
-    env.DB.prepare("SELECT key, name, kind, coalesce(team, key) team, proof FROM names WHERE key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).all<Known>(),
+    env.DB.prepare("SELECT key, name, kind, coalesce(team, key) team, proof, stats_id pid FROM names WHERE key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).all<Known>(),
     teamTags(env, now),
     env.DB.prepare("SELECT value FROM kb_report WHERE key = 'hoops:last'").first<{ value: string }>(),
     todaysQuotes(env, now).catch(caught("news quotes")),
@@ -109,9 +118,21 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News> {
   const names = new Map(people.results.map((p) => [p.key, p])), by = new Map(stories.map((s) => [s.id, s]));
   const rows = newsRows(stories, new Map(items.results.map((i) => [i.id, i])), (ks) => ks.map((k) => teams.get(names.get(k)?.team ?? "")?.nick).find(Boolean) ?? null, now, (k) => { const n = names.get(k); return n && { name: n.name, person: n.kind === "person" }; });
   // a drawing changes only when another game is saved, so the last ones are kept until then: working one out reads every report of the season
-  const same = !!old && !!drawn && old.drawn === drawn, had = new Map((same ? old.rows : []).filter((r) => r.pic !== undefined).map((r) => [`${r.id}|${r.title}`, r.pic!]));
+  const same = !!old && !!drawn && old.drawn === drawn, had = new Map((same ? old.rows : []).filter((r) => r.pic !== undefined).map((r) => [`${r.id}|${r.title}`, r.pic?.k === "face" ? null : r.pic!]));
   for (const r of rows.slice(0, DRAWN)) { const k = `${r.id}|${r.title}`; r.pic = had.has(k) ? had.get(k)! : (await picFor(env, r, by.get(r.id)!, names, teams, now).catch(caught("news drawing"))) ?? null; }
-  return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: quotes ?? [], drawn: drawn ?? undefined };
+  const top = rows.slice(0, DRAWN), faces = facesFor(top.map((r) => ({ pic: r.pic, pid: names.get(by.get(r.id)!.names[0] ?? "")?.pid }))), want = faces.filter((x) => x !== null);
+  if (want.length && env.STATS_DB) {
+    // asked every time, not kept with the drawings: his colors follow a trade within minutes
+    const t = await env.STATS_DB.prepare("SELECT player_id pid, team_espn_id team FROM players WHERE player_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(want)).all<{ pid: number; team: string | null }>().catch(caught("news posters"));
+    if (t) top.forEach((r, i) => { const m = faces[i] !== null && t.results.find((x) => x.pid === faces[i]); if (m) r.pic = { k: "face", pid: m.pid, team: m.team }; });
+  }
+  const said: Quoted[] = quotes ?? [];
+  if (said.length && env.STATS_DB) {
+    // `who` is the name on the roster, so it is matched whole; two active players with one name get no face
+    const t = await env.STATS_DB.prepare("SELECT player_id pid, team_espn_id team, name_norm n FROM players WHERE active = 1 AND name_norm IN (SELECT value FROM json_each(?))").bind(JSON.stringify(said.map((q) => normName(q.who)))).all<{ pid: number; team: string | null; n: string }>().catch(caught("news quote posters"));
+    for (const q of said) { const m = t?.results.filter((x) => x.n === normName(q.who)) ?? []; if (m.length === 1 && hasPoster(m[0].pid)) q.face = { pid: m[0].pid, team: m[0].team }; }
+  }
+  return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: said, drawn: drawn ?? undefined };
 }
 
 const SAVED = "news:page", EVERY = 5 * 60; // seconds
@@ -142,12 +163,12 @@ function row(r: NewsRow, now: Date, visitor: boolean): string {
   const attr = `data-c="${r.court}" data-at="${Date.parse(r.at)}"`, cls = pic ? "nr two" : "nr";
   if (r.game) return `<li class="ns" ${attr}><a class="${cls}" href="/game/${esc(r.game)}">${face}</a></li>`;
   const link = r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">Read the article</a>` : "";
-  const card = `${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.pic ? `<p>${typo(picNote(r.pic))}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}${r.link ? `<p class="src">From ${esc(r.source)}</p>` : ""}<div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.title}`)}">Ask about it</a></div>`;
+  const card = `${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.pic && picNote(r.pic) ? `<p>${typo(picNote(r.pic))}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}${r.link ? `<p class="src">From ${esc(r.source)}</p>` : ""}<div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.title}`)}">Ask about it</a></div>`;
   return `<li class="ns" ${attr}>${opens(cls, face, typo(title), card)}</li>`;
 }
 
 /** What players said this morning (src/pquotes.ts). Each is a sentence or two with a link to its article, so a visitor sees them too. */
-const said = (q: PlayerQuote[]) => (q.length ? `<section id="qs"><h2 class="hs">What players said</h2><ul class="nl">${q.map((x) => `<li class="ns"><a class="nr" target="_blank" rel="noopener" href="${esc(x.url)}"><span class="qt">“${typo(x.text)}”</span><span class="qw"><b>${esc(x.who)}</b>, ${typo(x.about)}</span></a></li>`).join("")}</ul></section>` : "");
+const said = (q: Quoted[]) => (q.length ? `<section id="qs"><h2 class="hs">What players said</h2><ul class="nl">${q.map((x) => `<li class="ns"><a class="nr${x.face ? " two qf" : ""}" target="_blank" rel="noopener" href="${esc(x.url)}"><span><span class="qt">“${typo(x.text)}”</span><span class="qw"><b>${esc(x.who)}</b>, ${typo(x.about)}</span></span>${x.face ? poster(x.face, 72) : ""}</a></li>`).join("")}</ul></section>` : "");
 
 /** brief: this morning's, from src/brief.ts. With one, its headline is the page's; without one the page is called News. */
 export function renderNews(d: News, now: Date, visitor: boolean, brief = { top: "", more: "" }): string {
@@ -160,8 +181,8 @@ ${d.rows.length ? `<div class="sg nsg" role="group" aria-label="Which stories"><
 const CSS = `.hs{font-size:21px;margin:36px 0 12px}.nsg{margin:12px 0 14px}.nsg button{flex:1}.nsg button span{padding:7px 4px}.nl{list-style:none;margin:0;padding:0}.ns{border-top:1px solid var(--line)}
 .nr{all:unset;box-sizing:border-box;display:block;width:100%;padding:15px 0;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr:focus-visible{outline:3px solid #2f6bff}.nr:active{opacity:.55}.nr.two{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:16px;align-items:center}
 .nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.nw{color:var(--fg);margin-left:10px}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:1px 0 0;text-wrap:pretty}
-.np{display:block}.np .pic{display:block;width:100%;height:auto}.np .gl{display:block}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
-#sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.qt{display:block;font-size:19px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:15px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}[hidden]{display:none!important}`;
+.np{display:block}.np .pic{display:block;width:100%;height:auto}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
+#sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.qt{display:block;font-size:19px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:15px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}.nr.qf{grid-template-columns:minmax(0,1fr) 72px}[hidden]{display:none!important}`;
 /** The switch, and "New" on what arrived since the last visit. The first visit marks nothing: everything would be new. A reload within the hour keeps the marks. */
 const JS = `{const L=document.getElementById("nl");if(L){const S=[...L.querySelectorAll(".ns")],B=[...document.querySelectorAll(".nsg button")];
 const show=k=>{B.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k)));document.getElementById("none").hidden=S.filter(s=>!(s.hidden=!!k&&s.dataset.c!==k)).length>0};
