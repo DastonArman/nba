@@ -7,6 +7,7 @@ import type { SharedRun } from "./share";
 import { NAME, iconPath } from "./appicon";
 import { back, esc, ICON, nav, page } from "./ui";
 import { chartSvg, CHART_CSS } from "./answerchart";
+import { TAIL_CSS, TAIL_JS } from "./lionlive";
 
 /** The chart is saved as numbers with the run, and drawn again here. */
 const chartOf = (j?: string | null): string => { try { return j ? chartSvg(JSON.parse(j)) : ""; } catch { return ""; } };
@@ -81,15 +82,17 @@ async function shareBtn(d,id){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // One view of a running answer. Both ways of receiving events (the Durable Object feed and the old single stream) feed it.
 function view(d,onDone,t0){
- const stat=$(".stat",d);let step="Thinking",done=false,paint=0;t0=t0||Date.now();
+ const stat=$(".stat",d);let step="Thinking",done=false,paint=0,tl=null;t0=t0||Date.now();
  // While it waits, the status is always two lines with room for what was found under it. Once words arrive it moves below them. So nothing above or below jumps.
- const put=()=>{const on=d._t?$(".ans",d):$(".q",d);if(stat.previousElementSibling!==on)on.after(stat)};d.classList.add("run");
- const show=()=>{if(done)return;const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 15s)":" (still going)"):d._payload&&d._payload.mode==="research"?(s<120?" (usually 1–2 min)":" (a big one — still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
+ const put=()=>{const on=d._t?$(".ans",d):$(".q",d);if(stat.previousElementSibling!==on){on.after(stat);if(tl)stat.after(tl.el)}};d.classList.add("run");
+ // her tail waits with you until the answer is finished, smaller once words are landing so it never covers them (src/lionlive.ts)
+ const drop=()=>{if(tl){tl.drop();tl=null}};
+ const show=()=>{if(done)return;if(d._t&&tl)tl.el.classList.add("sm");const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 15s)":" (still going)"):d._payload&&d._payload.mode==="research"?(s<120?" (usually 1–2 min)":" (a big one — still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
  const tick=setInterval(show,1000);show();
  const nug=(L)=>{if(!L||!L.length||!d._nug)return;const N=d._nug,was=N.L;N.L=L;if(was)return;let i=0;const say=()=>{N.el.textContent="Found so far: "+N.L[i%N.L.length];i++};say();N.t=setInterval(say,3000)};
  const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug=null}};
- const stop=()=>{done=true;clearInterval(tick);nugOff();d.classList.remove("run")};
- if(!d._t){const el=document.createElement("div");el.className="nug";el.setAttribute("aria-live","off");stat.after(el);d._nug={el,L:null,t:0}}
+ const stop=()=>{done=true;drop();clearInterval(tick);nugOff();d.classList.remove("run")};
+ if(!d._t){const el=document.createElement("div");el.className="nug";el.setAttribute("aria-live","off");stat.after(el);d._nug={el,L:null,t:0};tl=lionTail(stat,60)}
  const v={get done(){return done},step:s=>{step=s;show()},stop,
   err(m){stop();stat.textContent=m;stat.classList.add("warn")},
   ev(e){if(done)return;
@@ -135,7 +138,7 @@ function resumeRun(box,after){try{const j=JSON.parse(localStorage.getItem("nbaRu
  if(!j||Date.now()-j.at>900000){localStorage.removeItem("nbaRun");return}
  const c=card({question:j.q,model:"",who:j.who});box.prepend(c);const v=view(c,ev=>{localStorage.removeItem("nbaRun");if(after)after(c,ev)});
  attach(j.rid,v).finally(()=>{if(v.done)localStorage.removeItem("nbaRun")})}catch(e){}}
-${PERSON_JS}async function ask(payload,d,onDone){
+${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
  d._payload=payload;d._onDone=onDone;d._t="";d._S={};$(".acts",d).innerHTML="";$(".cht",d).innerHTML="";const stat=$(".stat",d);stat.classList.remove("warn");
  const rid=crypto.randomUUID();payload=Object.assign({},payload,{rid});
  const v=view(d,onDone);
@@ -215,7 +218,7 @@ q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefau
 ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : askTaps(start)}${pastList(past)}
 <p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS });
 }
-const ASKBOX_CSS = `.nug{color:var(--mut);font-size:15px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
+const ASKBOX_CSS = `.nug{color:var(--mut);font-size:15px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}${TAIL_CSS}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
 .reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}
 .conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:21px}.acts .shr{margin-right:-14px}`;
 const ASK_CSS = `#out>.conv{margin:14px 0}#again{margin:26px 0 0}[hidden]{display:none!important}

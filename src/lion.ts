@@ -15,7 +15,7 @@ interface Drawing {
   /** lines inside her: legs, closed eyes */ extra: string; /** the arm in front of the ball, and its pale paw */ arm?: string; paw?: string; tail: string; /** muzzle, chest, belly, paws */ pale: string; stripes: string;
   /** curled up only: the tail lies in front of her and ends at `tip`, and her face rests on it */ tip?: [number, number]; face?: string; lids?: string; brow?: string;
 }
-const INK = "#0c1220", FUR = "#ffb968", STRIPE = "#f6a350", PALE = "#ffe9cc", NOSE = "#ee7f7a", BALL = "#e8501a", UNIT = 384, /** room under the divider for a hanging tail */ BELOW = 78, R = 50, TAIL = 26, /** the same tail, nearer to us when she is curled up */ WRAP = 34;
+export const INK = "#0c1220", FUR = "#ffb968", STRIPE = "#f6a350", PALE = "#ffe9cc", NOSE = "#ee7f7a", BALL = "#e8501a", UNIT = 384, /** room under the divider for a hanging tail */ BELOW = 78, R = 50, TAIL = 26, /** the same tail, nearer to us when she is curled up */ WRAP = 34;
 export const LION: Record<Fig, Drawing> = {
   watch: { w: 440, eye: [258, -396], nose: [270, -364], ball: [328, -348, -18],
     shape: "C130 -18 132 -38 131 -56C127 -80 128 -98 129 -116C127 -180 127 -250 131 -305C134 -345 140 -375 152 -400C164 -426 186 -444 212 -452L240 -490Q256 -472 262 -446L284 -474Q292 -446 283 -422C288 -408 288 -390 280 -374C276 -358 264 -348 250 -346C262 -334 246 -315 241 -298C236 -250 230 -210 232 -178C240 -150 242 -120 236 -98C228 -76 212 -66 211 -40C224 -36 232 -18 230 0",
