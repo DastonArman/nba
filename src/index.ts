@@ -53,7 +53,10 @@ import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
 import { caught } from "./log";
 import { pregameTick } from "./pregame";
+import { nextTick } from "./nextgame";
+import { playerPage } from "./playerpage";
 import { rankTick, rankingsPage } from "./rankings";
+import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
 import { starsTick } from "./stars";
 import { askFacts, askTick } from "./askstart";
@@ -318,6 +321,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const bm = url.pathname.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/);
     if (bm) return briefPage(env, bm[2], new Date(), !!bm[1]);
     if (url.pathname === "/rankings") return rankingsPage(env);
+    const pp = url.pathname.match(/^\/player\/(\d{1,12})$/); if (pp) return playerPage(env, pp[1]);
+    const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
     if (url.pathname === "/news") return newsPage(env, false);
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);
@@ -363,6 +368,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(pregameTick(env).catch(caught("cron pregameTick")));
     ctx.waitUntil(bestTick(env).catch(caught("cron bestTick")));
     ctx.waitUntil(rankTick(env).catch(caught("cron rankTick")));
+    ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
     ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
     ctx.waitUntil(queuedReadTick(env, () => readsOk(env)).catch(caught("cron queuedReadTick")));

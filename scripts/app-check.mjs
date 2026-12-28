@@ -11,7 +11,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div><section class="last">/.exec(h)[1];
-const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/rankings": file("rankings"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
+const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/rankings": file("rankings"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
 let grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null;
 const server = createServer((req, res) => {
@@ -122,6 +122,14 @@ const tests = {
     await p.click('[data-d="last"]'); await p.locator('main a[href="/rankings"]').click(); await t.at("/rankings"); build = "newer"; await p.goBack(); await reloaded(); ok(await t.at("/") && await on() === "last", "back on Last night, the reload for a new version stays there", await on());
     await p.evaluate(() => { window.same = true; }); await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); ok(await on() === "last" && await t.same(), "and so does the Games tab"); build = "newest"; await p.waitForTimeout(1900); /* the update asked for on arrival waits for a resting thumb first */ await p.evaluate(() => dispatchEvent(new Event("online"))); await reloaded(); ok(await on() === "last", "also when it reloads there", await on());
     await p.click('[data-d="today"]'); await p.reload(); await p.waitForSelector("#days[data-on]"); ok(await on() === "today", "Today is kept the same way"); await t.done();
+  },
+  async "a player's page and his team's"() {
+    const t = await visit("/player/5041939"), { p } = t, bar = () => p.evaluate(() => { const s = document.querySelector(".slim"); return s ? getComputedStyle(s).visibility + s.querySelector("b").textContent : ""; }), clock = () => p.evaluate(() => getComputedStyle(document.getElementById("clock")).backgroundColor);
+    ok((await bar()).startsWith("hidden"), "no name bar over the big name"); await p.evaluate(() => scrollTo(0, 600)); await p.waitForTimeout(400); ok(await bar() === "visibleCooper Flagg", "his name stays on top once it has scrolled away", await bar());
+    await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(400); ok((await bar()).startsWith("hidden"), "and goes when the big one is back");
+    const blue = await clock(); await p.locator('main a[href="/team/dal"]').click(); await t.at("/team/dal"); ok(await t.same(), "his team opens without a reload"); await p.evaluate(() => scrollTo(0, 700)); await p.waitForTimeout(400); ok(await bar() === "visibleMavs", "with its own name on top", await bar());
+    await p.locator(".slim .back").click(); await p.waitForFunction(() => location.pathname === "/player/5041939"); await p.waitForTimeout(300); ok(await t.same() && (await bar()).startsWith("hidden"), "the arrow in the bar goes back to him", await bar());
+    await t.tab("News"); await t.at("/news"); await p.waitForTimeout(300); ok(await bar() === "" && await clock() !== blue, "no name bar and no team color left on the next page", await clock()); await t.done();
   },
   async "home during games, and the two graphs on a game's page"() {
     const home = P["/"]; P["/"] = file("homelive");

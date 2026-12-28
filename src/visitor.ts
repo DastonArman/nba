@@ -17,7 +17,9 @@ import { getSetting } from "./jobs";
 import { gameAskRoute } from "./gameask";
 import { boardFragment, gameFragment, gamePage, gamesPage, nightPage } from "./live";
 import { newsPage } from "./news";
+import { playerPage } from "./playerpage";
 import { rankingsPage } from "./rankings";
+import { teamPage } from "./teampage";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
@@ -131,6 +133,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));
   const bm = path.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[2], new Date(), !!bm[1]));
   if (path === "/rankings") return asVisitor(await rankingsPage(env));
+  const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1]));
+  const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1]));
   if (path === "/news") return asVisitor(await newsPage(env, true));
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v ? await recentQuestions(env, me.id, q, before, 30) : [];

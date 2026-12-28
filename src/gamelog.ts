@@ -46,5 +46,23 @@ export async function teamNights(qk: Q, season: string, espnId: string, team: st
   return all.filter((x) => x.night > from).map(({ night, m, min }) => ({ night, m, min }));
 }
 
+export interface Line { min: number; pts: number; reb: number; ast: number }
+export interface BoxGame { id: string; night: string; home: boolean; /** the other team, by ESPN's abbreviation and its short name */ opp: string; oppShort: string; us: number; them: number; /** everyone on this team who played, by ESPN id */ lines: Map<string, Line> }
+/** Every game these teams have played this season, each from that team's side, with its players' lines. One team for its page; for a player, every team he has played for this season. */
+export async function boxGames(qk: Q, season: string, teams: string[]): Promise<Map<string, BoxGame[]>> {
+  const out = new Map<string, BoxGame[]>(teams.map((t) => [t, []])), list = JSON.stringify(teams); if (!teams.length) return out;
+  const rows = await qk(`SELECT g.event_id id, g.night, g.home, g.away, g.home_score hs, g.away_score aws, json_extract(g.facts,'$.home.short') hn, json_extract(g.facts,'$.away.short') an, json_extract(g.facts,'$.players') p
+    FROM game_reports g WHERE ${FINISHED} AND (g.home IN (SELECT value FROM json_each(?2)) OR g.away IN (SELECT value FROM json_each(?2))) ORDER BY g.night`, [season, list]);
+  for (const r of rows) {
+    const all = JSON.parse(r.p ?? "[]") as (Line & { id: string; side: string })[];
+    for (const home of [true, false]) {
+      const me = home ? r.home : r.away, G = out.get(me); if (!G) continue;
+      G.push({ id: r.id, night: r.night, home, opp: home ? r.away : r.home, oppShort: (home ? r.an : r.hn) ?? "", us: home ? r.hs : r.aws, them: home ? r.aws : r.hs,
+        lines: new Map(all.filter((p) => p.side === (home ? "home" : "away") && p.min > 0).map((p) => [p.id, { min: p.min, pts: p.pts, reb: p.reb, ast: p.ast }])) });
+    }
+  }
+  return out;
+}
+
 /** Possessions a game for `teamGames`, from the season counts behind `teamNumbers`. */
 export const paceOf = (v: { OffPoss?: number; DefPoss?: number; GamesPlayed?: number }) => (v.OffPoss && v.DefPoss && v.GamesPlayed ? (v.OffPoss + v.DefPoss) / 2 / v.GamesPlayed : undefined);
