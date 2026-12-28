@@ -9,19 +9,24 @@ import { nick } from "./rows";
 type G = Pick<LiveGame, "id" | "start" | "home" | "away">;
 type S = "home" | "away";
 export interface Surprise { /** points between the result and our estimate */ gap: number; /** who did better than we expected: not always the winner */ better: S; big: boolean; tag: "Big upset" | "Upset" | "Blowout" | "Closer than expected" }
-/** Set by hand: in 469 games of 2026-27, 31% of finals are called a surprise. Under FAVORITE points we had no favorite, so nobody was upset. */
+/** Set by hand: in 469 games of 2026-27, 25% of finals are called a surprise. Under FAVORITE points we had no favorite, so nobody was upset. */
 const FAVORITE = 3, UPSET = 10, OFF = 15, HUGE = 25;
-/** A lead this big is a blowout. It is only a surprise when that team wasn't a big favorite: "blowouts are unexpected if a team wanst favored by at least like 10ish points before the game" (Daston, Dec 28 2026). */
-export const BLOWOUT = 20;
-const HEAVY = 10;
-/** Whether the team ahead (home minus away `m`) was favored by about ten or more. `margin` = home minus away, as saved before tip. */
-export const heavyFavorite = (margin: number, m: number) => Math.sign(margin) === Math.sign(m) && Math.round(Math.abs(margin)) >= HEAVY;
+const BLOWOUT = 20, FAR = 25, HEAVY = 10;
+/**
+ * How big a lead has to be before running away with it is a surprise, for the team ahead (home minus away `m`). `margin` = home minus away, as saved before tip.
+ * An even game: 20. A favorite is supposed to win, so its win has to be 25 past what we expected (3% of games): "this doesnt feel unexpected tho" (Daston, Dec 28 2026, on a team favored by 4 that won by 21).
+ * A team favored by about ten or more, never: "blowouts are unexpected if a team wanst favored by at least like 10ish points before the game" (his words, the same night).
+ */
+export function routAt(margin: number, m: number): { lead: number; favored: boolean } {
+  const by = Math.sign(margin) === Math.sign(m) ? Math.round(Math.abs(margin)) : 0, favored = by >= FAVORITE;
+  return { lead: by >= HEAVY ? Infinity : favored ? by + FAR : BLOWOUT, favored };
+}
 
 /** `margin` = home minus away, as saved before tip. It is rounded first, so the gap is one a reader could work out from whole numbers. */
 export function surpriseOf(margin: number, g: Pick<LiveGame, "home" | "away">): Surprise {
   const e = Math.sign(margin) * Math.round(Math.abs(margin)), m = g.home.score - g.away.score, d = m - e, gap = Math.abs(d), better: S = d >= 0 ? "home" : "away", upset = Math.abs(e) >= FAVORITE && Math.sign(m) !== Math.sign(e);
   const more = !upset && (m > 0) === (d > 0);
-  return { gap, better, big: more ? Math.abs(m) >= BLOWOUT && !heavyFavorite(margin, m) : gap >= (upset ? UPSET : OFF), tag: upset ? (gap >= HUGE ? "Big upset" : "Upset") : more ? "Blowout" : "Closer than expected" };
+  return { gap, better, big: more ? Math.abs(m) >= routAt(margin, m).lead : gap >= (upset ? UPSET : OFF), tag: upset ? (gap >= HUGE ? "Big upset" : "Upset") : more ? "Blowout" : "Closer than expected" };
 }
 export const surpriseWords = (s: Surprise, g: Pick<LiveGame, "home" | "away">) => `${nick(g[s.better])} ${s.gap} points better than expected`;
 
