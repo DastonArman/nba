@@ -29,7 +29,7 @@ export const hasPoster = (pid: number | null | undefined) => pid != null && Obje
 export function poster(p: { pid: number | null | undefined; team: string | number | null | undefined }, size: number, round = true, close = false): string {
   if (!hasPoster(p.pid)) return "";
   const [back, jersey] = POSTER_COLORS[String(p.team ?? "")] ?? NO_TEAM;
-  return `<svg class="pl" viewBox="${close ? "15 14 70 70" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none" aria-hidden="true"><path d="${ART[p.pid!][0]}" fill="${jersey}"/><image href="${artPath(p.pid!)}" width="100" height="100"/></svg>`;
+  return `<svg class="pl" viewBox="${close ? "10 7 80 80" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none;padding:0;border-top:0" aria-hidden="true"><path d="${ART[p.pid!][0]}" fill="${jersey}"/><image href="${artPath(p.pid!)}" width="100" height="100"/></svg>`;
 }
 /** The picture itself, open without a login like the icon: it says nothing about who is looking. */
 export function artFile(path: string): Response | null {

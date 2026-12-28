@@ -50,6 +50,7 @@ ok(also(box({ ast: 15, reb: 7 })) === "15 assists" && also(box({ fgm: 10, fga: 1
   ok(/Best so far tonight/.test(L) && /Still playing/.test(L) && !/Best of his/.test(L), "during a game nothing is called his best yet");
   ok(/Best so far today/.test(bestTonight([live], seen, new Date("2026-12-23T20:00:00Z"))) && bestTonight([], seen, new Date()) === "" && bestTonight([{ ...live, players: r.players.map(({ stl, ...x }) => x) }], seen, new Date()) === "", "afternoon games, no games, and a report saved the old way");
   ok(!L.includes("/f/player-") && !/<svg(?! class="sdt")/.test(L) && bestTonight([live], { ...seen, faces: { [top.id]: pid } }, new Date()).includes(`/f/player-${pid}-`), "a face for a player who has a poster, nothing in its place for one who hasn't");
+  ok(/<svg class="pl"[^>]*padding:0/.test(bestTonight([live], { ...seen, faces: { [top.id]: pid } }, new Date())), "a page's own .pl style can't squeeze the face (Last night's 10 px did)");
   const board = renderBoard([{ ...r, detail: "" }] as any, "20261223", 0, null, new Map(), null, null, L); ok(board.indexOf("Best so far") > board.indexOf(`/game/${r.id}`) && board.indexOf("Best so far") < board.indexOf("Scores: ESPN"), "last on home, under every game");
   console.log(bad ? `${bad} failed` : "bestfive ok"); process.exit(bad ? 1 : 0);
 })();
