@@ -51,8 +51,8 @@ details.srcs{margin-top:16px;font-size:15px}details.srcs summary,.bd summary,det
 .tabs{display:grid;grid-template-columns:repeat(3,1fr);padding:4px 0 6px}.tabs a{height:52px;display:grid;justify-items:center;align-content:center;gap:1px;color:var(--mut);font-size:13px;font-weight:600;text-decoration:none}.tabs a.on{color:var(--fg)}
 .me{margin:26px 0 0}.me a{display:inline-block;padding:11px 0;color:var(--mut);font-size:15px}
 .back{display:inline-grid;place-items:center;width:44px;height:44px;margin:-8px 0 4px -12px;color:var(--fg)}button.back{background:none;padding:0;min-height:0}
-#sheet{width:100%;max-width:520px;margin:auto auto 0;border:0;padding:10px 20px calc(34px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;color:var(--fg);max-height:80vh;overscroll-behavior:contain;transform:translateY(100%);transition:transform .32s cubic-bezier(.2,.9,.25,1),overlay .32s allow-discrete,display .32s allow-discrete}#sheet[open]{transform:none}@starting-style{#sheet[open]{transform:translateY(100%)}}
-#sheet::backdrop{background:rgba(12,18,32,0);transition:background .3s,overlay .3s allow-discrete,display .3s allow-discrete}#sheet[open]::backdrop{background:rgba(12,18,32,.42)}@starting-style{#sheet[open]::backdrop{background:rgba(12,18,32,0)}}
+#sheet{width:100%;max-width:520px;margin:auto auto 0;border:0;padding:10px 20px calc(34px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;color:var(--fg);max-height:80vh;overscroll-behavior:contain;transform:translateY(100%);transition:transform .32s cubic-bezier(.2,.9,.25,1)}#sheet[open]{transform:none}@starting-style{#sheet[open]{transform:translateY(100%)}}
+#sheet::backdrop{background:rgba(12,18,32,0);transition:background .3s}#sheet[open]::backdrop{background:rgba(12,18,32,.42)}@starting-style{#sheet[open]::backdrop{background:rgba(12,18,32,0)}}#sheet.bye{transform:translateY(100%);transition:transform .22s ease-in}#sheet.bye::backdrop{background:rgba(12,18,32,0);transition-duration:.22s}
 #sheet .grab{all:unset;display:block;width:100%;height:32px;margin:-10px 0 4px;cursor:grab;touch-action:none}#sheet .grab:before{content:"";display:block;width:38px;height:5px;border-radius:9px;background:#c9cfd8;margin:0 auto;position:relative;top:12px}#sheet:focus{outline:0}
 #sheet h3{font-size:22px;font-weight:700;margin:0 0 14px}#sheet p{font-size:17px;color:var(--body);margin:0 0 12px;max-width:38ch}.sv{display:flex;gap:36px;margin-bottom:14px}.sv b{display:block;font-size:44px;line-height:1;letter-spacing:-.04em}.sv b small{font-size:20px;letter-spacing:-.02em}.sv span{display:flex;align-items:center;gap:6px;margin-top:6px}
 @media(min-width:700px){#sheet{margin:auto;border-radius:20px}}
@@ -72,10 +72,15 @@ export const nav = (on: "games" | "news" | "ask" | "none") => {
 };
 
 /** The slide-up card, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. */
-const SHEET = `{const s=document.getElementById("sheet"),body=s.lastElementChild;let y=null;
-document.addEventListener("click",e=>{const b=e.target.closest("[data-sheet]");if(b){const t=b.nextElementSibling;if(t?.localName!=="template")return;body.replaceChildren(t.content.cloneNode(true));s.setAttribute("aria-label",body.querySelector("h3")?.textContent||"");s.showModal();s.scrollTop=0}else if(e.target===s)s.close()});
-const g=s.firstElementChild;g.addEventListener("click",()=>{if(!s.style.transform)s.close()});g.addEventListener("pointerdown",e=>{y=e.clientY;g.setPointerCapture(e.pointerId);s.style.transition="none"});g.addEventListener("pointermove",e=>{if(y!==null)s.style.transform="translateY("+Math.max(0,e.clientY-y)+"px)"});
-const up=e=>{if(y===null)return;const d=e.clientY-y;y=null;s.style.transition="";s.style.transform="";if(d>60)s.close()};g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up)}`;
+const SHEET = `{const s=document.getElementById("sheet"),body=s.lastElementChild;let y=null,bye=0;
+// it slides away first and closes after: an iPhone takes a closed dialog off the screen at once, whatever the styles say
+const shut=()=>{if(bye||!s.open)return;if(matchMedia("(prefers-reduced-motion:reduce)").matches)return s.close();s.classList.add("bye");bye=setTimeout(()=>s.close(),220)};
+s.addEventListener("close",()=>{clearTimeout(bye);bye=0;s.classList.remove("bye")});s.addEventListener("cancel",e=>{e.preventDefault();shut()});
+// the page behind stays where it is: a card too short to scroll would hand the drag on to it
+s.addEventListener("touchmove",e=>{if(e.touches.length<2&&(s.scrollHeight<=s.clientHeight||e.touches[0].clientY<s.getBoundingClientRect().top))e.preventDefault()},{passive:false});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-sheet]");if(b){const t=b.nextElementSibling;if(t?.localName!=="template")return;body.replaceChildren(t.content.cloneNode(true));s.setAttribute("aria-label",body.querySelector("h3")?.textContent||"");s.showModal();s.scrollTop=0}else if(e.target===s)shut()});
+const g=s.firstElementChild;g.addEventListener("click",()=>{if(!s.style.transform)shut()});g.addEventListener("pointerdown",e=>{y=e.clientY;g.setPointerCapture(e.pointerId);s.style.transition="none"});g.addEventListener("pointermove",e=>{if(y!==null)s.style.transform="translateY("+Math.max(0,e.clientY-y)+"px)"});
+const up=e=>{if(y===null)return;const d=e.clientY-y;y=null;s.style.transition="";s.style.transform="";if(d>60)shut()};g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up)}`;
 /** A button and the card it opens. `card` is HTML. */
 export const opens = (cls: string, label: string, title: string, card: string) => `<button type="button" class="${cls}" data-sheet aria-haspopup="dialog">${label}</button><template><h3>${title}</h3>${card}</template>`;
 

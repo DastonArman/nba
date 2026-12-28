@@ -1,3 +1,4 @@
+import { once } from "./once";
 const enc = new TextEncoder();
 const COOKIE = "nbakb";
 const MAX_AGE = 86400 * 180, OLD_AGE = 86400 * 30, RENEW_AFTER = 86400; // seconds
@@ -40,14 +41,21 @@ export async function renewed(req: Request, env: Db & { SESSION_SECRET: string }
   const s = await session(req, env);
   return s && Date.now() / 1000 - s.issued > RENEW_AFTER ? makeSessionCookie(env.SESSION_SECRET, s.user.id) : null;
 }
-async function session(req: Request, env: Db & { SESSION_SECRET: string }): Promise<{ user: (typeof USERS)[number]; issued: number } | null> {
+type Session = { user: (typeof USERS)[number]; issued: number } | null;
+const asked = new WeakMap<Request, Promise<Session>>();
+/** Worked out once per request: the page and the cookie's renewal both ask. */
+function session(req: Request, env: Db & { SESSION_SECRET: string }): Promise<Session> {
+  let s = asked.get(req); if (!s) asked.set(req, (s = readSession(req, env)));
+  return s;
+}
+async function readSession(req: Request, env: Db & { SESSION_SECRET: string }): Promise<Session> {
   const m = (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${COOKIE}=([^;]+)`));
   if (!m) return null;
   const part = m[1].split("."), sig = part.pop() ?? "", [uid, exp, at] = part;
   if (part.length < 2 || part.length > 3) return null;
   if (!uid || !exp || !sig || Number(exp) < Date.now() / 1000) return null;
   if (!safeEqual(sig, await hmac(env.SESSION_SECRET, part.join(".")))) return null;
-  await ensureUsers(env);
+  await once(env.DB, "chat_users", () => ensureUsers(env));
   const pw = await env.DB.prepare("SELECT updated_at FROM chat_users WHERE id = ?").bind(uid).first<{ updated_at: number }>();
   const issued = at ? Number(at) : Number(exp) - OLD_AGE, user = userById(uid);
   if (!user || !(issued >= (pw?.updated_at ?? 0))) return null;
