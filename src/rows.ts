@@ -10,6 +10,8 @@ export const inksOf = (g: Pick<LiveGame, "home" | "away">) => inks({ short: g.ho
 /** Seconds in the whole game, so a live line stops partway across and overtime still fits. */
 export const wholeGame = (last: number) => (last <= 2880 ? 2880 : 2880 + 300 * Math.ceil((last - 2880) / 300));
 
+/** Points from the middle of a lead graph to its edge, on every list and at least that much on a game's page. In 467 games of 2026-27, 9% of the minutes were played past it. */
+export const LEAD_SPAN = 20;
 type G = Pick<LiveGame, "id" | "state" | "home" | "away">;
 export function names(g: G): string {
   const c = inksOf(g), on = g.state !== "pre";
@@ -19,7 +21,7 @@ export function names(g: G): string {
 /** The line a row shows. Finished: the margin. Live: the win chance and the margin, one at a time, picked by the switch beside On now (`[data-chart]`, the lead first; Daston, Dec 27 2026). A live line always says what it is, with the team and the number: he took an unlabeled one for the score. Nothing when ESPN sent no plays. */
 export function rowLine(g: G & Pick<LiveGame, "why">, height: number): string {
   const live = g.state === "in", d: Pt[] = g.why?.diff.map((q) => [q.x, q.y]) ?? [], w: Pt[] = live ? g.why?.line.map((q) => [q.x, q.p * 100 - 50]) ?? [] : [];
-  const t = (s: "home" | "away") => ({ short: g[s].short, color: g[s].color, alt: g[s].alt }), draw = (k: string, pts: Pt[], wp: boolean, label: string) => gameLine(pts, { id: `${k}${g.id}`, home: t("home"), away: t("away"), height, span: wp ? 50 : 20, steps: !wp, end: wholeGame(pts[pts.length - 1][0]), live, label });
+  const t = (s: "home" | "away") => ({ short: g[s].short, color: g[s].color, alt: g[s].alt }), draw = (k: string, pts: Pt[], wp: boolean, label: string) => gameLine(pts, { id: `${k}${g.id}`, home: t("home"), away: t("away"), height, span: wp ? 50 : LEAD_SPAN, steps: !wp, end: wholeGame(pts[pts.length - 1][0]), live, label });
   if (!live) return d.length < 2 ? "" : draw("r", d, false, lineLabel(d, nick(g.home), nick(g.away)));
   const now = w.length ? w[w.length - 1][1] : 0, by = g.home.score - g.away.score, m: Pt[] = d.length < 2 ? [] : [...d.slice(0, -1), [d[d.length - 1][0], by]]; // the lead ends on the score printed beside it, even when the play list is a basket behind
   const pct = `${nick(now >= 0 ? g.home : g.away)} ${Math.round(50 + Math.abs(now))}%`, lead = by ? `${nick(by > 0 ? g.home : g.away)} by ${Math.abs(by)}` : "";

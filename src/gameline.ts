@@ -11,7 +11,7 @@ export interface LineTeam { short: string; color: string; alt?: string }
 export interface LineOpts {
   /** Unique on the page: names the clip shapes. */
   id: string; home: LineTeam; away: LineTeam; height: number;
-  /** The swing that fills most of the height, so a close game looks close. */
+  /** The value at the top and bottom edge, the same for every game and never stretched to fit one, so a close game looks flat beside one with big swings (his ask, Dec 28 2026). Past it the line rides the edge: the number beside it says by how much. */
   span: number;
   /** A score holds until the next basket; win chance moves between readings. */
   steps?: boolean;
@@ -43,8 +43,8 @@ const W = 400;
 export function gameLine(points: Pt[], o: LineOpts): string {
   if (points.length < 2) return "";
   const big = o.height > 90, p = big ? points : thin(points), last = p[p.length - 1], end = Math.max(o.end ?? 2880, last[0]);
-  const c = inks(o.home, o.away), vs = p.map((q) => q[1]), hi = Math.max(o.span * 0.28, ...vs), lo = Math.min(-o.span * 0.28, ...vs);
-  const pad = big ? 10 : 3, y = (v: number) => pad + ((hi - v) * (o.height - 2 * pad)) / (hi - lo), x = (t: number) => (t / end) * W * 0.985, mid = y(0), n = (v: number) => v.toFixed(1);
+  const c = inks(o.home, o.away);
+  const pad = big ? 10 : 3, y = (v: number) => pad + ((o.span - Math.max(-o.span, Math.min(o.span, v))) * (o.height - 2 * pad)) / (2 * o.span), x = (t: number) => (t / end) * W * 0.985, mid = y(0), n = (v: number) => v.toFixed(1);
   let d = `M${n(x(p[0][0]))} ${n(y(p[0][1]))}`;
   for (const [t, v] of p.slice(1)) d += o.steps === false ? `L${n(x(t))} ${n(y(v))}` : `H${n(x(t))}V${n(y(v))}`;
   const fill = o.style === "fill", shut = `V${n(mid)}H${n(x(p[0][0]))}Z`, half = (k: "u" | "d", ink: string) => `<g clip-path="url(#${esc(o.id)}${k})"><path d="${d}${shut}" fill="${ink}"${fill ? "" : ` opacity=".1"`}/>${fill ? "" : `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${big ? 2.6 : 1.9}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`}</g>`;
