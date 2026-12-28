@@ -21,9 +21,9 @@ body:before{content:"";position:fixed;z-index:6;top:0;left:0;right:0;height:env(
 #load{position:fixed;z-index:7;top:env(safe-area-inset-top);left:0;right:0;height:3px;overflow:hidden;opacity:0;pointer-events:none}#load.on{opacity:1;transition:opacity .1s .25s}#load:before{content:"";display:block;width:40%;height:100%;background:var(--fg);border-radius:2px}#load.on:before{animation:ld 1s ease-in-out infinite}@keyframes ld{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 #oops{position:fixed;z-index:7;left:16px;right:16px;bottom:calc(var(--dock) + 12px + env(safe-area-inset-bottom));max-width:480px;margin:auto;padding:13px 18px;border-radius:14px;background:var(--fg);color:#fff;font-size:15px;text-align:center}#oops[hidden]{display:none}
 ::view-transition{pointer-events:none}[data-go]::view-transition-group(nav){animation:none}
-[data-go]::view-transition-old(root),[data-go]::view-transition-new(root){mix-blend-mode:normal;animation:.26s cubic-bezier(.2,.8,.2,1) both}
+[data-go]::view-transition-old(root),[data-go]::view-transition-new(root){mix-blend-mode:normal;animation:.4s cubic-bezier(.32,.72,0,1) both}
 [data-go=in]::view-transition-old(root){animation-name:off-l}[data-go=in]::view-transition-new(root){animation-name:on-r}[data-go=out]::view-transition-old(root){animation-name:off-r;z-index:1}[data-go=out]::view-transition-new(root){animation-name:on-l}
-@keyframes on-r{from{transform:translateX(100%)}}@keyframes off-l{to{transform:translateX(-25%)}}@keyframes on-l{from{transform:translateX(-25%)}}@keyframes off-r{to{transform:translateX(100%)}}`;
+@keyframes on-r{from{transform:translateX(100%)}}@keyframes off-l{to{transform:translateX(-30%);filter:brightness(.88)}}@keyframes on-l{from{transform:translateX(-30%);filter:brightness(.88)}}@keyframes off-r{to{transform:translateX(100%)}}`;
 
 export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content;
 const at=u=>{const x=new URL(u,location.href);return(x.pathname==="/games"?"/":x.pathname)+x.search},id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
