@@ -43,16 +43,16 @@ export function marks(taps: Marked = {}): string {
 function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null): { cls: string; attrs: string; html: string } {
   if (!who) return ours ? { cls: " lit vm", attrs: "", html: `<span class="tap"><span class="hit"><i role="img" aria-label="Worth watching">${lionMark}</i></span></span>` } : { cls: "", attrs: "", html: "" };
   const taps = today?.taps.get(g.id) ?? {}, other = Object.entries(taps).find(([w, t]) => w !== who && t), on = lit(ours, taps, who);
-  return { cls: ` vt${on ? " lit" : ""}${g.state === "post" ? " fin" : ""}`, html: `<span class="tap"><button type="button" data-tap aria-pressed="${on}" aria-label="${esc(`${nick(g.home)} vs ${nick(g.away)}`)}: worth watching"${on ? ' class="hit"' : ""}><i>${lionMark}</i><em></em></button></span>`,
+  return { cls: ` vt${on ? " lit" : ""}${g.state === "post" ? " fin" : ""}`, html: `<span class="tap"><button type="button" data-tap aria-pressed="${on}" aria-label="${esc(`${nick(g.away)} vs ${nick(g.home)}`)}: worth watching"${on ? ' class="hit"' : ""}><i>${lionMark}</i><em></em></button></span>`,
     attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${taps[who] ?? 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
 }
-/** One game that hasn't started: a line for each team, home on top. */
+/** One game that hasn't started: a line for each team, home on the bottom. */
 function row(g: GameRow, first: boolean, today: Today | null, who: string | null, night: number): string {
   const ink = inksOf(g), ours = isOurs(g, today?.picks, night), news = ours ? today!.picks.get(g.id)!.news : "", tv = tvChips(g);
   const team = (s: "home" | "away") => { const l = today?.stars[g[s].id] ?? [];
     return `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b><small>${esc(g[s].record)}</small></span><span class="ps">${starList(l)}</span></span>`; };
   const why = news ? `<small>${esc(news)}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = ball(g, ours, today, who);
-  return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}<a href="/game/${esc(g.id)}">${team("home")}${team("away")}</a>${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
+  return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}<a href="/game/${esc(g.id)}">${team("away")}${team("home")}</a>${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }
 
 /** Before the first tip: how much of a night it is, in one look. She stands when a ball is orange and sleeps when none is. Someone who can tap gets both, one hidden, so LIST_JS can change the count at once. */
@@ -94,10 +94,10 @@ export function onNow(games: GameRow[], today: Today | null, full: Full, who: st
   const sure = (g: GameRow) => { return g.state === "in" && (said(today?.taps.get(g.id), who) ? isOurs(g, today?.picks, games.length) && !nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null).gone : s.live.some((x) => x.g === g)); };
   const row = (g: GameRow, link: string, odd = false) => { const t = ball(g, sure(g), today, who); return `<div class="on${t.cls}"${t.attrs}${odd ? ' data-odd="1"' : ""}>${link}${t.html}</div>`; };
   const card = ({ g, now, dark }: Placed<GameRow>) => { const ink = inksOf(g), tv = tvChips(g), team = (t: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[t])}<b>${esc(nick(g[t]))}</b>${score(g, t)}</span><span class="ps">${starList(starsIn(g, t, today, full))}</span></span>`, where = dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
-    return row(g, `<a class="wc" href="/game/${esc(g.id)}">${now?.text ? `<b class="wh">${esc(now.text)}</b>` : ""}${team("home")}${team("away")}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></a>`, !!now?.odd); };
+    return row(g, `<a class="wc" href="/game/${esc(g.id)}">${now?.text ? `<b class="wh">${esc(now.text)}</b>` : ""}${team("away")}${team("home")}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></a>`, !!now?.odd); };
   const small = (words: boolean) => ({ g, now }: Placed<GameRow>) => { const ink = inksOf(g), team = (t: "home" | "away") => `<span class="us">${teamDot(ink[t])}<span>${esc(nick(g[t]))}</span>${score(g, t)}</span>`;
-    const gone = words ? (["home", "away"] as const).flatMap((t) => starsIn(g, t, today, full)).filter((m) => m.playing === "out" && !now?.text.includes(m.short)).map((m) => m.short) : [];
-    return row(g, `<a class="ur" href="/game/${esc(g.id)}"><span class="u1"><span class="ub">${team("home")}${team("away")}</span><span class="ut">${esc(clockOf(g))}</span></span>${words ? `<span class="u2">${esc(now!.text)}${gone.length ? `<small>Out: ${esc(gone.join(", "))}</small>` : ""}</span>` : ""}</a>`, !!now?.odd); };
+    const gone = words ? (["away", "home"] as const).flatMap((t) => starsIn(g, t, today, full)).filter((m) => m.playing === "out" && !now?.text.includes(m.short)).map((m) => m.short) : [];
+    return row(g, `<a class="ur" href="/game/${esc(g.id)}"><span class="u1"><span class="ub">${team("away")}${team("home")}</span><span class="ut">${esc(clockOf(g))}</span></span>${words ? `<span class="u2">${esc(now!.text)}${gone.length ? `<small>Out: ${esc(gone.join(", "))}</small>` : ""}</span>` : ""}</a>`, !!now?.odd); };
   const later = (l: Placed<GameRow>[]) => comingUp(l.map((x) => x.g), today, who, false, games.length), group = (t: string, l: Placed<GameRow>[], words: boolean, pose?: Pose) => (l.length ? head(t, pose) + l.map(small(words)).join("") : "");
   const calm = !s.odd.length && s.usual.length && !s.live.some((x) => x.now?.odd) ? `<p class="none">Nothing unexpected${over ? "" : " so far"}.</p>` : "";
   return `${s.live.length || s.later.length ? head("Watch", "watch") + s.live.map(card).join("") + (s.later.length ? `<div class="wl">${later(s.later)}</div>` : "") : ""}${group("Unexpected", s.odd, true, "sniff")}${calm}${group(over ? "Went as expected" : "Going as expected", s.usual, false, "nap")}${group(s.usual.length || s.odd.length || s.live.length ? "Other games" : over ? "Finished" : "Started", s.rest, false)}${s.also.length ? head("Also later") + later(s.also) : ""}`;
@@ -105,7 +105,7 @@ export function onNow(games: GameRow[], today: Today | null, full: Full, who: st
 /** How to read the ball and the names, and how fresh they are. */
 export function listKey(today: Today | null, who: string | null = null): string {
   const names = today && Object.keys(today.stars).length ? `<s>Crossed out</s> means not playing. A ? means he may not. No names means no big star.${today.report ? ` Injuries as of ${new Date(today.report).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY })}.` : ""}` : "Injury news hasn’t loaded, so no players are shown.";
-  return `${today?.picks.size ? `Orange ball: worth watching. ${who ? "We mark some for you. Tap to change it. " : ""}` : ""}${names} Home team on top. Times are New York time. On League Pass unless it says otherwise.`;
+  return `${today?.picks.size ? `Orange ball: worth watching. ${who ? "We mark some for you. Tap to change it. " : ""}` : ""}${names} Home team on the bottom. Times are New York time. On League Pass unless it says otherwise.`;
 }
 
 /** The ball and the name under it, on home and on an earlier night. */

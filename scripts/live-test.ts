@@ -1,5 +1,6 @@
 /** Tests for the live game view parsers and renderers (src/live.ts). Run: npm run test:live
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
+import { nick } from "../src/rows";
 import { shade, boardFragment, parseSummary, parseScoreboard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
 import { tvChips } from "../src/watch";
 import { dayName, LIST_JS, lit } from "../src/gamelist";
@@ -98,6 +99,10 @@ const parts = { good: 0, close: 0, stars: 0, follow: 0, tv: 0 }, star = (short: 
 const today: Today = { picks: new Map([["2", { score: 80, pick: true, reason: "Steph and Luka", news: "Should be <close>", parts }], ["4", { score: 90, pick: false, reason: "Not shown", news: "Not shown", parts }]]), report: "2026-12-19T17:30:00Z", taps: new Map([["2", { daston: 1 as const, deanna: -1 as const }]]),
   margins: new Map([["1", 1], ["3", 4]]), stars: { "24": [star("Wemby", "doubtful", 12), star("Harper", "playing", 5)], "13": [star("Luka", "out", 12), star("Reaves", "maybe", 6)], "9": [star("Steph", "playing", 11)] } };
 const bh = renderBoard(rows, "20261219", Date.parse("2026-12-19T20:00:00Z"), today, new Map(), "daston");
+// the home team is the second name in every stacked list and on a game's page, and the small print agrees (Daston, Dec 28 2026: "Shouldn't home team be on bottom?")
+{ const all = rows.map((r) => ({ ...r, state: "pre" as const }));
+  const early = renderBoard(all, "20261219", 0, today, new Map(), "daston"), two = [...early.matchAll(/<div class="pg[^>]*data-g="(\d+)".*?<\/a>/g)].map((m) => { const r = rows.find((x) => x.id === m[1])!, t = [...m[0].matchAll(/<b>([^<]+)<\/b>/g)].map((x) => x[1]); return t.length === 2 && t[1] === nick(r.home) && t[0] === nick(r.away); });
+  ok(two.length === rows.length && two.every(Boolean) && early.includes("Home team on the bottom.") && !early.includes("on top"), `the home team is on the bottom (${two})`); }
 ok(bh.includes("<h1>Lion’s NBA</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
 { const at = (id: string) => bh.indexOf(`href="/game/${id}"`), h = (t: string) => bh.indexOf(`<h2 class="gh">${t}</h2>`); ok(h("Watch") < at("2") && at("2") < h("Going as expected") && h("Going as expected") < at("3") && at("3") < at("1") && at("1") < h("Also later") && h("Also later") < at("4"), "once a game is on: what to watch, then the rest with games on now first, then what else is later"); }
 ok(bh.includes('<s>Luka<u> out</u></s>, <i>Reaves?</i>') && bh.includes("<span>Steph</span>"), "stars: out is crossed out, unsure has a ?, in the order given");
@@ -172,15 +177,15 @@ const ZERO = { fgm: 1, fga: 2, tpm: 0, tpa: 1, ftm: 0, fta: 1, oreb: 1, dreb: 1,
     const t = parseSummary({ ...J, boxscore: { ...J.boxscore, teams: [{ team: { id: "29" }, statistics: st({}) }, { team: { id: "10" }, statistics: st({ "fieldGoalsMade-fieldGoalsAttempted": "32-78", "threePointFieldGoalsMade-threePointFieldGoalsAttempted": "5-27", "freeThrowsMade-freeThrowsAttempted": "5-7", defensiveRebounds: "35", totalTurnovers: "14", turnoverPoints: "19" }) }] } }, new Map(), 1), h = renderGame(t);
     const row = (n: string) => h.match(new RegExp(`<th scope="row"><button[^>]*>${n}<.*?</tr>`))?.[0].match(/<td[^>]*><span[^>]*>[\d%]+/g)?.map((x) => x.replace(/<td( class="up")?><span[^>]*>/, (_, u) => (u ? "*" : ""))).join(" ");
 const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mid.m) + 3 * q.three.m + q.ft.m;
-    ok(sum(P.home) === J.H() && sum(P.away) === J.A() && row("Threes") === "15 *30" && row("Free throws") === "5 *17", `points by source add up to the score (${sum(P.away)}, ${sum(P.home)})`);
+    ok(sum(P.home) === J.H() && sum(P.away) === J.A() && row("Threes") === "*30 15" && row("Free throws") === "*17 5", `points by source add up to the score (${sum(P.away)}, ${sum(P.home)})`);
     const spot = (x: number, y: number) => parsePlays({ plays: [{ type: { text: "Jump Shot" }, text: "", team: { id: "10" }, period: { number: 1 }, clock: { displayValue: "5:00" }, shootingPlay: true, pointsAttempted: 2, coordinate: { x, y } }] }, "10")[0], kind = (x: number, y: number) => { const e = spot(x, y); return e.paint ? "paint" : e.k; };
     ok(kind(25, 3) === "rim" && kind(33, 5) === "paint" && kind(25, 13) === "paint" && kind(34, 5) === "mid" && kind(25, 14) === "mid", "twos split into rim, rest of the paint, outside the paint");
-    ok(row("Shooting") === "*44% 41%" && row("Offensive boards") === "*25% 22%" && row("Turnovers") === "14 *13", `team stats, fewer turnovers is better (${row("Shooting")}, ${row("Offensive boards")}, ${row("Turnovers")})`);
+    ok(row("Shooting") === "41% *44%" && row("Offensive boards") === "22% *25%" && row("Turnovers") === "*13 14", `team stats, fewer turnovers is better (${row("Shooting")}, ${row("Offensive boards")}, ${row("Turnovers")})`);
     const cell = (n: string) => h.match(new RegExp(`<th scope="row"><button[^>]*>${n}<.*?</tr>`))![0].replace(/<template>.*?<\/template>/, "").match(/style="[^"]*"/g) ?? [];
     ok(cell("Threes").length === 1 && /background:#5d76a9;color:/.test(cell("Threes")[0]) && !cell("Turnovers").length, `big edge gets the full team color, a small one stays plain (${cell("Threes")})`);
-    ok(/>Threes<.*?15<small>5 of 27<\/small>.*?30<small>10 of 36<\/small>/.test(h) && />Free throws<.*?5 of 7.*?17 of 22/.test(h) && !/>Assists<[^]*?<\/tr>/.exec(h)![0].includes("<small>"), "shot counts under the shooting rows only");
+    ok(/>Threes<.*?30<small>10 of 36<\/small>.*?15<small>5 of 27<\/small>/.test(h) && />Free throws<.*?17 of 22.*?5 of 7/.test(h) && !/>Assists<[^]*?<\/tr>/.exec(h)![0].includes("<small>"), "shot counts under the shooting rows only");
     ok(shade("#fdb927", true).endsWith("color:var(--fg)") && shade("#0e2240", true).endsWith("color:#fff") && !/color:#/.test(shade("#fdb927", false)), "text stays readable on light and dark team colors");
-    ok(row("Points off turnovers") === "15 *19", "points off turnovers are credited to the team that scored them");
+    ok(row("Points off turnovers") === "*19 15", "points off turnovers are credited to the team that scored them");
     ok(h.indexOf('class="vd"') < h.indexOf('class="why"') && h.indexOf('class="why"') < h.indexOf("Team comparison") && h.indexOf('class="gc"') < h.indexOf('class="vd"') && !renderGame(gj).includes("Team comparison"), "comparison sits under the why rows, and is absent when ESPN sends no team stats"); }
   ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
   const html = renderGame(gj);
@@ -208,7 +213,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     ok(pct(renderGame(late)) === pct(html) && late.why!.verdict === w.verdict, "a late ESPN correction for an old play doesn't become the current win chance"); }
   ok(!renderGame({ ...gj, wp: [] }).includes('class="sg"') && (renderGame({ ...gj, wp: [] }).match(/class="cv"/g) ?? []).length === 1 && renderGame({ ...gj, wp: [] }).includes("Rockets ahead</span>"), "no win chance from ESPN: margin alone");
   { const spots = [...html.matchAll(/<rect width="300" height="([\d.]+)"\/>|class="an sd" style="left:[\d.]+%;top:([\d.]+)px;color:[^"]*">(\w+)/g)], bad: string[] = []; let mid = 0, n = 0;
-    let H = 0; for (const m of spots) { if (m[1]) { mid = +m[1]; H = H ? 104 : 170; continue; } n++; if (m[3] === "Rockets" ? +m[2] + 16 > mid : +m[2] < mid || +m[2] + 16 > H) bad.push(m[0]); }
+    let H = 0; for (const m of spots) { if (m[1]) { mid = +m[1]; H = H ? 104 : 170; continue; } n++; if (m[3] !== "Rockets" ? +m[2] + 16 > mid : +m[2] < mid || +m[2] + 16 > H) bad.push(m[0]); }
     ok(n === 4 && !bad.length, `team names sit in their own half of both charts ${bad[0] ?? ""}`); }
   { // the read at the half, free throws that argue against themselves, and one player's big game
     const st = J.header.competitions[0].status, was = structuredClone(st), shot = { m: 72, a: 200 }, pb = (ppg: number) => ({ three: shot, rim: shot, mid: shot, ft: { m: 80, a: 100 }, ppg, mpg: 34, gp: 25 });

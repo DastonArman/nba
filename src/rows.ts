@@ -1,4 +1,4 @@
-/** A game as one tappable row: both teams and, once it has started, its line. Every list of games on the site is made of these. Home is always the top name, because up is home on the line. */
+/** A game as one tappable row: both teams and, once it has started, its line. Every list of games on the site is made of these. The home team is always the bottom name, as on any US scoreboard (his ask, Dec 28 2026), and down is home on the line. */
 import { esc, teamDot } from "./ui";
 import { gameLine, inks, lineLabel, type Pt } from "./gameline";
 import type { LiveGame, Side } from "./live";
@@ -16,7 +16,7 @@ type G = Pick<LiveGame, "id" | "state" | "home" | "away">;
 export function names(g: G): string {
   const c = inksOf(g), on = g.state !== "pre";
   const one = (s: "home" | "away") => `<span class="w">${teamDot(c[s])}<b>${esc(nick(g[s]))}</b>${on ? `<strong${g[s].score < g[s === "home" ? "away" : "home"].score ? ' class="lo"' : ""}>${g[s].score}</strong>` : `<small>${esc(g[s].record)}</small>`}</span>`;
-  return `<span class="tw">${one("home")}${one("away")}</span>`;
+  return `<span class="tw">${one("away")}${one("home")}</span>`;
 }
 /** The lead over time in a finished game's row. Nothing when ESPN sent no plays. A game in progress is drawn on its own page only (`gameChart` in src/live.ts). */
 export function rowLine(g: G & Pick<LiveGame, "why">, height: number): string {

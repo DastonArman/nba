@@ -47,7 +47,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
     ok(tag(h, "title").join() === title && tag(h, "site_name").join() === "Lion’s NBA" && pic.length === 1 && pic[0] === `https://dastonarman.com${CARD_PATH}`, `${k}: one title and her picture in a text message: ${tag(h, "title")}`);
   }
   const g = { home: { short: "Celtics" }, away: { short: "Cavs" }, state: "pre", start: "2026-12-29T01:00:00Z" } as any, noon = new Date("2026-12-28T17:00:00Z");
-  for (const [x, want] of [[g, "Celtics vs Cavs, 8:00 tonight"], [{ ...g, start: "2026-12-28T20:30:00Z" }, "Celtics vs Cavs, 3:30 today"], [{ ...g, start: "2026-12-30T00:30:00Z" }, "Celtics vs Cavs, 7:30 on Dec 29"], [{ ...g, state: "in" }, "Celtics vs Cavs, Dec 28"], [{ ...g, state: "post" }, "Celtics vs Cavs, Dec 28"]] as const) ok(gameLink(x, noon) === want, `${gameLink(x, noon)} should be ${want}`);
+  for (const [x, want] of [[g, "Cavs vs Celtics, 8:00 tonight"], [{ ...g, start: "2026-12-28T20:30:00Z" }, "Cavs vs Celtics, 3:30 today"], [{ ...g, start: "2026-12-30T00:30:00Z" }, "Cavs vs Celtics, 7:30 on Dec 29"], [{ ...g, state: "in" }, "Cavs vs Celtics, Dec 28"], [{ ...g, state: "post" }, "Cavs vs Celtics, Dec 28"]] as const) ok(gameLink(x, noon) === want, `${gameLink(x, noon)} should be ${want}`);
   const gone = emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>`), gh = await gone.text();
   ok(gone.status === 404 && gh.includes('class="lz"') && /<\/main><div class="nav">/.test(gh), "a page with nothing on it still answers 404, with her asleep and the bar in place");
   ok(/\.lion\{[^}]*pointer-events:none/.test(gh), "her picture never covers a link or a button above it");

@@ -1,5 +1,5 @@
 /**
- * One game drawn as its line: the site's signature picture (Daston's pick "The line", Dec 27 2026). Up is always the home team.
+ * One game drawn as its line: the site's signature picture (Daston's pick "The line", Dec 27 2026). Up is always the visiting team and down the home team, the order their names are stacked in (his ask, Dec 28 2026).
  * The same drawing is used small in a list of games and large on a game's own page, so a tap can grow one into the other.
  * Pure: points in, HTML out. The numbers come from the game report or the live game, never from here.
  */
@@ -42,13 +42,13 @@ export function thin(p: Pt[], every = 48): Pt[] {
 const W = 400;
 export function gameLine(points: Pt[], o: LineOpts): string {
   if (points.length < 2) return "";
-  const big = o.height > 90, p = big ? points : thin(points), last = p[p.length - 1], end = Math.max(o.end ?? 2880, last[0]);
+  const big = o.height > 90, p = (big ? points : thin(points)).map(([t, v]): Pt => [t, -v]), last = p[p.length - 1], end = Math.max(o.end ?? 2880, last[0]);
   const c = inks(o.home, o.away), vs = p.map((q) => q[1]), hi = Math.max(o.span, ...vs), lo = Math.min(-o.span, ...vs);
   const pad = big ? 10 : 3, y = (v: number) => pad + ((hi - v) * (o.height - 2 * pad)) / (hi - lo), x = (t: number) => (t / end) * W * 0.985, mid = y(0), n = (v: number) => v.toFixed(1);
   let d = `M${n(x(p[0][0]))} ${n(y(p[0][1]))}`;
   for (const [t, v] of p.slice(1)) d += o.steps === false ? `L${n(x(t))} ${n(y(v))}` : `H${n(x(t))}V${n(y(v))}`;
   const fill = o.style === "fill", shut = `V${n(mid)}H${n(x(p[0][0]))}Z`, half = (k: "u" | "d", ink: string) => `<g clip-path="url(#${esc(o.id)}${k})"><path d="${d}${shut}" fill="${ink}"${fill ? "" : ` opacity=".1"`}/>${fill ? "" : `<path d="${d}" fill="none" stroke="${ink}" stroke-width="${big ? 2.6 : 1.9}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`}</g>`;
-  return `<span class="gl" style="height:${o.height}px"><svg viewBox="0 0 ${W} ${o.height}" width="100%" height="${o.height}" preserveAspectRatio="none" role="img" aria-label="${esc(o.label)}"><defs><clipPath id="${esc(o.id)}u"><rect width="${W}" height="${n(mid)}"/></clipPath><clipPath id="${esc(o.id)}d"><rect y="${n(mid)}" width="${W}" height="${n(o.height - mid)}"/></clipPath></defs>${half("u", c.home)}${half("d", c.away)}<path d="M0 ${n(mid)}H${W}" stroke="currentColor" stroke-opacity=".2" vector-effect="non-scaling-stroke"/></svg>${o.live ? `<i class="now" style="left:${((x(last[0]) / W) * 100).toFixed(2)}%;top:${n(y(last[1]))}px;background:${last[1] >= 0 ? c.home : c.away}"></i>` : ""}</span>`;
+  return `<span class="gl" style="height:${o.height}px"><svg viewBox="0 0 ${W} ${o.height}" width="100%" height="${o.height}" preserveAspectRatio="none" role="img" aria-label="${esc(o.label)}"><defs><clipPath id="${esc(o.id)}u"><rect width="${W}" height="${n(mid)}"/></clipPath><clipPath id="${esc(o.id)}d"><rect y="${n(mid)}" width="${W}" height="${n(o.height - mid)}"/></clipPath></defs>${half("u", c.away)}${half("d", c.home)}<path d="M0 ${n(mid)}H${W}" stroke="currentColor" stroke-opacity=".2" vector-effect="non-scaling-stroke"/></svg>${o.live ? `<i class="now" style="left:${((x(last[0]) / W) * 100).toFixed(2)}%;top:${n(y(last[1]))}px;background:${last[1] > 0 ? c.away : c.home}"></i>` : ""}</span>`;
 }
 /** What the line says in words, for a screen reader. */
 export function lineLabel(points: Pt[], home: string, away: string): string {
