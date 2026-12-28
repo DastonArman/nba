@@ -9,7 +9,8 @@ import { shotAbout, shotSub, shotTitle, type Strip } from "./charts";
 import { nick } from "./rows";
 import { lastName, METRICS, namesSomeone, newHere, plainName, resolve, type Hurt, type League, type Metric, type Player, type Team } from "./briefdata";
 
-export interface Line { tag: string; bold: string; rest: string; flag: string; used: string[] }
+/** num, unit: the number that stands beside the row on the page ("33.9%", "from three in December"). Without one the tag stands there. */
+export interface Line { tag: string; bold: string; rest: string; flag: string; used: string[]; num?: string; unit?: string }
 export interface Draft { headline: string; call: string; used: string[]; rows: Line[]; graph: { id: string; title: string } | null; also: Line[]; trade: Line | null }
 /** Something the writer was given. ranks: a team's stat line. sec: which story it belongs to. earlier: the day it was said, for a clip older than the news. */
 export interface Ref { text: string; ranks?: Partial<Record<Metric, number>>; sec?: number; earlier?: string }
@@ -76,6 +77,9 @@ function undated(text: string, used: string[], refs: Record<string, Ref>): strin
 const HYPE = /\b(?:amazing|insane|unreal|elite|game.?changer|dominant|incredible|special)\b/i, SAID = /\b(?:says?|said|argues?|according to|believes)\b/i;
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const textOf = (l: Line) => `${l.bold} ${l.rest}`.trim();
+const sideOf = (l: Line) => (l.num ? `${l.num} ${l.unit ?? ""}`.trim() : "");
+/** Short enough to stand in the margin, and it says what it counts. */
+export const fitsSide = (l: Line) => !!l.num && /\d/.test(l.num) && l.num.length <= 8 && !!l.unit && l.unit.length <= 34;
 const topUsed = (d: Draft) => [...new Set([...d.used, ...d.rows.flatMap((r) => r.used)])];
 export function checkBrief(d: Draft, refs: Record<string, Ref>, L: League): Problem[] {
   const out: Problem[] = [], add = (where: string, l: string[], fact = true) => l.forEach((why) => out.push({ where, why, fact }));
@@ -91,12 +95,12 @@ export function checkBrief(d: Draft, refs: Record<string, Ref>, L: League): Prob
     if (l.used.some((u) => refs[u] && !refs[u].ranks && FLASHES.test(refs[u].text)) && !HEDGED.test(textOf(l))) add(where, ["a clip it cites says something comes only in flashes; if this line is about that, say so"], false);
     if (SAID.test(textOf(l))) add(where, ["reports who said it instead of stating it"], false);
   };
-  d.rows.forEach((r, i) => line(`rows ${i + 1}`, r)); d.also.forEach((r, i) => line(`also ${i + 1}`, r)); if (d.trade) line("trade", d.trade);
+  d.rows.forEach((r, i) => { line(`rows ${i + 1}`, r); if (fitsSide(r)) add(`number ${i + 1}`, [...lineProblems(sideOf(r), r.used, refs), ...undated(sideOf(r), r.used, refs)]); }); d.also.forEach((r, i) => line(`also ${i + 1}`, r)); if (d.trade) line("trade", d.trade);
   return out;
 }
 /** What the lines leave out of the points they were chosen for. Dec 26 2026: a lead on lost lift never said a quarter of his paint shots were being blocked. Only ever asks for a second try. */
 export function missed(d: Draft, lead: string, trade: string | undefined, refs: Record<string, Ref>): Problem[] {
-  const said = Object.values(refs).filter((r) => r.sec === 0 && !r.ranks && !r.earlier).flatMap((r) => spoken(r.text)), have = digits([d.headline, ...d.rows.map(textOf)].join(" "));
+  const said = Object.values(refs).filter((r) => r.sec === 0 && !r.ranks && !r.earlier).flatMap((r) => spoken(r.text)), have = digits([d.headline, ...d.rows.map((r) => `${textOf(r)} ${sideOf(r)}`)].join(" "));
   const key = digits(lead).filter((x) => said.some((s) => near(x.n, x.d, s))), out: Problem[] = [];
   if (key.length && !key.some((k) => have.some((h) => h.n === k.n))) out.push({ where: "rows", why: `leave out the evidence the lead rests on (${key.map((k) => k.n).join(", ")} in the clips); give the most telling one in a row and cite its clip`, fact: false });
   if (d.trade && trade && /unknown|unclear|undecided|not (?:yet )?known/i.test(trade) && !/\b(?:could(?! have)|may|might|unknown|unclear|depends?|if|not known|undecided)\b/i.test(textOf(d.trade))) out.push({ where: "trade", why: "states terms as settled that are not known yet; say so", fact: false });
@@ -107,7 +111,7 @@ const CONTRACT = /\b(?:extension|contract|re-?sign\w*|signing|(?:player|team) op
 export function tidy(d: Draft, refs: Record<string, Ref>, L: League): Draft | null {
   const bad = new Set(checkBrief(d, refs, L).filter((p) => p.fact).map((p) => p.where)); if (bad.has("headline")) return null;
   const done = /\bdone\b|complete|signed/i.test(d.trade?.flag ?? ""), money = d.trade ? textOf(d.trade) : "", contract = CONTRACT.test(money) && !TRADED.test(money);
-  return { ...d, call: bad.has("call") ? "" : d.call, rows: d.rows.filter((_, i) => !bad.has(`rows ${i + 1}`)).slice(0, 4), also: d.also.filter((_, i) => !bad.has(`also ${i + 1}`)).slice(0, 3),
+  return { ...d, call: bad.has("call") ? "" : d.call, rows: d.rows.map((r, i) => (fitsSide(r) && !bad.has(`number ${i + 1}`) ? r : { ...r, num: undefined, unit: undefined })).filter((_, i) => !bad.has(`rows ${i + 1}`)).slice(0, 4), also: d.also.filter((_, i) => !bad.has(`also ${i + 1}`)).slice(0, 3),
     trade: d.trade && !bad.has("trade") ? { ...d.trade, tag: contract ? "Contract" : done ? "Trade" : "Trade idea", flag: done ? "done" : "just talk" } : null };
 }
 

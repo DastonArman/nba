@@ -80,12 +80,12 @@ function d1(db: DatabaseSync): any {
 async function main() {
   const db = new DatabaseSync(":memory:"), stats = new DatabaseSync(":memory:"); db.exec("PRAGMA foreign_keys = ON");
   db.exec(`CREATE TABLE sources (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE items (id INTEGER PRIMARY KEY, source_id INTEGER, title TEXT, body TEXT, published_at TEXT);
-    CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE names (key TEXT PRIMARY KEY, name TEXT, kind TEXT, active INTEGER, team TEXT, stats_id INTEGER); CREATE TABLE name_spellings (spelling TEXT PRIMARY KEY, key TEXT);
+    CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE names (key TEXT PRIMARY KEY, name TEXT, kind TEXT, active INTEGER, team TEXT, stats_id INTEGER, proof TEXT DEFAULT 'espn:0'); CREATE TABLE name_spellings (spelling TEXT PRIMARY KEY, key TEXT);
     CREATE TABLE positions (id INTEGER PRIMARY KEY, item_id INTEGER, speaker TEXT, facet TEXT, variant TEXT, status TEXT, centrality TEXT, said_at TEXT, kind TEXT, act_detail TEXT, speech_act TEXT); CREATE TABLE position_entities (position_id INTEGER, who TEXT, heard TEXT, entity TEXT, role TEXT);
     CREATE TABLE source_ratings (person TEXT, strength TEXT, rating TEXT); INSERT INTO source_ratings VALUES ('Nate Duncan','iq','Gold'), ('Adam Mares','trade_cap','Expert'), ('Ben Taylor','iq','Gold'), ('Tim Legler','analytics','Average'); INSERT INTO sources VALUES (1, 'Hoops Rumors'), (2, 'Another'), (3, 'Front Office Sports');`);
   db.exec(fs.readFileSync("migrations/0020_stories.sql", "utf8"));
   stats.exec("CREATE TABLE stat_latest (source TEXT, dataset TEXT, phase TEXT, split TEXT, entity_kind TEXT, entity_id INTEGER, season TEXT, vals TEXT)");
-  const addName = db.prepare("INSERT INTO names VALUES (?, ?, ?, ?, ?, ?)");
+  const addName = db.prepare("INSERT INTO names (key, name, kind, active, team, stats_id) VALUES (?, ?, ?, ?, ?, ?)");
   names.forEach((x, i) => addName.run(x.key, x.name, x.kind, x.active, x.team, i));
   for (let i = 0; i < 1000; i++) addName.run(`filler ${i}`, `Filler Q${i}`, "person", 0, null, null); // the real list refuses to load when it looks incomplete
   for (const [name, s] of TEAMS) db.prepare("INSERT INTO name_spellings VALUES (?, ?)").run(s, nameNorm(name));
@@ -124,7 +124,7 @@ async function main() {
   db.exec("ALTER TABLE items ADD COLUMN url TEXT; CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE game_reports (event_id TEXT, status TEXT, night TEXT, facts TEXT)"); db.exec(fs.readFileSync("migrations/0021_yt_videos.sql", "utf8"));
   ok((await savedNews(env)).rows.length === 0, "before the first save the News page is empty and works nothing out");
   ok(await newsTick(env, now) && !(await newsTick(env, new Date(+now + 60_000))) && await newsTick(env, new Date(+now + 300_000)), "the News page is worked out every five minutes");
-  asked = []; const page = await newsPage(counting, false, now); ok(asked.length <= 3 && !asked.some((q) => /\b(items|stories|story_items|position_entities)\b/.test(q)) && (await page.text()).includes("DeMar DeRozan"), "opening it reads the saved page and today's brief, never the stories themselves", asked);
+  asked = []; const page = await newsPage(counting, false, now); ok(asked.length <= 3 && !asked.some((q) => /\b(items|stories|story_items|position_entities)\b/.test(q)) && (await page.text()).includes("DeRozan away from Nuggets"), "opening it reads the saved page and today's brief, never the stories themselves", asked);
   db.exec("DROP TABLE game_reports");
   post(20, "Rockets Notes: Durant, Smith", "2026-12-22T04:15:46.000Z", "Rockets forward Kevin Durant, who previously signed a lifetime endorsement deal with Nike, had his partnership with the company terminated on Monday, according to ESPN's Shams Charania. More."); post(21, "Kevin Durant Says 'My Heart Is With Nike' After Losing Lifetime Deal", "2026-12-24T16:04:58.000Z", "", 3);
   await bigStoriesTick(env, now); const kd = (await bigStories(env, from, to)).filter((x) => x.names[0] === "kevin durant");
@@ -142,7 +142,7 @@ async function main() {
 
   // games, from one real saved game with one line changed
   db.exec(REPORT_DDL[0]); const real = buildReport(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), 0);
-  for (const s of [real.home, real.away]) if (!ix.byNorm.has(nameNorm(s.name))) db.prepare("INSERT OR IGNORE INTO names VALUES (?, ?, 'team', 1, NULL, NULL)").run(s.name.toLowerCase(), s.name);
+  for (const s of [real.home, real.away]) if (!ix.byNorm.has(nameNorm(s.name))) db.prepare("INSERT OR IGNORE INTO names (key, name, kind, active, team, stats_id) VALUES (?, ?, 'team', 1, NULL, NULL)").run(s.name.toLowerCase(), s.name);
   const full = buildIndex(db.prepare("SELECT key, name, kind, active, team, stats_id FROM names").all() as any[], db.prepare("SELECT spelling, key FROM name_spellings").all() as any[]);
   const game = (change: (p: PlayerLine) => void) => { const g = JSON.parse(JSON.stringify(real)); g.players[0].full = "Zach LaVine"; g.players[0].name = "Z. LaVine"; change(g.players[0]); return g; };
   ok(featsIn(real, full).length === 0, "an ordinary game is not a story", featsIn(real, full));
