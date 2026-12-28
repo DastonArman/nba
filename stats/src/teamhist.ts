@@ -38,7 +38,7 @@ export async function nextSeasons(db: D1Database, now: Date, max: number): Promi
   return past.filter((s) => (bad.get(s) ?? 0) < 3).slice(0, max);
 }
 export async function fillPlayerTeams(env: { DB: D1Database }, getJson: J, max = 4, gapMs = 1500, now = new Date()) {
-  const out = []; for (const season of await nextSeasons(env.DB, now, max)) out.push(await runPlayerTeams(env, getJson, { season, gapMs }));
+  const out = []; for (const season of await nextSeasons(env.DB, now, max)) out.push(await runPlayerTeams(env, getJson, { season, gapMs }, now.toISOString()));
   return out;
 }
 
