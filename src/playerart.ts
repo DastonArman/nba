@@ -11,9 +11,9 @@ import { ART } from "./playerart.data";
 const ART_V = 1, PATH = /^\/f\/player-(\d+)-(\d+)\.webp$/;
 export const artPath = (pid: number) => `/f/player-${pid}-${ART_V}.webp`;
 
-/** [behind him, his jersey] by ESPN team id. Picked by eye from each team's own colors: light enough behind black hair, and the two far enough apart. */
+/** [behind him, his jersey] by ESPN team id. Picked by eye from each team's own colors: light enough behind black hair, and the two far enough apart. No white jersey: on a white page it eats the bottom of the circle. */
 export const POSTER_COLORS: Record<string, [back: string, jersey: string]> = {
-  1: ["#bdce34", "#c8102e"], 2: ["#228f54", "#ffffff"], 3: ["#c8a45c", "#0c2340"], 4: ["#ca2d47", "#ffffff"], 5: ["#dfb04e", "#860038"], 6: ["#b8c4ca", "#0053bc"],
+  1: ["#bdce34", "#c8102e"], 2: ["#228f54", "#111111"], 3: ["#c8a45c", "#0c2340"], 4: ["#ca2d47", "#111111"], 5: ["#dfb04e", "#860038"], 6: ["#b8c4ca", "#0053bc"],
   7: ["#deb644", "#0e2240"], 8: ["#c82d44", "#1d42ba"], 9: ["#dfb84c", "#1d428a"], 10: ["#c4ced4", "#ce1141"], 11: ["#dfb04e", "#002d62"], 12: ["#72acde", "#c8102e"],
   13: ["#deae46", "#552583"], 14: ["#da9a3a", "#98002e"], 15: ["#eee1c6", "#00471b"], 16: ["#77b529", "#0c2340"], 17: ["#c9ccd1", "#111111"], 18: ["#da8641", "#006bb6"],
   19: ["#4395d3", "#101820"], 20: ["#d52f58", "#003f7d"], 21: ["#d36632", "#1d1160"], 22: ["#d54548", "#111111"], 23: ["#c3c8cd", "#5a2d81"], 24: ["#c4ced4", "#111111"],
