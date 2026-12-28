@@ -18,7 +18,7 @@ import { readStory, type GameStory } from "./gamestory";
 import { rankLink } from "./rankings";
 import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips } from "./watch";
-import { comingUp, dayName, listKey, onNow, LIST_CSS, LIST_JS, MARK_CSS } from "./gamelist";
+import { comingUp, dayName, listKey, nightHead, onNow, LIST_CSS, LIST_JS, MARK_CSS } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { PERSON_JS } from "./chatui";
@@ -546,7 +546,7 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
 export function renderBoard(games: GameRow[], night: string, fetchedAt: number, today: Today | null = null, full: Map<string, LiveGame> = new Map(), who: string | null = null, keep: string | null = null): string {
   const day = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`), d = day.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
   if (!games.length) return `<div data-state="post" data-night="${night}"><div class="top"><h1>No games today</h1><span>${esc(d)}</span></div>${lionAsleep()}</div>`;
-  const over = games.every((g) => g.state === "post"), begun = games.some((g) => g.state !== "pre"), body = begun ? onNow(games, today, full, who, keep) : comingUp(games, today, who);
+  const over = games.every((g) => g.state === "post"), begun = games.some((g) => g.state !== "pre"), body = begun ? onNow(games, today, full, who, keep) : nightHead(games, today, who) + comingUp(games, today, who);
   const name = dayName(night, new Date(fetchedAt)), sw = `<div class="sg dy" role="group" aria-label="Which games"><button type="button" data-d="today" aria-pressed="true"><span>${name}</span></button><button type="button" data-d="last" aria-pressed="false"><span>Last night</span></button></div>`;
   return `<div data-state="${over ? "post" : "in"}" data-night="${night}"><div class="top"><h1>Games</h1><span>${esc(d)}</span></div>${sw}<div class="td">${body}<p class="src">${over ? "" : `${listKey(today, who)} `}${begun && today?.margins.size ? "What’s unexpected is judged against our own estimate from before tip. " : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div></div>`;
 }

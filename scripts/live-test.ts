@@ -3,6 +3,7 @@
 import { shade, boardFragment, parseSummary, parseScoreboard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
 import { tvChips } from "../src/watch";
 import { dayName, LIST_JS, wanted } from "../src/gamelist";
+import { lion } from "../src/lion";
 import type { Today } from "../src/picks";
 import { minutes, parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
 
@@ -108,6 +109,12 @@ ok(bh.includes("Our pick: should be &lt;close&gt;") && !bh.includes("Steph and L
   ok(!/daston|deanna|data-(?:g|v|x|to|by|me)=|thumb/i.test(T(all, null)), "a visitor sees no marks, no names and nothing to tap"); ok(h.includes("Thumbs up: wants to watch"), "the key says what a thumb means");
   ok(wanted(true) && !wanted(false) && !wanted(true, { deanna: -1 }) && wanted(false, { daston: 1, deanna: -1 }), "under Watch: a yes from either, or our pick nobody turned down"); ok(!/yellow| our"/.test(h), "no yellow edge");
 }
+{ // before the first tip Lion says how much of a night it is
+  const pre = rows.map((r) => ({ ...r, state: "pre" as const })), P = (score: number, pick: boolean) => ({ score, pick, reason: "", news: "", parts }), H = (p: Record<string, ReturnType<typeof P>>, taps: Record<string, Record<string, number>> = {}, who: string | null = "daston", games = pre) => { const m = /<div class="lh"[^>]*><h2 class="gh">([^<]+)<\/h2>(<svg.*?<\/svg>)/.exec(renderBoard(games, "20261219", 0, { ...today, picks: new Map(Object.entries(p)), taps: new Map(Object.entries(taps)) as Today["taps"] }, new Map(), who)); return m ? `${m[1]}:${m[2] === lion("watch", 48) ? "up" : m[2] === lion("nap", 48) ? "asleep" : "?"}` : "none"; };
+  const is = (got: string, want: string, why: string) => ok(got === want, `${why} (${got})`), p = { "1": P(80, true), "2": P(40, true), "3": P(60, false), "4": P(20, false) };
+  is(H(p), "1 of 4 worth watching:up", "a pick that is only the best of a thin night doesn't count"); is(H(p, { "4": { deanna: 1 } }), "2 of 4 worth watching:up", "a game either said yes to counts"); is(H(p, { "1": { deanna: -1 } }), "Nothing big today:asleep", "a pick they turned down doesn't");
+  is(H(p, { "4": { deanna: 1 } }, null), "1 of 4 worth watching:up", "a visitor's count never shows where they tapped"); is(H({ "1": P(80, false) }, {}, "daston", [pre[0]]), "Worth watching:up", "a night with one game, which is never marked a pick"); is(H({}), "none", "nothing to judge by, no Lion");
+  ok(H(p, {}, "daston", rows).startsWith("Watch"), "once a game is on, the groups take over"); }
 ok(bh.includes("No names means no big star") && !renderBoard(rows, "20261219", 0).includes("no big star") && renderBoard(rows, "20261219", 0).includes("Injury news hasn’t loaded"), "no star list: say so, never that a team has none");
 ok(/data-g="2" data-v="1"/.test(bh) && /data-g="2" data-v="-1"/.test(renderBoard(rows, "20261219", 0, today, new Map(), "deanna")), "each person sees their own tap");
 ok((bh.match(/data-to="1"/g) ?? []).length === rows.length && (bh.match(/data-to="-1"/g) ?? []).length === rows.length, "a thumb up and a thumb down on every game, started or not");

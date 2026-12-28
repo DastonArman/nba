@@ -13,7 +13,7 @@ import { isLate, learnedNow, NOTHING_LEARNED, scoreWith, tapsOn, type Learned, t
 
 /** A team in points a game against an average one: with everyone in, and as it is tonight. `margin` = home minus away. */
 export interface Outlook { margin: number; home: { full: number; tonight: number }; away: { full: number; tonight: number } }
-export interface Pick { score: number; pick: boolean; /** about 45 characters */ reason: string; /** the part a row of names and records can't show: how close it should be. Empty when there is nothing to add */ news: string; parts: { good: number; close: number; stars: number; follow: number; tv: number } }
+export interface Pick { score: number; pick: boolean; /** about 45 characters */ reason: string; /** the part a row of names and records can't show: how close it should be, and for a likely rout what is worth watching anyway. Empty when there is nothing to add */ news: string; parts: { good: number; close: number; stars: number; follow: number; tv: number } }
 
 /** Teams they follow, by ESPN id: Warriors, Knicks, Sixers, Rockets, Spurs. Small on purpose, so a bad team they like can't top a good game. */
 export const TEAMS_FOLLOWED: Record<string, number> = { "9": 5, "18": 4, "20": 4, "10": 2, "24": 1 };
@@ -39,8 +39,10 @@ export function rateGame(g: Pick0<GameRow, "home" | "away" | "tv">, o: Outlook, 
   const lit = men.map((m) => clamp(m.power * 1.6, 2, 12) * SURE[m.playing]).sort((x, y) => y - x).slice(0, 6), starPts = Math.min(30, lit.reduce((t, x, i) => t + x * [1.2, 1, 0.7, 0.5, 0.3, 0.2][i], 0));
   const follow = Math.min(FOLLOW_MOST, [g.away.id, g.home.id].reduce((t, id) => t + (TEAMS_FOLLOWED[id] ?? 0), 0) + men.filter((m) => m.followed).reduce((t, m) => t + FOLLOW_PLAYER * SURE[m.playing], 0));
   const tv = tvChips(g).cantWatch ? -20 : 0;
-  return { score: Math.round(good + close + starPts + follow + tv), reason: reasonFor(g, o, men, tv < 0), news: Math.abs(o.margin) <= CLOSE ? "Should be close" : Math.abs(o.margin) >= ROUT ? `${nick(o.margin > 0 ? g.home : g.away)} should win easily` : "", parts: { good, close, stars: starPts, follow, tv } };
+  return { score: Math.round(good + close + starPts + follow + tv), reason: reasonFor(g, o, men, tv < 0), news: Math.abs(o.margin) <= CLOSE ? "Should be close" : Math.abs(o.margin) >= ROUT ? rout(nick(o.margin > 0 ? g.home : g.away), starPts, Math.min(a, h)) : "", parts: { good, close, stars: starPts, follow, tv } };
 }
+/** "Celtics should win easily" alone reads as a reason to skip a game we picked, so it says what got the game picked first. */
+const rout = (fav: string, stars: number, worse: number) => (stars >= 18 ? `Lots of stars, likely ${fav} blowout` : worse >= 0 ? `Two good teams, likely ${fav} blowout` : `${fav} should win easily`);
 /** The one or two things that decide it, in a fan's words: what is good about the game, then the biggest star who may not be there. */
 function reasonFor(g: Pick0<GameRow, "home" | "away">, o: Outlook, men: Star[], blackout: boolean): string {
   if (blackout) return "Blacked out in New York";
@@ -53,7 +55,8 @@ function reasonFor(g: Pick0<GameRow, "home" | "away">, o: Outlook, men: Star[], 
   return (say + but).length <= 46 ? say + but : say;
 }
 
-const FLOOR = 50;
+/** The score a game needs to be worth watching on its own merits, and not only as the best of a thin night. */
+export const FLOOR = 50;
 /** Every game rated, best ones marked: about a third of the night, at least one, and only a game worth it past the first few. */
 export function pickGames(games: GameRow[], stars: Record<string, Star[]>, outlook: Map<string, Outlook>, learned: Learned = NOTHING_LEARNED): Map<string, Pick> {
   const rated = games.map((g) => { const r = rateGame(g, outlook.get(g.id) ?? outlookFromRecords(g), stars); return { id: g.id, ...r, score: Math.round(scoreWith(learned, r.parts, isLate(g.start))) }; }).sort((a, b) => b.score - a.score);

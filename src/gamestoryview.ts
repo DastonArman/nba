@@ -1,4 +1,5 @@
 /** How a written explanation looks on a finished game's page, and the list of a night's results. The numbers come from the saved report; the words from gamestory.ts. */
+import { lionHead } from "./lion";
 import { inShort, writtenOut } from "./shortnames";
 import type { Env } from "./ingest";
 import { esc, teamDot } from "./ui";
@@ -54,7 +55,9 @@ export async function nightResults(env: Env, night: string, peek = false, head =
   const top = big.map(({ g, s }) => `<a class="f sp" href="${href(g)}"><span class="sv1"><b>${s.tag}</b><span>${esc(surpriseWords(s, g))}</span>${mark(g)}</span>${names(g)}<span class="ln">${rowLine(g, 58)}</span><span class="y">${ot(g) ? "<b>Overtime.</b> " : ""}${typo(firstSentence(why(g)))}</span></a>`).join("");
   const low = quiet.map(({ g }) => { const w = winner(g), o = w === "home" ? "away" : "home"; return `<a class="qr${any ? " mk3" : ""}" href="${href(g)}"><span>${teamDot(inksOf(g)[w])}<b>${esc(nick(g[w]))}</b> ${g[w].score}</span><span>${esc(nick(g[o]))} ${g[o].score}${ot(g) ? ", OT" : ""}</span>${any ? mark(g) || "<span></span>" : ""}</a>`; }).join("");
   const plain = rest.map((r) => resultRow(r, href(r), typo(why(r)), ot(r), mark(r))).join("");
-  return `<div class="hd">${head}${ranked ? `<span>${big.length ? "Biggest surprise first" : "No big surprises"}</span>` : ""}</div>${top}${low ? `<h2 class="gh qh">About as expected</h2>${low}` : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${ranked ? `<p class="src">Expected means our own estimate before the game. An upset is when the team we expected to win lost.${any ? " Thumbs up: wanted to watch. Thumbs down: not interested." : ""}</p>` : ""}`;
+  const date = /<h2/.test(head) ? ` <small>${head.replace(/<[^>]+>/g, "")}</small>` : ""; // a night's own page already has its date on top
+  const open = ranked ? `${date ? "" : `<div class="hd">${head}</div>`}${top ? lionHead(`Unexpected${date}`, "sniff") : ""}` : `<div class="hd">${head}</div>`;
+  return `${open}${top}${low ? lionHead(`Went as expected${top ? "" : date}`, "nap") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${ranked ? `<p class="src">Expected means our own estimate before the game. An upset is when the team we expected to win lost.${any ? " Thumbs up: wanted to watch. Thumbs down: not interested." : ""}</p>` : ""}`;
 }
 const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** Under tonight's games: the last finished night, and the way to earlier ones. Nothing until the explanations are live. */
@@ -67,7 +70,7 @@ export async function lastNight(env: Env, before: string, peek = false, who: str
 export const nightTitle = longDay;
 
 export const STORY_CSS = `
-.hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.hd h1{margin:0}.hd .gh{margin-top:4px}.hd span{color:var(--mut);font-size:14px;white-space:nowrap}.hd+.f,.qh+.f{border-top:0}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.hd h1{margin:0}.hd .gh{margin-top:4px}.hd span{color:var(--mut);font-size:14px;white-space:nowrap}.hd+.f,.qh+.f,.lh+.f,.lh+.qr{border-top:0}.lh small{margin-left:8px;font-size:14px;font-weight:400;letter-spacing:0;color:var(--mut)}
 .sp{row-gap:9px;padding:16px 0}.sv1{grid-column:1/-1;display:grid;gap:1px;position:relative}.sv1>.mks{position:absolute;right:0;top:-2px}.sv1:has(.mks){padding-right:44px;min-height:52px;align-content:start}.sv1:has(.mks>span+span){padding-right:92px}.sv1 b{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}
 .qh{margin-top:22px;color:var(--mut)}.qr{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:11px 0;border-top:1px solid var(--line);font-size:15px;color:var(--mut);text-decoration:none}.qr.mk3{grid-template-columns:1fr 1fr 39px;align-items:center}.qr.mk3:has(.mks>span+span){grid-template-columns:1fr 1fr 87px;gap:8px}@media(max-width:350px){.qr.mk3:has(.mks>span+span){grid-template-columns:1fr 1fr}.qr .mks:has(span+span){grid-column:1/-1}}.mks>span{flex:none}.qr .mks{justify-content:flex-end}.qr .mks,.f>.mks{margin-top:-3px;margin-bottom:-6px}.f>.mks{grid-column:1/-1;justify-content:flex-end}.qr b{font-weight:600}.qr span{white-space:nowrap}.qr .t{margin-right:8px}.qr:active{opacity:.55}
 .st ol,.st ul{margin:0;padding:0;list-style:none}.st li{padding:0 0 15px;font-size:17px;line-height:1.48;color:#262f3e}.st li b{color:var(--fg);font-weight:700}.shc{font-size:15px;color:var(--mut);margin:6px 0 0}

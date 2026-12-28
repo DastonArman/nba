@@ -1,6 +1,6 @@
 /** Which games are picks, whose stars play, and how slowly taps move the order. The slate is Dec 27 2026 as saved that day at noon. */
 import { DatabaseSync } from "node:sqlite";
-import { outlookFromRecords, pickGames, type Outlook } from "../src/picks";
+import { outlookFromRecords, pickGames, rateGame, type Outlook } from "../src/picks";
 import { findStars, isStar, playingOf, starPower, todaysStars, topStars, type Star } from "../src/stars";
 import { gettingBetter, isLate, learn, learnedNow, NOTHING_LEARNED, pairsOf, saveTap, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
 import { tapRoute } from "../src/live";
@@ -24,6 +24,9 @@ ok(chosen.length >= 3 && chosen.length <= 5, `3 to 5 picks on a full night (${ch
 ok(picks.get("PORDET")!.reason === "Two good teams, should be close, no Cade", picks.get("PORDET")!.reason);
 ok(picks.get("MEMLAL")!.reason === "Reaves, should be close, but Luka is doubtful", picks.get("MEMLAL")!.reason);
 ok(picks.get("OKCHOU")!.reason === "Rockets should win easily, no SGA", picks.get("OKCHOU")!.reason);
+{ // a pick that should be a blowout says why it is one (Celtics at Cavs, Dec 28 2026, read "Celtics should win easily" under "worth watching")
+  const o = (af: number, hf: number): Outlook => ({ margin: hf - af, away: { full: af, tonight: af }, home: { full: hf, tonight: hf } }), g = game("MIN", "GS"), lots = S({ GS: [star("Steph", 6.3)], MIN: [star("Ant", 5), star("LaMelo", 4)] }), news = (x: Outlook, st = {}) => rateGame(g, x, st).news;
+  ok(news(o(-1, 11), lots) === "Lots of stars, likely Warriors blowout", news(o(-1, 11), lots)); ok(news(o(1, 13)) === "Two good teams, likely Warriors blowout", news(o(1, 13))); ok(news(o(-8, 4)) === "Warriors should win easily", "nothing to add for a plain mismatch"); ok(news(o(2, 4), lots) === "Should be close", "a close game needs no other reason"); }
 ok([...picks.values()].every((p) => Number.isFinite(p.score)), "seven stars in one game still add up");
 ok([...picks.values()].every((p) => p.reason.length <= 46), "every reason fits a line");
 const out = pickGames(games, { ...stars, ...S({ GS: [star("Steph", 6.3, "out", true)] }) }, look);
