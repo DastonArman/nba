@@ -661,7 +661,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Updated hourly, last at 1:45 AM ET Dec 27.",
+   "proof": "Updated hourly, last at 1:45 AM ET Dec 27. Dec 28 code review: a traded player was counted for his new team in earlier games between his two teams; the saved box score now decides, with a test.",
    "next": "Compare one evening's list with the league's own report.",
    "files": ["stats/src/injuries.ts", "src/injuries.ts"]
   },
