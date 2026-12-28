@@ -14,7 +14,7 @@
 import { LION_CSS, lionAsleep } from "./lion";
 
 /** Pages this can swap in. The rest (sign in, account, admin, shared answers) load normally. */
-export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|brief(?:\/off)?(?:\/[\d-]+)?|rankings|ask|history|q\/\d+)?$/;
+export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|brief(?:\/off)?(?:\/[\d-]+)?|rankings|player\/\d+|team\/[a-z]+|ask|history|q\/\d+)?$/;
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer. */
 const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
 
@@ -77,7 +77,7 @@ const here=u=>u!==cur.url&&cur.main.querySelector('[data-tab="'+u+'"]');const ju
 D.addEventListener("pointerdown",e=>{const a=linkOf(e);if(!a||!inBar(a)||at(a.href)===cur.url||here(at(a.href))||tab(at(a.href)))return;const p=get(a.href);p.catch(()=>{});ready={u:a.pathname+a.search,t:Date.now(),p}},{passive:true});D.addEventListener("touchstart",()=>{},{passive:true});
 D.addEventListener("click",e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=linkOf(e);if(!a)return;e.preventDefault();const url=at(a.href);
 if(a.closest(".nav")){const b=here(url);if(b)return jump(b);if(url===cur.url&&scrollY>0)return scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"});mark([...bar.querySelectorAll("a")].indexOf(a));return open(a.href)}
-if(a.classList.contains("back")){if(H.state&&H.state.prev===url){mineBack=true;return H.back()}return open(a.href,"out",a)}open(a.href,"in",a)});
+if(a.classList.contains("back")){if(H.state&&H.state.prev&&(H.state.prev===url||"any"in a.dataset)){mineBack=true;return H.back()}return open(a.href,"out",a)}open(a.href,"in",a)});
 D.addEventListener("submit",e=>{const f=e.target,u=new URL(f.action,location.href);if(e.defaultPrevented||f.method!=="get"||u.origin!==location.origin||!INSIDE.test(u.pathname))return;e.preventDefault();u.search=new URLSearchParams(new FormData(f));D.activeElement?.blur();open(u.href)});
 addEventListener("popstate",e=>{const url=at(location.href),k=e.state&&e.state.k,dir=mineBack?"out":"";mineBack=false;if(!k){H.replaceState({k:[...cur.keys][0],prev:null},"");if(url===cur.url)return}
 const v=kept.find(v=>v.keys.has(k)&&v.url===url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);if(v!==cur)show(v,{how:"pop",key:k,dir})}else{hold();go(location.href,{how:"pop",key:k,dir})}});

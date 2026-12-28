@@ -9,6 +9,7 @@ import { EARLY_V } from "./gamereport";
 import { readable } from "./gameline";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
+import { teamHref } from "./links";
 import { nick } from "./rows";
 import { teamRatings } from "./teamrating";
 import { back, esc, nav, page } from "./ui";
@@ -121,13 +122,13 @@ const JS = `{const m=document.getElementById("mp"),s=document.getElementById("ms
 
 const CSS = `.ms{margin:0 0 8px;font-weight:600;font-size:16px;min-height:23px}.mp{position:relative;height:${MAP.h}px;cursor:pointer;touch-action:manipulation;background:linear-gradient(#c3c9d2,#c3c9d2) 50% 0/1px 100% no-repeat,linear-gradient(#c3c9d2,#c3c9d2) 0 50%/100% 1px no-repeat}.mp span{position:absolute;font-size:14px;line-height:16px;color:var(--mut);background:#fff}.mp span:nth-of-type(1){left:0;top:0}.mp span:nth-of-type(2){right:0;top:0}.mp span:nth-of-type(3){left:0;bottom:0}.mp span:nth-of-type(4){right:0;bottom:0}
 .mc{all:unset;position:absolute;width:${MAP.chip}px;height:${MAP.tall}px;border-radius:13px;color:#fff;font-size:14px;font-weight:700;letter-spacing:-.02em;line-height:${MAP.tall}px;text-align:center;cursor:pointer}.mc:focus-visible{outline:3px solid #2f6bff;outline-offset:2px}.mc[aria-pressed=true]{z-index:1;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--fg)}.mp+h2{margin-top:16px}
-.rh{display:flex;align-items:center;gap:2px;margin:-4px 0 6px}.rh .back,.rh h1{margin:0}.rh .back{margin-left:-12px}.rks{list-style:none;margin:8px 0 20px;padding:0}.rk{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:baseline;border-top:1px solid var(--line);padding:9px 0}.rk i{font-style:normal;color:var(--mut)}.rk i,.rk span{font-variant-numeric:tabular-nums}.rk b{font-size:18px;font-weight:600;letter-spacing:-.01em}.rk span{color:var(--mut)}.rk small{grid-column:2/4;font-size:15px}.rkt{font-size:15px;color:var(--mut);border-top:1px solid var(--line);padding:18px 0 10px}`;
+.rh{display:flex;align-items:center;gap:2px;margin:-4px 0 6px}.rh .back,.rh h1{margin:0}.rh .back{margin-left:-12px}.rks{list-style:none;margin:8px 0 20px;padding:0}.rk{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:baseline;border-top:1px solid var(--line);padding:9px 0}.rk i{font-style:normal;color:var(--mut)}.rk i,.rk span{font-variant-numeric:tabular-nums}.rk b{font-size:18px;font-weight:600;letter-spacing:-.01em}.rk a{display:block;padding:9px 0;margin:-9px 0;text-decoration:none}.rk a:active{opacity:.55}.rk span{color:var(--mut)}.rk small{grid-column:2/4;font-size:15px}.rkt{font-size:15px;color:var(--mut);border-top:1px solid var(--line);padding:18px 0 10px}`;
 
 const HEAD = `<div class="rh">${back("/games", "All games")}<h1>Team rankings</h1></div>`;
 export function renderRankings(d: Awaited<ReturnType<typeof readRankings>>): string {
   if (!d?.teams.length) return `${HEAD}<p>No rankings yet. They start once every team has played ten games, and fill in by themselves.</p>`;
   const tied = tiedStretch(d.teams);
-  const li = d.teams.map((t) => `${tied?.from === t.place ? `<li class="rkt">${ord(tied.from)} to ${ord(tied.to)} are close. Their order is a rough guess.</li>` : ""}<li class="rk"><i>${t.place}</i><b>${esc(t.name)}</b><span>${esc(t.record)}</span>${notesOf(t, d.since).map((s) => `<small>${s}</small>`).join("")}</li>`).join("");
+  const li = d.teams.map((t) => `${tied?.from === t.place ? `<li class="rkt">${ord(tied.from)} to ${ord(tied.to)} are close. Their order is a rough guess.</li>` : ""}<li class="rk"><i>${t.place}</i><b><a href="${teamHref(t.abbr)}">${esc(t.name)}</a></b><span>${esc(t.record)}</span>${notesOf(t, d.since).map((s) => `<small>${s}</small>`).join("")}</li>`).join("");
   const map = renderMap(d);
   return `${HEAD}${map}<h2>Best to worst, through ${day(d.through)}</h2>${d.behind ? `<p class="warn">The latest games aren’t counted yet, so this is out of date.</p>` : ""}<ol class="rks">${li}</ol><p class="sub">Ranked by margin and opponent, not wins. Blowout minutes left out.${map && d.statsAsOf! <= d.through ? ` Offense and defense as of ${day(d.statsAsOf!)}.` : ""}</p>`;
 }
