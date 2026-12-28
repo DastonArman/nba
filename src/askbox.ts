@@ -45,6 +45,7 @@ form.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)q.foc
 $("#taps")?.addEventListener("click",e=>{const b=e.target.closest("[data-n]");if(!b)return;sel=sel===b.dataset.n?"":b.dataset.n;q.value=sel;paint()});
 // the examples write themselves only while the box is empty
 if(!still)every(()=>{if(q.value||fresh.hidden)return;const t=AS.ex[ei];if(ec<t.length)ec++;else if(++ew>42){ew=ec=0;ei=(ei+1)%AS.ex.length}gh.textContent=AS.ex[ei].slice(0,ec)},55);
+paint();
 `;
 
 export const TYPE_CSS = `body:has(#new:not([hidden])) #clock{background:var(--pale)}
