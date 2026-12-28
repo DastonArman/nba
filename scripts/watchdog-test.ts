@@ -33,6 +33,11 @@ const episode = (id: number, status: string) => {
   db.exec("DELETE FROM kb_done_items");
   r = await say(34); ok(r.x.waiting === 2 && r.x.oldest_wait_h === 2 && !r.stale, "its text is replaced: its wait starts again", r);
   r = await say(70); ok(/oldest 38h/.test(r.stale), "and a real stall after that still alarms", r);
+  // an episode intake will never take (half its words have no speaker) is not "waiting", but the report counts it
+  episode(3, "live"); db.exec("UPDATE segments SET speaker = NULL WHERE item_id = 3 AND idx % 2 = 0");
+  const h3 = (await runWatch(env, T + 71 * H)).checks.extraction as { waiting: number; held_back: number; held_back_ids: number[] };
+  ok(h3.waiting === 2 && h3.held_back === 1 && h3.held_back_ids[0] === 3, "an episode held back for an unnamed voice shows in the report", h3);
+  db.exec("DELETE FROM segments WHERE item_id = 3; DELETE FROM items WHERE id = 3");
 
   // the learning loop: silent until its first run, then two missed days or a failed run raise an alarm
   const learn = async (h: number) => (await runWatch(env, T + h * H)).alerts.find((a) => a.key.startsWith("learn_"))?.msg ?? "";

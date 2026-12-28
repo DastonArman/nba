@@ -550,7 +550,7 @@
    "name": "Pulling the takes out of each episode",
    "kind": "data",
    "state": "not checked",
-   "next": "Read 20 takes beside their transcript. 749 are held back as doubtful and nobody has said what happens to them.",
+   "next": "Read 20 takes beside their transcript. 749 are held back as doubtful and nobody has said what happens to them. Dec 28: a model reply that was not valid JSON lost a whole topic block without a word (76 live blocks, about 1 in 70) and 47 episodes have no topic outline because the reply was cut off; new replies are now read as far as they go and logged (scripts/kbreply-test.ts). The ones already saved are not repaired: it can be done from the saved replies with no model call, his call.",
    "alarm": "mon:latest (its second reader has been paused on purpose since mid-December)",
    "files": ["src/kb.ts", "src/jobs.ts", "src/kbintake.ts", "src/claims.ts", "src/kbcanary.ts", "src/kbjudge.ts", "src/kbmonitor.ts", "src/kbstage0.ts"],
    "pages": ["/api/kb", "/api/jobs", "/api/ingest-claims", "/api/ingest-items"],
@@ -728,7 +728,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Latest run Dec 27, 07:00 UTC: 1 alert, a real one. It missed the stuck question.",
+   "proof": "Latest run Dec 27, 07:00 UTC: 1 alert, a real one. It missed the stuck question. Dec 28: 17 episodes with a transcript were held back from the library (a voice without a confirmed name, or under 8 turns) while the report said 0 waiting; the report now counts them as held_back, with no alarm.",
    "next": "Add stuck questions to what it watches.",
    "files": ["guard/src/watch.ts", "src/kbwatch.ts", "src/synccheck.ts", "src/log.ts"],
    "tests": ["scripts/watchdog-test.ts"]

@@ -54,6 +54,24 @@ export const parseJson = (t: string): any => {
   return null;
 };
 
+/** What can still be read from a reply that is not valid JSON (cut off at the token limit, or one stray character): each whole object in the list under `key`,
+ *  in order, with null where an object is itself broken, so later indexes still line up. Whatever comes back still has to pass the same gates as any other reply. */
+export function salvageList(t: string, key: string): any[] {
+  const k = t.indexOf(`"${key}"`), from = k < 0 ? -1 : t.indexOf("[", k);
+  if (from < 0) return [];
+  const out: any[] = [];
+  let depth = 0, str = false, start = -1;
+  for (let i = from + 1; i < t.length; i++) {
+    const c = t[i];
+    if (str) { if (c === "\\") i++; else if (c === '"') str = false; continue; }
+    if (c === '"') str = true;
+    else if (c === "{") { if (!depth) start = i; depth++; }
+    else if (c === "}" && depth) { if (!--depth) { try { out.push(JSON.parse(t.slice(start, i + 1))); } catch { out.push(null); } } }
+    else if (c === "]" && !depth) break;
+  }
+  return out;
+}
+
 // D1 meter: rows written/read are counted from every statement result so the report shows measured writes.
 let M = { w: 0, r: 0, size: 0 };
 const meta = (m: any) => { M.w += m?.rows_written ?? 0; M.r += m?.rows_read ?? 0; if (m?.size_after) M.size = m.size_after; };
@@ -298,7 +316,12 @@ async function processP1(env: Env, items: Awaited<ReturnType<typeof testItems>>)
   if (!r) return null;
   const itemId = +r.custom_id.slice(3);
   const turns = await loadTurns(env, itemId);
-  const blocks = normalizeBlocks(parseJson(r.text), turns);
+  // a reply cut off at the token limit still holds its first blocks; without them the episode was cut into equal parts with no topics
+  const got = parseJson(r.text), saved = got ? [] : salvageList(r.text, "blocks").filter(Boolean), last = Math.floor(+saved[saved.length - 1]?.e || 0);
+  // the turns after the last block it finished get a plain block of their own, not that block's title and names
+  if (last > 0 && last < turns.length) saved.push({ s: last + 1, e: turns.length, title: "Rest of the episode" });
+  const blocks = normalizeBlocks(got ?? { blocks: saved, outline: salvageList(r.text, "outline").filter(Boolean) }, turns);
+  if (!got) await run(env, "INSERT INTO kb_gate_log (item_id, stage, reason, detail) VALUES (?,?,?,?)", itemId, "p1", "reply not valid JSON", `${saved.length} blocks read from it; ends: ${r.text.slice(-120)}`);
   if (!blocks.length) { await run(env, "INSERT INTO kb_gate_log (item_id, stage, reason, detail) VALUES (?,?,?,?)", itemId, "p1", "no usable blocks", r.text.slice(0, 200)); }
   const stmts: D1PreparedStatement[] = [env.DB.prepare("DELETE FROM topic_blocks WHERE item_id = ?").bind(itemId)];
   blocks.forEach((b, i) => stmts.push(env.DB.prepare("INSERT INTO topic_blocks (item_id, idx, start_n, end_n, start_seg, end_seg, words, title, tone, entities, concepts, outline) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
@@ -391,7 +414,9 @@ async function processP2(env: Env, items: Awaited<ReturnType<typeof testItems>>,
     const b = await one<any>(env, "SELECT b.*, i.published_at FROM topic_blocks b JOIN items i ON i.id = b.item_id WHERE b.id = ?", blockId);
     if (!b) { await run(env, "UPDATE kb_results SET processed=1 WHERE custom_id=?", r.custom_id); continue; }
     const turns = await loadTurns(env, b.item_id);
-    const j = parseJson(r.text), ps: any[] = Array.isArray(j?.positions) ? j.positions : [];
+    // a reply that is not valid JSON used to lose the whole block without a word (76 blocks by Dec 28): keep each position that is whole, and log it
+    const whole = parseJson(r.text), j = whole ?? { positions: salvageList(r.text, "positions"), reactions: salvageList(r.text, "reactions").filter(Boolean) }, ps: any[] = Array.isArray(j?.positions) ? j.positions : [];
+    if (!whole) await run(env, "INSERT INTO kb_gate_log (item_id, stage, reason, detail) VALUES (?,?,?,?)", b.item_id, "p2:" + variant, "reply not valid JSON", `block ${blockId}: ${ps.filter(Boolean).length} positions read from it; ends: ${r.text.slice(-120)}`);
     const said = String(b.published_at).slice(0, 10), pv = await pVer(env);
     const gate: D1PreparedStatement[] = [];
     await run(env, "DELETE FROM positions WHERE block_id = ? AND variant = ?", blockId, variant);
@@ -593,7 +618,7 @@ export async function advance(env: Env): Promise<Step> {
 
 async function p1Requests(env: Env, items: Awaited<ReturnType<typeof testItems>>) {
   const out: { custom_id: string; params: any }[] = [];
-  for (const it of items) { const turns = await loadTurns(env, it.item_id); out.push({ custom_id: `p1_${it.item_id}`, params: body(P1_SYS, `EPISODE: ${it.show} | ${it.title} | ${it.published_at.slice(0, 10)}\nN = ${turns.length} turns\n\n${render(turns)}`, 8000) }); }
+  for (const it of items) { const turns = await loadTurns(env, it.item_id); out.push({ custom_id: `p1_${it.item_id}`, params: body(P1_SYS, `EPISODE: ${it.show} | ${it.title} | ${it.published_at.slice(0, 10)}\nN = ${turns.length} turns\n\n${render(turns)}`, 16000) }); }
   return out;
 }
 async function p1Est(env: Env, items: Awaited<ReturnType<typeof testItems>>) {
