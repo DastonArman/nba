@@ -1,16 +1,17 @@
 /**
  * The list on the Games page of what is still to come (Daston, Dec 27 2026: "look through all the games, and then we pick out the ones we might want to watch", then plan when).
- * His picks: time order, no Must watch or Skip groups, each team's stars in or out. A thumb up (want to watch) and a thumb down (not for us) on every game: one tap, and a second tap on the same one takes it back.
- * What was tapped stays on the game before, during and after it, in the same spot, with the name of who tapped it (his pick, Dec 28 2026, after Deanna didn't know what the yellow bars meant and home hid the taps once games
- * started: "She didn't believe me and I couldn't prove it"). A finished game nobody marked shows no thumbs.
+ * His picks: time order, no Must watch or Skip groups, each team's stars in or out.
+ * ONE MARK PER GAME (Daston, Dec 28 2026: "There only should be like one marking of whether something is worth watching or not"): Lion's ball, orange = worth watching, empty = not. Our picks arrive orange, one tap turns any game on or off, and
+ * a second tap in the same spot takes it back. The count beside Lion, the "Watching:" line and the Watch group all read that one mark (`lit`). A game without it is a normal row, never faded: most games have none, and he didn't want home "to look like a bugged home screen". A name under it says a person tapped it; no name means it is our pick.
+ * It stays on the game before, during and after it, in the same spot. A finished game nobody tapped shows none.
  * Our picks come from src/picks.ts, the stars (biggest first, never re-sorted here) from src/stars.ts, and what a tap teaches from src/taps.ts. This file only draws.
  */
 import { groupsOf, nowOf, type Placed } from "./gamenow";
 import { normBare } from "../stats/src/links";
 import type { GameRow, LiveGame } from "./live";
-import { FLOOR, type Today } from "./picks";
+import { isOurs, type Today } from "./picks";
 import type { Star } from "./stars";
-import { lionHead, type Pose } from "./lion";
+import { lionHead, lionMark, type Pose } from "./lion";
 import { inksOf, nick } from "./rows";
 import { esc, teamDot } from "./ui";
 import { tvChips } from "./watch";
@@ -26,44 +27,44 @@ export function dayName(night: string, now: Date): string {
 
 const starList = (l: Star[]) => l.map((s) => (s.playing === "out" ? `<s>${esc(s.short)}<u> out</u></s>` : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`)).join(", ");
 
-const svg = (d: string) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const THUMB = '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>', UP = svg(THUMB), DOWN = svg(`<g transform="rotate(180 12 12)">${THUMB}</g>`);
 const nameOf = (who: string) => esc(who[0].toUpperCase() + who.slice(1));
 
-/** A game to put under Watch: one they said yes to, or our pick when nobody has tapped it. One yes beats one no. */
-export function wanted(pick: boolean, taps: Partial<Record<string, number>> = {}): boolean { const t = Object.values(taps); return t.includes(1) || (!t.includes(-1) && pick); }
-/** What each of them tapped on a finished night's game, as a record and not buttons. Only for someone signed in: a visitor never sees it, so callers pass no taps for one. */
-export function marks(taps: Partial<Record<string, number>> = {}): string {
-  const by = (to: number) => Object.entries(taps).filter(([, t]) => t === to).map(([w]) => nameOf(w)), one = (to: 1 | -1) => { const l = by(to); return l.length ? `<span class="hit"><i role="img" aria-label="${to === 1 ? "Wanted to watch" : "Not interested"}">${to === 1 ? UP : DOWN}</i><em>${l.length > 1 ? "Both" : l[0]}</em></span>` : ""; }, h = one(1) + one(-1);
-  return h && `<span class="tap mks">${h}</span>`;
+type Marked = Partial<Record<string, number>>;
+/** What was tapped, as this person sees it: their own tap first, then the other one's, 0 = nobody. So a tap always changes what the person tapping sees. */
+const said = (taps: Marked = {}, who: string | null) => (who ? taps[who] || Object.entries(taps).find(([w, t]) => w !== who && t)?.[1] || 0 : 0);
+/** Whether a game's ball is orange: what was tapped, or our pick when nobody has. A visitor sees our picks alone. */
+export function lit(pick: boolean, taps: Marked | undefined, who: string | null): boolean { const t = said(taps, who); return t ? t === 1 : pick; }
+/** The ball on a finished night's game someone wanted to watch, as a record and not a button. Only for someone signed in: a visitor never sees it, so callers pass no taps for one. */
+export function marks(taps: Marked = {}): string {
+  const l = Object.entries(taps).filter(([, t]) => t === 1).map(([w]) => nameOf(w));
+  return l.length ? `<span class="tap mks"><span class="hit"><i role="img" aria-label="Wanted to watch">${lionMark}</i><em>${l.length > 1 ? "Both" : l[0]}</em></span></span>` : "";
 }
-/** The two thumbs of a row and what LIST_JS needs to draw and save them. `who` = the signed-in person. A visitor gets nothing at all: no thumbs, no marks, no names. */
-function thumbs(g: GameRow, today: Today | null, who: string | null): { cls: string; attrs: string; html: string } {
-  if (!who) return { cls: "", attrs: "", html: "" };
-  const taps = today?.taps.get(g.id) ?? {}, others = Object.entries(taps).filter(([w]) => w !== who), other = others.find(([, t]) => t === 1) ?? others[0], label = esc(`${nick(g.home)} vs ${nick(g.away)}`);
-  const btn = (to: 1 | -1) => `<button type="button" data-to="${to}" aria-pressed="false" aria-label="${label}: ${to === 1 ? "want to watch" : "not for us"}"><i>${to === 1 ? UP : DOWN}</i><em></em></button>`;
-  return { cls: ` vt${g.state === "post" ? " fin" : ""}`, html: `<span class="tap">${btn(1)}${btn(-1)}</span>`,
-    attrs: ` data-g="${esc(g.id)}" data-v="${taps[who] ?? 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
+/** The ball of a row and what LIST_JS needs to draw and save it. `ours` = orange if nobody taps. `who` = the signed-in person; a visitor gets a picture on our picks, nothing to tap and no names. */
+function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null): { cls: string; attrs: string; html: string } {
+  if (!who) return ours ? { cls: " lit vm", attrs: "", html: `<span class="tap"><span class="hit"><i role="img" aria-label="Worth watching">${lionMark}</i></span></span>` } : { cls: "", attrs: "", html: "" };
+  const taps = today?.taps.get(g.id) ?? {}, other = Object.entries(taps).find(([w, t]) => w !== who && t), on = lit(ours, taps, who);
+  return { cls: ` vt${on ? " lit" : ""}${g.state === "post" ? " fin" : ""}`, html: `<span class="tap"><button type="button" data-tap aria-pressed="${on}" aria-label="${esc(`${nick(g.home)} vs ${nick(g.away)}`)}: worth watching"${on ? ' class="hit"' : ""}><i>${lionMark}</i><em></em></button></span>`,
+    attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${taps[who] ?? 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
 }
 /** One game that hasn't started: a line for each team, home on top. */
-function row(g: GameRow, first: boolean, today: Today | null, who: string | null): string {
-  const ink = inksOf(g), pick = today?.picks.get(g.id), tv = tvChips(g);
+function row(g: GameRow, first: boolean, today: Today | null, who: string | null, night: number): string {
+  const ink = inksOf(g), ours = isOurs(g, today?.picks, night), news = ours ? today!.picks.get(g.id)!.news : "", tv = tvChips(g);
   const team = (s: "home" | "away") => { const l = today?.stars[g[s].id] ?? [];
     return `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b><small>${esc(g[s].record)}</small></span><span class="ps">${starList(l)}</span></span>`; };
-  const ours = !!pick?.pick && !tv.cantWatch, why = ours ? `<small>Our pick${pick!.news ? `: ${esc(pick!.news.replace(/^(Should|Lots|Two)\b/, (w) => w.toLowerCase()))}` : ""}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = thumbs(g, today, who);
+  const why = news ? `<small>${esc(news)}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = ball(g, ours, today, who);
   return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}<a href="/game/${esc(g.id)}">${team("home")}${team("away")}</a>${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }
 
-/** Before the first tip: how much of a night it is, in one look. She stands when there are games to watch (one they said yes to, or a pick that earns it), and sleeps when nothing on the list does. */
+/** Before the first tip: how much of a night it is, in one look. She stands when a ball is orange and sleeps when none is. Someone who can tap gets both, one hidden, so LIST_JS can change the count at once. */
 export function nightHead(games: GameRow[], today: Today | null, who: string | null): string {
   if (!today?.picks.size) return "";
-  const n = games.filter((g) => { const t = who ? today.taps.get(g.id) : undefined, p = today.picks.get(g.id), ours = !!p && (p.pick || games.length === 1) && p.score >= FLOOR && !tvChips(g).cantWatch; return wanted(ours, t); }).length;
-  return n ? lionHead(n === games.length ? (n === 1 ? "Worth watching" : "All worth watching") : `${n} of ${games.length} worth watching`, "watch") : lionHead("Nothing big today", "nap");
+  const n = games.filter((g) => lit(isOurs(g, today.picks, games.length), today.taps.get(g.id), who)).length, up = lionHead(n < games.length ? `${n} of ${games.length} worth watching` : n === 1 ? "Worth watching" : "All worth watching", "watch"), nap = lionHead("Nothing big today", "nap");
+  return who ? `<div class="nh"><div data-h="1"${n ? "" : " hidden"}>${up}</div><div data-h="0"${n ? " hidden" : ""}>${nap}</div></div>` : n ? up : nap;
 }
 /** `bar` = the line above the bottom bar naming the games you want. Once games are on, the Watch group does that job. */
-export function comingUp(games: GameRow[], today: Today | null, who: string | null, bar = true): string {
+export function comingUp(games: GameRow[], today: Today | null, who: string | null, bar = true, night = games.length): string {
   const l = [...games].sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)); if (!l.length) return "";
-  return `<div class="up">${l.map((g, i) => row(g, !i || l[i - 1].start !== g.start, today, who)).join("")}${who && bar ? `<p class="yp" id="yp" aria-live="polite"></p>` : ""}</div>`;
+  return `<div class="up">${l.map((g, i) => row(g, !i || l[i - 1].start !== g.start, today, who, night)).join("")}${who && bar ? `<p class="yp" id="yp" aria-live="polite"></p>` : ""}</div>`;
 }
 type Full = Map<string, Pick<LiveGame, "why" | "players">>;
 /** A team's stars in a game that has started. The box score beats the injury report: someone with minutes is playing, and someone without any after a quarter isn't. */
@@ -84,28 +85,31 @@ const score = (g: GameRow, s: "home" | "away") => `<strong${g[s].score < g[s ===
  */
 export function onNow(games: GameRow[], today: Today | null, full: Full, who: string | null, keep: string | null = null): string {
   const kept = new Map((keep ?? "").split(",").filter((k) => /^\d{6,12}:[0-3]$/.test(k)).map((k) => [k.split(":")[0], +k.slice(-1)]));
-  const place = (g: GameRow): Placed<GameRow> => { const k = kept.get(g.id), marks = who ? today?.taps.get(g.id) : undefined, taps = Object.values(marks ?? {}), p = today?.picks.get(g.id), dark = tvChips(g).cantWatch, yes = taps.includes(1), win = g.home.score > g.away.score ? "home" : "away";
+  const place = (g: GameRow): Placed<GameRow> => { const k = kept.get(g.id), p = today?.picks.get(g.id), dark = tvChips(g).cantWatch, t = said(today?.taps.get(g.id), who), yes = t === 1, win = g.home.score > g.away.score ? "home" : "away";
     const without = g.state === "post" ? starsIn(g, win, today, full).filter((m) => m.playing === "out" && m.power >= 4).slice(0, 2).map((m) => m.short) : [];
-    return { g, now: g.state === "pre" ? null : nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null, without), held: g.state === "in" && k !== undefined && k > 1 ? k === 3 : undefined, want: g.state === "pre" && k !== undefined && k < 2 ? k === 1 : wanted(!!p?.pick && !dark, marks), yes, no: !yes && taps.includes(-1), dark, score: p?.score ?? 0 }; };
+    return { g, now: g.state === "pre" ? null : nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null, without), held: g.state === "in" && k !== undefined && k > 1 ? k === 3 : undefined, want: g.state === "pre" && k !== undefined && k < 2 ? k === 1 : t ? yes : isOurs(g, today?.picks, games.length), yes, no: t === -1, dark, score: p?.score ?? 0 }; };
+  // a game on now that nobody tapped has an orange ball exactly while it is under Watch: a close finish lights it, a blowout puts it out
   const s = groupsOf(games.map(place)), head = (t: string, pose?: Pose) => (pose ? lionHead(t, pose) : `<h2 class="gh">${t}</h2>`), over = games.every((g) => g.state === "post");
-  const row = (g: GameRow, link: string) => { const t = thumbs(g, today, who); return `<div class="on${t.cls}"${t.attrs}>${link}${t.html}</div>`; };
+  // orange with nobody's tap: once someone has tapped, what our pick alone would say, so taking a tap back doesn't leave a ball that goes out by itself later
+  const sure = (g: GameRow) => { return g.state === "in" && (said(today?.taps.get(g.id), who) ? isOurs(g, today?.picks, games.length) && !nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null).gone : s.live.some((x) => x.g === g)); };
+  const row = (g: GameRow, link: string) => { const t = ball(g, sure(g), today, who); return `<div class="on${t.cls}"${t.attrs}>${link}${t.html}</div>`; };
   const card = ({ g, now, dark }: Placed<GameRow>) => { const ink = inksOf(g), tv = tvChips(g), team = (t: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[t])}<b>${esc(nick(g[t]))}</b>${score(g, t)}</span><span class="ps">${starList(starsIn(g, t, today, full))}</span></span>`, where = dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
     return row(g, `<a class="wc" href="/game/${esc(g.id)}">${now?.text ? `<b class="wh">${esc(now.text)}</b>` : ""}${team("home")}${team("away")}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></a>`); };
   const small = (words: boolean) => ({ g, now }: Placed<GameRow>) => { const ink = inksOf(g), team = (t: "home" | "away") => `<span class="us">${teamDot(ink[t])}<span>${esc(nick(g[t]))}</span>${score(g, t)}</span>`;
     const gone = words ? (["home", "away"] as const).flatMap((t) => starsIn(g, t, today, full)).filter((m) => m.playing === "out" && !now?.text.includes(m.short)).map((m) => m.short) : [];
     return row(g, `<a class="ur" href="/game/${esc(g.id)}"><span class="u1"><span class="ub">${team("home")}${team("away")}</span><span class="ut">${esc(clockOf(g))}</span></span>${words ? `<span class="u2">${esc(now!.text)}${gone.length ? `<small>Out: ${esc(gone.join(", "))}</small>` : ""}</span>` : ""}</a>`); };
-  const later = (l: Placed<GameRow>[]) => comingUp(l.map((x) => x.g), today, who, false), group = (t: string, l: Placed<GameRow>[], words: boolean, pose?: Pose) => (l.length ? head(t, pose) + l.map(small(words)).join("") : "");
+  const later = (l: Placed<GameRow>[]) => comingUp(l.map((x) => x.g), today, who, false, games.length), group = (t: string, l: Placed<GameRow>[], words: boolean, pose?: Pose) => (l.length ? head(t, pose) + l.map(small(words)).join("") : "");
   const calm = !s.odd.length && s.usual.length && !s.live.some((x) => x.now?.odd) ? `<p class="none">Nothing unexpected${over ? "" : " so far"}.</p>` : "";
   return `${s.live.length || s.later.length ? head("Watch", "watch") + s.live.map(card).join("") + (s.later.length ? `<div class="wl">${later(s.later)}</div>` : "") : ""}${group("Unexpected", s.odd, true, "sniff")}${calm}${group(over ? "Went as expected" : "Going as expected", s.usual, false, "nap")}${group(s.usual.length || s.odd.length || s.live.length ? "Other games" : over ? "Finished" : "Started", s.rest, false)}${s.also.length ? head("Also later") + later(s.also) : ""}`;
 }
-/** How to read the thumbs and the names, and how fresh they are. */
+/** How to read the ball and the names, and how fresh they are. */
 export function listKey(today: Today | null, who: string | null = null): string {
   const names = today && Object.keys(today.stars).length ? `<s>Crossed out</s> means not playing. A ? means he may not. No names means no big star.${today.report ? ` Injuries as of ${new Date(today.report).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY })}.` : ""}` : "Injury news hasn’t loaded, so no players are shown.";
-  return `${who ? "Thumbs up: wants to watch. Thumbs down: not interested. " : ""}${names} Home team on top. Times are New York time. On League Pass unless it says otherwise.`;
+  return `${today?.picks.size ? `Orange ball: worth watching. ${who ? "We mark some for you. Tap to change it. " : ""}` : ""}${names} Home team on top. Times are New York time. On League Pass unless it says otherwise.`;
 }
 
-/** A thumb and the name under it, on home and on an earlier night. */
-export const MARK_CSS = `.tap{display:flex;margin-right:-9px}.tap button,.mks>span{position:relative;width:48px;height:56px;padding:0 0 14px;display:grid;place-items:center}.tap i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%}.tap svg{width:19px;height:19px;stroke-width:1.9}.tap .hit i{background:var(--fg);color:#fff}
+/** The ball and the name under it, on home and on an earlier night. */
+export const MARK_CSS = `.tap{display:flex;margin-right:-9px}.tap button,.tap>span{position:relative;width:52px;height:56px;padding:0 0 14px;display:grid;place-items:center}.tap i{display:grid;place-items:center;width:36px;height:36px}.mb{display:block}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:6}.tap :not(.hit)>i path{stroke:#8b94a3}
 .tap em{position:absolute;left:50%;bottom:1px;transform:translateX(-50%);font-style:normal;font-size:12.5px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
 export const LIST_CSS = `.dy{margin:4px 0 6px}.dy button{flex:1}#days[data-on=last] .td{display:none}#days:not([data-on=last]):has(.dy)>.last{display:none}
 .pg{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;border-top:1px solid transparent;padding-bottom:7px}.pg.ft{border-top-color:var(--line)}.pg time{grid-column:1/-1;font-size:15px;font-weight:600;line-height:1.5;padding-top:9px}.pg>a{min-width:0;padding:7px 0 0;text-decoration:none}.pg>a:active{opacity:.55}
@@ -113,27 +117,29 @@ export const LIST_CSS = `.dy{margin:4px 0 6px}.dy button{flex:1}#days[data-on=la
 .pw{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;font-size:14px;line-height:1.4}.pw small{font-size:14px;color:var(--mut)}
 ${MARK_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
 .fin .tap button:not(.hit,.was){visibility:hidden}
-.pg[data-v="-1"]>a>span,.pg[data-v="-1"]>.pw{opacity:.42}
 .yp{box-sizing:border-box;height:46px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:0 18px;background:#fff;border-top:1px solid var(--line);font-size:15px;line-height:1.4;color:var(--mut)}.yp>*{white-space:nowrap;overflow-x:auto;scrollbar-width:none}.yp b{color:var(--fg);font-weight:600}
-.on{position:relative;border-top:1px solid var(--line)}.gh+.on,.lh+.on{border-top:0}.on .tap{position:absolute;right:0;top:6px}.on .wc+.tap{top:39px}.wc,.ur{display:block;text-decoration:none}.wc:active,.ur:active{opacity:.55}.wc{padding:12px 0}.wh{display:block;font-size:17px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}.wc .pt{grid-template-columns:134px minmax(0,1fr);gap:12px}.vt .wc .pt,.vt .u1{padding-right:90px}.wc .w{font-size:16px;gap:6px}.wm{display:block;margin-top:6px;font-size:15px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
+.on{position:relative;border-top:1px solid var(--line)}.gh+.on,.lh+.on{border-top:0}.on .tap{position:absolute;right:0;top:6px}.on .wc+.tap{top:39px}.wc,.ur{display:block;text-decoration:none}.wc:active,.ur:active{opacity:.55}.wc{padding:12px 0}.wh{display:block;font-size:17px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}.wc .pt{grid-template-columns:134px minmax(0,1fr);gap:12px}:is(.vt,.vm) .wc .pt,:is(.vt,.vm) .u1{padding-right:52px}.wc .w{font-size:16px;gap:6px}.wm{display:block;margin-top:6px;font-size:15px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
 .wl{border-top:1px solid var(--line)}.gh+.wl,.lh+.wl{border-top:0}.wl .pg.ft:first-child,.gh+.up>.pg.ft:first-child,.lh+.up>.pg.ft:first-child{border-top-color:transparent}.none{margin:18px 0 0;font-size:16px;color:var(--body)}
 .ur{padding:9px 0}.u1{display:grid;grid-template-columns:142px minmax(0,1fr);gap:16px;align-items:center;min-height:50px}.ub{display:grid;gap:2px}.us{display:flex;align-items:center;gap:6px;min-width:0;font-size:16px;font-weight:600;white-space:nowrap}.us strong{margin-left:auto;font-weight:700}.ut{font-size:14px;white-space:nowrap;letter-spacing:-.02em}.u2{display:block;margin-top:4px;font-size:15px;line-height:1.4;color:var(--body)}.u2 small{display:block;font-size:14px;color:var(--mut)}
 @media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}.wc .pt{grid-template-columns:1fr;gap:0}.wc .w{width:134px}.u1{grid-template-columns:122px minmax(0,1fr);gap:8px}}`;
 
 /** The switch, the taps and the line of wanted games. A tap must not move or cover anything, so the same spot always undoes it (Daston, Dec 27 2026): the line rides above the bottom bar at one fixed height, empty or not (it names the games and when they start, never how long two overlap, which he found not worth showing), and scripts/tap-check.mjs taps every game to prove it. The list replaces itself every 20 seconds, so all of it is put back after each refresh. Only where a game ends up is sent, a moment after the last tap. */
 export const LIST_JS = `{const D=document.getElementById("days"),L=document.getElementById("live"),mine={},wait={},was={};let on=history.state?.day||"today",failed=false;L.dataset.keep="";
+// orange or not without this person's own tap (the other one's, then our pick), and with it: the same rule as lit() above
+const rest=({x,p})=>x==="0"?p==="1":x==="1",lit=r=>r.dataset.v==="0"?rest(r.dataset):r.dataset.v==="1";
 // kept with this place in the history, so a reload for a new version of the site (or one the phone does by itself) comes back to the same night
 const keep=()=>history.replaceState({...history.state,day:on},"");
 const show=()=>{D.dataset.on=on;D.querySelectorAll(".dy button").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.d===on));if(b.dataset.d==="last")b.firstElementChild.textContent=D.dataset.last});
-const w=[];D.querySelectorAll(".vt").forEach(r=>{const p=mine[r.dataset.g];if(p&&p.till>Date.now())r.dataset.v=p.v;const {v,x,me,by,g}=r.dataset;
-// a thumb is filled when either of them tapped it, with the name under it; one that was filled during this visit stays, so the same spot can be tapped again on a finished game
-r.querySelectorAll("[data-to]").forEach(b=>{const t=b.dataset.to,m=t===v,o=t===x,h=m||o;if(h)was[g+t]=1;b.setAttribute("aria-pressed",String(m));b.classList.toggle("hit",h);b.classList.toggle("was",!!was[g+t]);b.lastElementChild.textContent=m&&o?"Both":m?me:o?by:""});if(v==="1"||x==="1")w.push({t:r.dataset.t,n:r.dataset.n})});
+const w=[],all=D.querySelectorAll(".vt");all.forEach(r=>{const p=mine[r.dataset.g];if(p&&p.till>Date.now())r.dataset.v=p.v;const {v,x,me,by,g}=r.dataset,on=lit(r),b=r.querySelector("[data-tap]");
+// one that was orange during this visit stays, so the same spot can be tapped again on a finished game
+if(on)was[g]=1;r.classList.toggle("lit",on);b.setAttribute("aria-pressed",String(on));b.classList.toggle("hit",on);b.classList.toggle("was",!!was[g]);b.lastElementChild.textContent=!on?"":v==="1"?x==="1"?"Both":me:x==="1"?by:"";if(on)w.push({t:r.dataset.t,n:r.dataset.n})});
+const nh=D.querySelector(".nh");if(nh){const n=w.length,N=all.length;nh.querySelectorAll("[data-h]").forEach(h=>{h.hidden=(h.dataset.h==="1")!==n>0});if(n)nh.querySelector('[data-h="1"] h2').textContent=n<N?n+" of "+N+" worth watching":n===1?"Worth watching":"All worth watching"}
 const y=document.getElementById("yp");if(!y)return;const say=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;y.append(e)};y.textContent="";
-if(failed)return say("span","Couldn’t save that tap. Try again.");if(!w.length)return say("span","Thumbs up the games you want to watch.");
+if(failed)return say("span","Couldn’t save that tap. Try again.");if(!w.length)return say("span","Tap a ball to mark a game to watch.");
 say("b","Watching: "+w.map(x=>x.n+" "+x.t).join(", "));};
 const post=(g,o)=>fetch("/api/taps",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:g,tap:mine[g].v}),...o});
 const send=async(g,was)=>{const v=mine[g].v;try{const r=await post(g);if(r.status===401){location.href="/";return}if(!r.ok)throw 0;if(mine[g].v===v)mine[g].till=Date.now()+3e4}catch(e){if(mine[g].v!==v)return;mine[g]={v:was,till:Date.now()+3e4};failed=true;show()}};
-D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();return}const b=e.target.closest("[data-to]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,n=v===+b.dataset.to?0:+b.dataset.to,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&L.querySelector(".on")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.matches(".on")?(r.querySelector(".wc")?3:2):r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show()});
+D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();return}const b=e.target.closest("[data-tap]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,to=!lit(r),n=rest(r.dataset)===to?0:to?1:-1,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&L.querySelector(".on")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.matches(".on")?(r.querySelector(".wc")?3:2):r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show()});
 when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}L.dataset.keep=""});
 when(window,"pageshow",keep);when(document,"visibilitychange",()=>{if(document.hidden)L.dataset.keep=""});
 new MutationObserver(show).observe(L,{childList:true});show()}`;
