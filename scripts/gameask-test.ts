@@ -17,8 +17,9 @@ const comp = snap.g.header.competitions[0], fetcher = (async (u: string) => new 
   ok(whenOf(g) === "4th, 3:46 left, Spurs 79–74", "when it was asked", whenOf(g));
   ok(has("On the floor now: Bridges, Brunson, OG, Hart, Clarkson.") && has("On the floor now: Vassell, Julian Champagnie, Wemby, Harper, Castle."), "the ten on the floor");
   ok(/5 fouls .*3:47 left in the 4th.*On the bench since 3:47 left in the 4th\./.test(line("KAT")) && !/bench now/.test(line("KAT")), "Towns sits with five fouls", line("KAT"));
-  ok((f.text.match(/With him on the floor/g) ?? []).length === g.players.length, "the score with each player agrees with ESPN's plus-minus for all 19");
-  for (const p of g.players) { const m = /With him on the floor: \w+ (\d+), \w+ (\d+)\.(?: Without him: \w+ (\d+), \w+ (\d+)\.)?/.exec(line(p.name)); if (m?.[3]) ok(+m[1] + +m[3] === g[p.side].score && +m[2] + +m[4] === g[p.side === "home" ? "away" : "home"].score, `${p.name}: with and without add up to the score`, m[0]); }
+  ok((f.text.match(/His minutes on the floor/g) ?? []).length === g.players.length, "the score with each player agrees with ESPN's plus-minus for all 19");
+  { const kat = line("KAT"); ok(/His minutes on the floor: the Knicks won them 64–63\. All the minutes without him: the Spurs won them 16–10\./.test(kat), "and says who won them", kat); }
+  ok(checkAnswer({ answer: "The Spurs won his minutes 63–16.", points: [] }, f, "KAT?").a === null, "two real numbers can't be put together as a score");
   ok(!/undefined|NaN|<[a-z]/.test(f.text), "no holes in the facts"); ok(f.ask.length === 3 && new Set(f.ask).size === 3, "three questions to tap", f.ask);
 
   const who = (q: string) => numberAnswer(q, f, snap.g);
