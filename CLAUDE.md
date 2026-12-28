@@ -72,6 +72,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | The colors of a percentile, any stat | `percentColor` in `src/charts.ts`: five colors, 20 points each. Where lower is better, turn the percentile around first, so 100 is always best |
 | A team's or player's numbers game by game | `teamGames` / `playerGames` in `src/gamelog.ts`, from the saved game reports. Points per 100 possessions are scaled so the season matches `teamNumbers` |
 | Answers to a question asked on a live game's page, and the facts behind them (who is on the floor, the score with and without a player, stretches on the bench) | `src/gameask.ts`: `factsOf` works them out, `answerOf` words them, `checkAnswer` drops a line with a number that isn't in them or belongs to another player. Season and news questions belong to Ask. Switch `jobs_settings` `live_ask`. The box is never redrawn by the page's updates (`put` in `src/live.ts`) |
+| Who was on the floor when in a game, and the chart of it | `stints` in `src/livewhy.ts` (with `unlogged`: changes ESPN never logged, about one game in thirteen), saved as `LiveGame.rot` by `rotationOf` and drawn by `rotationChart` in `src/rotation.ts` (his picks, Dec 28 2026: everyone, compact, one color, a held thumb, a gray tag for 4 or more fouls; no tap on a player, no zoom, no shading by result). `floorOf` in `src/gameask.ts` adds the score with and without each player from the same corrected plays. Minutes and plus-minus beside a row are the box score's. Changing `stints`: raise `REPORT_V`, and run the 60-game check against box-score minutes |
 | A game in progress | `loadGame` in `src/live.ts`, `explain` in `src/livewhy.ts` |
 
 - A mention is saved as a key of `names`, as a topic, or as unsure, and the database refuses anything else (`migrations/0017_names.sql`). Never write a name as free text. `position_entities.heard` is what the extractor wrote: evidence, not a name to show.
@@ -96,6 +97,7 @@ Every part has a row in `docs/parts.json`: how good it is, what was looked at, w
 - `scripts/rankings-test.ts`: the rankings use the shared ratings and places, and no team on the map covers another.
 - `scripts/pages-test.ts`: a player's and a team's page agree with the rankings and the trend chart, a hurt player, a trade and an empty season still make a page, and quotes stand alone. Add each bad quote it lets through.
 - `scripts/bestfive-test.ts`: who makes the night's five, where each game stands in his season, and where the list is shown.
+- `scripts/rotation-test.ts`: stretches on the floor add up to box-score minutes with five a side, on a real game with a change ESPN never logged; who is in bold; the foul tag.
 - `scripts/gamenow-test.ts`: what home says about a game in progress and where it puts it. Add each game it gets wrong.
 - `scripts/parts.mjs check`: every source file and page has a row in `docs/parts.json`.
 - `scripts/story-test.ts`: a written explanation can't hold a number, name or quote its notes don't.

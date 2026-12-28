@@ -793,12 +793,54 @@
    "tests": ["scripts/pages-test.ts"]
   },
   {
-   "id": "idea-rotation",
-   "name": "Rotation timeline (who played when)",
-   "kind": "idea",
-   "state": "not built",
-   "next": "Check the substitution data on a few games, then several clearly different phone mocks. Hard to design well.",
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "easy to do a basic version that feels like \"bleh\", but hard to make a really well designed one like an Instagram designer might do it", "about": "the design bar"}]
+   "id": "rotation",
+   "name": "Who played when: the rotation chart on a game's page, live and finished",
+   "kind": "page",
+   "state": "not checked",
+   "files": [
+    "src/rotation.ts"
+   ],
+   "bar": 1,
+   "estimates": [
+    {
+     "what": "About one game in thirteen has a change ESPN never logged. `unlogged` in src/livewhy.ts works out who came in and for whom; on 60 games 1,317 of 1,318 players are within a minute of their box-score minutes and each side always has five",
+     "since": "2026-12-28",
+     "ends": "Stays, unless ESPN's play list gets better. The chart is not drawn when anyone is 3 minutes or more off"
+    }
+   ],
+   "next": "Daston looks at it on a real game night and says what is missing: he asked for a better way to interact and to possibly expand it slightly, and only the held thumb is in so far. Then check it at 390 and 320 px on the live site, on an overtime game too.",
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    },
+    {
+     "day": "2026-12-27",
+     "words": "easy to do a basic version that feels like \"bleh\", but hard to make a really well designed one like an Instagram designer might do it",
+     "about": "the design bar"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "2. Everyone (card)",
+     "about": "the full chart of every player, over the stars only, the stretches that moved it, and one player at a time"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "But I want better way to interact with and possibly expand slightly the timelines thingy",
+     "about": "right after that pick"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "Yes to hold a thumb on it. No to tap a player for his night, no to tap a quarter to stretch it, no to bigger bars: keep it compact (cards)",
+     "about": "four small changes, one card each"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "No, one color. Yes, tag 4+ fouls (cards)",
+     "about": "lighter bars for minutes his team lost, and a tag for foul trouble"
+    }
+   ]
   },
   {
    "id": "idea-injury-cost",
