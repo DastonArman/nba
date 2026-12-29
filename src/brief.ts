@@ -15,7 +15,8 @@ import { costOf, readChat, WRITERS } from "./writers";
 import { caught } from "./log";
 import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, sideText, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
 import { teamColor } from "./gamelog";
-import { leagueStrip, SHOT_CSS, shotChart, shotsSaid, STRIP_CSS, STRIP_JS, textWidth } from "./charts";
+import { CHART_JS, TOUCH_CSS } from "./touch";
+import { leagueStrip, SHOT_CSS, shotChart, shotsSaid, STRIP_CSS, textWidth } from "./charts";
 import { nick } from "./rows";
 import { fold } from "./answerpack";
 import { gameInClips, gameText } from "./gamenotes";
@@ -308,7 +309,7 @@ export async function briefPage(env: Env, day: string | undefined, now = new Dat
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
   if (!one) return emptyPage(DAILY, `${nav("news")}${back("/news", "News")}<h1>${day ? `No ${DAILY.slice(4)} for that day` : `No ${DAILY.slice(4)} yet`}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`, 200);
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s isn’t ready yet." : "There is none today."} This is the latest one.</p>` : "", b = JSON.parse(one.brief!) as Brief;
-  return page(`${DAILY}, ${longDay(one.day)}`, `${nav("news")}${renderBrief(b, one.day, old)}<div class="brief">${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + lionCss(b.cover) + STRIP_CSS + SHOT_CSS, link: `${DAILY}: ${b.headline}`, script: b.graph?.strip ? STRIP_JS : undefined });
+  return page(`${DAILY}, ${longDay(one.day)}`, `${nav("news")}${renderBrief(b, one.day, old)}<div class="brief">${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + lionCss(b.cover) + STRIP_CSS + SHOT_CSS + TOUCH_CSS, link: `${DAILY}: ${b.headline}`, script: b.graph?.strip || b.graph?.shots ? `${CHART_JS}touchCharts(document)` : undefined });
 }
 /** The clock for someone reading. Until the hour the next brief is written it is still the evening before (min runs past 1440), so nothing turns at midnight (Daston, Dec 29 2026: "we night owls lol"). */
 const readerNow = (now: Date) => { const n = et(now); return n.min < START ? { day: new Date(Date.parse(`${n.day}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), min: n.min + 1440 } : n; };

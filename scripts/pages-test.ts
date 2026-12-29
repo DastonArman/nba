@@ -58,7 +58,7 @@ function world() {
     s.prepare("INSERT INTO players(player_id,name,name_norm,espn_id,team_espn_id,active,updated_at) VALUES (?,?,?,?,?,1,'x')").run(pid, name, name.toLowerCase(), eid, t);
     if (st) s.prepare("INSERT INTO injury_latest VALUES (?,?,?,?,NULL,'h','x','x')").run(pid, st, ra, c);
   }
-  for (const m of D.maps) s.prepare("INSERT INTO shot_maps VALUES ('2026-27',?,1,1,'2026-12-27',?)").run(m.espn_id, m.data);
+  for (const m of D.maps) s.prepare("INSERT INTO shot_maps VALUES ('2026-27',?,1,1,'2026-12-27',?)").run(m.espn_id, m.espn_id === "5041939" ? JSON.stringify({ ...JSON.parse(m.data), spots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-spots-dec29.json", "utf8"))[0].map.spots }) : m.data);
   for (const [id, night, home, away, hs, aw, hn, an, pl] of D.games) k.prepare("INSERT INTO game_reports VALUES (?,99,?,'2026-27','regular',?,?,?,?,'ok',0,?)").run(id, night, home, away, hs, aw,
     JSON.stringify({ home: { short: hn, color: "#111111" }, away: { short: an, color: "#222222" }, players: pl.map(([id, h, min, pts, reb, ast]: any[]) => { const b = X.box[id]?.[night]; return { id, side: h ? "home" : "away", min, pts, reb, ast, ...(b && b[4] != null ? Object.fromEntries("stl blk to fgm fga tpm tpa ftm fta".split(" ").map((k, i) => [k, b[4 + i]])) : {}) }; }),
       teams: { home: box(X.teams[id][0]), away: box(X.teams[id][1]) } }));

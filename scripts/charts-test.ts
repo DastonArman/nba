@@ -3,14 +3,15 @@
  * --html <file> also writes a page with eight real cases and twelve trends, for scripts/layout-check.mjs. --all <file> writes all 420, to look for overlaps after a change.
  */
 import * as fs from "fs";
-import { averageOf, HEAT, leagueStrip, percentColor, SHOT_CSS, shotAbout, shotChart, shotsSaid, shotSub, shotTitle, STRIP_CSS, STRIP_JS, STRIP_WIDTHS, textWidth, trendChart, TREND_CSS, type Strip, type Trend } from "../src/charts";
+import { averageOf, HEAT, leagueStrip, percentColor, SHOT_CSS, shotAbout, shotChart, shotsSaid, shotSub, shotTitle, STRIP_CSS, STRIP_WIDTHS, textWidth, trendChart, TREND_CSS, type Strip, type Trend } from "../src/charts";
+import { CHART_JS, TOUCH_CSS } from "../src/touch";
 import { METRICS, type Metric } from "../src/briefdata";
 import type { ShotMap } from "../stats/src/shotmap";
 import { fontFile, FONT_PATH } from "../src/font";
 import { nav, page } from "../src/ui";
 
 let fails = 0, n = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { fails++; console.log("FAIL", m); } };
-{ let e = ""; try { new Function(STRIP_JS); } catch (x) { e = String(x); } ok(!e, `the tap script runs: ${e}`); } // a stray bracket in it stopped every script on the Ask page (Dec 29 2026, caught before it went live)
+{ let e = ""; try { new Function(CHART_JS); } catch (x) { e = String(x); } ok(!e, `the tap script runs: ${e}`); } // a stray bracket in it stopped every script on the Ask page (Dec 29 2026, caught before it went live)
 const NAME: Record<string, string> = { ATL: "Hawks", BKN: "Nets", BOS: "Celtics", CHA: "Hornets", CHI: "Bulls", CLE: "Cavs", DAL: "Mavs", DEN: "Nuggets", DET: "Pistons", GS: "Warriors", HOU: "Rockets", IND: "Pacers", LAC: "Clippers", LAL: "Lakers", MEM: "Grizzlies", MIA: "Heat", MIL: "Bucks", MIN: "Wolves", NO: "Pelicans", NY: "Knicks", OKC: "Thunder", ORL: "Magic", PHI: "76ers", PHX: "Suns", POR: "Blazers", SA: "Spurs", SAC: "Kings", TOR: "Raptors", UTAH: "Jazz", WSH: "Wizards" };
 const KEYS = "off def net threepct threerate rimrate orb drb tov otov opp3 opp3rate opprim opprimpct".split(" ") as Metric[];
 const T = fs.readFileSync("scripts/fixtures/team-numbers-dec26.txt", "utf8").trim().split(";").map((r) => { const [a, ...v] = r.trim().split(","); return { a, v: Object.fromEntries(KEYS.map((k, i) => [k, +v[i]])) as Record<Metric, number> }; });
@@ -76,6 +77,8 @@ ok(!/<script/.test(trendChart({ ...det, label: "<script>", ref: { name: "<script
 const P = JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8")) as { name: string; map: ShotMap }[], man = (k: string) => P.find((p) => p.name.includes(k))!.map, off = new Set<string>();
 const edge = (p: number, v: number): ShotMap => ({ areas: [0, 1, 2, 3].map(() => ({ share: { n: 100, p }, pps: { n: v, p } })), hex: "0:0.9e|1:-1.2a" }); // the widest numbers, at both ends
 const put = (svg: string) => [...svg.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)"((?: [a-z-]+="[^"]*")*)>([^<]*)</g)].map(([, x, y, o, s]) => { const c = /class="([^"]*)"/.exec(o)?.[1] ?? "", a = /text-anchor="(\w+)"/.exec(o)?.[1], z = c && c !== "p" && !/\bs\b/.test(c) ? 15 : 14, w = textWidth(s, z, c === "p" ? 700 : c === "h" ? 600 : 400), l = a === "end" ? +x - w : a === "middle" ? +x - w / 2 : +x; return { s, c, l, r: l + w, t: +y - z * 0.75, b: +y + z * 0.22 }; });
+/** The same players' maps with every spot in them, as the stats job saves them since Dec 29 2026. */
+const SPOTS = JSON.parse(fs.readFileSync("scripts/fixtures/shot-spots-dec29.json", "utf8")) as { name: string; map: ShotMap }[];
 const tables = (m: ShotMap) => shotChart(m).split('<div class="ls sh">')[1].split("<svg").slice(1);
 for (const { name, map } of [...P, { name: "lowest", map: edge(0, 0.55) }, { name: "highest", map: edge(100, 1.99) }, { name: "middle", map: edge(50, 1) }]) tables(map).forEach((svg, i) => {
   const W = STRIP_WIDTHS[i], L = put(svg), where = `${name} at ${W}`;
@@ -93,10 +96,19 @@ ok(shotTitle("X", edge(100, 1.5), { k: "pps" }) === "X at the rim: more points p
 ok(shotTitle("Anunoby", man("OG"), shotAbout("Anunoby's rim finishing has dropped")) === "Anunoby at the rim: fewer points per shot than 66% of players" && /^X takes .* on threes than/.test(shotTitle("X", gm, shotAbout("fewer threes this year"))) && /^Giannis takes .* on threes than 92%/.test(shotTitle("Giannis", gm, shotAbout("Is he making threes?"))), "the title is about what the page is about, or the nearest thing it has shots for");
 ok(/Rim: 61% of his shots \(93rd percentile\), 1\.50 points per shot \(89th percentile\)/.test(shotsSaid(gm)) && /through Dec\u00a026,/.test(shotSub("2026-12-26")), "the same numbers in words");
 
+// ---------- what a finger reads ----------
+{ const told = (t: Trend) => { const h = trendChart(t, true), m = / data-t="([^"]*)"/.exec(h)!; return { rows: JSON.parse(m[1].replace(/&#(\d+);/g, (_, c) => String.fromCharCode(+c)).replace(/&quot;/g, '"').replace(/&amp;/g, "&")) as string[][], dots: (/class="gm" d="([^"]*)"/.exec(h)?.[1].match(/M/g) ?? h.split("</svg>")[0].match(/r="3\.5"/g) ?? []).length }; };
+  ok(F.every((f) => { const x = told(f.t); return x.rows.length === x.dots && x.rows.every((r) => r[1] && !/NaN|undefined/.test(r.join())); }), "a finger has one line of words for every dot drawn");
+  ok(told(det).rows[0][0].startsWith("Oct ") && told(det).rows[8][2] === "" && told(det).rows.at(-1)![2] !== "" && !/data-t/.test(trendChart(det)), "the average starts with the tenth game, and a chart with its own words above it carries none");
+  ok(/^20\d\d-\d\d$/.test(told(gia).rows[0][0]), "by season: the season in full");
+  for (const p of SPOTS) { const big = new Map(p.map.hex.split("|").flatMap((r) => r.split(":")[1].split(" ").map((c) => [`${r.split(":")[0]},${parseInt(c)}`, +/\.(\d+)/.exec(c)![1]]))), all = p.map.spots!.split("|").flatMap((r) => r.split(":")[1].split(" ").map((c) => [`${r.split(":")[0]},${parseInt(c)}`, +c.split(".")[1]] as const));
+    ok(all.filter(([, n]) => n > 1).every(([k, n]) => big.get(k) === n) && all.filter(([, n]) => n > 1).length === big.size, `${p.name}: what a finger counts is what is drawn`); }
+  ok(!/data-s/.test(shotChart(gm)), "a map saved before the spots were kept is drawn as before"); }
+
 (async () => {
   const arg = (k: string) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`;
-  const write = async (file: string, L: Strip[], more = "") => fs.writeFileSync(file, (await page("Charts", `${nav("none")}${L.map((s) => `<p class="sub">${s.label}</p>${leagueStrip(s)}`).join("")}${more}`, { css: STRIP_CSS + TREND_CSS + SHOT_CSS, script: STRIP_JS }).text()).replaceAll(FONT_PATH, font));
-  if (arg("--html")) await write(arg("--html")!, [strip("def", "DEN", "#0e2240"), strip("off", "HOU", "#ce0e2d"), strip("def", "MIL", "#00471b"), strip("threepct", "GS", "#fdb927"), strip("otov", "TOR", "#d91244"), strip("orb", "ATL", "#c8102e"), strip("net", "BOS", "#008348"), strip("rimrate", "UTAH")], F.map((f) => `<p class="sub">${f.name}</p>${trendChart(f.t)}`).join(""));
+  const write = async (file: string, L: Strip[], more = "") => fs.writeFileSync(file, (await page("Charts", `${nav("none")}${L.map((s) => `<p class="sub">${s.label}</p>${leagueStrip(s)}`).join("")}${more}`, { css: STRIP_CSS + TREND_CSS + SHOT_CSS + TOUCH_CSS, script: `${CHART_JS}touchCharts(document)` }).text()).replaceAll(FONT_PATH, font));
+  if (arg("--html")) await write(arg("--html")!, [strip("def", "DEN", "#0e2240"), strip("off", "HOU", "#ce0e2d"), strip("def", "MIL", "#00471b"), strip("threepct", "GS", "#fdb927"), strip("otov", "TOR", "#d91244"), strip("orb", "ATL", "#c8102e"), strip("net", "BOS", "#008348"), strip("rimrate", "UTAH")], F.map((f) => `<p class="sub">${f.name}</p>${trendChart(f.t, true)}`).join("") + SPOTS.map((p) => `<h2>${shotTitle(p.name, p.map)}</h2>${shotChart(p.map)}`).join(""));
   if (arg("--shots")) await write(arg("--shots")!, [], P.map((p) => `<h2>${shotTitle(p.name, p.map)}</h2><p class="sub">${shotSub("2026-12-26")}</p>${shotChart(p.map)}`).join(""));
   if (arg("--all")) await write(arg("--all")!, KEYS.flatMap((m) => T.map((t) => strip(m, t.a))));
   console.log(`${n - fails}/${n} passed`); process.exit(fails ? 1 : 0);

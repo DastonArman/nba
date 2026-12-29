@@ -23,6 +23,8 @@
  * `seasonDots`: one game against all his others (part of his pick "His season", Dec 28 2026). A gray dot per earlier game, better ones further right, the big dot in the
  * team's color is this one. The scale is the same for everyone, so a star's usual game sits further right than a role player's.
  *
+ * A finger on any of them is src/touch.ts.
+ *
  * Say the stat, the season and the last day counted, and which way is better in the line above the chart: the caller writes it.
  */
 import { esc } from "./ui";
@@ -82,14 +84,8 @@ function draw(s: Strip, W: number): string {
 export const leagueStrip = (s: Strip): string => `<div class="ls">${STRIP_WIDTHS.map((w) => draw(s, w)).join("")}</div>`;
 
 /** Shows the largest drawing that fits. */
-export const STRIP_CSS = `.ls{container-type:inline-size;max-width:560px;margin:16px 0 0}.ls svg{display:none;width:100%;overflow:visible;touch-action:manipulation}.ls text{font:400 14px Wix,system-ui,sans-serif;font-variant-numeric:tabular-nums;fill:var(--mut)}.ls text.f{font-size:18px;font-weight:700;fill:var(--fg)}.ls .b{font-size:16px;font-weight:600;fill:var(--fg)}.ls tspan.o{fill:var(--body)}.ls .br{fill:none;stroke:var(--mut);stroke-width:1.5;stroke-linecap:round}.ls circle[data-t]{fill:#ccd1d9;stroke:#fff;stroke-width:.5}.ls circle.o{fill:var(--mut)}.ls .ls-o{stroke:var(--fg)!important;stroke-width:2!important}.ls .ls-t .me{visibility:hidden}
+export const STRIP_CSS = `.ls{container-type:inline-size;max-width:560px;margin:16px 0 0}.ls svg{display:none;width:100%;overflow:visible}.ls text{font:400 14px Wix,system-ui,sans-serif;font-variant-numeric:tabular-nums;fill:var(--mut)}.ls text.f{font-size:18px;font-weight:700;fill:var(--fg)}.ls .b{font-size:16px;font-weight:600;fill:var(--fg)}.ls tspan.o{fill:var(--body)}.ls .br{fill:none;stroke:var(--mut);stroke-width:1.5;stroke-linecap:round}.ls circle[data-t]{fill:#ccd1d9;stroke:#fff;stroke-width:.5}.ls circle.o{fill:var(--mut)}.ls .ls-o{stroke:var(--fg)!important;stroke-width:2!important}.ls .ls-t .me{visibility:hidden}
 ${STRIP_WIDTHS.map((w, i) => `@container ${i ? `(min-width:${w}px)` : ""}${i && STRIP_WIDTHS[i + 1] ? " and " : ""}${STRIP_WIDTHS[i + 1] ? `(max-width:${STRIP_WIDTHS[i + 1] - 0.01}px)` : ""}{.ls svg:nth-child(${i + 1}){display:block}}`).join("")}`;
-
-/** A tap on or near a dot names that team in place of the subject; the same tap again, or one on empty space, puts the subject back. Nothing moves; the class names carry "ls-" because the site already uses .pick and .on. */
-export const STRIP_TAP = `const stripTap=e=>{const s=e.target.closest(".ls svg");if(!s)return;const o=s.querySelector(".ls-o"),W=s.viewBox.baseVal.width;let b=null,d=26;for(const c of s.querySelectorAll("circle")){const r=c.getBoundingClientRect(),q=Math.hypot(r.x+r.width/2-e.clientX,r.y+r.height/2-e.clientY);if(q<d){d=q;b=c}}
-s.querySelector(".ls-n")?.remove();o?.classList.remove("ls-o");s.classList.remove("ls-t");if(!b||b===o)return;b.classList.add("ls-o");s.classList.add("ls-t");const t=document.createElementNS(s.namespaceURI,"text");t.setAttribute("class","f ls-n");t.setAttribute("y",18);t.textContent=b.dataset.t;s.append(t);const w=t.getComputedTextLength();t.setAttribute("x",Math.max(0,Math.min(W-w,b.cx.baseVal.value-w/2)))};`;
-/** For charts on the page from the start. Where one arrives later (chat), put `stripTap` on what holds it. */
-export const STRIP_JS = `${STRIP_TAP}for(const l of document.querySelectorAll(".ls"))l.addEventListener("click",stripTap);`;
 
 
 // ---------- a trend ----------
@@ -175,8 +171,14 @@ function drawTrend(c: Trend, W: number): string {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(told)}">${g}${words}</svg>`;
 }
 
-/** Empty when there are too few games for a line. */
-export const trendChart = (t: Trend): string => t.pts.length < (t.seasons ? 2 : TREND_OVER + 1) ? "" : `${t.seasons ? "" : `<p class="tr-k"><i></i>one game<b style="background:${t.color ? readable(t.color) : "#0c1220"}"></b>average of the last ${TREND_OVER}</p>`}<div class="ls tr">${STRIP_WIDTHS.map((w) => drawTrend(t, w)).join("")}</div>`;
+/** What a finger on a chart that stands alone reads: the day or season, its number, and the average up to then or the league's that season. */
+function trendTold(t: Trend): string {
+  const day = (d: string) => `${MONTHS[+d.slice(5, 7) - 1]} ${+d.slice(8, 10)}`, ref = t.seasons && Array.isArray(t.ref?.v) ? t.ref.v : null;
+  const rows = trendRead(t).map(([v, avg], i) => [t.seasons ? `20${t.pts[i].at}` : day(t.pts[i].at), t.seasons ? written(t, averageOf(t, i, i + 1)) : v, t.seasons ? (ref ? written(t, ref[i]) : "") : avg]).filter((r) => r[1] !== "");
+  return ` data-t="${esc(JSON.stringify(rows))}"${t.seasons ? ' data-one="1"' : ""}`;
+}
+/** Empty when there are too few games for a line. `alone`: a finger reads it by itself; on a player's or team's page the line of words above it does that (src/overtime.ts). */
+export const trendChart = (t: Trend, alone = false): string => t.pts.length < (t.seasons ? 2 : TREND_OVER + 1) ? "" : `${t.seasons ? "" : `<p class="tr-k"><i></i>one game<b style="background:${t.color ? readable(t.color) : "#0c1220"}"></b>average of the last ${TREND_OVER}</p>`}<div class="ls tr"${alone ? trendTold(t) : ""}>${STRIP_WIDTHS.map((w) => drawTrend(t, w)).join("")}</div>`;
 
 /** Goes after STRIP_CSS, which picks the drawing that fits. */
 export const TREND_CSS = `.ls.tr{margin:0}.tr text{paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}.tr text.st{font-size:16px;font-weight:600;fill:var(--body)}.tr path{fill:none;stroke-linejoin:round;stroke-linecap:round}.tr .gr{stroke:#e3e7ec}.tr .ax{stroke:#8a94a3;stroke-width:1.5;stroke-linecap:butt}.tr .rf{stroke:var(--mut);stroke-width:1.5;stroke-dasharray:5 4;stroke-linecap:butt}.tr .gm{stroke:#b4bbc7}.tr-k{display:flex;align-items:center;font-size:14px;color:var(--mut);margin:0 0 12px}.tr-k i{width:8px;height:8px;border-radius:4px;background:#b4bbc7;margin-right:7px}.tr-k b{width:20px;height:3px;border-radius:2px;margin:0 7px 0 14px}`;
@@ -244,7 +246,7 @@ export function shotTitle(name: string, m: ShotMap, about: ShotAbout = {}): stri
   const up = b.p >= 50, share = up ? b.p : 100 - b.p, who = share > 98 ? "almost every player" : `${share}% of players`, where = ["at the rim", "on short twos", "on long twos", "on threes"][b.i];
   return b.k === "pps" ? `${name} ${where}: ${up ? "more" : "fewer"} points per shot than ${who}` : `${name} takes a ${up ? "bigger" : "smaller"} share of his shots ${where} than ${who}`;
 }
-export const shotChart = (m: ShotMap): string => `<div class="sw">${court(m.hex)}<div class="ls sh">${STRIP_WIDTHS.map((w) => shotRows(m, w)).join("")}</div></div>`;
+export const shotChart = (m: ShotMap): string => `<div class="sw"${m.spots ? ` data-s="${esc(m.spots)}"` : ""}>${court(m.hex)}<div class="ls sh">${STRIP_WIDTHS.map((w) => shotRows(m, w)).join("")}</div></div>`;
 
 /** Goes after STRIP_CSS, which picks the table that fits. */
 export const SHOT_CSS = `.sw{max-width:560px}.sc{display:block;width:100%;max-width:420px;margin:0 auto;overflow:visible}.sc path{fill:none;stroke:#c3c9d2;stroke-width:1.5;vector-effect:non-scaling-stroke}.sc .hx{stroke:none}${HEAT.map((c) => `.sc .hx[fill="${c}"]{fill:${c}}`).join("")}.sc .rim{stroke:#0c1220;stroke-width:2}.ls.sh{margin:10px 0 0}.sh text.h{font-size:16px;font-weight:600;fill:var(--fg)}.sh text.a{font-size:16px;fill:var(--fg)}.sh text.a.s{font-size:14px}.sh text.v{font-size:16px;fill:var(--body)}.sh text.p{font-weight:700;fill:var(--fg)}.sh .ru{stroke:#e8eaee}.sh .tk{stroke:#dfe3e9;stroke-width:4;stroke-linecap:round}.sh .md{stroke:#8a94a3;stroke-width:1.5}.sh circle{stroke:#fff;stroke-width:1.5}`;
