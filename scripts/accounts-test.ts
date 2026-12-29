@@ -5,7 +5,7 @@ import { ensureChat, runTool } from "../src/chat";
 import { backTo, callback, readNote, standIn, start } from "../src/google";
 import { renderBoard } from "../src/live";
 import { block, cleanName, enter, erase, everyone, letIn, linkId, linkPath, linkState, makeLink, MOST_WAITING, openLinks, peopleTables, personById, stopLink } from "../src/people";
-import { invited, withSignIn } from "../src/signin";
+import { insideApp, invited, withSignIn } from "../src/signin";
 import { nav, page } from "../src/ui";
 import { visitorCookie, visitorRoutes } from "../src/visitor";
 import { saveTap, tapsOn } from "../src/taps";
@@ -117,6 +117,13 @@ async function main() {
     const other = { ...t }, r = await signIn(t, "Trial Person"), id = await friendOf(req("/", t), env); ok(r.status === 302 && !!id && (await personById(env, id))!.state === "in" && (await page("/account", t)).s === 200, "that person signs in and has an account");
     ok((await press(other)).status === 404 && (await page(link, { ...v1 })).s === 404 && (await press({ ...v1 })).status === 404, "the link is used up, so nobody else can sign in"); await erase(env, id!);
     await env.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'accounts'").run(); }
+
+  // ---- where Google refuses ----
+  { const IP = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ", AN = "Mozilla/5.0 (Linux; Android 16; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36", is = (ua: string) => { const x = insideApp(ua); return x ? `${x.app || "?"} ${x.ios ? "iPhone" : "Android"}` : "browser"; };
+    for (const [ua, want] of [[`${IP}Version/26.1 Mobile/15E148 Safari/604.1`, "browser"], [`${IP}CriOS/143.0.0.0 Mobile/15E148 Safari/604.1`, "browser"], [`${IP}FxiOS/146.0 Mobile/15E148 Safari/605.1.15`, "browser"], [`${IP}GSA/400.0 Mobile/15E148 Safari/604.1`, "browser"], [`${IP}Mobile/15E148 Instagram 421.1.6 (iPhone17,1; iOS 18_7)`, "Instagram iPhone"], [`${IP}Mobile/15E148 Barcelona 400.0`, "Threads iPhone"], [`${IP}Mobile/15E148 [FBAN/MessengerForiOS;FBAV/530.0]`, "Messenger iPhone"], [`${IP}Mobile/15E148 [FBAN/FBIOS;FBAV/550.0]`, "Facebook iPhone"], [`${IP}Mobile/15E148 musical_ly_40.0 BytedanceWebview`, "TikTok iPhone"], [`${IP}Mobile/15E148`, "? iPhone"], [AN, "? Android"], [`${AN} Instagram 421.0`, "Instagram Android"], [AN.replace("; wv", "").replace("Version/4.0 ", ""), "browser"], ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15", "browser"]]) ok(is(ua) === want, `which browser: ${want}`, is(ua));
+    await env.DB.prepare("UPDATE jobs_settings SET value = 'on' WHERE key = 'accounts'").run(); const id = (await makeLink(env, "daston", 1))!, p = await linkPath("s1", id), insta = { headers: { "user-agent": `${IP}Mobile/15E148 Instagram 421.1.6` } }, h = await (await go(env, p, v1, insta)).text(), plain = await (await go(env, p, v1)).text();
+    ok(h.includes(`"to":"${p}"`) && h.includes(`"${p}#invited"`) && !plain.includes(`"${p}`) && plain.includes('"/#invited"'), "inside Instagram the invite goes along to Safari; elsewhere it leaves the address"); ok((await (await go(env, "/ask", { ...v1, "__Host-invite": p.slice(6) }, insta)).text()).includes(`"to":"${p}"`), "from another page too");
+    ok(((await (await go(env, "/auth/google", v1, { method: "POST", body: '{"ready":1}' })).json()) as any).ok === true && (await go(env, "/auth/google", {}, { method: "POST", body: '{"ready":1}' })).status === 403, "the early check starts nothing at Google"); await stopLink(env, id); await env.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'accounts'").run(); }
 
   // ---- the pages ----
   { const r = await go(env, "/privacy", {}), h = await r.text(); ok(r.status === 200 && h.includes("<h1>Privacy</h1>") && h.includes("OpenAI or Anthropic") && h.includes("within 6 months") && !/@|mailto/.test(h.replace(/<(style|script)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ")), "the privacy page opens for anyone, with the switch off too, and shows no address"); }
