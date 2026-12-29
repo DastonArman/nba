@@ -76,12 +76,12 @@ function skillsHtml(m: TeamMarks, breaks: string): string {
   return `${twoLists([HEADS[0], best.map(row)], [HEADS[1], worst.map(row)])}
 <table class="mx"><tr><td></td><th scope="col">Offense</th><th scope="col">Defense</th></tr>${breaks}${ENDS.map(([n, means, o, d], i) => `<tr${breaks && !i ? ' class="cut"' : ""}><th scope="row">${nameTap([n, means])}</th><td>${at(o)}</td><td>${at(d)}</td></tr>`).join("")}</table><p class="note">#1 is the best of ${of} teams. Tap a stat to see what it is.</p>`;
 }
-type G = TeamGame; const shots = (x: G["us"]) => x.fga, plays = (x: G["us"]) => x.fga + 0.44 * x.fta + x.to;
+type G = TeamGame; const shots = (x: G["us"]) => x.fga, tries = (x: G["us"]) => x.fga + 0.44 * x.fta, plays = (x: G["us"]) => x.fga + 0.44 * x.fta + x.to;
 /** A team's stats by season and, where a box score has it, by game: the words after the number, a percent, the least a chart covers, and one game as a count over what. */
 const STATS: [k: TeamKey, unit: string, pct: boolean, span: number, n?: (g: G) => number, d?: (g: G) => number][] = [
-  ["off", "points per 100 possessions", false, 40, (g) => g.pts, (g) => g.poss], ["def", "points allowed per 100", false, 40, (g) => g.opp, (g) => g.poss], ["efg", "with threes worth more", true, 30, (g) => g.us.fgm + 0.5 * g.us.tpm, (g) => shots(g.us)], ["tp", "on threes", true, 40, (g) => g.us.tpm, (g) => g.us.tpa],
+  ["off", "points per 100 possessions", false, 40, (g) => g.pts, (g) => g.poss], ["def", "points allowed per 100", false, 40, (g) => g.opp, (g) => g.poss], ["ts", "true shooting", true, 30, (g) => g.pts / 2, (g) => tries(g.us)], ["tp", "on threes", true, 40, (g) => g.us.tpm, (g) => g.us.tpa],
   ["rimpct", "at the rim", true, 30], ["tov", "of plays end in a turnover", true, 15, (g) => g.us.to, (g) => plays(g.us)], ["oreb", "of their misses rebounded", true, 30, (g) => g.us.oreb, (g) => g.us.oreb + g.them.dreb], ["ftr", "free throws per 100 shots", false, 40, (g) => g.us.fta, (g) => shots(g.us)],
-  ["oefg", "allowed, with threes worth more", true, 30, (g) => g.them.fgm + 0.5 * g.them.tpm, (g) => shots(g.them)], ["orimpct", "allowed at the rim", true, 30], ["otov", "of opponents’ plays end in a turnover", true, 15, (g) => g.them.to, (g) => plays(g.them)],
+  ["ots", "true shooting allowed", true, 30, (g) => g.opp / 2, (g) => tries(g.them)], ["orimpct", "allowed at the rim", true, 30], ["otov", "of opponents’ plays end in a turnover", true, 15, (g) => g.them.to, (g) => plays(g.them)],
   ["dreb", "of opponents’ misses rebounded", true, 30, (g) => g.us.dreb, (g) => g.us.dreb + g.them.oreb], ["oftr", "opponent free throws per 100 shots", false, 40, (g) => g.them.fta, (g) => shots(g.them)]];
 const LATELY = 10, val = (n: number, pct: boolean) => `${w0(n)}${pct ? "%" : ""}`;
 export function teamGameStats(v: Pick<TeamView, "log" | "others">, color: string | null): GameStat[] {
