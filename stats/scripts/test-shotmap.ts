@@ -25,6 +25,9 @@ ok(M.size === N && a.areas[0].pps!.p === 100 && a.areas[0].pps!.n > 1.5 && /[de]
 ok(b.areas[3].pps === null && b.areas[3].share.n === 0 && b.areas[0].share.p === 100, "too few threes: no percentile for how well");
 ok([...M.values()].every((m) => Math.abs(m.areas.reduce((s, x) => s + x.share.n, 0) - 100) <= 2 && m.areas.every((x) => x.share.p >= 0 && x.share.p <= 100)), "shares add up, percentiles stay in range");
 ok(mapsOf(all.slice(0, 20 * (RANKED + 10))).size === 0, "too few ranked players: no percentiles yet");
+const spots = (m: ShotMap) => m.spots!.split("|").flatMap((r) => r.split(":")[1].split(" ").map((c) => /^(-?\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(c)!.slice(1).map(Number))), sum = (m: ShotMap, i: number) => spots(m).reduce((s, c) => s + c[i], 0), mine = shots(0);
+ok([...M.values()].every((m) => sum(m, 1) === RANKED + 10) && sum(a, 2) === mine.reduce((s, t) => s + t.pts, 0), "every shot and every point is in a spot once");
+ok(Math.abs([...M.values()].reduce((s, m) => s + sum(m, 3), 0) / 10 / all.reduce((s, t) => s + t.pts, 0) - 1) < 0.02 && sum(a, 2) > sum(a, 3) / 10, "what the league would score adds up to what it did, and the best finisher is above it");
 
 /* the job */
 const mig = (n: string) => readFileSync("migrations/" + n, "utf8"), db = makeDb(["0006_plays.sql", "0011_shot_maps.sql"].map(mig).join("\n")), teams = [{ id: "1", abbr: "A", home: true, score: 100, line: [] }, { id: "2", abbr: "B", home: false, score: 100, line: [] }];

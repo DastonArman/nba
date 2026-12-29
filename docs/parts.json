@@ -409,7 +409,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "All 14 team stats for all 30 teams at 320, 360, 390, 430, 560, 700 and 1100 px: no overlapping or cut-off label. Eight cases looked at by eye at 390 px, and tapping a dot moves nothing.",
+   "proof": "All 14 team stats for all 30 teams at 320, 360, 390, 430, 560, 700 and 1100 px: no overlapping or cut-off label. Eight cases looked at by eye at 390 px, and tapping a dot moves nothing. A finger on these dots, on the lines over time and on the shot chart is tried in the browser at 390 and 320 px (Dec 29), not yet on an iPhone.",
    "estimates": [{"what": "An outlier is a team more than 1.5 standard deviations from average, a cutoff set by eye", "since": "2026-12-27", "ends": "Stays unless it names too many or too few teams"}],
    "next": "First live brief with it (Dec 28, Houston first in offense) checked: numbers and title right. Then the next charts, one at a time from mocks: two teams compared.",
    "files": ["src/charts.ts"],
@@ -1346,6 +1346,16 @@
      "day": "2026-12-29",
      "words": "It feels like you're emphasizing without when ppl should in their mind want to think about it as emphasizing  with them, and the effect they have on their teammates shots",
      "about": "that table, live: the bold column was Without"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "And then let's try to work in a color coding for this section as well . Idk if it makes sense to work percentiles in that teammates shots section as well but consider it",
+     "about": "that table"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "But maybe we don't need change column if we color both columns",
+     "about": "that table, right after his pick \"3. Color on both columns\""
     }
    ]
   },

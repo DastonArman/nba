@@ -12,7 +12,7 @@ import { rules } from "./pages-server.mjs";
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
-const P = { "/": file("home"), "/news": file("news"), "/hurt": file("hurt"), "/offline": file("offline/index"), "/ask": file("ask"), "/stats": file("stats"), "/stats/teams": file("teams"), "/stats/players": file("players"), "/stats/awards": file("awards"), "/stats/with": file("with"), "/award/mvp": file("award"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page[^>]*>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
+const P = { "/": file("home"), "/news": file("news"), "/hurt": file("hurt"), "/offline": file("offline/index"), "/ask": file("ask"), "/stats": file("stats"), "/stats/teams": file("teams"), "/stats/players": file("players"), "/stats/awards": file("awards"), "/stats/with": file("with"), "/award/mvp": file("award"), "/charts": file("charts"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page[^>]*>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const WEEK = JSON.parse(readFileSync(`${dir}/week.json`, "utf8"));
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
 let noweek = false, grow = "", told = [], asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, whose = "daston", extra = "", posts = [];
@@ -359,9 +359,20 @@ const tests = {
   /** src/touch.ts: a finger on a graph over time. It reads real days and games only, and nothing on the page moves. */
   async "a finger on a graph"() { await finger(390); },
   async "a finger on a graph, small phone"() { await finger(320); },
+  /** The house charts where they stand alone (CHART_JS in src/touch.ts): slide, let go, tap, tap again. */
+  async "a finger on the house charts"() {
+    for (const [path, sel, read, good] of [["/charts", ".ls:not(.tr):not(.sh) svg", ".ls-n", /^[A-Z\d][\w ]+ [\d.−]+%?$/], ["/charts", ".tr:not([data-one]) svg", ".hl text.tg", /^[A-Z][a-z]{2} \d+: [\d−+]+%?$/], ["/charts", ".tr[data-one] svg", ".hl text.tg", /^20\d\d-\d\d(, league [\d.]+%?)?$/], ["/player/5041939", ".sc", ".stg", /shots?.*(points each.*league’s \d\.\d\d|too few to judge|from here)$/], ["/q/1", ".sc", ".stg", /shots?.*(points each.*league’s \d\.\d\d|too few to judge|from here)$/]]) for (const width of [390, 320]) {
+      const t = await visit(path), { p } = t, name = `${path} ${sel} at ${width}`; await p.setViewportSize({ width, height: 740 }); await p.waitForSelector(sel, { state: "attached" }); const e = p.locator(`${sel}:visible`).first(); await e.evaluate((x) => x.scrollIntoView({ block: "center" })); await p.waitForTimeout(80);
+      const b = await e.boundingBox(), y = b.y + b.height * 0.6, said = new Set(), where = () => p.evaluate(() => [...document.querySelectorAll("main *:not(svg *):not(.stg):not(.stg *)")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y + scrollY, r.width, r.height].map((v) => Math.round(v * 2)); }).join()), now = () => p.evaluate((r) => { const e = document.querySelector(r); return e ? [...e.childNodes].map((x) => x.textContent).join(" ") : ""; }, read), was = await where();
+      await p.mouse.move(b.x + b.width / 2, y); await p.mouse.down(); for (const k of [0.3, 0.45, 0.6, 0.98]) { await p.mouse.move(b.x + b.width * k, y); const s = await now(); said.add(s); ok(good.test(s), `${name}: reads well`, s); const r = await p.evaluate((r) => { const q = document.querySelector(r).getBoundingClientRect(); return [q.left, q.right, document.documentElement.scrollWidth]; }, read); ok(r[0] >= -1 && r[1] <= width + 1 && r[2] <= width, `${name}: stays on the screen`, r); ok(await where() === was, `${name}: nothing moves`); }
+      await p.mouse.up(); ok(said.size > 2, `${name}: sliding changes it`, [...said].join(" | ")); ok(!await now() && !await p.locator(".hl, .ls-t").count(), `${name}: letting go puts it back`);
+      const dot = sel.startsWith(".ls:") ? await e.locator("circle.o").first().evaluate((c) => { const r = c.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }) : [b.x + b.width / 2, y];
+      await p.mouse.click(...dot); ok(good.test(await now()), `${name}: a tap keeps it`, await now()); await p.mouse.click(...dot); ok(!await now() && await where() === was, `${name}: a second tap undoes it`); await t.done();
+    }
+  },
   /** A scroll that starts on a graph scrolls, and a finger that rests first holds the page still. Real touches: a mouse can't show this. */
   async "scrolling from a graph"() {
-    for (const [path, sel] of [["/award/mvp", ".ac svg:visible"], ["/player/5041939", ".gw>div:not([hidden]) .tr svg:visible"]]) {
+    for (const [path, sel] of [["/award/mvp", ".ac svg:visible"], ["/player/5041939", ".gw>div:not([hidden]) .tr svg:visible"], ["/player/5041939", ".sc"]]) {
       const t = await visit(path), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
       await p.evaluate(() => { document.body.style.paddingBottom = "900px"; });
       for (const rest of [0, 260]) for (const way of [-1, 1]) {

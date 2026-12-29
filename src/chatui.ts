@@ -8,7 +8,7 @@ import type { SharedRun } from "./share";
 import { NAME, iconPath } from "./appicon";
 import { back, esc, ICON, nav, page } from "./ui";
 import { chartSvg, CHART_CSS } from "./answerchart";
-import { STRIP_TAP } from "./charts";
+import { CHART_JS } from "./touch";
 import { TAIL_CSS, TAIL_JS } from "./lionlive";
 
 /** The chart is saved as numbers with the run, and drawn again here. */
@@ -60,14 +60,15 @@ function md(text,S){
 const clock=l=>{const m=String(l||"").match(/[?&]t=(\d+)/);if(!m)return"";const x=+m[1],h=Math.floor(x/3600),mi=Math.floor(x%3600/60),se=x%60;return (h?h+":"+String(mi).padStart(2,"0"):mi)+":"+String(se).padStart(2,"0")};
 function srcList(S){const a=Object.values(S).sort((x,y)=>x.n-y.n);if(!a.length)return"";
  return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b> · '+E(s.show||"")+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?'<blockquote>“'+E(s.quote)+'”</blockquote>':'')+(s.link?'<a class="open" target="_blank" rel="noopener" href="'+E(s.link)+'">Listen'+(clock(s.link)?' at '+clock(s.link):'')+'</a>':'')+'</li>').join("")+'</ul></details>'}
-${STRIP_TAP}
+${CHART_JS}
+const cht=(d,h)=>{const c=$(".cht",d);if(c._h===h)return;c._h=h;c.innerHTML=h;touchCharts(c)};
 function card(r){const d=document.createElement("div");d.className="card";
  d.innerHTML='<div class="who"><span class="tag"></span><span class="by"></span><span class="at"></span></div><div class="q"></div><div class="stat"></div><div class="ans"></div><div class="cht"></div><div class="srcw"></div><div class="acts"></div>';
- $(".cht",d).addEventListener("click",stripTap);d._q=r.question||"";$(".q",d).textContent=r.label||d._q;$(".tag",d).textContent=r.model||"";if(r.model==="Sonnet")$(".tag",d).classList.add("d2");
+ d._q=r.question||"";$(".q",d).textContent=r.label||d._q;$(".tag",d).textContent=r.model||"";if(r.model==="Sonnet")$(".tag",d).classList.add("d2");
  $(".by",d).textContent=r.who||"";$(".at",d).textContent=r.when||"";d._S={};d._t=r.answer||"";
  d._sources=function(l){(l||[]).forEach(s=>d._S[s.n]=s)};d._sources(r.sources);
  d.paint=()=>{$(".ans",d).innerHTML=md(d._t,d._S)};d.paint();if(r.sources&&r.sources.length)$(".srcw",d).innerHTML=srcList(d._S);
- if(r.chart)$(".cht",d).innerHTML=r.chart;if(r.error)$(".stat",d).textContent=r.error;
+ if(r.chart)cht(d,r.chart);if(r.error)$(".stat",d).textContent=r.error;
  return d}
 // One small button per finished answer: the phone's or Mac's own share sheet, or a copied link where a browser has none.
 // The link is fetched up front, because Safari only opens the sheet straight from the tap.
@@ -99,7 +100,7 @@ function view(d,onDone,t0){
  const v={get done(){return done},step:s=>{step=s;show()},stop,
   err(m){stop();stat.textContent=m;stat.classList.add("warn")},
   ev(e){if(done)return;
-   if(e.t==="snap"){d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);$(".cht",d).innerHTML=e.chart||"";step=e.step||step;if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
+   if(e.t==="snap"){d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);cht(d,e.chart||"");step=e.step||step;if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
     if(e.run){$(".tag",d).textContent=e.run.model;$(".by",d).textContent=e.run.who;if(e.run.model==="Sonnet")$(".tag",d).classList.add("d2")}
     if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);d.paint();show();if(e.final)v.ev(e.final)}
    else if(e.t==="start"){d._run=e;$(".tag",d).textContent=e.model;$(".by",d).textContent=e.who}
@@ -108,7 +109,7 @@ function view(d,onDone,t0){
    else if(e.t==="src")d._S[e.s.n]=e.s;
    else if(e.t==="text"){nugOff();const first=!d._t;d._t+=e.d;step="Writing";if(first)show();if(!paint)paint=requestAnimationFrame(()=>{paint=0;d.paint()})}
    else if(e.t==="fix"){d._t=e.d;d.paint()}
-   else if(e.t==="chart")$(".cht",d).innerHTML=e.d;
+   else if(e.t==="chart")cht(d,e.d);
    else if(e.t==="error"){v.err(e.d);if(e.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove());if(e.code==="interrupted")retryBtn(d)}
    else if(e.t==="done"){stop();stat.textContent="";d.paint();$(".srcw",d).innerHTML=srcList(d._S);d._done=e;if(onDone)onDone(e)}}};
  return v}
@@ -142,7 +143,7 @@ function resumeRun(box,after){try{const j=JSON.parse(localStorage.getItem("nbaRu
  const c=card({question:j.q,model:"",who:j.who});box.prepend(c);const v=view(c,ev=>{localStorage.removeItem("nbaRun");if(after)after(c,ev)});
  attach(j.rid,v).finally(()=>{if(v.done)localStorage.removeItem("nbaRun")})}catch(e){}}
 ${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
- d._payload=payload;d._onDone=onDone;d._t="";d._S={};$(".acts",d).innerHTML="";$(".cht",d).innerHTML="";const stat=$(".stat",d);stat.classList.remove("warn");
+ d._payload=payload;d._onDone=onDone;d._t="";d._S={};$(".acts",d).innerHTML="";cht(d,"");const stat=$(".stat",d);stat.classList.remove("warn");
  const rid=crypto.randomUUID();payload=Object.assign({},payload,{rid});
  const v=view(d,onDone);
  let res;try{res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)})}catch(e){v.err("Couldn't reach the site. Check your signal.");retryBtn(d);return}
@@ -162,7 +163,7 @@ ${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
   rec=(async()=>{for(let n=0;n<90&&!v.done;n++){
    try{const r=await fetch("/api/chat/run/"+id,{cache:"no-store"});if(r.status===401){location.href="/";return}
     if(r.ok){const j=await r.json();
-     if(j.status==="done"){d._t=j.answer;d._S={};j.sources.forEach(s=>d._S[s.n]=s);if(j.chart)$(".cht",d).innerHTML=j.chart;v.ev({t:"done",id,qid:payload.qid||id,recovered:true});return}
+     if(j.status==="done"){d._t=j.answer;d._S={};j.sources.forEach(s=>d._S[s.n]=s);if(j.chart)cht(d,j.chart);v.ev({t:"done",id,qid:payload.qid||id,recovered:true});return}
      if(j.status==="error"){v.err(j.error||"Couldn't answer that just now.");return}
      v.step("Still working")}}catch(e){}
    await sleep(2000)}
