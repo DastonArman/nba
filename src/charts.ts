@@ -106,6 +106,8 @@ const AWAY = 14, MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".spli
 export const averageOf = (t: Trend, from: number, to: number) => { const p = t.pts.slice(from, to); return ((t.mul ?? 1) * p.reduce((s, x) => s + x.n, 0)) / p.reduce((s, x) => s + (x.k ?? 1), 0); };
 const written = (t: Trend, v: number) => { const s = v.toFixed(t.dec ?? 0).replace(/^-(?=0(\.0+)?$)/, ""); return `${t.signed && +s > 0 ? "+" : ""}${s.replace("-", "−")}${t.pct ? "%" : ""}`; };
 
+/** Each point as a finger reads it: the game's own number and the average up to then, "" where there is none. */
+export const trendRead = (t: Trend): [string, string][] => t.pts.map((p, i) => { const v = ((t.mul ?? 1) * p.n) / (p.k ?? 1), a = i >= TREND_OVER - 1 ? averageOf(t, i + 1 - TREND_OVER, i + 1) : NaN; return [Number.isFinite(v) ? written(t, v) : "", Number.isFinite(a) ? written(t, a) : ""]; });
 function drawTrend(c: Trend, W: number): string {
   const one = !!c.seasons, ink = c.color ? readable(c.color) : "#0c1220", n = (x: number) => String(+x.toFixed(1)), num = (v: number) => written(c, v);
   const G = c.pts.map((p, i) => ({ t: one ? i : dayOf(p.at), v: ((c.mul ?? 1) * p.n) / (p.k ?? 1), r: one ? averageOf(c, i, i + 1) : i >= TREND_OVER - 1 ? averageOf(c, i + 1 - TREND_OVER, i + 1) : NaN })).filter((g) => one || Number.isFinite(g.t));

@@ -20,6 +20,7 @@ import { POSTER_COLORS, poster } from "./playerart";
 import { shortNames } from "./shortnames";
 import { SEED, SEED_SEASON } from "./awardseed";
 import { fair, implied } from "./titleodds";
+import { RACE_JS, TOUCH_CSS } from "./touch";
 import { back, emptyPage, esc, nav, page } from "./ui";
 
 /** In the order of the page. `is`: how ESPN's list names it. */
@@ -123,13 +124,22 @@ export function lineColors(men: { team: string | null }[]): string[] {
   for (const m of men) { const [behind, jersey] = POSTER_COLORS[String(m.team ?? "")] ?? ["#5b6472", "#5b6472"], all = [jersey, behind, "#0c7c8c", "#b3541e", "#7a3fa0", "#5b6472"].map((c) => readable(c, 4.5)); used.push(all.find((c) => used.every((u) => apart(u, c) >= 80)) ?? all[0]); }
   return used;
 }
-const LINES = 4, /** a chance too small to tell from the bottom of the graph */ LOW = 0.025, H = 250, GAP = 18;
-function draw(r: Race, W: number): string {
+const LINES = 4, /** a chance too small to tell from the bottom of the graph */ LOW = 0.025, H = 250, GAP = 18, X0 = 38, Y0 = 10, Y1 = H - 24;
+/** Who is on the graph, the color and the name of each line, and the top of the scale: the same at every width. */
+function onGraph(r: Race) {
   const show = r.men.filter((m, i) => m.now !== null && (i === 0 || m.now >= LOW)).slice(0, LINES), was = r.men.filter((m) => !show.includes(m) && m.pts.length > 1 && Math.max(...m.pts.map((p) => p[1])) >= WAS), ink = lineColors(show);
   // the last name is enough beside a line, unless two men on the graph share it
   const drawn = [...show, ...was], last = (m: Man) => m.name.replace(/ (?:Jr\.?|Sr\.?|I{2,3}|IV)$/, "").split(" ").pop()!, nick = shortNames(drawn.map((m) => m.name)), label = (m: Man) => { const s = nick.get(m.name) ?? m.name; return !s.includes(" ") ? s : drawn.filter((x) => last(x) === last(m)).length > 1 ? `${m.name[0]}. ${last(m)}` : last(m); };
-  const x0 = 38, x1 = W - 14 - Math.max(...show.map((m) => textWidth(`${label(m)} ${plain(m.now)}`, 14, 700))), y0 = 10, y1 = H - 24, t0 = T(r.days[0]), t1 = T(r.days.at(-1)!), top = Math.max(...drawn.flatMap((m) => m.pts.map((p) => p[1]))) > 0.5 ? 1 : 0.5;
-  const at = (t: number) => (t1 > t0 ? x0 + ((t - t0) / (t1 - t0)) * (x1 - x0) : x1), X = (i: number) => at(T(r.days[i])), Y = (v: number) => y1 - (v / top) * (y1 - y0);
+  return { show, was, drawn, ink, label, top: Math.max(...drawn.flatMap((m) => m.pts.map((p) => p[1]))) > 0.5 ? 1 : 0.5 };
+}
+/** What a finger on the graph reads (src/touch.ts): each day and where it sits from 0 to 1, and each man's chance that day in thousandths, "" when nobody printed one. */
+function touched(r: Race): string {
+  const { show, drawn, ink, label, top } = onGraph(r), t0 = T(r.days[0]), t1 = T(r.days.at(-1)!), p = (m: Man) => { const by = new Map(m.pts); return r.days.map((_, i) => (by.has(i) ? Math.round(1000 * by.get(i)!) : "")); };
+  return esc(JSON.stringify({ days: r.days.map(day), at: r.days.map((d) => +((T(d) - t0) / (t1 - t0)).toFixed(4)), x: X0, y: [Y0, Y1], top, men: drawn.map((m, i) => ({ n: label(m), c: i < show.length ? ink[i] : "", p: p(m) })) }));
+}
+function draw(r: Race, W: number): string {
+  const { show, was, drawn, ink, label, top } = onGraph(r);
+  const x0 = X0, x1 = W - 14 - Math.max(...show.map((m) => textWidth(`${label(m)} ${plain(m.now)}`, 14, 700)), /* a man who faded is named there too while a finger is on his good days */ ...was.map((m) => textWidth(`${label(m)} ${plain(Math.max(...m.pts.map((p) => p[1])))}`, 14, 700))), y0 = Y0, y1 = Y1, t0 = T(r.days[0]), t1 = T(r.days.at(-1)!); const at = (t: number) => (t1 > t0 ? x0 + ((t - t0) / (t1 - t0)) * (x1 - x0) : x1), X = (i: number) => at(T(r.days[i])), Y = (v: number) => y1 - (v / top) * (y1 - y0);
   const ends = show.map((m, i) => ({ m, c: ink[i], y: Y(m.now!) })).sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + GAP);
   for (let i = ends.length - 1, floor = y1 - 2; i >= 0; i--, floor = ends[i + 1].y - GAP) ends[i].y = Math.min(ends[i].y, floor);
   const grid = [0, 0.5, 1].map((g) => g * top).map((g) => `<line x1="${x0}" x2="${x1.toFixed(1)}" y1="${Y(g)}" y2="${Y(g)}"/><text x="${x0 - 6}" y="${Y(g) + 5}" text-anchor="end">${Math.round(100 * g)}${g === top ? "%" : ""}</text>`).join("");
@@ -142,12 +152,14 @@ function draw(r: Race, W: number): string {
 export function awardHtml(a: Awards, r: Race): Response {
   const short = shortNames(r.men.map((m) => m.name)), first = (m: Man) => (m.pts[0]?.[0] === 0 ? m.pts[0][1] : null);
   const row = (m: Man) => { const inner = `${poster({ pid: m.pid, team: m.team }, 40, true, true)}<span class="wh"><b>${esc(short.get(m.name) ?? m.name)}</b><small>${esc(m.nick)}</small></span><i>${pc(first(m))}</i><em>${pc(m.now)}</em>`; return `<li>${m.page ? `<a href="${playerHref(m.id)}">${inner}</a>` : `<div>${inner}</div>`}</li>`; };
-  return page(nameOf(r.key), `${nav("stats")}${back("/stats/awards", "Awards")}<h1>${nameOf(r.key)}</h1>${say(r.days.at(-1)!)}${r.days.length > 1 ? `<div class="ac">${STRIP_WIDTHS.map((w) => draw(r, w)).join("")}</div><div class="lh"><span>${month(r.days[0])}</span><span>Now</span></div>` : ""}<ul class="aw${r.days.length > 1 ? "" : " one"}">${r.men.filter((m) => m.now !== null).map(row).join("")}</ul>`, { css: AWARD_CSS, about: "Who is favored, and how it has moved" });
+  return page(nameOf(r.key), `${nav("stats")}${back("/stats/awards", "Awards")}<h1>${nameOf(r.key)}</h1>${say(r.days.at(-1)!)}${r.days.length > 1 ? `<div class="ac" data-race="${touched(r)}">${STRIP_WIDTHS.map((w) => draw(r, w)).join("")}</div><div class="lh"><span>${month(r.days[0])}</span><span>Now</span></div>` : ""}<ul class="aw${r.days.length > 1 ? "" : " one"}">${r.men.filter((m) => m.now !== null).map(row).join("")}</ul>`, { css: AWARD_CSS + TOUCH_CSS + RACE_CSS, script: r.days.length > 1 ? RACE_JS : "", about: "Who is favored, and how it has moved" });
 }
 export async function awardPage(env: Env, key: string, now = new Date()): Promise<Response> {
   const a = await readAwards(env, now), r = a?.races.find((x) => x.key === key.toUpperCase());
   return a && r ? awardHtml(a, r) : emptyPage("Not found", `${nav("stats")}<h1>No odds for this award</h1><p class="sub">See who leads <a href="/stats/awards">the others</a>.</p>`);
 }
+/** The day under a finger is said in the line over the graph and on a tag, so there is room for the tag between them. */
+const RACE_CSS = `.awd{margin-bottom:32px}.ac .held>circle,.ac .held>.e,.ac .held>.h,.ac .solo>circle,.ac .solo>.e,.ac .solo>.h{visibility:hidden}.ac .hl *{transition:transform .13s ease-out,opacity .13s}.ac .solo>path{stroke:#dfe3e9;stroke-width:2}.ac .v{font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}.ac text.tg{fill:#fff;font-weight:600}.ac .cur{stroke:#0c1220}@media(prefers-reduced-motion:reduce){.ac .hl *{transition:none}}`;
 export const AWARD_CSS = `.awd{color:var(--mut);margin:0 0 12px}.a1,.aw{list-style:none;margin:0;padding:0}.a1 li,.aw li{border-top:1px solid var(--line)}.a1 a{display:flex;gap:12px;align-items:center;min-height:84px;padding:10px 0;box-sizing:border-box;text-decoration:none}.a1 a:active,.aw a:active{opacity:.55}
 .wh{flex:1;min-width:0}.wh b{display:block;font-size:18px;font-weight:600;line-height:1.3}.wh small,.nw small{display:block;font-size:14px;color:var(--mut);line-height:1.35}.wh u{text-decoration:none;white-space:nowrap}.nw{text-align:right;flex:none}.nw em{font-style:normal;font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 .ac{container-type:inline-size;max-width:560px}.ac svg{display:none;width:100%;overflow:visible}.ac text{font:400 14px Wix,system-ui,sans-serif;font-variant-numeric:tabular-nums;fill:#5b6472}.ac .h{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}.ac .e{font-weight:700}.ac line{stroke:#e3e7ec}.ac path{fill:none;stroke-linejoin:round;stroke-linecap:round}.ac circle{stroke:#fff;stroke-width:1.5}

@@ -57,6 +57,26 @@ async function visit(path = "/", o = {}) {
 const has = async (p, what, tries = 100) => { for (let i = 0; i < tries; i++) { if (await p.evaluate(what)) return; await p.waitForTimeout(50); } throw Error("never saved"); };
 const kept = (p) => has(p, async () => !!navigator.serviceWorker.controller && !!(await caches.match("/")) && !!(await caches.match("/offline")));
 
+/** Slides over the award graph and every stat's chart, then taps a name twice. */
+const finger = async (width) => {
+  for (const path of ["/award/mvp", "/player/5041939", "/team/dal"]) {
+    const t = await visit(path), { p } = t, award = path.startsWith("/award"), name = `${path} at ${width}`; await p.setViewportSize({ width, height: 740 });
+    const svg = p.locator(award ? ".ac svg:visible" : ".gw>div:not([hidden]) .tr svg:visible"), words = () => p.evaluate(() => document.querySelector("main").innerText), over = () => p.textContent(award ? ".awd" : ".gw>div:not([hidden]) .rd"), where = () => p.evaluate(() => [...document.querySelectorAll("main *:not(svg *)")].filter((e) => !e.closest(".rd,.awd,.slim")).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y + scrollY, r.width, r.height].map((v) => Math.round(v * 2)); }).join());
+    const hold = async () => {
+      await svg.evaluate((e) => e.scrollIntoView({ block: "center" })); await p.waitForTimeout(80); const b = await svg.boundingBox(), y = b.y + b.height / 2, was = [await words(), await where()], said = new Set(); await p.mouse.move(b.x + 60, y); await p.mouse.down();
+      for (const k of [0.2, 0.4, 0.6, 0.75]) { await p.mouse.move(b.x + b.width * k, y); said.add(await over()); if (await where() !== was[1]) ok(false, `${name}: the page stays put under a finger`, k); const right = await p.evaluate(() => Math.max(0, ...[...document.querySelectorAll(".hl text")].filter((x) => x.style.opacity !== "0").map((x) => x.getBoundingClientRect().right))); if (right > width) ok(false, `${name}: nothing is cut off`, right); }
+      await p.mouse.up(); ok(said.size > 2 && ![...said].some((x) => /undefined|NaN|null/.test(x)), `${name}: sliding reads different days`, [...said].join(" | ")); ok(await words() === was[0] && await where() === was[1] && !await p.locator(".hl").count(), `${name}: letting go puts it back`);
+    };
+    await hold();
+    if (award) {
+      const was = [await words(), await where()], tag = p.locator(".ac svg:visible > .e").nth(1), real = (l) => l.evaluate((e) => { const { x, y, width, height } = e.getBoundingClientRect(); return { x, y, width, height }; }) /* boundingBox() is wrong for words in a drawing in Safari's engine: 256 px off on this page */, b = await real(tag), tap = (r) => p.mouse.click(r.x + 15, r.y + r.height / 2);
+      await tap(b); ok(/peaked at|season high/.test(await over()) && await p.locator(".solo").count() === 1 && await where() === was[1], `${name}: a tap on a name leaves only his line`, await over()); await hold(); ok(await p.locator(".solo").count() === 1, `${name}: and he is still there after a slide`);
+      await tap(await real(p.locator(".solo .one > .e"))); ok(await words() === was[0] && !await p.locator(".solo").count(), `${name}: a second tap undoes it`);
+    } else for (let i = 1; i < await p.locator(".cs button").count(); i++) { await p.locator(".cs button").nth(i).click(); await hold(); }
+    await t.done();
+  }
+};
+
 const tests = {
   /** Every page has the same bar at the bottom: a page's own rule for its rows once drew a second line over the tab you are on (Deanna, Dec 29 2026). */
   async "the bar is the same everywhere"() {
@@ -327,6 +347,9 @@ const tests = {
     const t = await visit("/game/401900003"), { p } = t, on = (x) => p.evaluate((x) => { const b = document.querySelector(".gc .wpb"), r = b.getBoundingClientRect(); b.setPointerCapture = () => {}; b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: x, clientY: r.top + 20, pointerId: 5 })); const o = b.classList.contains("on"); b.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 5 })); return o; }, x);
     ok(!(await on(10)), "a swipe from the edge doesn't move the graph"); ok(await on(120), "a thumb on it still does"); await t.done();
   },
+  /** src/touch.ts: a finger on a graph over time. It reads real days and games only, and nothing on the page moves. */
+  async "a finger on a graph"() { await finger(390); },
+  async "a finger on a graph, small phone"() { await finger(320); },
   async "no signal"() {
     const t = await visit(), { p } = t; down = true; await t.tab("News"); await p.waitForSelector("#oops:not([hidden])"); ok(await t.at("/") && await t.on() === "Games" && await t.same(), "it says so and stays where you were"); down = false; await t.tab("News"); ok(await t.at("/news") && await t.same(), "the next tap works");
     await p.reload(); await p.evaluate(() => { window.same = true; }); down = true; await p.goBack(); await p.waitForSelector("main button"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "going back without a signal says so"); down = false; await p.click("main button"); await p.waitForSelector("#live"); ok(await t.same(), "and Try again loads it"); await t.done();
