@@ -7,6 +7,7 @@ import type { SharedRun } from "./share";
 import { NAME, iconPath } from "./appicon";
 import { back, esc, ICON, nav, page } from "./ui";
 import { chartSvg, CHART_CSS } from "./answerchart";
+import { STRIP_TAP } from "./charts";
 import { TAIL_CSS, TAIL_JS } from "./lionlive";
 
 /** The chart is saved as numbers with the run, and drawn again here. */
@@ -58,9 +59,10 @@ function md(text,S){
 const clock=l=>{const m=String(l||"").match(/[?&]t=(\d+)/);if(!m)return"";const x=+m[1],h=Math.floor(x/3600),mi=Math.floor(x%3600/60),se=x%60;return (h?h+":"+String(mi).padStart(2,"0"):mi)+":"+String(se).padStart(2,"0")};
 function srcList(S){const a=Object.values(S).sort((x,y)=>x.n-y.n);if(!a.length)return"";
  return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b> · '+E(s.show||"")+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?'<blockquote>“'+E(s.quote)+'”</blockquote>':'')+(s.link?'<a class="open" target="_blank" rel="noopener" href="'+E(s.link)+'">Listen'+(clock(s.link)?' at '+clock(s.link):'')+'</a>':'')+'</li>').join("")+'</ul></details>'}
+${STRIP_TAP}
 function card(r){const d=document.createElement("div");d.className="card";
  d.innerHTML='<div class="who"><span class="tag"></span><span class="by"></span><span class="at"></span></div><div class="q"></div><div class="stat"></div><div class="ans"></div><div class="cht"></div><div class="srcw"></div><div class="acts"></div>';
- d._q=r.question||"";$(".q",d).textContent=r.label||d._q;$(".tag",d).textContent=r.model||"";if(r.model==="Sonnet")$(".tag",d).classList.add("d2");
+ $(".cht",d).addEventListener("click",stripTap);d._q=r.question||"";$(".q",d).textContent=r.label||d._q;$(".tag",d).textContent=r.model||"";if(r.model==="Sonnet")$(".tag",d).classList.add("d2");
  $(".by",d).textContent=r.who||"";$(".at",d).textContent=r.when||"";d._S={};d._t=r.answer||"";
  d._sources=function(l){(l||[]).forEach(s=>d._S[s.n]=s)};d._sources(r.sources);
  d.paint=()=>{$(".ans",d).innerHTML=md(d._t,d._S)};d.paint();if(r.sources&&r.sources.length)$(".srcw",d).innerHTML=srcList(d._S);

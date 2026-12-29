@@ -6,15 +6,15 @@ import { shortName } from "./shortnames";
 import { TEAMS_FULL, type Plan } from "./answerplan";
 import { fold } from "./answerpack";
 import type { ShotMap } from "../stats/src/shotmap";
-import { averageOf, SHOT_AREAS, SHOT_CSS, shotChart, shotAbout, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
-import { paceOf, playerGames, teamGames, type PlayerGame, type TeamGame } from "./gamelog";
+import { averageOf, leagueStrip, SHOT_AREAS, SHOT_CSS, shotChart, shotAbout, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
+import { teamColor, paceOf, playerGames, teamGames, type PlayerGame, type TeamGame } from "./gamelog";
 import { seasonOf } from "./live";
 import { ASKS_GAME } from "./gamenotes";
 import { nick } from "./rows";
 import { placeIn, teamNumbers, type Counts } from "../stats/src/teamnums";
 
 type Qs = (sql: string, binds?: unknown[]) => Promise<any[]>;
-export interface Point { x: string; y: number; hi?: boolean; label?: string }
+export interface Point { x: string; y: number; hi?: boolean; label?: string; /** what the page calls it, when `x` is short for it */ name?: string }
 export interface Chart { form: "line" | "cols" | "rows" | "trend" | "shots"; /** where a player shoots from and how well (form "shots"); `pts` is then his share of shots by area */ shots?: ShotMap; /** game by game (form "trend"); `pts` is then where it started and where it is now */ trend?: Trend; /** the line under a trend's title */ sub?: string; title: string; pts: Point[]; other?: { name: string; pts: Point[] }; name?: string; unit: "" | "%"; dec: number; note?: string; source: string; as_of: string | null; /** the team's color */ color?: string | null }
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -45,7 +45,7 @@ export async function chartFor(question: string, plan: Plan, subjects: string[],
   if (players.length === 1 && !(teams.length > 1)) return playerChart(question, players[0], qs, qk, now);
   if (players.length) return null;
   if (teams.length && (plan.rank_pool === "players" && plan.kind === "rank" || RANKS_PLAYERS.test(question))) return null; // "top 5 players on the Bulls": where the team ranks says nothing about them
-  if (teams.length) return (qk && teams.length === 1 && CHANGED.test(question) && !LOOKS_BACK.test(question) ? await teamTrend(question, teams[0], qs, qk, now) : null) ?? teamChart(question, teams, qs);
+  if (teams.length) return (qk && teams.length === 1 && CHANGED.test(question) && !LOOKS_BACK.test(question) ? await teamTrend(question, teams[0], qs, qk, now) : null) ?? teamChart(question, teams, qs, qk);
   if (THREE.test(question)) return leagueThrees(qs);
   if ((plan.kind === "rank" || plan.kind === "catchup") && plan.rank_pool === "players" && plan.rank_by !== "worst" && /\b(best|top)\b/i.test(question) && !DEF.test(question) && !GROUP.test(question)) return bestPlayers(qs);
   return null;
@@ -119,12 +119,14 @@ async function playerChart(question: string, name: string, qs: Qs, qk: Qs | null
   return { form, title: `${last}'s points per game by season`, pts: rows.map((r) => ({ x: short(r.s), y: n(r.v.Points) / n(r.v.GamesPlayed) })), unit: "", dec: 0, ...base };
 }
 
-async function teamChart(question: string, teams: string[], qs: Qs): Promise<Chart | null> {
+async function teamChart(question: string, teams: string[], qs: Qs, qk: Qs | null): Promise<Chart | null> {
   const def = DEF.test(question), off = !def && OFF.test(question);
-  const rows = await qs("SELECT t.name, t.abbr, l.vals FROM stat_latest l JOIN teams t ON t.team_id=l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.phase='regular' AND l.split='team' AND l.entity_kind='team' AND l.season=(SELECT MAX(season) FROM stat_latest WHERE source='pbpstats' AND dataset='team_totals')");
-  const all = rows.map((r) => { const v = JSON.parse(r.vals), o = (n(v.Points) / n(v.OffPoss)) * 100, d = (n(v.OpponentPoints) / n(v.DefPoss)) * 100; return { x: String(r.abbr), y: def ? d : off ? o : o - d, hi: teams.includes(r.name) }; }).filter((p) => Number.isFinite(p.y)).sort((a, b) => (def ? a.y - b.y : b.y - a.y));
+  const rows = await qs("SELECT t.name, t.abbr, t.espn_id, l.vals FROM stat_latest l JOIN teams t ON t.team_id=l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.phase='regular' AND l.split='team' AND l.entity_kind='team' AND l.season=(SELECT MAX(season) FROM stat_latest WHERE source='pbpstats' AND dataset='team_totals')");
+  const all = rows.map((r) => { const v = JSON.parse(r.vals), o = (n(v.Points) / n(v.OffPoss)) * 100, d = (n(v.OpponentPoints) / n(v.DefPoss)) * 100; return { x: String(r.abbr), name: nick({ short: /Trail Blazers$/.test(r.name) ? "Trail Blazers" : String(r.name).split(" ").pop()! }), y: def ? d : off ? o : o - d, hi: teams.includes(r.name) }; }).filter((p) => Number.isFinite(p.y)).sort((a, b) => (def ? a.y - b.y : b.y - a.y));
   if (all.length < 25 || !all.some((p) => p.hi)) return null;
   const pts = all.map((p, i) => ({ ...p, label: p.hi ? `${p.x}, ${ordinal(i + 1)}` : undefined })), at = await asOf(qs, "pbpstats", "team_totals");
+  const mine = pts.filter((p) => p.hi), what = def ? "defense" : off ? "offense" : "point margin", label = def ? "Points allowed per 100 possessions" : off ? "Points scored per 100 possessions" : "Point margin per 100 possessions";
+  if (mine.length === 1) return { form: "cols", title: `${mine[0].name} ${what}: ${ordinal(pts.indexOf(mine[0]) + 1)} of ${pts.length}`, sub: `${label}, this season through ${niceDate(at)}. ${def ? "Lower" : "Higher"} is better.`, pts, unit: "", dec: 0, source: "PBPStats", as_of: at, color: qk ? await teamColor(qk, String(rows.find((r) => r.name === teams[0])?.espn_id ?? "")) : null };
   if (def || off) { const mid = pts.reduce((a, p) => a + p.y, 0) / pts.length; for (const p of pts) p.y -= mid; } // a bar from zero would hide every difference
   return { form: "cols", title: def ? "Points allowed per 100 possessions, compared with league average" : off ? "Points scored per 100 possessions, compared with league average" : "Points better or worse than opponents per 100 possessions", pts, unit: "", dec: 0, note: `All 30 teams this season, best to worst.${def ? " Lower is better." : ""}`, source: "PBPStats", as_of: at };
 }
@@ -153,6 +155,9 @@ export function chartSvg(c: Chart): string {
   if (c.shots) return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? "")}</p>${shotChart(c.shots)}<div class="chn">${esc(credit)}</div></figure>`;
   if (c.trend) return house(c.title, c.sub ?? "", c.trend, `${c.note ? `${c.note} ` : ""}${credit}`);
   if (c.form === "line" && c.pts.length > 1) return house(c.title, `20${c.pts[0].x} to 20${c.pts[c.pts.length - 1].x}.`, { seasons: true, pts: c.pts.map((p) => ({ at: p.x, n: p.y })), pct: c.unit === "%", dec: c.dec, span: c.dec ? 4 : c.unit === "%" ? 10 : 12, color: c.color, label: c.title, ref: c.other ? { name: "league", v: c.other.pts.map((p) => p.y) } : null }, `${c.note ? `${c.note} ` : ""}${credit}`);
+  // one team against the rest: the house drawing, for answers saved before it too. Two teams side by side are still columns
+  if (c.form === "cols" && c.pts.length > 25 && c.pts.filter((p) => p.hi).length === 1) { const name = (p: Point) => p.name ?? p.x, me = c.pts.find((p) => p.hi)!;
+    return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? `${(me.label ?? me.x)} of ${c.pts.length}, this season${through ? ` through ${through}` : ""}.${/Lower is better/.test(c.note ?? "") ? " Lower is better." : ""}`)}</p>${leagueStrip({ rows: c.pts.map((p) => [name(p), p.y]), me: name(me), color: c.color, signed: c.pts.some((p) => p.y < 0), label: c.title })}<div class="chn">${esc(credit)}</div></figure>`; }
   const f = (y: number, sign = false) => `${sign && Number(y.toFixed(c.dec)) > 0 ? "+" : ""}${y.toFixed(c.dec).replace(/^-(0(\.0+)?)$/, "$1")}${c.unit}`, W = 420, A = "var(--acc,#b5541c)", M = "var(--mut,#75695a)";
   const t = (x: number, y: number, s: string, o = "") => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="12" fill="${M}" ${o}>${esc(s)}</text>`;
   let H = 170, g = "";

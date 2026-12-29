@@ -13,6 +13,7 @@ import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writers";
 import { caught } from "./log";
 import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
+import { teamColor } from "./gamelog";
 import { leagueStrip, SHOT_CSS, shotChart, shotsSaid, STRIP_CSS, STRIP_JS, textWidth } from "./charts";
 import { nick } from "./rows";
 import { fold } from "./answerpack";
@@ -205,7 +206,7 @@ async function choose(env: Env, L: League, day: string, from: Date, to: Date, sp
   return planOf(L, picked, list.ids, led, old, day);
 }
 /** The team's color, from its latest saved game. Without one the chart uses near-black. */
-const colorOf = async (env: Env, espn: string): Promise<string | null> => (await env.DB.prepare(["home", "away"].map((s) => `SELECT json_extract(facts,'$.${s}.color') color, night FROM game_reports WHERE status = 'ok' AND json_extract(facts,'$.${s}.id') = ?1`).join(" UNION ALL ") + " ORDER BY night DESC LIMIT 1").bind(espn).first<{ color: string }>().catch((e) => { console.warn("brief: no team color:", e); return null; }))?.color ?? null;
+const colorOf = (env: Env, espn: string): Promise<string | null> => teamColor(async (sql, b) => (await env.DB.prepare(sql).bind(...(b ?? [])).all<Row>()).results, espn);
 async function write(env: Env, L: League, plan: Plan, day: string, now: Date, spent: Spent): Promise<{ brief: Brief; draft: Draft; notes: string[] }> {
   const f = await factsFor(env, L, plan, day); if (!Object.keys(f.sources).length) throw new Error("no clips for the lead");
   const check = (x: Draft) => [...checkBrief(x, f.refs, L), ...missed(x, plan.lead!.point, plan.trade?.point, f.refs)];
