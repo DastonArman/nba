@@ -24,3 +24,14 @@ const NAMED = new RegExp(`\\b(?:torn|ruptured|fractured|broken|dislocated|sprain
 export const hurtIs = (c: string | null | undefined, lc?: string | null): string => whatHurts(c) || (DEAL.test(c ?? "") ? low(NAMED.exec(lc ?? "")?.[0] ?? "") : "");
 /** On the report because he was traded, with no injury named: he may miss a game, but he isn't hurt. */
 export const onlyTraded = (c: string | null | undefined, lc?: string | null): boolean => DEAL.test(c ?? "") && !hurtIs(c, lc).replace(/^trade(?: pending)?$/, "");
+/**
+ * The injury in a word or two for a line beside his name ("knee bone bruise", "hamstring strain", "torn ACL"): Deanna's question about anyone who is out is always what the injury is, "very basic info" (Daston, Dec 29 2026).
+ * Left or right goes, and so does what a fan has no use for; more than `most` letters leaves only the part of the body. "" when ESPN's note doesn't say: never fill it in.
+ */
+export const hurtShort = (c: string | null | undefined, lc?: string | null, most?: number): string => shortHurt(hurtIs(c, lc), most);
+/** The same from words already read (`hurtIs`, `whatHurts`). `most` = 0 leaves the part of the body alone, for the tightest spots. */
+export function shortHurt(what: string, most = 20): string {
+  const w = what.replace(/^trade(?: pending)?$/, "").replace(/\b(?:left|right|external|internal|muscle) /g, "").replace(/ (?:injury management|injury|reasons|purposes|protocol)$/, "").replace(/-like symptoms$/, "").replace(/\bcontusion\b/, "bruise").replace(/\blumbar spine\b/, "back").replace(/ \/ .*$/, "").replace(/ and MCL$/, "")
+    .replace(/^ruptured\b/, "torn").replace(/^fractured\b/, "broken").replace(/\b(Achilles|pectoral) tendon\b/, "$1").replace(/\bpatellar\b/, "knee").replace(/\bquadriceps\b/, "quad").trim();
+  return w.length <= most ? w : new RegExp(`\\b(?:${PART}|back)\\b`, "i").exec(w)?.[0] ?? w;
+}
