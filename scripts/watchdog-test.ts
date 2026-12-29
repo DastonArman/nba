@@ -55,5 +55,13 @@ const episode = (id: number, status: string) => {
   ok(!(await learn(49)), "one missed day: quiet"); ok(/not had a good run for 5[12]h/.test(await learn(52)), "two missed days: alarm", await learn(52));
   await recordHeartbeat(env, { source: "learn", status: "failed", detail: "the project chat could not be read" });
   ok(/failed: the project chat/.test(await learn(0)), "a failed run: alarm");
+
+  // at the door: a few wrong passwords are people, twenty in an hour are not; a newly connected app is told once
+  const door = async (h = 0) => (await runWatch(env, T + h * H)).alerts.filter((a) => /^(guessing|connected)/.test(a.key));
+  ok(!(await door()).length, "no sign-in tables yet: quiet"); db.exec("CREATE TABLE auth_tries (id INTEGER PRIMARY KEY, at INTEGER, who TEXT, net TEXT, ok INTEGER); CREATE TABLE oauth_people (family TEXT PRIMARY KEY, who TEXT)");
+  const guess = (k: number) => { for (let i = 0; i < k; i++) db.prepare("INSERT INTO auth_tries (at, who, net, ok) VALUES (?, 'daston', ?, 0)").run(T - 60, "n" + (i % 3)); };
+  guess(12); ok(!(await door()).length, "twelve wrong passwords: quiet"); guess(10); ok((await door())[0]?.key === "guessing", "twenty-two: alarm"); ok(!(await door(2)).length, "over two hours later: quiet again");
+  db.exec("DELETE FROM auth_tries"); db.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, expires_at, used) VALUES ('abcdef0123456789', 'c', 'r', 'x', ?, 1)").run(T + 500); ok(!(await door()).length, "a renewed old connection says nothing");
+  db.exec("INSERT INTO oauth_people VALUES ('abcdef0123456789', 'daston')"); { const a = await door(); ok(a.length === 1 && a[0].key === "connected:abcdef012345" && /Daston's sign-in/.test(a[0].msg), "a new connection is told", a); }
   console.log(fails ? `${fails} of ${n} FAILED` : `${n} watchdog checks passed`); process.exit(fails ? 1 : 0);
 })();

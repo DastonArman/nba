@@ -48,7 +48,7 @@ export const NO_LOAD_WORDS = `<h1>Couldn’t load this page</h1><p class="sub" d
 const NO_LOAD = `<title>Couldn’t load</title><style data-page>${LION_CSS}</style><main>${NO_LOAD_WORDS}${lionAsleep()}</main>`;
 /** The words over a page from before the signal went, the same whether it was saved (src/offline.ts) or is still open. */
 export const SEEN_AT = `const seenAt=(p,at)=>{const d=new Date(at),n=new Date(),y=new Date();y.setDate(n.getDate()-1);const t=d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}),on=x=>d.toDateString()===x.toDateString();return"No signal. "+(p==="/news"?"News":"Scores")+" as of "+(on(n)||n-d<216e5?"":on(y)?"yesterday, ":d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+", ")+t+"."};`;
-export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content;${SEEN_AT}
+export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content,nonce=D.currentScript.nonce;${SEEN_AT}
 const at=u=>{const x=new URL(u,location.href);return(x.pathname==="/games"?"/":x.pathname)+x.search},id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const view=(d,u)=>({url:at(u),main:d.querySelector("main"),css:d.querySelector("style[data-page]"),title:d.title,on:[...d.querySelectorAll(".tabs a")].findIndex(a=>a.className==="on"),keys:new Set(),hooks:[],timers:[],y:0,left:0,code:null});
 ${TIMES_JS}let cur=view(D,location.href),seq=0,ctrl=null,ready=null,mineBack=false,hid=0,away=0;const kept=[cur];
@@ -57,7 +57,7 @@ const drop=v=>{v.hooks.forEach(h=>h.t.removeEventListener(h.type,h.g));v.timers.
 const fire=(v,type)=>v.hooks.forEach(h=>{if(h.t===window&&h.type===type)h.fn(new Event(type))});
 const run=fn=>{const v=cur;fn({when:(t,type,fn)=>{const g=e=>{if(v===cur)fn(e)};t.addEventListener(type,g);v.hooks.push({t,type,fn,g})},every:(fn,ms)=>v.timers.push(setInterval(()=>{if(v===cur)fn()},ms)),redo:()=>{if(v===cur)go(v.url,{how:"replace",fresh:true,y:scrollY,quiet:true});else drop(v)}})};
 const ui=(()=>{const l=D.createElement("div");l.id="load";D.body.append(l);const o=D.createElement("div");o.id="oops";o.hidden=true;o.setAttribute("role","status");D.body.append(o);return{on:x=>l.classList.toggle("on",x),oops:t=>{o.textContent=t;o.hidden=false;clearTimeout(o.t);o.t=setTimeout(()=>{o.hidden=true},4000)}}})();
-const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),saved:+r.headers.get("x-saved"),html:await r.text()}));
+const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),saved:+r.headers.get("x-saved"),nonce:(/'nonce-([^']+)/.exec(r.headers.get("content-security-policy"))||[])[1],html:await r.text()}));
 // going back, the browser scrolls the page still showing to where the next one was. This undoes it before anything is drawn
 const hold=()=>{const y=scrollY;requestAnimationFrame(()=>scrollTo(0,y))};
 // An iPhone reads the color behind its clock from the page, but not while a page slides in: a player's page came in under a white strip that turned half a second later (his recording, Dec 28 2026). So the strip takes the next page's color first, and the slide starts a moment after. A tap in that moment finishes the change at once
@@ -68,7 +68,7 @@ if(o.how==="push")H.pushState({k,prev:cur.url},"",u);else if(o.how==="replace")H
 const swap=()=>{K.style.background="";const old=cur;if(old!==v){fire(old,"pagehide");old.left=Date.now();old.y=scrollY;D.getElementById("sheet")?.close();old.main.replaceWith(v.main);old.css.replaceWith(v.css);if(o.how!=="push")old.keys.delete(k)}
 v.keys.add(k);cur=v;const i=kept.indexOf(v);if(i>=0)kept.splice(i,1);kept.push(v);if(o.fresh&&old!==v&&old.url===v.url)drop(old);while(kept.length>8)drop(kept[0]);
 D.title=v.title;mark(v.on);scrollTo(0,o.y??v.y);if(!o.quiet){v.main.tabIndex=-1;v.main.focus({preventScroll:true})}
-if(v.code!==null){const s=D.createElement("script");s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow");if(o.tap)requestAnimationFrame(()=>{if(o.away===away&&!D.getElementById("nosig"))timed(v.url,performance.now()-o.tap)})};
+if(v.code!==null){const s=D.createElement("script");s.nonce=nonce;s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow");if(o.tap)requestAnimationFrame(()=>{if(o.away===away&&!D.getElementById("nosig"))timed(v.url,performance.now()-o.tap)})};
 const calm=!o.dir||!D.startViewTransition||matchMedia("(prefers-reduced-motion:reduce)").matches;if(calm)return swap();
 const slide=()=>{D.documentElement.dataset.go=o.dir;if(o.how==="pop")hold();const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
 if(!K.offsetHeight)return slide();const was=shade();K.style.background=topOf(v);if(shade()===was)return slide();if(o.how==="pop")hold();const w=setTimeout(()=>{due=null;slide()},100);due=()=>{clearTimeout(w);due=null;swap()}};
@@ -80,7 +80,7 @@ const d=new DOMParser().parseFromString(${JSON.stringify(NO_LOAD)},"text/html"),
 if(o.quiet&&r.saved)return line(cur.main,r.saved);// still no signal: what is on the page stays
 if(o.still){while(Date.now()-moved<1200)await new Promise(k=>setTimeout(k,300));if(n!==seq)return;const l=cur.main.querySelector("#nosig");o.y=Math.max(0,scrollY-(l?l.offsetHeight+14:0))}
 if(!r.ok)return full();const d=new DOMParser().parseFromString(r.html,"text/html");if(!d.querySelector(".nav")||d.querySelector("meta[name=build]")?.content!==mine)return full();
-const v=view(d,u);v.code=d.querySelector("script[data-page]")?.textContent??"";show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
+const v=view(d,u);v.code=[...d.querySelectorAll("script[data-page]")].find(s=>s.getAttribute("nonce")===r.nonce)?.textContent??"";/* only the page's own script: the server says which in the header, where text on the page can't reach */show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
 // No signal (src/offline.ts): the line over a page that is older than it looks, put there or, with no time, taken away. What is being read stays where it is
 let moved=0;const line=(m,at)=>{const l=m.querySelector("#nosig");if(!at===!l)return;const here=m===cur.main&&scrollY>0,k=l?l.nextElementSibling:m.firstElementChild,y=here?k.getBoundingClientRect().top:0;if(l)l.remove();else{const e=D.createElement("p");e.id="nosig";e.setAttribute("role","status");e.textContent=seenAt(cur.url,at);m.prepend(e)}
 if(here)scrollBy(0,k.getBoundingClientRect().top-y);dispatchEvent(new Event("resize"))};

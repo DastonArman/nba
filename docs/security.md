@@ -1,0 +1,48 @@
+# Security
+
+What the site protects, from whom, what stops them, and what is still open. Change this file in the same pull request that changes a protection. A claim here needs a test or a live check next to it.
+
+## What is worth protecting
+
+1. **The two home sign-ins.** They can ask on the home budget, open `/admin`, and read past questions.
+2. **Private things.** Past questions, marks on games, saved pages on a phone, private feed addresses, keys.
+3. **Money.** Every question and every background job costs something.
+4. **The library.** Full episode transcripts and articles belong to their makers. A visitor gets our words, short quotes and links.
+5. **Being up during a game.**
+
+## Who might try, and what stops them
+
+| Threat | What stops it | Tested in |
+| --- | --- | --- |
+| Guessing a password | PBKDF2 hashes. 8 wrong tries per network, counted exactly in the database (`auth_tries`), and 60 per person from everywhere. A network they already use is exempt from the 60, so guessing can't lock them out at home. 20 wrong in an hour, from anywhere, mails us | `security-test.mjs`, `watchdog-test.ts` |
+| Copying a sign-in cookie | `__Host-` cookie: https only, unreadable by scripts, never sent to another host. The database holds only its hash. Signing out ends it on the server, so a copy stops working too. A new password ends every sign-in of that person, and every app they connected. A cookie from before Dec 29 2026 works once, is swapped, and is then spent | `security-test.mjs` |
+| Another website using a signed-in phone | Every change must come from our own pages (`crossSite` in `src/door.ts`), and cookies are SameSite | `door-test.ts`, `security-test.mjs` |
+| Script slipped into a page through a title, a quote or an answer | Text is escaped. If one got through, the page's rules (`CSP`) run only scripts with that page's own nonce, on a tap inside the site too, and send data nowhere else. A blocked script on our own phones mails us | `door-test.ts`, `npm run check:app` runs the pages under the real rules |
+| A stranger opening a private page or someone else's question | `visitorRoutes` is a list: a new page is closed until added. Whose question it is: `sameOwner`, and who counts as home: a fixed list of two (`src/house.ts`) | `visitor-test.ts`, `stranger-test.mjs` |
+| The next person on a shared phone | Saved pages are thrown away when the person signed in changes, however that happened (`claim` in `src/offline.ts`) | `check:app` |
+| Running up the bill | `src/spend.ts` books the worst cost before each paid call and refuses past a limit. Visitors have their own small pot. Turnstile and exact counters before a question | `test:spend`, `stranger-test.mjs` |
+| Bots and scrapers | Cloudflare's network counter, then ours for people not signed in (`STRANGERS`), and transcripts are never served to a visitor. No page is offered to search engines | `security-test.mjs` |
+| Going around Cloudflare's rules by the workers.dev address | People are sent to the real address, changes are refused; only routes with their own key answer (`wrongDoor`) | `door-test.ts` |
+| Connecting an app to the library as one of us | OAuth with PKCE, one-use codes, short tokens, reuse of an old refresh token ends the connection. Always needs that person's own password, signed in or not. A new connection mails us | `oauth-test.mjs`, `watchdog-test.ts` |
+| A question that tries to talk the model into something | The model that answers can only read the library and stats. It holds no key, can't send anything, and its words are escaped | `visitor-test.ts` |
+| Bad code reaching the site | Tests before every deploy (`scripts/gate.mjs`), few dependencies with a lock file, build actions fixed to an exact version | GitHub |
+| Losing the data | Nightly backups in a private bucket, restored once in full to prove it (`guard/README.md`) | `guard` tests |
+
+## Still open, and known
+
+- **A very large flood.** Cloudflare absorbs attacks on the network. A big enough crowd of real-looking page views would still add to its bill, about $30 for 100 million of them. Only a Workers spending limit on the account caps that, and reaching it stops the site too.
+- **Passwords are hashed 100,000 times,** the most Workers allow, against the 600,000 OWASP asks for. Guessing on the site is stopped by the counters; a stolen copy of the database would be easier to crack than it should be. Long passwords now, passkeys next.
+- **The counters in `src/door.ts` are rough.** They are kept per Cloudflare location. That is enough against a script, not against a large botnet. Anything that costs money has an exact counter as well.
+- **One key for all programs.** `INGEST_TOKEN` opens every machine route, so whoever holds it can write to the library. Splitting it into narrower keys is next.
+- **An old cookie copied before it was swapped** works until its owner next visits, and never after January 20 2027.
+- **Passwords only.** No passkeys yet for the two of us.
+- **Inline styles are allowed.** They can't run code; they could change how a page looks if escaping failed.
+- **A stolen, unlocked phone** is signed in, but can't change a password without knowing the one in use. Changing it from any other device ends the phone's sign-in.
+
+## If something looks wrong
+
+1. Close the site to strangers: `jobs_settings` `visitors` = `off`. Stop their questions only: the button on `/admin`.
+2. End someone's sign-ins: change the password on the Account page, or delete their rows from `sessions`.
+3. Cut off connected apps: `UPDATE oauth_tokens SET revoked = 1`.
+4. Replace a key: `npx wrangler secret put NAME`. A new `SESSION_SECRET` signs everyone out who still has an old cookie.
+5. A bad deploy: revert the commit on `main`. The gate runs again and puts the last good version back.

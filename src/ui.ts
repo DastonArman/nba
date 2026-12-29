@@ -1,4 +1,5 @@
 import { USERS } from "./auth";
+import { CSP, newNonce } from "./door";
 import { APP_CSS, APP_JS, CLOCK } from "./app";
 import { CARD_PATH, iconPath, launchLinks, MANIFEST_PATH, NAME, TAB_PATH } from "./appicon";
 import { FONT_PATH } from "./font";
@@ -110,9 +111,10 @@ export const page = (title: string, inner: string, extra: { script?: string; css
   const bar = NAV.exec(inner)?.[0] ?? "", body = inner.slice(bar.length), sheet = !!bar || body.includes("data-sheet");
   // Lion moves wherever she is drawn (src/lionlive.ts). `lion` is for a page she can arrive on later, as home is
   const cat = extra.lion || body.includes('class="lion'), code = `${cat ? (bar ? LION_JS : LION_ALONE) : ""}${extra.script ?? ""}`;
+  const nonce = newNonce(); // only scripts carrying it run (src/door.ts). src/app.ts hands the open page's own to the script of each page it swaps in
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><link rel="preload" href="${FONT_PATH}" as="font" type="font/woff2" crossorigin>${bar ? homeScreen() : ""}<meta name="build" content="${esc(build.id)}"><script>${PHONE_JS}</script><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${linkCard(extra.link ?? title, extra.about)}${extra.head ?? ""}<style>${CSS}</style><style data-page>${extra.css ?? ""}</style></head><body><main>${body}</main>${bar}${CLOCK}${sheet ? `<dialog id="sheet" tabindex="-1"><button class="grab" aria-label="Close"></button><div></div></dialog><script>${SHEET}</script>` : ""}${bar ? `<script>${APP_JS}</script>` : ""}${code ? (bar ? `<script data-page>app.run(({when,every,redo})=>{${code}\n})</script>` : `<script>${code}</script>`) : ""}</body></html>`,
-    { status: extra.status ?? 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><link rel="preload" href="${FONT_PATH}" as="font" type="font/woff2" crossorigin>${bar ? homeScreen() : ""}<meta name="build" content="${esc(build.id)}"><script nonce="${nonce}">${PHONE_JS}</script><title>${build.test ? "[Test] " : ""}${esc(title)}</title>${linkCard(extra.link ?? title, extra.about)}${extra.head ?? ""}<style>${CSS}</style><style data-page>${extra.css ?? ""}</style></head><body><main>${body}</main>${bar}${CLOCK}${sheet ? `<dialog id="sheet" tabindex="-1"><button class="grab" aria-label="Close"></button><div></div></dialog><script nonce="${nonce}">${SHEET}</script>` : ""}${bar ? `<script nonce="${nonce}">${APP_JS}</script>` : ""}${code ? (bar ? `<script data-page nonce="${nonce}">app.run(({when,every,redo})=>{${code}\n})</script>` : `<script nonce="${nonce}">${code}</script>`) : ""}</body></html>`,
+    { status: extra.status ?? 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": CSP(nonce) } },
   );
 };
 

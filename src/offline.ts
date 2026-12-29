@@ -5,7 +5,7 @@
  * page only when the site can't be reached or hasn't answered within WAIT. A page never saved gets "Couldn’t load this page". Everything else (taps, Ask, sign in, account) goes past it untouched.
  *
  * - Home and a game renew themselves every 20 seconds, so each of those updates is saved too and put into the saved page: that is what was last seen.
- * - Signing in or out, or a new password, throws the saved pages away: they are one person's.
+ * - Signing in or out, or a new password, throws the saved pages away: they are one person's. So does any page marked as someone else's (`x-who`, src/door.ts): a sign-in that ended by itself, or a friend's.
  * - It has no part in alerts (src/push.ts): never give it a "push" listener, and never unregister it, because an iPhone ties alerts and service workers together.
  * - Off switch: jobs_settings `offline` = "off" hands every phone a worker that does nothing and forgets what was saved, the next time it opens the site.
  */
@@ -22,20 +22,22 @@ export const WAIT = 4000, GIVE_UP = 15000;
 /** How many games and how many files (typeface, icons, players' pictures) are kept. */
 const GAMES = 20, FILES = 400;
 
-export const WORKER = `const PAGES="pages-1",STUFF="files-1",OURS=[PAGES,STUFF],INSIDE=${INSIDE},SAVE=/^\\/(?:news|game\\/\\d+)?$/,OFF="${OFFLINE_PATH}";let owner=0;
+export const WORKER = `const PAGES="pages-1",STUFF="files-1",OURS=[PAGES,STUFF],INSIDE=${INSIDE},SAVE=/^\\/(?:news|game\\/\\d+)?$/,OFF="${OFFLINE_PATH}",WHO="/who";let owner=0,whose;
 ${SEEN_AT}
 self.addEventListener("install",()=>self.skipWaiting());
 self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(!OURS.includes(k))await caches.delete(k);await self.registration.navigationPreload?.enable().catch(()=>{});await self.clients.claim()})()));
 const isPage=r=>r.status===200&&!r.redirected&&(r.headers.get("content-type")||"").includes("text/html");
 const put=async(cache,key,body,more)=>(await caches.open(cache)).put(key,new Response(body,{headers:{"content-type":"text/html; charset=utf-8","x-at":String(Date.now()),...more}}));
+// a page that belongs to someone else than the last one did: what is saved goes first
+const claim=async r=>{const w=r.headers.get("x-who")||"";if(w===whose)return;const c=await caches.open(STUFF),had=await c.match(WHO);if(!had||await had.text()!==w){owner++;await caches.delete(PAGES)}whose=w;await c.put(WHO,new Response(w))};
 // a sign-in page, or one saying the scores can't be read, is not what was last seen
-const store=async(p,r,who)=>{if(!isPage(r))return;const html=await r.text();if(who!==owner||!html.includes('<div class="nav">')||html.includes('<div class="err">'))return;await put(PAGES,p,html);
+const store=async(p,r,who)=>{if(!isPage(r)||who!==owner)return;await claim(r);who=owner;const html=await r.text();if(who!==owner||!html.includes('<div class="nav">')||html.includes('<div class="err">'))return;await put(PAGES,p,html,{"content-security-policy":r.headers.get("content-security-policy")||""});
 const c=await caches.open(PAGES),games=(await c.keys()).map(k=>new URL(k.url).pathname).filter(k=>k.startsWith("/game/"));for(const g of games.slice(0,-${GAMES})){await c.delete(g);await c.delete("/part"+g)}};
-const storePart=async(p,r,who)=>{if(!isPage(r))return;const html=await r.text();if(who!==owner||html.includes('<div class="err">'))return;await put(PAGES,"/part"+p,html,{"x-build":r.headers.get("x-build")||""})};
+const storePart=async(p,r,who)=>{if(!isPage(r)||who!==owner)return;await claim(r);who=owner;const html=await r.text();if(who!==owner||html.includes('<div class="err">'))return;await put(PAGES,"/part"+p,html,{"x-build":r.headers.get("x-build")||""})};
 /** The page as last seen, with the line on top. */
 const saved=async p=>{const c=await caches.open(PAGES),r=await c.match(p);if(!r)return null;let html=await r.text(),at=+r.headers.get("x-at");const n=await c.match("/part"+p),a=html.indexOf("<!--live-->"),b=html.lastIndexOf("<!--/live-->");
 if(n&&a>0&&b>a&&+n.headers.get("x-at")>at&&html.includes('name="build" content="'+n.headers.get("x-build")+'"')){html=html.slice(0,a+11)+await n.text()+html.slice(b);at=+n.headers.get("x-at")}
-const i=html.indexOf("<main>")+6;return new Response(html.slice(0,i)+'<p id="nosig" role="status">'+seenAt(p,at)+"</p>"+html.slice(i),{headers:{"content-type":"text/html; charset=utf-8","x-saved":String(at)}})};
+const i=html.indexOf("<main>")+6;return new Response(html.slice(0,i)+'<p id="nosig" role="status">'+seenAt(p,at)+"</p>"+html.slice(i),{headers:{"content-type":"text/html; charset=utf-8","x-saved":String(at),"content-security-policy":r.headers.get("content-security-policy")||""}})};
 const soon=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>{t=setTimeout(()=>no(new TypeError("no answer")),ms)})]).finally(()=>clearTimeout(t))};
 // a request that is never answered may not hold on to this worker for good: Safari's engine lets no newer one, the off switch included, take over until it is done
 const load=async(e,p,nav,keep)=>{const who=owner;let kept=null;const net=(async()=>{const r=(nav&&e.preloadResponse&&await e.preloadResponse.catch(()=>null))||await fetch(e.request);if(keep)kept=store(p,r.clone(),who);return r})();e.waitUntil(soon(net.then(()=>kept),${GIVE_UP}).catch(()=>{}));
@@ -49,9 +51,9 @@ const nav=r.mode==="navigate";if(nav?INSIDE.test(p)||p==="/account":INSIDE.test(
 // the page that was open before this worker was there: saved now, so the very first visit already counts. Never a game: asking for one starts work on the server
 self.addEventListener("message",e=>{const{seen,build,files}=e.data||{};if(typeof seen!=="string")return;e.waitUntil((async()=>{const who=owner,c=await caches.open(PAGES),s=await caches.open(STUFF);
 if((seen==="/"||seen==="/news")&&!await c.match(seen))await store(seen,await fetch(seen,{cache:"no-store"}),who);
-const o=await s.match(OFF);if(!o||o.headers.get("x-build")!==build){const r=await fetch(OFF,{cache:"no-store"});if(isPage(r))await put(STUFF,OFF,await r.text(),{"x-build":build})}
+const o=await s.match(OFF);if(!o||o.headers.get("x-build")!==build){const r=await fetch(OFF,{cache:"no-store"});if(isPage(r))await put(STUFF,OFF,await r.text(),{"x-build":build,"content-security-policy":r.headers.get("content-security-policy")||""})}
 for(const f of files||[])if(!await s.match(f)){const r=await fetch(f);if(r.status===200)await s.put(f,r)}
-const k=(await s.keys()).filter(x=>!x.url.endsWith(OFF));for(const x of k.slice(0,-${FILES}))await s.delete(x)})().catch(()=>{}))});`;
+const k=(await s.keys()).filter(x=>!x.url.endsWith(OFF)&&!x.url.endsWith(WHO));for(const x of k.slice(0,-${FILES}))await s.delete(x)})().catch(()=>{}))});`;
 /** What the off switch hands out instead. */
 export const NO_WORKER = `self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())await caches.delete(k);await self.registration.navigationPreload?.disable().catch(()=>{});await self.clients.claim()})()));`;
 

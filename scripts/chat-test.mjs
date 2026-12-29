@@ -1,5 +1,5 @@
 // End-to-end test of the website chat: two-user login, streaming /api/chat with search_result citations, trace in D1, shared history, Go deeper, caps.
-// Setup: .dev.vars with APP_PASSWORD=testpw SESSION_SECRET=s INGEST_TOKEN=testingest ANTHROPIC_API_KEY=k ANTHROPIC_BASE=http://localhost:8797
+// Setup: .dev.vars with TEST_COPY=1 SESSION_SECRET=s INGEST_TOKEN=testingest ANTHROPIC_API_KEY=k ANTHROPIC_BASE=http://localhost:8797
 //        npx wrangler d1 migrations apply nba-kb --local; npx wrangler dev --local --port 8799; then: node scripts/chat-test.mjs
 import { createServer } from "node:http";
 import { execSync } from "node:child_process";
@@ -52,7 +52,7 @@ const mock = createServer((req, res) => { let b = ""; req.on("data", (d) => (b +
 }); }).listen(8797);
 
 const post = (path, body, cookie, ct = "application/json") => fetch(BASE + path, { method: "POST", redirect: "manual", headers: { "content-type": ct, ...(cookie ? { cookie } : {}) }, body: ct.includes("json") ? JSON.stringify(body) : new URLSearchParams(body) });
-const login = async (user, pw) => { const r = await post("/login", { user, pw }, null, "application/x-www-form-urlencoded"); const c = r.headers.get("set-cookie"); return r.status === 302 && c ? c.split(";")[0] : null; };
+const login = async (user, pw) => { const r = await post("/login", { user, pw }, null, "application/x-www-form-urlencoded"); const c = r.headers.getSetCookie().pop(); return r.status === 302 && c ? c.split(";")[0] : null; };
 async function chat(cookie, body) { const r = await post("/api/chat", body, cookie); const evs = []; if (r.status !== 200) return { status: r.status, evs }; const txt = await r.text(); for (const ch of txt.split("\n\n")) { const l = ch.split("\n").find((x) => x.startsWith("data:")); if (l) evs.push(JSON.parse(l.slice(5))); } return { status: r.status, evs }; }
 
 // ingest one episode so get_evidence has a verbatim hit
@@ -64,13 +64,13 @@ sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('tools_mode','evid
 // auth
 ok((await post("/api/chat", { question: "x" })).status === 401, "no cookie: /api/chat is 401");
 ok(!(await login("daston", "nope")), "wrong password rejected");
-ok(!(await login("deanna", "testpw")), "Deanna cannot use the old shared password");
-const dCookie = await login("daston", "testpw"); ok(!!dCookie && dCookie.startsWith("nbakb=daston."), "Daston logs in (bootstrap password); cookie carries his id", dCookie ?? "");
+await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user: "daston", password: "daston-pass-1" }) });
+const dCookie = await login("daston", "daston-pass-1"); ok(!!dCookie && dCookie.startsWith("__Host-lion=") && !dCookie.includes("daston"), "Daston signs in; the cookie says nothing about who", dCookie ?? "");
 ok((await post("/api/chat/password", { user: "deanna", password: "deanna-pass-1" })).status === 401, "set-password route needs the ingest token");
 const sp = await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user: "deanna", password: "deanna-pass-1" }) });
 ok(sp.status === 200, "ingest token sets Deanna's password");
-const nCookie = await login("deanna", "deanna-pass-1"); ok(!!nCookie && nCookie.startsWith("nbakb=deanna."), "Deanna logs in with her own password");
-const tampered = dCookie.replace("daston", "deanna"); ok((await post("/api/chat", { question: "hello there" }, tampered)).status === 401, "tampered cookie rejected");
+const nCookie = await login("deanna", "deanna-pass-1"); ok(!!nCookie && nCookie.startsWith("__Host-lion="), "Deanna logs in with her own password");
+const tampered = dCookie.slice(0, -1) + (dCookie.endsWith("A") ? "B" : "A"); ok((await post("/api/chat", { question: "hello there" }, tampered)).status === 401, "tampered cookie rejected");
 
 // chat as Daston
 const r1 = await chat(dCookie, { question: "What does Nate Duncan think of Kornet as a rim protector?" });
@@ -158,5 +158,5 @@ const bud = await (await fetch(`${BASE}/api/chat/budget`, { headers: { cookie: d
 const ex = await (await fetch(`${BASE}/api/chat/export?limit=2`, { headers: { authorization: `Bearer ${INGEST}` } })).json(); ok(ex.length === 2 && ex[0].trace, "export route returns full traces for the quality loop");
 // account page: Daston can set Deanna's password, Deanna cannot set his
 ok((await post("/account/password", { for: "daston", pw: "hackhack123" }, nCookie, "application/x-www-form-urlencoded")).status === 403, "Deanna cannot change Daston's password");
-ok((await post("/account/password", { for: "deanna", pw: "newpass-0001" }, dCookie, "application/x-www-form-urlencoded")).status === 302 && !!(await login("deanna", "newpass-0001")), "Daston can set Deanna's password");
+ok((await post("/account/password", { for: "deanna", now: "daston-pass-1", pw: "newpass-0001" }, dCookie, "application/x-www-form-urlencoded")).status === 302 && !!(await login("deanna", "newpass-0001")), "Daston can set Deanna's password");
 mock.close(); process.exit(fails ? 1 : 0);

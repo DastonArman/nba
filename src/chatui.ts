@@ -268,9 +268,9 @@ export function sharedPage(r: SharedRun, open = true) {
 }
 
 export function accountPage(user: { id: string; name: string }, setFor: { id: string; name: string; has: boolean }[], msg = "", alerts: { html: string; script: string } | null = null) {
-  const admin = user.id === "daston";
+  const admin = user.id === "daston", now = `<input type="password" name="now" placeholder="Your password now" required autocomplete="current-password" style="margin-bottom:10px">`;
   return page("Account", `${nav("none")}<h1>${esc(user.name)}</h1>${msg ? `<p class="warn">${esc(msg)}</p>` : ""}
-${alerts?.html ?? ""}<h2>Your password</h2><form method="post" action="/account/password"><input type="hidden" name="for" value="${esc(user.id)}"><input type="password" name="pw" placeholder="New password (8+ characters)" required minlength="8" autocomplete="new-password"><div class="row"><button>Save</button></div></form>
-${admin ? setFor.filter((u) => u.id !== user.id).map((u) => `<h2>${esc(u.name)}'s password ${u.has ? "" : "(not set)"}</h2><form method="post" action="/account/password"><input type="hidden" name="for" value="${esc(u.id)}"><input type="password" name="pw" placeholder="New password for ${esc(u.name)}" required minlength="8" autocomplete="new-password"><div class="row"><button>Set</button></div></form>`).join("") : ""}
+${alerts?.html ?? ""}<h2>Your password</h2><form method="post" action="/account/password"><input type="hidden" name="for" value="${esc(user.id)}">${now}<input type="password" name="pw" placeholder="New password (8+ characters)" required minlength="8" autocomplete="new-password"><div class="row"><button>Save</button></div></form>
+${admin ? setFor.filter((u) => u.id !== user.id).map((u) => `<h2>${esc(u.name)}'s password ${u.has ? "" : "(not set)"}</h2><form method="post" action="/account/password"><input type="hidden" name="for" value="${esc(u.id)}">${now}<input type="password" name="pw" placeholder="New password for ${esc(u.name)}" required minlength="8" autocomplete="new-password"><div class="row"><button>Set</button></div></form>`).join("") : ""}
 <p style="margin-top:28px"><a class="btn ghost" href="/logout">Sign out</a></p>`, alerts ? { css: ALERT_CSS, script: alerts.script } : {});
 }

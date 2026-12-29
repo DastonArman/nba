@@ -8,16 +8,17 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { engine, launch } from "./browser.mjs";
+import { rules } from "./pages-server.mjs";
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
-const P = { "/": file("home"), "/news": file("news"), "/hurt": file("hurt"), "/offline": file("offline/index"), "/ask": file("ask"), "/stats": file("stats"), "/stats/teams": file("teams"), "/stats/players": file("players"), "/stats/awards": file("awards"), "/stats/with": file("with"), "/award/mvp": file("award"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
+const P = { "/": file("home"), "/news": file("news"), "/hurt": file("hurt"), "/offline": file("offline/index"), "/ask": file("ask"), "/stats": file("stats"), "/stats/teams": file("teams"), "/stats/players": file("players"), "/stats/awards": file("awards"), "/stats/with": file("with"), "/award/mvp": file("award"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page[^>]*>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const WEEK = JSON.parse(readFileSync(`${dir}/week.json`, "utf8"));
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
-let noweek = false, grow = "", told = [], asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, extra = "", posts = [];
+let noweek = false, grow = "", told = [], asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, whose = "daston", extra = "", posts = [];
 const server = createServer((req, res) => {
   const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy(); if (hang) return;
-  const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...more }); res.end(body); };
+  const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...(type === "text/html" ? { "x-who": whose, ...rules(dir, String(body)) } : {}), ...more }); res.end(body); };
   if (path === "/api/live/week") return noweek ? (res.writeHead(500), res.end()) : send(JSON.stringify(WEEK), "application/json");
   if (path === "/sw.js" && worker) return send(readFileSync(`${dir}/${worker}`, "utf8"), "text/javascript", { "cache-control": "no-cache" });
   if (path === "/login" && req.method === "POST") posts.push(path); if (path === "/login" || path === "/logout") { res.writeHead(302, { location: "/" }); return res.end(); }
@@ -42,7 +43,7 @@ let wrong = []; const ok = (c, m, x = "") => { n++; if (!c) wrong.push(`${m} ${x
 const soon = async (f) => { for (let i = 0; i < 80; i++) { if (await f()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
 /** One visit: a phone, opened on a page, marked so that a reload is noticed. */
 async function visit(path = "/", o = {}) {
-  hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0; worker = o.worker ?? ""; hang = false; extra = ""; posts = []; icon = !!o.icon; // opened from the home screen, which Chromium can't pretend
+  hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0; worker = o.worker ?? ""; hang = false; whose = "daston"; extra = ""; posts = []; icon = !!o.icon; // opened from the home screen, which Chromium can't pretend
  
   const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(engine === "webkit" ? 15000 : 5000);
   p.on("pageerror", (e) => { if (!/^(TypeError: )?Load failed|^\/localhost:\S+$|ViewTransition opt-in disabled$/.test(e.message)) errors.push(e.message); }); if (o.clock) await p.clock.install(); // Safari's engine calls every request cut off by a lost signal an error of the page; Chromium does the same when a full load goes from a page with the browser's own fade to one without it (`topColor`), even between two empty pages, and src/phone.ts leaves it out too
@@ -133,6 +134,14 @@ const tests = {
     await p.evaluate(() => { document.querySelector("main .hero").insertAdjacentHTML("afterend", '<a id="tonews" href="/news">News</a>'); document.querySelector("#tonews").click(); }); await p.waitForFunction(() => location.pathname === "/news"); await p.evaluate(() => { document.querySelector('.tabs a[href="/"]').click(); }); await t.at("/"); await p.waitForTimeout(700);
     ok(await p.evaluate(() => !!document.querySelector("#days") && !document.getElementById("clock").style.background) && await color() !== blue && await t.on() === "Games", "a tap before the slide goes where it says"); await p.goBack(); await t.at("/news"); await p.waitForTimeout(500); ok(await p.locator("#nl").count() === 1 && await t.same(), "and going back still works"); await t.done();
   },
+  /** Text that got onto a page as code, in spite of the escaping: it must not run on a tap either, and the page's own script still must (found in the review of Dec 29 2026). */
+  async "a script that isn't ours never runs"() {
+    const was = P["/news"]; P["/news"] = was.replace(/(<main[^>]*>)/, '$1<script data-page>window.bad=1</script><script data-page nonce="guess">window.bad=2</script><img src="/f/none" onerror="window.bad=3">');
+    try { const t = await visit("/"), { p } = t; await p.locator('.tabs a[href="/news"]').click(); await t.at("/news"); await p.waitForTimeout(600);
+      ok(P["/news"] !== was && await p.locator('main img[src="/f/none"]').count() === 1, "the planted text is on the page"); ok(await p.evaluate(() => window.bad === undefined), "after a tap", await p.evaluate(() => window.bad)); ok(await t.same(), "and the page didn't reload"); await p.context().close();
+      const s = await visit("/news"); await s.p.waitForTimeout(400); ok(await s.p.evaluate(() => window.bad === undefined), "opened directly"); await s.p.context().close();
+    } finally { P["/news"] = was; }
+  },
   /** Pull to refresh (src/motion.ts): one small ball, one fetch, and the page back where it was. */
   async "pull to refresh"() {
     const t = await visit("/", { motion: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
@@ -162,7 +171,7 @@ const tests = {
       ok(await rolled() === (motion ? 1 : 0), `${how}${motion ? "only the digit that changed rolls" : "the number just changes"}`, await rolled()); ok(Math.abs((await top.boundingBox()).x - place.x) < 1.5, `${how}the score stays in its place`);
       ok(await p.locator(".rg").count() === 1, `${how}one ring`); ok(await soon(async () => await top.innerHTML() === "105" && !await busy()), `${how}the score ends as plain text`, await top.innerHTML());
       await again(); await p.waitForTimeout(200); ok(await p.locator(".rg").count() === 1 && !await busy(), `${how}the ring stands still until the game is opened`);
-      await p.route(`**/game/${id}`, (r) => r.fulfill({ contentType: "text/html", body: game.replace('name="build" content="dev"', 'name="build" content="v1"') })); await p.locator(`#live a[href="/game/${id}"]`).click(); await t.at(`/game/${id}`); await p.waitForTimeout(700);
+      await p.route(`**/game/${id}`, (r) => r.fulfill({ contentType: "text/html", headers: rules(dir, game), body: game.replace('name="build" content="dev"', 'name="build" content="v1"') })); await p.locator(`#live a[href="/game/${id}"]`).click(); await t.at(`/game/${id}`); await p.waitForTimeout(700);
       // the graph: put back to an earlier moment, then refreshed
       const cut = await p.evaluate(() => { const l = document.querySelectorAll("#live polyline"), full = l[0].getAttribute("points"); document.querySelectorAll("#live polyline").forEach((x) => x.setAttribute("points", x.getAttribute("points").trim().split(/\s+/).slice(0, -7).join(" "))); return full; });
       const end = () => p.evaluate(() => { const c = document.querySelector(".cv"), q = c.querySelector("polyline").getAttribute("points"), [x, y] = q.trim().split(/\s+/).at(-1).split(",").map(Number), m = c.querySelector(".lb"); return { q, off: Math.abs(parseFloat(m.style.left) * 3 - x) + Math.abs(parseFloat(m.style.top) - y) }; });
@@ -395,6 +404,7 @@ const tests = {
     await p.goto(BASE + "/news"); await p.waitForTimeout(200); await p.goto("about:blank"); build = "v3"; await p.goto(BASE + "/"); await p.waitForTimeout(300); down = true; let loads = 0; p.on("framenavigated", () => loads++); await t.tab("News"); await p.waitForFunction(() => document.getElementById("nosig") && location.pathname === "/news"); await p.waitForTimeout(900); ok(loads <= 2, "a page saved under an older version opens once and doesn't go round in circles", loads); down = false;
     signedOut = true; await p.goto(BASE + "/"); await p.waitForTimeout(200); down = true; await p.goto(BASE + "/"); ok(!await p.locator("#signin").count(), "a sign-in page is never kept as home"); down = false; await p.goto(BASE + "/logout"); await p.waitForTimeout(300); ok(!(await keys()).length, "signing out forgets every page", (await keys()).join()); down = true; await p.goto(BASE + "/"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "so nothing private opens after it"); down = signedOut = false;
     await p.goto(BASE + "/"); await p.waitForTimeout(300); ok((await keys()).includes("/"), "signed in again, it is kept again"); await p.evaluate(() => { const f = document.createElement("form"); f.method = "post"; f.action = "/login"; document.body.append(f); f.submit(); }); await p.waitForTimeout(500); ok(posts.length === 1, "signing in still reaches the site");
+    await p.goto(BASE + "/"); await p.waitForTimeout(300); await p.goto(BASE + "/news"); await p.waitForTimeout(300); ok((await keys()).includes("/") && (await keys()).includes("/news"), "two pages kept"); whose = "nobody"; await p.goto(BASE + "/"); await p.waitForTimeout(400); ok(!(await keys()).some((k) => k.includes("news")), "a sign-in that ended by itself: the last person's pages go, only the new one stays", (await keys()).join()); whose = "daston";
     await p.evaluate(async () => { await fetch("/f/mark.png"); await fetch("/api/taps", { method: "POST", body: "{}" }); }); hits = []; await p.evaluate(() => fetch("/f/mark.png")); ok(!hits.includes("/f/mark.png") && taps.length === 1, "a picture is asked for once, a tap goes straight through");
     worker = "sw-off.js"; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); await has(p, async () => !(await caches.keys()).length, 400); /* up to 20 s: Safari's engine keeps the old worker until the unanswered request above is given up on, GIVE_UP in src/offline.ts */ down = true; ok(await p.goto(BASE + "/").then(() => false, () => true), "switched off, it keeps nothing and steps aside"); await p.context().close();
   },
