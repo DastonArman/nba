@@ -580,7 +580,8 @@
    "pages": ["/api/kb", "/api/jobs", "/api/ingest-claims", "/api/ingest-items"],
    "tests": ["scripts/claims-test.mjs", "scripts/canary-test.ts"],
    "checked": "2026-12-28",
-   "proof": "Read 20 takes from September to December beside their transcript: right person and right meaning in all 20. One summary said \"Guest A\" for a guest we had since named; 688 takes had that (Jared Dubin, John Hollinger, Michael Connor and others), and chat read those lines. Fixed where they are read (saidSummary in src/kbnames.ts), with a test."
+   "proof": "Read 20 takes from September to December beside their transcript: right person and right meaning in all 20. One summary said \"Guest A\" for a guest we had since named; 688 takes had that (Jared Dubin, John Hollinger, Michael Connor and others), and chat read those lines. Fixed where they are read (saidSummary in src/kbnames.ts), with a test.",
+   "bar": 1
   },
   {
    "id": "search",
