@@ -6,16 +6,16 @@ import { shortName } from "./shortnames";
 import { TEAMS_FULL, type Plan } from "./answerplan";
 import { fold } from "./answerpack";
 import type { ShotMap } from "../stats/src/shotmap";
-import { averageOf, leagueStrip, SHOT_AREAS, SHOT_CSS, shotChart, shotAbout, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
+import { averageOf, leagueStrip, SHOT_AREAS, MARK_CSS, placeMark, SHOT_CSS, shotChart, shotAbout, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
 import { teamColor, paceOf, playerGames, teamGames, type PlayerGame, type TeamGame } from "./gamelog";
 import { seasonOf } from "./live";
 import { ASKS_GAME } from "./gamenotes";
 import { nick } from "./rows";
-import { placeIn, teamNumbers, type Counts } from "../stats/src/teamnums";
+import { placeIn, placeOf, teamNumbers, type Counts, type TeamNums } from "../stats/src/teamnums";
 
 type Qs = (sql: string, binds?: unknown[]) => Promise<any[]>;
 export interface Point { x: string; y: number; hi?: boolean; label?: string; /** what the page calls it, when `x` is short for it */ name?: string }
-export interface Chart { form: "line" | "cols" | "rows" | "trend" | "shots"; /** where a player shoots from and how well (form "shots"); `pts` is then his share of shots by area */ shots?: ShotMap; /** game by game (form "trend"); `pts` is then where it started and where it is now */ trend?: Trend; /** the line under a trend's title */ sub?: string; title: string; pts: Point[]; other?: { name: string; pts: Point[] }; name?: string; unit: "" | "%"; dec: number; note?: string; source: string; as_of: string | null; /** the team's color */ color?: string | null }
+export interface Chart { form: "line" | "cols" | "rows" | "trend" | "shots" | "places"; /** teams side by side, each number's place among all of them (form "places"); `pts` is then empty */ places?: { teams: string[]; of: number; rows: { what: string; places: number[] }[] }; /** where a player shoots from and how well (form "shots"); `pts` is then his share of shots by area */ shots?: ShotMap; /** game by game (form "trend"); `pts` is then where it started and where it is now */ trend?: Trend; /** the line under a trend's title */ sub?: string; title: string; pts: Point[]; other?: { name: string; pts: Point[] }; name?: string; unit: "" | "%"; dec: number; note?: string; source: string; as_of: string | null; /** the team's color */ color?: string | null }
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const short = (season: string) => season.slice(2);
@@ -119,16 +119,29 @@ async function playerChart(question: string, name: string, qs: Qs, qk: Qs | null
   return { form, title: `${last}'s points per game by season`, pts: rows.map((r) => ({ x: short(r.s), y: n(r.v.Points) / n(r.v.GamesPlayed) })), unit: "", dec: 0, ...base };
 }
 
+/** What two teams are compared on, in this order. The end he asks about goes first. */
+const VERSUS: [what: string, k: keyof TeamNums][] = [["Point margin", "net"], ["Offense", "off"], ["Defense", "def"], ["Turnovers", "tov"], ["Rebounding", "reb"]];
+/** Two or three teams (four names don't fit a phone): where each stands among all 30, the same places as on their own pages. */
+async function teamPlaces(question: string, teams: string[], qs: Qs): Promise<Chart | null> {
+  if (teams.length > 3) return null;
+  const rows = await qs("SELECT t.name, l.split, l.vals FROM stat_latest l JOIN teams t ON t.team_id=l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.phase='regular' AND l.split IN ('team','opponent') AND l.entity_kind='team' AND l.season=(SELECT MAX(season) FROM stat_latest WHERE source='pbpstats' AND dataset='team_totals')");
+  const own = new Map<string, Counts>(), opp = new Map<string, Counts>(); for (const r of rows) (r.split === "opponent" ? opp : own).set(String(r.name), JSON.parse(r.vals));
+  const all = new Map([...own].map(([name, v]) => [name, teamNumbers(v, opp.get(name) ?? {})])); if (all.size < 25 || !teams.every((t) => all.has(t))) return null;
+  const list = [...all.values()], full = (k: keyof TeamNums) => list.every((n) => Number.isFinite(n[k])), first = DEF.test(question) ? "def" : OFF.test(question) ? "off" : null;
+  const at = await asOf(qs, "pbpstats", "team_totals"), names = teams.map((t) => nick({ short: /Trail Blazers$/.test(t) ? "Trail Blazers" : t.split(" ").pop()! }));
+  return { form: "places", title: `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}, place by place`, sub: `Out of ${all.size} teams, this season through ${niceDate(at)}. #1 is best.`, pts: [], unit: "", dec: 0, source: "PBPStats", as_of: at,
+    places: { teams: names, of: all.size, rows: VERSUS.filter(([, k]) => full(k)).sort((a, b) => +(b[1] === first) - +(a[1] === first)).map(([what, k]) => ({ what, places: teams.map((t) => placeOf(list, all.get(t)!, k)) })) } };
+}
+
 async function teamChart(question: string, teams: string[], qs: Qs, qk: Qs | null): Promise<Chart | null> {
+  if (teams.length > 1) return teamPlaces(question, teams, qs);
   const def = DEF.test(question), off = !def && OFF.test(question);
   const rows = await qs("SELECT t.name, t.abbr, t.espn_id, l.vals FROM stat_latest l JOIN teams t ON t.team_id=l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.phase='regular' AND l.split='team' AND l.entity_kind='team' AND l.season=(SELECT MAX(season) FROM stat_latest WHERE source='pbpstats' AND dataset='team_totals')");
   const all = rows.map((r) => { const v = JSON.parse(r.vals), o = (n(v.Points) / n(v.OffPoss)) * 100, d = (n(v.OpponentPoints) / n(v.DefPoss)) * 100; return { x: String(r.abbr), name: nick({ short: /Trail Blazers$/.test(r.name) ? "Trail Blazers" : String(r.name).split(" ").pop()! }), y: def ? d : off ? o : o - d, hi: teams.includes(r.name) }; }).filter((p) => Number.isFinite(p.y)).sort((a, b) => (def ? a.y - b.y : b.y - a.y));
   if (all.length < 25 || !all.some((p) => p.hi)) return null;
   const pts = all.map((p, i) => ({ ...p, label: p.hi ? `${p.x}, ${ordinal(i + 1)}` : undefined })), at = await asOf(qs, "pbpstats", "team_totals");
   const mine = pts.filter((p) => p.hi), what = def ? "defense" : off ? "offense" : "point margin", label = def ? "Points allowed per 100 possessions" : off ? "Points scored per 100 possessions" : "Point margin per 100 possessions";
-  if (mine.length === 1) return { form: "cols", title: `${mine[0].name} ${what}: ${ordinal(pts.indexOf(mine[0]) + 1)} of ${pts.length}`, sub: `${label}, this season through ${niceDate(at)}. ${def ? "Lower" : "Higher"} is better.`, pts, unit: "", dec: 0, source: "PBPStats", as_of: at, color: qk ? await teamColor(qk, String(rows.find((r) => r.name === teams[0])?.espn_id ?? "")) : null };
-  if (def || off) { const mid = pts.reduce((a, p) => a + p.y, 0) / pts.length; for (const p of pts) p.y -= mid; } // a bar from zero would hide every difference
-  return { form: "cols", title: def ? "Points allowed per 100 possessions, compared with league average" : off ? "Points scored per 100 possessions, compared with league average" : "Points better or worse than opponents per 100 possessions", pts, unit: "", dec: 0, note: `All 30 teams this season, best to worst.${def ? " Lower is better." : ""}`, source: "PBPStats", as_of: at };
+  return { form: "cols", title: `${mine[0].name} ${what}: ${ordinal(pts.indexOf(mine[0]) + 1)} of ${pts.length}`, sub: `${label}, this season through ${niceDate(at)}. ${def ? "Lower" : "Higher"} is better.`, pts, unit: "", dec: 0, source: "PBPStats", as_of: at, color: qk ? await teamColor(qk, String(rows.find((r) => r.name === teams[0])?.espn_id ?? "")) : null };
 }
 
 async function bestPlayers(qs: Qs): Promise<Chart | null> {
@@ -140,7 +153,7 @@ const ordinal = (i: number) => `${i}${i % 100 > 10 && i % 100 < 14 ? "th" : ["th
 /** What the chart shows, for the writer, so the words never contradict it ("no past seasons to compare" above a ten-season chart did happen). */
 export function chartNote(c: Chart): { title: string; text: string } {
   const f = (p: Point) => `${p.x} ${p.y.toFixed(c.dec)}${c.unit}`, hi = c.pts.filter((p) => p.hi && p.label);
-  const main = c.shots ? shotsSaid(c.shots) : hi.length ? hi.map((p) => `${p.label}: ${p.y.toFixed(1)}${c.unit}`).join("; ") : c.pts.map(f).join(", ");
+  const main = c.places ? c.places.rows.map((r) => `${r.what}: ${r.places.map((p, i) => `${c.places!.teams[i]} ${ordinal(p)}`).join(", ")}`).join("; ") : c.shots ? shotsSaid(c.shots) : hi.length ? hi.map((p) => `${p.label}: ${p.y.toFixed(1)}${c.unit}`).join("; ") : c.pts.map(f).join(", ");
   return { title: "Chart shown under your answer", text: `${c.title}. ${c.trend ? `${c.sub} A dot for each game and a line for the average of the last ${TREND_OVER}. ` : ""}${c.name ? `${c.name}: ` : ""}${main}.${c.other ? ` ${c.other.name}: ${c.other.pts.map(f).join(", ")}.` : ""}${c.note ? ` ${c.note}` : ""} Source: ${c.source}. The reader sees it, so use what it shows if it matters, don't list its numbers, and never say this comparison is missing.` };
 }
 
@@ -153,9 +166,10 @@ const house = (title: string, sub: string, t: Trend, foot: string) => `<figure c
 export function chartSvg(c: Chart): string {
   const through = niceDate(c.as_of), credit = `${c.source}${through && c.form === "line" ? `, through ${through}` : ""}.`;
   if (c.shots) return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? "")}</p>${shotChart(c.shots)}<div class="chn">${esc(credit)}</div></figure>`;
+  if (c.places) return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? "")}</p><table class="vs${c.places.teams.length > 2 ? " v3" : ""}"><tr><td></td>${c.places.teams.map((t) => `<th scope="col">${esc(t)}</th>`).join("")}</tr>${c.places.rows.map((r) => `<tr><th scope="row">${esc(r.what)}</th>${r.places.map((p) => `<td>${placeMark(p, c.places!.of)}</td>`).join("")}</tr>`).join("")}</table><div class="chn">${esc(credit)}</div></figure>`;
   if (c.trend) return house(c.title, c.sub ?? "", c.trend, `${c.note ? `${c.note} ` : ""}${credit}`);
   if (c.form === "line" && c.pts.length > 1) return house(c.title, `20${c.pts[0].x} to 20${c.pts[c.pts.length - 1].x}.`, { seasons: true, pts: c.pts.map((p) => ({ at: p.x, n: p.y })), pct: c.unit === "%", dec: c.dec, span: c.dec ? 4 : c.unit === "%" ? 10 : 12, color: c.color, label: c.title, ref: c.other ? { name: "league", v: c.other.pts.map((p) => p.y) } : null }, `${c.note ? `${c.note} ` : ""}${credit}`);
-  // one team against the rest: the house drawing, for answers saved before it too. Two teams side by side are still columns
+  // one team against the rest: the house drawing, for answers saved before it too. Two teams in an answer saved before Dec 29 2026 are still columns
   if (c.form === "cols" && c.pts.length > 25 && c.pts.filter((p) => p.hi).length === 1) { const name = (p: Point) => p.name ?? p.x, me = c.pts.find((p) => p.hi)!;
     return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? `${(me.label ?? me.x)} of ${c.pts.length}, this season${through ? ` through ${through}` : ""}.${/Lower is better/.test(c.note ?? "") ? " Lower is better." : ""}`)}</p>${leagueStrip({ rows: c.pts.map((p) => [name(p), p.y]), me: name(me), color: c.color, signed: c.pts.some((p) => p.y < 0), label: c.title })}<div class="chn">${esc(credit)}</div></figure>`; }
   const f = (y: number, sign = false) => `${sign && Number(y.toFixed(c.dec)) > 0 ? "+" : ""}${y.toFixed(c.dec).replace(/^-(0(\.0+)?)$/, "$1")}${c.unit}`, W = 420, A = "var(--acc,#b5541c)", M = "var(--mut,#75695a)";
@@ -182,4 +196,4 @@ export function chartSvg(c: Chart): string {
   const d = niceDate(c.as_of), alt = `${c.title}: ${c.pts.map((p) => `${p.x} ${f(p.y)}`).join(", ")}`;
   return `<figure class="ch"><figcaption>${esc(c.title)}</figcaption>${key}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(alt)}">${g}</svg><div class="chn">${c.note ? `${esc(c.note)} ` : ""}${esc(c.source)}${d ? `, through ${d}` : ""}.</div></figure>`;
 }
-export const CHART_CSS = `${STRIP_CSS}${TREND_CSS}${SHOT_CSS}.ch.hc{max-width:560px}.hc .chn{font-size:14px}.ch.hc figcaption{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0;text-wrap:balance}.chs{color:var(--mut);font-size:15px;line-height:1.4;margin:4px 0 10px}.ch{margin:18px 0 6px;max-width:460px}.ch figcaption{font-weight:650;font-size:15px;margin-bottom:6px}.ch>svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}.chk,.chn{font-size:13px;color:var(--mut,#75695a)}.chk{margin-bottom:6px}.chn{margin-top:6px}`;
+export const CHART_CSS = `${STRIP_CSS}${TREND_CSS}${SHOT_CSS}${MARK_CSS}.vs{width:100%;border-collapse:collapse;font-size:16px}.vs th,.vs td{border:0;font-size:16px;padding:7px 0;background:none;text-align:center;font-weight:400;color:var(--fg)}.vs tr:first-child th{font-weight:600}.v3 tr:first-child th{font-size:13px}.vs th[scope=row]{text-align:left}.vs tr+tr{border-top:1px solid var(--line)}.ch.hc{max-width:560px}.hc .chn{font-size:14px}.ch.hc figcaption{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0;text-wrap:balance}.chs{color:var(--mut);font-size:15px;line-height:1.4;margin:4px 0 10px}.ch{margin:18px 0 6px;max-width:460px}.ch figcaption{font-weight:650;font-size:15px;margin-bottom:6px}.ch>svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}.chk,.chn{font-size:13px;color:var(--mut,#75695a)}.chk{margin-bottom:6px}.chn{margin-top:6px}`;
