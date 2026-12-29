@@ -1,22 +1,20 @@
 /**
  * How good each team is with everyone in, and with the men it really has at the moment: two of the four rankings Daston asked for (Dec 29 2026). The first, "so far this season", is src/rankings.ts; the last, title chances, is src/titleodds.ts.
  * full = the healthy rating from src/teamrating.ts, plus regulars the season's numbers have hardly seen (under five games, like Holmgren this season). now = full minus what today's absences cost.
- * An absence counts once a man has missed two games in a row, or when ESPN speaks of weeks or the season. One night off belongs in that game's margin (`paperOf`), not in a ranking: on Dec 27 2026 three
- * Thunder regulars sat one game, and with that list the Thunder would have been last. No cap on the sum: on 4,572 past games (stand-in ratings), lists of 12 points or more said 14.6 and really cost 13.2 +/- 0.9.
+ * Everyone on today's list counts, a man missing just one game too: Daston's pick, Dec 29 2026 ("Yes, everyone on today's list", over our rule of two games missed), knowing that teams then jump for a day. Questionable is half.
+ * No cap on the sum: on 4,572 past games (stand-in ratings), lists of 12 points or more said 14.6 and really cost 13.2 +/- 0.9.
  * The list is today's injury report, never a past game's. Worked out by the cron into kb_report, so no page waits. $0: database reads.
  */
 import type { Env } from "./ingest";
 import { availOf, manCost, seasonFor, type Avail, type Q } from "./livepack";
 import { rateTeams, seasonGames, worth } from "./teamrating";
 
-export interface Absent { name: string; avail: Avail; worth: number; missed: number; /** points taken off; 0 = listed, but not counted */ cost: number }
+export interface Absent { name: string; avail: Avail; worth: number; missed: number; /** points taken off; 0 = listed, but expected to play */ cost: number }
 export interface TeamNow { abbr: string; full: number; now: number; men: Absent[] }
 export interface TeamsNow { v: number; at: string; season: string; teams: TeamNow[] }
-const NOW_V = 1, KEY = "teams:now", MISSED = 2, FEW = 5, HALF_DAY = 12 * 3600_000;
+const NOW_V = 2, KEY = "teams:now", FEW = 5, HALF_DAY = 12 * 3600_000;
 /** Last season's games and minutes that make a man a regular while this season has hardly seen him. */
 const LAST_GAMES = 20, LAST_MIN = 12;
-/** ESPN's note speaks of weeks or longer. */
-export const longOut = (note: string) => /\b(?:weeks?|months?|indefinitely|season-ending|surgery|torn|ruptured|fractured?)\b|\b(?:remainder|rest|end) of the (?:regular |\d{4}-\d{2} )?season/i.test(note);
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string; prev: string }, now: Date): Promise<TeamsNow> {
@@ -36,7 +34,7 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
       const w = t.regulars.get(r.pid) ?? (few ? value(r.pid, r.lm / r.lg) : 0); if (few) full += w;
       if (!r.status || !w) continue;
       const avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed);
-      men.push({ name: r.name, avail, worth: r2(w), missed, cost: missed >= MISSED || longOut(String(r.c ?? "")) ? r2(manCost({ avail, worth: w, played: 1 })) : 0 });
+      men.push({ name: r.name, avail, worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })) });
     }
     return { abbr: abbr.get(id)!, full: r2(full), now: r2(full - men.reduce((s, m) => s + m.cost, 0)), men: men.sort((a, b) => b.worth - a.worth) };
   });
