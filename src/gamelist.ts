@@ -7,7 +7,7 @@
  * Our picks come from src/picks.ts, the stars (biggest first, never re-sorted here) from src/stars.ts, and what a tap teaches from src/taps.ts. This file only draws.
  */
 import { COMEBACK_JS } from "./comeback";
-import { groupsOf, nowOf, type Placed } from "./gamenow";
+import { groupsOf, nowOf, type Groups, type Placed } from "./gamenow";
 import { normBare } from "../stats/src/links";
 import type { GameRow, LiveGame } from "./live";
 import { isOurs, type Today } from "./picks";
@@ -64,15 +64,27 @@ export function comingUp(games: GameRow[], today: Today | null, who: string | nu
 }
 type Full = Map<string, Pick<LiveGame, "why" | "players">>;
 /** A team's stars in a game that has started. The box score beats the injury report: someone with minutes is playing, and someone without any after a quarter isn't. */
-function starsIn(g: GameRow, s: "home" | "away", today: Today | null, full: Full): Star[] {
+export function starsIn(g: GameRow, s: "home" | "away", today: Today | null, full: Full): Star[] {
   const l = today?.stars[g[s].id] ?? [], f = full.get(g.id), box = f?.players.filter((p) => p.side === s && p.min > 0) ?? []; if (!box.length) return l;
   const in_ = new Set(box.map((p) => normBare(p.full))), known = g.state === "post" || (f!.why?.diff.at(-1)?.x ?? 0) >= 720;
   return l.map((m) => (in_.has(normBare(m.name)) ? { ...m, playing: "playing" } : known ? { ...m, playing: "out" } : m));
 }
 /** ESPN's "10:01 - 4th" as "4th, 10:01". */
-const clockOf = (g: GameRow) => (g.state === "post" ? g.detail.replace("/", ", ") || "Final" : g.detail.trim().replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half").replace(/^end of /i, "End "));
+export const clockOf = (g: GameRow) => (g.state === "post" ? g.detail.replace("/", ", ") || "Final" : g.detail.trim().replace(/^(.+?) - (.+)$/, "$2, $1").replace(/^halftime$/i, "Half").replace(/^end of /i, "End "));
 const score = (g: GameRow, s: "home" | "away") => `<strong${g[s].score < g[s === "home" ? "away" : "home"].score ? ' class="lo"' : ""}>${g[s].score}</strong>`;
 
+/** Every game in its group, and whether its ball is orange if nobody taps (`sure`). Home and the iPhone widget (src/gamewidget.ts) both read this, so they never sort a night differently. `keep` is explained at `onNow`. */
+export function placeAll(games: GameRow[], today: Today | null, full: Full, who: string | null, keep: string | null = null): { s: Groups<GameRow>; sure: (g: GameRow) => boolean } {
+  const kept = new Map((keep ?? "").split(",").filter((k) => /^\d{6,12}:[0-3]$/.test(k)).map((k) => [k.split(":")[0], +k.slice(-1)]));
+  const place = (g: GameRow): Placed<GameRow> => { const k = kept.get(g.id), p = today?.picks.get(g.id), dark = tvChips(g).cantWatch, t = said(today?.taps.get(g.id), who), yes = t === 1, win = g.home.score > g.away.score ? "home" : "away";
+    const without = g.state === "post" ? starsIn(g, win, today, full).filter((m) => m.playing === "out" && m.power >= 4).slice(0, 2).map((m) => m.short) : [];
+    return { g, now: g.state === "pre" ? null : nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null, without), held: g.state === "in" && k !== undefined && k > 1 ? k === 3 : undefined, want: g.state === "pre" && k !== undefined && k < 2 ? k === 1 : t ? yes : isOurs(g, today?.picks, games.length), yes, no: t === -1, dark, score: p?.score ?? 0 }; };
+  // a game on now that nobody tapped has an orange ball exactly while it is under Watch: a close finish lights it, a blowout puts it out
+  const s = groupsOf(games.map(place));
+  // orange with nobody's tap: once someone has tapped, what our pick alone would say, so taking a tap back doesn't leave a ball that goes out by itself later
+  const sure = (g: GameRow) => { return g.state === "in" && (said(today?.taps.get(g.id), who) ? isOurs(g, today?.picks, games.length) && !nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null).gone : s.live.some((x) => x.g === g)); };
+  return { s, sure };
+}
 /**
  * Home once a game has started (Daston, Dec 28 2026, "Scores and stars", over the same thing in sentences): what to watch now and later, what is unexpected, then the rest as plain scores.
  * It has to work for someone who never tapped a game, so our picks stand in. What is said about a game, and its group, come from src/gamenow.ts. No graphs here: they are on each game's page.
@@ -80,14 +92,8 @@ const score = (g: GameRow, s: "home" | "away") => `<strong${g[s].score < g[s ===
  * `keep` = games tapped during this visit ("id:1,id:0", or 3 and 2 for a game already on): each stays in the group it was tapped in (1 and 3 = under Watch) until the page is opened again, so the next refresh doesn't move it from under a thumb.
  */
 export function onNow(games: GameRow[], today: Today | null, full: Full, who: string | null, keep: string | null = null): string {
-  const kept = new Map((keep ?? "").split(",").filter((k) => /^\d{6,12}:[0-3]$/.test(k)).map((k) => [k.split(":")[0], +k.slice(-1)]));
-  const place = (g: GameRow): Placed<GameRow> => { const k = kept.get(g.id), p = today?.picks.get(g.id), dark = tvChips(g).cantWatch, t = said(today?.taps.get(g.id), who), yes = t === 1, win = g.home.score > g.away.score ? "home" : "away";
-    const without = g.state === "post" ? starsIn(g, win, today, full).filter((m) => m.playing === "out" && m.power >= 4).slice(0, 2).map((m) => m.short) : [];
-    return { g, now: g.state === "pre" ? null : nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null, without), held: g.state === "in" && k !== undefined && k > 1 ? k === 3 : undefined, want: g.state === "pre" && k !== undefined && k < 2 ? k === 1 : t ? yes : isOurs(g, today?.picks, games.length), yes, no: t === -1, dark, score: p?.score ?? 0 }; };
-  // a game on now that nobody tapped has an orange ball exactly while it is under Watch: a close finish lights it, a blowout puts it out
-  const s = groupsOf(games.map(place)), head = (t: string, pose?: Pose) => (pose ? lionHead(t, pose) : `<h2 class="gh">${t}</h2>`), over = games.every((g) => g.state === "post");
-  // orange with nobody's tap: once someone has tapped, what our pick alone would say, so taking a tap back doesn't leave a ball that goes out by itself later
-  const sure = (g: GameRow) => { return g.state === "in" && (said(today?.taps.get(g.id), who) ? isOurs(g, today?.picks, games.length) && !nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null).gone : s.live.some((x) => x.g === g)); };
+  const { s, sure } = placeAll(games, today, full, who, keep);
+  const head = (t: string, pose?: Pose) => (pose ? lionHead(t, pose) : `<h2 class="gh">${t}</h2>`), over = games.every((g) => g.state === "post");
   const row = (g: GameRow, link: string, odd = false) => { const t = ball(g, sure(g), today, who); return `<div class="on${t.cls}"${t.attrs}${odd ? ' data-odd="1"' : ""}>${link}${t.html}</div>`; };
   const card = ({ g, now, dark }: Placed<GameRow>) => { const ink = inksOf(g), tv = tvChips(g), team = (t: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[t])}<b>${esc(nick(g[t]))}</b>${score(g, t)}</span><span class="ps">${starList(starsIn(g, t, today, full))}</span></span>`, where = dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
     return row(g, `<a class="wc" href="/game/${esc(g.id)}">${now?.text ? `<b class="wh">${esc(now.text)}</b>` : ""}${team("away")}${team("home")}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></a>`, !!now?.odd); };

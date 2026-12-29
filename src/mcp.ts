@@ -1,7 +1,8 @@
 import { NOT_IN_LIBRARY, searchSegments } from "./contract";
 import { KB_TOOLS, KB_TOOL_NAMES, runKbTool } from "./kbtools";
 import type { Env } from "./ingest";
-import { bearerOk } from "./oauth";
+import { ownerOf } from "./oauth";
+import { MARK_TOOL, TONIGHT_TOOL, mark, tonight } from "./gamewidget";
 import { GET_EVIDENCE_TOOL, getEvidence, toolsMode } from "./kbevidence";
 import { QUERY_STATS_TOOL, queryStats } from "./kbstats";
 import { freshness } from "../stats/src/freshness";
@@ -61,7 +62,10 @@ type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; par
 const ok = (id: Rpc["id"], result: unknown) => ({ jsonrpc: "2.0", id, result });
 const bad = (id: Rpc["id"], code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
-async function handle(env: Env, m: Rpc): Promise<unknown | null> {
+/** Only for the connector, never for the site's own chat. A connection that belongs to nobody isn't shown the one that saves. */
+const gameTools = (who: string | null) => (who ? [TONIGHT_TOOL, MARK_TOOL] : [TONIGHT_TOOL]);
+
+async function handle(env: Env, m: Rpc, who: string | null): Promise<unknown | null> {
   if (m.jsonrpc !== "2.0" || typeof m.method !== "string") return bad(m.id, -32600, "Invalid Request");
   const isNote = m.id === undefined;
   switch (m.method) {
@@ -70,11 +74,13 @@ async function handle(env: Env, m: Rpc): Promise<unknown | null> {
       return ok(m.id, { protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: "nba-kb", version: "0.1.0" }, instructions: (await toolsMode(env)) === "legacy" ? INSTRUCTIONS_LEGACY : INSTRUCTIONS_EVIDENCE });
     }
     case "ping": return ok(m.id, {});
-    case "tools/list": return ok(m.id, { tools: await visibleTools(env) });
+    case "tools/list": return ok(m.id, { tools: [...(await visibleTools(env)), ...gameTools(who)] });
     case "tools/call": {
       const name = String(m.params?.name ?? ""), a = (m.params?.arguments ?? {}) as Record<string, unknown>;
       const t0 = Date.now();
       try {
+        // not in the usage log: the widget asks every few minutes all night
+        if (name === TONIGHT_TOOL.name || name === MARK_TOOL.name) { const out = name === MARK_TOOL.name ? await mark(env, who, a) : await tonight(env, who); return ok(m.id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, isError: false }); }
         if (name !== "log_answer" && !(await visibleTools(env)).some((t) => t.name === name)) return bad(m.id, -32602, `Unknown tool: ${name}` + (["lookup_entity", "query_positions", "search_corpus", "search_segments", "source_status"].includes(name) ? " (use get_evidence; source list: browse with sources=true)" : ""));
         let out: unknown;
         if (name === "log_answer") { out = await logAnswer(env, a); return ok(m.id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, isError: false }); }
@@ -108,7 +114,8 @@ function originOk(req: Request): boolean {
 export async function mcpRoute(req: Request, env: Env): Promise<Response> {
   const origin = new URL(req.url).origin;
   if (!originOk(req)) return new Response("forbidden origin", { status: 403 });
-  if (!(await bearerOk(req, env)))
+  const owner = await ownerOf(req, env);
+  if (!owner)
     return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": `Bearer realm="nba-kb", resource_metadata="${origin}/.well-known/oauth-protected-resource"` } });
   if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { allow: "POST" } });
   const body = await req.json().catch(() => undefined) as Rpc | Rpc[] | undefined;
@@ -116,7 +123,7 @@ export async function mcpRoute(req: Request, env: Env): Promise<Response> {
   const batch = Array.isArray(body);
   const msgs = batch ? body : [body];
   if (!msgs.length || msgs.length > 20) return Response.json(bad(null, -32600, "Invalid Request"), { status: 400 });
-  const outs = (await Promise.all(msgs.map((m) => handle(env, m)))).filter((x) => x !== null);
+  const outs = (await Promise.all(msgs.map((m) => handle(env, m, owner.who)))).filter((x) => x !== null);
   if (!outs.length) return new Response(null, { status: 202 });
   return Response.json(batch ? outs : outs[0]);
 }
