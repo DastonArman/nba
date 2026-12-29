@@ -35,6 +35,13 @@ export const TEAM = {
   ftr: [FTA, "Free throws they take for every 100 shots."], oftr: [OPP(FTA), "Free throws opponents take for every 100 shots. Lower is better."],
 } as const satisfies Record<TeamKey, Named>;
 
+/** The ratings that carry a name of their own, always called by it (Daston, Dec 29 2026: "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not "Overall" or something)"). Never "overall", "impact" or "one model" in its place. */
+const EPM = "Points his team gains per 100 possessions with him instead of an average player", DPM = "An estimate of how many points per 100 possessions he adds right now, compared with an average player";
+export const METRIC = {
+  epm: ["EPM", `${EPM}. From Dunks & Threes.`], oepm: ["Off. EPM", `${EPM}, counting only offense. From Dunks & Threes.`], depm: ["Def. EPM", `${EPM}, counting only defense. From Dunks & Threes.`],
+  darko: ["DARKO", `${DPM}.`], odarko: ["Off. DARKO", `${DPM}, counting only offense.`], ddarko: ["Def. DARKO", `${DPM}, counting only defense.`],
+} as const satisfies Record<string, Named>;
+
 /** The table of both ends: one name for a row, and what it means at each end. */
 export const ENDS: readonly (readonly [name: string, means: string, offense: TeamKey, defense: TeamKey])[] = [
   [TS, "True shooting. What a team makes of its shots, with threes and free throws counted. On defense: how low they hold opponents.", "ts", "ots"],
