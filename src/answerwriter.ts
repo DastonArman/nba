@@ -8,6 +8,7 @@ import { aiOf } from "./spend";
 import { sentWindow } from "./kbtools";
 import { getSetting } from "./jobs";
 import { callHaiku } from "./livepre";
+import { EARLY, EVENT, isFresh } from "./freshnews";
 import { FROM_WEB, isOff } from "./offcourt";
 import { BEHIND, DIRECT, isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
 import { byTheme, GROUPED } from "./answertheme";
@@ -59,7 +60,9 @@ export function keepPicked(pack: AnswerPack, nums: unknown[]): AnswerPack {
   const direct = pack.passages.map((p, i) => [p.score, i + 1, p.why] as const).filter(([, , why]) => why === DIRECT).sort((a, b) => b[0] - a[0]).slice(0, 5).map(([, n]) => n);
   const behind = pack.passages.map((p, i) => (p.why === BEHIND && !p.gist ? i + 1 : 0)).filter(Boolean); // asked why: what the last answer stood on has to be there
   const off = pack.passages.map((p, i) => [p.score, i + 1, p.why] as const).filter(([, , why]) => isOff(why)).sort((a, b) => b[0] - a[0]), offKeep = [...off.filter(([, , why]) => why === FROM_WEB), ...off.filter(([, , why]) => why !== FROM_WEB).slice(0, 6)].map(([, n]) => n); // the picker reads for basketball: it had the Murray report on Fears and left it out (Dec 27 2026)
-  const keep = new Set([...at, ...direct, ...behind, ...offKeep]);
+  // fresh news: the report, the web's first reactions, and the eight who came closest to the deal or have reacted since
+  const news = pack.passages.map((p, i) => [p.score, i + 1, p.why] as const).filter(([, n, why]) => isFresh(why) && !pack.passages[n - 1].gist).sort((a, b) => b[0] - a[0]), newsKeep = [...news.filter(([, , why]) => why === EVENT || why === EARLY), ...news.filter(([, , why]) => why !== EVENT && why !== EARLY).slice(0, 8)].map(([, n]) => n);
+  const keep = new Set([...at, ...direct, ...behind, ...offKeep, ...newsKeep]);
   return byTheme({ ...pack, thin: isThin(pack), passages: pack.passages.filter((_, i) => keep.has(i + 1)), notes: pack.notes.filter((n) => n.title !== GROUPED) });
 }
 

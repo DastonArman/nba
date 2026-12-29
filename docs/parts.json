@@ -513,6 +513,35 @@
   ]
  },
   {
+   "id": "early",
+   "name": "Early read on news that just broke",
+   "kind": "answer",
+   "state": "below",
+   "checked": "2026-12-29",
+   "bar": 1,
+   "proof": "Built after runs 129 and 130 (Davis to the Warriors, asked 3 minutes after the report): the site asked back about two older trades, then doubted the report he pasted and left out people who had named that exact package weeks before. Rules tested on the real trade and his two questions (scripts/freshnews-test.ts).",
+   "misses": [
+    "A1: not yet seen on a second trade, or a week later when the shows have reacted"
+   ],
+   "next": "Read the next real one, and ask the same trade again once reaction podcasts are in: it should lead with what they said.",
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "I just wanted to know like prematurely, like, hey, what are people going to think? What should my reaction be?",
+     "about": "a trade that just broke"
+    }
+   ],
+   "files": [
+    "src/freshnews.ts"
+   ],
+   "pages": [
+    "/api/chat"
+   ],
+   "tests": [
+    "scripts/freshnews-test.ts"
+   ]
+  },
+  {
    "id": "deep",
    "name": "Deep answers",
    "kind": "answer",

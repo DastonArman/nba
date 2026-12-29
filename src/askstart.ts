@@ -53,6 +53,7 @@ export function startFrom(f: Facts): AskStart {
     if (s.playing === "out") add(called(s.name), `When is ${called(s.name)} back?`);
     else if (s.playing !== "playing" && on.has(s.team) && tonight) add(called(s.name), `Is ${called(s.name)} playing tonight?`);
   }
+  const deal = freshDeal(f); if (deal) extra.set(called(deal.people![0]), [makeOf(deal, called), ...(extra.get(called(deal.people![0])) ?? [])]);
   const color = (t: string) => readable(by.get(t)?.color ?? "#0c1220", 3.4), man = (full: string, team: string): AskName => ({ n: called(full), w: wordsOf(called(full), full), c: color(team), p: 1, ...(extra.has(called(full)) ? { q: extra.get(called(full)) } : {}) });
   const names: AskName[] = [
     ...[...by.values()].sort((a, b) => a.nick.localeCompare(b.nick)).map((t) => ({ n: t.nick, w: wordsOf(t.nick, t.full).split(" ").filter((x) => !NO_HELP.has(x)).join(" "), c: color(t.id), ...(extra.has(t.nick) ? { q: extra.get(t.nick) } : {}) })),
@@ -65,12 +66,16 @@ export function startFrom(f: Facts): AskStart {
   const best = (ids: Iterable<string>) => { const s = new Set(ids); return all.filter((x) => s.has(x.team) && by.has(x.team)).slice(0, MOST_STARS).map((x) => called(x.name)); }, stars = best(on);
   return { games, day, last: [...new Set(played.map(teamName))].filter((n): n is string => !!n && !busy.has(n)), lastDay: when === "last night" ? "Last night" : when === "tonight" ? "Earlier tonight" : weekday(lastNight), stars, lastStars: best(played.filter((t) => !on.has(t))), ex: examples(f, reports, all, on, called), names: once };
 }
+/** The biggest trade of the last two days. */
+const freshDeal = (f: Facts): NewsRow | undefined => f.news.filter((r) => r.kind === "trade" && !r.rumor && r.people?.length && +f.now - Date.parse(r.at) < 2 * 86400_000).sort((a, b) => b.size - a.size)[0];
+const makeOf = (r: NewsRow, called: (n: string) => string) => `What should I make of the ${called(r.people![0])} trade?`;
 /** Up to three, each about something that is true today: the game that went least like we expected, the biggest star missing from a coming game, the biggest story about a player. */
 function examples(f: Facts, reports: Result[], stars: (Star & { team: string })[], on: Set<string>, called: (n: string) => string): string[] {
   const s = bySurprise(reports, f.expected), g = (s.big[0] ?? s.quiet[0])?.g ?? s.rest[0], out: string[] = [];
   if (g) { const [w, l] = g.home.score > g.away.score ? [g.home, g.away] : [g.away, g.home]; out.push(`Why did the ${nick(l)} lose to the ${nick(w)}?`); }
   const gone = stars.find((x) => x.playing === "out" && on.has(x.team)), row = f.games.flatMap((x) => [x.home, x.away]).find((t) => t.id === gone?.team); if (gone && row) out.push(`How do the ${nick(row)} play without ${called(gone.name)}?`);
   const about = f.news.find((r) => r.people?.length && !r.game && r.people[0] !== gone?.name)?.people?.[0]; if (about) out.push(`What’s going on with ${called(about)}?`);
+  const deal = freshDeal(f); if (deal) out.unshift(makeOf(deal, called)); // a trade that just broke is what he came to ask about on Dec 29 2026
   return [...out, ...PLAIN].slice(0, 3);
 }
 

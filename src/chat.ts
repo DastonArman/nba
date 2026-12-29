@@ -1,4 +1,5 @@
 import { followNote, fullQuestion, talkOf } from "./answerfollow";
+import { freshOf, freshPlan, newsLines, newsNow, type News } from "./freshnews";
 import { steadyDb } from "./steady";
 import { anthropicUrl, isSpendStop, paidFetch, payer, pots, type Pot } from "./spend";
 import { visitorGuard } from "./shortquotes";
@@ -245,15 +246,15 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
   let packed: { text: string; srcs: PackSource[] } | null = null;
   try {
     // a reply: what was said before it, and the reply as a question that stands on its own (answerfollow.ts)
-    const talk = a.qid ? await talkOf(env.DB, qid, id, question) : []; let follow: Follow | null = null;
+    const [talk, news] = await Promise.all([a.qid ? talkOf(env.DB, qid, id, question) : [], newsNow(env, question)]); let follow: Follow | null = null;
     if (talk.length) {
       send({ t: "status", d: "Reading the conversation" });
-      const tf = Date.now(), f = await fullQuestion(env, talk, question); asked = f.question; usd = f.usd;
+      const tf = Date.now(), f = await fullQuestion(env, talk, question, undefined, undefined, newsLines(news)); asked = f.question; usd = f.usd;
       follow = { note: followNote(talk, question), keep: f.about ? talk[talk.length - 1].segs.slice(0, 10) : [] };
       st.trace.push({ step: "follow", ms: Date.now() - tf, asked, about: f.about, turns: talk.length, fallback: f.fallback, usd: f.usd });
     }
     if ((force ?? (await chatMode(env))) === "pack") {
-      const modes = (await getSetting(env, "chat_modes")) === "1", r = await runPack(env, { question: asked, follow, lens, model, modes, quick: modes && a.mode === "quick" && !deeper, guard, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
+      const modes = (await getSetting(env, "chat_modes")) === "1", r = await runPack(env, { question: asked, typed: question, news, follow, lens, model, modes, quick: modes && a.mode === "quick" && !deeper, guard, send, trace: st.trace, tot, onReason: (d) => { reasoning += d; } });
       packed = { text: r.text, srcs: r.srcs }; usd += r.extraUsd; marked = r.text; err = r.err;
     } else {
     const tools = await chatTools(env), system = systemPrompt(lens, await teamsNow(env));
@@ -313,17 +314,19 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
 export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await getSetting(env, "chat_mode")) === "pack" ? "pack" : "tools");
 
 interface Follow { note: string; keep: number[] }
-async function runPack(env: Env, o: { question: string; follow?: Follow | null; lens: string | null; model: string; modes?: boolean; quick?: boolean; guard?: ReturnType<typeof visitorGuard> | null; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
+async function runPack(env: Env, o: { question: string; /** the words as they were typed: a rewrite drops a pasted report */ typed: string; news: News[]; follow?: Follow | null; lens: string | null; model: string; modes?: boolean; quick?: boolean; guard?: ReturnType<typeof visitorGuard> | null; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
   o.send({ t: "status", d: "Working out what to look up" });
   let quick = !!o.quick; const readQuick = quick && (await switchOn(env, "chat_quick_read", o.question)); // Quick plans like Deep (each part of the question, owners and coaches by name) but still searches the short way
-  let pl = await planQuestion(env, o.question, o.lens, readQuick || (!quick && (await deepOn(env))), !quick && (await wideOn(env)));
+  let pl = await planQuestion(env, o.question, o.lens, readQuick || (!quick && (await deepOn(env))), !quick && (await wideOn(env)), newsLines(o.news));
   if (readQuick && pl.plan.kind !== "rank") pl.plan.deep = false;
   if (quick && pl.plan.kind === "rank") { // a ranked list needs more than 8 passages, and Quick made up lines for slots it had no evidence for: it goes the Deep way
     quick = false; o.send({ t: "status", d: "A ranking: reading more of the library" });
-    const p2 = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env)); p2.usd += pl.usd; pl = p2;
+    const p2 = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env), newsLines(o.news)); p2.usd += pl.usd; pl = p2;
   }
-  Object.assign(pl.plan, await extrasOn(env, "", o.question), quick ? { quick: true } : {}, o.follow?.keep.length ? { keep: o.follow.keep } : {}); o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
+  Object.assign(pl.plan, await extrasOn(env, "", o.question), quick ? { quick: true } : {}, o.follow?.keep.length ? { keep: o.follow.keep } : {});
+  const fresh = await freshOf(env, o.question, pl.plan, o.news).then((f) => f ?? (o.typed !== o.question ? freshOf(env, o.typed, pl.plan, o.news) : null)).catch((e) => { console.warn("fresh news not matched", String(e).slice(0, 200)); return null; }); if (fresh) pl.plan = freshPlan(pl.plan, fresh);
+  o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
   const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
   o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
   const [found, web] = await Promise.all([researchFor(env, pl.plan, o.question), webFor(env, pl.plan, o.question)]);

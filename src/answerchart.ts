@@ -40,7 +40,7 @@ const RANKS_PLAYERS = /\b(?:top|best|worst|rank\w*)\b(?:\s+[\w']+){0,2}\s+play(?
 const ENOUGH = 15;
 
 export async function chartFor(question: string, plan: Plan, subjects: string[], qs: Qs | null, qk: Qs | null = null, now = new Date()): Promise<Chart | null> {
-  if (!qs || plan.kind === "didhe" || plan.kind === "injury") return null;
+  if (!qs || plan.kind === "didhe" || plan.kind === "fresh" || plan.kind === "injury") return null;
   if (ASKS_GAME.test(question) && !SEASON.test(question)) return null; // one game: a season chart says nothing about it
   const teams = subjects.filter((s) => TEAMS_FULL.includes(s)), players = subjects.filter((s) => !TEAMS_FULL.includes(s));
   if (players.length === 1 && !(teams.length > 1)) return playerChart(question, players[0], qs, qk, now);
