@@ -50,14 +50,18 @@ export async function recentNews(env: Env, now = new Date()): Promise<News[]> {
   return r.results.map((x) => ({ id: x.id, item: x.item ?? null, title: plain(x.title), text: plain(String(x.body ?? x.what ?? "")).slice(0, 2500), at: x.at, kind: x.kind, size: x.size, names: JSON.parse(x.names ?? "[]") }));
 }
 /** The news, read again first when the question could be about something newer than the last read. Never holds an answer up for long, and never stops one. */
-const WAIT_MS = 6000;
-export async function newsNow(env: Env, question: string, now = new Date()): Promise<News[]> {
-  if ((await getSetting(env, "chat_fresh")) === "off") return [];
+const WAIT_MS = 5000, LATE_MS = 12000;
+/** `reading`: the read of the feed when it was still going after the wait. A question that finds no news in `news` waits for it (freshOf), so nobody is held up who asked about something else. */
+export interface Newest { news: News[]; reading: Promise<unknown> | null }
+const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<"slow">((ok) => setTimeout(() => ok("slow"), ms))]);
+export async function newsNow(env: Env, question: string, now = new Date()): Promise<Newest> {
+  if ((await getSetting(env, "chat_fresh")) === "off") return { news: [], reading: null };
+  let reading: Promise<unknown> | null = null;
   if (asksNews(question)) {
     const read = (async () => { const r = await hoopsTick(env, fetch, Math.floor(+now / 1000), 60); if ("added" in r && r.added) await bigStoriesTick(env, now); })().catch((e) => console.warn("news could not be read again for a question", String(e).slice(0, 200)));
-    await Promise.race([read, new Promise((ok) => setTimeout(ok, WAIT_MS))]);
+    if ((await within(read, WAIT_MS)) === "slow") reading = read;
   }
-  return recentNews(env, now).catch((e) => { console.warn("no recent news for a question", String(e).slice(0, 200)); return []; });
+  return { news: await recentNews(env, now).catch((e) => { console.warn("no recent news for a question", String(e).slice(0, 200)); return []; }), reading };
 }
 const dayOf = (at: string) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
 /** For the planner, who otherwise knows nothing after its training: "Trade reaction!!!!" got a question back about two older trades. */
@@ -94,10 +98,13 @@ export function partiesOf(text: string, ix: NameIndex): { players: string[]; tea
   return { players: players.slice(0, 5), teams: teams.slice(0, 3) };
 }
 /** The fresh news a question is about, or null for any other question. */
-export async function freshOf(env: Env, question: string, plan: Plan, news: News[], now = new Date()): Promise<Fresh | null> {
+export async function freshOf(env: Env, question: string, plan: Plan, news: News[], now = new Date(), reading: Promise<unknown> | null = null): Promise<Fresh | null> {
   if (plan.kind === "injury" || plan.kind === "rank" || (await getSetting(env, "chat_fresh")) === "off") return null;
   let n = whichNews(question, plan, news, now);
-  if (!n && asksNews(question)) n = whichNews(question, plan, await recentNews(env, now), now); // a read that took longer than the wait, or that another question had started, is in by the time the plan is made
+  if (!n && asksNews(question)) { // the read took longer than the wait, or another question had started it
+    if (reading) await within(reading, LATE_MS);
+    n = whichNews(question, plan, await recentNews(env, now), now);
+  }
   const pasted = !n && PASTED.test(question) && DONE.test(question);
   if (!n && !pasted) return null;
   const ix = await nameIndex(env), report = question.split(/\n\s*\n/)[0];

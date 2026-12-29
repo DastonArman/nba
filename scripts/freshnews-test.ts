@@ -75,6 +75,7 @@ function d1(db: DatabaseSync): any {
   const news = await recentNews(env, now); ok(news.length === 1 && news[0].item === 1 && news[0].text.includes("Moody"), "a question can read it", news);
   const f = await freshOf(env, "Trade reaction!!!!", cleanPlan({ kind: "other", queries: [] }, "Trade reaction!!!!"), news, now); ok(f?.players.length === 4 && f.teams.length === 2 && f.item === 1, "and knows everyone in it", f);
   const raw = cleanPlan({ kind: "didhe", queries: [], ...four }, HIS), late = await freshOf(env, HIS, raw, [], now); ok(late?.item === 1, "a report saved while the question was being planned is found", late);
+  db.exec("UPDATE stories SET private = 1"); const slow = new Promise((ok2) => setTimeout(() => { db.exec("UPDATE stories SET private = 0"); ok2(1); }, 80)); ok((await freshOf(env, "Trade reaction!!!!", cleanPlan({ kind: "other", queries: [] }, "Trade reaction!!!!"), [], now, slow))?.item === 1, "a question about the trade waits for a slow read");
   const bare = cleanPlan({ kind: "didhe", queries: [] }, HIS); db.exec("UPDATE stories SET private = 1");
   for (const [p, says] of [[raw, "a report he pastes is enough when our source doesn't have it yet"], [bare, "also when the planner found no names in it"]] as const) { const f2 = await freshOf(env, HIS, p, [], now); ok(f2 && f2.item === null && f2.players.length === 4 && f2.teams.length === 2 && !/insiders/.test(f2.text), says, f2); }
   db.exec("UPDATE stories SET private = 0");
