@@ -50,11 +50,12 @@ export async function recentNews(env: Env, now = new Date()): Promise<News[]> {
   return r.results.map((x) => ({ id: x.id, item: x.item ?? null, title: plain(x.title), text: plain(String(x.body ?? x.what ?? "")).slice(0, 2500), at: x.at, kind: x.kind, size: x.size, names: JSON.parse(x.names ?? "[]") }));
 }
 /** The news, read again first when the question could be about something newer than the last read. Never holds an answer up for long, and never stops one. */
+const WAIT_MS = 6000;
 export async function newsNow(env: Env, question: string, now = new Date()): Promise<News[]> {
   if ((await getSetting(env, "chat_fresh")) === "off") return [];
   if (asksNews(question)) {
     const read = (async () => { const r = await hoopsTick(env, fetch, Math.floor(+now / 1000), 60); if ("added" in r && r.added) await bigStoriesTick(env, now); })().catch((e) => console.warn("news could not be read again for a question", String(e).slice(0, 200)));
-    await Promise.race([read, new Promise((ok) => setTimeout(ok, 4000))]);
+    await Promise.race([read, new Promise((ok) => setTimeout(ok, WAIT_MS))]);
   }
   return recentNews(env, now).catch((e) => { console.warn("no recent news for a question", String(e).slice(0, 200)); return []; });
 }
@@ -95,10 +96,12 @@ export function partiesOf(text: string, ix: NameIndex): { players: string[]; tea
 /** The fresh news a question is about, or null for any other question. */
 export async function freshOf(env: Env, question: string, plan: Plan, news: News[], now = new Date()): Promise<Fresh | null> {
   if (plan.kind === "injury" || plan.kind === "rank" || (await getSetting(env, "chat_fresh")) === "off") return null;
-  const n = whichNews(question, plan, news, now), pasted = !n && PASTED.test(question) && DONE.test(question) && plan.players.length > 1 && plan.teams.length > 1;
+  let n = whichNews(question, plan, news, now);
+  if (!n && asksNews(question)) n = whichNews(question, plan, await recentNews(env, now), now); // a read that took longer than the wait, or that another question had started, is in by the time the plan is made
+  const pasted = !n && PASTED.test(question) && DONE.test(question);
   if (!n && !pasted) return null;
   const ix = await nameIndex(env), report = question.split(/\n\s*\n/)[0];
-  if (!n) { const p = partiesOf(report, ix); return { title: "The report in the question", text: report.slice(0, 900), at: now.toISOString(), item: null, players: p.players.length ? p.players : plan.players, teams: p.teams.length ? p.teams : plan.teams }; }
+  if (!n) { const p = partiesOf(report, ix), players = p.players.length ? p.players : plan.players, teams = p.teams.length ? p.teams : plan.teams; if (players.length < 2 || teams.length < 2) return null; return { title: "The report in the question", text: report.slice(0, 900), at: now.toISOString(), item: null, players, teams }; }
   const p = partiesOf(`${n.title}. ${n.text.slice(0, 900)}`, ix), main = n.names.filter((k) => ix.byKey.get(k)?.kind === "person").map((k) => proper(ix, k));
   return { title: n.title, text: n.text, at: n.at, item: n.item, players: [...new Set([...main.slice(0, 1), ...p.players])].slice(0, 5), teams: p.teams.slice(0, 3) };
 }
