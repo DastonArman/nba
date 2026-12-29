@@ -47,8 +47,9 @@ setTimeout(()=>{if(!document.hidden)say(ok?"Didn’t open? Link copied, paste it
 `;
 /** `signIn(kind)` opens a card. What stands after the "#" of the address says how a sign-in ended (src/google.ts). A visitor's ball opens "ball" instead of the card it has without accounts (src/gamelist.ts). */
 const signJs = (waiting: boolean, out: Out | null = null) => `const signIn=(()=>{${PERSON_JS}const WAIT=${waiting},line=()=>document.querySelector("#sheet[open] .fine")||document.querySelector("main .fine"),say=(t,bad)=>{const f=line();if(f){f.textContent=t;f.classList.toggle("bad",!!bad)}},FAIL="Google didn’t finish signing you in. Try again.";
-const show=(k,bad)=>{const w=k==="invited"&&document.getElementById("wel");if(w&&!w.hidden){if(bad)say(FAIL,1);return} // the welcome already holds the same button (src/welcome.ts)
-const b=document.getElementById("sg-"+(WAIT&&k!=="gone"&&k!=="busy"?"wait":k));if(b)b.click();if(bad)say(FAIL,1);warm()};let busy=0,early=null;
+const show=(k,bad)=>{const w=k==="invited"&&document.getElementById("wel");if(w&&!w.hidden&&!bad)return; // the welcome has its own Sign in, which opens this card (src/welcome.ts)
+const b=document.getElementById("sg-"+(WAIT&&k!=="gone"&&k!=="busy"?"wait":k));if(b)b.click();if(bad)say(FAIL,1)};let busy=0,early=null;
+when(document,"click",e=>{if(e.target.id?.startsWith("sg-"))setTimeout(warm)}); // whoever opened the card
 const go=o=>fetch("/auth/google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)});
 // the person check runs while the card is being read, so the tap goes straight to Google. It is quiet: if it can't finish, the tap itself tries again and says so
 const warm=()=>{const b=[...document.querySelectorAll("[data-google]")].find(b=>b.offsetParent);if(!b||early||busy)return;const f=b.parentNode.querySelector(".fine"),d=document.createElement("div");d.innerHTML='<i class="stat" hidden></i>';if(f)f.after(d);
