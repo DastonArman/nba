@@ -1,0 +1,62 @@
+# What a phone would show, checked before he sees it: every page drawn from saved test data, tapped and moved around in Chromium and in Safari's engine, and photographed before and after the change.
+# Run the first two by hand with `npm run check:app`. Safari's engine is only on GitHub's machine.
+name: pages
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]   # edited: the "Looks different" line is in the pull request's text
+permissions:
+  contents: read
+concurrency:
+  group: pages-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    name: ${{ matrix.browser == 'webkit' && 'taps and moves, Safari engine' || 'taps and moves, Chromium' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container: mcr.microsoft.com/playwright:v1.63.0-noble   # the same version as "playwright" in package.json
+    env:
+      HOME: /root
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:app
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    env:
+      HOME: /root
+      BROWSER: webkit
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+          fetch-depth: 2   # the change merged into main, and main itself: its first parent
+      - run: npm ci --no-audit --no-fund
+        working-directory: after
+      - name: Draw main and the change
+        run: |
+          git config --global --add safe.directory '*'
+          git -C after worktree add -q ../before HEAD^1
+          ln -s ../after/node_modules before/node_modules
+          [ -f before/scripts/draw-pages.mjs ] || cp after/scripts/draw-pages.mjs before/scripts/
+          export DRAW_NOW=$(date +%s%3N); echo "DRAW_NOW=$DRAW_NOW" >> "$GITHUB_ENV"
+          node before/scripts/draw-pages.mjs /tmp/before & B=$!
+          node after/scripts/draw-pages.mjs /tmp/after && wait $B
+      - name: Compare
+        env:
+          SAID: ${{ github.event.pull_request.body }}
+        run: node after/scripts/pictures.mjs --self && node after/scripts/pictures.mjs /tmp/before /tmp/after /tmp/pictures
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures
+          path: /tmp/pictures
+          if-no-files-found: ignore
+          retention-days: 14

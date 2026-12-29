@@ -4,9 +4,8 @@
  *   node scripts/layout-check.mjs --self   proves it still catches a page with a known overlap (scripts/fixtures/overlap.html)
  * Needs Playwright with Chromium. Text inside a drawing, text only a screen reader gets, and a bar fixed over scrolling text, don't count.
  */
-import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
-const { chromium } = createRequire(import.meta.url)("playwright");
+import { launch } from "./browser.mjs";
 
 const find = () => {
   const out = [], bits = [], w = document.documentElement.clientWidth;
@@ -30,7 +29,7 @@ const find = () => {
 
 const args = process.argv.slice(2), self = args[0] === "--self", pages = self ? [fileURLToPath(new URL("fixtures/overlap.html", import.meta.url))] : args;
 if (!pages.length) { console.log("Give it a page."); process.exit(2); }
-const browser = await chromium.launch(); let bad = 0;
+const browser = await launch(); let bad = 0;
 for (const width of [320, 390]) {
   const page = await browser.newPage({ viewport: { width, height: 844 } });
   for (const p of pages) { await page.goto(/^https?:/.test(p) ? p : pathToFileURL(p).href); await page.evaluate(() => document.fonts.ready); const hits = await page.evaluate(find); bad += hits.length; for (const h of hits) console.log(`${width}px ${p.split("/").pop()}: ${h}`); }

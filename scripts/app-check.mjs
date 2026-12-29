@@ -1,13 +1,13 @@
 /**
  * Moves around the site in a real browser and fails if a page reloads, loses its place, keeps working after it is left, or drops a tap or an answer (src/app.ts).
- *   npm run check:app      (draws the pages first; needs Playwright with Chromium)
+ *   npm run check:app      (draws the pages first; BROWSER=webkit for Safari's engine)
  *   node scripts/app-check.mjs /tmp/tap-pages "last night"      (only the checks with that in their name)
+ *   node scripts/app-check.mjs /tmp/tap-pages --part=1/4        (a quarter of them: scripts/page-checks.mjs runs the four side by side)
  * The pages are the ones scripts/tap-pages.ts draws from saved test data, served here with a stand-in for the live updates, the taps and one slow answer.
  */
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-const { chromium } = createRequire(import.meta.url)("playwright");
+import { engine, launch } from "./browser.mjs";
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
@@ -30,7 +30,7 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, r)); const BASE = `http://localhost:${server.address().port}`;
 
-const browser = await chromium.launch(); let n = 0, bad = 0;
+const browser = await launch(); let n = 0, bad = 0;
 const ok = (c, m, x = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
 /** One visit: a phone, opened on a page, marked so that a reload is noticed. */
 async function visit(path = "/", o = {}) {
@@ -293,6 +293,10 @@ const tests = {
     ok(await p.evaluate(() => !document.documentElement.dataset.go) && await p.isVisible("#days"), "the slide finishes and cleans up"); for (let i = 0; i < 15; i++) { await p.evaluate(() => document.querySelector('main a[href^="/game/"],main .back').click()); await p.waitForTimeout(30); } ok(await t.same(), "and many pages in a row never reload"); await t.done();
   },
 };
-const only = process.argv[3]; for (const [name, f] of Object.entries(tests).filter(([k]) => !only || k.includes(only))) try { await f(); } catch (e) { bad++; console.log("FAIL", name, String(e).split("\n")[0]); }
+/** Real finger movements and the space behind the clock need Chromium's own controls: Playwright can't do either in Safari's engine. */
+const chromiumOnly = (f) => /newCDPSession|icon: true/.test(String(f));
+const arg = process.argv[3] ?? "", [part, parts] = (/^--part=(\d+)\/(\d+)$/.exec(arg) ?? [0, 1, 1]).slice(1).map(Number), only = arg.startsWith("--") ? "" : arg;
+const todo = Object.entries(tests).filter(([k]) => k.includes(only)).filter(([k, f]) => { const skip = engine !== "chromium" && chromiumOnly(f); if (skip && part === 1) console.log(`not in ${engine}: ${k}`); return !skip; }).filter((_, i) => i % parts === part - 1);
+for (const [name, f] of todo) try { await f(); } catch (e) { bad++; console.log("FAIL", name, String(e).split("\n")[0]); }
 await browser.close(); server.close(); server.closeAllConnections();
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
