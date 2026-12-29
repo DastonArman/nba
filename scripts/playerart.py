@@ -16,9 +16,9 @@ from skimage.measure import approximate_polygon, find_contours
 SRC, OUT = sys.argv[1].rstrip("/") + "/", "public/f"
 V = re.search(r"ART_V = (\d+)", open("src/playerart.ts").read())[1]
 SMALL, LARGE = 288, 720  # as saved: 96 px on a phone with 3 dots a pixel, and 240 px
-LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet", "grayson", "huerter", "jaku", "gillespie", "spencer", "svi", "sabonis", "buzelis", "wolf", "scheierman", "podz", "merrill"}  # brown or fair hair: a gap in it is less dark
+LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet", "grayson", "huerter", "jaku", "gillespie", "spencer", "svi", "sabonis", "buzelis", "wolf", "scheierman", "podz", "merrill", "laravia", "braun", "larsson", "drobinson", "poeltl", "hartenstein", "stirtz", "hauser", "kalkbrenner", "ajgreen", "wade", "kornet", "kennard", "mamu", "strus", "hugo", "dick", "mowagner", "kolek", "huff", "bogdan", "bradensmith", "landale", "gnelson", "filipowski", "mcconnell", "nurkic", "dix", "steinbach", "carlson", "jakobig", "matkovic", "potter", "post", "topic", "zcollins", "rsheppard", "knueppel", "divincenzo", "porzingis", "krejci", "veesaar", "saunders", "penda", "barnhizer"}  # brown or fair hair: a gap in it is less dark
 PALE = {"huerter", "spencer"}  # sky inside the hair drawn nearly white
-HOLES = {"kpj", "bones", "dort", "oubre", "vassell"}  # the same between dark braids and curls
+HOLES = {"derozan", "kpj", "bones", "dort", "oubre", "vassell"}  # the same between dark braids and curls
 CROP = {"allen": (78, 22, 700)}  # drawn from farther away so his whole afro fits: closer by hand (x, y, size inside the tile)
 def tile(n):
     a = np.asarray(Image.open(f"{SRC}big/{n}.jpg").convert("RGB")).astype(int); s = (a[..., 2] - a[..., 0] > 18) & (a[..., 2] > 200)
@@ -61,7 +61,7 @@ def cut(job):
     if n == "bane":
         m = np.zeros((H, W)); m[int(H * .38):int(H * .62), int(W * .34):int(W * .76)] = 1; soft = np.stack([nd.median_filter(p[..., i], 15) for i in range(3)], -1); dot = soft.mean(-1) - p.mean(-1); w = (m * (dot > 8) * (dot < 75) * (soft.mean(-1) > 120))[..., None] * .55; p = p * (1 - w) + soft * w
     R, G, B = p[..., 0], p[..., 1], p[..., 2]
-    green = big((G - np.maximum(R, B) > 22) & (row > H * .66), 400); hole = sky | green
+    green = big((G - np.maximum(R, B) > 22) & (row > H * .66), 60); hole = sky | green
     dh = nd.distance_transform_edt(~hole); man = (dh > 5) | (~hole & (p.max(-1) < 80)) | (band & (dh > 1.5)); far, idx = nd.distance_transform_edt(~man, return_indices=True); F = p[idx[0], idx[1]]
     ih = nd.distance_transform_edt(~hole, return_distances=False, return_indices=True); K = p[ih[0], ih[1]]
     d = F - K; a = np.clip(((p - K) * d).sum(-1) / np.maximum((d * d).sum(-1), 1), 0, 1); a = np.clip((a - .15) / .7, 0, 1); a[hole] = 0; a[man] = 1; a = np.minimum(a, 1 - see)
@@ -79,7 +79,7 @@ def cut(job):
     ds = nd.distance_transform_edt(~sky); jer = green | (seam & (nd.distance_transform_edt(~green) <= ds)); under = lambda m, i: m | (nd.binary_dilation(m, iterations=i) & (ds > 5) & ~green)
     lum = nd.gaussian_filter(np.where(green, G, 0), 1.2) / np.maximum(nd.gaussian_filter(green.astype(float), 1.2), .01); ij = nd.distance_transform_edt(~green, return_distances=False, return_indices=True)
     dk = big(nd.binary_opening(green & (lum < 146), iterations=2), 500)
-    if not dk.any():  # drawn without a trim: the same thin edge along his neck and arms as everyone else's, never along hair
+    if dk.sum() < .3 * green.sum():  # drawn without a trim, or with only a dark line around the jersey: the same thin edge along his neck and arms as everyone else's, never along hair
         skin = big(nd.binary_opening(~green & ~sky & (p.max(-1) > 105) & (R > G + 8) & (row > H * .66), iterations=4), 400); dk = green & (nd.distance_transform_edt(~skin) < H * .031)
     shape = under(jer, 6) & ~off; trim = shape & dk[ij[0], ij[1]]
     soft = np.dstack([rgb * a[..., None], a * 255]).clip(0, 255); S = 720
