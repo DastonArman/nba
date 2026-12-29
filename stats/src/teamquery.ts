@@ -17,7 +17,7 @@ export function ratings(v: V) {
 /** Four factors (percent). Offense uses the team's own table; defense uses the Opponent table (what opponents did against them). */
 export function factors(own: V, opp: V) {
   const n = teamNumbers(own, opp), or = (x: number) => (Number.isFinite(x) ? x : null);
-  return { off: { efg: or(n.efg), tov: or(n.tov), oreb: or(n.oreb), ftr: or(n.ftr) }, def: { efg: or(n.oefg), tov: or(n.otov), dreb: or(n.dreb), ftr: or(n.oftr) } };
+  return { off: { ts: or(n.ts), tov: or(n.tov), oreb: or(n.oreb), ftr: or(n.ftr) }, def: { ts: or(n.ots), tov: or(n.otov), dreb: or(n.dreb), ftr: or(n.oftr) } };
 }
 /** On/off net rating for a player from his on-court row and the team row (off = team minus on). Null when the row can't be one team's stint. */
 export function onOff(p: V, t: V) {
@@ -63,9 +63,9 @@ export async function queryTeam(db: D1Database, o: { team: string; season?: stri
       { label: "Offensive rating", value: R.off === null ? null : r1(R.off), display: R.off === null ? "n/a" : String(whole(R.off)), ...rk("off", true) },
       { label: "Defensive rating", value: R.def === null ? null : r1(R.def), display: R.def === null ? "n/a" : String(whole(R.def)), ...rk("def", false) },
       { label: "Pace (poss per 48)", value: R.pace === null ? null : r1(R.pace), display: R.pace === null ? "n/a" : String(whole(R.pace)), ...rk("pace", true) }],
-    four_factors: { offense: [fac("off", "efg", "eFG%", true), fac("off", "tov", "TOV%", false), fac("off", "oreb", "OREB%", true), fac("off", "ftr", "FT rate", true)],
-      defense: [fac("def", "efg", "Opp eFG%", false), fac("def", "tov", "Opp TOV% (forced)", true), fac("def", "dreb", "DREB%", true), fac("def", "ftr", "Opp FT rate", false)] },
-    noise: games < 10 ? `Only ${games} games: team net rating needs about 10 games to mean much.` : "Team net rating is meaningful after about 10 games; four factors settle slower (eFG% and TOV% noisiest early)." };
+    four_factors: { offense: [fac("off", "ts", "TS%", true), fac("off", "tov", "TOV%", false), fac("off", "oreb", "OREB%", true), fac("off", "ftr", "FT rate", true)],
+      defense: [fac("def", "ts", "Opp TS%", false), fac("def", "tov", "Opp TOV% (forced)", true), fac("def", "dreb", "DREB%", true), fac("def", "ftr", "Opp FT rate", false)] },
+    noise: games < 10 ? `Only ${games} games: team net rating needs about 10 games to mean much.` : "Team net rating is meaningful after about 10 games; four factors settle slower (TS% and TOV% noisiest early)." };
   // on/off: players on the ESPN roster of this team, top N by minutes; traded players whose row can't be one stint are skipped, not guessed
   // and only this season: today's roster says nothing about who played here then
   const roster = past ? [] : (await db.prepare("SELECT p.player_id,p.name FROM players p JOIN teams t ON t.espn_id=p.team_espn_id WHERE t.team_id=?").bind(t.team_id).all<{ player_id: number; name: string }>()).results;
