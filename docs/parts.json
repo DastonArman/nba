@@ -553,7 +553,7 @@
    "files": ["src/answerchart.ts"],
    "tests": ["scripts/answerpack-test.ts"],
    "checked": "2026-12-29",
-   "proof": "One team against the other 29 is now the dots of the daily brief (his card, Dec 28: \"Use the dots\"), looked at with the Rockets' real numbers at 390 and 320 px; a tap names any team, in chat and on a shared answer. \"Top 5 players on the Bulls\" no longer gets a chart of where the team ranks. Two or three teams side by side: a table of places (his card, Dec 28: \"Places\", over two kinds of dot chart) out of 30 (point margin, offense, defense, turnovers, rebounding), looked at at 320 and 390 px. Tests for all three.",
+   "proof": "Since Dec 29 a player's scoring is per 75 possessions, by game and by season, with his minutes a game under the chart (his rule for the whole site); drawn at 390 and 320 px. One team against the other 29 is now the dots of the daily brief (his card, Dec 28: \"Use the dots\"), looked at with the Rockets' real numbers at 390 and 320 px; a tap names any team, in chat and on a shared answer. \"Top 5 players on the Bulls\" no longer gets a chart of where the team ranks. Two or three teams side by side: a table of places (his card, Dec 28: \"Places\", over two kinds of dot chart) out of 30 (point margin, offense, defense, turnovers, rebounding), looked at at 320 and 390 px. Tests for all three.",
    "bar": 1
   },
   {
