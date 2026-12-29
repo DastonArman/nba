@@ -81,7 +81,7 @@ async function validateAuth(env: Env, p: URLSearchParams | FormData, origin: str
 }
 
 /** Who a connection belongs to: whoever gave their password when they pressed Allow. One from before Dec 29 2026 belongs to nobody and stays read only. */
-const ensurePeople = (env: Env) => once(env.DB, "oauth_people", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS oauth_people (family TEXT PRIMARY KEY, who TEXT NOT NULL)").run());
+const ensurePeople = (env: Env) => once(env.DB, "oauth_people", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS oauth_people (family TEXT PRIMARY KEY, who TEXT NOT NULL)").run().then(() => env.DB.prepare("ALTER TABLE oauth_people ADD COLUMN at INTEGER").run()).catch((e) => { if (!/duplicate column/.test(String(e))) throw e; }));
 
 function consentPage(a: AuthReq, name: string, err = "", person = ""): Response {
   const hid = Object.entries({ ...a, response_type: "code", code_challenge_method: "S256" }).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("");
@@ -115,10 +115,24 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
   const uid = String(form.get("user") ?? ""), r = await checkLogin(env, req, uid, String(form.get("pw") ?? "")), person = userById(uid);
   if (!r.ok) return consentPage(v.ok, v.name, r.reason, person?.name);
   const code = randomToken();
-  if (person) { await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who) VALUES (?,?)").bind(await sha256Hex(code), person.id).run(); }
+  if (person) { await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who, at) VALUES (?,?,?)").bind(await sha256Hex(code), person.id, Math.floor(Date.now() / 1000)).run(); }
   await env.DB.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) VALUES (?,?,?,?,?,?)")
     .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL).run();
   return back({ code });
+}
+
+/** The apps one person connected and can still use the library, newest first. `at` is the day it was connected, `used` the last day it renewed itself. */
+export interface App { ref: string; name: string; at: number; used: number }
+export async function appsOf(env: Env, who: string): Promise<App[]> {
+  await ensurePeople(env);
+  return (await env.DB.prepare(`SELECT substr(p.family, 1, 16) ref, COALESCE(c.client_name, 'App') name, COALESCE(p.at, MIN(t.expires_at) - ?1) at, MAX(t.expires_at) - ?1 used
+    FROM oauth_people p JOIN oauth_tokens t ON t.family = p.family AND t.kind = 'refresh' LEFT JOIN oauth_clients c ON c.client_id = t.client_id
+    WHERE p.who = ?2 GROUP BY p.family HAVING MAX(CASE WHEN t.revoked = 0 THEN t.expires_at ELSE 0 END) > ?3 ORDER BY at DESC LIMIT 50`).bind(REFRESH_TTL, who, Math.floor(Date.now() / 1000)).all<App>()).results;
+}
+/** Cuts off one app this person connected, by its `ref`. False = it isn't theirs, or is off already. */
+export async function disconnect(env: Env, who: string, ref: string): Promise<boolean> {
+  if (!/^[0-9a-f]{16}$/.test(ref)) return false;
+  await ensurePeople(env); return (await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE revoked = 0 AND family IN (SELECT family FROM oauth_people WHERE who = ? AND substr(family, 1, 16) = ?)").bind(who, ref).run()).meta.changes > 0;
 }
 
 async function issue(env: Env, client_id: string, family: string): Promise<Record<string, unknown>> {

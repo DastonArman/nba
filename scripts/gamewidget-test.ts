@@ -6,7 +6,7 @@ import { setPassword, sha256Hex, startSession } from "../src/auth";
 import { clockOf } from "../src/gamelist";
 import { mark, tonight } from "../src/gamewidget";
 import { mcpRoute } from "../src/mcp";
-import { oauthRoutes } from "../src/oauth";
+import { appsOf, disconnect, oauthRoutes } from "../src/oauth";
 import { tapsOn } from "../src/taps";
 let bad = 0, n = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { bad++; console.error("FAIL", m, got); } };
 
@@ -56,6 +56,9 @@ const main = async () => {
   const next = (await (await go("/oauth/token", form({ grant_type: "refresh_token", refresh_token: mine.refresh_token, client_id: cid }))).json()) as any; ok((await tools(next.access_token)).includes("mark_game"), "still hers after the token renews itself");
   const ask = async (c = "") => (await go(`/oauth/authorize?${new URLSearchParams(q)}`, c ? { headers: { cookie: c } } : {})).text(); const signed = (await startSession(new Request(B), env, "home", "deanna")).pop()!.split(";")[0]; ok(/mark today’s games as worth watching, in your name/.test(await ask()) && /value="deanna" checked/.test(await ask(signed)) && /type="password"/.test(await ask(signed)), "the page that asks says what it can do, and wants the password even from someone signed in");
   ok((await go("/oauth/authorize", form({ ...q, decision: "allow" }, signed))).status === 200, "one tap by someone signed in connects nothing");
+  { const dee = await appsOf(env, "deanna"), das = await appsOf(env, "daston"); ok(dee.length === 1 && das.length === 1 && Math.abs(dee[0].at - Date.now() / 1000) < 60 && dee[0].used >= dee[0].at - 5, "each sees the apps they connected, with the day", { dee, das });
+    ok(!(await disconnect(env, "deanna", das[0].ref)) && !(await disconnect(env, "daston", "%")) && (await tools(typed.access_token)).includes("mark_game"), "nobody can cut off someone else's app");
+    const extra = await connect({ user: "daston", pw: "daston-pass-1" }), two = await appsOf(env, "daston"); const ref = two.find((a) => a.ref !== das[0].ref)!.ref; ok(two.length === 2 && (await disconnect(env, "daston", ref)) && (await appsOf(env, "daston")).length === 1 && (await go("/oauth/token", form({ grant_type: "refresh_token", refresh_token: extra.refresh_token, client_id: cid }))).status === 400, "a disconnected app is off the list and can't renew itself"); }
   await setPassword(env, "deanna", "another-pass-2"); ok(!!(await env.DB.prepare("SELECT revoked FROM oauth_tokens WHERE token_hash = ?").bind(await sha256Hex(next.access_token)).first<{ revoked: number }>())?.revoked && !(await env.DB.prepare("SELECT revoked FROM oauth_tokens WHERE token_hash = ?").bind(await sha256Hex(typed.access_token)).first<{ revoked: number }>())?.revoked, "a new password cuts off the apps that person connected, and nobody else's");
   console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
 };

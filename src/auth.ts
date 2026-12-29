@@ -67,6 +67,24 @@ export async function startSession(req: Request, env: Secrets, kind: Kind, who: 
 /** Ends every sign-in of one person, on every device. */
 export const endAll = async (env: Db, kind: Kind, who: string) => { await table(env); await env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND who = ?").bind(kind, who).run(); };
 
+/** Where someone is signed in, this browser first, then the last used. `ref` names one to `endOne`; it is part of the hash and opens nothing. `seen` moves about once a day. */
+export interface SignIn { ref: string; device: string | null; made: number; seen: number; here: boolean }
+export async function signIns(req: Request, env: Db, kind: Kind, who: string): Promise<SignIn[]> {
+  await table(env); const t = tokenIn(req, kind), mine = t ? await sha256Hex(t) : "";
+  const r = (await env.DB.prepare("SELECT id, device, made_at, seen_at FROM sessions WHERE kind = ? AND who = ? AND expires_at > ? ORDER BY (id = ?) DESC, seen_at DESC LIMIT 50").bind(kind, who, now(), mine).all<{ id: string; device: string | null; made_at: number; seen_at: number }>()).results;
+  return r.map((x) => ({ ref: x.id.slice(0, 16), device: x.device, made: x.made_at, seen: x.seen_at, here: x.id === mine }));
+}
+/** Ends one of this person's own sign-ins, by its `ref`. False = it isn't theirs, or is gone already. */
+export async function endOne(env: Db, kind: Kind, who: string, ref: string): Promise<boolean> {
+  if (!/^[0-9a-f]{16}$/.test(ref)) return false;
+  await table(env); return (await env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND who = ? AND substr(id, 1, 16) = ?").bind(kind, who, ref).run()).meta.changes > 0;
+}
+/** Ends every other sign-in of this person, and keeps the one that asks. */
+export async function endOthers(req: Request, env: Db, kind: Kind, who: string): Promise<void> {
+  await table(env); const t = tokenIn(req, kind);
+  await env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND who = ? AND id != ?").bind(kind, who, t ? await sha256Hex(t) : "").run();
+}
+
 interface Session { kind: Kind; who: string; seen: number; token: string | null }
 const asked = new WeakMap<Request, Partial<Record<Kind, Promise<Session | null>>>>();
 /** Worked out once per request: the page, the cookie's renewal and the mark on the page all ask. */
