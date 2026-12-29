@@ -519,7 +519,7 @@
    "state": "below",
    "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Built after runs 129 and 130 (Davis to the Warriors, asked 3 minutes after the report): the site asked back about two older trades, then doubted the report he pasted and left out people who had named that exact package weeks before. Rules tested on the real trade and his two questions (scripts/freshnews-test.ts).",
+   "proof": "Built after runs 129 and 130 (Davis to the Warriors, asked 3 minutes after the report): the site asked back about two older trades, then doubted the report he pasted and left out people who had named that exact package weeks before. Rules tested on the real trade and his two questions (scripts/freshnews-test.ts). Asked again on a test copy with the day's shows loaded: \"Trade reaction!!!!\" found the trade itself in 3.4 s and answered in 48 s for 6 cents, and each expert's view was checked against what he said. The first tries missed it, because reading the news took longer than the answer waited. Test copies have no Claude key, so the planner and the web reactions were not part of that.",
    "misses": [
     "A1: not yet seen on a second trade, or a week later when the shows have reacted"
    ],
