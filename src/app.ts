@@ -30,7 +30,7 @@ const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
  */
 export const CLOCK = `<div id="clock" aria-hidden="true"></div><div id="over" aria-hidden="true"></div>`;
 export const topColor = (color: string, when = "") => `${when}#clock,${when}#over{background:${color}}@media(display-mode:standalone) and (max-width:640px){${when}#over{display:block}${when}main{background:var(--bg)}}@view-transition{navigation:none}`;
-export const APP_CSS = `main:focus{outline:0}.nav{view-transition-name:nav}.tabs a,.back{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tabs a:active,.back:active{opacity:.5}main a.going{opacity:.55}
+export const APP_CSS = `main:focus{outline:0}#nosig{margin:0 -18px 14px;padding:10px 18px;background:var(--pale);font-size:16px}#nosig:has(+#live .gm){margin-bottom:0}#nosig+#live .gm>:is(.hdr,.sc){margin-top:0}.nav{view-transition-name:nav}.tabs a,.back{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tabs a:active,.back:active{opacity:.5}main a.going{opacity:.55}
 #clock{position:fixed;z-index:3;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg)}@media(display-mode:standalone){#clock{height:calc(env(safe-area-inset-top) + 12px)}@supports(animation-timeline:scroll()){#clock:after{content:"";position:absolute;left:0;right:0;top:100%;height:26px;background:inherit;pointer-events:none;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent);animation:soft linear both;animation-timeline:scroll(root);animation-range:0 16px}}}@keyframes soft{from{opacity:0}}#over{display:none;position:fixed;z-index:-1;top:0;left:0;right:0;height:50vh}
 #load{position:fixed;z-index:7;top:env(safe-area-inset-top);left:0;right:0;height:3px;overflow:hidden;opacity:0;pointer-events:none}#load.on{opacity:1;transition:opacity .1s .25s}#load:before{content:"";display:block;width:40%;height:100%;background:var(--fg);border-radius:2px}#load.on:before{animation:ld 1s ease-in-out infinite}@keyframes ld{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 #oops{position:fixed;z-index:7;left:16px;right:16px;bottom:calc(var(--dock) + 12px + env(safe-area-inset-bottom));max-width:480px;margin:auto;padding:13px 18px;border-radius:14px;background:var(--fg);color:#fff;font-size:16px;text-align:center}#oops[hidden]{display:none}
@@ -39,9 +39,13 @@ export const APP_CSS = `main:focus{outline:0}.nav{view-transition-name:nav}.tabs
 [data-go=in]::view-transition-old(root){animation-name:off-l}[data-go=in]::view-transition-new(root){animation-name:on-r}[data-go=out]::view-transition-old(root){animation-name:off-r;z-index:1}[data-go=out]::view-transition-new(root){animation-name:on-l}
 @keyframes on-r{from{transform:translateX(100%)}}@keyframes off-l{to{transform:translateX(-30%);filter:brightness(.88)}}@keyframes on-l{from{transform:translateX(-30%);filter:brightness(.88)}}@keyframes off-r{to{transform:translateX(100%)}}`;
 
+/** `data-off` = tried again by itself, as soon as there is a signal. */
+export const NO_LOAD_WORDS = `<h1>Couldn’t load this page</h1><p class="sub" data-off>Check your signal.</p><p><button type="button">Try again</button></p>`;
 /** What going back shows with no signal. It is sent with every page, because it can't be fetched then. */
-const NO_LOAD = `<title>Couldn’t load</title><style data-page>${LION_CSS}</style><main><h1>Couldn’t load this page</h1><p class="sub">Check your signal.</p><p><button type="button">Try again</button></p>${lionAsleep()}</main>`;
-export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content;
+const NO_LOAD = `<title>Couldn’t load</title><style data-page>${LION_CSS}</style><main>${NO_LOAD_WORDS}${lionAsleep()}</main>`;
+/** The words over a page from before the signal went, the same whether it was saved (src/offline.ts) or is still open. */
+export const SEEN_AT = `const seenAt=(p,at)=>{const d=new Date(at),n=new Date(),y=new Date();y.setDate(n.getDate()-1);const t=d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}),on=x=>d.toDateString()===x.toDateString();return"No signal. "+(p==="/news"?"News":"Scores")+" as of "+(on(n)?"":on(y)?"yesterday, ":d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+", ")+t+"."};`;
+export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content;${SEEN_AT}
 const at=u=>{const x=new URL(u,location.href);return(x.pathname==="/games"?"/":x.pathname)+x.search},id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const view=(d,u)=>({url:at(u),main:d.querySelector("main"),css:d.querySelector("style[data-page]"),title:d.title,on:[...d.querySelectorAll(".tabs a")].findIndex(a=>a.className==="on"),keys:new Set(),hooks:[],timers:[],y:0,left:0,code:null});
 let cur=view(D,location.href),seq=0,ctrl=null,ready=null,mineBack=false,hid=0;const kept=[cur];
@@ -50,7 +54,7 @@ const drop=v=>{v.hooks.forEach(h=>h.t.removeEventListener(h.type,h.g));v.timers.
 const fire=(v,type)=>v.hooks.forEach(h=>{if(h.t===window&&h.type===type)h.fn(new Event(type))});
 const run=fn=>{const v=cur;fn({when:(t,type,fn)=>{const g=e=>{if(v===cur)fn(e)};t.addEventListener(type,g);v.hooks.push({t,type,fn,g})},every:(fn,ms)=>v.timers.push(setInterval(()=>{if(v===cur)fn()},ms)),redo:()=>{if(v===cur)go(v.url,{how:"replace",fresh:true,y:scrollY,quiet:true});else drop(v)}})};
 const ui=(()=>{const l=D.createElement("div");l.id="load";D.body.append(l);const o=D.createElement("div");o.id="oops";o.hidden=true;o.setAttribute("role","status");D.body.append(o);return{on:x=>l.classList.toggle("on",x),oops:t=>{o.textContent=t;o.hidden=false;clearTimeout(o.t);o.t=setTimeout(()=>{o.hidden=true},4000)}}})();
-const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),html:await r.text()}));
+const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),saved:+r.headers.get("x-saved"),html:await r.text()}));
 // going back, the browser scrolls the page still showing to where the next one was. This undoes it before anything is drawn
 const hold=()=>{const y=scrollY;requestAnimationFrame(()=>scrollTo(0,y))};
 // An iPhone reads the color behind its clock from the page, but not while a page slides in: a player's page came in under a white strip that turned half a second later (his recording, Dec 28 2026). So the strip takes the next page's color first, and the slide starts a moment after. A tap in that moment finishes the change at once
@@ -70,8 +74,17 @@ let r;const c=ctrl=new AbortController(),timer=setTimeout(()=>c.abort(),20000);i
 try{r=ready&&ready.u===u.pathname+u.search&&Date.now()-ready.t<8000?await ready.p.catch(()=>get(u,c.signal)):await get(u,c.signal)}catch(e){r=null}clearTimeout(timer);ready=null;if(n!==seq)return;ui.on(false);
 if(!r){if(o.quiet)return;mark(cur.on);if(o.how!=="pop")return ui.oops("Couldn’t load that. Try again.");
 const d=new DOMParser().parseFromString(${JSON.stringify(NO_LOAD)},"text/html"),v=view(d,u);v.on=cur.on;v.main.querySelector("button").onclick=()=>go(v.url,{how:"replace",fresh:true});return show(v,{...o,fresh:true})}
+if(o.quiet&&r.saved)return line(cur.main,r.saved);// still no signal: what is on the page stays
+if(o.still){while(Date.now()-moved<1200)await new Promise(k=>setTimeout(k,300));if(n!==seq)return;const l=cur.main.querySelector("#nosig");o.y=Math.max(0,scrollY-(l?l.offsetHeight+14:0))}
 if(!r.ok)return full();const d=new DOMParser().parseFromString(r.html,"text/html");if(!d.querySelector(".nav")||d.querySelector("meta[name=build]")?.content!==mine)return full();
 const v=view(d,u);v.code=d.querySelector("script[data-page]")?.textContent??"";show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
+// No signal (src/offline.ts): the line over a page that is older than it looks, put there or, with no time, taken away. What is being read stays where it is
+let moved=0;const line=(m,at)=>{const l=m.querySelector("#nosig");if(!at===!l)return;const here=m===cur.main&&scrollY>0,k=l?l.nextElementSibling:m.firstElementChild,y=here?k.getBoundingClientRect().top:0;if(l)l.remove();else{const e=D.createElement("p");e.id="nosig";e.setAttribute("role","status");e.textContent=seenAt(cur.url,at);m.prepend(e)}
+if(here)scrollBy(0,k.getBoundingClientRect().top-y);dispatchEvent(new Event("resize"))};
+// home and a game ask for their scores by themselves and take the line away (POLL in src/live.ts). Any other page is loaded again as soon as that works, never under a moving thumb, an open card or another page on its way
+const retry=()=>{if(!D.hidden&&cur.main.querySelector("#nosig,[data-off]")&&!cur.main.querySelector("#live")&&!D.querySelector("dialog[open],#load.on"))go(cur.url,{how:"replace",fresh:true,quiet:true,still:true})};
+setInterval(retry,15000);addEventListener("online",retry);addEventListener("scroll",()=>{moved=Date.now()},{passive:true});D.addEventListener("visibilitychange",retry);
+if("serviceWorker"in navigator)addEventListener("load",()=>{const S=navigator.serviceWorker,first=!S.controller;S.register("/sw.js",{updateViaCache:"none"}).then(()=>S.ready).then(r=>r.active.postMessage({seen:cur.url,build:mine,files:first?performance.getEntriesByType("resource").map(x=>new URL(x.name)).filter(x=>x.origin===location.origin&&x.pathname.startsWith("/f/")).map(x=>x.pathname):[]})).catch(()=>{})});
 const tab=u=>kept.findLast(v=>v.url===u&&v!==cur&&KEEP[u]&&Date.now()-v.left<KEEP[u]*6e4);
 // going to a place: a tab comes back the way it was left, everything else is fetched
 const open=(href,dir,a)=>{const u=new URL(href,location.href),url=at(u);if(url===cur.url)return go(u,{how:"replace",fresh:true});const v=!u.hash&&tab(url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);return show(v,{how:"push",dir})}// what was tapped stays pressed until its page is there
@@ -96,4 +109,4 @@ const keep=()=>{try{sessionStorage.setItem("y:"+(H.state&&H.state.k),String(Math
 D.addEventListener("visibilitychange",()=>{if(D.hidden){hid=Date.now();keep();return}if(hid&&Date.now()-hid>6e5&&/^\\/(news|brief(\\/off)?)?$/.test(cur.url)&&!D.querySelector("dialog[open]"))go(cur.url,{how:"replace",fresh:true,quiet:true,y:scrollY});hid=0});
 /** true while a kept page holds words someone typed or an answer being written: a reload would lose them */
 const busy=()=>kept.some(v=>[...v.main.querySelectorAll("textarea,#box input,#box .one")].some(t=>t.value||t.className==="one")||[...v.main.querySelectorAll(".stat:not(.warn)")].some(s=>s.textContent));
-return{run,busy}})();`;
+return{run,busy,line}})();`;

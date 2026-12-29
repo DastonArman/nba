@@ -47,6 +47,44 @@
    ]
   },
   {
+   "id": "offline",
+   "name": "Opening the app without a signal: Home, News and opened games as last seen",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "3A. Last seen + its time (card)",
+     "about": "what the home screen app opens to with no signal, over Lion asleep with Try again (kept for pages never opened)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "It worked, put it live (card)",
+     "about": "after the test copy was handed to him to try on his iPhone in airplane mode"
+    }
+   ],
+   "proof": "In Chromium at 390 px, with the real worker and the site cut off: Home, News and a game opened before come up with the time, home as its last 20-second update left it; yesterday's says so; the line goes and nothing jumps when the signal is back; a site that doesn't answer gives way after 4 seconds; a new version shows on the next opening; signing in or out forgets every page; a sign-in page is never kept; the off switch empties the phone. He tried the test copy on his iPhone (Dec 29) and said it worked. No alert was turned on there, so alerts beside a worker are not yet seen: they share one subscription (webkit.org).",
+   "estimates": [
+    {
+     "what": "4 seconds before the saved page is shown: set by hand, from the slowest 1% of openings taking 1.8 seconds",
+     "since": "2026-12-29"
+    }
+   ],
+   "pages": [
+    "/sw.js",
+    "/offline"
+   ],
+   "next": "See that a game alert still arrives on his iPhone (alert_phones, alerts_sent). Then compare how long opening takes with before (0.42 seconds in the middle, Dec 22 to 29).",
+   "files": [
+    "src/offline.ts"
+   ],
+   "tests": [
+    "scripts/app-test.ts",
+    "scripts/app-check.mjs"
+   ]
+  },
+  {
    "id": "app",
    "name": "App feel: home screen icon, full screen, no reloads",
    "kind": "page",
