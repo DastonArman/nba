@@ -32,7 +32,7 @@ import { saveTap, tapsOn } from "./taps";
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
 import { rotationChart, rotationOf, ROT_CSS, ROT_JS, type Rotation } from "./rotation";
-import { boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
+import { bigFact, boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -537,7 +537,7 @@ const luckRow = (g: LiveGame) => { if (!g.luck) return ""; const l = g.luck, ink
 /** What the page says first after the score: one headline, then the other side's case. */
 function headline(g: LiveGame): string {
   const w = g.why; if (!w) return ""; if (!w.edges) return `<p class="vd">${esc(w.verdict)}</p>`; // a report saved before edges, until it is reworked
-  const t = topLines(g, w.edges), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph above already says who the model favors
+  const t = topLines(g, w.edges, bigFact(g)), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph above already says who the model favors
   return `<div class="vb"><p class="vd">${whole(esc(t.head))}</p>${t.under.map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${note ? `<p class="nt">${esc(note)}</p>` : ""}</div>`;
 }
 /** A written verdict: its first sentence is the headline, the rest reads as plain text under it. */

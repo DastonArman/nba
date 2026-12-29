@@ -11,7 +11,7 @@ import { gameFragment, parseBoxLines, parseSummary, renderGame, shotBase } from 
 import { parsePlays as statPlays } from "../stats/src/plays";
 import { judge, night as dayOf, ratingsOn, readTries } from "../stats/src/shotskill";
 import { LEAGUE } from "../stats/src/shotleague";
-import { boxFrom, ftEdge, luckRange, luckTake, luckText, luckVerdict, parsePlays, topLines } from "../src/livewhy";
+import { bigFact, boxFrom, ftEdge, luckRange, luckTake, luckText, luckVerdict, parsePlays, topLines } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -206,6 +206,14 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   for (const s of ["home", "away"] as const) { const line = `${three[s].tpm} of ${three[s].tpa}`; ok(flat.includes(line) && words.includes(line), `${saved[s].abbr} threes read ${line} on the page and in chat and the brief`); ok(flat.includes(String(saved[s].score)) && words.includes(`${saved[s].name} ${saved[s].score}`), `${saved[s].abbr} has one final score everywhere`); }
   const plain = (x: string) => x.replace(/&#39;/g, "'").replace(/&amp;/g, "&");
   ok(plain(flat).includes(topLines(saved, saved.why!.edges).head) && saved.why!.verdict.includes("by 13") && saved.why!.rows.every((x) => plain(flat).includes(x.fact) && words.includes(x.fact)), "the page, chat and the brief give the same reasons");
+  { // the biggest fact in the headline: Mavericks over Suns, Dec 26 2026, said only "more trips to the line and more shots at the rim"
+    const dal = { ...saved.home, name: "Dallas Mavericks", short: "Mavericks", score: 117 }, phx = { ...saved.away, name: "Phoenix Suns", short: "Suns", score: 109 }, man = (name: string, pts: number, reb = 4, ast = 3) => ({ side: "home" as const, name, pts, reb, ast });
+    const at = (diff: [number, number][], p: number, players = [man("Klay", 18)], period = 4, a = 109) => ({ state: "post", period, home: dal, away: { ...phx, score: a }, why: { diff: diff.map(([x, y]) => ({ x, y })), line: [{ x: 0, p: 0.57 }, { x: 2040, p }, { x: 2880, p: 1 }] }, players }), says = (g: ReturnType<typeof at>) => bigFact(g)?.text ?? null;
+    const back: [number, number][] = [[0, 0], [2000, -14], [2758, 2], [2880, 8]], g = at(back, 0.07, [man("Flagg", 41, 6, 15)]), top = topLines(g, { home: ["More trips to the line", "Flagg's 41 points"], away: ["Fewer turnovers"] }, bigFact(g));
+    ok(top.head === "Flagg had 41 points and 15 assists as Dallas came back from 14 down" && top.under.map((x) => `${x.label}: ${x.text}`).join("; ") === "Thanks to: More trips to the line; Kept Phoenix close: Fewer turnovers", "a comeback and a 40-point night take the headline, the reasons go under it, and his points are said once", top);
+    ok(says(at(back, 0.2)) === null && says(at(back, 0.07)) === "Dallas came back from 14 down to win by 8" && says(at([[0, 0], [600, -15], [2000, 3], [2880, 8]], 0.4)) === "Dallas came back from 15 down to win by 8", "14 down at 20% to win is a normal night; 7% or 15 down is a comeback");
+    ok(says(at([[0, 0], [100, 4], [2840, -1], [2855, 1], [2880, 1]], 0.4, undefined, 4, 116)) === "Dallas took the lead with 25 seconds left and won by 1" && says(at([[0, 3], [3179.5, -1], [3179.6, 1]], 0.4, undefined, 5, 116)) === "Dallas took the lead in the last second in overtime and won by 1", "a lead taken in the last minute");
+    ok(says(at([[0, 0], [30, 3], [2880, 8]], 0.4, [man("Luka", 30, 12, 11)])) === "Luka had a 30-point triple-double as Dallas won by 8" && says(at([[0, 0], [30, 3], [2880, 8]], 0.4)) === null && says(at([[0, 0], [2880, -2]], 0.01)) === null && bigFact({ ...g, state: "in" }) === null, "a triple-double; nothing for a normal game, a play list that ends wrong, or a game still on"); }
   ok(!reportProblems(saved).length, `the nightly check is happy with it (${reportProblems(saved)})`);
   { const x = copy(saved); x.points!.away.three = { m: 16, a: 45 }; const p = reportProblems(x).join("; "); ok(/16 of 45 in the reasons and 17 of 46/.test(p) && /add up to 124, final 127/.test(p), "the nightly check catches the mismatch that started this"); }
   { // points off turnovers: Suns at Mavericks, Dec 26 2026, said 28 under the headline and 26 in the table

@@ -517,12 +517,31 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
  * The top of the page in words: the score's leader and why, then what the other side has going. Made from the score the page is showing, never from the
  * play list, which can be a basket behind.
  */
-export function topLines(g: { state: string; home: WhySide; away: WhySide }, edges: Record<HA, string[]>): { head: string; under: { label: string; text: string }[] } {
+export function topLines(g: { state: string; home: WhySide; away: WhySide }, edges: Record<HA, string[]>, /** a finished game's biggest fact, from `bigFact`: it takes the headline and the reasons move under it */ fact: BigFact | null = null): { head: string; under: { label: string; text: string }[] } {
   const m = g.home.score - g.away.score, live = g.state === "in", L: HA = m > 0 ? "home" : "away", n = Math.abs(m), low = (x: string) => (EDGE_WORDS.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
-  const list = (s: HA) => edges[s].slice(0, 2).map(low).join(" and "), line = (s: HA, label: string) => (edges[s].length ? [{ label, text: cap(list(s)) }] : []);
+  const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), list = (s: HA) => said(s).slice(0, 2).map(low).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
   if (!m) return { head: "Tied game", under: (["away", "home"] as const).flatMap((s) => line(s, `What's working for ${who(g[s]).n}`)) };
-  const l = who(g[L]), t = who(g[other(L)]).n;
-  return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${edges[L].length ? ` thanks to ${list(L)}` : ""}`, under: line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`) };
+  const l = who(g[L]), t = who(g[other(L)]).n, them = line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`);
+  if (fact && !live) return { head: fact.text, under: [...line(L, "Thanks to"), ...them] };
+  return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${edges[L].length ? ` thanks to ${list(L)}` : ""}`, under: them };
+}
+export interface BigFact { text: string; star: { name: string; pts: number } | null }
+/**
+ * What people will say about a finished game, when there is such a thing (about 3 games in 10): a comeback, a lead taken in the last minute, or a 40-point night or a big triple-double
+ * by a winner. Everything else keeps "won by N thanks to ...". A comeback is 15 down, or 8 down with a win chance of 10% or less at some point.
+ */
+export function bigFact(g: { state: string; period: number; home: WhySide; away: WhySide; why: Pick<Why, "diff" | "line"> | null; players: { side: HA; name: string; pts: number; reb: number; ast: number }[] }): BigFact | null {
+  const m = g.home.score - g.away.score; if (g.state !== "post" || !m || !g.why?.diff.length) return null;
+  const sg = Math.sign(m), L: HA = m > 0 ? "home" : "away", n = Math.abs(m), l = who(g[L]), T = cap(l.n), d = g.why.diff; if (Math.sign(d[d.length - 1].y) !== sg) return null; // the play list ends on the wrong team: say nothing from it
+  const down = Math.max(0, ...d.map((x) => -x.y * sg)), low = Math.min(1, ...g.why.line.map((x) => (sg > 0 ? x.p : 1 - x.p)));
+  let i = d.length - 1; while (i > 0 && Math.sign(d[i - 1].y) === sg) i--;
+  const end = 2880 + 300 * Math.max(0, g.period - 4), left = Math.floor(end - d[i].x), back = down >= 15 || (down >= 8 && low <= 0.1), late = i > 0 && left <= 60;
+  const p = g.players.filter((x) => x.side === L).sort((a, b) => b.pts - a.pts), big = p.find((x) => x.pts >= 40) ?? p.find((x) => x.pts >= 25 && x.reb >= 10 && x.ast >= 10) ?? null, star = big && { name: big.name, pts: big.pts };
+  const did = !big ? "" : big.reb >= 10 && big.ast >= 10 ? `${big.name} had a ${big.pts}-point triple-double` : big.ast >= 12 ? `${big.name} had ${big.pts} points and ${big.ast} assists` : `${big.name} scored ${big.pts}`;
+  const when = `${left < 1 ? "in the last second" : `with ${left} second${left === 1 ? "" : "s"} left`}${g.period > 4 ? " in overtime" : ""}`; // the final margin is left out where the line is long: the score is right above it
+  if (back) return { text: big ? `${did} as ${l.n} came back from ${down} down` : `${T} came back from ${down} down ${late ? `and took the lead ${when}` : `to win by ${n}`}`, star };
+  if (late) return { text: big ? `${did} as ${l.n} took the lead ${when}` : `${T} took the lead ${when} and won by ${n}`, star };
+  return big ? { text: `${did} as ${l.n} won by ${n}`, star } : null;
 }
 const EDGE_WORDS = /^(?:Better|More|Fewer|Hot|The) /;
 /* ---------- win line: x by game clock, title = its takeaway, labels on the swings ---------- */
