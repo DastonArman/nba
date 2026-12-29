@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { leagueOf, playerLine, resolve, sortTakes, teamLine, type League, type TakeRow } from "../src/briefdata";
 import type { ShotMap } from "../stats/src/shotmap";
-import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type LeadWho, type Ref } from "../src/briefcheck";
+import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, sideText, tidy, type Draft, type LeadWho, type Ref } from "../src/briefcheck";
 import { BRIEF_CAP_USD, briefNews, briefPage, briefTick, earlier, planOf, WORST_DAY } from "../src/brief";
 
 let fails = 0, n = 0;
@@ -144,6 +144,9 @@ function dbs(asOf = "2026-12-24") {
     ok(side("3rd", "in points allowed")?.num === "3rd" && side("27th", "in offensive rebounds")?.num === "27th" && side("13.8", "open threes a game")?.num === "13.8", "a number from its sources stands beside the row");
     ok(side("4th", "in points allowed")?.bold === "It ranks third" && side("4th", "in points allowed")?.num === undefined, "a wrong one goes and the row stays");
     ok(side("about 14 or so", "threes")?.num === undefined && side("13.8", "")?.num === undefined, "one that is too long, or doesn't say what it counts, goes too");
+    const as = (num: string, unit: string) => Object.values(sideText(num, unit)).join("|");
+    ok(as("32.6", "% allowed on opposing threes") === "32.6%|allowed on opposing threes" && as("2 of 30", "fewest opponent shots at rim") === "2nd|fewest opponent shots at rim", "a percent sign stays with its number and a rank reads as one (Dec 29)");
+    ok(as("12 of 30", "threes in December") === "12 of 30|threes in December" && as("33.9%", "from three") === "33.9%|from three", "a count and a finished number are left alone");
     ok(missed(D({ num: "25%", unit: "of paint shots blocked" }), "25% of his paint shots are blocked.", undefined, { C1: { text: "He had been blocked on 25% of shots in the paint.", sec: 0 } }).length === 0, "the number beside a row counts as said");
   }
 
