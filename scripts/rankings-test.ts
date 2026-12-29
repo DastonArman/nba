@@ -6,7 +6,7 @@ import { FONT_PATH, fontFile } from "../src/font";
 import { STRIP_WIDTHS } from "../src/charts";
 import { notesOf, placed, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
 import { awardsNow } from "./award-world";
-import { buildPeople, mapSpots, peopleTick, plainKey, readPeople, statsHtml, statsPage } from "../src/statspage";
+import { buildPeople, mapSpots, peopleTick, plainKey, readPeople, playersHtml, smallMap, statsHtml, statsPage, teamsHtml, viewPage } from "../src/statspage";
 import { listsOf, missing, returning } from "../src/ranklists";
 import { sideOn, teamRatings } from "../src/teamrating";
 import { visitorRoutes } from "../src/visitor";
@@ -108,16 +108,20 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   const people = (await readPeople(w.env, later))!;
   ok(people.players.length === 5 && people.teams.length === 30 && !people.players.some((x) => x[1] === "Gone Guy" || x[1] === "No Team"), "everyone on a roster can be found, nobody else", people.players);
   ok(people.best.map((x) => x.name).join() === "Best Man,Second Man" && people.of === 4 && people.best.map((x) => x.place.join("/")).join() === "1/1/4,4/2/3" && people.best[0].epm.join() === "6.5,5.5,1" && people.best[0].abbr === "T0" && people.asOf === "2026-12-19", "the best players need regular minutes, and their places count everyone who has them, as on a player's own page", people.best);
-  const html = await (await statsPage(w.env, later)).text(), seen = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "");
+  const bare = (h: string) => h.replace(/<(script|style)[\s\S]*?<\/\1>/g, ""), html = await (await statsPage(w.env, later)).text(), front = bare(html), seen = bare(await (await viewPage(w.env, "teams", later)).text()), men = bare(await (await viewPage(w.env, "players", later)).text());
+  // the tab itself: two main tiles, then the rest, a name and one picture each
+  ok(front.match(/class="tm"/g)?.length === 2 && front.indexOf("/stats/teams") < front.indexOf("/stats/players") && front.match(/<circle /g)!.length >= 30 && !front.includes("/stats/awards") && !/undefined|NaN|null/.test(front) && !front.includes("data-o="), "the tab opens on tiles: the main two first, no list, and no tile for a view with nothing in it");
+  { const s = bare(await statsHtml(c, people, null, [{ title: "With & without", href: "/stats/with", pid: 244, without: 233, team: "13" }]).text()); ok(s.includes('class="tl" href="/stats/with"') && s.includes("With &amp; without") && s.includes("player-244") && s.includes("player-233"), "a new view is one more tile"); }
+  ok(smallMap(null) === "" && smallMap({ ...c, behind: false, teams: c.teams.slice(1) }) === "", "the small map waits for all thirty teams");
   ok(seen.match(/<tr data-o="/g)?.length === 30 && seen.includes("through Dec") && !/undefined|NaN|null/.test(seen), "the page lists thirty teams");
   ok(seen.match(/<svg viewBox="[^"]*" role="img"/g)?.length === STRIP_WIDTHS.length && seen.match(/data-a="/g)?.length === 30 * STRIP_WIDTHS.length && seen.indexOf('id="mp"') < seen.indexOf("All 30"), "the map comes first, drawn for every width");
   ok(/<nav class="tabs"[^>]*>(?:<a [^>]*>.*?<\/a>){4}<\/nav>/.test(html) && html.includes('href="/stats" class="on"') && /News<.*Stats<.*Ask</.test(html.slice(html.indexOf('<nav class="tabs"'))), "four tabs: Games, News, Stats, Ask");
-  ok(seen.includes('href="/team/t0"') && seen.includes('href="/player/e1"') && seen.indexOf("Best Man") < seen.indexOf("Second Man") && !seen.includes("Hot Fortnight"), "a team and a player open their own pages");
+  ok(seen.includes('href="/team/t0"') && men.includes('href="/player/e1"') && men.indexOf("Best Man") < men.indexOf("Second Man") && !men.includes("Hot Fortnight") && [seen, men].every((h) => h.includes('class="back" href="/stats"')), "a team and a player open their own pages");
   ok(html.includes('"doncic oneal jr') && plainKey("Dönçić O'Neal Jr.") === "doncic oneal jr" && html.includes('"/player/e3"'), "a name is found without its accents and apostrophes");
-  const lost = world(29); lost.stats.exec("DELETE FROM stat_latest WHERE entity_id = 4 AND entity_kind = 'team'"); await rankTick(lost.env, now); const part = (await (await statsPage(lost.env, now)).text()).replace(/<(script|style)[\s\S]*?<\/\1>/g, ""); ok(!part.includes('id="mp"') && part.match(/<tr data-o="/g)?.length === 30 && (await rankTick(lost.env, now)), "without the season numbers the list still shows, and the map is tried again");
-  { const old = JSON.parse(JSON.stringify(c)); for (const t of old.teams) { delete t.o; delete t.d; } const h = await statsHtml({ ...old, behind: false }, people).text(); ok(!h.includes('id="mp"') && h.includes("All 30"), "a ranking saved before the points were kept shows no map, and nothing breaks"); }
+  const lost = world(29); lost.stats.exec("DELETE FROM stat_latest WHERE entity_id = 4 AND entity_kind = 'team'"); await rankTick(lost.env, now); const part = (await (await viewPage(lost.env, "teams", now)).text()).replace(/<(script|style)[\s\S]*?<\/\1>/g, ""); ok(!part.includes('id="mp"') && part.match(/<tr data-o="/g)?.length === 30 && (await rankTick(lost.env, now)), "without the season numbers the list still shows, and the map is tried again");
+  { const old = JSON.parse(JSON.stringify(c)); for (const t of old.teams) { delete t.o; delete t.d; } const h = await teamsHtml({ ...old, behind: false }).text(); ok(!(await statsHtml({ ...old, behind: false }, people).text()).includes("undefined") && !h.includes('id="mp"') && h.includes("All 30"), "a ranking saved before the points were kept shows no map, and nothing breaks"); }
   { // every player with the minutes is in the page: the first 25 drawn, the rest waiting for the scroll, each with three places and three numbers
-    const many: any = { ...people, of: 60, best: Array.from({ length: 60 }, (_, i) => ({ pid: 9000 + i, espn: `${i}`, name: `Man ${i}`, abbr: "T0", team: "1", epm: [6 - i / 10, i / 10, 6 - i / 5], place: [i + 1, 60 - i, i + 1] })) }, h = await statsHtml(c, many).text(), list = h.slice(h.indexOf('id="bp"'), h.indexOf('<template id="bt">')), rest = h.slice(h.indexOf('<template id="bt">'), h.indexOf("</template>", h.indexOf('id="bt"')));
+    const many: any = { ...people, of: 60, best: Array.from({ length: 60 }, (_, i) => ({ pid: 9000 + i, espn: `${i}`, name: `Man ${i}`, abbr: "T0", team: "1", epm: [6 - i / 10, i / 10, 6 - i / 5], place: [i + 1, 60 - i, i + 1] })) }, h = await playersHtml(c, many).text(), list = h.slice(h.indexOf('id="bp"'), h.indexOf('<template id="bt">')), rest = h.slice(h.indexOf('<template id="bt">'), h.indexOf("</template>", h.indexOf('id="bt"')));
     ok(list.match(/<li /g)?.length === 25 && rest.match(/<li /g)?.length === 35 && h.includes('data-o="1,60,1"') && list.match(/<em /g)?.length === 75 && h.includes("dunksandthrees.com") && !/Show \d+ more/.test(h), "the players: 25 drawn, the rest by scrolling, no button, and the source is named");
     w.kb.prepare("UPDATE kb_report SET value = ? WHERE key = 'stats:people'").run(JSON.stringify({ ...people, v: 2 })); const old = await readPeople(w.env, later); ok(old?.players.length === 5 && old.best.length === 0 && (await peopleTick(w.env, new Date("2026-12-20T13:13:00Z"))) === true, "a list saved by the version before still finds names, and is replaced within minutes"); }
   // the four lists: one table, sorted by the list you are on
@@ -129,14 +133,14 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
     ok(listsOf(c, null, null).length === 1 && listsOf(c, { ...now, teams: now.teams.slice(1) }, null).length === 1 && listsOf(c, null, { ...odds, teams: odds.teams.slice(0, 2) })[1].at.get(A[9])!.text === "<1%", "a list with a team missing isn't offered; a team out of the title race has no chance");
     const split = { ...now, teams: now.teams.map((t, i) => ({ ...t, off: i, def: t.now - i, fullOff: 30 - i, fullDef: t.full - 30 + i })) }, S = listsOf(c, split, odds);
     ok(S[1].ends?.off.get(A[29]) === 1 && S[2].ends?.off.get(A[0]) === 1 && S[2].ends?.off.get(A[29]) === 30 && !S[3].ends && !L[1].ends && !L[2].ends, "offense and defense places are each lineup's own, and left out when they aren't there");
-    { const h = await statsHtml(c, people, now, odds).text(), g = await statsHtml(c, people, split, odds).text(); ok(h.includes('class="rl l0 x1 x2 x3"') && g.includes('class="rl l0 x3"'), "the two columns hide on a list without them"); }
-    const h = await statsHtml(c, people, now, odds).text(); ok(h.includes('data-o="1,30,1,1,1"') && h.includes("not our view. DraftKings, Dec 28.") && h.includes("<span>All</span>") && !/undefined|NaN/.test(h.replace(/<script[\s\S]*?<\/script>/g, "")), "the page has all four and a fifth choice that shows them side by side");
-    const alone = await statsHtml(c, people).text(); ok(!alone.includes('id="rs"') && alone.match(/<tr data-o="/g)?.length === 30, "with only the season so far there is nothing to switch"); }
+    { const h = await teamsHtml(c, now, odds).text(), g = await teamsHtml(c, split, odds).text(); ok(h.includes('class="rl l0 x1 x2 x3"') && g.includes('class="rl l0 x3"'), "the two columns hide on a list without them"); }
+    const h = await teamsHtml(c, now, odds).text(); ok(h.includes('data-o="1,30,1,1,1"') && h.includes("not our view. DraftKings, Dec 28.") && h.includes("<span>All</span>") && !/undefined|NaN/.test(h.replace(/<script[\s\S]*?<\/script>/g, "")), "the page has all four and a fifth choice that shows them side by side");
+    const alone = await teamsHtml(c).text(); ok(!alone.includes('id="rs"') && alone.match(/<tr data-o="/g)?.length === 30, "with only the season so far there is nothing to switch"); }
   const v = await visitorRoutes(new Request("https://x.test/stats"), w.env, { waitUntil() {} } as any, new URL("https://x.test/stats")); ok(v.status === 200 && (await v.text()).includes("<h1>Stats</h1>"), "a visitor can open it");
-  const moved = await visitorRoutes(new Request("https://x.test/rankings"), w.env, { waitUntil() {} } as any, new URL("https://x.test/rankings")); ok(moved.status === 302 && moved.headers.get("location") === "https://x.test/stats", "the old address leads to it");
+  const moved = await visitorRoutes(new Request("https://x.test/rankings"), w.env, { waitUntil() {} } as any, new URL("https://x.test/rankings")); ok(moved.status === 302 && moved.headers.get("location") === "https://x.test/stats/teams", "the old address leads to it");
   const early = world(5), soon = new Date(Date.parse(early.last + "T12:07:00Z") + 86400_000); await rankTick(early.env, soon);
-  ok((await (await statsPage(early.env, soon)).text()).includes("ten games"), "five games in, it says when rankings start");
-  const none = world(0); await rankTick(none.env, soon); ok((await statsPage(none.env, soon)).status === 200 && (await statsHtml(null, null).text()).includes("isn’t ready yet"), "no games at all, and no names at all, still opens");
+  ok((await (await statsPage(early.env, soon)).text()).includes("ten games") && (await (await viewPage(early.env, "teams", soon)).text()).includes("ten games"), "five games in, it says when rankings start");
+  const none = world(0); await rankTick(none.env, soon); ok((await statsPage(none.env, soon)).status === 200 && (await statsHtml(null, null).text()).includes("Fills in by itself") && (await playersHtml(null, null).text()).includes("isn’t ready yet"), "no games at all, and no names at all, still opens");
   const young = world(12), y = new Date(Date.parse(young.last + "T12:07:00Z") + 86400_000); await rankTick(young.env, y); ok((await readRankings(young.env, y))!.since === null, "no move is shown when a month ago is too early to know");
 
   // made-up injuries and odds, so the browser checks see all four lists; a file with { now, odds } shows real ones
@@ -144,7 +148,9 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   const f = process.argv.indexOf("--html");
   if (f > 0) {
     const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, data = process.argv[f + 2] ? JSON.parse(fs.readFileSync(process.argv[f + 2], "utf8")) : c;
-    fs.writeFileSync(process.argv[f + 1], (await statsHtml(data, process.argv[f + 3] ? JSON.parse(fs.readFileSync(process.argv[f + 3], "utf8")) : people, ...made(data), await awardsNow()).text()).replaceAll(FONT_PATH, font));
+    // beside the tab itself, its views: teams.html and players.html in the same folder
+    const file = process.argv[f + 1], who = process.argv[f + 3] ? JSON.parse(fs.readFileSync(process.argv[f + 3], "utf8")) : people, put = async (name: string, r: Response) => fs.writeFileSync(name, (await r.text()).replaceAll(FONT_PATH, font));
+    await put(file, statsHtml(data, who, await awardsNow())); await put(file.replace(/[^/]+$/, "statsmore.html"), statsHtml(data, who, await awardsNow(), [{ title: "With and without", href: "/stats", pid: 244, without: 233, team: "13" }])); await put(file.replace(/[^/]+$/, "teams.html"), teamsHtml(data, ...made(data))); await put(file.replace(/[^/]+$/, "players.html"), playersHtml(data, who));
   }
   console.log(fails ? `${fails} of ${n} failed` : `rankings: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();

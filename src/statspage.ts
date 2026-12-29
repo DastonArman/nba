@@ -1,5 +1,10 @@
 /**
  * /stats, the fourth tab. Daston, Dec 28 2026: looking up "a team or player or across the league" that you already have in mind "should probably become its own tab", and "Games tab can then stay about games".
+ * It opens on tiles, one for each view, and each view is a page of its own (his pick "1. Tiles", Dec 29 2026, over one long page and a menu). He turned down more buttons on top: it should "open up and show more different views of data or
+ * different things we make over time without having to shove it into the very top selector". A NEW VIEW IS ONE MORE TILE in `statsHtml` and an address under /stats, never a button. They are "buttons to select to go enter a page that you're
+ * probably looking for", with "a little preview" (his words, after the first drawing "looks like a refrigerator"): a name and ONE picture, no rows of numbers and no outlines. Team rankings and Best players are the main ones, large and stacked ("I do kind of want the main
+ * ones maybe to be more prominent"); every other view is a small tile with a picture that belongs only to it. His picks: the map for the teams, a trophy for the awards (never the graph), a shaded and an unshaded player for With and without. A new view's picture is his to pick.
+ * A tile works nothing out. Best players stays the list of the best ("the players one needs to be about the top players").
  * The job: get to any team's or player's page in a tap or a few letters, or see how the league stands. His picks (Dec 29 2026): versions "2+3" of the mocks as one page, each team with its places on
  * offense and defense, and the name "Stats".
  *
@@ -20,7 +25,7 @@ import { RANK_CSS, RANK_JS, rankLists } from "./ranklists";
 import { shortName, shortNames } from "./shortnames";
 import { readNow, type TeamsNow } from "./teamsnow";
 import { readTitleOdds, type TitleOdds } from "./titleodds";
-import { esc, ICON, nav, page } from "./ui";
+import { back, emptyPage, esc, ICON, nav, page } from "./ui";
 
 const KEY = "stats:people", PEOPLE_V = 3, HOUR = 3600_000;
 /**
@@ -128,41 +133,78 @@ function playersPart(p: People | null, teamOf: (abbr: string) => { name: string;
 <ol class="bps" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><i id="be"></i>`;
 }
 
-const CSS = `h1{margin-bottom:12px}#sb[hidden],.pn[hidden],.fr[hidden]{display:none}
+const DOT_CSS = `.td{width:11px;height:11px;border-radius:6px;flex:none;display:inline-block;margin-right:8px}`;
+const FRONT_CSS = `h1{margin-bottom:12px}#sb[hidden],.fr[hidden]{display:none}
 .fd{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:14px;background:var(--pale);color:var(--mut)}.fd svg{flex:none}.fd input{all:unset;flex:1;min-width:0;height:48px;font:inherit;font-size:18px;color:var(--fg)}.fd input::placeholder{color:var(--mut)}.fd:focus-within{outline:2px solid var(--fg)}.fd input::-webkit-search-cancel-button{display:none}
-.fr{margin-top:6px;min-height:60vh}.fr a{display:flex;align-items:center;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none;font-size:18px;font-weight:600}.fr a:active,.bps a:active{opacity:.55}.fr small{margin-left:auto;padding-left:10px;font-weight:400;font-size:14px;color:var(--mut);white-space:nowrap}.fr p{color:var(--mut);margin:14px 0}
-.td{width:11px;height:11px;border-radius:6px;flex:none;display:inline-block;margin-right:8px}
+.fr{margin-top:6px;min-height:60vh}.fr a{display:flex;align-items:center;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none;font-size:18px;font-weight:600}.fr a:active{opacity:.55}.fr small{margin-left:auto;padding-left:10px;font-weight:400;font-size:14px;color:var(--mut);white-space:nowrap}.fr p{color:var(--mut);margin:14px 0}
+${DOT_CSS}
+.tm,.tl{box-sizing:border-box;border-radius:18px;background:var(--pale);text-decoration:none;touch-action:manipulation}.tm:active,.tl:active{opacity:.55}.tm h2,.tl h2{margin:0}
+.tm{display:flex;align-items:center;gap:8px;height:124px;margin-top:10px;padding:0 16px}.tm:first-child{margin-top:14px}.tm>span:first-child{flex:1;min-width:0}.tm p{margin:2px 0 0;max-width:140px;font-size:14px;line-height:1.3;color:var(--mut)}.tm>svg{flex:none}
+.gd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}.tl{display:flex;flex-direction:column;height:112px;padding:12px 14px 14px;overflow:hidden}.tl h2{font-size:16px;font-weight:600;line-height:22px;white-space:nowrap}.tl>span{flex:1;display:flex;align-items:flex-end;justify-content:center}
+.fs{display:flex;flex:none}.fs svg{position:relative;box-shadow:0 0 0 2px var(--pale)}.tm .fs svg{width:64px;height:64px}.tm .fs svg+svg{margin-left:-15px}.fs svg:nth-child(1){z-index:3}.fs svg:nth-child(2){z-index:2}.tl .fs svg{width:54px;height:54px}.tl .fs svg+svg{margin-left:-5px;opacity:.32}
+@media(max-width:374px){.tl{padding:12px 12px 14px}.tl h2{letter-spacing:-.045em}.tm .fs svg{width:49px;height:49px}.tm .fs svg+svg{margin-left:-11px}}`;
+const VIEW_CSS = `${DOT_CSS}
 ${MARK_CSS}
-.sw{margin:14px 0 18px}.sw button{flex:1}
 .ms{margin:0 0 8px;min-height:56px}.ms a{display:inline-block;text-decoration:none;font-size:18px;line-height:26px}.ms a b:after{content:" ›";color:var(--mut);font-weight:400}.ms span{display:block;white-space:nowrap;color:var(--mut);font-size:16px}.ms .pl{margin:0 4px 0 8px}.ms span .pl:first-child{margin-left:0}.mk{font-size:14px;margin:8px 0 0}
 .hr{display:flex;align-items:baseline;gap:10px;margin:28px 0 6px}.hr h2{margin:0}.hr span{color:var(--mut);font-size:16px}
 .ft{font-size:14px;margin-top:16px}.bh{font-size:14px;margin:0 0 6px}
-.bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:18px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.bps a:active{opacity:.55}.bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:18px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
 .bps a{gap:7px}.rk{font-style:normal;flex:none;width:30px;color:var(--mut);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.bps a>em{flex:none;width:46px;box-sizing:border-box;padding:6px 0;border-radius:7px;text-align:center;font-size:16px;font-weight:700;line-height:1.1}.bps a>em+em{margin-left:-3px}
 .bs{display:flex;justify-content:flex-end}.bs button{all:unset;box-sizing:border-box;width:50px;height:44px;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{width:58px}.bs{margin-right:-2px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
 ${MAP_CSS}${RANK_CSS}`;
 
 /** Every listener is on something the page owns, so leaving the page ends it (src/app.ts). A tap moves nothing: the switch, the box and the line over the map all keep their place. */
-const script = (find: [key: string, name: string, under: string, color: string, href: string][], reads: Record<string, string>) => `{const F=${JSON.stringify(find)},S=${JSON.stringify(reads)},$=i=>document.getElementById(i),q=$("fq"),r=$("fr"),b=$("sb");
+const findJs = (find: [key: string, name: string, under: string, color: string, href: string][]) => `{const F=${JSON.stringify(find)},$=i=>document.getElementById(i),q=$("fq"),r=$("fr"),b=$("sb");
 const E=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const look=()=>{const t=q.value.trim().toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f.'’]/g,"");r.hidden=!t;b.hidden=!!t;if(!t)return;const m=[];for(const f of F)if((" "+f[0]).includes(" "+t)){m.push(f);if(m.length>7)break}
 r.innerHTML=m.length?m.map(f=>'<a href="'+f[4]+'"><i class="td" style="background:'+f[3]+'"></i>'+E(f[1])+"<small>"+E(f[2])+"</small></a>").join(""):"<p>Nobody by that name. Try a last name.</p>"};
-q.addEventListener("input",look);if(q.value)look();
-const sw=[...b.querySelectorAll(".sw button")],pn=[...b.querySelectorAll(".pn")];const turn=i=>{sw.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));pn.forEach((p,j)=>{p.hidden=i!==j})};sw.forEach((x,i)=>x.addEventListener("click",()=>{turn(i);try{sessionStorage.setItem("stats:who",String(i))}catch(e){}}));try{const k=+sessionStorage.getItem("stats:who");if(k&&sw[k])turn(k)}catch(e){}
-const bp=$("bp");if(bp){const A=[...bp.children,...$("bt").content.children],be=$("be"),bs=[...$("bs").children];let L=A,n=bp.children.length;const io=new IntersectionObserver(e=>{if(!e.at(-1).isIntersecting||n>=L.length)return;bp.append(...L.slice(n,n+${TOP}));n+=${TOP};io.unobserve(be);io.observe(be)},{rootMargin:"0px 0px 1600px"});io.observe(be);
-bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));const at=r=>+r.dataset.o.split(",")[i];L=A.slice().sort((a,b)=>at(a)-at(b));n=${TOP};for(const r of A)r.querySelector(".rk").textContent=r.dataset.o.split(",")[i];bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)}))}
-const mp=$("mp"),ms=$("ms");if(mp)mp.addEventListener("click",e=>{let best=null,d=1e9;for(const g of mp.querySelectorAll("g[data-a]")){const c=g.lastElementChild.getBoundingClientRect();if(!c.width)continue;const k=Math.hypot(c.x+c.width/2-e.clientX,c.y+c.height/2-e.clientY);if(k<d){d=k;best=g.dataset.a}}
+q.addEventListener("input",look);if(q.value)look();}`;
+const PLAYERS_JS = `{const $=i=>document.getElementById(i);const bp=$("bp");if(bp){const A=[...bp.children,...$("bt").content.children],be=$("be"),bs=[...$("bs").children];let L=A,n=bp.children.length;const io=new IntersectionObserver(e=>{if(!e.at(-1).isIntersecting||n>=L.length)return;bp.append(...L.slice(n,n+${TOP}));n+=${TOP};io.unobserve(be);io.observe(be)},{rootMargin:"0px 0px 1600px"});io.observe(be);
+bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));const at=r=>+r.dataset.o.split(",")[i];L=A.slice().sort((a,b)=>at(a)-at(b));n=${TOP};for(const r of A)r.querySelector(".rk").textContent=r.dataset.o.split(",")[i];bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)}))}}`;
+const mapJs = (reads: Record<string, string>) => `{const S=${JSON.stringify(reads)},$=i=>document.getElementById(i),mp=$("mp"),ms=$("ms");if(mp)mp.addEventListener("click",e=>{let best=null,d=1e9;for(const g of mp.querySelectorAll("g[data-a]")){const c=g.lastElementChild.getBoundingClientRect();if(!c.width)continue;const k=Math.hypot(c.x+c.width/2-e.clientX,c.y+c.height/2-e.clientY);if(k<d){d=k;best=g.dataset.a}}
 if(!best||!S[best])return;for(const g of mp.querySelectorAll("g[data-a]"))g.classList.toggle("on",g.dataset.a===best);ms.innerHTML=S[best]})}`;
 
-export function statsHtml(d: Awaited<ReturnType<typeof readRankings>>, p: People | null, now: TeamsNow | null = null, odds: TitleOdds | null = null, awards: Awards | null = null): Response {
-  const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []);
-  const teamOf = (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" });
-  const names = p?.teams ?? [...ranked.values()].map((t) => [t.abbr, t.name] as [string, string]);
-  const find: Parameters<typeof script>[0] = [...names.map(([abbr, name]) => { const t = teamOf(abbr); return [plainKey(`${name} ${t.name} ${abbr}`), name, "Team", t.color, teamHref(abbr)] as [string, string, string, string, string]; }),
-    ...(p?.players ?? []).map(([espn, name, abbr]) => { const t = teamOf(abbr), short = shortName(name); return [plainKey(short === name ? name : `${name} ${short}`), name, t.name, t.color, playerHref(espn)] as [string, string, string, string, string]; })];
-  const teams = teamsPart(d, now, odds);
-  return page("Stats", `${nav("stats")}<h1>Stats</h1><label class="fd">${ICON.find}<input type="search" id="fq" placeholder="Player or team" aria-label="Find a player or team" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label><div class="fr" id="fr" hidden></div>
-<div id="sb"><div class="sg sw" role="group" aria-label="What to show"><button type="button" aria-pressed="true"><span>Teams</span></button><button type="button" aria-pressed="false"><span>Players</span></button>${awards ? `<button type="button" aria-pressed="false"><span>Awards</span></button>` : ""}</div>
-<div class="pn">${teams.html}</div><div class="pn" hidden>${playersPart(p, teamOf)}</div>${awards ? `<div class="pn" hidden>${awardList(awards)}</div>` : ""}</div>`, { css: CSS + (awards ? AWARD_CSS : ""), script: script(find, teams.reads) + RANK_JS, about: "Every team and player, and how the league stands" });
+/** What each view is called, on its tile and on its page, and its address. */
+export const VIEWS = { teams: "Team rankings", players: "Best players", awards: "Awards" } as const;
+export type View = keyof typeof VIEWS;
+export const viewHref = (v: View) => `/stats/${v}`;
+/** A view that tells stories shows who its first one is about: him, and the teammate he plays without, faded (as on a pair's page). The view saves it; nothing is worked out here. */
+export interface Story { title: string; href: string; pid: number; without: number; team: string }
+
+type Ranked = Awaited<ReturnType<typeof readRankings>>;
+const teamsOf = (d: Ranked, p: People | null) => { const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []); return (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" }); };
+const tile = (href: string, title: string, picture: string) => `<a class="tl" href="${href}"><h2>${esc(title)}</h2><span>${picture}</span></a>`;
+const main = (v: View, say: string, picture: string) => `<a class="tm" href="${viewHref(v)}"><span><h2>${VIEWS[v]}</h2><p>${esc(say)}</p></span>${picture}</a>`;
+const faces = (men: { pid: number; team: string }[]) => `<span class="fs">${men.map((m) => poster(m, 64, true, true)).join("")}</span>`;
+/** The map of the teams with no names on it: the same dots at the same real points, a point the same distance both ways. */
+export function smallMap(d: Ranked): string {
+  const T = (d?.teams ?? []).filter((t) => typeof t.o === "number" && typeof t.d === "number"); if (T.length < 30) return "";
+  const S = 100, m = 5, o = T.map((t) => t.o!), a = T.map((t) => t.d!), mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2, k = (S - 2 * m) / Math.max(1, Math.max(...o) - Math.min(...o), Math.max(...a) - Math.min(...a));
+  const X = (v: number) => f1(S / 2 + (v - mid(o)) * k), Y = (v: number) => f1(S / 2 + (v - mid(a)) * k), mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
+  return `<svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" aria-hidden="true"><path d="M${X(mean(o))} 0V${S}M0 ${Y(mean(a))}H${S}" stroke="#aab2be" stroke-width="1.3"/>${T.map((t) => `<circle cx="${X(t.o!)}" cy="${Y(t.d!)}" r="3.4" fill="${readable(t.color)}" stroke="#fff" stroke-width=".8"/>`).join("")}</svg>`;
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, men, odds, awards] = await Promise.all([readRankings(env, now), readPeople(env, now), readNow(env, now), readTitleOdds(env, now), readAwards(env, now)]); return statsHtml(d, p, men, odds, awards); };
+/** The awards' picture (his pick "A trophy", Dec 29 2026, over the favorite's face): our own cup, no real trophy. */
+const TROPHY = `<svg width="62" height="62" viewBox="0 0 100 100" aria-hidden="true"><path d="M27 20H11c0 20 6 30 21 33M73 20h16c0 20-6 30-21 33" fill="none" stroke="#b98516" stroke-width="7"/><path d="M25 9h50c0 34-5 52-25 54C30 61 25 43 25 9z" fill="#e0ae36"/><path d="M50 9h25c0 34-5 52-25 54z" fill="#c89320" opacity=".56"/><path d="M33 16c0 18 2 29 8 36" fill="none" stroke="#f6dc92" stroke-width="5" stroke-linecap="round"/><path d="M45 62h10l3 15H42z" fill="#b98516"/><path d="M29 77h42v14H29z" fill="#2a3140"/><path d="M50 77h21v14H50z" fill="#1a202c"/></svg>`;
+
+/** The tab itself: the box, and a tile for each view: the main two, then the rest in pairs. */
+export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = null, stories: Story[] = []): Response {
+  const ranked = d?.teams ?? [], teamOf = teamsOf(d, p), names = p?.teams ?? ranked.map((t) => [t.abbr, t.name] as [string, string]);
+  const find: Parameters<typeof findJs>[0] = [...names.map(([abbr, name]) => { const t = teamOf(abbr); return [plainKey(`${name} ${t.name} ${abbr}`), name, "Team", t.color, teamHref(abbr)] as [string, string, string, string, string]; }),
+    ...(p?.players ?? []).map(([espn, name, abbr]) => { const t = teamOf(abbr), short = shortName(name); return [plainKey(short === name ? name : `${name} ${short}`), name, t.name, t.color, playerHref(espn)] as [string, string, string, string, string]; })];
+  const big = main("teams", ranked.length ? "All 30, offense and defense" : "Starts after ten games each", smallMap(d)) + main("players", p?.best.length ? `${p.of} players in order` : "Fills in by itself soon", p?.best.length ? faces(p.best.slice(0, 3)) : "");
+  const small = stories.map((s) => tile(s.href, s.title, faces([{ pid: s.pid, team: s.team }, { pid: s.without, team: s.team }]))).join("") + (awards ? tile(viewHref("awards"), VIEWS.awards, TROPHY) : "");
+  return page("Stats", `${nav("stats")}<h1>Stats</h1><label class="fd">${ICON.find}<input type="search" id="fq" placeholder="Player or team" aria-label="Find a player or team" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label><div class="fr" id="fr" hidden></div>
+<div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
+}
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now)]); return statsHtml(d, p, awards); };
+
+// ---------- the views ----------
+const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
+export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null): Response => { const t = teamsPart(d, now, odds); return view("teams", t.html, VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
+export const playersHtml = (d: Ranked, p: People | null): Response => view("players", playersPart(p, teamsOf(d, p)), VIEW_CSS, PLAYERS_JS, "Everyone with regular minutes, on offense and on defense");
+export const awardsHtml = (a: Awards | null): Response => (a ? view("awards", awardList(a), AWARD_CSS, "", "Who is favored for each award") : emptyPage("Awards", `${nav("stats")}<h1>No award odds yet</h1><p class="sub">They come back with the season. See the rest in <a href="/stats">Stats</a>.</p>`));
+export async function viewPage(env: Env, v: string, now = new Date()): Promise<Response> {
+  if (v === "teams") { const [d, men, odds] = await Promise.all([readRankings(env, now), readNow(env, now), readTitleOdds(env, now)]); return teamsHtml(d, men, odds); }
+  if (v === "players") { const [d, p] = await Promise.all([readRankings(env, now), readPeople(env, now)]); return playersHtml(d, p); }
+  return awardsHtml(await readAwards(env, now));
+}

@@ -112,7 +112,7 @@ const pc = (v: number | null | undefined) => (v == null ? "–" : v < 0.01 ? "&l
 const nameOf = (key: string) => AWARDS.find((a) => a.key === key)!.name, newest = (a: Awards) => a.races.map((r) => r.days.at(-1)!).sort().at(-1)!;
 const say = (d: string) => `<p class="awd">Chance to win, from US betting odds, ${day(d)}.</p>`;
 
-/** The Awards part of the Stats tab: a row for each award. A race last priced on an earlier day says which. */
+/** The Awards page under the Stats tab: a row for each award. A race last priced on an earlier day says which. */
 export function awardList(a: Awards): string {
   const last = newest(a), short = shortNames(a.races.flatMap((r) => r.men.map((m) => m.name))), S = (m: Man) => esc(short.get(m.name) ?? m.name);
   return `${say(last)}<ul class="a1">${a.races.map((r) => { const [m, ...rest] = r.men, d = r.days.at(-1)!; return `<li><a href="${awardHref(r.key)}">${poster({ pid: m.pid, team: m.team }, 56, true, true)}<span class="wh"><small>${nameOf(r.key)}</small><b>${esc(m.name)}</b><small>${rest.filter((x) => x.now !== null).slice(0, 2).map((x) => `<u>${S(x)} ${pc(x.now)}</u>`).join(", ")}</small></span><span class="nw"><em>${pc(m.now)}</em>${d === last ? "" : `<small>${day(d)}</small>`}</span></a></li>`; }).join("")}</ul>`;
@@ -142,11 +142,11 @@ function draw(r: Race, W: number): string {
 export function awardHtml(a: Awards, r: Race): Response {
   const short = shortNames(r.men.map((m) => m.name)), first = (m: Man) => (m.pts[0]?.[0] === 0 ? m.pts[0][1] : null);
   const row = (m: Man) => { const inner = `${poster({ pid: m.pid, team: m.team }, 40, true, true)}<span class="wh"><b>${esc(short.get(m.name) ?? m.name)}</b><small>${esc(m.nick)}</small></span><i>${pc(first(m))}</i><em>${pc(m.now)}</em>`; return `<li>${m.page ? `<a href="${playerHref(m.id)}">${inner}</a>` : `<div>${inner}</div>`}</li>`; };
-  return page(nameOf(r.key), `${nav("stats")}${back("/stats", "Stats")}<h1>${nameOf(r.key)}</h1>${say(r.days.at(-1)!)}${r.days.length > 1 ? `<div class="ac">${STRIP_WIDTHS.map((w) => draw(r, w)).join("")}</div><div class="lh"><span>${month(r.days[0])}</span><span>Now</span></div>` : ""}<ul class="aw${r.days.length > 1 ? "" : " one"}">${r.men.filter((m) => m.now !== null).map(row).join("")}</ul>`, { css: AWARD_CSS, about: "Who is favored, and how it has moved" });
+  return page(nameOf(r.key), `${nav("stats")}${back("/stats/awards", "Awards")}<h1>${nameOf(r.key)}</h1>${say(r.days.at(-1)!)}${r.days.length > 1 ? `<div class="ac">${STRIP_WIDTHS.map((w) => draw(r, w)).join("")}</div><div class="lh"><span>${month(r.days[0])}</span><span>Now</span></div>` : ""}<ul class="aw${r.days.length > 1 ? "" : " one"}">${r.men.filter((m) => m.now !== null).map(row).join("")}</ul>`, { css: AWARD_CSS, about: "Who is favored, and how it has moved" });
 }
 export async function awardPage(env: Env, key: string, now = new Date()): Promise<Response> {
   const a = await readAwards(env, now), r = a?.races.find((x) => x.key === key.toUpperCase());
-  return a && r ? awardHtml(a, r) : emptyPage("Not found", `${nav("stats")}<h1>No odds for this award</h1><p class="sub">See who leads the others in <a href="/stats">Stats</a>.</p>`);
+  return a && r ? awardHtml(a, r) : emptyPage("Not found", `${nav("stats")}<h1>No odds for this award</h1><p class="sub">See who leads <a href="/stats/awards">the others</a>.</p>`);
 }
 export const AWARD_CSS = `.awd{color:var(--mut);margin:0 0 12px}.a1,.aw{list-style:none;margin:0;padding:0}.a1 li,.aw li{border-top:1px solid var(--line)}.a1 a{display:flex;gap:12px;align-items:center;min-height:84px;padding:10px 0;box-sizing:border-box;text-decoration:none}.a1 a:active,.aw a:active{opacity:.55}
 .wh{flex:1;min-width:0}.wh b{display:block;font-size:18px;font-weight:600;line-height:1.3}.wh small,.nw small{display:block;font-size:14px;color:var(--mut);line-height:1.35}.wh u{text-decoration:none;white-space:nowrap}.nw{text-align:right;flex:none}.nw em{font-style:normal;font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
