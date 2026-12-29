@@ -14,7 +14,9 @@ import { back, emptyPage, esc, nav, opens, page, teamDot } from "./ui";
 import { LION_CSS, lionAsleep, lionBall, lionMark } from "./lion";
 import { MOTION_CSS, MOTION_JS } from "./motion";
 import { LEAD_SPAN, inksOf, nick, ROWS_CSS, wholeGame } from "./rows";
-import { BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
+import { COST_CSS, costRows } from "./injurycost";
+import { readNow } from "./teamsnow";
+import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
@@ -661,18 +663,20 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
   if (done) { const st = await read; return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false, opts.visitor) : "", await story, "", (await breaks) ?? null) }; }
+  const absent = readNow(env, now).catch(caught("game page absences"));
   if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
     let pre = "";
-    const st = await read;
-    if (st?.status === "ok" && st.read) pre = renderRead(st.read, g, g.state === "pre", opts.visitor);
+    const [st, teams] = await Promise.all([read, absent]), ink = inksOf(g), side = (s: "away" | "home") => ({ abbr: g[s].abbr, name: nick(g[s]), color: ink[s] });
+    const costs: Costs | undefined = g.state === "pre" && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out, etHour(new Date(g.start)) < 17 ? "today" : "tonight") : undefined; // once it starts the list is just who isn't playing
+    if (st?.status === "ok" && st.read) pre = renderRead(st.read, g, g.state === "pre", opts.visitor, costs);
     else if ((st?.status === "building" || st?.status === "queued") && now.getTime() / 1000 - st.at < BUILD_S) pre = WRITING;
     else if (g.state !== "post" && opts.waitUntil && opts.budgetOk && (st?.status !== "failed" || now.getTime() / 1000 - st.at > 600)) {
       opts.waitUntil(queueRead(env, id, now).catch(caught("pregame read queue")));
       pre = WRITING;
     } else if (st?.status === "failed" && g.state !== "post") pre = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
-    if (g.state === "pre" && !(st?.status === "ok" && st.read)) pre += await whosOut(env, g, now).catch((e) => { console.warn("who's out:", e); return ""; });
+    if (g.state === "pre" && !(st?.status === "ok" && st.read)) pre += await whosOut(env, g, now, costs).catch((e) => { console.warn("who's out:", e); return ""; });
     if (g.state === "pre") pre += matchup(g, (await breaks) ?? null);
     return { g, html: renderGame(g, pre, null, await boxFor(env, g, opts.fetcher ?? fetch, now)) };
   } catch (e) { return { html: errBox(e) }; }
@@ -722,5 +726,5 @@ export function gameLink(g: Pick<LiveGame, "home" | "away" | "state" | "start">,
 }
 export async function gamePage(env: Env, id: string, opts: GameOpts = {}) {
   const { html: frag, g } = await gameView(env, id, opts), q = opts.peek ? "?story=1" : "";
-  return page(g ? `${g.away.short} vs ${g.home.short}` : "Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${frag}</div>`, { link: g && gameLink(g, opts.now ?? new Date()), css: LIVE_CSS + READ_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
+  return page(g ? `${g.away.short} vs ${g.home.short}` : "Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${frag}</div>`, { link: g && gameLink(g, opts.now ?? new Date()), css: LIVE_CSS + READ_CSS + COST_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 }

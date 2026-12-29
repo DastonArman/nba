@@ -9,14 +9,15 @@
  */
 import type { Env } from "./ingest";
 import { leagueOf } from "./briefdata";
+import { whatHurts } from "./hurt";
 import { availOf, manCost, seasonFor, type Avail, type Q } from "./livepack";
 import { caught } from "./log";
 import { rateTeams, seasonGames, SHRINK, worth, worthEnds } from "./teamrating";
 
-export interface Absent { name: string; avail: Avail; worth: number; missed: number; /** points taken off; 0 = listed, but expected to play */ cost: number }
+export interface Absent { name: string; avail: Avail; worth: number; missed: number; /** points taken off; 0 = listed, but expected to play */ cost: number; /** the injury in two or three words (src/hurt.ts) */ what?: string }
 /** off + def = now and fullOff + fullDef = full, higher is better at both ends; missing when the season numbers couldn't be read. */
 export interface TeamNow { abbr: string; full: number; now: number; off?: number; def?: number; fullOff?: number; fullDef?: number; men: Absent[] }
-export interface TeamsNow { v: number; at: string; season: string; teams: TeamNow[] }
+export interface TeamsNow { /** the injury report it was made from (reportOf) */ sig?: string; v: number; at: string; season: string; teams: TeamNow[] }
 const NOW_V = 2, KEY = "teams:now", FEW = 5, HALF_DAY = 12 * 3600_000;
 /** Last season's games and minutes that make a man a regular while this season has hardly seen him. */
 const LAST_GAMES = 20, LAST_MIN = 12;
@@ -51,7 +52,7 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
       if (!r.status || !w) continue;
       const avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed);
       if (w) no += wo * (manCost({ avail, worth: w, played: 1 }) / w);
-      men.push({ name: r.name, avail, worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })) });
+      men.push({ name: r.name, avail, worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })), what: whatHurts(r.c) });
     }
     const F = r2(full), N = r2(full - men.reduce((s, m) => s + m.cost, 0));
     return { abbr: abbr.get(id)!, full: F, now: N, ...(P && avg ? { off: r2(fo - no), def: r2(N - r2(fo - no)), fullOff: r2(fo), fullDef: r2(F - r2(fo)) } : {}), men: men.sort((a, b) => b.worth - a.worth) };
@@ -60,16 +61,24 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
 }
 
 const qOf = (db: D1Database) => async (sql: string, b: unknown[] = []) => (await db.prepare(sql).bind(...b).all<any>()).results;
-/** Cron, twice an hour: the injury report changes all day. */
+/** Which injury report this is: a new line, a changed one or one taken away makes it a different one. */
+const reportOf = async (db: D1Database) => { let h = 5381; for (const r of await qOf(db)("SELECT player_id id, row_hash h FROM injury_latest ORDER BY player_id")) for (const c of `${r.id}:${r.h};`) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
+/** Cron: twice an hour, and within five minutes of a change in the injury report, because a star is often ruled out half an hour before tip. */
 export async function nowTick(env: Env, at = new Date()): Promise<boolean> {
-  if (at.getUTCMinutes() % 30 !== 13 || !env.STATS_DB) return false;
+  const m = at.getUTCMinutes(); if (m % 5 !== 3 || !env.STATS_DB) return false;
+  const sig = await reportOf(env.STATS_DB); if (m % 30 !== 13 && (await readNow(env, at))?.sig === sig) return false;
   const L = await leagueOf(env, at).catch(caught("teams now: no offense and defense")); // the totals still go out
   const d = await buildNow(qOf(env.STATS_DB), qOf(env.DB), seasonFor(at), at, L && new Map(L.teams.map((t) => [t.espn, { o: t.v.off, d: t.v.def }]))); if (d.teams.length !== 30) return false; // the season's first nights
-  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify(d)).run();
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ ...d, sig })).run();
   return true;
 }
 /** Null when it stopped being renewed: an old injury list is worse than none. */
 export async function readNow(env: Env, at = new Date()): Promise<TeamsNow | null> {
   const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), d = r ? (JSON.parse(r.value) as TeamsNow) : null;
   return d && d.v === NOW_V && at.getTime() - Date.parse(d.at) < HALF_DAY ? d : null;
+}
+/** A team's place out of 30 with everyone in, and with today's list; equal teams share one, as on the Stats tab (src/ranklists.ts). Null unless the whole league is there. */
+export function placesNow(d: TeamsNow, abbr: string): { full: number; now: number } | null {
+  const t = d.teams.find((x) => x.abbr === abbr), at = (k: "full" | "now") => 1 + d.teams.filter((x) => x[k] > t![k]).length;
+  return t && d.teams.length === 30 ? { full: at("full"), now: at("now") } : null;
 }

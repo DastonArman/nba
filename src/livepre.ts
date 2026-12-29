@@ -226,13 +226,16 @@ function outLine(out: OutRow[], s: S): string {
 }
 /** Both teams' absences as table rows: the one place a page says who is out. */
 const outRows = (out: OutRow[], g: { away: Side; home: Side }) => (["away", "home"] as const).map((s, i) => row(i ? "" : "Who's out", `<b>${esc(g[s].abbr)}</b> ${outLine(out, s)}`)).join("");
+/** The list with what each absence costs (src/injurycost.ts), before tip only. Null = the words above. */
+export type Costs = (out: OutRow[]) => string | null;
+const outPart = (out: OutRow[], g: { away: Side; home: Side }, costs?: Costs) => { const c = costs?.(out); return c ? row("Who’s out, and the points it costs", c) : outRows(out, g); };
 /** The same list for a game with no read yet. */
-export async function whosOut(env: Env, g: { away: Side; home: Side }, now = new Date()): Promise<string> {
+export async function whosOut(env: Env, g: { away: Side; home: Side }, now = new Date(), costs?: Costs): Promise<string> {
   if (!env.STATS_DB) return "";
   const { out } = await buildPack(qOf(env.STATS_DB), qOf(env.DB), { away: packSide(g.away), home: packSide(g.home) }, now, { paperOnly: true });
-  return `<div class="why"><table>${outRows(out, g)}</table></div>`;
+  return `<div class="why"><table>${outPart(out, g, costs)}</table></div>`;
 }
-export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: boolean, /** visitors see who said it and where, not the words or the link */ bare = false): string {
+export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: boolean, /** visitors see who said it and where, not the words or the link */ bare = false, costs?: Costs): string {
   const old = (r as unknown as OldRead)?.v === 2 ? (r as unknown as OldRead) : null;
   if (r?.v !== 3 && !old) return "";
   const box = (inner: string) => `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary><div class="inner">${inner}</div></details>`;
@@ -242,7 +245,7 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: bool
   const all = [...r.out, ...r.regulars, ...r.players].map((x) => x.name), say = (t: string) => esc(inShort(t, all)); // the model writes last names, the page says what fans say
   const rows = [
     ...r.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${say(x.text)}`)),
-    outRows(r.out, g),
+    outPart(r.out, g, costs),
     ...r.watch.map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)),
     ...r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}`, x.call)), // whatever a saved read holds, a man listed out above never gets a line about his night
   ].join("");
