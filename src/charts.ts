@@ -247,12 +247,17 @@ export const shotChart = (m: ShotMap): string => `<div class="sw">${court(m.hex)
 /** Goes after STRIP_CSS, which picks the table that fits. */
 export const SHOT_CSS = `.sw{max-width:560px}.sc{display:block;width:100%;max-width:420px;margin:0 auto;overflow:visible}.sc path{fill:none;stroke:#c3c9d2;stroke-width:1.5;vector-effect:non-scaling-stroke}.sc .hx{stroke:none}${HEAT.map((c) => `.sc .hx[fill="${c}"]{fill:${c}}`).join("")}.sc .rim{stroke:#0c1220;stroke-width:2}.ls.sh{margin:10px 0 0}.sh text.h{font-size:16px;font-weight:600;fill:var(--fg)}.sh text.a{font-size:16px;fill:var(--fg)}.sh text.a.s{font-size:14px}.sh text.v{font-size:16px;fill:var(--body)}.sh text.p{font-weight:700;fill:var(--fg)}.sh .ru{stroke:#e8eaee}.sh .tk{stroke:#dfe3e9;stroke-width:4;stroke-linecap:round}.sh .md{stroke:#8a94a3;stroke-width:1.5}.sh circle{stroke:#fff;stroke-width:1.5}`;
 
-const LOW = -8, HIGH = 46, DOT = 3.4, BIG = 8;
-/** `games`: his earlier games, `me`: this one, all as one number (`gameScore` in src/bestfive.ts). Placed for the narrowest phone, in percent, so on a wider one the dots only move apart. */
+const LOW = -8, HIGH = 46, DOT = 3, BIN = 1.3, BIG = 8, DOTS_H = 40;
+/**
+ * `games`: his earlier games, `me`: this one, all as one number (`gameScore` in src/bestfive.ts). Placed in percent, so on a wider phone the dots only move apart.
+ * Always the same height ("I also don't like how different rows have varying height", Daston, Dec 29 2026): games within about a point of each other share a stack, and when one is too tall to fit, by
+ * spring most are, the row's dots sit closer together, each with a thin white edge so they can still be told apart.
+ */
 export function seasonDots(games: number[], me: number, color: string | null, label: string): string {
-  const N = 284, x = (v: number) => 9 + ((Math.max(LOW, Math.min(HIGH, v)) - LOW) / (HIGH - LOW)) * (N - 18), at = (v: number) => `${((x(v) / N) * 100).toFixed(2)}%`, put: [number, number][] = [];
-  for (const v of [...games].sort((a, b) => a - b)) { let k = 0; while (put.some(([q, z]) => z === k && Math.abs(q - x(v)) < 2 * DOT + 0.4)) k++; put.push([x(v), k]); }
-  const y = Math.max(20, (Math.max(0, ...put.map((p) => p[1])) + 1) * (2 * DOT + 0.6) + 4);
-  return `<svg class="sdt" width="100%" height="${(y + 3).toFixed(0)}" role="img" aria-label="${esc(label)}"><line x1="0" x2="100%" y1="${y}" y2="${y}"/>${put.map(([q, k]) => `<circle cx="${((q / N) * 100).toFixed(2)}%" cy="${(y - DOT - 1 - k * (2 * DOT + 0.6)).toFixed(1)}" r="${DOT}"/>`).join("")}<circle class="me" cx="${at(me)}" cy="${y - BIG}" r="${BIG}" fill="${color ? readable(color) : "#0c1220"}"/></svg>`;
+  const N = 284, at = (v: number) => `${(((9 + ((Math.max(LOW, Math.min(HIGH, v)) - LOW) / (HIGH - LOW)) * (N - 18)) / N) * 100).toFixed(2)}%`, stacks = new Map<number, number>();
+  for (const v of games) { const n = Math.round(Math.max(LOW, Math.min(HIGH, v)) / BIN); stacks.set(n, (stacks.get(n) ?? 0) + 1); }
+  const most = Math.max(1, ...stacks.values()), y = DOTS_H, step = Math.min(2 * DOT + 0.6, (y - 2 * DOT - 2) / Math.max(1, most - 1)), tight = step < 2 * DOT;
+  const dots = [...stacks].sort((a, b) => a[0] - b[0]).flatMap(([v, n]) => Array.from({ length: n }, (_, k) => `<circle cx="${at(v * BIN)}" cy="${(y - DOT - 1 - k * step).toFixed(1)}" r="${DOT}"/>`));
+  return `<svg class="sdt${tight ? " tt" : ""}" width="100%" height="${y + 3}" role="img" aria-label="${esc(label)}"><line x1="0" x2="100%" y1="${y}" y2="${y}"/>${dots.join("")}<circle class="me" cx="${at(me)}" cy="${y - BIG}" r="${BIG}" fill="${color ? readable(color) : "#0c1220"}"/></svg>`;
 }
-export const DOTS_CSS = `.sdt{display:block;margin:8px 0 6px;overflow:visible}.sdt line{stroke:#d5dae1}.sdt circle:not(.me){fill:#b9c0cb}.sdt .me{stroke:#fff;stroke-width:2}`;
+export const DOTS_CSS = `.sdt{display:block;margin:8px 0 6px;overflow:visible}.sdt line{stroke:#d5dae1}.sdt circle:not(.me){fill:#b9c0cb}.sdt.tt circle:not(.me){stroke:#fff;stroke-width:.7}.sdt .me{stroke:#fff;stroke-width:2}`;
