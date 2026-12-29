@@ -4,12 +4,12 @@
  * not too annoying looking and 3". So the table shows one kind of number at a time, and the stats to pick from sit in one row that slides.
  * It works nothing out: the numbers come from stats/src/seasonmarks.ts, the games from src/gamelog.ts.
  */
-import { trendChart, trendRead, TREND_OVER, type Trend } from "./charts";
+import { numMark, trendChart, trendRead, TREND_OVER, type Trend } from "./charts";
 import type { BoxGame } from "./gamelog";
 import { GAMES_JS, TOUCH_CSS } from "./touch";
 import { esc } from "./ui";
 
-export interface Cell { /** its mark, ready drawn, or "" when it can't be ranked */ mark: string; /** the plain number with its unit */ val: string }
+export interface Cell { /** its mark, ready drawn, or "" when it can't be ranked */ mark: string; /** the number with its unit */ val: string; /** where it stands, 0 to 100, so the number keeps the color of its mark when the table is switched (his pick, Dec 29 2026) */ p?: number }
 export interface Season { /** 2026-27 */ y: string; gp: number; cells: (Cell | null)[] }
 /** Seasons shown before he asks for the rest. */
 export const FIRST = 6;
@@ -21,7 +21,7 @@ export const FIRST = 6;
 export function seasonTable(o: { names: string[]; seasons: Season[]; kinds: [string, string]; /** what the numbers count, under the table */ note?: string }): string {
   const S = o.seasons, more = S.length > FIRST, old = (j: number) => (j >= FIRST ? ' class="old"' : ""), games = (s: Season) => `${s.gp} ${s.gp === 1 ? "game" : "games"}`; if (!S.length) return "";
   return `<section class="ot"><div class="hd"><h2>By season</h2><div class="sg ks" role="group" aria-label="What the table shows">${o.kinds.map((k, i) => `<button type="button" data-kind="${i}" aria-pressed="${!i}"><span>${esc(k)}</span></button>`).join("")}</div></div>${more ? `<button type="button" class="al" aria-expanded="false">All ${S.length} seasons</button>` : ""}
-<div class="tb"><div class="ys" aria-hidden="true">${S.map((s, j) => `<div${old(j)}>${esc(s.y.slice(2))}<small>${games(s)}</small></div>`).join("")}</div><div class="sx" tabindex="0" role="region" aria-label="Every season, slides sideways"><table class="ht"><tr><td class="vh">Season</td>${o.names.map((n) => `<th scope="col">${esc(n)}</th>`).join("")}</tr>${S.map((s, j) => `<tr${old(j)}><th scope="row" class="vh">${esc(s.y)}, ${games(s)}</th>${s.cells.map((c) => `<td><div><span class="k0">${c?.mark || "–"}</span><span class="k1">${c ? esc(c.val) : "–"}</span></div></td>`).join("")}</tr>`).join("")}</table></div></div>${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}</section>`;
+<div class="tb"><div class="ys" aria-hidden="true">${S.map((s, j) => `<div${old(j)}>${esc(s.y.slice(2))}<small>${games(s)}</small></div>`).join("")}</div><div class="sx" tabindex="0" role="region" aria-label="Every season, slides sideways"><table class="ht"><tr><td class="vh">Season</td>${o.names.map((n) => `<th scope="col">${esc(n)}</th>`).join("")}</tr>${S.map((s, j) => `<tr${old(j)}><th scope="row" class="vh">${esc(s.y)}, ${games(s)}</th>${s.cells.map((c) => `<td><div><span class="k0">${c?.mark || "–"}</span><span class="k1">${!c ? "–" : c.p === undefined ? esc(c.val) : numMark(esc(c.val), c.p)}</span></div></td>`).join("")}</tr>`).join("")}</table></div></div>${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}</section>`;
 }
 
 export interface GameStat { name: string; /** the mark for his last ten games, or "" */ mark: string; /** "28 points a game" with the number first */ val: string; unit: string; /** the same ten games as a rate, "29 per 75": what the mark ranks */ rate?: string; trend: Trend }
