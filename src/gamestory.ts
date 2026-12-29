@@ -16,7 +16,7 @@ import { gameText } from "./gamenotes";
 import { parsePlays, sources, stints, type Ev, type HA, type PlayerBase } from "./livewhy";
 import { isSponsorRead } from "./kbtools";
 import { noReaders } from "./answerwriter";
-import { costOf, readChat, WRITERS } from "./writertest";
+import { costOf, readChat, WRITERS } from "./writers";
 import { queryTeam } from "../stats/src/teamquery";
 import { readQuotes } from "../stats/src/quotes";
 

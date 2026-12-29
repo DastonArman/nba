@@ -12,7 +12,7 @@ import { FROM_WEB, isOff } from "./offcourt";
 import { BEHIND, DIRECT, isThin, packHeader, passageBlock, type AnswerPack } from "./answerpack";
 import { byTheme, GROUPED } from "./answertheme";
 import { packSystem, type StyleOver } from "./answerstyle";
-import { costOf, readChat, WRITERS, type Reply } from "./writertest";
+import { costOf, readChat, WRITERS, type Reply } from "./writers";
 
 export const PICK_MAX = 25;
 const pickMax = (pack: AnswerPack) => (pack.plan.deep ? 30 : PICK_MAX);

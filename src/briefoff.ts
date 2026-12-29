@@ -10,7 +10,7 @@ import { leagueOf, resolve, showName, teamLine, type League } from "./briefdata"
 import { fold } from "./answerpack";
 import { getSetting } from "./jobs";
 import { sourceLink } from "./kbnames";
-import { costOf } from "./writertest";
+import { costOf } from "./writers";
 
 export interface OffLine { tag: string; bold: string; rest: string; court: string; used: string[] }
 export interface OffDraft { headline: string; call: string; used: string[]; rows: OffLine[]; also: OffLine[] }
