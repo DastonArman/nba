@@ -71,7 +71,7 @@ const pre = parseSummary(summary("pre"), base);
 const ph = renderGame(pre, `<details class="more pre" open><summary>Pregame read</summary>x</details>`);
 ok(pre.players.length === 0 && !("injuries" in pre), "before tip: no players, and ESPN's bare Out label is not passed on (it can mean last night's game)");
 ok(ph.includes("Pregame read") && !ph.includes("Injury report"), "before tip the page is the pregame read, with no second injury list under it");
-{ const r = renderGame(g, "PRE"); ok(r.indexOf('class="s3"') > 0 && r.indexOf('class="s3"') < r.indexOf('class="gc"') && r.indexOf('class="gc"') < r.indexOf('class="why"') && r.indexOf("PRE") > r.indexOf('class="why"') && r.indexOf("PRE") < r.indexOf('data-p="teams"') && r.indexOf(">Box score<") > r.indexOf('data-p="players"'), "order: the table, the line, why, the pregame read in a card; the box score under Players"); }
+{ const r = renderGame(g, "PRE"); ok(r.indexOf('class="gc"') > 0 && r.indexOf('class="gc"') < r.indexOf('class="s3"') && r.indexOf('class="s3"') < r.indexOf('class="why"') && r.indexOf("PRE") > r.indexOf('class="why"') && r.indexOf("PRE") < r.indexOf('data-p="teams"') && r.indexOf(">Box score<") > r.indexOf('data-p="players"'), "order: the lead, the table, why, the pregame read in a card; the box score under Players"); }
 { const sd = (id: string, abbr: string) => ({ id, abbr, name: abbr, short: abbr, score: 50, record: "", color: "#000" });
   const pl = [{ id: "p", name: "A. B", side: "home" as const, min: 20, pts: 15, reb: 0, ast: 0, to: 0, pf: 0, fgm: 5, fga: 8, tpm: 5, tpa: 6, pm: 0 },
     { id: "q", name: "C. D", side: "away" as const, min: 20, pts: 4, reb: 0, ast: 0, to: 0, pf: 0, fgm: 2, fga: 10, tpm: 0, tpa: 3, pm: 0 }];
@@ -186,7 +186,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     ok(!/background:/.test(T.slice(T.indexOf("Team comparison"), T.indexOf("</table>")).replace(/<template>.*?<\/template>/gs, "")), "no color when what is normal isn't known, and never a team's color on a number");
     ok(/>Threes<.*?30<small>10 of 36<\/small>.*?15<small>5 of 27<\/small>/.test(h) && />Free Throws<.*?17 of 22.*?5 of 7/.test(h) && !/>Assists<[^]*?<\/tr>/.exec(h)![0].includes("<small>"), "shot counts under the shooting rows only");
     ok(row("Points off turnovers") === "*19 15", "points off turnovers are credited to the team that scored them");
-    ok(h.indexOf('class="vd') < h.indexOf('class="s3"') && h.indexOf('class="s3"') < h.indexOf('class="gc"') && h.indexOf('class="gc"') < h.indexOf('data-p="teams"') && h.indexOf('data-p="teams"') < h.indexOf("Team comparison") && !renderGame(gj).includes("Team comparison"), "the full comparison is on the Teams tab, and is absent when ESPN sends no team stats"); }
+    ok(h.indexOf('class="vd') < h.indexOf('class="gc"') && h.indexOf('class="gc"') < h.indexOf('class="s3"') && h.indexOf('class="s3"') < h.indexOf('data-p="teams"') && h.indexOf('data-p="teams"') < h.indexOf("Team comparison") && !renderGame(gj).includes("Team comparison"), "the full comparison is on the Teams tab, and is absent when ESPN sends no team stats"); }
   ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
   const html = renderGame(gj);
   ok(html.includes('class="vd') && html.includes("<em>likely to even out</em>") && html.includes('class="ct"') && html.indexOf('class="vd') < html.indexOf('class="hr"'), "page: verdict, tagged rows, titled win line");

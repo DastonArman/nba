@@ -26,7 +26,9 @@ export const LEAGUE_DEFAULT: LeagueBase = { three: 0.36, rim: 0.66, mid: 0.43, f
 type F = "threes" | "twos" | "mix" | "oreb" | "to" | "ftall";
 export interface WhyRow { side: HA; tag: string; fact: string; sub: string; call?: string; pts: number; key: string; f?: F; /** a big game by one player: how far past the bar he is (1 = just there) */ big?: number }
 export interface SwingLabel { x: number; text: string; side: HA }
-export interface Why { verdict: string; heads: Record<HA, string>; /** each team's biggest edges in a few words, and one line that belongs to neither */ edges: Record<HA, string[]>; note: string; cites: { f: F; side: HA }[]; rows: WhyRow[]; title: string; labels: SwingLabel[]; line: { x: number; p: number }[]; diff: { x: number; y: number }[]; parts: Record<string, number>; margin: number }
+/** `side` = who the lead belongs to (null = tied). `mid` goes after "leads by 5"; `took` replaces "leads by" when the lead is minutes old. */
+export interface Moved { side: HA | null; mid: string; took?: "took" | "retook" }
+export interface Why { verdict: string; heads: Record<HA, string>; /** each team's biggest edges in a few words, and one line that belongs to neither */ edges: Record<HA, string[]>; note: string; cites: { f: F; side: HA }[]; rows: WhyRow[]; title: string; /** live only: how the lead got here, for the headline (`topLines`) */ moved?: Moved | null; labels: SwingLabel[]; line: { x: number; p: number }[]; diff: { x: number; y: number }[]; parts: Record<string, number>; margin: number }
 
 /* ---------- plays ---------- */
 export type Kind = "three" | "rim" | "mid" | "ft" | "to" | "oreb" | "dreb" | "foul" | "other";
@@ -240,6 +242,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const has = (w: { pl: boolean }, one: string, many: string) => (w.pl ? many : one);
 const poss = (w: { n: string }) => (w.n.endsWith("s") ? w.n + "'" : w.n + "'s");
 const pc = (x: number) => Math.round(100 * x);
+const ORDQ = (p: number) => (p <= 4 ? `${["1st", "2nd", "3rd", "4th"][p - 1]} quarter` : `start of ${pn(p)}`);
 const pn = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
 
 export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; /** points off turnovers from the box score, so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; /** the shot model's luck-adjusted score right now, when it is on */ luck?: LuckScore; base: WhyBase }
@@ -517,13 +520,15 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
  * The top of the page in words: the score's leader and why, then what the other side has going. Made from the score the page is showing, never from the
  * play list, which can be a basket behind.
  */
-export function topLines(g: { state: string; home: WhySide; away: WhySide }, edges: Record<HA, string[]>, /** a finished game's biggest fact, from `bigFact`: it takes the headline and the reasons move under it */ fact: BigFact | null = null): { head: string; under: { label: string; text: string }[] } {
+export function topLines(g: { state: string; home: WhySide; away: WhySide }, edges: Record<HA, string[]>, /** a finished game's biggest fact, from `bigFact`: it takes the headline and the reasons move under it */ fact: BigFact | null = null, /** how the lead got here (his pick "Yes, one headline", Dec 29 2026: one sentence, where the graph's title used to say the lead a second time) */ moved: Moved | null = null): { head: string; under: { label: string; text: string }[] } {
   const m = g.home.score - g.away.score, live = g.state === "in", L: HA = m > 0 ? "home" : "away", n = Math.abs(m), low = (x: string) => (EDGE_WORDS.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
   const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), list = (s: HA) => said(s).slice(0, 2).map(low).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
-  if (!m) return { head: "Tied game", under: (["away", "home"] as const).flatMap((s) => line(s, `What's working for ${who(g[s]).n}`)) };
+  if (!m) return { head: `Tied game${live && moved?.side === null ? ` ${moved.mid}` : ""}`, under: (["away", "home"] as const).flatMap((s) => line(s, `What's working for ${who(g[s]).n}`)) };
   const l = who(g[L]), t = who(g[other(L)]).n, them = line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`);
   if (fact && !live) return { head: fact.text, under: [...line(L, "Thanks to"), ...them] };
-  return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${edges[L].length ? ` thanks to ${list(L)}` : ""}`, under: them };
+  const mv = live && moved?.side === L ? moved : null, and = mv?.mid.startsWith("and "), why = edges[L].length ? ` thanks to ${list(L)}` : ""; // the play list can be a basket behind: a story about the other team waits
+  if (mv?.took) return { head: `${cap(l.n)} just ${mv.took} the lead and ${has(l, "is", "are")} up ${n}${why && `,${why}`}`, under: them };
+  return { head: `${cap(l.n)} ${live ? has(l, "leads", "lead") : "won"} by ${n}${mv ? `${and ? "" : ","} ${mv.mid}${why && ","}` : ""}${why}`, under: them };
 }
 export interface BigFact { text: string; star: { name: string; pts: number } | null }
 /**
@@ -550,7 +555,7 @@ function winLine(g: WhyInput, evs: Ev[]): { x: number; p: number }[] {
   for (const w of g.wp) { const t = at.get(w.id); if (t != null && t >= (out[out.length - 1]?.x ?? 0)) out.push({ x: t, p: w.p }); } // ESPN logs some corrections late; drop them
   return out;
 }
-function lineTitle(g: WhyInput, evs: Ev[], sc: Ev[], W: Record<HA, { n: string; pl: boolean }>): { title: string; labels: SwingLabel[] } {
+function lineTitle(g: WhyInput, evs: Ev[], sc: Ev[], W: Record<HA, { n: string; pl: boolean }>): { title: string; moved: Moved | null; labels: SwingLabel[] } {
   const live = g.state === "in", cur = g.home.score - g.away.score, end = evs[evs.length - 1].t;
   let maxH = 0, maxA = 0, changes = 0, prev = 0, since = 0;
   for (const e of sc) { const d = e.home - e.away; maxH = Math.max(maxH, d); maxA = Math.max(maxA, -d); const s = Math.sign(d); if (s && prev && s !== prev) changes++; if (s && s !== prev) { since = e.t; prev = s; } }
@@ -560,6 +565,11 @@ function lineTitle(g: WhyInput, evs: Ev[], sc: Ev[], W: Record<HA, { n: string; 
   const when = (s: number) => { const p = s < 2880 ? Math.floor(s / 720) + 1 : 5 + Math.floor((s - 2880) / 300); return p; };
   let title: string;
   const m = Math.abs(cur);
+  // the same story as the title, in the order the title tells it, as words that fit inside the headline
+  const go = (mid: string, took?: Moved["took"]): Moved => ({ side: cur ? L : null, mid, ...(took ? { took } : {}) }), again = sc.some((e) => e.t < hold && Math.sign(e.home - e.away) === Math.sign(cur)) ? "retook" : "took";
+  const moved: Moved | null = !live ? null : !cur ? (changes >= 8 ? go(`after ${changes} lead changes`) : Math.max(maxH, maxA) >= 10 ? go(`after ${W[maxH > maxA ? "home" : "away"].n} led by ${Math.max(maxH, maxA)}`) : null)
+    : mT === 0 && end > 600 ? go(`and ${has(l, "has", "have")} never trailed`) : mT >= 12 ? go(`after trailing by ${mT}`) : mL - m >= 10 && mL >= 14 ? go(`down from ${mL}`) : changes >= 8 && m <= 8 ? go(`after ${changes} lead changes`)
+    : hold && m >= 5 && end - hold > 240 ? go(`ahead since the ${ORDQ(when(hold))}`) : hold && end - hold <= 240 && end > 1000 ? go("", again) : null;
   if (!cur) title = changes >= 8 ? `${changes} lead changes so far` : Math.max(maxH, maxA) >= 10 ? `${cap(W[maxH > maxA ? "home" : "away"].n)} led by ${Math.max(maxH, maxA)} earlier` : "Neither side can pull away";
   else if (mT === 0 && end > 600) title = `${cap(t.n)} ${has(t, live ? "hasn't" : "never", live ? "haven't" : "never")} led${live ? " all game" : ""}`;
   else if (mT >= 12) title = live ? `${cap(l.n)} ${has(l, "has", "have")} erased a ${mT}-point deficit` : `${cap(l.n)} came back from ${mT} down`;
@@ -575,7 +585,7 @@ function lineTitle(g: WhyInput, evs: Ev[], sc: Ev[], W: Record<HA, { n: string; 
     const a = pool[r.i], b = pool[r.j]; labels.push({ x: (a.t + b.t) / 2, text: `${g[r.side].abbr} ${r.a}-${r.b} run`, side: r.side });
     pool = pool.filter((e) => e.t < a.t - 420 || e.t > b.t + 200);
   }
-  return { title, labels };
+  return { title, moved, labels };
 }
 
 /** Margin change that forces a new read between checkpoints. */
