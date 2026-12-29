@@ -248,7 +248,9 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
   const finals = { events: [sb.events[0]] }, next = { events: [sb.events[1]] };
   const roll = (async (u: string) => new Response(JSON.stringify(String(u).includes("20261220") ? next : finals))) as unknown as typeof fetch;
   const rb = await boardFragment({} as any, null, null, roll, new Date("2026-12-20T05:45:00Z"));
-  ok(rb.includes('href="/game/2"') && rb.includes("<h1>Lion’s NBA</h1><span>Sunday, Dec 20<") && !rb.includes('href="/game/1"'), "after midnight with all finals, board shows the next slate");
+  ok(rb.includes('href="/game/1"') && rb.includes("<h1>Lion’s NBA</h1><span>Saturday, Dec 19<") && !rb.includes('href="/game/2"'), "after midnight with every game over, home is still tonight");
+  const at = async (t: string) => /data-night="(\d+)"/.exec(await boardFragment({} as any, null, null, roll, new Date(t)))![1];
+  ok((await at("2026-12-20T03:30:00Z")) === "20261219" && (await at("2026-12-20T10:59:00Z")) === "20261219" && (await at("2026-12-20T11:01:00Z")) === "20261220", "the day turns at 6 AM in New York, not at midnight and not at the last buzzer");
   const bad = (async () => new Response("no", { status: 503 })) as unknown as typeof fetch;
   let threw = false; try { await espnJson("u2", bad, 0); } catch { threw = true; }
   ok(threw, "ESPN error throws (page shows banner, never guesses)");

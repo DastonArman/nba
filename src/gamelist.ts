@@ -48,7 +48,7 @@ function row(g: GameRow, first: boolean, today: Today | null, who: string | null
   const team = (s: "home" | "away") => { const l = today?.stars[g[s].id] ?? [];
     return `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b><small>${esc(g[s].record)}</small></span><span class="ps">${starList(l)}</span></span>`; };
   const why = news ? `<small>${esc(news)}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = ball(g, ours, today, who);
-  return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}${today?.ahead ? `<div class="gx">${team("away")}${team("home")}</div>` : `<a href="/game/${esc(g.id)}">${team("away")}${team("home")}</a>`}${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
+  return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}${today?.ahead && !today.opens ? `<div class="gx">${team("away")}${team("home")}</div>` : `<a href="/game/${esc(g.id)}">${team("away")}${team("home")}</a>`}${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }
 
 /** Before the first tip: how much of a night it is, in one look. She stands when a ball is orange and sleeps when none is. Someone who can tap gets both, one hidden, so LIST_JS can change the count at once. */
