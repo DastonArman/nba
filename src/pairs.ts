@@ -149,3 +149,20 @@ export const readPairs = async (env: Env, now = new Date()): Promise<Pairs | nul
 export const findPair = (d: Pairs, x: string, y: string): Pair | null => d.pairs.find((p) => (p.a.espn === x && p.b.espn === y) || (p.a.espn === y && p.b.espn === x)) ?? null;
 /** The pair a team's page leads to: its two biggest scorers when they have the minutes, otherwise the next one. */
 export const mainPair = (d: Pairs, team: string): Pair | null => d.pairs.find((p) => p.team === team) ?? null;
+export interface Beside { me: Half; mate: Half; pair: Pair }
+/** A man beside each teammate he has numbers with, the bigger scorers first. `team`: today's, so a trade seen here before the next build shows nothing. */
+export const matesOf = (d: Pairs, espn: string, team: string): Beside[] => d.pairs.flatMap((pair) => (pair.team !== team ? [] : pair.a.espn === espn ? [{ me: pair.a, mate: pair.b, pair }] : pair.b.espn === espn ? [{ me: pair.b, mate: pair.a, pair }] : []));
+/** A change in points smaller than this (after the pull) is too often luck to lead with; at 3 it had the same sign in another half of games 82% of the time (fable-check.md). */
+const REAL = 3;
+/** How much his points change without the other man, pulled toward what is usual for a scorer like him, more when the minutes are few. */
+export const ptsChange = (h: Half): number => { const usual = -2.3 + 0.21 * h.on.pts, k = h.n / (h.n + 800); return usual + k * (h.off.pts - h.on.pts - usual); };
+/** Who changes most without a missing man: the biggest absence first, only teammates who aren't ruled out themselves, and only a change big enough to trust. */
+export function stepsUp(d: Pairs, team: string, missing: { name: string; out: boolean }[]): Beside | null {
+  const gone = new Set(missing.filter((m) => m.out).map((m) => m.name));
+  for (const m of missing) {
+    const l = d.pairs.flatMap((p) => (p.team === team && (p.a.name === m.name || p.b.name === m.name) ? [p.a.name === m.name ? { me: p.b, mate: p.a, pair: p } : { me: p.a, mate: p.b, pair: p }] : []));
+    const best = l.filter((x) => !gone.has(x.me.name) && Math.abs(ptsChange(x.me)) >= REAL && Math.sign(ptsChange(x.me)) === Math.sign(Math.round(x.me.off.pts) - Math.round(x.me.on.pts))).sort((x, y) => Math.abs(ptsChange(y.me)) - Math.abs(ptsChange(x.me)))[0];
+    if (best) return best;
+  }
+  return null;
+}

@@ -3,8 +3,8 @@ import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { DID, floorOf, packFloor, unpackFloor, type Stretch } from "../src/floor";
-import { addUp, findPair, mainPair, pairOf, pairsTick, readPairs, seasonBefore, starsOf, stay, type Man, type Pairs, type TeamGameRow, type Totals } from "../src/pairs";
-import { pairPage, pairRow, renderPair, spanOf } from "../src/pairpage";
+import { addUp, findPair, mainPair, matesOf, pairOf, pairsTick, readPairs, seasonBefore, starsOf, stay, stepsUp, type Man, type Pairs, type TeamGameRow, type Totals } from "../src/pairs";
+import { matesTable, pairPage, pairStrip, renderPair, spanOf, stepLine } from "../src/pairpage";
 import { pack, playsOf, type GamePlays } from "../stats/src/plays";
 
 let n = 0, bad = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { bad++; console.log("FAIL", m, typeof x === "string" ? x : JSON.stringify(x)); } };
@@ -54,6 +54,11 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   ok(T.includes("Luka and Reaves") && T.includes("Last season and this one, through Dec 28.") && /Points 32 36 20 31 Shots 23 24 14 21 FTA 9 11 5 10 Assists 7 9 5 7/.test(T) && /1,530 min #4 #1 #9 1,540 min #14 #9 #20 1,090 min #16 #11 #18 980 min #17 #22 #10/.test(T), "the page says what was saved", T);
   ok((html.match(/class="off"/g) ?? []).length === 6 && html.includes('aria-label="Only Luka"') && html.includes('href="/player/4066457"') && !/→|NaN|undefined|null/.test(html), "a faded face for every man off the floor, no arrows");
   const mia = text(renderPair(findPair(D, "3032977", "4066261")!, "Heat", D.season, D.through)); ok(mia.includes("This season, through Dec 28.") && mia.includes("44 min Too few minutes"), "too few minutes is said, never a place", mia); ok(spanOf(["2025-26"], "2026-27") === "Last season", "men who only shared last season");
-  ok(pairRow(null) === "" && pairRow(lal).includes('href="/pair/3945274-4066457"'), "the way in from a team's page"); ok((await pairPage(env, "1", "2", at(30))).status === 404, "two men with no numbers is said");
+  const strip = text(pairStrip(lal, "Lakers")), few = text(pairStrip(findPair(D, "3032977", "4066261"), "Heat"));
+  ok(pairStrip(null, "Lakers") === "" && pairStrip(lal, "Lakers").includes('href="/pair/3945274-4066457"') && /#4 Both #14 Only Luka #16 Only Reaves #17 Neither Where the Lakers would rank/.test(strip) && /– Neither Where the Heat would rank. –: too few minutes/.test(few), "the way in on a team's page says the same places as the pair's page", [strip, few]);
+  const fox = matesOf(D, "4066259", "24"), fT = text(matesTable(fox)); ok(fox.length === 1 && /Wemby with: 16 without: 24/.test(fT) && matesTable(matesOf(D, "5104157", "24")).split("<a ").length === 4 && !matesOf(D, "4066259", "6").length && matesTable([]) === "", "on a player's page: his own points beside each teammate, whichever of the two he is, and none after a trade", fT);
+  const up = (m: [string, boolean][]) => { const x = stepsUp(D, "24", m.map(([name, out]) => ({ name, out }))); return x && `${x.me.name} without ${x.mate.name}`; };
+  ok(up([["Victor Wembanyama", false]]) === "De'Aaron Fox without Victor Wembanyama" && up([["Victor Wembanyama", false], ["De'Aaron Fox", true]]) === "Stephon Castle without Victor Wembanyama" && up([["De'Aaron Fox", true]]) === null && up([]) === null && stepsUp(D, "8", [{ name: "Jalen Duren", out: true }]) === null, "on a game's page: the biggest change, never a man who is out himself, and nothing when the change is small", up([["Victor Wembanyama", false]]));
+  ok(text(stepLine(stepsUp(D, "24", [{ name: "Victor Wembanyama", out: false }, { name: "De'Aaron Fox", out: true }]))).includes("Castle without Wemby: 24 points 18 with him, per 75 possessions") && stepLine(null) === "", "its words"); ok((await pairPage(env, "1", "2", at(30))).status === 404, "two men with no numbers is said");
   console.log(bad ? `${bad} of ${n} failed` : `pairs: ${n} checks passed`); process.exit(bad ? 1 : 0);
 })();

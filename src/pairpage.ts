@@ -7,7 +7,7 @@
 import { MARK_CSS, placeMark } from "./charts";
 import type { Env } from "./ingest";
 import { pairHref, playerHref } from "./links";
-import { findPair, readPairs, type Half, type Pair, type Stat } from "./pairs";
+import { findPair, readPairs, type Beside, type Half, type Pair, type Stat } from "./pairs";
 import { poster } from "./playerart";
 import { day, typo } from "./posterpage";
 import { nick } from "./rows";
@@ -19,8 +19,29 @@ const mins = (n: number) => (n < 100 ? Math.round(n) : Math.round(n / 10) * 10).
 const names = (p: Pair): [string, string] => { const s = shortNames([p.a.name, p.b.name]); return [s.get(p.a.name) ?? p.a.name, s.get(p.b.name) ?? p.b.name]; };
 /** "Last season and this one", said for the seasons both men were on the team. */
 export const spanOf = (seasons: string[], season: string) => (seasons.length > 1 ? "Last season and this one" : seasons[0] === season ? "This season" : "Last season");
-/** The row on a team's page that leads here. */
-export const pairRow = (p: Pair | null): string => { if (!p) return ""; const [a, b] = names(p); return `<a class="er pw" href="${pairHref(p.a.espn, p.b.espn)}">${typo(a)} and ${typo(b)}, together and apart</a>`; };
+const off = (h: string) => `<span class="off">${h}</span>`, pic = (h: Half, team: string, size: number) => `<span class="fc">${poster({ pid: h.pid, team }, size, true, true)}</span>`, go = '<i class="cvr" aria-hidden="true"></i>';
+/**
+ * The three ways in, all his pick "All three" (Dec 29 2026) after "Only thing im not happy about is the entry point" about a plain row of words. Each shows real numbers before the tap, and a page never gets more than one.
+ * On a team's page: its two biggest scorers, and where it would rank with both, one or neither.
+ */
+export function pairStrip(p: Pair | null, team: string): string {
+  if (!p) return ""; const [a, b] = names(p), said = ["Both", `Only ${a}`, `Only ${b}`, "Neither"];
+  return `<a class="lu" href="${pairHref(p.a.espn, p.b.espn)}"><h2>With and without ${typo(a)} and ${typo(b)}${go}</h2><span class="g">${p.cells.map((c, i) => { const A = pic(p.a, p.team, 38), B = pic(p.b, p.team, 38); return `<span><span class="fs">${i > 1 ? off(A) : A}${i % 2 ? off(B) : B}</span>${c.place ? placeMark(c.place[0]) : '<b class="nn">–</b>'}<small>${typo(said[i])}</small></span>`; }).join("")}</span><small>Where the ${typo(team)} would rank${p.cells.some((c) => !c.place) ? ". –: too few minutes" : ""}</small></a>`;
+}
+/** On a player's page: his points with and without each big teammate. The whole row is the way in. */
+export function matesTable(l: Beside[]): string {
+  if (!l.length) return ""; const called = shortNames([l[0].me.name, ...l.map((x) => x.mate.name)]);
+  return `<section class="wt"><div class="wh"><h2>With and without</h2><p>His points per 75 possessions</p><span>With</span><span class="x">Without</span></div>${l.map(({ me, mate, pair }) => `<a href="${pairHref(pair.a.espn, pair.b.espn)}">${pic(mate, pair.team, 40)}<b>${typo(called.get(mate.name) ?? mate.name)}</b><span><i class="vh">with: </i>${Math.round(me.on.pts)}</span><span class="x"><i class="vh">without: </i>${Math.round(me.off.pts)}</span>${go}</a>`).join("")}</section>`;
+}
+/** On a game's page before tip, under a team's missing men: the teammate whose scoring changes most without one of them. */
+export function stepLine(x: Beside | null): string {
+  if (!x) return ""; const n = shortNames([x.me.name, x.mate.name]), me = typo(n.get(x.me.name) ?? x.me.name), mate = typo(n.get(x.mate.name) ?? x.mate.name);
+  return `<a class="wo" href="${pairHref(x.pair.a.espn, x.pair.b.espn)}">${pic(x.me, x.pair.team, 40)}<span><b>${me} without ${mate}: ${Math.round(x.me.off.pts)} points</b><small>${Math.round(x.me.on.pts)} with him, per 75 possessions</small></span>${go}</a>`;
+}
+const GO = ".cvr{flex:none;width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:5px}.fc{display:flex;flex:none}";
+export const STRIP_PAIR_CSS = `${GO}.lu{display:block;margin-top:32px;color:var(--fg);text-decoration:none}.lu:active,.wt a:active,.wo:active{opacity:.6}.lu h2{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 12px;color:var(--fg)}.lu .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}.lu .fs{display:flex;justify-content:center;gap:2px;margin-bottom:8px}.lu .off{display:flex;opacity:.36;filter:grayscale(1)}.lu .pl{font-size:18px}.lu .nn{display:inline-block;padding:4px 0;font-size:18px;font-weight:400;color:var(--mut)}.lu small{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}/* a long name spills evenly into the gaps, never broken in two */.lu .g small{overflow-wrap:normal;margin-left:-8px;margin-right:-8px}@media(max-width:374px){.lu .g>span{display:flex;flex-direction:column;align-items:center}.lu .g small{width:min-content;margin:6px 0 0}.lu .fc svg,.lu .fc img{width:30px;height:30px}.lu .fs{gap:1px}}`;
+export const MATES_CSS = `${GO}.wt{margin-top:32px;--c:64px;font-variant-numeric:tabular-nums}.wt .wh,.wt a{display:grid;grid-template-columns:minmax(0,1fr) var(--c) var(--c) 22px}.wh h2{margin:0;grid-column:1}.wh p{grid-column:1;grid-row:2;margin:0;padding-bottom:8px;font-size:14px;line-height:1.3;color:var(--mut)}.wh span{grid-row:1/3;align-self:stretch;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font-size:14px;line-height:1.3;color:var(--mut)}.wh span.x{color:var(--fg);font-weight:600}.wt .x{background:#f1f3f7}.wt a{grid-template-columns:40px minmax(0,1fr) var(--c) var(--c) 22px;column-gap:0;align-items:center;min-height:56px;border-top:1px solid var(--line);color:var(--fg);text-decoration:none}.wt a:last-child{border-bottom:1px solid var(--line)}.wt a b{padding:6px 0 6px 10px;font-size:18px;line-height:1.2;font-weight:600}.wt a span:not(.fc){display:flex;align-items:center;justify-content:center;align-self:stretch;font-size:18px}.wt a span.x{font-size:22px;font-weight:700}.wt .cvr{justify-self:end}@media(max-width:350px){.wt{--c:58px}.wt a b{font-size:16px}}`;
+export const STEP_CSS = `${GO}.wo{display:flex;align-items:center;gap:10px;margin:8px 0;padding:10px 12px;background:var(--pale);border-radius:12px;color:var(--fg);text-decoration:none;font-size:16px;line-height:1.35}.wo:active{opacity:.6}.wo>span:not(.fc){flex:1;min-width:0}.wo b{font-weight:700}.wo small{display:block;font-size:14px;color:var(--mut)}`;
 
 export function renderPair(p: Pair, team: string, season: string, through: string): string {
   const [a, b] = names(p), men: [Half, string, Half, string][] = [[p.a, a, p.b, b], [p.b, b, p.a, a]], face = (h: Half, size: number, off = false) => `<span${off ? ' class="off"' : ""}>${poster({ pid: h.pid, team: p.team }, size, true, true)}</span>`;

@@ -43,19 +43,19 @@ export function whyLine(d: TeamsNow, t: TeamNow, short: (n: string) => string): 
   return p.now < p.full ? "Up only because others are hurt more." : p.now === p.full ? "No change, because others are hurt too." : "";
 }
 const move = (d: TeamsNow, abbr: string, word: string) => { const p = placesNow(d, abbr); return p ? `<span class="mv">${placeMark(p.full)}<u>healthy</u><s aria-hidden="true">→</s>${placeMark(p.now)}<u>${word}</u></span>` : ""; };
-function bars(men: Man[], extra: string[], short: (n: string) => string, scale: number, color: string): string {
+function bars(men: Man[], extra: string[], short: (n: string) => string, scale: number, color: string, /** a line between the big ones and the small */ mid = ""): string {
   const small = [...men.filter((m) => m.cost > 0 && m.cost < SMALL).map((m) => m.name), ...extra];
-  return `${men.filter((m) => m.cost >= SMALL).map((m) => { const word = DOUBT[m.avail] ?? shortHurt(m.what ?? ""); return `<div class="cr"><span>${esc(short(m.name))}</span><div><i${may(m) ? ' class="ck"' : ""} style="--w:${(m.worth / scale).toFixed(3)};--c:${esc(color)}"></i><b>${Math.max(1, r0(m.worth))}</b>${word ? `<em>${esc(word)}</em>` : ""}</div></div>`; }).join("")}${small.length ? `<p class="cu">Under 1 point: ${small.map((n) => esc(short(n))).join(", ")}</p>` : ""}`;
+  return `${men.filter((m) => m.cost >= SMALL).map((m) => { const word = DOUBT[m.avail] ?? shortHurt(m.what ?? ""); return `<div class="cr"><span>${esc(short(m.name))}</span><div><i${may(m) ? ' class="ck"' : ""} style="--w:${(m.worth / scale).toFixed(3)};--c:${esc(color)}"></i><b>${Math.max(1, r0(m.worth))}</b>${word ? `<em>${esc(word)}</em>` : ""}</div></div>`; }).join("")}${mid}${small.length ? `<p class="cu">Under 1 point: ${small.map((n) => esc(short(n))).join(", ")}</p>` : ""}`;
 }
 const scaleOf = (men: Man[]) => Math.max(SCALE, ...men.map((m) => m.worth));
 
 /** The game page's "Who's out" before tip. `out` is the read's own list: a regular on it whose loss costs nothing is still named. Null when the saved numbers don't cover the league; the page then keeps its list in words. */
-export function costRows(d: TeamsNow | null, g: { away: { abbr: string; name: string; color: string }; home: { abbr: string; name: string; color: string } }, out: OutRow[], word: "today" | "tonight"): string | null {
+export function costRows(d: TeamsNow | null, g: { away: { abbr: string; name: string; color: string }; home: { abbr: string; name: string; color: string } }, out: OutRow[], word: "today" | "tonight", /** who scores more without one of these men (src/pairs.ts), drawn */ steps: (abbr: string, missing: Absent[]) => string = () => ""): string | null {
   const sides = (["away", "home"] as const).map((s) => ({ s, t: d?.teams.find((t) => t.abbr === g[s].abbr) })); if (!d || sides.some((x) => !x.t || !placesNow(d, x.t.abbr))) return null;
   const said = names(d, sides.map((x) => x.t!.abbr)), also = shortNames(out.map((o) => o.name)), short = (n: string) => said.get(n) ?? also.get(n) ?? n, scale = scaleOf(sides.flatMap((x) => x.t!.men.filter((m) => m.cost > 0)));
   return sides.map(({ s, t }) => {
     const men: Man[] = t!.men.filter((m) => m.cost > 0).map((m) => ({ ...m, what: out.find((o) => o.side === s && o.name === m.name)?.what || m.what })), extra = out.filter((o) => o.side === s && o.regular && o.avail === "out" && !t!.men.some((m) => m.name === o.name)).map((o) => o.name), why = whyLine(d, t!, short);
-    return `<div class="co"><h4><span>${esc(g[s].name)}</span>${men.some((m) => m.cost >= SMALL) ? move(d, t!.abbr, word) : `<span class="no">${men.length || extra.length ? "No big absences" : "Nobody out"}</span>`}</h4>${why ? `<p class="cy">${esc(why)}</p>` : ""}${bars(men, extra, short, scale, g[s].color)}</div>`;
+    return `<div class="co"><h4><span>${esc(g[s].name)}</span>${men.some((m) => m.cost >= SMALL) ? move(d, t!.abbr, word) : `<span class="no">${men.length || extra.length ? "No big absences" : "Nobody out"}</span>`}</h4>${why ? `<p class="cy">${esc(why)}</p>` : ""}${bars(men, extra, short, scale, g[s].color, steps(t!.abbr, big(t!)))}</div>`;
   }).join("") + (sides.some((x) => big(x.t!).length) ? `<p class="cu ce">${NOTE}</p>` : "");
 }
 
