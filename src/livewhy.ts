@@ -29,7 +29,7 @@ export interface SwingLabel { x: number; text: string; side: HA }
 export interface Why { verdict: string; heads: Record<HA, string>; /** each team's biggest edges in a few words, and one line that belongs to neither */ edges: Record<HA, string[]>; note: string; cites: { f: F; side: HA }[]; rows: WhyRow[]; title: string; labels: SwingLabel[]; line: { x: number; p: number }[]; diff: { x: number; y: number }[]; parts: Record<string, number>; margin: number }
 
 /* ---------- plays ---------- */
-type Kind = "three" | "rim" | "mid" | "ft" | "to" | "oreb" | "dreb" | "foul" | "other";
+export type Kind = "three" | "rim" | "mid" | "ft" | "to" | "oreb" | "dreb" | "foul" | "other";
 export interface Ev { id: string; k: Kind; side: HA | null; who: string; made: boolean; pts: number; /** a two inside the lane but not at the rim */ paint?: boolean; /** a substitution: who came in for whom */ sub?: [string, string]; t: number; period: number; clock: string; home: number; away: number }
 const other = (s: HA): HA => (s === "home" ? "away" : "home");
 const secs = (c: string) => { const m = /^(\d+):(\d+)/.exec(c); return m ? +m[1] * 60 + +m[2] : parseFloat(c) || 0; };

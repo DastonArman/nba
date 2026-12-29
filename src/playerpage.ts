@@ -12,6 +12,8 @@ import { availOf } from "./livepack";
 import { caught } from "./log";
 import { HEADS, NAME_CSS, nameTap, PLAYER } from "./statnames";
 import { teamHref } from "./links";
+import { MATES_CSS, matesTable } from "./pairpage";
+import { matesOf, readPairs, type Beside } from "./pairs";
 import { gamePicker, OVER_CSS, OVER_JS, seasonTable, type GameStat } from "./overtime";
 import { avg, clockCss, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLists } from "./posterpage";
 import { hasPoster, heroColors, standing } from "./playerart";
@@ -25,7 +27,7 @@ type Night = BoxGame & { line: Line };
 export interface PlayerView {
   pid: number; name: string; team: { id: string; abbr: string; nick: string } | null; games: Night[]; /** his team's games since he last played */ missed: number;
   status: { word: string; out: boolean } | null; part: string; shots: { map: ShotMap; through: string } | null;
-  season: string; /** every season he has played, oldest first */ seasons: { y: string; m: SeasonMarks }[]; cuts: Cuts;
+  season: string; /** every season he has played, oldest first */ seasons: { y: string; m: SeasonMarks }[]; cuts: Cuts; /** him beside each big teammate */ mates?: Beside[];
 }
 
 export async function playerView(env: Env, espnId: string, now = new Date()): Promise<PlayerView | null> {
@@ -35,16 +37,16 @@ export async function playerView(env: Env, espnId: string, now = new Date()): Pr
       (SELECT json_group_array(x.abbr) FROM player_teams pt JOIN teams x ON x.team_id = pt.team_id WHERE pt.player_id = p.player_id AND pt.season = ?2) was
     FROM players p LEFT JOIN teams t ON t.espn_id = p.team_espn_id LEFT JOIN injury_latest i ON i.player_id = p.player_id WHERE p.espn_id = ?1`, [espnId, season]))[0]; if (!p) return null;
   const teams = [...new Set([...(p.abbr ? [p.abbr] : []), ...JSON.parse(p.was ?? "[]")])] as string[];
-  const [box, shot, marks] = await Promise.all([
+  const [box, shot, marks, pairs] = await Promise.all([
     boxGames(qk, season, teams),
     qs("SELECT data, through FROM shot_maps WHERE season = ? AND espn_id = ?", [season, espnId]).catch(caught("player page shots")),
-    qs("SELECT season, player_id, data FROM season_marks WHERE player_id = ?1 OR (player_id = 0 AND season = ?2 AND made_from LIKE ?3) ORDER BY season", [p.pid, season, `${MARKS_V}/%`]).catch(caught("player page seasons"))]);
+    qs("SELECT season, player_id, data FROM season_marks WHERE player_id = ?1 OR (player_id = 0 AND season = ?2 AND made_from LIKE ?3) ORDER BY season", [p.pid, season, `${MARKS_V}/%`]).catch(caught("player page seasons")), readPairs(env, now).catch(caught("player page pairs"))]);
   const games = [...box.values()].flat().flatMap((g) => { const line = g.lines.get(espnId); return line ? [{ ...g, line }] : []; }).sort((a, b) => a.night.localeCompare(b.night) || a.id.localeCompare(b.id));
   const mine = p.abbr ? box.get(p.abbr)! : [], last = games[games.length - 1]?.night ?? "", missed = mine.filter((g) => g.night > last).length;
   return { pid: p.pid, name: p.name, team: p.abbr ? { id: String(p.tid), abbr: p.abbr, nick: nick({ short: p.team.replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, "") }) } : null, games, missed,
     status: p.status ? statusOf(availOf(String(p.status), String(p.c ?? ""), now, p.ra, missed), missed) : null, part: part(p.c),
     shots: shot?.[0] ? { map: JSON.parse(shot[0].data), through: shot[0].through } : null, season,
-    seasons: (marks ?? []).filter((m) => m.player_id).map((m) => ({ y: m.season, m: JSON.parse(m.data) })), cuts: JSON.parse(marks?.find((m) => !m.player_id)?.data ?? "{}") };
+    seasons: (marks ?? []).filter((m) => m.player_id).map((m) => ({ y: m.season, m: JSON.parse(m.data) })), cuts: JSON.parse(marks?.find((m) => !m.player_id)?.data ?? "{}"), mates: pairs && p.tid ? matesOf(pairs, espnId, String(p.tid)) : [] };
 }
 
 /** What a percentile is about, in a fan's words, when it is a strength or a weakness. */
@@ -97,9 +99,9 @@ export function renderPlayer(v: PlayerView): string {
   const rated = v.seasons.every((s) => STATS.some(([k]) => (s.m.s[k]?.length ?? 0) > 2));
   const table = seasonTable({ names: STATS.map((s) => PLAYER[s[0]][0]), kinds: ["Percentile", rated ? "Per 75" : "Per game"], note: rated ? PER75 : undefined, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , dec, pct]) => { const x = s.m.s[k], r = x && (rated ? rateOf(k, x) : x[0]); return x ? { mark: x[1] == null ? "" : pctMark(x[1]), val: r == null ? "–" : written(r, dec, pct || (rated && k === "tov")) } : null; }) })) });
   return `${top({ team: v.team?.id ?? null, title: rest.length ? [first, rest.join(" ")] : [first], name: v.name, right: each("pts") != null ? `${line[0].join(" ")} a game` : "", under, corner, art, cls: "one", href: "/" })}
-${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}<p class="note">${shotSub(v.shots.through)}</p>` : ""}${table}${gamePicker(gameStats(v, c.back))}`;
+${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}<p class="note">${shotSub(v.shots.through)}</p>` : ""}${matesTable(v.mates ?? [])}${table}${gamePicker(gameStats(v, c.back))}`;
 }
-export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + NAME_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: POSTER_JS + OVER_JS });
+export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + NAME_CSS + MATES_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: POSTER_JS + OVER_JS });
 export async function playerPage(env: Env, espnId: string, now = new Date()): Promise<Response> {
   const v = await playerView(env, espnId, now);
   return v ? playerHtml(v) : emptyPage("Not found", `${nav("none")}<h1>We don’t know this player</h1><p class="sub">Find him on his team’s page, or type his name in <a href="/stats">Stats</a>.</p>`);
