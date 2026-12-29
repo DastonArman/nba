@@ -6,21 +6,23 @@
  * `teamNumbers`; points per 100 possessions here and there then agree.
  */
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
-export interface TeamGame { night: string; pts: number; opp: number; poss: number; tpm: number; tpa: number; otpm: number; otpa: number; color: string | null }
+/** A team's own counts in one game, as the box score has them. */
+export interface TeamBox { fgm: number; fga: number; tpm: number; tpa: number; fta: number; oreb: number; dreb: number; to: number }
+export interface TeamGame { night: string; pts: number; opp: number; poss: number; tpm: number; tpa: number; otpm: number; otpa: number; color: string | null; us: TeamBox; them: TeamBox }
 export interface PlayerGame { night: string; min: number; pts: number; reb: number; ast: number; tpm: number; tpa: number }
 
 const FINISHED = "g.status='ok' AND g.phase='regular' AND g.season=?1", BOX_RUNS_HIGH = 1.0245; // used only for a team PBPStats hasn't counted yet
 
 /** A team's color on its charts: the one ESPN gave for its newest game. Null when it can't be read, and the chart is drawn in the site's own ink. */
 export const teamColor = async (qk: Q, espn: string): Promise<string | null> => { try { const r = await qk(["home", "away"].map((s) => `SELECT json_extract(facts,'$.${s}.color') color, night FROM game_reports WHERE status = 'ok' AND json_extract(facts,'$.${s}.id') = ?1`).join(" UNION ALL ") + " ORDER BY night DESC LIMIT 1", [espn]); return r[0]?.color ?? null; } catch (e) { console.warn("no team color:", String(e).slice(0, 200)); return null; } };
-/** Every team's games in order, by ESPN abbreviation. `pace` = possessions a game from PBPStats, by the same abbreviation. */
-export async function teamGames(qk: Q, season: string, pace: Map<string, number>): Promise<Map<string, TeamGame[]>> {
+/** Every team's games in order, by ESPN abbreviation. `pace` = possessions a game from PBPStats, by the same abbreviation. `team`: read only the games it played in (its opponents are then incomplete). */
+export async function teamGames(qk: Q, season: string, pace: Map<string, number>, team?: string): Promise<Map<string, TeamGame[]>> {
   const out = new Map<string, TeamGame[]>();
-  for (const g of await qk(`SELECT g.night, g.home, g.away, g.home_score hs, g.away_score aws, json_extract(g.facts,'$.teams') t, json_extract(g.facts,'$.home.color') hc, json_extract(g.facts,'$.away.color') ac FROM game_reports g WHERE ${FINISHED} ORDER BY g.night`, [season])) {
+  for (const g of await qk(`SELECT g.night, g.home, g.away, g.home_score hs, g.away_score aws, json_extract(g.facts,'$.teams') t, json_extract(g.facts,'$.home.color') hc, json_extract(g.facts,'$.away.color') ac FROM game_reports g WHERE ${FINISHED}${team ? " AND (g.home = ?2 OR g.away = ?2)" : ""} ORDER BY g.night`, team ? [season, team] : [season])) {
     const t = JSON.parse(g.t ?? "null"); if (!t?.home?.fga || !t?.away?.fga) continue; // a final saved before its box score
     const used = (x: any) => x.fga + 0.44 * x.fta + x.to - x.oreb, poss = (used(t.home) + used(t.away)) / 2;
     for (const [me, us, them, pts, opp, color] of [[g.home, t.home, t.away, g.hs, g.aws, g.hc], [g.away, t.away, t.home, g.aws, g.hs, g.ac]] as const)
-      out.set(me, [...(out.get(me) ?? []), { night: g.night, pts, opp, poss, tpm: us.tpm, tpa: us.tpa, otpm: them.tpm, otpa: them.tpa, color }]);
+      out.set(me, [...(out.get(me) ?? []), { night: g.night, pts, opp, poss, tpm: us.tpm, tpa: us.tpa, otpm: them.tpm, otpa: them.tpa, color, us, them }]);
   }
   for (const [team, G] of out) { const real = pace.get(team), high = real ? G.reduce((s, x) => s + x.poss, 0) / G.length / real : BOX_RUNS_HIGH; for (const x of G) x.poss /= high; }
   return out;
@@ -48,7 +50,8 @@ export async function teamNights(qk: Q, season: string, espnId: string, team: st
   return all.filter((x) => x.night > from).map(({ night, m, min }) => ({ night, m, min }));
 }
 
-export interface Line { min: number; pts: number; reb: number; ast: number }
+/** The rest of a line is missing from a game saved before box scores were kept whole: then it is left out of a chart, never counted as zero. */
+export interface Line { min: number; pts: number; reb: number; ast: number; stl?: number; blk?: number; to?: number; fgm?: number; fga?: number; tpm?: number; tpa?: number; ftm?: number; fta?: number }
 export interface BoxGame { id: string; night: string; home: boolean; /** the other team, by ESPN's abbreviation and its short name */ opp: string; oppShort: string; us: number; them: number; /** everyone on this team who played, by ESPN id */ lines: Map<string, Line> }
 /** Every game these teams have played this season, each from that team's side, with its players' lines. One team for its page; for a player, every team he has played for this season. */
 export async function boxGames(qk: Q, season: string, teams: string[]): Promise<Map<string, BoxGame[]>> {
@@ -60,7 +63,7 @@ export async function boxGames(qk: Q, season: string, teams: string[]): Promise<
     for (const home of [true, false]) {
       const me = home ? r.home : r.away, G = out.get(me); if (!G) continue;
       G.push({ id: r.id, night: r.night, home, opp: home ? r.away : r.home, oppShort: (home ? r.an : r.hn) ?? "", us: home ? r.hs : r.aws, them: home ? r.aws : r.hs,
-        lines: new Map(all.filter((p) => p.side === (home ? "home" : "away") && p.min > 0).map((p) => [p.id, { min: p.min, pts: p.pts, reb: p.reb, ast: p.ast }])) });
+        lines: new Map(all.filter((p) => p.side === (home ? "home" : "away") && p.min > 0).map((p) => [p.id, { min: p.min, pts: p.pts, reb: p.reb, ast: p.ast, stl: p.stl, blk: p.blk, to: p.to, fgm: p.fgm, fga: p.fga, tpm: p.tpm, tpa: p.tpa, ftm: p.ftm, fta: p.fta }])) });
     }
   }
   return out;

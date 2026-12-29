@@ -49,7 +49,8 @@ await Promise.all([320, 390].flatMap((width) => pages.map(async (p) => {
   const open = async () => { await page.goto(url); await page.evaluate(() => document.fonts.ready); await page.evaluate(setup); };
   await open(); const n = await page.evaluate(() => __tap.count());
   for (let i = 0; i < n; i++) for (const low of [false, true]) {
-    const c = await page.evaluate((i) => __tap.info(i), i); if (!c) continue; const at = await page.evaluate(([i, low]) => __tap.place(i, low), [i, low]); if (!at) continue;
+    const c = await page.evaluate((i) => __tap.info(i), i); if (!c) continue; if (!(await page.evaluate(([i, low]) => __tap.place(i, low), [i, low]))) continue; await page.waitForTimeout(50); // a bar that answers the scroll is there before the tap, so it is not the tap that moved it
+    const at = await page.evaluate(([i, low]) => __tap.place(i, low), [i, low]); if (!at) continue;
     const say = (what) => { const k = `${p.split("/").pop()}: ${c.kind} "${c.label}": ${what}`; found.set(k, (found.get(k) ?? new Set()).add(`${width}${low ? " low" : ""}`)); };
     taps++; await page.mouse.click(at.x, at.y); await page.waitForTimeout(60); let bad = await page.evaluate(([a, p]) => __tap.moved(a, p), [c.kind === "toggle", at]); bad.forEach(say);
     if (c.kind !== "switch") { await page.mouse.click(at.x, at.y); await page.waitForTimeout(60); const s = await page.evaluate(() => __tap.state()); if (s !== c.state) { say("a second tap in the same spot does not undo it"); bad = ["x"]; } else (await page.evaluate(([a, p]) => __tap.moved(a, p), [c.kind === "toggle", at])).forEach((x) => say(`after undoing, ${x}`)); }

@@ -29,8 +29,8 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   ok(appFile(MANIFEST_PATH)?.headers.get("content-type")?.includes("manifest") && appFile("/f/icon-1.png") === null, "only the real files are served");
 
   const budget = { deeper_ok: true, haiku_ok: true, follow: true }, d = { rows: [], checked: null, quotes: [] } as any;
-  const someone: PlayerView = { pid: 0, name: "A Player", team: { id: "6", abbr: "DAL", nick: "Mavs" }, games: [], missed: 0, status: null, part: "", next: null, shots: null, said: [] };
-  const aTeam: TeamView = { id: "6", abbr: "DAL", nick: "Mavs", record: "1-0", rank: null, next: null, games: [], men: [], stars: [], places: {}, said: [] };
+  const someone: PlayerView = { pid: 0, name: "A Player", team: { id: "6", abbr: "DAL", nick: "Mavs" }, games: [], missed: 0, status: null, part: "", shots: null, season: "2026-27", seasons: [], cuts: {} };
+  const aTeam: TeamView = { id: "6", abbr: "DAL", nick: "Mavs", record: "1-0", rank: null, next: null, games: [], men: [], stars: [], season: "2026-27", seasons: [], log: [], others: [] };
   const pages: Record<string, Response> = { home: await homeHtml("<div></div>", "", "2026-12-27"), game: page("Game", `${nav("games")}<div id="live"></div>`, { script: POLL }), ask: askPage({ id: "daston", name: "D", team: "" }, budget, true), answer: questionPage([run], budget, "D"), history: historyPage([], "", null), news: newsHtml(d, new Date(), false), rankings: rankingsHtml(null as any), player: playerHtml(someone), team: teamHtml(aTeam) };
   for (const [k, r] of Object.entries(pages)) {
     const h = await r.text(), js = /<script data-page>([\s\S]*?)<\/script>/.exec(h)?.[1] ?? "", bare = h.replace(/<script[\s\S]*?<\/script>/g, "");
