@@ -127,7 +127,8 @@ export async function erase(env: Env, id: string): Promise<void> {
   if (!id.startsWith("v:f:")) throw new Error("not a friend's account");
   await peopleTables(env); await endAll(env, "friend", id);
   for (const [t, c] of OWNED) await env.DB.prepare(`DELETE FROM ${t} WHERE ${c} = ?`).bind(id).run().catch(notYet);
-  await env.DB.batch([env.DB.prepare("DELETE FROM identities WHERE person_id = ?").bind(id), env.DB.prepare("UPDATE people SET state = 'gone', name = '' WHERE id = ? AND state IN ('in','waiting')").bind(id)]);
+  // Google's id goes only with the account: someone Daston removes at that very moment stays known, so they can't come back as a new person
+  await env.DB.batch([env.DB.prepare("UPDATE people SET state = 'gone', name = '' WHERE id = ? AND state IN ('in','waiting')").bind(id), env.DB.prepare("DELETE FROM identities WHERE person_id = ?1 AND EXISTS (SELECT 1 FROM people WHERE id = ?1 AND state = 'gone')").bind(id)]);
 }
 /** Cron: what was still on its way when an account was deleted, such as an answer that finished a moment later, goes too. */
 export async function sweepGone(env: Env): Promise<number> {
