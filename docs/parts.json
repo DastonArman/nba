@@ -1141,6 +1141,75 @@
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "which part of the feel comes first"}]
   },
   {
+   "id": "pairs",
+   "name": "Two teammates with and without each other",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/pair"
+   ],
+   "files": [
+    "src/floor.ts",
+    "src/pairs.ts",
+    "src/pairpage.ts"
+   ],
+   "tests": [
+    "scripts/pairs-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31).",
+   "estimates": [
+    {
+     "what": "Where the team would rank in each of the four cases is pulled toward what teams usually do with both, one or neither star on. Defense is the rougher end. The other numbers are counted, not estimated",
+     "since": "2026-12-29",
+     "ends": "Stays"
+    }
+   ],
+   "next": "Daston sees the real page. Then the other views he said yes to, one at a time: one player and all his teammates, his teammates' shots, the league list.",
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "Shit I like all 3 haha",
+     "about": "round 1: one player, the pair, the league list; yes to his teammates' shots too"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "We can go one at a time to stay focused tho on each iterations clearly",
+     "about": "the pair first"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I do want to fix how non intuitive the arrows are, and I do still think that the table coudld be the best answer",
+     "about": "arrows from with to without"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I would want to see offense and defense sit out as well",
+     "about": "the team's ranks"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "2. One table for both (card)",
+     "about": "over a table for each man (recommended), faces as column heads, words by each number"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Faces over With and Without: yes. Bold only big changes, a row for all minutes, the team first: no (cards)",
+     "about": "round 4"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Only thing im not happy about is the entry point",
+     "about": "the built page, whose way in was a plain row on a team's page"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "All three (card)",
+     "about": "ways in on a player's, a team's and a game's page, as recommended"
+    }
+   ]
+  },
+  {
    "id": "player-team",
    "name": "Player page and team page",
    "kind": "page",
