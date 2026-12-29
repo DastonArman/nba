@@ -104,9 +104,9 @@
    "kind": "data",
    "state": "not checked",
    "bar": 1,
-   "daston": [{"day": "2026-12-29", "words": "Maybe it'd be like every game that night at a glance, just to be able to see, and then if I could thumbs up and down it there, or do that like a basketball thing, that would be awesome actually. So don't have to open the app every time for that", "about": "the ask for a home screen widget"}],
-   "proof": "Tests on made-up nights: same groups, words and ball as home, a tap saves and undoes, and only a connection made while signed in can save. Not yet read by a real widget or on a phone.",
-   "next": "Connect the library again while signed in, then load it from the widget on his iPhone and check that one tap shows on home.",
+   "daston": [{"day": "2026-12-29", "words": "Maybe it'd be like every game that night at a glance, just to be able to see, and then if I could thumbs up and down it there, or do that like a basketball thing, that would be awesome actually. So don't have to open the app every time for that", "about": "the ask for a home screen widget"}, {"day": "2026-12-29", "words": "Tapping ball works and is sycned with app", "about": "the widget on his phone"}, {"day": "2026-12-29", "words": "I don't like seeing games without knowing the stars info on them, I consider that essential info", "about": "every game row, site and widget"}],
+   "proof": "Tests on made-up nights: same groups, words and ball as home, a tap saves and undoes, and only a connection made while signed in can save. On his iPhone since Dec 29: real scores, and a tapped ball reached the site. A quarter that ran out reads \"End 1st\", not \"1st, 0.0\".",
+   "next": "See the widget on his phone on a night of ten or more games.",
    "files": ["src/gamewidget.ts"],
    "tests": ["scripts/gamewidget-test.ts"]
   },
