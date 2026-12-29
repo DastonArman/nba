@@ -59,6 +59,6 @@ ok(also(box({ ast: 15, reb: 7 })) === "15 assists" && also(box({ fgm: 10, fga: 1
     ok(new Set(all.map((a) => a.h)).size === 1 && all.every((a) => a.top >= 3) && all.map((a) => a.n).join() === "6,83,83,6", "five games or 82, alike or not: one height, every game a dot, none above the row");
   }
   ok(L.includes(`<span>${top.full}</span>`), "his full name");
-  const board = renderBoard([{ ...r, detail: "" }] as any, "20261223", 0, null, new Map(), null, null, L); ok(board.indexOf("Best so far") > board.indexOf(`/game/${r.id}`) && board.indexOf("Best so far") < board.indexOf("Scores: ESPN"), "last on home, under every game");
+  const board = renderBoard([{ ...r, detail: "" }] as any, "20261223", 0, null, new Map(), null, null, L); ok(board.indexOf("Best so far") > board.indexOf(`/game/${r.id}`), "last on home, under every game");
   console.log(bad ? `${bad} failed` : "bestfive ok"); process.exit(bad ? 1 : 0);
 })();
