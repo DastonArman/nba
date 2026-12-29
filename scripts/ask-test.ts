@@ -27,7 +27,9 @@ let n = 0, bad = 0; const ok = (c: unknown, m: string, x?: unknown) => { n++; if
   const me = { id: "daston", name: "D", team: "" }, open = { deeper_ok: true, haiku_ok: true }, html = await askPage(me, open, true, s).text(), shut = await askPage(me, { ...open, closed: "Paused right now." }, true, s).text(), bare = await askPage(me, open).text();
   ok(html.includes('data-n="Rockets"') && html.includes('id="go"') && !html.includes("Research<"), "the page has the names");
   ok(shut.includes("Paused right now.") && !shut.includes('data-n="Rockets"') && /id="go"[^>]*disabled/.test(shut), "closed, it says why and offers nothing to tap"); ok(bare.includes('id="q"') && !bare.includes("data-n="+'"R'), "no saved names: still a page");
-  ok(!/keydown|enterkeyhint="send"/.test(html), "Enter starts a new line in both question boxes: only the button sends");
+  // the one key listener on every page opens the card behind a focused name (src/ui.ts), and never hears a text box
+  const card = /^document\.addEventListener\("keydown",e=>\{if\(\(e\.key==="Enter"\|\|e\.key===" "\)&&e\.target\.matches\?\.\("span\[data-sheet\]"\)\).*$/m;
+  ok(card.test(html) && !/keydown|enterkeyhint="send"/.test(html.replace(card, "")), "Enter starts a new line in both question boxes: only the button sends");
   const db = (v: unknown) => ({ DB: { prepare: () => ({ bind: () => ({ first: async () => (v ? { value: JSON.stringify(v) } : null) }) }) } }) as any, now = new Date("2026-12-28T20:00:00Z");
   ok(await askFacts(db({ at: +now - 60_000, ...s }), now) && !(await askFacts(db({ at: +now - 4 * 3600_000, ...s }), now)) && !(await askFacts(db(null), now)), "hours-old names are not called tonight's");
   console.log(bad ? `${bad} of ${n} failed` : `all ${n} ask checks passed`); process.exit(bad ? 1 : 0);

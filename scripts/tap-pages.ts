@@ -19,6 +19,7 @@ import { stepsUp } from "../src/pairs";
 import { storiesOf } from "../src/pairstories";
 import { withHtml } from "../src/withpage";
 import { whatHurts } from "../src/hurt";
+import { HURT_CARD_CSS, hurtTap } from "../src/hurtcard";
 import { planHtml, PLAN_CSS, type Ask } from "../src/gameplan";
 import { READ_CSS, readParts, renderRead, type PreRead } from "../src/livepre";
 import { placeSheet, seasonPlaces, type Places } from "../src/gamesheet";
@@ -41,9 +42,10 @@ const side = (id: string, short: string, color: string, record: string) => ({ id
 const T = [["8", "Pistons", "#1d428a", "18-13"], ["22", "Trail Blazers", "#e03a3e", "17-14"], ["24", "Spurs", "#000000", "27-6"], ["25", "Thunder", "#007ac1", "17-14"], ["9", "Warriors", "#1d428a", "15-16"], ["16", "Timberwolves", "#266092", "21-11"], ["20", "76ers", "#1d428a", "20-11"], ["5", "Cavaliers", "#860038", "14-17"]].map((t) => side(...(t as [string, string, string, string])));
 const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 28, h, m)).toISOString();
 const games = Array.from({ length: 12 }, (_, i) => ({ id: String(401900000 + i), state: "pre", detail: "", start: at([20, 23, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27][i] - 24, i === 8 ? 30 : 0), home: T[(2 * i) % 8], away: T[(2 * i + 1) % 8], tv: i === 3 ? ["NBA TV"] : [] })) as unknown as GameRow[];
-const star = (short: string, playing = "playing") => ({ pid: 0, name: short, short, power: 9, followed: false, playing });
-const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: new Date().toISOString(), taps: new Map([[games[1].id, { deanna: 1 }]]), margins: new Map(),
-  stars: { "24": [star("Wemby", "doubtful"), star("Fox", "out"), star("Harper"), star("Castle")], "25": [star("SGA", "out"), star("Holmgren", "out"), star("Jalen Williams", "out"), star("Hartenstein", "maybe")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe")], "9": [star("Steph")] } } as unknown as Today;
+const tapHurt = hurtTap(JSON.parse(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8")).men, new Date("2026-12-29T07:40:00Z"), false);
+const star = (short: string, playing = "playing", pid = 0) => ({ pid, name: short, short, power: 9, followed: false, playing });
+const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: new Date().toISOString(), taps: new Map([[games[1].id, { deanna: 1 }]]), margins: new Map(), hurt: tapHurt,
+  stars: { "24": [star("Wemby", "doubtful", 476), star("Fox", "out", 465), star("Harper"), star("Castle")], "25": [star("SGA", "out"), star("Holmgren", "out", 362), star("Jalen Williams", "out", 371), star("Hartenstein", "maybe")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe", 398)], "9": [star("Steph")] } } as unknown as Today;
 
 // the row of days on home, and the list under each later one
 const NIGHTS = ["20261227", "20261228", "20261229", "20261230", "20261231", "20270101", "20270102"], idOf = (id: string, i: number) => (i ? id.replace("4019000", `40190${30 + i}`) : id);
@@ -62,13 +64,13 @@ const PLAN: Record<string, Ask[]> = {
   jazz: [{ k: "men", side: "away", men: [{ id: "4873138", name: "Ace Bailey", avg: 14.7, went: 18.7 }], lead: false, out: { name: "Darryn Peterson", avg: 15.6 }, n: 3 }, { k: "or-", side: "away", r: [25, 4] }, { k: "to+", side: "home", r: [7, 28] }],
   spurs: [{ k: "to+", side: "away", r: [3, 26] }],
 };
-const game = (g: typeof done, pre: Before | string = "", box = "", plan = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre, null, box, null, plan, normsNow)}</div>`, { css: LIVE_CSS + READ_CSS + COST_CSS + STEP_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
+const game = (g: typeof done, pre: Before | string = "", box = "", plan = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre, null, box, null, plan, normsNow)}</div>`, { css: LIVE_CSS + READ_CSS + HURT_CARD_CSS + COST_CSS + STEP_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 const duos = JSON.parse(fs.readFileSync("scripts/fixtures/pairs-dec28.json", "utf8")), TEAM_ID: Record<string, string> = { SA: "24", MEM: "29", GS: "9", PHX: "21", BOS: "2", MIN: "16" };
 // two games before tip, with what the missing players cost: the league as it was on Dec 28 2026
 const league = JSON.parse(fs.readFileSync("scripts/fixtures/teams-now-dec28.json", "utf8")); for (const t of league.teams) for (const m of t.men) m.what = whatHurts(m.c);
 const normsNow = JSON.parse(fs.readFileSync("scripts/fixtures/norms-dec28.json", "utf8")); let places: Map<string, Places> | null = null; const breaksNow = JSON.parse(fs.readFileSync("scripts/fixtures/breaks-dec27.json", "utf8")), totals = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/pages-dec27.json.gz")).toString()).tt.map((t: any) => ({ abbr: t.a, split: t.s, vals: JSON.stringify(t.v) }));
 const before = (a: [string, string, string], h: [string, string, string]) => { const t = ([abbr, short, color]: string[]) => ({ ...done.home, id: abbr, abbr, name: short, short, color, alt: undefined, score: 0, record: "" }), g = { ...done, state: "pre", detail: "", start: "2026-12-29T02:00Z", away: t(a), home: t(h), players: [], moments: [], wp: [], teams: null, points: null, second: null, how: null, luck: null, why: null, rot: null, lines: { away: [], home: [] } } as any;
-  return game(g, ((r) => ({ head: r.verdict, over: chanceRow(chanceOf(7.54, { home: { record: "15-16" }, away: { record: "16-16" } })), sheet: placeSheet(g, places, league), game: (g.away.abbr === "GS" ? planHtml(PLAN.pre, g) : r.watch) + r.foot, teams: matchup(g, breaksNow), players: r.out + r.players }))(readParts({ ...read, season: [] }, g, false, (out) => costRows(league, { away: { id: TEAM_ID[a[0]], abbr: a[0], name: a[1] }, home: { id: TEAM_ID[h[0]], abbr: h[0], name: h[1] } }, out, (abbr, men) => stepLine(stepsUp(duos, TEAM_ID[abbr], men.map((m) => ({ name: m.name, out: m.avail === "out" || m.avail === "doubtful" }))))), a[0] === "GS")!)); };
+  return game(g, ((r) => ({ head: r.verdict, over: chanceRow(chanceOf(7.54, { home: { record: "15-16" }, away: { record: "16-16" } })), sheet: placeSheet(g, places, league), game: (g.away.abbr === "GS" ? planHtml(PLAN.pre, g) : r.watch) + r.foot, teams: matchup(g, breaksNow), players: r.out + r.players }))(readParts({ ...read, season: [] }, g, false, (out) => costRows(league, { away: { id: TEAM_ID[a[0]], abbr: a[0], name: a[1] }, home: { id: TEAM_ID[h[0]], abbr: h[0], name: h[1] } }, out, (abbr, men) => stepLine(stepsUp(duos, TEAM_ID[abbr], men.map((m) => ({ name: m.name, out: m.avail === "out" || m.avail === "doubtful" })))), tapHurt), a[0] === "GS")!)); };
 const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, court: "", used: [] }) as any;
 
 (async () => {

@@ -10,6 +10,7 @@ import { COMEBACK_JS } from "./comeback";
 import { groupsOf, nowOf, type Groups, type Placed } from "./gamenow";
 import { normBare } from "../stats/src/links";
 import { isHome } from "./house";
+import type { HurtTap } from "./hurtcard";
 import type { GameRow, LiveGame } from "./live";
 import { isOurs, type Today } from "./picks";
 import type { Star } from "./stars";
@@ -22,7 +23,10 @@ const NY = "America/New_York";
 /** "7:00". Morning games say AM; everything else on the list is PM. */
 export const tipShort = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY }).replace(/\s*PM$/, "");
 
-const starList = (l: Star[]) => l.map((s) => (s.playing === "out" ? `<s>${esc(s.short)}<u> out</u></s>` : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`)).join(", ");
+/** A star who is out or in doubt is a button to his injury, when `tap` knows it. */
+const starList = (l: Star[], tap: HurtTap = (_, x) => x) => l.map((s) => (s.playing === "out" ? tap(s.pid, `<s>${esc(s.short)}<u> out</u></s>`) : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : tap(s.pid, `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`))).join(", ");
+/** The whole row opens the game. The link lies over the words and not around them, because a button can't sit inside a link. */
+const go = (g: GameRow) => `<a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a>`;
 
 /** Under a ball: Daston or Deanna by name, a friend as "You", because nobody else's taps are on their list. */
 const nameOf = (who: string) => (isHome(who) ? esc(who[0].toUpperCase() + who.slice(1)) : "You");
@@ -49,13 +53,13 @@ function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null
     attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${last?.[0] === who ? last[1] : 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-b="${today?.big?.has(g.id) ? 1 : 0}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
 }
 /** One team of a game that hasn't started, with its stars beside it. */
-export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "") => `<span class="pt"><span class="w">${teamDot(inksOf(g)[s])}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars)}</span></span>`;
+export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "", tap?: HurtTap) => `<span class="pt"><span class="w">${teamDot(inksOf(g)[s])}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars, tap)}</span></span>`;
 /** One game that hasn't started: a line for each team, home on the bottom. */
 function row(g: GameRow, first: boolean, today: Today | null, who: string | null, night: number): string {
   const ours = isOurs(g, today?.picks, night), news = ours ? today!.picks.get(g.id)!.news : "", tv = tvChips(g);
-  const team = (s: "home" | "away") => tipLine(g, s, today?.stars[g[s].id] ?? [], g[s].record);
+  const team = (s: "home" | "away") => tipLine(g, s, today?.stars[g[s].id] ?? [], g[s].record, today?.hurt);
   const why = news ? `<small>${esc(news)}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = ball(g, ours, today, who);
-  return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}${today?.ahead && !today.opens ? `<div class="gx">${team("away")}${team("home")}</div>` : `<a href="/game/${esc(g.id)}">${team("away")}${team("home")}</a>`}${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
+  return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}${today?.ahead && !today.opens ? `<div class="gx">${team("away")}${team("home")}</div>` : `<div class="gx hasgo">${go(g)}${team("away")}${team("home")}</div>`}${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }
 
 /** Before the first tip: how much of a night it is, in one look. She stands when a ball is orange and sleeps when none is. Someone who can tap gets both, one hidden, so LIST_JS can change the count at once. */
@@ -81,8 +85,8 @@ export const clockOf = (g: GameRow) => (g.state === "post" ? g.detail.replace("/
 const score = (g: Pick<GameRow, "home" | "away">, s: "home" | "away") => `<strong${g[s].score < g[s === "home" ? "away" : "home"].score ? ' class="lo"' : ""}>${g[s].score}</strong>`;
 
 /** Both teams of a game that has started, home on the bottom: the score, then each team's stars, crossed out when not playing. Every list of games is made of this, tonight's and an earlier night's (Daston, Dec 29 2026: "I don't like seeing games without knowing the stars info on them"). */
-export function bothTeams(g: Pick<GameRow, "id" | "state" | "home" | "away">, stars: (s: "home" | "away") => Star[]): string {
-  const ink = inksOf(g), team = (s: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b>${score(g, s)}</span><span class="ps">${starList(stars(s))}</span></span>`;
+export function bothTeams(g: Pick<GameRow, "id" | "state" | "home" | "away">, stars: (s: "home" | "away") => Star[], tap?: HurtTap): string {
+  const ink = inksOf(g), team = (s: "home" | "away") => `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b>${score(g, s)}</span><span class="ps">${starList(stars(s), tap)}</span></span>`;
   return `<span class="duo">${team("away")}${team("home")}</span>`;
 }
 /** Every game in its group, and whether its ball is orange if nobody taps (`sure`). Home and the iPhone widget (src/gamewidget.ts) both read this, so they never sort a night differently. `keep` is explained at `onNow`. */
@@ -109,7 +113,7 @@ export function onNow(games: GameRow[], today: Today | null, full: Full, who: st
   const row = (g: GameRow, link: string, odd: boolean, watch: boolean) => { const t = ball(g, sure(g), today, who); return `<div class="ongame${watch ? " wa" : ""}${t.cls}"${t.attrs}${odd ? ' data-odd="1"' : ""}>${link}${t.html}</div>`; };
   // every game that has started looks the same, whatever its group: score, stars beside it, clock underneath (his pick "Beside the score", Dec 29 2026)
   const card = (watch: boolean, words: boolean) => ({ g, now, dark }: Placed<GameRow>) => { const tv = tvChips(g), where = g.state === "post" ? "" : dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", say = words && now?.text;
-    return row(g, `<a class="wc${say ? " wt" : ""}" href="/game/${esc(g.id)}">${say ? `<b class="wh">${esc(say)}</b>` : ""}${bothTeams(g, (t) => starsIn(g, t, today, full))}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></a>`, !!now?.odd, watch); };
+    return row(g, `<div class="wc hasgo${say ? " wt" : ""}">${go(g)}${say ? `<b class="wh">${esc(say)}</b>` : ""}${bothTeams(g, (t) => starsIn(g, t, today, full), today?.hurt)}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></div>`, !!now?.odd, watch); };
   const later = (l: Placed<GameRow>[]) => comingUp(l.map((x) => x.g), today, who, false, games.length), group = (t: string, l: Placed<GameRow>[], words: boolean, pose?: Pose) => (l.length ? head(t, pose) + l.map(card(false, words)).join("") : "");
   const calm = !s.odd.length && s.usual.length && !s.live.some((x) => x.now?.odd) ? `<p class="none">Nothing unexpected${over ? "" : " so far"}.</p>` : "";
   return `${s.live.length || s.later.length ? head("Watch", "watch") + s.live.map(card(true, true)).join("") + (s.later.length ? `<div class="wl">${later(s.later)}</div>` : "") : ""}${group("Unexpected", s.odd, true, "sniff")}${calm}${group(over ? "Went as expected" : "Going as expected", s.usual, false, "nap")}${group(s.usual.length || s.odd.length || s.live.length ? "Other games" : over ? "Finished" : "Started", s.rest, false)}${s.also.length ? head("Also later") + later(s.also) : ""}`;
@@ -128,12 +132,12 @@ export const DUO_CSS = `.pt{display:grid;grid-template-columns:126px minmax(0,1f
 .duo{display:block}.duo .pt{grid-template-columns:134px minmax(0,1fr);gap:12px}.duo .w{gap:6px}
 @media(max-width:350px){.pt,.duo .pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}.duo .w{width:134px}}`;
 export const LIST_CSS = `#live:has([data-begun])~.last{display:none}.lnh{font-size:28px;letter-spacing:-.03em;margin:44px 0 2px}
-.pg{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;border-top:1px solid transparent;padding-bottom:7px}.pg.ft{border-top-color:var(--line)}.pg time{grid-column:1/-1;font-size:16px;font-weight:600;line-height:1.5;padding-top:9px}.pg>:is(a,.gx){min-width:0;padding:7px 0 0;text-decoration:none}.pg>a:active{opacity:.55}
+.pg{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;border-top:1px solid transparent;padding-bottom:7px}.pg.ft{border-top-color:var(--line)}.pg time{grid-column:1/-1;font-size:16px;font-weight:600;line-height:1.5;padding-top:9px}.pg>.gx{min-width:0;padding:7px 0 0}
 .pw{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;font-size:14px;line-height:1.4}.pw small{font-size:14px;color:var(--mut)}
 ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
 .fin .tap button:not(.hit,.was){visibility:hidden}
 .yp{box-sizing:border-box;height:46px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:0 18px;background:#fff;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--mut)}.yp>*{white-space:nowrap;overflow-x:auto;scrollbar-width:none}.yp>.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}.yp b{color:var(--fg);font-weight:600}
-.ongame{position:relative;border-top:1px solid var(--line)}.gh+.ongame,.lh+.ongame{border-top:0}.ongame .tap{position:absolute;right:0;top:6px}.ongame .wc+.tap{top:9px}.ongame .wt+.tap{top:39px}.wc{display:block;text-decoration:none}.wc:active{opacity:.55}.wc{padding:12px 0}.wh{display:block;font-size:18px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}:is(.vt,.vm) .wc .pt{padding-right:52px}.wm{display:block;margin-top:6px;font-size:16px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
+.ongame{position:relative;border-top:1px solid var(--line)}.gh+.ongame,.lh+.ongame{border-top:0}.ongame .tap{position:absolute;right:0;top:6px}.ongame .wc+.tap{top:9px}.ongame .wt+.tap{top:39px}.wc{padding:12px 0}.wh{display:block;font-size:18px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}:is(.vt,.vm) .wc .pt{padding-right:52px}.wm{display:block;margin-top:6px;font-size:16px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
 .far time:after{content:" ET"}
 .wl{border-top:1px solid var(--line)}.gh+.wl,.lh+.wl{border-top:0}.wl .pg.ft:first-child,.gh+.up>.pg.ft:first-child,.nh+.up>.pg.ft:first-child,.lh+.up>.pg.ft:first-child{border-top-color:transparent}.none{margin:18px 0 0;font-size:16px;color:var(--body)}`;
 
