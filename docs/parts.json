@@ -1385,6 +1385,72 @@
    ]
   },
   {
+   "id": "changed",
+   "name": "Changed most since last season",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/changed"
+   ],
+   "files": [
+    "src/changed.ts",
+    "src/changedpage.ts",
+    "src/changetable.ts"
+   ],
+   "tests": [
+    "scripts/changed-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 29: the rules ran on real numbers for both seasons; the six stories and the first rows of each stat were read by eye. What luck alone does was measured on 268 players.",
+   "estimates": [
+    {
+     "what": "Shots created is an estimate from box scores, by Ben Taylor's formula.",
+     "since": "2026-12-29"
+    }
+   ],
+   "next": "Look again after 45 games: with more games luck is smaller, so REAL can come down.",
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "1. Stories first",
+     "about": "the card with a list only beside it"
+    }
+   ]
+  },
+  {
+   "id": "rim",
+   "name": "Rim defense: the list of centers, and the lines on a center’s page",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/rim",
+    "/player/ID"
+   ],
+   "files": [
+    "src/rim.ts",
+    "src/rimpage.ts"
+   ],
+   "tests": [
+    "scripts/rim-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count.",
+   "estimates": [],
+   "next": "Compare the saved list with the 37 centers of scripts/fixtures/rim-dec28.csv once every game has been read.",
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "I’m sure we can expand rim defense to encompass more than of / off, if we look at how our experts use rim protection stats",
+     "about": "on the first mock"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "The league table titles aren’t clear tho, need to be updated, and make sure matches styling in other stats pages",
+     "about": "on the league list; he then picked the headings Opponents at the rim and His own"
+    }
+   ]
+  },
+  {
    "id": "with",
    "name": "With and without: the league's teammate stories",
    "kind": "page",
