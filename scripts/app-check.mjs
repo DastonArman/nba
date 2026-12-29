@@ -1,7 +1,7 @@
 /**
  * Moves around the site in a real browser and fails if a page reloads, loses its place, keeps working after it is left, or drops a tap or an answer (src/app.ts).
  *   npm run check:app      (draws the pages first; needs Playwright with Chromium)
- *   node scripts/app-check.mjs /tmp/tap-pages "Last night"      (only the checks with that in their name)
+ *   node scripts/app-check.mjs /tmp/tap-pages "last night"      (only the checks with that in their name)
  * The pages are the ones scripts/tap-pages.ts draws from saved test data, served here with a stand-in for the live updates, the taps and one slow answer.
  */
 import { createServer } from "node:http";
@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
-const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div><section class="last">/.exec(h)[1];
+const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
 const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/rankings": file("rankings"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
 let grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false;
@@ -137,11 +137,15 @@ const tests = {
       ok(seen.at(-1)[0] === "home" && seen.filter((s) => s[0] === "home").every((s) => s[1] === y), "and never shows at another spot", JSON.stringify(seen.slice(0, 8))); ok(seen.filter((s) => s[0] === "game").every((s) => s[1] === g), "and the one being left doesn't jump first", JSON.stringify(seen.slice(0, 8))); await p.goForward(); await p.waitForTimeout(400); ok(await t.y() === g, "forward too", `${await t.y()} not ${g}`); await t.done();
     }
   },
-  async "a new version while on Last night"() {
-    const t = await visit(), { p } = t, on = () => p.getAttribute("#days", "data-on"), reloaded = async () => { await p.waitForFunction(() => window.same === undefined); await p.waitForSelector("#days[data-on]"); };
-    await p.click('[data-d="last"]'); await p.locator('main a[href="/rankings"]').click(); await t.at("/rankings"); build = "newer"; await p.goBack(); await reloaded(); ok(await t.at("/") && await on() === "last", "back on Last night, the reload for a new version stays there", await on());
-    await p.evaluate(() => { window.same = true; }); await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); ok(await on() === "last" && await t.same(), "and so does the Games tab"); build = "newest"; await p.waitForTimeout(1900); /* the update asked for on arrival waits for a resting thumb first */ await p.evaluate(() => dispatchEvent(new Event("online"))); await reloaded(); ok(await on() === "last", "also when it reloads there", await on());
-    await p.click('[data-d="today"]'); await p.reload(); await p.waitForSelector("#days[data-on]"); ok(await on() === "today", "Today is kept the same way"); await t.done();
+  async "last night under tonight's games"() {
+    const home = P["/"];
+    try {
+      const t = await visit(), { p } = t, shown = () => p.isVisible(".last .lnh"), again = () => p.evaluate(() => dispatchEvent(new Event("online")));
+      ok(await shown() && await p.evaluate(() => document.querySelector(".last").getBoundingClientRect().top >= document.getElementById("live").getBoundingClientRect().bottom), "before the first tip it sits under tonight's games"); ok(!await p.locator(".dy").count(), "with no switch");
+      await p.evaluate(() => { document.querySelector(".lnh").textContent = "old"; }); await p.waitForTimeout(1700); hits = []; await again(); await p.waitForTimeout(400); ok(await p.textContent(".lnh") === "old" && !hits.includes("/"), "an update of the same night leaves it alone");
+      P["/"] = home.replaceAll('data-night="20261227"', 'data-night="20261228"').replace('data-b="20261227"', 'data-b="20261228"').replace(">Last night<", ">Newer night<"); await again(); await p.waitForFunction(() => document.querySelector(".lnh").textContent === "Newer night"); ok(await t.same() && hits.filter((h) => h === "/").length === 1, "a page left open overnight gets the newer night, once, without a reload", hits.join());
+      P["/"] = file("homelive").replaceAll('data-night="20261227"', 'data-night="20261228"'); await again(); await p.waitForFunction(() => document.querySelector("[data-begun]")); ok(!await shown(), "once a game is on it is gone"); await p.reload(); ok(!await shown(), "also when the page is opened then"); await t.done();
+    } finally { P["/"] = home; }
   },
   async "a player's page and his team's"() {
     const t = await visit("/player/5041939"), { p } = t, bar = () => p.evaluate(() => { const s = document.querySelector(".slim"); return s ? getComputedStyle(s).visibility + s.querySelector("b").textContent : ""; }), clock = () => p.evaluate(() => getComputedStyle(document.getElementById("clock")).backgroundColor);

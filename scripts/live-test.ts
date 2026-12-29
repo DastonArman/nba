@@ -3,7 +3,7 @@
 import { nick } from "../src/rows";
 import { shade, boardFragment, parseSummary, parseScoreboard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
 import { tvChips } from "../src/watch";
-import { dayName, LIST_JS, lit } from "../src/gamelist";
+import { LIST_JS, lit } from "../src/gamelist";
 import { lion } from "../src/lion";
 import type { Today } from "../src/picks";
 import { minutes, parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
@@ -124,7 +124,7 @@ ok(bh.includes("No names means no big star") && !renderBoard(rows, "20261219", 0
 ok(/data-g="2" data-p="1" data-v="1"/.test(bh) && /data-g="2" data-p="1" data-v="-1"/.test(renderBoard(rows, "20261219", 0, today, new Map(), "deanna")), "each person sees their own tap");
 ok((bh.match(/data-tap/g) ?? []).length === rows.length, "one ball to tap on every game, started or not");
 { const same = renderBoard([rows[1], { ...rows[3], start: rows[1].start }], "20261219", 0, today); ok((same.match(/<time[^>]*>10:00<\/time>/g) ?? []).length === 1, "one time for games that start together"); }
-ok(dayName("20261219", new Date("2026-12-20T04:00:00Z")) === "Today" && dayName("20261219", new Date("2026-12-20T06:00:00Z")) === "Tonight", "a night that runs past midnight is Tonight");
+ok(/data-night="20261219" data-begun/.test(renderBoard(rows, "20261219", 0)) && !/data-begun/.test(renderBoard([rows[1]].map((g) => ({ ...g, state: "pre" }) as GameRow), "20261219", 0)), "once a game is on, last night leaves home");
 ok((() => { try { new Function(LIST_JS); return true; } catch { return false; } })(), "the list's script parses");
 // TV: national beats local; Knicks/Nets with only MSG/YES = can't watch
 const nyk = (tv: string[]) => ({ tv, home: { id: "18" } as any, away: { id: "2" } as any });
