@@ -43,6 +43,12 @@ const secs = (l: [number, number][]) => l.reduce((s, [a, b]) => s + b - a, 0), o
   ok(html.includes('<p class="rd">Spurs by 5, 4th 3:46</p>'), "the line over it is the score on the page", html.match(/<p class="rd">[^<]*/)?.[0]);
   ok(g.rot!.rows.every((r) => r.st.every(([a, b]) => b > a && b <= g.rot!.now)), "no stretch runs past now");
   ok(!/undefined|NaN/.test(html), "no holes in the drawing");
+  ok(html.includes("720fr 720fr 720fr 720fr") && !html.includes("300fr"), "late in the 4th the clock is the whole game");
+  { const early = rotationChart({ ...g, period: 2, rot: { ...g.rot!, now: 905, rows: g.rot!.rows.map((r) => ({ ...r, st: r.st.filter(([a]) => a < 905).map(([a, b]) => [a, Math.min(b, 905)] as [number, number]) })) } }); ok(/grid-template-columns:720fr 720fr"/.test(early) && early.includes('end&quot;:1440'), "early in the 2nd quarter the clock is the first half (his pick, Dec 29)");
+    ok(rotationChart({ ...done, rot: { ...done.rot!, now: 905 } }).includes('end&quot;:2880'), "a finished game is always whole"); }
+  ok(html.indexOf("Spurs ahead") < html.indexOf("Knicks ahead") && html.indexOf('</i>Spurs<small>') < html.indexOf('</i>Knicks<small>') && html.indexOf('</i>Spurs<small>') > 0, "home is on the bottom, in the graph and in the list, like the graph at the top of the page");
+  { const at = (t: number) => { let y = 0; for (const q of g.why!.diff) { if (q.x > t) break; y = q.y; } return y; }, pts = html.match(/<polyline[^>]* points="([^"]+)"/)![1].split(" ").map((p) => p.split(",").map(Number)), lastY = pts[pts.length - 1][1]; ok(at(g.rot!.now) < 0 && lastY < 55, "the visitors lead, so the line ends above the middle", lastY); }
+  { const w = +html.match(/--nm:(\d+)px/)![1]; ok(g.players.every((p) => p.name.length * 8.2 + (p.pf >= 4 ? 62 : 0) <= w), "the name column fits the longest name and its tag", w); }
   ok(rotationChart({ ...g, rot: null }) === "" && rotationChart({ ...g, state: "pre", rot: null }) === "", "nothing is drawn without it");
   ok(rotationOf(le, g.players.map((p) => (p.name === "KAT" ? { ...p, min: p.min - 8 } : p)), startersOf(snap.g)) === null, "a play list that disagrees with the box score by minutes draws nothing");
   ok(rotationOf(le.filter((e) => !e.sub), g.players, startersOf(snap.g)) === null, "nor does one without substitutions");
