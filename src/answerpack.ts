@@ -6,6 +6,7 @@
  *  - exact mention counts are included, so the writer can never claim the library went quiet
  *  - passages carry the full thought around the quote (long windows plus the turn before a short reply)
  */
+import { formLately, formNotes, type Lately } from "./answerform";
 import { heardAs } from "./answernames";
 import { keyFor } from "./namelist";
 import { injuryFull, injuryLine } from "./answernow";
@@ -273,6 +274,9 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     }
   })()) : Promise.resolve();
 
+  // "the best players over the last few weeks": the games decide who is looked at, with who experts praise (his pick "Add box scores", Dec 29 2026). A ranking on one skill stays with the takes: a box score says little about defense.
+  const lately: Promise<Lately | null> = plan.kind === "rank" && plan.days && plan.rank_by !== "worst" && (plan.rank_pool === "players" || !plan.rank_pool) && !ofTeam && !skillOf(plan) && d.qs
+    ? formLately(d.qk, d.qs, `${start.slice(0, 4)}-${String((+start.slice(0, 4) + 1) % 100).padStart(2, "0")}`, since).catch((e) => { console.warn("no box scores for a list of the best lately", String(e).slice(0, 200)); return null; }) : Promise.resolve(null);
   const pool = leagueWide ? tick("pool", (async () => {
     const team = await roster, ids = new Map(team.map((x, i) => [x.id, i])), keys = !team.length ? [] : (await d.qk("SELECT key, stats_id id FROM names WHERE kind = 'person' AND stats_id IN (SELECT value FROM json_each(?))", [JSON.stringify([...ids.keys()])])).map((x) => ({ key: String(x.key), i: ids.get(Number(x.id)) ?? 99 })).sort((a, b) => a.i - b.i);
     const on = keys.length ? " AND pe.entity IN (SELECT value FROM json_each(?))" : "", who = keys.length ? [JSON.stringify(keys.map((k) => k.key))] : [];
@@ -298,7 +302,9 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     // praise finds pleasant surprises, not the best players, so a best-players list always covers the league leaders first
     if (keys.length) { const lead = keys.slice(0, 10).map((k) => g.get(fold(k.key))).filter((x) => x != null); top = [...lead, ...top.filter((x) => !lead.includes(x))]; } // whoever plays the most is always looked at, praised or not
     else if (plan.kind === "rank" && want === "positive" && (rp === "players" || !rp) && !bySkill) {
-      const lead = (await epm(d).catch(() => [])).slice(0, 14).map((r) => g.get(nameWords(fold(r.name)).join(" "))).filter((x) => x != null);
+      const form = await lately, said = (l: { name: string }[]) => l.map((r) => g.get(nameWords(fold(r.name)).join(" "))).filter((x) => x != null);
+      // with a window: the eight best by their games, four risers, then the season's leaders and who is praised. Without one, the season's leaders as before
+      const lead = [...new Set([...(form ? [...said(form.best).slice(0, 8), ...said(form.risers).slice(0, 4)] : []), ...said(await epm(d).catch(() => [])).slice(0, form ? 8 : 14)])];
       top = [...lead, ...top.filter((x) => !lead.includes(x))].slice(0, 24);
     }
     const name = (e: string) => e.replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -346,7 +352,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     if (terms.length) { const who = (await Promise.all(named.map((s) => mentionMatch(s, plan.wide)))).join(" OR "); await said(`(${terms.map(fts).join(" OR ")})${who ? ` AND (${who})` : ""}`, words(terms), 14, "said on the question's subject"); }
   })()) : Promise.resolve();
 
-  const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes, roster));
+  const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes, roster, lately));
   const [found, subjects] = await Promise.all([searches, counts, perSubject, pool, stats, topical, own, off]) as [{ seg: number; quote?: string }[][], Subject[], void, void, void, void, void, void];
   found.forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${plan.queries[qi]}`, score: 5.5 - i * 0.35 }); } }));
 
@@ -458,13 +464,14 @@ export function hurtLately(rows: { name: string; abbr: string; status: string; c
 }
 /** Which end is good. Without it "#23" in turnovers can read as few or as many. */
 export const TEAM_RANKS = ". Each number comes with its rank among the 30 teams, and #1 is always the best: fewest turnovers, most turnovers forced, lowest opponent shooting. For pace, #1 is the fastest";
-async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"], roster: Promise<OnTeam[]>): Promise<void> {
+async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"], roster: Promise<OnTeam[]>, lately: Promise<Lately | null> = Promise.resolve(null)): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
   if (!leagueWide) for (const s of named.filter((x) => !x.staff).slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}${s.kind === "team" ? TEAM_RANKS : ""}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
   if (!d.qs) return;
   try {
     const team = await roster;
     if (team.length) notes.push({ title: "Everyone on the team today, most minutes first. A list of its players now holds only these. EPM is one all-in-one model, context only", text: team.map((x) => `${x.name} (${x.team}): ${x.games ? `${x.games} games, ${Math.round(x.min / x.games)} minutes and ${Math.round(x.pts / x.games)} points a game${x.epm == null ? "" : `, EPM ${x.epm > 0 ? "+" : ""}${x.epm.toFixed(1)}`}` : "has not played this season"}`).join("\n") });
+    const form = await lately; if (form) notes.push(...formNotes(form));
     if (!team.length && leagueWide && plan.rank_pool !== "contracts" && plan.rank_pool !== "rookies" && plan.rank_pool !== "topics") {
       const ep = await epm(d);
       if (ep.length) notes.push({ title: "EPM leaders (Dunks & Threes, one all-in-one model, context only)", text: ep.map((r, i) => `${i + 1}. ${r.name} (${r.abbr}) ${r.v > 0 ? "+" : ""}${Math.round(r.v)}`).join("; ") });
