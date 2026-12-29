@@ -14,7 +14,7 @@
 import { LION_CSS, lionAsleep } from "./lion";
 
 /** Pages this can swap in. The rest (sign in, admin, shared answers) load normally. */
-export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|hurt|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with|changed|rim))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+|pair\/\d+-\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|password|devices|friends(?:\/[\w-]{16})?))?)?$/;
+export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/(?:happened|hurt|said))?|hurt|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with|changed|rim))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+|pair\/\d+-\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|password|devices|friends(?:\/[\w-]{16})?))?)?$/;
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer. */
 const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
 
@@ -47,7 +47,7 @@ export const NO_LOAD_WORDS = `<h1>Couldn’t load this page</h1><p class="sub" d
 /** What going back shows with no signal. It is sent with every page, because it can't be fetched then. */
 const NO_LOAD = `<title>Couldn’t load</title><style data-page>${LION_CSS}</style><main>${NO_LOAD_WORDS}${lionAsleep()}</main>`;
 /** The words over a page from before the signal went, the same whether it was saved (src/offline.ts) or is still open. */
-export const SEEN_AT = `const seenAt=(p,at)=>{const d=new Date(at),n=new Date(),y=new Date();y.setDate(n.getDate()-1);const t=d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}),on=x=>d.toDateString()===x.toDateString();return"No signal. "+(p==="/news"?"News":"Scores")+" as of "+(on(n)||n-d<216e5?"":on(y)?"yesterday, ":d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+", ")+t+"."};`;
+export const SEEN_AT = `const seenAt=(p,at)=>{const d=new Date(at),n=new Date(),y=new Date();y.setDate(n.getDate()-1);const t=d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}),on=x=>d.toDateString()===x.toDateString();return"No signal. "+(p.startsWith("/news")?"News":"Scores")+" as of "+(on(n)||n-d<216e5?"":on(y)?"yesterday, ":d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+", ")+t+"."};`;
 export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content,nonce=D.currentScript.nonce;${SEEN_AT}
 const at=u=>{const x=new URL(u,location.href);return(x.pathname==="/games"?"/":x.pathname)+x.search},id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const view=(d,u)=>({url:at(u),main:d.querySelector("main"),css:d.querySelector("style[data-page]"),title:d.title,on:[...d.querySelectorAll(".tabs a")].findIndex(a=>a.className==="on"),keys:new Set(),hooks:[],timers:[],y:0,left:0,code:null});

@@ -86,7 +86,7 @@ function groupNames(backs: string[]): string[] {
 /** Faces that load with the page. The rest load as they come near: the site stops an address that asks for 100 things in 10 seconds, and this list alone has more men than that. */
 const FACES = 20;
 export function renderHurt(d: HurtList | null, now: Date, visitor: boolean): string {
-  const top = `${back("/news", "News")}<h1>Everyone who’s hurt</h1>`; if (!d) return `${top}<p class="sub">The injury report hasn’t loaded yet. Try again in a few minutes.</p>`;
+  const top = `${back("/news/hurt", "Who’s hurt")}<h1>Everyone who’s hurt</h1>`; if (!d) return `${top}<p class="sub">The injury report hasn’t loaded yet. Try again in a few minutes.</p>`;
   const all = d.men.map((m) => { const b = backOn(m, now); return { m, b, g: groupOf(b, now) }; }), names = groupNames(all.map((x) => x.b)), seen = new Date(d.seen), late = +now - +seen > 6 * 3600_000;
   const plain = (g: number, b: string) => (g === 0 && /^Maybe/.test(b) && !/next game/.test(names[0])) || g === 1 || (g === 2 && !/next game/.test(names[2])) || g > 4; // the group's name already says it
   const order = [...all].sort((x, y) => x.g - y.g || (x.g === 4 ? soonest(x.b, now) - soonest(y.b, now) : 0)), at = new Map(order.map((x, i) => [x, i])); // best first inside a group: `men` is, and the sort keeps it
