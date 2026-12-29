@@ -1,5 +1,6 @@
 /** A question that dies must never stay "running", and a busy library must not kill it (run 68, Dec 26 2026). Run: npm run test:stuck */
-import { closeStuck, ensureChat, runChat, runStatus } from "../src/chat";
+import { closeStuck, ensureChat, recentQuestions, runChat, runStatus } from "../src/chat";
+import { titleWords } from "../src/kbtools";
 import { steadyDb } from "../src/steady";
 import { spendDb } from "./fixtures/spend-db";
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", m, x); } };
@@ -25,6 +26,11 @@ async function main() {
   await add(1, 32000); await add(2, 60); await add(3, 32000, "ok");
   loud = []; ok((await closeStuck(env)) === 1 && loud.length === 1, "one dead question closed, with an alarm in the log", loud);
   const rows = (await env.DB.prepare("SELECT id, status FROM chat_runs ORDER BY id").all()).results.map((r: any) => r.status).join(); ok(rows === "error,running,ok", "a question still being answered and a finished one are left alone", rows);
+  { // the live database refuses a LIKE pattern over 50 characters: searching past questions for a whole question failed (Dec 29 2026). This one doesn't, so the statement itself is checked
+    const e: any = { DB: env.DB }, seen: string[] = [], whole = "Is Dolan cheap? Why did they let Mitchell Robinson go in the summer?";
+    await e.DB.prepare("INSERT INTO chat_runs (id, qid, user_id, question, model, at, status, usd) VALUES (91, 91, 'daston', ?, 'm', 5, 'ok', 0)").bind(whole).run(); const inner = e.DB; e.DB = { prepare: (x: string) => { seen.push(x); return inner.prepare(x); }, batch: (l: any[]) => inner.batch(l) };
+    const find = async (q: string) => (await recentQuestions(e, "daston", q, 9)).length; ok((await find(whole.toLowerCase())) === 1 && (await find("")) === 1 && (await find("100%")) === 0 && !seen.some((x) => /question LIKE \?/.test(x)), "a whole past question can be searched for");
+    ok(titleWords("SPURS POSTCAST: Dončić, 4th & I").join() === "spurs,postcast,dončić,4th" && titleWords("?").join() === "?", "an episode is found by the words of its title"); }
   loud = []; ok((await closeStuck(env)) === 0 && !loud.length, "nothing to close: quiet");
   await add(4, 400); ok((await runStatus(env, 4))?.status === "error", "opening a dead question closes it at once");
 

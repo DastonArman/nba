@@ -219,6 +219,8 @@ async function getContext(env: Env, a: any) {
   return { segment_id: id, turns: rows.map((r) => ({ segment_id: r.id, speaker: r.speaker, probably: !!r.probably, kind: r.kind, text: r.text, is_target: r.id === id })) };
 }
 
+/** Every word must be in the title, in any order. The database refuses a LIKE pattern over 50 characters, and most full titles are longer (two lookups failed that way, Dec 22 and 26 2026). */
+export const titleWords = (t: string) => { const w = t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((x) => x.length > 1); return w.length ? [...new Set(w)] : [t.toLowerCase()]; };
 async function browse(env: Env, a: any) {
   const ep = a.episode ? String(a.episode).trim() : "";
   if (!ep) {
@@ -226,7 +228,7 @@ async function browse(env: Env, a: any) {
     const rows = (await env.DB.prepare(`SELECT i.id episode_id, i.title, substr(i.published_at,1,10) published, s.name show, d.summary, d.tone FROM episode_digests d JOIN items i ON i.id = d.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")} ORDER BY i.published_at DESC LIMIT ?`).bind(...b, Math.min(Math.max(+a.limit || 10, 1), 20)).all<any>()).results;
     return { coverage: await coverage(env), episodes: rows };
   }
-  const it = /^\d+$/.test(ep) ? await env.DB.prepare("SELECT i.id, i.title FROM items i WHERE i.id = ? AND i.ep_status = 'live'").bind(+ep).first<any>() : await env.DB.prepare("SELECT i.id, i.title FROM items i JOIN episode_digests d ON d.item_id = i.id WHERE i.ep_status = 'live' AND lower(i.title) LIKE ? ORDER BY i.published_at DESC LIMIT 1").bind(like(ep)).first<any>();
+  const it = /^\d+$/.test(ep) ? await env.DB.prepare("SELECT i.id, i.title FROM items i WHERE i.id = ? AND i.ep_status = 'live'").bind(+ep).first<any>() : await env.DB.prepare("SELECT i.id, i.title FROM items i JOIN episode_digests d ON d.item_id = i.id WHERE i.ep_status = 'live' AND NOT EXISTS (SELECT 1 FROM json_each(?) w WHERE instr(lower(i.title), w.value) = 0) ORDER BY i.published_at DESC LIMIT 1").bind(JSON.stringify(titleWords(ep))).first<any>();
   if (!it) return { error: "no processed episode matches", hint: "call browse with no arguments to list episodes" };
   const d = await env.DB.prepare("SELECT d.*, substr(i.published_at,1,10) published, s.name show FROM episode_digests d JOIN items i ON i.id = d.item_id JOIN sources s ON s.id = i.source_id WHERE d.item_id = ?").bind(it.id).first<any>();
   if (!d) return { error: "episode has no digest yet" };

@@ -603,10 +603,12 @@
    "name": "Library inside the Claude app",
    "kind": "answer",
    "state": "not checked",
-   "next": "Ask it three real questions and read the answers.",
+   "next": "Ask it three real questions and read the answers. Evidence searches take 5 seconds on average, 14 at worst: find what is slow.",
    "files": ["src/mcp.ts", "src/oauth.ts", "src/kbusage.ts"],
    "pages": ["/mcp"],
-   "tests": ["scripts/oauth-test.mjs"]
+   "tests": ["scripts/oauth-test.mjs"],
+   "checked": "2026-12-29",
+   "proof": "Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too."
   },
   {
    "id": "answer-checks",
