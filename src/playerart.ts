@@ -36,7 +36,7 @@ export const hasPoster = (pid: number | null | undefined) => pid != null && Obje
 export function poster(p: { pid: number | null | undefined; team: string | number | null | undefined }, size: number, round = true, close = false): string {
   if (!hasPoster(p.pid)) return "";
   const [back, jersey] = POSTER_COLORS[String(p.team ?? "")] ?? NO_TEAM;
-  return `<svg class="pl" viewBox="${close ? "5 2 90 90" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none;padding:0;border-top:0" aria-hidden="true">${drawn(p.pid!, jersey, false)}</svg>`;
+  return `<svg class="pl" viewBox="${close ? "5 2 90 90" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none;min-width:0;padding:0;border-top:0" aria-hidden="true">${drawn(p.pid!, jersey, false)}</svg>`;
 }
 
 /**
