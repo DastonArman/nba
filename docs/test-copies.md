@@ -11,9 +11,9 @@ Every pull request gets its own copy of the site, at a stable address that Cloud
 - **No paid model keys:** a chat question ends in "ANTHROPIC_API_KEY not set" until a key is added to the Previews base settings.
 - **Its own chat objects:** Cloudflare makes and deletes them with the copy.
 
-A copy takes its three secrets (test password, session, ingest) from the Previews base settings once, when it is first made. After changing one there, delete the copy on Cloudflare and push again. A sign-in that answers 500 means the secrets are missing.
+A copy takes its secrets (session, ingest) from the Previews base settings once, when it is first made. After changing one there, delete the copy on Cloudflare and push again. A sign-in that answers 500 means the secrets are missing.
 
-The address is public, so the site's own login guards it. Sign in as Daston with the test password (in the project's files, not here).
+The address is public, so the site's own login guards it. Sign in as Daston with the test password (in the project's files, not here). It is saved in `chat_users` of `nba-kb-preview`, like a real one: a copy no longer reads it from a secret.
 
 ## A change to the database
 
@@ -24,3 +24,4 @@ Run the new statement on `nba-kb-preview` first, try the copy, then run it on `n
 1. Make two empty D1 databases and put their ids in `[previews]`.
 2. Fill each with the restore in `guard/README.md`.
 3. Run `scripts/preview-clean.sql` on the `nba-kb` one before any copy uses it.
+4. Cleaning takes out every password. Set the test one again: `POST /api/chat/password` on a copy with its ingest token, body `{"user":"daston","password":...}`.
