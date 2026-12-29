@@ -116,18 +116,20 @@ export const NO_DATE = "date not given";
 export const asPassages = (xs: WebStory[]): Passage[] => xs.map((x, i) => ({ seg: -(i + 1), item: -(i + 1), idx: 0, speaker: x.who || null, show: x.outlet, episode: null, date: x.date || NO_DATE, link: x.url,
   text: `Found on the web. ${BASIS[x.basis]}${x.what ? ": " : ""}${x.what}`, before: null, tier: 0, rated: "", why: FROM_WEB, probably: false, relayed: null, score: x.basis === "talk" ? 5 : 6 }));
 
-/** Looks on the web for off-court news. Only the names are sent, never the question. An answer never fails because of it: any problem gives no stories, and what it cost. */
-export async function webStories(env: Env, about: string, team: string | null, today: string): Promise<{ stories: WebStory[]; usd: number; ms: number; error?: string }> {
+/** Looks on the web for off-court news. Only the names are sent, never the question. */
+export const webStories = (env: Env, about: string, team: string | null, today: string) => searchWeb(env, WEB_SYSTEM, `Today is ${today}. Look for off-court news about ${about}${team ? `, who plays for the ${team}, and anything big around the ${team} that touches on them` : ""}.`, today);
+/** One small model with two web searches. An answer never fails because of it: any problem gives no stories, and what it cost. */
+export async function searchWeb(env: Env, system: string, ask: string, today: string): Promise<{ stories: WebStory[]; usd: number; ms: number; error?: string }> {
   const t0 = Date.now(); let usd = 0;
   try {
     if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY not set");
     const res = await paidFetch(env, anthropicUrl(env), { method: "POST", signal: AbortSignal.timeout(WEB_MS), headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: MODELS.haiku, max_tokens: 2500, system: WEB_SYSTEM, thinking: { type: "disabled" }, output_config: { effort: "low" }, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: SEARCHES }],
-        messages: [{ role: "user", content: `Today is ${today}. Look for off-court news about ${about}${team ? `, who plays for the ${team}, and anything big around the ${team} that touches on them` : ""}.` }] }) });
+      body: JSON.stringify({ model: MODELS.haiku, max_tokens: 2500, system, thinking: { type: "disabled" }, output_config: { effort: "low" }, tools: [{ type: "web_search_20250305", name: "web_search", max_uses: SEARCHES }],
+        messages: [{ role: "user", content: ask }] }) });
     if (!res.ok) throw new Error(`messages ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const j: any = await res.json(); usd = usdOf(MODELS.haiku, j.usage) ?? 0;
     return { stories: readStories(j.content ?? [], today), usd, ms: Date.now() - t0 };
-  } catch (e) { console.warn("off-court web search failed, answering without it", e); return { stories: [], usd, ms: Date.now() - t0, error: String(e).slice(0, 200) }; }
+  } catch (e) { console.warn("web search failed, answering without it", e); return { stories: [], usd, ms: Date.now() - t0, error: String(e).slice(0, 200) }; }
 }
 
 // ---------- YouTube ----------

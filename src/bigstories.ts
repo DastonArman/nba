@@ -3,7 +3,7 @@
  * No model runs here. The kind of story and who it is about set the size: on the first morning only 0 to 3 of our other sources have covered even the biggest ones (counted on December 2026 stories), so coverage comes too late.
  * Filled from Hoops Rumors, Front Office Sports (lawsuits, shoe deals), and from our own game reports for big performances and blowouts. For a post, it reads the headline of a single-story post, and the first sentence of a roundup: Nike dropping Kevin Durant was only ever the top of a "Rockets Notes".
  */
-import type { Env } from "./ingest";
+import type { Changed, Env } from "./ingest";
 import { personKey, ratingsFrom } from "./answerpack";
 import { TRADE } from "./briefdata";
 import { HOOPS_SOURCE } from "./kbhoops";
@@ -97,7 +97,7 @@ export function storyFrom(p: Post, ix: NameIndex, weight: (key: string) => Weigh
   const main = people.length ? people : named.slice(0, 2);
   if (!main.length && j.kind !== "expansion") return null;
   const also = [...new Set([...named, ...people.flatMap((k) => ix.byKey.get(k)!.team ?? [])])].filter((k) => !main.includes(k));
-  return { title: h.text, what: sentences(p.body).slice(0, 2).join(". ").slice(0, 600), kind: j.kind, court: j.kind === "injury" || (j.kind === "other" && PLAYING.test(h.text)) ? "on" : "off", size, happened: happened(h.text), at: p.at, item: p.id, roundup: h.roundup, main, also };
+  return { title: h.text, what: opening(p.body), kind: j.kind, court: j.kind === "injury" || (j.kind === "other" && PLAYING.test(h.text)) ? "on" : "off", size, happened: happened(h.text), at: p.at, item: p.id, roundup: h.roundup, main, also };
 }
 
 /* ---------- the same story again ---------- */
@@ -192,8 +192,21 @@ export async function gameStoriesTick(env: Env, now = new Date()): Promise<{ rea
   await env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('stories_report', ?)").bind(String(games[games.length - 1].at)).run();
   return { read: games.length, saved };
 }
-/** Reads the posts that arrived since the last run. Running it twice on a post changes nothing. */
+const opening = (body: string) => sentences(body).slice(0, 2).join(". ").slice(0, 600);
+/** An article that was updated ("More to come..." a few minutes in) updates the story told from it, unless a newer article has taken the story over. */
+export async function retell(env: Env, changed: Changed[]): Promise<void> {
+  for (const c of changed) {
+    const was = headline(c.was.title, c.was.body), h = headline(c.title, c.body); if (!was || !h) continue;
+    await env.DB.prepare("UPDATE stories SET what = ?, title = CASE WHEN title = ? THEN ? ELSE title END WHERE what = ? AND id IN (SELECT story_id FROM story_items WHERE item_id = ?)").bind(opening(c.body), was.text, h.text, opening(c.was.body), c.id).run();
+  }
+}
+/** Reads the posts that arrived since the last run. Running it twice on a post changes nothing. A question about news can start it too, so only one runs at a time: two would each save the same story. */
 export async function bigStoriesTick(env: Env, now = new Date()): Promise<{ read: number; saved: number }> {
+  const at = Math.floor(Date.now() / 1000);
+  if (!(await env.DB.prepare("INSERT INTO jobs_settings (key, value) VALUES ('stories_busy', ?1) ON CONFLICT (key) DO UPDATE SET value = ?1 WHERE CAST(value AS INTEGER) < ?2").bind(String(at), at - 50).run()).meta.changes) return { read: 0, saved: 0 };
+  try { return await readPosts(env, now); } finally { await env.DB.prepare("UPDATE jobs_settings SET value = '0' WHERE key = 'stories_busy'").run(); }
+}
+async function readPosts(env: Env, now: Date): Promise<{ read: number; saved: number }> {
   const last = Number((await getSetting(env, "stories_item")) ?? 0);
   const posts = (await env.DB.prepare("SELECT i.id, i.title, i.body, i.published_at at FROM items i JOIN sources s ON s.id = i.source_id WHERE s.name IN (?, ?) AND i.id > ? AND NOT EXISTS (SELECT 1 FROM story_items x WHERE x.item_id = i.id) ORDER BY i.id LIMIT 200").bind(HOOPS_SOURCE, FOS_SOURCE, last).all<Post>()).results.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); // taken by id so a backlog over 200 loses nothing, then read oldest first
   if (!posts.length) return { read: 0, saved: 0 };
