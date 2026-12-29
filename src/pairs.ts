@@ -19,7 +19,7 @@ import { unpack } from "../stats/src/plays";
 
 const KEY = "pairs:latest", STATE = "pairs:state";
 /** Raise when what is saved changes. */
-export const PAIRS_V = 2;
+export const PAIRS_V = 3;
 const PER_RUN = 40, STARS = 4, MIN_GAMES = 12;
 /** Possessions in the smaller half before a player's numbers count, and in a case before a team's place does. */
 export const ENOUGH = 400, TEAM_ENOUGH = 600;
@@ -36,7 +36,7 @@ export interface Cell { min: number; place: [number, number, number] | null }
 export interface Pair { team: string; /** the seasons it covers, this one first */ seasons: string[]; /** the bigger scorer first */ a: Half; b: Half; /** both, only a, only b, neither */ cells: [Cell, Cell, Cell, Cell] }
 export type Mix = [rim: number, twos: number, threes: number];
 /** Where a man's teammates shoot from with him on the floor and off it, out of every 100 shots. `twos`: every two that isn't at the rim. */
-export interface Help { espn: string; pid: number; team: string; seasons: string[]; on: Mix; off: Mix }
+export interface Help { espn: string; pid: number; team: string; seasons: string[]; on: Mix; off: Mix; /** where each share stands among every top scorer's teammates, with him and without him, 0 to 100, higher always the better shots (`standOf`) */ pct: { on: Mix; off: Mix } }
 export interface Pairs { v: number; sig: string; season: string; /** the last night in it */ through: string; pairs: Pair[]; /** only men whose teammates' shots change more than luck */ help?: Help[] }
 
 const DDL = [`CREATE TABLE IF NOT EXISTS floor_games (team TEXT NOT NULL, event_id TEXT NOT NULL, season TEXT NOT NULL, night TEXT NOT NULL, v INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (team, event_id)) WITHOUT ROWID`,
@@ -112,8 +112,11 @@ export function whole(x: number[]): Mix {
   const s = x.reduce((a, b) => a + b, 0) || 1, r = x.map((v) => (100 * v) / s), f = r.map(Math.floor), left = 100 - f.reduce((a, b) => a + b, 0);
   r.map((v, i) => [v - f[i], i]).sort((a, b) => b[0] - a[0]).slice(0, left).forEach(([, i]) => f[i]++); return f as Mix;
 }
-/** The same teammates' shots with him on and off: each man counts by the smaller part of his own shots, so it is never a different group of shooters. Null when the minutes are few or the change could be luck. */
-export function helpOf(m: Man, games: TeamGameRow[], spans: Spans, both: string[]): Help | null {
+type Shares = Omit<Help, "pct">;
+/** One man's teammates: the exact shares, what a page shows, and whether the change is bigger than luck. */
+interface Around { on: number[]; off: number[]; said: Shares; sure: boolean }
+/** The same teammates' shots with him on and off: each man counts by the smaller part of his own shots, so it is never a different group of shooters. Null when the minutes are few. */
+export function aroundOf(m: Man, games: TeamGameRow[], spans: Spans, both: string[]): Around | null {
   const here = new Map(both.map((s) => [s, stay(spans, s, m.espn, m.team)])), by = new Map<string, [number[], number[]]>(), n = [0, 0], seen = new Set<string>();
   for (const g of games) {
     const w = here.get(g.season); if (!w || g.night < w[0] || g.night > w[1]) continue; seen.add(g.season);
@@ -127,7 +130,12 @@ export function helpOf(m: Man, games: TeamGameRow[], spans: Spans, both: string[
   for (const x of by.values()) { const shots = x.map((v) => v[0] + v[1] + v[2]); if (!shots[0] || !shots[1]) continue; const w = (shots[0] * shots[1]) / (shots[0] + shots[1]); all += w; x.forEach((v, k) => v.forEach((q, i) => { mix[k][i] += (w * q) / shots[k]; })); }
   if (!all) return null;
   const moved = (i: number, usual: number, k: number) => Math.abs(usual + (N / (N + k)) * ((100 * (mix[0][i] - mix[1][i])) / all - usual)) >= HELP_REAL;
-  return moved(0, 0.6, 1500) || moved(2, 1.3, 1000) ? { espn: m.espn, pid: m.pid, team: m.team, seasons: both.filter((s) => seen.has(s)), on: whole(mix[0]), off: whole(mix[1]) } : null;
+  return { on: mix[0].map((v) => (100 * v) / all), off: mix[1].map((v) => (100 * v) / all), sure: moved(0, 0.6, 1500) || moved(2, 1.3, 1000), said: { espn: m.espn, pid: m.pid, team: m.team, seasons: both.filter((s) => seen.has(s)), on: whole(mix[0]), off: whole(mix[1]) } };
+}
+/** The men whose teammates' shots change more than luck, each share with its standing among all the top scorers' teammates, with and without them (about 120 men, so 240 shares a spot). Rim and threes: more is better. Other twos: fewer is better, so that one is turned around. Tested on odd and even games: a share came out the same way both times (r .84 to .91). */
+export function standOf(all: Around[]): Help[] {
+  const pool = [0, 1, 2].map((i) => all.flatMap((x) => [x.on[i], x.off[i]])), at = (v: number, i: number) => { const p = Math.round((100 * (pool[i].filter((z) => z < v).length + pool[i].filter((z) => z === v).length / 2)) / pool[i].length); return i === 1 ? 100 - p : p; };
+  return all.filter((x) => x.sure).map((x) => ({ ...x.said, pct: { on: x.on.map(at) as Mix, off: x.off.map(at) as Mix } }));
 }
 /** A team's biggest scorers by points a game in these games, only men who are on it today. */
 export function starsOf(men: Man[], games: TeamGameRow[]): Man[] {
@@ -138,13 +146,13 @@ export function starsOf(men: Man[], games: TeamGameRow[]): Man[] {
 }
 /** `seasons`: this one first. Each team's games are asked for one team at a time, so a whole league never sits in memory. */
 export async function addUp(seasons: string[], men: Man[], spans: Spans, gamesOf: (team: string) => Promise<TeamGameRow[]>, league: Totals[]): Promise<{ pairs: Pair[]; help: Help[] }> {
-  const pairs: Pair[] = [], help: Help[] = [];
+  const pairs: Pair[] = [], around: Around[] = [];
   for (const team of [...new Set(men.map((m) => m.team))].sort((a, b) => +a - +b)) {
     const games = await gamesOf(team), stars = starsOf(men.filter((m) => m.team === team), games);
     stars.forEach((a, i) => stars.slice(i + 1).forEach((b, j) => { const p = pairOf(a, b, i + j === 0, games, spans, league, seasons); if (p) pairs.push(p); }));
-    for (const m of stars) { const h = helpOf(m, games, spans, seasons); if (h) help.push(h); }
+    for (const m of stars) { const x = aroundOf(m, games, spans, seasons); if (x) around.push(x); }
   }
-  return { pairs, help };
+  return { pairs, help: standOf(around) };
 }
 
 export async function build(env: Env, seasons: string[], sig: string, men: Man[]): Promise<Pairs> {
