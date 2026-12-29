@@ -25,7 +25,7 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 | Going around Cloudflare's rules by the workers.dev address | People are sent to the real address, changes are refused; only routes with their own key answer (`wrongDoor`) | `door-test.ts` |
 | Connecting an app to the library as one of us | OAuth with PKCE, one-use codes, short tokens, reuse of an old refresh token ends the connection. Always needs that person's own password, signed in or not. A new connection mails us | `oauth-test.mjs`, `watchdog-test.ts` |
 | A question that tries to talk the model into something | The model that answers can only read the library and stats. It holds no key, can't send anything, and its words are escaped | `visitor-test.ts` |
-| Bad code reaching the site | Tests before every deploy (`scripts/gate.mjs`), few dependencies with a lock file, build actions fixed to an exact version | GitHub |
+| Bad code reaching the site | `main` takes changes only by a pull request whose checks `test` and `guard` passed; no force push, no deleting, and no exceptions, Daston included (GitHub ruleset "main stays tested"). Tests again before every deploy (`scripts/gate.mjs`), few dependencies with a lock file, build actions fixed to an exact version | GitHub |
 | Losing the data | Nightly backups in a private bucket, restored once in full to prove it (`guard/README.md`) | `guard` tests |
 
 ## Still open, and known
