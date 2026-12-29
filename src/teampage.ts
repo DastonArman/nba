@@ -76,7 +76,7 @@ export function renderTeam(v: TeamView): string {
   const art = faces.length ? `<div class="trio" style="grid-template-columns:repeat(${faces.length},minmax(0,1fr));background:linear-gradient(transparent ${size}px,#fff ${size}px)">${faces.map((m) => `<a href="${playerHref(m.espn)}">${standing(m.pid, c.jersey, size, !!m.status?.out)}<b>${typo(m.short)}</b><span>${esc(said1(m))}</span></a>`).join("")}</div>` : "";
   const next = v.next ? (v.next.href ? `<a href="${v.next.href}">${typo(v.next.text)}</a>` : typo(v.next.text)) : "", five = v.games.slice(-5).reverse(), men = v.men.filter((m) => m.played >= Math.min(3, v.games.length) && m.played).slice(0, 10);
   const places = r ? three([[ord(r.place), "overall", `${ord(r.byRecord)} by record`], ...(r.off && r.def ? ([[ord(r.off), "offense", "of 30"], [ord(r.def), "defense", "of 30"]] as [string, string, string][]) : [])]) : "";
-  return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/rankings" })}
+  return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/stats" })}
 ${places}${w ? `<h2>${typo(w.title)}</h2>${w.line ? `<p>${typo(w.line)}</p>` : ""}` : ""}${skillsHtml(v.places)}
 ${gameTable(five, ["Score"], (g) => day(g.night), (g) => [`${g.us > g.them ? "<b>W</b>" : "L"} ${g.us}-${g.them}`])}
 ${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => `<tr><td><a href="${playerHref(m.espn)}">${typo(m.name)}${m.status ? ` <em>${m.status.word}</em>` : ""}</a></td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`).join("")}</table>` : ""}${saidHtml(v.said)}`;
@@ -87,5 +87,5 @@ const CSS = `.hero.tm{height:auto}.trio{display:grid;margin:14px -18px 0;padding
 export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: POSTER_CSS + CSS + clockCss(v.id), script: POSTER_JS });
 export async function teamPage(env: Env, abbr: string, now = new Date()): Promise<Response> {
   const v = await teamView(env, abbr.toUpperCase(), now);
-  return v ? teamHtml(v) : emptyPage("Not found", `${nav("none")}<h1>There’s no such team</h1><p class="sub">Pick one from the <a href="/rankings">team rankings</a>.</p>`);
+  return v ? teamHtml(v) : emptyPage("Not found", `${nav("none")}<h1>There’s no such team</h1><p class="sub">Pick one in <a href="/stats">Stats</a>.</p>`);
 }

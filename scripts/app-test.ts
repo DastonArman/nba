@@ -5,7 +5,7 @@ import { askPage, historyPage, questionPage, sharedPage } from "../src/chatui";
 import { GAME_JS, gameLink, homeHtml, POLL } from "../src/live";
 import { MOTION_CSS, MOTION_JS } from "../src/motion";
 import { newsHtml } from "../src/news";
-import { rankingsHtml } from "../src/rankings";
+import { statsHtml } from "../src/statspage";
 import { playerHtml, type PlayerView } from "../src/playerpage";
 import { teamHtml, type TeamView } from "../src/teampage";
 import { emptyPage, loginPage, nav, page } from "../src/ui";
@@ -31,7 +31,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   const budget = { deeper_ok: true, haiku_ok: true, follow: true }, d = { rows: [], checked: null, quotes: [] } as any;
   const someone: PlayerView = { pid: 0, name: "A Player", team: { id: "6", abbr: "DAL", nick: "Mavs" }, games: [], missed: 0, status: null, part: "", next: null, shots: null, said: [] };
   const aTeam: TeamView = { id: "6", abbr: "DAL", nick: "Mavs", record: "1-0", rank: null, next: null, games: [], men: [], stars: [], places: {}, said: [] };
-  const pages: Record<string, Response> = { home: await homeHtml("<div></div>", "", "2026-12-27"), game: page("Game", `${nav("games")}<div id="live"></div>`, { script: POLL }), ask: askPage({ id: "daston", name: "D", team: "" }, budget, true), answer: questionPage([run], budget, "D"), history: historyPage([], "", null), news: newsHtml(d, new Date(), false), rankings: rankingsHtml(null as any), player: playerHtml(someone), team: teamHtml(aTeam) };
+  const pages: Record<string, Response> = { home: await homeHtml("<div></div>", "", "2026-12-27"), game: page("Game", `${nav("games")}<div id="live"></div>`, { script: POLL }), ask: askPage({ id: "daston", name: "D", team: "" }, budget, true), answer: questionPage([run], budget, "D"), history: historyPage([], "", null), news: newsHtml(d, new Date(), false), stats: statsHtml(null, null), player: playerHtml(someone), team: teamHtml(aTeam) };
   for (const [k, r] of Object.entries(pages)) {
     const h = await r.text(), js = /<script data-page>([\s\S]*?)<\/script>/.exec(h)?.[1] ?? "", bare = h.replace(/<script[\s\S]*?<\/script>/g, "");
     ok(/<\/main><div class="nav">/.test(bare) && bare.split('class="nav"').length === 2, `${k}: the bottom bar sits outside the part that is swapped`);
@@ -41,7 +41,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
     ok(!loose(js).length, `${k}: nothing keeps running after the page is left: ${loose(js).join(", ")}`);
   }
   ok(loose(`setInterval(x,1);document.addEventListener("click",f)`).length === 2 && !loose(`el.addEventListener("click",f);every(x,1)`).length, "that check can fail, and leaves the page's own elements alone");
-  for (const p of ["/", "/games", "/games/2026-12-26", "/game/401910178", "/news", "/brief", "/brief/off", "/brief/off/2026-12-26", "/rankings", "/player/5041939", "/team/dal", "/ask", "/history", "/q/12"]) ok(INSIDE.test(p), `${p} opens without a reload`);
+  for (const p of ["/", "/games", "/games/2026-12-26", "/game/401910178", "/news", "/brief", "/brief/off", "/brief/off/2026-12-26", "/stats", "/player/5041939", "/team/dal", "/ask", "/history", "/q/12"]) ok(INSIDE.test(p), `${p} opens without a reload`);
   for (const p of ["/login", "/logout", "/account", "/admin", "/s/abc", "/item/1", "/api/share/1", "/authorize", "/f/wix-12.woff2"]) ok(!INSIDE.test(p), `${p} loads normally`);
   for (const [k, r] of [["sign in", loginPage()], ["shared answer", sharedPage({ ...run, asked: null } as any)]] as const) ok(!(await r.text()).includes("const app="), `${k}: stands alone`);
   // a link in a text message: her picture, the name, and a title that says what it is
