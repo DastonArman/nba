@@ -1,10 +1,10 @@
 // End-to-end test of get_evidence, the tools_mode switch, quote checker, replay harness (mock Anthropic/Gemini), spend guard and digest.
-// Setup: .dev.vars with APP_PASSWORD=testpw SESSION_SECRET=s INGEST_TOKEN=testingest ANTHROPIC_API_KEY=k ANTHROPIC_BASE=http://localhost:8797 GEMINI_API_KEY=k GEMINI_BASE=http://localhost:8797
+// Setup: .dev.vars with TEST_COPY=1 SESSION_SECRET=s INGEST_TOKEN=testingest ANTHROPIC_API_KEY=k ANTHROPIC_BASE=http://localhost:8797 GEMINI_API_KEY=k GEMINI_BASE=http://localhost:8797
 //        npx wrangler d1 migrations apply nba-kb --local; npx wrangler dev --local --test-scheduled --port 8799; then: node scripts/answerloop-test.mjs
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { execSync } from "node:child_process";
-const BASE = process.env.BASE ?? "http://localhost:8799", INGEST = "testingest", PW = "testpw";
+const BASE = process.env.BASE ?? "http://localhost:8799", INGEST = "testingest", PW = "daston-pass-1";
 let fails = 0; const ok = (c, m, x = "") => { if (!c) { fails++; console.error("FAIL", m, x); } else console.log("ok  ", m); };
 import { writeFileSync } from "node:fs";
 const sql = (q) => { writeFileSync("/tmp/q.sql", q + ";"); return JSON.parse(execSync("python3 scripts/local-sql.py /tmp/q.sql", { encoding: "utf8" })); };
@@ -24,7 +24,8 @@ const mock = createServer((req, res) => { let b = ""; req.on("data", (d) => (b +
 const b64u = (b) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const CB = "https://claude.ai/api/mcp/auth_callback", verifier = b64u(randomBytes(40)), challenge = b64u(createHash("sha256").update(verifier).digest());
 const c = await (await fetch(`${BASE}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: [CB] }) })).json();
-const a = await fetch(`${BASE}/oauth/authorize`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ response_type: "code", client_id: c.client_id, redirect_uri: CB, code_challenge: challenge, code_challenge_method: "S256", decision: "allow", pw: PW }) });
+await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user: "daston", password: "daston-pass-1" }) }); // needs TEST_COPY=1
+const a = await fetch(`${BASE}/oauth/authorize`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ response_type: "code", client_id: c.client_id, redirect_uri: CB, code_challenge: challenge, code_challenge_method: "S256", decision: "allow", user: "daston", pw: PW }) });
 const code = new URL(a.headers.get("location")).searchParams.get("code");
 const t = await (await fetch(`${BASE}/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: c.client_id, redirect_uri: CB, code_verifier: verifier }) })).json();
 const rpc = async (method, params) => (await (await fetch(`${BASE}/mcp`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t.access_token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json());

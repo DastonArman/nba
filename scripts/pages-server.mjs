@@ -5,12 +5,16 @@ import { basename } from "node:path";
 const font = Buffer.from(/B64 = "([^"]+)"/.exec(readFileSync(new URL("../src/font.ts", import.meta.url), "utf8"))[1], "base64");
 /** Font, posters: what every page asks for under /f/. Null when there is no such file. */
 export const asset = (dir, path) => { const f = basename(path); return /^wix-.*\.woff2$/.test(f) ? { type: "font/woff2", body: font } : /\.(png|webp|avif|jpg)$/.test(f) && existsSync(`${dir}/f/${f}`) ? { type: `image/${f.split(".").pop()}`, body: readFileSync(`${dir}/f/${f}`) } : null; };
+/** The rules the live site sends with a page (`CSP` in src/door.ts), for the checks to run under. A page drawn before it had them gets none. */
+export const rules = (dir, html) => { const n = /<script[^>]* nonce="([^"]+)"/.exec(html)?.[1]; return n && existsSync(`${dir}/csp.txt`) ? { "content-security-policy": readFileSync(`${dir}/csp.txt`, "utf8").replace("NONCE", n) } : {}; };
 export const names = (dir) => readdirSync(dir).filter((f) => f.endsWith(".html")).sort();
 export async function servePages(dir) {
+  const blocked = [];
   const s = createServer((req, res) => {
+    if (req.url === "/api/phone") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { if (b.includes("stopped by the page")) blocked.push(b.slice(0, 200)); res.writeHead(204); res.end(); }); }
     const path = new URL(req.url, "http://x").pathname, f = basename(path), a = path.startsWith("/f/") ? asset(dir, path) : f.endsWith(".html") && existsSync(`${dir}/${f}`) ? { type: "text/html; charset=utf-8", body: readFileSync(`${dir}/${f}`) } : null;
-    res.writeHead(a ? 200 : 404, a && { "content-type": a.type }); res.end(a?.body);
+    res.writeHead(a ? 200 : 404, a && { "content-type": a.type, ...(path.endsWith(".html") ? rules(dir, String(a.body)) : {}) }); res.end(a?.body);
   });
   await new Promise((r) => s.listen(0, "127.0.0.1", r));
-  return { base: `http://127.0.0.1:${s.address().port}`, close: () => { s.close(); s.closeAllConnections(); } };
+  return { blocked, base: `http://127.0.0.1:${s.address().port}`, close: () => { s.close(); s.closeAllConnections(); } };
 }

@@ -1,7 +1,7 @@
 import type { Env } from "./ingest";
 import { anthropicUrl, paidFetch } from "./spend";
 import { getSetting, takeLease } from "./jobs";
-import { sha256Hex } from "./oauth";
+import { sha256Hex } from "./auth";
 import { MODELS, MCP_BETA, REPLAY_PREFIX, costOf, ensureReplay, reserveEval, settleEval } from "./kbreplay";
 
 /** Model replay: Anthropic Messages API + MCP connector against the LIVE library server, one request per question (the connector runs the tool loop server-side).

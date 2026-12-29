@@ -14,7 +14,7 @@ if (process.argv.includes("--seed")) {
 }
 
 const login = await fetch(`${BASE}/login`, { method: "POST", body: new URLSearchParams({ pw: PASSWORD }), redirect: "manual" });
-const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+const cookie = (login.headers.getSetCookie().pop() ?? "").split(";")[0];
 if (!cookie) { console.error("login failed"); process.exit(1); }
 
 // kind: "answer" = must show >=1 quote with citation; "none" = must say Not in your library

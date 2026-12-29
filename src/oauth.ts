@@ -1,4 +1,4 @@
-import { TOO_MANY, safeEqual, sessionUser, userById, startTry, tryWorked } from "./auth";
+import { USERS, checkLogin, randomToken, safeEqual, sessionUser, sha256Hex, userById } from "./auth";
 import type { Env } from "./ingest";
 import { once } from "./once";
 import { esc, page } from "./ui";
@@ -18,11 +18,6 @@ export function redirectAllowed(uri: string): boolean {
 }
 
 const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-export const randomToken = (n = 32) => b64u(crypto.getRandomValues(new Uint8Array(n)));
-export async function sha256Hex(s: string): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
-}
 async function pkceOk(verifier: string, challenge: string): Promise<boolean> {
   if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return false;
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
@@ -63,14 +58,13 @@ async function register(req: Request, env: Env): Promise<Response> {
     return oerr("invalid_redirect_uri", "redirect_uris must be the Claude callback or loopback http addresses");
   if (d?.token_endpoint_auth_method && d.token_endpoint_auth_method !== "none") return oerr("invalid_client_metadata", "public clients only (token_endpoint_auth_method none)");
   const n = (await env.DB.prepare("SELECT COUNT(*) n FROM oauth_clients").first<{ n: number }>())?.n ?? 0;
-  if (n >= MAX_CLIENTS) await env.DB.prepare("DELETE FROM oauth_clients WHERE client_id NOT IN (SELECT client_id FROM oauth_tokens) AND created_at < ?").bind(Math.floor(Date.now() / 1000) - 86400).run();
+  if (n >= MAX_CLIENTS) await env.DB.prepare("DELETE FROM oauth_clients WHERE client_id NOT IN (SELECT client_id FROM oauth_tokens) AND created_at < ?").bind(Math.floor(Date.now() / 1000) - CODE_TTL).run(); // anyone can register: a flood of clients that never connect is swept up, and one being connected right now is not
   const client_id = randomToken(18), name = String(d?.client_name ?? "MCP client").slice(0, 80);
   await env.DB.prepare("INSERT INTO oauth_clients (client_id, client_name, redirect_uris, created_at) VALUES (?,?,?,?)").bind(client_id, name, JSON.stringify(uris), Math.floor(Date.now() / 1000)).run();
   return json({ client_id, client_name: name, redirect_uris: uris, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", client_id_issued_at: Math.floor(Date.now() / 1000) }, 201);
 }
 
 interface AuthReq { client_id: string; redirect_uri: string; code_challenge: string; state: string; resource: string }
-const frameHeaders = { "x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'" };
 
 async function validateAuth(env: Env, p: URLSearchParams | FormData, origin: string): Promise<{ ok: AuthReq; name: string } | { err: string }> {
   const g = (k: string) => String(p.get(k) ?? "");
@@ -86,16 +80,16 @@ async function validateAuth(env: Env, p: URLSearchParams | FormData, origin: str
   return { ok: { client_id: g("client_id"), redirect_uri: g("redirect_uri"), code_challenge: g("code_challenge"), state: g("state"), resource }, name: client.client_name };
 }
 
-/** Who a connection belongs to: whoever was signed in to the site when they pressed Allow. One made with the library password belongs to nobody and stays read only, as does every connection from before Dec 29 2026. */
-const ensurePeople = (env: Env) => once(env.DB, "oauth_people", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS oauth_people (family TEXT PRIMARY KEY, who TEXT NOT NULL)").run());
+/** Who a connection belongs to: whoever gave their password when they pressed Allow. One from before Dec 29 2026 belongs to nobody and stays read only. */
+const ensurePeople = (env: Env) => once(env.DB, "oauth_people", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS oauth_people (family TEXT PRIMARY KEY, who TEXT NOT NULL)").run().then(() => env.DB.prepare("ALTER TABLE oauth_people ADD COLUMN at INTEGER").run()).catch((e) => { if (!/duplicate column/.test(String(e))) throw e; }));
 
-function consentPage(a: AuthReq, name: string, needPw: boolean, err = "", person = ""): Response {
+function consentPage(a: AuthReq, name: string, err = "", person = ""): Response {
   const hid = Object.entries({ ...a, response_type: "code", code_challenge_method: "S256" }).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("");
-  const r = page("Connect", `<h1>Connect to your NBA library</h1><p class="sub">“${esc(name)}” is asking for read access to your NBA library (search and source status). ${person ? `It can also mark today’s games as worth watching, as ${esc(person)}. It cannot change anything else.` : "It cannot change anything."}</p>
+  const r = page("Connect", `<h1>Connect to your NBA library</h1><p class="sub">“${esc(name)}” is asking for read access to your NBA library (search and source status). It can also mark today’s games as worth watching, in your name. It cannot change anything else.</p>
 <form method="post" action="/oauth/authorize" class="s" style="flex-direction:column;align-items:stretch">${hid}
-${needPw ? `<input type="password" name="pw" placeholder="Library password" autofocus required>` : ""}
+<div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${u.name === (person || USERS[0].name) ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" autocomplete="current-password" autofocus required>
 <div style="display:flex;gap:8px"><button name="decision" value="allow">Allow</button><button name="decision" value="deny" formnovalidate style="background:transparent;color:inherit;border:1px solid var(--line)">Deny</button></div></form>${err ? `<p class="warn">${esc(err)}</p>` : ""}`);
-  for (const [k, v] of Object.entries(frameHeaders)) r.headers.set(k, v);
+  r.headers.set("content-security-policy", r.headers.get("content-security-policy")!.replace(" form-action 'self';", "")); // Allow ends at Claude's address, and may pass through others of theirs on the way
   return r;
 }
 
@@ -104,9 +98,9 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
   if (req.method === "GET") {
     const v = await validateAuth(env, url.searchParams, origin);
     if ("err" in v) return page("Cannot connect", `<h1>Cannot connect</h1><p class="warn">${esc(v.err)}</p>`);
-    const u = await sessionUser(req, env); return consentPage(v.ok, v.name, !u, "", u?.name);
+    const u = await sessionUser(req, env); return consentPage(v.ok, v.name, "", u?.name);
   }
-  const form = await req.formData();
+  const form = await req.formData().catch(() => null); if (!form) return new Response("bad request", { status: 400 });
   const v = await validateAuth(env, form, origin);
   if ("err" in v) return page("Cannot connect", `<h1>Cannot connect</h1><p class="warn">${esc(v.err)}</p>`);
   const back = (params: Record<string, string>) => {
@@ -117,18 +111,28 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
     return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
   };
   if (form.get("decision") !== "allow") return back({ error: "access_denied" });
-  const person = await sessionUser(req, env);
-  if (!person) {
-    const id = await startTry(env, req, "connector");
-    if (id === null) return consentPage(v.ok, v.name, true, TOO_MANY);
-    if (!(env.APP_PASSWORD && safeEqual(String(form.get("pw") ?? ""), env.APP_PASSWORD))) return consentPage(v.ok, v.name, true, "Wrong password.");
-    await tryWorked(env, id);
-  }
+  // always the password, signed in or not: anyone can register an app called "Claude" and send a link, and one tap must not be enough
+  const uid = String(form.get("user") ?? ""), r = await checkLogin(env, req, uid, String(form.get("pw") ?? "")), person = userById(uid);
+  if (!r.ok) return consentPage(v.ok, v.name, r.reason, person?.name);
   const code = randomToken();
-  if (person) { await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who) VALUES (?,?)").bind(await sha256Hex(code), person.id).run(); }
+  if (person) { await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who, at) VALUES (?,?,?)").bind(await sha256Hex(code), person.id, Math.floor(Date.now() / 1000)).run(); }
   await env.DB.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) VALUES (?,?,?,?,?,?)")
     .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL).run();
   return back({ code });
+}
+
+/** The apps one person connected and can still use the library, newest first. `at` is the day it was connected, `used` the last day it renewed itself. */
+export interface App { ref: string; name: string; at: number; used: number }
+export async function appsOf(env: Env, who: string): Promise<App[]> {
+  await ensurePeople(env);
+  return (await env.DB.prepare(`SELECT substr(p.family, 1, 16) ref, COALESCE(c.client_name, 'App') name, COALESCE(p.at, MIN(t.expires_at) - ?1) at, MAX(t.expires_at) - ?1 used
+    FROM oauth_people p JOIN oauth_tokens t ON t.family = p.family AND t.kind = 'refresh' LEFT JOIN oauth_clients c ON c.client_id = t.client_id
+    WHERE p.who = ?2 GROUP BY p.family HAVING MAX(CASE WHEN t.revoked = 0 THEN t.expires_at ELSE 0 END) > ?3 ORDER BY at DESC LIMIT 50`).bind(REFRESH_TTL, who, Math.floor(Date.now() / 1000)).all<App>()).results;
+}
+/** Cuts off one app this person connected, by its `ref`. False = it isn't theirs, or is off already. */
+export async function disconnect(env: Env, who: string, ref: string): Promise<boolean> {
+  if (!/^[0-9a-f]{16}$/.test(ref)) return false;
+  await ensurePeople(env); return (await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE revoked = 0 AND family IN (SELECT family FROM oauth_people WHERE who = ? AND substr(family, 1, 16) = ?)").bind(who, ref).run()).meta.changes > 0;
 }
 
 async function issue(env: Env, client_id: string, family: string): Promise<Record<string, unknown>> {

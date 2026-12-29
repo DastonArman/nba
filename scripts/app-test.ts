@@ -38,7 +38,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   const aTeam: TeamView = { id: "6", abbr: "DAL", nick: "Mavs", record: "1-0", rank: null, next: null, games: [], men: [], stars: [], season: "2026-27", seasons: [], log: [], others: [] };
   const pages: Record<string, Response> = { home: await homeHtml("<div></div>", "", "2026-12-27"), game: page("Game", `${nav("games")}<div id="live"></div>`, { script: POLL }), ask: askPage({ id: "daston", name: "D", team: "" }, budget, true), answer: questionPage([run], budget, "D"), history: historyPage([], "", null), news: newsHtml(d, new Date(), false), stats: statsHtml(null, null), teams: teamsHtml(null), players: playersHtml(null, null), awards: awardsHtml(await awardsNow()), player: playerHtml(someone), team: teamHtml(aTeam) };
   for (const [k, r] of Object.entries(pages)) {
-    const h = await r.text(), js = /<script data-page>([\s\S]*?)<\/script>/.exec(h)?.[1] ?? "", bare = h.replace(/<script[\s\S]*?<\/script>/g, "");
+    const h = await r.text(), js = /<script data-page[^>]*>([\s\S]*?)<\/script>/.exec(h)?.[1] ?? "", bare = h.replace(/<script[\s\S]*?<\/script>/g, "");
     ok(/<\/main><div class="nav">/.test(bare) && bare.split('class="nav"').length === 2, `${k}: the bottom bar sits outside the part that is swapped`);
     ok((bare.match(/<style data-page>/g) ?? []).length === 1 && (bare.match(/id="sheet"/g) ?? []).length === 1, `${k}: one page style and one slide-up card`);
     ok(h.includes('rel="manifest"') && h.includes('rel="apple-touch-icon"'), `${k}: can go on a home screen`);
@@ -74,7 +74,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   const lost = await offlinePage().text(); ok(lost.includes("data-off") && lost.includes('class="lz"') && !/Daston|Deanna/.test(lost), "the page for one that was never saved has nothing private on it");
   for (const [k, h] of [["home", await (await homeHtml("<div></div>", "", "")).text()]] as const) ok(h.includes("<!--live--><div></div><!--/live-->"), `${k}: marks the part that renews itself`);
   // Lion moving (src/lionlive.ts)
-  const lionJs = /<script data-page>([\s\S]*?)<\/script>/.exec(gh)?.[1] ?? "", homeJs = await (await homeHtml("<div></div>", "", "")).text();
+  const lionJs = /<script data-page[^>]*>([\s\S]*?)<\/script>/.exec(gh)?.[1] ?? "", homeJs = await (await homeHtml("<div></div>", "", "")).text();
   ok(lionJs.startsWith("app.run(") && lionJs.includes(LION_JS) && homeJs.includes(LION_JS) && !loose(LION_JS).length && !/<\/script/i.test(LION_JS), "she moves on a page that draws her and on home, inside app.run, and stops with the page");
   ok(/^\{const root=[^;]+;if\(root&&!matchMedia\("\(prefers-reduced-motion:reduce\)"\)\.matches\)\{/.test(LION_JS), "with Reduce Motion on, nothing of it runs");
   try { new Function("when", LION_JS); new Function(LION_ALONE); ok(true, ""); } catch (e) { ok(false, `her script can't be read: ${e}`); }

@@ -1,7 +1,7 @@
 // End-to-end test of discovery, DCR, PKCE authorize, token, refresh rotation and the MCP tools.
-// Usage: BASE=http://localhost:8799 PW=testpw INGEST=testingest node scripts/oauth-test.mjs
+// Usage: BASE=http://localhost:8799 INGEST=testingest node scripts/oauth-test.mjs
 import { createHash, randomBytes } from "node:crypto";
-const BASE = process.env.BASE ?? "http://localhost:8799", PW = process.env.PW ?? "testpw", INGEST = process.env.INGEST ?? "testingest";
+const BASE = process.env.BASE ?? "http://localhost:8799", PW = process.env.PW ?? "connect-pass-1", INGEST = process.env.INGEST ?? "testingest";
 let fails = 0;
 const ok = (c, m, extra = "") => { if (!c) { fails++; console.error("FAIL", m, extra); } else console.log("ok  ", m); };
 const b64u = (b) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -9,6 +9,7 @@ const verifier = b64u(randomBytes(40)), challenge = b64u(createHash("sha256").up
 const CB = "https://claude.ai/api/mcp/auth_callback";
 const rpc = (token, body, headers = {}) => fetch(`${BASE}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: JSON.stringify(body) });
 
+await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user: "daston", password: PW }) }); // needs TEST_COPY=1
 // seed one searchable item
 const fx = await (await import("node:fs")).promises.readFile(new URL("../fixtures/sample-items.json", import.meta.url), "utf8");
 await fetch(`${BASE}/api/ingest`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: fx });
@@ -41,9 +42,9 @@ r = await fetch(`${BASE}/oauth/authorize?${q()}`);
 const html = await r.text();
 ok(r.status === 200 && /type="password"/.test(html) && r.headers.get("x-frame-options") === "DENY", "consent page asks for password, not frameable");
 // 5. wrong password, then deny, then allow
-const post = (extra) => fetch(`${BASE}/oauth/authorize`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ ...Object.fromEntries(q()), decision: "allow", ...extra }) });
+const post = (extra) => fetch(`${BASE}/oauth/authorize`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ ...Object.fromEntries(q()), decision: "allow", user: "daston", ...extra }) });
 r = await post({ pw: "nope" });
-ok(r.status === 200 && /Wrong password/.test(await r.text()), "wrong password refused");
+ok(r.status === 200 && /Wrong name or password/.test(await r.text()), "wrong password refused");
 r = await post({ decision: "deny", pw: PW });
 ok(r.status === 302 && new URL(r.headers.get("location")).searchParams.get("error") === "access_denied", "deny returns access_denied");
 r = await post({ pw: PW });
@@ -73,7 +74,7 @@ r = await rpc(t1.access_token, { jsonrpc: "2.0", method: "notifications/initiali
 ok(r.status === 202, "initialized notification gets 202");
 r = await rpc(t1.access_token, { jsonrpc: "2.0", id: 2, method: "tools/list" });
 j = await r.json();
-ok(j.result.tools.map((t) => t.name).join() === "search_segments,source_status,lookup_entity,query_positions,search_corpus,get_context,browse,flag_position,query_stats,log_answer,tonight_games" && j.result.tools.every((t) => t.annotations.readOnlyHint === !["flag_position", "log_answer"].includes(t.name)), "tools/list (read-only except flag_position and log_answer)");
+ok(j.result.tools.map((t) => t.name).join() === "search_segments,source_status,lookup_entity,query_positions,search_corpus,get_context,browse,flag_position,query_stats,log_answer,tonight_games,mark_game" && j.result.tools.every((t) => t.annotations.readOnlyHint === !["flag_position", "log_answer", "mark_game"].includes(t.name)), "tools/list (read-only except the three that save)");
 r = await rpc(t1.access_token, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search_segments", arguments: { query: "Wembanyama rim protection", limit: 3 } } });
 j = await r.json();
 const sc = j.result.structuredContent;

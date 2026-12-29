@@ -24,7 +24,8 @@ const mock = createServer((req, res) => { let b = ""; req.on("data", (d) => (b +
 if (process.env.MOCK_ONLY || !(process.env.KILL || process.env.CHECK)) mock.listen(8797);
 if (process.env.MOCK_ONLY) await new Promise(() => {}); // kill test: keep the model mock alive in its own process
 
-const login = async () => { const r = await fetch(BASE + "/login", { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "user=daston&pw=testpw" }); return r.headers.get("set-cookie").split(";")[0]; };
+const login = async () => { const r = await fetch(BASE + "/login", { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "user=daston&pw=daston-pass-1" }); return r.headers.getSetCookie().pop().split(";")[0]; };
+await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer testingest`, "content-type": "application/json" }, body: JSON.stringify({ user: "daston", password: "daston-pass-1" }) }); // needs TEST_COPY=1
 const cookie = await login();
 const H = { cookie, "content-type": "application/json" };
 sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('tools_mode','evidence'),('chat_mode','tools'),('chat_transport','do')");

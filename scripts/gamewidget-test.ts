@@ -2,17 +2,17 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { makeSessionCookie } from "../src/auth";
+import { setPassword, sha256Hex, startSession } from "../src/auth";
 import { clockOf } from "../src/gamelist";
 import { mark, tonight } from "../src/gamewidget";
 import { mcpRoute } from "../src/mcp";
-import { oauthRoutes } from "../src/oauth";
+import { appsOf, disconnect, oauthRoutes } from "../src/oauth";
 import { tapsOn } from "../src/taps";
 let bad = 0, n = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { bad++; console.error("FAIL", m, got); } };
 
 const db = new DatabaseSync(":memory:"), st = (sql: string, b: any[] = []): any => ({ bind: (...x: any[]) => st(sql, x), run: async () => { const r = db.prepare(sql).run(...b); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; }, all: async () => ({ results: db.prepare(sql).all(...b) }), first: async () => db.prepare(sql).get(...b) ?? null });
 db.exec(readFileSync("migrations/0003_oauth.sql", "utf8")); db.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT)");
-const env = { SESSION_SECRET: "s", APP_PASSWORD: "library", DB: { prepare: (s: string) => st(s), batch: async (xs: any[]) => { const o = []; for (const x of xs) o.push(await x.run()); return o; } } } as any;
+const env = { SESSION_SECRET: "s", DB: { prepare: (s: string) => st(s), batch: async (xs: any[]) => { const o = []; for (const x of xs) o.push(await x.run()); return o; } } } as any;
 
 const noon = new Date("2026-12-28T17:00:00Z"), T = (id: string, short: string, record: string, score = "0") => ({ homeAway: "", score, records: [{ type: "total", summary: record }], team: { id, abbreviation: short.slice(0, 3).toUpperCase(), displayName: short, shortDisplayName: short, color: "1d428a", alternateColor: "c8102e" } });
 const ev = (id: string, date: string, away: any, home: any, state = "pre", detail = "") => ({ id, date, competitions: [{ status: { type: { state, shortDetail: detail } }, competitors: [{ ...home, homeAway: "home" }, { ...away, homeAway: "away" }], broadcasts: [] }] });
@@ -46,14 +46,20 @@ const main = async () => {
   const B = "https://x.test", CB = "https://claude.ai/api/mcp/auth_callback", v = "v".repeat(43), ch = createHash("sha256").update(v).digest("base64url"), form = (o: Record<string, string>, cookie = "") => ({ method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...(cookie ? { cookie } : {}) }, body: new URLSearchParams(o) });
   const go = async (path: string, init: any = {}) => (await oauthRoutes(new Request(B + path, init), env))!;
   const cid = (await (await go("/oauth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: [CB] }) })).json() as any).client_id;
-  const q = { response_type: "code", client_id: cid, redirect_uri: CB, code_challenge: ch, code_challenge_method: "S256", state: "s" }, cookie = (await makeSessionCookie("s", "deanna")).split(";")[0];
+  const q = { response_type: "code", client_id: cid, redirect_uri: CB, code_challenge: ch, code_challenge_method: "S256", state: "s" }, cookie = (await startSession(new Request(B), env, "home", "deanna")).pop()!.split(";")[0];
   const connect = async (o: Record<string, string>, c = "") => { const code = new URL((await go("/oauth/authorize", form({ ...q, decision: "allow", ...o }, c))).headers.get("location")!).searchParams.get("code")!; return (await (await go("/oauth/token", form({ grant_type: "authorization_code", code, client_id: cid, redirect_uri: CB, code_verifier: v }))).json()) as { access_token: string; refresh_token: string }; };
   const rpc = async (t: string, method: string, params = {}) => (await (await mcpRoute(new Request(`${B}/mcp`, { method: "POST", headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }), env)).json()) as any, tools = async (t: string) => (await rpc(t, "tools/list")).result.tools.map((x: any) => x.name) as string[];
-  const mine = await connect({}, cookie), lib = await connect({ pw: "library" });
-  ok((await tools(mine.access_token)).includes("mark_game"), "connected while signed in: can mark"); { const l = await tools(lib.access_token); ok(l.includes("tonight_games") && !l.includes("mark_game"), "connected with the library password: reads only", l); }
+  await setPassword(env, "daston", "daston-pass-1"); await setPassword(env, "deanna", "deanna-pass-1"); const hers = { user: "deanna", pw: "deanna-pass-1" }, mine = await connect(hers, cookie), typed = await connect({ user: "daston", pw: "daston-pass-1" }), lib = await connect(hers, cookie); env.DB.prepare("DELETE FROM oauth_people WHERE family IN (SELECT family FROM oauth_tokens WHERE token_hash = ?)").bind(await sha256Hex(lib.access_token)).run(); // as every connection from before Dec 29 2026
+  ok((await tools(typed.access_token)).includes("mark_game"), "connected by signing in right there: can mark");
+  ok((await tools(mine.access_token)).includes("mark_game"), "connected while signed in: can mark"); { const l = await tools(lib.access_token); ok(l.includes("tonight_games") && !l.includes("mark_game"), "a connection that belongs to nobody: reads only", l); }
   { const r = await rpc(lib.access_token, "tools/call", { name: "mark_game", arguments: { id, on: true } }); ok(r.result.isError && /connect it again/.test(r.result.content[0].text), "and is refused when it asks anyway", r); }
   const next = (await (await go("/oauth/token", form({ grant_type: "refresh_token", refresh_token: mine.refresh_token, client_id: cid }))).json()) as any; ok((await tools(next.access_token)).includes("mark_game"), "still hers after the token renews itself");
-  const ask = async (c = "") => (await go(`/oauth/authorize?${new URLSearchParams(q)}`, c ? { headers: { cookie: c } } : {})).text(); ok(/mark today’s games as worth watching, as Deanna/.test(await ask(cookie)) && /cannot change anything\./.test(await ask()), "the page that asks says what it can do");
+  const ask = async (c = "") => (await go(`/oauth/authorize?${new URLSearchParams(q)}`, c ? { headers: { cookie: c } } : {})).text(); const signed = (await startSession(new Request(B), env, "home", "deanna")).pop()!.split(";")[0]; ok(/mark today’s games as worth watching, in your name/.test(await ask()) && /value="deanna" checked/.test(await ask(signed)) && /type="password"/.test(await ask(signed)), "the page that asks says what it can do, and wants the password even from someone signed in");
+  ok((await go("/oauth/authorize", form({ ...q, decision: "allow" }, signed))).status === 200, "one tap by someone signed in connects nothing");
+  { const dee = await appsOf(env, "deanna"), das = await appsOf(env, "daston"); ok(dee.length === 1 && das.length === 1 && Math.abs(dee[0].at - Date.now() / 1000) < 60 && dee[0].used >= dee[0].at - 5, "each sees the apps they connected, with the day", { dee, das });
+    ok(!(await disconnect(env, "deanna", das[0].ref)) && !(await disconnect(env, "daston", "%")) && (await tools(typed.access_token)).includes("mark_game"), "nobody can cut off someone else's app");
+    const extra = await connect({ user: "daston", pw: "daston-pass-1" }), two = await appsOf(env, "daston"); const ref = two.find((a) => a.ref !== das[0].ref)!.ref; ok(two.length === 2 && (await disconnect(env, "daston", ref)) && (await appsOf(env, "daston")).length === 1 && (await go("/oauth/token", form({ grant_type: "refresh_token", refresh_token: extra.refresh_token, client_id: cid }))).status === 400, "a disconnected app is off the list and can't renew itself"); }
+  await setPassword(env, "deanna", "another-pass-2"); ok(!!(await env.DB.prepare("SELECT revoked FROM oauth_tokens WHERE token_hash = ?").bind(await sha256Hex(next.access_token)).first<{ revoked: number }>())?.revoked && !(await env.DB.prepare("SELECT revoked FROM oauth_tokens WHERE token_hash = ?").bind(await sha256Hex(typed.access_token)).first<{ revoked: number }>())?.revoked, "a new password cuts off the apps that person connected, and nobody else's");
   console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
 };
 main();
