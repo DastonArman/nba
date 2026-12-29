@@ -683,6 +683,31 @@
    "tests": ["scripts/picks-test.ts"]
   },
   {
+   "id": "players-first-trial",
+   "name": "Players-first team strength, tested unseen",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [
+    {
+     "what": "On no page. Team strength built from EPM and expected minutes, saved before tip beside today's margin. The .7 weight and the other settings were chosen with a stand-in for EPM, because no past EPM is stored. Games before Dec 10 2026 use the first EPM saved, so the team terms know a little too much about October and November",
+     "since": "2026-12-29",
+     "ends": "At 300 games with a line and a result, about Jan 20 2027"
+    }
+   ],
+   "next": "Read kb_report trial:players-first at 300 games, once, by the rule at the top of the file. Then a card to Daston with the distance from the line and the miss on final margins",
+   "alarm": "Failures land in Cloudflare's error groups: players-first trial, trial closing line, cron trialTick",
+   "files": [
+    "src/playersfirst.ts"
+   ],
+   "tests": [
+    "scripts/playersfirst-test.ts"
+   ],
+   "bar": 1,
+   "checked": "2026-12-29",
+   "daston": [{"day": "2026-12-29", "words": "Test beside it first (card)", "about": "build it on EPM, run it unseen beside today's number for about 300 games, judged by distance from the closing line, then show him"}],
+   "proof": "Dec 29: run on the real database, 478 games in about a second. On the 12 games of Dec 27, given the men who really played, it picked the same favorite as today's margin in 11, 2 points apart on average."
+  },
+  {
    "id": "pregame-margin",
    "name": "Expected margins, saved before tip",
    "kind": "data",

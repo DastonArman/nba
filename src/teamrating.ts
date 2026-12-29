@@ -8,7 +8,8 @@
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 
 /** shrink = games of an average team mixed into each rating. home = where home court starts, held by homeWeight games. tired = a second night in a row. */
-const SHRINK = 12, HOME = 2, HOME_WEIGHT = 100;
+const SHRINK = 12;
+export const HOME = 2, HOME_WEIGHT = 100;
 export const TIRED = 1.5;
 /** Who counts as a regular: enough games and minutes for this team that his absence shows. */
 const MIN_GAMES = 5, MIN_MPG = 12;
@@ -28,7 +29,7 @@ export interface Rated {
 export interface Ratings { home: number; teams: Map<string, Rated> }
 
 /** Gauss-Jordan; the matrix is symmetric with a positive diagonal, so no pivoting is needed. */
-function solve(A: number[][], B: number[][]): number[][] {
+export function solve(A: number[][], B: number[][]): number[][] {
   const M = A.map((r, i) => [...r, ...B[i]]), n = A.length, w = M[0].length;
   for (let i = 0; i < n; i++) {
     const d = M[i][i]; for (let j = i; j < w; j++) M[i][j] /= d;
@@ -36,7 +37,7 @@ function solve(A: number[][], B: number[][]): number[][] {
   }
   return M.map((r) => r.slice(n));
 }
-const nightBefore = (d: string) => new Date(Date.parse(d + "T12:00:00Z") - 86400_000).toISOString().slice(0, 10);
+export const nightBefore = (d: string) => new Date(Date.parse(d + "T12:00:00Z") - 86400_000).toISOString().slice(0, 10);
 
 export function rateTeams(played: RatedGame[], value: (pid: number, mpg: number) => number): Ratings {
   const games = [...played].sort((a, b) => a.night.localeCompare(b.night)), teams = [...new Set(games.flatMap((g) => [g.home, g.away]))].sort(), at = new Map(teams.map((t, i) => [t, i]));
@@ -65,8 +66,13 @@ export function sideOn(teams: string[], home: string, away: string, seen?: "home
   const t = teams.find((x) => x === home || x === away);
   return t ? (t === home ? "home" : "away") : null;
 }
-/** This season's ratings, by ESPN team id, or as they stood after the night `through`. Scores come from the saved game reports (every finished game has one; the play lists don't), minutes from the box scores. */
+/** This season's ratings, by ESPN team id, or as they stood after the night `through`. */
 export async function teamRatings(qs: Q, qk: Q, season: string, through = "9999"): Promise<Ratings> {
+  const { games, epm, dpm } = await seasonGames(qs, qk, season, through);
+  return rateTeams(games, (pid, mpg) => worth(epm.get(pid), dpm.get(pid), mpg));
+}
+/** This season's finished games and today's player ratings. Scores come from the saved game reports (every finished game has one; the play lists don't), minutes from the box scores. */
+export async function seasonGames(qs: Q, qk: Q, season: string, through = "9999"): Promise<{ games: RatedGame[]; epm: Map<number, number>; dpm: Map<number, number> }> {
   const [finals, box, teams, vals, moved] = await Promise.all([
     qk("SELECT event_id id, night, home, away, home_score hs, away_score aws, json_extract(facts,'$.decided.full') early FROM game_reports WHERE status='ok' AND season=? AND phase='regular'", [season])
       .catch((e) => { if (/no such table/.test(String(e))) return []; throw e; }), // a fresh test copy: no games, so no ratings
@@ -95,5 +101,5 @@ export async function teamRatings(qs: Q, qk: Q, season: string, through = "9999"
     }
     return [{ night: f.night, home, away, margin: f.early ?? f.hs - f.aws, mins }];
   });
-  return rateTeams(games, (pid, mpg) => worth(epm.get(pid), dpm.get(pid), mpg));
+  return { games, epm, dpm };
 }
