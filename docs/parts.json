@@ -336,10 +336,10 @@
    "name": "Written explanation of a finished game",
    "kind": "answer",
    "state": "meets",
-   "checked": "2026-12-27",
+   "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners. Dec 29: read all 12 from Dec 27 in a row. Every split of a player's minutes adds up to the final margin (18 checked). What repeats: \"won Shamet's 23 minutes by 15 and lost the other 25 by 6\" and the like stood in the verdict or reasons of 10 of 12, three times in one; the writer is now told to use one.",
-   "next": "Read the Dec 28 and 29 ones: is there one minutes split at most, and what repeats now? A scoreless stretch (\"went 4:09 without a basket\") was in 4 of 12.",
+   "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners. Dec 29: read all 12 from Dec 27 in a row. Every split of a player's minutes adds up to the final margin (18 checked). What repeats: \"won Shamet's 23 minutes by 15 and lost the other 25 by 6\" and the like stood in the verdict or reasons of 10 of 12, three times in one; the writer is now told to use one. The four from Dec 28, read against their notes: one split each; scores, fast breaks and luck scores match. Fixed: a player's big number said again beside it (\"12 of 21\", \"12-of-21 shooting\"), and ranks written \"8 of 30\".",
+   "next": "Read the Dec 29 ones: what repeats now?",
    "files": ["src/gamestory.ts", "src/gamestoryview.ts"],
    "tests": ["scripts/story-test.ts"]
   },

@@ -188,7 +188,7 @@ How to think
 - A team that won by a lot may simply be better or healthier. Say so when that is the reason.
 
 How to write
-- Plain, specific sentences, like a smart friend. Whole numbers, one to three per point. Compare teams on season stats by rank out of 30.
+- Plain, specific sentences, like a smart friend. Whole numbers, one to three per point. Compare teams on season stats by rank out of 30, written "8th of 30".
 - State it directly. Do not report who said what. Name a coach or player as the speaker only when their own words are the evidence, at most twice. Never name a show or an analyst.
 - Every number must be in the facts at the top, exactly, and belong to the player or team you give it to. A number that only a person said in a clip is not to be used: hosts misremember them. Do not work out new numbers. Write numbers as digits.
 - At most three numbers in a reason, and never a list of stats. Lead with what happened and why; the number comes after, as the proof.
@@ -255,7 +255,7 @@ const hurtStat = (stat: string, p: GameReport["players"][number]) => !["points",
 export function finish(d: Draft, bad: { at: string }[], n: Notes, r: GameReport): GameStory | null {
   const drop = new Set(bad.map((b) => b.at)); if (drop.has("verdict")) return null;
   const reasons = d.reasons.filter((_, i) => !drop.has(`reasons.${i}`)).slice(0, 5), lasts = d.last.filter((_, i) => !drop.has(`last.${i}`)).slice(0, 3); if (reasons.length < 2) return null;
-  const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); const free = (k: string) => !new RegExp(`\\b${/\d+( of \d+)?/.exec(STAT[k](p))?.[0]}\\b`).test(x.detail), hurt = x.effect === "hurt", key = [hurt ? hurtStat(x.stat, p) : x.stat, ...(hurt ? (p.pm < 0 ? ["plus-minus"] : ["turnovers"]) : p.pts >= 8 ? ["points"] : []), "shooting"].find(free) ?? x.stat; // the big number and the line under it never say the same thing
+  const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); const free = (k: string) => !new RegExp(`\\b${/\d+( of \d+)?/.exec(STAT[k](p))?.[0]}\\b`).test(x.detail.replace(/(\d)-of-(\d)/g, "$1 of $2")), hurt = x.effect === "hurt", key = [hurt ? hurtStat(x.stat, p) : x.stat, ...(hurt ? (p.pm < 0 ? ["plus-minus"] : ["turnovers"]) : p.pts >= 8 ? ["points"] : []), "shooting", ...(!hurt && p.pm > 0 ? ["plus-minus"] : [])].find(free) ?? x.stat; // the big number and the line under it never say the same thing
     return [{ id: p.id, side: p.side, effect: hurt ? "hurt" : "helped", key: STAT[key](p), detail: drop.has(`players.${i}`) ? "" : clean(x.detail) }]; });
   const used = new Set([...reasons, ...lasts].flatMap((x) => x.used)), src = new Map<string, StorySource>(); for (const c of n.clips) if (used.has(c.id)) src.set(`${c.source.name}|${c.source.date}|${c.source.url}`, c.source);
   const pt = (x: Point) => ({ head: clean(x.head), text: clean(x.text) });

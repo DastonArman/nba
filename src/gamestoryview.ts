@@ -11,7 +11,7 @@ import { findReports, type GameReport } from "./gamereport";
 import { COUNTS_LUCK, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
 import type { LiveGame } from "./live";
 import { outlooks, type Outlook } from "./picks";
-import { bestOf } from "./bestfive";
+import { bestOf, nth } from "./bestfive";
 import { bySurprise, firstSentence, surpriseWords } from "./surprise";
 import { luckVerdict, type HA } from "./livewhy";
 
@@ -20,9 +20,11 @@ const dot = (s: string) => (/[.?!]["”]?$/.test(s) ? s : `${s}.`);
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 export const winner = (g: Pick<LiveGame, "home" | "away">): HA => (g.home.score > g.away.score ? "home" : "away");
 
+/** "ranks 8 of 30" reads like made shots: in a sentence about rank it is 8th of 30. */
+export const rankWords = (t: string) => t.split(/(?<=[.!?])(?=\s)/).map((s) => (/\brank/i.test(s) ? s.replace(/\b(\d+) of 30\b/g, (_, n: string) => `${nth(+n)} of 30`) : s)).join("");
 /** The saved story with every player called what the rest of the page calls him. The saved words stay as they were checked. */
 export function storyNames(s: GameStory, g: Pick<LiveGame, "players">): GameStory {
-  const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(t, all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text) });
+  const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(rankWords(t), all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text) });
   return { ...s, verdict: say(s.verdict), reasons: s.reasons.map(both), last: s.last.map(both), players: s.players.map((p) => ({ ...p, detail: say(p.detail) })), shade: s.shade && { ...s.shade, caption: say(s.shade.caption) } };
 }
 /** Each reason is its headline; a tap opens the rest (his pick, Dec 29 2026). */
