@@ -13,7 +13,7 @@ import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
 import { playerHref, teamHref } from "./links";
 import { seasonOf } from "./live";
-import { hasPoster, poster } from "./playerart";
+import { poster } from "./playerart";
 import { day, readRankings, type RankedTeam } from "./rankings";
 import { RANK_CSS, RANK_JS, rankLists } from "./ranklists";
 import { shortName, shortNames } from "./shortnames";
@@ -120,8 +120,8 @@ function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | 
 }
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
-  const faces = p.best.some((b) => hasPoster(b.pid)), short = shortNames(p.best.map((b) => b.name));
-  const row = (b: Best) => { const t = teamOf(b.abbr); return `<li data-o="${b.place}"><a href="${playerHref(b.espn)}"><i class="rk">${b.place[0]}</i>${poster({ pid: b.pid, team: b.team }, 36, true, true) || (faces ? `<i class="np"></i>` : "")}<span><b>${esc(short.get(b.name) ?? b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => valueMark(signed(v), b.place[i], p.of)).join("")}</a></li>`; };
+  const short = shortNames(p.best.map((b) => b.name));
+  const row = (b: Best) => { const t = teamOf(b.abbr); return `<li data-o="${b.place}"><a href="${playerHref(b.espn)}"><i class="rk">${b.place[0]}</i>${poster({ pid: b.pid, team: b.team }, 36, true, true)}<span><b>${esc(short.get(b.name) ?? b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => valueMark(signed(v), b.place[i], p.of)).join("")}</a></li>`; };
   return `<p class="sub bh">Points he adds per 100 possessions (EPM), from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}. The color is where he stands among the ${p.of} players with regular minutes.</p>
 <div class="bs" id="bs" role="group" aria-label="Sort by">${["Overall", "Off.", "Def."].map((n, i) => `<button type="button" aria-pressed="${!i}">${n}</button>`).join("")}</div>
 <ol class="bps" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><i id="be"></i>`;
@@ -136,9 +136,9 @@ ${MARK_CSS}
 .ms{margin:0 0 8px;min-height:56px}.ms a{display:inline-block;text-decoration:none;font-size:19px;line-height:26px}.ms a b:after{content:" ›";color:var(--mut);font-weight:400}.ms span{display:block;white-space:nowrap;color:var(--mut);font-size:15px}.ms .pl{margin:0 4px 0 8px}.ms span .pl:first-child{margin-left:0}.mk{font-size:14px;margin:8px 0 0}
 .hr{display:flex;align-items:baseline;gap:10px;margin:28px 0 6px}.hr h2{margin:0}.hr span{color:var(--mut);font-size:15px}
 .ft{font-size:14px;margin-top:16px}.bh{font-size:14px;margin:0 0 6px}
-.bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:17px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}.np{width:36px;flex:none}
+.bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:17px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
 .bps a{gap:7px}.rk{font-style:normal;flex:none;width:30px;color:var(--mut);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}.bps a>em{flex:none;width:46px;box-sizing:border-box;padding:6px 0;border-radius:7px;text-align:center;font-size:15px;font-weight:700;line-height:1.1}.bps a>em+em{margin-left:-3px}
-.bs{display:flex;justify-content:flex-end}.bs button{all:unset;box-sizing:border-box;width:50px;height:44px;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{width:58px}.bs{margin-right:-2px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps .np,.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
+.bs{display:flex;justify-content:flex-end}.bs button{all:unset;box-sizing:border-box;width:50px;height:44px;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{width:58px}.bs{margin-right:-2px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
 ${MAP_CSS}${RANK_CSS}`;
 
 /** Every listener is on something the page owns, so leaving the page ends it (src/app.ts). A tap moves nothing: the switch, the box and the line over the map all keep their place. */

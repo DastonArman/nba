@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import { ART } from "../src/playerart.data";
 import { gapsOf } from "../src/facegaps";
-import { artPath, hasPoster, poster, POSTER_COLORS } from "../src/playerart";
+import { artPath, hasPoster, poster, POSTER_COLORS, standing } from "../src/playerart";
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
 const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -24,7 +24,9 @@ const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v 
   const cle = poster({ pid: 94, team: 5 }, 92), mia = poster({ pid: 94, team: "14" }, 92);
   ok(cle.includes(POSTER_COLORS[5][1]) && mia.includes(POSTER_COLORS[14][1]) && !mia.includes(POSTER_COLORS[5][1]) && cle.includes(artPath(94)) && mia.includes(artPath(94)), "after a trade the same picture has the new team's colors");
   ok(!Object.values(POSTER_COLORS).some(([b]) => poster({ pid: 94, team: null }, 92).includes(b)), "someone without a team has no team's color");
-  ok(poster({ pid: 999999, team: 5 }, 92) === "" && poster({ pid: null, team: 5 }, 92) === "" && !hasPoster(undefined) && !hasPoster("toString" as any), "no picture, nothing at all");
+  const bare = poster({ pid: 999999, team: 5 }, 92);
+  ok(bare === poster({ pid: null, team: "5" }, 92, true, true) && bare.includes(POSTER_COLORS[5][1]) && bare.includes(POSTER_COLORS[5][0]) && !bare.includes("/f/") && bare.length < 1100 && !hasPoster(undefined) && !hasPoster("toString" as any), "until he is drawn: his team's jersey, no file to fetch", bare.length);
+  ok(standing(999999, "#111111", 262) === "", "the large one stays empty");
   const man = (pid: number, min: number, five = 0) => ({ pid, espn: String(pid), name: "", team: "1", min, five });
   const g = gapsOf([man(94, 900, 5), man(-1, 120), man(-2, 700), man(-3, 90), man(-4, 10, 1), man(-5, 600, 2)], hasPoster);
   ok(g.missing.map((x) => x.pid).join() === "-5,-2,-4,-1" && g.of === 5 && g.drawn === 1, "the list of missing faces: best fives and minutes first, nobody who has one, nobody who hardly plays", g);

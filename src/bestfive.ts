@@ -1,7 +1,7 @@
 /**
  * The five best performances of a night, each measured against the player's own season: the only home of both the order and the drawing (idea "The night's 5 best performances",
  * Daston, Dec 27 2026; his picks Dec 28: the look "His season", placed "With the games", then "1+4" of five small changes: a face beside the name, and shorter rows without the result).
- * A face is only there for a player who has a poster (src/playerart.ts). One without gets nothing in its place.
+ * Everyone has a picture: his poster, or his team's jersey until he is drawn (src/playerart.ts).
  *
  * One number per box score, John Hollinger's game score (`gameScore`). His usual = the average of his earlier games this season. The order is this game plus how far it beat his usual:
  * by the first alone it is the same stars every night, by the second alone it is bench players. A game has to be good by itself (LEAST) and better than usual, and the player needs
