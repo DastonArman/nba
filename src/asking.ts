@@ -4,11 +4,10 @@ import { getSetting } from "./jobs";
 import { chatStream, runStatus, traceOf } from "./chat";
 import { runJson } from "./chatui";
 import { shareLink } from "./share";
+import { isVisitor, ownerOf } from "./house";
 
 export interface Asker { id: string; name: string; team: string }
-export const isVisitor = (uid: string) => uid.startsWith("v:");
-/** Who a question belongs to: one visitor, or the two people of the house together. */
-export const ownerOf = (uid: string) => (isVisitor(uid) ? uid : "home");
+export { isVisitor, ownerOf };
 export const sameOwner = (a: unknown, b: string) => typeof a === "string" && ownerOf(a) === ownerOf(b);
 
 const noStore = { "cache-control": "no-store" };

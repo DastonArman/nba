@@ -680,7 +680,7 @@
    "bar": 1,
    "proof": "76 attacks run against a local copy before it opened on Dec 27 (project notes); its 31 tests rerun today. Code review, Dec 28: the quotes shown while an answer is being written (up to 6 lines of a show’s own words) went to visitors on top of the 120-word limit; they no longer do. A post to the sign-in page that isn’t a form now gets a plain refusal instead of an error.",
    "next": "Look at every page as a visitor on a phone. The rules are tested; the look is not.",
-   "files": ["src/visitor.ts", "src/shortquotes.ts", "src/asking.ts"],
+   "files": ["src/house.ts", "src/visitor.ts", "src/shortquotes.ts", "src/asking.ts"],
    "pages": ["/"],
    "tests": ["scripts/visitor-test.ts", "scripts/stranger-test.mjs"]
   },

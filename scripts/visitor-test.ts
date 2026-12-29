@@ -4,6 +4,8 @@ import { quoteLimiter, visitorGuard } from "../src/shortquotes";
 import { ASK_LIMITS, countAsk, isPerson, readVisitor, visitorCookie, visitorRoutes, visitorsOpen } from "../src/visitor";
 import { makeSessionCookie, renewed, sessionUser, hmac } from "../src/auth";
 import { ownerOf, sameOwner } from "../src/asking";
+import { isHome, isVisitor } from "../src/house";
+import { recentQuestions, runsOf } from "../src/chat";
 import { spendDb } from "./fixtures/spend-db";
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", m, x); } };
 console.warn = () => undefined;
@@ -50,6 +52,12 @@ async function main() {
   const open = (host: string, e: any = env) => visitorsOpen(e, new URL(`https://${host}/`)); ok(!(await open(h)), "closed until the setting says on"); await env.DB.prepare("INSERT INTO jobs_settings VALUES ('visitors','on')").run();
   ok(await open(h) && !(await open("nba-kb.example.workers.dev")), "opens at the site's own address only");
   ok(sameOwner("daston", "deanna") && !sameOwner("v:1", "daston") && !sameOwner("daston", "v:1") && !sameOwner("v:1", "v:2") && !sameOwner(null, "daston") && ownerOf("v:1") === "v:1", "the two at home share, visitors don't");
+  // an id nobody planned for is a stranger, never one of the two at home
+  for (const who of ["v:f:abc", "p:abc", "friend", "", "Daston", "daston ", "home"]) ok(!isHome(who) && isVisitor(who) && !sameOwner(who, "daston") && !sameOwner("deanna", who), "not home", who);
+  { const add = (id: number, who: string) => env.DB.prepare("INSERT INTO chat_runs (id, qid, user_id, question, model, at, status, answer, answer_plain) VALUES (?,?,?,?,'m',1,'ok','a','a')").bind(id, id, who, `asked by ${who}`).run(), seen = async (who: string) => (await recentQuestions(env, who, "", 4e9)).map((r) => r.id).sort().join();
+    await recentQuestions(env, "daston", "", 4e9); for (const [i, who] of ["daston", "deanna", "v:f:abc", "p:abc"].entries()) await add(9001 + i, who);
+    ok((await seen("daston")) === "9001,9002" && (await seen("deanna")) === "9001,9002" && (await seen("v:f:abc")) === "9003" && (await seen("p:abc")) === "9004" && (await seen("p:new")) === "", "past questions: the two at home share theirs, anyone else sees only their own");
+    ok((await runsOf(env, 9001, "p:abc")).length === 0 && (await runsOf(env, 9004, "daston")).length === 0 && (await runsOf(env, 9001, "deanna")).length === 1, "nor can one open the other's by its number"); }
   console.log(fails ? `${fails} of ${n} FAILED` : `visitor: ${n}/${n} ok`); process.exit(fails ? 1 : 0);
 }
 main();

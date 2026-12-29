@@ -16,6 +16,7 @@ import { logAnswer, logUsage } from "./kbusage";
 import { visibleTools } from "./mcp";
 import { visibleCond } from "./kbchange";
 import type { UserId } from "./auth";
+import { homeSql, isVisitor, ownerOf } from "./house";
 import { liveReadSpend } from "./livepre";
 import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
 import { deepOn, switchOn, extrasOn, wideOn, checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, webFor, type PackSource } from "./answerrun";
@@ -220,7 +221,7 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
   env = { ...env, DB: steadyDb(env.DB) };
   await ensureChat(env);
   const question = String(a.question ?? "").trim().slice(0, 500);
-  const visitor = user.id.startsWith("v:"), pot: Pot = visitor ? "visitor" : question.startsWith("[selftest]") ? "auto" : "home"; // the site's own test questions don't use up theirs
+  const visitor = isVisitor(user.id), pot: Pot = visitor ? "visitor" : question.startsWith("[selftest]") ? "auto" : "home"; // the site's own test questions don't use up theirs
   const guard = visitor ? visitorGuard(send) : null; if (guard) { send = guard.send; force = "pack"; }
   env = payer(env, pot);
   if (question.length < 3) { send({ t: "error", d: "Ask a question." }); return; }
@@ -229,7 +230,7 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
   const mode = await toolsMode(env), est = deeper ? EST.deep : EST.haiku;
   const b = await chatBudget(env, pot), left = b.left, now = Math.floor(Date.now() / 1000);
   // A question starts only if its budget has room for it and for the ones already running in the same budget. src/spend.ts then checks every paid call inside it.
-  const mine = visitor ? "user_id LIKE 'v:%'" : pot === "auto" ? "question LIKE '[selftest]%'" : "user_id NOT LIKE 'v:%' AND question NOT LIKE '[selftest]%'";
+  const mine = visitor ? `NOT ${homeSql("user_id")}` : pot === "auto" ? "question LIKE '[selftest]%'" : `${homeSql("user_id")} AND question NOT LIKE '[selftest]%'`;
   const ins = await env.DB.prepare(`INSERT INTO chat_runs (qid, user_id, team, question, model, deeper, tools_mode, at, status, usd)
     SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'running', ? WHERE (SELECT COALESCE(SUM(usd),0) FROM chat_runs WHERE status = 'running' AND at > ? AND ${mine}) + ? <= ?`)
     .bind(a.qid ?? 0, user.id, lens, question, model, deeper ? 1 : 0, mode, now, est, now - 300, est, left).run();
@@ -420,15 +421,15 @@ export function chatStream(env: Env, ctx: ExecutionContext, user: { id: string; 
 
 // ---------- reads for pages ----------
 export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null; /** Written the Deep way. */ deep?: number }
-/** `who`: a visitor's id for only theirs, anyone else for the questions of the house. `q` is looked for with instr: the database refuses a LIKE pattern over 50 characters, so searching for a whole past question failed. */
+/** `who`: Daston or Deanna for the questions of the house, anyone else for only their own (src/house.ts). `q` is looked for with instr: the database refuses a LIKE pattern over 50 characters, so searching for a whole past question failed. */
 export async function recentQuestions(env: Env, who: string, q: string, before: number, limit = 30) {
   await ensureChat(env);
   return (await env.DB.prepare(`SELECT c.id, c.qid, c.user_id, c.question, c.at, c.model, c.status, substr(c.answer_plain,1,160) snip FROM chat_runs c
-    WHERE c.id = c.qid AND c.status != 'running' AND c.question NOT LIKE '[selftest]%' AND ${who.startsWith("v:") ? "c.user_id = ?" : "(c.user_id NOT LIKE 'v:%' OR 0 = length(?))"} AND instr(lower(c.question), lower(?)) > 0 AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(who, q, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
+    WHERE c.id = c.qid AND c.status != 'running' AND c.question NOT LIKE '[selftest]%' AND ${isVisitor(who) ? "c.user_id = ?" : `(${homeSql("c.user_id")} OR 0 = length(?))`} AND instr(lower(c.question), lower(?)) > 0 AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(who, q, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
 }
 export async function runsOf(env: Env, qid: number, who: string): Promise<RunRow[]> {
   await ensureChat(env);
-  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart, CASE WHEN json_valid(trace) THEN EXISTS (SELECT 1 FROM json_each(trace) WHERE json_extract(value,'$.plan.deep') = 1) ELSE 0 END deep FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results.filter((r) => (r.user_id.startsWith("v:") ? r.user_id : "home") === (who.startsWith("v:") ? who : "home"));
+  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart, CASE WHEN json_valid(trace) THEN EXISTS (SELECT 1 FROM json_each(trace) WHERE json_extract(value,'$.plan.deep') = 1) ELSE 0 END deep FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results.filter((r) => ownerOf(r.user_id) === ownerOf(who));
 }
 export async function traceOf(env: Env, id: number) {
   await ensureChat(env);

@@ -8,6 +8,7 @@
  */
 import type { Env } from "./ingest";
 import type { Pick } from "./picks";
+import { homeSql, isHome } from "./house";
 
 export type Parts = Pick["parts"];
 /** How much each part of the score counts: 1 = as set by hand. `late` = points for a tip at 10 PM Eastern or later. TV is a fact, not a taste, so it never moves. */
@@ -78,21 +79,23 @@ export function gettingBetter(nights: Map<string, Seen[]>, taps: TapRow[]): { pa
 const DDL = ["CREATE TABLE IF NOT EXISTS game_taps (event_id TEXT NOT NULL, who TEXT NOT NULL, night TEXT NOT NULL, tap INTEGER NOT NULL CHECK (tap IN (1, -1)), late_tap INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (event_id, who))",
   "CREATE TABLE IF NOT EXISTS tap_nights (night TEXT PRIMARY KEY, games TEXT NOT NULL, at TEXT NOT NULL)"];
 const none = (e: unknown) => { if (/no such table/.test(String(e))) return []; throw e; };
-/** What the picks have learned so far. Small tables: a season is under a thousand taps. `today` = games on the list now: a tap on one teaches tomorrow's picks, so tapping one game never re-marks another. `night` = tonight: a tap on a later night of the week (src/week.ts) teaches nothing until that night is over. */
+/** What the picks have learned so far, from Daston's and Deanna's taps only: the picks are the site's, and nobody else's taps move them. Small tables: a season is under a thousand taps. `today` = games on the list now: a tap on one teaches tomorrow's picks, so tapping one game never re-marks another. `night` = tonight: a tap on a later night of the week (src/week.ts) teaches nothing until that night is over. */
 export async function learnedNow(env: Env, today: string[] = [], night = "99999999"): Promise<Learned> {
-  const [taps, nights] = await Promise.all([env.DB.prepare("SELECT night, event_id, who, tap, late_tap FROM game_taps").all<TapRow>().then((r) => r.results).catch(none), env.DB.prepare("SELECT night, games FROM tap_nights").all<{ night: string; games: string }>().then((r) => r.results).catch(none)]);
+  const [taps, nights] = await Promise.all([env.DB.prepare(`SELECT night, event_id, who, tap, late_tap FROM game_taps WHERE ${homeSql("who")}`).all<TapRow>().then((r) => r.results).catch(none), env.DB.prepare("SELECT night, games FROM tap_nights").all<{ night: string; games: string }>().then((r) => r.results).catch(none)]);
   return learn(new Map(nights.map((n) => [n.night, JSON.parse(n.games) as Seen[]])), (taps as TapRow[]).filter((t) => !today.includes(t.event_id) && t.night <= night));
 }
-/** Everyone's taps on these games: event id, then who. */
-export async function tapsOn(env: Env, ids: string[]): Promise<Map<string, Record<string, Tap>>> {
+/** Whose taps to read: "home" = the two of them together, anything else = that one person's. */
+const whose = (owner: string) => (owner === "home" ? `(${homeSql("who")} OR ? IS NULL)` : "who = ?");
+/** One owner's taps on these games (`ownerOf` in src/house.ts): event id, then who. */
+export async function tapsOn(env: Env, ids: string[], owner = "home"): Promise<Map<string, Record<string, Tap>>> {
   const out = new Map<string, Record<string, Tap>>(); if (!ids.length) return out;
-  const rows = await env.DB.prepare("SELECT event_id, who, tap FROM game_taps WHERE event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<{ event_id: string; who: string; tap: Tap }>().then((r) => r.results).catch(none);
+  const rows = await env.DB.prepare(`SELECT event_id, who, tap FROM game_taps WHERE event_id IN (SELECT value FROM json_each(?)) AND ${whose(owner)}`).bind(JSON.stringify(ids), owner).all<{ event_id: string; who: string; tap: Tap }>().then((r) => r.results).catch(none);
   for (const r of rows as { event_id: string; who: string; tap: Tap }[]) out.set(r.event_id, { ...out.get(r.event_id), [r.who]: r.tap });
   return out;
 }
-/** Everyone's taps from this night on, for the week ahead. */
-export async function tapsFrom(env: Env, night: string): Promise<Map<string, Record<string, Tap>>> {
-  const out = new Map<string, Record<string, Tap>>(), rows = await env.DB.prepare("SELECT event_id, who, tap FROM game_taps WHERE night >= ?").bind(night).all<{ event_id: string; who: string; tap: Tap }>().then((r) => r.results).catch(none);
+/** One owner's taps from this night on, for the week ahead. */
+export async function tapsFrom(env: Env, night: string, owner = "home"): Promise<Map<string, Record<string, Tap>>> {
+  const out = new Map<string, Record<string, Tap>>(), rows = await env.DB.prepare(`SELECT event_id, who, tap FROM game_taps WHERE night >= ? AND ${whose(owner)}`).bind(night, owner).all<{ event_id: string; who: string; tap: Tap }>().then((r) => r.results).catch(none);
   for (const r of rows as { event_id: string; who: string; tap: Tap }[]) out.set(r.event_id, { ...out.get(r.event_id), [r.who]: r.tap });
   return out;
 }
@@ -105,7 +108,7 @@ export async function saveTap(env: Env, who: string, id: string, tap: Tap | 0, s
   await env.DB.batch([
     env.DB.prepare("INSERT INTO game_taps (event_id, who, night, tap, late_tap, at) VALUES (?,?,?,?,?,?) ON CONFLICT(event_id, who) DO UPDATE SET tap = excluded.tap, late_tap = excluded.late_tap, at = excluded.at").bind(id, who, slate.night, tap, +late, at),
     // the night as the first tap of that day found it: later the same day a star is ruled out, and the numbers would no longer be the ones that were judged. What a tap days ahead saw is replaced: 11:00 UTC is 6 AM in New York, when the night becomes "tonight"
-    ...(late ? [] : [env.DB.prepare("INSERT INTO tap_nights (night, games, at) VALUES (?,?,?) ON CONFLICT(night) DO UPDATE SET games = excluded.games, at = excluded.at WHERE tap_nights.at < ?").bind(slate.night, JSON.stringify(slate.seen), at, `${slate.night.slice(0, 4)}-${slate.night.slice(4, 6)}-${slate.night.slice(6)}T11:00`)]),
+    ...(late || !isHome(who) ? [] : [env.DB.prepare("INSERT INTO tap_nights (night, games, at) VALUES (?,?,?) ON CONFLICT(night) DO UPDATE SET games = excluded.games, at = excluded.at WHERE tap_nights.at < ?").bind(slate.night, JSON.stringify(slate.seen), at, `${slate.night.slice(0, 4)}-${slate.night.slice(4, 6)}-${slate.night.slice(6)}T11:00`)]),
   ]);
   return true;
 }

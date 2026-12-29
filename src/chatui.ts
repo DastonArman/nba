@@ -2,6 +2,7 @@ import { ALERT_CSS } from "./alerts";
 import { ASK_JS, askTaps, pastList, SEND, TYPE_CSS } from "./askbox";
 import { EVERYONE, PLAIN, type AskStart } from "./askstart";
 import { USERS } from "./auth";
+import { isVisitor } from "./house";
 import { bareSource } from "./shortquotes";
 import { cleanShow, cleanSrc, friendlyError, type RunRow } from "./chat";
 import type { SharedRun } from "./share";
@@ -14,9 +15,9 @@ import { TAIL_CSS, TAIL_JS } from "./lionlive";
 /** The chart is saved as numbers with the run, and drawn again here. */
 const chartOf = (j?: string | null): string => { try { return j ? chartSvg(JSON.parse(j)) : ""; } catch { return ""; } };
 
-const whoName = (id: string) => (id.startsWith("v:") ? "You" : USERS.find((u) => u.id === id)?.name ?? id);
+const whoName = (id: string) => (USERS.find((u) => u.id === id)?.name ?? "You");
 /** Sources as shown to whoever asked: visitors get show, speaker and date, never the quote or the link. */
-const sourcesOf = (r: RunRow) => (r.sources ? JSON.parse(r.sources).map(cleanSrc) : []).map((s: object) => (r.user_id.startsWith("v:") ? bareSource(s) : s));
+const sourcesOf = (r: RunRow) => (r.sources ? JSON.parse(r.sources).map(cleanSrc) : []).map((s: object) => (isVisitor(r.user_id) ? bareSource(s) : s));
 const when = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
 /** Go deeper answers saved before Dec 27 2026 were written by Sonnet and keep their tag. */
 const modelName = (m: string) => (m.includes("sonnet") ? "Sonnet" : "");
@@ -232,7 +233,7 @@ export const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").
 export function historyPage(rows: { qid: number; user_id: string; question: string; at: number; model: string; snip: string | null; status: string }[], q: string, next: number | null, sub = "Everything either of you has asked.") {
   return page("Past questions", `${nav("ask")}${back("/ask", "Ask")}<div class="top"><h1>Past questions</h1><a href="/account">Account</a></div><p class="sub">${sub}</p>
 <form class="s" method="get" action="/history"><input type="text" name="q" value="${esc(q)}" placeholder="Search questions"><button>Search</button></form>
-<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta">${r.user_id.startsWith("v:") ? "" : `<span class="tag">${esc(whoName(r.user_id))}</span> `}${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="sub">${q ? `Nothing matches “${esc(q)}”.` : `No questions yet. <a href="/ask">Ask the first one.</a>`}</p>`}</div>
+<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta">${isVisitor(r.user_id) ? "" : `<span class="tag">${esc(whoName(r.user_id))}</span> `}${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="sub">${q ? `Nothing matches “${esc(q)}”.` : `No questions yet. <a href="/ask">Ask the first one.</a>`}</p>`}</div>
 ${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q)}&` : ""}before=${next}">Older</a></p>` : ""}`, { css: TOP_CSS });
 }
 

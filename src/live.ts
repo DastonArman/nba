@@ -38,6 +38,7 @@ import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { PERSON_JS } from "./chatui";
 import { TAIL_JS } from "./lionlive";
 import { saveTap, tapsOn } from "./taps";
+import { ownerOf } from "./house";
 import { aheadOf, bigOf, readAhead, readWeek, weekStrip, WEEK_CSS, type Ahead, type Week } from "./week";
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
@@ -667,14 +668,14 @@ export async function tapRoute(req: Request, env: Env, who: string, fetcher: typ
   const r = await tapGame(env, who, id, tap, fetcher, now);
   return "error" in r ? no(r.status, r.error) : Response.json({ ok: true, taps: r.taps }, { headers: { "cache-control": "no-store" } });
 }
-/** Saves one tap, from home or from the iPhone widget. `taps` = everyone's, by game. */
+/** Saves one tap, from home or from the iPhone widget. `taps` = this person's and whoever shares marks with them, by game. */
 export async function tapGame(env: Env, who: string, id: string, tap: 1 | -1 | 0, fetcher: typeof fetch, now: Date): Promise<{ taps: Record<string, Record<string, number>> } | { status: number; error: string }> {
   let slate: Awaited<ReturnType<typeof slateNow>>; try { slate = await slateNow(fetcher, now); } catch (e) { console.warn("tap not saved, no list of games:", e); return { status: 502, error: "ESPN isn’t answering. Try again in a minute." }; } // the page says the tap wasn't saved
   let { games, day } = slate, picks: Today["picks"] | null = null;
   if (!games.some((g) => g.id === id)) { const a = await readAhead(env, now), n = a?.nights.find((x) => x.night > day && x.games.some((g) => g.id === id)); if (n) ({ games, night: day } = n), picks = new Map(n.picks); } // a game later this week, on the list under its day
   picks ??= (await todaysPicks(env, games, now)).picks;
   const ok = await saveTap(env, who, id, tap, { night: day, tips: new Map(games.map((g) => [g.id, g.start])), seen: seenNow(games, picks) }, now);
-  return ok ? { taps: Object.fromEntries(await tapsOn(env, games.map((g) => g.id))) } : { status: 404, error: "That game isn't on today's list." };
+  return ok ? { taps: Object.fromEntries(await tapsOn(env, games.map((g) => g.id), ownerOf(who))) } : { status: 404, error: "That game isn't on today's list." };
 }
 
 /* ---------- Live starts by itself. Only games on the scoreboard (tonight or the next day) are loaded, so a made-up game id never costs an ESPN fetch or a pregame read. ---------- */
