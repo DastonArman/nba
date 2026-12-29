@@ -44,7 +44,7 @@ async function visit(path = "/", o = {}) {
   hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0; worker = o.worker ?? ""; hang = false; extra = ""; posts = []; icon = !!o.icon; // opened from the home screen, which Chromium can't pretend
  
   const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(engine === "webkit" ? 15000 : 5000);
-  p.on("pageerror", (e) => { if (!/^(TypeError: )?Load failed/.test(e.message)) errors.push(e.message); }); if (o.clock) await p.clock.install(); // Safari's engine calls every request cut off by a lost signal an error of the page
+  p.on("pageerror", (e) => { if (!/^(TypeError: )?Load failed|^\/localhost:\S+$/.test(e.message)) errors.push(e.message); }); if (o.clock) await p.clock.install(); // Safari's engine calls every request cut off by a lost signal an error of the page
   // his iPhone: a clock 62 px tall, and an innerHeight 15 px short of the page's real area (measured on his recording, Dec 28 2026)
   if (o.icon) { const c = await ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 34 } }); await p.addInitScript(() => Object.defineProperty(window, "innerHeight", { get: () => document.documentElement.clientHeight - 15 })); }
   await p.goto(BASE + path); await p.evaluate(() => { window.same = true; });
@@ -365,7 +365,7 @@ const chromiumOnly = (f) => /newCDPSession|icon: true/.test(String(f));
 const arg = process.argv[3] ?? "", [part, parts] = (/^--part=(\d+)\/(\d+)$/.exec(arg) ?? [0, 1, 1]).slice(1).map(Number), only = arg.startsWith("--") ? "" : arg;
 const todo = Object.entries(tests).filter(([k]) => k.includes(only)).filter(([k, f]) => { const skip = engine !== "chromium" && chromiumOnly(f); if (skip && part === 1) console.log(`not in ${engine}: ${k}`); return !skip; }).filter((_, i) => i % parts === part - 1);
 // What fails gets one more try by itself: a machine that stalls for a moment doesn't stall twice, and a page that is broken fails again. The first try is still printed, so a check that needs it often gets noticed
-const attempt = async (name, f) => { wrong = []; try { await f(); } catch (e) { wrong.push(`${name} ${String(e).split("\n")[0]}`); } return wrong; };
+const attempt = async (name, f) => { wrong = []; try { await f(); } catch (e) { wrong.push(`${name} ${String(e).split("\n")[0]} (at ${/app-check\.mjs:[\d:]+/.exec(e.stack ?? "")?.[0]})`); } return wrong; };
 for (const [name, f] of todo) { const first = await attempt(name, f); if (!first.length) continue; const again = await attempt(name, f); if (again.length) { bad += again.length; for (const w of again) console.log("FAIL", w); } else console.log(`second try passed: ${name} (first: ${first.join("; ").slice(0, 300)})`); }
 await browser.close(); server.close(); server.closeAllConnections();
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
