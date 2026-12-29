@@ -3,7 +3,7 @@
  * ESPN usually puts it in brackets after the name. About three notes in ten, often the serious injuries, say it only in the sentence. "" when the note doesn't say.
  */
 const PART = "(?:ACL and MCL|ACL|MCL|PCL|UCL|AC joint|Achilles(?: tendon)?|rotator cuff|labrum|meniscus|patellar tendon|pectoral tendon|pectoral|hamstring|quadriceps|quad|groin|adductor|calf|thigh|shin|tibia|fibula|knee|ankle|foot|heel|toe|hip|pelvis|oblique|abdom(?:en|inal)|ribs?|shoulder|elbow|forearm|wrist|hand|finger|thumb|neck|nose|eye|jaw|(?:lower )?back(?= (?:injury|soreness|spasms?|tightness|strain|surgery|contusion|issue)))";
-const SIDE = "(?:(?:right|left) )?", KIND = "(?: (?:strain|sprain|soreness|contusion|bruise|fracture|tear|tendinitis|tendinopathy|inflammation|spasms?|tightness))?";
+const SIDE = "(?:(?:right|left) )?", KIND = "(?: (?:bone bruise|strain|sprain|soreness|contusion|bruise|fracture|tear|tendinitis|tendinopathy|inflammation|spasms?|tightness))?";
 const TORN = new RegExp(`\\b(?:torn|ruptured|fractured|broken|dislocated|sprained|strained) ${SIDE}${PART}\\b`, "i");
 const SORE = new RegExp(`\\b${SIDE}${PART}\\b${KIND}`, "i");
 const ELSE = /\b(rest(?= (?:purposes|day)| on)|illness|migraine|concussion protocol|concussion|personal reasons)\b/i;

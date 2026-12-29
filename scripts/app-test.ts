@@ -45,7 +45,7 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
     ok(!loose(js).length, `${k}: nothing keeps running after the page is left: ${loose(js).join(", ")}`);
   }
   ok(loose(`setInterval(x,1);document.addEventListener("click",f)`).length === 2 && !loose(`el.addEventListener("click",f);every(x,1)`).length, "that check can fail, and leaves the page's own elements alone");
-  for (const p of ["/", "/games", "/games/2026-12-26", "/game/401910178", "/news", "/brief", "/brief/off", "/brief/off/2026-12-26", "/stats", "/player/5041939", "/team/dal", "/pair/3945274-4066457", "/ask", "/history", "/q/12"]) ok(INSIDE.test(p), `${p} opens without a reload`);
+  for (const p of ["/", "/games", "/games/2026-12-26", "/game/401910178", "/news", "/hurt", "/brief", "/brief/off", "/brief/off/2026-12-26", "/stats", "/player/5041939", "/team/dal", "/pair/3945274-4066457", "/ask", "/history", "/q/12"]) ok(INSIDE.test(p), `${p} opens without a reload`);
   for (const p of ["/login", "/logout", "/account", "/admin", "/s/abc", "/item/1", "/api/share/1", "/authorize", "/f/wix-12.woff2"]) ok(!INSIDE.test(p), `${p} loads normally`);
   for (const [k, r] of [["sign in", loginPage()], ["shared answer", sharedPage({ ...run, asked: null } as any)]] as const) ok(!(await r.text()).includes("const app="), `${k}: stands alone`);
   // a link in a text message: her picture, the name, and a title that says what it is
