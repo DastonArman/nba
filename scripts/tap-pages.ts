@@ -8,10 +8,11 @@ import { alertPanel } from "../src/alerts";
 import { startFrom } from "../src/askstart";
 import { askFixture } from "./ask-fixture";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
-import { GAME_JS, homeHtml, LIVE_CSS, nightPage, renderBoard, renderGame, type GameRow } from "../src/live";
+import { GAME_JS, homeHtml, LIVE_CSS, nightPage, parseSummary, renderBoard, renderGame, type GameRow } from "../src/live";
 import { ASK_BOX_CSS, askBox, factsOf } from "../src/gameask";
 import { COST_CSS, costRows } from "../src/injurycost";
 import { whatHurts } from "../src/hurt";
+import { planHtml, PLAN_CSS, type Ask } from "../src/gameplan";
 import { READ_CSS, renderRead, type PreRead } from "../src/livepre";
 import { lastNight, STORY_CSS } from "../src/gamestoryview";
 import { bestTonight } from "../src/bestfive";
@@ -30,15 +31,22 @@ const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i %
   stars: { "24": [star("Wemby", "doubtful"), star("Fox", "out"), star("Harper"), star("Castle")], "25": [star("SGA", "out"), star("Holmgren", "out"), star("Jalen Williams", "out"), star("Hartenstein", "maybe")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe")], "9": [star("Steph")] } } as unknown as Today;
 
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), done = buildReport(inputs, Date.now()), live = { ...done, state: "in", detail: "Q4 4:00" } as typeof done;
+const xmas = parseSummary(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/live-401909097.json.gz")).toString()).g, new Map()); // Spurs at Knicks, 3:46 left
 const words = "They give up the third fewest shots at the rim and rebound almost everything, which is why the first six minutes matter so much.";
 const read: PreRead = { v: 3, verdict: "New York should win, but not by much.", rec: { home: "15-16", away: "8-24" }, season: [{ side: "home", text: words }, { side: "away", text: words }], out: [], watch: [{ chip: "Watch", call: null, lead: "The boards", text: words }], players: [{ name: "Jalen Brunson", side: "home", call: null, text: words }],
   takes: [{ speaker: "A Host", show: "A Show", episode: "An episode", date: "Dec 22", quote: words, link: null }], regulars: [], dropped: 0, tries: 1, stats_as_of: "2026-12-22", players_as_of: "2026-12-22", model: "terra", usd: 0, at: "2026-12-23T12:00:00Z" };
 const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why are the Knicks giving up so many threes?", model: "terra", deeper: 0, at: 1798300000, status: "ok", answer: `**They help off shooters.** ${words}\n\n- ${words}\n- ${words}`, sources: JSON.stringify([{ show: "A Show", episode: "An episode", speaker: "A Host", date: "2026-12-20", quote: words }]), usd: 0, error: null } as any;
-const game = (g: typeof done, pre = "", box = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre, null, box)}</div>`, { css: LIVE_CSS + READ_CSS + COST_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
+/** Real questions by the rule for three real games: Warriors at Suns (Dec 28), Jazz at Knicks (Dec 23), Spurs at Knicks (Dec 25). */
+const PLAN: Record<string, Ask[]> = {
+  pre: [{ k: "men", side: "away", men: [{ id: "4709138", name: "Brandin Podziemski", avg: 17.2, went: 27.5 }, { id: "4997536", name: "Gui Santos", avg: 8.7, went: 17 }], lead: false, out: { name: "Stephen Curry", avg: 28.7 }, n: 2 }, { k: "men", side: "home", men: [{ id: "3136193", name: "Devin Booker", avg: 26.6, went: 33 }], lead: true, out: { name: "Dillon Brooks", avg: 17.3 }, n: 4 }, { k: "or+", side: "away", r: [5, 30] }],
+  jazz: [{ k: "men", side: "away", men: [{ id: "4873138", name: "Ace Bailey", avg: 14.7, went: 18.7 }], lead: false, out: { name: "Darryn Peterson", avg: 15.6 }, n: 3 }, { k: "or-", side: "away", r: [25, 4] }, { k: "to+", side: "home", r: [7, 28] }],
+  spurs: [{ k: "to+", side: "away", r: [3, 26] }],
+};
+const game = (g: typeof done, pre = "", box = "", plan = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre, null, box, null, plan)}</div>`, { css: LIVE_CSS + READ_CSS + COST_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 // two games before tip, with what the missing players cost: the league as it was on Dec 28 2026
 const league = JSON.parse(fs.readFileSync("scripts/fixtures/teams-now-dec28.json", "utf8")); for (const t of league.teams) for (const m of t.men) m.what = whatHurts(m.c);
 const before = (a: [string, string, string], h: [string, string, string]) => { const t = ([abbr, short, color]: string[]) => ({ ...done.home, id: abbr, abbr, name: short, short, color, alt: undefined, score: 0, record: "" }), g = { ...done, state: "pre", detail: "", start: "2026-12-29T02:00Z", away: t(a), home: t(h), players: [], moments: [], wp: [], teams: null, points: null, second: null, how: null, luck: null, why: null, rot: null, lines: { away: [], home: [] } } as any;
-  return game(g, renderRead({ ...read, season: [] }, g, true, false, (out) => costRows(league, { away: { abbr: a[0], name: a[1], color: a[2] }, home: { abbr: h[0], name: h[1], color: h[2] } }, out, "tonight"))); };
+  return game(g, renderRead({ ...read, season: [] }, g, true, false, (out) => costRows(league, { away: { abbr: a[0], name: a[1], color: a[2] }, home: { abbr: h[0], name: h[1], color: h[2] } }, out, "tonight"), a[0] === "GS" ? planHtml(PLAN.pre, g) : null)); };
 const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, court: "", used: [] }) as any;
 
 (async () => {
@@ -64,7 +72,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), last, "2026-12-24"),
     home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), last, "2026-12-27"),
     pre: before(["GS", "Warriors", "#c48a10"], ["PHX", "Suns", "#29127a"]), predoubt: before(["MEM", "Grizzlies", "#5d76a9"], ["SA", "Spurs", "#0c1220"]), prenone: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"]),
-    finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false), askBox(factsOf(inputs.espn, live, new Map()))),
+    finished: game(done, renderRead(read, done, false), "", planHtml(PLAN.jazz, done)), live: game(live, renderRead(read, done, false), askBox(factsOf(inputs.espn, live, new Map())), planHtml(PLAN.jazz, live)), christmas: game(xmas, "", "", planHtml(PLAN.spurs, xmas)),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, startFrom(askFixture()), [{ qid: 3, question: "Why did the rockets lose today" }, { qid: 2, question: "why did the rockets lose today?" }, { qid: 1, question: "how have the rockets changed this season?" }]), answer: questionPage([run], budget, "Daston"),
     brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS }),
   };

@@ -161,6 +161,7 @@ for (let i = 0; i < 6; i++) {
   await pregameTick(env, at("16:14"), board("pre", tipT)); ok(saved().saved_at === s1.saved_at, "not redone every ten minutes hours before tip");
   await pregameTick(env, at("22:54"), board("pre", tipT)); const s2 = saved();
   ok(s2.margin < s1.margin - 1 && s2.first_margin === s1.margin && JSON.parse(s2.facts).men.home[0].name === "Kevin Durant", "a late scratch moves the last estimate; the first is kept");
+  { const q = (x: any) => JSON.parse(x.facts).asks; ok(Array.isArray(q(s1)) && Array.isArray(q(s2)) && q(s2).length <= 3 && !q(s1).some((x: any) => x.out?.name === "Kevin Durant") && !q(s2).some((x: any) => x.men?.some((m: any) => m.name === "Kevin Durant")), `tonight's questions are saved with it, from the same injury list: ${JSON.stringify(q(s2))}`); }
   await pregameTick(env, at("23:04"), board("pre", tipT)); await pregameTick(env, at("23:14"), board("in", tipT));
   ok(saved().saved_at === s2.saved_at, "nothing is written after the scheduled tip, even if the game starts late");
   ok(await pregameTick(env, at("16:05"), board("pre", tipT)) === null, "runs every ten minutes, not every minute");

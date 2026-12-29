@@ -104,9 +104,9 @@
    "kind": "data",
    "state": "not checked",
    "bar": 1,
-   "daston": [{"day": "2026-12-29", "words": "Maybe it'd be like every game that night at a glance, just to be able to see, and then if I could thumbs up and down it there, or do that like a basketball thing, that would be awesome actually. So don't have to open the app every time for that", "about": "the ask for a home screen widget"}],
-   "proof": "Tests on made-up nights: same groups, words and ball as home, a tap saves and undoes, and only a connection made while signed in can save. Not yet read by a real widget or on a phone.",
-   "next": "Connect the library again while signed in, then load it from the widget on his iPhone and check that one tap shows on home.",
+   "daston": [{"day": "2026-12-29", "words": "Maybe it'd be like every game that night at a glance, just to be able to see, and then if I could thumbs up and down it there, or do that like a basketball thing, that would be awesome actually. So don't have to open the app every time for that", "about": "the ask for a home screen widget"}, {"day": "2026-12-29", "words": "Tapping ball works and is sycned with app", "about": "the widget on his phone"}, {"day": "2026-12-29", "words": "I don't like seeing games without knowing the stars info on them, I consider that essential info", "about": "every game row, site and widget"}],
+   "proof": "Tests on made-up nights: same groups, words and ball as home, a tap saves and undoes, and only a connection made while signed in can save. On his iPhone since Dec 29: real scores, and a tapped ball reached the site. A quarter that ran out reads \"End 1st\", not \"1st, 0.0\".",
+   "next": "See the widget on his phone on a night of ten or more games.",
    "files": ["src/gamewidget.ts"],
    "tests": ["scripts/gamewidget-test.ts"]
   },
@@ -140,8 +140,8 @@
    {"day": "2026-12-28", "words": "this doesnt feel \"unexpected\" tho", "about": "a team favored by 4 that won by 21, with the line \"Magic won big\"; a favorite now has to be 25 past what we expected, and the line says why"},
    {"day": "2026-12-28", "words": "Deanna made fun of our yellow bars styling and said it's very AI slop and didn't understand when I said it was ones I marked to watch [...] you don't show that info after the games start and everything which is really embarassing to me", "about": "the yellow edge, now gone; what they tapped stays on every game all night, with a name"}, {"day": "2026-12-28", "words": "1. Thumbs up / down (card)", "about": "how a game is marked, over + and × and over the words Watch and Skip"}, {"day": "2026-12-28", "words": "There only should be like one marking of whether something is worth watching or not. We don't need like two separate systems and two separate signs", "about": "our gray \"Our pick\" line beside the thumbs"}, {"day": "2026-12-28", "words": "3. Lion's ball (card)", "about": "the one mark, over one thumb (recommended) and two thumbs"}, {"day": "2026-12-28", "words": "Don't make the default that light of a color for unseleceted games then since most games won't have a ball I would guess, don't want it to look like a bugged home screen", "about": "games without a ball: normal rows, not faded as in the mock"},
    {"day": "2026-12-28", "words": "Shouldn't home team be on bottom?", "about": "the order of the two teams; now the home team is on the bottom everywhere, graphs included"},
-   {"day": "2026-12-28", "words": "The last night tonight selevtor tjing I'm not in love with which is why I said no to it, I don't use it often", "about": "the Tonight / Last night switch on top of home, now gone"}, {"day": "2026-12-28", "words": "2. Under tonight (card)", "about": "where last night lives instead, over one line on top (recommended) and News"}],
-   "proof": "One mark (Dec 28): a 12-game night with 5 orange balls drawn by the real code at 390 and 320 px, before and during games; every ball tapped twice in the same spot, nothing moved and each second tap undid the first. A first-time reader (AI) found the marked games fastest with the ball, but took it for a label rather than a button. Before tip (Dec 28): how many games are worth watching, drawn with that day's real picks and stars at 390 and 320 px. Today's 12 games of Dec 27 drawn by the real code at 390 and 320 px, with the saved stars and margins. Every thumb tapped twice in the same spot, before, during and after games: nothing moved, each second tap undid the first. Four first-time readers (AI) shown it cold named who marked which game and how. During games (Dec 28): drawn by the real code with that night's real scores, stars and margins at 390 and 320 px, nothing cut off, no tap moved anything. The unexpected rule was tried on all 467 games of the season: 9% of games called after a quarter, 18% at half, 29% late, 25% of finals; an upset called at half or later came true 68% of the time. Code review, Dec 28: a visitor’s Watch list followed Daston’s and Deanna’s thumbs, which showed where they had tapped; it now comes from our picks alone (test in gamenow-test).",
+   {"day": "2026-12-28", "words": "The last night tonight selevtor tjing I'm not in love with which is why I said no to it, I don't use it often", "about": "the Tonight / Last night switch on top of home, now gone"}, {"day": "2026-12-28", "words": "2. Under tonight (card)", "about": "where last night lives instead, over one line on top (recommended) and News"}, {"day": "2026-12-29", "words": "I don't like seeing games without knowing the stars info on them, I consider that essential info", "about": "games under Going as expected and Unexpected, which showed only a score and a clock"}, {"day": "2026-12-29", "words": "1. Beside the score (card)", "about": "where the stars go once a game has started, over two lines under the score and over adding each star's points"}],
+   "proof": "Stars on every row (Dec 29): live and finished games drawn with the real games and stars of Dec 28 for the pick, then by the final code at 390 and 320 px; a test fails if a row lacks either team's stars. One mark (Dec 28): a 12-game night with 5 orange balls drawn by the real code at 390 and 320 px, before and during games; every ball tapped twice in the same spot, nothing moved and each second tap undid the first. A first-time reader (AI) found the marked games fastest with the ball, but took it for a label rather than a button. Before tip (Dec 28): how many games are worth watching, drawn with that day's real picks and stars at 390 and 320 px. Today's 12 games of Dec 27 drawn by the real code at 390 and 320 px, with the saved stars and margins. Every thumb tapped twice in the same spot, before, during and after games: nothing moved, each second tap undid the first. Four first-time readers (AI) shown it cold named who marked which game and how. During games (Dec 28): drawn by the real code with that night's real scores, stars and margins at 390 and 320 px, nothing cut off, no tap moved anything. The unexpected rule was tried on all 467 games of the season: 9% of games called after a quarter, 18% at half, 29% late, 25% of finals; an upset called at half or later came true 68% of the time. Code review, Dec 28: a visitor’s Watch list followed Daston’s and Deanna’s thumbs, which showed where they had tapped; it now comes from our picks alone (test in gamenow-test).",
    "estimates": [{"what": "How good a game must be to count as worth watching (50 points) is set by hand", "since": "2026-12-28"}, {"what": "What counts as unexpected in a live game, and which games on now are worth offering, are our own rules, set by hand", "since": "2026-12-28"}],
    "next": "Look at it on the live site through a whole night, and see whether games change groups too often.",
    "files": ["src/rows.ts", "src/live.ts", "src/watch.ts", "src/gamelist.ts",
@@ -157,8 +157,8 @@
    "state": "meets",
    "checked": "2026-12-28",
    "bar": 1,
-   "daston": [{"day": "2026-12-28", "words": "Yes", "about": "asked if the Last night tab should show the thumbs and names from home too"}, {"day": "2026-12-27", "words": "Yes (card)", "about": "build last night sorted by surprise"}, {"day": "2026-12-27", "words": "its not clear which games were s surprise since you have to read the words on both top and bottom per game and then think individually and compare them and then think how different they are, too much work for the virewer", "about": "round 1 of the mocks, which printed our expected margin beside each result"}, {"day": "2026-12-27", "words": "1. Verdict first (card)", "about": "the look, round 2, over bars and one surprise of the night"}],
-   "proof": "Under tonight's games (Dec 28): the 12 real games of Dec 27 below the four of Dec 28, real code, 390 and 320 px; gone once a game is on, and a page left open overnight gets the newer night. Lion over both headings (Dec 28): the 12 real games of Dec 27 drawn by the real code at 390 and 320 px. Marks (Dec 28): surprises and quiet games with one mark, both agreeing and the two of them disagreeing, drawn at 390 and 320 px with nothing overlapping; a visitor gets none (tested). First night with margins saved before tip (Dec 27): all 12 were saved in time, 4 games came out as unexpected (Thunder, Hornets and Lakers upsets, Spurs blowout) and nothing overlaps at 390 and 320 px. Overtime was never marked, because ESPN leaves the period out of a finished game: fixed Dec 28, with a test.",
+   "daston": [{"day": "2026-12-28", "words": "Yes", "about": "asked if the Last night tab should show the thumbs and names from home too"}, {"day": "2026-12-27", "words": "Yes (card)", "about": "build last night sorted by surprise"}, {"day": "2026-12-27", "words": "its not clear which games were s surprise since you have to read the words on both top and bottom per game and then think individually and compare them and then think how different they are, too much work for the virewer", "about": "round 1 of the mocks, which printed our expected margin beside each result"}, {"day": "2026-12-27", "words": "1. Verdict first (card)", "about": "the look, round 2, over bars and one surprise of the night"}, {"day": "2026-12-29", "words": "I don't like seeing games without knowing the stars info on them, I consider that essential info", "about": "last night and every earlier night, which showed no stars at all"}, {"day": "2026-12-29", "words": "1. Beside the score (card)", "about": "where the stars go once a game has started, over two lines under the score and over adding each star's points"}],
+   "proof": "Stars on every row (Dec 29): who played comes from the box score; nights before Dec 28 use today's star list, and none of its 65 players has changed teams this season. Under tonight's games (Dec 28): the 12 real games of Dec 27 below the four of Dec 28, real code, 390 and 320 px; gone once a game is on, and a page left open overnight gets the newer night. Lion over both headings (Dec 28): the 12 real games of Dec 27 drawn by the real code at 390 and 320 px. Marks (Dec 28): surprises and quiet games with one mark, both agreeing and the two of them disagreeing, drawn at 390 and 320 px with nothing overlapping; a visitor gets none (tested). First night with margins saved before tip (Dec 27): all 12 were saved in time, 4 games came out as unexpected (Thunder, Hornets and Lakers upsets, Spurs blowout) and nothing overlaps at 390 and 320 px. Overtime was never marked, because ESPN leaves the period out of a finished game: fixed Dec 28, with a test.",
    "estimates": [{"what": "What counts as a surprise is set by hand: 10 points off when the team we expected to win by 3 or more lost, 15 off otherwise, \"Big upset\" from 25", "since": "2026-12-27", "ends": "After two weeks of saved margins: a normal night should have one to four surprises"}],
    "next": "After two weeks (Jan 10) count the surprises per night. Then vary the one-line reasons: 5 of 8 games on Dec 26 said threes \"were the whole gap\".",
    "files": ["src/rows.ts", "src/gamestoryview.ts", "src/surprise.ts", "src/live.ts"],
@@ -269,10 +269,54 @@
    "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test. Dec 28 evening, read the four saved for that night: a player ruled out during the day kept his own line (Green, GS at PHX), one read gave the favorite \"a path to losing\" out of the other team's weakness, and 34 of 111 injury notes had no reason because ESPN had put none in brackets (Curry and Fox among them). All three fixed, with tests. Later that evening, read the five newest: four hold together and the two rewritten ones are right about who plays; Green still had his line in a read saved before the fix, so the page itself now leaves out a man listed out.",
    "misses": ["A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"],
    "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
-   "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
+   "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went. Since Dec 29 the points to watch give way to the game plan's questions when a game has them (src/gameplan.ts).",
    "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
    "files": ["src/hurt.ts", "src/livepack.ts", "src/livepre.ts"],
    "tests": ["scripts/livepre-test.ts"]
+  },
+  {
+   "id": "game-plan",
+   "name": "Questions before tip, answered during the game",
+   "kind": "answer",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [
+    {
+     "day": "2026-12-28",
+     "words": "Yes, start with mocks (card)",
+     "about": "a game plan that gets checked while you watch"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "2 Questions (card)",
+     "about": "each point is a question whose answer fills in, over a marked list, bars and no new part"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "Yes, but below the reasons (card)",
+     "about": "putting it live, over the answers right under the headline (recommended)"
+    }
+   ],
+   "proof": "Dec 29: when a call may be made was measured on 254 saved games since Nov 20 (the numbers are in the file's comment). The rule was then run on 16 real games of Dec 27 and 28, with that night's injury list but today's averages: 1 to 3 questions each, and 33 answers in the 14 finished ones: 13 yes, 5 only a little, 7 about even, 8 no. Looked at three real games at 390 and 320 px: before tip, 3:46 left, and final.",
+   "estimates": [
+    {
+     "what": "When a call may be made, and how big a gap is a yes: about 1 call in 8 made at halftime ended the other way",
+     "since": "2026-12-29",
+     "ends": "Measure again with 300 more games"
+    },
+    {
+     "what": "Threes and 'about even' answers say the least",
+     "since": "2026-12-29",
+     "ends": "After two weeks of real nights: drop a kind that seldom gives a clear yes or no"
+    }
+   ],
+   "next": "Watch it through one real game on a phone. Count how often an answer flips after halftime on real nights.",
+   "files": [
+    "src/gameplan.ts"
+   ],
+   "tests": [
+    "scripts/gameplan-test.ts"
+   ]
   },
   {
    "id": "house-charts",
