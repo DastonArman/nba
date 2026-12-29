@@ -101,7 +101,7 @@ export function planHtml(asks: Ask[] | null | undefined, g: G, out: { name: stri
     const q = esc(questionOf(a, g, called)); if (pre) return `<div><b>${q}</b><p>${esc(becauseOf(a, g, called))}</p></div>`;
     const r = answerOf(a, g); return `<div><p>${q}</p><strong${r.soft ? ' class="so"' : ""}>${r.word}</strong><p>${esc(r.text)}</p></div>`; }).join("")}</section>`;
 }
-export const PLAN_CSS = `.gp h2{margin:28px 0 4px}.gp>div{border-top:1px solid var(--line);padding:13px 0}.gp h2+div{border-top:0;padding-top:4px}.gp p{margin:0;color:var(--body);line-height:1.42}.gp b{font-weight:600;line-height:1.35}.gp strong{display:block;font-size:24px;font-weight:700;line-height:1.2;letter-spacing:-.03em;margin:3px 0 2px}.gp .so{color:var(--mut);font-weight:600}`;
+export const PLAN_CSS = `.gp h2{margin:28px 0 4px}.gp>div{border-top:1px solid var(--line);padding:13px 0}.gp h2+div{border-top:0;padding-top:4px}.gp p{margin:0;color:var(--body);line-height:1.42}.gp b{font-weight:600;line-height:1.35}.gp strong{display:block;font-size:28px;font-weight:700;line-height:1.2;letter-spacing:-.03em;margin:3px 0 2px}.gp .so{color:var(--mut);font-weight:600}`;
 
 /** The questions saved for a game, or none. */
 export async function readPlan(db: D1Database, id: string): Promise<Ask[] | null> {
