@@ -11,6 +11,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | Team season numbers (offense, defense, turnovers, rebounding, shot shares) | `teamNumbers` in `stats/src/teamnums.ts` |
 | A speaker's rating | `ratingsFrom` + `personKey` in `src/answerpack.ts` (never match `person` by exact name: transcripts drop "Jr.") |
 | Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
+| The players a list of one team's best or worst may hold, with minutes, points and EPM ("Top 10 Raptors") | `rosterOf` in `src/answerpack.ts` |
 | A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
 | When a finished game was decided early, and the margin then | `decidedAt` in `src/decided.ts` (Cleaning the Glass's rule), saved as `GameReport.decided` |
 | The headline over a game's reasons | `topLines` in `src/livewhy.ts` (built from the score on the page and `why.edges`, never from the play list, which can be a basket behind) |
