@@ -347,10 +347,11 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   const terra = async (began: () => void, fastRead = false): Promise<Draft> => {
     let out = markFilter(show);
     const live = streaming ? { text: (d: string) => out.push(d), restart: () => { out = markFilter(show); if (sentAny && !over) { sentAny = false; o.send({ t: "fix", d: "" }); } } } : undefined;
-    const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? (readQuick ? QUICK_READ_STYLE : QUICK_STYLE) : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); }, undefined, { live, ...(fastRead ? { effort: "low", read: readQuick, take: Math.min(30, Math.max(4, Number(await getSetting(env, "chat_quick_take")) || 8)) } : {}) });
+    const less = !fastRead && !!pl.plan.deep && (await getSetting(env, "chat_effort_deep")) === "low"; // how much Terra thinks before a Deep answer: medium unless he picks low (waiting on his card, Dec 29 2026)
+    const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? (readQuick ? QUICK_READ_STYLE : QUICK_STYLE) : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); }, undefined, { live, ...(fastRead ? { effort: "low", read: readQuick, take: Math.min(30, Math.max(4, Number(await getSetting(env, "chat_quick_take")) || 8)) } : less ? { effort: "low" } : {}) });
     if (live) out.end();
     extraUsd += w.usd;
-    o.trace.push({ step: "write", writer: "terra", ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, ...(live ? { first_ms: first } : {}), picked: w.pack.passages.filter((p) => !p.gist).map((p) => p.seg), lines: w.pack.passages.filter((p) => p.gist).length });
+    o.trace.push({ step: "write", writer: "terra", ...(less ? { effort: "low" } : {}), ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, ...(live ? { first_ms: first } : {}), picked: w.pack.passages.filter((p) => !p.gist).map((p) => p.seg), lines: w.pack.passages.filter((p) => p.gist).length });
     return { by: "terra", pack: w.pack, st: stamp(w.text, w.pack), seen: live ? readMarks(w.text, w.pack).text : "", err: null };
   };
   const haiku = async (quiet: boolean): Promise<Draft> => {
