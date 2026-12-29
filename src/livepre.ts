@@ -156,13 +156,13 @@ export async function newsSig(env: Env, now = new Date()): Promise<(teams: strin
 const IN = (a?: string) => !a || a === "probable";
 const wrote = (r: PreRead) => [r.verdict, ...r.season.map((x) => x.text), ...r.watch.map((x) => `${x.lead}. ${x.text}`), ...r.players.map((x) => x.text)].join(" ");
 const names = (text: string, name: string) => new RegExp(`(?<!\\p{L})${lastName(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "u").test(text);
-/** The men whose news changes what the read says: his new status takes away or gives back half a point or more, or a written line rests on him. Anyone else only moves in the list of who's out. */
+/** The men whose news changes what the read says: his new status takes away or gives back half a point or more, or a written line rests on him or is about him (his own line leaves his name out). Anyone else only moves in the list of who's out. */
 export function changedMen(r: PreRead, pack: Pick<Pack, "out" | "paper">): string[] {
   const was = new Map(r.out.map((o) => [`${o.side} ${o.name}`, o])), is = new Map(pack.out.map((o) => [`${o.side} ${o.name}`, o])), text = wrote(r), res: string[] = [];
   for (const k of new Set([...was.keys(), ...is.keys()])) {
     const a = was.get(k), b = is.get(k), o = (b ?? a)!; if (a?.avail === b?.avail || (IN(a?.avail) && IN(b?.avail))) continue;
     const worth = pack.paper?.sides[o.side].men.find((m) => m.name === o.name)?.worth, cost = (x?: OutRow) => (x ? manCost({ avail: x.avail, worth: worth ?? 0, played: 1 }) : 0);
-    if (names(text, o.name) || Math.abs(cost(b) - cost(a)) >= 0.5 || (o.regular && !b)) res.push(o.name); // back from the report: his worth is no longer in the margin's list, so any regular counts
+    if (names(text, o.name) || r.players.some((x) => x.name === o.name) || Math.abs(cost(b) - cost(a)) >= 0.5 || (o.regular && !b)) res.push(o.name); // back from the report: his worth is no longer in the margin's list, so any regular counts
   }
   return res;
 }

@@ -3,6 +3,7 @@
  * His pick "Poster" (Dec 28 2026) with three of five small changes ("345"): his name stays on top as you scroll, the block is the team's main color and never gray, and a hurt player is gray, not faded.
  * Left out by him the same day: a giant name behind the player, and a sentence saying what changed.
  */
+import { whatHurts } from "./hurt";
 import { textWidth } from "./charts";
 import type { Said } from "./expertsay";
 import type { BoxGame } from "./gamelog";
@@ -17,7 +18,7 @@ export const avg = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
 export const typo = (s: string) => esc(s).replace(/&#39;/g, "’");
 
 /** What is wrong, from ESPN's note: "Cunningham (knee) has...". */
-export const part = (note: string | null | undefined): string => { const m = /^[^()]{2,40}\(([a-z][a-z \-/]{2,24})\)/i.exec(note ?? ""); return m ? m[1].toLowerCase() : ""; };
+export const part = whatHurts;
 /** His status as a word or two. `missed`: his team's games since he last played. A note about a game that is over says only that he missed it. */
 export function statusOf(a: Avail | null, missed: number): { word: string; out: boolean } | null {
   if (a === null || a === "probable") return null;
