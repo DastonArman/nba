@@ -1,7 +1,7 @@
 /** The News page: order, headlines, what a visitor may see. Stories are the real list of Dec 27 2026, 11:30 AM ET, article text cut short; who talked about each one is made up for the test. Run: npm run test:news. `--html <file>` also writes the page, for scripts/layout-check.mjs. */
 import * as fs from "fs";
 import { judge, sizeOf, type BigStory } from "../src/bigstories";
-import { ago, calm, freshAt, lead, facesFor, newsHtml, newsRows, renderNews, type Article } from "../src/news";
+import { ago, calm, freshAt, lead, facesFor, newsHtml, newsRows, overtake, renderNews, type Article } from "../src/news";
 import { drawPic, gamePic, playerFact } from "../src/newspic";
 import { teamNights, type TeamNight } from "../src/gamelog";
 import { DatabaseSync } from "node:sqlite";
@@ -79,6 +79,12 @@ ok(hurt === "4-9 without Steph, 12-7 with him", "an injury gives the record with
 ok(going === "DeRozan played 24 minutes a game early on, 16 lately", "a player on his way out has his minutes falling", going);
 ok(playerFact(mri, 3, "Steph", curry) === null, "a story about three injured players has no record: it would read as all of theirs (Hawks, Dec 28)");
 ok(!playerFact({ kind: "injury", title: "x" }, 1, "x", demar.slice(0, 7)) && !playerFact({ kind: "other", title: "Curry signs a shoe deal" }, 1, "x", demar) && !playerFact({ kind: "other", title: "Curry could be traded" }, 1, "x", curry.filter((x) => x.min)), "nothing when it would say nothing: one missed game, a story not about playing, or minutes that held");
+{ // Dec 29 2026: the page said he was getting an MRI five hours after the result
+  const mk = (people = ["Stephen Curry"]) => ({ ...rows[0], game: null, title: "Stephen Curry to undergo MRI on right knee", people, at: "2026-12-28T14:00:41.000Z", link: "https://x.test/a" }), note = { pid: 163, c: "The Warriors announced Monday that Curry has been diagnosed with a right knee bone bruise and is considered day-to-day.", lc: "There's no structural damage.", ra: "2026-12-29T00:40Z" };
+  const a = mk(), b = mk(), c = mk(["Stephen Curry", "Moses Moody"]), e = mk(); overtake(a, "injury", note); overtake(b, "injury", { ...note, ra: "2026-12-28T10:00Z" }); overtake(c, "injury", note); overtake(e, "injury", { ...note, c: "Lillard (calf) is questionable to play in Tuesday's game against the Nets, per Chris Haynes of Amazon." });
+  ok(a.title === "Curry has been diagnosed with a right knee bone bruise and is considered day-to-day" && a.at === "2026-12-29T00:40:00.000Z" && a.link === null && a.was?.includes("MRI"), "a newer injury report takes the old headline's place", a.title);
+  ok(!b.was && !c.was && e.title === "Lillard is questionable to play in Tuesday's game against the Nets", "an older report changes nothing, nor does one man's report on a story about several", e.title);
+}
 const side = (short: string, color: string) => ({ short, color }) as any, game = (d: number[][], team: string) => gamePic({ home: side("Mavericks", "#0064b1"), away: side("Suns", "#29127a"), why: { diff: d.map(([x, y]) => ({ x, y })) } as any }, team), G = [[0, 0], [900, 5], [2032, -14], [2880, 8]];
 const line = game(G, "Mavs"), lost = game(G, "Suns"), easy = game([[0, 0], [900, 12], [2880, 20]], "Mavs");
 ok(drawPic(line!, "b").includes("down <b>14</b>, won by <b>8</b>") && drawPic(lost!, "b").includes("up <b>14</b>, lost by <b>8</b>") && />won by <b>20</.test(drawPic(easy!, "b")) && !game([[0, 0]], "Mavs"), "a game shows its line, and the comeback when there was one");
