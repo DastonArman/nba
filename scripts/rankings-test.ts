@@ -144,6 +144,8 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   const moved = await visitorRoutes(new Request("https://x.test/rankings"), w.env, { waitUntil() {} } as any, new URL("https://x.test/rankings")); ok(moved.status === 302 && moved.headers.get("location") === "https://x.test/stats/teams", "the old address leads to it");
   const early = world(5), soon = new Date(Date.parse(early.last + "T12:07:00Z") + 86400_000); await rankTick(early.env, soon);
   ok((await (await statsPage(early.env, soon)).text()).includes("ten games") && (await (await viewPage(early.env, "teams", soon)).text()).includes("ten games"), "five games in, it says when rankings start");
+  const named = await playersHtml(c, people as any).text(), heads = named.slice(named.indexOf('id="bs"'), named.indexOf("</div>", named.indexOf('id="bs"')));
+  ok(/>EPM<.*>Off\. EPM<.*>Def\. EPM</s.test(heads) && !/overall/i.test(heads), "EPM is called EPM over the table, never Overall", heads);
   const none = world(0); await rankTick(none.env, soon); ok((await statsPage(none.env, soon)).status === 200 && (await statsHtml(null, null).text()).includes("Fills in by itself") && (await playersHtml(null, null).text()).includes("isn’t ready yet"), "no games at all, and no names at all, still opens");
   const young = world(12), y = new Date(Date.parse(young.last + "T12:07:00Z") + 86400_000); await rankTick(young.env, y); ok((await readRankings(young.env, y))!.since === null, "no move is shown when a month ago is too early to know");
 

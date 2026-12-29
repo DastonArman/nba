@@ -157,7 +157,7 @@ async function teamChart(question: string, teams: string[], qs: Qs, qk: Qs | nul
 
 async function bestPlayers(qs: Qs): Promise<Chart | null> {
   const rows = await qs("SELECT p.name, json_extract(l.vals,'$.tot') v FROM stat_latest l JOIN players p ON p.player_id=l.entity_id WHERE l.source='dunksandthrees' AND l.dataset='epm' AND l.entity_kind='player' AND l.season=(SELECT MAX(season) FROM stat_latest WHERE source='dunksandthrees') AND json_extract(l.vals,'$.p_mp_48')>=20 ORDER BY v DESC LIMIT 12");
-  return rows.length < 8 ? null : { form: "rows", title: "Points added per 100 possessions, by one model (EPM)", pts: rows.map((r) => ({ x: r.name, y: n(r.v), hi: true })), unit: "", dec: 1, note: "One model's view this season. It is not the ranking above.", source: "Dunks & Threes", as_of: await asOf(qs, "dunksandthrees", "epm") };
+  return rows.length < 8 ? null : { form: "rows", title: "EPM leaders: points added per 100 possessions", pts: rows.map((r) => ({ x: r.name, y: n(r.v), hi: true })), unit: "", dec: 1, note: "EPM is one way to rate players. It is not the ranking above.", source: "Dunks & Threes", as_of: await asOf(qs, "dunksandthrees", "epm") };
 }
 const ordinal = (i: number) => `${i}${i % 100 > 10 && i % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][i % 10] ?? "th"}`;
 
