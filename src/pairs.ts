@@ -19,10 +19,12 @@ import { unpack } from "../stats/src/plays";
 
 const KEY = "pairs:latest", STATE = "pairs:state";
 /** Raise when what is saved changes. */
-export const PAIRS_V = 1;
+export const PAIRS_V = 2;
 const PER_RUN = 40, STARS = 4, MIN_GAMES = 12;
 /** Possessions in the smaller half before a player's numbers count, and in a case before a team's place does. */
 export const ENOUGH = 400, TEAM_ENOUGH = 600;
+/** The same for his teammates' shots, and how far a share of 100 shots must move after the pull to be shown: it then had the same sign in another half of games 79% of the time (fable-check.md). */
+const HELP_ENOUGH = 600, HELP_REAL = 1.5;
 
 export const LINE = ["pts", "fga", "fta", "ast"] as const;
 export type Stat = (typeof LINE)[number];
@@ -32,7 +34,10 @@ export interface Half { espn: string; pid: number; name: string; /** with the ot
 /** `min`: minutes. `place`: where they would rank out of 30 playing like this (overall, offense, defense), null when the minutes are too few. */
 export interface Cell { min: number; place: [number, number, number] | null }
 export interface Pair { team: string; /** the seasons it covers, this one first */ seasons: string[]; /** the bigger scorer first */ a: Half; b: Half; /** both, only a, only b, neither */ cells: [Cell, Cell, Cell, Cell] }
-export interface Pairs { v: number; sig: string; season: string; /** the last night in it */ through: string; pairs: Pair[] }
+export type Mix = [rim: number, twos: number, threes: number];
+/** Where a man's teammates shoot from with him on the floor and off it, out of every 100 shots. `twos`: every two that isn't at the rim. */
+export interface Help { espn: string; pid: number; team: string; seasons: string[]; on: Mix; off: Mix }
+export interface Pairs { v: number; sig: string; season: string; /** the last night in it */ through: string; pairs: Pair[]; /** only men whose teammates' shots change more than luck */ help?: Help[] }
 
 const DDL = [`CREATE TABLE IF NOT EXISTS floor_games (team TEXT NOT NULL, event_id TEXT NOT NULL, season TEXT NOT NULL, night TEXT NOT NULL, v INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (team, event_id)) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS floor_spans (season TEXT NOT NULL, espn TEXT NOT NULL, team TEXT NOT NULL, first TEXT NOT NULL, last TEXT NOT NULL, PRIMARY KEY (season, espn, team)) WITHOUT ROWID`];
@@ -102,6 +107,28 @@ export function pairOf(A: Man, B: Man, top: boolean, games: TeamGameRow[], spans
   };
   return { team, seasons, a: half(A, 0), b: half(B, 1), cells: cells.map(cell) as Pair["cells"] };
 }
+/** Three shares as whole numbers that add up to 100. */
+export function whole(x: number[]): Mix {
+  const s = x.reduce((a, b) => a + b, 0) || 1, r = x.map((v) => (100 * v) / s), f = r.map(Math.floor), left = 100 - f.reduce((a, b) => a + b, 0);
+  r.map((v, i) => [v - f[i], i]).sort((a, b) => b[0] - a[0]).slice(0, left).forEach(([, i]) => f[i]++); return f as Mix;
+}
+/** The same teammates' shots with him on and off: each man counts by the smaller part of his own shots, so it is never a different group of shooters. Null when the minutes are few or the change could be luck. */
+export function helpOf(m: Man, games: TeamGameRow[], spans: Spans, both: string[]): Help | null {
+  const here = new Map(both.map((s) => [s, stay(spans, s, m.espn, m.team)])), by = new Map<string, [number[], number[]]>(), n = [0, 0], seen = new Set<string>();
+  for (const g of games) {
+    const w = here.get(g.season); if (!w || g.night < w[0] || g.night > w[1]) continue; seen.add(g.season);
+    for (const r of g.rows) {
+      const k = r.five.includes(m.espn) ? 0 : 1; n[k] += r.n;
+      r.five.forEach((id, i) => { if (id === m.espn) return; const key = `${g.season}|${id}`, x = by.get(key) ?? by.set(key, [[0, 0, 0], [0, 0, 0]]).get(key)!, d = r.did[i]; x[k][0] += d[2]; x[k][1] += d[4]; x[k][2] += d[0]; });
+    }
+  }
+  const N = Math.min(...n); if (N < HELP_ENOUGH) return null;
+  const mix = [[0, 0, 0], [0, 0, 0]]; let all = 0;
+  for (const x of by.values()) { const shots = x.map((v) => v[0] + v[1] + v[2]); if (!shots[0] || !shots[1]) continue; const w = (shots[0] * shots[1]) / (shots[0] + shots[1]); all += w; x.forEach((v, k) => v.forEach((q, i) => { mix[k][i] += (w * q) / shots[k]; })); }
+  if (!all) return null;
+  const moved = (i: number, usual: number, k: number) => Math.abs(usual + (N / (N + k)) * ((100 * (mix[0][i] - mix[1][i])) / all - usual)) >= HELP_REAL;
+  return moved(0, 0.6, 1500) || moved(2, 1.3, 1000) ? { espn: m.espn, pid: m.pid, team: m.team, seasons: both.filter((s) => seen.has(s)), on: whole(mix[0]), off: whole(mix[1]) } : null;
+}
 /** A team's biggest scorers by points a game in these games, only men who are on it today. */
 export function starsOf(men: Man[], games: TeamGameRow[]): Man[] {
   const t = new Map<string, { p: number; g: number }>();
@@ -110,13 +137,14 @@ export function starsOf(men: Man[], games: TeamGameRow[]): Man[] {
   return men.filter((m) => avg(m) > 0).sort((a, b) => avg(b) - avg(a)).slice(0, STARS);
 }
 /** `seasons`: this one first. Each team's games are asked for one team at a time, so a whole league never sits in memory. */
-export async function addUp(seasons: string[], men: Man[], spans: Spans, gamesOf: (team: string) => Promise<TeamGameRow[]>, league: Totals[]): Promise<Pair[]> {
-  const pairs: Pair[] = [];
+export async function addUp(seasons: string[], men: Man[], spans: Spans, gamesOf: (team: string) => Promise<TeamGameRow[]>, league: Totals[]): Promise<{ pairs: Pair[]; help: Help[] }> {
+  const pairs: Pair[] = [], help: Help[] = [];
   for (const team of [...new Set(men.map((m) => m.team))].sort((a, b) => +a - +b)) {
     const games = await gamesOf(team), stars = starsOf(men.filter((m) => m.team === team), games);
     stars.forEach((a, i) => stars.slice(i + 1).forEach((b, j) => { const p = pairOf(a, b, i + j === 0, games, spans, league, seasons); if (p) pairs.push(p); }));
+    for (const m of stars) { const h = helpOf(m, games, spans, seasons); if (h) help.push(h); }
   }
-  return pairs;
+  return { pairs, help };
 }
 
 export async function build(env: Env, seasons: string[], sig: string, men: Man[]): Promise<Pairs> {
@@ -126,17 +154,17 @@ export async function build(env: Env, seasons: string[], sig: string, men: Man[]
     all<Totals>("SELECT g.team, g.season, SUM(json_extract(r.value,'$[2]')) n, SUM(json_extract(r.value,'$[3]')) pts, SUM(json_extract(r.value,'$[4]')) dn, SUM(json_extract(r.value,'$[5]')) dpts FROM floor_games g, json_each(g.data,'$.r') r GROUP BY 1, 2"),
     all<{ n: string }>("SELECT MAX(night) n FROM floor_games WHERE season = ?", seasons[0])]);
   const spans: Spans = new Map(); for (const r of sp) { const k = `${r.season}|${r.espn}`; (spans.get(k) ?? spans.set(k, []).get(k)!).push(r); }
-  const pairs = await addUp(seasons, men, spans, async (team) => (await all<{ season: string; night: string; data: string }>("SELECT season, night, data FROM floor_games WHERE team = ?", team)).map((g) => ({ season: g.season, night: g.night, rows: unpackFloor(g.data) })), totals);
-  return { v: PAIRS_V, sig, season: seasons[0], through: last[0]?.n ?? "", pairs };
+  const sum = await addUp(seasons, men, spans, async (team) => (await all<{ season: string; night: string; data: string }>("SELECT season, night, data FROM floor_games WHERE team = ?", team)).map((g) => ({ season: g.season, night: g.night, rows: unpackFloor(g.data) })), totals);
+  return { v: PAIRS_V, sig, season: seasons[0], through: last[0]?.n ?? "", ...sum };
 }
 const saved = async <T>(env: Env, key: string): Promise<T | null> => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(key).first<{ value: string }>(); return r ? JSON.parse(r.value) : null; };
 const save = (env: Env, key: string, v: unknown) => env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(key, JSON.stringify(v)).run();
 /** Cron: once an hour it looks for new games and trades; while games are waiting to be read, every minute (two seasons take about 45 minutes, once). */
 export async function pairsTick(env: Env, now = new Date()): Promise<"" | "read" | "built"> {
   if (!env.STATS_DB) return "";
-  if (now.getUTCMinutes() !== 26 && !(await saved<{ left: number }>(env, STATE))?.left) return "";
+  if (now.getUTCMinutes() !== 26) { const s = await saved<{ left: number; v?: number }>(env, STATE); if (!s || (!s.left && s.v === PAIRS_V)) return ""; } // after PAIRS_V goes up it doesn't wait for the hour
   const season = seasonOf(now), seasons = [season, seasonBefore(season)], { read, left } = await readFloors(env, seasons);
-  await save(env, STATE, { at: now.toISOString(), left }); if (left) return "read";
+  await save(env, STATE, { at: now.toISOString(), left, v: PAIRS_V }); if (left) return "read";
   const men = (await env.STATS_DB.prepare("SELECT player_id pid, espn_id espn, name, team_espn_id team FROM players WHERE active = 1 AND team_espn_id IS NOT NULL AND espn_id IS NOT NULL ORDER BY player_id").all<Man>()).results.map((m) => ({ ...m, espn: String(m.espn), team: String(m.team) }));
   const c = await env.DB.prepare("SELECT COUNT(*) n, MAX(night) night FROM floor_games WHERE season = ? AND v = ?").bind(season, FLOOR_V).first<{ n: number; night: string | null }>(); if (!c?.night) return read ? "read" : "";
   const hash = men.reduce((h, m) => (Math.imul(h, 31) + m.pid * 101 + +m.team) | 0, 7), sig = `${PAIRS_V}:${FLOOR_V}:${season}:${c.n}:${c.night}:${hash}`; // a trade changes the last part
@@ -152,6 +180,8 @@ export const mainPair = (d: Pairs, team: string): Pair | null => d.pairs.find((p
 export interface Beside { me: Half; mate: Half; pair: Pair }
 /** A man beside each teammate he has numbers with, the bigger scorers first. `team`: today's, so a trade seen here before the next build shows nothing. */
 export const matesOf = (d: Pairs, espn: string, team: string): Beside[] => d.pairs.flatMap((pair) => (pair.team !== team ? [] : pair.a.espn === espn ? [{ me: pair.a, mate: pair.b, pair }] : pair.b.espn === espn ? [{ me: pair.b, mate: pair.a, pair }] : []));
+/** Where his teammates shoot from with and without him, when it changes more than luck. */
+export const shotsAround = (d: Pairs, espn: string, team: string): Help | null => d.help?.find((h) => h.espn === espn && h.team === team) ?? null;
 /** A change in points smaller than this (after the pull) is too often luck to lead with; at 3 it had the same sign in another half of games 82% of the time (fable-check.md). */
 const REAL = 3;
 /** How much his points change without the other man, pulled toward what is usual for a scorer like him, more when the minutes are few. */

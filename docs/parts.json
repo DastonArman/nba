@@ -1165,7 +1165,7 @@
      "ends": "Stays"
     }
    ],
-   "next": "Daston sees the real page. Then the other views he said yes to, one at a time: one player and all his teammates, his teammates' shots, the league list.",
+   "next": "Daston sees his teammates' shots on a real player page. Then the last view he said yes to: the league list.",
    "daston": [
     {
      "day": "2026-12-29",
@@ -1206,6 +1206,16 @@
      "day": "2026-12-29",
      "words": "All three (card)",
      "about": "ways in on a player's, a team's and a game's page, as recommended"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1. Points only, as it is (card)",
+     "about": "his own row beside each teammate, over a switch for shots, FTA and assists (recommended)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1. A table (card)",
+     "about": "his teammates' shots with and without him, over bars and a court, as recommended"
     }
    ]
   },
