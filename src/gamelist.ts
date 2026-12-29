@@ -9,6 +9,7 @@
 import { COMEBACK_JS } from "./comeback";
 import { groupsOf, nowOf, type Groups, type Placed } from "./gamenow";
 import { normBare } from "../stats/src/links";
+import { isHome } from "./house";
 import type { GameRow, LiveGame } from "./live";
 import { isOurs, type Today } from "./picks";
 import type { Star } from "./stars";
@@ -23,7 +24,8 @@ export const tipShort = (iso: string) => new Date(iso).toLocaleTimeString("en-US
 
 const starList = (l: Star[]) => l.map((s) => (s.playing === "out" ? `<s>${esc(s.short)}<u> out</u></s>` : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`)).join(", ");
 
-const nameOf = (who: string) => esc(who[0].toUpperCase() + who.slice(1));
+/** Under a ball: Daston or Deanna by name, a friend as "You", because nobody else's taps are on their list. */
+const nameOf = (who: string) => (isHome(who) ? esc(who[0].toUpperCase() + who.slice(1)) : "You");
 
 type Marked = Partial<Record<string, number>>;
 /** The tap that counts: the last one, whoever made it, so Daston and Deanna always see the same list (his pick "Last tap counts", Dec 29 2026). `taps` come oldest first (src/taps.ts). */

@@ -1,0 +1,75 @@
+/**
+ * What someone without an account sees when they need one: the cards that slide up, the sign-in page, and the button they share. His picks, Dec 29 2026: Google only; asked on a tap on a ball or on the first question, never before;
+ * and every card says that Daston can read what is asked here. Copy rule, his words the same day on a line that counted shows: "I don't like focusing on random numbers like that, that is very AI slop".
+ * `withSignIn` adds the cards to a visitor's page. A page's own script calls `signIn("ask")`, and only a page that needs it has that function.
+ */
+import { iconPath, NAME } from "./appicon";
+import { TOO_MANY, USERS } from "./auth";
+import { PERSON_JS } from "./chatui";
+import { back, esc, nav, page } from "./ui";
+
+/** Google's own mark, in its own colors: their rules for this button ask for it. */
+const G = `<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.400 38 47 32 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-7.900-6.200a24 24 0 0 0 0 21.600l7.900-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.200C6.500 42.600 14.600 48 24 48z"/></svg>`;
+export const FINE = "Daston can read the questions you ask here.";
+/** The button, and the small line under it that says what is happening or what went wrong, so nothing moves. `look` = a way past it. */
+export const googleButton = (kind: string, look = false) => `<button type="button" class="wd g" data-google="${kind}">${G}Continue with Google</button>${look ? `<button type="button" class="lk" data-shut>Look around first</button>` : ""}<p class="fine stat" role="status">${FINE}</p>`;
+
+/** Buttons and rows shared by the cards and the account pages. */
+export const WIDE_CSS = `[id^=sg-]{display:none}.wd{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;border-radius:26px;font-size:16px;font-weight:600;margin-top:12px;padding:0 18px;text-decoration:none;background:var(--fg);color:#fff}.wd.g{background:#fff;color:var(--fg);border:1px solid #c9cfd8}.wd.lt{background:var(--pale);color:var(--fg)}.wd:active{opacity:.6}
+.lk{display:block;width:100%;min-height:48px;margin-top:4px;background:none;color:var(--mut);font-size:16px;font-weight:400;line-height:48px;padding:0;text-align:center;text-decoration:none}main .fine,#sheet .fine{text-wrap:balance;font-size:14px;line-height:20px;min-height:20px;color:var(--mut);text-align:center;margin:14px 0 0;max-width:none}main .fine.bad,#sheet .fine.bad{color:var(--warn)}@media(max-width:350px){main .fine.stat,#sheet .fine.stat{min-height:40px}}`;
+const WEL_CSS = `main:has(.wel){padding-bottom:calc(20px + env(safe-area-inset-bottom))}.wel{display:flex;flex-direction:column;min-height:calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}.wel h1{font-size:36px;line-height:1.12;margin:26px 0 10px}.wel p:not(.fine){font-size:18px;color:var(--body);margin:0}.wel .dn{margin-top:auto;padding-top:28px}.lg{width:132px;height:132px;border-radius:30px;margin-top:min(92px,10vh);display:block}.wel .pick{margin:0 0 12px}.wel p.bad:not(.fine){color:var(--warn);font-size:16px;margin-top:12px}`;
+
+const LOOK = `<button type="button" class="wd" data-shut>Look around</button>`, ANYWAY = `<p>Sign in anyway, and Daston can let you in.</p>`;
+const CARDS: Record<string, [title: string, card: string]> = {
+  ball: ["Sign in to mark games", `<p>Your marks stay on every phone you use.</p>${googleButton("ball")}`],
+  ask: ["Sign in to get your answer", `<p>Your question is saved. The answer starts as soon as you’re in.</p>${googleButton("ask")}`],
+  invited: ["Daston invited you", `<p>Mark games to watch and ask anything about the NBA.</p>${googleButton("invited", true)}`],
+  full: ["This invite is used up", ANYWAY + googleButton("invited", true)],
+  ended: ["This invite has ended", ANYWAY + googleButton("invited", true)],
+  wait: ["Daston has your request", `<p>You can mark games and ask questions once Daston lets you in. Until then, look around.</p>${LOOK}`],
+  gone: ["This account was removed", `<p>You can still look around the site.</p>${LOOK}`],
+  busy: ["Too many people are waiting", `<p>Try again in a few days. Until then, look around.</p>${LOOK}`],
+};
+/** `signIn(kind)` opens a card. What stands after the "#" of the address says how a sign-in ended (src/google.ts). A visitor's ball opens "ball" instead of the card it has without accounts (src/gamelist.ts). */
+const signJs = (waiting: boolean) => `const signIn=(()=>{${PERSON_JS}const WAIT=${waiting},line=()=>document.querySelector("#sheet[open] .fine")||document.querySelector("main .fine"),say=(t,bad)=>{const f=line();if(f){f.textContent=t;f.classList.toggle("bad",!!bad)}},FAIL="Google didn’t finish signing you in. Try again.";
+const show=(k,bad)=>{const b=document.getElementById("sg-"+(WAIT&&k!=="gone"&&k!=="busy"?"wait":k));if(b)b.click();if(bad)say(FAIL,1)};let busy=0;
+when(document,"click",async e=>{if(e.target.closest?.("[data-shut]"))return document.querySelector("#sheet .grab").click();const b=e.target.closest?.("[data-google]");if(!b||busy)return;busy=1;b.disabled=true;const was=${JSON.stringify(FINE)};
+const ask=()=>fetch("/auth/google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind:b.dataset.google,back:location.pathname})});
+try{let r=await ask(),j=await r.json().catch(()=>({}));if(j.check){const ok=await person(j.check,b.parentNode);say(was);if(ok){r=await ask();j=await r.json().catch(()=>({}))}else j={error:"Couldn’t check that you’re a person. Try again."}}if(j.to){location.href=j.to;return}say(j.error||"Something went wrong. Try again.",1)}catch(x){say("Couldn’t reach the site. Check your signal.",1)}busy=0;b.disabled=false});
+when(window,"pageshow",()=>{busy=0;document.querySelectorAll("[data-google]").forEach(b=>{b.disabled=false})});
+document.querySelector("main").addEventListener("click",e=>{if(e.target.closest(".vm [data-sheet]")){e.stopPropagation();show("ball")}});
+const h=/^#(?:(fail)-)?(ball|ask|invited|page|full|ended|wait|gone|busy)$/.exec(location.hash);if(h){history.replaceState(history.state,"",location.pathname+location.search);show(h[2],h[1])}
+return show})();`;
+
+/** A visitor's page with the cards in it. The page's own script and rules (src/door.ts) stay as they were: the cards' script joins it, under the same nonce. */
+export async function withSignIn(res: Response, waiting: boolean): Promise<Response> {
+  const html = await res.text(), nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1]; if (!nonce || !html.includes('<div class="nav">')) return new Response(html, res);
+  const cards = Object.entries(CARDS).map(([k, [t, c]]) => `<button type="button" id="sg-${k}" data-sheet hidden></button><template><h3>${t}</h3>${c}</template>`).join(""), open = `<script data-page nonce="${nonce}">app.run(({when,every,redo})=>{`, js = signJs(waiting), at = html.lastIndexOf(open);
+  const body = at < 0 ? html.replace(/<\/body><\/html>$/, () => `${open}${js}\n})</script></body></html>`) : html.slice(0, at + open.length) + js + html.slice(at + open.length);
+  return new Response(body.replace("</style></head>", () => `${WIDE_CSS}</style></head>`).replace("</main>", () => `${cards}</main>`), res);
+}
+/** The page an invite opens: home with a card on it, at home's own address, so the invite isn't left in the address bar or in the next link someone copies. */
+export async function invited(res: Response, card: "invited" | "full" | "ended"): Promise<Response> {
+  const html = await res.text(), nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1] ?? "";
+  const r = new Response(html.replace('<meta charset="utf-8">', () => `<meta charset="utf-8"><script nonce="${nonce}">history.replaceState(null,"","/#${card}")</script>`).replace(/(<meta property="og:title" content=")[^"]*/, (_, a) => `${a}Daston invited you to ${NAME}`), res);
+  r.headers.set("referrer-policy", "no-referrer"); return r;
+}
+
+const SHIM = "const when=(t,e,f)=>t.addEventListener(e,f);", top = (h1: string, more = "") => `<div class="wel"><img class="lg" src="${iconPath(180)}" alt=""><h1>${h1}</h1>${more}<div class="dn">`;
+/** The sign-in page once friends have accounts. `pw` = Daston and Deanna's way in, behind a small link. */
+export function signInPage(o: { pw?: boolean; err?: string; who?: string } = {}): Response {
+  const css = WIDE_CSS + WEL_CSS, link = NAME;
+  if (o.err === TOO_MANY) return page("Sign in", `${top("Too many tries", "<p>Wait 15 minutes, then try again.</p>")}<a class="wd" href="/">Look around</a></div></div>`, { css, link, status: 429 });
+  if (!o.pw) return page("Sign in", `${top(`Sign in to ${NAME}`)}${googleButton("page")}<a class="lk" href="/login?pw=1">Use a password</a><a class="lk" href="/privacy">Privacy</a></div></div>`, { css, link, script: `${SHIM}${signJs(false)}` });
+  return page("Sign in", `${top(`Sign in to ${NAME}`)}<form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}"${(o.who ? o.who === u.id : !i) ? " checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password" autofocus required>${o.err ? `<p class="bad" role="alert">${esc(o.err)}</p>` : ""}<button class="wd">Sign in</button></form><a class="lk" href="/login">Continue with Google</a></div></div>`, { css, link });
+}
+
+/** What we keep about a friend, in plain words. Google's sign-in needs a page like this that opens for everyone (read Dec 29 2026), so it doesn't wait for the accounts switch. Every line is checked against the code: change it when what we keep changes. No contact address, because that is Daston's to give. */
+export const privacyPage = () => page("Privacy", `${nav("none")}${back("/", "Back")}<h1>Privacy</h1>
+<p>Looking around needs no account. There are no ads.</p>
+<h2>If you sign in</h2><p>Google gives us your name and an ID, which we keep scrambled. We don’t ask for your email, and we never see your password.</p><p>We keep your questions, their answers and the games you mark. Daston can read the questions.</p>
+<h2>Who else gets your questions</h2><p>Your questions go to OpenAI or Anthropic, whose AI writes the answers. Cloudflare runs the site.</p>
+<h2>Without an account</h2><p>A cookie with a random ID stays on your phone for up to 180 days. A question asked without an account is saved with that ID. We keep a scrambled network address for a short time, to stop abuse.</p>
+<h2>Deleting your account</h2><p>You can do it on your Account page. Your name, marks, questions and answers leave the site, and backup copies are gone within 6 months. If Daston removed you, you can’t sign in to do it, so ask him.</p>
+<h2>Using the site</h2><p>It’s free, made by fans for friends, and not part of the NBA. Answers can be wrong.</p>
+<p class="sub">Last changed Dec 29, 2026</p>`, { link: `Privacy on ${NAME}` });

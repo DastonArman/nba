@@ -4,7 +4,9 @@ import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { renderBrief, BRIEF_CSS } from "../src/brief";
-import { accountPage, askPage, questionPage } from "../src/chatui";
+import { appFile, iconPath } from "../src/appicon";
+import { accountPages } from "./account-pages";
+import { askPage, questionPage } from "../src/chatui";
 import { alertPanel } from "../src/alerts";
 import { startFrom } from "../src/askstart";
 import { askFixture } from "./ask-fixture";
@@ -83,8 +85,9 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   db.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT)"); db.prepare("INSERT INTO kb_report VALUES ('stars:night:20261226', ?)").run(JSON.stringify({ at: "", report: null, teams: { ...today.stars, "5": [star("Mitchell"), star("Harden"), star("Jarrett Allen"), star("Mobley")] } }));
   const last = await lastNight(env, "2026-12-27", false, "daston"); if (!last.includes(">Last night<")) throw new Error("no last night drawn");
   db.exec("INSERT INTO jobs_settings VALUES ('alerts','on')");
+  fs.mkdirSync(`${process.argv[2]}/f`, { recursive: true }); fs.writeFileSync(`${process.argv[2]}${iconPath(180)}`, Buffer.from(await appFile(iconPath(180))!.arrayBuffer())); // the logo on the sign-in page
   const pages: Record<string, Response> = {
-    account: accountPage({ id: "daston", name: "Daston" }, [{ id: "daston", name: "Daston", has: true }, { id: "deanna", name: "Deanna", has: true }], "", await alertPanel(env)),
+    ...(await accountPages(async () => homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, null, "", days(NIGHTS[0])), last, "2026-12-27"), () => askPage({ id: "v:new", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture())), await alertPanel(env))),
     lastnight: await nightPage(env, "2026-12-26", false, "daston"),
     homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best, days(NIGHTS[0])), last, "2026-12-27"),
     // 1:30 AM, the last game is over: still tonight

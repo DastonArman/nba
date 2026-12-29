@@ -225,15 +225,17 @@ export const ASK_BOX_CSS = `${TAIL_CSS}#box{box-sizing:border-box;margin-top:28p
 @media(max-width:350px){.bh h2{font-size:18px}.sug button{font-size:16px}}`;
 /** `.room` (a screen of space under the questions) is there while someone is asking: from the Ask tab (`jump` in src/app.ts) or the first question, until the box is out of sight with no answer in it. `#talk` always keeps just enough to show, above the bottom bar, that an answer has started.
  * Runs inside the page's script after \`el\` (#live). \`PERSON\` from chatui.ts must come first. Answers open under the questions, so what was tapped stays put; a second tap on the same question closes it. */
-export const ASK_BOX_JS = `const talk=()=>el.querySelector("#talk"),mk=(t,c,x)=>{const n=document.createElement(t);if(c)n.className=c;if(x)n.textContent=x;return n};
+export const ASK_BOX_JS = `const KEPT="nbaAskGame";const talk=()=>el.querySelector("#talk"),mk=(t,c,x)=>{const n=document.createElement(t);if(c)n.className=c;if(x)n.textContent=x;return n};
 when(window,"scroll",()=>{const b=el.querySelector("#box.room");if(b&&b.getBoundingClientRect().top>innerHeight&&!talk().firstChild)b.classList.remove("room")});
-const say=async(q,tapped)=>{el.querySelector("#box").classList.add("room");const T=talk(),cur=T.querySelector(".one");if(cur){if(cur.dataset.wait)return;if(tapped&&cur.dataset.q===q){cur.remove();return}const d=mk("details","old");d.append(mk("summary","",cur.dataset.q),...cur.childNodes);if(d.querySelector(".ab"))cur.replaceWith(d);else cur.remove()}
+const say=async(q,tapped)=>{if(typeof signIn!=="undefined"){try{localStorage.setItem(KEPT,JSON.stringify({id:el.querySelector("#box").dataset.id,q,at:Date.now()}))}catch(e){}return signIn("ask")}el.querySelector("#box").classList.add("room");const T=talk(),cur=T.querySelector(".one");if(cur){if(cur.dataset.wait)return;if(tapped&&cur.dataset.q===q){cur.remove();return}const d=mk("details","old");d.append(mk("summary","",cur.dataset.q),...cur.childNodes);if(d.querySelector(".ab"))cur.replaceWith(d);else cur.remove()}
 const o=mk("div","one"),st=mk("p","stat","Looking at the game");o.dataset.q=q;o.dataset.wait="1";o.append(mk("p","aq",q),st);T.prepend(o);const tl=lionTail(st,40);const slow=setTimeout(()=>{st.textContent="Still looking"},8000);
 const send=()=>fetch("/api/live/ask",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:el.querySelector("#box").dataset.id,q})});let msg="Couldn’t reach the site. Check your signal.";
 try{let r=await send(),j=await r.json().catch(()=>({}));if(j.check&&await person(j.check,o)){r=await send();j=await r.json().catch(()=>({}))}if(r.status===401){location.href="/";return}if(r.ok&&j.html){o.innerHTML=j.html;msg=""}else msg=j.error||"Something went wrong. Try again."}catch(e){}
 clearTimeout(slow);tl.drop();delete o.dataset.wait;if(msg){st.textContent=msg;st.classList.add("warn");if(!st.isConnected)o.append(st)}};
 el.addEventListener("submit",e=>{if(!e.target.matches(".askf"))return;e.preventDefault();const i=e.target.querySelector("input"),q=i.value.trim();if(q.length<3||talk().querySelector("[data-wait]"))return;i.value="";document.activeElement.blur();say(q)});
 el.addEventListener("click",e=>{const b=e.target.closest(".sug button");if(b)say(b.dataset.q,true)});
+// back with an account: the question that asked for it (src/signin.ts)
+if(typeof signIn==="undefined"&&el.querySelector("#box"))try{const h=JSON.parse(localStorage.getItem(KEPT)||"null");if(h&&h.id===el.querySelector("#box").dataset.id){localStorage.removeItem(KEPT);if(Date.now()-h.at<9e5){el.querySelector("#box").scrollIntoView();say(h.q)}}}catch(e){}
 `;
 
 /* ---------- the route ---------- */

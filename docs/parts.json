@@ -665,12 +665,25 @@
    "kind": "page",
    "state": "meets",
    "next": "Try it on a real phone with a saved password.",
-   "files": ["src/auth.ts", "src/chatui.ts", "src/ui.ts"],
+   "files": ["src/auth.ts", "src/account.ts", "src/ui.ts"],
    "pages": ["/login", "/logout", "/account"],
-   "tests": ["scripts/security-test.mjs"],
+   "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs", "scripts/security-test.mjs"],
    "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit."
+   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit. Dec 29, later: Account is one short list, each row a page of its own (his pick \"Build the rest as drawn\"). Every page drawn at 390 and 320 px and looked at; a password change, the list of sign-ins and a sign-out tried in Chromium on a local copy."
+  },
+  {
+   "id": "friends",
+   "name": "Friends' accounts",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-29",
+   "bar": 1,
+   "proof": "Not switched on yet (jobs_settings accounts). 110 tests: 20 people at once on a link for 3 let in 3, 12 kinds of false note from Google refused, a friend finds nothing at any private page. The whole way in was walked in Chromium on a local copy with a pretend Google: link, question, waiting, let in, removed, deleted.",
+   "next": "Real Google and a real iPhone, from Safari and from the home screen app: neither has been tried. Then the welcome an invited friend sees, which is his to pick.",
+   "files": ["src/people.ts", "src/google.ts", "src/signin.ts"],
+   "pages": ["/join", "/privacy"],
+   "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs"]
   },
   {
    "id": "admin",
