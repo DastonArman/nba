@@ -63,12 +63,17 @@ export async function embedBatch(env: Env): Promise<{ action: string; more: bool
   return { action: `embedded ${rows.length} (${rows[0].kind}), ${((stored + rows.length) * DIMS / 1e6).toFixed(2)}M dims stored`, more: rows.length === BATCH };
 }
 
+/** A search looks a query up by meaning twice, in the notes and in the spoken words: it is turned into numbers once for both. Null when that can't be done. */
+export async function embedQuery(env: Env, query: string): Promise<number[] | null> {
+  const ai = aiOf(env); if (!ai) return null;
+  try { return (await ai.run(EMBED_MODEL, { text: [query.slice(0, 500)] }))?.data?.[0] ?? null; } catch { return null; }
+}
+
 /** Meaning hits for a query, best first: [{ key: 'b12', score, kind, ref }]. Empty list when Vectorize or AI is unavailable. */
-export async function meaningHits(env: Env, query: string, k = 12): Promise<{ key: string; score: number; kind: string; ref: number; item_id: number }[]> {
-  const ai = aiOf(env), vec = (env as any).VEC; if (!ai || !vec) return [];
+export async function meaningHits(env: Env, query: string, k = 12, numbers?: Promise<number[] | null>): Promise<{ key: string; score: number; kind: string; ref: number; item_id: number }[]> {
+  const vec = (env as any).VEC, at = vec ? await (numbers ?? embedQuery(env, query)) : null; if (!at) return [];
   try {
-    const out = await ai.run(EMBED_MODEL, { text: [query.slice(0, 500)] });
-    const res = await vec.query(out.data[0], { topK: k, returnMetadata: "all" });
+    const res = await vec.query(at, { topK: k, returnMetadata: "all" });
     await env.DB.prepare("INSERT INTO kb_embed_usage (day, neurons, queries) VALUES (?, 0, 1) ON CONFLICT(day) DO UPDATE SET queries = queries + 1").bind(day()).run().catch(() => undefined);
     const hits: { key: string; score: number; kind: string; ref: number; item_id: number }[] = (res.matches ?? []).map((m: any) => ({ key: String(m.id), score: m.score, kind: m.metadata?.k, ref: m.metadata?.r, item_id: m.metadata?.i as number }));
     // vectors of hidden builds (staging, pending_vec, retired) or legacy-excluded episodes are never served

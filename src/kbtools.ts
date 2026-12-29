@@ -64,7 +64,7 @@ async function lookupEntity(env: Env, a: any) {
 }
 
 // "+p.id" below keeps SQLite from looking up every matching id once per episode: 1.7M rows read and 0.6 s without it, 0.1M and 0.02 s with it, same results (Dec 22 2026).
-export async function queryPositions(env: Env, a: any, withCoverage = true) {
+export async function queryPositions(env: Env, a: any, withCoverage = true, /** false: the other side of the argument is not looked up */ dissent = true) {
   const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 1), 15), offset = (() => { try { const m = atob(String(a.cursor ?? "")).match(/^o:(\d{1,5})$/); return m ? +m[1] : 0; } catch { return 0; } })();
   const w = ["p.variant='main'", await visibleCond(env, "i")], b: unknown[] = [];
   if (a.include_held !== true) w.push("p.status != 'held'");
@@ -90,7 +90,7 @@ export async function queryPositions(env: Env, a: any, withCoverage = true) {
     judge_status: r.status === "ok" && r.judge_entailed && r.judge_version !== "noquote" ? "verified" : "unverified",
     ...(r.judge_entailed === "partial" ? { note: "summary may overstate; rely on the quotes" } : {}),
     quotes: qs.filter((q) => q.position_id === r.id).map((q) => ({ segment_id: q.segment_id, speaker: q.speaker, role: q.role, text: q.quote, link: link(r.url, q.start_s) })) }));
-  const counter_views = a.entity && !a.polarity && results.length ? await counterViews(env, a, page, w.slice(0, 2)) : [];
+  const counter_views = dissent && a.entity && !a.polarity && results.length ? await counterViews(env, a, page, w.slice(0, 2)) : [];
   return { ...(withCoverage ? { coverage: await coverage(env) } : {}), note: POS_NOTE, returned: results.length, next: rows.length > limit ? btoa(`o:${offset + limit}`) : null, results, ...(counter_views.length ? { counter_views, counter_views_note: "Positions on the same entity and facet, in the same date range, that do NOT share the stance of most results above (opposite or mixed, hedged included). Report dissent next to the take it disputes; do not drop it." } : {}) };
 }
 
