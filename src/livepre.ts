@@ -227,9 +227,9 @@ function outLine(out: OutRow[], s: S): string {
 /** Both teams' absences as table rows: the one place a page says who is out. */
 const outRows = (out: OutRow[], g: { away: Side; home: Side }) => table((["away", "home"] as const).map((s) => row("", `<b>${esc(g[s].abbr)}</b> ${outLine(out, s)}`)).join(""));
 const table = (rows: string) => (rows ? `<div class="why"><table>${rows}</table></div>` : ""), sec = (t: string, html: string) => (html ? `<div class="sec">${t}</div>${html}` : "");
-/** The list with what each absence costs (src/injurycost.ts), before tip only. Null = the words above. */
+/** The list with pictures and what it does to each team's rank (src/injurycost.ts), before tip only. Null = the words above. */
 export type Costs = (out: OutRow[]) => string | null;
-const outPart = (out: OutRow[], g: { away: Side; home: Side }, costs?: Costs) => { const c = costs?.(out); return c ? sec("Who’s out, and the points it costs", c) : sec("Who’s out", outRows(out, g)); };
+const outPart = (out: OutRow[], g: { away: Side; home: Side }, costs?: Costs) => { const c = costs?.(out); return c ? sec("Who’s out", c) : sec("Who’s out", outRows(out, g)); };
 /** The same list for a game with no read yet. */
 export async function whosOut(env: Env, g: { away: Side; home: Side }, now = new Date(), costs?: Costs): Promise<string> {
   if (!env.STATS_DB) return "";
