@@ -49,7 +49,7 @@ const rank = (vals: number[], v: number, high: boolean) => 1 + vals.filter((x) =
     for (const [k, name] of PAIRS) ok(Math.abs(b.v[bk[k] ?? k] - (x as any)[k]) < 1e-9, `Team ${i} ${name}: the brief uses the shared number`);
     const q: any = await queryTeam(env.STATS_DB, { team: `Team ${i}`, season: "2026-27" }, now);
     const said = (side: string, label: string) => (q.ok ? q.four_factors[side].find((f: any) => f.label === label)?.value : null), r1 = (v: number) => Math.round(v * 10) / 10;
-    ok(said("offense", "TOV%") === r1(x.tov) && said("defense", "Opp TOV% (forced)") === r1(x.otov) && said("offense", "OREB%") === r1(x.oreb) && said("offense", "eFG%") === r1(x.efg) && q.ratings[0].value === r1(x.net), `Team ${i}: chat says the shared numbers`);
+    ok(said("offense", "TOV%") === r1(x.tov) && said("defense", "Opp TOV% (forced)") === r1(x.otov) && said("offense", "OREB%") === r1(x.oreb) && said("offense", "TS%") === r1(x.ts) && said("defense", "Opp TS%") === r1(x.ots) && q.ratings[0].value === r1(x.net), `Team ${i}: chat says the shared numbers`);
     const place = (side: string, label: string) => (q.ok ? q.four_factors[side].find((f: any) => f.label === label)?.rank : null), lr = (L.teams.find((t) => t.name === `Team ${i}`) as any).rank;
     ok(q.ok && q.ratings[0].rank === `#${lr.net} of 30 teams` && q.ratings[2].rank === `#${lr.def} of 30 teams` && place("offense", "TOV%") === `#${lr.tov} of 30 teams` && place("defense", "Opp TOV% (forced)") === `#${lr.otov} of 30 teams`, `Team ${i}: chat and the brief give the same ranks`);
   }

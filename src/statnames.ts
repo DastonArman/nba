@@ -10,7 +10,9 @@ export type Named = readonly [name: string, means: string];
 /** The words over the two lists. */
 export const HEADS = ["Strengths", "Weaknesses"] as const;
 const OPP = (name: string) => `Opp. ${/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name}`, POSS = "Ranked per 100 possessions, so extra minutes don’t help him.";
-const RIM = "Rim FG%", RIM_SHOTS = "Rim attempts", TWOS = "Non-rim 2P%", FTA = "FT attempts", TS = "TS%";
+const RIM = "Rim FG%", RIM_SHOTS = "Rim attempts", TWOS = "Non-rim 2P%", FTA = "FT attempts";
+/** Shooting, everywhere on the site: never eFG% beside it. */
+export const TS = "TS%";
 
 export const PLAYER = {
   pts: ["Points", `Points he scores. ${POSS}`], ts: [TS, "True shooting. What he makes of his shots, with threes and free throws counted. An average regular is near 58%."], self: ["% of points self-created", "The share of his points from made shots that came without a teammate’s assist. Free throws aren’t counted."],
