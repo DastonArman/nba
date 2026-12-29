@@ -983,6 +983,20 @@
    "proof": "First night, Dec 27: all 12 games got a margin before tip. The favorite won 7 of 12, and the margin missed by 14 points on average; two blowouts (Oklahoma City at Houston, Atlanta at San Antonio) made up nearly half of that. One night is too few to judge the formula. Dec 28: all 4 saved. Dec 29: Fable's check. An independent rebuild of the ratings matches the live code on all 481 games, and the Python harness behind the earlier tests uses the same rule. One gap found and fixed (formula 4): a man's missed games were added back only from the day he first counted as a regular, so a star back from a long absence was left out of the margin in his first games back and mostly after. Now who counts is judged with everything known today. Five seasons, 5,356 games, against the old rule: squared error -0.68 +/- 0.42, lower in four of five. Also seen, not changed: an absence may cost three quarters to nine tenths of a player's rating (0.05 points of typical miss, short of its bar; this season's 321 games can't tell)."
   },
   {
+   "id": "win-chance",
+   "name": "Chance to win, before tip",
+   "kind": "data",
+   "state": "meets",
+   "estimates": [{"what": "Our own number. Tested on 6,584 games of six seasons with stand-in player ratings and who really played: said 70 to 75%, won 72%; said 80 to 85%, won 84%. The betting line is better (typical gap 8 points of chance), and ESPN's chance at tip is level with ours only once both teams have 10 games", "since": "2026-12-29", "ends": "When about 300 saved margins have a result, late January: check them with the live formula alone"}],
+   "next": "Around Jan 25, 2027, compare the saved chances with results and with ESPN's at tip. If the players-first margin wins its own test, it feeds this too.",
+   "files": ["src/winchance.ts"],
+   "tests": ["scripts/winchance-test.ts"],
+   "bar": 1,
+   "checked": "2026-12-29",
+   "daston": [{"day": "2026-12-29", "words": "Pregame win chance, shot map are stuff to start", "about": "building it"}],
+   "proof": "400 games of 2026-27 with the live formula: the best spread is 15.25, anything from 13.25 to 18.25 fits about as well, and past seasons say 13.75. The site uses 14. His pick from mocks, Dec 29: only on the game page, home stays as it is. The page was drawn from saved data at 390 and 320 px; not seen on a real iPhone yet."
+  },
+  {
    "id": "injuries",
    "name": "Injury reports",
    "kind": "data",

@@ -23,6 +23,7 @@ import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
 import { lastNight, nightResults, nightTitle, reasonRows, storyLast, storyNames, storyPlayers, storySources, STORY_CSS } from "./gamestoryview";
+import { chanceOf, chanceRow, readMargin } from "./winchance";
 import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { TEAM, TS, type Named } from "./statnames";
@@ -556,7 +557,7 @@ function headline(g: LiveGame, story: GameStory | null): { head: string; under: 
 /** A hyphenated word in a headline stays on one line. */
 const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `<span class="nb">${x}</span>`);
 /** Before tip: the read and the season, cut up for the three tabs. `head` is plain text. */
-export interface Before { head: string; sheet: string; game: string; teams: string; players: string }
+export interface Before { head: string; /** the line over the headline: each team's chance to win */ over?: string; sheet: string; game: string; teams: string; players: string }
 const NAMED = Object.fromEntries((Object.entries({ rim: SPOTS.rim, rest: REST, twos: "Twos", three: SPOTS.three, ft: SPOTS.ft, to: "Turnovers", orb: ORB })).map(([k, n]) => [k, [n, MEANS[n]]])) as unknown as Record<"rim" | "rest" | "twos" | "three" | "ft" | "to" | "orb", Named>;
 /** The refreshable part of a game page: the score and three tabs (src/gamesheet.ts), each thing always in the same tab and in the same order. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = ""): string {
@@ -564,7 +565,7 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<a class="tm" href="${teamHref(g[s].abbr)}">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></a>` : s === "away" ? `<a class="tm" href="${teamHref(g.away.abbr)}">${teamDot(ink.away)}${esc(nick(g.away))}</a><strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong>` : `<strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong><a class="tm" href="${teamHref(g.home.abbr)}">${esc(nick(g.home))}${teamDot(ink.home)}</a>`;
   let part: Record<"game" | "teams" | "players", string>;
-  if (g.state === "pre") { const b = typeof pre === "string" ? { head: "", sheet: "", game: pre, teams: "", players: "" } : pre; part = { game: (b.head ? headSpace(b.head, "", whole) : "") + b.sheet + b.game, teams: b.teams, players: b.players }; }
+  if (g.state === "pre") { const b = typeof pre === "string" ? { head: "", sheet: "", game: pre, teams: "", players: "" } : pre; part = { game: (b.head || b.over ? headSpace(b.head, b.over ?? "", whole) : "") + b.sheet + b.game, teams: b.teams, players: b.players }; }
   else {
     const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null), st = g.state === "post" ? story : null;
     // the written explanation takes the place of the automatic reasons, which it was written from
@@ -710,8 +711,8 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
     } else if (st?.status === "failed" && g.state !== "post") note = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
     if (before) {
       const p = has && readParts(has, g, opts.visitor, costs, !!plan), m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(p?.verdict ?? "");
-      const [places, out] = await Promise.all([seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), p ? p.out : whosOut(env, g, now, costs).catch((e) => { console.warn("who's out:", e); return ""; })]);
-      return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", sheet: placeSheet(g, places ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + note + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
+      const [places, margin, out] = await Promise.all([seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), readMargin(env.DB, id).catch(caught("chance to win")), p ? p.out : whosOut(env, g, now, costs).catch((e) => { console.warn("who's out:", e); return ""; })]);
+      return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", over: chanceRow(chanceOf(margin, g)), sheet: placeSheet(g, places ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + note + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
     return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note) };
   } catch (e) { return { html: errBox(e) }; }
