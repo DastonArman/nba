@@ -178,14 +178,12 @@ export interface Story { title: string; href: string; pid: number; without: numb
 /** "With and without" (src/withpage.ts): the man its lead story is about, beside the teammate he plays without. */
 export const withTile = (d: Stories | null): Story[] => { const s = d?.stories.find((q) => q.b); return s ? [{ title: "With and without", href: "/stats/with", pid: s.a.pid, without: s.b!.pid, team: s.team }] : []; };
 
-/** A view that only needs its name and a picture. The pictures of these two are his to pick. */
+/** A view that only needs its name and a picture. Its picture is his to pick: the crossing lines for Most changed, the best rim defender's face for Rim defense (Dec 29 2026). */
 export interface Tile { title: string; href: string; picture: string }
 /** Last season on the left, this one on the right: one goes up, one goes down. */
-export const SLOPES = `<svg width="86" height="62" viewBox="0 0 86 62" aria-hidden="true" fill="none" stroke-linecap="round" stroke-width="5"><path d="M10 14L76 48" stroke="#8db9e4"/><path d="M10 48L76 14" stroke="#f0893c"/><g stroke="none"><circle cx="10" cy="14" r="7" fill="#8db9e4"/><circle cx="76" cy="48" r="7" fill="#8db9e4"/><circle cx="10" cy="48" r="7" fill="#f0893c"/><circle cx="76" cy="14" r="7" fill="#f0893c"/></g></svg>`;
-/** A hand over the rim. */
-export const RIM_HAND = `<svg width="80" height="66" viewBox="0 0 80 66" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 48l5 16M58 48l-5 16M34 49l3 15M46 49l-3 15M24 55l13 9M56 55l-13 9" stroke="#aab2be" stroke-width="2.2"/><path d="M27 26V14M34.500 24V8M42 24V7M49.500 26V12" stroke="#2a3140" stroke-width="6.400"/><path d="M57 32l5-7" stroke="#2a3140" stroke-width="6.400"/><path d="M24 26h29l4 5-5 12a5 5 0 0 1-5 3H31a6 6 0 0 1-6-5z" fill="#2a3140"/><path d="M16 48h48" stroke="#f0893c" stroke-width="6"/></svg>`;
-export const changedTile = (d: Changed | null, picture = SLOPES): Tile[] => (d?.stories.length ? [{ title: "Most changed", href: "/stats/changed", picture }] : []);
-export const rimTile = (d: Rim | null, picture = RIM_HAND): Tile[] => (d ? [{ title: "Rim defense", href: "/stats/rim", picture }] : []);
+const SLOPES = `<svg width="86" height="62" viewBox="0 0 86 62" aria-hidden="true" fill="none" stroke-linecap="round" stroke-width="5"><path d="M10 14L76 48" stroke="#8db9e4"/><path d="M10 48L76 14" stroke="#f0893c"/><g stroke="none"><circle cx="10" cy="14" r="7" fill="#8db9e4"/><circle cx="76" cy="48" r="7" fill="#8db9e4"/><circle cx="10" cy="48" r="7" fill="#f0893c"/><circle cx="76" cy="14" r="7" fill="#f0893c"/></g></svg>`;
+export const changedTile = (d: Changed | null): Tile[] => (d?.stories.length ? [{ title: "Most changed", href: "/stats/changed", picture: SLOPES }] : []);
+export const rimTile = (d: Rim | null): Tile[] => (d?.men.length ? [{ title: "Rim defense", href: "/stats/rim", picture: faces([d.men[0]]) }] : []);
 
 type Ranked = Awaited<ReturnType<typeof readRankings>>;
 const teamsOf = (d: Ranked, p: People | null) => { const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []); return (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" }); };
