@@ -6,6 +6,7 @@ Backs up every database each night, and mails when something breaks. It is its o
 
 - **When:** from 09:00 UTC (4 AM ET), one run every 10 minutes until all databases are done. A run that is cut off carries on in the next one.
 - **Where:** private R2 bucket `nba-backups`. `done/<database>/<day>` exists only when that day's backup is complete. The files and `manifest.json` (tables, counts, fingerprints) are under `db/<database>/<day>/`.
+- **When a table can't be read:** everything else is still saved, and after three failed tries (half an hour) an email names the table. Tables made `WITHOUT ROWID` are read by their key.
 - **Kept:** the last 7 backups, 5 Sundays and 6 first-of-the-months.
 - **Back up now:** put any object at `state/backup-now`. It starts within 10 minutes, if today has no backup yet.
 

@@ -48,12 +48,14 @@ function plan(m: Manifest, db: D1Database, b: R2Bucket, j: Job): (() => Promise<
   for (const n of parentsFirst) for (const c of byName.get(n)!.chunks) steps.push(async () => {
     const cols = byName.get(n)!.cols, late = new Set(m.schema.late[n]?.map((x) => cols.indexOf(x) + 1));
     // OR REPLACE: a file that was cut off halfway is simply written again
-    const ins = db.prepare(`INSERT OR REPLACE INTO ${q(n)} (rowid, ${cols.map(q).join(", ")}) VALUES (?${", ?".repeat(cols.length)})`);
-    await each(n, c.key, (r) => { j.rows++; return ins.bind(...r.map((v, i) => late.has(i) ? null : v)); });
+    const plain = byName.get(n)!.key, names = [...(plain ? [] : ["rowid"]), ...cols.map(q)];
+    const ins = db.prepare(`INSERT OR REPLACE INTO ${q(n)} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`);
+    await each(n, c.key, (r) => { j.rows++; return ins.bind(...r.map((v, i) => late.has(i) ? null : v).slice(plain ? 1 : 0)); });
   });
   for (const [n, late] of Object.entries(m.schema.late)) for (const c of byName.get(n)!.chunks) steps.push(() => {
-    const at = late.map((x) => byName.get(n)!.cols.indexOf(x) + 1), up = db.prepare(`UPDATE ${q(n)} SET ${late.map((x) => `${q(x)} = ?`).join(", ")} WHERE rowid = ?`);
-    return each(n, c.key, (r) => at.some((i) => r[i] !== null) ? up.bind(...at.map((i) => r[i]), r[0]) : null);
+    const { cols, key } = byName.get(n)!, at = late.map((x) => cols.indexOf(x) + 1), id = key ? key.map((k) => cols.indexOf(k) + 1) : [0];
+    const up = db.prepare(`UPDATE ${q(n)} SET ${late.map((x) => `${q(x)} = ?`).join(", ")} WHERE ${(key?.map(q) ?? ["rowid"]).map((k) => `${k} = ?`).join(" AND ")}`);
+    return each(n, c.key, (r) => at.some((i) => r[i] !== null) ? up.bind(...at.map((i) => r[i]), ...id.map((i) => r[i])) : null);
   });
   steps.push(async () => { for (const s of m.schema.seq) await db.prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = ?").bind(s.seq, s.name).run(); });
   for (const sql of [...m.schema.indexes, ...m.schema.views]) steps.push(() => run(sql.replace(/^CREATE (UNIQUE )?INDEX(?! IF NOT EXISTS)/i, "CREATE $1INDEX IF NOT EXISTS").replace(/^CREATE VIEW(?! IF NOT EXISTS)/i, "CREATE VIEW IF NOT EXISTS")));

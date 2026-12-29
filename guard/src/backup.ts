@@ -41,17 +41,24 @@ async function remove(b: R2Bucket, db: string, day: string) {
   for (;;) { const r = await b.list({ prefix: base(db, day) }); if (!r.objects.length) return; await b.delete(r.objects.map((o) => o.key)); }
 }
 
-/** Back up one database for one day, or carry on with it. Returns the manifest once it is complete, null when time ran out. */
+/** What stands in the way of a database's backup, for the alarm (watch.ts). Gone once a backup finishes. */
+export interface Failing { day: string; tries: number; error: string }
+export const failingKey = (db: string) => `state/failing-${db}.json`;
+
+/** Back up one database for one day, or carry on with it. Returns the manifest once it is complete, null when time ran out. A table that can't be read doesn't stop the ones after it: they are saved, and then it throws, naming the table. */
 export async function backup(env: Env, name: DbName, day: string, stopAt = Infinity): Promise<Manifest | null> {
   const b = env.BACKUPS, db = env[DATABASES[name]], pre = base(name, day);
   const st = (await getJson<{ started: string; schema: Schema; tables: TableDump[]; stored: number }>(b, `${pre}progress.json`))?.v
     ?? { started: new Date().toISOString(), schema: await readSchema(db), tables: [], stored: 0 };
+  const broken: string[] = [];
   for (const t of st.schema.order) {
     if (st.tables.some((x) => x.name === t)) continue;
     if (Date.now() > stopAt) return null;
-    st.tables.push(await dumpTable(db, t, async (n, text) => { const gz = await gzip(text), key = `${pre}${t}/${String(n).padStart(4, "0")}.jsonl.gz`; await b.put(key, gz); st.stored += gz.byteLength; return key; }));
+    try { st.tables.push(await dumpTable(db, t, async (n, text) => { const gz = await gzip(text), key = `${pre}${t}/${String(n).padStart(4, "0")}.jsonl.gz`; await b.put(key, gz); st.stored += gz.byteLength; return key; })); }
+    catch (e) { broken.push(`table ${t}: ${String(e).slice(0, 200)}`); continue; }
     await putJson(b, `${pre}progress.json`, st);
   }
+  if (broken.length) throw new Error(broken.join("; "));
   const sum = (f: (t: TableDump) => number) => st.tables.reduce((a, t) => a + f(t), 0);
   const m: Manifest = { v: 1, db: name, day, started: st.started, finished: new Date().toISOString(), schema: st.schema, tables: st.tables, rows: sum((t) => t.rows), bytes: sum((t) => t.chunks.reduce((a, c) => a + c.bytes, 0)), stored: st.stored };
   await putJson(b, `${pre}manifest.json`, m);
@@ -69,14 +76,22 @@ export async function backupTick(env: Env, t = Date.now()): Promise<string[]> {
   if (!due.length) { if (now) await b.delete("state/backup-now"); return log; }
   const release = await lease(b, "backup", t);
   if (!release) return log;
+  let failed = false;
   try {
     for (const n of due) {
-      const m = await backup(env, n, day, t + BUDGET_MS);
+      let m: Manifest | null;
+      try { m = await backup(env, n, day, t + BUDGET_MS); }
+      catch (e) {   // the other databases still get theirs
+        const was = (await getJson<Failing>(b, failingKey(n)))?.v, error = String(e).slice(0, 600);
+        await putJson(b, failingKey(n), { day, tries: was?.day === day ? was.tries + 1 : 1, error } satisfies Failing);
+        console.error(`backup of ${n} failed:`, error); log.push(`${n}: failed`); failed = true; continue;
+      }
       if (!m) { log.push(`${n}: out of time, carries on in the next run`); return log; }
+      await b.delete(failingKey(n));
       log.push(`${n}: ${m.rows} rows, ${Math.round(m.stored / 1e6)} MB stored`);
       for (const d of toDelete(await days(b, n))) { await remove(b, n, d); log.push(`${n}: removed ${d}`); }
     }
-    if (now) await b.delete("state/backup-now");
+    if (now && !failed) await b.delete("state/backup-now");
   } finally { await release(); }
   return log;
 }
