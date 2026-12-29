@@ -8,7 +8,7 @@ import { boxGames, playerGames, teamGames } from "../src/gamelog";
 import { nextFor, nextTick, type Coming } from "../src/nextgame";
 import { gameStats, goodAndBad, playerPage, playerView, renderPlayer } from "../src/playerpage";
 import { artPath, heroColors } from "../src/playerart";
-import { part, statusOf } from "../src/posterpage";
+import { beside, part, statusOf } from "../src/posterpage";
 import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../src/teampage";
 import { placeMark, pctMark } from "../src/charts";
 import { placeOf, teamNumbers } from "../stats/src/teamnums";
@@ -145,5 +145,6 @@ function world() {
     const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
     for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, await pics(await r.text()));
   }
+  ok(beside("Shai Gilgeous-Alexander", "31 points a game") === '<span class="lg">31 points</span>' && beside("Alex Caruso", "9 points a game") === "<span>9 points a game</span>", "a long name is never cut in the bar", beside("Shai Gilgeous-Alexander", "31 points a game"));
   console.log(fails ? `${fails} of ${n} failed` : `pages: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();
