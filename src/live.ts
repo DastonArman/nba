@@ -30,7 +30,7 @@ import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { TEAM, TS, type Named } from "./statnames";
 import { EDGE_CSS } from "./charts";
-import { boards, gameSheet, placeSheet, seasonPlaces, usually } from "./gamesheet";
+import { boards, gameNumbers, gameSheet, placeSheet, seasonPlaces, usually } from "./gamesheet";
 import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
 import { judged, NORM_CSS, normKey, readNorms, type NormKey, type Norms } from "./norms";
 import { BREAKS_CSS, howOf, howTitle, KINDS, matchup, MEANING, NAMES, readBreaks, techNote, type GameHow, type SeasonBreaks } from "./breaks";
@@ -384,7 +384,7 @@ ${MOTION_CSS}
 .cur{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fg);box-shadow:0 0 0 1px #fff;display:none;pointer-events:none}.on .cur{display:block}.cv+.cv .cur span{display:none}.cur span{position:absolute;top:4px;left:0;background:var(--fg);color:#fff;font-size:14px;font-weight:600;line-height:20px;padding:3px 8px;border-radius:6px;white-space:nowrap}
 .qt4{position:relative;height:22px;font-size:14px;line-height:22px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
 .tc table{table-layout:fixed;font-size:16px}.tc col.n{width:74px}.tc tr{display:table-row}.tc td,.tc th{display:table-cell;padding:3px 0;border:0;border-top:1px solid var(--line);vertical-align:middle}.tc tr.g th,.tc tr.g td{border:0;padding:14px 0 4px;font-size:14px;font-weight:400;color:var(--mut)}.tc tr.g th+th{text-align:center}.tc tr.g+tr th,.tc tr.g+tr td{border-top:0}.tc tr.g th:first-child{color:var(--fg);font-size:16px;font-weight:600}
-.tc td{text-align:center;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;padding:6px 0;font-size:18px;line-height:1.25}.tc td small{display:block;font-size:14px;font-weight:400;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}
+.tc td{text-align:center;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;padding:6px 0;font-size:18px;line-height:1.25}.tc td small{display:block;font-size:14px;font-weight:400;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}.tc .pt th{padding-left:16px}.tc .pt th button{color:var(--mut)}
 .tc th button{all:unset;display:flex;align-items:center;width:100%;min-height:44px;color:var(--fg);font-size:16px;line-height:1.25;cursor:pointer}.tc th button:focus-visible{outline:3px solid #2f6bff}.hint{color:var(--mut);font-size:16px;margin:-4px 0 0}
 .lab{font-size:16px;font-weight:600;margin-bottom:4px}
 .pl{display:flex;align-items:center;gap:10px;text-decoration:none;padding:10px 0;border-top:1px solid var(--line)}.pl:first-child{border-top:0}.pl>span{flex:1;min-width:0;line-height:1.3}.pl>span b{font-weight:600}.pl small{display:block;color:var(--mut);font-size:16px}.pl strong{font-size:28px;letter-spacing:-.03em;line-height:1}.pl strong small{display:inline;font-size:16px;font-weight:500;letter-spacing:0;margin-left:4px}
@@ -488,11 +488,11 @@ const MEANS: Record<string, string> = {
 /** One row of a two-team table: the better number is bold, and one that is unusual for an NBA game sits on a color (src/norms.ts). */
 function rowOf(g: LiveGame, norms: Norms | null) {
   const { away: a, home: h } = g.teams!, ink = inksOf(g);
-  return (name: string, k: NormKey, f: (t: TeamLine, o: TeamLine) => number, o: { less?: boolean; pct?: boolean; shots?: (t: TeamLine) => { m: number; a: number }; under?: (t: TeamLine) => string } = {}) => {
+  return (name: string, k: NormKey, f: (t: TeamLine, o: TeamLine) => number, o: { less?: boolean; pct?: boolean; /** one of the parts of the row above it */ part?: boolean; shots?: (t: TeamLine) => { m: number; a: number }; under?: (t: TeamLine) => string } = {}) => {
     const x = f(a, h), y = f(h, a), t = (v: number) => `${Math.round(v)}${o.pct ? "%" : ""}`, d = t(x) === t(y) ? 0 : (x - y) * (o.less ? -1 : 1);
     const td = (v: number, on: boolean, s: Side, q = o.shots?.(s === g.away ? a : h)) => `<td${on ? ' class="up"' : ""}><span>${judged(norms, g, k, v, t(v))}${q ? `<small>${q.m} of ${q.a}</small>` : o.under ? `<small>${o.under(s === g.away ? a : h)}</small>` : ""}</span></td>`;
     const big = (v: number, s: Side) => `<div><b>${t(v)}</b><span>${teamDot(s === g.home ? ink.home : ink.away)}${esc(nick(s))}</span></div>`;
-    return `<tr><th scope="row">${opens("", name, name, `<div class="sv">${big(x, g.away)}${big(y, g.home)}</div><p>${usually([name, MEANS[name] ?? ""], norms, k, o.pct ? "%" : "")[1]}</p>`)}</th>${td(x, d > 0, g.away)}${td(y, d < 0, g.home)}</tr>`;
+    return `<tr${o.part ? ' class="pt"' : ""}><th scope="row">${opens("", name, name, `<div class="sv">${big(x, g.away)}${big(y, g.home)}</div><p>${usually([name, MEANS[name] ?? ""], norms, k, o.pct ? "%" : "")[1]}</p>`)}</th>${td(x, d > 0, g.away)}${td(y, d < 0, g.home)}</tr>`;
   };
 }
 /** How each team scored (src/breaks.ts), in the look of the table under it. What each usually scores that way shows once the game is over: beside half a game's points it would mislead. */
@@ -506,9 +506,9 @@ export function howTable(g: LiveGame, season: SeasonBreaks | null = null, norms:
 export function teamTable(g: LiveGame, norms: Norms | null = null): string {
   if (!g.teams) return "";
   const { away: a, home: h } = g.teams, row = rowOf(g, norms);
-  const made = (name: string, k: "rim" | "twos" | "paint" | "mid" | "three" | "ft", worth: number, shots: (t: TeamLine) => { m: number; a: number }) => row(name, k, (t) => worth * shots(t).m, { shots });
+  const made = (name: string, k: "rim" | "rest" | "twos" | "paint" | "mid" | "three" | "ft", worth: number, shots: (t: TeamLine) => { m: number; a: number }, part = false) => row(name, k, (t) => worth * shots(t).m, { shots, part });
   const spot = (k: "rim" | "paint" | "mid") => (t: TeamLine) => g.points![t === a ? "away" : "home"][k];
-  const points = (g.points ? made(SPOTS.rim, "rim", 2, spot("rim")) + made(SPOTS.paint, "paint", 2, spot("paint")) + made(SPOTS.mid, "mid", 2, spot("mid")) : made("Twos", "twos", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
+  const points = (g.points ? made(SPOTS.rim, "rim", 2, spot("rim")) + made(REST, "rest", 2, (t) => gameNumbers(g, t === a ? "away" : "home").rest!) + made(SPOTS.paint, "paint", 2, spot("paint"), true) + made(SPOTS.mid, "mid", 2, spot("mid"), true) : made("Twos", "twos", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
     + made(SPOTS.three, "three", 3, (t) => ({ m: t.tpm, a: t.tpa })) + made(SPOTS.ft, "ft", 1, (t) => ({ m: t.ftm, a: t.fta }));
   const stats = row(TS, "ts", (t) => { const n = t.fga + 0.44 * t.fta; return n ? (50 * (2 * t.fgm + t.tpm + t.ftm)) / n : 0; }, { pct: true })
     + row(ORB, "orb", boards, { pct: true })

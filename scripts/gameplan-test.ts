@@ -25,22 +25,24 @@ ok(planOf([], [{ k: "ft+", side: "away", r: [3, 28], z: 1 }, { k: "to-", side: "
 // ---- the answers, quarter by quarter ----
 const [luka, jerome, to] = plan as [MenAsk, MenAsk, TeamAsk], at = (a: Ask, x: LiveGame) => { const r = answerOf(a, x); return `${r.word}: ${r.text}`; };
 const R = "4066457", C = "4903027", S = "4433083";
-ok(at(luka, g("in", 1, "0.0", { [R]: 9 })) === "Too soon to say: 9 points so far.", at(luka, g("in", 1, "0.0", { [R]: 9 })));
-ok(at(luka, g("in", 2, "0.0", { [R]: 15 })) === "Only a little: 15 points, 2 more than usual by now.", at(luka, g("in", 2, "0.0", { [R]: 15 })));
-ok(at(luka, g("in", 3, "0.0", { [R]: 32 })) === "Yes, so far: 32 points, 13 more than usual by now.", "Reaves after three");
-ok(at(luka, g("post", 4, "0.0", { [R]: 40 })) === "Yes: 40 points. He averages 25.", "Reaves final");
-ok(at(jerome, g("in", 2, "0.0", { [C]: 13, [S]: 9 })) === "Yes, so far: 22 points, 6 more than usual by now.", at(jerome, g("in", 2, "0.0", { [C]: 13, [S]: 9 })));
-ok(at(jerome, g("in", 3, "0.0", { [C]: 16, [S]: 11 })) === "Only a little: 27 points, 3 more than usual by now.", "the two after three");
-ok(at(jerome, g("post", 4, "0.0", { [C]: 16, [S]: 15 })) === "No: 31 points. They average 32 together.", at(jerome, g("post", 4, "0.0", { [C]: 16, [S]: 15 })));
-ok(at(luka, g("in", 2, "0.0", { [R]: 13 })).startsWith("Not yet: 13 points, the usual by now"), "the word agrees with the number");
-ok(at(to, g("in", 1, "5:00", {}, { to: [1, 6] })) === "Too soon to say: 1 turnover for the Grizzlies, 6 for the Lakers.", at(to, g("in", 1, "5:00", {}, { to: [1, 6] })));
-ok(at(to, g("in", 2, "0.0", {}, { to: [8, 9] })).startsWith("About even"), "8 to 9 is even");
+ok(at(luka, g("in", 1, "0.0", { [R]: 9 })) === "Too soon: 9 points so far", at(luka, g("in", 1, "0.0", { [R]: 9 })));
+ok(at(luka, g("in", 2, "0.0", { [R]: 15 })) === "Only a little: 15 points, usually 13 by now", at(luka, g("in", 2, "0.0", { [R]: 15 })));
+ok(at(luka, g("in", 3, "0.0", { [R]: 32 })) === "Yes, so far: 32 points, usually 19 by now", "Reaves after three");
+ok(at(luka, g("post", 4, "0.0", { [R]: 40 })) === "Yes: 40 points, averages 25", "Reaves final");
+ok(at(jerome, g("in", 2, "0.0", { [C]: 13, [S]: 9 })) === "Yes, so far: 22 points, usually 16 by now", at(jerome, g("in", 2, "0.0", { [C]: 13, [S]: 9 })));
+ok(at(jerome, g("in", 3, "0.0", { [C]: 16, [S]: 11 })) === "Only a little: 27 points, usually 24 by now", "the two after three");
+ok(at(jerome, g("post", 4, "0.0", { [C]: 16, [S]: 15 })) === "No: 31 points, average 32", at(jerome, g("post", 4, "0.0", { [C]: 16, [S]: 15 })));
+ok(at(luka, g("in", 2, "0.0", { [R]: 13 })).startsWith("Not yet: 13 points, usually 13 by now"), "the word agrees with the number");
+ok(at(to, g("in", 1, "5:00", {}, { to: [1, 6] })) === "Too soon: 1 to 6 turnovers", at(to, g("in", 1, "5:00", {}, { to: [1, 6] })));
+ok(at(to, g("in", 2, "0.0", {}, { to: [8, 9] })).startsWith("About the same: 8 to 9 turnovers"), "8 to 9 is about the same");
 ok(at(to, g("post", 4, "0.0", {}, { to: [16, 14] })).startsWith("Only a little"), "16 to 14");
 ok(at(to, g("post", 5, "0.0", {}, { to: [24, 15] })).startsWith("Yes:") && at(to, g("in", 4, "2:00", {}, { to: [9, 15] })).startsWith("No:") && at(to, g("in", 3, "2:00", {}, { to: [9, 15] })).startsWith("Not so far:"), "yes, no and not yet");
 const less = (k: TeamAsk["k"], x: LiveGame) => answerOf({ k, side: "away", r: [1, 30] }, x).word;
 ok(less("to+", g("post", 4, "0.0", {}, { to: [9, 15] })) === "Yes" && less("ft-", g("post", 4, "0.0", {}, { fta: [17, 33] })) === "Yes" && less("ft+", g("post", 4, "0.0", {}, { fta: [17, 33] })) === "No" && less("or-", g("post", 4, "0.0", {}, { oreb: [12, 8] })) === "No", "questions that ask for less are turned around");
-ok(at({ k: "tp+", side: "home", r: [4, 24], usual: 44.2 }, g("post", 4, "0.0", {}, { tpa: [30, 51] })) === "Yes: 51 threes tried. They average 44.", "threes");
-const sat = g("in", 3, "6:00", { [C]: 12 }); ok(at(jerome, sat) === "Not yet: Cam Spencer hasn’t played. 12 points from Coward.", at(jerome, sat));
+ok(at({ k: "tp+", side: "home", r: [4, 24], usual: 44.2 }, g("post", 4, "0.0", {}, { tpa: [30, 51] })) === "Yes: 51 tried, average 44", "threes");
+const sat = g("in", 3, "6:00", { [C]: 12 }); ok(at(jerome, sat) === "Not yet: Cam Spencer hasn’t played", at(jerome, sat));
+ok(answerOf({ k: "ft-", side: "away", r: [1, 30] }, g("post", 4, "0.0", {}, { fta: [17, 33] })).text === "33 to 17 free throws", "the team the question opens with comes first");
+{ const x = g("in", 3, "2:00", { [R]: 32 }, { to: [9, 15] }), h = planHtml(plan, x); ok(/What we asked before tip/.test(h) && (h.match(/class="qa"/g) ?? []).length === 3 && !/class="qa"/.test(planHtml(plan, pre)), "once a game starts each question has its answer beside it, under one heading; before tip it keeps its reason"); }
 // ---- the news overtakes a question ----
 const O = (name: string, avail = "out") => ({ name, avail });
 ok(!/Reaves/.test(planHtml(plan, pre, [O("Luka Doncic"), O("Austin Reaves"), O("Ty Jerome")])) && !/Luka/.test(planHtml(plan, pre, [O("Luka Doncic", "probable"), O("Ty Jerome")])) && /Two questions tonight/.test(planHtml(plan, pre, [O("Ty Jerome")])), "a question goes when its man is out, or the missing man is back");

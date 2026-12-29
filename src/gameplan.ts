@@ -1,7 +1,7 @@
 /**
  * The game plan: two or three questions about tonight, and the answer filling in while the game is played (his pick "Questions", Dec 29 2026).
  * Rules only, no model, $0. `planOf` picks the questions from the same evidence as the pregame read; they are saved with the pregame margin (src/pregame.ts), last save before tip.
- * `answerOf` words the answer from the box score. Every question is one code can check: a point it can't score is never asked.
+ * `answerOf` words the answer from the box score: a word or two, and a few numbers to go under it (his pick "3. Question left, answer right", Dec 29 2026). Every question is one code can check: a point it can't score is never asked.
  *
  * When a call may be made was measured on 254 saved games since Nov 20 2026, as the share of calls that ended the other way round:
  *  - a scorer against his own average: 17 to 20% at 18 minutes, 13 to 14% at halftime, 7 to 8% after three quarters. So nothing before halftime.
@@ -67,29 +67,29 @@ export function becauseOf(a: Ask, g: Pick<G, "home" | "away">, called = allNames
 }
 
 export interface Answer { /** "" = nothing to say yet */ word: string; soft: boolean; text: string }
-const COUNT: Record<string, { of: (t: TeamLine) => number; unit: string; even: number; gap: number }> = { to: { of: (t) => t.to, unit: "turnover", even: 1, gap: 3 }, ft: { of: (t) => t.fta, unit: "free throw", even: 2, gap: 6 }, or: { of: (t) => t.oreb, unit: "offensive rebound", even: 1, gap: 3 } };
+const COUNT: Record<string, { of: (t: TeamLine) => number; unit: string; even: number; gap: number }> = { to: { of: (t) => t.to, unit: "turnover", even: 1, gap: 3 }, ft: { of: (t) => t.fta, unit: "free throw", even: 2, gap: 6 }, or: { of: (t) => t.oreb, unit: "off. rebound", even: 1, gap: 3 } };
 /** Which way a question that asks for less is turned. */
 const LESS = new Set<Kind>(["to+", "ft-", "or-"]);
 const played = (g: Pick<G, "state" | "period" | "clock">) => (g.state === "post" ? 1 : elapsedFrac(g.period, g.clock));
 
 export function answerOf(a: Ask, g: G): Answer {
   const f = played(g), done = g.state === "post", many = (n: number, u: string) => `${n} ${u}${n === 1 ? "" : "s"}`;
-  const say = (yes: boolean, some: boolean): string => (yes ? (done ? "Yes" : "Yes, so far") : some ? "Only a little" : done || f > 0.9 ? "No" : "Not yet"), soon = { word: "Too soon to say", soft: true };
+  const say = (yes: boolean, some: boolean): string => (yes ? (done ? "Yes" : "Yes, so far") : some ? "Only a little" : done || f > 0.9 ? "No" : "Not yet"), soon = { word: "Too soon", soft: true };
   /** against what is usual: 15% more (at least `least`) by the end is a yes; not a whole point ahead is a no, so the word agrees with the number under it */
   const usual = (v: number, u: number, least: number) => say(v + u * (1 - f) >= u + Math.max(0.15 * u, least), R(v) > R(u * f));
-  const by = (v: number, u: number) => { const d = R(v) - R(u * f); return d ? `${Math.abs(d)} ${d > 0 ? "more" : "fewer"} than usual by now` : "the usual by now"; };
+  const than = (u: number) => (done ? `average ${R(u)}` : `usually ${R(u * f)} by now`);
   if (a.k === "men") {
     const ps = a.men.map((m) => g.players.find((p) => p.id === m.id)), sat = a.men.filter((_, i) => !ps[i]?.min), two = a.men.length > 1, v = ps.reduce((t, p) => t + (p?.pts ?? 0), 0), u = a.men.reduce((t, m) => t + m.avg, 0);
-    if (sat.length && (done || f >= 0.5)) { const c = allNames([a]); return { word: done ? "No" : "Not yet", soft: false, text: `${sat.map((m) => c.get(m.name)).join(" and ")} ${done ? "didn’t play" : sat.length > 1 ? "haven’t played" : "hasn’t played"}.${two && sat.length < 2 ? ` ${many(v, "point")} from ${a.men.filter((m) => !sat.includes(m)).map((m) => c.get(m.name)).join("")}.` : ""}` }; }
-    if (done) return { word: usual(v, u, 3), soft: false, text: `${many(v, "point")}. ${two ? "They average" : "He averages"} ${R(u)}${two ? " together" : ""}.` };
-    if (f < 0.5) return { ...soon, text: `${many(v, "point")}${two ? " between them" : ""} so far.` };
-    return { word: usual(v, u, 3), soft: false, text: `${many(v, "point")}, ${by(v, u)}.` };
+    if (sat.length && (done || f >= 0.5)) return { word: done ? "No" : "Not yet", soft: false, text: sat.length < 2 && two ? `${allNames([a]).get(sat[0].name)} ${done ? "didn’t play" : "hasn’t played"}` : two ? (done ? "Neither played" : "Neither has played") : done ? "Didn’t play" : "Hasn’t played" };
+    if (f < 0.5) return { ...soon, text: `${many(v, "point")} so far` };
+    return { word: usual(v, u, 3), soft: false, text: `${many(v, "point")}, ${done && !two ? `averages ${R(u)}` : than(u)}` };
   }
   if (!g.teams) return { ...soon, text: "" };
-  const me = g.teams[a.side], it = g.teams[other(a.side)], us = nick(g[a.side]), them = nick(g[other(a.side)]);
-  if (a.k === "tp+") { const v = me.tpa, u = a.usual ?? 0; return f < 0.5 ? { ...soon, text: `${many(v, "three")} tried so far.` } : { word: usual(v, u, 4), soft: false, text: done ? `${v} threes tried. They average ${R(u)}.` : `${v} threes tried, ${by(v, u)}.` }; }
-  const c = COUNT[a.k.slice(0, 2)], x = c.of(me), y = c.of(it), d = (x - y) * (LESS.has(a.k) ? -1 : 1), text = `${many(x, c.unit)} for the ${us}, ${y} for the ${them}.`;
-  return f < 0.25 ? { ...soon, text } : { word: Math.abs(d) <= c.even ? "About even" : say(d >= c.gap, d > 0).replace("Not yet", "Not so far"), soft: false, text };
+  const me = g.teams[a.side], it = g.teams[other(a.side)];
+  if (a.k === "tp+") { const v = me.tpa, u = a.usual ?? 0; return f < 0.5 ? { ...soon, text: `${v} tried so far` } : { word: usual(v, u, 4), soft: false, text: `${v} tried, ${than(u)}` }; }
+  // the team the question opens with comes first, so the numbers read in its order
+  const c = COUNT[a.k.slice(0, 2)], x = c.of(me), y = c.of(it), d = (x - y) * (LESS.has(a.k) ? -1 : 1), [first, then] = a.k === "ft-" || a.k === "or-" ? [y, x] : [x, y], text = `${first} to ${many(then, c.unit)}`;
+  return f < 0.25 ? { ...soon, text } : { word: Math.abs(d) <= c.even ? "About the same" : say(d >= c.gap, d > 0).replace("Not yet", "Not so far"), soft: false, text };
 }
 
 /** The part of the game page. `out` = who is out on the newest list: a question the news has overtaken is left out. */
@@ -97,11 +97,11 @@ export function planHtml(asks: Ask[] | null | undefined, g: G, out: { name: stri
   const gone = (n: string) => out.some((o) => o.name === n && (o.avail === "out" || o.avail === "doubtful"));
   const live = (asks ?? []).filter((a) => a.k !== "men" || !out.length || (gone(a.out.name) && !a.men.some((m) => gone(m.name)))); if (!live.length) return "";
   const called = allNames(live), pre = g.state === "pre", n = live.length;
-  return `<section class="gp"><h2>${g.state === "post" ? "What we asked before tip" : n === 1 ? "The question tonight" : `${n === 2 ? "Two" : "Three"} questions tonight`}</h2>${live.map((a) => {
+  return `<section class="gp"><h2>${!pre ? "What we asked before tip" : n === 1 ? "The question tonight" : `${n === 2 ? "Two" : "Three"} questions tonight`}</h2>${live.map((a) => {
     const q = esc(questionOf(a, g, called)); if (pre) return `<div><b>${q}</b><p>${esc(becauseOf(a, g, called))}</p></div>`;
-    const r = answerOf(a, g); return `<div><p>${q}</p><strong${r.soft ? ' class="so"' : ""}>${r.word}</strong><p>${esc(r.text)}</p></div>`; }).join("")}</section>`;
+    const r = answerOf(a, g); return `<div class="qa"><p>${q}</p><div${r.soft ? ' class="so"' : ""}><strong>${r.word}</strong>${r.text ? `<small>${esc(r.text)}</small>` : ""}</div></div>`; }).join("")}</section>`;
 }
-export const PLAN_CSS = `.gp h2{margin:28px 0 4px}.gp>div{border-top:1px solid var(--line);padding:13px 0}.gp h2+div{border-top:0;padding-top:4px}.gp p{margin:0;color:var(--body);line-height:1.42}.gp b{font-weight:600;line-height:1.35}.gp strong{display:block;font-size:28px;font-weight:700;line-height:1.2;letter-spacing:-.03em;margin:3px 0 2px}.gp .so{color:var(--mut);font-weight:600}`;
+export const PLAN_CSS = `.gp h2{margin:28px 0 4px}.gp>div{border-top:1px solid var(--line);padding:13px 0}.gp h2+div{border-top:0;padding-top:4px}.gp p{margin:0;color:var(--body);line-height:1.42}.gp b{font-weight:600;line-height:1.35}.gp .qa{display:grid;grid-template-columns:minmax(0,1fr) 146px;gap:14px;padding:12px 0}.qa p{font-size:16px}.qa>div{text-align:right}.qa strong{display:block;font-size:16px;font-weight:700;line-height:1.42}.qa .so strong{color:var(--mut);font-weight:600}.qa small{display:block;font-size:14px;line-height:1.35;color:var(--mut)}@media(max-width:350px){.gp .qa{grid-template-columns:minmax(0,1fr) 132px;gap:12px}}`;
 
 /** The questions saved for a game, or none. */
 export async function readPlan(db: D1Database, id: string): Promise<Ask[] | null> {

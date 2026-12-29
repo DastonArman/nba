@@ -40,6 +40,10 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   ok(renderGame(live, "WHAT WE SAID").indexOf("WHAT WE SAID") > 0 && part(renderGame(live, "WHAT WE SAID"), "game").includes("What we said before tip") && !renderGame(live).includes("What we said before tip"), "the pregame read is one tap away, and has no row without a read");
   // nothing was dropped: every reason, with its second half in the card
   for (const r of live.why!.rows) ok(renderGame(live).includes(r.fact.replace(/&/g, "&amp;").replace(/'/g, "&#39;")), `reason kept: ${r.fact}`);
+  // each reason opens with what happened, its own team's numbers under it; never the old label
+  for (const r of live.why!.rows) ok(r.say && r.nums && !/\d/.test(r.say) && !/undefined|NaN/.test(r.say + r.nums) && text(renderGame(live)).includes(`${r.say.replace(/'/g, "’")} ${r.nums.replace(/'/g, "’")}`), `opens with what happened: ${r.say}`);
+  // the two kinds of twos away from the rim sit under their total, which is the Game tab's row
+  { const h = part(renderGame(live), "teams"), t = text(h); ok(h.indexOf(">Non-rim 2s<") > 0 && h.indexOf(">Non-rim 2s<") < h.indexOf(">Non-Rim Paint 2s<") && h.split('<tr class="pt">').length === 3, "non-rim 2s with its two kinds under it"); const x = gameNumbers(live, "away").rest!; ok(t.includes(`Non-rim 2s ${2 * x.m} ${x.m} of ${x.a}`), "the same number on both tabs", t.slice(0, 400)); }
   // longer headlines get smaller letters, never more room
   ok(headSpace("Short", "").includes('class="vd"') && headSpace("x".repeat(80), "").includes('"vd l1"') && headSpace("x".repeat(100), "").includes('"vd l1 l2"') && headSpace("<b>", "").includes("&lt;b&gt;"), "headline sizes, and words are escaped");
   // before tip
