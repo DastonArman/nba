@@ -27,12 +27,17 @@
      "day": "2026-12-29",
      "words": "1. Just the score (card)",
      "about": "the words"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1. Put it live (card)",
+     "about": "going live: two switches on the Account page, both off until tapped"
     }
    ],
-   "proof": "Switched off (jobs_settings alerts). Replayed over all 478 games to Dec 27 2026, looking once a minute: about 7 a week, 3 on the busiest night, 24 quiet nights of 65. Encryption matches the example in RFC 8291. Never yet received on a real iPhone.",
+   "proof": "Live since Dec 29 2026; jobs_settings alerts = off stops all of it. Replayed over all 478 games to Dec 27 2026, looking once a minute: about 7 a week, 3 on the busiest night, 24 quiet nights of 65. Encryption matches the example in RFC 8291. Never yet received on a real iPhone.",
    "estimates": [{"what": "The counts: which games were marked before Dec 27 2026 is a stand-in, the top third of a night by records", "since": "2026-12-29"}],
    "pages": ["/api/alerts"],
-   "next": "One real alert on his iPhone before the switch goes on: one open report (WebKit 319865) has Apple accepting alerts and never showing them. After two weeks, count what rang and how many he opened.",
+   "next": "The first real alert on his iPhone: turning a switch on sends one at once. One open report (WebKit 319865) has Apple accepting alerts and never showing them. After two weeks, count what rang and how many he opened.",
    "files": [
     "src/alerts.ts",
     "src/push.ts"
@@ -92,6 +97,18 @@
    "next": "Moving since Dec 28 (src/lionlive.ts), looked at in Chromium at 390 and 320 px on home, a live night, Last night and a day with no games: not yet on a real iPhone. Her head and back halves are about 30 px each at her real size, under a thumb: ask him if that is too fiddly. Her tail waits under the status line while an answer is on its way and stays, smaller, while the words land, until the answer is finished (his pick over dropping at the first word; Ask, and the ask box on a live game): looked at in Chromium with a slow fake answer, not on a phone. The standing and sleeping stretch are the same drawing grown; only the sniff has a stretch drawn from a video of her.",
    "files": ["src/lion.ts", "src/lionlive.ts"],
    "tests": ["scripts/app-test.ts", "scripts/gamenow-test.ts", "scripts/live-test.ts", "scripts/surprise-test.ts"]
+  },
+  {
+   "id": "gamewidget",
+   "name": "Tonight's games for the iPhone widget, through the connector",
+   "kind": "data",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-29", "words": "Maybe it'd be like every game that night at a glance, just to be able to see, and then if I could thumbs up and down it there, or do that like a basketball thing, that would be awesome actually. So don't have to open the app every time for that", "about": "the ask for a home screen widget"}],
+   "proof": "Tests on made-up nights: same groups, words and ball as home, a tap saves and undoes, and only a connection made while signed in can save. Not yet read by a real widget or on a phone.",
+   "next": "Connect the library again while signed in, then load it from the widget on his iPhone and check that one tap shows on home.",
+   "files": ["src/gamewidget.ts"],
+   "tests": ["scripts/gamewidget-test.ts"]
   },
   {
    "id": "playerart",
@@ -754,9 +771,9 @@
    "state": "not checked",
    "estimates": [
     {
-     "what": "One book, DraftKings, and its cut is taken out by the power method, a standard one but still a choice: Dec 29 2026 it says 27% for the Spurs, simple dividing 25%, Kalshi's market 26 to 27%. Teams under about 1% are rough either way",
+     "what": "Each book's cut is taken out by the power method, a standard one but still a choice: Dec 29 2026 it says 27% for the Spurs, simple dividing 25%, Kalshi's market 26 to 27%. Teams under about 1% are rough either way",
      "since": "2026-12-29",
-     "ends": "It stays an estimate. Better with a second book, if a free one covers all 30"
+     "ends": "It stays an estimate"
     }
    ],
    "next": "The page that shows it (thread 'Design player and team pages')",
@@ -770,7 +787,7 @@
    "bar": 1,
    "checked": "2026-12-29",
    "daston": [{"day": "2026-12-29", "words": "Title chances might be best eatimated from betting lines and showed as implied title odds or something", "about": "the fourth ranking, over our own simulation"}],
-   "proof": "Dec 29: ESPN's list read by hand, prices for all 30 teams. Prices add up to 120%."
+   "proof": "Dec 29: DraftKings' prices for all 30 teams read by hand add up to 120%. The live read has not worked yet: ESPN answered our site 403 twice, so it now needs a free key from The Odds API."
   },
   {
    "id": "teams-now",
@@ -1031,14 +1048,14 @@
   },
   {
    "id": "rankings",
-   "name": "Stats tab: find a player or team, the offense and defense map, all 30 teams in order, the 25 best players",
+   "name": "Stats tab: find a player or team, the offense and defense map, the four team rankings, and every regular player with EPM at both ends",
    "kind": "page",
    "state": "not checked",
    "checked": "2026-12-29",
-   "proof": "Not live yet. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone.",
+   "proof": "The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone.",
    "misses": [],
    "bar": 1,
-   "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "The best players are ordered by one number, EPM, which is an estimate itself; only players with regular minutes (12.5 a team game, the same rule and places as on a player's own page) are listed", "since": "2026-12-29", "ends": "His pick of what the player list should rank by"}],
+   "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "Players are ordered by one number, EPM, which is an estimate itself; only players with regular minutes (12.5 a team game, the same rule and places as on a player's own page) are listed", "since": "2026-12-29", "ends": "Never: he wants this table (\"just looking at EPM, offense and defense for players, that's a very, very valuable look for me\", Dec 28)"}],
    "next": "Look at it on his phone once live: the keyboard over the list of names, and the map on a 320 px screen.",
    "files": ["src/rankings.ts", "src/ranklists.ts", "src/statspage.ts"],
    "pages": ["/stats", "/rankings"],

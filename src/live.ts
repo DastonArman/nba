@@ -41,8 +41,7 @@ const mem = new Map<string, { at: number; j: unknown }>();
 export async function espnJson(url: string, fetcher: typeof fetch = fetch, now = Date.now()): Promise<any> {
   const hit = mem.get(url);
   if (hit && now - hit.at < TTL_MS) return hit.j;
-  // their second server, with the betting lines, answered 403 on Dec 29 2026, when our request did not say who was asking
-  const r = await fetcher(url, { headers: { accept: "application/json", ...(url.includes("//sports.core.") ? { "user-agent": "nba-kb/1.0 (personal reader)" } : {}) }, cf: { cacheTtl: 15, cacheEverything: true } } as RequestInit);
+  const r = await fetcher(url, { headers: { accept: "application/json" }, cf: { cacheTtl: 15, cacheEverything: true } } as RequestInit);
   if (!r.ok) throw new Error(`ESPN answered ${r.status}`);
   const j = await r.json();
   mem.set(url, { at: now, j });
@@ -606,7 +605,7 @@ const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>${NAME
 const etHour = (d: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(d);
 const nextDay = (ymd: string) => { const d = new Date(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10).replace(/-/g, ""); };
 /** What a row shows beyond the score: a live game read now, a finished one from its saved report. One that can't be read is just a score. */
-async function fullGames(env: Env, games: GameRow[], fetcher: typeof fetch, now: Date): Promise<Map<string, LiveGame>> {
+export async function fullGames(env: Env, games: GameRow[], fetcher: typeof fetch, now: Date): Promise<Map<string, LiveGame>> {
   const out = new Map<string, LiveGame>();
   await Promise.all(games.filter((g) => g.state !== "pre").map(async (g) => { const f = (g.state === "post" ? await readReport(env, g.id).catch(() => null) : null) ?? (g.state === "in" ? await loadGame(env, g.id, fetcher, now).catch(() => null) : null); if (f) out.set(g.id, f); }));
   return out;
@@ -633,10 +632,15 @@ export async function tapRoute(req: Request, env: Env, who: string, fetcher: typ
   if (req.method !== "POST" || !(req.headers.get("content-type") ?? "").includes("application/json")) return no(400, "bad request");
   const d = (await req.json().catch(() => null)) as { id?: unknown; tap?: unknown } | null, id = String(d?.id ?? ""), tap = d?.tap;
   if (!/^\d{6,12}$/.test(id) || (tap !== 1 && tap !== -1 && tap !== 0)) return no(400, "bad request");
-  let slate: Awaited<ReturnType<typeof slateNow>>; try { slate = await slateNow(fetcher, now); } catch (e) { console.warn("tap not saved, no list of games:", e); return no(502, "ESPN isn’t answering. Try again in a minute."); } // the page says the tap wasn't saved
+  const r = await tapGame(env, who, id, tap, fetcher, now);
+  return "error" in r ? no(r.status, r.error) : Response.json({ ok: true, taps: r.taps }, { headers: { "cache-control": "no-store" } });
+}
+/** Saves one tap, from home or from the iPhone widget. `taps` = everyone's, by game. */
+export async function tapGame(env: Env, who: string, id: string, tap: 1 | -1 | 0, fetcher: typeof fetch, now: Date): Promise<{ taps: Record<string, Record<string, number>> } | { status: number; error: string }> {
+  let slate: Awaited<ReturnType<typeof slateNow>>; try { slate = await slateNow(fetcher, now); } catch (e) { console.warn("tap not saved, no list of games:", e); return { status: 502, error: "ESPN isn’t answering. Try again in a minute." }; } // the page says the tap wasn't saved
   const { games, day } = slate, { picks } = await todaysPicks(env, games, now);
   const ok = await saveTap(env, who, id, tap, { night: day, tips: new Map(games.map((g) => [g.id, g.start])), seen: seenNow(games, picks) }, now);
-  return ok ? Response.json({ ok: true, taps: Object.fromEntries(await tapsOn(env, games.map((g) => g.id))) }, { headers: { "cache-control": "no-store" } }) : no(404, "That game isn't on today's list.");
+  return ok ? { taps: Object.fromEntries(await tapsOn(env, games.map((g) => g.id))) } : { status: 404, error: "That game isn't on today's list." };
 }
 
 /* ---------- Live starts by itself. Only games on the scoreboard (tonight or the next day) are loaded, so a made-up game id never costs an ESPN fetch or a pregame read. ---------- */
