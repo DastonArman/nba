@@ -1,6 +1,7 @@
 import { normName } from "./norm";
 import { placeIn, teamNumbers } from "./teamnums";
 import { pctRank, currentSeasonOf } from "./query";
+import { PAST_TEAMS } from "./team";
 
 type V = Record<string, number>;
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -16,7 +17,7 @@ export function ratings(v: V) {
 /** Four factors (percent). Offense uses the team's own table; defense uses the Opponent table (what opponents did against them). */
 export function factors(own: V, opp: V) {
   const n = teamNumbers(own, opp), or = (x: number) => (Number.isFinite(x) ? x : null);
-  return { off: { efg: or(n.efg), tov: or(n.tov), oreb: or(n.oreb), ftr: or(n.ftr) }, def: { efg: or(n.oefg), tov: or(n.otov), dreb: or(n.dreb), ftr: or(n.oftr) } };
+  return { off: { ts: or(n.ts), tov: or(n.tov), oreb: or(n.oreb), ftr: or(n.ftr) }, def: { ts: or(n.ots), tov: or(n.otov), dreb: or(n.dreb), ftr: or(n.oftr) } };
 }
 /** On/off net rating for a player from his on-court row and the team row (off = team minus on). Null when the row can't be one team's stint. */
 export function onOff(p: V, t: V) {
@@ -43,10 +44,11 @@ const snapInfo = (db: D1Database, source: string, dataset: string, season: strin
 export async function queryTeam(db: D1Database, o: { team: string; season?: string; phase?: "regular" | "playoffs"; topOnOff?: number }, now = new Date()) {
   const t = await findTeam(db, o.team); if (!t) return { ok: false as const, error: "no team matches that name" };
   const season = o.season ?? currentSeasonOf(now), phase = o.phase ?? "regular";
-  const [own, opp] = [await latest(db, "team_totals", season, phase, "team", "team"), await latest(db, "team_totals", season, phase, "opponent", "team")];
+  const past = season < currentSeasonOf(now), set = past ? PAST_TEAMS : "team_totals"; // a finished season is kept under its own name
+  const [own, opp] = [await latest(db, set, season, phase, "team", "team"), await latest(db, set, season, phase, "opponent", "team")];
   const me = own.find(r => r.id === t.team_id), op = opp.find(r => r.id === t.team_id);
   if (!me || !op) return { ok: false as const, error: `no team data stored for ${t.abbr} ${season} ${phase}` };
-  const info = await snapInfo(db, "pbpstats", "team_totals", season, phase, "team");
+  const info = await snapInfo(db, "pbpstats", set, season, phase, "team");
   const R = ratings(me.v), all = own.map(r => ratings(r.v));
   const place = (xs: number[], v: number, hb: boolean) => ({ rank: `#${placeIn(xs, v, hb)} of ${xs.length} teams`, pct_rank: pctRank(xs, v, hb) }), none = { rank: null, pct_rank: null };
   const rk = (k: "off" | "def" | "net" | "pace", hb: boolean) => { const xs = all.map(a => a[k]).filter((x): x is number => x !== null); const v = R[k]; return v === null ? none : place(xs, v, hb); };
@@ -61,11 +63,12 @@ export async function queryTeam(db: D1Database, o: { team: string; season?: stri
       { label: "Offensive rating", value: R.off === null ? null : r1(R.off), display: R.off === null ? "n/a" : String(whole(R.off)), ...rk("off", true) },
       { label: "Defensive rating", value: R.def === null ? null : r1(R.def), display: R.def === null ? "n/a" : String(whole(R.def)), ...rk("def", false) },
       { label: "Pace (poss per 48)", value: R.pace === null ? null : r1(R.pace), display: R.pace === null ? "n/a" : String(whole(R.pace)), ...rk("pace", true) }],
-    four_factors: { offense: [fac("off", "efg", "eFG%", true), fac("off", "tov", "TOV%", false), fac("off", "oreb", "OREB%", true), fac("off", "ftr", "FT rate", true)],
-      defense: [fac("def", "efg", "Opp eFG%", false), fac("def", "tov", "Opp TOV% (forced)", true), fac("def", "dreb", "DREB%", true), fac("def", "ftr", "Opp FT rate", false)] },
-    noise: games < 10 ? `Only ${games} games: team net rating needs about 10 games to mean much.` : "Team net rating is meaningful after about 10 games; four factors settle slower (eFG% and TOV% noisiest early)." };
+    four_factors: { offense: [fac("off", "ts", "TS%", true), fac("off", "tov", "TOV%", false), fac("off", "oreb", "OREB%", true), fac("off", "ftr", "FT rate", true)],
+      defense: [fac("def", "ts", "Opp TS%", false), fac("def", "tov", "Opp TOV% (forced)", true), fac("def", "dreb", "DREB%", true), fac("def", "ftr", "Opp FT rate", false)] },
+    noise: games < 10 ? `Only ${games} games: team net rating needs about 10 games to mean much.` : "Team net rating is meaningful after about 10 games; four factors settle slower (TS% and TOV% noisiest early)." };
   // on/off: players on the ESPN roster of this team, top N by minutes; traded players whose row can't be one stint are skipped, not guessed
-  const roster = (await db.prepare("SELECT p.player_id,p.name FROM players p JOIN teams t ON t.espn_id=p.team_espn_id WHERE t.team_id=?").bind(t.team_id).all<{ player_id: number; name: string }>()).results;
+  // and only this season: today's roster says nothing about who played here then
+  const roster = past ? [] : (await db.prepare("SELECT p.player_id,p.name FROM players p JOIN teams t ON t.espn_id=p.team_espn_id WHERE t.team_id=?").bind(t.team_id).all<{ player_id: number; name: string }>()).results;
   const pr = await latest(db, "totals", season, phase, "player", "player"); const byId = new Map(pr.map(r => [r.id, r.v]));
   const oo = roster.map(p => ({ p, v: byId.get(p.player_id) })).filter((x): x is { p: typeof roster[0]; v: V } => !!x.v).sort((a, b) => b.v.Minutes - a.v.Minutes)
     .map(x => ({ name: x.p.name, o: onOff(x.v, me.v) })).filter(x => x.o).slice(0, o.topOnOff ?? 5)

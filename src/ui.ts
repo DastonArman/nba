@@ -49,7 +49,7 @@ details.srcs{margin-top:16px;font-size:15px}details.srcs summary,.bd summary,det
 .pick{display:flex;gap:8px;margin:14px 0}.pick label{flex:1;text-align:center;padding:12px;border-radius:14px;cursor:pointer;background:var(--pale)}.pick input{position:absolute;opacity:0}.pick label:has(input:checked){background:var(--fg);color:#fff;font-weight:600}.pick label:has(:focus-visible){outline:3px solid #2f6bff}
 .sg{display:flex;background:var(--pale);border-radius:12px;padding:3px}.sg button{min-height:44px;margin:-3px 0;padding:3px 0;background:none;color:#4b5463;border-radius:0}.sg button span{display:block;padding:7px 12px;border-radius:9px;font-size:14px}.sg [aria-pressed=true]{color:var(--fg)}.sg [aria-pressed=true] span{background:#fff;box-shadow:0 1px 2px rgba(12,18,32,.18)}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);padding:0 14px env(safe-area-inset-bottom)}.nav>*{max-width:612px;margin:0 auto}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);padding:4px 0 6px}.tabs a{height:52px;display:grid;justify-items:center;align-content:center;gap:1px;color:var(--mut);font-size:13px;font-weight:600;text-decoration:none}.tabs a.on{color:var(--fg)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);padding:4px 0 6px}.tabs a{height:52px;display:grid;justify-items:center;align-content:center;gap:1px;color:var(--mut);font-size:13px;font-weight:600;text-decoration:none}.tabs a.on{color:var(--fg)}
 .me{margin:26px 0 0}.me a{display:inline-block;padding:11px 0;color:var(--mut);font-size:15px}
 .back{display:inline-grid;place-items:center;width:44px;height:44px;margin:-8px 0 4px -12px;color:var(--fg)}button.back{background:none;padding:0;min-height:0}
 #sheet{width:100%;max-width:520px;margin:auto auto 0;border:0;padding:10px 20px calc(34px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;color:var(--fg);max-height:80vh;overscroll-behavior:contain;transform:translateY(100%);transition:transform .32s cubic-bezier(.2,.9,.25,1)}#sheet[open]{transform:none}@starting-style{#sheet[open]{transform:translateY(100%)}}
@@ -61,15 +61,15 @@ details.srcs{margin-top:16px;font-size:15px}details.srcs summary,.bd summary,det
 ${APP_CSS}`;
 
 const icon = (d: string, w = 24, sw = 2.2) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-export const ICON = { back: icon('<path d="M15 5l-7 7 7 7"/>', 24, 2.4), games: icon('<path d="M3 13h4l3-7 4 12 3-7h4"/>'), ans: icon('<path d="M5 5h14v10h-8l-4 4v-4H5z"/>'), news: icon('<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5"/>') };
+export const ICON = { back: icon('<path d="M15 5l-7 7 7 7"/>', 24, 2.4), games: icon('<path d="M3 13h4l3-7 4 12 3-7h4"/>'), ans: icon('<path d="M5 5h14v10h-8l-4 4v-4H5z"/>'), news: icon('<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5"/>'), stats: icon('<path d="M5 20v-8M12 20V4M19 20v-5M3 20h18"/>'), find: icon('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>', 20) };
 export const back = (href: string, label: string) => `<a class="back" href="${href}" aria-label="${label}">${ICON.back}</a>`;
 /** A team's dot: the only decoration a team name gets. */
 export const teamDot = (color: string) => `<i class="t" style="background:${esc(color)}"></i>`;
 
-/** The bar at the bottom of every page: three places, and it stays small (Daston, Dec 27 2026). The brief lives in News, past questions in Ask. A new page gets a tab only when it earns one. */
-export const nav = (on: "games" | "news" | "ask" | "none") => {
+/** The bar at the bottom of every page: four places. The brief lives in News, past questions in Ask. Stats is where you go with a team, a player or the league already in mind (his words, Dec 28 2026: "its own tab", so "Games tab can then stay about games"; the name is his pick, Dec 29). A new page gets a tab only when it earns one. */
+export const nav = (on: "games" | "news" | "stats" | "ask" | "none") => {
   const tab = (href: string, me: boolean, ic: string, name: string) => `<a href="${href}"${me ? ' class="on" aria-current="page"' : ""}>${ic}<span>${name}</span></a>`;
-  return `<div class="nav"><nav class="tabs" aria-label="Pages">${tab("/", on === "games", ICON.games, "Games")}${tab("/news", on === "news", ICON.news, "News")}${tab("/ask", on === "ask", ICON.ans, "Ask")}</nav></div>`;
+  return `<div class="nav"><nav class="tabs" aria-label="Pages">${tab("/", on === "games", ICON.games, "Games")}${tab("/news", on === "news", ICON.news, "News")}${tab("/stats", on === "stats", ICON.stats, "Stats")}${tab("/ask", on === "ask", ICON.ans, "Ask")}</nav></div>`;
 };
 
 /** The slide-up card, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. */

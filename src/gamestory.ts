@@ -72,7 +72,7 @@ export function flowLines(r: GameReport, espn: any, st: Map<string, [number, num
   const score = (t: number) => { const y = lead(t); return y === 0 ? "tied" : `${(y > 0 ? r.home : r.away).abbr} by ${Math.abs(y)}`; };
   for (const [half, from, to] of [["First half", 0, 1440], ["After halftime", 1440, 9999]] as const) {
     const s = sources(evs.filter((e) => (from === 0 ? e.period <= 2 : e.period > 2))), z = (x: HA, k: "rim" | "three") => `${s[x][k].m} of ${s[x][k].a}`, mid = (x: HA) => `${s[x].paint.m + s[x].mid.m} of ${s[x].paint.a + s[x].mid.a}`;
-    L.push(`- ${half} shots. ${order.map((x) => `${r[x].abbr}: ${z(x, "three")} on threes, ${z(x, "rim")} at the rim, ${mid(x)} on other twos`).join(". ")}.`);
+    L.push(`- ${half} shots. ${order.map((x) => `${r[x].abbr}: ${z(x, "three")} on threes, ${z(x, "rim")} at the rim, ${mid(x)} on 2s away from the rim`).join(". ")}.`);
   }
   for (const s of order) {
     const made = [0, ...evs.filter((e) => e.side === s && e.made && shot(e)).map((e) => e.t), gameMinutes(r) * 60]; let best = [0, 0]; for (let i = 1; i < made.length; i++) if (made[i] - made[i - 1] > best[1] - best[0]) best = [made[i - 1], made[i]];
@@ -192,7 +192,7 @@ How to write
 - State it directly. Do not report who said what. Name a coach or player as the speaker only when their own words are the evidence, at most twice. Never name a show or an analyst.
 - Every number must be in the facts at the top, exactly, and belong to the player or team you give it to. A number that only a person said in a clip is not to be used: hosts misremember them. Do not work out new numbers. Write numbers as digits.
 - At most three numbers in a reason, and never a list of stats. Lead with what happened and why; the number comes after, as the proof.
-- Say plus-minus in words: "they won Dent's 22 minutes by 22 and lost the rest by 17", never "+22 with Dent and -17 without Dent", and never "coincided with". A big gap needs its cause: who was out there, what they did.
+- Say plus-minus in words: "they won Dent's 22 minutes by 22 and lost the rest by 17", never "+22 with Dent and -17 without Dent", and never "coincided with". A big gap needs its cause: who was out there, what they did. One such split in the whole piece, for the player it says most about: every story leaned on them.
 - Use a number once. Do not repeat a fact from one section in another.
 - Words in quotation marks must be exact.
 - Never say how many threes or shots a team would normally make: the reader has to do the math. If shooting luck matters to a point, give the shooting luck-adjusted score, at the end or at that break, next to the real score.

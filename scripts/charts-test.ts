@@ -10,6 +10,7 @@ import { fontFile, FONT_PATH } from "../src/font";
 import { nav, page } from "../src/ui";
 
 let fails = 0, n = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { fails++; console.log("FAIL", m); } };
+{ let e = ""; try { new Function(STRIP_JS); } catch (x) { e = String(x); } ok(!e, `the tap script runs: ${e}`); } // a stray bracket in it stopped every script on the Ask page (Dec 29 2026, caught before it went live)
 const NAME: Record<string, string> = { ATL: "Hawks", BKN: "Nets", BOS: "Celtics", CHA: "Hornets", CHI: "Bulls", CLE: "Cavs", DAL: "Mavs", DEN: "Nuggets", DET: "Pistons", GS: "Warriors", HOU: "Rockets", IND: "Pacers", LAC: "Clippers", LAL: "Lakers", MEM: "Grizzlies", MIA: "Heat", MIL: "Bucks", MIN: "Wolves", NO: "Pelicans", NY: "Knicks", OKC: "Thunder", ORL: "Magic", PHI: "76ers", PHX: "Suns", POR: "Blazers", SA: "Spurs", SAC: "Kings", TOR: "Raptors", UTAH: "Jazz", WSH: "Wizards" };
 const KEYS = "off def net threepct threerate rimrate orb drb tov otov opp3 opp3rate opprim opprimpct".split(" ") as Metric[];
 const T = fs.readFileSync("scripts/fixtures/team-numbers-dec26.txt", "utf8").trim().split(";").map((r) => { const [a, ...v] = r.trim().split(","); return { a, v: Object.fromEntries(KEYS.map((k, i) => [k, +v[i]])) as Record<Metric, number> }; });
@@ -65,6 +66,9 @@ ok(said(trend("Stephen")).includes("out 25 days") && /stroke-dasharray="2 5"/.te
 ok(Math.round(averageOf(trend("Charlotte"), 0, 10)) === 29 && Math.round(averageOf({ ...det, mul: 1, pts: [{ at: "2026-10-20", n: 1, k: 1 }, { at: "2026-10-21", n: 0, k: 9 }] }, 0, 2) * 100) === 10, "ten games average by attempts, not by game");
 ok(said(gia).includes("27") && said(gia).includes("’27") && !/one game/.test(trendChart(gia)), "by season: years along the bottom, no key");
 ok(trendChart({ ...det, pts: det.pts.slice(0, 9) }) === "" && trendChart({ ...det, pts: det.pts.map((p) => ({ ...p, n: 110, k: 100 })) }).length > 0, "too few games draw nothing; a flat season draws");
+{ const least = (t: Trend) => said(t).filter((x) => /^[−\d]+%?$/.test(x)).map((x) => +x.replace("−", "-").replace("%", "")), some = (n: (i: number) => number, o: Partial<Trend>) => least({ ...det, ref: null, signed: false, pct: false, mul: 1, dec: 1, span: 5, pts: det.pts.map((p, i) => ({ at: p.at, n: n(i) })), ...o });
+  const blocks = some((i) => i % 3, {}), ft = some((i) => 80 + (i % 5) * 5, { pct: true, dec: 0, span: 50 }), net = some((i) => (i % 3) - 1, { signed: true });
+  ok(blocks.length > 2 && Math.min(...blocks) === 0, "a count never has a scale below zero", blocks); ok(ft.length > 2 && Math.max(...ft) === 100 && Math.min(...ft) >= 40, "a share never has a scale past 100%", ft); ok(Math.min(...net) < 0, "a net number still goes below zero", net); }
 { const y = (s: string) => +/r="5.5"/.exec(s)!.input.match(/cy="([\d.]+)" r="5.5"/)![1], flat = { ...det, ref: null, pts: det.pts.map((p, i) => ({ at: p.at, n: 110 + (i % 2), k: 100 })) }; ok(Math.abs(y(drawn(flat)[0]) - 103) < 30, "one point up and down stays near the middle: the scale never zooms in on nothing"); }
 ok(!/<script/.test(trendChart({ ...det, label: "<script>", ref: { name: "<script>", v: 114 } })), "trend names are escaped");
 
@@ -82,12 +86,12 @@ for (const { name, map } of [...P, { name: "lowest", map: edge(0, 0.55) }, { nam
 ok(P.length === 6 && !off.size, `every player and size is clean: ${[...off].slice(0, 6).join(" | ")}`);
 ok([0, 19, 20, 39, 40, 59, 60, 79, 80, 100].map((p) => HEAT.indexOf(percentColor(p))).join() === "0,0,1,1,2,2,3,3,4,4", "five colors, 20 points each");
 const gi = put(tables(man("Giannis"))[2]).map((x) => x.s), gm = man("Giannis");
-ok(["61%", "93", "1.50", "89", "too few shots"].every((x) => gi.includes(x)), `Giannis: percentiles, plain numbers, and no rank from ten threes: ${gi.join(" / ")}`);
+ok(["61%", "93rd", "1.50", "89th", "too few shots"].every((x) => gi.includes(x)), `Giannis: percentiles, plain numbers, and no rank from ten threes: ${gi.join(" / ")}`);
 ok((shotChart(gm).match(/<path class="hx"/g) ?? []).length === 5 && (shotChart(gm).match(/M-?[\d.]+ -?[\d.]+L/g) ?? []).length >= gm.hex.split(/[ |]/).length, "every saved spot is drawn");
 ok(shotTitle("Giannis", gm) === "Giannis takes a bigger share of his shots at the rim than 93% of players" && shotTitle("Giannis", gm, { k: "pps" }) === "Giannis at the rim: more points per shot than 89% of players", `the title says what stands out: ${shotTitle("Giannis", gm)}`);
 ok(shotTitle("X", edge(100, 1.5), { k: "pps" }) === "X at the rim: more points per shot than almost every player" && /smaller share.*than almost every player$/.test(shotTitle("X", edge(0, 1), { k: "share" })), "never better than 100% of players");
 ok(shotTitle("Anunoby", man("OG"), shotAbout("Anunoby's rim finishing has dropped")) === "Anunoby at the rim: fewer points per shot than 66% of players" && /^X takes .* on threes than/.test(shotTitle("X", gm, shotAbout("fewer threes this year"))) && /^Giannis takes .* on threes than 92%/.test(shotTitle("Giannis", gm, shotAbout("Is he making threes?"))), "the title is about what the page is about, or the nearest thing it has shots for");
-ok(/At the rim: 61% of his shots \(93rd percentile\), 1\.50 points per shot \(89th percentile\)/.test(shotsSaid(gm)) && /through Dec\u00a026,/.test(shotSub("2026-12-26")), "the same numbers in words");
+ok(/Rim: 61% of his shots \(93rd percentile\), 1\.50 points per shot \(89th percentile\)/.test(shotsSaid(gm)) && /through Dec\u00a026,/.test(shotSub("2026-12-26")), "the same numbers in words");
 
 (async () => {
   const arg = (k: string) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`;

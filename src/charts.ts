@@ -89,8 +89,10 @@ export const STRIP_CSS = `.ls{container-type:inline-size;max-width:560px;margin:
 ${STRIP_WIDTHS.map((w, i) => `@container ${i ? `(min-width:${w}px)` : ""}${i && STRIP_WIDTHS[i + 1] ? " and " : ""}${STRIP_WIDTHS[i + 1] ? `(max-width:${STRIP_WIDTHS[i + 1] - 0.01}px)` : ""}{.ls svg:nth-child(${i + 1}){display:block}}`).join("")}`;
 
 /** A tap on or near a dot names that team in place of the subject; the same tap again, or one on empty space, puts the subject back. Nothing moves; the class names carry "ls-" because the site already uses .pick and .on. */
-export const STRIP_JS = `for(const l of document.querySelectorAll(".ls"))l.addEventListener("click",e=>{const s=e.target.closest("svg");if(!s)return;const o=s.querySelector(".ls-o"),W=s.viewBox.baseVal.width;let b=null,d=26;for(const c of s.querySelectorAll("circle")){const r=c.getBoundingClientRect(),q=Math.hypot(r.x+r.width/2-e.clientX,r.y+r.height/2-e.clientY);if(q<d){d=q;b=c}}
-s.querySelector(".ls-n")?.remove();o?.classList.remove("ls-o");s.classList.remove("ls-t");if(!b||b===o)return;b.classList.add("ls-o");s.classList.add("ls-t");const t=document.createElementNS(s.namespaceURI,"text");t.setAttribute("class","f ls-n");t.setAttribute("y",18);t.textContent=b.dataset.t;s.append(t);const w=t.getComputedTextLength();t.setAttribute("x",Math.max(0,Math.min(W-w,b.cx.baseVal.value-w/2)))});`;
+export const STRIP_TAP = `const stripTap=e=>{const s=e.target.closest(".ls svg");if(!s)return;const o=s.querySelector(".ls-o"),W=s.viewBox.baseVal.width;let b=null,d=26;for(const c of s.querySelectorAll("circle")){const r=c.getBoundingClientRect(),q=Math.hypot(r.x+r.width/2-e.clientX,r.y+r.height/2-e.clientY);if(q<d){d=q;b=c}}
+s.querySelector(".ls-n")?.remove();o?.classList.remove("ls-o");s.classList.remove("ls-t");if(!b||b===o)return;b.classList.add("ls-o");s.classList.add("ls-t");const t=document.createElementNS(s.namespaceURI,"text");t.setAttribute("class","f ls-n");t.setAttribute("y",18);t.textContent=b.dataset.t;s.append(t);const w=t.getComputedTextLength();t.setAttribute("x",Math.max(0,Math.min(W-w,b.cx.baseVal.value-w/2)))};`;
+/** For charts on the page from the start. Where one arrives later (chat), put `stripTap` on what holds it. */
+export const STRIP_JS = `${STRIP_TAP}for(const l of document.querySelectorAll(".ls"))l.addEventListener("click",stripTap);`;
 
 
 // ---------- a trend ----------
@@ -111,7 +113,7 @@ function drawTrend(c: Trend, W: number): string {
   const one = !!c.seasons, ink = c.color ? readable(c.color) : "#0c1220", n = (x: number) => String(+x.toFixed(1)), num = (v: number) => written(c, v);
   const G = c.pts.map((p, i) => ({ t: one ? i : dayOf(p.at), v: ((c.mul ?? 1) * p.n) / (p.k ?? 1), r: one ? averageOf(c, i, i + 1) : i >= TREND_OVER - 1 ? averageOf(c, i + 1 - TREND_OVER, i + 1) : NaN })).filter((g) => one || Number.isFinite(g.t));
   const roll = G.filter((g) => Number.isFinite(g.r)), seen = G.filter((g) => Number.isFinite(g.v)), refs = !c.ref ? [] : Array.isArray(c.ref.v) ? c.ref.v : G.map(() => c.ref!.v as number), ref = refs.at(-1) ?? null, few = G.length < 50, e = roll[roll.length - 1];
-  const vs = [...seen.map((g) => g.v), ...refs]; let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < c.span) { hi += (c.span - hi + lo) / 2; lo = hi - c.span; }
+  const vs = [...seen.map((g) => g.v), ...refs]; let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < c.span) { const low = lo, high = hi; hi += (c.span - hi + lo) / 2; lo = hi - c.span; /* the room around it never runs past what the stat can be: a count has no −1, a share no 110% */ if (!c.signed && low >= 0 && lo < 0) { lo = 0; hi = c.span; } else if (c.pct && !c.signed && high <= 100 && hi > 100) { hi = 100; lo = Math.max(0, 100 - c.span); } }
   const step = [1, 2, 5, 10, 20, 25, 50].find((s) => Math.ceil(hi / s) - Math.floor(lo / s) <= 5) ?? 100, y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step, whole = (v: number) => written({ ...c, dec: 0 }, v), ticks: number[] = []; for (let v = y0; v <= y1; v += step) ticks.push(v);
 
   const last = num(e.r), beside = ref == null ? [] : c.ref!.bare ? [c.ref!.name] : [c.ref!.name, `avg ${num(ref)}`];
@@ -185,7 +187,17 @@ export const TREND_CSS = `.ls.tr{margin:0}.tr text{paint-order:stroke;stroke:#ff
 /** The five colors of a percentile, 20 points each, from cold to hot: dark blue, light blue, gray, light orange, orange. */
 export const HEAT = ["#2b6cb0", "#9cc3e6", "#d3d7de", "#f6b27a", "#de5a12"];
 export const percentColor = (p: number) => HEAT[Math.max(0, Math.min(4, Math.floor(p / 20)))];
-export const SHOT_AREAS = ["At the rim", "Short twos", "Long twos", "Threes"];
+const inkOn = (p: number) => (p < 20 ? "#fff" : "#0c1220");
+/**
+ * Three kinds of number, three looks, everywhere (Daston, Dec 29 2026: "How can we be more clear when someone sees a number it is a percentile or absolute value?").
+ * A percentile is always "97th" on its color (his pick over "Top 3%" and a circle). A place is always "#8" on its color (`placeMark`). A real number is plain ink with its unit, never on a color.
+ * Where percentiles first appear on a page, one line above them says what they mean: readers took "13th" for a place without it.
+ */
+export const pctMark = (p: number): string => `<b class="pl" style="background:${percentColor(p)};color:${inkOn(p)}">${nth(p)}<span class="vh"> percentile</span></b>`;
+/** 1 is best. `of`: how many teams or players. */
+export const placeMark = (n: number, of = 30): string => { const p = Math.round((100 * (of - n)) / Math.max(1, of - 1)); return `<b class="pl" style="background:${percentColor(p)};color:${inkOn(p)}">#${n}</b>`; };
+export const MARK_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pl{display:inline-block;box-sizing:border-box;flex:none;min-width:44px;text-align:center;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}.rd .pl{font-size:20px;padding:12px 8px;min-width:64px;border-radius:10px}`;
+export const SHOT_AREAS = ["Rim", "Short twos", "Long twos", "Threes"];
 const hexagon = (x: number, y: number, r: number) => { const n = (v: number) => String(+v.toFixed(2)); return `M${[0, 1, 2, 3, 4, 5].map((i) => { const t = Math.PI / 6 + (i * Math.PI) / 3; return `${n(x + r * Math.cos(t))} ${n(y + r * Math.sin(t))}`; }).join("L")}Z`; };
 
 /** Half a court in feet, hoop at the bottom, seen from above. */
@@ -208,8 +220,8 @@ function shotRows(m: ShotMap, W: number): string {
   const gap = small ? 12 : 20, L = small ? 76 : 84, G = (W - L - gap) / 2, B = L + G + gap, tail = textWidth("100%", 15) + 2, H = 44, top = 62; g += text(L, 50, "Share of shots", ' class="h"') + text(B, 50, small ? "Pts per shot" : "Points per shot", ' class="h"');
   const cell = (x: number, y: number, p: number | null, v: string) => {
     if (p === null) { g += text(x, y + 27, "too few shots"); return; }
-    const R = x + G - tail, X = (q: number) => x + 6 + (q / 100) * (R - x - 12), at = X(p), mid = X(50), Y = y + 30, c = percentColor(p), half = textWidth(String(p), 14, 700) / 2;
-    g += `<path class="tk" d="M${n(x + 2)} ${Y}H${n(R - 2)}"/><path class="md" d="M${n(mid)} ${Y - 8}V${Y + 8}"/><path stroke="${c}" stroke-width="6" d="M${n(mid)} ${Y}H${n(at)}"/><circle cx="${n(at)}" cy="${Y}" r="7" fill="${c}"/>` + text(Math.max(x + half, Math.min(R - half, at)), Y - 12, String(p), ' class="p" text-anchor="middle"') + text(x + G, Y + 5, v, `${END} class="v"`);
+    const R = x + G - tail, X = (q: number) => x + 6 + (q / 100) * (R - x - 12), at = X(p), mid = X(50), Y = y + 30, c = percentColor(p), half = textWidth(nth(p), 14, 700) / 2;
+    g += `<path class="tk" d="M${n(x + 2)} ${Y}H${n(R - 2)}"/><path class="md" d="M${n(mid)} ${Y - 8}V${Y + 8}"/><path stroke="${c}" stroke-width="6" d="M${n(mid)} ${Y}H${n(at)}"/><circle cx="${n(at)}" cy="${Y}" r="7" fill="${c}"/>` + text(Math.max(x + half, Math.min(R - half, at)), Y - 12, nth(p), ' class="p" text-anchor="middle"') + text(x + G, Y + 5, v, `${END} class="v"`);
   };
   m.areas.forEach((a, i) => { const y = top + i * H; g += `<path class="ru" d="M0 ${y}H${W}"/>` + text(0, y + 30, SHOT_AREAS[i], small ? ' class="a s"' : ' class="a"'); cell(L, y, a.share.p, `${a.share.n}%`); cell(B, y, a.pps?.p ?? null, a.pps?.n.toFixed(2) ?? ""); });
   return `<svg viewBox="0 0 ${W} ${top + 4 * H}" role="img" aria-label="${esc(shotsSaid(m))}">${g}</svg>`;

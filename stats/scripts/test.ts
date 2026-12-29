@@ -201,8 +201,8 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   ok(rt.ok === false && /mismatch/.test(rt.error), "teams: opponent table that disagrees with team table is rejected");
   const R = ratings({ OffPoss: 100, DefPoss: 100, Points: 115, OpponentPoints: 110, SecondsPlayed: 2880 } as any);
   ok(Math.abs(R.net! - 5) < 1e-9 && Math.abs(R.pace! - 100) < 1e-9, "ratings: net per 100 and pace per 48");
-  const f = factors({ FG2M: 10, FG2A: 20, FG3M: 5, FG3A: 10, FTA: 10, Turnovers: 5, OffRebounds: 10, DefRebounds: 30 } as any, { FG2M: 0, FG2A: 10, FG3M: 0, FG3A: 10, FTA: 0, Turnovers: 5, OffRebounds: 10, DefRebounds: 30 } as any);
-  ok(Math.abs(f.off.efg! - (17.5 / 30) * 100) < 1e-9 && Math.abs(f.off.oreb! - 25) < 1e-9 && Math.abs(f.def.dreb! - 75) < 1e-9, "four factors: eFG, OREB%, DREB%");
+  const f = factors({ Points: 40, FG2M: 10, FG2A: 20, FG3M: 5, FG3A: 10, FTA: 10, Turnovers: 5, OffRebounds: 10, DefRebounds: 30 } as any, { FG2M: 0, FG2A: 10, FG3M: 0, FG3A: 10, FTA: 0, Turnovers: 5, OffRebounds: 10, DefRebounds: 30 } as any);
+  ok(Math.abs(f.off.ts! - 100 * 40 / (2 * 34.4)) < 1e-9 && Math.abs(f.off.oreb! - 25) < 1e-9 && Math.abs(f.def.dreb! - 75) < 1e-9, "four factors: TS, OREB%, DREB%");
   const t: any = { GamesPlayed: 25, SecondsPlayed: 72000, OffPoss: 2500, DefPoss: 2500, Points: 2900, OpponentPoints: 2700, PlusMinus: 200 };
   const p: any = { GamesPlayed: 25, Minutes: 800, OffPoss: 1500, DefPoss: 1500, OpponentPoints: 1560, PlusMinus: 180 };
   const oo = onOff(p, t)!;
@@ -221,6 +221,9 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   ok(q.ok && q.ratings[0].label === "Net rating" && q.as_of && q.url && q.games === 25, "queryTeam: ratings block with as-of date, url, games");
   ok(q.four_factors.offense.length === 4 && q.four_factors.defense.length === 4 && q.lineups.length === 1 && q.lineups[0].possessions === 400, "queryTeam: four factors both sides + lineups >= 100 poss");
   ok(q.on_off.length === 1 && /min\)/.test(q.on_off[0].display) && q.on_off[0].minutes_on === 800 && oo.minutes_off === 400, "queryTeam: on/off carries minutes on and off");
+  // a season before this one is saved under its own name; asking for one said nothing was stored (Dec 27 2026)
+  for (const split of ["team", "opponent"]) for (let k = 1; k <= 30; k++) tdb.raw.prepare("INSERT OR REPLACE INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES('pbpstats','team_totals_past','2025-26','regular',?,'team',?,?,'h',900)").run(split, k, JSON.stringify({ ...t, GamesPlayed: 82, Points: 2600 + k }));
+  const old: any = await queryTeam(tdb, { team: "T1", season: "2025-26" }, new Date("2026-12-18")); ok(old.ok && old.season === "2025-26" && old.games === 82 && old.ratings[0].rank === "#30 of 30 teams" && old.on_off.length === 0, "queryTeam: a past season, without today's roster in it");
   ok(/noise|net rating/i.test(q.noise) && (await queryTeam(tdb, { team: "Nowhere" }) as any).ok === false, "queryTeam: noise tag; unknown team is an error");
 }
 

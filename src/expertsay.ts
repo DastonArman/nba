@@ -17,10 +17,10 @@ export const MOST_WORDS = 25, SAID_DAYS = 14;
 const LEAST_WORDS = 7, MOST = 3, DAY = 86400_000;
 
 /** Starts that lean on the sentence before, once a filler word is off. */
-const LEANS = /^(?:because|but|and|or|so|is|are|was|were|has|have|had|how|who|which|that|than|with|to|of|in|on|for|if|when|where|while|like|as|then|also|just|not|though|although|even|then|certainly|probably|roster|this|those|these|what|will|would|could|can)\b/i;
+export const LEANS = /^(?:because|but|and|or|so|is|are|was|were|has|have|had|how|who|which|that|than|with|to|of|in|on|for|if|when|where|while|like|as|then|also|just|not|though|although|even|then|certainly|probably|roster|this|those|these|what|will|would|could|can)\b/i;
 const FILLER = /^(?:(?:yeah|yes|well|no|okay|ok|look|listen|right|again|um|uh|oh|you know|i mean|but|and|so|like|honestly|frankly|obviously|because),?\s+)+/i;
 /** Talk about the talk, a hedge that says nothing, or a word that doesn't belong on the page. */
-const EMPTY = /\b(?:fuck\w*|shit\w*|bullshit|asshole\w*|podcast|episode|listeners?|sponsor\w*|um|uh)\b|\?$|\b(?:light at the end|we'll see|we will see|i don't know|i guess|whatever|and stuff|about that|that one|on that|this matchup|this trade|this game|this deal|with you)\b/i;
+export const EMPTY = /\b(?:fuck\w*|shit\w*|bullshit|asshole\w*|podcast|episode|listeners?|sponsor\w*|um|uh)\b|\?$|\b(?:light at the end|we'll see|we will see|i don't know|i guess|whatever|and stuff|about that|that one|on that|this matchup|this trade|this game|this deal|with you)\b/i;
 const count = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const reg = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

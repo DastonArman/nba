@@ -22,7 +22,7 @@
    {
     "day": "2026-12-28",
     "words": "the transition when you scroll up and it transitions to the regular top look needs to be really smooth and not jumpy",
-    "about": "the same bar: now a copy of the heading at the same size. His recording of Dec 28 (no words) showed it 15 px too low on his iPhone, the list and a second name showing through above it, and a white band when Ask was pulled down; both fixed, and app-check now copies his phone's clock height and that 15 px"
+    "about": "the same bar: now a copy of the heading at the same size. His recording of Dec 28 (no words) showed it 15 px too low on his iPhone, the list and a second name showing through above it, and a white band when Ask was pulled down; both fixed, and app-check now copies his phone's clock height and that 15 px. His second recording that night (no words) showed white behind the clock for two seconds on a player's page as the name bar faded out: the strip now lies over that bar, and app-check watches what lies at the top on every frame; the iPhone itself not seen yet"
    }],
    "proof": "Moved through every main page in Chromium at 390 px with saved test data: no reload, back returns to the same spot, a tap and an answer both survive leaving the page, and only the page showing keeps updating. On his iPhone (screenshot and recording, Dec 27): full screen, a clean top edge and bottom bar. The recording showed a white page under the swipe back when the two pages were scrolled differently, and a black start; both fixed from WebKit's code. A second recording showed the swipe back fixed, and a jump from Last night to Today when a new version of the site loaded: fixed, tested in Chromium. The black start is not yet seen fixed; since Dec 28 the start shows Lion on white. A third recording (Dec 28, 115 seconds, gone through frame by frame): after a tap a game took 0.4 to 0.5 seconds to start moving and its row looked untapped meanwhile, the graph was see-through during the slide, the luck score card vanished in one frame and let the page behind it scroll, a swipe back also dragged the graph, and buttons moved while an answer was on its way. Fixed and tested in Chromium, not yet seen on his iPhone. His screenshots of Dec 28 showed the iPhone's own blur over the first heading of Ask, News and the brief: WebKit's code can't see a :before, so the strip behind the clock is now a real element. Tested in Chromium with an iPhone's margins, not yet seen on his iPhone. Small animations (Dec 28): checked in Chromium that each runs once, moves nothing beside it, ends exactly as the server drew the page, and is off with Reduce Motion. Not yet seen on his iPhone.",
    "next": "See a fresh start on his iPhone after the icon is added again. Swiping back from an outside article shows white for a moment: that is the iPhone's own article viewer, outside this site.",
@@ -116,7 +116,7 @@
    "checked": "2026-12-27",
    "bar": 1,
    "daston": [{"day": "2026-12-27", "words": "i think bar at bottom will be too nosiy?", "about": "a bar over the bottom tabs, dropped"}, {"day": "2026-12-27", "words": "can we do full box in page, but put it near bottom of the game page?", "about": "where the box goes"}, {"day": "2026-12-27", "words": "Box at the bottom (card)", "about": "the look; the Ask tab jumps to it"}, {"day": "2026-12-27", "words": "i prolly would only ask a question on a game once or twice a week", "about": "how often, so the answer matters more than the entry"}],
-   "proof": "20 questions on five live games, Dec 27, answers compared with the box score by Claude: no wrong number, about 3 seconds and half a cent each. The facts agree with ESPN's plus-minus for all 19 players in the saved Dec 25 game, and for 271 of 281 in 13 finished games. The box was used in a real browser at phone size on the test copy.",
+   "proof": "20 questions on five live games, Dec 27, answers compared with the box score by Claude: no wrong number, about 3 seconds and half a cent each. The facts agree with ESPN's plus-minus for all 19 players in the saved Dec 25 game, and for 271 of 281 in 13 finished games. The box was used in a real browser at phone size on the test copy. Dec 28: the room under the questions was an empty half screen at the end of the page (his recording, no words); it is there only while someone is asking.",
    "estimates": [{"what": "When a player's plus-minus and the plays disagree, the score with him is left out", "since": "2026-12-27", "ends": "If ESPN logs changes between quarters"}],
    "next": "Say which team a player who isn't in this game plays for. Have Daston judge the answers.",
    "files": ["src/gameask.ts"],
@@ -144,8 +144,8 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Spurs at Knicks (with a written explanation), Suns at Mavericks and Blazers at Wizards at 390 px, everything opened. Found and fixed: points off turnovers read 28 in one place and 26 in another.",
-   "next": "Put the biggest fact in the headline. Mavericks over Suns, Dec 26: Dallas came back from a 7% win chance and Flagg had 41 and 15 assists, and the headline said \"more trips to the line and more shots at the rim\".",
+   "proof": "Spurs at Knicks (with a written explanation), Suns at Mavericks and Blazers at Wizards at 390 px, everything opened. Found and fixed: points off turnovers read 28 in one place and 26 in another. Dec 29: the headline opens with a comeback, a lead taken in the last minute or a winner's 40 points when there is one, in 135 of 478 saved games; read on 50 of them.",
+   "next": "Read the headline on a week of finals the same night, before the written explanation takes its place. A 40-point night by a loser is only in the reasons.",
    "alarm": "sync:latest, nightly",
    "files": ["src/live.ts", "src/gamereport.ts", "src/gamenotes.ts"],
    "pages": ["/game"],
@@ -197,8 +197,8 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners.",
-   "next": "Read ten in a row for sameness and errors. Only 6 exist so far, all from Dec 23 and 25.",
+   "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners. Dec 29: read all 12 from Dec 27 in a row. Every split of a player's minutes adds up to the final margin (18 checked). What repeats: \"won Shamet's 23 minutes by 15 and lost the other 25 by 6\" and the like stood in the verdict or reasons of 10 of 12, three times in one; the writer is now told to use one.",
+   "next": "Read the Dec 28 and 29 ones: is there one minutes split at most, and what repeats now? A scoreless stretch (\"went 4:09 without a basket\") was in 4 of 12.",
    "files": ["src/gamestory.ts", "src/gamestoryview.ts"],
    "tests": ["scripts/story-test.ts"]
   },
@@ -364,19 +364,20 @@
    "id": "answer-chart",
    "name": "Charts inside answers",
    "kind": "page",
-   "state": "not checked",
-   "next": "The 30 gray columns are still the old drawing. The dots of the daily brief are built and waiting on his card (Dec 28); then look at the other kinds on a phone.",
+   "state": "meets",
+   "next": "Read the first real answer that compares two teams. Answers saved before Dec 29 say HOU, not Rockets, and keep the old gray columns for two teams.",
    "files": ["src/answerchart.ts"],
    "tests": ["scripts/answerpack-test.ts"],
-   "checked": "2026-12-28",
-   "proof": "Read the charts saved with real answers. \"Top 5 players on the Bulls\" had a chart of where the Bulls rank as a team: a list of a team's players no longer gets one, with tests."
+   "checked": "2026-12-29",
+   "proof": "One team against the other 29 is now the dots of the daily brief (his card, Dec 28: \"Use the dots\"), looked at with the Rockets' real numbers at 390 and 320 px; a tap names any team, in chat and on a shared answer. \"Top 5 players on the Bulls\" no longer gets a chart of where the team ranks. Two or three teams side by side: a table of places (his card, Dec 28: \"Places\", over two kinds of dot chart) out of 30 (point margin, offense, defense, turnovers, rebounding), looked at at 320 and 390 px. Tests for all three.",
+   "bar": 1
   },
   {
    "id": "waiting",
    "name": "Quotes shown while an answer is written",
    "kind": "page",
    "state": "not checked",
-   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Not yet watched on a phone.",
+   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Dec 29: read 126 lines the rules would pick from two weeks of shows, and many were a host opening the show, a sentence given up halfway or the end of an earlier one. Those are now left out (tests from the real ones) and most of the lines picked after it read well alone, with 7 to 28 left for each of eight players and teams. Not yet watched on a phone.",
    "next": "Watch one question from start to finish on a phone.",
    "files": ["src/nuggets.ts", "src/chatui.ts"],
    "tests": ["scripts/nuggets-test.ts"]
@@ -412,7 +413,7 @@
    "kind": "page",
    "state": "not checked",
    "daston": [{"day": "2026-12-28", "words": "All four (recommended) (card)", "about": "the logo, the name and a way home on a shared answer, with her picture on texted links, the opening screen and empty pages"}],
-   "proof": "Drawn at 390 and 320 px from test data: logo and name on top go home, Ask your own opens the question screen. Not yet opened on a phone.",
+   "proof": "Drawn at 390 and 320 px from test data: logo and name on top go home, Ask your own opens the question screen. Looked at again Dec 29 with a chart and three shows under it: nothing cut off or too wide. Not yet opened on a phone.",
    "next": "Open one signed out on a phone, and look at the preview it makes in a text message.",
    "files": ["src/share.ts", "src/shortquotes.ts", "src/chatui.ts"],
    "pages": ["/s"],
@@ -476,9 +477,9 @@
    "state": "below",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Site status and the last Mac run on Dec 27: running every 3 hours, 884 posted, 100 held back because too little speech was recognised.",
-   "misses": ["D1: 173 episodes not processed and 100 held back, and nobody has said whether that is shrinking"],
-   "next": "Work through the 173 waiting episodes (Dunc'd On 129, Thinking Basketball 44), or say plainly which are parked for good.",
+   "proof": "Site status and the last Mac run on Dec 27: running every 3 hours, 884 posted, 100 held back because too little speech was recognised. Dec 29: the \"173 not processed\" was an old list from Dec 5. 96 of them had since come in by the Mac, and the Claude app was still told they were missing; it now counts only the 77 that never came in.",
+   "misses": ["D1: 101 episodes held back because too little speech was recognised (100 two days ago), and nobody has looked at why"],
+   "next": "Look at the 101 the Mac holds back: which shows, and is it music and ads or real talk lost? Parked for good unless he wants last season: 76 Dunc'd On episodes from Dec 2025 to Jun 10 2026.",
    "alarm": "watch:latest and hb:mac-daily",
    "files": ["src/whisper.ts", "src/ingest.ts", "scripts/mac-ops"],
    "pages": ["/api/ingest", "/api/known", "/api/heartbeat", "/api/whisper"],
@@ -541,9 +542,9 @@
   "bar": 1,
   "proof": "Read every unnamed line of the three episodes the alarm named (Dec 27): all correct as unnamed (fans at a live show, old news clips, a producer). Then counted all 1,209 live episodes since October: half have none, 99% have under 8%, but 8 have a guest nobody named for 20 to 47% of the talk. The host says who it is in 5 of them, and in one more at 15% (185).",
   "misses": [
-   "D3: 3 October to December episodes still have an unnamed guest for 20 to 47% of the talk (243, 316, 1235): nobody on air makes clear who it is"
+   "D3: a few guests still have no full name: Hayes and a Kings host (316), several Australians (243), Bryson of Red Nation Blogger (514, 519, 526, 566), Mike, a Warriors fan (315), and the clips in Daily Duncs"
   ],
-  "next": "Find out who the guests in 243, 316 and 1235 are. Six others were named on Dec 27 on Daston's OK (169, 183, 185, 234, 242, 244): reading line by line showed two guests, not one, in both 169 and 183.",
+  "next": "Find Bryson's last name (40 takes) and who Hayes is. Dec 29: 25 episodes had a guest saved as \"Guest A\", which no check counted. 14 guests in 13 episodes now have their names, about 270 takes, each from what the host says on air; the old labels are in kb_report bak:guest-names-dec29:<item>. The daily check now lists new ones.",
   "alarm": "mon:latest",
   "files": [
    "src/namelist.ts",
@@ -590,22 +591,24 @@
    "name": "Finding the right passages",
    "kind": "data",
    "state": "not checked",
-   "next": "Read the first real list of a team's players since the fix. Then find out why one of the Bulls question's four searches took over 15 seconds and was dropped; the others listed took 4 to 9 seconds in all.",
+   "next": "Read the first real list of a team's players since the fix. Then try a faster ranking model on saved questions: ranking is most of a search's time (needs his OK, it costs money).",
    "files": ["src/kbevidence.ts", "src/kbpassages.ts", "src/kbembed.ts", "src/kbtools.ts", "src/kbstats.ts", "src/kbcite.ts", "src/kbnames.ts", "src/contract.ts", "src/ask.ts"],
    "pages": ["/api/search"],
    "tests": ["scripts/embed-test.ts", "scripts/contract-test.ts", "scripts/answerpack-test.ts"],
    "checked": "2026-12-29",
-   "proof": "Listed his last 15 saved questions with their times, and read the passages behind four of them. Two asked for a list of one team's players (\"Top 10 raptors this season\", \"top 5 playesr on the bulls\"): both were given takes on Giannis, Luka and other teams' stars, about 40 of the Bulls' 94 passages. The candidates are now that team's roster, with takes, minutes, points and EPM for each; tests in answerpack-test. The Dolan question was fixed Dec 27: the passage was found, but not picked."
+   "proof": "Listed his last 15 saved questions with their times, and read the passages behind four of them. Two asked for a list of one team's players (\"Top 10 raptors this season\", \"top 5 playesr on the bulls\"): both were given takes on Giannis, Luka and other teams' stars, about 40 of the Bulls' 94 passages. The candidates are now that team's roster, with takes, minutes, points and EPM for each; tests in answerpack-test. The Dolan question was fixed Dec 27: the passage was found, but not picked. Dec 29: where a search's time goes, on 100 timed ones: half took over 5.3 seconds, 3.8 of them waiting for the model that ranks the passages (12 at worst). That model had 12 seconds of its own inside a 15-second search, so a slow one could lose every passage found, the likely reason one Bulls search came back empty. Now it stops in time and the passages come back in plain order."
   },
   {
    "id": "connector",
    "name": "Library inside the Claude app",
    "kind": "answer",
    "state": "not checked",
-   "next": "Ask it three real questions and read the answers.",
+   "next": "Ask it three real questions and read the answers. Evidence searches take 5 seconds on average, 14 at worst: find what is slow.",
    "files": ["src/mcp.ts", "src/oauth.ts", "src/kbusage.ts"],
    "pages": ["/mcp"],
-   "tests": ["scripts/oauth-test.mjs"]
+   "tests": ["scripts/oauth-test.mjs"],
+   "checked": "2026-12-29",
+   "proof": "Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too."
   },
   {
    "id": "answer-checks",
@@ -678,6 +681,81 @@
    "files": ["src/picks.ts", "src/stars.ts", "src/taps.ts"],
    "pages": ["/api/taps"],
    "tests": ["scripts/picks-test.ts"]
+  },
+  {
+   "id": "players-first-trial",
+   "name": "Players-first team strength, tested unseen",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [
+    {
+     "what": "On no page. Team strength built from EPM and expected minutes, saved before tip beside today's margin. The .7 weight and the other settings were chosen with a stand-in for EPM, because no past EPM is stored. Games before Dec 10 2026 use the first EPM saved, so the team terms know a little too much about October and November",
+     "since": "2026-12-29",
+     "ends": "At 300 games with a line and a result, about Jan 20 2027"
+    }
+   ],
+   "next": "Read kb_report trial:players-first at 300 games, once, by the rule at the top of the file. Then a card to Daston with the distance from the line and the miss on final margins",
+   "alarm": "Failures land in Cloudflare's error groups: players-first trial, trial closing line, cron trialTick",
+   "files": [
+    "src/playersfirst.ts"
+   ],
+   "tests": [
+    "scripts/playersfirst-test.ts"
+   ],
+   "bar": 1,
+   "checked": "2026-12-29",
+   "daston": [{"day": "2026-12-29", "words": "Test beside it first (card)", "about": "build it on EPM, run it unseen beside today's number for about 300 games, judged by distance from the closing line, then show him"}],
+   "proof": "Dec 29: run on the real database, 478 games in about a second. On the 12 games of Dec 27, given the men who really played, it picked the same favorite as today's margin in 11, 2 points apart on average."
+  },
+  {
+   "id": "title-odds",
+   "name": "Title chances from the betting line",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [
+    {
+     "what": "One book, DraftKings, and its cut is taken out by the power method, a standard one but still a choice: Dec 29 2026 it says 27% for the Spurs, simple dividing 25%, Kalshi's market 26 to 27%. Teams under about 1% are rough either way",
+     "since": "2026-12-29",
+     "ends": "It stays an estimate. Better with a second book, if a free one covers all 30"
+    }
+   ],
+   "next": "The page that shows it (thread 'Design player and team pages')",
+   "alarm": "cron titleTick in Cloudflare's error groups",
+   "files": [
+    "src/titleodds.ts"
+   ],
+   "tests": [
+    "scripts/titleodds-test.ts"
+   ],
+   "bar": 1,
+   "checked": "2026-12-29",
+   "daston": [{"day": "2026-12-29", "words": "Title chances might be best eatimated from betting lines and showed as implied title odds or something", "about": "the fourth ranking, over our own simulation"}],
+   "proof": "Dec 29: ESPN's list read by hand, prices for all 30 teams. Prices add up to 120%."
+  },
+  {
+   "id": "teams-now",
+   "name": "Team strength with everyone in, and right now",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [
+    {
+     "what": "An absence counts after two games missed, or when ESPN speaks of weeks: our rule, not measured. A regular under five games this season is valued by last season's minutes. What long injury lists cost was measured with a stand-in for EPM",
+     "since": "2026-12-29",
+     "ends": "When Daston has picked what right now means, and the players-first test has ended"
+    }
+   ],
+   "next": "The page that shows it (thread 'Design player and team pages')",
+   "alarm": "cron nowTick in Cloudflare's error groups",
+   "files": [
+    "src/teamsnow.ts"
+   ],
+   "tests": [
+    "scripts/teamsnow-test.ts"
+   ],
+   "bar": 1,
+   "checked": "2026-12-29",
+   "daston": [{"day": "2026-12-29", "words": "I want all four, default based on so far this season though", "about": "the four rankings: so far, right now, full strength, title chances"}],
+   "proof": "Dec 29: 4,572 past games say long injury lists cost nearly what they add up to (14.6 said, 13.2 real), so there is no cap."
   },
   {
    "id": "pregame-margin",
@@ -806,13 +884,13 @@
    "kind": "page",
    "state": "not checked",
    "bar": 1,
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "what the analyst side starts with"}, {"day": "2026-12-28", "words": "2. Poster (card)", "about": "round 1, over one sentence (recommended) and every game as bars"}, {"day": "2026-12-28", "words": "345", "about": "round 2: the name stays on top as you scroll, the team's main color and never gray, hurt players gray and not faded; not a giant name or a line saying what changed"}, {"day": "2026-12-28", "words": "B. Team color stays (card)", "about": "the name bar and the strip behind the phone's clock keep the team's color as you scroll, over a white bar"}],
-   "proof": "Drawn from the real Mavs and Pistons games through Dec 27 (Flagg, Cade hurt, Jenkins with no drawing, a team with three faces, two and none) at 390 and 320 px, top to bottom and scrolled: nothing cut off or overlapping. Every number comes from the same code as the rankings, the shot chart and the trend chart.",
-   "estimates": [{"what": "Lately is the last 10 games, and shows only from 15 games on", "since": "2026-12-28", "ends": "Stays unless he wants another span"}, {"what": "Quotes are picked by rules (short, stands alone, rated hosts, two weeks), so a dull one can get through", "since": "2026-12-28", "ends": "Read 30 players' quotes on the live site"}],
-   "next": "Look at both on the live site and a real iPhone. Five-man lineups are left out: the Pistons' most used five had only 217 possessions, too few to say anything.",
-   "files": ["src/playerpage.ts", "src/teampage.ts", "src/posterpage.ts", "src/expertsay.ts", "src/nextgame.ts", "src/links.ts"],
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "what the analyst side starts with"}, {"day": "2026-12-28", "words": "2. Poster (card)", "about": "round 1, over one sentence (recommended) and every game as bars"}, {"day": "2026-12-28", "words": "345", "about": "round 2: the name stays on top as you scroll, the team's main color and never gray, hurt players gray and not faded; not a giant name or a line saying what changed"}, {"day": "2026-12-28", "words": "B. Team color stays (card)", "about": "the name bar and the strip behind the phone's clock keep the team's color as you scroll, over a white bar"}, {"day": "2026-12-28", "words": "I defo want to change a ton about the CONTENT in those pages tho still!! That's mostly not done at all to me to be clear.", "about": "after the first version went live"}, {"day": "2026-12-28", "words": "I like the top EPM numbers to show rank and value, but after that percentiles. Otherwise I like 234 as well, you can remove the part saying the players next game as well to clean up more.", "about": "top of the player page"}, {"day": "2026-12-28", "words": "1. Color tags (card)", "about": "best and worst plus both ends on the team page"}, {"day": "2026-12-28", "words": "But I don't want quotes I want actual synthesized takes that are stable-ish over time", "about": "the experts' part, left out until about Jan 3"}, {"day": "2026-12-29", "words": "2 with an option to show absolute value instead in a selector not too annoying looking and 3", "about": "the season table and the stat picker"}, {"day": "2026-12-29", "words": "1. 97th on a color (card)", "about": "how a percentile looks everywhere"}, {"day": "2026-12-29", "words": "Fix the UI scrolling overlapping issues", "about": "the season table in the mock: marks were cut by the fixed column"}, {"day": "2026-12-29", "words": "I want all to say per game or something to make that more clear, and fix how the team shows up since it's weird rn", "about": "the top of the player page; then picked \"2. Per game on top\" and \"1 + 2 + 4\""}, {"day": "2026-12-29", "words": "We need to work on all the nomenclature here since I'm not in love with how you are making short names for all these and what they even mean", "about": "the names in the lists; then picked \"1. Short names\" and \"let's go one by one\""}],
+   "proof": "Drawn from the real Mavs and Pistons games at 390 and 320 px: nothing cut off or overlapping, the season table looked at part way through a slide and at both ends, and no tap changes the page's height. The lists on top and the season table read the same saved percentiles (tested).",
+   "estimates": [{"what": "Regular minutes are 12.5 for each game a team has played, and good starts at the 60th percentile, not good below the 40th", "since": "2026-12-29", "ends": "Stays unless he wants another line"}, {"what": "A last-10 percentile uses his season's pace, because a box score has no possessions", "since": "2026-12-29", "ends": "Stays"}],
+   "next": "The experts' summary (about Jan 3). Past team seasons fill in the night after this goes live: check they are there. Look at both pages on a real iPhone.",
+   "files": ["src/playerpage.ts", "src/teampage.ts", "src/posterpage.ts", "src/expertsay.ts", "src/nextgame.ts", "src/links.ts", "src/overtime.ts", "src/statnames.ts", "stats/src/seasonmarks.ts"],
    "pages": ["/player", "/team"],
-   "tests": ["scripts/pages-test.ts"]
+   "tests": ["scripts/pages-test.ts", "stats/scripts/test-marks.ts"]
   },
   {
    "id": "rotation",
@@ -865,6 +943,45 @@
    ]
   },
   {
+   "id": "breaks",
+   "name": "Half court, fast breaks and putbacks: the split on a game's page, the matchup before tip, two rows of places on a team's page",
+   "kind": "page",
+   "state": "not checked",
+   "files": [
+    "src/breaks.ts"
+   ],
+   "tests": [
+    "scripts/breaks-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 29: run on the 465 regular-season games of 2026-27 with saved plays; the parts add up to the final score in 464, and ESPN's plays miss 4 points of the other. Drawn at 390 and 320 px.",
+   "estimates": [
+    {
+     "what": "Where a fast break ends (8 seconds) and a putback (3 seconds) is our rule. Fast breaks are 15.5% of possessions against Cleaning the Glass's average of 15.6% (an undated copy), and team averages agree with ESPN's own fast-break points at 0.94. Fast-break points allowed repeat weakly from game to game, so that place moves the most",
+     "since": "2026-12-29",
+     "ends": "Stays"
+    }
+   ],
+   "next": "Look at it on a real game night, live and before tip. Then ask Daston whether the matchup belongs above the pregame read instead of under it.",
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1 + 4: just ranks, and game page (card)",
+     "about": "over a part with points a game for and against (recommended with the game page), and a map of all thirty teams"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I wanna change these words to Rim/Non-Rim Paint 2s/ Non-Paint 2s/Threes/Free Throws",
+     "about": "the names of the shot areas in the team comparison on a game's page"
+    }
+   ]
+  },
+  {
    "id": "idea-injury-cost",
    "name": "What an injury costs, in points",
    "kind": "idea",
@@ -874,19 +991,19 @@
   },
   {
    "id": "rankings",
-   "name": "Team rankings page: offense and defense map, then all 30 in order",
+   "name": "Stats tab: find a player or team, the offense and defense map, all 30 teams in order, the 25 best players",
    "kind": "page",
-   "state": "below",
-   "checked": "2026-12-28",
-   "proof": "Live site at 390 and 320 px the morning after 12 games: nothing cut off or overlapping, a tap on the map moves nothing, every record matches ESPN's for the 24 teams that played, all 30 offense and defense places filled. Open without signing in.",
-   "misses": ["P3: a team on the map is 25 px tall, not 44. A tap between teams picks the nearest one, but close neighbors are easy to miss"],
+   "state": "not checked",
+   "checked": "2026-12-29",
+   "proof": "Not live yet. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone.",
+   "misses": [],
    "bar": 1,
-   "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "Teams on the map are nudged up to about 3 places so none cover each other. A tap gives the exact places", "since": "2026-12-27", "ends": "Stays: 30 names don't fit a phone otherwise"}],
-   "next": "Link each team in the list to its own page once those exist, which also gives every team a full-size tap.",
-   "files": ["src/rankings.ts"],
-   "pages": ["/rankings"],
+   "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "The best players are ordered by one number, EPM, which is an estimate itself; only players with regular minutes (12.5 a team game, the same rule and places as on a player's own page) are listed", "since": "2026-12-29", "ends": "His pick of what the player list should rank by"}],
+   "next": "Look at it on his phone once live: the keyboard over the list of names, and the map on a 320 px screen.",
+   "files": ["src/rankings.ts", "src/statspage.ts"],
+   "pages": ["/stats", "/rankings"],
    "tests": ["scripts/rankings-test.ts"],
-   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "I don't like any of these", "about": "the first three designs, full of season lines"}, {"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "what missed"}, {"day": "2026-12-27", "words": "Graphs and visuals are awesome but be intentional", "about": "what missed"}, {"day": "2026-12-27", "words": "All 30 in order (card)", "about": "the design, round two"}, {"day": "2026-12-27", "words": "I actually like the map too! Maybe map shows first and the list is below it", "about": "the design, round two"}]
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "I don't like any of these", "about": "the first three designs, full of season lines"}, {"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "what missed"}, {"day": "2026-12-27", "words": "Graphs and visuals are awesome but be intentional", "about": "what missed"}, {"day": "2026-12-27", "words": "All 30 in order (card)", "about": "the design, round two"}, {"day": "2026-12-27", "words": "I actually like the map too! Maybe map shows first and the list is below it", "about": "the design, round two"}, {"day": "2026-12-28", "words": "This page kinda suck too. The graph isn't even proportionally correct", "about": "the rankings page with the map of places"}, {"day": "2026-12-28", "words": "this should probably become its own tab then where the JTBD is looking at info on a team or player or across the league intentionally you have in mind. Games tab can then stay about games", "about": "where it belongs"}, {"day": "2026-12-29", "words": "2+3", "about": "the layout: the map and list of version 2 with the find box, switch and places of version 3"}, {"day": "2026-12-29", "words": "Stats (card)", "about": "the tab's name, over League"}, {"day": "2026-12-29", "words": "1 Places (card)", "about": "what sits beside each team"}]
   },
   {
    "id": "idea-garbage",

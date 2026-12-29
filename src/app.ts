@@ -14,7 +14,7 @@
 import { LION_CSS, lionAsleep } from "./lion";
 
 /** Pages this can swap in. The rest (sign in, account, admin, shared answers) load normally. */
-export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|brief(?:\/off)?(?:\/[\d-]+)?|rankings|player\/\d+|team\/[a-z]+|ask|history|q\/\d+)?$/;
+export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|brief(?:\/off)?(?:\/[\d-]+)?|stats|player\/\d+|team\/[a-z]+|ask|history|q\/\d+)?$/;
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer. */
 const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
 
@@ -26,10 +26,10 @@ const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
  */
 /**
  * `#over` is what shows when a page with a colored top is pulled down: the same color, all the way to the strip, instead of a white band (his recording, Dec 28 2026). It lies behind the page, which is solid then, so it is only seen in the gap.
- * A page with a colored top gives its color to both with `topColor`. `when` = only while something on the page is showing.
+ * A page with a colored top gives its color to both with `topColor`. When such a page is loaded in full it does not fade in: during that fade the strip is only a picture, and the iPhone put white behind the clock (his recording, Dec 28 2026). `when` = only while something on the page is showing.
  */
 export const CLOCK = `<div id="clock" aria-hidden="true"></div><div id="over" aria-hidden="true"></div>`;
-export const topColor = (color: string, when = "") => `${when}#clock,${when}#over{background:${color}}@media(display-mode:standalone) and (max-width:640px){${when}#over{display:block}${when}main{background:var(--bg)}}`;
+export const topColor = (color: string, when = "") => `${when}#clock,${when}#over{background:${color}}@media(display-mode:standalone) and (max-width:640px){${when}#over{display:block}${when}main{background:var(--bg)}}@view-transition{navigation:none}`;
 export const APP_CSS = `main:focus{outline:0}.nav{view-transition-name:nav}.tabs a,.back{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tabs a:active,.back:active{opacity:.5}main a.going{opacity:.55}
 #clock{position:fixed;z-index:3;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg)}@media(display-mode:standalone){#clock{height:calc(env(safe-area-inset-top) + 12px)}@supports(animation-timeline:scroll()){#clock:after{content:"";position:absolute;left:0;right:0;top:100%;height:26px;background:inherit;pointer-events:none;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent);animation:soft linear both;animation-timeline:scroll(root);animation-range:0 16px}}}@keyframes soft{from{opacity:0}}#over{display:none;position:fixed;z-index:-1;top:0;left:0;right:0;height:50vh}
 #load{position:fixed;z-index:7;top:env(safe-area-inset-top);left:0;right:0;height:3px;overflow:hidden;opacity:0;pointer-events:none}#load.on{opacity:1;transition:opacity .1s .25s}#load:before{content:"";display:block;width:40%;height:100%;background:var(--fg);border-radius:2px}#load.on:before{animation:ld 1s ease-in-out infinite}@keyframes ld{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
@@ -78,7 +78,8 @@ const inBar=a=>a.closest(".nav")||a.classList.contains("back");
 // "auto", though the scrolling is done here: with "manual" an iPhone shows a white page under a swipe back whenever the two pages are scrolled differently (WebKit's ViewGestureControllerIOS drops its picture of the page)
 H.scrollRestoration="auto";const s=H.state;if(s&&s.k){cur.keys.add(s.k);let y=0;try{y=+sessionStorage.getItem("y:"+s.k)||0}catch(e){}if(y)addEventListener("DOMContentLoaded",()=>scrollTo(0,y))}else{const k=id();cur.keys.add(k);H.replaceState({k,prev:null},"")}
 // a page that holds the thing a tab is for (the ask box on a live game) marks it data-tab: the tab jumps there, and a second tap goes back to where you were
-const here=u=>u!==cur.url&&cur.main.querySelector('[data-tab="'+u+'"]');const jump=b=>{const y=Math.min(D.documentElement.scrollHeight-innerHeight,Math.round(b.getBoundingClientRect().top+scrollY-(parseFloat(getComputedStyle(b).scrollMarginTop)||0)));if(cur.from!=null&&Math.abs(scrollY-y)<4){scrollTo(0,cur.from);cur.from=null}else{cur.from=scrollY;scrollTo(0,y)}};
+// It gets room to land under the score and to answer in, and only then: otherwise that room is an empty half screen at the end of the page
+const here=u=>u!==cur.url&&cur.main.querySelector('[data-tab="'+u+'"]');const jump=b=>{b.classList.add("room");const y=Math.min(D.documentElement.scrollHeight-innerHeight,Math.round(b.getBoundingClientRect().top+scrollY-(parseFloat(getComputedStyle(b).scrollMarginTop)||0)));if(cur.from!=null&&Math.abs(scrollY-y)<4){scrollTo(0,cur.from);cur.from=null;b.classList.remove("room")}else{cur.from=scrollY;scrollTo(0,y)}};
 // only the bar and the back arrow load ahead of the tap: opening a game starts work on the server, so a thumb that is only scrolling must not
 D.addEventListener("pointerdown",e=>{const a=linkOf(e);if(!a||!inBar(a)||at(a.href)===cur.url||here(at(a.href))||tab(at(a.href)))return;const p=get(a.href);p.catch(()=>{});ready={u:a.pathname+a.search,t:Date.now(),p}},{passive:true});D.addEventListener("touchstart",()=>{},{passive:true});
 D.addEventListener("click",e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=linkOf(e);if(!a)return;e.preventDefault();const url=at(a.href);
