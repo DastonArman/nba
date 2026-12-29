@@ -1538,7 +1538,8 @@
     {"day": "2026-12-29", "words": "it's not going to scale to just keep adding things to the big button selector", "about": "the buttons on top"},
     {"day": "2026-12-29", "words": "right now it looks like a refrigerator", "about": "the first tiles, outlined with rows of numbers"},
     {"day": "2026-12-29", "words": "I do kind of want the main ones maybe to be more prominent, so it's more obvious", "about": "the tiles"},
-    {"day": "2026-12-29", "words": "Stacked, The map, A trophy (cards)", "about": "the tiles' layout and pictures"}]
+    {"day": "2026-12-29", "words": "Stacked, The map, A trophy (cards)", "about": "the tiles' layout and pictures"},
+    {"day": "2026-12-29", "words": "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not \"Overall\" or something)", "about": "the names over the players table, and everywhere else"}]
   },
   {
    "id": "idea-garbage",
