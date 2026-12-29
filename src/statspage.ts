@@ -7,7 +7,7 @@
  * The map puts every team at its real points per 100 possessions, a point the same distance both ways, so the dots never move: only the letters beside them do (`mapSpots`).
  * Nothing is worked out when the page opens: the teams are the saved rankings (src/rankings.ts), the names and the best players are saved once an hour (`peopleTick`). $0: database reads.
  */
-import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth } from "./charts";
+import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth, valueMark } from "./charts";
 import { readable } from "./gameline";
 import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
@@ -16,16 +16,20 @@ import { seasonOf } from "./live";
 import { hasPoster, poster } from "./playerart";
 import { day, readRankings, type RankedTeam } from "./rankings";
 import { RANK_CSS, RANK_JS, rankLists } from "./ranklists";
-import { shortName } from "./shortnames";
+import { shortName, shortNames } from "./shortnames";
 import { readNow, type TeamsNow } from "./teamsnow";
 import { readTitleOdds, type TitleOdds } from "./titleodds";
 import { esc, ICON, nav, page } from "./ui";
 
-const KEY = "stats:people", PEOPLE_V = 2, HOUR = 3600_000;
-/** How many players the list of best players holds. Who can be on it, and their places, follow the same rule as a player's own page (`regularMinutes`): one good week is not a season. */
+const KEY = "stats:people", PEOPLE_V = 3, HOUR = 3600_000;
+/**
+ * The list of players: everyone with regular minutes (`regularMinutes`, the rule his own page follows: one good week is not a season), with EPM overall and at both ends, like the table on Dunks & Threes ("a very, very valuable look for me").
+ * This many are drawn at first and the rest come by themselves while scrolling, already in the page. Never a button: "look what Instagram does. It doesn't make you hit a button to load more stuff" (Daston, Dec 29 2026).
+ */
 export const TOP = 25;
 
-export interface Best { pid: number; espn: string; name: string; abbr: string; team: string; /** points he adds per 100 possessions (EPM, Dunks & Threes) */ epm: number; /** his place among everyone with the minutes, the same as on his own page */ place: number }
+type Three = [all: number, off: number, def: number];
+export interface Best { pid: number; espn: string; name: string; abbr: string; team: string; /** points he adds per 100 possessions (EPM, Dunks & Threes): overall, offense, defense */ epm: Three; /** his places among everyone with the minutes, the same as on his own page */ place: Three }
 export interface People { v: number; at: string; season: string; /** the day the points-added numbers are from */ asOf: string | null; teams: [abbr: string, name: string][]; players: [espn: string, name: string, abbr: string][]; best: Best[]; /** how many players had the minutes */ of: number }
 
 export async function buildPeople(env: Env, now: Date): Promise<People> {
@@ -33,24 +37,25 @@ export async function buildPeople(env: Env, now: Date): Promise<People> {
   const [teams, players, vals, snap] = await Promise.all([
     all("SELECT espn_id id, abbr, name FROM teams"),
     all("SELECT player_id pid, name, espn_id espn, team_espn_id team FROM players WHERE active = 1 AND team_espn_id IS NOT NULL AND espn_id IS NOT NULL ORDER BY name"),
-    all("SELECT entity_id pid, source, json_extract(vals,'$.tot') tot, json_extract(vals,'$.Minutes') min, json_extract(vals,'$.GamesPlayed') gp FROM stat_latest WHERE entity_kind = 'player' AND season = ? AND phase = 'regular' AND ((source = 'dunksandthrees' AND dataset = 'epm') OR (source = 'pbpstats' AND dataset = 'totals' AND split = 'player'))", season),
+    all("SELECT entity_id pid, source, json_extract(vals,'$.tot') tot, json_extract(vals,'$.off') off, json_extract(vals,'$.def') def, json_extract(vals,'$.Minutes') min, json_extract(vals,'$.GamesPlayed') gp FROM stat_latest WHERE entity_kind = 'player' AND season = ? AND phase = 'regular' AND ((source = 'dunksandthrees' AND dataset = 'epm') OR (source = 'pbpstats' AND dataset = 'totals' AND split = 'player'))", season),
     all("SELECT MAX(source_as_of) a FROM snapshots WHERE source = 'dunksandthrees' AND dataset = 'epm' AND season = ? AND status = 'ok'", season),
   ]);
-  const abbr = new Map(teams.map((t) => [String(t.id), t.abbr as string])), epm = new Map<number, number>(), min = new Map<number, number>(), played: number[] = [];
-  for (const v of vals) if (v.source === "pbpstats") { min.set(v.pid, Number(v.min) || 0); if (Number(v.gp) > 0) played.push(Number(v.gp)); } else if (Number.isFinite(v.tot) && v.tot !== null) epm.set(v.pid, Number(v.tot));
+  const abbr = new Map(teams.map((t) => [String(t.id), t.abbr as string])), epm = new Map<number, Three>(), min = new Map<number, number>(), played: number[] = [];
+  for (const v of vals) if (v.source === "pbpstats") { min.set(v.pid, Number(v.min) || 0); if (Number(v.gp) > 0) played.push(Number(v.gp)); } else if ([v.tot, v.off, v.def].every((x) => typeof x === "number" && Number.isFinite(x))) epm.set(v.pid, [v.tot, v.off, v.def]);
   const on = players.filter((p) => abbr.has(String(p.team))), floor = regularMinutes(played), can = new Set([...epm.keys()].filter((id) => played.length > 0 && (min.get(id) ?? 0) >= floor)), every = [...can].map((id) => epm.get(id)!);
-  const best = on.filter((p) => can.has(p.pid)).sort((a, b) => epm.get(b.pid)! - epm.get(a.pid)!).slice(0, TOP).map((p) => ({ pid: p.pid as number, espn: String(p.espn), name: p.name as string, abbr: abbr.get(String(p.team))!, team: String(p.team), epm: Math.round(epm.get(p.pid)! * 10) / 10, place: 1 + every.filter((x) => x > epm.get(p.pid)!).length }));
+  const best = on.filter((p) => can.has(p.pid)).sort((a, b) => epm.get(b.pid)![0] - epm.get(a.pid)![0]).map((p) => ({ pid: p.pid as number, espn: String(p.espn), name: p.name as string, abbr: abbr.get(String(p.team))!, team: String(p.team), epm: epm.get(p.pid)!.map((x) => Math.round(x * 10) / 10) as Three, place: epm.get(p.pid)!.map((x, i) => 1 + every.filter((e) => e[i] > x).length) as Three }));
   return { v: PEOPLE_V, at: now.toISOString(), season, asOf: snap[0]?.a?.slice(0, 10) ?? null, teams: teams.map((t) => [t.abbr, t.name] as [string, string]).sort((a, b) => a[1].localeCompare(b[1])), players: on.map((p) => [String(p.espn), p.name, abbr.get(String(p.team))!] as [string, string, string]), best, of: can.size };
 }
-const savedPeople = async (env: Env): Promise<People | null> => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(); const p = r ? (JSON.parse(r.value) as People) : null; return p?.v === PEOPLE_V ? p : null; };
+const savedPeople = async (env: Env): Promise<People | null> => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(); const p = r ? (JSON.parse(r.value) as People) : null; return p && p.v >= 2 ? p : null; };
 /** Cron: once an hour, and at once when nothing is saved yet. A trade or a signing is on the page within the hour. */
 export async function peopleTick(env: Env, now = new Date()): Promise<boolean> {
   if (now.getUTCMinutes() % 10 !== 3 || !env.STATS_DB) return false;
-  const old = await savedPeople(env); if (old && old.season === seasonOf(now) && +now - Date.parse(old.at) < HOUR - 60_000) return false;
+  const old = await savedPeople(env); if (old?.v === PEOPLE_V && old.season === seasonOf(now) && +now - Date.parse(old.at) < HOUR - 60_000) return false;
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify(await buildPeople(env, now))).run();
   return true;
 }
-export const readPeople = async (env: Env, now = new Date()): Promise<People | null> => { const p = await savedPeople(env); return p && p.season === seasonOf(now) ? p : null; };
+/** A list saved by an older version still finds names; its players wait for the next save, minutes later. */
+export const readPeople = async (env: Env, now = new Date()): Promise<People | null> => { const p = await savedPeople(env); return p && p.season === seasonOf(now) ? (p.v === PEOPLE_V ? p : { ...p, best: [] }) : null; };
 
 // ---------- the map ----------
 const R = 6, /** the ring around the picked team, its line included: letters start outside it */ RING = 9, EDGE_X = 22, EDGE_Y = 24, FONT = 14, TALL = 12, WORDS = ["Better defense ↑", "Good at both", "Bad at both", "Better offense →"];
@@ -115,8 +120,11 @@ function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | 
 }
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
-  const faces = p.best.some((b) => hasPoster(b.pid));
-  return `<p class="sub bh">Points he adds per 100 possessions (EPM)${p.asOf ? `, as of ${day(p.asOf)}` : ""}. The ${p.of} players with regular minutes.</p><ol class="bps">${p.best.map((b) => { const t = teamOf(b.abbr); return `<li><a href="${playerHref(b.espn)}">${placeMark(b.place, p.of)}${poster({ pid: b.pid, team: b.team }, 40, true, true) || (faces ? `<i class="np"></i>` : "")}<span><b>${esc(b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><em>${signed(b.epm)}</em></a></li>`; }).join("")}</ol>`;
+  const faces = p.best.some((b) => hasPoster(b.pid)), short = shortNames(p.best.map((b) => b.name));
+  const row = (b: Best) => { const t = teamOf(b.abbr); return `<li data-o="${b.place}"><a href="${playerHref(b.espn)}"><i class="rk">${b.place[0]}</i>${poster({ pid: b.pid, team: b.team }, 36, true, true) || (faces ? `<i class="np"></i>` : "")}<span><b>${esc(short.get(b.name) ?? b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => valueMark(signed(v), b.place[i], p.of)).join("")}</a></li>`; };
+  return `<p class="sub bh">Points he adds per 100 possessions (EPM), from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}. The color is where he stands among the ${p.of} players with regular minutes.</p>
+<div class="bs" id="bs" role="group" aria-label="Sort by">${["Overall", "Off.", "Def."].map((n, i) => `<button type="button" aria-pressed="${!i}">${n}</button>`).join("")}</div>
+<ol class="bps" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><i id="be"></i>`;
 }
 
 const CSS = `h1{margin-bottom:12px}#sb[hidden],.pn[hidden],.fr[hidden]{display:none}
@@ -128,7 +136,9 @@ ${MARK_CSS}
 .ms{margin:0 0 8px;min-height:56px}.ms a{display:inline-block;text-decoration:none;font-size:19px;line-height:26px}.ms a b:after{content:" ›";color:var(--mut);font-weight:400}.ms span{display:block;white-space:nowrap;color:var(--mut);font-size:15px}.ms .pl{margin:0 4px 0 8px}.ms span .pl:first-child{margin-left:0}.mk{font-size:14px;margin:8px 0 0}
 .hr{display:flex;align-items:baseline;gap:10px;margin:28px 0 6px}.hr h2{margin:0}.hr span{color:var(--mut);font-size:15px}
 .ft{font-size:14px;margin-top:16px}.bh{font-size:14px;margin:0 0 6px}
-.bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:17px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}.np{width:40px;flex:none}
+.bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:17px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}.np{width:36px;flex:none}
+.bps a{gap:7px}.rk{font-style:normal;flex:none;width:30px;color:var(--mut);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}.bps a>em{flex:none;width:46px;box-sizing:border-box;padding:6px 0;border-radius:7px;text-align:center;font-size:15px;font-weight:700;line-height:1.1}.bps a>em+em{margin-left:-3px}
+.bs{display:flex;justify-content:flex-end}.bs button{all:unset;box-sizing:border-box;width:50px;height:44px;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{width:58px}.bs{margin-right:-2px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps .np,.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
 ${MAP_CSS}${RANK_CSS}`;
 
 /** Every listener is on something the page owns, so leaving the page ends it (src/app.ts). A tap moves nothing: the switch, the box and the line over the map all keep their place. */
@@ -138,7 +148,8 @@ const look=()=>{const t=q.value.trim().toLowerCase().normalize("NFD").replace(/[
 r.innerHTML=m.length?m.map(f=>'<a href="'+f[4]+'"><i class="td" style="background:'+f[3]+'"></i>'+E(f[1])+"<small>"+E(f[2])+"</small></a>").join(""):"<p>Nobody by that name. Try a last name.</p>"};
 q.addEventListener("input",look);if(q.value)look();
 const sw=[...b.querySelectorAll(".sw button")],pn=[...b.querySelectorAll(".pn")];const turn=i=>{sw.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));pn.forEach((p,j)=>{p.hidden=i!==j})};sw.forEach((x,i)=>x.addEventListener("click",()=>{turn(i);try{sessionStorage.setItem("stats:who",String(i))}catch(e){}}));try{if(sessionStorage.getItem("stats:who")==="1")turn(1)}catch(e){}
-
+const bp=$("bp");if(bp){const A=[...bp.children,...$("bt").content.children],be=$("be"),bs=[...$("bs").children];let L=A,n=bp.children.length;const io=new IntersectionObserver(e=>{if(!e.at(-1).isIntersecting||n>=L.length)return;bp.append(...L.slice(n,n+${TOP}));n+=${TOP};io.unobserve(be);io.observe(be)},{rootMargin:"0px 0px 1600px"});io.observe(be);
+bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));const at=r=>+r.dataset.o.split(",")[i];L=A.slice().sort((a,b)=>at(a)-at(b));n=${TOP};for(const r of A)r.querySelector(".rk").textContent=r.dataset.o.split(",")[i];bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)}))}
 const mp=$("mp"),ms=$("ms");if(mp)mp.addEventListener("click",e=>{let best=null,d=1e9;for(const g of mp.querySelectorAll("g[data-a]")){const c=g.lastElementChild.getBoundingClientRect();if(!c.width)continue;const k=Math.hypot(c.x+c.width/2-e.clientX,c.y+c.height/2-e.clientY);if(k<d){d=k;best=g.dataset.a}}
 if(!best||!S[best])return;for(const g of mp.querySelectorAll("g[data-a]"))g.classList.toggle("on",g.dataset.a===best);ms.innerHTML=S[best]})}`;
 
