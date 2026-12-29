@@ -114,6 +114,14 @@ const tests = {
     await p.evaluate(() => { document.querySelector("main .hero").insertAdjacentHTML("afterend", '<a id="tonews" href="/news">News</a>'); document.querySelector("#tonews").click(); }); await p.waitForFunction(() => location.pathname === "/news"); await p.evaluate(() => { document.querySelector('.tabs a[href="/"]').click(); }); await t.at("/"); await p.waitForTimeout(700);
     ok(await p.evaluate(() => !!document.querySelector("#days") && !document.getElementById("clock").style.background) && await color() !== blue && await t.on() === "Games", "a tap before the slide goes where it says"); await p.goBack(); await t.at("/news"); await p.waitForTimeout(500); ok(await p.locator("#nl").count() === 1 && await t.same(), "and going back still works"); await t.done();
   },
+  /** Text that got onto a page as code, in spite of the escaping: it must not run on a tap either, and the page's own script still must (found in the review of Dec 29 2026). */
+  async "a script that isn't ours never runs"() {
+    const was = P["/news"]; P["/news"] = was.replace(/(<main[^>]*>)/, '$1<script data-page>window.bad=1</script><script data-page nonce="guess">window.bad=2</script><img src="/f/none" onerror="window.bad=3">');
+    try { const t = await visit("/"), { p } = t; await p.locator('.tabs a[href="/news"]').click(); await t.at("/news"); await p.waitForTimeout(600);
+      ok(P["/news"] !== was && await p.locator('main img[src="/f/none"]').count() === 1, "the planted text is on the page"); ok(await p.evaluate(() => window.bad === undefined), "after a tap", await p.evaluate(() => window.bad)); ok(await t.same(), "and the page didn't reload"); await p.context().close();
+      const s = await visit("/news"); await s.p.waitForTimeout(400); ok(await s.p.evaluate(() => window.bad === undefined), "opened directly"); await s.p.context().close();
+    } finally { P["/news"] = was; }
+  },
   /** Pull to refresh (src/motion.ts): one small ball, one fetch, and the page back where it was. */
   async "pull to refresh"() {
     const t = await visit("/", { motion: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
@@ -143,7 +151,7 @@ const tests = {
       ok(await rolled() === (motion ? 1 : 0), `${how}${motion ? "only the digit that changed rolls" : "the number just changes"}`, await rolled()); ok(Math.abs((await top.boundingBox()).x - place.x) < 1.5, `${how}the score stays in its place`);
       ok(await p.locator(".rg").count() === 1, `${how}one ring`); ok(await soon(async () => await top.innerHTML() === "105" && !await busy()), `${how}the score ends as plain text`, await top.innerHTML());
       await again(); await p.waitForTimeout(200); ok(await p.locator(".rg").count() === 1 && !await busy(), `${how}the ring stands still until the game is opened`);
-      await p.route(`**/game/${id}`, (r) => r.fulfill({ contentType: "text/html", body: game.replace('name="build" content="dev"', 'name="build" content="v1"') })); await p.locator(`#live a[href="/game/${id}"]`).click(); await t.at(`/game/${id}`); await p.waitForTimeout(700);
+      await p.route(`**/game/${id}`, (r) => r.fulfill({ contentType: "text/html", headers: rules(dir, game), body: game.replace('name="build" content="dev"', 'name="build" content="v1"') })); await p.locator(`#live a[href="/game/${id}"]`).click(); await t.at(`/game/${id}`); await p.waitForTimeout(700);
       // the graph: put back to an earlier moment, then refreshed
       const cut = await p.evaluate(() => { const l = document.querySelectorAll("#live polyline"), full = l[0].getAttribute("points"); document.querySelectorAll("#live polyline").forEach((x) => x.setAttribute("points", x.getAttribute("points").trim().split(/\s+/).slice(0, -7).join(" "))); return full; });
       const end = () => p.evaluate(() => { const c = document.querySelector(".cv"), q = c.querySelector("polyline").getAttribute("points"), [x, y] = q.trim().split(/\s+/).at(-1).split(",").map(Number), m = c.querySelector(".lb"); return { q, off: Math.abs(parseFloat(m.style.left) * 3 - x) + Math.abs(parseFloat(m.style.top) - y) }; });

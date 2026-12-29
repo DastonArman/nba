@@ -291,8 +291,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     const user = await sessionUser(req, env);
-    if (url.pathname === "/api/phone") return phoneRoute(req, env, user?.id ?? null); // before the visitor rules: a sign-in page can break too
     if (!user) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)); if (wait) return wait; }
+    if (url.pathname === "/api/phone") return phoneRoute(req, env, user?.id ?? null); // before the visitor rules: a sign-in page can break too
     if (!user && (await visitorsOpen(env, url))) return visitorRoutes(req, env, ctx, url);
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
 

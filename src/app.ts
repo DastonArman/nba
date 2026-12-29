@@ -57,7 +57,7 @@ const drop=v=>{v.hooks.forEach(h=>h.t.removeEventListener(h.type,h.g));v.timers.
 const fire=(v,type)=>v.hooks.forEach(h=>{if(h.t===window&&h.type===type)h.fn(new Event(type))});
 const run=fn=>{const v=cur;fn({when:(t,type,fn)=>{const g=e=>{if(v===cur)fn(e)};t.addEventListener(type,g);v.hooks.push({t,type,fn,g})},every:(fn,ms)=>v.timers.push(setInterval(()=>{if(v===cur)fn()},ms)),redo:()=>{if(v===cur)go(v.url,{how:"replace",fresh:true,y:scrollY,quiet:true});else drop(v)}})};
 const ui=(()=>{const l=D.createElement("div");l.id="load";D.body.append(l);const o=D.createElement("div");o.id="oops";o.hidden=true;o.setAttribute("role","status");D.body.append(o);return{on:x=>l.classList.toggle("on",x),oops:t=>{o.textContent=t;o.hidden=false;clearTimeout(o.t);o.t=setTimeout(()=>{o.hidden=true},4000)}}})();
-const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),saved:+r.headers.get("x-saved"),html:await r.text()}));
+const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),saved:+r.headers.get("x-saved"),nonce:(/'nonce-([^']+)/.exec(r.headers.get("content-security-policy"))||[])[1],html:await r.text()}));
 // going back, the browser scrolls the page still showing to where the next one was. This undoes it before anything is drawn
 const hold=()=>{const y=scrollY;requestAnimationFrame(()=>scrollTo(0,y))};
 // An iPhone reads the color behind its clock from the page, but not while a page slides in: a player's page came in under a white strip that turned half a second later (his recording, Dec 28 2026). So the strip takes the next page's color first, and the slide starts a moment after. A tap in that moment finishes the change at once
@@ -80,7 +80,7 @@ const d=new DOMParser().parseFromString(${JSON.stringify(NO_LOAD)},"text/html"),
 if(o.quiet&&r.saved)return line(cur.main,r.saved);// still no signal: what is on the page stays
 if(o.still){while(Date.now()-moved<1200)await new Promise(k=>setTimeout(k,300));if(n!==seq)return;const l=cur.main.querySelector("#nosig");o.y=Math.max(0,scrollY-(l?l.offsetHeight+14:0))}
 if(!r.ok)return full();const d=new DOMParser().parseFromString(r.html,"text/html");if(!d.querySelector(".nav")||d.querySelector("meta[name=build]")?.content!==mine)return full();
-const v=view(d,u);v.code=d.querySelector("script[data-page]")?.textContent??"";show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
+const v=view(d,u);v.code=[...d.querySelectorAll("script[data-page]")].find(s=>s.getAttribute("nonce")===r.nonce)?.textContent??"";/* only the page's own script: the server says which in the header, where text on the page can't reach */show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
 // No signal (src/offline.ts): the line over a page that is older than it looks, put there or, with no time, taken away. What is being read stays where it is
 let moved=0;const line=(m,at)=>{const l=m.querySelector("#nosig");if(!at===!l)return;const here=m===cur.main&&scrollY>0,k=l?l.nextElementSibling:m.firstElementChild,y=here?k.getBoundingClientRect().top:0;if(l)l.remove();else{const e=D.createElement("p");e.id="nosig";e.setAttribute("role","status");e.textContent=seenAt(cur.url,at);m.prepend(e)}
 if(here)scrollBy(0,k.getBoundingClientRect().top-y);dispatchEvent(new Event("resize"))};

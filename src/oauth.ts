@@ -80,14 +80,14 @@ async function validateAuth(env: Env, p: URLSearchParams | FormData, origin: str
   return { ok: { client_id: g("client_id"), redirect_uri: g("redirect_uri"), code_challenge: g("code_challenge"), state: g("state"), resource }, name: client.client_name };
 }
 
-/** Who a connection belongs to: whoever was signed in to the site when they pressed Allow, or signed in right there. One from before Dec 29 2026 belongs to nobody and stays read only. */
+/** Who a connection belongs to: whoever gave their password when they pressed Allow. One from before Dec 29 2026 belongs to nobody and stays read only. */
 const ensurePeople = (env: Env) => once(env.DB, "oauth_people", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS oauth_people (family TEXT PRIMARY KEY, who TEXT NOT NULL)").run());
 
-function consentPage(a: AuthReq, name: string, needPw: boolean, err = "", person = ""): Response {
+function consentPage(a: AuthReq, name: string, err = "", person = ""): Response {
   const hid = Object.entries({ ...a, response_type: "code", code_challenge_method: "S256" }).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("");
-  const r = page("Connect", `<h1>Connect to your NBA library</h1><p class="sub">“${esc(name)}” is asking for read access to your NBA library (search and source status). ${person ? `It can also mark today’s games as worth watching, as ${esc(person)}. It cannot change anything else.` : "It cannot change anything."}</p>
+  const r = page("Connect", `<h1>Connect to your NBA library</h1><p class="sub">“${esc(name)}” is asking for read access to your NBA library (search and source status). It can also mark today’s games as worth watching, in your name. It cannot change anything else.</p>
 <form method="post" action="/oauth/authorize" class="s" style="flex-direction:column;align-items:stretch">${hid}
-${needPw ? `<div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${i === 0 ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" autofocus required>` : ""}
+<div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${u.name === (person || USERS[0].name) ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" autocomplete="current-password" autofocus required>
 <div style="display:flex;gap:8px"><button name="decision" value="allow">Allow</button><button name="decision" value="deny" formnovalidate style="background:transparent;color:inherit;border:1px solid var(--line)">Deny</button></div></form>${err ? `<p class="warn">${esc(err)}</p>` : ""}`);
   r.headers.set("content-security-policy", r.headers.get("content-security-policy")!.replace(" form-action 'self';", "")); // Allow ends at Claude's address, and may pass through others of theirs on the way
   return r;
@@ -98,7 +98,7 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
   if (req.method === "GET") {
     const v = await validateAuth(env, url.searchParams, origin);
     if ("err" in v) return page("Cannot connect", `<h1>Cannot connect</h1><p class="warn">${esc(v.err)}</p>`);
-    const u = await sessionUser(req, env); return consentPage(v.ok, v.name, !u, "", u?.name);
+    const u = await sessionUser(req, env); return consentPage(v.ok, v.name, "", u?.name);
   }
   const form = await req.formData().catch(() => null); if (!form) return new Response("bad request", { status: 400 });
   const v = await validateAuth(env, form, origin);
@@ -111,12 +111,9 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
     return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
   };
   if (form.get("decision") !== "allow") return back({ error: "access_denied" });
-  let person = await sessionUser(req, env);
-  if (!person) {
-    const uid = String(form.get("user") ?? ""), r = await checkLogin(env, req, uid, String(form.get("pw") ?? ""));
-    if (!r.ok) return consentPage(v.ok, v.name, true, r.reason);
-    person = userById(uid);
-  }
+  // always the password, signed in or not: anyone can register an app called "Claude" and send a link, and one tap must not be enough
+  const uid = String(form.get("user") ?? ""), r = await checkLogin(env, req, uid, String(form.get("pw") ?? "")), person = userById(uid);
+  if (!r.ok) return consentPage(v.ok, v.name, r.reason, person?.name);
   const code = randomToken();
   if (person) { await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who) VALUES (?,?)").bind(await sha256Hex(code), person.id).run(); }
   await env.DB.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) VALUES (?,?,?,?,?,?)")

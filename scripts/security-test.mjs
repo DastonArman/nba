@@ -51,7 +51,7 @@ ok(!(await login("daston", "first-pass-1", "2001:db8:1:2:aaaa::9")) && !!(await 
 sql("DELETE FROM auth_tries");
 const old = await login("daston", "first-pass-1", "198.51.100.7"), dee = await login("deanna", "deanna-pass-1", "198.51.100.7");
 ok(await signedIn(old) && await signedIn(dee), "both signed in");
-ok((await consent("", "203.0.113.11", { cookie: old })).status === 302, "connector: a signed-in session needs no password");
+ok((await consent("", "203.0.113.11", { cookie: old })).status === 200, "connector: one tap by someone signed in is not enough");
 await new Promise((r) => setTimeout(r, 1100)); // session times are whole seconds
 await setPw("daston", "second-pass-2");
 ok(!(await signedIn(old)), "old session ends when the password changes");

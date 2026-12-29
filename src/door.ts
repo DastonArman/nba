@@ -23,7 +23,7 @@ export function crossSite(req: Request, url: URL): boolean {
 
 /** Where to send a person who came to the workers.dev address, or null. */
 export function wrongDoor(req: Request, env: { TEST_COPY?: string }, url: URL): Response | null {
-  if (env.TEST_COPY === "1" || !url.hostname.endsWith(".workers.dev") || MACHINE.test(url.pathname) || url.pathname.startsWith("/oauth/") || url.pathname.startsWith("/.well-known/")) return null;
+  if (env.TEST_COPY === "1" || !url.hostname.endsWith(".workers.dev") || MACHINE.test(url.pathname) || url.pathname.startsWith("/.well-known/")) return null;
   return req.method === "GET" || req.method === "HEAD" ? new Response(null, { status: 302, headers: { location: `https://dastonarman.com${url.pathname}${url.search}` } }) : new Response("not found", { status: 404 });
 }
 

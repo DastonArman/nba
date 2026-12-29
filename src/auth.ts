@@ -44,16 +44,18 @@ const table = (env: Db) => once(env.DB, "sessions", () => env.DB.batch([
   env.DB.prepare("CREATE INDEX IF NOT EXISTS sessions_who ON sessions (kind, who)"),
 ]));
 const now = () => Math.floor(Date.now() / 1000);
-/** Whatever this browser was signed in to, over. Returns the cookies that forget it. */
-export async function endSession(req: Request, env: Db): Promise<string[]> {
+/** Whatever this browser was signed in to, over. Returns the cookies that forget it. An old cookie (below) is written down as spent, `spent` being when. */
+export async function endSession(req: Request, env: Secrets, spent = 0): Promise<string[]> {
   const had = (["home", "friend"] as const).flatMap((k) => tokenIn(req, k) ?? []);
   if (had.length) { await table(env); for (const t of had) await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(await sha256Hex(t)).run(); }
+  const old = await oldCookie(req, env);
+  if (old) { await table(env); await env.DB.prepare("INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at) VALUES (?1,'old',?2,?3,?3,?4) ON CONFLICT (id) DO UPDATE SET made_at = MIN(made_at, excluded.made_at)").bind(await sha256Hex(old.raw), old.uid, spent, OLD_UNTIL).run(); }
   return [COOKIES.home, COOKIES.friend, OLD].map((n) => cookie(n, "", 0));
 }
 /** Signs this browser in. Returns every cookie to set: the new one, and the ones that forget who was signed in before. */
-export async function startSession(req: Request, env: Db, kind: Kind, who: string): Promise<string[]> {
+export async function startSession(req: Request, env: Secrets, kind: Kind, who: string): Promise<string[]> {
   if (kind === "home" && !userById(who)) throw new Error("unknown user");
-  const forget = await endSession(req, env), token = randomToken(), t = now(); await table(env);
+  const forget = await endSession(req, env, now()), token = randomToken(), t = now(); await table(env);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at) VALUES (?1,?2,?3,?4,?4,?5)").bind(await sha256Hex(token), kind, who, t, t + MAX_AGE),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
@@ -78,16 +80,21 @@ async function readSession(req: Request, env: Secrets, kind: Kind): Promise<Sess
     .bind(await sha256Hex(token), kind, now()).first<{ who: string; made_at: number; seen_at: number; updated_at: number | null }>();
   return r && r.made_at >= (r.updated_at ?? 0) ? { kind, who: r.who, seen: r.seen_at, token } : null;
 }
-/** The cookie from before Dec 29 2026, signed and kept nowhere, so nothing could end a copied one. It is swapped for a new one on the next visit, and none count after OLD_UNTIL: delete this function then. */
+/** The cookie from before Dec 29 2026, signed and kept nowhere. It is swapped for a new one on the next visit and then spent, with a minute for requests already on their way, so a copy of it opens nothing. None count after OLD_UNTIL: delete these two functions then. */
 const OLD = "nbakb", OLD_UNTIL = Date.UTC(2027, 0, 20) / 1000;
-async function oldSession(req: Request, env: Secrets): Promise<Session | null> {
+async function oldCookie(req: Request, env: Secrets): Promise<{ raw: string; uid: string; since: number } | null> {
   const m = now() < OLD_UNTIL && (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${OLD}=([^;]+)`));
   if (!m) return null;
   const part = m[1].split("."), sig = part.pop() ?? "", [uid, exp, at] = part;
   if (part.length < 2 || part.length > 3 || !userById(uid) || !(Number(exp) >= now()) || !safeEqual(sig, await hmac(env.SESSION_SECRET, part.join(".")))) return null;
+  return { raw: m[1], uid, since: at ? Number(at) : Number(exp) - 86400 * 30 };
+}
+async function oldSession(req: Request, env: Secrets): Promise<Session | null> {
+  const c = await oldCookie(req, env); if (!c) return null;
+  await table(env); if (await env.DB.prepare("SELECT 1 FROM sessions WHERE id = ? AND made_at < ?").bind(await sha256Hex(c.raw), now() - 60).first()) return null;
   await once(env.DB, "chat_users", () => ensureUsers(env));
-  const pw = await env.DB.prepare("SELECT updated_at FROM chat_users WHERE id = ?").bind(uid).first<{ updated_at: number }>();
-  return (at ? Number(at) : Number(exp) - 86400 * 30) >= (pw?.updated_at ?? 0) ? { kind: "home", who: uid, seen: 0, token: null } : null;
+  const pw = await env.DB.prepare("SELECT updated_at FROM chat_users WHERE id = ?").bind(c.uid).first<{ updated_at: number }>();
+  return c.since >= (pw?.updated_at ?? 0) ? { kind: "home", who: c.uid, seen: 0, token: null } : null;
 }
 
 /** Daston or Deanna, or null. Never a friend. A sign-in from before that person's last password change no longer counts. */
@@ -98,6 +105,7 @@ export const friendOf = async (req: Request, env: Secrets) => (await session(req
 export async function renewed(req: Request, env: Secrets): Promise<string[]> {
   const s = (await session(req, env, "home")) ?? (await session(req, env, "friend"));
   if (!s || now() - s.seen < RENEW_AFTER) return [];
+  if (s.kind === "home") await env.DB.prepare("INSERT INTO auth_tries (at, who, net, ok) VALUES (?,?,?,1)").bind(now(), s.who, await network(req, env.SESSION_SECRET)).run(); // their network stays a known one, so a stranger's guesses can't keep them out of it (startTry)
   if (!s.token) return startSession(req, env, "home", s.who);
   const r = await env.DB.prepare("UPDATE sessions SET seen_at = ?1, expires_at = ?2 WHERE id = ?3").bind(now(), now() + MAX_AGE, await sha256Hex(s.token)).run();
   return r.meta.changes ? [cookie(COOKIES[s.kind], s.token, MAX_AGE)] : [];
@@ -154,6 +162,8 @@ export async function setPassword(env: Db, uid: string, pw: string): Promise<voi
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   await env.DB.prepare("INSERT OR REPLACE INTO chat_users (id, salt, hash, updated_at) VALUES (?,?,?,?)").bind(uid, salt, await pbkdf2(pw, salt), now()).run();
   await endAll(env, "home", uid);
+  for (const q of ["UPDATE oauth_tokens SET revoked = 1 WHERE family IN (SELECT family FROM oauth_people WHERE who = ?)", "DELETE FROM oauth_codes WHERE used = 0 AND code_hash IN (SELECT family FROM oauth_people WHERE who = ?)"]) // and the apps they connected
+    await env.DB.prepare(q).bind(uid).run().catch((e) => { if (!/no such table/.test(String(e))) throw e; });
 }
 /** Checks one sign-in, on the sign-in page and where an app is connected. */
 export async function checkLogin(env: Secrets, req: Request, uid: string, pw: string): Promise<{ ok: boolean; reason?: string }> {
