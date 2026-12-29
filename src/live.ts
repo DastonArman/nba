@@ -30,7 +30,7 @@ import { TEAM, TS, type Named } from "./statnames";
 import { boards, gameSheet, placeSheet, seasonPlaces } from "./gamesheet";
 import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
 import { BREAKS_CSS, howOf, howTitle, KINDS, matchup, MEANING, NAMES, readBreaks, techNote, type GameHow, type SeasonBreaks } from "./breaks";
-import { comingUp, listKey, nightHead, onNow, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
+import { comingUp, injuryNote, nightHead, onNow, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { PERSON_JS } from "./chatui";
@@ -557,6 +557,7 @@ function headline(g: LiveGame, story: GameStory | null): { head: string; under: 
   return { head: t.head, under: `${t.under.filter((x) => !said.has(x.label)).map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${note ? `<p class="nt">${esc(note)}</p>` : ""}` };
 }
 
+const shortDay = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 /** A hyphenated word in a headline stays on one line. */
 const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `<span class="nb">${x}</span>`);
 /** Before tip: the read and the season, cut up for the three tabs. `head` is plain text. */
@@ -580,7 +581,8 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
       players: (st ? storyPlayers(st, g) : "") + fullBox(g) + rotationChart(g),
     };
   }
-  const cite = `ESPN ${g.state === "in" ? "live" : g.state === "post" ? "box score" : "game data"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win chance is ESPN's model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
+  // one line, only what changes how a number is read: how fresh it is, and whose the win chance is
+  const cite = `${g.state === "in" ? `Updated ${ago(g.fetchedAt)}. ` : ""}${g.baseAsOf ? `Season numbers through ${shortDay(g.baseAsOf)}. ` : ""}${g.wp.length > 1 ? "Win chance is ESPN’s. " : ""}<a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">See it on ESPN</a>`;
   return `<div class="gm" data-state="${g.state}"><div class="hdr"><div class="sc${pre0 ? " pre0" : ""}">${back("/", "All games")}<div class="sr${`${nick(g.home)}${nick(g.away)}${g.home.score}${g.away.score}`.length > 18 || pre0 && `${nick(g.home)}${nick(g.away)}`.length > 13 ? " tight" : ""}">${team("away")}<div class="clk">${status}</div>${team("home")}</div></div>${tabBar()}</div>${tabPart("game", part.game)}${tabPart("teams", part.teams)}${tabPart("players", part.players)}<p class="src">${cite}</p>${box}</div>`;
 }
 
@@ -590,10 +592,10 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
  */
 export function renderBoard(games: GameRow[], night: string, fetchedAt: number, today: Today | null = null, full: Map<string, LiveGame> = new Map(), who: string | null = null, keep: string | null = null, best = "", strip = ""): string {
   const day = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`), d = day.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
-  if (today?.ahead) return `<div data-state="in" data-night="${night}" data-ahead><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${strip}${games.length ? nightHead(games, today, who) + comingUp(games, today, who) : lionHead("No games", "nap")}<p class="src">${games.length ? `${listKey(today, who, !!strip)} ` : ""}Schedule: ESPN, updated ${ago(fetchedAt)}.</p></div>`;
+  if (today?.ahead) return `<div data-state="in" data-night="${night}" data-ahead><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${strip}${games.length ? injuryNote(today, fetchedAt) + nightHead(games, today, who) + comingUp(games, today, who) : lionHead("No games", "nap")}</div>`;
   if (!games.length) return `<div data-state="post" data-night="${night}"><div class="top"><h1>No games today</h1><span>${esc(d)}</span></div>${strip}${lionAsleep()}</div>`;
   const over = games.every((g) => g.state === "post"), begun = games.some((g) => g.state !== "pre"), body = begun ? onNow(games, today, full, who, keep) : nightHead(games, today, who) + comingUp(games, today, who);
-  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"${begun ? " data-begun" : ""}><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${strip}${body}${best}<div class="ends">${opens("er", "What the marks mean", "What the marks mean", `${listKey(today, who, !!strip).split(/(?<=[.?]) (?=[A-Z<])/).map((t) => `<p>${t}</p>`).join("")}${begun && today?.margins.size ? "<p>What’s unexpected is judged against our own estimate from before tip.</p>" : ""}<p>Scores: ESPN, updated ${ago(fetchedAt)}.</p>`)}</div></div>`;
+  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"${begun ? " data-begun" : ""}><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${strip}${over ? "" : injuryNote(today, fetchedAt)}${body}${best}</div>`;
 }
 
 export const POLL = `${MOTION_JS}{const el=document.getElementById("live"),src=el.dataset.src;

@@ -11,6 +11,7 @@ import { teamColor, paceOf, playerGames, teamGames, type PlayerGame, type TeamGa
 import { seasonOf } from "./live";
 import { ASKS_GAME } from "./gamenotes";
 import { nick } from "./rows";
+import { PER } from "../stats/src/seasonmarks";
 import { placeIn, placeOf, teamNumbers, type Counts, type TeamNums } from "../stats/src/teamnums";
 
 type Qs = (sql: string, binds?: unknown[]) => Promise<any[]>;
@@ -77,13 +78,18 @@ async function teamTrend(question: string, team: string, qs: Qs, qk: Qs, now: Da
   c.note = `Places are out of ${others.length} teams, each over its own first and last ${TREND_OVER} games.`; return c;
 }
 
-/** How a player has changed this season: points a game, or his threes when he is asked about them. */
-function playerTrend(question: string, last: string, G: PlayerGame[], color: string | null): Chart | null {
-  if (G.length < ENOUGH) return null;
-  const three = THREE.test(question); if (three && G.reduce((s, g) => s + g.tpa, 0) < 3 * G.length) return null; // one or two a night: every dot would be 0, 50 or 100
-  const t: Trend = { pts: G.map((g) => (three ? { at: g.night, n: g.tpm, k: g.tpa } : { at: g.night, n: g.pts })), mul: three ? 100 : 1, pct: three, span: three ? 10 : 12, color, label: three ? "Three-point percentage" : "Points per game" };
-  const [a, b] = [averageOf(t, 0, TREND_OVER), averageOf(t, G.length - TREND_OVER, G.length)].map((v) => nice(t, v)), what = three ? "on threes" : "points a game", moved = Math.abs(parseFloat(a) - parseFloat(b)) >= (three ? 4 : 3);
-  return trendOf(moved ? `${last}: ${a} ${what} at first, ${b} over the last ${TREND_OVER}` : `${last} has held at about ${nice(t, averageOf(t, 0, G.length))} ${what}`, t, null);
+/** A few minutes before an injury can read as 60 points per 75: such a game is no dot. */
+const SHORT = 10;
+/** How a player has changed this season: points per 75 possessions with his minutes under it, or his threes when he is asked about them.
+ *  `pace`: his possessions a minute this season (PBPStats), because a box score has none; the season then matches his page. */
+function playerTrend(question: string, last: string, all: PlayerGame[], color: string | null, pace: number): Chart | null {
+  const three = THREE.test(question), G = three ? all : all.filter((g) => g.min >= SHORT); if (G.length < ENOUGH || (!three && !(pace > 0))) return null;
+  if (three && G.reduce((s, g) => s + g.tpa, 0) < 3 * G.length) return null; // one or two a night: every dot would be 0, 50 or 100
+  const t: Trend = { pts: G.map((g) => (three ? { at: g.night, n: g.tpm, k: g.tpa } : { at: g.night, n: g.pts, k: g.min * pace })), mul: three ? 100 : PER, pct: three, span: three ? 10 : 12, color, label: three ? "Three-point percentage" : "Points per 75 possessions" };
+  const [a, b] = [averageOf(t, 0, TREND_OVER), averageOf(t, G.length - TREND_OVER, G.length)].map((v) => nice(t, v)), what = three ? "on threes" : "points per 75", moved = Math.abs(parseFloat(a) - parseFloat(b)) >= (three ? 4 : 3);
+  const c = trendOf(moved ? `${last}: ${a} ${what} at first, ${b} over the last ${TREND_OVER}` : `${last} has held at about ${nice(t, averageOf(t, 0, G.length))} ${what}`, t, null); if (three) return c;
+  const mins = (x: PlayerGame[]) => Math.round(x.reduce((s, g) => s + g.min, 0) / x.length), was = mins(G.slice(0, TREND_OVER)), is = mins(G.slice(-TREND_OVER));
+  c.note = `${was === is ? `He plays ${is} minutes a game.` : `Minutes a game: ${was} at first, ${is} over the last ${TREND_OVER}.`}${G.length < all.length ? ` Games under ${SHORT} minutes are left out.` : ""}`; return c;
 }
 
 async function leagueThrees(qs: Qs): Promise<Chart | null> {
@@ -97,7 +103,9 @@ async function playerChart(question: string, name: string, qs: Qs, qk: Qs | null
   if (ids.length !== 1) return null;
   // this season, game by game, unless he asks about seasons past; how he defends and where he shoots from are only kept by season
   const log = qk && ids[0].espn_id ? await playerGames(qk, seasonOf(now), String(ids[0].espn_id)) : null;
-  const trend = log && !LOOKS_BACK.test(question) && !SHOTS.test(question) && !DEF.test(question) ? playerTrend(question, last, log.games, log.color) : null; if (trend) return trend;
+  const asks = log && log.games.length >= ENOUGH && !LOOKS_BACK.test(question) && !SHOTS.test(question) && !DEF.test(question);
+  const pace = asks ? Number((await qs(`SELECT json_extract(vals,'$.OffPoss') * 1.0 / NULLIF(json_extract(vals,'$.Minutes'), 0) pace FROM stat_latest WHERE ${PBP} AND season=? AND entity_id=?`, [seasonOf(now), ids[0].player_id]))[0]?.pace) || 0 : 0;
+  const trend = asks ? playerTrend(question, last, log.games, log.color, pace) : null; if (trend) return trend;
   if (SHOTS.test(question) && !DEF.test(question) && !LOOKS_BACK.test(question) && ids[0].espn_id) { // too few shots to rank him: the plain shares below
     const f = (await qs("SELECT data, through FROM shot_maps WHERE season=? AND espn_id=?", [seasonOf(now), String(ids[0].espn_id)]))[0], m = f?.data ? (JSON.parse(f.data) as ShotMap) : null;
     if (m) return { form: "shots", title: shotTitle(last, m, shotAbout(question)), sub: shotSub(f.through), shots: m, pts: m.areas.map((a, i) => ({ x: SHOT_AREAS[i], y: a.share.n })), unit: "%", dec: 0, source: "ESPN play by play", as_of: f.through };
@@ -116,7 +124,9 @@ async function playerChart(question: string, name: string, qs: Qs, qk: Qs | null
     return ok.length < 2 ? null : { form: "line", title: `Points allowed per 100 possessions with ${last} on the court`, name: `With ${last}`, pts: ok.map((r) => ({ x: short(r.s), y: (n(r.v.OpponentPoints) / n(r.v.DefPoss)) * 100 })), other: { name: "League average", pts: ok.map((r) => ({ x: short(r.s), y: lg.get(r.s)! })) }, unit: "", dec: 0, note: "Lower is better. His teammates shape this number too.", ...base };
   }
   if (THREE.test(question)) return { form, title: `${last}'s three-point percentage by season`, pts: rows.filter((r) => n(r.v.FG3A) > 0).map((r) => ({ x: short(r.s), y: (n(r.v.FG3M) / n(r.v.FG3A)) * 100 })), unit: "%", dec: 0, ...base };
-  return { form, title: `${last}'s points per game by season`, pts: rows.map((r) => ({ x: short(r.s), y: n(r.v.Points) / n(r.v.GamesPlayed) })), unit: "", dec: 0, ...base };
+  const had = rows.filter((r) => n(r.v.OffPoss) > 0), mins = (r: (typeof rows)[number]) => Math.round(n(r.v.Minutes) / n(r.v.GamesPlayed)); if (had.length < 2) return null;
+  const [was, is] = had.slice(-2).map(mins);
+  return { form, title: `${last}'s points per 75 possessions by season`, pts: had.map((r) => ({ x: short(r.s), y: (PER * n(r.v.Points)) / n(r.v.OffPoss) })), unit: "", dec: 0, note: is ? `He plays ${is} minutes a game this season${was && was !== is ? `, ${was} the season before` : ""}.` : undefined, ...base };
 }
 
 /** What two teams are compared on, in this order. The end he asks about goes first. */
