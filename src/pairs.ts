@@ -182,16 +182,20 @@ export interface Beside { me: Half; mate: Half; pair: Pair }
 export const matesOf = (d: Pairs, espn: string, team: string): Beside[] => d.pairs.flatMap((pair) => (pair.team !== team ? [] : pair.a.espn === espn ? [{ me: pair.a, mate: pair.b, pair }] : pair.b.espn === espn ? [{ me: pair.b, mate: pair.a, pair }] : []));
 /** Where his teammates shoot from with and without him, when it changes more than luck. */
 export const shotsAround = (d: Pairs, espn: string, team: string): Help | null => d.help?.find((h) => h.espn === espn && h.team === team) ?? null;
-/** A change in points smaller than this (after the pull) is too often luck to lead with; at 3 it had the same sign in another half of games 82% of the time (fable-check.md). */
-const REAL = 3;
-/** How much his points change without the other man, pulled toward what is usual for a scorer like him, more when the minutes are few. */
-export const ptsChange = (h: Half): number => { const usual = -2.3 + 0.21 * h.on.pts, k = h.n / (h.n + 800); return usual + k * (h.off.pts - h.on.pts - usual); };
+/** For each number: how hard a change is pulled toward what is usual (possessions, then the usual change for a man at his level), and how big it must still be to trust. Smaller is too often luck: at 3 points it had the same sign in another half of games 82% of the time (fable-check.md). */
+const PULL: Record<Stat, [k: number, base: number, each: number, real: number]> = { pts: [800, -2.3, 0.21, 3], fga: [600, -2.5, 0.26, 2], fta: [1000, 0.3, 0.11, 1.5], ast: [1000, -0.5, 0.17, 1] };
+/** How much he changes without the other man, pulled toward what is usual for someone like him, more when the minutes are few. */
+export const changeOf = (h: Half, s: Stat): number => { const [K, base, each] = PULL[s], usual = base + each * h.on[s], k = h.n / (h.n + K); return usual + k * (h.off[s] - h.on[s] - usual); };
+/** The change as a page shows it, from the two whole numbers beside it. */
+export const shownChange = (h: Half, s: Stat): number => Math.round(h.off[s]) - Math.round(h.on[s]);
+/** Bigger than luck, and the whole numbers on the page go the same way. */
+export const isReal = (h: Half, s: Stat): boolean => Math.abs(changeOf(h, s)) >= PULL[s][3] && Math.sign(changeOf(h, s)) === Math.sign(shownChange(h, s));
 /** Who changes most without a missing man: the biggest absence first, only teammates who aren't ruled out themselves, and only a change big enough to trust. */
 export function stepsUp(d: Pairs, team: string, missing: { name: string; out: boolean }[]): Beside | null {
   const gone = new Set(missing.filter((m) => m.out).map((m) => m.name));
   for (const m of missing) {
     const l = d.pairs.flatMap((p) => (p.team === team && (p.a.name === m.name || p.b.name === m.name) ? [p.a.name === m.name ? { me: p.b, mate: p.a, pair: p } : { me: p.a, mate: p.b, pair: p }] : []));
-    const best = l.filter((x) => !gone.has(x.me.name) && Math.abs(ptsChange(x.me)) >= REAL && Math.sign(ptsChange(x.me)) === Math.sign(Math.round(x.me.off.pts) - Math.round(x.me.on.pts))).sort((x, y) => Math.abs(ptsChange(y.me)) - Math.abs(ptsChange(x.me)))[0];
+    const best = l.filter((x) => !gone.has(x.me.name) && isReal(x.me, "pts")).sort((x, y) => Math.abs(changeOf(y.me, "pts")) - Math.abs(changeOf(x.me, "pts")))[0];
     if (best) return best;
   }
   return null;

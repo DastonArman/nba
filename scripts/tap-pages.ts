@@ -14,6 +14,8 @@ import { ASK_BOX_CSS, askBox, factsOf } from "../src/gameask";
 import { COST_CSS, costRows } from "../src/injurycost";
 import { STEP_CSS, stepLine } from "../src/pairpage";
 import { stepsUp } from "../src/pairs";
+import { storiesOf } from "../src/pairstories";
+import { withHtml } from "../src/withpage";
 import { whatHurts } from "../src/hurt";
 import { planHtml, PLAN_CSS, type Ask } from "../src/gameplan";
 import { READ_CSS, readParts, renderRead, type PreRead } from "../src/livepre";
@@ -93,6 +95,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, startFrom(askFixture()), [{ qid: 3, question: "Why did the rockets lose today" }, { qid: 2, question: "why did the rockets lose today?" }, { qid: 1, question: "how have the rockets changed this season?" }]), answer: questionPage([run], budget, "Daston"),
     brief: page("Brief", `${nav("news")}${renderBrief({ cover: { pid: 183, team: "10" }, headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}`, { css: BRIEF_CSS + lionCss({ pid: 183, team: "10" }) + STRIP_CSS + SHOT_CSS }),
   };
+  { const x = JSON.parse(fs.readFileSync("scripts/fixtures/stories-dec28.json", "utf8")), all = { ...duos, pairs: [...duos.pairs, ...x.pairs], help: [...duos.help, ...x.help] }; pages.with = withHtml({ v: 1, sig: "", season: duos.season, through: duos.through, ...storiesOf(all, x.rates) }); }
   fs.writeFileSync(`${dir}/week.json`, JSON.stringify(Object.fromEntries(NIGHTS.slice(1).map((n, i) => [n, aheadDay(i + 1)]))));
   for (const [k, r] of Object.entries(pages)) fs.writeFileSync(`${dir}/${k}.html`, (await r.text()).replaceAll(FONT_PATH, font));
 })();
