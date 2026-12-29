@@ -9,7 +9,7 @@
 import { unpack, type Play } from "./plays";
 
 /** Raise it when the math changes: every row is then worked out again. */
-export const MAP_V = 1;
+export const MAP_V = 2;
 /** x: feet from the middle of the court, y: feet out from the hoop, seen from above with the hoop at the bottom. pts includes free throws from a foul on the shot. */
 export interface Try { who: string; x: number; y: number; three: boolean; pts: number }
 /** n: the number itself, p: his percentile (100 is the highest) */
@@ -17,6 +17,7 @@ export type Mark = { n: number; p: number };
 export interface ShotMap {
   /** at the rim, short twos, long twos, threes: the share of his shots in whole percent, and his points per shot there. Null when he has too few there to rank */ areas: { share: Mark; pps: Mark | null }[];
   /** hexagons with two shots or more: "row:column.shots+heat column.shots+heat|row:...", heat a (cold) to e (hot) */ hex: string;
+  /** what a finger on the floor reads: every spot he has shot from, singles too, "row:column.shots.points.expected column...|row:...". expected: ten times what the league scores on the same shots. Not in maps saved before Dec 29 2026 */ spots?: string;
 }
 /** Shots he needs to be ranked at all, and in each area before how well he shoots there is ranked. */
 export const RANKED = 150, NEED = [40, 40, 20, 60];
@@ -74,6 +75,12 @@ function hexOf(T: Try[], league: (q: Cell) => number): string {
   const rows = new Map<number, string[]>(); for (const s of [...spots.values()].filter((s) => s.n > 1 && s.r * DY <= 31).sort((p, q) => p.r - q.r || p.c - q.c)) { const l = rows.get(s.r) ?? []; l.push(`${s.c}.${s.n}${"abcde"[HEAT.filter((h) => s.e > h).length]}`); rows.set(s.r, l); }
   return [...rows].map(([r, l]) => `${r}:${l.join(" ")}`).join("|");
 }
+/** Every spot, in rows from the hoop out. */
+function spotsOf(T: Try[], league: (q: Cell) => number): string {
+  const at = new Map<string, { c: number; r: number; n: number; v: number; e: number }>(); for (const q of cellsOf(T)) { if (q.r * DY > 31) continue; const k = `${q.c},${q.r}`, o = at.get(k) ?? { c: q.c, r: q.r, n: 0, v: 0, e: 0 }; o.n += q.n; o.v += q.v; o.e += q.n * league(q); at.set(k, o); }
+  const rows = new Map<number, string[]>(); for (const s of [...at.values()].sort((p, q) => p.r - q.r || p.c - q.c)) { const l = rows.get(s.r) ?? []; l.push(`${s.c}.${s.n}.${s.v}.${Math.round(10 * s.e)}`); rows.set(s.r, l); }
+  return [...rows].map(([r, l]) => `${r}:${l.join(" ")}`).join("|");
+}
 
 /** Every ranked player's map. */
 export function mapsOf(T: Try[]): Map<string, ShotMap> {
@@ -81,7 +88,7 @@ export function mapsOf(T: Try[]): Map<string, ShotMap> {
   const P = [...by].filter(([, l]) => l.length >= RANKED).map(([who, l]) => { const z = NEED.map(() => ({ n: 0, v: 0 })); for (const t of l) { const a = z[areaOf(t)]; a.n++; a.v += t.pts; } return { who, l, n: l.length, z }; });
   if (P.length < POOL) return new Map();
   const league = leagueAt(cellsOf(T)), share = NEED.map((_, i) => P.map((p) => p.z[i].n / p.n)), pps = NEED.map((need, i) => P.filter((p) => p.z[i].n >= need).map((p) => p.z[i].v / p.z[i].n));
-  return new Map(P.map((p) => [p.who, { areas: p.z.map((a, i) => ({ share: { n: Math.round((100 * a.n) / p.n), p: percentile(share[i], a.n / p.n) }, pps: a.n >= NEED[i] ? { n: +(a.v / a.n).toFixed(2), p: percentile(pps[i], a.v / a.n) } : null })), hex: hexOf(p.l, league) }]));
+  return new Map(P.map((p) => [p.who, { areas: p.z.map((a, i) => ({ share: { n: Math.round((100 * a.n) / p.n), p: percentile(share[i], a.n / p.n) }, pps: a.n >= NEED[i] ? { n: +(a.v / a.n).toFixed(2), p: percentile(pps[i], a.v / a.n) } : null })), hex: hexOf(p.l, league), spots: spotsOf(p.l, league) }]));
 }
 
 /** Works out this season's maps again when a game has been added. Reads every game of the season (about 12 KB each), so it runs once per batch of finals. */
@@ -92,6 +99,8 @@ export async function runShotMaps(env: { DB: D1Database }): Promise<{ players: n
   const ids = (await db.prepare(`SELECT event_id id FROM game_plays WHERE ${G} AND season=? ORDER BY event_id`).bind(now.season).all<{ id: string }>()).results.map((r) => r.id), T: Try[] = [];
   for (let i = 0; i < ids.length; i += 50) { const part = ids.slice(i, i + 50); for (const r of (await db.prepare(`SELECT data FROM game_plays WHERE event_id IN (${part.map(() => "?").join(",")})`).bind(...part).all<{ data: number[] }>()).results) for (const t of triesOf((await unpack(r.data)).plays)) T.push(t); }
   const maps = mapsOf(T), through = new Date(now.tip).toLocaleDateString("en-CA", { timeZone: "America/New_York" }); if (!maps.size) return { players: 0, games: now.games };
-  await db.batch([db.prepare("DELETE FROM shot_maps WHERE season=?").bind(now.season), db.prepare("INSERT INTO shot_maps(season,espn_id,v,games,through,data) SELECT ?,value->>0,?,?,?,value->>1 FROM json_each(?)").bind(now.season, MAP_V, now.games, through, JSON.stringify([...maps].map(([who, m]) => [who, JSON.stringify(m)])))]);
+  // in parts: D1 takes at most 2 MB in one value, and a full season of everyone's spots comes close
+  const list = [...maps].map(([who, m]) => [who, JSON.stringify(m)]), parts = Array.from({ length: Math.ceil(list.length / 100) }, (_, i) => list.slice(i * 100, i * 100 + 100));
+  await db.batch([db.prepare("DELETE FROM shot_maps WHERE season=?").bind(now.season), ...parts.map((l) => db.prepare("INSERT INTO shot_maps(season,espn_id,v,games,through,data) SELECT ?,value->>0,?,?,?,value->>1 FROM json_each(?)").bind(now.season, MAP_V, now.games, through, JSON.stringify(l)))]);
   return { players: maps.size, games: now.games };
 }
