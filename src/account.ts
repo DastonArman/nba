@@ -7,6 +7,7 @@ import { checkLogin, endOne, endOthers, endSession, setPassword, signIns, startS
 import type { Env } from "./ingest";
 import { appsOf, disconnect, type App } from "./oauth";
 import { block, erase, everyone, friendsPages, letIn, linkPath, makeLink, openLinks, personById, questionsOf, SEATS, stopLink, waiting, type Friend, type Link, type Person } from "./people";
+import { FACE_JS, faceAccount, faceName, faceSite, facesOf, type Passkey } from "./passkey";
 import { WIDE_CSS } from "./signin";
 import { back, emptyPage, esc, nav, page } from "./ui";
 
@@ -36,7 +37,7 @@ export const askersLine = (names: string[]) => (!names.length ? "" : names.lengt
 export const askers = async (env: Env) => ((await friendsPages(env)) ? askersLine(await waiting(env)) : "");
 
 // ---- the pages ----
-export const accountHtml = (name: string, o: { /** null = no Friends row */ friends: string | null; alerts: boolean; places: number }) => show(name, "/", `<div class="acl">${o.friends === null ? "" : row("/account/friends", "Friends", o.friends, true)}${o.alerts ? row("/account/alerts", "Alerts on this phone", "", false, "alv") : ""}</div><div class="acl">${row("/account/password", "Password")}${row("/account/devices", "Where you’re signed in", plural(o.places, "device"))}${OUT}</div>`,
+export const accountHtml = (name: string, o: { /** null = no Friends row */ friends: string | null; alerts: boolean; places: number; /** Face ID: what this device calls it, and how many are set up. Null = can't be had here */ face?: { name: string; n: number } | null }) => show(name, "/", `<div class="acl">${o.friends === null ? "" : row("/account/friends", "Friends", o.friends, true)}${o.alerts ? row("/account/alerts", "Alerts on this phone", "", false, "alv") : ""}</div><div class="acl">${o.face ? row("/account/face", big(o.face.name), o.face.n ? "On" : "Off") : ""}${row("/account/password", "Password")}${row("/account/devices", "Where you’re signed in", plural(o.places, "device"))}${OUT}</div>`,
   o.alerts ? { script: `window.pushManager?.getSubscription().then(s=>{document.getElementById("alv").textContent=s?"On":"Off"}).catch(()=>{});` } : {});
 export const friendAccountHtml = (name: string, asked: number) => show(name, "/", `<div class="acl">${row("/history", "Your questions", String(asked))}${row("/privacy", "Privacy")}${OUT}</div><div class="acl">${sheet(`<button type="button" class="er pl" data-sheet aria-haspopup="dialog">Delete account</button>`, `<h3>Delete your account?</h3><p>Your marks and questions are erased. Backup copies are gone within 6 months.</p>${post("/account/delete", {}, `<button class="wd">Delete account</button>`)}${shut("Keep it")}`)}</div>`, { script: SHUT_JS });
 
@@ -67,7 +68,7 @@ export function devicesHtml(places: SignIn[], apps: App[]): Response {
   return show("Where you’re signed in", "/account", `<div class="rows">${list}</div>${others > 1 ? post("/account/devices", { others: "1" }, `<button class="wd lt">Sign out everywhere else</button>`) : ""}${apps.length ? `<h2>Connected apps</h2><div class="rows" style="margin-top:0">${apps.map((a) => rw(`“${a.name}”`, `Connected ${dayWord(a.at)}, last used ${dayWord(a.used)}`, post("/account/devices", { app: a.ref }, `<button class="sb lt">Disconnect</button>`))).join("")}</div>` : ""}`);
 }
 
-export const SAVED = "Saved. Every other phone and connected app was signed out. This one stays.", WRONG = "That’s not the password you use now. Nothing was changed.", SHORT = "Use 8 characters or more.", LONG = "Use 200 characters or fewer.";
+export const SAVED = "Saved. Every other phone and connected app was signed out. This one stays.", SAVED_FACE = "Saved. Everything else was signed out, and Face ID needs setting up again.", WRONG = "That’s not the password you use now. Nothing was changed.", SHORT = "Use 8 characters or more.", LONG = "Use 200 characters or fewer.";
 /** The answer stands under the boxes and what was typed stays in them, so a mistake in one box doesn't cost the other. Without a script the form still works, and the answer is `msg`. */
 export function passwordHtml(me: string, target: { id: string; name: string }, other: { id: string; name: string } | null, msg: { ok: boolean; text: string } | null = null): Response {
   const own = me === target.id, note = own ? "Saving signs you out everywhere else." : `Saving signs ${target.name} out everywhere.`;
@@ -76,6 +77,16 @@ try{const r=await fetch(f.action,{method:"POST",headers:{accept:"application/jso
   return show(own ? "Password" : `${target.name}’s password`, own ? "/account" : "/account/password", `<form class="pf" method="post" action="/account/password" novalidate><input type="hidden" name="for" value="${esc(target.id)}"><input type="text" name="username" autocomplete="username" value="${esc(own ? me : target.id)}" hidden>
 <input type="password" name="now" placeholder="${own ? "Password you use now" : "Your own password"}" aria-label="${own ? "Password you use now" : "Your own password"}" required autocomplete="current-password"><input type="password" name="pw" placeholder="New password, 8+ characters" aria-label="New password, 8 characters or more" required autocomplete="new-password">
 <button class="wd" style="margin-top:18px">Save</button><p class="fine${msg && !msg.ok ? " bad" : ""}" role="status">${esc(msg?.text ?? note)}</p></form>${other ? `<div class="acl">${row(`/account/password?for=${other.id}`, `Set ${other.name}’s password`)}</div>` : ""}`, { script });
+}
+
+const big = (s: string) => (s === "a passkey" ? "Passkey" : s);
+/** Face ID for the person signed in: set it up on this device, and every device that has it. The checks are in src/passkey.ts. */
+export function faceHtml(name: string, me: string, keys: Passkey[]): Response {
+  const list = keys.map((k) => rw(k.device ?? "Another device", k.used ? `Last used ${dayWord(k.used)}` : `Added ${dayWord(k.made)}`, `<button type="button" class="sb lt" data-drop="${esc(k.ref)}">Remove</button>`)).join("");
+  const script = `${FACE_JS}{const f=document.querySelector(".pf"),s=f.querySelector(".fine"),b=f.querySelector("button"),say=(t,bad)=>{s.textContent=t;s.classList.toggle("bad",!!bad)};if(!face.can){b.disabled=true;say("This browser can’t do it. Try Safari.",1)}
+f.addEventListener("submit",async e=>{e.preventDefault();if(b.disabled)return;if(!f.elements.now.value)return say("Type your password first.",1);b.disabled=true;say("");const t=await face.add(f.elements.now.value);if(t===""){location.reload();return}say(t||"",!!t);b.disabled=false});
+for(const d of document.querySelectorAll("[data-drop]"))d.addEventListener("click",async()=>{d.disabled=true;const t=await face.drop(d.dataset.drop);if(t){const l=document.getElementById("dr");l.textContent=t;l.classList.add("bad");d.disabled=false}else location.reload()})}`;
+  return show(big(name), "/account", `<p class="sub">Sign in without typing your password.</p>${list ? `<div class="rows">${list}</div><details class="add"><summary class="wd lt">Set up ${name} here too</summary>` : ""}<form class="pf" novalidate><input type="text" name="username" autocomplete="username" value="${esc(me)}" hidden><input type="password" name="now" placeholder="Your password" aria-label="Your password" required autocomplete="current-password"><button class="wd" style="margin-top:18px">Set up ${name}</button><p class="fine" role="status"></p></form>${list ? "</details>" : ""}<p class="fine" id="dr" role="status"></p>`, { script, css: ".add>summary{list-style:none;cursor:pointer}.add>summary::-webkit-details-marker{display:none}" });
 }
 
 // ---- the routes ----
@@ -88,10 +99,11 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
   const path = url.pathname, posting = req.method === "POST", boss = me.id === "daston"; if (!/^\/account(\/|$)/.test(path)) return null;
   if (!posting && req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
   if (path === "/account" && !posting) {
-    const [on, panel, places] = await Promise.all([boss ? friendsPages(env) : false, alertPanel(env), signIns(req, env, "home", me.id)]), n = on ? (await waiting(env)).length : 0;
-    return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length) });
+    const [on, panel, places, keys] = await Promise.all([boss ? friendsPages(env) : false, alertPanel(env), signIns(req, env, "home", me.id), faceSite(env, url) ? facesOf(env, me.id) : null]), n = on ? (await waiting(env)).length : 0;
+    return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length), face: keys && { name: faceName(req), n: keys.length } });
   }
   if (path === "/account/alerts" && !posting) { const a = await alertPanel(env); return a ? show("Alerts on this phone", "/account", a.html, { css: ALERT_CSS, script: a.script }) : NOT(); }
+  if (path.startsWith("/account/face")) { if (posting) return (await faceAccount(req, env, url, me)) ?? NOT(); return path === "/account/face" && faceSite(env, url) ? faceHtml(faceName(req), me.id, await facesOf(env, me.id)) : NOT(); }
   if (path === "/account/password") {
     const other = boss ? USERS.find((u) => u.id !== me.id) ?? null : null;
     if (!posting) { const t = url.searchParams.get("for") === other?.id && other ? other : me; return passwordHtml(me.id, t, t === me ? other : null); }
@@ -101,9 +113,9 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
     if (pw.length < 8) return say(false, SHORT); if (pw.length > 200) return say(false, LONG);
     const mine = await checkLogin(env, req, me.id, f.get("now") ?? ""); // an unlocked phone is not enough to take the account over
     if (!mine.ok) return say(false, mine.reason === TOO_MANY ? TOO_MANY : WRONG);
-    await setPassword(env, target.id, pw);
+    const had = target.id === me.id && (await facesOf(env, me.id)).length > 0; await setPassword(env, target.id, pw);
     // a new password ends that person's older sign-ins, so whoever changed their own gets a fresh one here
-    return target.id === me.id ? say(true, SAVED, await startSession(req, env, "home", me.id)) : say(true, `Saved. ${target.name} signs in with the new one.`);
+    return target.id === me.id ? say(true, had ? SAVED_FACE : SAVED, await startSession(req, env, "home", me.id)) : say(true, `Saved. ${target.name} signs in with the new one.`);
   }
   if (path === "/account/devices") {
     if (!posting) { const [places, apps] = await Promise.all([signIns(req, env, "home", me.id), appsOf(env, me.id)]); return devicesHtml(places, apps); }

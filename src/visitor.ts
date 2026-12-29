@@ -19,7 +19,7 @@ import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { gameAskRoute } from "./gameask";
 import { boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage } from "./live";
-import { newsPage } from "./news";
+import { newsPage, partOf } from "./news";
 import { hurtPage } from "./hurtlist";
 import { playerPage } from "./playerpage";
 import { statsPage, viewPage } from "./statspage";
@@ -33,6 +33,7 @@ import { friendAnswers } from "./friendask";
 import { readWelcome, sawWelcome, withWelcome } from "./welcome";
 import { friendRoutes } from "./account";
 import { friendOf } from "./auth";
+import { faceButton } from "./passkey";
 import { callback, googleReady, inviteCode, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
 import { accountsMode, linkId, linkState, personById, type Person } from "./people";
@@ -162,7 +163,7 @@ async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url:
     if (state === "ok") r.headers.append("set-cookie", inviteCookie(code)); // the phone remembers it; nothing is used up here
     return r;
   }
-  if (path === "/login") return g.person ? away("/") : signInPage({ pw: url.searchParams.has("pw"), out: g.out });
+  if (path === "/login") return g.person ? away("/") : signInPage(url.searchParams.has("pw") ? { pw: true, face: await faceButton(req, env, url) } : { out: g.out });
   return null;
 }
 
@@ -194,7 +195,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/api/live/board") return frag(await boardFragment(env, who, who && url.searchParams.get("keep"), fetch, new Date(), url.searchParams.get("day")));
   if (path === "/api/live/week") return Response.json(await weekBoards(env, who), { headers: { "cache-control": "no-store" } });
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
-  if (path === "/login") return loginPage("", true);
+  if (path === "/login") return loginPage("", true, await faceButton(req, env, url));
   if (path === "/privacy") return asVisitor(privacyPage());
   if (path === "/" || path === "/games") {
     // a friend's first time here opens on the welcome (src/welcome.ts); a link to one game or answer never does
@@ -223,6 +224,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/stats/changed") return asVisitor(await changedPage(env));
   if (path === "/with") return Response.redirect(new URL("/stats/with", url).href, 302);
   if (path === "/news") return asVisitor(await newsPage(env, true));
+  const np = partOf(path); if (np) return asVisitor(await newsPage(env, true, np));
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v || p ? await recentQuestions(env, me.id, q, before, 30) : [];

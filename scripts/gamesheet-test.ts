@@ -5,6 +5,7 @@ import { buildReport } from "../src/gamereport";
 import { gameNumbers, placeSheet, seasonPlaces } from "../src/gamesheet";
 import { headSpace, TABS } from "../src/gametabs";
 import { parseSummary, renderGame, type LiveGame } from "../src/live";
+import { topLines } from "../src/livewhy";
 import { teamNumbers } from "../stats/src/teamnums";
 
 let n = 0, fails = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", m, got); } };
@@ -22,6 +23,15 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
     ok((h.match(/class="gt"/g) ?? []).length === 3 && (h.match(/data-tab-to=/g) ?? []).length === 3 && h.indexOf('class="tb"') < h.indexOf('data-p="game"'), `${what}: three tabs, under the score`);
     ok(h.indexOf('class="hl"') < h.indexOf('class="s3"'), `${what}: the space for the headline is there even with nothing to say`);
   }
+  // the lead first, said once, with its space held before the first baskets
+  { const h = renderGame(live), first = part(h, "game"); ok(first.indexOf('class="hl"') < first.indexOf('class="gc"') && first.indexOf('class="gc"') < first.indexOf('class="s3"'), "live: headline, lead, table");
+    ok(/San Antonio leads by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(renderGame(done).includes(done.why!.title), "a finished game keeps the graph's title");
+    ok(renderGame({ ...live, period: 1, why: null, wp: [] } as LiveGame).includes("gc soon") && !renderGame({ ...live, why: null, wp: [] } as LiveGame).includes("gc soon"), "the graphs' space is held only at the start");
+    ok(h.includes("See it on ESPN") && h.split('class="pbx"').length === 3, "ESPN has a row of its own, and both teams a box score"); }
+  { const g = (h: number, a: number) => ({ state: "in", home: { ...live.home, score: h }, away: { ...live.away, score: a } }), E = { home: [], away: ["Hot three-point shooting"] }, t = (m: any, h = 74, a = 79) => topLines(g(h, a), E, null, m).head;
+    ok(t({ side: "away", mid: "", took: "retook" }) === "San Antonio just retook the lead and is up 5, thanks to hot three-point shooting", "a new lead", t({ side: "away", mid: "", took: "retook" }));
+    ok(t({ side: "away", mid: "and has never trailed" }) === "San Antonio leads by 5 and has never trailed, thanks to hot three-point shooting", "never trailed"); ok(t({ side: "home", mid: "down from 12" }) === "San Antonio leads by 5 thanks to hot three-point shooting", "a story about the other team is left out");
+    ok(t({ side: null, mid: "after 9 lead changes" }, 80, 80) === "Tied game after 9 lead changes", "tied"); }
   for (const s of ["away", "home"] as const) { const x = gameNumbers(live, s); ok(2 * (x.rim!.m + x.rest!.m) + 3 * x.three.m + x.ft.m === live[s].score, `the first four rows add up to the score (${s})`); }
   { const t = text(table(renderGame(live))); ok(/17 17 of 22 Free Throws 5 5 of 7/.test(t) && /13 Turnovers 14/.test(t) && /22% Off\. rebounds 25%/.test(t), "real numbers, visitor on the left and home on the right", t);
     ok(/<td class="up">13<\/td><th[^>]*>(?:(?!<\/th>).)*Turnovers.*?<td>14<\/td>/s.test(table(renderGame(live))), "fewer turnovers is the better number"); }
@@ -42,5 +52,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   ok(/Wemby questionable/.test(text(sheet)) && /Fox/.test(text(sheet)), "who is out, and who is only in doubt", text(sheet));
   ok(part(h, "game").includes("QUESTIONS") && part(h, "teams").includes("SEASON") && part(h, "players").includes("OUTLIST"), "before tip the same three tabs"); ok(part(renderGame(pre), "teams").includes("Nothing here yet"), "an empty tab says so");
   ok(placeSheet(pre, null, null) === "" && names(placeSheet(pre, P, null)).length === 6 && names(placeSheet(pre, null, league)).join() === "Out", "whatever is missing is left out");
+  { const h = part(renderGame(live), "players"), at = h.indexOf('class="rot'), cls = (x: string) => new Set([...x.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(" "))), a = cls(h.slice(0, at)), b = cls(h.slice(at));
+    ok(at > 0 && ![...a].some((c) => /^p?b[nxs]$/.test(c) && b.has(c)), "the box score's look never reaches the rows of Who played when (it hid a bench player's bars on Dec 29)"); }
   console.log(`${n - fails} of ${n} passed`); process.exit(fails ? 1 : 0);
 })();

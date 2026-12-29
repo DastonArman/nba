@@ -22,7 +22,7 @@ export const WAIT = 4000, GIVE_UP = 15000;
 /** How many games and how many files (typeface, icons, players' pictures) are kept. */
 const GAMES = 20, FILES = 400;
 
-export const WORKER = `const PAGES="pages-1",STUFF="files-1",OURS=[PAGES,STUFF],INSIDE=${INSIDE},SAVE=/^\\/(?:news|game\\/\\d+)?$/,OFF="${OFFLINE_PATH}",WHO="/who";let owner=0,whose;
+export const WORKER = `const PAGES="pages-1",STUFF="files-1",OURS=[PAGES,STUFF],INSIDE=${INSIDE},SAVE=/^\\/(?:news(?:\\/\\w+)?|game\\/\\d+)?$/,OFF="${OFFLINE_PATH}",WHO="/who";let owner=0,whose;
 ${SEEN_AT}
 self.addEventListener("install",()=>self.skipWaiting());
 self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(!OURS.includes(k))await caches.delete(k);await self.registration.navigationPreload?.enable().catch(()=>{});await self.clients.claim()})()));
@@ -44,7 +44,7 @@ const load=async(e,p,nav,keep)=>{const who=owner;let kept=null;const net=(async(
 const old=keep?await saved(p).catch(()=>null):null;try{return await soon(net,old?${WAIT}:${GIVE_UP})}catch(x){if(e.request.signal.aborted)throw x;if(old)return old;const o=nav&&await caches.match(OFF);if(o)return o;throw x}};
 const file=async r=>{const c=await caches.open(STUFF),had=await c.match(r.url);if(had)return had;const n=await fetch(r);if(n.status===200)await c.put(r.url,n.clone()).catch(()=>{});return n};
 self.addEventListener("fetch",e=>{const r=e.request,u=new URL(r.url);if(u.origin!==location.origin)return;const p=u.pathname==="/games"?"/":u.pathname;
-if(p==="/logout"||r.method==="POST"&&(p==="/login"||p==="/account/password")){owner++;e.waitUntil(caches.delete(PAGES));return}
+if(p==="/logout"||r.method==="POST"&&(p==="/login"||p==="/login/face"||p==="/account/password")){owner++;e.waitUntil(caches.delete(PAGES));return}
 if(r.method!=="GET"||r.headers.has("range"))return;if(p.startsWith("/f/"))return e.respondWith(file(r));
 const m=/^\\/api\\/live\\/(?:board|game\\/(\\d+))$/.exec(p);if(m){if(u.searchParams.has("day")||u.searchParams.has("story"))return;const who=owner,net=fetch(r);e.waitUntil(soon(net.then(n=>storePart(m[1]?"/game/"+m[1]:"/",n.clone(),who)),${GIVE_UP}).catch(()=>{}));return e.respondWith(net)}
 const nav=r.mode==="navigate";if(nav?INSIDE.test(p)||p==="/account":INSIDE.test(p)&&r.headers.get("accept")==="text/html")e.respondWith(load(e,p,nav,SAVE.test(p)&&!u.search))});

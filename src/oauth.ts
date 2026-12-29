@@ -116,8 +116,9 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
   if (!r.ok) return consentPage(v.ok, v.name, r.reason, person?.name);
   const code = randomToken();
   if (person) { await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who, at) VALUES (?,?,?)").bind(await sha256Hex(code), person.id, Math.floor(Date.now() / 1000)).run(); }
-  await env.DB.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) VALUES (?,?,?,?,?,?)")
-    .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL).run();
+  const saved = await env.DB.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM chat_users WHERE id = ? AND hash = ?)")
+    .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL, uid, r.hash).run();
+  if (!saved.meta.changes) return consentPage(v.ok, v.name, "Wrong name or password.", person?.name); // the password was changed that very moment
   return back({ code });
 }
 

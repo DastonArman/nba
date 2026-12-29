@@ -14,7 +14,7 @@ import { caught } from "./log";
 import { nick } from "./rows";
 import { shortNames } from "./shortnames";
 import { MARKS_V, placeAmong, type Cuts } from "../stats/src/seasonmarks";
-import { back, emptyPage, nav, page } from "./ui";
+import { back, emptyPage, nav, page, tapNote } from "./ui";
 
 const ROWS: [Stat, string][] = [["pts", "Points"], ["fga", "Shots"], ["fta", "FTA"], ["ast", "Assists"]];
 const mins = (n: number) => (n < 100 ? Math.round(n) : Math.round(n / 10) * 10).toLocaleString("en-US");
@@ -42,7 +42,7 @@ export function matesTable(l: Beside[]): string {
  */
 export function shotsTable(h: Help | null, season: string): string {
   if (!h) return ""; const face = poster({ pid: h.pid, team: h.team }, 40, true, true);
-  return `<section class="ts"><h2>His teammates’ shots</h2><p>Share of their shots from each spot, ${spanOf(h.seasons, season).toLowerCase()}. The same teammates both times. Orange is better than other top scorers’ teammates get, blue is worse.</p><table><thead><tr><td></td><th scope="col" class="x"><span class="fc">${face}</span>With him</th><th scope="col"><span class="fc off">${face}</span>Without</th></tr></thead><tbody>${["Rim", "Other twos", "Threes"].map((spot, i) => `<tr><th scope="row">${spot}</th><td>${shareMark(`${h.on[i]}%`, h.pct.on[i])}</td><td>${shareMark(`${h.off[i]}%`, h.pct.off[i])}</td></tr>`).join("")}</tbody></table></section>`;
+  return `<section class="ts"><h2>His teammates’ shots</h2>${tapNote("Share of their shots from each spot", "His teammates’ shots", `${spanOf(h.seasons, season)}. The same teammates both times. Orange is better than other top scorers’ teammates get, blue is worse.`)}<table><thead><tr><td></td><th scope="col" class="x"><span class="fc">${face}</span>With him</th><th scope="col"><span class="fc off">${face}</span>Without</th></tr></thead><tbody>${["Rim", "Other twos", "Threes"].map((spot, i) => `<tr><th scope="row">${spot}</th><td>${shareMark(`${h.on[i]}%`, h.pct.on[i])}</td><td>${shareMark(`${h.off[i]}%`, h.pct.off[i])}</td></tr>`).join("")}</tbody></table></section>`;
 }
 /** On a game's page before tip, under a team's missing men: the teammate whose scoring changes most without one of them. */
 export function stepLine(x: Beside | null): string {

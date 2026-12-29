@@ -212,6 +212,6 @@ export default {
     await safe(() => runSkills(env)); // the shot model's score for each new final; 1,500 games a run while it works through past seasons
     await safe(() => runShotMaps(env)); // each player's shots on the floor, again when there are new finals
     await safe(() => fillPastTeams(env, getJson, pastSeasons())); // nothing left to ask for once every past season is saved
-    await safe(() => runSeasonMarks(env)); await safe(() => runTeamMarks(env)); await safe(() => fillDarkoPast(env, getText, currentSeason())); // DARKO last: a dozen of its pages a run until every player's past seasons are in, then once a season; before it, each player's percentiles and each team's places by season, again when the totals change
+    await safe(() => runSeasonMarks(env)); await safe(() => runTeamMarks(env)); await safe(() => fillDarkoPast(env, getText, currentSeason())); // DARKO last: thirty of its pages a run, one every couple of seconds, until every player's past seasons are in, then once a season; before it, each player's percentiles and each team's places by season, again when the totals change
   },
 };

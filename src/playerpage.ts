@@ -4,7 +4,7 @@
  * Everything is read from what is already saved (season marks, game reports, the shot map), so opening it asks nobody outside and costs nothing. $0, no model.
  * A player without a drawing gets the same page with a shorter block of color. ESPN's id is the address because every box score has it.
  */
-import { careerSigned, pctMark, shotChart, SHOT_CSS, shotSub, shotTitle, STRIP_CSS, TREND_CSS, type Trend } from "./charts";
+import { careerSigned, pctMark, shotChart, SHOT_CSS, shotNote, shotSub, shotTitle, STRIP_CSS, TREND_CSS, type Trend } from "./charts";
 import { boxGames, type BoxGame, type Line } from "./gamelog";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
@@ -23,7 +23,8 @@ import { avg, clockCss, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLi
 import { hasPoster, heroColors, standing } from "./playerart";
 import { nick } from "./rows";
 import { shortName } from "./shortnames";
-import { emptyPage, esc, nav, page } from "./ui";
+import { shortHurt } from "./hurt";
+import { emptyPage, esc, nav, page, tapNote } from "./ui";
 import { isCount, MARKS_V, rateOf, stretchMark, type Cuts, type Mark, type MarkKey, type SeasonMarks, type Stretch } from "../stats/src/seasonmarks";
 import { CHART_JS } from "./touch";
 import type { ShotMap } from "../stats/src/shotmap";
@@ -111,19 +112,19 @@ export function careerStats(v: Pick<PlayerView, "seasons" | "darko">, color: str
 }
 const KS = [["pts", "points"], ["reb", "rebounds"], ["ast", "assists"]] as const;
 export function renderPlayer(v: PlayerView): string {
-  const n = v.games.length, m = v.seasons.find((s) => s.y === v.season)?.m, [first, ...rest] = v.name.split(" "), c = heroColors(v.team?.id), hurt = v.status ? `${v.status.word}${v.part ? `, ${v.part}` : ""}` : "";
+  const n = v.games.length, m = v.seasons.find((s) => s.y === v.season)?.m, [first, ...rest] = v.name.split(" "), c = heroColors(v.team?.id), hurt = v.status ? `${v.status.word}${v.part ? `, ${shortHurt(v.part, 0)}` : ""}` : ""; // a word for the injury, so the line never reaches his drawing; a tap says the rest
   const each = (k: (typeof KS)[number][0]) => (m?.s[k] ? Math.round(m.s[k]![0]) : n ? Math.round(avg(v.games.map((g) => g.line[k]))) : null), line = KS.flatMap(([k, w]) => { const x = each(k); return x == null ? [] : [[x, x === 1 ? w.slice(0, -1) : w] as const]; });
   const under = `${hurt ? (v.hurt ?? ((_, x) => x))(v.pid, `<span class="hu">${esc(hurt)}</span>`, "ij", { here: true }) : ""}${line.length ? `<span class="pg">Per game</span>${line.map(([x, w]) => `<span class="rw"><b>${x}</b> ${w}</span>`).join("")}` : ""}`, corner = v.team ? `<a class="co" href="${teamHref(v.team.abbr)}"><span>${esc(v.team.nick)}<i aria-hidden="true"></i></span></a>` : `<span class="co">No team</span>`;
   const art = hasPoster(v.pid) ? standing(v.pid, c.jersey, 262) : "", signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(1)}`, on = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  const e = m?.epm, places = e ? `${three([[e.tot.place, "EPM", signed(e.tot.v)], [e.off.place, "Off. EPM", signed(e.off.v)], [e.def.place, "Def. EPM", signed(e.def.v)]], e.of)}<p class="note">Out of ${e.of} players with regular minutes${/^\d{4}-\d\d-\d\d$/.test(e.asOf) ? `, ${on(e.asOf)}` : ""}. EPM is the points his team gains per 100 possessions with him instead of an average player.</p>` : "";
+  const e = m?.epm, places = e ? `${three([[e.tot.place, "EPM", signed(e.tot.v)], [e.off.place, "Off. EPM", signed(e.off.v)], [e.def.place, "Def. EPM", signed(e.def.v)]], e.of)}${tapNote(`Out of ${e.of} players with regular minutes${/^\d{4}-\d\d-\d\d$/.test(e.asOf) ? `, ${on(e.asOf)}` : ""}`, "EPM", "The points his team gains per 100 possessions with him instead of an average player.")}` : "";
   const l = m?.regular ? goodAndBad(m) : null, mark = (x: [MarkKey, number][]) => x.map(([k, p]) => [nameTap(PLAYER[k], real(k, m!.s[k]!)), pctMark(p)] as [string, string]);
   const lists = l && (l.good.length || l.bad.length) ? `<p class="note up">Percentiles: <b>97th</b> is better than 97% of players with regular minutes. Tap a stat to see what it is.</p>${twoLists([HEADS[0], mark(l.good)], [HEADS[1], mark(l.bad)])}` : m && !m.regular ? `<p>He hasn’t played enough this season to rank.</p>` : "";
   // while seasons are being worked out again (MARKS_V raised), a saved mark can lack its rate: every number stays per game, as saved, until all of his are in
   const rated = v.seasons.every((s) => STATS.some(([k]) => (s.m.s[k]?.length ?? 0) > 2));
   const cols = v.seasons.every((s) => s.m.s.load) ? COLUMNS : BEFORE;
-  const table = seasonTable({ names: cols.map((s) => PLAYER[s[0]][0]), kinds: ["Percentile", rated ? "Per 75" : "Per game"], note: rated ? (cols === COLUMNS ? PER75 : PER75.split(" Turnovers")[0]) : undefined, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, min: s.m.s.min?.[0], cells: cols.map(([k, dec, pct]) => { const x = s.m.s[k], r = x && (rated ? rateOf(k, x) : x[0]); return x ? { mark: x[1] == null ? "" : pctMark(x[1]), val: r == null ? "–" : written(r, dec, pct || (rated && k === "tov")) } : null; }) })) });
+  const table = seasonTable({ names: cols.map((s) => PLAYER[s[0]][0]), kinds: ["Percentile", rated ? "Per 75" : "Per game"], note: rated ? ["Per 75 possessions", `About${(cols === COLUMNS ? PER75 : PER75.split(" Turnovers")[0]).split(", about")[1]}`] : undefined, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, min: s.m.s.min?.[0], cells: cols.map(([k, dec, pct]) => { const x = s.m.s[k], r = x && (rated ? rateOf(k, x) : x[0]); return x ? { mark: x[1] == null ? "" : pctMark(x[1]), val: r == null ? "–" : written(r, dec, pct || (rated && k === "tov")) } : null; }) })) });
   return `${top({ team: v.team?.id ?? null, title: rest.length ? [first, rest.join(" ")] : [first], name: v.name, right: each("pts") != null ? `${line[0].join(" ")} a game` : "", under, corner, art, cls: "one", href: "/" })}
-${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}<p class="note">${shotSub(v.shots.through)}</p>` : ""}${matesTable(v.mates ?? [])}${shotsTable(v.around ?? null, v.season)}${rimLines(v.rim ?? null)}${table}${trends(careerStats(v, c.back, rated, cols), v.seasons.map((s) => ({ y: s.y, gp: s.m.gp, age: ageIn(v.born, s.y) })), gameStats(v, c.back), v.games)}`;
+${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}${shotNote(shotSub(v.shots.through))}` : ""}${matesTable(v.mates ?? [])}${shotsTable(v.around ?? null, v.season)}${rimLines(v.rim ?? null)}${table}${trends(careerStats(v, c.back, rated, cols), v.seasons.map((s) => ({ y: s.y, gp: s.m.gp, age: ageIn(v.born, s.y) })), gameStats(v, c.back), v.games)}`;
 }
 export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + HURT_CARD_CSS + OVER_CSS + NAME_CSS + MATES_CSS + SHOTS_CSS + RIM_LINES_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: `${POSTER_JS}${OVER_JS}${v.shots?.map.spots ? `${CHART_JS}touchCharts(document)` : ""}` });
 export async function playerPage(env: Env, espnId: string, now = new Date(), visitor = false): Promise<Response> {

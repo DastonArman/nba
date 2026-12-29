@@ -111,7 +111,7 @@ export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await 
 
 
 /** For test runs only; the site always uses the defaults. waitMs: a slow answer is timed instead of lost. fast: OpenAI's faster tier, which costs about twice as much. */
-export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** With take: Haiku reads the lines and picks, instead of the best-scored ones. */ read?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
+export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** For a test: these passages are already picked, write from exactly them. */ picked?: boolean; /** With take: Haiku reads the lines and picks, instead of the best-scored ones. */ read?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
 
 /** Reads a streamed reply, passing the words on as they come. A reply that came whole is read as before. */
 export async function readLive(r: unknown, text: (d: string) => void): Promise<Reply> {
@@ -140,7 +140,7 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
     }
     pack = await spoken(env, keepPicked(from, nums));
   }
-  else if (full.passages.length > pickMax(full)) {
+  else if (!opt.picked && full.passages.length > pickMax(full)) {
     on("pick");
     try { const r = await timed(ask(env, full.plan.deep ? DEEP_PICK : PICK_SYSTEM, userText(full, question), PICK_SCHEMA, { think: true }), PICK_MS); usd += r.usd; pack = keepPicked(full, r.data?.passages ?? []); }
     catch { pack = keepPicked(full, []); }

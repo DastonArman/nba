@@ -4,6 +4,7 @@
  * the line under one must say what its number is, "more clear that we're talking about the rate of scoring with and without the player", so that Deanna gets it cold. Everything comes from `readStories`.
  * A tap on With, Without or Change sorts, a second tap turns it around. It opens on the biggest change either way, "so even if someone has a big drop, they also might show up there".
  */
+import { shortNames } from "./shortnames";
 import type { Env } from "./ingest";
 import { changeTable, CHANGE_JS, STORY_PAGE_CSS, type ChangeTable } from "./changetable";
 import { pairHref, playerHref } from "./links";
@@ -28,7 +29,9 @@ function lead(s: Story): string {
 }
 const row = (s: Story) => `<a class="sr" href="${hrefOf(s)}">${face(s.a.pid, s.team, 56)}<span><b>${typo(s.title)}</b><small>${typo(under(s))}</small></span></a>`;
 const ORDERS = [["Highest with the teammate first", "Lowest with the teammate first"], ["Highest without the teammate first", "Lowest without the teammate first"], ["Biggest change first, up or down", "Biggest rise first", "Biggest drop first"]];
-const tableOf = (d: Stories): ChangeTable => ({ tabs: TABS.filter(([k]) => d.all[k].length).map(([k, name]) => ({ name, lines: d.all[k] })), heads: ["With", "Without"], orders: ORDERS, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: d.men.map((m) => `without ${m[2]}`), join: d.men.map((m) => m[0]) });
+/** The teammate under a name is his short name ("without Luka"): two full names fold to three lines at phone width. */
+const shorts = (names: string[]) => { const short = shortNames(names); return names.map((n) => `without ${short.get(n) ?? n}`); };
+const tableOf = (d: Stories): ChangeTable => ({ tabs: TABS.filter(([k]) => d.all[k].length).map(([k, name]) => ({ name, lines: d.all[k] })), heads: ["With", "Without"], orders: ORDERS, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: shorts(d.men.map((m) => m[2])), join: d.men.map((m) => m[0]) });
 export function renderWith(d: Stories): string {
   const [first, ...rest] = d.stories, tabs = TABS.filter(([k]) => d.all[k].length);
   return `<h1>With and without</h1><p class="sub">Who changes most when a key teammate sits. Last season and this one, through ${day(d.through)}.</p>${first ? lead(first) + rest.map(row).join("") : ""}
