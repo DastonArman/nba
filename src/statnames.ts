@@ -10,10 +10,10 @@ export type Named = readonly [name: string, means: string];
 /** The words over the two lists. */
 export const HEADS = ["Strengths", "Weaknesses"] as const;
 const OPP = (name: string) => `Opp. ${/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name}`, POSS = "Ranked per 100 possessions, so extra minutes don’t help him.";
-const RIM = "Rim FG%", RIM_SHOTS = "Rim shots", TWOS = "Non-rim 2P%", FTA = "FT attempts", EFG = "eFG%";
+const RIM = "Rim FG%", RIM_SHOTS = "Rim attempts", TWOS = "Non-rim 2P%", FTA = "FT attempts", EFG = "eFG%";
 
 export const PLAYER = {
-  pts: ["Points", `Points he scores. ${POSS}`], ts: ["True shooting", "What he makes of his shots, with threes and free throws counted. An average regular is near 58%."], self: ["Self-created", "The share of his points from made shots that came without a teammate’s assist."],
+  pts: ["Points", `Points he scores. ${POSS}`], ts: ["True shooting", "What he makes of his shots, with threes and free throws counted. An average regular is near 58%."], self: ["% of points self-created", "The share of his points from made shots that came without a teammate’s assist. Free throws aren’t counted."],
   rimA: [RIM_SHOTS, `Shots he takes right at the basket, made or missed. ${POSS}`], rimP: [RIM, "The share of his shots right at the basket that go in."], midP: [TWOS, "The share of his other two-pointers that go in, inside the paint and outside it."],
   tp: ["3P%", "The share of his threes that go in."], tpm: ["Threes made", `Threes he makes. ${POSS}`], fg: ["FG%", "The share of all his shots that go in."], fta: [FTA, `Free throws he takes, made or missed. ${POSS}`], ft: ["FT%", "The share of his free throws that go in."],
   reb: ["Rebounds", `Missed shots he grabs, at either end. ${POSS}`], oreb: ["Off. rebounds", `His own team’s misses he gets back. ${POSS}`], dreb: ["Def. rebounds", `The other team’s misses he grabs. ${POSS}`],
