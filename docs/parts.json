@@ -866,6 +866,40 @@
    ]
   },
   {
+   "id": "breaks",
+   "name": "Half court, fast breaks and putbacks: the split on a game's page, the matchup before tip, two rows of places on a team's page",
+   "kind": "page",
+   "state": "not checked",
+   "files": [
+    "src/breaks.ts"
+   ],
+   "tests": [
+    "scripts/breaks-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 29: run on the 465 regular-season games of 2026-27 with saved plays; the parts add up to the final score in 464, and ESPN's plays miss 4 points of the other. Drawn at 390 and 320 px.",
+   "estimates": [
+    {
+     "what": "Where a fast break ends (8 seconds) and a putback (3 seconds) is our rule. Fast breaks are 15.5% of possessions against Cleaning the Glass's average of 15.6% (an undated copy), and team averages agree with ESPN's own fast-break points at 0.94. Fast-break points allowed repeat weakly from game to game, so that place moves the most",
+     "since": "2026-12-29",
+     "ends": "Stays"
+    }
+   ],
+   "next": "Look at it on a real game night, live and before tip. Then ask Daston whether the matchup belongs above the pregame read instead of under it.",
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1 + 4: just ranks, and game page (card)",
+     "about": "over a part with points a game for and against (recommended with the game page), and a map of all thirty teams"
+    }
+   ]
+  },
+  {
    "id": "idea-injury-cost",
    "name": "What an injury costs, in points",
    "kind": "idea",
