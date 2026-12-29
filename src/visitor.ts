@@ -19,7 +19,7 @@ import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { gameAskRoute } from "./gameask";
 import { boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage } from "./live";
-import { newsPage } from "./news";
+import { newsPage, partOf } from "./news";
 import { hurtPage } from "./hurtlist";
 import { playerPage } from "./playerpage";
 import { statsPage, viewPage } from "./statspage";
@@ -224,6 +224,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/stats/changed") return asVisitor(await changedPage(env));
   if (path === "/with") return Response.redirect(new URL("/stats/with", url).href, 302);
   if (path === "/news") return asVisitor(await newsPage(env, true));
+  const np = partOf(path); if (np) return asVisitor(await newsPage(env, true, np));
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v || p ? await recentQuestions(env, me.id, q, before, 30) : [];
