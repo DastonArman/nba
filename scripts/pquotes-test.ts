@@ -20,6 +20,10 @@ ok(exact(Array(40).fill("word").join(" "), [Array(40).fill("word").join(" ")]) =
 /* articles */
 const art = { title: "Knicks Notes: Slump, Reserves", body: "The loss was the Knicks' third in a row.\n\n&#8220;We have to make things more joyful for each other,&#8221; star point guard Jalen Brunson agreed. &#8220;We can't be stuck in our own ways. We can't be feeling sorry for ourselves when we're not playing the best that we could be.&#8221;\n\nNo quote here." };
 const A = fromArticle(art); ok(A.length === 1 && A[0].parts.length === 2 && A[0].around.startsWith("The loss was") && A[0].around.includes("“We can't be stuck"), "a paragraph with a quote comes with the one before it", A);
+// Dec 29 2026: his line said only "on declining a home-opener introduction", so a new quote read as two months old. What had just happened stood two paragraphs up.
+const back = fromArticle({ title: "Northwest Notes: DiVincenzo", body: "Donte DiVincenzo played his first game in eight months on Christmas Day.\nIt came two months after the guard turned down a chance to be introduced during the home opener.\n“I wanted to just be out, be present with my guys,” DiVincenzo said.\nMara spoke next.\n“I was having breakfast with him yesterday,” Daigneault said." });
+ok(back[0].around.includes("first game in eight months") && back[0].around.includes("home opener"), "what just happened comes along from two paragraphs up", back);
+ok(back[1].around.startsWith("Mara spoke next.") && !back[1].around.includes("DiVincenzo"), "nothing from before another man's quote", back);
 
 /* the check */
 const players = new Map([["cooper flagg", "Cooper Flagg"], ["jalen brunson", "Jalen Brunson"], ["trey murphy", "Trey Murphy III"], ["josh hart", "Josh Hart"]]);
