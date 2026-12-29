@@ -66,6 +66,9 @@ ok(said(trend("Stephen")).includes("out 25 days") && /stroke-dasharray="2 5"/.te
 ok(Math.round(averageOf(trend("Charlotte"), 0, 10)) === 29 && Math.round(averageOf({ ...det, mul: 1, pts: [{ at: "2026-10-20", n: 1, k: 1 }, { at: "2026-10-21", n: 0, k: 9 }] }, 0, 2) * 100) === 10, "ten games average by attempts, not by game");
 ok(said(gia).includes("27") && said(gia).includes("’27") && !/one game/.test(trendChart(gia)), "by season: years along the bottom, no key");
 ok(trendChart({ ...det, pts: det.pts.slice(0, 9) }) === "" && trendChart({ ...det, pts: det.pts.map((p) => ({ ...p, n: 110, k: 100 })) }).length > 0, "too few games draw nothing; a flat season draws");
+{ const least = (t: Trend) => said(t).filter((x) => /^[−\d]+%?$/.test(x)).map((x) => +x.replace("−", "-").replace("%", "")), some = (n: (i: number) => number, o: Partial<Trend>) => least({ ...det, ref: null, signed: false, pct: false, mul: 1, dec: 1, span: 5, pts: det.pts.map((p, i) => ({ at: p.at, n: n(i) })), ...o });
+  const blocks = some((i) => i % 3, {}), ft = some((i) => 80 + (i % 5) * 5, { pct: true, dec: 0, span: 50 }), net = some((i) => (i % 3) - 1, { signed: true });
+  ok(blocks.length > 2 && Math.min(...blocks) === 0, "a count never has a scale below zero", blocks); ok(ft.length > 2 && Math.max(...ft) === 100 && Math.min(...ft) >= 40, "a share never has a scale past 100%", ft); ok(Math.min(...net) < 0, "a net number still goes below zero", net); }
 { const y = (s: string) => +/r="5.5"/.exec(s)!.input.match(/cy="([\d.]+)" r="5.5"/)![1], flat = { ...det, ref: null, pts: det.pts.map((p, i) => ({ at: p.at, n: 110 + (i % 2), k: 100 })) }; ok(Math.abs(y(drawn(flat)[0]) - 103) < 30, "one point up and down stays near the middle: the scale never zooms in on nothing"); }
 ok(!/<script/.test(trendChart({ ...det, label: "<script>", ref: { name: "<script>", v: 114 } })), "trend names are escaped");
 

@@ -5,7 +5,7 @@ import { EARLY_V, REPORT_V } from "../src/gamereport";
 import { FONT_PATH, fontFile } from "../src/font";
 import { STRIP_WIDTHS } from "../src/charts";
 import { notesOf, placed, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
-import { buildPeople, mapSpots, MIN_A_GAME, peopleTick, plainKey, readPeople, statsHtml, statsPage } from "../src/statspage";
+import { buildPeople, mapSpots, peopleTick, plainKey, readPeople, statsHtml, statsPage } from "../src/statspage";
 import { sideOn, teamRatings } from "../src/teamrating";
 import { visitorRoutes } from "../src/visitor";
 
@@ -33,7 +33,7 @@ function world(rounds: number) {
     if (min) stats.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES ('pbpstats','totals','2026-27','regular','player','player',?,?,'h',1)").run(pid, JSON.stringify({ Minutes: min, GamesPlayed: Math.min(29, Math.ceil(min / 30)) }));
   };
   stats.exec("INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (2,'dunksandthrees','epm','2026-27','regular','all','2026-12-19','x','u',5,'ok')");
-  man(1, "Best Man", "1", 1, 6.54, 900); man(2, "Second Man", "2", 1, 3.1, 700); man(3, "Dönçić O'Neal Jr.", "3", 1, -1, 200); man(4, "Hot Fortnight", "4", 1, 9.9, 250); man(5, "Bench Man", "5", 1, null, 0); man(6, "No Team", null, 1, 5, 800); man(7, "Gone Guy", "7", 0, 5, 800);
+  man(1, "Best Man", "1", 1, 6.54, 900); man(2, "Second Man", "2", 1, 3.1, 700); man(3, "Dönçić O'Neal Jr.", "3", 1, -1, 200); man(4, "Hot Fortnight", "4", 1, 9.9, 250); man(5, "Bench Man", "5", 1, null, 0); man(6, "No Team", null, 1, 5, 800); man(7, "Gone Guy", "7", 0, 5, 800); for (let i = 8; i < 13; i++) man(i, `Full Season ${i}`, null, 1, null, 870); // the rest of the league: five who have played every game set what "regular" means
   const W = NAMES.map(() => [0, 0]); let id = 0;
   // strength falls from team 0 to team 29; team 5 wins every game by one, so its record flatters it
   const add = (day: number, h: number, a: number, margin: number, cup = false) => {
@@ -105,7 +105,7 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   ok((await peopleTick(w.env, new Date("2026-12-20T12:04:00Z"))) === false && (await peopleTick(w.env, new Date("2026-12-20T12:03:00Z"))) === true && (await peopleTick(w.env, new Date("2026-12-20T12:13:00Z"))) === false && (await peopleTick(w.env, new Date("2026-12-20T13:03:00Z"))) === true, "names are saved at once, then once an hour");
   const people = (await readPeople(w.env, later))!;
   ok(people.players.length === 5 && people.teams.length === 30 && !people.players.some((x) => x[1] === "Gone Guy" || x[1] === "No Team"), "everyone on a roster can be found, nobody else", people.players);
-  ok(people.best.map((x) => x.name).join() === "Best Man,Second Man" && people.of === 2 && people.best[0].epm === 6.5 && people.best[0].abbr === "T0" && people.asOf === "2026-12-19", `the best players need ${MIN_A_GAME} minutes a game: a great two weeks is left out`, people.best);
+  ok(people.best.map((x) => x.name).join() === "Best Man,Second Man" && people.of === 4 && people.best.map((x) => x.place).join() === "1,4" && people.best[0].epm === 6.5 && people.best[0].abbr === "T0" && people.asOf === "2026-12-19", "the best players need regular minutes, and their places count everyone who has them, as on a player's own page", people.best);
   const html = await (await statsPage(w.env, later)).text(), seen = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "");
   ok(seen.match(/<tr><td><b class="pl"/g)?.length === 30 && seen.includes("Through Dec") && !/undefined|NaN|null/.test(seen), "the page lists thirty teams");
   ok(seen.match(/<svg viewBox="[^"]*" role="img"/g)?.length === STRIP_WIDTHS.length && seen.match(/data-a="/g)?.length === 30 * STRIP_WIDTHS.length && seen.indexOf('id="mp"') < seen.indexOf("All 30"), "the map comes first, drawn for every width");
