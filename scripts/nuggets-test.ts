@@ -1,4 +1,4 @@
-import { aboutWords, nuggetsOf } from "../src/nuggets";
+import { aboutWords, nuggetsOf, readsAlone } from "../src/nuggets";
 let bad = 0; const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log("FAIL", m); } };
 const P = (o: any) => ({ seg: 1, item: 1, idx: 0, speaker: "Zach Lowe", show: "x", episode: "e", date: "2026-12-14", link: null, text: "", before: null, tier: 1, rated: "", why: "", probably: false, relayed: null, score: 1, ...o });
 const ps = [
@@ -19,4 +19,7 @@ for (const l of n) { const body = l.slice(1, l.indexOf("”")); ok(body.split(" 
   ok(got.length === 1 && got[0].includes("19 offensive rebounds") && !got.join().includes("All-Star"), "with a subject, only lines that name it: " + got.join(" | "));
   ok(nuggetsOf([talk] as any).length === 1, "a question with no subject still gets a line");
 }
+for (const s of ["It's all coming up right here at Locked On Rockets.", "the Rockets, I just, I can't figure out what's going on with the Rockets.", "that's, that's a, this is a wake up call for this Rockets team.", "Interesting loss for the Rockets, we'll talk about that.", "Here's more on the Celtics and their long trip out West:", "Jalen Brunson) took, what, a hundred (million) less?", "because LeBron had the Lakers back in contention.", "I don't think it's possible if Jokic doesn't...", "man, I know you follow the Celtics very closely, right?", "After spraining his right ankle on Sunday, Rockets forward Jabari Smith Jr.", "had a hard time slowing down the Celtics bench tonight."]) ok(!readsAlone(s), "left out: " + s);
+for (const s of ["The Celtics have won a million games in a row.", "Nikola Jokic has been more like the 10th best player in the NBA.", "Neither the Spurs nor the Rockets can shoot.", "The Celtics shot below 41% effectively last night… and won.", "With Cade Cunningham sidelined by a knee injury, Ausar Thompson has stepped up his game."]) ok(readsAlone(s), "kept: " + s);
+ok(nuggetsOf([P({ speaker: "Larry Nance Jr.", text: "like the Celtics have 21 wins and 8 losses this season." })] as any)[0] === "“The Celtics have 21 wins and 8 losses this season.” Nance, Dec 14", "a capital in front, and a last name that isn't Jr.");
 console.log(bad ? `${bad} failed` : "nuggets: all ok"); process.exit(bad ? 1 : 0);

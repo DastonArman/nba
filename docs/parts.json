@@ -377,7 +377,7 @@
    "name": "Quotes shown while an answer is written",
    "kind": "page",
    "state": "not checked",
-   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Not yet watched on a phone.",
+   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Dec 29: read 126 lines the rules would pick from two weeks of shows, and many were a host opening the show, a sentence given up halfway or the end of an earlier one. Those are now left out (tests from the real ones) and most of the lines picked after it read well alone, with 7 to 28 left for each of eight players and teams. Not yet watched on a phone.",
    "next": "Watch one question from start to finish on a phone.",
    "files": ["src/nuggets.ts", "src/chatui.ts"],
    "tests": ["scripts/nuggets-test.ts"]
