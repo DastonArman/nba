@@ -3,7 +3,7 @@
  * comic faces; his ask: "stylized branding of players... We should develop our own similar"). The only home of a player's picture: anything that shows one calls `poster`.
  * A picture holds no team: its background and jersey are clear, and the two colors are drawn behind it from `team`, so a trade needs no new drawing. Pass the team from `players.team_espn_id`.
  * Since Dec 29 2026 these are the second set (his "Yes, all 65 live"): the same look, redrawn richer from each man's current photo.
- * No picture, no stand-in: `poster` gives "" and the row has to look finished without one. Never a league or team logo, a number, a grin or a frown: the same picture stands beside an injury.
+ * No drawing yet: a small picture is his team's jersey, drawn here (his pick "Team jersey" over initials, a blank figure and an empty spot, Dec 29 2026, after "I hate missing photos"). Large ones (`standing`) and a News story's stay empty. Who still needs drawing is src/facegaps.ts. Never a league or team logo, a number, a grin or a frown: the same picture stands beside an injury.
  * A new player: look at his current ESPN photo (never copy or trace one), draw him with the words in the project notes (player-art), then run scripts/playerart.py.
  */
 import { onWhite } from "./gameline";
@@ -29,14 +29,17 @@ const trim = (jersey: string) => { const c = [1, 3, 5].map((i) => parseInt(jerse
 /** What both sizes share: his jersey in the team's color, and him over it. */
 const drawn = (pid: number, jersey: string, big: boolean) => `<path d="${ART[pid][0]}" fill="${jersey}"/><path d="${ART[pid][1]}" fill="${trim(jersey)}"/><image href="${artPath(pid, big)}" width="100" height="100"/>`;
 
+/** A jersey from the front with nobody in it, and its trim: neck and armholes. */
+const EMPTY = "M27 25C31 24 34 21 35 17L42 15C43 27 57 27 58 15L65 17C66 21 69 24 73 25C71 36 74 45 82 50V122H18V50C26 45 29 36 27 25Z", EMPTY_TRIM = "M27 25C29 36 26 45 18 50V56C30 50 34 37 32 23.2C30 24.4 28.5 24.8 27 25ZM73 25C71 36 74 45 82 50V56C70 50 66 37 68 23.2C70 24.4 71.5 24.8 73 25ZM42 15C43 27 57 27 58 15L63 16.3C61.5 34 38.5 34 37 16.3Z";
+const jerseyOnly = (jersey: string) => `<g transform="translate(9 11) scale(.82)"><path d="${EMPTY}" fill="${jersey}"/><path d="${EMPTY_TRIM}" fill="${trim(jersey)}"/></g>`;
+
 /** How many players have one. */
 export const POSTERS = Object.keys(ART).length;
 export const hasPoster = (pid: number | null | undefined) => pid != null && Object.hasOwn(ART, pid);
-/** His picture, `size` pixels square, or "" when he has none. `round` cuts it to a circle. `close` moves in on the face, for a small picture that has to be recognized. A screen reader skips it: his name is always beside it. */
+/** His picture, `size` pixels square, or his team's jersey until he is drawn. `round` cuts it to a circle. `close` moves in on the face, for a small picture that has to be recognized. A screen reader skips it: his name is always beside it. */
 export function poster(p: { pid: number | null | undefined; team: string | number | null | undefined }, size: number, round = true, close = false): string {
-  if (!hasPoster(p.pid)) return "";
-  const [back, jersey] = POSTER_COLORS[String(p.team ?? "")] ?? NO_TEAM;
-  return `<svg class="pl" viewBox="${close ? "5 2 90 90" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none;min-width:0;padding:0;border-top:0" aria-hidden="true">${drawn(p.pid!, jersey, false)}</svg>`;
+  const him = hasPoster(p.pid), [back, jersey] = POSTER_COLORS[String(p.team ?? "")] ?? NO_TEAM;
+  return `<svg class="pl" viewBox="${close && him ? "5 2 90 90" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none;min-width:0;padding:0;border-top:0" aria-hidden="true">${him ? drawn(p.pid!, jersey, false) : jerseyOnly(jersey)}</svg>`;
 }
 
 /**

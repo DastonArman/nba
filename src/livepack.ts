@@ -1,3 +1,4 @@
+import { planOf, type Ask, type PlanEdge, type PlanMan } from "./gameplan";
 import { placeOf, teamNumbers, type TeamNums } from "../stats/src/teamnums";
 import { teamRatings, TIRED } from "./teamrating";
 import { fold, FOLD_SQL, personKey, ratingsFrom } from "./answerpack";
@@ -20,7 +21,7 @@ export type Avail = "out" | "doubtful" | "questionable" | "probable" | "unclear"
 export interface PackItem { id: string; side: S | null; kind: "paper" | "team" | "injury" | "matchup" | "luck" | "player" | "take"; text: string; chip?: string; call?: string; must?: boolean; speaker?: string; tier?: number; quote?: string; name?: string; show?: string; episode?: string; date?: string; link?: string | null }
 /** One man's status for tonight. Every place that shows or uses it (the list, the written lines, the expected margin) reads this row, never ESPN's own label. */
 export interface OutRow { side: S; name: string; avail: Avail; what: string; regular: boolean; reported: string | null; since: "new" | "long" }
-export interface Pack { items: PackItem[]; out: OutRow[]; people: string[]; /** The expected margin behind [PAPER]. Never shown; src/pregame.ts saves it before tip. */ paper: Paper | null; stats_as_of: string | null; players_as_of: string | null; regulars: { side: S; name: string }[]; season: string; prev: string; league_ts: number | null; built_for: string }
+export interface Pack { items: PackItem[]; out: OutRow[]; people: string[]; /** The expected margin behind [PAPER]. Never shown; src/pregame.ts saves it before tip. */ paper: Paper | null; /** Tonight's questions (src/gameplan.ts), saved with it. */ asks?: Ask[]; stats_as_of: string | null; players_as_of: string | null; regulars: { side: S; name: string }[]; season: string; prev: string; league_ts: number | null; built_for: string }
 
 /** A regular who may miss tonight. `worth` = points a night he adds (src/teamrating.ts). `played` = share of the team's games he was in: the season numbers already miss him for the rest. */
 export interface PaperMan { name?: string; avail: Avail; worth: number; played: number; /** no longer on the roster: the rating still counts him, so he comes off */ gone?: true }
@@ -162,8 +163,8 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   const { season, prev } = seasonFor(now), today = etDay(now);
   const nTakes = opts.takes ?? 6, ago = (n: number) => etDay(new Date(now.getTime() - n * 86400_000)), since = ago(opts.sinceDays ?? 30), lead = ago(opts.leadDays ?? 14);
   const items: PackItem[] = [], out: OutRow[] = [], SIDES = ["away", "home"] as const, other = (s: S): S => (s === "away" ? "home" : "away");
-  const done = (regulars: Pack["regulars"]): Pack => ({ items, out, people, paper: onPaper, stats_as_of: dayBefore(asOf), players_as_of: dayBefore(playersAsOf), regulars, season, prev, league_ts: leagueTs == null ? null : whole(leagueTs), built_for: `${g.away.abbr} at ${g.home.abbr}` });
-  let onPaper: Paper | null = null;
+  const done = (regulars: Pack["regulars"]): Pack => ({ items, out, people, paper: onPaper, asks, stats_as_of: dayBefore(asOf), players_as_of: dayBefore(playersAsOf), regulars, season, prev, league_ts: leagueTs == null ? null : whole(leagueTs), built_for: `${g.away.abbr} at ${g.home.abbr}` });
+  let onPaper: Paper | null = null, asks: Ask[] = [];
   // ---- teams: ratings + four factors + shot mix ranked among all 30 (PBPStats) ----
   const tt = await qs("SELECT t.espn_id, l.split, l.vals, s.source_as_of FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id JOIN snapshots s ON s.snapshot_id = l.snapshot_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.season=? AND l.phase='regular' AND l.entity_kind='team'", [season]);
   const own = new Map<string, V>(), opp = new Map<string, V>(); let asOf: string | null = null;
@@ -192,10 +193,10 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   const asOfs = await qs("SELECT source, MAX(source_as_of) d FROM snapshots WHERE source IN ('dunksandthrees','darko') AND status='ok' GROUP BY source");
   const dOf = (src: string) => mon(asOfs.find((x) => x.source === src)?.d ?? "");
   const playersAsOf: string | null = (await qs("SELECT MAX(source_as_of) d FROM snapshots WHERE source='pbpstats' AND dataset='totals' AND season=? AND status='ok'", [season]))[0]?.d ?? null;
-  interface Pl { pid: number; name: string; side: S; v: V; pv: V | null; epm: number | null; dpm: number | null; avail: Avail | null; why: string[]; score: number }
+  interface Pl { pid: number; espn: string; name: string; side: S; v: V; pv: V | null; epm: number | null; dpm: number | null; avail: Avail | null; why: string[]; score: number }
   const pls: Pl[] = [], people: string[] = [];
   for (const s of SIDES) {
-    const rows = await qs(`SELECT p.player_id, p.name, l.vals,
+    const rows = await qs(`SELECT p.player_id, p.espn_id, p.name, l.vals,
         (SELECT vals FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND season=? AND phase='regular' AND split='player' AND entity_kind='player' AND entity_id=p.player_id) prev,
         (SELECT vals FROM stat_latest WHERE source='dunksandthrees' AND dataset='epm' AND season=? AND entity_kind='player' AND entity_id=p.player_id) epm,
         (SELECT vals FROM stat_latest WHERE source='darko' AND dataset='dpm' AND season=? AND entity_kind='player' AND entity_id=p.player_id) dpm,
@@ -211,7 +212,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       const epm = r.epm ? JSON.parse(r.epm).tot : null, dpm = r.dpm ? JSON.parse(r.dpm).dpm : null;
       const missed = games[s].findIndex((x) => x.mins.has(r.player_id)), missedN = missed < 0 ? games[s].length : missed;
       const avail = r.status ? availOf(String(r.status), String(r.short_comment ?? ""), now, r.reported_at, missedN) : null;
-      pls.push({ pid: r.player_id, name: r.name, side: s, v, pv, epm, dpm, avail, why: [], score: 0 });
+      pls.push({ pid: r.player_id, espn: String(r.espn_id ?? ""), name: r.name, side: s, v, pv, epm, dpm, avail, why: [], score: 0 });
       if (!avail) continue;
       const regular = (gp >= 3 && mpg >= 18) || (gp < 3 && pmpg >= 24), what = whatHurts(r.short_comment);
       const share = teamGp ? gp / teamGp : 0, stale = r.reported_at && Date.parse(r.reported_at) < now.getTime() - 14 * 86400_000;
@@ -230,6 +231,18 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
     }
     for (const l of lines.sort((a, b) => b.w - a.w).slice(0, 5)) items.push({ id: `I-${g[s].abbr}-${++k}`, side: s, kind: "injury", chip: "Injury", name: l.row.name, text: l.text, ...(l.must ? { must: true } : {}) });
     if (!lines.length) items.push({ id: `I-${g[s].abbr}`, side: s, kind: "injury", chip: "Injury", text: small.length ? `${g[s].abbr}: only smaller bench roles are on ESPN's injury report (${small.slice(0, 3).join(", ")}). Not worth a point.` : `${g[s].abbr}: no regular rotation player is on ESPN's injury report.` });
+  }
+  // ---- tonight's questions, by rule (src/gameplan.ts) ----
+  if (N.away && N.home) {
+    const men = pls.filter((p) => p.espn).map((p): PlanMan => { const gp = p.v.GamesPlayed ?? 0; return { id: p.espn, name: p.name, side: p.side, ppg: gp ? (p.v.Points ?? 0) / gp : 0, gp, share: gp / N[p.side]!.games, here: !p.avail || p.avail === "probable", gone: p.avail === "out" || p.avail === "doubtful", lately: games[p.side].map((x) => (x.mins.has(p.pid) ? x.mins.get(p.pid)!.PTS ?? 0 : null)) }; });
+    const at = (s: S, k: K, hi = true) => ((N[s]![k] - mean(k)) / sd(k)) * (hi ? 1 : -1), edges: PlanEdge[] = [];
+    for (const s of SIDES) for (const [k, o, d, oHi, dHi] of [["to", "tov", "otov", false, true], ["ft", "ftr", "oftr", true, false], ["or", "oreb", "dreb", true, true], ["tp", "threes", "othrees", true, false]] as const) {
+      const t = other(s), r: [number, number] = [rk(s, o), rk(t, d)], z = Math.abs(at(s, o, oHi) - at(t, d, dHi)), own3 = own.get(g[s].espn_id)!;
+      const top = Math.max(r[0], nT + 1 - r[1]), low = Math.max(nT + 1 - r[0], r[1]); // the less extreme of the two places
+      if (top <= 13) edges.push({ k: `${k}+`, side: s, r, z, weak: top > 10, ...(k === "tp" ? { usual: (own3.FG3A ?? 0) / N[s]!.games } : {}) });
+      else if (k !== "tp" && low <= 13) edges.push({ k: `${k}-`, side: s, r, z, weak: low > 10 }); // few threes is a choice, not a weakness
+    }
+    asks = planOf(men, edges);
   }
   // ---- the teams' own lines ----
   for (const s of SIDES) {
