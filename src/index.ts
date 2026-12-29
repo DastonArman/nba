@@ -3,7 +3,7 @@ import { bigStoriesTick, gameStoriesTick } from "./bigstories";
 import { hoopsTick } from "./kbhoops";
 import { fosTick } from "./kbfos";
 import { coverTick } from "./dailylion";
-import { newsPage, newsTick, savedNews } from "./news";
+import { newsPage, partOf, newsTick, savedNews } from "./news";
 import { hurtPage, hurtTick } from "./hurtlist";
 import { quotesTick } from "./pquotes";
 import { ytTick } from "./ytwatch";
@@ -352,6 +352,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/stats/changed") return changedPage(env);
     if (url.pathname === "/with") return Response.redirect(new URL("/stats/with", url).href, 302); // the address he was given before the page had its tile
     if (url.pathname === "/news") return newsPage(env, false);
+    const np = partOf(url.pathname); if (np) return newsPage(env, false, np);
     if (url.pathname === "/hurt") return hurtPage(env, false);
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
     const gn = url.pathname.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/);

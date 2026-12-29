@@ -22,7 +22,7 @@ export const WAIT = 4000, GIVE_UP = 15000;
 /** How many games and how many files (typeface, icons, players' pictures) are kept. */
 const GAMES = 20, FILES = 400;
 
-export const WORKER = `const PAGES="pages-1",STUFF="files-1",OURS=[PAGES,STUFF],INSIDE=${INSIDE},SAVE=/^\\/(?:news|game\\/\\d+)?$/,OFF="${OFFLINE_PATH}",WHO="/who";let owner=0,whose;
+export const WORKER = `const PAGES="pages-1",STUFF="files-1",OURS=[PAGES,STUFF],INSIDE=${INSIDE},SAVE=/^\\/(?:news(?:\\/\\w+)?|game\\/\\d+)?$/,OFF="${OFFLINE_PATH}",WHO="/who";let owner=0,whose;
 ${SEEN_AT}
 self.addEventListener("install",()=>self.skipWaiting());
 self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(!OURS.includes(k))await caches.delete(k);await self.registration.navigationPreload?.enable().catch(()=>{});await self.clients.claim()})()));

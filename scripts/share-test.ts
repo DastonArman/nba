@@ -34,6 +34,8 @@ async function cards() {
   ok((readCard({ ...j, q: "Is Moody worth 3 firsts?" }, base, "Davis helps.", [], names) as any).q !== "Is Moody worth 3 firsts?" && (readCard({ ...j, a: "Davis helps", q: "Is Moody good?" }, base, "Davis helps.", [], names) as ShareCard).q === base.q, "a tidied question can't bring in someone new");
   const alone = readCard({ ...j, a: "Davis helps" }, base, "Davis helps.", [], names) as ShareCard; ok(alone.a === "Davis helps" && !alone.takes.length && alone.note === "", "no expert named: the answer stands without them", alone);
   ok(typeof readCard({ ...j, a: "Davis for 47 firsts" }, base, run.answer, src, names) === "string", "a number it doesn't have is refused");
+  ok(!(readCard({ ...j, takes: card.takes.slice(0, 1) }, base, run.answer, src, names) as ShareCard).takes.length, "one expert alone is not what the experts say");
+  ok(noCard({ question: "is dolan cheap? why did they let him go? A friend is wondering", asked: null }).q === "Is dolan cheap?", "of several questions the first, and nobody who wondered");
   ok(/- q: /.test(SHARE_SYSTEM) && SHARE_SYSTEM.includes('{"q":"","a":""') , "the writer is asked for all of it");
 
   const at = new URL("https://dastonarman.com/s/132-abc"), h = await sharedPage(run, true, card, at).text(), body = h.slice(h.indexOf("<main>"));
@@ -62,7 +64,9 @@ async function cards() {
   const tries = []; for (const s of [0, 5, 100, 200, 300, 400]) tries.push(await makeCard(E, 2, "v:abc", broken, later(s))); console.error = err; ok(pots.join() === "home,visitor,visitor,visitor", "a failure is tried three times in all, a minute apart, from the visitors' budget", pots);
   const half = await cardOf(E, row(2), () => +later(500)); ok(!half.done && half.pid === 516 && !half.a, "and still has the player", half);
   let clock = +t0, waits = 0; k.exec("INSERT INTO share_cards (run, at) VALUES (3, " + +t0 / 1000 + ")"); const slow = await cardOf(E, row(3), () => clock, async (ms) => { clock += ms; if (++waits === 4) k.prepare("UPDATE share_cards SET card = ?, done = 1 WHERE run = 3").run(JSON.stringify(card)); }); ok(slow.done && waits === 4, "one being made is waited for");
-  k.exec("UPDATE share_cards SET card = NULL, done = 0 WHERE run = 3"); clock = +t0; ok(!(await cardOf(E, row(3), () => clock, async (ms) => { clock += ms; })).done && clock - +t0 < 8000, "but not for long");
+  k.exec("UPDATE share_cards SET card = NULL, done = 0 WHERE run = 3"); clock = +t0; ok(!(await cardOf(E, row(3), () => clock, async (ms) => { clock += ms; })).done && clock - +t0 < 10_000, "but not for long");
+  ok(!(await makeCard(E, 77, "v:f:x", write, t0)) && !k.prepare("SELECT 1 FROM share_cards WHERE run = 77").get(), "nothing is kept for an answer that is gone");
+  { k.exec("INSERT INTO chat_runs SELECT 4, 1, 'v:f:x', '', question, 'terra', 0, 1, 'ok', answer, sources, 0, NULL, '[]' FROM chat_runs WHERE id = 1"); const gone = (async () => { k.exec("DELETE FROM share_cards WHERE run = 4; DELETE FROM chat_runs WHERE id = 4"); return j; }) as any; await makeCard(E, 4, "v:f:x", gone, t0); ok(!k.prepare("SELECT 1 FROM share_cards WHERE run = 4").get(), "nor when it goes while the short version is being written"); }
   k.prepare("INSERT INTO kb_report VALUES ('ask:friends', ?)").run(JSON.stringify([{ run: 9, day: "2026-12-29", ...card }])); ok((await cardOf(E, row(9))).a === card.a, "the site's own daily question brings its own"); k.exec("DELETE FROM kb_report"); ok((await cardOf(E, row(9))).a === card.a, "and keeps it after that list has moved on");
 }
 const chartCount = (r: any) => (r.chart ? 1 : 0);

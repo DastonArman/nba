@@ -12,7 +12,7 @@ import { esc, typo } from "./ui";
 export type Quoted = PlayerQuote & { face?: { pid: number; team: string | null } };
 
 const mic = (x: number, y: number, turn: number, band: string) => `<g transform="translate(${x} ${y}) rotate(${turn})"><path d="M0 0V26" stroke="#3a4352" stroke-width="2.5"/><rect x="-5" y="-10" width="10" height="15" rx="5" fill="#0c1220"/><rect x="-5" y="1" width="10" height="5.5" fill="${band}"/></g>`;
-const mics = (band: string) => `<svg class="mc" width="64" height="34" viewBox="0 0 64 34" aria-hidden="true">${mic(16, 14, 14, band)}${mic(32, 17, 0, "#fff")}${mic(48, 14, -14, band)}</svg>`;
+export const mics = (band: string) => `<svg class="mc" width="64" height="34" viewBox="0 0 64 34" aria-hidden="true">${mic(16, 14, 14, band)}${mic(32, 17, 0, "#fff")}${mic(48, 14, -14, band)}</svg>`;
 
 /** Each opens the article it came from. */
 export const pressQuotes = (q: Quoted[]): string => `<ul class="pq">${q.map((x) => {

@@ -124,6 +124,6 @@ export const questionsOf = (env: Env, id: string) => env.DB.prepare("SELECT ques
 export async function erase(env: Env, id: string): Promise<void> {
   if (!id.startsWith("v:f:")) throw new Error("not a friend's account");
   await peopleTables(env); await endAll(env, "friend", id);
-  for (const q of ["DELETE FROM chat_runs WHERE user_id = ?", "DELETE FROM game_taps WHERE who = ?", "DELETE FROM visitor_asks WHERE who = ?"]) await env.DB.prepare(q).bind(id).run().catch(notYet);
+  for (const q of ["DELETE FROM share_cards WHERE run IN (SELECT id FROM chat_runs WHERE user_id = ?)", "DELETE FROM chat_runs WHERE user_id = ?", "DELETE FROM game_taps WHERE who = ?", "DELETE FROM visitor_asks WHERE who = ?"]) await env.DB.prepare(q).bind(id).run().catch(notYet);
   await env.DB.batch([env.DB.prepare("DELETE FROM identities WHERE person_id = ?").bind(id), env.DB.prepare("UPDATE people SET state = 'gone', name = '' WHERE id = ? AND state IN ('in','waiting')").bind(id)]);
 }

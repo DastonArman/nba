@@ -194,7 +194,7 @@ function replyNote(box){try{const j=JSON.parse(localStorage.getItem("nbaReply")|
 // Enter starts a new line in both question boxes: only the button sends.
 function convOf(c){let g=c.parentNode;if(!g.classList.contains("conv")){g=document.createElement("div");g.className="conv";c.replaceWith(g);g.appendChild(c)}return g}
 function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.createElement("form");f.className="askbox reply";
-  f.innerHTML='<textarea rows="1" maxlength="500" aria-label="Reply to this answer" placeholder="Ask a follow-up"></textarea><button>Send</button>';
+  f.innerHTML='<textarea rows="1" maxlength="500" aria-label="Reply to this answer" placeholder="Ask a follow-up"></textarea><button aria-label="Send">'+${JSON.stringify(SEND)}+'</button>';
   const t=$("textarea",f),b=$("button",f);
   t.addEventListener("input",()=>{t.style.height="auto";t.style.height=Math.min(t.scrollHeight,160)+"px"});
   f.onsubmit=e=>{e.preventDefault();const text=t.value.replace(/\s+/g," ").trim();if(b.disabled||text.length<3)return;b.disabled=true;t.value="";t.style.height="auto";t.blur();
@@ -229,10 +229,10 @@ if(typeof signIn==="undefined"&&!q.value&&!box.children.length)try{const h=JSON.
 <form id="f"><label for="q">Ask anything</label><div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" autocomplete="off"></textarea></div><div id="fin"></div>
 <div class="ctl">${modes ? `<div id="modes" class="sg" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button></div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
 ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : fr ? "" : askTaps(start)}${fr ? friendList(done) : ""}${pastList(past)}
-<p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS + (fr ? FRIEND_CSS : "") });
+<p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a class="er" href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS + (fr ? FRIEND_CSS : "") });
 }
 const ASKBOX_CSS = `.nug{color:var(--mut);font-size:16px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}${TAIL_CSS}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
-.reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}
+.reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}.reply button{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center}
 .conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:22px}.acts .shr{margin-right:-14px}`;
 const ASK_CSS = `#out>.conv{margin:14px 0}#again{margin:26px 0 0}[hidden]{display:none!important}
 ${ASKBOX_CSS}${TYPE_CSS}`;

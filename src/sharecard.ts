@@ -14,28 +14,31 @@ import { readRun, type SharedRun } from "./share";
 import { isSpendStop, payer } from "./spend";
 
 export interface ShareCard extends Pick<FriendAnswer, "q" | "a" | "takes" | "note" | "pid" | "team"> { /** the short version is in: false while it is being made, or when there is none */ done: boolean }
-const TRIES = 3, AGAIN = 60, WAIT = 6000, STEP = 400;
+const TRIES = 3, AGAIN = 60, WAIT = 9000, STEP = 400;
 const ready = (env: Env) => once(env.DB, "share_cards", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS share_cards (run INTEGER PRIMARY KEY, card TEXT, done INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 1, at INTEGER NOT NULL)").run());
 
-/** A question as typed, with a capital to start and a question mark kept as it was. */
-const asTyped = (q: string) => { const s = q.replace(/\s+/g, " ").trim(); return s.charAt(0).toUpperCase() + s.slice(1); };
+/** The question as typed, with a capital to start. Of several, the first alone: what follows is often who wondered about it, which is nobody else's business. */
+const asTyped = (q: string) => { const l = q.replace(/\s+/g, " ").trim(), s = /^.{12,}?\?(?= )/.exec(l)?.[0] ?? l; return s.charAt(0).toUpperCase() + s.slice(1); };
 export const noCard = (r: Pick<SharedRun, "question" | "asked">): ShareCard => ({ q: asTyped(r.asked || r.question), a: "", takes: [], note: "", pid: null, team: "", done: false });
 
 export const SHARE_SYSTEM = SYSTEM.replace("Give:\n", `Give:
-- q: the question as a headline, at most 9 words, with a question mark: spelling and capitals fixed, the same names and the same meaning. Leave out who is asking and how they want it answered. If it holds several questions, the main one.
-`).replace(`{"a":""`, `{"q":"","a":""`) + `\nWhen the list of experts is "none", takes is [].`;
+- q: the question as a headline, at most 9 words, with a question mark: spelling and capitals fixed, the same names and the same meaning. Capitals as in a sentence ("What is wrong with Jokić?"), not on every word. Leave out who is asking and how they want it answered. If it holds several questions, the main one.
+`).replace(`{"a":""`, `{"q":"","a":""`) + `
+More rules
+- a stands alone under q: say who or what it is about ("Still elite, but his scoring has slipped", "Yes, but it has cost the Knicks depth"), never a clause nobody can place ("Limit preserves flexibility").
+- A take is here only when someone who reads q and that take, and nothing else, sees that it answers q. A remark about one game, one skill or something beside the question does not. Give two or three such takes, or [] when there are not two. When the list of experts is "none", takes is [].`;
 /** The model's reply as a card, or why it can't be used. A tidied question with a name or a number from neither the question nor the answer is dropped for the one that was typed. */
 export function readCard(j: any, base: ShareCard, answer: string, sources: Src[], names: Set<string>): ShareCard | string {
   const got = readShort(j, base.q, answer, sources, names, 0); if (typeof got === "string") return got;
-  const q = str(j?.q); return { ...base, ...got, q: q.endsWith("?") && !wrong(q, `${base.q} ${answer}`, names, 11) ? asTyped(q) : base.q, done: true };
+  const q = str(j?.q); return { ...base, ...got, ...(got.takes.length < 2 ? { takes: [], note: "" } : {}), q: q.endsWith("?") && !wrong(q, `${base.q} ${answer}`, names, 11) ? asTyped(q) : base.q, done: true };
 }
 
-/** Makes it if nobody has. Never throws: it runs after the answer went out, and the page stands without it. `tries` is counted before anything is paid for. */
+/** Makes it if nobody has. Nothing is kept for an answer that is gone: a friend may delete their account while this runs (`erase` in src/people.ts). Never throws: it runs after the answer went out, and the page stands without it. `tries` is counted before anything is paid for. */
 export async function makeCard(env: Env, id: number, uid: string, write: typeof ask = ask, now = new Date()): Promise<boolean> {
   try {
     await ready(env); const at = Math.floor(+now / 1000);
-    const c = await env.DB.prepare("INSERT INTO share_cards (run, at) VALUES (?1, ?2) ON CONFLICT(run) DO UPDATE SET tries = tries + 1, at = ?2 WHERE done = 0 AND tries < ?3 AND at < ?2 - ?4").bind(id, at, TRIES, AGAIN).run(); if (!c.meta.changes) return false;
-    const save = (card: ShareCard) => env.DB.prepare("UPDATE share_cards SET card = ?, done = ? WHERE run = ?").bind(JSON.stringify(card), +card.done, id).run();
+    const c = await env.DB.prepare("INSERT INTO share_cards (run, at) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM chat_runs WHERE id = ?1) ON CONFLICT(run) DO UPDATE SET tries = tries + 1, at = ?2 WHERE done = 0 AND tries < ?3 AND at < ?2 - ?4").bind(id, at, TRIES, AGAIN).run(); if (!c.meta.changes) return false;
+    const save = (card: ShareCard) => env.DB.prepare("UPDATE share_cards SET card = ?1, done = ?2 WHERE run = ?3 AND EXISTS (SELECT 1 FROM chat_runs WHERE id = ?3)").bind(JSON.stringify(card), +card.done, id).run();
     const mine = await friendCard(env, id); if (mine) { await save(mine); return true; }
     const r = await readRun(env, id); if (!r?.answer || !env.STATS_DB) return false;
     const answer = r.answer.replace(/⟦[\d,]+⟧/g, ""), sources = JSON.parse(r.sources ?? "[]") as Src[], { men, teams, names } = await cast(env, now), typed = noCard(r), base = { ...typed, ...faceFor(typed.q, answer, men, teams) };
