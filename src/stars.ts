@@ -9,7 +9,7 @@
  */
 import { shortName } from "./shortnames";
 import type { Env } from "./ingest";
-import { availOf, recentGames, seasonFor, type Avail, type Q } from "./livepack";
+import { availOf, laterOf, recentGames, seasonFor, type Avail, type Q } from "./livepack";
 import { nightOf, type LiveGame } from "./live";
 import { normBare } from "../stats/src/links";
 import { worth } from "./teamrating";
@@ -36,7 +36,7 @@ export const NAMED = new Set(["cedric coward", "ty jerome", "zach edey", "lauri 
 /** What the page says about a star. A player ESPN calls probable, or says nothing about, is playing; "maybe" also covers a note about a game that is over. */
 export type Playing = "playing" | "maybe" | "doubtful" | "out";
 export const playingOf = (a: Avail | null): Playing => (a === null || a === "probable" ? "playing" : a === "out" || a === "doubtful" ? a : "maybe");
-export interface Star { pid: number; name: string; short: string; /** how big a star, see starPower */ power: number; followed: boolean; playing: Playing }
+export interface Star { pid: number; name: string; short: string; /** how big a star, see starPower */ power: number; followed: boolean; playing: Playing; /** on a night after today, when it differs (`laterOf`) */ later?: Playing }
 export interface Stars { at: string; /** when ESPN's injury report was last read */ report: string | null; teams: Record<string, Star[]> }
 
 /** `mpg` and `ppg` are this season's, the prev ones last season's. `share` = the part of his team's games he has played, 0 to 1. */
@@ -64,7 +64,7 @@ export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
   const { season, prev } = seasonFor(now), day = (n: number) => new Date(now.getTime() - n * 86400_000).toISOString().slice(0, 10);
   const totals = "SELECT vals FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND season=? AND phase='regular' AND split='player' AND entity_kind='player' AND entity_id=p.player_id";
   const [rows, rates, box, seen] = await Promise.all([
-    qs(`SELECT p.player_id pid, p.name, p.name_norm, p.team_espn_id team, (${totals}) v, (${totals}) pv, i.status, i.short_comment c, i.reported_at ra
+    qs(`SELECT p.player_id pid, p.name, p.name_norm, p.team_espn_id team, (${totals}) v, (${totals}) pv, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra
       FROM players p LEFT JOIN injury_latest i ON i.player_id = p.player_id WHERE p.active = 1 AND p.team_espn_id IS NOT NULL`, [season, prev]),
     qs("SELECT entity_id pid, source, vals FROM stat_latest WHERE entity_kind='player' AND season=? AND ((source='dunksandthrees' AND dataset='epm') OR (source='darko' AND dataset='dpm'))", [season]), // apart from the players: looked up one by one it read 286,000 rows
     qs(`SELECT s.split, s.source_as_of d, r.entity_id pid, p.team_espn_id team, r.vals FROM snapshots s JOIN stat_rows r ON r.snapshot_id = s.snapshot_id AND r.entity_kind='player' JOIN players p ON p.player_id = r.entity_id
@@ -79,9 +79,9 @@ export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
   for (const r of rows) {
     const v = per(r.v), pv = per(r.pv), f: StarFacts = { name_norm: r.name_norm, epm: epm.get(r.pid) ?? null, dpm: dpm.get(r.pid) ?? null, games: v.g, ppg: v.p, mpg: v.m, prevGames: pv.g, prevPpg: pv.p, prevMpg: pv.m, share: v.g / most.get(String(r.team))! };
     if (!isStar(f)) continue;
-    let avail: Avail | null = null;
-    if (r.status) { const gs = played(String(r.team)), i = gs.findIndex((x) => x.mins.has(r.pid)); avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, i < 0 ? gs.length : i); }
-    (teams[String(r.team)] ??= []).push({ pid: r.pid, name: r.name, short: shortName(r.name), power: starPower(f).power, rank: starPower(f).rank, followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail) });
+    let avail: Avail | null = null, later: Avail | null = null;
+    if (r.status) { const gs = played(String(r.team)), i = gs.findIndex((x) => x.mins.has(r.pid)); avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, i < 0 ? gs.length : i); later = laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), i < 0 ? gs.length : i); }
+    (teams[String(r.team)] ??= []).push({ pid: r.pid, name: r.name, short: shortName(r.name), power: starPower(f).power, rank: starPower(f).rank, followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail), ...(playingOf(later) !== playingOf(avail) ? { later: playingOf(later) } : {}) });
   }
   return { at: now.toISOString(), report: seen[0]?.t ?? null, teams: Object.fromEntries(Object.entries(teams).map(([t, all]) => [t, topStars(all).map(({ rank, ...s }) => s)])) };
 }
