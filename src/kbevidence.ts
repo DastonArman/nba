@@ -1,5 +1,5 @@
 import type { Env } from "./ingest";
-import { meaningHits } from "./kbembed";
+import { embedQuery, meaningHits } from "./kbembed";
 import { passageLists } from "./kbpassages";
 import { searchSegments, relayHint } from "./contract";
 import { visibleCond } from "./kbchange";
@@ -57,7 +57,7 @@ async function turnHits(env: Env, specs: { seg: number; quote?: string }[]): Pro
   return out;
 }
 
-/** withCoverage = false when the caller only wants the hits: an answer runs up to eight of these at once, and each count reads every position. */
+/** withCoverage = false when the caller only wants the hits: an answer runs up to eight of these at once, so what it would throw away (counts, the other side, his past teams, how fresh the library is) is not looked up. */
 export async function getEvidence(env: Env, a: Record<string, any>, withCoverage = true, /** ms the caller waits before it gives the search up: the ranking stops 2.5 s before that, and the hits come back in plain order */ waits = Infinity): Promise<unknown> {
   const query = String(a.query ?? "").trim().slice(0, 300); if (!query) throw new Error("query is required");
   const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 3), 10);
@@ -66,11 +66,12 @@ export async function getEvidence(env: Env, a: Record<string, any>, withCoverage
   const T0 = Date.now(), tm: Record<string, number> = {};
   const tick = async <T,>(k: string, p: Promise<T>): Promise<T> => { const t = Date.now(); try { return await p; } finally { tm[k] = Date.now() - t; } };
   const rv = String(a.rerank_variant ?? (await getSetting(env, "ev_rerank"))), variant: "gpt50" | "gpt25" | "bge" | "l33" | "l4s" | "none" = rv === "gpt25" || rv === "bge" || rv === "l33" || rv === "l4s" || rv === "none" ? rv : "gpt50";
+  const bare = !withCoverage, numbers = (env as any).VEC || (env as any).VECW ? embedQuery(env, query) : undefined;
   // Independent steps run together: keyword turns, passage lists, meaning search over positions, entity detection.
   const [seg, pl, meaningAll, entity] = await Promise.all([
-    tick("seg", searchSegments(env, { query, ...filt, limit: 10 })),
-    tick("passages", passageLists(env, query, filt)),
-    tick("meaning", meaningHits(env, query, 20)),
+    tick("seg", searchSegments(env, { query, ...filt, limit: 10, bare })),
+    tick("passages", passageLists(env, query, filt, numbers)),
+    tick("meaning", meaningHits(env, query, 20, numbers)),
     a.entity ? Promise.resolve(fold(String(a.entity))) : tick("entity", detectEntity(env, query)),
   ]);
   const specs: { seg: number; quote?: string; pos?: any }[] = [];
@@ -78,7 +79,7 @@ export async function getEvidence(env: Env, a: Record<string, any>, withCoverage
   let posIds = meaning.map((h) => h.ref);
   // 1. passages + keyword turns, fused and AI-reranked (existing pipeline); runs while the position/entity work below proceeds
   const rerankP = tick("rerank", (async () => {
-    const segS = pl.speakers.length ? await searchSegments(env, { query, ...filt, speaker: pl.speakers[0], limit: 10 }) : null;
+    const segS = pl.speakers.length ? await searchSegments(env, { query, ...filt, speaker: pl.speakers[0], limit: 10, bare }) : null;
     return fuseSegments(env, query, seg, segS, pl, 16, excl, variant, T0 + waits - 2500);
   })());
   if (filt.speaker && posIds.length) { const ok = new Set((await env.DB.prepare("SELECT id FROM positions WHERE id IN (SELECT value FROM json_each(?)) AND lower(speaker) LIKE ?").bind(JSON.stringify(posIds), like(filt.speaker)).all<{ id: number }>()).results.map((r) => r.id)); posIds = posIds.filter((id) => ok.has(id)); }
@@ -86,9 +87,10 @@ export async function getEvidence(env: Env, a: Record<string, any>, withCoverage
   const entityList: number[] = [];
   const entityP = tick("entity_work", (async () => {
     if (!entity) return;
-    const qp: any = await queryPositions(env, { entity, speaker: filt.speaker, since: filt.since, polarity: a.polarity, limit: 6 }, false);
+    const qp: any = await queryPositions(env, { entity, speaker: filt.speaker, since: filt.since, polarity: a.polarity, limit: 6 }, false, withCoverage);
     counter = (qp.counter_views ?? []).slice(0, 3);
     for (const r of qp.results) { const q = r.quotes.find((x: any) => x.role === "thesis") ?? r.quotes[0]; if (q) { entityList.push(q.segment_id); specs.push({ seg: q.segment_id, quote: q.text, pos: { position_id: r.position_id, stance: r.stance.label, reliable: r.stance.reliable } }); } }
+    if (bare) return;
     const pats = await nameLikes(env, entity);
     const ents = (await env.DB.prepare(`SELECT COUNT(DISTINCT p.id) positions, COUNT(DISTINCT p.item_id) episodes, GROUP_CONCAT(DISTINCT p.speaker) speakers, MIN(p.said_at) first, MAX(p.said_at) last FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id WHERE p.variant='main' AND p.status != 'held' AND ${await visibleCond(env, "i")} AND (${pats.map(() => "pe.entity LIKE ?").join(" OR ")})`).bind(...pats).first<any>());
     entityInfo = { name: entity, positions: ents?.positions ?? 0, episodes: ents?.episodes ?? 0, speakers: String(ents?.speakers ?? "").split(",").filter(Boolean).slice(0, 8), first: String(ents?.first ?? "").slice(0, 10), last: String(ents?.last ?? "").slice(0, 10) };

@@ -3,6 +3,7 @@
  *
  * His rules (Dec 29 2026): only people he lets in ("someone can't give a bot and like get 1 million different accounts"), one link he can send to one person or a group chat, and what a friend taps is their own.
  * Off until jobs_settings `accounts` = "on" (`accountsOn`): until then nobody can sign in with Google and asking stays open to everyone, as before.
+ *   "try" is for one real sign-in before that: Daston can make links, and Google sign-in exists only for someone who opened one of them (`trying` in src/visitor.ts). Everyone else sees the site as when it is off.
  *
  * - A person is a random id ("v:f:..."), a name and a state. No email is asked for or kept. Google's own id for someone is kept only as a keyed hash, so a copy of the database can't be matched to a Google account.
  * - A link is its id and a signature made with the site's secret, so the database never holds a link that works, and Daston can still send the same one again.
@@ -20,7 +21,10 @@ export interface Person { id: string; name: string; state: State; at: number }
 export const MOST_WAITING = 50, WAIT_DAYS = 30, LINK_DAYS = 7, SEATS = { least: 1, usual: 4, most: 10 }, MOST_LINKS = 20;
 const DAY = 86400, now = () => Math.floor(Date.now() / 1000);
 
-export const accountsOn = async (env: Env) => (await getSetting(env, "accounts")) === "on";
+export const accountsMode = async (env: Env): Promise<"on" | "try" | "off"> => { const v = await getSetting(env, "accounts"); return v === "on" || v === "try" ? v : "off"; };
+export const accountsOn = async (env: Env) => (await accountsMode(env)) === "on";
+/** Daston's own screens for friends: also there while he tries it out. */
+export const friendsPages = async (env: Env) => (await accountsMode(env)) !== "off";
 const DDL = [
   "CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('in','waiting','blocked','gone')), invite_id TEXT, created_at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS people_invite ON people (invite_id)",

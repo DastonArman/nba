@@ -30,38 +30,61 @@ const CARDS: Record<string, [title: string, card: string]> = {
   gone: ["This account was removed", `<p>You can still look around the site.</p>${LOOK}`],
   busy: ["Too many people are waiting", `<p>Try again in a few days. Until then, look around.</p>${LOOK}`],
 };
+/** Google refuses to sign anyone in inside another app's own browser ("403 disallowed_useragent"), so there the button leads out to the phone's real one. Which app it is, from what it calls itself; "" = one that doesn't say. Null = a real browser. Checked Dec 29 2026; Telegram on an iPhone names nothing, only Safari's "Version/" is missing. */
+export function insideApp(ua: string): { app: string; ios: boolean } | null {
+  const ios = /iPhone|iPad|iPod/.test(ua), app = ([[/Barcelona/, "Threads"], [/Instagram/, "Instagram"], [/Messenger|Orca-Android/, "Messenger"], [/FBA[NV]|FB_IAB|IABMV/, "Facebook"], [/musical_ly|BytedanceWebview|TikTok/i, "TikTok"], [/LinkedInApp/, "LinkedIn"], [/Snapchat/, "Snapchat"], [/Twitter for/, "X"], [/Viber/, "Viber"]] as [RegExp, string][]).find(([re]) => re.test(ua))?.[1];
+  if (app) return { app, ios };
+  if (ios ? !/Version\/|CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo|Brave/.test(ua) : /; wv\)/.test(ua)) return { app: "", ios };
+  return null;
+}
+/** What a page needs to lead someone out: the app they are in, and the address to open instead (the invite again, because the other browser doesn't know about it). */
+export interface Out { app: string; ios: boolean; to: string }
+/** Turns every Google button on the page, the ones in cards included, into the way out. An app on the home screen looks the same as such a browser but signs in fine, so it is left alone. The link is copied by the same tap: some apps let nothing open Safari. */
+const outJs = (o: Out | null) => !o ? "" : `if(navigator.standalone!==true){const O=${JSON.stringify(o).replace(/</g, "\\u003c")},there=O.ios?"Safari":"your browser",why="Google can’t sign you in inside "+(O.app||"this app")+". Open the site in "+there+" and sign in there.";
+const swap=r=>r.querySelectorAll("[data-google]").forEach(b=>{b.removeAttribute("data-google");b.dataset.out="";b.textContent="Open in "+there;const p=b.previousElementSibling;if(p&&p.localName==="p")p.textContent=why});swap(document);document.querySelectorAll("template").forEach(t=>swap(t.content));
+when(document,"click",async e=>{if(!e.target.closest?.("[data-out]"))return;const u=location.origin+(O.to||location.pathname);let ok=0;try{await navigator.clipboard.writeText(u);ok=1}catch(x){}
+setTimeout(()=>{if(!document.hidden)say(ok?"Didn’t open? Link copied, paste it in "+there+".":"Didn’t open? Use this app’s menu to open it in "+there+".")},1500);location.href=O.ios?"x-safari-"+u:"intent://"+u.split("//")[1]+"#Intent;scheme=https;end"})}
+`;
 /** `signIn(kind)` opens a card. What stands after the "#" of the address says how a sign-in ended (src/google.ts). A visitor's ball opens "ball" instead of the card it has without accounts (src/gamelist.ts). */
-const signJs = (waiting: boolean) => `const signIn=(()=>{${PERSON_JS}const WAIT=${waiting},line=()=>document.querySelector("#sheet[open] .fine")||document.querySelector("main .fine"),say=(t,bad)=>{const f=line();if(f){f.textContent=t;f.classList.toggle("bad",!!bad)}},FAIL="Google didn’t finish signing you in. Try again.";
+const signJs = (waiting: boolean, out: Out | null = null) => `const signIn=(()=>{${PERSON_JS}const WAIT=${waiting},line=()=>document.querySelector("#sheet[open] .fine")||document.querySelector("main .fine"),say=(t,bad)=>{const f=line();if(f){f.textContent=t;f.classList.toggle("bad",!!bad)}},FAIL="Google didn’t finish signing you in. Try again.";
 const show=(k,bad)=>{const w=k==="invited"&&document.getElementById("wel");if(w&&!w.hidden&&!bad)return; // the welcome has its own Sign in, which opens this card (src/welcome.ts)
-const b=document.getElementById("sg-"+(WAIT&&k!=="gone"&&k!=="busy"?"wait":k));if(b)b.click();if(bad)say(FAIL,1)};let busy=0;
+const b=document.getElementById("sg-"+(WAIT&&k!=="gone"&&k!=="busy"?"wait":k));if(b)b.click();if(bad)say(FAIL,1)};let busy=0,early=null;
+when(document,"click",e=>{if(e.target.id?.startsWith("sg-"))setTimeout(warm)}); // whoever opened the card
+const go=o=>fetch("/auth/google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)});
+// the person check runs while the card is being read, so the tap goes straight to Google. It is quiet: if it can't finish, the tap itself tries again and says so
+const warm=()=>{const b=[...document.querySelectorAll("[data-google]")].find(b=>b.offsetParent);if(!b||early||busy)return;const f=b.parentNode.querySelector(".fine"),d=document.createElement("div");d.innerHTML='<i class="stat" hidden></i>';if(f)f.after(d);
+early=(async()=>{try{const j=await(await go({ready:1})).json();if(j.check&&!(await person(j.check,d)))early=null}catch(x){early=null}d.remove()})()};
+// coming back from Google is a new page: it opens where this one was (src/app.ts), and what was tapped is done then (src/gamelist.ts)
+const leave=()=>{try{sessionStorage.setItem("back",JSON.stringify({p:location.pathname,y:Math.round(scrollY),at:Date.now()}))}catch(x){}};
 when(document,"click",async e=>{if(e.target.closest?.("[data-shut]"))return document.querySelector("#sheet .grab").click();const b=e.target.closest?.("[data-google]");if(!b||busy)return;busy=1;b.disabled=true;const was=${JSON.stringify(FINE)};
-const ask=()=>fetch("/auth/google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind:b.dataset.google,back:location.pathname})});
-try{let r=await ask(),j=await r.json().catch(()=>({}));if(j.check){const ok=await person(j.check,b.parentNode);say(was);if(ok){r=await ask();j=await r.json().catch(()=>({}))}else j={error:"Couldn’t check that you’re a person. Try again."}}if(j.to){location.href=j.to;return}say(j.error||"Something went wrong. Try again.",1)}catch(x){say("Couldn’t reach the site. Check your signal.",1)}busy=0;b.disabled=false});
+const ask=()=>go({kind:b.dataset.google,back:location.pathname});
+try{const slow=setTimeout(()=>{if(early)say("Checking that you’re a person")},500);await early;clearTimeout(slow);say(was);leave();let r=await ask(),j=await r.json().catch(()=>({}));if(j.check){const ok=await person(j.check,b.parentNode);say(was);if(ok){r=await ask();j=await r.json().catch(()=>({}))}else j={error:"Couldn’t check that you’re a person. Try again."}}if(j.to){location.href=j.to;return}say(j.error||"Something went wrong. Try again.",1)}catch(x){say("Couldn’t reach the site. Check your signal.",1)}busy=0;b.disabled=false});
 when(window,"pageshow",()=>{busy=0;document.querySelectorAll("[data-google]").forEach(b=>{b.disabled=false})});
-document.querySelector("main").addEventListener("click",e=>{if(e.target.closest(".vm [data-sheet]")){e.stopPropagation();show("ball")}});
+document.querySelector("main").addEventListener("click",e=>{const v=e.target.closest(".vm .hit[data-sheet]");if(v){e.stopPropagation();const g=/\\/game\\/(\\d+)/.exec(v.closest(".vm").querySelector('a[href^="/game/"]')?.getAttribute("href")||"");try{localStorage.setItem("nbaBall",JSON.stringify({g:g?g[1]:"",day:document.getElementById("live")?.dataset.day||"",at:Date.now()}))}catch(x){}show("ball")}});
 const h=/^#(?:(fail)-)?(ball|ask|invited|page|full|ended|wait|gone|busy)$/.exec(location.hash);if(h){history.replaceState(history.state,"",location.pathname+location.search);show(h[2],h[1])}
+${outJs(out)}warm();
 return show})();`;
 
 /** A visitor's page with the cards in it. The page's own script and rules (src/door.ts) stay as they were: the cards' script joins it, under the same nonce. */
-export async function withSignIn(res: Response, waiting: boolean): Promise<Response> {
+export async function withSignIn(res: Response, waiting: boolean, out: Out | null = null): Promise<Response> {
   const html = await res.text(), nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1]; if (!nonce || !html.includes('<div class="nav">')) return new Response(html, res);
-  const cards = Object.entries(CARDS).map(([k, [t, c]]) => `<button type="button" id="sg-${k}" data-sheet hidden></button><template><h3>${t}</h3>${c}</template>`).join(""), open = `<script data-page nonce="${nonce}">app.run(({when,every,redo})=>{`, js = signJs(waiting), at = html.lastIndexOf(open);
+  const cards = Object.entries(CARDS).map(([k, [t, c]]) => `<button type="button" id="sg-${k}" data-sheet hidden></button><template><h3>${t}</h3>${c}</template>`).join(""), open = `<script data-page nonce="${nonce}">app.run(({when,every,redo})=>{`, js = signJs(waiting, out), at = html.lastIndexOf(open);
   const body = at < 0 ? html.replace(/<\/body><\/html>$/, () => `${open}${js}\n})</script></body></html>`) : html.slice(0, at + open.length) + js + html.slice(at + open.length);
   return new Response(body.replace("</style></head>", () => `${WIDE_CSS}</style></head>`).replace("</main>", () => `${cards}</main>`), res);
 }
-/** The page an invite opens: home with a card on it, at home's own address, so the invite isn't left in the address bar or in the next link someone copies. */
-export async function invited(res: Response, card: "invited" | "full" | "ended"): Promise<Response> {
+/** The page an invite opens: home with a card on it, at home's own address, so the invite isn't left in the address bar or in the next link someone copies. `keep` = the invite's address stays: inside another app, "open in browser" opens what the address says. */
+export async function invited(res: Response, card: "invited" | "full" | "ended", keep = ""): Promise<Response> {
   const html = await res.text(), nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1] ?? "";
-  const r = new Response(html.replace('<meta charset="utf-8">', () => `<meta charset="utf-8"><script nonce="${nonce}">history.replaceState(null,"","/#${card}")</script>`).replace(/(<meta property="og:title" content=")[^"]*/, (_, a) => `${a}Daston invited you to ${NAME}`), res);
+  const r = new Response(html.replace('<meta charset="utf-8">', () => `<meta charset="utf-8"><script nonce="${nonce}">history.replaceState(null,"","${keep || "/"}#${card}")</script>`).replace(/(<meta property="og:title" content=")[^"]*/, (_, a) => `${a}Daston invited you to ${NAME}`), res);
   r.headers.set("referrer-policy", "no-referrer"); return r;
 }
 
 const SHIM = "const when=(t,e,f)=>t.addEventListener(e,f);", top = (h1: string, more = "") => `<div class="wel"><img class="lg" src="${iconPath(180)}" alt=""><h1>${h1}</h1>${more}<div class="dn">`;
 /** The sign-in page once friends have accounts. `pw` = Daston and Deanna's way in, behind a small link. */
-export function signInPage(o: { pw?: boolean; err?: string; who?: string } = {}): Response {
+export function signInPage(o: { pw?: boolean; err?: string; who?: string; out?: Out | null } = {}): Response {
   const css = WIDE_CSS + WEL_CSS, link = NAME;
   if (o.err === TOO_MANY) return page("Sign in", `${top("Too many tries", "<p>Wait 15 minutes, then try again.</p>")}<a class="wd" href="/">Look around</a></div></div>`, { css, link, status: 429 });
-  if (!o.pw) return page("Sign in", `${top(`Sign in to ${NAME}`)}${googleButton("page")}<a class="lk" href="/login?pw=1">Use a password</a><a class="lk" href="/privacy">Privacy</a></div></div>`, { css, link, script: `${SHIM}${signJs(false)}` });
+  if (!o.pw) return page("Sign in", `${top(`Sign in to ${NAME}`)}${googleButton("page")}<a class="lk" href="/login?pw=1">Use a password</a><a class="lk" href="/privacy">Privacy</a></div></div>`, { css, link, script: `${SHIM}${signJs(false, o.out)}` });
   return page("Sign in", `${top(`Sign in to ${NAME}`)}<form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}"${(o.who ? o.who === u.id : !i) ? " checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password" autofocus required>${o.err ? `<p class="bad" role="alert">${esc(o.err)}</p>` : ""}<button class="wd">Sign in</button></form><a class="lk" href="/login">Continue with Google</a></div></div>`, { css, link });
 }
 
