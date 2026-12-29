@@ -80,6 +80,11 @@ const textOf = (l: Line) => `${l.bold} ${l.rest}`.trim();
 const sideOf = (l: Line) => (l.num ? `${l.num} ${l.unit ?? ""}`.trim() : "");
 /** Short enough to stand in the margin, and it says what it counts. */
 export const fitsSide = (l: Line) => !!l.num && /\d/.test(l.num) && l.num.length <= 8 && !!l.unit && l.unit.length <= 34;
+/** The number as the page prints it. Dec 29 2026, the first brief with numbers: "32.6" stood over "% allowed on opposing threes", and "2 of 30" over "fewest opponent shots at rim" read like two shots. A count such as "12 of 30" threes stays. */
+export function sideText(num: string, unit = ""): { num: string; unit: string } {
+  if (/^\s*%/.test(unit) && /\d$/.test(num)) return { num: `${num}%`, unit: unit.replace(/^\s*%\s*/, "") };
+  const rank = num.match(/^(\d+) of 30$/); return rank && +rank[1] > 0 && +rank[1] <= 30 && /^(?:in|at|fewest|most|lowest|highest|best|worst)\b/i.test(unit) ? { num: nth(+rank[1]), unit } : { num, unit };
+}
 const topUsed = (d: Draft) => [...new Set([...d.used, ...d.rows.flatMap((r) => r.used)])];
 export function checkBrief(d: Draft, refs: Record<string, Ref>, L: League): Problem[] {
   const out: Problem[] = [], add = (where: string, l: string[], fact = true) => l.forEach((why) => out.push({ where, why, fact }));
