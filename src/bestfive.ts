@@ -18,7 +18,7 @@ import { hasPoster, poster, POSTERS } from "./playerart";
 import { shortNames } from "./shortnames";
 import { esc } from "./ui";
 
-type Box = Pick<PlayerLine, "pts" | "fgm" | "fga" | "ftm" | "fta" | "oreb" | "reb" | "ast" | "stl" | "blk" | "pf" | "to">;
+export type Box = Pick<PlayerLine, "pts" | "fgm" | "fga" | "ftm" | "fta" | "oreb" | "reb" | "ast" | "stl" | "blk" | "pf" | "to">;
 /** Hollinger's game score: https://www.basketball-reference.com/about/glossary.html */
 export const gameScore = (p: Box): number => p.pts + 0.4 * p.fgm - 0.7 * p.fga - 0.4 * (p.fta - p.ftm) + 0.7 * p.oreb + 0.3 * (p.reb - p.oreb) + p.stl + 0.7 * p.ast + 0.7 * p.blk - 0.4 * p.pf - p.to;
 
