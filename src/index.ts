@@ -10,7 +10,7 @@ import { glossaryTick } from "./kbglossary";
 import { playbookTick, playbookCheck, playbookSummary } from "./kbplaybook";
 import { linkTick } from "./kblinks";
 import { namesTick } from "./namelist";
-import { sourceLink } from "./kbnames";
+import { itemPage } from "./transcript";
 import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, renewed, safeEqual, sessionUser, setPassword } from "./auth";
 import { calibrateTick, tasteTick } from "./answerrun";
@@ -60,23 +60,13 @@ import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
 import { starsTick } from "./stars";
 import { askFacts, askTick } from "./askstart";
-import { build, emptyPage, esc, fmtDate, loginPage, nav, page } from "./ui";
+import { build, emptyPage, loginPage, nav } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { artFile } from "./playerart";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
 import { tapRoute, boardFragment, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick } from "./live";
-
-async function itemPage(env: Env, id: number): Promise<Response> {
-  const r = await env.DB.prepare(
-    `SELECT i.*, s.name source FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
-  ).bind(id).first<{ title: string; author: string; url: string | null; published_at: string; ingested_at: string; body: string; source: string }>();
-  if (!r) return emptyPage("Not found", `${nav("none")}<h1>There’s no such item</h1><p class="sub">Try <a href="/">tonight’s games</a> or <a href="/ask">ask a question</a>.</p>`);
-  return page(r.title, `<p class="meta"><a href="/">← Games</a></p><h1>${esc(r.title)}</h1>
-<div class="meta">${r.author && r.author !== r.source ? `${esc(r.author)} · ` : ""}${esc(r.source)} · ${fmtDate(r.published_at)}${sourceLink(r.url) ? ` · <a href="${esc(r.url)}">original</a>` : ""} · ingested ${esc(r.ingested_at)} UTC</div>
-<h2>Full text</h2><div class="body">${esc(r.body)}</div>`);
-}
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

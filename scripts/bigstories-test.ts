@@ -138,7 +138,12 @@ async function main() {
   ok(of("kevin durant").length === 1 && of("kevin durant")[0].firstAt === "2026-12-22T01:00:00.000Z" && of("kevin durant")[0].title.includes("terminated"), "an older article read later moves the start back and leaves the headline", of("kevin durant"));
   const count = () => (db.prepare("SELECT (SELECT count(*) FROM stories) + (SELECT count(*) FROM story_items) * 100 n").get() as any).n, before = count();
   db.exec("DELETE FROM jobs_settings"); await bigStoriesTick(env, now); ok(count() === before, "running it again changes nothing");
-  db.exec("UPDATE stories SET private = 1 WHERE title LIKE 'DeMar%'"); const open = await bigStories(env, from, to, 0); ok(open.length > 0 && !open.some((x) => x.names[0] === "demar derozan"), "a private story is never returned");
+  post(68, "David Adelman Addresses DeMar DeRozan's Absence, Says Front Office &#8216;Will Handle It'", "2026-12-26T05:00:01.000Z"); post(69, "Nuggets To Waive DeMar DeRozan", "2026-12-26T19:29:49.000Z"); post(70, "Nuggets Cut DeMar DeRozan Days After He Removed Himself From Game", "2026-12-26T20:43:32.000Z", "", 3); await bigStoriesTick(env, now);
+  const cut = (await bigStories(env, from, to)).filter((x) => x.names[0] === "demar derozan"); ok(cut.length === 1 && cut[0].title === "Nuggets To Waive DeMar DeRozan" && cut[0].size === 75 && cut[0].itemIds.includes(69), "a waiver ends \"sides may part ways\": it names the story and the story stays as big", cut);
+  post(71, "Cade Cunningham Out At Least Two More Weeks", "2026-12-23T23:13:12.000Z"); post(72, "Cade Cunningham (Knee) Reevaluated Friday", "2026-12-24T12:00:00.000Z"); await bigStoriesTick(env, now); const cade = async () => (await bigStories(env, from, to, 0)).filter((x) => x.names[0] === "cade cunningham");
+  ok((await cade()).length === 1 && (await cade())[0].title.includes("Two More Weeks"), "a small follow-up on an injury leaves the headline", await cade());
+  post(73, "Cade Cunningham Expected To Return For Pistons Saturday", "2026-12-25T12:00:00.000Z"); await bigStoriesTick(env, now); ok((await cade()).length === 1 && (await cade())[0].title.includes("Return For Pistons") && (await cade())[0].size < BIG, "a return ends \"out two more weeks\"", await cade());
+  db.exec("UPDATE stories SET private = 1 WHERE title LIKE '%DeRozan%'"); const open = await bigStories(env, from, to, 0); ok(open.length > 0 && !open.some((x) => x.names[0] === "demar derozan"), "a private story is never returned");
 
   // games, from one real saved game with one line changed
   db.exec(REPORT_DDL[0]); const real = buildReport(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), 0);

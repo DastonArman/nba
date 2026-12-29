@@ -117,6 +117,17 @@ export function sameStory(a: { kind: string; title: string; what: string | null;
   return has(f.title, `${a.title} ${a.what ?? ""}`) || has(a.title, `${f.title} ${f.what}`);
 }
 
+const DECIDED: Kind[] = ["signing", "trade", "firing", "extension"], BACK = /\b(returns?|returning|cleared|activated|season debut)\b/i, STILL_OUT = /\b(out|miss\w*|surgery|another|not|won't|no|without|weeks?|months?)\b/i;
+/**
+ * The newest headline ends what the saved one left open, so it takes over whatever its size: a waiver after "sides may part ways", a return after "out two more weeks".
+ * Dec 28 2026: Denver had waived DeRozan and the top of the News page still said they might part ways, because a waiver counts for less than a star away from his team.
+ */
+export function settles(a: { kind: string; title: string; happened?: number | boolean }, f: Pick<Found, "kind" | "title" | "happened" | "roundup">): boolean {
+  if (f.roundup || !f.happened) return false;
+  if (f.kind === "injury") return a.kind === "injury" && BACK.test(f.title) && !STILL_OUT.test(f.title);
+  return DECIDED.includes(f.kind) && (a.kind === "other" || !a.happened);
+}
+
 /* ---------- saving and reading ---------- */
 async function weights(env: Env, ix: NameIndex, now: Date): Promise<(key: string) => Weight> {
   if (!env.STATS_DB) throw new Error("stats database is not connected"); // without it every star would count as nobody
@@ -128,13 +139,15 @@ async function weights(env: Env, ix: NameIndex, now: Date): Promise<(key: string
   return (key) => best.get(ids.get(key) ?? -1) ?? 0;
 }
 async function save(env: Env, f: Found): Promise<void> {
-  const near = (await env.DB.prepare("SELECT s.id, s.kind, s.title, s.what, s.size, s.updated_at updated, (SELECT json_group_array(who) FROM story_names WHERE story_id = s.id AND main = 0) also, (SELECT json_group_array(who) FROM (SELECT who FROM story_names WHERE story_id = s.id AND main = 1 ORDER BY rowid)) main FROM stories s WHERE s.standing <> 'talk' AND s.updated_at >= ? ORDER BY s.updated_at DESC")
-    .bind(new Date(Date.parse(f.at) - DAYS).toISOString()).all<any>()).results.find((s) => sameStory({ ...s, main: JSON.parse(s.main), also: JSON.parse(s.also) }, f));
+  const all = (await env.DB.prepare("SELECT s.id, s.kind, s.title, s.what, s.size, s.happened, s.updated_at updated, (SELECT json_group_array(who) FROM story_names WHERE story_id = s.id AND main = 0) also, (SELECT json_group_array(who) FROM (SELECT who FROM story_names WHERE story_id = s.id AND main = 1 ORDER BY rowid)) main FROM stories s WHERE s.standing <> 'talk' AND s.updated_at >= ? ORDER BY s.updated_at DESC")
+    .bind(new Date(Date.parse(f.at) - DAYS).toISOString()).all<any>()).results.filter((s) => sameStory({ ...s, main: JSON.parse(s.main), also: JSON.parse(s.also) }, f));
+  const near = all.filter((s) => settles(s, f)).sort((a, b) => b.size - a.size)[0] ?? all[0]; // the end of a story goes to the biggest one it ends, anything else to the newest
   let id: number;
   if (near) {
     id = near.id;
-    // the biggest version names the story, and between equals the newest headline; a small follow-up only moves its date
-    if (f.size > near.size || (f.size === near.size && !f.roundup && f.at >= near.updated)) await env.DB.prepare("UPDATE stories SET title = ?, what = ?, kind = ?, court = ?, size = ?, happened = ? WHERE id = ?").bind(f.title, f.what, f.kind, f.court, f.size, +f.happened, id).run();
+    // the biggest version names the story, and between equals the newest headline; a small follow-up only moves its date, unless it settles the story
+    const ends = f.at >= near.updated && settles(near, f), size = ends && f.kind !== "injury" ? Math.max(f.size, near.size) : f.size; // how a big story ended is as big as the story
+    if (ends || f.size > near.size || (f.size === near.size && !f.roundup && f.at >= near.updated)) await env.DB.prepare("UPDATE stories SET title = ?, what = ?, kind = ?, court = ?, size = ?, happened = ? WHERE id = ?").bind(f.title, f.what, f.kind, f.court, size, +f.happened, id).run();
     await env.DB.prepare("UPDATE stories SET first_at = min(first_at, ?), updated_at = max(updated_at, ?) WHERE id = ?").bind(f.at, f.at, id).run(); // a second source can be read later and still be the older one
   } else id = (await env.DB.prepare("INSERT INTO stories (title, what, basis, standing, court, kind, size, happened, first_at, updated_at) VALUES (?, ?, 'reporter', 'reported', ?, ?, ?, ?, ?, ?) RETURNING id").bind(f.title, f.what, f.court, f.kind, f.size, +f.happened, f.at, f.at).first<{ id: number }>())!.id;
   const name = env.DB.prepare("INSERT OR IGNORE INTO story_names (story_id, who, main) VALUES (?, ?, ?)");

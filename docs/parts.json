@@ -12,11 +12,21 @@
    {
     "day": "2026-12-28",
     "words": "Do we not have access to control the top bar like a full immersive app?",
-    "about": "the white strip behind the clock sliced the heading: its edge now fades, on every page. What comes back when you scroll up on home is still being picked"
+    "about": "the white strip behind the clock sliced the heading: its edge now fades, on every page."
+   },
+   {
+    "day": "2026-12-28",
+    "words": "It's too sensitive rn",
+    "about": "the first try of the top of home coming back on scroll up, like Instagram's; he then picked a long push over a medium one (recommended), and only the name over the nights switch (recommended), which he doesn't use often"
+   },
+   {
+    "day": "2026-12-28",
+    "words": "the transition when you scroll up and it transitions to the regular top look needs to be really smooth and not jumpy",
+    "about": "the same bar: now a copy of the heading at the same size, watched on every frame in Chromium, not yet on his iPhone"
    }],
    "proof": "Moved through every main page in Chromium at 390 px with saved test data: no reload, back returns to the same spot, a tap and an answer both survive leaving the page, and only the page showing keeps updating. On his iPhone (screenshot and recording, Dec 27): full screen, a clean top edge and bottom bar. The recording showed a white page under the swipe back when the two pages were scrolled differently, and a black start; both fixed from WebKit's code. A second recording showed the swipe back fixed, and a jump from Last night to Today when a new version of the site loaded: fixed, tested in Chromium. The black start is not yet seen fixed; since Dec 28 the start shows Lion on white. A third recording (Dec 28, 115 seconds, gone through frame by frame): after a tap a game took 0.4 to 0.5 seconds to start moving and its row looked untapped meanwhile, the graph was see-through during the slide, the luck score card vanished in one frame and let the page behind it scroll, a swipe back also dragged the graph, and buttons moved while an answer was on its way. Fixed and tested in Chromium, not yet seen on his iPhone. His screenshots of Dec 28 showed the iPhone's own blur over the first heading of Ask, News and the brief: WebKit's code can't see a :before, so the strip behind the clock is now a real element. Tested in Chromium with an iPhone's margins, not yet seen on his iPhone. Small animations (Dec 28): checked in Chromium that each runs once, moves nothing beside it, ends exactly as the server drew the page, and is off with Reduce Motion. Not yet seen on his iPhone.",
    "next": "See a fresh start on his iPhone after the icon is added again. Swiping back from an outside article shows white for a moment: that is the iPhone's own article viewer, outside this site.",
-   "files": ["src/app.ts", "src/motion.ts", "src/appicon.ts", "src/once.ts"],
+   "files": ["src/app.ts", "src/motion.ts", "src/comeback.ts", "src/appicon.ts", "src/once.ts"],
    "tests": ["scripts/app-test.ts", "scripts/app-check.mjs"]
   },
   {
@@ -72,7 +82,8 @@
    {"day": "2026-12-28", "words": "blowouts are unexpected if a team wanst favored by at least like 10ish points before the game", "about": "what goes under Unexpected, on home and Last night"},
    {"day": "2026-12-28", "words": "this doesnt feel \"unexpected\" tho", "about": "a team favored by 4 that won by 21, with the line \"Magic won big\"; a favorite now has to be 25 past what we expected, and the line says why"},
    {"day": "2026-12-28", "words": "Deanna made fun of our yellow bars styling and said it's very AI slop and didn't understand when I said it was ones I marked to watch [...] you don't show that info after the games start and everything which is really embarassing to me", "about": "the yellow edge, now gone; what they tapped stays on every game all night, with a name"}, {"day": "2026-12-28", "words": "1. Thumbs up / down (card)", "about": "how a game is marked, over + and × and over the words Watch and Skip"}, {"day": "2026-12-28", "words": "There only should be like one marking of whether something is worth watching or not. We don't need like two separate systems and two separate signs", "about": "our gray \"Our pick\" line beside the thumbs"}, {"day": "2026-12-28", "words": "3. Lion's ball (card)", "about": "the one mark, over one thumb (recommended) and two thumbs"}, {"day": "2026-12-28", "words": "Don't make the default that light of a color for unseleceted games then since most games won't have a ball I would guess, don't want it to look like a bugged home screen", "about": "games without a ball: normal rows, not faded as in the mock"},
-   {"day": "2026-12-28", "words": "Shouldn't home team be on bottom?", "about": "the order of the two teams; now the home team is on the bottom everywhere, graphs included"}],
+   {"day": "2026-12-28", "words": "Shouldn't home team be on bottom?", "about": "the order of the two teams; now the home team is on the bottom everywhere, graphs included"},
+   {"day": "2026-12-28", "words": "The last night tonight selevtor tjing I'm not in love with which is why I said no to it, I don't use it often", "about": "the Tonight / Last night switch on top of home, now gone"}, {"day": "2026-12-28", "words": "2. Under tonight (card)", "about": "where last night lives instead, over one line on top (recommended) and News"}],
    "proof": "One mark (Dec 28): a 12-game night with 5 orange balls drawn by the real code at 390 and 320 px, before and during games; every ball tapped twice in the same spot, nothing moved and each second tap undid the first. A first-time reader (AI) found the marked games fastest with the ball, but took it for a label rather than a button. Before tip (Dec 28): how many games are worth watching, drawn with that day's real picks and stars at 390 and 320 px. Today's 12 games of Dec 27 drawn by the real code at 390 and 320 px, with the saved stars and margins. Every thumb tapped twice in the same spot, before, during and after games: nothing moved, each second tap undid the first. Four first-time readers (AI) shown it cold named who marked which game and how. During games (Dec 28): drawn by the real code with that night's real scores, stars and margins at 390 and 320 px, nothing cut off, no tap moved anything. The unexpected rule was tried on all 467 games of the season: 9% of games called after a quarter, 18% at half, 29% late, 25% of finals; an upset called at half or later came true 68% of the time. Code review, Dec 28: a visitor’s Watch list followed Daston’s and Deanna’s thumbs, which showed where they had tapped; it now comes from our picks alone (test in gamenow-test).",
    "estimates": [{"what": "How good a game must be to count as worth watching (50 points) is set by hand", "since": "2026-12-28"}, {"what": "What counts as unexpected in a live game, and which games on now are worth offering, are our own rules, set by hand", "since": "2026-12-28"}],
    "next": "Look at it on the live site through a whole night, and see whether games change groups too often.",
@@ -90,7 +101,7 @@
    "checked": "2026-12-28",
    "bar": 1,
    "daston": [{"day": "2026-12-28", "words": "Yes", "about": "asked if the Last night tab should show the thumbs and names from home too"}, {"day": "2026-12-27", "words": "Yes (card)", "about": "build last night sorted by surprise"}, {"day": "2026-12-27", "words": "its not clear which games were s surprise since you have to read the words on both top and bottom per game and then think individually and compare them and then think how different they are, too much work for the virewer", "about": "round 1 of the mocks, which printed our expected margin beside each result"}, {"day": "2026-12-27", "words": "1. Verdict first (card)", "about": "the look, round 2, over bars and one surprise of the night"}],
-   "proof": "Lion over both headings (Dec 28): the 12 real games of Dec 27 drawn by the real code at 390 and 320 px. Marks (Dec 28): surprises and quiet games with one mark, both agreeing and the two of them disagreeing, drawn at 390 and 320 px with nothing overlapping; a visitor gets none (tested). First night with margins saved before tip (Dec 27): all 12 were saved in time, 4 games came out as unexpected (Thunder, Hornets and Lakers upsets, Spurs blowout) and nothing overlaps at 390 and 320 px. Overtime was never marked, because ESPN leaves the period out of a finished game: fixed Dec 28, with a test.",
+   "proof": "Under tonight's games (Dec 28): the 12 real games of Dec 27 below the four of Dec 28, real code, 390 and 320 px; gone once a game is on, and a page left open overnight gets the newer night. Lion over both headings (Dec 28): the 12 real games of Dec 27 drawn by the real code at 390 and 320 px. Marks (Dec 28): surprises and quiet games with one mark, both agreeing and the two of them disagreeing, drawn at 390 and 320 px with nothing overlapping; a visitor gets none (tested). First night with margins saved before tip (Dec 27): all 12 were saved in time, 4 games came out as unexpected (Thunder, Hornets and Lakers upsets, Spurs blowout) and nothing overlaps at 390 and 320 px. Overtime was never marked, because ESPN leaves the period out of a finished game: fixed Dec 28, with a test.",
    "estimates": [{"what": "What counts as a surprise is set by hand: 10 points off when the team we expected to win by 3 or more lost, 15 off otherwise, \"Big upset\" from 25", "since": "2026-12-27", "ends": "After two weeks of saved margins: a normal night should have one to four surprises"}],
    "next": "After two weeks (Jan 10) count the surprises per night. Then vary the one-line reasons: 5 of 8 games on Dec 26 said threes \"were the whole gap\".",
    "files": ["src/rows.ts", "src/gamestoryview.ts", "src/surprise.ts", "src/live.ts"],
@@ -192,34 +203,20 @@
    "tests": ["scripts/story-test.ts"]
   },
   {
-  "id": "pregame",
-  "name": "Pregame read",
-  "kind": "answer",
-  "state": "below",
-  "checked": "2026-12-27",
-  "bar": 1,
-  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test.",
-  "misses": [
-   "A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"
-  ],
-  "estimates": [
-   {
-    "what": "How many points a missing player costs",
-    "since": "2026-12-24",
-    "ends": "Injury cost in points (approved)"
-   }
-  ],
-  "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
-  "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
-  "files": [
-   "src/livepre.ts",
-   "src/livepack.ts",
-   "src/pretest.ts"
-  ],
-  "tests": [
-   "scripts/livepre-test.ts"
-  ]
- },
+   "id": "pregame",
+   "name": "Pregame read",
+   "kind": "answer",
+   "state": "below",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test. Dec 28 evening, read the four saved for that night: a player ruled out during the day kept his own line (Green, GS at PHX), one read gave the favorite \"a path to losing\" out of the other team's weakness, and 34 of 111 injury notes had no reason because ESPN had put none in brackets (Curry and Fox among them). All three fixed, with tests.",
+   "misses": ["A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"],
+   "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
+   "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
+   "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
+   "files": ["src/hurt.ts", "src/livepack.ts", "src/livepre.ts", "src/pretest.ts"],
+   "tests": ["scripts/livepre-test.ts"]
+  },
   {
    "id": "house-charts",
    "name": "House chart: one team against the league",
@@ -423,14 +420,14 @@
    "id": "transcript",
    "name": "Transcript page",
    "kind": "page",
-   "state": "below",
-   "checked": "2026-12-27",
+   "state": "meets",
+   "checked": "2026-12-28",
    "bar": 1,
-   "proof": "One episode at 390 px.",
-   "misses": ["P2: shows \"ingested 2026-12-25 23:44:45 UTC\"", "P4: no menu, and no way to find a passage in a very long page"],
-   "next": "Give it the menu, a plain date, and a way to jump to the part an answer used. One is nearly 50 phone screens long.",
-   "files": ["src/index.ts", "src/kbnames.ts"],
-   "pages": ["/item"]
+   "proof": "Rebuilt Dec 28 and looked at from test data at 390 and 320 px: menu, plain date, topics with times to jump to, who is talking, a link to each turn.",
+   "next": "Nothing on the site links here yet. A link from an answer's sources to the exact turn needs his pick.",
+   "files": ["src/kbnames.ts", "src/transcript.ts"],
+   "pages": ["/item"],
+   "tests": ["scripts/transcript-test.ts"]
   },
   {
    "id": "account",
@@ -486,12 +483,14 @@
    "id": "bigstories",
    "name": "Shared list of NBA stories",
    "kind": "data",
-   "state": "not checked",
+   "state": "meets",
    "bar": 1,
    "estimates": [{"what": "How big a story is comes from a word rule and the player's points, assists and minutes, not from how many people care", "since": "2026-12-27", "ends": "Tuned on what he opens or asks about"}, {"what": "Which expert takes keep a trade rumor on the list follows rules read from TrueHoop and his words, which he has not approved yet", "since": "2026-12-27", "ends": "His yes or changes to the trade news rules"}],
-   "next": "Look at the first full day it saves. Then add team sales, which no rule sizes yet, and moments like a buzzer-beater or a cup win.",
+   "next": "Watch the next few stories that end. Then add team sales, which no rule sizes yet, and moments like a buzzer-beater or a cup win.",
    "files": ["src/bigstories.ts"],
-   "tests": ["scripts/bigstories-test.ts"]
+   "tests": ["scripts/bigstories-test.ts"],
+   "checked": "2026-12-28",
+   "proof": "Read the first full day it saved: the right stories, in a sensible order. One was out of date: DeRozan's still said he and Denver \"may part ways\" hours after two outlets reported he was waived. News that ends a story (waived, traded, signed, back) now takes over its headline, with tests."
   },
   {
    "id": "news",

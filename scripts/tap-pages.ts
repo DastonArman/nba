@@ -10,7 +10,7 @@ import { buildReport, REPORT_DDL } from "../src/gamereport";
 import { GAME_JS, homeHtml, LIVE_CSS, nightPage, renderBoard, renderGame, type GameRow } from "../src/live";
 import { ASK_BOX_CSS, askBox, factsOf } from "../src/gameask";
 import { READ_CSS, renderRead, type PreRead } from "../src/livepre";
-import { STORY_CSS } from "../src/gamestoryview";
+import { lastNight, STORY_CSS } from "../src/gamestoryview";
 import { bestTonight } from "../src/bestfive";
 import type { Pick, Today } from "../src/picks";
 import { FONT_PATH, fontFile } from "../src/font";
@@ -47,11 +47,12 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   for (const q of [...REPORT_DDL, "CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)", "INSERT INTO jobs_settings VALUES ('game_story','on')", "CREATE TABLE pregame_estimates (event_id TEXT, margin REAL, facts TEXT)", "CREATE TABLE game_taps (event_id TEXT, who TEXT, tap INTEGER)"]) db.exec(q);
   ([[30, { daston: 1 }], [-30, { daston: -1, deanna: 1 }], [30, {}], [-14, { daston: 1 }], [-14, { daston: -1 }], [-14, { daston: 1, deanna: 1 }], [-14, { deanna: 1, daston: -1 }], [-14, {}]] as const).forEach(([margin, taps], i) => { const id = `40190020${i}`, k = (2 * i) % (T.length - 1), g = { ...done, id, period: i === 4 ? 5 : done.period, home: { ...done.home, ...T[k], score: done.home.score }, away: { ...done.away, ...T[k + 1], score: done.away.score } };
     db.prepare("INSERT INTO game_reports(event_id,v,status,night,home,away,saved_at,facts) VALUES (?,2,'ok','2026-12-26','A','B',0,?)").run(id, JSON.stringify({ ...g, night: "2026-12-26" })); db.prepare("INSERT INTO pregame_estimates VALUES (?,?,?)").run(id, margin, JSON.stringify({ rating: { home: 5, away: -2 }, lost: { home: 0, away: 0 } })); for (const [who, t] of Object.entries(taps)) db.prepare("INSERT INTO game_taps VALUES (?,?,?)").run(id, who, t); });
+  const last = await lastNight(env, "2026-12-27", false, "daston"); if (!last.includes(">Last night<")) throw new Error("no last night drawn");
   const pages: Record<string, Response> = {
     lastnight: await nightPage(env, "2026-12-26", false, "daston"),
-    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night"),
-    homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), "<h2 class=\"gh\">Wednesday, Dec 23</h2><p>Eight games.</p>", "Last night"),
-    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), "<h2>Sat, Dec 26</h2><p>Eight games.</p>", "Last night", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
+    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best), last, "2026-12-27"),
+    homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), last, "2026-12-24"),
+    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), last, "2026-12-27", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
     finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false), askBox(factsOf(inputs.espn, live, new Map()))),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, true, startFrom(askFixture()), [{ qid: 3, question: "Why did the rockets lose today" }, { qid: 2, question: "why did the rockets lose today?" }, { qid: 1, question: "how have the rockets changed this season?" }]), answer: questionPage([run], budget, "Daston"),
     brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS }),

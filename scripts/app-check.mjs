@@ -1,7 +1,7 @@
 /**
  * Moves around the site in a real browser and fails if a page reloads, loses its place, keeps working after it is left, or drops a tap or an answer (src/app.ts).
  *   npm run check:app      (draws the pages first; needs Playwright with Chromium)
- *   node scripts/app-check.mjs /tmp/tap-pages "Last night"      (only the checks with that in their name)
+ *   node scripts/app-check.mjs /tmp/tap-pages "last night"      (only the checks with that in their name)
  * The pages are the ones scripts/tap-pages.ts draws from saved test data, served here with a stand-in for the live updates, the taps and one slow answer.
  */
 import { createServer } from "node:http";
@@ -10,10 +10,10 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
-const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div><section class="last">/.exec(h)[1];
+const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
 const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/rankings": file("rankings"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
-let grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null;
+let grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false;
 const server = createServer((req, res) => {
   const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy();
   const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...more }); res.end(body); };
@@ -26,7 +26,7 @@ const server = createServer((req, res) => {
   if (path.startsWith("/api/")) { res.writeHead(404); return res.end(); }
   if (signedOut) return send(`<!doctype html><title>Sign in</title><style>@view-transition{navigation:auto}</style><main><h1 id="signin">Sign in</h1></main>`);
   const h = path.startsWith("/game/") ? game : P[path]; if (!h) { res.writeHead(404, { "content-type": "text/html" }); return res.end("<h1>Nothing here</h1>"); }
-  setTimeout(() => send(h.replace('name="build" content="dev"', `name="build" content="${build}"`)), slow);
+  setTimeout(() => send((icon ? h.replaceAll("(display-mode:standalone)", "all") : h).replace('name="build" content="dev"', `name="build" content="${build}"`)), slow);
 });
 await new Promise((r) => server.listen(0, r)); const BASE = `http://localhost:${server.address().port}`;
 
@@ -34,7 +34,8 @@ const browser = await chromium.launch(); let n = 0, bad = 0;
 const ok = (c, m, x = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
 /** One visit: a phone, opened on a page, marked so that a reload is noticed. */
 async function visit(path = "/", o = {}) {
-  hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0;
+  hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0; icon = !!o.icon; // opened from the home screen, which Chromium can't pretend
+ 
   const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(5000);
   p.on("pageerror", (e) => errors.push(e.message)); if (o.clock) await p.clock.install();
   await p.goto(BASE + path); await p.evaluate(() => { window.same = true; });
@@ -43,6 +44,25 @@ async function visit(path = "/", o = {}) {
 }
 
 const tests = {
+  /** The name that comes back on home (src/comeback.ts), watched on every frame: it needs a real push up, moves with the page, and settles onto the real heading with nothing jumping. */
+  async "the name comes back"() {
+    const t = await visit("/", { motion: true, icon: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 150, y }] });
+    const drag = async (dy, ms = 16, k = 20) => { const y = dy > 0 ? 100 : 620, s = Math.sign(dy) * 16; await T("touchStart", y); await T("touchMove", y + s); for (let i = 1; i <= k; i++) { await T("touchMove", y + s + dy * i / k); if (ms) await p.waitForTimeout(ms); } }, lift = async () => { await T("touchEnd"); await p.waitForTimeout(400); };
+    const out = () => p.evaluate(() => { const r = document.getElementById("name").getBoundingClientRect(); return Math.max(0, Math.round(r.bottom - document.getElementById("clock").offsetHeight)); }), down = async () => { await p.evaluate(() => { scrollTo(0, 0); }); await p.waitForTimeout(150); await p.evaluate(() => scrollTo(0, 700)); await p.waitForTimeout(400); }, snap = async () => (await p.screenshot({ clip: { x: 0, y: 0, width: 250, height: 100 } })).toString("base64");
+    await p.waitForTimeout(500); const plain = await snap(), full = await p.evaluate(() => document.getElementById("name").offsetHeight); await p.evaluate(() => { document.getElementById("track").style.visibility = "visible"; }); ok(await snap() === plain, "the copy is the heading to the pixel"); await p.evaluate(() => { document.getElementById("track").style.visibility = ""; });
+    for (const d of [8, 100, 200]) { await down(); await drag(d); await lift(); ok(await out() === 0, `scrolling up ${d} brings nothing`, await out()); }
+    await down(); for (let i = 0; i < 4; i++) { await drag(130); await lift(); await drag(-60); await lift(); } ok(await out() === 0, "nor does reading up and down a few times", await out());
+    await down(); await drag(272, 30, 34); const half = await out(); ok(half > 0 && half < full, "after a long push it follows the thumb", half); await lift(); ok([0, full].includes(await out()), "and finishes the move when let go", await out());
+    await down(); await drag(320); await lift(); ok(await out() === full, "a long push brings all of it", await out()); await p.evaluate(() => { window.dispatchEvent(new Event("online")); }); await p.waitForTimeout(1900); ok(await out() === full, "a refresh of the scores leaves it there"); await drag(-30); await T("touchEnd"); await p.waitForTimeout(400); await drag(-90); await lift(); ok(await out() === 0, "scrolling down sends it off", await out());
+    for (const [how, ms, k] of [["slowly", 16, 30], ["in a flick", 0, 8]]) {
+      await down(); await drag(320); await lift(); await p.evaluate(() => { window.seen = []; const f = () => { if (!window.seen) return; const n = document.getElementById("name").getBoundingClientRect().top, h = document.querySelector("#live .top").getBoundingClientRect().top, c = document.getElementById("clock").offsetHeight; seen.push([scrollY, n, h, c]); requestAnimationFrame(f); }; f(); });
+      for (let i = 0; i < 6 && await p.evaluate(() => scrollY > 0); i++) { await drag(Math.min(320, 20 + await p.evaluate(() => scrollY)), ms, k); await T("touchEnd"); await p.waitForTimeout(ms ? 30 : 250); } await p.waitForTimeout(600);
+      const [n, jump, gap] = await p.evaluate(() => { const s = window.seen; window.seen = null; let j = 0; for (let i = 1; i < s.length; i++) j = Math.max(j, Math.abs(s[i][1] - s[i - 1][1]) - Math.abs(s[i][0] - s[i - 1][0])); return [s.length, j, Math.max(...s.map((x) => Math.abs(x[1] - Math.max(x[2], x[3]))))]; });
+      ok(n > 20 && jump < 1 && gap < 1, `going to the top ${how}, it stays put until the heading reaches it, then moves as one`, [n, jump, gap]); ok(await p.evaluate(() => scrollY) === 0 && await snap() === plain, `and the top looks as it did (${how})`);
+    }
+    await drag(200); await T("touchEnd"); await p.waitForTimeout(2200); await down(); await drag(320); await lift(); await p.evaluate(() => scrollTo(0, 2)); await p.waitForTimeout(300); ok(await p.evaluate(() => { const [a, b] = ["#name", "#live .top"].map((q) => document.querySelector(q).getBoundingClientRect().top); return Math.abs(a - b); }) < 1, "after a pull to refresh it still knows where the heading is"); await p.evaluate(() => scrollTo(0, 30)); await p.waitForTimeout(200); await t.tab("News"); await t.at("/news"); await p.waitForTimeout(500); ok(await p.locator("#track").count() === 0, "it stays behind on home"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(500); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(200); ok(!t.errors.length, "no errors", t.errors.join()); await p.context().close();
+    const s = await visit("/", { motion: true }); await s.p.evaluate(() => scrollTo(0, 700)); await s.p.waitForTimeout(200); await s.p.evaluate(() => scrollTo(0, 200)); await s.p.waitForTimeout(200); ok(await s.p.evaluate(() => getComputedStyle(document.getElementById("track")).visibility) === "hidden", "in a browser it isn't there"); await s.p.context().close();
+  },
   /** Pull to refresh (src/motion.ts): one small ball, one fetch, and the page back where it was. */
   async "pull to refresh"() {
     const t = await visit("/", { motion: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
@@ -117,11 +137,15 @@ const tests = {
       ok(seen.at(-1)[0] === "home" && seen.filter((s) => s[0] === "home").every((s) => s[1] === y), "and never shows at another spot", JSON.stringify(seen.slice(0, 8))); ok(seen.filter((s) => s[0] === "game").every((s) => s[1] === g), "and the one being left doesn't jump first", JSON.stringify(seen.slice(0, 8))); await p.goForward(); await p.waitForTimeout(400); ok(await t.y() === g, "forward too", `${await t.y()} not ${g}`); await t.done();
     }
   },
-  async "a new version while on Last night"() {
-    const t = await visit(), { p } = t, on = () => p.getAttribute("#days", "data-on"), reloaded = async () => { await p.waitForFunction(() => window.same === undefined); await p.waitForSelector("#days[data-on]"); };
-    await p.click('[data-d="last"]'); await p.locator('main a[href="/rankings"]').click(); await t.at("/rankings"); build = "newer"; await p.goBack(); await reloaded(); ok(await t.at("/") && await on() === "last", "back on Last night, the reload for a new version stays there", await on());
-    await p.evaluate(() => { window.same = true; }); await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); ok(await on() === "last" && await t.same(), "and so does the Games tab"); build = "newest"; await p.waitForTimeout(1900); /* the update asked for on arrival waits for a resting thumb first */ await p.evaluate(() => dispatchEvent(new Event("online"))); await reloaded(); ok(await on() === "last", "also when it reloads there", await on());
-    await p.click('[data-d="today"]'); await p.reload(); await p.waitForSelector("#days[data-on]"); ok(await on() === "today", "Today is kept the same way"); await t.done();
+  async "last night under tonight's games"() {
+    const home = P["/"];
+    try {
+      const t = await visit(), { p } = t, shown = () => p.isVisible(".last .lnh"), again = () => p.evaluate(() => dispatchEvent(new Event("online")));
+      ok(await shown() && await p.evaluate(() => document.querySelector(".last").getBoundingClientRect().top >= document.getElementById("live").getBoundingClientRect().bottom), "before the first tip it sits under tonight's games"); ok(!await p.locator(".dy").count(), "with no switch");
+      await p.evaluate(() => { document.querySelector(".lnh").textContent = "old"; }); await p.waitForTimeout(1700); hits = []; await again(); await p.waitForTimeout(400); ok(await p.textContent(".lnh") === "old" && !hits.includes("/"), "an update of the same night leaves it alone");
+      P["/"] = home.replaceAll('data-night="20261227"', 'data-night="20261228"').replace('data-b="20261227"', 'data-b="20261228"').replace(">Last night<", ">Newer night<"); await again(); await p.waitForFunction(() => document.querySelector(".lnh").textContent === "Newer night"); ok(await t.same() && hits.filter((h) => h === "/").length === 1, "a page left open overnight gets the newer night, once, without a reload", hits.join());
+      P["/"] = file("homelive").replaceAll('data-night="20261227"', 'data-night="20261228"'); await again(); await p.waitForFunction(() => document.querySelector("[data-begun]")); ok(!await shown(), "once a game is on it is gone"); await p.reload(); ok(!await shown(), "also when the page is opened then"); await t.done();
+    } finally { P["/"] = home; }
   },
   async "a player's page and his team's"() {
     const t = await visit("/player/5041939"), { p } = t, bar = () => p.evaluate(() => { const s = document.querySelector(".slim"); return s ? getComputedStyle(s).visibility + s.querySelector("b").textContent : ""; }), clock = () => p.evaluate(() => getComputedStyle(document.getElementById("clock")).backgroundColor);
