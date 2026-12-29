@@ -9,7 +9,7 @@
  */
 import type { Env } from "./ingest";
 import { leagueOf } from "./briefdata";
-import { whatHurts } from "./hurt";
+import { hurtIs, onlyTraded } from "./hurt";
 import { availOf, laterOf, manCost, seasonFor, type Avail, type Q } from "./livepack";
 import { caught } from "./log";
 import { knownMen, rateTeams, seasonGames, SHRINK, stopped, worth, worthEnds } from "./teamrating";
@@ -46,7 +46,7 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
       if (!r.status || !w) continue;
       const avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed), later = laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), missed);
       if (w) no += wo * (manCost({ avail, worth: w, played: 1 }) / w);
-      men.push({ pid: r.pid, name: r.name, avail, ...(later !== avail ? { later } : {}), worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })), what: whatHurts(r.c) });
+      men.push({ pid: r.pid, name: r.name, avail, ...(later !== avail ? { later } : {}), worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })), what: hurtIs(r.c, r.lc) || (onlyTraded(r.c, r.lc) ? "just traded" : "") });
     }
     const F = r2(full), N = r2(full - men.reduce((s, m) => s + m.cost, 0));
     return { abbr: abbr.get(id)!, full: F, now: N, ...(P && avg ? { off: r2(fo - no), def: r2(N - r2(fo - no)), fullOff: r2(fo), fullDef: r2(F - r2(fo)) } : {}), men: men.sort((a, b) => b.worth - a.worth) };

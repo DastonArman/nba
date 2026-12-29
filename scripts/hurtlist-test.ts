@@ -1,4 +1,5 @@
 /** The full injury list (src/hurtlist.ts), on the real report of Dec 29 2026. Run: npm run test:hurtlist. --html <file> draws the page. */
+import { hurtIs, onlyTraded } from "../src/hurt";
 import * as fs from "fs";
 import { DatabaseSync } from "node:sqlite";
 import { manyNights, teamNights } from "../src/gamelog";
@@ -35,6 +36,16 @@ ok(d.men.every((m) => isHurt(m.c!)), "nobody real is dropped", d.men.filter((m) 
   const n = (now: string, ...c: string[]) => spells(c.map((x, k) => ({ c: x, at: at(String(10 + k)) })), now).map((x) => x.what); // all four were on the live page the first night
   ok(!n("quadriceps", "Doncic (right quad contusion) is out for Thursday's game.").length, "a quad and a quadriceps are the same muscle"); ok(!n("torn ACL", "Mitchell (left knee) is out for Friday's game.").length, "a torn ACL is the knee"); ok(!n("adductor", "Peterson is out Tuesday with a strained groin.").length, "an adductor is the groin");
   const k = n("right external oblique muscle strain", "Kuzma (right adductor injury management) is out.", "Kuzma (groin) is out for Monday's game.", "Kuzma (abdomen) is out for Saturday's game."); ok(k.length === 1 && /adductor/.test(k[0]), "one injury under three names", k);
+}
+{ // the Davis trade, Dec 29 2026: ESPN's real notes
+  const T: [string, string, string, boolean][] = [
+    ["The Wizards are trading Davis to the Warriors in exchange for Draymond Green, Kristaps Porzingis, Moses Moody and an unprotected 2032 first-round pick, Shams Charania of ESPN reports.", "Davis immediately gives Golden State an elite interior scoring threat and defensive anchor alongside Stephen Curry.", "", true],
+    ["Green was traded to the Wizards on Tuesday as part of a deal that sends Anthony Davis to the Warriors, per Shams Charania of ESPN.", "The move seemingly ends Green's 15-year career with Golden State, but the veteran forward could end up back with the Warriors perhaps via buyout.", "", true],
+    ["Moody was traded by the Warriors to Washington as part of the deal for Anthony Davis, per Brett Siegel of ClutchPoints.com.", "With Moody still working back from a torn left patellar tendon, his timeline for his season debut still remains uncertain.", "torn left patellar tendon", false],
+    ["Porzingis (illness) was traded to the Wizards as part of Washington's deal with the Warriors centered around Anthony Davis, per Josh Robbins of The Athletic.", "", "illness", false],
+    ["Dunn (trade pending) won't play Thursday against the Hawks, per Bennett Durando of The Denver Post.", "", "trade pending", true],
+    ["Curry (knee) is out for Friday's game.", "He was traded for once.", "knee", false]];
+  for (const [c, lc, what, only] of T) ok(hurtIs(c, lc) === what && onlyTraded(c, lc) === only, `traded, not hurt: ${c.slice(0, 40)}`, [hurtIs(c, lc), onlyTraded(c, lc)]);
 }
 (async () => {
   { // the same games as teamNights, for a trade, a game against the old team and a man who never played

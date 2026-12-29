@@ -4,6 +4,7 @@
  */
 import type { TeamNight } from "./gamelog";
 import { plain } from "./bigstories";
+import { onlyTraded } from "./hurt";
 import type { TeamsNow } from "./teamsnow";
 
 /** One line of the injury report (`injury_latest`), with who he is. */
@@ -48,8 +49,8 @@ const OTHER = /\b(personal|illness|suspen\w+|rest(?:ing)? purposes|for rest|cond
  * Who is in it: a player from one of the page's injury stories (every one a story is about alone; the regulars of a story about several), then the best players whose
  * line in the injury report is newer than three days and who have missed a game. `worth` is points a night, from `readNow`. Best players first when there are too many.
  */
-export function pickHurt(notes: HurtNote[], stories: { id: number; pids: number[] }[], teams: TeamsNow | null, now: Date): { n: HurtNote; story?: number }[] {
-  const men = new Map((teams?.teams ?? []).flatMap((t) => t.men.map((m) => [`${m.name}|${t.abbr}`, m] as const))), worth = (n: HurtNote) => men.get(`${n.name}|${n.abbr}`)?.worth ?? 0, by = new Map(notes.map((n) => [n.pid, n])), got = new Map<number, { n: HurtNote; story?: number }>();
+export function pickHurt(all: HurtNote[], stories: { id: number; pids: number[] }[], teams: TeamsNow | null, now: Date): { n: HurtNote; story?: number }[] {
+  const notes = all.filter((n) => !onlyTraded(n.c, n.lc)), men = new Map((teams?.teams ?? []).flatMap((t) => t.men.map((m) => [`${m.name}|${t.abbr}`, m] as const))), worth = (n: HurtNote) => men.get(`${n.name}|${n.abbr}`)?.worth ?? 0, by = new Map(notes.map((n) => [n.pid, n])), got = new Map<number, { n: HurtNote; story?: number }>();
   for (const s of stories) for (const pid of s.pids) { const n = by.get(pid); if (n && !got.has(pid) && !OTHER.test(n.c ?? "") && (s.pids.length === 1 || worth(n) >= REGULAR)) got.set(pid, { n, story: s.id }); }
   const rank = (a: { n: HurtNote }, b: { n: HurtNote }) => worth(b.n) - worth(a.n), news = [...got.values()].sort(rank);
   const rest = notes.filter((n) => !got.has(n.pid) && n.ra && +now - Date.parse(n.ra) < FRESH && worth(n) >= STAR && (men.get(`${n.name}|${n.abbr}`)?.missed ?? 0) > 0 && !OTHER.test(n.c ?? "")).map((n) => ({ n })).sort(rank);
