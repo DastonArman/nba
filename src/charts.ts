@@ -27,7 +27,7 @@
  *
  * Say the stat, the season and the last day counted, and which way is better in the line above the chart: the caller writes it.
  */
-import { esc } from "./ui";
+import { esc, tapNote } from "./ui";
 import { readable } from "./gameline";
 import type { ShotMap } from "../stats/src/shotmap";
 
@@ -277,6 +277,8 @@ function shotRows(m: ShotMap, W: number): string {
 export const shotsSaid = (m: ShotMap): string => m.areas.map((a, i) => `${SHOT_AREAS[i]}: ${a.share.n}% of his shots (${nth(a.share.p)} percentile)${a.pps ? `, ${a.pps.n.toFixed(2)} points per shot (${nth(a.pps.p)} percentile)` : ", too few to rank how well"}`).join("; ");
 
 /** The line under the title. through: the last day counted. */
+/** The caption as a page shows it: the day, and the rest on a tap. Takes the saved caption, so answers and briefs written earlier get it too. */
+export const shotNote = (sub: string): string => { const at = sub.indexOf(", counting "); return at < 0 ? esc(sub) : tapNote(sub.slice(0, at), "Where he shoots from", `C${sub.slice(at + 3)}`); };
 export const shotSub = (through: string) => `This season through ${new Date(`${through}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).replace(" ", "\u00a0")}, counting shots he was fouled on and leaving out spots with only one. Color is his points per shot, free throws included, against the league’s from the same spots. The bold number is his percentile among all players.`;
 /** What some words are about: one area or none, and how much he shoots there or how well. */
 export interface ShotAbout { area?: number; k?: "share" | "pps" }

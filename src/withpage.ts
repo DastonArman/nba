@@ -4,6 +4,7 @@
  * the line under one must say what its number is, "more clear that we're talking about the rate of scoring with and without the player", so that Deanna gets it cold. Everything comes from `readStories`.
  * A tap on With, Without or Change sorts, a second tap turns it around. It opens on the biggest change either way, "so even if someone has a big drop, they also might show up there".
  */
+import { shortNames } from "./shortnames";
 import type { Env } from "./ingest";
 import { pairHref, playerHref } from "./links";
 import type { Stat } from "./pairs";
@@ -29,8 +30,10 @@ function lead(s: Story): string {
 }
 const row = (s: Story) => `<a class="sr" href="${hrefOf(s)}">${face(s.a.pid, s.team, 56)}<span><b>${typo(s.title)}</b><small>${typo(under(s))}</small></span></a>`;
 /** The first lines are drawn here. The script fills copies of one of them from `data`, so a face travels once and not once for every stat and teammate. */
-const line = (d: Stories, [i, j, on, off, sure]: Change) => { const [espn, pid, name, team] = d.men[i], [mateEspn, , mate] = d.men[j], n = off - on; return `<a class="tr" href="${pairHref(espn, mateEspn)}">${face(pid, team, 36)}<span class="nm"><b>${typo(name)}</b><small>without ${typo(mate)}</small></span><span><i class="vh">with: </i><u>${on}</u></span><span><i class="vh">without: </i><u>${off}</u></span><span class="x${sure ? "" : " un"}"><i class="vh">change: </i><u>${n > 0 ? "+" : n ? "−" : ""}${Math.abs(n)}</u><i class="vh">${sure ? "" : ", could be luck"}</i></span></a>`; };
-const data = (d: Stories) => JSON.stringify({ m: d.men.map(([espn, pid, name, team]) => [espn, name.replaceAll("'", "’"), poster({ pid, team }, 36, true, true)]), r: TABS.filter(([k]) => d.all[k].length).map(([k]) => d.all[k]) }).replaceAll("<", "\\u003c");
+/** The teammate under a name is his short name ("without Luka"): two full names fold to three lines at phone width. */
+const shorts = (d: Stories) => shortNames(d.men.map((m) => m[2]));
+const line = (d: Stories, [i, j, on, off, sure]: Change, short = shorts(d)) => { const [espn, pid, name, team] = d.men[i], [mateEspn, , full] = d.men[j], mate = short.get(full) ?? full, n = off - on; return `<a class="tr" href="${pairHref(espn, mateEspn)}">${face(pid, team, 36)}<span class="nm"><b>${typo(name)}</b><small>without ${typo(mate)}</small></span><span><i class="vh">with: </i><u>${on}</u></span><span><i class="vh">without: </i><u>${off}</u></span><span class="x${sure ? "" : " un"}"><i class="vh">change: </i><u>${n > 0 ? "+" : n ? "−" : ""}${Math.abs(n)}</u><i class="vh">${sure ? "" : ", could be luck"}</i></span></a>`; };
+const data = (d: Stories, short = shorts(d)) => JSON.stringify({ m: d.men.map(([espn, pid, name, team]) => [espn, name.replaceAll("'", "’"), poster({ pid, team }, 36, true, true), (short.get(name) ?? name).replaceAll("'", "’")]), r: TABS.filter(([k]) => d.all[k].length).map(([k]) => d.all[k]) }).replaceAll("<", "\\u003c");
 
 export function renderWith(d: Stories): string {
   const [first, ...rest] = d.stories, tabs = TABS.filter(([k]) => d.all[k].length);
@@ -41,7 +44,7 @@ ${tabs.length ? `<h2 class="t2">Every change</h2><p class="sub">Each team’s fo
 /** What the line over the table says for each heading, tap by tap. */
 const ORDERS = [["Highest with the teammate first", "Lowest with the teammate first"], ["Highest without the teammate first", "Lowest without the teammate first"], ["Biggest change first, up or down", "Biggest rise first", "Biggest drop first"]];
 const JS = `{const l=document.getElementById("wl");if(l){const O=${JSON.stringify(ORDERS)},{m:M,r:R}=JSON.parse(document.getElementById("wd").textContent),e=document.getElementById("we"),o=document.getElementById("wo"),b=[...document.getElementById("ws").children],h=[...document.getElementById("wh").querySelectorAll("button")],one=l.firstElementChild.cloneNode(true);let t=0,c=2,k=0,L=R[0],n=${FIRST};
-const row=([i,j,a,z,s])=>{const x=one.cloneNode(true),u=x.querySelectorAll("u"),d=z-a,g=x.lastElementChild;x.href="/pair/"+M[i][0]+"-"+M[j][0];x.firstElementChild.innerHTML=M[i][2];x.querySelector("b").textContent=M[i][1];x.querySelector("small").textContent="without "+M[j][1];u[0].textContent=a;u[1].textContent=z;u[2].textContent=(d>0?"+":d?"−":"")+Math.abs(d);g.className=s?"x":"x un";g.lastElementChild.textContent=s?"":", could be luck";return x};
+const row=([i,j,a,z,s])=>{const x=one.cloneNode(true),u=x.querySelectorAll("u"),d=z-a,g=x.lastElementChild;x.href="/pair/"+M[i][0]+"-"+M[j][0];x.firstElementChild.innerHTML=M[i][2];x.querySelector("b").textContent=M[i][1];x.querySelector("small").textContent="without "+M[j][3];u[0].textContent=a;u[1].textContent=z;u[2].textContent=(d>0?"+":d?"−":"")+Math.abs(d);g.className=s?"x":"x un";g.lastElementChild.textContent=s?"":", could be luck";return x};
 const io=new IntersectionObserver(x=>{if(!x.at(-1).isIntersecting||n>=L.length)return;l.append(...L.slice(n,n+${FIRST}).map(row));n+=${FIRST};io.unobserve(e);io.observe(e)},{rootMargin:"0px 0px 1600px"});io.observe(e);
 const v=([,,a,z])=>{const d=[a,z,z-a][c];return c==2?k?k==1?-d:d:-Math.abs(d):k?d:-d};
 const go=()=>{L=R[t].slice().sort((a,z)=>v(a)-v(z));n=${FIRST};l.replaceChildren(...L.slice(0,n).map(row));o.textContent=O[c][k];b.forEach((y,j)=>y.setAttribute("aria-pressed",String(j===t)));h.forEach((y,j)=>y.classList.toggle("on",j===c));io.unobserve(e);io.observe(e)};
