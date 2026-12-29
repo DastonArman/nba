@@ -6,7 +6,8 @@ import { FONT_PATH, fontFile } from "../src/font";
 import { STRIP_WIDTHS } from "../src/charts";
 import { notesOf, placed, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
 import { awardsNow } from "./award-world";
-import { buildPeople, mapSpots, peopleTick, plainKey, readPeople, playersHtml, smallMap, statsHtml, statsPage, teamsHtml, viewPage, changedTile, rimTile } from "../src/statspage";
+import { buildPeople, mapSpots, peopleTick, readPeople, playersHtml, smallMap, statsHtml, statsPage, teamsHtml, viewPage, changedTile, rimTile } from "../src/statspage";
+import { plainKey } from "../src/listfind";
 import { listsOf, missing, returning } from "../src/ranklists";
 import { sideOn, teamRatings } from "../src/teamrating";
 import { visitorRoutes } from "../src/visitor";
@@ -116,7 +117,7 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   ok(seen.match(/<tr data-o="/g)?.length === 30 && seen.includes("through Dec") && !/undefined|NaN|null/.test(seen), "the page lists thirty teams");
   ok(seen.match(/<svg viewBox="[^"]*" role="img"/g)?.length === STRIP_WIDTHS.length && seen.match(/data-a="/g)?.length === 30 * STRIP_WIDTHS.length && seen.indexOf('id="mp"') < seen.indexOf("All 30"), "the map comes first, drawn for every width");
   ok(/<nav class="tabs"[^>]*>(?:<a [^>]*>.*?<\/a>){4}<\/nav>/.test(html) && html.includes('href="/stats" class="on"') && /News<.*Stats<.*Ask</.test(html.slice(html.indexOf('<nav class="tabs"'))), "four tabs: Games, News, Stats, Ask");
-  ok(seen.includes('href="/team/t0"') && men.includes('href="/player/e1"') && men.indexOf("Best Man") < men.indexOf("Second Man") && !men.includes("Hot Fortnight") && [seen, men].every((h) => h.includes('class="back" href="/stats"')), "a team and a player open their own pages");
+  ok(seen.includes('href="/team/t0"') && men.includes('href="/player/e1"') && men.indexOf("Best Man") < men.indexOf("Second Man") && !men.slice(0, men.indexOf('<template id="bn">')).includes("Hot Fortnight") && [seen, men].every((h) => h.includes('class="back" href="/stats"')), "a team and a player open their own pages");
   ok(html.includes('"doncic oneal jr') && plainKey("Dönçić O'Neal Jr.") === "doncic oneal jr" && html.includes('"/player/e3"'), "a name is found without its accents and apostrophes");
   const lost = world(29); lost.stats.exec("DELETE FROM stat_latest WHERE entity_id = 4 AND entity_kind = 'team'"); await rankTick(lost.env, now); const part = (await (await viewPage(lost.env, "teams", now)).text()).replace(/<(script|style)[\s\S]*?<\/\1>/g, ""); ok(!part.includes('id="mp"') && part.match(/<tr data-o="/g)?.length === 30 && (await rankTick(lost.env, now)), "without the season numbers the list still shows, and the map is tried again");
   { const old = JSON.parse(JSON.stringify(c)); for (const t of old.teams) { delete t.o; delete t.d; } const h = await teamsHtml({ ...old, behind: false }).text(); ok(!(await statsHtml({ ...old, behind: false }, people).text()).includes("undefined") && !h.includes('id="mp"') && h.includes("All 30"), "a ranking saved before the points were kept shows no map, and nothing breaks"); }
@@ -124,6 +125,12 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
     const many: any = { ...people, of: 60, best: Array.from({ length: 60 }, (_, i) => ({ pid: 9000 + i, espn: `${i}`, name: `Man ${i}`, abbr: "T0", team: "1", epm: [6 - i / 10, i / 10, 6 - i / 5], place: [i + 1, 60 - i, i + 1] })) }, h = await playersHtml(c, many).text(), list = h.slice(h.indexOf('id="bp"'), h.indexOf('<template id="bt">')), rest = h.slice(h.indexOf('<template id="bt">'), h.indexOf("</template>", h.indexOf('id="bt"')));
     ok(list.match(/<li /g)?.length === 25 && rest.match(/<li /g)?.length === 35 && h.includes('data-o="1,60,1"') && list.match(/<em[ >]/g)?.length === 75 && h.includes("dunksandthrees.com") && !/Show \d+ more/.test(h), "the players: 25 drawn, the rest by scrolling, no button, and the source is named");
     w.kb.prepare("UPDATE kb_report SET value = ? WHERE key = 'stats:people'").run(JSON.stringify({ ...people, v: 2 })); const old = await readPeople(w.env, later); ok(old?.players.length === 5 && old.best.length === 0 && (await peopleTick(w.env, new Date("2026-12-20T13:13:00Z"))) === true, "a list saved by the version before still finds names, and is replaced within minutes"); }
+  { // narrowing the list: every line carries his names and his team, in plain letters, and someone without the minutes can still be typed
+    const h = await playersHtml(c, { ...people, players: [...people.players, ["e77", "Dönçić O'Neal", "T1"]] } as any).text(), key = (name: string) => new RegExp(`data-t="([^"]*)" data-k="([^"]*)"(?:(?!</li>).)*<b>${name}</b>`, "s").exec(h);
+    const best = key("Best Man"), few = key("Dönçić O&#39;Neal"), waiting = h.slice(h.indexOf('<template id="bn">'), h.indexOf('<p id="bz"'));
+    ok(best?.[1] === "T0" && best[2].startsWith("best man") && best[2].endsWith(" t0"), "a line in the list knows his name and his team", best?.slice(1)); ok(few?.[1] === "T1" && few[2].startsWith("doncic oneal"), "accents and apostrophes don't matter when typing", few?.slice(1));
+    ok(waiting.includes("Too few minutes") && waiting.includes("Hot Fortnight") && !waiting.includes("Best Man") && !waiting.includes("data-o="), "a man without the minutes waits apart, with no place and no number");
+    ok(h.match(/data-pick="/g)?.length === 31 && h.match(/data-pick="[^"]*" aria-pressed="true"/g)?.join() === 'data-pick="" aria-pressed="true"', "all thirty teams can be picked, and none is at first"); }
   { // practice run for taking EPM out (docs/sources.json): the tab, the rankings and the search go on, only the best players are gone
     const cut = world(29); cut.stats.exec("DELETE FROM stat_latest WHERE source = 'dunksandthrees'; DELETE FROM snapshots WHERE source = 'dunksandthrees'"); await rankTick(cut.env, now); await peopleTick(cut.env, new Date("2026-12-20T12:03:00Z"));
     const [tab, teams, players] = await Promise.all([statsPage(cut.env, now), viewPage(cut.env, "teams", now), viewPage(cut.env, "players", now)].map(async (r) => bare(await (await r).text()))), p = await readPeople(cut.env, now);
