@@ -591,12 +591,12 @@
    "name": "Finding the right passages",
    "kind": "data",
    "state": "not checked",
-   "next": "Read the first real list of a team's players since the fix. Then find out why one of the Bulls question's four searches took over 15 seconds and was dropped; the others listed took 4 to 9 seconds in all.",
+   "next": "Read the first real list of a team's players since the fix. Then try a faster ranking model on saved questions: ranking is most of a search's time (needs his OK, it costs money).",
    "files": ["src/kbevidence.ts", "src/kbpassages.ts", "src/kbembed.ts", "src/kbtools.ts", "src/kbstats.ts", "src/kbcite.ts", "src/kbnames.ts", "src/contract.ts", "src/ask.ts"],
    "pages": ["/api/search"],
    "tests": ["scripts/embed-test.ts", "scripts/contract-test.ts", "scripts/answerpack-test.ts"],
    "checked": "2026-12-29",
-   "proof": "Listed his last 15 saved questions with their times, and read the passages behind four of them. Two asked for a list of one team's players (\"Top 10 raptors this season\", \"top 5 playesr on the bulls\"): both were given takes on Giannis, Luka and other teams' stars, about 40 of the Bulls' 94 passages. The candidates are now that team's roster, with takes, minutes, points and EPM for each; tests in answerpack-test. The Dolan question was fixed Dec 27: the passage was found, but not picked."
+   "proof": "Listed his last 15 saved questions with their times, and read the passages behind four of them. Two asked for a list of one team's players (\"Top 10 raptors this season\", \"top 5 playesr on the bulls\"): both were given takes on Giannis, Luka and other teams' stars, about 40 of the Bulls' 94 passages. The candidates are now that team's roster, with takes, minutes, points and EPM for each; tests in answerpack-test. The Dolan question was fixed Dec 27: the passage was found, but not picked. Dec 29: where a search's time goes, on 100 timed ones: half took over 5.3 seconds, 3.8 of them waiting for the model that ranks the passages (12 at worst). That model had 12 seconds of its own inside a 15-second search, so a slow one could lose every passage found, the likely reason one Bulls search came back empty. Now it stops in time and the passages come back in plain order."
   },
   {
    "id": "connector",
