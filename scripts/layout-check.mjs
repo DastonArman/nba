@@ -23,7 +23,7 @@ const find = () => {
     if (x > 2 && y > Math.min(a.r.height, b.r.height) * 0.3) out.push(`overlap: "${a.t}" and "${b.t}"`);
   }
   // a row wider than the box it sits in: its last piece ends up in the margin or past it
-  for (const e of document.body.querySelectorAll("*")) if (!e.closest("svg,dialog:not([open])") && e.clientWidth > 40 && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display === "flex" && e.clientHeight < 120 && getComputedStyle(e).overflowX === "visible" && e.checkVisibility()) out.push(`too wide for its row: "${e.innerText.trim().replace(/\s+/g, " ").slice(0, 40)}"`);
+  for (const e of document.body.querySelectorAll("*")) if (!e.closest("svg,dialog:not([open])") && e.clientWidth > 40 && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display === "flex" && e.clientHeight < 120 && getComputedStyle(e).overflowX === "visible" && e.checkVisibility()) out.push(`too wide for its row by ${e.scrollWidth - e.clientWidth} px: "${e.innerText.trim().replace(/\s+/g, " ").slice(0, 40)}"`);
   return [...new Set(out)];
 };
 
