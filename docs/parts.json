@@ -561,7 +561,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "The Jeremiah Fears report (Dec 27) read in full on screen: 33 s, 4 cents, good answer first. Code review Dec 28: an injury line naming a game two to four days ahead was marked as already played (9 of 941 saved lines name one); the game is now dated from its report, with tests. Same review, later: \"this season\" started in the future from Sept 1 to Oct 19 (now October opens a season, as in the stats database), and one line dropped by the checker renumbered every later list in the answer as one; both fixed with tests. Evidence review Dec 29: \"that we should be watching now\" was read as a question about his own team, so a league top 10 was drawn from the Rockets roster (run 126, 1 of 18 real questions); a general \"we\" before watch, follow or keep an eye on no longer counts, with his question in the test. Same review, his card \"Free fixes plus a second search\" (Dec 29): behind jobs_settings chat_reach (off until he has seen a before and after), a team question also reads takes filed under its nine most-played players, the fixed \"sustainable or shooting luck\" search runs only when the question asks that, a search keeps at most 3 hits from one show, and a second round of up to 3 searches is written after one line of each first result is read (about 0.3 cents). One real before and after (runs 127 and 128, \"How have the rockets changed this season?\", Dec 29): one show's share of search hits fell from 64% to 35%, the second round added 25 passages on the defense for 0.05 cents and 4.7 s, and picked passages from Steve Jones, Tim Legler and Adam Mares went from 0 to 7; cost 8.8 against 8.7 cents, 47 against 40 s. His card the same night: \"Turn on now\" (chat_reach = 1). The players lookup had moved little (87 of about 680 turns gathered), so rated takes on a team's players now get ten places of their own; that part has not been seen on a real question yet. His card \"Add box scores\" (Dec 29), after he asked why two players were missing from a top 10 \"over the last 2 weeks\": a list of the best with a window now also considers the 25 best by game score in it and the 8 furthest above their own season, and the writer gets each one's minutes, points, rebounds, assists and TS% (src/answerform.ts; one read of about 40 ms, no model). Checked against the live games of Dec 15 to 28 (101 games): Flagg, Wembanyama, Doncic, Sengun and Booker lead, and Booker, Harden and Bane, missed before, are in. Not yet seen in a real answer.",
+   "proof": "The Jeremiah Fears report (Dec 27) read in full on screen: 33 s, 4 cents, good answer first. Code review Dec 28: an injury line naming a game two to four days ahead was marked as already played (9 of 941 saved lines name one); the game is now dated from its report, with tests. Same review, later: \"this season\" started in the future from Sept 1 to Oct 19 (now October opens a season, as in the stats database), and one line dropped by the checker renumbered every later list in the answer as one; both fixed with tests. Evidence review Dec 29: \"that we should be watching now\" was read as a question about his own team, so a league top 10 was drawn from the Rockets roster (run 126, 1 of 18 real questions); a general \"we\" before watch, follow or keep an eye on no longer counts, with his question in the test. Same review, his card \"Free fixes plus a second search\" (Dec 29): behind jobs_settings chat_reach (off until he has seen a before and after), a team question also reads takes filed under its nine most-played players, the fixed \"sustainable or shooting luck\" search runs only when the question asks that, a search keeps at most 3 hits from one show, and a second round of up to 3 searches is written after one line of each first result is read (about 0.3 cents). One real before and after (runs 127 and 128, \"How have the rockets changed this season?\", Dec 29): one show's share of search hits fell from 64% to 35%, the second round added 25 passages on the defense for 0.05 cents and 4.7 s, and picked passages from Steve Jones, Tim Legler and Adam Mares went from 0 to 7; cost 8.8 against 8.7 cents, 47 against 40 s. His card the same night: \"Turn on now\" (chat_reach = 1). The players lookup had moved little (87 of about 680 turns gathered), so rated takes on a team's players now get ten places of their own; that part has not been seen on a real question yet. Since Dec 29 the second round is written while the first search is still being ranked, which should save about 2 s (an estimate from the saved times); it no longer sees that one search's ten hits, and any it finds again only move up. His card \"Add box scores\" (Dec 29), after he asked why two players were missing from a top 10 \"over the last 2 weeks\": a list of the best with a window now also considers the 25 best by game score in it and the 8 furthest above their own season, and the writer gets each one's minutes, points, rebounds, assists and TS% (src/answerform.ts; one read of about 40 ms, no model). Checked against the live games of Dec 15 to 28 (101 games): Flagg, Wembanyama, Doncic, Sengun and Booker lead, and Booker, Harden and Bane, missed before, are in. Not yet seen in a real answer.",
    "next": "Read the saved record of his next team question: how many takes on the team's players were gathered and picked. Then ask the same five real questions again each month and compare, so a slow decline shows.",
    "files": ["src/answer*.ts", "src/chat.ts"],
    "pages": ["/api/chat"],
@@ -692,8 +692,8 @@
    "state": "meets",
    "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Not switched on yet (jobs_settings accounts). 110 tests: 20 people at once on a link for 3 let in 3, 12 kinds of false note from Google refused, a friend finds nothing at any private page. The whole way in was walked in Chromium on a local copy with a pretend Google: link, question, waiting, let in, removed, deleted.",
-   "next": "Real Google and a real iPhone, from Safari and from the home screen app: neither has been tried. Then the welcome an invited friend sees, which is his to pick.",
+   "proof": "Not switched on yet (jobs_settings accounts; try = only someone who opened one of his links). 135 tests: 20 people at once on a link for 3 let in 3, 12 kinds of false note from Google refused, a friend finds nothing at any private page. The whole way in was walked in Chromium on a local copy with a pretend Google: link, question, waiting, let in, removed, deleted.",
+   "next": "Real Google and a real iPhone, from Safari and from the home screen app: neither has been tried, nor has leaving Instagram or Messenger for Safari. Then the welcome an invited friend sees, which is his to pick.",
    "files": ["src/people.ts", "src/google.ts", "src/signin.ts"],
    "pages": ["/join", "/privacy"],
    "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs"]
@@ -892,12 +892,12 @@
    "name": "Finding the right passages",
    "kind": "data",
    "state": "not checked",
-   "next": "Read the first real list of a team's players since the fix. Then try a faster ranking model on saved questions: ranking is most of a search's time (needs his OK, it costs money).",
+   "next": "Read the first real list of a team's players since the fix. Read s1_total and s1_rerank in the saved record of the next real questions: the time per search is kept now. Then try a faster ranking model on saved questions (needs his OK, it costs money).",
    "files": ["src/kbevidence.ts", "src/kbpassages.ts", "src/kbembed.ts", "src/kbtools.ts", "src/kbstats.ts", "src/kbcite.ts", "src/kbnames.ts", "src/contract.ts", "src/ask.ts"],
    "pages": ["/api/search"],
    "tests": ["scripts/embed-test.ts", "scripts/contract-test.ts", "scripts/answerpack-test.ts"],
    "checked": "2026-12-29",
-   "proof": "Listed his last 15 saved questions with their times, and read the passages behind four of them. Two asked for a list of one team's players (\"Top 10 raptors this season\", \"top 5 playesr on the bulls\"): both were given takes on Giannis, Luka and other teams' stars, about 40 of the Bulls' 94 passages. The candidates are now that team's roster, with takes, minutes, points and EPM for each; tests in answerpack-test. The Dolan question was fixed Dec 27: the passage was found, but not picked. Dec 29: where a search's time goes, on 100 timed ones: half took over 5.3 seconds, 3.8 of them waiting for the model that ranks the passages (12 at worst). That model had 12 seconds of its own inside a 15-second search, so a slow one could lose every passage found, the likely reason one Bulls search came back empty. Now it stops in time and the passages come back in plain order."
+   "proof": "Listed his last 15 saved questions with their times, and read the passages behind four of them. Two asked for a list of one team's players (\"Top 10 raptors this season\", \"top 5 playesr on the bulls\"): both were given takes on Giannis, Luka and other teams' stars, about 40 of the Bulls' 94 passages. The candidates are now that team's roster, with takes, minutes, points and EPM for each; tests in answerpack-test. The Dolan question was fixed Dec 27: the passage was found, but not picked. Dec 29: where a search's time goes, on 100 timed ones: half took over 5.3 seconds, 3.8 of them waiting for the model that ranks the passages (12 at worst). That model had 12 seconds of its own inside a 15-second search, so a slow one could lose every passage found, the likely reason one Bulls search came back empty. Now it stops in time and the passages come back in plain order. Dec 29, later: 12 real Deep questions since Dec 25 took 21 s to the first words and 33 s in all (medians), 8 s of it finding passages. On a traced one, looking up two players' names held the database for 2.4 s while nothing else could run; the same lookup now takes 16 to 21 ms instead of 138 to 164 (7 names on the live library, same answers each time). An answer's searches also stopped looking up counts they throw away, read the speakers once and turn a query into numbers once."
   },
   {
    "id": "connector",
@@ -1381,6 +1381,72 @@
      "day": "2026-12-29",
      "words": "But maybe we don't need change column if we color both columns",
      "about": "that table, right after his pick \"3. Color on both columns\""
+    }
+   ]
+  },
+  {
+   "id": "changed",
+   "name": "Changed most since last season",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/changed"
+   ],
+   "files": [
+    "src/changed.ts",
+    "src/changedpage.ts",
+    "src/changetable.ts"
+   ],
+   "tests": [
+    "scripts/changed-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 29: the rules ran on real numbers for both seasons; the six stories and the first rows of each stat were read by eye. What luck alone does was measured on 268 players.",
+   "estimates": [
+    {
+     "what": "Shots created is an estimate from box scores, by Ben Taylor's formula.",
+     "since": "2026-12-29"
+    }
+   ],
+   "next": "Look again after 45 games: with more games luck is smaller, so REAL can come down.",
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "1. Stories first",
+     "about": "the card with a list only beside it"
+    }
+   ]
+  },
+  {
+   "id": "rim",
+   "name": "Rim defense: the list of centers, and the lines on a center’s page",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/rim",
+    "/player/ID"
+   ],
+   "files": [
+    "src/rim.ts",
+    "src/rimpage.ts"
+   ],
+   "tests": [
+    "scripts/rim-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count.",
+   "estimates": [],
+   "next": "Compare the saved list with the 37 centers of scripts/fixtures/rim-dec28.csv once every game has been read.",
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "I’m sure we can expand rim defense to encompass more than of / off, if we look at how our experts use rim protection stats",
+     "about": "on the first mock"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "The league table titles aren’t clear tho, need to be updated, and make sure matches styling in other stats pages",
+     "about": "on the league list; he then picked the headings Opponents at the rim and His own"
     }
    ]
   },

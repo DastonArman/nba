@@ -65,12 +65,14 @@ export async function moreSearches(env: Env, question: string, plan: Plan, found
 export async function researchFor(env: Env, plan: Plan, question = "", rerank?: string): Promise<AnswerPack> {
   const q = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
   plan = { ...plan, change: !!plan.change && comparesPast(question), offcourt: !!plan.offcourt && asksBroadly(plan, question) };
+  const waits: Record<string, number> = {}; let nth = 0; // where each search's time went, kept with the answer
   const pack = await within(RESEARCH_MS, buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
     more: plan.reach && question ? (found) => moreSearches(env, question, plan, found) : undefined,
-    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(plan.reach ? { per_show: 3 } : {}), ...(rerank ? { rerank_variant: rerank } : o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false, SEARCH_MS))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
+    search: async (query, o) => { const me = `s${++nth}`, r = (await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(plan.reach ? { per_show: 3 } : {}), ...(rerank ? { rerank_variant: rerank } : o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false, SEARCH_MS))) as any; for (const k of ["total", "rerank", "entity_work"]) if (r.timings_ms?.[k] != null) waits[`${me}_${k}`] = r.timings_ms[k]; return r.hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })); },
   }));
+  Object.assign(pack.ms, waits);
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
   const tx = Date.now(), tick = <T>(k: string, p: Promise<T | null>) => p.then((v) => { pack.ms[`x_${k}`] = Date.now() - tx; return v; });

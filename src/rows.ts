@@ -5,6 +5,8 @@ import type { LiveGame, Side } from "./live";
 const NICK: Record<string, string> = { Timberwolves: "Wolves", "Trail Blazers": "Blazers", Cavaliers: "Cavs", Mavericks: "Mavs" };
 /** The team name fans say, short enough for a phone. */
 export const nick = (t: Pick<Side, "short">) => NICK[t.short] ?? t.short;
+/** The same from a team's full name: "Portland Trail Blazers" is the Blazers. */
+export const teamNick = (club: string) => nick({ short: club.replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, "") });
 export const inksOf = (g: Pick<LiveGame, "home" | "away">) => inks({ short: g.home.short, color: g.home.color, alt: g.home.alt }, { short: g.away.short, color: g.away.color, alt: g.away.alt });
 /** Seconds in the whole game, so a live line stops partway across and overtime still fits. */
 export const wholeGame = (last: number) => (last <= 2880 ? 2880 : 2880 + 300 * Math.ceil((last - 2880) / 300));

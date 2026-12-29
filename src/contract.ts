@@ -79,7 +79,7 @@ const GROUPS = new Map<string, string[]>();
 for (const l of WORDS.split("\n")) { const [right, heard] = l.split("="), all = [right, ...heard.split(" ")]; for (const w of all) GROUPS.set(w, w === right ? all : [w, right]); }
 export const expandTerms = (terms: string[]): string[] => (terms.length ? [...new Set(terms.flatMap((t) => [t, ...(GROUPS.get(t) ?? [])]))].slice(0, 24) : terms);
 
-export interface SegmentParams extends SearchParams { speaker?: string; include_banter?: boolean; exclude_segment_ids?: number[] }
+export interface SegmentParams extends SearchParams { speaker?: string; include_banter?: boolean; exclude_segment_ids?: number[]; /** Only the results: how fresh the library is and what it lacks are not looked up. */ bare?: boolean }
 
 /** Heuristic: a turn that relays someone else's words ("Doc Rivers talked about this on ...", "Shams reported that ..."). Returns the named person, or "someone else" when the pattern matches without a clear name. Hint only: read the turn before crediting the speaker. */
 const RELAY_RE = /\b((?:[A-Z][a-z'’.-]+)(?: [A-Z][a-z'’.-]+){0,2}) (?:talked about (?:this|that|it)|said|told|wrote|reported|mentioned|tweeted|posted|noted|texted|(?:was|were) saying) (?:this |that |on |in |to |about |earlier|last|the )/;
@@ -95,7 +95,7 @@ interface SegRow { id: number; text: string; speaker: string | null; probably: n
 /** Segments first (speaker-credited, ads and banter off by default). Falls back to unattributed text chunks only when no segment matches. */
 export async function searchSegments(env: Env, p: SegmentParams): Promise<Envelope<SegmentResult>> {
   const limit = clampLimit(p.limit), offset = decodeCursor(p.cursor);
-  const base = await meta(env);
+  const base = p.bare ? { as_of: null, pending: [] as string[] } : await meta(env);
   const terms = expandTerms(searchTerms(p.query));
   const empty = { ...base, searched: 0, returned: 0, next: null, fallback: null, results: [] };
   if (!terms.length) return empty;

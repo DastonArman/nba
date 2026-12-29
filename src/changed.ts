@@ -1,0 +1,73 @@
+/**
+ * Who changed most since last season, for /stats/changed (src/changedpage.ts): six stories, each with its own lesson, and every change behind them. Daston's pick "1. Stories first", Dec 29 2026.
+ * Rules, never a model, and nothing is worked out twice: the numbers and percentiles are the saved seasons' (`season_marks`, stats/src/seasonmarks.ts). Points and shots created are per 75 possessions; offensive load is a share.
+ * Only players with regular minutes in both seasons and `GAMES` games this season. Nobody is in two stories, and none says why he changed: we don't know that.
+ *
+ * LUCK, measured Dec 29 2026 on 268 players' odd and even games: at 28 games against a full season, a change that is nothing but luck is typically 1.7 points, 1.9 of offensive load and .6 shots created (.8 to 1 for playmakers). `REAL` is about twice that.
+ * The table has everyone and shows the ones below it gray. Saved in `kb_report` key `changed:latest`.
+ */
+import type { Env } from "./ingest";
+import { seasonOf } from "./live";
+import { seasonBefore } from "./pairs";
+import { teamNick } from "./rows";
+import { MARKS_V } from "../stats/src/seasonmarks";
+
+const KEY = "changed:latest";
+/** Raise when a rule or what is saved changes. */
+export const CHANGED_V = 1;
+export const TRACKED = ["pts", "load", "made"] as const;
+export type Tracked = (typeof TRACKED)[number];
+export const REAL: Record<Tracked, number> = { pts: 4, load: 4, made: 2 };
+const GAMES = 15;
+
+/** One man's season: the number and its percentile among that season's regulars. */
+export type Year = Record<Tracked, [n: number, p: number]>;
+export interface TwoYears { espn: string; pid: number; name: string; team: string; nick: string; /** last season's team, when he has moved since */ from: string; was: Year; now: Year }
+export interface Shift { espn: string; pid: number; name: string; team: string; from: string; title: string; stat: Tracked; was: number; now: number; /** his place in the league now, for points */ place: number | null }
+export type ChangedMan = [espn: string, pid: number, name: string, team: string, nick: string, from: string];
+export interface Changed { v: number; sig: string; season: string; through: string; stories: Shift[]; men: ChangedMan[]; all: Record<Tracked, [man: number, was: number, now: number, sure: 0 | 1][]> }
+
+const by = (m: TwoYears, k: Tracked) => m.now[k][0] - m.was[k][0], shown = (m: TwoYears, k: Tracked) => Math.round(m.now[k][0]) - Math.round(m.was[k][0]);
+export const isShift = (m: TwoYears, k: Tracked): boolean => Math.abs(by(m, k)) >= REAL[k];
+
+/** `rates`: every regular's points per 75 this season, for a place in the league; also men who weren't regulars last season. */
+export function changedOf(men: TwoYears[], rates: { pid: number; pts: number }[]): Pick<Changed, "stories" | "men" | "all"> {
+  const out: Shift[] = [], led = new Set<string>();
+  const tell = (stat: Tracked, up: boolean, title: (name: string) => string, fits: (was: number, now: number) => boolean) => {
+    const m = men.filter((x) => !led.has(x.espn) && isShift(x, stat) && by(x, stat) > 0 === up && fits(x.was[stat][1], x.now[stat][1])).sort((a, b) => (up ? by(b, stat) - by(a, stat) : by(a, stat) - by(b, stat)))[0]; if (!m) return;
+    led.add(m.espn); out.push({ espn: m.espn, pid: m.pid, name: m.name, team: m.team, from: m.from, title: title(m.name), stat, was: Math.round(m.was[stat][0]), now: Math.round(m.now[stat][0]), place: stat === "pts" && rates.length ? 1 + rates.filter((r) => r.pid !== m.pid && r.pts > m.now.pts[0]).length : null });
+  };
+  // into the top few percent, from outside the top tenth
+  tell("pts", true, (a) => `${a} scores like a star now`, (was, now) => now >= 96 && was < 90);
+  tell("load", true, (a) => `${a} runs the offense now`, (was, now) => now >= 95 && was < 90);
+  tell("load", false, (a) => `${a} has a smaller role`, (was) => was >= 80);
+  tell("pts", true, (a) => `${a} became a scorer`, (was, now) => now >= 75 && was < 75);
+  tell("made", true, (a) => `${a} sets up more teammates`, (_, now) => now >= 75);
+  tell("pts", false, (a) => `${a} scores a lot less`, (was) => was >= 80);
+  const all = Object.fromEntries(TRACKED.map((k) => [k, men.map((m, i) => ({ m, i })).sort((a, b) => Math.abs(shown(b.m, k)) - Math.abs(shown(a.m, k)) || Math.abs(by(b.m, k)) - Math.abs(by(a.m, k))).map(({ m, i }) => [i, Math.round(m.was[k][0]), Math.round(m.now[k][0]), isShift(m, k) ? 1 : 0])])) as Changed["all"];
+  return { stories: out, men: men.map((m) => [m.espn, m.pid, m.name, m.team, m.nick, m.from]), all };
+}
+
+const pick = (k: Tracked, i: 0 | 2) => `json_extract(data,'$.s.${k}[${i}]') ${k}, json_extract(data,'$.s.${k}[1]') ${k}_p`;
+type Raw = Record<Tracked | `${Tracked}_p`, number> & { pid: number; season: string; gp: number };
+const year = (r: Raw): Year => ({ pts: [r.pts, r.pts_p], load: [r.load, r.load_p], made: [r.made, r.made_p] });
+/** Cron: twice an hour, and only when a season has been worked out again or somebody has changed teams. */
+export async function changedTick(env: Env, now = new Date()): Promise<"" | "built"> {
+  const db = env.STATS_DB; if (!db || now.getUTCMinutes() % 30 !== 14) return ""; const season = seasonOf(now), before = seasonBefore(season);
+  const [from, had, P] = await Promise.all([db.prepare("SELECT season, made_from f, (SELECT MAX(source_as_of) FROM snapshots WHERE snapshot_id = CAST(substr(made_from, instr(made_from,'/') + 1) AS INTEGER)) d FROM season_marks WHERE season IN (?,?) AND player_id = 0 AND made_from LIKE ? ORDER BY season DESC").bind(season, before, `${MARKS_V}/%`).all<{ season: string; f: string; d: string | null }>(),
+    env.DB.prepare("SELECT json_extract(value,'$.sig') s FROM kb_report WHERE key = ?").bind(KEY).first<{ s: string }>(),
+    db.prepare("SELECT p.player_id pid, p.espn_id espn, p.name, p.team_espn_id team, t.name club FROM players p JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1 AND p.espn_id IS NOT NULL ORDER BY p.player_id").all<{ pid: number; espn: string; name: string; team: string; club: string }>()]);
+  if (from.results.length !== 2) return "";
+  const sig = `${CHANGED_V}:${from.results.map((r) => r.f).join(":")}:${P.results.reduce((h, p) => (Math.imul(h, 31) + p.pid * 101 + +p.team) | 0, 7)}`; if (had?.s === sig) return "";
+  const [M, T] = await Promise.all([db.prepare(`SELECT player_id pid, season, json_extract(data,'$.gp') gp, ${pick("pts", 2)}, ${pick("load", 0)}, ${pick("made", 2)} FROM season_marks WHERE season IN (?,?) AND player_id > 0 AND json_extract(data,'$.regular') = 1`).bind(season, before).all<Raw>(),
+    db.prepare("SELECT p.player_id pid, t.espn_id team, t.name club FROM player_teams p JOIN teams t ON t.team_id = p.team_id WHERE p.season = ? ORDER BY p.minutes").bind(before).all<{ pid: number; team: string; club: string }>()]);
+  const then = new Map(M.results.filter((r) => r.season === before).map((r) => [r.pid, r])), here = new Map(M.results.filter((r) => r.season === season).map((r) => [r.pid, r])), old = new Map(T.results.map((r) => [r.pid, r])); // the last one is where he played most
+  const men = P.results.flatMap((p): TwoYears[] => { const a = then.get(p.pid), b = here.get(p.pid), o = old.get(p.pid); if (!a || !b || b.gp < GAMES) return [];
+    const x = { was: year(a), now: year(b) }; if ([...Object.values(x.was), ...Object.values(x.now)].some(([n, q]) => typeof n !== "number" || typeof q !== "number")) return [];
+    return [{ espn: String(p.espn), pid: p.pid, name: p.name, team: String(p.team), nick: teamNick(p.club), from: o && String(o.team) !== String(p.team) ? teamNick(o.club) : "", ...x }]; });
+  if (!men.length) return "";
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ v: CHANGED_V, sig, season, through: from.results[0].d ? new Date(Date.parse(from.results[0].d.slice(0, 10)) - 86400_000).toISOString().slice(0, 10) : "", ...changedOf(men, [...here.values()].map((r) => ({ pid: r.pid, pts: r.pts }))) } satisfies Changed)).run(); return "built";
+}
+export async function readChanged(env: Env, now = new Date()): Promise<Changed | null> {
+  const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), d: Changed | null = r ? JSON.parse(r.value) : null; return d && d.v === CHANGED_V && d.season === seasonOf(now) ? d : null;
+}

@@ -44,7 +44,8 @@ const setup = () => {
 const args = process.argv.slice(2), self = args[0] === "--self", pages = self ? [fileURLToPath(new URL("fixtures/tap-shift.html", import.meta.url))] : args;
 if (!pages.length) { console.log("Give it a page."); process.exit(2); }
 const browser = await launch(), found = new Map(); let taps = 0;
-await Promise.all([320, 390].flatMap((width) => pages.map(async (p) => {
+// At most 16 pages at a time: all of them at once (136 on Dec 29 2026) made Safari's engine take over 30 seconds to open the last ones, which failed the check for no fault of the page
+const jobs = [320, 390].flatMap((width) => pages.map((p) => [width, p])), check = async ([width, p]) => {
   const page = await browser.newPage({ viewport: { width, height: 740 }, hasTouch: true, reducedMotion: "reduce" }), url = /^https?:/.test(p) ? p : pathToFileURL(p).href;
   const open = async () => { await visit(page, url); await page.evaluate(setup); };
   await open(); const n = await page.evaluate(() => __tap.count());
@@ -57,7 +58,8 @@ await Promise.all([320, 390].flatMap((width) => pages.map(async (p) => {
     if (bad.length || c.kind === "switch" || page.url() !== url) await open();
   }
   await page.close();
-})));
+};
+await Promise.all(Array.from({ length: 16 }, async () => { for (let j; (j = jobs.shift()); ) await check(j); }));
 await browser.close();
 for (const [k, w] of found) console.log(`${k} (${[...w].join(", ")} px)`);
 if (self) {
