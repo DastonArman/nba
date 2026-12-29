@@ -2,6 +2,46 @@
  "bar": 1,
  "parts": [
   {
+   "id": "alerts",
+   "name": "Phone alerts: clutch time in marked games, 45 points, comebacks from 25 down",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "if it gets noisy or anything, I'm going to immediately turn it off and never turn it back on. So it has to be very judicious from the start to earn the spot on my phone",
+     "about": "the bar for any alert"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "2. Every marked game (card)",
+     "about": "how many clutch alerts, over the first one a night (recommended)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "2. That, plus wild comebacks (card)",
+     "about": "what counts as historic, over 45 points alone (recommended)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1. Just the score (card)",
+     "about": "the words"
+    }
+   ],
+   "proof": "Switched off (jobs_settings alerts). Replayed over all 478 games to Dec 27 2026, looking once a minute: about 7 a week, 3 on the busiest night, 24 quiet nights of 65. Encryption matches the example in RFC 8291. Never yet received on a real iPhone.",
+   "estimates": [{"what": "The counts: which games were marked before Dec 27 2026 is a stand-in, the top third of a night by records", "since": "2026-12-29"}],
+   "pages": ["/api/alerts"],
+   "next": "One real alert on his iPhone before the switch goes on: one open report (WebKit 319865) has Apple accepting alerts and never showing them. After two weeks, count what rang and how many he opened.",
+   "files": [
+    "src/alerts.ts",
+    "src/push.ts"
+   ],
+   "tests": [
+    "scripts/alerts-test.ts"
+   ]
+  },
+  {
    "id": "app",
    "name": "App feel: home screen icon, full screen, no reloads",
    "kind": "page",

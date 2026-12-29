@@ -10,3 +10,7 @@ DELETE FROM usage_log;
 DELETE FROM usage_answers;
 DELETE FROM taste_runs;
 DELETE FROM taste_packs;
+DROP TABLE IF EXISTS alert_phones; -- the addresses and keys that let the site ring a phone
+DROP TABLE IF EXISTS alerts_sent;
+DROP TABLE IF EXISTS alert_open;
+DROP TABLE IF EXISTS push_keys;

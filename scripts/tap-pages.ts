@@ -3,7 +3,8 @@ import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { renderBrief, BRIEF_CSS } from "../src/brief";
-import { askPage, questionPage } from "../src/chatui";
+import { accountPage, askPage, questionPage } from "../src/chatui";
+import { alertPanel } from "../src/alerts";
 import { startFrom } from "../src/askstart";
 import { askFixture } from "./ask-fixture";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
@@ -43,12 +44,14 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   const night = { ...today, margins: new Map([["401900100", 3], ["401900101", 6], ["401900102", 9], ["401900103", 2], ["401900104", -14], ["401900105", 4]]), picks: new Map([...today.picks, ...on.map((g, i) => [g.row.id, { ...today.picks.get(games[1].id)!, score: 30, pick: !i }] as const)]) } as Today;
   const best = bestTonight([{ ...live, period: 4, clock: "4:00" }], { by: Object.fromEntries(live.players.map((p, i) => [p.id, Array.from({ length: 30 }, (_, k) => (k * 7 + i) % 14)])), faces: Object.fromEntries(live.players.map((p, i) => [p.id, [403, 244, 113, 3][i % 4]])) }, new Date()); if (!best) throw new Error("no best performances drawn");
   // the morning after, with marks on it: two surprises (one they disagreed on) and quiet games
-  const db = new DatabaseSync(":memory:"), stmt = (sql: string, a: any[] = []): any => ({ bind: (...b: any[]) => stmt(sql, b), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }) }), env = { DB: { prepare: (q: string) => stmt(q) } } as any;
+  const db = new DatabaseSync(":memory:"), stmt = (sql: string, a: any[] = []): any => ({ bind: (...b: any[]) => stmt(sql, b), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => db.prepare(sql).run(...a) }), env = { DB: { prepare: (q: string) => stmt(q) } } as any;
   for (const q of [...REPORT_DDL, "CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)", "INSERT INTO jobs_settings VALUES ('game_story','on')", "CREATE TABLE pregame_estimates (event_id TEXT, margin REAL, facts TEXT)", "CREATE TABLE game_taps (event_id TEXT, who TEXT, tap INTEGER)"]) db.exec(q);
   ([[30, { daston: 1 }], [-30, { daston: -1, deanna: 1 }], [30, {}], [-14, { daston: 1 }], [-14, { daston: -1 }], [-14, { daston: 1, deanna: 1 }], [-14, { deanna: 1, daston: -1 }], [-14, {}]] as const).forEach(([margin, taps], i) => { const id = `40190020${i}`, k = (2 * i) % (T.length - 1), g = { ...done, id, period: i === 4 ? 5 : done.period, home: { ...done.home, ...T[k], score: done.home.score }, away: { ...done.away, ...T[k + 1], score: done.away.score } };
     db.prepare("INSERT INTO game_reports(event_id,v,status,night,home,away,saved_at,facts) VALUES (?,2,'ok','2026-12-26','A','B',0,?)").run(id, JSON.stringify({ ...g, night: "2026-12-26" })); db.prepare("INSERT INTO pregame_estimates VALUES (?,?,?)").run(id, margin, JSON.stringify({ rating: { home: 5, away: -2 }, lost: { home: 0, away: 0 } })); for (const [who, t] of Object.entries(taps)) db.prepare("INSERT INTO game_taps VALUES (?,?,?)").run(id, who, t); });
   const last = await lastNight(env, "2026-12-27", false, "daston"); if (!last.includes(">Last night<")) throw new Error("no last night drawn");
+  db.exec("INSERT INTO jobs_settings VALUES ('alerts','on')");
   const pages: Record<string, Response> = {
+    account: accountPage({ id: "daston", name: "Daston" }, [{ id: "daston", name: "Daston", has: true }, { id: "deanna", name: "Deanna", has: true }], "", await alertPanel(env)),
     lastnight: await nightPage(env, "2026-12-26", false, "daston"),
     homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best), last, "2026-12-27"),
     homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), last, "2026-12-24"),

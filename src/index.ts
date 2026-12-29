@@ -18,6 +18,7 @@ import { briefPage, briefTick } from "./brief";
 import { offTick } from "./briefoff";
 import { chatSelftestTick, closeStuck, oldAnswer, chatBudget, ensureChat, readsOk, recentQuestions, runsOf } from "./chat";
 export { ChatRun } from "./chatrun";
+import { alertPanel, alertRoute, alertTick, sawGame } from "./alerts";
 import { accountPage, askPage, historyPage, questionPage, sharedPage } from "./chatui";
 import { sharedRun } from "./share";
 import { answerRoutes, askRoute } from "./asking";
@@ -287,8 +288,9 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
     if (url.pathname === "/account" && req.method === "GET") {
       const has = await Promise.all(USERS.map(async (u) => ({ ...u, has: await hasPassword(env, u.id) })));
-      return accountPage(user, has, url.searchParams.get("m") ?? "");
+      return accountPage(user, has, url.searchParams.get("m") ?? "", await alertPanel(env));
     }
+    if (url.pathname === "/api/alerts") return alertRoute(req, env, user.id);
     if (url.pathname === "/account/password" && req.method === "POST") {
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 });
       const target = String(f.get("for") ?? ""), pw = String(f.get("pw") ?? "");
@@ -321,7 +323,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
     if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.id, url.searchParams.get("keep")));
     const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
-    if (lg) return frag(await gameFragment(env, lg[1], liveOpts));
+    if (lg) { ctx.waitUntil(sawGame(env, user.id, lg[1]).catch(caught("alerts: game open"))); return frag(await gameFragment(env, lg[1], liveOpts)); }
     if (url.pathname === "/login") return new Response(null, { status: 302, headers: { location: "/" } });
     if (url.pathname.startsWith("/admin") && user.id === "daston") {
       if (url.pathname === "/admin") return adminPage(env);
@@ -358,6 +360,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(peopleTick(env).catch(caught("cron peopleTick")));
     ctx.waitUntil(breaksTick(env, seasonOf(new Date())).catch(caught("cron breaksTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
+    ctx.waitUntil(alertTick(env).catch(caught("cron alertTick")));
     ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
     ctx.waitUntil(queuedReadTick(env, () => readsOk(env)).catch(caught("cron queuedReadTick")));
