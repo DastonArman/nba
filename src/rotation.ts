@@ -79,7 +79,7 @@ export const ROT_CSS = `
 .rot .n{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut)}.rot .pm{color:var(--fg);font-weight:600}
 .rot .tk{position:relative;height:11px}.rot .tk i{position:absolute;top:0;height:11px;border-radius:6px}
 /* while a thumb is held the line of text sticks under the score, so the moment is said wherever the thumb is (his pick, Dec 29 2026) */
-.rot.held .rd{position:sticky;top:calc(env(safe-area-inset-top) + 62px);z-index:3;background:#fff;box-shadow:-18px 0 0 #fff,18px 0 0 #fff,-18px 5px 0 #fff,18px 5px 0 #fff,0 5px 0 #fff,-18px 6px 0 var(--line),18px 6px 0 var(--line),0 6px 0 var(--line)}
+.rot.held .rd{position:sticky;top:calc(env(safe-area-inset-top) + var(--bar));z-index:3;background:#fff;box-shadow:-18px 0 0 #fff,18px 0 0 #fff,-18px 5px 0 #fff,18px 5px 0 #fff,0 5px 0 #fff,-18px 6px 0 var(--line),18px 6px 0 var(--line),0 6px 0 var(--line)}
 .rot .bn{border-top:1px dashed #d5dae1;margin-top:3px;padding-top:3px}
 .rot .ax{font-size:14px;color:var(--mut);margin-top:4px}.rot .ax div{display:grid;text-align:center}.rot .ax s{text-decoration:none}@media(max-width:350px){.rot .ax s{display:none}}
 .rot .rl svg{display:block;width:100%;height:110px;background:var(--pale)}.rot .rl span{font-size:14px;color:var(--mut);line-height:1.02}

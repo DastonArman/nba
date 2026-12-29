@@ -57,9 +57,14 @@
      "day": "2026-12-29",
      "words": "3A. Last seen + its time (card)",
      "about": "what the home screen app opens to with no signal, over Lion asleep with Try again (kept for pages never opened)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "It worked, put it live (card)",
+     "about": "after the test copy was handed to him to try on his iPhone in airplane mode"
     }
    ],
-   "proof": "In Chromium at 390 px, with the real worker and the site cut off: Home, News and a game opened before come up with the time, home as its last 20-second update left it; yesterday's says so; the line goes and nothing jumps when the signal is back; a site that doesn't answer gives way after 4 seconds; a new version shows on the next opening; signing in or out forgets every page; a sign-in page is never kept; the off switch empties the phone. Never yet seen on a real iPhone, where a worker and the alerts share one subscription (webkit.org).",
+   "proof": "In Chromium at 390 px, with the real worker and the site cut off: Home, News and a game opened before come up with the time, home as its last 20-second update left it; yesterday's says so; the line goes and nothing jumps when the signal is back; a site that doesn't answer gives way after 4 seconds; a new version shows on the next opening; signing in or out forgets every page; a sign-in page is never kept; the off switch empties the phone. He tried the test copy on his iPhone (Dec 29) and said it worked. No alert was turned on there, so alerts beside a worker are not yet seen: they share one subscription (webkit.org).",
    "estimates": [
     {
      "what": "4 seconds before the saved page is shown: set by hand, from the slowest 1% of openings taking 1.8 seconds",
@@ -70,7 +75,7 @@
     "/sw.js",
     "/offline"
    ],
-   "next": "On his iPhone: open in airplane mode from the icon, and see that an alert still arrives. Then compare how long opening takes with before (0.42 seconds in the middle, Dec 22 to 29).",
+   "next": "See that a game alert still arrives on his iPhone (alert_phones, alerts_sent). Then compare how long opening takes with before (0.42 seconds in the middle, Dec 22 to 29).",
    "files": [
     "src/offline.ts"
    ],
@@ -909,7 +914,7 @@
    "bar": 1,
    "checked": "2026-12-29",
    "daston": [{"day": "2026-12-29", "words": "Title chances might be best eatimated from betting lines and showed as implied title odds or something", "about": "the fourth ranking, over our own simulation"}],
-   "proof": "Dec 29: DraftKings' prices for all 30 teams read by hand add up to 120%. The live read has not worked yet: ESPN answered our site 403 twice, so it now needs a free key from The Odds API."
+   "proof": "Dec 29: DraftKings' prices for all 30 teams read by hand add up to 120%. ESPN refused our site, so the source is The Odds API (free key). First live read 12:03 AM ET that night: 4 sportsbooks, all 30 teams, adding up to 100% after the cut (17%) is out. Spurs 28%, Celtics 12%, Rockets 8%."
   },
   {
    "id": "teams-now",
@@ -934,7 +939,7 @@
    "bar": 1,
    "checked": "2026-12-29",
    "daston": [{"day": "2026-12-29", "words": "I want all four, default based on so far this season though", "about": "the four rankings: so far, right now, full strength, title chances"}, {"day": "2026-12-29", "words": "Yes, everyone on today's list", "about": "card: should a player missing just one game count as out in Right now"}],
-   "proof": "Dec 29: 4,572 past games say long injury lists cost nearly what they add up to (14.6 said, 13.2 real), so there is no cap."
+   "proof": "Dec 29: 4,572 past games say long injury lists cost nearly what they add up to (14.6 said, 13.2 real), so there is no cap. The 9:43 PM ET save has offense and defense for all 30 teams, and the two add up to the total for each."
   },
   {
    "id": "pregame-margin",
@@ -1234,6 +1239,38 @@
    "state": "not built",
    "next": "On team pages: record, average margin, who scores more, and how many games. The pregame read already works this out for recent games; reuse it.",
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+  },
+  {
+   "id": "game-sheet",
+   "name": "Game page: the table on top and the tabs Game, Teams, Players",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "checked": "2026-12-29",
+   "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game.",
+   "next": "Watch it through a real game on his phone: is anything he looks for often on the wrong tab? The box score still slides sideways on a phone.",
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "The game page is getting kinda long and congested now imo, may be worth thinking how to make more easy to skin through and get quick info in a structured format easy to build muscle memory with",
+     "about": "the whole game page, five screens long"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "3. Both (card)",
+     "about": "tabs with a table that never moves on the first one, over tabs alone and over one sheet"
+    }
+   ],
+   "files": [
+    "src/gamesheet.ts",
+    "src/gametabs.ts"
+   ],
+   "pages": [
+    "/game"
+   ],
+   "tests": [
+    "scripts/gamesheet-test.ts"
+   ]
   }
  ]
 }

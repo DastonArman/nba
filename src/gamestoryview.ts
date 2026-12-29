@@ -2,7 +2,7 @@
 import { lionHead } from "./lion";
 import { inShort, writtenOut } from "./shortnames";
 import type { Env } from "./ingest";
-import { esc, teamDot } from "./ui";
+import { esc, opens, teamDot } from "./ui";
 import { bothTeams, marks } from "./gamelist";
 import { starsThen } from "./stars";
 import { tapsOn } from "./taps";
@@ -25,7 +25,8 @@ export function storyNames(s: GameStory, g: Pick<LiveGame, "players">): GameStor
   const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(t, all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text) });
   return { ...s, verdict: say(s.verdict), reasons: s.reasons.map(both), last: s.last.map(both), players: s.players.map((p) => ({ ...p, detail: say(p.detail) })), shade: s.shade && { ...s.shade, caption: say(s.shade.caption) } };
 }
-export const storyReasons = (s: GameStory) => `<div class="sec">How it was won</div><div class="st"><ol>${s.reasons.map((x) => `<li><b>${typo(dot(x.head))}</b> ${typo(x.text)}</li>`).join("")}</ol></div>`;
+/** Each reason is its headline; a tap opens the rest (his pick, Dec 29 2026). */
+export const reasonRows = (s: GameStory) => s.reasons.map((x) => opens("hr", `<b>${typo(dot(x.head))}</b>`, typo(dot(x.head)), `<p>${typo(x.text)}</p>`)).join("");
 const UNIT: Record<string, [string, string]> = { pts: ["point", "points"], reb: ["rebound", "rebounds"], ast: ["assist", "assists"], TO: ["turnover", "turnovers"], "3s": ["threes", "threes"], FT: ["free throws", "free throws"], "": ["shots", "shots"] };
 /** A player's big number with what it counts in plain words, so nobody has to know the shorthand. Read from the saved short form ("+10", "2 of 13", "6 TO"), so stories already written say it too. */
 export function plainKey(p: StoryPlayer, g: Pick<LiveGame, "home" | "away">, name: string): { big: string; unit: string; line: string } {

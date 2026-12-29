@@ -20,7 +20,7 @@ const secs = (l: [number, number][]) => l.reduce((s, [a, b]) => s + b - a, 0), o
   ok(done.rot && done.rot.rows.length === done.players.filter((p) => p.min > 0).length && done.rot.now === 2880, "a finished game is saved with everyone who played", done.rot?.rows.length);
   ok(done.rot!.rows.filter((r) => r.start).length === 10 && done.rot!.rows.slice(0, 5).every((r) => r.start && r.st[0][0] === 0), "starters come first, and each started");
   { const html = renderGame(done); ok(html.includes("Who played when") && !/class="r on/.test(html) && !html.includes("Bold is on the floor now"), "a finished game shows the chart, with nobody in bold");
-    ok(html.indexOf('class="rot') > html.indexOf('class="cv"') && html.indexOf('class="rot') < html.indexOf('class="mores"'), "under the reasons, above the box score");
+    ok(html.indexOf('class="rot') > html.indexOf('class="cv"') && html.indexOf('class="rot') > html.indexOf(">Box score<") && html.indexOf(">Box score<") > html.indexOf('data-p="players"'), "on the Players tab, under the box score");
     for (const p of done.players) ok(html.includes(`<span>${p.name}</span>${p.pf >= 4 ? `<u>${p.pf} fouls</u>` : "</span>"}`) || p.min === 0, `a tag for four or more fouls only: ${p.name}`); }
 
   // a change with the wrong name on it, and a player who was never sent in at all
