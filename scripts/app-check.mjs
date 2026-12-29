@@ -11,15 +11,18 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
-const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/stats": file("stats"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
+const P = { "/": file("home"), "/news": file("news"), "/offline": file("offline/index"), "/ask": file("ask"), "/stats": file("stats"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const WEEK = JSON.parse(readFileSync(`${dir}/week.json`, "utf8"));
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
-let noweek = false, grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false;
+let noweek = false, grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, extra = "", posts = [];
 const server = createServer((req, res) => {
-  const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy();
+  const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy(); if (hang) return;
   const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...more }); res.end(body); };
   if (path === "/api/live/week") return noweek ? (res.writeHead(500), res.end()) : send(JSON.stringify(WEEK), "application/json");
-  if (path === "/api/live/board") return send(WEEK[u.searchParams.get("day")] ?? board(P["/"]), "text/html", { "x-build": build });
+  if (path === "/sw.js" && worker) return send(readFileSync(`${dir}/${worker}`, "utf8"), "text/javascript", { "cache-control": "no-cache" });
+  if (path === "/login" && req.method === "POST") posts.push(path); if (path === "/login" || path === "/logout") { res.writeHead(302, { location: "/" }); return res.end(); }
+  if (path === "/f/mark.png") return send("x", "image/png");
+  if (path === "/api/live/board") return send(extra + (WEEK[u.searchParams.get("day")] ?? board(P["/"])), "text/html", { "x-build": build });
   if (path.startsWith("/api/live/game/")) return send(/<div id="live"[^>]*>([\s\S]*?)<\/div><\/main>/.exec(game)[1].replace(/<p class="src">/, `${grow}$&`), "text/html", { "x-build": build });
   if (path === "/api/taps") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { taps.push(JSON.parse(b)); send("{}", "application/json"); }); }
   if (path === "/api/live/ask") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { asks.push(JSON.parse(b)); setTimeout(() => send(JSON.stringify({ html: `<p class="aq">${asks.at(-1).q}</p><p class="ab">An answer.</p><ul class="al"><li>A point.</li></ul>` }), "application/json"), 150); }); }
@@ -36,7 +39,7 @@ const browser = await chromium.launch(); let n = 0, bad = 0;
 const ok = (c, m, x = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
 /** One visit: a phone, opened on a page, marked so that a reload is noticed. */
 async function visit(path = "/", o = {}) {
-  hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0; icon = !!o.icon; // opened from the home screen, which Chromium can't pretend
+  hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0; worker = o.worker ?? ""; hang = false; extra = ""; posts = []; icon = !!o.icon; // opened from the home screen, which Chromium can't pretend
  
   const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(5000);
   p.on("pageerror", (e) => errors.push(e.message)); if (o.clock) await p.clock.install();
@@ -46,6 +49,10 @@ async function visit(path = "/", o = {}) {
   const t = { p, errors, tab: (name) => p.click(`.tabs a:has-text("${name}")`), at: async (path) => { await p.waitForFunction((x) => location.pathname + location.search === x && !document.querySelector("#load.on"), path, { timeout: 4000 }).catch(() => {}); return (await p.evaluate(() => location.pathname + location.search)) === path; }, same: () => p.evaluate(() => window.same === true), y: () => p.evaluate(() => Math.round(scrollY)), on: () => p.evaluate(() => [...document.querySelectorAll(".tabs .on")].map((a) => a.textContent).join()), done: async () => { ok(!errors.length, `${path}: no errors on the page`, errors.join("; ")); await ctx.close(); } };
   return t;
 }
+
+/** The no-signal worker is there and has saved home and its own page. */
+const has = async (p, what) => { for (let i = 0; i < 100; i++) { if (await p.evaluate(what)) return; await p.waitForTimeout(50); } throw Error("never saved"); };
+const kept = (p) => has(p, async () => !!navigator.serviceWorker.controller && !!(await caches.match("/")) && !!(await caches.match("/offline")));
 
 const tests = {
   /** The name that comes back on home (src/comeback.ts), watched on every frame: it needs a real push up, moves with the page, and settles onto the real heading with nothing jumping. */
@@ -307,6 +314,37 @@ const tests = {
   async "no signal"() {
     const t = await visit(), { p } = t; down = true; await t.tab("News"); await p.waitForSelector("#oops:not([hidden])"); ok(await t.at("/") && await t.on() === "Games" && await t.same(), "it says so and stays where you were"); down = false; await t.tab("News"); ok(await t.at("/news") && await t.same(), "the next tap works");
     await p.reload(); await p.evaluate(() => { window.same = true; }); down = true; await p.goBack(); await p.waitForSelector("main button"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "going back without a signal says so"); down = false; await p.click("main button"); await p.waitForSelector("#live"); ok(await t.same(), "and Try again loads it"); await t.done();
+  },
+  /** src/offline.ts: the app opened without a signal. The worker is the real one; the site is cut off under it. */
+  async "opened with no signal"() {
+    const t = await visit("/", { worker: "sw.js" }), { p } = t, line = () => p.evaluate(() => document.getElementById("nosig")?.textContent ?? ""), online = () => p.evaluate(() => { window.dispatchEvent(new Event("online")); }), gone = () => p.waitForFunction(() => !document.getElementById("nosig"), null, { timeout: 6000 });
+    const age = (path, ms) => p.evaluate(async ([path, ms]) => { const c = await caches.open("pages-1"); for (const k of [path, "/part" + path]) { const r = await c.match(k); if (r) { const h = new Headers(r.headers); h.set("x-at", String(+h.get("x-at") - ms)); await c.put(k, new Response(await r.text(), { headers: h })); } } }, [path, ms]);
+    await kept(p); ok(await line() === "", "with a signal there is no line"); extra = '<i id="late"></i>'; await online(); await p.waitForSelector("#late", { state: "attached" }); await p.waitForTimeout(200);
+    const all = await p.locator('main a[href^="/game/"]').evaluateAll((l) => [...new Set(l.map((a) => a.getAttribute("href")))]), [never, seen] = all; await p.locator(`main a[href="${seen}"]`).first().click(); await t.at(seen); await t.tab("News"); await t.at("/news"); await p.waitForTimeout(200);
+    down = true; await p.goto(BASE + "/"); ok(/^No signal\. Scores as of \d+:\d\d\s[AP]M\.$/.test(await line()), "home opens with the time it was last seen", await line()); ok(await p.locator("#late").count() === 1, "as the last update left it, not as it was first opened"); ok(await p.isVisible("#days") && await p.isVisible(".nav"), "and it is the usual page");
+    await p.evaluate(() => { window.same = true; }); await p.locator(`main a[href="${seen}"]`).first().click(); ok(await t.at(seen) && /Scores as of/.test(await line()) && await t.same(), "a game opened before opens, without a reload", await line());
+    await t.tab("News"); ok(await t.at("/news") && /^No signal\. News as of/.test(await line()), "so does News", await line()); await t.tab("Games"); await t.at("/"); await p.locator(`main a[href="${never}"]`).first().click(); await p.waitForSelector("#oops:not([hidden])"); ok(await t.at("/"), "a game never opened says it couldn't load");
+    await p.goto(BASE + "/stats"); ok((await p.textContent("main")).includes("Couldn’t load this page") && await p.isVisible(".nav"), "a page never saved says so, with the bar in place"); down = false; await p.click("main button"); await p.waitForFunction(() => !document.querySelector("[data-off]")); ok(await t.at("/stats"), "and Try again opens it");
+    await age("/", 86400_000); await age("/news", 3 * 86400_000); down = true; await p.goto(BASE + "/"); ok(/as of yesterday, \d/.test(await line()), "yesterday's says so", await line()); await p.goto(BASE + "/news"); ok(/News as of [A-Z][a-z]{2} \d+, \d/.test(await line()), "and an older one gives the date", await line());
+    // the signal is back
+    await p.evaluate(() => { window.same = true; scrollTo(0, 500); }); await p.waitForTimeout(200); const at = () => p.evaluate(() => { const e = [...document.querySelectorAll("main li, main p, main a")].find((x) => x.getBoundingClientRect().top > 100 && x.textContent.trim()); return [e.textContent.slice(0, 40), Math.round(e.getBoundingClientRect().top)]; }), was = await at();
+    down = false; await online(); await gone(); await p.waitForTimeout(100); const now = await at(); ok(await t.same() && was[0] === now[0] && Math.abs(was[1] - now[1]) < 2, "when the signal is back News is new again and nothing jumped", JSON.stringify([was, now]));
+    down = true; await p.goto(BASE + "/"); ok(await line() !== "", "home again without"); down = false; await online(); await gone(); ok(true, "and its line goes too"); await t.done();
+  },
+  async "signal lost while reading"() {
+    const t = await visit("/", { worker: "sw.js" }), { p } = t, again = () => p.evaluate(() => { window.dispatchEvent(new Event("online")); }), line = () => p.evaluate(() => document.getElementById("nosig")?.textContent ?? ""), top = () => p.evaluate(() => Math.round(document.querySelector("#live").getBoundingClientRect().top)); await kept(p); await p.waitForTimeout(300);
+    down = true; await again(); await p.waitForTimeout(400); ok(await line() === "", "one missed update says nothing"); await p.evaluate(() => scrollTo(0, 300)); await p.waitForTimeout(100); const a = await top(); await again(); await p.waitForSelector("#nosig", { state: "attached" }); await p.waitForTimeout(100); ok(/Scores as of \d/.test(await line()) && Math.abs(await top() - a) < 2, "two do, and what is being read stays put", [a, await top()]);
+    down = false; await again(); await p.waitForFunction(() => !document.getElementById("nosig"), null, { timeout: 6000 }); await p.waitForTimeout(100); ok(Math.abs(await top() - a) < 2 && await t.same(), "back again: the line goes, nothing moves", [a, await top()]); await t.done();
+  },
+  async "weak signal, a new version, signing out, the off switch"() {
+    const t = await visit("/", { worker: "sw.js" }), { p } = t, line = () => p.evaluate(() => document.getElementById("nosig")?.textContent ?? ""), version = () => p.evaluate(() => document.querySelector("meta[name=build]").content), keys = () => p.evaluate(async () => (await (await caches.open("pages-1")).keys()).map((k) => new URL(k.url).pathname)); await kept(p);
+    hang = true; const s = Date.now(); await p.goto(BASE + "/"); const took = Date.now() - s; ok(await line() !== "" && took > 3500 && took < 7000, "a site that doesn't answer: the saved page after 4 seconds", took); hang = false; server.closeAllConnections();
+    await p.goto("about:blank"); /* an open page would reload itself for the new version at the same moment */ build = "v2"; await p.goto(BASE + "/"); ok(await version() === "v2" && await line() === "", "a new version shows on the next opening"); await p.waitForTimeout(200); down = true; await p.goto(BASE + "/"); ok(await version() === "v2", "and is what is kept"); down = false;
+    await p.goto(BASE + "/news"); await p.waitForTimeout(200); await p.goto("about:blank"); build = "v3"; await p.goto(BASE + "/"); await p.waitForTimeout(300); down = true; let loads = 0; p.on("framenavigated", () => loads++); await t.tab("News"); await p.waitForFunction(() => document.getElementById("nosig") && location.pathname === "/news"); await p.waitForTimeout(900); ok(loads <= 2, "a page saved under an older version opens once and doesn't go round in circles", loads); down = false;
+    signedOut = true; await p.goto(BASE + "/"); await p.waitForTimeout(200); down = true; await p.goto(BASE + "/"); ok(!await p.locator("#signin").count(), "a sign-in page is never kept as home"); down = false; await p.goto(BASE + "/logout"); await p.waitForTimeout(300); ok(!(await keys()).length, "signing out forgets every page", (await keys()).join()); down = true; await p.goto(BASE + "/"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "so nothing private opens after it"); down = signedOut = false;
+    await p.goto(BASE + "/"); await p.waitForTimeout(300); ok((await keys()).includes("/"), "signed in again, it is kept again"); await p.evaluate(() => { const f = document.createElement("form"); f.method = "post"; f.action = "/login"; document.body.append(f); f.submit(); }); await p.waitForTimeout(500); ok(posts.length === 1, "signing in still reaches the site");
+    await p.evaluate(async () => { await fetch("/f/mark.png"); await fetch("/api/taps", { method: "POST", body: "{}" }); }); hits = []; await p.evaluate(() => fetch("/f/mark.png")); ok(!hits.includes("/f/mark.png") && taps.length === 1, "a picture is asked for once, a tap goes straight through");
+    worker = "sw-off.js"; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); await has(p, async () => !(await caches.keys()).length); down = true; ok(await p.goto(BASE + "/").then(() => false, () => true), "switched off, it keeps nothing and steps aside"); await p.context().close();
   },
   async "a newer version or a sign-in page"() {
     const t = await visit(), { p } = t; build = "newer"; await t.tab("News"); await p.waitForFunction(() => window.same === undefined); ok(await t.at("/news"), "a newer version loads in full"); await p.evaluate(() => { window.same = true; });
