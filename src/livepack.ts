@@ -3,7 +3,7 @@ import { placeOf, teamNumbers, type TeamNums } from "../stats/src/teamnums";
 import { teamRatings, TIRED } from "./teamrating";
 import { fold, FOLD_SQL, personKey, ratingsFrom } from "./answerpack";
 import { injuryLine } from "./answernow";
-import { whatHurts } from "./hurt";
+import { hurtIs, onlyTraded } from "./hurt";
 import { isFeed, saidSummary } from "./kbnames";
 import { applyGlossary } from "./kbglossary";
 /**
@@ -214,7 +214,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       const avail = r.status ? availOf(String(r.status), String(r.short_comment ?? ""), now, r.reported_at, missedN) : null;
       pls.push({ pid: r.player_id, espn: String(r.espn_id ?? ""), name: r.name, side: s, v, pv, epm, dpm, avail, why: [], score: 0 });
       if (!avail) continue;
-      const regular = (gp >= 3 && mpg >= 18) || (gp < 3 && pmpg >= 24), what = whatHurts(r.short_comment);
+      const regular = (gp >= 3 && mpg >= 18) || (gp < 3 && pmpg >= 24), what = hurtIs(r.short_comment, r.long_comment) || (onlyTraded(r.short_comment, r.long_comment) ? "just traded" : "");
       const share = teamGp ? gp / teamGp : 0, stale = r.reported_at && Date.parse(r.reported_at) < now.getTime() - 14 * 86400_000;
       const note = injuryLine(r.short_comment, now, r.reported_at) + (stale ? ` [an old report: give its date if you use it]` : "");
       const effect = !gp ? "has not played this season, so the team's numbers never included him" : share < 0.4 ? `played only ${gp} of the team's ${teamGp} games, so the season numbers already show the team mostly without him, and tonight is nothing new`

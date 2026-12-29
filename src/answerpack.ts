@@ -6,6 +6,7 @@
  *  - exact mention counts are included, so the writer can never claim the library went quiet
  *  - passages carry the full thought around the quote (long windows plus the turn before a short reply)
  */
+import { hurtIs, onlyTraded, whatHurts } from "./hurt";
 import { formLately, formNotes, type Lately } from "./answerform";
 import { heardAs } from "./answernames";
 import { keyFor } from "./namelist";
@@ -477,6 +478,8 @@ export function hurtLately(rows: { name: string; abbr: string; status: string; c
 }
 /** Which end is good. Without it "#23" in turnovers can read as few or as many. */
 export const TEAM_RANKS = ". Each number comes with its rank among the 30 teams, and #1 is always the best: fewest turnovers, most turnovers forced, lowest opponent shooting. For pace, #1 is the fastest";
+/** ESPN lists a man who was just traded as day-to-day (Davis, Dec 29 2026), and an answer then called him hurt. */
+const TRADED = "not hurt. ESPN lists him only because he was just traded, so he may miss a game until the deal is done. Never call him injured or day-to-day";
 async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"], roster: Promise<OnTeam[]>, lately: Promise<Lately | null> = Promise.resolve(null)): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
   if (!leagueWide) for (const s of named.filter((x) => !x.staff).slice(0, plan.fresh ? 7 : 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}${s.kind === "team" ? TEAM_RANKS : ""}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
@@ -500,7 +503,7 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
     const ps = named.filter((s) => s.kind === "player" && !s.staff).map((s) => fold(s.name));
     if (ps.length) {
       const hurt = (await d.qs("SELECT p.player_id id, p.name, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id")).filter((r) => ps.includes(fold(r.name)));
-      notes.push({ title: "ESPN injury report on the players asked about. A line may name a game already played: write it as missed, never as the next game", text: hurt.length ? hurt.map((r) => `${r.name}: ${r.status}, ${injuryFull(String(r.c ?? "").slice(0, 300), r.lc, d.now ?? new Date(), r.ra)} (still ESPN's latest on ${r.d})`).join("\n") : "Not on the injury report." });
+      notes.push({ title: "ESPN injury report on the players asked about. A line may name a game already played: write it as missed, never as the next game", text: hurt.length ? hurt.map((r) => onlyTraded(r.c, r.lc) ? `${r.name}: ${TRADED}` : `${r.name}: ${r.status}, ${!whatHurts(r.c) && hurtIs(r.c, r.lc) ? `${hurtIs(r.c, r.lc)}. ` : ""}${injuryFull(String(r.c ?? "").slice(0, 300), r.lc, d.now ?? new Date(), r.ra)} (still ESPN's latest on ${r.d})`).join("\n") : "Not on the injury report." });
       if (plan.kind === "injury" && hurt.length) {
         const past = await d.qs("SELECT player_id id, short_comment c, reported_at ra FROM injury_history WHERE kind = 'set' AND reported_at IS NOT NULL AND player_id IN (SELECT value FROM json_each(?)) ORDER BY reported_at DESC LIMIT 24", [JSON.stringify(hurt.map((r) => r.id))]).catch(() => []);
         if (past.length > hurt.length) notes.push({ title: "Earlier ESPN reports on him, newest first", text: [...new Set(past.map((h) => `${hurt.find((r) => r.id === h.id)?.name}: ${injuryLine(h.c, d.now ?? new Date(), h.ra)}`))].join("\n") });
@@ -508,7 +511,7 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
     }
     if (teams.length || plan.rank_pool === "injuries") {
       const inj = await d.qs(`SELECT p.name, t.abbr, t.name team, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id ${teams.length ? "WHERE t.name IN (SELECT value FROM json_each(?))" : ""} ORDER BY t.abbr LIMIT 90`, teams.length ? [JSON.stringify(teams)] : []);
-      if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}. A line may name a game already played: write it as missed, never as the next game`, text: inj.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${(plan.kind === "injury" ? injuryFull : (a: string, _: unknown, b: Date, c: string) => injuryLine(a, b, c))(String(r.c ?? "").slice(0, 200), r.lc, d.now ?? new Date(), r.ra)}`).join("\n") });
+      if (inj.length) notes.push({ title: `ESPN injury report, ${inj[0].d}. A line may name a game already played: write it as missed, never as the next game`, text: inj.map((r) => onlyTraded(r.c, r.lc) ? `${r.name}: ${TRADED}` : `${r.name} (${r.abbr}) ${r.status}: ${(plan.kind === "injury" ? injuryFull : (a: string, _: unknown, b: Date, c: string) => injuryLine(a, b, c))(String(r.c ?? "").slice(0, 200), r.lc, d.now ?? new Date(), r.ra)}`).join("\n") });
     }
   } catch { /* stats are optional */ }
 }

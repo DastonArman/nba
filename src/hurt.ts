@@ -16,3 +16,11 @@ export function whatHurts(note: string | null | undefined): string {
   const m = TORN.exec(t)?.[0] ?? SORE.exec(t)?.[0] ?? ELSE.exec(t)?.[0] ?? /\(([a-z][a-z \-/]{2,39})\)/i.exec(t)?.[1] ?? "";
   return low(m);
 }
+/** ESPN puts a trade in its injury report: "Green was traded to the Wizards on Tuesday", status day-to-day (Dec 29 2026: Davis, not hurt, stood on our list of hurt players). */
+const DEAL = /\b(?:was|were|been|being|is|are|got|gets) (?:being )?traded\b|\b(?:is|are) trading\b|\btrade pending\b|\(trade\)/i;
+/** An injury in the longer text, which runs on about other things: "could end up back with the Warriors" is not a back. */
+const NAMED = new RegExp(`\\b(?:torn|ruptured|fractured|broken|dislocated|sprained|strained) ${SIDE}${PART}\\b|\\b${SIDE}${PART} (?:injury|surgery|bone bruise|strain|sprain|soreness|contusion|bruise|fracture|tear|tendinitis|tendinopathy|inflammation|spasms?|tightness)\\b|\\billness\\b`, "i");
+/** What is wrong with him, also when a trade has taken the place of the injury in the short note. */
+export const hurtIs = (c: string | null | undefined, lc?: string | null): string => whatHurts(c) || (DEAL.test(c ?? "") ? low(NAMED.exec(lc ?? "")?.[0] ?? "") : "");
+/** On the report because he was traded, with no injury named: he may miss a game, but he isn't hurt. */
+export const onlyTraded = (c: string | null | undefined, lc?: string | null): boolean => DEAL.test(c ?? "") && !hurtIs(c, lc).replace(/^trade(?: pending)?$/, "");
