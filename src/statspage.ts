@@ -7,7 +7,7 @@
  * The map puts every team at its real points per 100 possessions, a point the same distance both ways, so the dots never move: only the letters beside them do (`mapSpots`).
  * Nothing is worked out when the page opens: the teams are the saved rankings (src/rankings.ts), the names and the best players are saved once an hour (`peopleTick`). $0: database reads.
  */
-import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth } from "./charts";
+import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth, valueMark } from "./charts";
 import { readable } from "./gameline";
 import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
@@ -121,10 +121,10 @@ function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | 
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
   const faces = p.best.some((b) => hasPoster(b.pid)), short = shortNames(p.best.map((b) => b.name));
-  const row = (b: Best) => { const t = teamOf(b.abbr); return `<li data-o="${b.place}"><a href="${playerHref(b.espn)}">${b.place.map((n) => placeMark(n, p.of)).join("")}${poster({ pid: b.pid, team: b.team }, 36, true, true) || (faces ? `<i class="np"></i>` : "")}<span><b>${esc(short.get(b.name) ?? b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v) => `<em>${signed(v)}</em>`).join("")}</a></li>`; };
-  return `<p class="sub bh">Points he adds per 100 possessions (EPM), from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}. The ${p.of} players with regular minutes.</p>
+  const row = (b: Best) => { const t = teamOf(b.abbr); return `<li data-o="${b.place}"><a href="${playerHref(b.espn)}"><i class="rk">${b.place[0]}</i>${poster({ pid: b.pid, team: b.team }, 36, true, true) || (faces ? `<i class="np"></i>` : "")}<span><b>${esc(short.get(b.name) ?? b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => valueMark(signed(v), b.place[i], p.of)).join("")}</a></li>`; };
+  return `<p class="sub bh">Points he adds per 100 possessions (EPM), from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}. The color is where he stands among the ${p.of} players with regular minutes.</p>
 <div class="bs" id="bs" role="group" aria-label="Sort by">${["Overall", "Off.", "Def."].map((n, i) => `<button type="button" aria-pressed="${!i}">${n}</button>`).join("")}</div>
-<ol class="bps k0" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><i id="be"></i>`;
+<ol class="bps" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><i id="be"></i>`;
 }
 
 const CSS = `h1{margin-bottom:12px}#sb[hidden],.pn[hidden],.fr[hidden]{display:none}
@@ -137,8 +137,8 @@ ${MARK_CSS}
 .hr{display:flex;align-items:baseline;gap:10px;margin:28px 0 6px}.hr h2{margin:0}.hr span{color:var(--mut);font-size:15px}
 .ft{font-size:14px;margin-top:16px}.bh{font-size:14px;margin:0 0 6px}
 .bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:17px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}.np{width:36px;flex:none}
-.bps a{gap:7px}.bps b.pl{display:none}.bps em{width:44px;text-align:right;font-weight:400;color:var(--mut);margin-left:-4px}.bps a>b.pl{width:52px;padding:5px 0}.bps a>svg{margin-right:0}${[0, 1, 2].map((i) => `.k${i} b.pl:nth-of-type(${i + 1})`).join()}{display:inline-block}${[0, 1, 2].map((i) => `.k${i} em:nth-of-type(${i + 1})`).join()}{font-weight:700;color:var(--fg)}
-.bs{display:flex;justify-content:flex-end}.bs button{all:unset;box-sizing:border-box;min-width:48px;height:44px;text-align:right;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{min-width:64px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps .np,.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
+.bps a{gap:7px}.rk{font-style:normal;flex:none;width:30px;color:var(--mut);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}.bps a>em{flex:none;width:46px;box-sizing:border-box;padding:6px 0;border-radius:7px;text-align:center;font-size:15px;font-weight:700;line-height:1.1}.bps a>em+em{margin-left:-3px}
+.bs{display:flex;justify-content:flex-end}.bs button{all:unset;box-sizing:border-box;width:50px;height:44px;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{width:58px}.bs{margin-right:-2px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps .np,.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
 ${MAP_CSS}${RANK_CSS}`;
 
 /** Every listener is on something the page owns, so leaving the page ends it (src/app.ts). A tap moves nothing: the switch, the box and the line over the map all keep their place. */
@@ -149,7 +149,7 @@ r.innerHTML=m.length?m.map(f=>'<a href="'+f[4]+'"><i class="td" style="backgroun
 q.addEventListener("input",look);if(q.value)look();
 const sw=[...b.querySelectorAll(".sw button")],pn=[...b.querySelectorAll(".pn")];const turn=i=>{sw.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));pn.forEach((p,j)=>{p.hidden=i!==j})};sw.forEach((x,i)=>x.addEventListener("click",()=>{turn(i);try{sessionStorage.setItem("stats:who",String(i))}catch(e){}}));try{if(sessionStorage.getItem("stats:who")==="1")turn(1)}catch(e){}
 const bp=$("bp");if(bp){const A=[...bp.children,...$("bt").content.children],be=$("be"),bs=[...$("bs").children];let L=A,n=bp.children.length;const io=new IntersectionObserver(e=>{if(!e.at(-1).isIntersecting||n>=L.length)return;bp.append(...L.slice(n,n+${TOP}));n+=${TOP};io.unobserve(be);io.observe(be)},{rootMargin:"0px 0px 1600px"});io.observe(be);
-bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));const at=r=>+r.dataset.o.split(",")[i];L=A.slice().sort((a,b)=>at(a)-at(b));n=${TOP};bp.className="bps k"+i;bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)}))}
+bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));const at=r=>+r.dataset.o.split(",")[i];L=A.slice().sort((a,b)=>at(a)-at(b));n=${TOP};for(const r of A)r.querySelector(".rk").textContent=r.dataset.o.split(",")[i];bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)}))}
 const mp=$("mp"),ms=$("ms");if(mp)mp.addEventListener("click",e=>{let best=null,d=1e9;for(const g of mp.querySelectorAll("g[data-a]")){const c=g.lastElementChild.getBoundingClientRect();if(!c.width)continue;const k=Math.hypot(c.x+c.width/2-e.clientX,c.y+c.height/2-e.clientY);if(k<d){d=k;best=g.dataset.a}}
 if(!best||!S[best])return;for(const g of mp.querySelectorAll("g[data-a]"))g.classList.toggle("on",g.dataset.a===best);ms.innerHTML=S[best]})}`;
 
