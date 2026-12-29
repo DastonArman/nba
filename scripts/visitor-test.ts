@@ -2,7 +2,7 @@
  *  scripts/stranger-test.mjs attacks the running site. */
 import { quoteLimiter, visitorGuard } from "../src/shortquotes";
 import { ASK_LIMITS, countAsk, isPerson, readVisitor, visitorCookie, visitorRoutes, visitorsOpen } from "../src/visitor";
-import { makeSessionCookie, renewed, sessionUser, hmac } from "../src/auth";
+import { endSession, friendOf, hmac, renewed, sessionUser, setPassword, sha256Hex, startSession, whoMark } from "../src/auth";
 import { ownerOf, sameOwner } from "../src/asking";
 import { spendDb } from "./fixtures/spend-db";
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", m, x); } };
@@ -25,11 +25,25 @@ async function main() {
   ok((await readVisitor(req(c), env))?.human, "a visitor's cookie works"); ok(!(await readVisitor(req(c.replace("aaaa", "bbbb")), env)), "another id with the same signature is refused");
   ok(!(await readVisitor(req(c), { ...env, SESSION_SECRET: "s2" })), "another secret is refused"); ok((await readVisitor(req((await visitorCookie("s1", id, 5)).split(";")[0]), env))?.human === false, "after a day the check is needed again, the id stays");
   ok(!(await sessionUser(req(c.replace("nbav=", "nbakb=")), env)), "a visitor's cookie is not a sign-in"); ok(!(await sessionUser(req("nbakb=visitor:" + c.slice(5)), env)), "nor when its signed words are used whole");
-  const now = Math.floor(Date.now() / 1000), signed = async (body: string) => `nbakb=${body}.${await hmac("s1", body)}`, mine = (await makeSessionCookie("s1", "deanna")).split(";")[0];
-  ok((await sessionUser(req(mine), env))?.id === "deanna" && (await renewed(req(mine), env)) === null, "a fresh sign-in works and isn't renewed yet");
-  const old = await signed(`daston.${now + 25 * 86400}`); ok((await sessionUser(req(old), env))?.id === "daston" && !!(await renewed(req(old), env)), "a sign-in from before this change still works and is renewed");
-  ok(!(await sessionUser(req(await signed(`daston.${now - 5}.${now - 99}`)), env)), "an expired sign-in is out"); ok(!(await sessionUser(req(mine.replace("deanna", "daston")), env)), "Deanna's cookie can't become Daston's");
-  await env.DB.prepare("INSERT OR REPLACE INTO chat_users (id, salt, hash, updated_at) VALUES ('daston','x','x',?)").bind(now - 86400 * 2).run(); ok(!(await sessionUser(req(old), env)), "changing the password ends older sign-ins");
+  const now = Math.floor(Date.now() / 1000), signed = async (body: string) => `nbakb=${body}.${await hmac("s1", body)}`, last = (cs: string[]) => cs[cs.length - 1].split(";")[0], none = req("");
+  const set = await startSession(none, env, "home", "deanna"), mine = last(set);
+  ok((await sessionUser(req(mine), env))?.id === "deanna" && !(await renewed(req(mine), env)).length, "a fresh sign-in works and isn't renewed yet");
+  ok(/^__Host-lion=[\w-]{43}; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Lax$/.test(set[set.length - 1]) && set.length === 3 && set.slice(0, 2).every((x) => x.includes("Max-Age=0")), "the cookie is locked to this address and hidden from scripts, and the others are forgotten", set);
+  { const row: any = await env.DB.prepare("SELECT * FROM sessions").first(), token = mine.split("=")[1]; ok(row.id === await sha256Hex(token) && !JSON.stringify(row).includes(token), "the database holds only the token's hash"); ok(!(await sessionUser(req(`__Host-lion=${row.id.slice(0, 43)}`), env)), "and the hash opens nothing"); }
+  ok((await whoMark(req(mine), env)) !== (await whoMark(none, env)) && (await whoMark(none, env)) === "nobody" && !(await whoMark(req(mine), env)).includes("deanna"), "a page's mark tells two people apart and names nobody");
+  // a friend's sign-in opens nothing of theirs, whatever the cookie is called
+  { const f = last(await startSession(none, env, "friend", "daston")); ok((await friendOf(req(f), env)) === "daston" && !(await sessionUser(req(f), env)), "a friend is never a home person, even with the id 'daston'"); ok(!(await sessionUser(req(f.replace("friend", "lion")), env)) && !(await friendOf(req(mine.replace("lion", "friend")), env)), "renaming the cookie doesn't change its kind");
+    const both = await startSession(req(`${f}; ${mine}`), env, "home", "daston"); ok(!(await friendOf(req(f), env)) && !(await sessionUser(req(mine), env)) && (await sessionUser(req(last(both)), env))?.id === "daston", "signing in ends whatever this browser was signed in to"); let threw = false; await startSession(none, env, "home", "v:f:x").catch(() => { threw = true; }); ok(threw, "nobody else can be given a home sign-in"); }
+  // signing out ends a copied cookie too
+  { const a = last(await startSession(none, env, "home", "daston")), b = last(await startSession(none, env, "home", "daston")); await endSession(req(a), env); ok(!(await sessionUser(req(a), env)) && !!(await sessionUser(req(b), env)), "signing out ends this sign-in, and not the other phone's");
+    await env.DB.prepare("UPDATE sessions SET seen_at = ?, made_at = made_at - 172800 WHERE id = ?").bind(now - 172800, await sha256Hex(b.split("=")[1])).run(); const again = await renewed(req(b), env); ok(again.length === 1 && again[0].startsWith(b), "after a day it is renewed, same cookie", again); ok(!(await renewed(req(b), env)).length, "once");
+    await env.DB.prepare("UPDATE sessions SET expires_at = ?").bind(now - 1).run(); ok(!(await sessionUser(req(b), env)), "an expired sign-in is out"); }
+  // the cookie from before: swapped on a visit, and gone after January 20
+  const old = await signed(`daston.${now + 86400 * 100}.${now - 60}`), older = await signed(`daston.${now + 25 * 86400}`);
+  for (const o of [old, older]) { const r = await renewed(req(o), env); ok((await sessionUser(req(o), env))?.id === "daston" && r.length === 3 && (await sessionUser(req(last(r)), env))?.id === "daston" && r.some((x) => x.startsWith("nbakb=;")), "an old sign-in still works and is swapped for a new one", r); }
+  ok(!(await sessionUser(req(await signed(`daston.${now - 5}.${now - 99}`)), env)) && !(await sessionUser(req(old.replace("daston", "deanna")), env)), "an expired or altered old one is out");
+  { const real = Date.now; Date.now = () => Date.UTC(2027, 0, 21); const long = await signed(`daston.${now + 86400 * 100}.${now}`); ok(!(await sessionUser(req(long), env)), "no old one counts after January 20"); Date.now = real; }
+  { const theirs = last(await startSession(none, env, "home", "deanna")), his = last(await startSession(none, env, "home", "daston")), kept = await signed(`daston.${now + 86400 * 100}.${now - 60}`); await setPassword(env, "daston", "a-new-password"); ok(!(await sessionUser(req(his), env)) && !(await sessionUser(req(kept), env)) && !!(await sessionUser(req(theirs), env)), "a new password ends that person's sign-ins, old and new, and nobody else's"); }
   // limits
   const got = (await Promise.all(Array.from({ length: 40 }, () => countAsk(env, "dev1", "net1")))).filter(Boolean).length; ok(got === ASK_LIMITS.device.n, "40 questions at once from one phone: only the limit gets through", got);
   const party = (await Promise.all(Array.from({ length: 20 }, (_, i) => Promise.all([countAsk(env, "f" + i, "wifi"), countAsk(env, "f" + i, "wifi")])))).flat().filter(Boolean).length; ok(party === 40, "20 friends on one Wi-Fi ask two each without being blocked", party);

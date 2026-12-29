@@ -1,6 +1,6 @@
 /** Tests for links to one answer (src/share.ts, sharedPage in src/chatui.ts) against a real SQLite table. Run: npm run test:share */
 import { DatabaseSync } from "node:sqlite";
-import { makeSessionCookie, shareSig } from "../src/auth";
+import { hmac, shareSig } from "../src/auth";
 import { questionPage, runJson, sharedPage } from "../src/chatui";
 import { shareLink, sharedRun } from "../src/share";
 import { cleanSrc, sourceLink } from "../src/kbnames";
@@ -27,7 +27,7 @@ async function main() {
   ok((await sharedRun(env, good))?.id === 10, "the signed link opens its answer");
   ok(await shareLink(env, 12) === null && await sharedRun(env, `/s/12-${await shareSig("s", 12)}`) === null, "an unfinished answer has no link");
   for (const bad of ["/s/10", "/s/10-", `/s/11-${await shareSig("s", 10)}`, `/s/10-${"0".repeat(32)}`, `/s/10-${await shareSig("other", 10)}`, good + "0", good + "/x"]) ok(await sharedRun(env, bad) === null, `a wrong link opens nothing: ${bad}`);
-  ok(!(await makeSessionCookie("s")).includes(await shareSig("s", 10)), "a link's code is not a login code");
+  ok((await shareSig("s", 10)) !== (await hmac("s", "10")).slice(0, 32), "a link's code can't be made from anything else that is signed");
 
   const res = sharedPage((await sharedRun(env, good))!), html = await res.text();
   ok(res.headers.get("x-robots-tag")?.includes("noindex") && html.includes('name="robots" content="noindex"'), "search engines are told not to list it");

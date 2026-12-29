@@ -21,6 +21,7 @@ import { queryTeam } from "./teamquery";
 import { fetchRetry } from "./retry";
 import { catchUp } from "./daily";
 import { freshness } from "./freshness";
+import { safeEqual } from "./safe";
 
 export interface Env { DB: D1Database; STATS_TOKEN: string }
 
@@ -119,7 +120,7 @@ export default {
     const u = new URL(req.url);
     const json = (o: unknown, s = 200) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { "content-type": "application/json" } });
     if (u.pathname === "/health") return json({ ok: true });
-    if (req.headers.get("authorization") !== `Bearer ${env.STATS_TOKEN}` || !env.STATS_TOKEN) return json({ error: "unauthorized" }, 401);
+    if (!env.STATS_TOKEN || !safeEqual(req.headers.get("authorization") ?? "", `Bearer ${env.STATS_TOKEN}`)) return json({ error: "unauthorized" }, 401);
     if (u.pathname === "/peek") { // recon helper: token-locked, allowlisted hosts, returns a slice of the raw body
       const t = u.searchParams.get("u") ?? "";
       if (!/^https:\/\/(site\.api\.espn\.com|api\.pbpstats\.com|darko\.app|dunksandthrees\.com)\//.test(t)) return json({ error: "host not allowed" }, 400);

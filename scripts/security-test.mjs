@@ -3,12 +3,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import { execSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-const BASE = process.env.BASE ?? "http://localhost:8799", PW = "testpw", INGEST = "testingest";
+const BASE = process.env.BASE ?? "http://localhost:8799", PW = "first-pass-1", INGEST = "testingest";
 if (!/^http:\/\/(localhost|127\.0\.0\.1):/.test(BASE)) throw new Error("local only");
 let fails = 0; const ok = (c, m, x = "") => { if (!c) { fails++; console.error("FAIL", m, x); } else console.log("ok  ", m); };
 const sql = (q) => { writeFileSync("/tmp/sec.sql", q + ";"); return JSON.parse(execSync("python3 scripts/local-sql.py /tmp/sec.sql", { encoding: "utf8" })); };
 const form = (path, body, ip, headers = {}) => fetch(BASE + path, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": ip, ...headers }, body: new URLSearchParams(body) });
-const login = async (user, pw, ip) => { const r = await form("/login", { user, pw }, ip); return r.status === 302 ? r.headers.get("set-cookie").split(";")[0] : null; };
+/** The last cookie set is the new sign-in; the ones before it forget old ones. */
+const cookieOf = (r) => r.headers.getSetCookie().pop()?.split(";")[0] ?? "";
+const login = async (user, pw, ip) => { const r = await form("/login", { user, pw }, ip); return r.status === 302 ? cookieOf(r) : null; };
 const setPw = (user, password) => fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user, password }) });
 const signedIn = async (cookie) => !(await (await fetch(`${BASE}/account`, { headers: { cookie } })).text()).includes('action="/login"');
 await setPw("daston", "first-pass-1"); await setPw("deanna", "deanna-pass-1");
@@ -28,7 +30,7 @@ ok(checked <= 8, "at most 8 of 30 parallel guesses are checked", String(checked)
 // 3. the connector consent page has the same limit
 const CB = "https://claude.ai/api/mcp/auth_callback", verifier = randomBytes(40).toString("base64url"), challenge = createHash("sha256").update(verifier).digest("base64url");
 const client = await (await fetch(`${BASE}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: [CB] }) })).json();
-const consent = (pw, ip, headers) => form("/oauth/authorize", { response_type: "code", client_id: client.client_id, redirect_uri: CB, code_challenge: challenge, code_challenge_method: "S256", state: "s", resource: `${BASE}/mcp`, decision: "allow", pw }, ip, headers);
+const consent = (pw, ip, headers) => form("/oauth/authorize", { response_type: "code", client_id: client.client_id, redirect_uri: CB, code_challenge: challenge, code_challenge_method: "S256", state: "s", resource: `${BASE}/mcp`, decision: "allow", user: "daston", pw }, ip, headers);
 sql("DELETE FROM auth_tries");
 for (let i = 0; i < 8; i++) await consent("guess" + i, "203.0.113.11");
 ok((await consent(PW, "203.0.113.11")).status !== 302, "connector: guesser is stopped after 8 tries");
@@ -56,5 +58,20 @@ ok(!(await signedIn(old)), "old session ends when the password changes");
 ok(await signedIn(dee), "the other person stays signed in");
 const fresh = await login("daston", "second-pass-2", "198.51.100.7"); ok(!!fresh && await signedIn(fresh), "new password gives a working session");
 const own = await form("/account/password", { for: "daston", pw: "third-pass-33" }, "198.51.100.7", { cookie: fresh });
-ok(await signedIn(own.headers.get("set-cookie")?.split(";")[0] ?? ""), "changing your own password keeps this browser signed in");
+ok(await signedIn(cookieOf(own)), "changing your own password keeps this browser signed in");
+// 5. signing out ends the sign-in itself, so a cookie copied earlier is dead too
+const mine2 = await login("deanna", "deanna-pass-1", "198.51.100.7"), other = await login("deanna", "deanna-pass-1", "198.51.100.7");
+const out = await fetch(`${BASE}/logout`, { redirect: "manual", headers: { cookie: mine2 } });
+ok(out.status === 302 && out.headers.getSetCookie().every((c) => c.includes("Max-Age=0")) && !(await signedIn(mine2)) && await signedIn(other), "a copied cookie is dead after signing out, the other phone stays signed in");
+
+// 6. another website can't act for a signed-in person
+const evil = { cookie: other, "sec-fetch-site": "cross-site", origin: "https://evil.example" };
+for (const [path, body] of [["/account/password", { for: "deanna", pw: "stolen-pass-9" }], ["/login", { user: "deanna", pw: "deanna-pass-1" }], ["/admin/visitors", { asking: "paused" }], ["/oauth/authorize", { decision: "allow" }]]) ok((await form(path, body, "198.51.100.7", evil)).status === 403, `${path}: refused when another website asks`);
+for (const path of ["/api/chat", "/api/taps", "/api/live/ask", "/api/alerts", "/api/visitor/check"]) ok((await fetch(BASE + path, { method: "POST", headers: { ...evil, "content-type": "text/plain" }, body: "{}" })).status === 403, `${path}: refused when another website asks`);
+await fetch(`${BASE}/logout`, { redirect: "manual", headers: evil }); ok(await signedIn(other), "a link on another website can't sign anyone out");
+ok(!!(await login("deanna", "deanna-pass-1", "198.51.100.7")), "her password is still the same");
+
+// 7. a flood of new apps is slowed, and doesn't stop a real one later
+const many = await Promise.all(Array.from({ length: 60 }, () => fetch(`${BASE}/oauth/register`, { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.77" }, body: JSON.stringify({ redirect_uris: [CB] }) }).then((r) => r.status)));
+ok(many.includes(429) && many.filter((s) => s === 201).length < 40, "registering 60 apps at once is refused after a few", String(many.filter((s) => s === 201).length));
 console.log(fails ? `${fails} FAILED` : "all passed"); process.exit(fails ? 1 : 0);

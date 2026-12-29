@@ -62,7 +62,7 @@ sql("DROP VIEW kb_done_items; ALTER TABLE kb_done_items_x RENAME TO kb_done_item
 
 // 6. a used-up question budget stops chat; pregame reads are automatic work and can't use it up
 await post("/api/chat/password", { user: "daston", password: "first-pass-1" });
-const li = await fetch(`${BASE}/login`, { method: "POST", redirect: "manual", body: new URLSearchParams({ user: "daston", pw: "first-pass-1" }) }), cookie = li.headers.get("set-cookie").split(";")[0];
+const li = await fetch(`${BASE}/login`, { method: "POST", redirect: "manual", body: new URLSearchParams({ user: "daston", pw: "first-pass-1" }) }), cookie = li.headers.getSetCookie().pop().split(";")[0];
 sql("CREATE TABLE IF NOT EXISTS live_reads (event_id TEXT PRIMARY KEY, at INTEGER NOT NULL, model TEXT NOT NULL, usd REAL NOT NULL DEFAULT 0, status TEXT NOT NULL, read TEXT, error TEXT)");
 sql(`INSERT OR REPLACE INTO live_reads (event_id, at, model, usd, status) VALUES ('e1', ${now()}, 'claude-haiku-5-5', 5.99, 'ok')`);
 ok((await (await fetch(`${BASE}/api/chat/budget`, { headers: { cookie } })).json()).haiku_ok, "pregame reads leave the question budget alone");

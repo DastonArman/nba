@@ -647,6 +647,19 @@
    "tests": ["scripts/transcript-test.ts"]
   },
   {
+   "id": "door",
+   "name": "Security at the door: other sites, bots, page rules",
+   "kind": "safety",
+   "state": "meets",
+   "checked": "2026-12-29",
+   "bar": 1,
+   "proof": "65 checks on every rule, and attacks on a local copy: a copied cookie after signing out, posts from another website, a flood of app sign-ups. Every page is tapped through in Chromium under the real page rules. What stops each threat is in docs/security.md.",
+   "next": "Split the one key all programs share into narrower ones, then passkeys for the two of us.",
+   "files": ["src/door.ts", "stats/src/safe.ts"],
+   "pages": ["/robots.txt"],
+   "tests": ["scripts/door-test.ts", "scripts/security-test.mjs"]
+  },
+  {
    "id": "account",
    "name": "Sign in and account",
    "kind": "page",
@@ -654,9 +667,10 @@
    "next": "Try it on a real phone with a saved password.",
    "files": ["src/auth.ts", "src/chatui.ts", "src/ui.ts"],
    "pages": ["/login", "/logout", "/account"],
-   "checked": "2026-12-28",
+   "tests": ["scripts/security-test.mjs"],
+   "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit."
+   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Looks the same. Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit."
   },
   {
    "id": "admin",
@@ -855,10 +869,10 @@
    "state": "not checked",
    "next": "Ask it three real questions and read the answers. Evidence searches take 5 seconds on average, 14 at worst: find what is slow.",
    "files": ["src/mcp.ts", "src/oauth.ts", "src/kbusage.ts"],
-   "pages": ["/mcp"],
+   "pages": ["/mcp", "/oauth/register"],
    "tests": ["scripts/oauth-test.mjs"],
    "checked": "2026-12-29",
-   "proof": "Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too."
+   "proof": "Dec 29: connecting an app while signed out asks for the person's own password, not a shared one, and a new connection sends an email; attacked on a local copy. Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too."
   },
   {
    "id": "answer-checks",

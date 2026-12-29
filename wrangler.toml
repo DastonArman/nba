@@ -64,7 +64,7 @@ bucket_name = "nba-kb-asr"
 # Workers AI: free gpt-oss fallback for chat. Whisper stays off until WHISPER_MAX_USD is set.
 [ai]
 binding = "AI"
-# Secrets (set once, never committed): APP_PASSWORD, SESSION_SECRET, INGEST_TOKEN
+# Secrets (set once, never committed): SESSION_SECRET, INGEST_TOKEN
 
 # Meaning index for search (embeddings of positions, blocks, digests). Created Dec 6; live binding name VEC.
 [[vectorize]]
@@ -81,6 +81,17 @@ index_name = "nba-kb-passages"
 binding = "STATS_DB"
 database_name = "nba-stats"
 database_id = "d6072210-51d8-457f-a9cc-2b246a30f150"
+
+# Free counters at the door (src/door.ts), per network and per Cloudflare location. Money and passwords are counted exactly, in the database.
+[[ratelimits]]
+name = "STRANGERS"
+namespace_id = "2001"
+simple = { limit = 300, period = 60 }
+
+[[ratelimits]]
+name = "CONNECT"
+namespace_id = "2002"
+simple = { limit = 10, period = 60 }
 
 # ---- Private test copies (Cloudflare Previews) ----
 # Every pull request gets its own copy of the site at a stable address, with test data. Nothing above applies to it: a copy has only what is listed here, and no schedule runs in it.
@@ -119,3 +130,13 @@ binding = "AI"
 
 [previews.version_metadata]
 binding = "CF_VERSION_METADATA"
+
+[[previews.ratelimits]]
+name = "STRANGERS"
+namespace_id = "2101"
+simple = { limit = 300, period = 60 }
+
+[[previews.ratelimits]]
+name = "CONNECT"
+namespace_id = "2102"
+simple = { limit = 10, period = 60 }

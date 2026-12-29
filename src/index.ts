@@ -14,7 +14,8 @@ import { linkTick } from "./kblinks";
 import { namesTick } from "./namelist";
 import { itemPage } from "./transcript";
 import { usageDigestTick } from "./kbusage";
-import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, renewed, safeEqual, sessionUser, setPassword } from "./auth";
+import { USERS, checkLogin, endSession, hasPassword, network, renewed, safeEqual, sessionUser, setPassword, startSession, whoMark } from "./auth";
+import { crossSite, seal, tooFast, wrongDoor } from "./door";
 import { calibrateTick, tasteTick } from "./answerrun";
 import { briefPage, briefTick } from "./brief";
 import { offTick } from "./briefoff";
@@ -82,19 +83,23 @@ import { tapRoute, boardFragment, weekBoards, gameFragment, gamePage, gamesPage,
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    if (new URL(req.url).pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /api/\nDisallow: /q/\nDisallow: /game\n", { headers: { "content-type": "text/plain" } });
-    const r = await handle(req, env, ctx), h = new Headers(r.headers);
-    h.set("x-robots-tag", "noindex, nofollow"); h.set("x-content-type-options", "nosniff"); h.set("x-frame-options", "DENY"); // in no search engine, and in nobody else's page
-    if (!h.has("set-cookie") && req.method === "GET" && (h.get("content-type") ?? "").includes("text/html")) { const c = await renewed(req, env); if (c) h.append("set-cookie", c); }
-    return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+    const url = new URL(req.url);
+    if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /api/\nDisallow: /q/\nDisallow: /game\n", { headers: { "content-type": "text/plain" } });
+    const r = wrongDoor(req, env, url) ?? (await handle(req, env, ctx)), html = req.method === "GET" && (r.headers.get("content-type") ?? "").includes("text/html");
+    const out = seal(r, url, html ? await whoMark(req, env) : null);
+    if (html && !out.headers.has("set-cookie")) for (const c of await renewed(req, env)) out.headers.append("set-cookie", c);
+    return out;
   },
   scheduled,
 } satisfies ExportedHandler<Env>;
 
+const set = (cookies: string[]) => cookies.map((c): [string, string] => ["set-cookie", c]);
 async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     build.id = env.CF_VERSION_METADATA?.id ?? "dev"; build.test = env.TEST_COPY === "1"; // a private test copy says so in the tab title
 
+    if (crossSite(req, url)) return url.pathname === "/logout" ? new Response(null, { status: 302, headers: { location: "/" } }) : new Response("forbidden", { status: 403 });
+    if (url.pathname === "/oauth/register") { const wait = await tooFast(env, "CONNECT", await network(req, env.SESSION_SECRET)); if (wait) return wait; }
     const oa = await oauthRoutes(req, env);
     if (oa) return oa;
     if (url.pathname === "/mcp") return mcpRoute(req, env);
@@ -261,6 +266,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
       if (url.pathname === "/api/chat/password") {
         const d = (await req.json().catch(() => null)) as { user?: string; password?: string } | null;
+        if (env.TEST_COPY !== "1" && (await hasPassword(env, String(d?.user)))) return new Response("forbidden", { status: 403 }); // this key sits in several scripts: it may set a first password, never replace one
         try { await setPassword(env, String(d?.user), String(d?.password)); return Response.json({ ok: true }); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
       }
       await ensureChat(env);
@@ -274,10 +280,10 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
       const r = await checkLogin(env, req, uid, pw);
-      if (r.ok) return new Response(null, { status: 302, headers: { location: "/", "set-cookie": await makeSessionCookie(env.SESSION_SECRET, uid) } });
+      if (r.ok) return new Response(null, { status: 302, headers: [["location", "/"], ...set(await startSession(req, env, "home", uid))] });
       return loginPage(r.reason, await visitorsOpen(env, url));
     }
-    if (url.pathname === "/logout") return new Response(null, { status: 302, headers: { location: "/", "set-cookie": clearCookie() } });
+    if (url.pathname === "/logout") return new Response(null, { status: 302, headers: [["location", "/"], ...set(await endSession(req, env))] });
 
     if (url.pathname.startsWith("/s/")) { // the one page that opens without a login: a single shared answer (src/share.ts)
       const r = await sharedRun(env, url.pathname);
@@ -286,6 +292,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 
     const user = await sessionUser(req, env);
     if (url.pathname === "/api/phone") return phoneRoute(req, env, user?.id ?? null); // before the visitor rules: a sign-in page can break too
+    if (!user) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)); if (wait) return wait; }
     if (!user && (await visitorsOpen(env, url))) return visitorRoutes(req, env, ctx, url);
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
 
@@ -316,7 +323,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (target !== user.id && user.id !== "daston") return new Response("forbidden", { status: 403 });
       try { await setPassword(env, target, pw); } catch (e) { return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent(String(e).replace("Error: ", "")) } }); }
       // a new password ends that person's older sessions, so whoever changed their own gets a fresh one here
-      return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent("Saved."), ...(target === user.id ? { "set-cookie": await makeSessionCookie(env.SESSION_SECRET, target) } : {}) } });
+      return new Response(null, { status: 302, headers: [["location", "/account?m=" + encodeURIComponent("Saved.")], ...(target === user.id ? set(await startSession(req, env, "home", target)) : [])] });
     }
 
     const m = url.pathname.match(/^\/item\/(\d+)$/);

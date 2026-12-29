@@ -13,9 +13,11 @@ const PATH = "/api/phone", MOST = 3;
 /** What a dropped connection, a cancelled request or a browser's own quirk is called in Safari and Chrome. */
 const QUIET = /load failed|failed to fetch|networkerror|network connection|connection was lost|offline|abort|cancell?ed|timed? ?out|resizeobserver|view ?transition|^script error\.?$/i;
 
+/** The page's own rules (`CSP` in src/door.ts) stopped something: ours, forgotten there, or something a browser add-on put in. */
+const BLOCKED = "stopped by the page's rules:";
 /** Runs in the page, before every other script. At most three reports a page load, each error once. */
 export const PHONE_JS = `{const seen=new Set(),quiet=${QUIET};const tell=(e,m,at)=>{m=String(e&&e.name&&e.message!=null?e.name+": "+e.message:m||e).slice(0,200);if(quiet.test(m)||seen.has(m)||seen.size>=${MOST})return;seen.add(m);navigator.sendBeacon?.("${PATH}",JSON.stringify({error:m,at:at||"",stack:String(e&&e.stack||"").slice(0,300),page:location.pathname,build:document.querySelector("meta[name=build]")?.content}))};
-addEventListener("error",e=>{if(e.message)tell(e.error,e.message,e.lineno+":"+e.colno)});addEventListener("unhandledrejection",e=>tell(e.reason,"rejected"))}`;
+addEventListener("error",e=>{if(e.message)tell(e.error,e.message,e.lineno+":"+e.colno)});addEventListener("unhandledrejection",e=>tell(e.reason,"rejected"));document.addEventListener("securitypolicyviolation",e=>{if(!/-extension/.test(e.sourceFile+e.blockedURI))tell(null,"${BLOCKED} "+e.effectiveDirective+" "+e.blockedURI)})}`;
 
 /** Which kind of page, without which game, player, team or question. */
 export const kindOf = (path: unknown): string => { const p = String(path ?? "").split(/[?#]/)[0]; return p === "/" ? "/" : INSIDE.test(p) || /^\/(?:item|s|account|login|admin)(?:\/|$)/.test(p) ? `/${p.split("/")[1]}` : "other"; };
@@ -35,7 +37,7 @@ export async function phoneRoute(req: Request, env: Db, who: string | null, now 
   if (typeof d.error === "string" && line(d.error, 200) && !QUIET.test(d.error)) {
     const what = `${kindOf(d.page)}: ${line(d.error, 200)}`, more = `at ${line(d.at, 20)}, version ${line(d.build, 40)}, ${line(d.stack, 300)}`;
     if (who) console.error(`On a phone, ${what}\n${more}`);
-    else { console.warn(`a visitor's phone: ${what}\n${more}`); console.error("a page script fails for visitors: the logs have the details"); }
+    else { console.warn(`a visitor's phone: ${what}\n${more}`); if (!d.error.startsWith(BLOCKED)) console.error("a page script fails for visitors: the logs have the details"); }
   }
   if (who && Array.isArray(d.times)) {
     const rows = d.times.slice(0, 40).flatMap((x) => Array.isArray(x) && Number.isFinite(x[1]) && x[1] >= 0 && x[1] < 20000 && INSIDE.test(String(x[0])) ? [[kindOf(x[0]), Math.round(x[1])] as const] : []);

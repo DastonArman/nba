@@ -23,5 +23,5 @@ const ok = await Promise.all([
   run("nothing moves under a tap", ["tap-check.mjs", ...urls]), run("nothing overlaps or runs off", ["layout-check.mjs", ...urls])] : []),
   ...(moves ? Array.from({ length: PARTS }, (_, i) => run(`moving around the site, part ${i + 1} of ${PARTS}`, ["app-check.mjs", D, `--part=${i + 1}/${PARTS}`])) : []),
 ]);
-site.close(); const bad = ok.filter((x) => !x).length;
+site.close(); const bad = ok.filter((x) => !x).length + (site.blocked.length ? 1 : 0); if (site.blocked.length) console.log("FAIL a page's own rules stopped something (CSP in src/door.ts):\n", [...new Set(site.blocked)].slice(0, 5).join("\n "));
 console.log(bad ? `${bad} of ${ok.length} checks FAILED in ${engine}` : `All ${ok.length} checks passed in ${engine}`); process.exit(bad ? 1 : 0);

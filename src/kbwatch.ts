@@ -232,11 +232,24 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   const late = await awardsLate(env, new Date(t * 1000)); checks.award_odds_days = late;
   if (late !== null && late >= 2) alerts.push({ key: "award_odds_late", msg: `No award odds from the Mac for ${late} days, and missed days can't be filled in later`, fix: "On the Mac: python3 -I ~/ClaudeNBA/speaker-fix/pipe/ops/award_odds.py prints why. If ESPN now refuses the Mac, tell Daston; don't work around it." });
 
+  alerts.push(...(await doorAlerts(env, t)));
+
   const at = new Date(t * 1000).toISOString();
   const rep = { at, alerts, fixed, checks };
   await putR(env, "watch:latest", rep);
   await notify(env, alerts, fixed, t);
   return rep;
+}
+
+const GUESSES = 20; // wrong passwords in an hour. The two of them together mistype a few; each network is stopped after 8
+/** Someone at the door: password guessing, and an app newly connected to the library (once per connection, so it is noticed when it wasn't them). */
+async function doorAlerts(env: Env, t: number): Promise<Alert[]> {
+  const out: Alert[] = [], none = (e: unknown) => { if (/no such table/.test(String(e))) return { results: [] }; throw e; };
+  const g = (await env.DB.prepare("SELECT COUNT(*) n, COUNT(DISTINCT net) nets FROM auth_tries WHERE ok = 0 AND at > ?").bind(t - H).all<{ n: number; nets: number }>().catch(none)).results[0];
+  if (g && g.n >= GUESSES) out.push({ key: "guessing", critical: true, msg: "Someone is guessing passwords on the site: many wrong ones in the last hour. Nobody has got in that way, and each network is stopped after 8 tries.", fix: "SELECT who, net, COUNT(*) FROM auth_tries WHERE ok = 0 GROUP BY who, net shows how many networks. If it goes on from many of them, add a Cloudflare rule that challenges POST /login." });
+  const c = (await env.DB.prepare("SELECT o.code_hash, p.who, c.client_name FROM oauth_codes o JOIN oauth_people p ON p.family = o.code_hash LEFT JOIN oauth_clients c ON c.client_id = o.client_id WHERE o.used = 1 AND o.expires_at > ?").bind(t - H).all<{ code_hash: string; who: string; client_name: string | null }>().catch(none)).results;
+  for (const x of c) out.push({ key: `connected:${x.code_hash.slice(0, 12)}`, msg: `An app was just connected to the NBA library with ${x.who === "deanna" ? "Deanna" : "Daston"}'s sign-in. If that was one of you, all is well. If not, change that password now.`, fix: "To cut it off: UPDATE oauth_tokens SET revoked = 1 WHERE family starts with the code in this alert's key." });
+  return out;
 }
 
 /** Push new alerts, alerts still open after 24h, auto-fixes, and resolutions. One push per run at most. */

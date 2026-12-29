@@ -48,7 +48,7 @@ export const NO_LOAD_WORDS = `<h1>Couldn’t load this page</h1><p class="sub" d
 const NO_LOAD = `<title>Couldn’t load</title><style data-page>${LION_CSS}</style><main>${NO_LOAD_WORDS}${lionAsleep()}</main>`;
 /** The words over a page from before the signal went, the same whether it was saved (src/offline.ts) or is still open. */
 export const SEEN_AT = `const seenAt=(p,at)=>{const d=new Date(at),n=new Date(),y=new Date();y.setDate(n.getDate()-1);const t=d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}),on=x=>d.toDateString()===x.toDateString();return"No signal. "+(p==="/news"?"News":"Scores")+" as of "+(on(n)||n-d<216e5?"":on(y)?"yesterday, ":d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+", ")+t+"."};`;
-export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content;${SEEN_AT}
+export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content,nonce=D.currentScript.nonce;${SEEN_AT}
 const at=u=>{const x=new URL(u,location.href);return(x.pathname==="/games"?"/":x.pathname)+x.search},id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const view=(d,u)=>({url:at(u),main:d.querySelector("main"),css:d.querySelector("style[data-page]"),title:d.title,on:[...d.querySelectorAll(".tabs a")].findIndex(a=>a.className==="on"),keys:new Set(),hooks:[],timers:[],y:0,left:0,code:null});
 ${TIMES_JS}let cur=view(D,location.href),seq=0,ctrl=null,ready=null,mineBack=false,hid=0,away=0;const kept=[cur];
@@ -68,7 +68,7 @@ if(o.how==="push")H.pushState({k,prev:cur.url},"",u);else if(o.how==="replace")H
 const swap=()=>{K.style.background="";const old=cur;if(old!==v){fire(old,"pagehide");old.left=Date.now();old.y=scrollY;D.getElementById("sheet")?.close();old.main.replaceWith(v.main);old.css.replaceWith(v.css);if(o.how!=="push")old.keys.delete(k)}
 v.keys.add(k);cur=v;const i=kept.indexOf(v);if(i>=0)kept.splice(i,1);kept.push(v);if(o.fresh&&old!==v&&old.url===v.url)drop(old);while(kept.length>8)drop(kept[0]);
 D.title=v.title;mark(v.on);scrollTo(0,o.y??v.y);if(!o.quiet){v.main.tabIndex=-1;v.main.focus({preventScroll:true})}
-if(v.code!==null){const s=D.createElement("script");s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow");if(o.tap)requestAnimationFrame(()=>{if(o.away===away&&!D.getElementById("nosig"))timed(v.url,performance.now()-o.tap)})};
+if(v.code!==null){const s=D.createElement("script");s.nonce=nonce;s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow");if(o.tap)requestAnimationFrame(()=>{if(o.away===away&&!D.getElementById("nosig"))timed(v.url,performance.now()-o.tap)})};
 const calm=!o.dir||!D.startViewTransition||matchMedia("(prefers-reduced-motion:reduce)").matches;if(calm)return swap();
 const slide=()=>{D.documentElement.dataset.go=o.dir;if(o.how==="pop")hold();const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
 if(!K.offsetHeight)return slide();const was=shade();K.style.background=topOf(v);if(shade()===was)return slide();if(o.how==="pop")hold();const w=setTimeout(()=>{due=null;slide()},100);due=()=>{clearTimeout(w);due=null;swap()}};

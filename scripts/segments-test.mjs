@@ -1,13 +1,14 @@
 // Segments-first retrieval, end to end through the MCP endpoint. Usage: BASE=http://localhost:8799 node scripts/segments-test.mjs
 import { createHash, randomBytes } from "node:crypto";
-const BASE = process.env.BASE ?? "http://localhost:8799", PW = process.env.PW ?? "testpw", INGEST = process.env.INGEST ?? "testingest";
+const BASE = process.env.BASE ?? "http://localhost:8799", PW = process.env.PW ?? "daston-pass-1", INGEST = process.env.INGEST ?? "testingest";
 let fails = 0;
 const ok = (c, m, x = "") => { if (!c) { fails++; console.error("FAIL", m, x); } else console.log("ok  ", m); };
 const b64u = (b) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const CB = "https://claude.ai/api/mcp/auth_callback";
 const verifier = b64u(randomBytes(40)), challenge = b64u(createHash("sha256").update(verifier).digest());
 const c = await (await fetch(`${BASE}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: [CB] }) })).json();
-const a = await fetch(`${BASE}/oauth/authorize`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ response_type: "code", client_id: c.client_id, redirect_uri: CB, code_challenge: challenge, code_challenge_method: "S256", decision: "allow", pw: PW }) });
+await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user: "daston", password: "daston-pass-1" }) }); // needs TEST_COPY=1
+const a = await fetch(`${BASE}/oauth/authorize`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ response_type: "code", client_id: c.client_id, redirect_uri: CB, code_challenge: challenge, code_challenge_method: "S256", decision: "allow", user: "daston", pw: PW }) });
 const code = new URL(a.headers.get("location")).searchParams.get("code");
 const t = await (await fetch(`${BASE}/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: c.client_id, redirect_uri: CB, code_verifier: verifier }) })).json();
 const search = async (args) => (await (await fetch(`${BASE}/mcp`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t.access_token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "search_segments", arguments: args } }) })).json()).result.structuredContent;

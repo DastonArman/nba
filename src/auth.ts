@@ -1,25 +1,24 @@
+import { safeEqual } from "../stats/src/safe";
 import { once } from "./once";
 const enc = new TextEncoder();
-const COOKIE = "nbakb";
-const MAX_AGE = 86400 * 180, OLD_AGE = 86400 * 30, RENEW_AFTER = 86400; // seconds
+const MAX_AGE = 86400 * 180, RENEW_AFTER = 86400; // seconds
+
+const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+interface Db { DB: D1Database }
+type Secrets = Db & { SESSION_SECRET: string };
 
 export async function hmac(secret: string, msg: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(msg));
-  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return hex(sig);
 }
 
-export function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let d = 0;
-  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return d === 0;
-}
+export { safeEqual };
 
-/** Signature in a shared answer's link. "share:" keeps it apart from the login cookie, which signs `uid.exp`. */
+/** Signature in a shared answer's link. "share:" keeps it apart from everything else signed with the same secret. */
 export const shareSig = async (secret: string, runId: number) => (await hmac(secret, `share:${runId}`)).slice(0, 32);
 
-/** Two people can sign in. The cookie is `uid.exp.issued.sig`, signed over everything before the sig. Ones from before Dec 27 2026 have no `issued` and lasted 30 days. */
+/** The two people who live here. Everyone else is a visitor. */
 export const USERS = [
   { id: "daston", name: "Daston", team: "Rockets" },
   { id: "deanna", name: "Deanna", team: "Warriors" },
@@ -27,50 +26,94 @@ export const USERS = [
 export type UserId = (typeof USERS)[number]["id"];
 export const userById = (id: string) => USERS.find((u) => u.id === id) ?? null;
 
-export async function makeSessionCookie(secret: string, uid: string = "daston"): Promise<string> {
-  const exp = String(Math.floor(Date.now() / 1000) + MAX_AGE), body = `${uid}.${exp}.${Math.floor(Date.now() / 1000)}`;
-  return `${COOKIE}=${body}.${await hmac(secret, body)}; Max-Age=${MAX_AGE}; Path=/; HttpOnly; Secure; SameSite=Lax`;
-}
-/** Local http (wrangler dev) drops Secure cookies in some browsers; tests pass local=true. */
-export const clearCookie = () => `${COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax`;
+const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const randomToken = (n = 32) => b64u(crypto.getRandomValues(new Uint8Array(n)));
+export const sha256Hex = async (s: string) => hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
 
-/** The signed-in person, or null. A session issued before that person's last password change no longer counts. */
-export const sessionUser = async (req: Request, env: Db & { SESSION_SECRET: string }) => (await session(req, env))?.user ?? null;
-/** A fresh cookie for someone whose sign-in is over a day old, so a person who keeps visiting never has to sign in again. Null = nothing to renew. */
-export async function renewed(req: Request, env: Db & { SESSION_SECRET: string }): Promise<string | null> {
-  const s = await session(req, env);
-  return s && Date.now() / 1000 - s.issued > RENEW_AFTER ? makeSessionCookie(env.SESSION_SECRET, s.user.id) : null;
+/**
+ * Sign-ins. The cookie holds only a random token; the `sessions` table holds its hash, so signing out or a new password ends a copied cookie too, and a copy of the database opens nothing.
+ * Two kinds that never mix: "home" is Daston and Deanna, "friend" a friend with an account. Each has its own cookie and its own reader, so a friend's sign-in can't open a private page.
+ * "__Host-" makes the browser refuse the cookie from any other address, a subdomain included.
+ */
+export type Kind = "home" | "friend";
+const COOKIES: Record<Kind, string> = { home: "__Host-lion", friend: "__Host-friend" };
+const cookie = (name: string, value: string, age: number) => `${name}=${value}; Max-Age=${age}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+const tokenIn = (req: Request, kind: Kind) => (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${COOKIES[kind]}=([A-Za-z0-9_-]{43})(?:;|$)`))?.[1] ?? null;
+const table = (env: Db) => once(env.DB, "sessions", () => env.DB.batch([
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, who TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
+  env.DB.prepare("CREATE INDEX IF NOT EXISTS sessions_who ON sessions (kind, who)"),
+]));
+const now = () => Math.floor(Date.now() / 1000);
+/** Whatever this browser was signed in to, over. Returns the cookies that forget it. */
+export async function endSession(req: Request, env: Db): Promise<string[]> {
+  const had = (["home", "friend"] as const).flatMap((k) => tokenIn(req, k) ?? []);
+  if (had.length) { await table(env); for (const t of had) await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(await sha256Hex(t)).run(); }
+  return [COOKIES.home, COOKIES.friend, OLD].map((n) => cookie(n, "", 0));
 }
-type Session = { user: (typeof USERS)[number]; issued: number } | null;
-const asked = new WeakMap<Request, Promise<Session>>();
-/** Worked out once per request: the page and the cookie's renewal both ask. */
-function session(req: Request, env: Db & { SESSION_SECRET: string }): Promise<Session> {
-  let s = asked.get(req); if (!s) asked.set(req, (s = readSession(req, env)));
-  return s;
+/** Signs this browser in. Returns every cookie to set: the new one, and the ones that forget who was signed in before. */
+export async function startSession(req: Request, env: Db, kind: Kind, who: string): Promise<string[]> {
+  if (kind === "home" && !userById(who)) throw new Error("unknown user");
+  const forget = await endSession(req, env), token = randomToken(), t = now(); await table(env);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at) VALUES (?1,?2,?3,?4,?4,?5)").bind(await sha256Hex(token), kind, who, t, t + MAX_AGE),
+    env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
+  ]);
+  return [...forget.filter((c) => !c.startsWith(`${COOKIES[kind]}=`)), cookie(COOKIES[kind], token, MAX_AGE)];
 }
-async function readSession(req: Request, env: Db & { SESSION_SECRET: string }): Promise<Session> {
-  const m = (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${COOKIE}=([^;]+)`));
+/** Ends every sign-in of one person, on every device. */
+export const endAll = async (env: Db, kind: Kind, who: string) => { await table(env); await env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND who = ?").bind(kind, who).run(); };
+
+interface Session { kind: Kind; who: string; seen: number; token: string | null }
+const asked = new WeakMap<Request, Partial<Record<Kind, Promise<Session | null>>>>();
+/** Worked out once per request: the page, the cookie's renewal and the mark on the page all ask. */
+function session(req: Request, env: Secrets, kind: Kind): Promise<Session | null> {
+  const had = asked.get(req) ?? {}; asked.set(req, had);
+  return (had[kind] ??= readSession(req, env, kind));
+}
+async function readSession(req: Request, env: Secrets, kind: Kind): Promise<Session | null> {
+  const token = tokenIn(req, kind);
+  if (!token) return kind === "home" ? oldSession(req, env) : null;
+  await Promise.all([table(env), once(env.DB, "chat_users", () => ensureUsers(env))]);
+  const r = await env.DB.prepare("SELECT s.who, s.made_at, s.seen_at, u.updated_at FROM sessions s LEFT JOIN chat_users u ON u.id = s.who AND s.kind = 'home' WHERE s.id = ? AND s.kind = ? AND s.expires_at > ?")
+    .bind(await sha256Hex(token), kind, now()).first<{ who: string; made_at: number; seen_at: number; updated_at: number | null }>();
+  return r && r.made_at >= (r.updated_at ?? 0) ? { kind, who: r.who, seen: r.seen_at, token } : null;
+}
+/** The cookie from before Dec 29 2026, signed and kept nowhere, so nothing could end a copied one. It is swapped for a new one on the next visit, and none count after OLD_UNTIL: delete this function then. */
+const OLD = "nbakb", OLD_UNTIL = Date.UTC(2027, 0, 20) / 1000;
+async function oldSession(req: Request, env: Secrets): Promise<Session | null> {
+  const m = now() < OLD_UNTIL && (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${OLD}=([^;]+)`));
   if (!m) return null;
   const part = m[1].split("."), sig = part.pop() ?? "", [uid, exp, at] = part;
-  if (part.length < 2 || part.length > 3) return null;
-  if (!uid || !exp || !sig || Number(exp) < Date.now() / 1000) return null;
-  if (!safeEqual(sig, await hmac(env.SESSION_SECRET, part.join(".")))) return null;
+  if (part.length < 2 || part.length > 3 || !userById(uid) || !(Number(exp) >= now()) || !safeEqual(sig, await hmac(env.SESSION_SECRET, part.join(".")))) return null;
   await once(env.DB, "chat_users", () => ensureUsers(env));
   const pw = await env.DB.prepare("SELECT updated_at FROM chat_users WHERE id = ?").bind(uid).first<{ updated_at: number }>();
-  const issued = at ? Number(at) : Number(exp) - OLD_AGE, user = userById(uid);
-  if (!user || !(issued >= (pw?.updated_at ?? 0))) return null;
-  return { user, issued };
+  return (at ? Number(at) : Number(exp) - 86400 * 30) >= (pw?.updated_at ?? 0) ? { kind: "home", who: uid, seen: 0, token: null } : null;
 }
-export const hasSession = async (req: Request, env: Db & { SESSION_SECRET: string }) => (await sessionUser(req, env)) !== null;
+
+/** Daston or Deanna, or null. Never a friend. A sign-in from before that person's last password change no longer counts. */
+export const sessionUser = async (req: Request, env: Secrets) => { const s = await session(req, env, "home"); return s && userById(s.who); };
+/** The id of the friend signed in here, or null. Never Daston or Deanna. Whether the account is still open is for the caller to check. */
+export const friendOf = async (req: Request, env: Secrets) => (await session(req, env, "friend"))?.who ?? null;
+/** Cookies for someone whose sign-in is over a day old, so a person who keeps visiting never has to sign in again. Empty = nothing to renew. */
+export async function renewed(req: Request, env: Secrets): Promise<string[]> {
+  const s = (await session(req, env, "home")) ?? (await session(req, env, "friend"));
+  if (!s || now() - s.seen < RENEW_AFTER) return [];
+  if (!s.token) return startSession(req, env, "home", s.who);
+  const r = await env.DB.prepare("UPDATE sessions SET seen_at = ?1, expires_at = ?2 WHERE id = ?3").bind(now(), now() + MAX_AGE, await sha256Hex(s.token)).run();
+  return r.meta.changes ? [cookie(COOKIES[s.kind], s.token, MAX_AGE)] : [];
+}
+/** A mark for whose page this is that says nothing about who. */
+export async function whoMark(req: Request, env: Secrets): Promise<string> {
+  const s = (await session(req, env, "home")) ?? (await session(req, env, "friend"));
+  return s ? (await hmac(env.SESSION_SECRET, `mark:${s.kind}:${s.who}`)).slice(0, 16) : "nobody";
+}
 
 // ---- passwords: PBKDF2-SHA256 (Workers cap iterations at 100k), per-user random salt, stored in D1 ----
 const ITER = 100_000;
-const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 async function pbkdf2(pw: string, salt: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
   return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: ITER }, key, 256));
 }
-interface Db { DB: D1Database }
 const ensureUsers = (env: Db) => env.DB.batch([
   env.DB.prepare("CREATE TABLE IF NOT EXISTS chat_users (id TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
   env.DB.prepare("CREATE TABLE IF NOT EXISTS auth_tries (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, who TEXT NOT NULL, net TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0)"),
@@ -93,11 +136,11 @@ export async function network(req: Request, secret: string): Promise<string> {
  *  Also a total per person across all networks, which a network that signed in before (last 90 days) is exempt from. Null = refused. */
 export async function startTry(env: Db & { SESSION_SECRET: string }, req: Request, who: string): Promise<number | null> {
   await ensureUsers(env);
-  const now = Math.floor(Date.now() / 1000), net = await network(req, env.SESSION_SECRET), since = now - WINDOW_S;
+  const at = now(), net = await network(req, env.SESSION_SECRET), since = at - WINDOW_S;
   const r = await env.DB.prepare(`INSERT INTO auth_tries (at, who, net) SELECT ?1, ?2, ?3
     WHERE (SELECT COUNT(*) FROM auth_tries WHERE who = ?2 AND at > ?4 AND net = ?3 AND ok = 0) < ${PER_NET}
       AND ((SELECT COUNT(*) FROM auth_tries WHERE who = ?2 AND at > ?4 AND ok = 0) < ${PER_PERSON}
-        OR EXISTS (SELECT 1 FROM auth_tries WHERE who = ?2 AND at > ?5 AND net = ?3 AND ok = 1))`).bind(now, who, net, since, now - KEEP_S).run();
+        OR EXISTS (SELECT 1 FROM auth_tries WHERE who = ?2 AND at > ?5 AND net = ?3 AND ok = 1))`).bind(at, who, net, since, at - KEEP_S).run();
   return r.meta.changes ? r.meta.last_row_id : null;
 }
 export const tryWorked = (env: Db, id: number) => env.DB.batch([
@@ -109,17 +152,16 @@ export async function setPassword(env: Db, uid: string, pw: string): Promise<voi
   if (pw.length < 8 || pw.length > 200) throw new Error("password must be 8-200 characters");
   await ensureUsers(env);
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  await env.DB.prepare("INSERT OR REPLACE INTO chat_users (id, salt, hash, updated_at) VALUES (?,?,?,?)").bind(uid, salt, await pbkdf2(pw, salt), Math.floor(Date.now() / 1000)).run();
+  await env.DB.prepare("INSERT OR REPLACE INTO chat_users (id, salt, hash, updated_at) VALUES (?,?,?,?)").bind(uid, salt, await pbkdf2(pw, salt), now()).run();
+  await endAll(env, "home", uid);
 }
-/** Checks one sign-in. Daston can also still use the old shared APP_PASSWORD until his own is set (bootstrap). */
-export async function checkLogin(env: Db & { APP_PASSWORD?: string; SESSION_SECRET: string }, req: Request, uid: string, pw: string): Promise<{ ok: boolean; reason?: string }> {
+/** Checks one sign-in, on the sign-in page and where an app is connected. */
+export async function checkLogin(env: Secrets, req: Request, uid: string, pw: string): Promise<{ ok: boolean; reason?: string }> {
   if (!userById(uid)) return { ok: false, reason: "Wrong name or password." };
   const id = await startTry(env, req, uid);
   if (id === null) return { ok: false, reason: TOO_MANY };
   const row = await env.DB.prepare("SELECT salt, hash FROM chat_users WHERE id = ?").bind(uid).first<{ salt: string; hash: string }>();
-  let ok = false;
-  if (row) ok = safeEqual(await pbkdf2(pw, row.salt), row.hash);
-  else if (uid === "daston" && env.APP_PASSWORD) ok = safeEqual(pw, env.APP_PASSWORD); // bootstrap only; Deanna has no password until Daston sets one
+  const ok = !!row && safeEqual(await pbkdf2(pw, row.salt), row.hash);
   if (!ok) return { ok, reason: "Wrong name or password." };
   await tryWorked(env, id);
   return { ok };
