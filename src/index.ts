@@ -53,6 +53,7 @@ import { nowTick } from "./teamsnow";
 import { titleTick } from "./titleodds";
 import { trialTick } from "./playersfirst";
 import { nextTick } from "./nextgame";
+import { weekTick } from "./week";
 import { playerPage } from "./playerpage";
 import { rankTick } from "./rankings";
 import { peopleTick, statsPage } from "./statspage";
@@ -68,7 +69,7 @@ import { FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
-import { tapRoute, boardFragment, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick } from "./live";
+import { tapRoute, boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick } from "./live";
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -322,7 +323,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
-    if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.id, url.searchParams.get("keep")));
+    if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.id, url.searchParams.get("keep"), fetch, new Date(), url.searchParams.get("day")));
+    if (url.pathname === "/api/live/week") return Response.json(await weekBoards(env, user.id), { headers: { "cache-control": "no-store" } });
     const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
     if (lg) { ctx.waitUntil(sawGame(env, user.id, lg[1]).catch(caught("alerts: game open"))); return frag(await gameFragment(env, lg[1], liveOpts)); }
     if (url.pathname === "/login") return new Response(null, { status: 302, headers: { location: "/" } });
@@ -362,6 +364,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(peopleTick(env).catch(caught("cron peopleTick")));
     ctx.waitUntil(breaksTick(env, seasonOf(new Date())).catch(caught("cron breaksTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
+    ctx.waitUntil(weekTick(env).catch(caught("cron weekTick")));
     ctx.waitUntil(alertTick(env).catch(caught("cron alertTick")));
     ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));

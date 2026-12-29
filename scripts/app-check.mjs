@@ -12,12 +12,14 @@ import { engine, launch } from "./browser.mjs";
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
 const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/stats": file("stats"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
+const WEEK = JSON.parse(readFileSync(`${dir}/week.json`, "utf8"));
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
-let grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false;
+let noweek = false, grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false;
 const server = createServer((req, res) => {
   const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy();
   const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...more }); res.end(body); };
-  if (path === "/api/live/board") return send(board(P["/"]), "text/html", { "x-build": build });
+  if (path === "/api/live/week") return noweek ? (res.writeHead(500), res.end()) : send(JSON.stringify(WEEK), "application/json");
+  if (path === "/api/live/board") return send(WEEK[u.searchParams.get("day")] ?? board(P["/"]), "text/html", { "x-build": build });
   if (path.startsWith("/api/live/game/")) return send(/<div id="live"[^>]*>([\s\S]*?)<\/div><\/main>/.exec(game)[1].replace(/<p class="src">/, `${grow}$&`), "text/html", { "x-build": build });
   if (path === "/api/taps") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { taps.push(JSON.parse(b)); send("{}", "application/json"); }); }
   if (path === "/api/live/ask") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { asks.push(JSON.parse(b)); setTimeout(() => send(JSON.stringify({ html: `<p class="aq">${asks.at(-1).q}</p><p class="ab">An answer.</p><ul class="al"><li>A point.</li></ul>` }), "application/json"), 150); }); }
@@ -204,6 +206,20 @@ const tests = {
     } finally { P["/"] = home; }
   },
   async "opened on a game"() { const t = await visit("/game/401900003"); await t.p.click("main .back"); ok(await t.at("/") && await t.same() && await t.on() === "Games", "the back arrow leads home when there is nothing to go back to"); await t.done(); },
+  /** The seven days on top of home (src/week.ts): a tap shows that night at once, the row itself never moves or is redrawn, and leaving it alone goes on updating that night. */
+  async "the week ahead"() {
+    const t = await visit("/", { motion: true }), { p } = t, day = (i) => p.locator(".ds button").nth(i), head = () => p.textContent("#live .top span"), box = () => p.evaluate(() => JSON.stringify([...document.querySelectorAll(".ds button")].map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }))), on = () => p.evaluate(() => [...document.querySelectorAll(".ds button")].findIndex((b) => b.hasAttribute("aria-current"))), again = () => p.evaluate(() => dispatchEvent(new Event("online")));
+    await p.waitForTimeout(500); const was = await box(), first = await head(); await p.evaluate(() => { window.row = document.querySelector(".ds"); localStorage.rings = JSON.stringify({ n: "20261227", g: { 1: 1 } }); }); hits = [];
+    ok(await p.evaluate(() => { document.querySelectorAll(".ds button")[2].click(); return document.querySelector("#live [data-ahead]")?.dataset.night; }) === "20261229", "a tap on a day shows it with no wait"); await p.waitForTimeout(400);
+    ok(await head() !== first && await on() === 2 && await box() === was, "the date changes, the row of days doesn't move"); ok(hits.filter((h) => h === "/api/live/board?day=20261229").length === 1, "and the newest is asked for once", hits.join()); ok(!await p.isVisible(".last") && !await p.locator('#live a[href^="/game/"]').count(), "without last night, and with no game to open yet");
+    ok(await p.evaluate(() => JSON.parse(localStorage.rings).g[1]) === 1, "tonight's rings are kept"); await p.waitForTimeout(1700); hits = []; await again(); await p.waitForTimeout(300); ok(await on() === 2 && hits.some((h) => h.endsWith("?day=20261229")), "an update stays on that day");
+    // a ball tapped there: the ball under the day follows it, and stays when another day is shown
+    const ball = () => day(2).evaluate((b) => b.classList.contains("k")), b = p.locator("#live .vt:not(.lit) [data-tap]").first(); const n0 = await ball(); await b.click(); ok(!n0 && await ball(), "a game marked there puts a ball under the day at once"); await day(1).click(); await p.waitForTimeout(400); ok(await on() === 1 && await ball(), "and it stays when another day is shown");
+    await day(2).click(); await p.waitForTimeout(1200); ok(taps.length === 1 && taps[0].tap === 1 && await ball(), "the tap was saved", JSON.stringify(taps)); await p.locator("#live .vt.lit").filter({ hasText: "Daston" }).locator("[data-tap]").first().click(); ok(!await ball(), "the same spot takes it back");
+    await day(4).click(); await p.waitForTimeout(300); ok(/No games/.test(await p.textContent("#live")) && await box() === was, "a night without games says so"); await day(0).click(); await p.waitForTimeout(300); ok(await head() === first && await on() === 0 && await p.isVisible(".last") && await p.evaluate(() => !document.getElementById("live").dataset.day), "today brings tonight back, with last night");
+    for (const i of [1, 2, 3, 5, 6, 0, 3]) await day(i).click(); await p.waitForTimeout(500); ok(await on() === 3 && await p.evaluate(() => document.querySelector("#live [data-ahead]").dataset.night) === "20261230", "tapping fast ends on the last one"); await t.tab("News"); await t.at("/news"); await p.goBack(); await t.at("/"); await p.waitForTimeout(300); ok(await on() === 3, "back from another page it is still on that day"); await t.done();
+    noweek = true; const s = await visit(); await s.p.waitForTimeout(300); await s.p.locator(".ds button").nth(3).click(); await s.p.waitForTimeout(500); ok(await s.p.evaluate(() => document.querySelector("#live [data-ahead]")?.dataset.night) === "20261230", "without the days ahead of time a tap still gets there"); noweek = false; await s.done();
+  },
   async "updates only while showing"() {
     const t = await visit("/", { clock: true }), { p } = t, polls = () => hits.filter((h) => h === "/api/live/board").length;
     for (const x of ["News", "Games", "News", "Games", "News", "Games"]) { await t.tab(x); await t.at(x === "News" ? "/news" : "/"); } await p.waitForTimeout(100);
