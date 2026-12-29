@@ -24,6 +24,8 @@ import { awardPage } from "./awards";
 import { pairPage } from "./pairpage";
 import { withPage } from "./withpage";
 import { teamPage } from "./teampage";
+import { friendAnswers } from "./friendask";
+import { readWelcome, sawWelcome, withWelcome } from "./welcome";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
@@ -129,10 +131,14 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/api/live/week") return Response.json(await weekBoards(env), { headers: { "cache-control": "no-store" } });
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true);
-  if (path === "/" || path === "/games") return asVisitor(await gamesPage(env));
+  if (path === "/" || path === "/games") {
+    // a friend's first time here opens on the welcome (src/welcome.ts); a link to one game or answer never does
+    const [home, hello] = await Promise.all([gamesPage(env), path === "/" && !sawWelcome(req) ? readWelcome(env).catch((e) => { console.warn("the welcome:", e); return null; }) : null]);
+    return asVisitor(hello ? await withWelcome(home, hello) : home);
+  }
   if (path === "/ask") {
-    const [budget, closed, modes, start, past] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v ? recentQuestions(env, me.id, "", 4e9, 12) : []]);
-    return asVisitor(askPage(me, { ...budget, deeper_ok: false, closed }, modes === "1", start, past));
+    const [budget, closed, modes, start, past, done] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v ? recentQuestions(env, me.id, "", 4e9, 12) : [], friendAnswers(env)]);
+    return asVisitor(askPage(me, { ...budget, deeper_ok: false, closed }, modes === "1", start, past, done));
   }
   const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1]));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));

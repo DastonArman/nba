@@ -46,11 +46,12 @@ function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null
   return { cls: ` vt${on ? " lit" : ""}${g.state === "post" ? " fin" : ""}`, html: `<span class="tap"><button type="button" data-tap aria-pressed="${on}" aria-label="${esc(`${nick(g.away)} vs ${nick(g.home)}`)}: worth watching"${on ? ' class="hit"' : ""}><i>${lionMark}</i><em></em></button></span>`,
     attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${last?.[0] === who ? last[1] : 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-b="${today?.big?.has(g.id) ? 1 : 0}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
 }
+/** One team of a game that hasn't started, with its stars beside it. */
+export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "") => `<span class="pt"><span class="w">${teamDot(inksOf(g)[s])}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars)}</span></span>`;
 /** One game that hasn't started: a line for each team, home on the bottom. */
 function row(g: GameRow, first: boolean, today: Today | null, who: string | null, night: number): string {
-  const ink = inksOf(g), ours = isOurs(g, today?.picks, night), news = ours ? today!.picks.get(g.id)!.news : "", tv = tvChips(g);
-  const team = (s: "home" | "away") => { const l = today?.stars[g[s].id] ?? [];
-    return `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b><small>${esc(g[s].record)}</small></span><span class="ps">${starList(l)}</span></span>`; };
+  const ours = isOurs(g, today?.picks, night), news = ours ? today!.picks.get(g.id)!.news : "", tv = tvChips(g);
+  const team = (s: "home" | "away") => tipLine(g, s, today?.stars[g[s].id] ?? [], g[s].record);
   const why = news ? `<small>${esc(news)}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = ball(g, ours, today, who);
   return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}${today?.ahead && !today.opens ? `<div class="gx">${team("away")}${team("home")}</div>` : `<a href="/game/${esc(g.id)}">${team("away")}${team("home")}</a>`}${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }

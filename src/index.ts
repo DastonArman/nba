@@ -75,6 +75,8 @@ import { bestTick } from "./bestfive";
 import { faceTick } from "./facegaps";
 import { starsTick } from "./stars";
 import { askFacts, askTick } from "./askstart";
+import { welcomeTick } from "./welcome";
+import { friendTick } from "./friendfill";
 import { build, emptyPage, loginPage, nav } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
@@ -424,6 +426,8 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(newsTick(env).catch(caught("cron newsTick")));
     ctx.waitUntil(coverTick(env).catch(caught("cron coverTick")));
     ctx.waitUntil(askTick(env).catch(caught("cron askTick")));
+    ctx.waitUntil(welcomeTick(env).catch(caught("cron welcomeTick")));
+    ctx.waitUntil(friendTick(env).catch(caught("cron friendTick")));
     ctx.waitUntil(quotesTick(env, async () => (await savedNews(env)).rows.slice(0, 12).map((r) => r.title)).catch(caught("cron quotesTick")));
     ctx.waitUntil(ytTick(env).catch(caught("cron ytTick")));
     ctx.waitUntil(bskyTick(env).catch((e) => feedFailed(env, "bsky", e)).catch(caught("cron bsky feedFailed")));

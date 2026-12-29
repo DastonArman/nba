@@ -432,6 +432,16 @@ const tests = {
     ok(!errors().length && !t.errors.length, "no error so far"); await p.evaluate(() => { for (let i = 0; i < 3; i++) setTimeout(() => { null.x; }, 0); Promise.reject(new Error("a promise")); Promise.reject(new TypeError("Load failed")); fetch("/api/x", { signal: AbortSignal.abort() }); }); await p.waitForTimeout(300);
     ok(errors().length === 2 && errors().some((x) => /^TypeError: /.test(x.error)) && errors().some((x) => x.error === "Error: a promise") && errors().every((x) => x.page.startsWith("/game/") && x.build === "v1" && x.at !== undefined), "each script error is told once, with the page and the version; no signal is not one", JSON.stringify(told)); await p.context().close();
   },
+  async "the welcome, once"() {
+    const was = P["/"]; P["/"] = file("welcome"); try {
+      const t = await visit("/", { motion: true }), { p } = t, up = () => p.evaluate(() => !document.getElementById("wel").hidden), top = () => p.evaluate(() => document.querySelector(".wsc").scrollTop); await p.waitForTimeout(300);
+      ok(await up() && await top() === 0 && await p.evaluate(() => { const b = document.querySelector(".tabs a").getBoundingClientRect(); return !document.elementFromPoint(b.x + 9, b.y + 9).closest(".tabs"); }), "it covers the bar and opens at its own top");
+      await p.click("#wel [data-in]"); ok(await soon(async () => !(await up())) && await p.isVisible(".tabs") && !(await p.locator("[inert]").count()), "the button closes it and home works"); await p.reload(); ok(!(await up()), "it doesn't come back"); await t.done();
+      const u = await visit("/", { motion: true }), q = u.p; await q.evaluate(() => { const a = document.querySelectorAll(".ps5")[1]; a.scrollIntoView(); a.click(); }); await q.waitForFunction(() => location.pathname.startsWith("/game/")); ok(await soon(() => q.isVisible(".tabs")), "a poster opens its page, with the bar back");
+      await q.goBack(); await u.at("/"); ok(await soon(() => q.evaluate(() => document.getElementById("wel").hidden && !document.querySelector("[inert]"))), "and going back finds home"); await u.done();
+      const w = await visit("/"), r = w.p; await r.evaluate(() => { const s = document.querySelector(".wsc"); s.scrollTop = s.scrollHeight; }); await r.waitForTimeout(200); await r.reload(); ok(await r.evaluate(() => document.getElementById("wel").hidden), "reaching the last one counts as seen"); await w.done();
+    } finally { P["/"] = was; }
+  },
   async "quick thumbs"() {
     const t = await visit("/", { motion: true }), { p } = t; for (let i = 0; i < 12; i++) await p.evaluate((i) => document.querySelectorAll(".tabs a")[[1, 2, 0][i % 3]].click(), i); await p.evaluate(() => document.querySelectorAll(".tabs a")[1].click());
     ok(await t.at("/news") && await t.on() === "News" && await p.locator("main").count() === 1, "the last tap wins"); await t.tab("Games"); await t.at("/"); await p.locator('main a[href^="/game/"]').first().click(); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.click("main .back"); await t.at("/"); await p.waitForTimeout(500);
