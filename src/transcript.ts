@@ -43,8 +43,8 @@ ${parts.length > 1 ? `<nav class="toc" aria-label="Topics">${parts.map((t, i) =>
 ${parts.length > 1 ? `<a class="up" href="#" aria-label="Back to the topics">Topics</a>` : ""}`;
 }
 export const ITEM_CSS = `.toc{margin:18px 0 0;border-top:1px solid var(--line)}.toc a{display:flex;justify-content:space-between;gap:14px;align-items:center;min-height:48px;padding:8px 0;border-bottom:1px solid var(--line);text-decoration:none;font-weight:600}.toc i{font-style:normal;font-weight:400;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
-.read{margin-top:26px}.read h2,.turn{scroll-margin-top:calc(16px + env(safe-area-inset-top))}.read h3 span{font-weight:400;font-size:14px;color:var(--mut);margin-left:4px}.read p{font-size:17px;line-height:1.5;color:#262f3e;margin:0 0 12px}.turn:target{background:var(--pale);margin:0 -10px;padding:2px 10px;border-radius:12px}
-.up{position:fixed;right:18px;bottom:calc(var(--dock) + 12px + env(safe-area-inset-bottom));min-height:44px;padding:11px 18px;border-radius:22px;background:var(--fg);color:#fff;font-weight:600;font-size:15px;text-decoration:none}`;
+.read{margin-top:26px}.read h2,.turn{scroll-margin-top:calc(16px + env(safe-area-inset-top))}.read h3 span{font-weight:400;font-size:14px;color:var(--mut);margin-left:4px}.read p{font-size:18px;line-height:1.5;color:#262f3e;margin:0 0 12px}.turn:target{background:var(--pale);margin:0 -10px;padding:2px 10px;border-radius:12px}
+.up{position:fixed;right:18px;bottom:calc(var(--dock) + 12px + env(safe-area-inset-bottom));min-height:44px;padding:11px 18px;border-radius:22px;background:var(--fg);color:#fff;font-weight:600;font-size:16px;text-decoration:none}`;
 
 export async function itemPage(env: Env, id: number): Promise<Response> {
   const [it, turns, topics] = await Promise.all([

@@ -101,7 +101,7 @@ async function stopAsk(req: Request, env: VEnv, v: Visitor | null): Promise<Resp
 /** A visitor's menu ends in Sign in, not Account. */
 async function asVisitor(res: Response): Promise<Response> {
   if (!(res.headers.get("content-type") ?? "").includes("text/html")) return res;
-  return new Response((await res.text()).replace(/<a href="\/account"[^>]*>Account<\/a>/, `<a href="/login">Sign in</a>`), res);
+  return new Response((await res.text()).replace(/<a href="\/account"([^>]*)>Account[^<]*<\/a>/, `<a href="/login"$1>Sign in</a>`), res);
 }
 
 export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionContext, url: URL): Promise<Response> {

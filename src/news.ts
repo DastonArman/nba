@@ -178,11 +178,11 @@ ${d.rows.length ? `<div class="sg nsg" role="group" aria-label="Which stories"><
 <ul class="nl" id="nl">${d.rows.map((r) => row(r, now, visitor)).join("")}</ul><p class="sub" id="none" hidden>Nothing here in the last three days.</p>` : `<p>No NBA stories in the last three days.</p>`}${brief.more ?? ""}${said(d.quotes ?? [])}`;
 }
 
-const CSS = `.hs{font-size:21px;margin:36px 0 12px}.nsg{margin:12px 0 14px}.nsg button{flex:1}.nsg button span{padding:7px 4px}.nl{list-style:none;margin:0;padding:0}.ns{border-top:1px solid var(--line)}
+const CSS = `.hs{font-size:22px;margin:36px 0 12px}.nsg{margin:12px 0 14px}.nsg button{flex:1}.nsg button span{padding:7px 4px}.nl{list-style:none;margin:0;padding:0}.ns{border-top:1px solid var(--line)}
 .nr{all:unset;box-sizing:border-box;display:block;width:100%;padding:15px 0;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr:focus-visible{outline:3px solid #2f6bff}.nr:active{opacity:.55}.nr.two{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:16px;align-items:center}
-.nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.ng{padding:22px 0 9px;font-size:15px;color:var(--mut)}.ng:first-child{padding-top:4px}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:1px 0 0;text-wrap:pretty}
+.nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.ng{padding:22px 0 9px;font-size:16px;color:var(--mut)}.ng:first-child{padding-top:4px}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:1px 0 0;text-wrap:pretty}
 .np{display:block}.np .pic{display:block;width:100%;height:auto}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
-#sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.qt{display:block;font-size:19px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:15px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}.nr.qf{grid-template-columns:minmax(0,1fr) 72px}[hidden]{display:none!important}`;
+#sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.qt{display:block;font-size:18px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:16px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}.nr.qf{grid-template-columns:minmax(0,1fr) 72px}[hidden]{display:none!important}`;
 type BriefNews = Awaited<ReturnType<typeof briefNews>>;
 /**
  * The switch, and catching up: "generally I'm gonna open this page every day or so for news, maybe 1-2 days" (Daston, Dec 28 2026; his card "Yes, both parts").
