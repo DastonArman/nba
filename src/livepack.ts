@@ -28,8 +28,8 @@ export interface PaperMan { name?: string; avail: Avail; worth: number; played: 
 /** `rating` = points better than an average team with every regular in. */
 export interface PaperSide { rating: number; b2b: boolean; men: PaperMan[] }
 export interface Paper { v: number; /** home minus away */ margin: number; home_edge: number; lost: Record<S, number>; sides: Record<S, PaperSide> }
-/** Raise when the formula changes, so saved estimates from two formulas are never mixed. 1 = season net rating (until Dec 2026); 2 = schedule-adjusted rating, absences taken off in past games too; 3 = the same, blowout minutes left out of the rating. */
-export const PAPER_V = 3;
+/** Raise when the formula changes, so saved estimates from two formulas are never mixed. 1 = season net rating (until Dec 2026); 2 = schedule-adjusted rating, absences taken off in past games too; 3 = the same, blowout minutes left out of the rating; 4 = a man back from a long absence counts from the start (`rateTeams`). */
+export const PAPER_V = 4;
 /** Points a night the team loses without him tonight: half when nobody knows yet, nothing when he is likely to play. */
 export const manCost = (p: PaperMan) => p.worth * (p.avail === "out" || p.avail === "doubtful" ? 1 : p.avail === "probable" ? 0 : 0.5);
 /** Expected margin: team ratings, home court, rest, and what the absences take away. Tested on four seasons: a typical miss of 14.1 points. */

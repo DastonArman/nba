@@ -966,7 +966,7 @@
    "bar": 1,
    "checked": "2026-12-29",
    "daston": [{"day": "2026-12-29", "words": "I want all four, default based on so far this season though", "about": "the four rankings: so far, right now, full strength, title chances"}, {"day": "2026-12-29", "words": "Yes, everyone on today's list", "about": "card: should a player missing just one game count as out in Right now"}],
-   "proof": "Dec 29: 4,572 past games say long injury lists cost nearly what they add up to (14.6 said, 13.2 real), so there is no cap. The 9:43 PM ET save has offense and defense for all 30 teams, and the two add up to the total for each."
+   "proof": "Dec 29: 4,572 past games say long injury lists cost nearly what they add up to (14.6 said, 13.2 real), so there is no cap. The 9:43 PM ET save has offense and defense for all 30 teams, and the two add up to the total for each. Dec 29, Fable's check: now = full minus the listed costs for all 30. Fixed the same day: full strength no longer falls the night a man back from a long absence plays his fifth game (live data, old code: Timberwolves 9.5 to 5.1 at Edwards's next game; new code: a fall of 0.2). The men the season has hardly seen are now counted inside the rating (`knownMen` in src/teamrating.ts), so the 30 healthy numbers add up to zero with them in: a team with nobody back from a long absence reads about a point lower than before. Listings Dec 10 to 28 (about 150 questionable regulars): 4 in 10 sat, weighted by worth 27 to 30%, men worth 2 points or more 26% (35 cases), so a third may fit better than half: count again about Jan 15. Out sat 99%, doubtful 95 to 100%, probable 18%, no word yet 66 to 70%."
   },
   {
    "id": "pregame-margin",
@@ -979,8 +979,8 @@
    "files": ["src/pregame.ts", "src/teamrating.ts", "src/decided.ts"],
    "tests": ["scripts/livepre-test.ts"],
    "bar": 1,
-   "checked": "2026-12-28",
-   "proof": "First night, Dec 27: all 12 games got a margin before tip. The favorite won 7 of 12, and the margin missed by 14 points on average; two blowouts (Oklahoma City at Houston, Atlanta at San Antonio) made up nearly half of that. One night is too few to judge the formula. Dec 28: all 4 saved."
+   "checked": "2026-12-29",
+   "proof": "First night, Dec 27: all 12 games got a margin before tip. The favorite won 7 of 12, and the margin missed by 14 points on average; two blowouts (Oklahoma City at Houston, Atlanta at San Antonio) made up nearly half of that. One night is too few to judge the formula. Dec 28: all 4 saved. Dec 29: Fable's check. An independent rebuild of the ratings matches the live code on all 481 games, and the Python harness behind the earlier tests uses the same rule. One gap found and fixed (formula 4): a man's missed games were added back only from the day he first counted as a regular, so a star back from a long absence was left out of the margin in his first games back and mostly after. Now who counts is judged with everything known today. Five seasons, 5,356 games, against the old rule: squared error -0.68 +/- 0.42, lower in four of five. Also seen, not changed: an absence may cost three quarters to nine tenths of a player's rating (0.05 points of typical miss, short of its bar; this season's 321 games can't tell)."
   },
   {
    "id": "injuries",
