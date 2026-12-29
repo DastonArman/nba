@@ -29,6 +29,10 @@ import type { Pick, Today } from "../src/picks";
 import { FONT_PATH, fontFile } from "../src/font";
 import { nav, page } from "../src/ui";
 import { chanceOf, chanceRow } from "../src/winchance";
+import { googleButton, invited, withSignIn } from "../src/signin";
+import { postersOf, withWelcome } from "../src/welcome";
+import { askPoster } from "../src/friendask";
+import { doneFixture, welcomeFixture } from "./welcome-fixture";
 import { weekStrip, type Week } from "../src/week";
 import { SHOT_CSS, shotSub, STRIP_CSS } from "../src/charts";
 
@@ -100,6 +104,8 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     brief: page("Brief", `${nav("news")}${renderBrief({ cover: { pid: 183, team: "10" }, headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}`, { css: BRIEF_CSS + lionCss({ pid: 183, team: "10" }) + STRIP_CSS + SHOT_CSS }),
   };
   { const x = JSON.parse(fs.readFileSync("scripts/fixtures/stories-dec28.json", "utf8")), all = { ...duos, pairs: [...duos.pairs, ...x.pairs], help: [...duos.help, ...x.help] }; pages.with = withHtml({ v: 1, sig: "", season: duos.season, through: duos.through, ...storiesOf(all, x.rates) }); }
+  // a friend's first time on home, as it stood on Dec 29 2026
+  { const f = { ...welcomeFixture(), ask: askPoster(doneFixture()) }; pages.askfriend = askPage({ id: "v:x", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture()), [], doneFixture()); const guest = () => homeHtml(renderBoard(f.games, "20261229", +f.now, f.today!), "", "2026-12-29"); pages.welcomeinvited = await invited(await withWelcome(await withSignIn(await guest(), false), postersOf(f), googleButton("invited", true)), "invited"); pages.welcome = await withWelcome(await homeHtml(renderBoard(f.games, "20261229", +f.now, f.today!), "", "2026-12-29"), postersOf(f)); }
   fs.writeFileSync(`${dir}/week.json`, JSON.stringify(Object.fromEntries(NIGHTS.slice(1).map((n, i) => [n, aheadDay(i + 1)]))));
   for (const [k, r] of Object.entries(pages)) fs.writeFileSync(`${dir}/${k}.html`, (await r.text()).replaceAll(FONT_PATH, font));
 })();

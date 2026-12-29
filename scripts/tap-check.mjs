@@ -13,7 +13,7 @@ import { launch, open as visit } from "./browser.mjs";
 /** Runs in the page. `window.__tap` numbers the controls, takes a picture of where every element is, and says what the control's state is. */
 const setup = () => {
   const label = (e) => (e.getAttribute("aria-label") || e.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40) || e.outerHTML.slice(0, 40);
-  const list = () => [...document.querySelectorAll("button,summary,[role=button]")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.disabled && !e.closest("dialog") && !e.matches("[aria-haspopup=dialog]") && !(e.type === "submit" && e.form));
+  const list = () => [...document.querySelectorAll("button,summary,[role=button]")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.disabled && !e.closest("dialog,[role=dialog]") && !e.matches("[aria-haspopup=dialog]") && !(e.type === "submit" && e.form));
   const kind = (e) => (e.matches("summary") || e.hasAttribute("aria-expanded") ? "more" : e.hasAttribute("aria-pressed") && [...e.parentElement.querySelectorAll(":scope>[aria-pressed]")].some((x) => x.getAttribute("aria-pressed") === "true") ? "switch" : e.hasAttribute("aria-pressed") ? "toggle" : "switch");
   const state = (e) => (e.matches("summary") ? String(e.parentElement.open) : e.getAttribute("aria-expanded") ?? e.getAttribute("aria-pressed") ?? "");
   const where = () => { const m = new Map(); for (const e of document.body.querySelectorAll("*")) { if ((e.closest("svg,script,style") && !e.matches("svg")) || e.closest(".ago")) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) m.set(e, { x: r.x, y: r.y, w: r.width, h: r.height }); } return m; };

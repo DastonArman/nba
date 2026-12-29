@@ -27,12 +27,14 @@ import { awardPage } from "./awards";
 import { pairPage } from "./pairpage";
 import { withPage } from "./withpage";
 import { teamPage } from "./teampage";
+import { friendAnswers } from "./friendask";
+import { readWelcome, sawWelcome, withWelcome } from "./welcome";
 import { friendRoutes } from "./account";
 import { friendOf } from "./auth";
-import { callback, googleReady, inviteCookie, SITE, standIn, standInPage, start, type GEnv } from "./google";
+import { callback, googleReady, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
 import { accountsOn, linkId, linkState, personById, type Person } from "./people";
-import { invited, signInPage, privacyPage, withSignIn } from "./signin";
+import { googleButton, invited, signInPage, privacyPage, withSignIn } from "./signin";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
@@ -126,6 +128,11 @@ async function forGuest(res: Response, g: Guest): Promise<Response> {
   if (g.person?.state === "in") return new Response((await res.text()).replace(/(<a href="\/account"[^>]*>)Account[^<]*<\/a>/, "$1Account</a>"), res);
   return g.on ? withSignIn(await signedOut(res), !!g.person) : signedOut(res);
 }
+/** Today's posters, or null: home must open whatever happens to them. */
+const welcomeOr = (env: Env) => readWelcome(env).catch((e) => { console.warn("the welcome:", e); return null; });
+/** An invite opens on the welcome instead of the small card he picked first: off until he picks it. */
+const inviteWelcome = async (env: Env) => (await getSetting(env, "welcome_invite")) === "on";
+const JOIN = googleButton("invited", true);
 /** Google sign-in, the links Daston sends, and the sign-in page. Null = none of these. */
 async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url: URL, v: Visitor | null, g: Guest): Promise<Response | null> {
   const path = url.pathname, get = req.method === "GET" || req.method === "HEAD", away = (to: string) => new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
@@ -141,7 +148,7 @@ async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url:
   if (path.startsWith("/join/")) {
     if (g.person?.state === "in") return away("/");
     if (url.hostname === `www.${SITE}`) return away(`https://${SITE}${path}`);
-    const code = path.slice(6), id = await linkId(env.SESSION_SECRET, code), state = await linkState(env, id), r = await invited(await forGuest(await gamesPage(env), g), state === "ok" ? "invited" : state);
+    const code = path.slice(6), id = await linkId(env.SESSION_SECRET, code), state = await linkState(env, id), [home, hello] = await Promise.all([gamesPage(env), state === "ok" && !g.person && (await inviteWelcome(env)) ? welcomeOr(env) : null]), at = await forGuest(home, g), r = await invited(hello ? await withWelcome(at, hello, JOIN) : at, state === "ok" ? "invited" : state);
     if (state === "ok") r.headers.append("set-cookie", inviteCookie(code)); // the phone remembers it; nothing is used up here
     return r;
   }
@@ -179,10 +186,17 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true);
   if (path === "/privacy") return asVisitor(privacyPage());
-  if (path === "/" || path === "/games") return asVisitor(await gamesPage(env, who));
+  if (path === "/" || path === "/games") {
+    // a friend's first time here opens on the welcome (src/welcome.ts); a link to one game or answer never does
+    const [home, hello] = await Promise.all([gamesPage(env, who), path === "/" && !g.person && !sawWelcome(req) ? welcomeOr(env) : null]);
+    if (!hello) return asVisitor(home);
+    const id = g.on ? await inviteOf(req, env) : null; // came by an invite and hasn't closed it, or Google didn't finish
+    const join = !!id && (await linkState(env, id)) === "ok"; if (join && !(await inviteWelcome(env))) return asVisitor(home); // his small invite card has the page to itself
+    return withWelcome(await asVisitor(home), hello, join ? JOIN : "");
+  }
   if (path === "/ask") {
-    const [budget, closed, modes, start, past] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v || p ? recentQuestions(env, me.id, "", 4e9, 12) : []]);
-    return asVisitor(askPage(me, { ...budget, deeper_ok: false, closed }, modes === "1", start, past));
+    const [budget, closed, modes, start, past, done] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v || p ? recentQuestions(env, me.id, "", 4e9, 12) : [], friendAnswers(env)]);
+    return asVisitor(askPage(me, { ...budget, deeper_ok: false, closed }, modes === "1", start, past, done));
   }
   const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1], false, who));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));

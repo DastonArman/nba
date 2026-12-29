@@ -32,7 +32,8 @@ const CARDS: Record<string, [title: string, card: string]> = {
 };
 /** `signIn(kind)` opens a card. What stands after the "#" of the address says how a sign-in ended (src/google.ts). A visitor's ball opens "ball" instead of the card it has without accounts (src/gamelist.ts). */
 const signJs = (waiting: boolean) => `const signIn=(()=>{${PERSON_JS}const WAIT=${waiting},line=()=>document.querySelector("#sheet[open] .fine")||document.querySelector("main .fine"),say=(t,bad)=>{const f=line();if(f){f.textContent=t;f.classList.toggle("bad",!!bad)}},FAIL="Google didn’t finish signing you in. Try again.";
-const show=(k,bad)=>{const b=document.getElementById("sg-"+(WAIT&&k!=="gone"&&k!=="busy"?"wait":k));if(b)b.click();if(bad)say(FAIL,1)};let busy=0;
+const show=(k,bad)=>{const w=k==="invited"&&document.getElementById("wel");if(w&&!w.hidden){if(bad)say(FAIL,1);return} // the welcome already holds the same button (src/welcome.ts)
+const b=document.getElementById("sg-"+(WAIT&&k!=="gone"&&k!=="busy"?"wait":k));if(b)b.click();if(bad)say(FAIL,1)};let busy=0;
 when(document,"click",async e=>{if(e.target.closest?.("[data-shut]"))return document.querySelector("#sheet .grab").click();const b=e.target.closest?.("[data-google]");if(!b||busy)return;busy=1;b.disabled=true;const was=${JSON.stringify(FINE)};
 const ask=()=>fetch("/auth/google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind:b.dataset.google,back:location.pathname})});
 try{let r=await ask(),j=await r.json().catch(()=>({}));if(j.check){const ok=await person(j.check,b.parentNode);say(was);if(ok){r=await ask();j=await r.json().catch(()=>({}))}else j={error:"Couldn’t check that you’re a person. Try again."}}if(j.to){location.href=j.to;return}say(j.error||"Something went wrong. Try again.",1)}catch(x){say("Couldn’t reach the site. Check your signal.",1)}busy=0;b.disabled=false});
