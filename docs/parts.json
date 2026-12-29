@@ -167,10 +167,10 @@
    "state": "not checked",
    "checked": "2026-12-29",
    "bar": 1,
-   "daston": [{"day": "2026-12-29", "words": "I want each thing in that front page to be showcasing a hero feature of ours so a user gets a wide range of understanding of our site, and I want to more clearly show it as a one time splash page", "about": "the welcome"}, {"day": "2026-12-29", "words": "I don't like focusing on random numbers like that, that is very AI slop", "about": "\"from 21 shows Daston trusts\": no counts as a selling point"}, {"day": "2026-12-29", "words": "2. Posters, full page (card)", "about": "the welcome, over a card on top of home"}, {"day": "2026-12-29", "words": "2. One fills the screen (card)", "about": "how the posters move; as recommended"}, {"day": "2026-12-29", "words": "1. Box on top, answers under it (card)", "about": "Ask for a friend with no account, over a poster of the day's answer"}, {"day": "2026-12-29", "words": "1. The site asks one daily (card)", "about": "where finished answers come from; as recommended. His own questions are never shown"}],
-   "proof": "Dec 29: that afternoon's real games, stars, rankings, brief and last night drawn by the real code at 390 and 320 px. In a browser: it opens at its top, covers the bar, closes for good on the button, a poster or the last one, and going back finds home. The daily question has only been run with a stand-in for the paid calls.",
+   "daston": [{"day": "2026-12-29", "words": "I want each thing in that front page to be showcasing a hero feature of ours so a user gets a wide range of understanding of our site, and I want to more clearly show it as a one time splash page", "about": "the welcome"}, {"day": "2026-12-29", "words": "I don't like focusing on random numbers like that, that is very AI slop", "about": "\"from 21 shows Daston trusts\": no counts as a selling point"}, {"day": "2026-12-29", "words": "2. Posters, full page (card)", "about": "the welcome, over a card on top of home"}, {"day": "2026-12-29", "words": "The welcome posters might be a lil too big, I want it to be clear they should scroll more at least", "about": "now the next one always shows"}, {"day": "2026-12-29", "words": "The Google account login can be improved tho, either in top bar or at bottom or somerhing", "about": "an invite's welcome; then his card \"2. Top corner\""}, {"day": "2026-12-29", "words": "2. One fills the screen (card)", "about": "how the posters move; as recommended"}, {"day": "2026-12-29", "words": "1. Box on top, answers under it (card)", "about": "Ask for a friend with no account, over a poster of the day's answer"}, {"day": "2026-12-29", "words": "1. The site asks one daily (card)", "about": "where finished answers come from; as recommended. His own questions are never shown"}],
+   "proof": "Dec 29: that afternoon's real games, stars, rankings, brief and last night drawn by the real code at 390 and 320 px. In a browser: it opens at its top, covers the bar, closes for good on the button, a poster or the last one, and going back finds home. The welcome went live that evening: four posters on real data, all true. The first paid daily answer (9 cents) was read against its sources and its short version is right; the dates under it were too wide and are now only the ones the answer gives.",
    "estimates": [{"what": "A record misleads when it is 4 or more places from team strength, and a loser shot cold at 4 or more points under what its shots were worth: both set by hand", "since": "2026-12-29"}],
-   "next": "Read the first week of daily answers and their short versions against the full answers, and try the welcome on a real iPhone. After accounts are live, an invite brings its own words and buttons.",
+   "next": "Read the first week of daily answers and their short versions against the full answers, and try the welcome on a real iPhone, by an invite link too.",
    "files": ["src/welcome.ts", "src/friendask.ts", "src/friendfill.ts"]
   },
   {
@@ -788,11 +788,22 @@
      "day": "2026-12-29",
      "words": "I want switch option to have the default sort by stars like that first option",
      "about": "how the list opens, on top of his pick \"4 Switch\" (card)"
-    }
+    },
+   {
+    "day": "2026-12-29",
+    "words": "Is there a possibility of making injured players tappable to see their injury info?",
+    "about": "home and every page that says a player is out; he picked \"That player\" (card)"
+   },
+   {
+    "day": "2026-12-29",
+    "words": "But I don't want it to be too noisy with those dashed line underlines everywhere",
+    "about": "the mock's hint under injured names: there is none now"
+   }
    ],
    "next": "Faces past the first 20 load while scrolling, because the site stops an address asking for 100 things in 10 seconds. Read a week of notes against what the page says (back, what is wrong, who is left off). Past seasons' injuries have no source yet.",
    "files": [
-    "src/hurtlist.ts"
+    "src/hurtlist.ts",
+    "src/hurtcard.ts"
    ],
    "pages": [
     "/hurt"
