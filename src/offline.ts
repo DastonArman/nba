@@ -37,13 +37,14 @@ const saved=async p=>{const c=await caches.open(PAGES),r=await c.match(p);if(!r)
 if(n&&a>0&&b>a&&+n.headers.get("x-at")>at&&html.includes('name="build" content="'+n.headers.get("x-build")+'"')){html=html.slice(0,a+11)+await n.text()+html.slice(b);at=+n.headers.get("x-at")}
 const i=html.indexOf("<main>")+6;return new Response(html.slice(0,i)+'<p id="nosig" role="status">'+seenAt(p,at)+"</p>"+html.slice(i),{headers:{"content-type":"text/html; charset=utf-8","x-saved":String(at)}})};
 const soon=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>{t=setTimeout(()=>no(new TypeError("no answer")),ms)})]).finally(()=>clearTimeout(t))};
-const load=async(e,p,nav,keep)=>{const who=owner;let kept=null;const net=(async()=>{const r=(nav&&e.preloadResponse&&await e.preloadResponse.catch(()=>null))||await fetch(e.request);if(keep)kept=store(p,r.clone(),who);return r})();e.waitUntil(net.then(()=>kept).catch(()=>{}));
+// a request that is never answered may not hold on to this worker for good: Safari's engine lets no newer one, the off switch included, take over until it is done
+const load=async(e,p,nav,keep)=>{const who=owner;let kept=null;const net=(async()=>{const r=(nav&&e.preloadResponse&&await e.preloadResponse.catch(()=>null))||await fetch(e.request);if(keep)kept=store(p,r.clone(),who);return r})();e.waitUntil(soon(net.then(()=>kept),${GIVE_UP}).catch(()=>{}));
 const old=keep?await saved(p).catch(()=>null):null;try{return await soon(net,old?${WAIT}:${GIVE_UP})}catch(x){if(e.request.signal.aborted)throw x;if(old)return old;const o=nav&&await caches.match(OFF);if(o)return o;throw x}};
 const file=async r=>{const c=await caches.open(STUFF),had=await c.match(r.url);if(had)return had;const n=await fetch(r);if(n.status===200)await c.put(r.url,n.clone()).catch(()=>{});return n};
 self.addEventListener("fetch",e=>{const r=e.request,u=new URL(r.url);if(u.origin!==location.origin)return;const p=u.pathname==="/games"?"/":u.pathname;
 if(p==="/logout"||r.method==="POST"&&(p==="/login"||p==="/account/password")){owner++;e.waitUntil(caches.delete(PAGES));return}
 if(r.method!=="GET"||r.headers.has("range"))return;if(p.startsWith("/f/"))return e.respondWith(file(r));
-const m=/^\\/api\\/live\\/(?:board|game\\/(\\d+))$/.exec(p);if(m){if(u.searchParams.has("day")||u.searchParams.has("story"))return;const who=owner,net=fetch(r);e.waitUntil(net.then(n=>storePart(m[1]?"/game/"+m[1]:"/",n.clone(),who)).catch(()=>{}));return e.respondWith(net)}
+const m=/^\\/api\\/live\\/(?:board|game\\/(\\d+))$/.exec(p);if(m){if(u.searchParams.has("day")||u.searchParams.has("story"))return;const who=owner,net=fetch(r);e.waitUntil(soon(net.then(n=>storePart(m[1]?"/game/"+m[1]:"/",n.clone(),who)),${GIVE_UP}).catch(()=>{}));return e.respondWith(net)}
 const nav=r.mode==="navigate";if(nav?INSIDE.test(p)||p==="/account":INSIDE.test(p)&&r.headers.get("accept")==="text/html")e.respondWith(load(e,p,nav,SAVE.test(p)&&!u.search))});
 // the page that was open before this worker was there: saved now, so the very first visit already counts. Never a game: asking for one starts work on the server
 self.addEventListener("message",e=>{const{seen,build,files}=e.data||{};if(typeof seen!=="string")return;e.waitUntil((async()=>{const who=owner,c=await caches.open(PAGES),s=await caches.open(STUFF);

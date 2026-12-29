@@ -4,9 +4,8 @@
  *   node scripts/layout-check.mjs --self   proves it still catches a page with a known overlap (scripts/fixtures/overlap.html)
  * Needs Playwright with Chromium. Text inside a drawing, text only a screen reader gets, and a bar fixed over scrolling text, don't count.
  */
-import { createRequire } from "node:module";
 import { pathToFileURL, fileURLToPath } from "node:url";
-const { chromium } = createRequire(import.meta.url)("playwright");
+import { launch, open } from "./browser.mjs";
 
 const find = () => {
   const out = [], bits = [], w = document.documentElement.clientWidth;
@@ -24,16 +23,16 @@ const find = () => {
     if (x > 2 && y > Math.min(a.r.height, b.r.height) * 0.3) out.push(`overlap: "${a.t}" and "${b.t}"`);
   }
   // a row wider than the box it sits in: its last piece ends up in the margin or past it
-  for (const e of document.body.querySelectorAll("*")) if (!e.closest("svg,dialog:not([open])") && e.clientWidth > 40 && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display === "flex" && e.clientHeight < 120 && getComputedStyle(e).overflowX === "visible" && e.checkVisibility()) out.push(`too wide for its row: "${e.innerText.trim().replace(/\s+/g, " ").slice(0, 40)}"`);
+  for (const e of document.body.querySelectorAll("*")) if (!e.closest("svg,dialog:not([open])") && e.clientWidth > 40 && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display === "flex" && e.clientHeight < 120 && getComputedStyle(e).overflowX === "visible" && e.checkVisibility()) out.push(`too wide for its row by ${e.scrollWidth - e.clientWidth} px: "${e.innerText.trim().replace(/\s+/g, " ").slice(0, 40)}"`);
   return [...new Set(out)];
 };
 
 const args = process.argv.slice(2), self = args[0] === "--self", pages = self ? [fileURLToPath(new URL("fixtures/overlap.html", import.meta.url))] : args;
 if (!pages.length) { console.log("Give it a page."); process.exit(2); }
-const browser = await chromium.launch(); let bad = 0;
+const browser = await launch(); let bad = 0;
 for (const width of [320, 390]) {
   const page = await browser.newPage({ viewport: { width, height: 844 } });
-  for (const p of pages) { await page.goto(/^https?:/.test(p) ? p : pathToFileURL(p).href); await page.evaluate(() => document.fonts.ready); const hits = await page.evaluate(find); bad += hits.length; for (const h of hits) console.log(`${width}px ${p.split("/").pop()}: ${h}`); }
+  for (const p of pages) { await open(page, /^https?:/.test(p) ? p : pathToFileURL(p).href, true); const hits = await page.evaluate(find); bad += hits.length; for (const h of hits) console.log(`${width}px ${p.split("/").pop()}: ${h}`); }
   await page.close();
 }
 await browser.close();

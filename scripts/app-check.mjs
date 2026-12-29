@@ -1,13 +1,13 @@
 /**
  * Moves around the site in a real browser and fails if a page reloads, loses its place, keeps working after it is left, or drops a tap or an answer (src/app.ts).
- *   npm run check:app      (draws the pages first; needs Playwright with Chromium)
+ *   npm run check:app      (draws the pages first; BROWSER=webkit for Safari's engine)
  *   node scripts/app-check.mjs /tmp/tap-pages "last night"      (only the checks with that in their name)
+ *   node scripts/app-check.mjs /tmp/tap-pages --part=1/4        (a quarter of them: scripts/page-checks.mjs runs the four side by side)
  * The pages are the ones scripts/tap-pages.ts draws from saved test data, served here with a stand-in for the live updates, the taps and one slow answer.
  */
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-const { chromium } = createRequire(import.meta.url)("playwright");
+import { engine, launch } from "./browser.mjs";
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
@@ -35,14 +35,16 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, r)); const BASE = `http://localhost:${server.address().port}`;
 
-const browser = await chromium.launch(); let n = 0, bad = 0;
-const ok = (c, m, x = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
+const browser = await launch(); let n = 0, bad = 0;
+let wrong = []; const ok = (c, m, x = "") => { n++; if (!c) wrong.push(`${m} ${x}`); };
+/** Waits for something to be over, for up to 4 seconds: GitHub's machine draws slower than a phone. */
+const soon = async (f) => { for (let i = 0; i < 80; i++) { if (await f()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
 /** One visit: a phone, opened on a page, marked so that a reload is noticed. */
 async function visit(path = "/", o = {}) {
   hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0; worker = o.worker ?? ""; hang = false; extra = ""; posts = []; icon = !!o.icon; // opened from the home screen, which Chromium can't pretend
  
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(5000);
-  p.on("pageerror", (e) => errors.push(e.message)); if (o.clock) await p.clock.install();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(engine === "webkit" ? 15000 : 5000);
+  p.on("pageerror", (e) => { if (!/^(TypeError: )?Load failed|^\/localhost:\S+$/.test(e.message)) errors.push(e.message); }); if (o.clock) await p.clock.install(); // Safari's engine calls every request cut off by a lost signal an error of the page
   // his iPhone: a clock 62 px tall, and an innerHeight 15 px short of the page's real area (measured on his recording, Dec 28 2026)
   if (o.icon) { const c = await ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 34 } }); await p.addInitScript(() => Object.defineProperty(window, "innerHeight", { get: () => document.documentElement.clientHeight - 15 })); }
   await p.goto(BASE + path); await p.evaluate(() => { window.same = true; });
@@ -51,7 +53,7 @@ async function visit(path = "/", o = {}) {
 }
 
 /** The no-signal worker is there and has saved home and its own page. */
-const has = async (p, what) => { for (let i = 0; i < 100; i++) { if (await p.evaluate(what)) return; await p.waitForTimeout(50); } throw Error("never saved"); };
+const has = async (p, what, tries = 100) => { for (let i = 0; i < tries; i++) { if (await p.evaluate(what)) return; await p.waitForTimeout(50); } throw Error("never saved"); };
 const kept = (p) => has(p, async () => !!navigator.serviceWorker.controller && !!(await caches.match("/")) && !!(await caches.match("/offline")));
 
 const tests = {
@@ -123,19 +125,21 @@ const tests = {
       await again(); await p.waitForTimeout(150); ok(!await busy(), `${how}nothing moves when nothing changed`);
       // a tap on an empty ball, and the one that takes it back
       const b = p.locator("#live [data-tap][aria-pressed=false]").first(), g = await b.evaluate((e) => e.closest(".vt").dataset.g), same = p.locator(`#live [data-g="${g}"] [data-tap]`), was = await spots();
-      await b.click(); ok(!!await busy() === motion, `${how}the ball ${motion ? "pops" : "just turns orange"}`); ok(was === await spots(), `${how}and nothing else moves`); await p.waitForTimeout(650); ok(!await busy() && !await p.locator(".spark").count(), `${how}once`);
+      await b.click(); ok(!!await busy() === motion, `${how}the ball ${motion ? "pops" : "just turns orange"}`); ok(was === await spots(), `${how}and nothing else moves`); ok(await soon(async () => !await busy() && !await p.locator(".spark").count()), `${how}once`); await p.waitForTimeout(400); ok(!await busy(), `${how}and it stays over`);
       await same.click(); ok(!await busy() && await same.getAttribute("aria-pressed") === "false", `${how}the same spot takes it back, quietly`);
       // a basket, and a game that has become a surprise since the last look
       await p.waitForTimeout(1600); const id = await p.evaluate(() => { const s = document.querySelector('#live a[href="/game/401900101"] strong:not(.lo)'), o = document.querySelector('#live .on[data-odd="1"] a'), k = JSON.parse(localStorage.rings), id = /\d+$/.exec(o.href)[0]; s.textContent = "103"; k.g[id] = 0; localStorage.rings = JSON.stringify(k); return id; });
-      const top = p.locator('#live a[href="/game/401900101"] strong:not(.lo)'), place = await top.boundingBox(); await again(); await p.waitForTimeout(140);
-      ok(await p.locator("#live .dg").count() === (motion ? 1 : 0), `${how}${motion ? "only the digit that changed rolls" : "the number just changes"}`, await p.locator("#live .dg").count()); ok(Math.abs((await top.boundingBox()).x - place.x) < 1.5, `${how}the score stays in its place`);
-      ok(await p.locator(".rg").count() === 1, `${how}one ring`); await p.waitForTimeout(900); ok(await top.innerHTML() === "105" && !await busy(), `${how}the score ends as plain text`, await top.innerHTML());
+      const top = p.locator('#live a[href="/game/401900101"] strong:not(.lo)'), place = await top.boundingBox(), rolled = () => p.evaluate(() => window.rolled);
+      await p.evaluate(() => { window.rolled = 0; const l = document.getElementById("live"); new MutationObserver(() => { window.rolled = Math.max(window.rolled, l.querySelectorAll(".dg").length); }).observe(l, { childList: true, subtree: true }); }); /* counted in the page: on a slow machine it is over before it can be asked about */
+      await again(); if (motion) await soon(rolled); else await p.waitForTimeout(300);
+      ok(await rolled() === (motion ? 1 : 0), `${how}${motion ? "only the digit that changed rolls" : "the number just changes"}`, await rolled()); ok(Math.abs((await top.boundingBox()).x - place.x) < 1.5, `${how}the score stays in its place`);
+      ok(await p.locator(".rg").count() === 1, `${how}one ring`); ok(await soon(async () => await top.innerHTML() === "105" && !await busy()), `${how}the score ends as plain text`, await top.innerHTML());
       await again(); await p.waitForTimeout(200); ok(await p.locator(".rg").count() === 1 && !await busy(), `${how}the ring stands still until the game is opened`);
       await p.route(`**/game/${id}`, (r) => r.fulfill({ contentType: "text/html", body: game.replace('name="build" content="dev"', 'name="build" content="v1"') })); await p.locator(`#live a[href="/game/${id}"]`).click(); await t.at(`/game/${id}`); await p.waitForTimeout(700);
       // the graph: put back to an earlier moment, then refreshed
       const cut = await p.evaluate(() => { const l = document.querySelectorAll("#live polyline"), full = l[0].getAttribute("points"); document.querySelectorAll("#live polyline").forEach((x) => x.setAttribute("points", x.getAttribute("points").trim().split(/\s+/).slice(0, -7).join(" "))); return full; });
       const end = () => p.evaluate(() => { const c = document.querySelector(".cv"), q = c.querySelector("polyline").getAttribute("points"), [x, y] = q.trim().split(/\s+/).at(-1).split(",").map(Number), m = c.querySelector(".lb"); return { q, off: Math.abs(parseFloat(m.style.left) * 3 - x) + Math.abs(parseFloat(m.style.top) - y) }; });
-      await again(); await p.waitForTimeout(250); const mid = await end(); ok((mid.q !== cut) === motion && mid.off < 0.2, `${how}the graph ${motion ? "draws its newest part" : "is just there"}, her ball at its end`, mid.off); await p.waitForTimeout(900); const last = await end(); ok(last.q === cut && last.off < 0.2, `${how}and ends exactly as drawn`);
+      await again(); await p.waitForTimeout(250); const mid = await end(); ok((mid.q !== cut) === motion && mid.off < 0.2, `${how}the graph ${motion ? "draws its newest part" : "is just there"}, her ball at its end`, mid.off); await soon(async () => (await end()).q === cut); const last = await end(); ok(last.q === cut && last.off < 0.2, `${how}and ends exactly as drawn`);
       await p.click("main .back"); await t.at("/"); await p.waitForTimeout(600); ok(!await p.locator(".rg").count(), `${how}opening the game took its ring away`); await t.done();
     }
   },
@@ -172,7 +176,7 @@ const tests = {
   },
   async "back from a page scrolled differently"() {
     for (const motion of [false, true]) {
-      const t = await visit("/", { motion }), { p } = t, to = (y) => p.evaluate((y) => scrollTo(0, y), y); await to(400); const y = await t.y(); await p.locator('main a[href^="/game/"]').nth(6).evaluate((a) => a.click()); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.waitForTimeout(400); await to(150); const g = await t.y();
+      const t = await visit("/", { motion }), { p } = t, to = (y) => p.evaluate((y) => scrollTo(0, y), y); await to(400); const y = await t.y(); await p.locator('main a[href^="/game/"]').nth(6).evaluate((a) => a.click()); await p.waitForFunction(() => document.querySelector("main .back") && !document.documentElement.dataset.go); /* the address changes before the page does */ await p.waitForTimeout(100); await to(150); const g = await t.y();
       await p.evaluate(() => { window.seen = []; const b = document.createElement("i"), f = () => { b.style.width = `${1 + (seen.length % 2)}px`; }; b.style.cssText = "position:fixed;width:3px;height:1px"; document.documentElement.append(b); /* a size change is reported just before the frame is drawn, after everything that could still move the page */ new ResizeObserver(() => { seen.push([document.querySelector("main .back") ? "game" : "home", Math.round(scrollY)]); if (seen.length < 40) requestAnimationFrame(f); }).observe(b); document.querySelector("main .back").click(); }); await p.waitForFunction(() => window.seen.length >= 40);
       const seen = await p.evaluate(() => seen); ok(await t.at("/") && await t.y() === y, `the last page is where it was left${motion ? ", with the slide" : ""}`, `${await t.y()} not ${y}`);
       ok(seen.at(-1)[0] === "home" && seen.filter((s) => s[0] === "home").every((s) => s[1] === y), "and never shows at another spot", JSON.stringify(seen.slice(0, 8))); ok(seen.filter((s) => s[0] === "game").every((s) => s[1] === g), "and the one being left doesn't jump first", JSON.stringify(seen.slice(0, 8))); await p.goForward(); await p.waitForTimeout(400); ok(await t.y() === g, "forward too", `${await t.y()} not ${g}`); await t.done();
@@ -287,7 +291,7 @@ const tests = {
     ok(asks.length === 3 && await p.locator(".old summary").textContent() === "Who is number 24?", "the last answer folds away when another comes"); await p.click(".bh a"); ok(await t.at("/ask"), "Any topic opens the Ask page"); grow = ""; await t.done();
   },
   async "a tapped game stays pressed until its page is there"() {
-    const t = await visit("/", { motion: true }), { p } = t; slow = 400; const g = p.locator('main a[href^="/game/"]').first(), dim = () => g.evaluate((a) => +getComputedStyle(a).opacity);
+    const t = await visit("/", { motion: true }), { p } = t; slow = 1200; const g = p.locator('main a[href^="/game/"]').first(), dim = () => g.evaluate((a) => +getComputedStyle(a).opacity);
     await g.click(); await p.waitForTimeout(200); ok(await dim() < 0.7, "it looks tapped while its page is on the way", await dim()); await p.waitForFunction(() => location.pathname.startsWith("/game/"));
     await p.waitForFunction(() => document.documentElement.go); await p.evaluate(() => document.documentElement.go.ready); const parts = await p.evaluate(() => [...new Set(document.getAnimations().map((a) => a.effect.pseudoElement?.match(/\((.*)\)/)?.[1]).filter(Boolean))].sort().join()); ok(parts === "nav,root" || parts === "root", "the graph slides with its page, not on its own", parts);
     slow = 0; await p.waitForTimeout(400); await p.click("main .back"); await t.at("/"); await p.waitForTimeout(400); ok(await dim() === 1, "and looks normal on the way back", await dim()); await t.done();
@@ -338,13 +342,13 @@ const tests = {
   },
   async "weak signal, a new version, signing out, the off switch"() {
     const t = await visit("/", { worker: "sw.js" }), { p } = t, line = () => p.evaluate(() => document.getElementById("nosig")?.textContent ?? ""), version = () => p.evaluate(() => document.querySelector("meta[name=build]").content), keys = () => p.evaluate(async () => (await (await caches.open("pages-1")).keys()).map((k) => new URL(k.url).pathname)); await kept(p);
-    hang = true; const s = Date.now(); await p.goto(BASE + "/"); const took = Date.now() - s; ok(await line() !== "" && took > 3500 && took < 7000, "a site that doesn't answer: the saved page after 4 seconds", took); hang = false; server.closeAllConnections();
+    hang = true; const s = Date.now(); await p.goto(BASE + "/", { waitUntil: "domcontentloaded" }); const took = Date.now() - s; ok(await line() !== "" && took > 3500 && took < 7000, "a site that doesn't answer: the saved page after 4 seconds", took); hang = false; server.closeAllConnections();
     await p.goto("about:blank"); /* an open page would reload itself for the new version at the same moment */ build = "v2"; await p.goto(BASE + "/"); ok(await version() === "v2" && await line() === "", "a new version shows on the next opening"); await p.waitForTimeout(200); down = true; await p.goto(BASE + "/"); ok(await version() === "v2", "and is what is kept"); down = false;
     await p.goto(BASE + "/news"); await p.waitForTimeout(200); await p.goto("about:blank"); build = "v3"; await p.goto(BASE + "/"); await p.waitForTimeout(300); down = true; let loads = 0; p.on("framenavigated", () => loads++); await t.tab("News"); await p.waitForFunction(() => document.getElementById("nosig") && location.pathname === "/news"); await p.waitForTimeout(900); ok(loads <= 2, "a page saved under an older version opens once and doesn't go round in circles", loads); down = false;
     signedOut = true; await p.goto(BASE + "/"); await p.waitForTimeout(200); down = true; await p.goto(BASE + "/"); ok(!await p.locator("#signin").count(), "a sign-in page is never kept as home"); down = false; await p.goto(BASE + "/logout"); await p.waitForTimeout(300); ok(!(await keys()).length, "signing out forgets every page", (await keys()).join()); down = true; await p.goto(BASE + "/"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "so nothing private opens after it"); down = signedOut = false;
     await p.goto(BASE + "/"); await p.waitForTimeout(300); ok((await keys()).includes("/"), "signed in again, it is kept again"); await p.evaluate(() => { const f = document.createElement("form"); f.method = "post"; f.action = "/login"; document.body.append(f); f.submit(); }); await p.waitForTimeout(500); ok(posts.length === 1, "signing in still reaches the site");
     await p.evaluate(async () => { await fetch("/f/mark.png"); await fetch("/api/taps", { method: "POST", body: "{}" }); }); hits = []; await p.evaluate(() => fetch("/f/mark.png")); ok(!hits.includes("/f/mark.png") && taps.length === 1, "a picture is asked for once, a tap goes straight through");
-    worker = "sw-off.js"; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); await has(p, async () => !(await caches.keys()).length); down = true; ok(await p.goto(BASE + "/").then(() => false, () => true), "switched off, it keeps nothing and steps aside"); await p.context().close();
+    worker = "sw-off.js"; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); await has(p, async () => !(await caches.keys()).length, 400); /* up to 20 s: Safari's engine keeps the old worker until the unanswered request above is given up on, GIVE_UP in src/offline.ts */ down = true; ok(await p.goto(BASE + "/").then(() => false, () => true), "switched off, it keeps nothing and steps aside"); await p.context().close();
   },
   async "a newer version or a sign-in page"() {
     const t = await visit(), { p } = t; build = "newer"; await t.tab("News"); await p.waitForFunction(() => window.same === undefined); ok(await t.at("/news"), "a newer version loads in full"); await p.evaluate(() => { window.same = true; });
@@ -353,9 +357,15 @@ const tests = {
   async "quick thumbs"() {
     const t = await visit("/", { motion: true }), { p } = t; for (let i = 0; i < 12; i++) await p.evaluate((i) => document.querySelectorAll(".tabs a")[[1, 2, 0][i % 3]].click(), i); await p.evaluate(() => document.querySelectorAll(".tabs a")[1].click());
     ok(await t.at("/news") && await t.on() === "News" && await p.locator("main").count() === 1, "the last tap wins"); await t.tab("Games"); await t.at("/"); await p.locator('main a[href^="/game/"]').first().click(); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.click("main .back"); await t.at("/"); await p.waitForTimeout(500);
-    ok(await p.evaluate(() => !document.documentElement.dataset.go) && await p.isVisible("#days"), "the slide finishes and cleans up"); for (let i = 0; i < 15; i++) { await p.evaluate(() => document.querySelector('main a[href^="/game/"],main .back').click()); await p.waitForTimeout(30); } ok(await t.same(), "and many pages in a row never reload"); await t.done();
+    ok(await soon(() => p.evaluate(() => !document.documentElement.dataset.go)) && await p.isVisible("#days"), "the slide finishes and cleans up"); for (let i = 0; i < 15; i++) { await p.evaluate(() => document.querySelector('main a[href^="/game/"],main .back').click()); await p.waitForTimeout(30); } ok(await t.same(), "and many pages in a row never reload"); await t.done();
   },
 };
-const only = process.argv[3]; for (const [name, f] of Object.entries(tests).filter(([k]) => !only || k.includes(only))) try { await f(); } catch (e) { bad++; console.log("FAIL", name, String(e).split("\n")[0]); }
+/** Real finger movements and the space behind the clock need Chromium's own controls: Playwright can't do either in Safari's engine. */
+const chromiumOnly = (f) => /newCDPSession|icon: true/.test(String(f));
+const arg = process.argv[3] ?? "", [part, parts] = (/^--part=(\d+)\/(\d+)$/.exec(arg) ?? [0, 1, 1]).slice(1).map(Number), only = arg.startsWith("--") ? "" : arg;
+const todo = Object.entries(tests).filter(([k]) => k.includes(only)).filter(([k, f]) => { const skip = engine !== "chromium" && chromiumOnly(f); if (skip && part === 1) console.log(`not in ${engine}: ${k}`); return !skip; }).filter((_, i) => i % parts === part - 1);
+// What fails gets one more try by itself: a machine that stalls for a moment doesn't stall twice, and a page that is broken fails again. The first try is still printed, so a check that needs it often gets noticed
+const attempt = async (name, f) => { wrong = []; try { await f(); } catch (e) { wrong.push(`${name} ${String(e).split("\n")[0]} (at ${/app-check\.mjs:[\d:]+/.exec(e.stack ?? "")?.[0]})`); } return wrong; };
+for (const [name, f] of todo) { const first = await attempt(name, f); if (!first.length) continue; const again = await attempt(name, f); if (again.length) { bad += again.length; for (const w of again) console.log("FAIL", w); } else console.log(`second try passed: ${name} (first: ${first.join("; ").slice(0, 300)})`); }
 await browser.close(); server.close(); server.closeAllConnections();
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);

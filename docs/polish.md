@@ -8,9 +8,10 @@
 
 1. `node scripts/parts.mjs show <file or id>` prints its row. Read `next` and `estimates` first.
 2. If you changed what the row says, change the row in the same pull request. A new part, page or source file needs a row: `npm test` fails without one.
-3. Move `state` up only after looking: the rendered page at phone width, or the real stored output. Put what you looked at in `proof` and the day in `checked`. The code alone is not proof. **Not looked at = "not checked".**
-4. Better: have a fresh thread that didn't build it do the grading.
-5. When Daston reports a flaw, fix it and add the check that would have caught it. If it can happen elsewhere, raise the bar below.
+3. A pull request that changes how a page looks names it (`Looks different: home`): the picture check fails on any other page that changed (`scripts/pictures.mjs`).
+4. Move `state` up only after looking: the rendered page at phone width, or the real stored output. Put what you looked at in `proof` and the day in `checked`. The code alone is not proof. **Not looked at = "not checked".**
+5. Better: have a fresh thread that didn't build it do the grading.
+6. When Daston reports a flaw, fix it and add the check that would have caught it. If it can happen elsewhere, raise the bar below.
 
 ## States
 
@@ -34,7 +35,7 @@
 
 **A page**
 - P1. At 390 px wide nothing is cut off, overlaps, scrolls sideways or breaks inside a word. `node scripts/layout-check.mjs <page>` finds overlapping and runaway text at 320 and 390 px.
-- P1b. A tap never moves the button or what is above it, and an on/off button moves nothing at all, so a second tap in the same spot always undoes the first (Daston, Dec 27 2026: "i hate that kind of jankiness"). Give anything that appears after a tap its space from the start. `npm run check:taps` taps every button on the main pages at both widths.
+- P1b. A tap never moves the button or what is above it, and an on/off button moves nothing at all, so a second tap in the same spot always undoes the first (Daston, Dec 27 2026: "i hate that kind of jankiness"). Give anything that appears after a tap its space from the start. `npm run check:taps` taps every button on the main pages at both widths; every pull request runs it, in Safari's engine too.
 - P2. A friend opening it for the first time understands it: a fan's words, no internal terms, no raw times or codes.
 - P3. It has the site's look, "The line" (his pick, Dec 27 2026): white, one typeface (Wix Madefor Display), text in one of seven sizes from 14 px up (`TEXT_SIZES` in `src/ui.ts`), one look for a switch (the gray pill), no boxes inside boxes. A team's color means only that team, soft gray behind a word or two only our own judgment, red only something broken. The rest of what makes it ours is in `docs/brand.md`. The home team is on the bottom wherever two teams are stacked, on the right wherever they sit side by side, and below the middle of every lead and win chance graph. Explanations open in the slide-up card (`opens` in `src/ui.ts`). Anything to tap is at least 44 px tall.
 - P4. Empty, waiting, failed and not-found states say what is going on and what to do next.
