@@ -69,7 +69,7 @@ function world() {
   ok(flagg.said.length === 3 && flagg.said.some((x) => x.text.startsWith("Flagg is having the best season")) && !F.includes("(audio)") && new Set(flagg.said.map((x) => x.who)).size === 3, "three voices, his name spelled right", flagg.said);
   const cade = (await playerView(env, "4432166", now))!, C = renderPlayer(cade);
   ok(cade.status?.word === "Out" && cade.missed > 3 && C.includes("Out, knee") && C.includes(`Has missed ${cade.missed} games in a row`) && !C.includes("Pelicans<"), "someone hurt: what and how long, and no next game he won't play in", { m: cade.missed, s: cade.status });
-  const jenk = renderPlayer((await playerView(env, "5107199", now))!); ok(jenk.includes('class="hero one none"') && !jenk.includes("<image") && jenk.includes("Pistons"), "no drawing: a shorter block and no stand-in");
+  const reed = renderPlayer((await playerView(env, "4278562", now))!); ok(reed.includes('class="hero one none"') && !reed.includes("<image") && reed.includes("Pistons"), "no drawing: a shorter block and no stand-in");
   s.exec("INSERT INTO players(player_id,name,name_norm,espn_id,team_espn_id,active,updated_at) VALUES (900,'Giannis Antetokounmpo-Gilgeous','x','900',NULL,1,'x')");
   const none = renderPlayer((await playerView(env, "900", now))!); ok(none.includes("hasn’t played this season") && none.includes("No team") && !/NaN|undefined|null/.test(none), "no games and no team is a page that makes sense"); ok(Number(/font-size:(\d+)px/.exec(none)![1]) < 34, "a long name is drawn smaller");
   // a trade: both teams' games, one season
