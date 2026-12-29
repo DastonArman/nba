@@ -590,10 +590,12 @@
    "name": "Finding the right passages",
    "kind": "data",
    "state": "not checked",
-   "next": "Use the Dolan question as the first case: find where the passage about Robinson was lost.",
+   "next": "Read the first real list of a team's players since the fix. Then find out why one of the Bulls question's four searches took over 15 seconds and was dropped; the others listed took 4 to 9 seconds in all.",
    "files": ["src/kbevidence.ts", "src/kbpassages.ts", "src/kbembed.ts", "src/kbtools.ts", "src/kbstats.ts", "src/kbcite.ts", "src/kbnames.ts", "src/contract.ts", "src/ask.ts"],
    "pages": ["/api/search"],
-   "tests": ["scripts/embed-test.ts", "scripts/contract-test.ts"]
+   "tests": ["scripts/embed-test.ts", "scripts/contract-test.ts", "scripts/answerpack-test.ts"],
+   "checked": "2026-12-29",
+   "proof": "Listed his last 15 saved questions with their times, and read the passages behind four of them. Two asked for a list of one team's players (\"Top 10 raptors this season\", \"top 5 playesr on the bulls\"): both were given takes on Giannis, Luka and other teams' stars, about 40 of the Bulls' 94 passages. The candidates are now that team's roster, with takes, minutes, points and EPM for each; tests in answerpack-test. The Dolan question was fixed Dec 27: the passage was found, but not picked."
   },
   {
    "id": "connector",
