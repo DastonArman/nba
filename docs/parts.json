@@ -364,12 +364,13 @@
    "id": "answer-chart",
    "name": "Charts inside answers",
    "kind": "page",
-   "state": "not checked",
-   "next": "The 30 gray columns are still the old drawing. The dots of the daily brief are built and waiting on his card (Dec 28); then look at the other kinds on a phone.",
+   "state": "meets",
+   "next": "Two teams side by side still get the old gray columns: give them a house chart from a mock. Answers saved before Dec 29 say HOU, not Rockets.",
    "files": ["src/answerchart.ts"],
    "tests": ["scripts/answerpack-test.ts"],
-   "checked": "2026-12-28",
-   "proof": "Read the charts saved with real answers. \"Top 5 players on the Bulls\" had a chart of where the Bulls rank as a team: a list of a team's players no longer gets one, with tests."
+   "checked": "2026-12-29",
+   "proof": "One team against the other 29 is now the dots of the daily brief (his card, Dec 28: \"Use the dots\"), looked at with the Rockets' real numbers at 390 and 320 px; a tap names any team, in chat and on a shared answer. \"Top 5 players on the Bulls\" no longer gets a chart of where the team ranks. Tests for both.",
+   "bar": 1
   },
   {
    "id": "waiting",
@@ -861,6 +862,40 @@
      "day": "2026-12-28",
      "words": "No, one color. Yes, tag 4+ fouls (cards)",
      "about": "lighter bars for minutes his team lost, and a tag for foul trouble"
+    }
+   ]
+  },
+  {
+   "id": "breaks",
+   "name": "Half court, fast breaks and putbacks: the split on a game's page, the matchup before tip, two rows of places on a team's page",
+   "kind": "page",
+   "state": "not checked",
+   "files": [
+    "src/breaks.ts"
+   ],
+   "tests": [
+    "scripts/breaks-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 29: run on the 465 regular-season games of 2026-27 with saved plays; the parts add up to the final score in 464, and ESPN's plays miss 4 points of the other. Drawn at 390 and 320 px.",
+   "estimates": [
+    {
+     "what": "Where a fast break ends (8 seconds) and a putback (3 seconds) is our rule. Fast breaks are 15.5% of possessions against Cleaning the Glass's average of 15.6% (an undated copy), and team averages agree with ESPN's own fast-break points at 0.94. Fast-break points allowed repeat weakly from game to game, so that place moves the most",
+     "since": "2026-12-29",
+     "ends": "Stays"
+    }
+   ],
+   "next": "Look at it on a real game night, live and before tip. Then ask Daston whether the matchup belongs above the pregame read instead of under it.",
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1 + 4: just ranks, and game page (card)",
+     "about": "over a part with points a game for and against (recommended with the game page), and a map of all thirty teams"
     }
    ]
   },

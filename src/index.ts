@@ -52,6 +52,8 @@ import { nextTick } from "./nextgame";
 import { playerPage } from "./playerpage";
 import { rankTick } from "./rankings";
 import { peopleTick, statsPage } from "./statspage";
+import { breaksTick } from "./breaks";
+import { seasonOf } from "./live";
 import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
 import { starsTick } from "./stars";
@@ -348,6 +350,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(bestTick(env).catch(caught("cron bestTick")));
     ctx.waitUntil(rankTick(env).catch(caught("cron rankTick")));
     ctx.waitUntil(peopleTick(env).catch(caught("cron peopleTick")));
+    ctx.waitUntil(breaksTick(env, seasonOf(new Date())).catch(caught("cron breaksTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
     ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
