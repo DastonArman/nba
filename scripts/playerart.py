@@ -1,90 +1,87 @@
-"""Cuts player posters out of a drawn sheet and writes src/playerart.data.ts and src/playerart.big.ts (the same pictures for the top of a player's page), the pictures behind src/playerart.ts. Needs pillow, numpy, scipy, scikit-image.
+"""Cuts player posters out of big drawings and writes the pictures (public/f/) and src/playerart.data.ts (their jerseys), which src/playerart.ts draws. Needs pillow, numpy, scipy, scikit-image.
 
-    python3 scripts/playerart.py <list.json>
+    python3 scripts/playerart.py <folder>
 
-list.json is the whole set, kept with the sheets in the project files (nba-kb/player-art/source/posters.json): {"sheets": {"1": "path.png"}, "players": [[player_id, "name", "sheet", column, row]]}.
-A sheet is a 4 by 2 grid of heads on flat light blue in a flat green jersey. The blue and the green both come out clear, and the jersey's outline is kept as a path,
-so the page draws both in the colors of the team he is on today and a trade needs no new drawing.
+The folder is kept in the project files (nba-kb/player-art/round2): players.json is the whole set, [[player_id, key, name, team]], and big/KEY.jpg is one drawing about 840 pixels wide: a head on flat light blue
+in a flat green jersey with a darker green trim. The blue and the greens come out clear and the jersey and its trim are kept as paths, so the page draws them in the colors of the team he is on today
+and a trade needs no new drawing (the team in players.json is only for previews). Raise ART_V in src/playerart.ts first when a picture that is live changes: the files carry that number.
 """
-import base64, io, json, sys
+import glob, json, os, re, sys
 from multiprocessing import Pool
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 from scipy import ndimage as nd
 from skimage.measure import approximate_polygon, find_contours
 
-SIZE, SMALL, LARGE = 341, 288, 600  # pixels of a square on the sheet, and as saved: 96 px on a phone with 3 dots a pixel, and 200 px or more
-
-
-def save(rgba, quality, soft=100):
-    f = io.BytesIO(); rgba.save(f, "WEBP", quality=quality, alpha_quality=soft, method=6); return f.getvalue()
-
-
-def large(z):
-    """The cut picture drawn bigger than it was: the clear edge is filled with the color beside it first, or sharpening leaves a bright rim."""
-    z = z.copy(); lab, n = nd.label(z[..., 3] > 40); size = nd.sum(z[..., 3] > 40, lab, range(1, n + 1))
-    z[..., 3][np.isin(lab, [k + 1 for k, v in enumerate(size) if v < 60])] = 0  # stray specks
-    near = nd.distance_transform_edt(z[..., 3] < 235, return_distances=False, return_indices=True); z[..., :3] = z[near[0], near[1], :3]
-    up = (3 * SIZE, 3 * SIZE); i = Image.fromarray(z, "RGBA")
-    rgb = i.convert("RGB").resize(up, Image.BICUBIC).filter(ImageFilter.UnsharpMask(4, 110, 2)).resize((LARGE, LARGE), Image.LANCZOS)
-    a = np.asarray(i.getchannel("A").resize(up, Image.BICUBIC).filter(ImageFilter.GaussianBlur(2))).astype(float)
-    rgb.putalpha(Image.fromarray(np.clip((a - 128) * 3 + 128, 0, 255).astype(np.uint8)).resize((LARGE, LARGE), Image.LANCZOS))
-    return save(rgb, 82)
-
-
-def cut(tile: Image.Image):
-    p = np.asarray(tile.convert("RGB")).astype(float)
-    r, g, b = p[..., 0], p[..., 1], p[..., 2]
-    corner = np.median(p[4:40, 4:40].reshape(-1, 3), axis=0)
-    blue = (np.abs(p - corner).max(-1) < 24) & (b - r > 24)
-    green = (g - np.maximum(r, b) > 45) & (np.arange(SIZE)[:, None] > SIZE * 0.6)
-    # a blue eye is not the sky, nor a stray dot the jersey
+SRC, OUT = sys.argv[1].rstrip("/") + "/", "public/f"
+V = re.search(r"ART_V = (\d+)", open("src/playerart.ts").read())[1]
+SMALL, LARGE = 288, 720  # as saved: 96 px on a phone with 3 dots a pixel, and 240 px
+LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet"}  # brown or fair hair: a gap in it is less dark
+CROP = {"allen": (78, 22, 700)}  # drawn from farther away so his whole afro fits: closer by hand (x, y, size inside the tile)
+def tile(n):
+    a = np.asarray(Image.open(f"{SRC}big/{n}.jpg").convert("RGB")).astype(int); s = (a[..., 2] - a[..., 0] > 18) & (a[..., 2] > 200)
+    top = s[:, 300:600].mean(1); y = int(np.argmax(top > .5)); left = s[60:300, :].mean(0); x = int(np.argmax(left > .5))
+    t = Image.open(f"{SRC}big/{n}.jpg").convert("RGB").crop((x + 4, y + 4, x + 836, y + 836))
+    if n in CROP: a, b, c = CROP[n]; t = t.crop((a, b, a + c, b + c)).resize((832, 832), Image.LANCZOS)
+    return np.asarray(t).astype(float)
+def path(m):
+    H = m.shape[0]; m = np.pad(np.vstack([m, np.repeat(m[-3:-2], 14, 0)]), 1).astype(float); out = ""
+    for c in find_contours(nd.gaussian_filter(m, 1.5), .5):
+        c = approximate_polygon(c, .7)
+        if len(c) > 6: out += "M" + "L".join(f"{(x - .5) / H * 100:.1f} {(y - .5) / H * 100:.1f}" for y, x in c[:-1]) + "Z"
+    return out
+def cut(job):
+    pid, n, name = job
+    p = tile(n); R, G, B = p[..., 0], p[..., 1], p[..., 2]; H, W = R.shape; row = np.arange(H)[:, None]
+    sky = (B - R > 20) & (B > 200) & (G > 175); lab, k = nd.label(sky); sz = nd.sum(sky, lab, range(1, k + 1)); keep = set(np.unique(np.r_[lab[0], lab[:H * 7 // 10, 0], lab[:H * 7 // 10, -1]])) - {0}
+    for i, o in enumerate(nd.find_objects(lab)):
+        cy, cx = (o[0].start + o[0].stop) / 2 / H, (o[1].start + o[1].stop) / 2 / W
+        if sz[i] > 25 and not (.3 < cy < .62 and .25 < cx < .78): keep.add(i + 1)
+    sky = np.isin(lab, list(keep)); mx = p.max(-1); lo, hi = (125, 150) if n in LIGHT else (70, 75)
     def big(m, least):
-        lab, n = nd.label(m); size = nd.sum(m, lab, range(1, n + 1)); return np.isin(lab, [i + 1 for i, s in enumerate(size) if s >= least])
-    blue, green = big(blue, 4), big(green, 200)
-    # gaps between curls and braids come out paler than the sky. A white headband is not one
-    band = nd.binary_dilation(big(p.min(-1) > 205, 500), iterations=8)
-    blue |= (p.min(-1) > 135) & (b - r > 8) & (nd.minimum_filter(p.max(-1), 15) < 75) & ~band & (nd.distance_transform_edt(~blue) < 22)
-    hole = blue | green
-    # what is surely him: well inside, or black hair however thin. Anything else at the edge is a mix, or the pale rim a drawing gets, and takes its color from him
-    man = (nd.distance_transform_edt(~hole) > 4.5) | (~hole & (p.max(-1) < 75))
-    # where the jersey meets the sky there is no man: the mixed pixels between them go too
-    far, near_man = nd.distance_transform_edt(~man, return_indices=True)
-    near_hole = nd.distance_transform_edt(~hole, return_distances=False, return_indices=True)
-    F, H = p[near_man[0], near_man[1]], p[near_hole[0], near_hole[1]]
-    d = F - H
-    a = np.clip(((p - H) * d).sum(-1) / np.maximum((d * d).sum(-1), 1), 0, 1)
-    a = np.clip((a - 0.2) / 0.65, 0, 1); a[hole] = 0; a[man] = 1
-    seam = nd.binary_dilation(green, iterations=3) & nd.binary_dilation(blue, iterations=3) & (far > 2.5)
-    a[seam] = 0
+        l, q = nd.label(m); s = nd.sum(m, l, range(1, q + 1)); return np.isin(l, [i + 1 for i, v in enumerate(s) if v >= least])
+    band = nd.binary_dilation(big(nd.binary_opening((p.min(-1) > 185) & (B - R < 14) & (row < H * .55), iterations=4), 2500), iterations=14)
+    # sky seen through curls, braids and stray beard hairs is pale and cool, never warm like a highlight: it goes clear by how much sky is in it, over the hair color beside it
+    ds0 = nd.distance_transform_edt(~sky); dark = nd.uniform_filter((mx < lo + 15).astype(float), 31) > .2; cx = np.arange(W)[None]
+    eyes = (row > H * .3) & (row < H * .62) & (cx > W * .25) & (cx < W * .78)
+    gap = ~sky & ~band & dark & (B - R > np.where(ds0 < 22, -26, -7)) & (G - np.maximum(R, B) < 6) & (mx > 92) & (row < H * .82) & (ds0 < np.where(eyes, 12, 45))
+    see = np.where(gap, np.clip((mx - 92) / 118, 0, 1), 0)
+    if gap.any(): ix = nd.distance_transform_edt(nd.binary_dilation(gap, iterations=1) | sky | (mx > hi), return_distances=False, return_indices=True); g2 = gap | (nd.binary_dilation(gap, iterations=2) & ~sky & (mx > hi) & (B - R > -14)); p[g2] = p[ix[0], ix[1]][g2]
+    if n == "bane":
+        m = np.zeros((H, W)); m[int(H * .38):int(H * .62), int(W * .34):int(W * .76)] = 1; soft = np.stack([nd.median_filter(p[..., i], 15) for i in range(3)], -1); dot = soft.mean(-1) - p.mean(-1); w = (m * (dot > 8) * (dot < 75) * (soft.mean(-1) > 120))[..., None] * .55; p = p * (1 - w) + soft * w
+    R, G, B = p[..., 0], p[..., 1], p[..., 2]
+    green = big((G - np.maximum(R, B) > 22) & (row > H * .66), 400); hole = sky | green
+    dh = nd.distance_transform_edt(~hole); man = (dh > 5) | (~hole & (p.max(-1) < 80)); far, idx = nd.distance_transform_edt(~man, return_indices=True); F = p[idx[0], idx[1]]
+    ih = nd.distance_transform_edt(~hole, return_distances=False, return_indices=True); K = p[ih[0], ih[1]]
+    d = F - K; a = np.clip(((p - K) * d).sum(-1) / np.maximum((d * d).sum(-1), 1), 0, 1); a = np.clip((a - .15) / .7, 0, 1); a[hole] = 0; a[man] = 1; a = np.minimum(a, 1 - see)
+    seam = nd.binary_dilation(green, iterations=4) & nd.binary_dilation(sky, iterations=4) & (far > 3); a[seam] = 0
+    calm = nd.uniform_filter((mx < lo + 15).astype(float), 41) < .3; a = np.where(calm | nd.binary_dilation(band & ~sky, iterations=6), nd.gaussian_filter(nd.median_filter(a, 9), .9), a)
+    l, q = nd.label(a > .25); s = nd.sum(a > .25, l, range(1, q + 1)); a[np.isin(l, [i + 1 for i, v in enumerate(s) if v < 90])] = 0
     rgb = np.where(man[..., None], p, F)
-    # the jersey runs a little way under his skin, never out over the sky
-    sky = nd.distance_transform_edt(~blue); jersey = green | (seam & (nd.distance_transform_edt(~green) <= sky))
-    under = nd.binary_dilation(jersey, iterations=4) & (sky > 4); shape = (jersey | under).astype(float)
-    shape = np.pad(np.vstack([shape, np.repeat(shape[-3:-2], 6, 0)]), 1)  # on past the bottom edge, so it closes below the picture
-    shape[-7:-1] = shape[-8]; path = ""
-    for c in find_contours(nd.gaussian_filter(shape, 1.6), 0.5):
-        c = approximate_polygon(c, 0.5)
-        if len(c) > 5: path += "M" + "L".join(f"{(x - 0.5) / SIZE * 100:.1f} {(y - 0.5) / SIZE * 100:.1f}" for y, x in c[:-1]) + "Z"
-    # clear pixels carry the color beside them, so shrinking leaves no blue rim
-    soft = np.dstack([rgb * a[..., None], a * 255]).clip(0, 255)
-    def at(px):
-        c = [np.asarray(Image.fromarray(soft[..., i].astype(np.float32), "F").resize((px, px), Image.LANCZOS)) for i in range(4)]
-        al = c[3].clip(0, 255); return np.dstack([np.where(al > 2, c[i] * 255 / np.maximum(al, 1), 0) for i in range(3)] + [al]).clip(0, 255).astype(np.uint8)
-    return path, save(Image.fromarray(at(SMALL), "RGBA"), 82, 80), large(at(SIZE))
-
-
-def one(job):
-    pid, name, file, col, row = job
-    x, y = 28 + 378 * col + 3, 28 + 371 * row
-    return pid, name, *cut(Image.open(file).crop((x, y, x + SIZE, y + SIZE)))
+    # his shoulders run off the drawing. On a page he stands on open color, so each one is rounded off into an arm, with the outline the rest of him has
+    r = H * .085; x, y = cx.repeat(H, 0), H - 1 - row.repeat(W, 1); far_in = np.full((H, W), 99.)
+    for side in (x, W - 1 - x):
+        t = (~sky)[:, int(r) if side is x else W - 1 - int(r)][int(H * .7):]; h = max(t.sum(), 1)
+        d = 1 - np.hypot(np.clip(r - side, 0, None) / r, y / h); m = side < r; far_in[m] = d[m] * min(r, h)
+    a = a * np.clip(far_in + .5, 0, 1); rgb = rgb * (1 - .55 * np.clip(3.5 - far_in, 0, 1))[..., None]; off = far_in < 0
+    # the jersey runs a little under his skin, never out over the sky; its trim is the darker green
+    ds = nd.distance_transform_edt(~sky); jer = green | (seam & (nd.distance_transform_edt(~green) <= ds)); under = lambda m, i: m | (nd.binary_dilation(m, iterations=i) & (ds > 5) & ~green)
+    lum = nd.gaussian_filter(np.where(green, G, 0), 1.2) / np.maximum(nd.gaussian_filter(green.astype(float), 1.2), .01); ij = nd.distance_transform_edt(~green, return_distances=False, return_indices=True)
+    dk = big(nd.binary_opening(green & (lum < 146), iterations=2), 500); shape = under(jer, 6) & ~off; trim = shape & dk[ij[0], ij[1]]
+    soft = np.dstack([rgb * a[..., None], a * 255]).clip(0, 255); S = 720
+    c = [np.asarray(Image.fromarray(soft[..., i].astype(np.float32)).resize((S, S), Image.LANCZOS)) for i in range(4)]; al = c[3].clip(0, 255)
+    him = Image.fromarray(np.dstack([np.where(al > 2, c[i] * 255 / np.maximum(al, 1), 0) for i in range(3)] + [al]).clip(0, 255).astype(np.uint8), "RGBA")
+    for px, tag in ((SMALL, ""), (LARGE, "-big")):
+        him.resize((px, px), Image.LANCZOS).save(f"{OUT}/player-{pid}{tag}-{V}.webp", "WEBP", quality=82, alpha_quality=80, method=6)
+    return pid, name, path(shape), path(trim)
 
 
 if __name__ == "__main__":
-    todo = json.load(open(sys.argv[1])); b64 = lambda b: base64.b64encode(b).decode()
-    with Pool() as pool: made = pool.map(one, [(p, n, todo["sheets"][s], c, r) for p, n, s, c, r in sorted(todo["players"])])
-    open("src/playerart.data.ts", "w").write("/** Made by scripts/playerart.py, never by hand: each player's jersey as a path (a 100 by 100 square) and his picture, clear where the team's colors go. The key is his player_id. */\n"
-        "export const ART: Record<number, [jersey: string, webp: string]> = {\n" + "\n".join(f'  {pid}: ["{path}", "{b64(small)}"], // {name}' for pid, name, path, small, _ in made) + "\n};\n")
-    open("src/playerart.big.ts", "w").write("/** Made by scripts/playerart.py, never by hand: the same pictures as in playerart.data.ts, drawn large for the top of a page. */\n"
-        "export const BIG: Record<number, string> = {\n" + "\n".join(f'  {pid}: "{b64(big)}", // {name}' for pid, name, _, _, big in made) + "\n};\n")
-    print(len(made), "players,", sum(len(m[3]) for m in made) // 1024, "KB small,", sum(len(m[4]) for m in made) // 1024, "KB large")
+    os.makedirs(OUT, exist_ok=True)
+    with Pool() as pool: made = sorted(pool.map(cut, [(p, k, n) for p, k, n, _ in json.load(open(SRC + "players.json"))]))
+    for f in glob.glob(OUT + "/player-*.webp"):
+        if not f.endswith(f"-{V}.webp"): os.remove(f)  # an older version of the same pictures
+    open("src/playerart.data.ts", "w").write("/** Made by scripts/playerart.py, never by hand: each player's jersey and its darker trim as paths (a 100 by 100 square). The key is his player_id; his pictures are public/f/player-ID-*.webp. */\n"
+        "export const ART: Record<number, [jersey: string, trim: string]> = {\n" + "\n".join(f'  {pid}: ["{a}", "{b}"], // {name}' for pid, name, a, b in made) + "\n};\n")
+    for tag in ("", "-big"):
+        z = [os.path.getsize(f"{OUT}/player-{m[0]}{tag}-{V}.webp") for m in made]; print(len(made), tag or "small", sum(z) // 1024, "KB, largest", max(z) // 1024)
