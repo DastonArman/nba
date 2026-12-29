@@ -639,18 +639,20 @@ export async function fullGames(env: Env, games: GameRow[], fetcher: typeof fetc
 }
 /** A later night of the week, as saved. Null when it is the night home is about, over, or not known. `done` = tonight's games are all over: tomorrow's then open their pages. */
 const aheadBoard = (a: Ahead, w: Week, night: string, from: string, who: string | null, done: boolean): string | null => { const n = night > from ? aheadOf(a, w, night) : null, strip = n && weekStrip(w, from, night, who); return n && strip ? renderBoard(n.games, night, Date.parse(a.at), { ...n.today, opens: done && night === nextDay(from) }, new Map(), who, null, "", strip) : null; };
-const weekOf = (env: Env, now: Date) => readWeek(env, now).catch((e) => { console.warn("the week ahead:", e); return null; });
+/** Whose marks a list shows: the reader's own (Daston and Deanna share theirs), nobody's for a visitor. */
+const marksOf = (who: string | null) => ownerOf(who ?? "");
+const weekOf = (env: Env, now: Date, who: string | null) => readWeek(env, now, marksOf(who)).catch((e) => { console.warn("the week ahead:", e); return null; });
 /** Every later night at once, by date: home asks for them once it has loaded, so a tap on a day shows it at once. */
 export async function weekBoards(env: Env, who: string | null = null, fetcher: typeof fetch = fetch, now = new Date()): Promise<Record<string, string>> {
-  const [w, a, done] = await Promise.all([weekOf(env, now), readAhead(env, now), slateNow(fetcher, now).then((s) => s.games.length > 0 && s.games.every((g) => g.state === "post"), () => false)]), from = nightOf(now); if (!w || !a) return {};
+  const [w, a, done] = await Promise.all([weekOf(env, now, who), readAhead(env, now), slateNow(fetcher, now).then((s) => s.games.length > 0 && s.games.every((g) => g.state === "post"), () => false)]), from = nightOf(now); if (!w || !a) return {};
   return Object.fromEntries(a.nights.flatMap((n) => { const b = aheadBoard(a, w, n.night, from, who, done); return b ? [[n.night, b]] : []; }));
 }
 /** `who` = the signed-in person, or null for a visitor: only a signed-in person can tap a game. `night` = a later night of the week, "20270102"; one we don't have gives tonight. */
 export async function boardFragment(env: Env, who: string | null = null, keep: string | null = null, fetcher: typeof fetch = fetch, now = new Date(), night: string | null = null): Promise<string> {
   if (night && /^\d{8}$/.test(night)) { const b = (await weekBoards(env, who, fetcher, now).catch((e) => { console.warn("a later night:", e); return {} as Record<string, string>; }))[night]; if (b) return b; }
   try {
-    const [{ games, day }, week] = await Promise.all([slateNow(fetcher, now), weekOf(env, now)]);
-    const begun = games.some((g) => g.state !== "pre"), [today, full, before] = await Promise.all([todaysPicks(env, games, now).catch((e) => { console.warn("picks for the list:", e); return null; }), fullGames(env, games, fetcher, now), begun ? earlier(env, day, now).catch((e) => { console.warn("best performances tonight:", e); return null; }) : null]);
+    const [{ games, day }, week] = await Promise.all([slateNow(fetcher, now), weekOf(env, now, who)]);
+    const begun = games.some((g) => g.state !== "pre"), [today, full, before] = await Promise.all([todaysPicks(env, games, now, marksOf(who)).catch((e) => { console.warn("picks for the list:", e); return null; }), fullGames(env, games, fetcher, now), begun ? earlier(env, day, now).catch((e) => { console.warn("best performances tonight:", e); return null; }) : null]);
     if (today && week) today.big = bigOf(week);
     return renderBoard(games, day, now.getTime(), today, full, who, keep, before ? bestTonight([...full.values()], before, now, games.every((g) => g.state === "post")) : "", weekStrip(week, day, day, who));
   } catch (e) { return errBox(e); }
@@ -674,7 +676,7 @@ export async function tapGame(env: Env, who: string, id: string, tap: 1 | -1 | 0
   let slate: Awaited<ReturnType<typeof slateNow>>; try { slate = await slateNow(fetcher, now); } catch (e) { console.warn("tap not saved, no list of games:", e); return { status: 502, error: "ESPN isn’t answering. Try again in a minute." }; } // the page says the tap wasn't saved
   let { games, day } = slate, picks: Today["picks"] | null = null;
   if (!games.some((g) => g.id === id)) { const a = await readAhead(env, now), n = a?.nights.find((x) => x.night > day && x.games.some((g) => g.id === id)); if (n) ({ games, night: day } = n), picks = new Map(n.picks); } // a game later this week, on the list under its day
-  picks ??= (await todaysPicks(env, games, now)).picks;
+  picks ??= (await todaysPicks(env, games, now, marksOf(who))).picks;
   const ok = await saveTap(env, who, id, tap, { night: day, tips: new Map(games.map((g) => [g.id, g.start])), seen: seenNow(games, picks) }, now);
   return ok ? { taps: Object.fromEntries(await tapsOn(env, games.map((g) => g.id), ownerOf(who))) } : { status: 404, error: "That game isn't on today's list." };
 }

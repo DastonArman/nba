@@ -1,7 +1,7 @@
 /** Friends' accounts, without a server: only people Daston lets in, a link can't be stretched, Google's answer is checked in full, a friend opens nothing private, and one friend's things are only theirs. Run: npm run test:accounts */
 import { accountRoutes, askedWords, askersLine, dayWord, friendHtml, friendsHtml } from "../src/account";
 import { friendOf, sessionUser, setPassword, startSession } from "../src/auth";
-import { ensureChat } from "../src/chat";
+import { ensureChat, runTool } from "../src/chat";
 import { backTo, callback, readNote, standIn, start } from "../src/google";
 import { renderBoard } from "../src/live";
 import { block, cleanName, enter, erase, everyone, letIn, linkId, linkPath, linkState, makeLink, MOST_WAITING, openLinks, peopleTables, personById, stopLink } from "../src/people";
@@ -84,7 +84,7 @@ async function main() {
   { const h = await (await go(env, "/account", sam)).text(); ok(h.includes("Sam &lt;b&gt;Lee") && !h.includes("<b>Lee"), "a name can't carry a tag into a page"); }
   // ---- whose taps ----
   const night = { night: "20261229", tips: new Map([["401910178", new Date(Date.now() + 3600_000).toISOString()]]), seen: [] }; await saveTap(env, "daston", "401910178", -1, night); await saveTap(env, samId, "401910178", 1, night);
-  ok(JSON.stringify([...(await tapsOn(env, ["401910178"]))]) === '[["401910178",{"daston":-1}]]' && JSON.stringify([...(await tapsOn(env, ["401910178"], samId))]) === `[["401910178",{"${samId}":1}]]`, "a friend's tap stays off the two of them's list, and theirs off a friend's");
+  ok(JSON.stringify([...(await tapsOn(env, ["401910178"], "home"))]) === '[["401910178",{"daston":-1}]]' && JSON.stringify([...(await tapsOn(env, ["401910178"], samId))]) === `[["401910178",{"${samId}":1}]]`, "a friend's tap stays off the two of them's list, and theirs off a friend's");
   { const T = { abbr: "BOS", short: "Celtics", name: "Boston Celtics", id: "2", color: "#000", record: "1-0", score: 0 }, g = { id: "401910178", state: "pre", start: night.tips.get("401910178"), detail: "", home: T, away: { ...T, id: "5", abbr: "CLE", short: "Cavs", name: "Cleveland Cavaliers" }, tv: [] } as any, today = { taps: await tapsOn(env, [g.id], samId), picks: new Map(), stars: {}, margins: new Map() } as any, h = renderBoard([g], "20261229", Date.now(), today, new Map(), samId);
     ok(h.includes('data-me="You"') && !h.includes("v:f:") && !/Daston|Deanna/.test(h), "a friend's ball says You, never an id or one of our names"); }
   // ---- Daston's side ----
@@ -102,6 +102,8 @@ async function main() {
   // ---- deleting ----
   { const j = { ...strange }, id = (await friendOf(req("/", j), env))!; await env.DB.prepare("INSERT INTO chat_runs (qid, user_id, question, model, at, status) VALUES (0, ?, 'old one', 'm', 1, 'ok')").bind(id).run(); await saveTap(env, id, "401910178", 1, night); const r = await go(env, "/account/delete", j, { method: "POST" }); ok(r.status === 303 && r.headers.getSetCookie().some((c) => c.startsWith("__Host-friend=;")), "deleting signs out");
     const left = JSON.stringify([await env.DB.prepare("SELECT * FROM chat_runs WHERE user_id = ?").bind(id).all(), await env.DB.prepare("SELECT * FROM game_taps WHERE who = ?").bind(id).all(), await env.DB.prepare("SELECT * FROM sessions WHERE who = ?").bind(id).all(), await env.DB.prepare("SELECT * FROM identities WHERE person_id = ?").bind(id).all()].map((x: any) => x.results.length)); ok(left === "[0,0,0,0]" && !JSON.stringify(await env.DB.prepare("SELECT * FROM people").all()).includes("Stranger"), "and erases questions, taps, sign-ins, identity and name", left); }
+  { const said = async () => JSON.stringify((await env.DB.prepare("SELECT * FROM usage_log").all().catch(() => ({ results: [] }))).results), t = (q: string, keep: boolean) => runTool(env, "no_such_tool", { query: `${q} words` }, q, keep).catch(() => undefined);
+    await t("a home question", true); await t("a friend's question", false); const l = await said(); ok(l.includes("a home question") && !l.includes("friend's"), "a friend's question never goes in the shared log, which deleting an account can't reach", l); }
   let threw = false; await erase(env, "daston").catch(() => { threw = true; }); ok(threw, "one of the two can't be erased this way");
   // ---- the switch ----
   await env.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'accounts'").run(); ok((await go(env, path, v1)).status === 404 && (await (await go(env, "/login", v1)).text()).includes('name="pw"') && (await go(env, "/auth/google", v1, { method: "POST", body: "{}" })).status === 404, "switched off: no links, no Google, the old sign-in page"); ok((await chat(v1, "203.0.113.77")).status !== 403, "and asking is open again");

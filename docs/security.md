@@ -39,6 +39,9 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 - **One key for all programs.** `INGEST_TOKEN` opens every machine route, so whoever holds it can write to the library. Splitting it into narrower keys is next.
 - **An old cookie copied before it was swapped** works until its owner next visits, and never after January 20 2027.
 - **Passwords only.** No passkeys yet for the two of us.
+- **A friend picks their own Google name.** A stranger can wait to be let in as "Deanna". Someone who asks to join without your link may not be who the name says: check with them first. A home sign-in never comes from Google, so the name opens nothing by itself.
+- **Someone Daston removed** stays on his list with their name, questions and the hash of their Google id, so that they can't walk back in. They have no button that erases it.
+- **A deleted account** is gone from the site's database at once. An answer can stay in its own chat object for up to 24 hours, and the nightly backups keep a copy for up to 6 months (`guard/README.md`). The card says so.
 - **Inline styles are allowed.** They can't run code; they could change how a page looks if escaping failed.
 - **A stolen, unlocked phone** is signed in, but can't change a password without knowing the one in use. Changing it from any other device ends the phone's sign-in.
 

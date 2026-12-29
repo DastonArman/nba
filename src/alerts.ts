@@ -70,7 +70,7 @@ export async function alertTick(env: Env, now = new Date(), fetcher: typeof fetc
     try { for (const a of alertsIn(parseSummary(await espnJson(`${ESPN}/summary?event=${encodeURIComponent(g.id)}`, fetcher, now.getTime()), new Map(), now.getTime()))) found.push({ g, a }); } catch (e) { console.warn("alerts: a game could not be read, tried again next minute:", e); }
   }
   if (!found.length) return 0;
-  const [today, open] = await Promise.all([todaysPicks(env, games, now), env.DB.prepare("SELECT who, event_id FROM alert_open WHERE at > ?").bind(now.getTime() - OPEN_MS).all<{ who: string; event_id: string }>()]), watching = new Set(open.results.map((r) => `${r.who}:${r.event_id}`));
+  const [today, open] = await Promise.all([todaysPicks(env, games, now, "home"), env.DB.prepare("SELECT who, event_id FROM alert_open WHERE at > ?").bind(now.getTime() - OPEN_MS).all<{ who: string; event_id: string }>()]), watching = new Set(open.results.map((r) => `${r.who}:${r.event_id}`));
   let sent = 0;
   for (const { g, a } of found) for (const p of phones) {
     if (!wants(a, p, markedFor(g, today, games.length, p.who)) || watching.has(`${p.who}:${g.id}`)) continue;
