@@ -1,11 +1,12 @@
 /**
  * The one question a day the site asks itself, so a friend with no account finds something current on Ask (his pick "The site asks one daily", Dec 29 2026: "about 9 cents each, up to $3 a month from
  * the visitors' $15 budget"; a question a person typed is never used). Answered by the same code as anyone's, held to a visitor's short quotes, then shown by src/friendask.ts.
- * The question is one of the day's own examples (`examples` in src/askstart.ts, by rule). A small call then says the answer in a few words and what each expert said; code drops whatever isn't in the answer.
+ * The question, by rule: a trade that just broke, or else what experts say about the team or star most of the people he rates talked about lately. Why a game was lost is no use here: Dec 29 2026 that answer named no expert, so it couldn't be shown.
+ * A small call then says the answer in a few words and what each expert said; code drops whatever isn't in the answer.
  * Off unless `jobs_settings` `ask_friends` is `check` (answers are made and saved, and no page shows them, so they can be read first) or `on`.
  */
-import { fold } from "./answerpack";
-import { askFacts } from "./askstart";
+import { fold, personKey, ratingsFrom, type Ratings } from "./answerpack";
+import { askFacts, EVERYONE, type AskName } from "./askstart";
 import { ask, et, Spent, str } from "./brief";
 import { strangers } from "./briefoff";
 import { runChat } from "./chat";
@@ -24,10 +25,28 @@ export const SITE = "v:site";
 /** Dollars a month, told to him on the card, and what must still be free before a question starts. */
 export const CAP = 3, ROOM = 0.25;
 const HOUR = 11, TRIES = 2, AGAIN = 20 * 60_000, KEPT = 12, MAX_OUT = 1500, WORST = costOf("terra", 5_000, MAX_OUT);
-/** "What's going on with" can turn into someone's private trouble: never the first thing a stranger sees. */
-const NEVER = /^What’s going on/, sameAs = (q: string) => fold(q).replace(/[^a-z0-9]+/g, " ").trim();
-/** The first of today's examples that wasn't asked lately. */
-export const nextAsk = (ex: string[], had: string[]): string | null => { const h = new Set(had.map(sameAs)); return ex.find((q) => !NEVER.test(q) && !h.has(sameAs(q))) ?? null; };
+const DEAL = /^What should I make of/, sameAs = (q: string) => fold(q).replace(/[^a-z0-9]+/g, " ").trim();
+const TALK_DAYS = 10, AGAIN_DAYS = 14, LEAST_RATED = 3;
+export interface Talk { name: string; kind: string; speaker: string }
+/** Who the people he rates talked about most, as questions, most talked about first. Teams on even days and players on odd ones, so a week isn't all one kind. */
+export function talkAsks(rows: Talk[], rated: Ratings, names: AskName[], day: string): string[] {
+  const by = new Map<string, { n: AskName; who: Set<string>; good: Set<string> }>();
+  for (const r of rows) {
+    const w = fold(r.name).replace(/[.’']/g, "").replace(/-/g, " ").split(" ").filter((x) => !/^(?:jr|sr|ii|iii|iv)$/.test(x)), team = r.kind === "team";
+    const n = names.find((x) => !x.p === team && (team ? x.w.split(" ").includes(w[w.length - 1]) : w.every((y) => x.w.split(" ").includes(y)))); if (!n) continue;
+    const t = by.get(n.n) ?? { n, who: new Set<string>(), good: new Set<string>() }, k = personKey(r.speaker), iq = rated.get(k)?.iq; t.who.add(k); if (iq === "Gold" || iq === "Expert") t.good.add(k); by.set(n.n, t);
+  }
+  const men = +day.slice(8) % 2;
+  return [...by.values()].filter((t) => t.good.size >= LEAST_RATED).sort((a, b) => +(!!b.n.p === !!men) - +(!!a.n.p === !!men) || b.good.size - a.good.size || b.who.size - a.who.size).map((t) => (t.n.p ? EVERYONE.man : EVERYONE.team)[2].replace("{n}", t.n.n));
+}
+/** Today's trade question if there is one, then the talk, skipping what was asked lately. */
+export const nextAsk = (ex: string[], talk: string[], had: string[]): string | null => { const h = new Set(had.map(sameAs)); return [...ex.filter((q) => DEAL.test(q)), ...talk].find((q) => !h.has(sameAs(q))) ?? null; };
+async function lately(env: Env, names: AskName[], day: string, now: Date): Promise<string[]> {
+  const [rows, rates] = await Promise.all([env.DB.prepare(`SELECT DISTINCT n.name, n.kind, p.speaker FROM position_entities e JOIN positions p ON p.id = e.position_id JOIN items i ON i.id = p.item_id JOIN names n ON n.key = e.who
+      WHERE e.role = 'primary' AND n.kind IN ('team','person') AND p.variant = 'main' AND p.status != 'held' AND i.ep_status = 'live' AND p.speech_act = 'genuine' AND p.holder_kind = 'speaker' AND p.attribution = 'verified' AND p.centrality != 'passing' AND p.said_at >= ?`).bind(new Date(+now - TALK_DAYS * 86400_000).toISOString().slice(0, 10)).all<Talk>(),
+    env.DB.prepare("SELECT person, strength, rating FROM source_ratings WHERE strength = 'iq'").all()]);
+  return talkAsks(rows.results, ratingsFrom(rates.results as never), names, day);
+}
 
 export interface Man { pid: number; name: string; team: string; short: string; power: number }
 const has = (text: string, w: string) => new RegExp(`(?<![\\p{L}\\d])${fold(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "u").test(text);
@@ -91,7 +110,7 @@ export async function friendTick(env: Env, now = new Date(), run: typeof runChat
   const l = (await read<FriendAnswer[]>(KEY)) ?? []; if (l.length > 1 && l.some((x) => x.day === day)) return false; // the very first day asks two: one alone isn't shown
   const s = await read<Day>(STATE), month = day.slice(0, 7), today = s?.day === day ? s : null; if (today && (today.tries >= TRIES || +now - today.at < AGAIN)) return false;
   const small = s?.month === month ? s.usd : 0, spent = (await env.DB.prepare("SELECT COALESCE(SUM(usd), 0) usd FROM chat_runs WHERE user_id = ? AND at >= ?").bind(SITE, Math.floor(Date.parse(`${month}-01T05:00:00Z`) / 1000)).first<{ usd: number }>())?.usd ?? 0; if (small + spent + ROOM > CAP) return false;
-  const start = await askFacts(env, now), had = (await env.DB.prepare("SELECT question FROM chat_runs WHERE user_id = ? AND at > ?").bind(SITE, Math.floor(+now / 1000) - 7 * 86400).all<{ question: string }>()).results.map((x) => x.question), q = start && nextAsk(start.ex, had); if (!q) return false;
+  const start = await askFacts(env, now), had = (await env.DB.prepare("SELECT question FROM chat_runs WHERE user_id = ? AND at > ?").bind(SITE, Math.floor(+now / 1000) - AGAIN_DAYS * 86400).all<{ question: string }>()).results.map((x) => x.question), q = start && nextAsk(start.ex, await lately(env, start.names, day, now), had); if (!q) return false;
   // counted before anything is paid for, so a day that breaks it is never tried every minute
   const state: Day = { day, tries: (today?.tries ?? 0) + 1, at: +now, month, usd: small }; await save(STATE, state);
   let id = 0; await run(env, { id: SITE, name: "Lion", team: "" }, { question: q, lens: "none" }, (o) => { if (o.t === "start") id = Number(o.id); });
