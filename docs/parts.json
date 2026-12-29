@@ -542,9 +542,9 @@
   "bar": 1,
   "proof": "Read every unnamed line of the three episodes the alarm named (Dec 27): all correct as unnamed (fans at a live show, old news clips, a producer). Then counted all 1,209 live episodes since October: half have none, 99% have under 8%, but 8 have a guest nobody named for 20 to 47% of the talk. The host says who it is in 5 of them, and in one more at 15% (185).",
   "misses": [
-   "D3: 3 October to December episodes still have an unnamed guest for 20 to 47% of the talk (243, 316, 1235): nobody on air makes clear who it is"
+   "D3: a few guests still have no full name: Hayes and a Kings host (316), several Australians (243), Bryson of Red Nation Blogger (514, 519, 526, 566), Mike, a Warriors fan (315), and the clips in Daily Duncs"
   ],
-  "next": "Find out who the guests in 243, 316 and 1235 are. Six others were named on Dec 27 on Daston's OK (169, 183, 185, 234, 242, 244): reading line by line showed two guests, not one, in both 169 and 183.",
+  "next": "Find Bryson's last name (40 takes) and who Hayes is. Dec 29: 25 episodes had a guest saved as \"Guest A\", which no check counted. 14 guests in 13 episodes now have their names, about 270 takes, each from what the host says on air; the old labels are in kb_report bak:guest-names-dec29:<item>. The daily check now lists new ones.",
   "alarm": "mon:latest",
   "files": [
    "src/namelist.ts",
