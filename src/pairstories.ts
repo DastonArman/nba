@@ -1,5 +1,5 @@
 /**
- * The league's most important teammate stories, and every change behind them, for /with (src/withpage.ts).
+ * The league's most important teammate stories, and every change behind them, for /stats/with (src/withpage.ts).
  * Daston, Dec 29 2026, after two lists sorted by points or by who is hurt: "the most important stories that you could like learn something from... who are the most important people to look at and say, hey, they really changed with
  * and without a teammate... key synergy with them, positive or negative, that could inform something about their role or what they might look like in a different situation". And the data too: "I also always value just being able to
  * see the data in a reasonable table and like scroll through and see other stuff".

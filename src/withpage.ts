@@ -1,5 +1,5 @@
 /**
- * /with, "With and without". The page's job: which players in the league really change when a key teammate sits, and what that says about them; then every change, to look through yourself.
+ * /stats/with, "With and without". The page's job: which players in the league really change when a key teammate sits, and what that says about them; then every change, to look through yourself.
  * Daston's picks, Dec 29 2026: a lead story and the rest ("that's the list of insights"), and the table under them on the same page, one stat at a time. He likes the titles, "like interpretable, like, this is what this player does";
  * the line under one must say what its number is, "more clear that we're talking about the rate of scoring with and without the player", so that Deanna gets it cold. Everything comes from `readStories`.
  * A tap on With, Without or Change sorts, a second tap turns it around. It opens on the biggest change either way, "so even if someone has a big drop, they also might show up there".

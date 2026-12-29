@@ -61,7 +61,7 @@ import { nextTick } from "./nextgame";
 import { weekTick } from "./week";
 import { playerPage } from "./playerpage";
 import { rankTick } from "./rankings";
-import { peopleTick, statsPage } from "./statspage";
+import { peopleTick, statsPage, viewPage } from "./statspage";
 import { breaksTick } from "./breaks";
 import { seasonOf } from "./live";
 import { pairPage } from "./pairpage";
@@ -330,12 +330,14 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const bm = url.pathname.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/);
     if (bm) return briefPage(env, bm[2], new Date(), !!bm[1]);
     if (url.pathname === "/stats") return statsPage(env);
+    const sv = url.pathname.match(/^\/stats\/(teams|players|awards)$/); if (sv) return viewPage(env, sv[1]);
     const aw = url.pathname.match(/^\/award\/(\w{3,6})$/); if (aw) return awardPage(env, aw[1]);
-    if (url.pathname === "/rankings") return Response.redirect(new URL("/stats", url).href, 302); // where the rankings were until Dec 29 2026
+    if (url.pathname === "/rankings") return Response.redirect(new URL("/stats/teams", url).href, 302); // where the rankings were until Dec 29 2026
     const pp = url.pathname.match(/^\/player\/(\d{1,12})$/); if (pp) return playerPage(env, pp[1]);
     const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
     const pr = url.pathname.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return pairPage(env, pr[1], pr[2]);
-    if (url.pathname === "/with") return withPage(env);
+    if (url.pathname === "/stats/with") return withPage(env);
+    if (url.pathname === "/with") return Response.redirect(new URL("/stats/with", url).href, 302); // the address he was given before the page had its tile
     if (url.pathname === "/news") return newsPage(env, false);
     if (url.pathname === "/hurt") return hurtPage(env, false);
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
