@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import * as fs from "fs";
+import { whatHurts } from "../src/hurt";
 import { expertsSay, heardRight, MOST_WORDS, pickSaid, standsAlone } from "../src/expertsay";
 import { FONT_PATH, fontFile } from "../src/font";
 import { boxGames, playerGames, teamGames } from "../src/gamelog";
@@ -37,6 +38,7 @@ const SAID: [string, string, string, string, string, string, string][] = [
   ["detroit pistons", "Tim Legler", "segment", "firm", "2026-12-23", "The ALL NBA Podcast", "I think they deserve a lot of credit to be where they're sitting"]];
 const COMING: Coming[] = [{ id: "401910230", start: "2026-12-31T00:00Z", home: "DET", away: "NO", homeNick: "Pistons", awayNick: "Pelicans" }, { id: "401910231", start: "2026-12-31T01:30Z", home: "SAC", away: "DAL", homeNick: "Kings", awayNick: "Mavs" }];
 const box = (v: number[]) => Object.fromEntries("fgm fga tpm tpa ftm fta oreb dreb to".split(" ").map((k, i) => [k, v[i]]));
+const HURT = JSON.parse(fs.readFileSync("scripts/fixtures/teams-now-dec28.json", "utf8")); for (const t of HURT.teams) for (const m of t.men) m.what = whatHurts(m.c);
 function world() {
   const s = new DatabaseSync(":memory:"), k = new DatabaseSync(":memory:"); for (const f of fs.readdirSync("stats/migrations").sort()) s.exec(fs.readFileSync("stats/migrations/" + f, "utf8"));
   k.exec(`CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE source_ratings (person TEXT, strength TEXT, rating TEXT);
@@ -58,9 +60,10 @@ function world() {
   s.prepare("INSERT INTO season_marks VALUES ('2026-27',0,'x',?)").run(JSON.stringify(CUTS)); for (const [y, pid, m] of X.marks) s.prepare("INSERT INTO season_marks VALUES (?,?,'x',?)").run(y, pid, JSON.stringify(m));
   const put = (key: string, v: unknown) => k.prepare("INSERT OR REPLACE INTO kb_report VALUES (?,?)").run(key, JSON.stringify(v));
   put("breaks:latest", JSON.parse(fs.readFileSync("scripts/fixtures/breaks-dec27.json", "utf8")));
+  put("teams:now", { ...HURT, v: 2, at: now.toISOString(), season: "2026-27" });
   put("games:next", { at: now.toISOString(), games: COMING });
   put("stars:now", { at: now.toISOString(), report: null, teams: { 6: [113, 116].map((pid) => ({ pid })), 8: [143, 144, 159].map((pid) => ({ pid })) } });
-  const rk = (abbr: string, name: string, record: string, place: number, byRecord: number, off: number, def: number) => ({ abbr, name, record, place, byRecord, off, def, rating: 0, moved: 0, color: "#111111" });
+  const rk = (abbr: string, name: string, record: string, place: number, byRecord: number, off: number, def: number) => ({ abbr, name, record, place, byRecord, off, def, rating: 0, moved: 0, color: ({ DET: "#1d428a", DAL: "#0064b1", SAC: "#5a2d81" } as Record<string, string>)[abbr] });
   put("rankings:latest", { v: 1, season: "2026-27", through: "2026-12-27", since: null, teams: [rk("DET", "Pistons", "19-13", 6, 11, 14, 7), rk("DAL", "Mavs", "19-11", 11, 8, 5, 13), rk("SAC", "Kings", "4-26", 29, 30, 30, 29)] });
   for (const [p, r] of [["Nate Duncan", "Gold"], ["Sam Vecenie", "Gold"], ["Tim Legler", "Gold"], ["Danny Leroux", "Expert"], ["Zach Lowe", "Expert"], ["Adam Mares", "Expert"]]) k.prepare("INSERT INTO source_ratings VALUES (?,'iq',?)").run(p, r);
   k.exec("INSERT INTO names VALUES ('cooper flagg','person',113),('detroit pistons','team',9)");
@@ -107,6 +110,7 @@ function world() {
   ok(T.includes(`<em>Out</em><small>Best stat: ${PLAYER.self[0]}</small>`) && T.includes(`Duncan Robinson<small>Best stat: ${PLAYER.tpm[0]}</small>`) && !/What experts say|without Cade|Last 5 games/.test(T), "who plays says what each man is best at");
   const tg = teamGameStats(det, null), one = (await teamGames(qk, "2026-27", new Map(), "DET")).get("DET")!, every = (await teamGames(qk, "2026-27", new Map())).get("DET")!; ok(tg.length === 11 && tg.every((x) => x.trend.pts.length === det.games.length && /#\d+/.test(x.mark)) && one.length === every.length, "a team's last ten, placed among the other teams' seasons", tg.map((x) => [x.name, x.val]));
   ok(det.men.length > 9 && [...T.matchAll(/href="\/player\/(\d+)"/g)].every((m) => det.men.some((x) => x.espn === m[1])), "everyone named opens a page");
+  ok(/2 players out, led by Cade and Duren[\s\S]*healthy[\s\S]*right now/.test(T) && T.indexOf('class="cb"') < T.indexOf("Strengths") && T.indexOf('class="cb"') > T.indexOf("by record"), "who is missing and what it does to their place, under the three places"); { const w = world(); w.k.exec("DELETE FROM kb_report WHERE key='teams:now'"); ok(!renderTeam((await teamView(w.env, "DET", now))!).includes('class="cb"'), "no fresh injury list: nothing is said"); }
   const sac = (await teamView(env, "SAC", now))!, S = renderTeam(sac); ok(S.includes('class="hero tm none"') && !/NaN|undefined|null/.test(S) && S.includes("#29"), "a team with no stars has a shorter block"); ok(S.includes(`<h2>${HEADS[1]}`) && S.includes("Nothing stands out") === !bestAndWorst(sac.seasons.at(-1)!.m).best.length, "a bad team");
   s.exec("INSERT INTO team_marks SELECT '2025-26', team_id, 'x', '{\"gp\":82,\"of\":30,\"s\":{\"off\":[117.1,9],\"def\":[109.6,2]}}' FROM teams"); const two = renderTeam((await teamView(env, "DET", now))!); ok(two.includes("2025-26, 82 games") && two.indexOf("2025-26, 82") > two.indexOf("2026-27, "), "past seasons under this one"); s.exec("DELETE FROM team_marks");
   put("rankings:latest", { v: 1, season: "2026-27", through: "2026-12-27", since: null, teams: [] }); k.exec("DELETE FROM kb_report WHERE key IN ('stars:now','games:next')");
