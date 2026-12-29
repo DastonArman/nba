@@ -17,23 +17,26 @@ const dayOf = (t: number) => Math.floor(Date.parse(`${new Date(t).toLocaleDateSt
 const say = (d: number) => new Date(d * DAY).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** When he is back, in a few words, from the newest note. Never a guess: with nothing to go on it says there is no date. */
-export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra">, now: Date): string {
+export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra"> & { status?: string }, now: Date): string {
   const c = plain(n.c ?? ""), all = `${c} ${plain(n.lc ?? "")}`, none = "No date yet", ra = n.ra ? Date.parse(n.ra) : NaN, today = dayOf(+now), tonight = dayOf(+now - 6 * 3600_000), from = Number.isFinite(ra) ? dayOf(ra) : today; // the coming evening is "tonight" from 6 AM, as on home: at 1 AM it is still its weekday
-  if (/season-ending|(?:out|miss) (?:for )?the (?:rest|remainder) of the (?:\S+ )?season|out for the season/i.test(all)) return "Next season";
+  if (/season-ending|(?:out|miss) (?:for )?the (?:rest|remainder) of the (?:\S+ )?(?:season|campaign)|out for the season/i.test(all) || /\bmiss the (?:entire |whole )?(?:20\d\d-\d\d )?season\b/i.test(c)) return "Next season";
   const month = /\b(?:(early|mid|late)(?:-| )?(?:to-(mid|late)(?:-| ))?)(January|February|March|April|May|June|July|August|September|October|November|December)\b/i.exec(c); if (month) return cap(`${month[1].toLowerCase()}${month[2] ? ` to ${month[2].toLowerCase()}` : ""} ${cap(month[3])}`);
-  const game = new RegExp(`\\b(${DAYS.join("|")})(?:'s|\\b)`, "i").exec(c), sure = /\b(questionable|doubtful|probable)\b/i.exec(c)?.[1].toLowerCase();
-  if (game && !/announced|said|recalled/i.test(c.slice(0, game.index))) {
+  // the weekday of a game ("Friday's game", "won't play Tuesday against"), not of a surgery or an announcement; one that has passed says nothing about when he is back
+  const sure = /\b(questionable|doubtful|probable)\b/i.exec(c)?.[1].toLowerCase();
+  for (const game of c.matchAll(new RegExp(`\\b(${DAYS.join("|")})(?:'s\\b|(?= (?:night |evening )?(?:against|versus|vs|at|in|to face)\\b))`, "gi"))) {
     // the named weekday on or after the report; one more than four days off is the game just played
     const ahead = (DAYS.indexOf(game[1].toLowerCase()) - new Date(from * DAY).getUTCDay() + 7) % 7, d = from + (ahead <= 4 ? ahead : ahead - 7), when = d === tonight ? "tonight" : cap(game[1].toLowerCase());
     if (d >= today) return sure === "questionable" ? `Maybe ${when}` : sure === "probable" ? `Likely ${when}` : sure === "doubtful" ? `Doubtful ${when}` : `Not ${when}`;
-    return sure ? "Day to day" : none;
   }
+  if (/\ball-star break\b/i.test(c)) return "All-Star or later";
   const w = new RegExp(`${NUM}(?:\\s*(?:-to-|-|to)\\s*${NUM})?\\s+(?:more |additional )?(day|week|month)s?\\b`, "i").exec(c);
   if (w) {
     const unit = { day: 1, week: 7, month: 30 }[w[3].toLowerCase() as "day" | "week" | "month"], a = from + num(w[1]) * unit, b = w[2] ? from + num(w[2]) * unit : a, check = /re-?evaluat|re-?examin|updat|checked|at least|or longer/i.test(c);
-    return (check ? a : b) < today ? none : check || !w[2] ? `${say(a)} or later` : `${say(a)} to ${say(b).replace(say(a).split(" ")[0] + " ", "")}`;
+    return b < today ? none : check || !w[2] ? `${say(a < today ? b : a)} or later` : `${say(a)} to ${say(b).replace(say(a).split(" ")[0] + " ", "")}`;
   }
-  return /day-to-day/i.test(all) ? "Day to day" : /week-to-week/i.test(c) ? "Week to week" : none;
+  const long = /\b(?:miss|out|sidelined)\b[^.]*?\b(?:(?:several|a few|multiple) )?["“]?(weeks|months)\b/i.exec(c)?.[1].toLowerCase(); // "several weeks" means little without the day it was said
+  if (long && today - from < (long === "weeks" ? 28 : 120)) return `${cap(long)} from ${say(from)}`;
+  return /day-to-day/i.test(all) || sure ? "Day to day" : /week-to-week/i.test(c) ? "Week to week" : n.status === "Day-To-Day" ? "Day to day" : none;
 }
 /** His team's record in the games he missed; "" under three, where it says nothing. */
 export const without = (g: TeamNight[]): string => { const off = g.filter((x) => x.min === null); return off.length >= 4 && off.length < g.length ? `${off.filter((x) => x.m > 0).length}-${off.filter((x) => x.m < 0).length}` : ""; };
@@ -55,7 +58,7 @@ export function pickHurt(notes: HurtNote[], stories: { id: number; pids: number[
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** Soonest first, so the first name is the one who may play tonight. */
 export function soonest(back: string, now: Date): number {
-  if (/tonight/.test(back)) return /Not/.test(back) ? 2 : 0; if (/^(Maybe|Likely|Doubtful)/.test(back)) return 1; if (back === "Day to day") return 3; if (/^Not /.test(back)) return 4; if (back === "Week to week") return 14; if (back === "Next season") return 999;
+  if (/tonight/.test(back)) return /Not/.test(back) ? 2 : 0; if (/^(Maybe|Likely|Doubtful)/.test(back)) return 1; if (back === "Day to day") return 3; if (/^Not /.test(back)) return 4; if (back === "Week to week") return 14; if (back === "Next season") return 999; if (/ from /.test(back)) return /^Months/.test(back) ? 120 : 30; if (/^All-Star/.test(back)) return 5 + Math.max(0, (Date.UTC(now.getUTCFullYear() + (now.getUTCMonth() > 5 ? 1 : 0), 1, 21) - +now) / DAY);
   const m = new RegExp(`\\b(${MONTHS.join("|")})[a-z]*\\b(?: (\\d+))?`).exec(back); if (!m) return 500;
   const mo = MONTHS.indexOf(m[1]), d = m[2] ? +m[2] : /^Early/.test(back) ? 5 : /^Mid/.test(back) ? 15 : 25, y = now.getUTCFullYear() + (mo < now.getUTCMonth() - 5 ? 1 : 0);
   return 5 + Math.max(0, (Date.UTC(y, mo, d) - +now) / DAY);

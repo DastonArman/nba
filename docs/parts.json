@@ -697,6 +697,42 @@
    "tests": ["scripts/news-test.ts", "scripts/pquotes-test.ts"]
   },
   {
+   "id": "hurtlist",
+   "name": "Everyone who's hurt",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [
+    {
+     "what": "\"Within a month\" counts the earliest date a note gives; \"weeks\" with no number counts as a month",
+     "since": "2026-12-29",
+     "ends": "Compared with when the men really came back"
+    }
+   ],
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "Can it have an expand option somehow to go somewhere to view all injuries across league with info per injury to satisfy all curiosity Deanna would havr",
+     "about": "the ask, from Who's hurt on News"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I want switch option to have the default sort by stars like that first option",
+     "about": "how the list opens, on top of his pick \"4 Switch\" (card)"
+    }
+   ],
+   "next": "Read a week of notes against what the page says (back, what is wrong, who is left off). Past seasons' injuries have no source yet.",
+   "files": [
+    "src/hurtlist.ts"
+   ],
+   "pages": [
+    "/hurt"
+   ],
+   "tests": [
+    "scripts/hurtlist-test.ts"
+   ]
+  },
+  {
    "id": "ytwatch",
    "name": "Most-watched NBA videos on YouTube",
    "kind": "data",

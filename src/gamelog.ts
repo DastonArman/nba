@@ -50,6 +50,17 @@ export async function teamNights(qk: Q, season: string, espnId: string, team: st
   return all.filter((x) => x.night > from).map(({ night, m, min }) => ({ night, m, min }));
 }
 
+/** `teamNights` for many players in one read, by ESPN id: the same games by the same rule (scripts/hurtlist-test.ts holds them equal). */
+export async function manyNights(qk: Q, season: string, men: { espn: string; abbr: string }[]): Promise<Map<string, TeamNight[]>> {
+  const rows = await qk(`SELECT g.night, g.home, g.away, g.home_score hs, g.away_score aws, (SELECT group_concat(json_extract(p.value,'$.id') || ':' || json_extract(p.value,'$.side') || ':' || json_extract(p.value,'$.min')) FROM json_each(g.facts,'$.players') p WHERE json_extract(p.value,'$.id') IN (SELECT value FROM json_each(?2))) men
+    FROM game_reports g WHERE ${FINISHED} ORDER BY g.night`, [season, JSON.stringify(men.map((m) => m.espn))]);
+  const games = rows.map((r) => ({ night: r.night as string, home: r.home as string, away: r.away as string, m: r.hs - r.aws, men: new Map(String(r.men ?? "").split(",").filter(Boolean).map((x) => { const [id, side, min] = x.split(":"); return [id, { team: (side === "home" ? r.home : r.away) as string, min: +min || 0 }] as const; })) }));
+  return new Map(men.map(({ espn, abbr }) => {
+    const before = games.filter((g) => g.men.has(espn) && g.men.get(espn)!.team !== abbr).pop()?.night ?? ""; // another team's box score: only the games since count
+    return [espn, games.filter((g) => g.night > before && (g.home === abbr || g.away === abbr)).map((g) => ({ night: g.night, m: g.home === abbr ? g.m : -g.m, min: g.men.get(espn)?.min || null }))];
+  }));
+}
+
 /** The rest of a line is missing from a game saved before box scores were kept whole: then it is left out of a chart, never counted as zero. */
 export interface Line { min: number; pts: number; reb: number; ast: number; stl?: number; blk?: number; to?: number; fgm?: number; fga?: number; tpm?: number; tpa?: number; ftm?: number; fta?: number }
 export interface BoxGame { id: string; night: string; home: boolean; /** the other team, by ESPN's abbreviation and its short name */ opp: string; oppShort: string; us: number; them: number; /** everyone on this team who played, by ESPN id */ lines: Map<string, Line> }
