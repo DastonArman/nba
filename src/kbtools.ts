@@ -123,7 +123,8 @@ const RERANK_TIMEOUT_MS = 12000;
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 
 /** Fuse whole-turn keyword ranking with passage keyword and passage meaning rankings (RRF k=60); return the best verbatim passage of each turn. */
-export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number, exclude = new Set<number>(), variant: "gpt50" | "gpt25" | "bge" | "l33" | "l4s" | "none" = "gpt50") {
+export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any, pl: { kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[] }, limit: number, exclude = new Set<number>(), variant: "gpt50" | "gpt25" | "bge" | "l33" | "l4s" | "none" = "gpt50", /** the clock time (ms) the ranking must be done by: past it the plain order is used, so a slow ranking model never costs the search */ until = Infinity) {
+  const left = () => Math.max(0, Math.min(RERANK_TIMEOUT_MS, until - Date.now()));
   const segIds: number[] = seg.results.filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
   const uniq = (l: PassageHit[]) => [...new Set(l.map((h) => h.seg_id))].map(String);
   const segSIds: number[] = (segS?.results ?? []).filter((r: any) => /^seg_\d/.test(String(r.id))).map((r: any) => Number(String(r.id).slice(4)));
@@ -147,7 +148,7 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
   }
   let order = fusedAll.slice(0, limit + 10); // a few spare so folding adjacent turns can refill the page
   const ai = aiOf(env), query = String(qtext ?? "");
-  if (ai && query && fusedAll.length > 1 && variant !== "none") {
+  if (ai && query && fusedAll.length > 1 && variant !== "none" && left() > 0) {
     try {
       const need = fusedAll.filter((id) => !best.has(id));
       if (need.length) for (const r of (await env.DB.prepare("SELECT seg_id, id, text FROM passages WHERE seg_id IN (SELECT value FROM json_each(?)) AND off = 0").bind(JSON.stringify(need)).all<any>()).results) best.set(r.seg_id, { passage_id: r.id, seg_id: r.seg_id, text: r.text, via: "kw" });
@@ -157,9 +158,9 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
       const prompt = `You rank podcast transcript passages for a question. Question: ${query.slice(0, 300)}\nPassages:\n` + cand.map((id, k) => `[${k + 1}] ${best.get(id)!.text.slice(0, variant === "gpt50" ? 450 : 320).replace(/\s+/g, " ")}`).join("\n") + "\n\nList the numbers of the passages that directly answer the question, best first, at most 8. Output only a JSON array of numbers.";
       const LLM: Record<string, string> = { l33: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", l4s: "@cf/meta/llama-4-scout-17b-16e-instruct" };
       let txt = "";
-      if (LLM[variant]) { const o: any = await withTimeout<any>(ai.run(LLM[variant], { messages: [{ role: "user", content: prompt }], max_tokens: 60, temperature: 0 }), RERANK_TIMEOUT_MS); txt = String(o?.response ?? o?.choices?.[0]?.message?.content ?? ""); }
+      if (LLM[variant]) { const o: any = await withTimeout<any>(ai.run(LLM[variant], { messages: [{ role: "user", content: prompt }], max_tokens: 60, temperature: 0 }), left()); txt = String(o?.response ?? o?.choices?.[0]?.message?.content ?? ""); }
       else if (variant !== "bge") {
-        const out: any = await withTimeout<any>(ai.run("@cf/openai/gpt-oss-120b", { input: prompt, reasoning: { effort: "low" }, max_output_tokens: variant === "gpt25" ? 450 : 700 }), RERANK_TIMEOUT_MS);
+        const out: any = await withTimeout<any>(ai.run("@cf/openai/gpt-oss-120b", { input: prompt, reasoning: { effort: "low" }, max_output_tokens: variant === "gpt25" ? 450 : 700 }), left());
         txt = (out?.output ?? []).filter((o: any) => o.type === "message").map((o: any) => (o.content ?? []).map((c: any) => c.text).join("")).join("");
       }
       const m = txt.match(/\[[\d,\s]*\]/);
@@ -168,7 +169,7 @@ export async function fuseSegments(env: Env, qtext: string, seg: any, segS: any,
       else {
         // model gave nothing usable: cross-encoder blend over the top 30, else the fused order
         const c30 = cand.slice(0, 30);
-        const rr = await ai.run("@cf/baai/bge-reranker-base", { query: query.slice(0, 500), contexts: c30.map((id) => ({ text: best.get(id)!.text.slice(0, 1500) })), top_k: c30.length });
+        const rr: any = await withTimeout<any>(ai.run("@cf/baai/bge-reranker-base", { query: query.slice(0, 500), contexts: c30.map((id) => ({ text: best.get(id)!.text.slice(0, 1500) })), top_k: c30.length }), left());
         const ranked: number[] = [...(rr?.response ?? [])].sort((a: any, b: any) => b.score - a.score).map((x: any) => c30[x.id]).filter((x: any) => x != null);
         if (ranked.length) order = rrf([c30.map(String), ranked.map(String)], 60).slice(0, limit + 10).map((r) => Number(r.key));
       }
