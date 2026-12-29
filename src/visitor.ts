@@ -17,6 +17,7 @@ import { getSetting } from "./jobs";
 import { gameAskRoute } from "./gameask";
 import { boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage } from "./live";
 import { newsPage } from "./news";
+import { hurtPage } from "./hurtlist";
 import { playerPage } from "./playerpage";
 import { statsPage } from "./statspage";
 import { teamPage } from "./teampage";
@@ -138,6 +139,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1]));
   const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1]));
   if (path === "/news") return asVisitor(await newsPage(env, true));
+  if (path === "/hurt") return asVisitor(await hurtPage(env, true));
   if (path === "/history") {
     const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v ? await recentQuestions(env, me.id, q, before, 30) : [];
     return asVisitor(historyPage(rows, q, rows.length === 30 ? rows[rows.length - 1].at : null, "What you've asked on this device."));

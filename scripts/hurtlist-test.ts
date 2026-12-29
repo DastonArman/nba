@@ -1,0 +1,48 @@
+/** The full injury list (src/hurtlist.ts), on the real report of Dec 29 2026. Run: npm run test:hurtlist. --html <file> draws the page. */
+import * as fs from "fs";
+import { DatabaseSync } from "node:sqlite";
+import { manyNights, teamNights } from "../src/gamelog";
+import { FONT_PATH, fontFile } from "../src/font";
+import { buildHurt, groupOf, hurtHtml, isHurt, renderHurt, spells, type HurtList } from "../src/hurtlist";
+import { backOn } from "../src/newshurt";
+
+let n = 0, fails = 0; const ok = (c: boolean, name: string, got?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", name, got === undefined ? "" : JSON.stringify(got)); } };
+const d: HurtList = JSON.parse(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8")), now = new Date("2026-12-29T07:40:00Z"), h = renderHurt(d, now, false), v = renderHurt(d, now, true);
+const row = (name: string, page = h) => { const at = page.indexOf(`<b>${name}</b>`); return page.slice(page.lastIndexOf("<li", at), page.indexOf("</li>", at)); };
+
+ok(d.men.every((m) => h.split(`<b>${m.name.replace(/'/g, "’")}</b><small>`).length === 2), "everyone is on it exactly once");
+const names = JSON.parse(/data-names="([^"]*)"/.exec(h)![1].replace(/&quot;/g, '"')) as string[], G = names.map((_, g) => [...h.matchAll(/data-g="(\d)" data-o="(\d+)"/g)].filter((x) => +x[1] === g).length);
+ok(names[0] === "May play Tuesday" && names[2] === "Out Tuesday, no date after that" && G.join() === "19,8,12,22,8,35,4", "the groups and how many", [names, G]);
+ok(["Wembanyama", "Dončić|Doncic", "Leonard", "Curry", "Edwards"].every((x, i) => new RegExp(x).test([...h.matchAll(/<\/svg><span><b>([^<]*)/g)][i][1])), "it opens with the best players first", [...h.matchAll(/<\/svg><span><b>([^<]*)/g)].slice(0, 5).map((x) => x[1]));
+ok(/4-10<i>12-7 with him<\/i>/.test(row("Stephen Curry")) && row("Stephen Curry").includes("Right elbow soreness, Dec 16 to 26") && row("Stephen Curry").includes("bone bruise and is considered day-to-day"), "his card: the record, his other injury, the report's words");
+ok(!v.includes("is considered day-to-day") && row("Stephen Curry", v).includes("Latest report"), "a visitor gets when the report was, never ESPN's sentence");
+ok(row("Jimmy Butler III").includes("Not yet this season") && !row("Jimmy Butler III").includes("with him<"), "a man who hasn't played has no record with him");
+ok(!/undefined|NaN|null/.test(h + v) && renderHurt(null, now, true).includes("hasn’t loaded yet"), "nothing missing on the page, and one before the first save");
+ok(renderHurt({ ...d, seen: "2026-12-28T20:00:00Z" }, now, true).includes("as of Monday, 3:00 PM"), "an old report says its day");
+const wed = d.men.map((m, i) => (i ? m : { ...m, c: "X (knee) is questionable for Wednesday's game." })); ok(renderHurt({ ...d, men: wed }, now, true).includes("May play the next game"), "two different days: the group names neither");
+for (const [b, g] of [["Likely tonight", 0], ["Doubtful Friday", 0], ["Not tonight", 2], ["Week to week", 3], ["Jan 18 to 25", 3], ["Weeks from Dec 14", 3], ["Feb 12 to 26", 4], ["Months from Oct 28", 4], ["All-Star or later", 4], ["Next season", 6]] as const) ok(groupOf(b, now) === g, `group of ${b}`, groupOf(b, now));
+for (const m of d.men) { const b = backOn(m, now); if (groupOf(b, now) === 4 && /^Jan/.test(b)) ok(false, "January is within a month", b); }
+
+for (const [c, want] of [["Porzingis announced on his social media that he's stepping away from basketball.", false], ["Nickel recorded 11 points (3-11 FG, 1-9 3Pt, 4-5 FT), two rebounds and two steals in 21 minutes during Tuesday's 148-98 preseason loss to the Raptors.", false], ["Lovering will come off the bench in Tuesday's tilt with the 76ers.", false], ["Saunders signed a two-way contract with the Grizzlies on Saturday, Shams Charania of ESPN reports.", false],
+  ["Brown (back) scored eight points (3-3 FG, 2-2 3Pt) and added a rebound across 10 minutes off the bench in Saturday's 102-98 preseason loss to the Suns.", false], ["Green (ankle) was cleared to return to practice Saturday.", true], ["Dallas recalled Lively (foot) from the G League's Texas Legends on Sunday.", true]] as const) ok(isHurt(c) === want, `hurt or not: ${c.slice(0, 50)}`);
+ok(d.men.every((m) => isHurt(m.c!)), "nobody real is dropped", d.men.filter((m) => !isHurt(m.c!)).map((m) => m.name));
+
+{ // Wembanyama's and Curry's real lines
+  const at = (x: string) => `2026-12-${x}T18:00Z`, w = spells([{ c: "Wembanyama is questionable for Friday's NBA Cup championship game against Boston due to a left knee contusion.", at: at("10") }, { c: "ESPN's Shams Charania reports Friday that Wembanyama (knee) is expected to play in the NBA Cup Final versus Boston.", at: at("11") }, { c: "Wembanyama is questionable to play Sunday against the Clippers due to a left hip contusion, Paul Garcia of ProjectSpurs.com reports.", at: at("12") }, { c: "Wembanyama (right glute contusion) is questionable for Wednesday's game in Toronto, per Jared Weiss of The Athletic.", at: at("16") }, { c: "Wembanyama (rest) has been ruled out for Monday's game against the Bucks.", at: at("21") }, { c: "Wembanyama (ankle) is listed as doubtful for Sunday's game against the Hawks.", at: at("26") }], "left ankle sprain");
+  ok(w.map((s) => `${s.what} ${s.from.slice(8)}-${s.to.slice(8)}`).join() === "left knee bruise 10-11,left hip bruise 12-12,right glute bruise 16-16", "his other injuries, each once; not rest, and not the one he has now", w);
+  const c = spells([{ c: "Curry (elbow) won't play in Wednesday's game against the Pacers.", at: at("16") }, { c: "Curry (right elbow soreness) is questionable for Friday's game against the Raptors.", at: at("17") }, { c: "Curry (elbow) is questionable for Friday's game against Denver.", at: at("24") }], "right knee bone bruise"); ok(c.length === 1 && c[0].what === "right elbow soreness" && c[0].to === "2026-12-24", "listed, cleared and listed again is one injury", c);
+}
+(async () => {
+  { // the same games as teamNights, for a trade, a game against the old team and a man who never played
+    const db = new DatabaseSync(":memory:"), put = (night: string, home: string, away: string, hs: number, as: number, men: [string, string, number][] = []) => db.prepare("INSERT INTO game_reports VALUES ('ok','regular','2026-27',?,?,?,?,?,?)").run(night, home, away, hs, as, JSON.stringify({ players: men.map(([side, id, min]) => ({ side, id, min })) }));
+    db.exec("CREATE TABLE game_reports (status TEXT, phase TEXT, season TEXT, night TEXT, home TEXT, away TEXT, home_score INT, away_score INT, facts TEXT)");
+    put("2026-11-01", "BKN", "BOS", 90, 100, [["away", "8", 20]]); put("2026-11-03", "BKN", "NO", 99, 100, [["away", "7", 30]]); put("2026-11-05", "NO", "BOS", 90, 100, [["home", "7", 30]]); put("2026-11-07", "BKN", "BOS", 90, 100, [["away", "8", 0]]); put("2026-11-09", "NO", "BKN", 90, 104, [["away", "7", 33]]); put("2026-11-11", "BKN", "MIA", 110, 104, [["home", "7", 0]]);
+    const q = async (s: string, b: unknown[] = []) => db.prepare(s).all(...(b as any[])) as any[], men = [["7", "BKN"], ["8", "BOS"], ["9", "MIA"], ["7", "NO"]] as const;
+    for (const [espn, abbr] of men) { const a = (await manyNights(q, "2026-27", [{ espn, abbr }])).get(espn), b = await teamNights(q, "2026-27", espn, abbr); ok(JSON.stringify(a) === JSON.stringify(b) && (abbr === "NO" || b.length > 0), `${espn} on ${abbr}: the same nights both ways`, [a, b]); }
+    db.exec("CREATE TABLE players (player_id INT, espn_id TEXT, name TEXT, team_espn_id TEXT, active INT); CREATE TABLE teams (espn_id TEXT, abbr TEXT, name TEXT); CREATE TABLE injury_latest (player_id INT, status TEXT, short_comment TEXT, long_comment TEXT, reported_at TEXT, last_seen TEXT); CREATE TABLE injury_history (player_id INT, kind TEXT, short_comment TEXT, reported_at TEXT, seen_at TEXT)");
+    db.exec("INSERT INTO players VALUES (1,'7','A Man','17',1),(2,'9','B Man','14',1); INSERT INTO teams VALUES ('17','BKN','Brooklyn Nets'),('14','MIA','Miami Heat'); INSERT INTO injury_latest VALUES (1,'Out','Man (knee) is out for Tuesday''s game.','','2026-12-28T20:00Z','2026-12-29T07:00Z'),(2,'Out','Man signed a contract.','','2026-12-28T20:00Z','2026-12-29T07:00Z'); INSERT INTO injury_history VALUES (1,'set','Man (wrist) is out.','2026-12-10T20:00Z','2026-12-10T21:00Z')");
+    const b = await buildHurt(q, q, new Map([["A Man|BKN", 2]]), now), m = b.men[0]; ok(b.men.length === 1 && m.nick === "Nets" && m.last === "2026-11-09" && m.off === "1-1" && m.on === "1-0" && m.worth === 2 && m.also[0].what === "wrist" && b.seen === "2026-12-29T07:00Z", "worked out from the databases", b);
+  }
+  const f = process.argv.indexOf("--html"); if (f > 0) { const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.writeFileSync(process.argv[f + 1], (await hurtHtml(d, now, false).text()).replaceAll(FONT_PATH, font)); }
+  console.log(fails ? `${fails} of ${n} failed` : `hurtlist: ${n} checks passed`); process.exit(fails ? 1 : 0);
+})();

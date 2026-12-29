@@ -18,6 +18,7 @@ import { seasonOf } from "./live";
 import { caught } from "./log";
 import { drawPic, gamePic, playerFact, type Pic } from "./newspic";
 import { linesFor, textOf, writeLines, type Line, type Told } from "./newslines";
+import { countHurt } from "./hurtlist";
 import { backOn, pickHurt, soonest, without, type HurtNote, type HurtRow } from "./newshurt";
 import { playerHref } from "./links";
 import { hasPoster, poster } from "./playerart";
@@ -93,7 +94,7 @@ export async function teamTags(env: Env, now: Date) {
 
 /** A quote, and its speaker's poster when we have one. */
 export type Quoted = PlayerQuote & { face?: { pid: number; team: string | null } };
-export interface News { rows: NewsRow[]; checked: number | null; quotes?: Quoted[]; /** the last game report the drawings were made from */ drawn?: string; hurt?: HurtRow[]; /** the biggest story, by the writer; the top of the list without it */ lead?: number }
+export interface News { rows: NewsRow[]; checked: number | null; quotes?: Quoted[]; /** the last game report the drawings were made from */ drawn?: string; hurt?: HurtRow[]; /** how many are in the full list (src/hurtlist.ts); its row shows only when there is one */ all?: number; /** the biggest story, by the writer; the top of the list without it */ lead?: number }
 interface Known { key: string; name: string; kind: string; team: string; proof: string; /** his player_id in the stats database */ pid?: number | null }
 /** The drawing or the line of numbers for one story, from saved game reports. A story's first name is who it is about. */
 async function picFor(env: Env, r: NewsRow, s: BigStory, names: Map<string, Known>, teams: Map<string, TeamTag>, now: Date): Promise<{ pic?: Pic | null; fact?: string | null }> {
@@ -162,7 +163,7 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News & {
   }
   const told = rows.map((r): Told => { const own = by.get(r.id)!.itemIds.map((i) => items.results.find((x) => x.id === i)!).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), one = r.kind === "injury" && r.people?.length === 1 ? notes.find((x) => x.pid === pidOf(r)) : undefined;
     return { id: r.id, sig: `2|${r.title}|${r.game ? r.what : ""}`, title: r.title, rumor: r.rumor, text: textOf(own, one ? `${one.c ?? ""} ${one.lc ?? ""}` : null) || r.what }; });
-  return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: said, drawn: drawn ?? undefined, hurt, lead: old?.lead, told };
+  return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: said, drawn: drawn ?? undefined, hurt, all: await countHurt(env).catch(caught("news hurt count")) ?? undefined, lead: old?.lead, told };
 }
 /** Puts the written lines on the rows. A story that only repeats another one on the page is left out, when they are about the same player or team. */
 export function wordsOn(d: News, lines: Map<number, Line>): News {
@@ -216,12 +217,12 @@ function row(r: NewsRow, visitor: boolean, h?: "h1" | "h2"): string {
 }
 /** Off the court is business and drama. A trade, a signing or a firing changes who plays, so it stays with the news. */
 const aside = (r: NewsRow) => r.court === "off" && !["trade", "signing", "extension", "firing"].includes(r.kind ?? "other");
-function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean): string {
+function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, all = 0): string {
   const line = (h: HurtRow) => {
     const s = rows.find((r) => r.id === h.story), inside = `${poster({ pid: h.pid, team: h.team }, 40, true, true)}<b>${typo(h.name)}</b><span>${esc(h.back)}</span><i>${h.rec}</i>`;
     return `<li>${s ? opens("hr", inside, headOf(s), cardOf(s, visitor)) : `<a class="hr" href="${playerHref(h.espn)}">${inside}</a>`}</li>`;
   };
-  return hurt.length ? `<section id="hu"><h2 class="hs">Who’s hurt</h2><div class="hh"><span>Back</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul></section>` : "";
+  return hurt.length ? `<section id="hu"><h2 class="hs">Who’s hurt</h2><div class="hh"><span>Back</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${all ? `<a class="er" href="/hurt"><span>Everyone who’s hurt<u>${all}</u></span></a>` : ""}</section>` : "";
 }
 
 /** What players said this morning (src/pquotes.ts). Each is a sentence or two with a link to its article, so a visitor sees them too. */
@@ -232,7 +233,7 @@ export function renderNews(d: News, now: Date, visitor: boolean, brief: Partial<
   const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000, first = d.rows.find((r) => r.id === d.lead && +now - Date.parse(r.at) < 1.5 * DAY) ?? d.rows[0], hurt = d.hurt ?? [], listed = new Set(hurt.map((h) => h.story));
   const rest = d.rows.filter((r) => r !== first && !listed.has(r.id)), off = rest.filter(aside), main = rest.filter((r) => !aside(r)), ul = (l: NewsRow[], id = "") => (l.length ? `<ul class="nl"${id}>${l.map((r) => row(r, visitor)).join("")}</ul>` : "");
   return `${brief.top ? `${brief.top}${brief.missed ?? ""}<p class="bw nw">The news</p>` : first ? "" : "<h1>News</h1>"}${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
-${first ? `${row(first, visitor, brief.top ? "h2" : "h1")}${ul(main, ' id="nl"')}` : `<p>No NBA stories in the last three days.</p>`}${table(hurt, d.rows, visitor)}${off.length ? `<section id="of"><h2 class="hs">Off the court</h2>${ul(off)}</section>` : ""}${brief.top ? "" : `${brief.line ?? ""}${brief.missed ?? ""}`}${brief.more ?? ""}${said(d.quotes ?? [])}`;
+${first ? `${row(first, visitor, brief.top ? "h2" : "h1")}${ul(main, ' id="nl"')}` : `<p>No NBA stories in the last three days.</p>`}${table(hurt, d.rows, visitor, d.all)}${off.length ? `<section id="of"><h2 class="hs">Off the court</h2>${ul(off)}</section>` : ""}${brief.top ? "" : `${brief.line ?? ""}${brief.missed ?? ""}`}${brief.more ?? ""}${said(d.quotes ?? [])}`;
 }
 
 const CSS = `.nw{margin:40px 0 6px}#of+.mb,#hu+.mb,#nl+.mb{margin-top:36px}.hs{font-size:22px;margin:36px 0 12px}.nl{list-style:none;margin:0;padding:0}.ns,#hu li{border-top:1px solid var(--line)}
@@ -240,7 +241,7 @@ const CSS = `.nw{margin:40px 0 6px}#of+.mb,#hu+.mb,#nl+.mb{margin-top:36px}.hs{f
 .nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:0;text-wrap:pretty}.nf{display:block;font-size:16px;line-height:1.4;color:var(--body);margin-top:4px;text-wrap:pretty}.old .nh{font-weight:500;color:var(--mut)}.old .nf{color:var(--mut)}
 .big{padding:0 0 18px}.big .nh{font-size:28px;line-height:1.12;letter-spacing:-.025em;text-wrap:balance}.big .nf{grid-column:1/-1;font-size:18px;margin-top:10px}.big .nm{grid-column:1/-1}
 .hh,.hr{display:grid;grid-template-columns:40px minmax(0,1.3fr) minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:16px}.hh{font-size:14px;color:var(--mut);padding-bottom:6px}.hh span{grid-column:3}.hh i{grid-column:4;font-style:normal;white-space:nowrap;justify-self:end}.hr{padding:0;height:62px}@media(max-width:350px){.hh,.hr{grid-template-columns:32px minmax(0,1.42fr) minmax(0,1fr) 38px;gap:6px}.hr{font-size:14px;letter-spacing:-.025em}.hr .pl{width:32px;height:32px}}.hr b,.hr span{line-height:1.2}.hr span{color:var(--body)}.hr i{font-style:normal;font-weight:700;text-align:right}
-.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
+#hu .er{text-decoration:none}#hu .er u{text-decoration:none;color:var(--mut);margin-left:8px}.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
 #sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.qt{display:block;font-size:18px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:16px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}.nr.qf{grid-template-columns:minmax(0,1fr) 72px}[hidden]{display:none!important}`;
 type BriefNews = Awaited<ReturnType<typeof briefNews>>;
 /**

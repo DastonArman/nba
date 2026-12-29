@@ -1,0 +1,112 @@
+/**
+ * Everyone who is hurt (`/hurt`), opened from the row under "Who's hurt" on News. The job: who is hurt, what is wrong, and when is he back, for any player in the league
+ * (his ask, Dec 29 2026: "view all injuries across league with info per injury to satisfy all curiosity Deanna would havr").
+ * Every line of the injury report about a player who is hurt or away, the best players first; a tap sorts them by when they are back or by team (his pick "4 Switch", then "have the default sort by stars like that first option"). A tap opens his card.
+ * It works out nothing another file owns: when he is back is `backOn` (src/newshurt.ts), what is wrong is `whatHurts` (src/hurt.ts), his games are `manyNights` (src/gamelog.ts), who comes first is `readNow`'s worth.
+ * What we don't have, and never fill in: injuries before Dec 9 2026 (when we began keeping the report), and how bad it is when the note doesn't say.
+ * Saved by the cron, so opening the page reads one row. The words that depend on the day are worked out when it is opened.
+ */
+import type { Env } from "./ingest";
+import { manyNights, type TeamNight } from "./gamelog";
+import { whatHurts } from "./hurt";
+import { playerHref } from "./links";
+import { seasonOf } from "./live";
+import { caught } from "./log";
+import { backOn, soonest, type HurtNote } from "./newshurt";
+import { poster } from "./playerart";
+import { readNow, stopped } from "./teamsnow";
+import { back, esc, nav, opens, page } from "./ui";
+
+type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
+/** An injury he had earlier this season, as far as we kept the report. */
+export interface Spell { what: string; from: string; to: string }
+export interface HurtMan extends HurtNote { /** his team's short name */ nick: string; worth: number; /** the last night he played, "" when not this season */ last: string; missed: number; /** his team's record without him and with him */ off: string; on: string; also: Spell[] }
+export interface HurtList { at: number; /** when the injury report was last read */ seen: string; men: HurtMan[] }
+
+/** A line that says he played or signed, and nothing about being hurt: the report keeps some of those for weeks. */
+const FINE = /\b(recorded|scored|tallied|posted|contributed|signed a|come off the bench)\b/i, AWAY = /\b(out|miss|sidelined|surgery|questionable|doubtful|probable|re-?evaluated|won't|will not|return|day-to-day|week-to-week)\b/i;
+export const isHurt = (c: string) => !stopped(c) && !(FINE.test(c) && !AWAY.test(c));
+/** The words a page uses: a contusion is a bruise. */
+export const wrong = (c: string | null) => whatHurts(c).replace(/\bcontusion\b/i, "bruise").replace(/ reasons$/, "");
+const NOT_HURT = /^(rest|illness|migraine|personal)/, WHERE = /\b(ACL|MCL|PCL|UCL|AC joint|Achilles|rotator cuff|labrum|meniscus|patellar|pectoral|hamstring|quad|groin|adductor|calf|thigh|glute|shin|tibia|fibula|knee|ankle|foot|midfoot|heel|toe|hip|pelvis|oblique|abdom\w+|ribs?|shoulder|elbow|forearm|wrist|hand|finger|thumb|neck|nose|eye|jaw|back|concussion)\b/i, SIDE = /\b(left|right)\b/i;
+const ny = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+/** The other injuries in the report's history, oldest first. Lines about the same part of the body are one injury, however often it was cleared and listed again; the one he has now is left out. */
+export function spells(lines: { c: string | null; at: string }[], now: string): Spell[] {
+  const same = (a: string, b: string) => { const p = WHERE.exec(a)?.[0].toLowerCase(), s = SIDE.exec(a)?.[0].toLowerCase(), t = SIDE.exec(b)?.[0].toLowerCase(); return !!p && p === WHERE.exec(b)?.[0].toLowerCase() && (!s || !t || s === t); }, out: Spell[] = [];
+  for (const l of lines) {
+    const what = wrong(l.c), day = ny(l.at); if (!what || NOT_HURT.test(what) || !WHERE.test(what) || same(what, now)) continue;
+    const s = out.find((x) => same(x.what, what)); if (!s) out.push({ what, from: day, to: day }); else { s.to = day; if (what.length > s.what.length) s.what = what; }
+  }
+  return out;
+}
+const record = (g: TeamNight[]) => `${g.filter((x) => x.m > 0).length}-${g.filter((x) => x.m < 0).length}`;
+
+export async function buildHurt(qs: Q, qk: Q, worth: Map<string, number>, now: Date): Promise<HurtList> {
+  const [notes, past] = await Promise.all([
+    qs("SELECT p.player_id pid, p.espn_id espn, p.name, t.abbr, t.name club, p.team_espn_id team, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra, i.last_seen seen FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1"),
+    qs("SELECT player_id pid, short_comment c, reported_at at FROM injury_history WHERE kind = 'set' AND reported_at >= '2026-10-01' AND player_id IN (SELECT player_id FROM injury_latest) ORDER BY seen_at")]);
+  const men = notes.filter((n) => isHurt(n.c ?? "")), nights = await manyNights(qk, seasonOf(now), men.map((m) => ({ espn: String(m.espn), abbr: m.abbr })));
+  return { at: Math.floor(+now / 1000), seen: notes.map((n) => n.seen as string).sort().pop() ?? now.toISOString(), men: men.map(({ club, seen, ...n }): HurtMan => {
+    const g = nights.get(String(n.espn)) ?? [], off = g.filter((x) => x.min === null), on = g.filter((x) => x.min !== null);
+    return { ...n, espn: String(n.espn), team: String(n.team), nick: /Trail Blazers$/.test(club) ? "Trail Blazers" : club.split(" ").pop(), worth: worth.get(`${n.name}|${n.abbr}`) ?? 0, last: on.length ? on[on.length - 1].night : "", missed: off.length, off: record(off), on: record(on), also: spells(past.filter((p) => p.pid === n.pid), wrong(n.c)) };
+  }).sort((a, b) => b.worth - a.worth || a.name.localeCompare(b.name)) };
+}
+
+const KEY = "hurt:all", EVERY = 30 * 60;
+const qOf = (db: D1Database): Q => async (sql, b = []) => (await db.prepare(sql).bind(...b).all<any>()).results;
+/** Cron: twice an hour, and after every change in the injury report (`readNow` is renewed within five minutes of one). */
+export async function hurtTick(env: Env, now = new Date()): Promise<boolean> {
+  if (!env.STATS_DB) return false;
+  const [old, teams] = await Promise.all([savedHurt(env), readNow(env, now)]), at = +now / 1000;
+  if (old && at - old.at < EVERY && !(teams && Date.parse(teams.at) / 1000 > old.at)) return false;
+  const d = await buildHurt(qOf(env.STATS_DB), qOf(env.DB), new Map((teams?.teams ?? []).flatMap((t) => t.men.map((m) => [`${m.name}|${t.abbr}`, m.worth] as const))), now); if (!d.men.length) return false; // a report read badly; nobody hurt never happens
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify(d)).run();
+  return true;
+}
+export async function savedHurt(env: Env): Promise<HurtList | null> {
+  const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(); return r ? JSON.parse(r.value) : null;
+}
+/** How many are in it, for the row on News; null before the first save. */
+export const countHurt = async (env: Env): Promise<number | null> => (await env.DB.prepare("SELECT json_array_length(value, '$.men') n FROM kb_report WHERE key = ?").bind(KEY).first<{ n: number }>())?.n ?? null;
+
+/* ---------- the page ---------- */
+const typo = (s: string) => esc(s).replace(/(^|[\s(])&quot;/g, "$1“").replace(/&quot;/g, "”").replace(/&#39;/g, "’"), cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const day = (d: string) => new Date(`${/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : d}T12:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+/** A record in fewer games than this says nothing (as on News). */
+const SOME = 4, MONTH = 5 + 31;
+/** Which group he is in, soonest first. */
+export function groupOf(b: string, now: Date): number {
+  if (/^(Maybe|Likely|Doubtful)/.test(b)) return 0; if (b === "Day to day") return 1; if (/^Not /.test(b)) return 2; if (b === "No date yet") return 5; if (b === "Next season") return 6;
+  return soonest(b, now) <= MONTH ? 3 : 4;
+}
+/** The names of the groups. The first and third name the day when it is the same for all of them. */
+function groupNames(backs: string[]): string[] {
+  const one = (re: RegExp) => { const d = new Set(backs.map((b) => re.exec(b)?.[1]).filter(Boolean)); return d.size === 1 ? [...d][0]! : "the next game"; }, may = one(/^(?:Maybe|Likely|Doubtful) (\w+)$/), out = one(/^Not (\w+)$/);
+  return [may === "the next game" ? "May play the next game" : `May play ${may}`, "Day to day", `Out ${out === "the next game" ? "for the next game" : out}, no date after that`, "Could be back within a month", "More than a month away", "No date yet", "Out for the season"];
+}
+function card(m: HurtMan, b: string, visitor: boolean): string {
+  const line = (k: string, v: string) => `<div class="hk"><span>${k}</span><b>${v}</b></div>`, said = `${m.c ?? ""}`.trim(), span = (s: Spell) => `${cap(s.what)}, ${day(s.from)}${s.to > s.from ? ` to ${s.to.slice(0, 7) === s.from.slice(0, 7) ? +s.to.slice(8) : day(s.to)}` : ""}`;
+  return `<div class="ht">${poster({ pid: m.pid, team: m.team }, 72, true, true)}<p><b>${typo(cap(wrong(m.c))) || "No reason given"}</b><br>${esc(m.nick)}</p></div>${line("Back", b)}${line("Last played", m.last ? day(m.last) : "Not yet this season")}${line("Missed", m.missed ? `${m.missed} game${m.missed > 1 ? "s" : ""} this season` : "No games yet")}${m.missed >= SOME ? line(`${esc(m.nick)} without him`, `${m.off}${m.last ? `<i>${m.on} with him</i>` : ""}`) : ""}${m.also.length ? `<div class="hx"><span>Also hurt this season</span>${m.also.map((s) => `<p>${typo(span(s))}</p>`).join("")}</div>` : ""}${said && m.ra ? (visitor ? line("Latest report", day(ny(m.ra))) : `<div class="hx"><span>Latest report, ${day(ny(m.ra))}</span><p>${typo(said)}</p></div>`) : ""}<div class="na"><a class="btn" href="${playerHref(m.espn)}">His page</a><a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the latest on ${m.name}'s injury?`)}">Ask about it</a></div>`;
+}
+export function renderHurt(d: HurtList | null, now: Date, visitor: boolean): string {
+  const top = `${back("/news", "News")}<h1>Everyone who’s hurt</h1>`; if (!d) return `${top}<p class="sub">The injury report hasn’t loaded yet. Try again in a few minutes.</p>`;
+  const all = d.men.map((m) => { const b = backOn(m, now); return { m, b, g: groupOf(b, now) }; }), names = groupNames(all.map((x) => x.b)), seen = new Date(d.seen), late = +now - +seen > 6 * 3600_000;
+  const plain = (g: number, b: string) => (g === 0 && /^Maybe/.test(b) && !/next game/.test(names[0])) || g === 1 || (g === 2 && !/next game/.test(names[2])) || g > 4; // the group's name already says it
+  const order = [...all].sort((x, y) => x.g - y.g || (x.g === 4 ? soonest(x.b, now) - soonest(y.b, now) : 0)), at = new Map(order.map((x, i) => [x, i])); // best first inside a group: `men` is, and the sort keeps it
+  const rows = all.map((x) => { const { m, b, g } = x; return `<li data-t="${esc(m.nick)}" data-g="${g}" data-o="${at.get(x)}">${opens(`hm${plain(g, b) ? " q" : ""}`, `${poster({ pid: m.pid, team: m.team }, 44, true, true)}<span><b>${typo(m.name)}</b><small><i>${esc(m.nick)}, </i><u>${typo(wrong(m.c)) || "no reason given"}</u></small></span><em>${b}</em>`, typo(m.name), card(m, b, visitor))}</li>`; }).join("");
+  const when = seen.toLocaleString("en-US", { ...(late ? { weekday: "long" as const } : {}), hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).replace(/^(\w+day)(?:,| at)? /, "$1, ");
+  return `${top}<p class="sub hs1">${d.men.length} players, as of ${when}.</p><div class="sg" id="hs" role="group" aria-label="Sort by">${["Stars first", "When back", "By team"].map((x, i) => `<button type="button" aria-pressed="${!i}"><span>${x}</span></button>`).join("")}</div><div id="hl" data-names="${esc(JSON.stringify(names))}"><ul>${rows}</ul></div>`;
+}
+const CSS = `.hs1{margin:0 0 14px}#hl ul{list-style:none;margin:0;padding:0}#hl li{border-top:1px solid var(--line)}#hl h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:32px 0 10px}#hl section:first-child h2{margin-top:24px}#hl h2 i{font-style:normal;font-weight:400;font-size:16px;color:var(--mut);letter-spacing:0}
+.hm{all:unset;box-sizing:border-box;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:9px 0;white-space:normal;cursor:pointer;-webkit-tap-highlight-color:transparent}.hm:active{opacity:.55}.hm:focus-visible{outline:3px solid #2f6bff}.hm b{display:block;font-weight:600;line-height:1.25}.hm small{display:block;font-size:14px;line-height:1.35;color:var(--mut)}.hm i,.hm u{font-style:normal;text-decoration:none}.hm em{font-style:normal;color:var(--body);text-align:right;max-width:112px;line-height:1.25}.wb .hm.q em{display:none}#hl>ul{margin-top:14px}#hl>ul>li:first-child{border-top:0}
+.tm .hm i{display:none}.tm .hm u{display:inline-block}.tm .hm u:first-letter{text-transform:uppercase}@media(max-width:359px){.hm em{max-width:92px}}
+.ht{display:flex;gap:16px;align-items:center;margin-bottom:12px}#sheet .ht p{margin:0;color:var(--mut);font-size:16px}#sheet .ht b{color:var(--fg);font-size:18px}.hk{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--line);padding:11px 0}.hk span,.hx span{color:var(--mut)}.hk b{font-weight:600;text-align:right}.hk i{display:block;font-style:normal;font-weight:400;color:var(--mut)}.hx{border-top:1px solid var(--line);padding:11px 0}#sheet .hx p{font-size:16px;line-height:1.42;margin:3px 0 0;max-width:none}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}`;
+/** The same rows, moved into groups by when he is back or by team, and back. What was picked is kept while the site is open. */
+const JS = `{const L=document.getElementById("hl"),B=[...document.querySelectorAll("#hs button")];if(L&&B.length){const U=L.firstElementChild,R=[...U.children],N=JSON.parse(L.dataset.names);
+const box=(name,rows)=>{const s=document.createElement("section"),h=document.createElement("h2"),n=document.createElement("span"),c=document.createElement("i"),u=document.createElement("ul");n.textContent=name;c.textContent=rows.length;h.append(n,c);u.append(...rows);s.append(h,u);return s};
+const turn=i=>{B.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));L.className=["","wb","tm"][i];if(!i){U.append(...R);L.replaceChildren(U);return}
+const G=i===1?N.map((n,g)=>[n,R.filter(r=>+r.dataset.g===g).sort((a,b)=>a.dataset.o-b.dataset.o)]):[...new Set(R.map(r=>r.dataset.t))].sort((a,b)=>a.localeCompare(b)).map(t=>[t,R.filter(r=>r.dataset.t===t)]);
+L.replaceChildren(...G.filter(g=>g[1].length).map(g=>box(...g)))};
+B.forEach((b,i)=>b.addEventListener("click",()=>{turn(i);try{sessionStorage.setItem("hurt:by",String(i))}catch(e){}}));try{const k=+sessionStorage.getItem("hurt:by");if(k===1||k===2)turn(k)}catch(e){}}}`;
+export const hurtHtml = (d: HurtList | null, now: Date, visitor: boolean): Response => page("Everyone who’s hurt", `${nav("news")}${renderHurt(d, now, visitor)}`, { css: CSS, script: JS });
+export const hurtPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => hurtHtml(await savedHurt(env), now, visitor);
