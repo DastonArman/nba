@@ -60,6 +60,7 @@ import { breaksTick } from "./breaks";
 import { seasonOf } from "./live";
 import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
+import { faceTick } from "./facegaps";
 import { starsTick } from "./stars";
 import { askFacts, askTick } from "./askstart";
 import { build, emptyPage, loginPage, nav } from "./ui";
@@ -356,6 +357,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(titleTick(env).catch(caught("cron titleTick")));
     ctx.waitUntil(trialTick(env).catch(caught("cron trialTick")));
     ctx.waitUntil(bestTick(env).catch(caught("cron bestTick")));
+    ctx.waitUntil(faceTick(env).catch(caught("cron faceTick")));
     ctx.waitUntil(rankTick(env).catch(caught("cron rankTick")));
     ctx.waitUntil(peopleTick(env).catch(caught("cron peopleTick")));
     ctx.waitUntil(breaksTick(env, seasonOf(new Date())).catch(caught("cron breaksTick")));

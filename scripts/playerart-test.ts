@@ -1,6 +1,7 @@
 /** The players' posters (src/playerart.ts): every picture opens, colors follow the team, no picture means nothing at all. Run: npm run test:playerart */
 import fs from "node:fs";
 import { ART } from "../src/playerart.data";
+import { gapsOf } from "../src/facegaps";
 import { artPath, hasPoster, poster, POSTER_COLORS } from "../src/playerart";
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
@@ -24,6 +25,9 @@ const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v 
   ok(cle.includes(POSTER_COLORS[5][1]) && mia.includes(POSTER_COLORS[14][1]) && !mia.includes(POSTER_COLORS[5][1]) && cle.includes(artPath(94)) && mia.includes(artPath(94)), "after a trade the same picture has the new team's colors");
   ok(!Object.values(POSTER_COLORS).some(([b]) => poster({ pid: 94, team: null }, 92).includes(b)), "someone without a team has no team's color");
   ok(poster({ pid: 999999, team: 5 }, 92) === "" && poster({ pid: null, team: 5 }, 92) === "" && !hasPoster(undefined) && !hasPoster("toString" as any), "no picture, nothing at all");
+  const man = (pid: number, min: number, five = 0) => ({ pid, espn: String(pid), name: "", team: "1", min, five });
+  const g = gapsOf([man(94, 900, 5), man(-1, 120), man(-2, 700), man(-3, 90), man(-4, 10, 1), man(-5, 600, 2)], hasPoster);
+  ok(g.missing.map((x) => x.pid).join() === "-5,-2,-4,-1" && g.of === 5 && g.drawn === 1, "the list of missing faces: best fives and minutes first, nobody who has one, nobody who hardly plays", g);
   // public/ is open to anyone: nothing but these pictures and the rule that lets a phone keep them
   const open = (fs.readdirSync("public", { recursive: true }) as string[]).filter((f) => fs.statSync("public/" + f).isFile()).map((f) => "/" + f).sort(), want = [...ids.flatMap((id) => [artPath(id), artPath(id, true)]), "/_headers"].sort();
   ok(open.join() === want.join(), "public/ holds the posters and nothing else", open.filter((f) => !want.includes(f)));
