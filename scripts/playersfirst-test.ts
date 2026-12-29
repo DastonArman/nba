@@ -38,8 +38,8 @@ function d1(db: DatabaseSync): any {
 
   // the closing line
   const book = (name: string, spread: unknown) => ({ provider: { name }, spread });
-  ok(lineOf({ items: [book("DraftKings", -5.5), book("ESPN BET", -6.5), book("X", -6), book("DraftKings - Live Odds", 12)] })?.line === 6, "the middle book, home favored is a plus, live odds left out");
-  ok(lineOf({ items: [book("X", 3), book("Y", 4)] })?.line === -3.5 && lineOf({ items: [book("X", null)] }) === null && lineOf({}) === null, "two books are averaged; no number is no line");
+  ok(lineOf({ pickcenter: [book("DraftKings", -5.5), book("ESPN BET", -6.5), book("X", -6), book("DraftKings - Live Odds", 12)] })?.line === 6, "the middle book, home favored is a plus, live odds left out");
+  ok(lineOf({ pickcenter: [book("X", 3), book("Y", 4)] })?.line === -3.5 && lineOf({ pickcenter: [book("X", null)] }) === null && lineOf({}) === null, "two books are averaged; no number is no line");
 
   // the one look
   const row = (night: string, margin: number, today: number) => ({ night, margin, today, line: 0, final: 5 });
@@ -79,7 +79,7 @@ function d1(db: DatabaseSync): any {
   await saveTrial(env, full, game, paper, now);
   const saved = () => kb.prepare("SELECT * FROM strength_trial WHERE event_id='900'").get() as any, rep = () => JSON.parse((kb.prepare("SELECT value FROM kb_report WHERE key='trial:players-first'").get() as any).value);
   ok(saved().today === 4.2 && saved().line === null && Math.abs(saved().margin - m0.margin) < 0.01 && JSON.parse(saved().facts).home.men[0][0] === "P100", "both margins are saved side by side, before any line");
-  let calls = 0; const odds = (async () => { calls++; return new Response(JSON.stringify({ items: [book("DraftKings", -7)] })); }) as unknown as typeof fetch;
+  let calls = 0; const odds = (async () => { calls++; return new Response(JSON.stringify({ pickcenter: [book("DraftKings", -7)] })); }) as unknown as typeof fetch;
   await trialTick(env, new Date("2026-12-21T02:27:00Z"), odds); ok(calls === 0 && saved().line === null, "no line is read while the game can still be going");
   kb.exec("INSERT INTO game_reports VALUES ('900','2026-12-20','2026-27','regular','T1','T2',110,100,'ok','{}')");
   await trialTick(env, new Date("2026-12-21T05:27:00Z"), odds); ok(saved().line === 7 && rep().games === 1 && !rep().result, "the line is saved after the game, and only the count is kept", rep());
