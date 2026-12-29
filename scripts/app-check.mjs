@@ -45,7 +45,7 @@ async function visit(path = "/", o = {}) {
   hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0; worker = o.worker ?? ""; hang = false; extra = ""; posts = []; icon = !!o.icon; // opened from the home screen, which Chromium can't pretend
  
   const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(engine === "webkit" ? 15000 : 5000);
-  p.on("pageerror", (e) => { if (!/^(TypeError: )?Load failed|^\/localhost:\S+$/.test(e.message)) errors.push(e.message); }); if (o.clock) await p.clock.install(); // Safari's engine calls every request cut off by a lost signal an error of the page
+  p.on("pageerror", (e) => { if (!/^(TypeError: )?Load failed|^\/localhost:\S+$|ViewTransition opt-in disabled$/.test(e.message)) errors.push(e.message); }); if (o.clock) await p.clock.install(); // Safari's engine calls every request cut off by a lost signal an error of the page; Chromium does the same when a full load goes from a page with the browser's own fade to one without it (`topColor`), even between two empty pages, and src/phone.ts leaves it out too
   // his iPhone: a clock 62 px tall, and an innerHeight 15 px short of the page's real area (measured on his recording, Dec 28 2026)
   if (o.icon) { const c = await ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 34 } }); await p.addInitScript(() => Object.defineProperty(window, "innerHeight", { get: () => document.documentElement.clientHeight - 15 })); }
   await p.goto(BASE + path); await p.evaluate(() => { window.same = true; });
@@ -304,7 +304,7 @@ const tests = {
     slow = 0; await p.waitForTimeout(400); await p.click("main .back"); await t.at("/"); await p.waitForTimeout(400); ok(await dim() === 1, "and looks normal on the way back", await dim()); await t.done();
   },
   async "the slide-up card"() {
-    const t = await visit("/news", { motion: true }), { p } = t, card = () => p.evaluate(() => { const s = document.getElementById("sheet"); return { open: s.open, top: s.getBoundingClientRect().top }; }); await p.evaluate(() => scrollTo(0, 60)); const y = await t.y();
+    const t = await visit("/news", { motion: true }), { p } = t, card = () => p.evaluate(() => { const s = document.getElementById("sheet"); return { open: s.open, top: s.getBoundingClientRect().top }; }); await p.evaluate(() => { scrollTo(0, 60); document.querySelector("[data-sheet]").scrollIntoView({ block: "center" }); }); await p.waitForTimeout(200); const y = await t.y();
     await p.locator("[data-sheet]").first().click(); await p.waitForTimeout(450); const up = await card(), cdp = await p.context().newCDPSession(p), touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 200, y }] });
     for (const from of [up.top + 90, up.top - 20]) { await touch("touchStart", from); for (let i = 1; i < 12; i++) { await touch("touchMove", from - i * 12); await p.waitForTimeout(16); } await touch("touchEnd"); await p.waitForTimeout(300); ok(await t.y() === y, "a drag on or above the card leaves the page behind alone", `${await t.y()} not ${y}`); }
     if (!(await card()).open) { await p.locator("[data-sheet]").first().click(); await p.waitForTimeout(450); }

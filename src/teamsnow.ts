@@ -15,7 +15,7 @@ import { caught } from "./log";
 import { knownMen, rateTeams, seasonGames, SHRINK, stopped, worth, worthEnds } from "./teamrating";
 export { stopped };
 
-export interface Absent { name: string; avail: Avail; /** on a night after today, when it differs (`laterOf`) */ later?: Avail; worth: number; missed: number; /** points taken off; 0 = listed, but expected to play */ cost: number; /** the injury in two or three words (src/hurt.ts) */ what?: string }
+export interface Absent { /** players.player_id, for his picture; missing on lists saved before Dec 29 2026 */ pid?: number; name: string; avail: Avail; /** on a night after today, when it differs (`laterOf`) */ later?: Avail; worth: number; missed: number; /** points taken off; 0 = listed, but expected to play */ cost: number; /** the injury in two or three words (src/hurt.ts) */ what?: string }
 /** off + def = now and fullOff + fullDef = full, higher is better at both ends; missing when the season numbers couldn't be read. */
 export interface TeamNow { abbr: string; full: number; now: number; off?: number; def?: number; fullOff?: number; fullDef?: number; men: Absent[] }
 export interface TeamsNow { /** the injury report it was made from (reportOf) */ sig?: string; v: number; at: string; season: string; teams: TeamNow[] }
@@ -46,7 +46,7 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
       if (!r.status || !w) continue;
       const avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed), later = laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), missed);
       if (w) no += wo * (manCost({ avail, worth: w, played: 1 }) / w);
-      men.push({ name: r.name, avail, ...(later !== avail ? { later } : {}), worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })), what: whatHurts(r.c) });
+      men.push({ pid: r.pid, name: r.name, avail, ...(later !== avail ? { later } : {}), worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })), what: whatHurts(r.c) });
     }
     const F = r2(full), N = r2(full - men.reduce((s, m) => s + m.cost, 0));
     return { abbr: abbr.get(id)!, full: F, now: N, ...(P && avg ? { off: r2(fo - no), def: r2(N - r2(fo - no)), fullOff: r2(fo), fullDef: r2(F - r2(fo)) } : {}), men: men.sort((a, b) => b.worth - a.worth) };
