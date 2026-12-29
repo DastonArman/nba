@@ -44,6 +44,8 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 - **A friend picks their own Google name.** A stranger can wait to be let in as "Deanna". Someone who asks to join without your link may not be who the name says: check with them first. A home sign-in never comes from Google, so the name opens nothing by itself.
 - **Someone Daston removed** stays on his list with their name, questions and the hash of their Google id, so that they can't walk back in. They have no button that erases it.
 - **A deleted account** is gone from the site's database at once. An answer can stay in its own chat object for up to 24 hours, and the nightly backups keep a copy for up to 6 months (`guard/README.md`). The card says so.
+- **Someone who deletes their account can come back by the same link** while it has places and hasn't ended. Each time takes another place, so a link never lets in more than it was made for.
+- **What a friend was about to do** (a question or a ball, kept on the phone while they are at Google) waits up to 15 minutes. On a shared phone the next person to sign in within that time would send it as their own.
 - **Inline styles are allowed.** They can't run code; they could change how a page looks if escaping failed.
 - **A stolen, unlocked phone** is signed in, but can't change a password without knowing the one in use. Changing it from any other device ends the phone's sign-in.
 
@@ -52,6 +54,6 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 1. Close the site to strangers: `jobs_settings` `visitors` = `off`. Stop their questions only: the button on `/admin`.
 2. End someone's sign-ins: change the password on the Account page, which also removes their Face ID keys. By hand: delete their rows from `sessions` and `passkeys`.
 3. Cut off connected apps: `UPDATE oauth_tokens SET revoked = 1`.
-4. Replace a key: `npx wrangler secret put NAME`. A new `SESSION_SECRET` signs everyone out who still has an old cookie.
+4. Replace a key: `npx wrangler secret put NAME`. A new `SESSION_SECRET` signs everyone out who still has an old cookie. It also makes every friend a stranger, because Google's id is hashed with it: they sign in again and wait to be let in, every invite link stops working, and someone Daston removed is no longer recognized. Look at who is asking before letting anyone in, and send new links only to people you mean.
 5. A bad deploy: revert the commit with a pull request to `main`. The gate runs again and puts the last good version back.
 6. The whole site answers with error 1103: the spending limit was reached. Raise it under Billing > Spend limits.

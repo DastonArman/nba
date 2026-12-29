@@ -25,7 +25,7 @@ import { alertRoute, alertTick, sawGame } from "./alerts";
 import { askPage, historyPage, questionPage, sharedPage } from "./chatui";
 import { accountRoutes } from "./account";
 import { faceButton, faceLogin } from "./passkey";
-import { accountsOn } from "./people";
+import { accountsOn, sweepGone } from "./people";
 import { privacyPage, signInPage } from "./signin";
 import { sharedRun } from "./share";
 import { cardOf } from "./sharecard";
@@ -409,6 +409,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(changedTick(env).catch(caught("cron changedTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
     ctx.waitUntil(weekTick(env).catch(caught("cron weekTick")));
+    ctx.waitUntil(sweepGone(env).catch(caught("cron sweepGone")));
     ctx.waitUntil(alertTick(env).catch(caught("cron alertTick")));
     ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));

@@ -175,7 +175,7 @@ async function signedOut(res: Response): Promise<Response> {
 export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionContext, url: URL): Promise<Response> {
   const path = url.pathname, [v, g] = await Promise.all([readVisitor(req, env), guestOf(req, env, url)]), p = g.person?.state === "in" ? g.person : null;
   const me: Asker = p ? { id: p.id, name: "You", team: "" } : askerOf(v), who = p?.id ?? null, asVisitor = (r: Response) => forGuest(r, g);
-  if (g.on) { const r = (await signInRoutes(req, env, ctx, url, v, g)) ?? (p && (await friendRoutes(req, env, url, p))); if (r) return r; }
+  if (g.on) { const r = (await signInRoutes(req, env, ctx, url, v, g)) ?? (g.person && (await friendRoutes(req, env, url, g.person))); if (r) return r; }
   if (req.method === "POST") {
     if (path === "/api/visitor/check") {
       const d = (await req.json().catch(() => null)) as { token?: string } | null;

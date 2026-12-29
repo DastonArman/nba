@@ -136,7 +136,8 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
 }
 /** A friend's: their questions, sign out, and deleting the account. */
 export async function friendRoutes(req: Request, env: Env, url: URL, p: Person): Promise<Response | null> {
-  if (url.pathname === "/account" && (req.method === "GET" || req.method === "HEAD")) return friendAccountHtml(p.name, (await questionsOf(env, p.id)).length);
-  if (url.pathname === "/account/delete" && req.method === "POST") { const cookies = await endSession(req, env); await erase(env, p.id); return to("/", cookies); }
+  if (url.pathname === "/account" && p.state === "in" && (req.method === "GET" || req.method === "HEAD")) return friendAccountHtml(p.name, (await questionsOf(env, p.id)).length);
+  if (url.pathname === "/account/delete" && req.method === "POST") // someone waiting takes their request back the same way
+    { const cookies = await endSession(req, env); await erase(env, p.id); return to("/", cookies); }
   return null;
 }

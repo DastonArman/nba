@@ -27,7 +27,7 @@ const CARDS: Record<string, [title: string, card: string]> = {
   invited: ["Daston invited you", `<p>Mark games to watch and ask anything about the NBA.</p>${googleButton("invited", true)}`],
   full: ["This invite is used up", ANYWAY + googleButton("invited", true)],
   ended: ["This invite has ended", ANYWAY + googleButton("invited", true)],
-  wait: ["Daston has your request", `<p>You can mark games and ask questions once Daston lets you in. Until then, look around.</p>${LOOK}`],
+  wait: ["Daston has your request", `<p>You can mark games and ask questions once Daston lets you in. Until then, look around.</p>${LOOK}<form method="post" action="/account/delete"><button class="lk">Take back your request</button></form>`],
   gone: ["This account was removed", `<p>You can still look around the site.</p>${LOOK}`],
   busy: ["Too many people are waiting", `<p>Try again in a few days. Until then, look around.</p>${LOOK}`],
 };
@@ -62,6 +62,7 @@ const ask=()=>go({kind:b.dataset.google,back:location.pathname});
 try{const slow=setTimeout(()=>{if(early)say("Checking that you’re a person")},500);await early;clearTimeout(slow);say(was);leave();let r=await ask(),j=await r.json().catch(()=>({}));if(j.check){const ok=await person(j.check,b.parentNode);say(was);if(ok){r=await ask();j=await r.json().catch(()=>({}))}else j={error:"Couldn’t check that you’re a person. Try again."}}if(j.to){location.href=j.to;return}say(j.error||"Something went wrong. Try again.",1)}catch(x){say("Couldn’t reach the site. Check your signal.",1)}busy=0;b.disabled=false});
 when(window,"pageshow",()=>{busy=0;document.querySelectorAll("[data-google]").forEach(b=>{b.disabled=false})});
 document.querySelector("main").addEventListener("click",e=>{const v=e.target.closest(".vm .hit[data-sheet]");if(v){e.stopPropagation();const g=/\\/game\\/(\\d+)/.exec(v.closest(".vm").querySelector('a[href^="/game/"]')?.getAttribute("href")||"");try{localStorage.setItem("nbaBall",JSON.stringify({g:g?g[1]:"",day:document.getElementById("live")?.dataset.day||"",at:Date.now()}))}catch(x){}show("ball")}});
+for(const k of["nbaRun","nbaReply"])try{localStorage.removeItem(k)}catch(x){} // these cards mean nobody is signed in: a question still open belonged to whoever used the phone before
 const h=/^#(?:(fail)-)?(ball|ask|invited|page|full|ended|wait|gone|busy)$/.exec(location.hash);if(h){history.replaceState(history.state,"",location.pathname+location.search);show(h[2],h[1])}
 ${outJs(out)}warm();
 return show})();`;
@@ -95,6 +96,6 @@ export const privacyPage = () => page("Privacy", `${nav("none")}${back("/", "Bac
 <h2>If you sign in</h2><p>Google gives us your name and an ID, which we keep scrambled. We don’t ask for your email, and we never see your password.</p><p>We keep your questions, their answers and the games you mark. Daston can read the questions.</p>
 <h2>Who else gets your questions</h2><p>Your questions go to OpenAI or Anthropic, whose AI writes the answers. Cloudflare runs the site.</p>
 <h2>Without an account</h2><p>A cookie with a random ID stays on your phone for up to 180 days. A question asked without an account is saved with that ID. We keep a scrambled network address for a short time, to stop abuse.</p>
-<h2>Deleting your account</h2><p>You can do it on your Account page. Your name, marks, questions and answers leave the site, and backup copies are gone within 6 months. If Daston removed you, you can’t sign in to do it, so ask him.</p>
+<h2>Deleting your account</h2><p>You can do it on your Account page. Your name, marks, questions and answers leave the site, and backup copies are gone within 6 months. If Daston removed you, you can’t sign in to do it, so ask him. Still waiting to be let in? “Take back your request” erases it.</p>
 <h2>Using the site</h2><p>It’s free, made by fans for friends, and not part of the NBA. Answers can be wrong.</p>
 <p class="sub">Last changed Dec 29, 2026</p>`, { link: `Privacy on ${NAME}` });
