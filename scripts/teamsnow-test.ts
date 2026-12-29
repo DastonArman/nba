@@ -1,5 +1,5 @@
 /** Each team with everyone in, and with the men it has today (src/teamsnow.ts). Run: npm run test:teamsnow */
-import { buildNow, nowTick, readNow } from "../src/teamsnow";
+import { buildNow, nowTick, readNow, stopped } from "../src/teamsnow";
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
 (async () => {
@@ -23,6 +23,8 @@ const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++
   inj.set(10, ["Out", "P10 (knee) is listed as questionable for Friday's game."]); const oh = await run(P); ok(adds(oh) && near(oh.fullOff! - oh.off!, 2.6), "questionable is half at each end", oh);
   ok((await run()).off === undefined, "no season numbers: the totals come without the two ends");
   inj.clear(); inj.set(19, ["Out", "P19 (knee) underwent surgery and will miss 8-10 weeks."]); const few = await run(); ok(near(few.full - all.full, 6.25) && near(few.now, all.now), "a star the season hasn't seen counts at full strength, and not now", few);
+  inj.set(19, ["Out", "P19 announced on his social media that he's stepping away from basketball."]); const quit = await run(); ok(near(quit.full, all.full) && !quit.men.length, "a man who has stopped playing isn't in either, though ESPN lists him as out", quit);
+  ok(!stopped("Siakam (personal reasons) is questionable for Tuesday's game against the Clippers.") && !stopped("He retired to the locker room in the second quarter with a sore knee.") && stopped("He has retired from the NBA."), "one night away for personal reasons is not stopping");
   inj.clear(); on = false; const gone = await run(); const og = await run(P); ok(adds(og) && near(o0.fullOff! - og.fullOff!, 5.2), "a man who left takes his offense with him", og);
   ok(near(all.full - gone.full, 5) && near(gone.now, gone.full) && !gone.men.length, "a man who left the roster isn't in either", gone);
   ok((await nowTick({} as any, new Date("2026-12-25T20:12:00Z"))) === false, "twice an hour");
