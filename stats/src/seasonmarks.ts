@@ -2,8 +2,9 @@
  * Every player's season as numbers and percentiles, 2000-01 to today: the one home of "how does he rank" on his page (src/playerpage.ts), for the lists on top and the
  * table by season alike, so the two can't disagree. His picks, Dec 28 2026: percentiles for everything under the EPM, and a table of every season.
  *
- * What is shown and what is ranked are two things. Shown: his average a game, the number fans know. Ranked: the same count per 100 possessions (turnovers: per play),
- * so a star who plays 38 minutes isn't last in the league at taking care of the ball. Shooting percentages are both.
+ * Every count is kept twice. His average a game, the number fans know, for the top of his page. And his rate, which is what is ranked and what stands beside a percentile:
+ * per 75 possessions, about a star's full night (turnovers: the share of his plays), so a star who plays 38 minutes isn't last in the league at taking care of the ball.
+ * Daston's pick, Dec 29 2026: ranked per possession but shown per game, Coby White's 18 a game stood over his 20 a game of two years before. Shooting percentages are both.
  * Compared with everyone who played regular minutes that season, all positions together. $0: it reads the season totals already saved.
  */
 import { percentile } from "./shotmap";
@@ -11,15 +12,17 @@ import { PAST_TEAMS } from "./team";
 import { placeOf, teamNumbers, type Counts, type TeamNums } from "./teamnums";
 
 /** Raise it when the math changes: every season is then worked out again. */
-export const MARKS_V = 1;
+export const MARKS_V = 2;
 /** Regular minutes: this many for each game a team has played (400 by Dec 27, about 1,000 in a full season). */
 export const MINUTES = 12.5;
 /** With fewer regulars than this a percentile says little (the first weeks of a season). */
 export const REGULARS = 60;
 
+/** Possessions behind a player's rate: the 60 men with the most minutes play 69 a night (Dec 28 2026), so it reads like a full game. Teams are per 100. */
+export const PER = 75;
 type C = Record<string, number>;
-interface Def { /** what is shown */ v: (c: C) => number; /** what is ranked, when it isn't the number shown */ r?: (c: C) => number; /** the least he needs of something for each game his team has played, before his rate is ranked */ need?: [(c: C) => number, number]; /** the lowest is best */ low?: true }
-const g = (k: string) => (c: C) => c[k] / c.GamesPlayed, per = (k: string) => (c: C) => (100 * c[k]) / c.OffPoss, shots = (c: C) => c.FG2A + c.FG3A, plays = (c: C) => shots(c) + 0.44 * c.FTA + c.Turnovers, mid = (c: C) => c.ShortMidRangeFGA + c.LongMidRangeFGA;
+interface Def { /** his average a game, or a percentage */ v: (c: C) => number; /** his rate, when it isn't the same number: this is what is ranked */ r?: (c: C) => number; /** the least he needs of something for each game his team has played, before his rate is ranked */ need?: [(c: C) => number, number]; /** the lowest is best */ low?: true }
+const g = (k: string) => (c: C) => c[k] / c.GamesPlayed, per = (k: string) => (c: C) => (PER * c[k]) / c.OffPoss, shots = (c: C) => c.FG2A + c.FG3A, plays = (c: C) => shots(c) + 0.44 * c.FTA + c.Turnovers, mid = (c: C) => c.ShortMidRangeFGA + c.LongMidRangeFGA;
 const both = (k: string): Def => ({ v: g(k), r: per(k) });
 export const MARKS = {
   pts: both("Points"), ts: { v: (c: C) => (50 * c.Points) / (shots(c) + 0.44 * c.FTA) }, fg: { v: (c: C) => (100 * (c.FG2M + c.FG3M)) / shots(c) },
@@ -33,8 +36,12 @@ export type MarkKey = keyof typeof MARKS;
 export const MARK_KEYS = Object.keys(MARKS) as MarkKey[];
 const def = (k: MarkKey): Def => MARKS[k];
 
-/** [the number shown, his percentile from 1 to 99 where high is always good, or null when he played or shot too little to rank] */
-export type Mark = [n: number, p: number | null];
+/** [his average a game or his percentage, his percentile from 1 to 99 where high is always good, or null when he played or shot too little to rank, and his rate when that is another number] */
+export type Mark = [n: number, p: number | null, r?: number];
+/** Points and the like, where his average a game and his rate are two numbers. */
+export const isCount = (k: MarkKey): boolean => !!def(k).r;
+/** The number that belongs beside a percentile: his rate, per 75 possessions or for turnovers a share of his plays. Null while a season saved before rates were kept waits to be worked out again: never the other number in its place. */
+export const rateOf = (k: MarkKey, m: Mark): number | null => (isCount(k) ? m[2] ?? null : m[0]);
 export interface EpmPlace { /** points for each 100 possessions */ v: number; /** his place among the same regulars, 1 = best */ place: number }
 export interface SeasonMarks {
   gp: number; /** played enough to be ranked */ regular: boolean; /** possessions a minute, to turn a stretch of games into a rate */ pace: number; s: Partial<Record<MarkKey, Mark>>;
@@ -61,7 +68,7 @@ export function marksOf(rows: Row[], epmAsOf = ""): { players: Map<number, Seaso
   const E = R.filter((r) => r.epm && enough), place = (x: "tot" | "off" | "def", v: number): EpmPlace => ({ v: round(v), place: 1 + E.filter((r) => r.epm![x] > v).length });
   return { cuts, players: new Map(played.map((r) => {
     const s: SeasonMarks["s"] = {}, is = regular.has(r.id);
-    for (const k of MARK_KEYS) { const n = def(k).v(r.c); if (!Number.isFinite(n)) continue; const x = rate(k, r.c); s[k] = [round(n), is && fit(k, r.c) && Number.isFinite(x) ? keep(def(k).low ? 100 - percentile(all.get(k)!, x) : percentile(all.get(k)!, x)) : null]; }
+    for (const k of MARK_KEYS) { const n = def(k).v(r.c); if (!Number.isFinite(n)) continue; const x = rate(k, r.c); const mark: Mark = [round(n), is && fit(k, r.c) && Number.isFinite(x) ? keep(def(k).low ? 100 - percentile(all.get(k)!, x) : percentile(all.get(k)!, x)) : null]; if (def(k).r && Number.isFinite(x)) mark.push(round(x)); s[k] = mark; }
     return [r.id, { gp: r.c.GamesPlayed, regular: is, pace: +(r.c.OffPoss / r.c.Minutes).toFixed(3), s, ...(is && r.epm ? { epm: { tot: place("tot", r.epm.tot), off: place("off", r.epm.off), def: place("def", r.epm.def), of: E.length, asOf: epmAsOf } } : {}) }];
   })) };
 }
@@ -74,7 +81,8 @@ export interface Stretch { games: number; min: number; pts: number; reb: number;
 export function stretchMark(cuts: Cuts, pace: number, k: MarkKey, g: Stretch): Mark | null {
   const c: C = { GamesPlayed: g.games, Minutes: g.min, OffPoss: g.min * pace, Points: g.pts, Rebounds: g.reb, Assists: g.ast, Steals: g.stl, Blocks: g.blk, Turnovers: g.to, FG2M: g.fgm - g.tpm, FG2A: g.fga - g.tpa, FG3M: g.tpm, FG3A: g.tpa, FTA: g.fta, FtPoints: g.ftm };
   const d = def(k), n = d.v(c); if (!Number.isFinite(n)) return null;
-  return [round(n), d.need && d.need[0](c) < d.need[1] * g.games ? null : placeAmong(cuts, k, (d.r ?? d.v)(c))];
+  const x = (d.r ?? d.v)(c), p = d.need && d.need[0](c) < d.need[1] * g.games ? null : placeAmong(cuts, k, x);
+  return d.r && Number.isFinite(x) ? [round(n), p, round(x)] : [round(n), p];
 }
 
 const WHERE = "source='pbpstats' AND dataset='totals' AND split='player' AND phase='regular' AND entity_kind='player'";
