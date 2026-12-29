@@ -54,6 +54,7 @@ import { caught } from "./log";
 import { pregameTick } from "./pregame";
 import { nowTick } from "./teamsnow";
 import { titleTick } from "./titleodds";
+import { awardPage, awardTick, saveAwards } from "./awards";
 import { trialTick } from "./playersfirst";
 import { nextTick } from "./nextgame";
 import { weekTick } from "./week";
@@ -140,6 +141,13 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
       const r = await recordHeartbeat(env, ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>);
       return typeof r === "string" ? new Response(r, { status: 400 }) : Response.json({ ok: true, at: r.at });
+    }
+
+    if (url.pathname === "/api/ingest-awards") { // his Mac sends the season awards' odds once a day (scripts/mac-ops/award_odds.py)
+      const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+      if (req.method !== "POST" || !env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
+      if (Number(req.headers.get("content-length") ?? 0) > 8e6) return new Response("too large", { status: 413 });
+      const r = await saveAwards(env, await req.json().catch(() => null)); return typeof r === "string" ? new Response(r, { status: 400 }) : Response.json(r);
     }
 
     if (url.pathname === "/api/ingest-segments") {
@@ -319,6 +327,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const bm = url.pathname.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/);
     if (bm) return briefPage(env, bm[2], new Date(), !!bm[1]);
     if (url.pathname === "/stats") return statsPage(env);
+    const aw = url.pathname.match(/^\/award\/(\w{3,6})$/); if (aw) return awardPage(env, aw[1]);
     if (url.pathname === "/rankings") return Response.redirect(new URL("/stats", url).href, 302); // where the rankings were until Dec 29 2026
     const pp = url.pathname.match(/^\/player\/(\d{1,12})$/); if (pp) return playerPage(env, pp[1]);
     const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
@@ -365,6 +374,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(pregameTick(env).catch(caught("cron pregameTick")));
     ctx.waitUntil(nowTick(env).catch(caught("cron nowTick")));
     ctx.waitUntil(titleTick(env).catch(caught("cron titleTick")));
+    ctx.waitUntil(awardTick(env).catch(caught("cron awardTick")));
     ctx.waitUntil(trialTick(env).catch(caught("cron trialTick")));
     ctx.waitUntil(bestTick(env).catch(caught("cron bestTick")));
     ctx.waitUntil(faceTick(env).catch(caught("cron faceTick")));
