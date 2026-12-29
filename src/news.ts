@@ -130,7 +130,7 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News> {
   if (said.length && env.STATS_DB) {
     // `who` is the name on the roster, so it is matched whole; two active players with one name get no face
     const t = await env.STATS_DB.prepare("SELECT player_id pid, team_espn_id team, name_norm n FROM players WHERE active = 1 AND name_norm IN (SELECT value FROM json_each(?))").bind(JSON.stringify(said.map((q) => normName(q.who)))).all<{ pid: number; team: string | null; n: string }>().catch(caught("news quote posters"));
-    for (const q of said) { const m = t?.results.filter((x) => x.n === normName(q.who)) ?? []; if (m.length === 1 && hasPoster(m[0].pid)) q.face = { pid: m[0].pid, team: m[0].team }; }
+    for (const q of said) { const m = t?.results.filter((x) => x.n === normName(q.who)) ?? []; if (m.length === 1) q.face = { pid: m[0].pid, team: m[0].team }; }
   }
   return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: said, drawn: drawn ?? undefined };
 }
