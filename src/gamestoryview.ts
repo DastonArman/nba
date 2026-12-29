@@ -2,7 +2,7 @@
 import { lionHead } from "./lion";
 import { inShort, writtenOut } from "./shortnames";
 import type { Env } from "./ingest";
-import { esc, teamDot } from "./ui";
+import { esc, opens, teamDot } from "./ui";
 import { bothTeams, marks } from "./gamelist";
 import { starsThen } from "./stars";
 import { tapsOn } from "./taps";
@@ -25,7 +25,8 @@ export function storyNames(s: GameStory, g: Pick<LiveGame, "players">): GameStor
   const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(t, all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text) });
   return { ...s, verdict: say(s.verdict), reasons: s.reasons.map(both), last: s.last.map(both), players: s.players.map((p) => ({ ...p, detail: say(p.detail) })), shade: s.shade && { ...s.shade, caption: say(s.shade.caption) } };
 }
-export const storyReasons = (s: GameStory) => `<div class="sec">How it was won</div><div class="st"><ol>${s.reasons.map((x) => `<li><b>${typo(dot(x.head))}</b> ${typo(x.text)}</li>`).join("")}</ol></div>`;
+/** Each reason is its headline; a tap opens the rest (his pick, Dec 29 2026). */
+export const reasonRows = (s: GameStory) => s.reasons.map((x) => opens("hr", `<b>${typo(dot(x.head))}</b>`, typo(dot(x.head)), `<p>${typo(x.text)}</p>`)).join("");
 const UNIT: Record<string, [string, string]> = { pts: ["point", "points"], reb: ["rebound", "rebounds"], ast: ["assist", "assists"], TO: ["turnover", "turnovers"], "3s": ["threes", "threes"], FT: ["free throws", "free throws"], "": ["shots", "shots"] };
 /** A player's big number with what it counts in plain words, so nobody has to know the shorthand. Read from the saved short form ("+10", "2 of 13", "6 TO"), so stories already written say it too. */
 export function plainKey(p: StoryPlayer, g: Pick<LiveGame, "home" | "away">, name: string): { big: string; unit: string; line: string } {
@@ -75,12 +76,12 @@ export const nightTitle = longDay;
 
 export const STORY_CSS = `
 .hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.hd h1{margin:0}.hd span{color:var(--mut);font-size:14px;white-space:nowrap}.hd+.nr1,.lh+.nr1,.gh+.nr1{border-top:0}
-.nr1{display:block;position:relative;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.nr1:active{opacity:.55}.nr1 .gl{margin-top:9px}.nr1 .gl svg{border-radius:7px}.nr1 .y{display:block;margin-top:9px;font-size:15px;line-height:1.38;color:var(--body)}.nr1 .y b{color:var(--fg);font-weight:600}.nr1 .sv1{margin-bottom:9px}
-.sv1{display:grid;gap:1px;position:relative}.sv1>.mks{position:absolute;right:0;top:-2px}.sv1:has(.mks){padding-right:44px;min-height:52px;align-content:start}.sv1 b{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}
+.nr1{display:block;position:relative;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.nr1:active{opacity:.55}.nr1 .gl{margin-top:9px}.nr1 .gl svg{border-radius:7px}.nr1 .y{display:block;margin-top:9px;font-size:16px;line-height:1.38;color:var(--body)}.nr1 .y b{color:var(--fg);font-weight:600}.nr1 .sv1{margin-bottom:9px}
+.sv1{display:grid;gap:1px;position:relative}.sv1>.mks{position:absolute;right:0;top:-2px}.sv1:has(.mks){padding-right:44px;min-height:52px;align-content:start}.sv1 b{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}
 .qh{margin-top:22px;color:var(--mut)}.nr1>.mks{position:absolute;right:0;top:9px}.nr1:has(>.mks) .pt{padding-right:52px}.nr1:has(>.mks){min-height:50px}.qr{padding:11px 0}.qr .y{margin-top:4px}
-.st ol,.st ul{margin:0;padding:0;list-style:none}.st li{padding:0 0 15px;font-size:17px;line-height:1.48;color:#262f3e}.st li b{color:var(--fg);font-weight:700}.shc{font-size:15px;color:var(--mut);margin:6px 0 0}
-.two{display:grid;gap:22px}.two h3{display:flex;align-items:center;gap:9px;margin:4px 0 0;font-size:17px}
-.hb p{margin:12px 0 0;color:var(--mut);font-size:14px}.hb ul{list-style:none;margin:0;padding:0}.hb li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:8px 0}.hb li+li{border-top:1px solid var(--line)}.hb b{font-weight:600}.hb strong{font-size:22px;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}.hb small{font-size:15px;font-weight:500;letter-spacing:0}.hb li span{grid-column:1/3;font-size:15px;line-height:1.38;color:var(--body)}
-.so{margin:0;padding-left:18px;font-size:15px}.so li{margin:6px 0}
+.st ol,.st ul{margin:0;padding:0;list-style:none}.st li{padding:0 0 15px;font-size:18px;line-height:1.48;color:#262f3e}.st li b{color:var(--fg);font-weight:700}.shc{font-size:16px;color:var(--mut);margin:6px 0 0}
+.two{display:grid;gap:22px}.two h3{display:flex;align-items:center;gap:9px;margin:4px 0 0;font-size:18px}
+.hb p{margin:12px 0 0;color:var(--mut);font-size:14px}.hb ul{list-style:none;margin:0;padding:0}.hb li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:8px 0}.hb li+li{border-top:1px solid var(--line)}.hb b{font-weight:600}.hb strong{font-size:22px;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}.hb small{font-size:16px;font-weight:500;letter-spacing:0}.hb li span{grid-column:1/3;font-size:16px;line-height:1.38;color:var(--body)}
+.so{margin:0;padding-left:18px;font-size:16px}.so li{margin:6px 0}
 .en{color:var(--mut);margin:14px 0 0}.en a{display:inline-block;padding:11px 8px;color:var(--fg)}
 @media(min-width:560px){.two{grid-template-columns:1fr 1fr;gap:18px 32px}}`;

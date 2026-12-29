@@ -8,7 +8,8 @@ import { newsHtml } from "../src/news";
 import { statsHtml } from "../src/statspage";
 import { playerHtml, type PlayerView } from "../src/playerpage";
 import { teamHtml, type TeamView } from "../src/teampage";
-import { emptyPage, loginPage, nav, page } from "../src/ui";
+import { emptyPage, loginPage, nav, page, TEXT_SIZES } from "../src/ui";
+import * as fs from "fs";
 import { lion } from "../src/lion";
 import { LION_ALONE, LION_JS, TAIL_JS } from "../src/lionlive";
 
@@ -18,6 +19,8 @@ const loose = (js: string) => [...js.matchAll(/(?<![\w$.])(?:(document|window)\.
 const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", model: "terra", deeper: 0, at: 1798300000, status: "ok", answer: "Because.", sources: null, usd: 0, error: null } as any;
 
 (async () => {
+  // every text size in a page's styles is one of the seven
+  for (const f of fs.readdirSync("src").filter((f) => f.endsWith(".ts"))) { const src = fs.readFileSync(`src/${f}`, "utf8"), odd = [...src.matchAll(/font-size:([\d.]+)px|(?<![-\w])font:[^;}`"]*?([\d.]+)px/g)].map((x) => +(x[1] ?? x[2])).filter((x) => !TEXT_SIZES.includes(x)); ok(!odd.length, `${f} uses a text size outside the seven: ${[...new Set(odd)].join(", ")} px`); }
   const m = manifest();
   ok(m.display === "standalone" && m.start_url === "/" && m.scope === "/" && m.id === "/", "it opens full screen on the games");
   ok(APP_JS.includes('scrollRestoration="auto"') && !APP_JS.includes('scrollRestoration="manual"'), "an iPhone keeps its picture of the last page for the swipe back");

@@ -24,4 +24,4 @@ ${GROUPS.map(([s, name, sub]) => (of(s).length ? `<h2>${name} · ${of(s).length}
 }
 const CSS = `.pl{border-top:1px solid var(--line)}.pl details+details{border-top:1px solid var(--line)}.pl summary{cursor:pointer;padding:13px 30px 13px 0;list-style:none;position:relative}.pl summary::-webkit-details-marker{display:none}
 .pl summary::after{content:"+";position:absolute;right:4px;top:12px;color:var(--mut)}.pl details[open] summary::after{content:"–"}.pl b{display:block;font-size:16px;line-height:1.3}.pl summary span,.pl summary i{display:block;font-size:14px;line-height:1.4;color:var(--mut);margin-top:3px;font-style:normal}.pl summary i{color:var(--fg)}
-.pl p{margin:0;padding:0 0 12px;font-size:14.5px;line-height:1.45}.pl u{display:block;text-decoration:none;font-size:14px;color:var(--mut)}`;
+.pl p{margin:0;padding:0 0 12px;font-size:14px;line-height:1.45}.pl u{display:block;text-decoration:none;font-size:14px;color:var(--mut)}`;

@@ -107,9 +107,9 @@ export async function alertRoute(req: Request, env: Env, who: string, fetcher: t
   return json({ clutch, historic });
 }
 
-export const ALERT_CSS = `.sw{display:grid;grid-template-columns:minmax(0,1fr) 56px;gap:16px;align-items:center;border-top:1px solid var(--line);padding:15px 0}.sw b{display:block;font-size:17px}.sw p{margin:2px 0 0;font-size:15px;color:var(--body)}
+export const ALERT_CSS = `.sw{display:grid;grid-template-columns:minmax(0,1fr) 56px;gap:16px;align-items:center;border-top:1px solid var(--line);padding:15px 0}.sw b{display:block;font-size:18px}.sw p{margin:2px 0 0;font-size:16px;color:var(--body)}
 .sw button{position:relative;width:56px;min-height:44px;padding:0;background:none}.sw button:before{content:"";position:absolute;inset:6px 0;border-radius:16px;background:#c9cfd8;transition:background .2s}.sw button:after{content:"";position:absolute;left:3px;top:9px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}.sw [aria-pressed=true]:before{background:var(--fg)}.sw [aria-pressed=true]:after{transform:translateX(24px)}
-#al{border-top:1px solid var(--line);padding-top:12px;margin:0 0 8px;min-height:80px;font-size:15px;color:var(--mut)}`;
+#al{border-top:1px solid var(--line);padding-top:12px;margin:0 0 8px;min-height:80px;font-size:16px;color:var(--mut)}`;
 const KEY_NOTE = "Turning the ball off on a game also stops its clutch alert. You won’t get one for a game you already have open here.";
 const row = (k: string, name: string, words: string) => `<div class="sw"><div><b>${name}</b><p>${words}</p></div><button type="button" data-al="${k}" aria-pressed="false" aria-label="${name} alerts" disabled></button></div>`;
 /** The Alerts part of the Account page, or nothing while the switch in jobs_settings is off. */

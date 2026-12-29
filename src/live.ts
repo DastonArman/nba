@@ -17,14 +17,16 @@ import { LEAD_SPAN, inksOf, nick, ROWS_CSS, wholeGame } from "./rows";
 import { planHtml, readPlan, PLAN_CSS } from "./gameplan";
 import { COST_CSS, costRows } from "./injurycost";
 import { readNow } from "./teamsnow";
-import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
+import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, readParts, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
-import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
+import { lastNight, nightResults, nightTitle, reasonRows, storyLast, storyNames, storyPlayers, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
-import { TS } from "./statnames";
+import { TEAM, TS, type Named } from "./statnames";
+import { boards, gameSheet, placeSheet, seasonPlaces } from "./gamesheet";
+import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
 import { BREAKS_CSS, howOf, howTitle, KINDS, matchup, MEANING, NAMES, readBreaks, techNote, type GameHow, type SeasonBreaks } from "./breaks";
 import { comingUp, listKey, nightHead, onNow, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
@@ -347,38 +349,38 @@ export function trimQuote(t: string, max = 260): string {
   return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")) + " …";
 }
 /* ---------- rendering ---------- */
-export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}
+export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}${SHEET_CSS}
 ${LION_CSS}
 ${MOTION_CSS}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top>span,.top>a{color:var(--mut);font-size:15px;white-space:nowrap}
-.gh{all:unset;display:flex;align-items:center;min-height:44px;margin-top:14px;font-size:17px;font-weight:600;letter-spacing:-.01em;cursor:pointer}.gh:focus-visible{outline:3px solid #2f6bff}h2.gh{cursor:default}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top>span,.top>a{color:var(--mut);font-size:16px;white-space:nowrap}
+.gh{all:unset;display:flex;align-items:center;min-height:44px;margin-top:14px;font-size:18px;font-weight:600;letter-spacing:-.01em;cursor:pointer}.gh:focus-visible{outline:3px solid #2f6bff}h2.gh{cursor:default}
 .nx{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 0;border-top:1px solid var(--line);text-decoration:none}.gh+template+.nx,.gh+.nx{border-top:0}
 .whys{margin:0;padding:0;list-style:none}.whys li{padding:10px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--body)}.whys li:first-child{border:0;padding-top:0}.whys b{display:block;color:var(--fg);font-weight:600}
-.sc{position:sticky;top:env(safe-area-inset-top);z-index:4;background:#fff;display:flex;align-items:center;margin:-16px -18px 0;padding:6px 18px 6px 6px;min-height:62px}.sc .back{margin:0;flex:none}.sr{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}.tm{display:flex;align-items:center;gap:7px;min-height:44px;font-weight:600;font-size:16px;white-space:nowrap;text-decoration:none}.tm:active,a.pl:active{opacity:.55}.tm small{color:var(--mut);font-weight:400;font-size:14px}.sr strong{font-size:35px;font-weight:700;letter-spacing:-.045em;line-height:1.1}.clk{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;min-width:36px}.sr.tight{gap:4px}.tight .tm{font-size:14.5px;gap:5px;letter-spacing:-.01em}.tight strong{font-size:28px}@media(max-width:350px){.tight .tm{font-size:12.5px;gap:3px}.tight strong{font-size:23px}.tight .clk{min-width:0;font-size:12px}}.clk b{display:block;font-weight:500;white-space:nowrap}
-.pre0 .tm{display:block;line-height:1.3}.pre0 .tm small{display:block}.pre0 .tm:last-child{text-align:right}.pre0 .clk b{color:var(--fg);font-size:17px;font-weight:600}
-.lk{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 6px;padding:4px 12px;min-height:44px;background:none;color:var(--mut);font-weight:400;font-size:15px;border-radius:12px}.lk b{font-size:19px;font-weight:600;letter-spacing:-.02em}.lk i{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:6px;border:1.3px solid;border-radius:50%;font-size:12px;line-height:1;font-weight:600;font-style:normal}
-.sec{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:32px 0 8px}
-.nb{white-space:nowrap}.wh0{margin-top:22px}.vb{margin:24px 0 0}.vd{font-size:27px;font-weight:700;line-height:1.15;letter-spacing:-.03em;margin:0;text-wrap:pretty}.vb .dk{font-size:17px;line-height:1.42;color:var(--body);margin:9px 0 0}.vb .dk b{color:var(--fg);font-weight:600}.vb .nt{font-size:15px;color:var(--mut);margin:9px 0 0}
+.sc{position:sticky;top:env(safe-area-inset-top);z-index:4;background:#fff;display:flex;align-items:center;margin:-16px -18px 0;padding:6px 18px 6px 6px;min-height:62px}.sc .back{margin:0;flex:none}.sr{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}.tm{display:flex;align-items:center;gap:7px;min-height:44px;font-weight:600;font-size:16px;white-space:nowrap;text-decoration:none}.tm:active,a.pl:active{opacity:.55}.tm small{color:var(--mut);font-weight:400;font-size:14px}.sr strong{font-size:36px;font-weight:700;letter-spacing:-.045em;line-height:1.1}.clk{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;min-width:36px}.sr.tight{gap:4px}.tight .tm{font-size:14px;gap:5px;letter-spacing:-.01em}.tight strong{font-size:28px}@media(max-width:350px){.tight .tm{font-size:14px;gap:3px}.tight strong{font-size:22px}.tight .clk{min-width:0;font-size:14px}}.clk b{display:block;font-weight:500;white-space:nowrap}
+.pre0 .tm{display:block;line-height:1.3}.pre0 .tm small{display:block}.pre0 .tm:last-child{text-align:right}.pre0 .clk b{color:var(--fg);font-size:18px;font-weight:600}
+.lk{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 6px;padding:4px 12px;min-height:44px;background:none;color:var(--mut);font-weight:400;font-size:16px;border-radius:12px}.lk b{font-size:18px;font-weight:600;letter-spacing:-.02em}.lk i{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:6px;border:1.3px solid;border-radius:50%;font-size:14px;line-height:1;font-weight:600;font-style:normal}
+.sec{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:32px 0 8px}
+.nb{white-space:nowrap}.wh0{margin-top:22px}.vb{margin:24px 0 0}.vd{font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.03em;margin:0;text-wrap:pretty}.vb .dk{font-size:18px;line-height:1.42;color:var(--body);margin:9px 0 0}.vb .dk b{color:var(--fg);font-weight:600}.vb .nt{font-size:16px;color:var(--mut);margin:9px 0 0}
 .why table{font-size:16px}.why tr{display:block;border-top:1px solid var(--line);padding:13px 0}.why td{display:block;padding:0;border:0;line-height:1.42;color:var(--body)}.why td b{color:var(--fg);font-weight:600}.why td.k{color:var(--mut);font-size:14px;margin-bottom:2px}.why td.k:empty{display:none}.why td.k em{font-style:normal;background:var(--pale);color:var(--fg);font-weight:600;padding:1px 6px;border-radius:4px;margin-left:7px;white-space:nowrap}
-.why tr.g{border:0;padding:18px 0 4px}.why tr.g:first-child{padding-top:4px}.why tr.g th{padding:0;border:0;font-size:17px;font-weight:700;color:var(--fg)}.why tr.g+tr{border-top:0;padding-top:6px}.why td.none{color:var(--mut)}
+.why tr.g{border:0;padding:18px 0 4px}.why tr.g:first-child{padding-top:4px}.why tr.g th{padding:0;border:0;font-size:18px;font-weight:700;color:var(--fg)}.why tr.g+tr{border-top:0;padding-top:6px}.why td.none{color:var(--mut)}
 .gc{margin:0 -18px}
 .cv+.cv{margin-top:12px}
 .ct{font-size:16px;font-weight:600;line-height:1.3;margin:0 18px 8px;min-height:21px;font-variant-numeric:tabular-nums}
-.wpb{position:relative;background:var(--pale);touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;}.wp{display:block;width:100%}.wpb .an{position:absolute;transform:translateX(-50%);font-size:13px;font-weight:600;line-height:16px;white-space:nowrap}.wpb .sd{transform:none;padding-left:18px;font-size:14px}
-.wpb .tn{position:absolute;right:4px;transform:translateY(-50%);font-size:12px;line-height:12px;color:var(--mut)}.wpb .an,.wpb .tn{transition:opacity .15s}.wpb.on .an,.wpb.on .tn{opacity:0}
+.wpb{position:relative;background:var(--pale);touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;}.wp{display:block;width:100%}.wpb .an{position:absolute;transform:translateX(-50%);font-size:14px;font-weight:600;line-height:16px;white-space:nowrap}.wpb .sd{transform:none;padding-left:18px;font-size:14px}
+.wpb .tn{position:absolute;right:4px;transform:translateY(-50%);font-size:14px;line-height:12px;color:var(--mut)}.wpb .an,.wpb .tn{transition:opacity .15s}.wpb.on .an,.wpb.on .tn{opacity:0}
 .cur{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fg);box-shadow:0 0 0 1px #fff;display:none;pointer-events:none}.on .cur{display:block}.cv+.cv .cur span{display:none}.cur span{position:absolute;top:4px;left:0;background:var(--fg);color:#fff;font-size:14px;font-weight:600;line-height:20px;padding:3px 8px;border-radius:6px;white-space:nowrap}
 .qt4{position:relative;height:22px;font-size:14px;line-height:22px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
 .tc table{table-layout:fixed;font-size:16px}.tc col.n{width:74px}.tc tr{display:table-row}.tc td,.tc th{display:table-cell;padding:3px 0;border:0;border-top:1px solid var(--line);vertical-align:middle}.tc tr.g th,.tc tr.g td{border:0;padding:14px 0 4px;font-size:14px;font-weight:400;color:var(--mut)}.tc tr.g th+th{text-align:right;padding-right:8px}.tc tr.g+tr th,.tc tr.g+tr td{border-top:0}.tc tr.g th:first-child{color:var(--fg);font-size:16px;font-weight:600}
-.tc td{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;margin-left:6px;padding:6px 8px 6px 0;border-radius:7px;font-size:18px;line-height:1.25}.tc td small{display:block;font-size:13px;font-weight:400;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}
-.tc th button{all:unset;display:flex;align-items:center;width:100%;min-height:44px;color:var(--fg);font-size:16px;line-height:1.25;cursor:pointer}.tc th button:focus-visible{outline:3px solid #2f6bff}.hint{color:var(--mut);font-size:15px;margin:-4px 0 0}
-.lab{font-size:15px;font-weight:600;margin-bottom:4px}
-.pl{display:flex;align-items:center;gap:10px;text-decoration:none;padding:10px 0;border-top:1px solid var(--line)}.pl:first-child{border-top:0}.pl>span{flex:1;min-width:0;line-height:1.3}.pl>span b{font-weight:600}.pl small{display:block;color:var(--mut);font-size:15px}.pl strong{font-size:24px;letter-spacing:-.03em;line-height:1}.pl strong small{display:inline;font-size:15px;font-weight:500;letter-spacing:0;margin-left:4px}
+.tc td{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;margin-left:6px;padding:6px 8px 6px 0;border-radius:7px;font-size:18px;line-height:1.25}.tc td small{display:block;font-size:14px;font-weight:400;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}
+.tc th button{all:unset;display:flex;align-items:center;width:100%;min-height:44px;color:var(--fg);font-size:16px;line-height:1.25;cursor:pointer}.tc th button:focus-visible{outline:3px solid #2f6bff}.hint{color:var(--mut);font-size:16px;margin:-4px 0 0}
+.lab{font-size:16px;font-weight:600;margin-bottom:4px}
+.pl{display:flex;align-items:center;gap:10px;text-decoration:none;padding:10px 0;border-top:1px solid var(--line)}.pl:first-child{border-top:0}.pl>span{flex:1;min-width:0;line-height:1.3}.pl>span b{font-weight:600}.pl small{display:block;color:var(--mut);font-size:16px}.pl strong{font-size:28px;letter-spacing:-.03em;line-height:1}.pl strong small{display:inline;font-size:16px;font-weight:500;letter-spacing:0;margin-left:4px}
 .ls,.full{white-space:nowrap}.ls td,.ls th{padding:6px;text-align:center}.ls td:first-child,.ls th:first-child,.full td:first-child,.full th:first-child{text-align:left}.full td,.full th{padding:7px 6px;font-size:14px;text-align:right}
 .err{background:var(--pale);border-radius:14px;padding:14px 16px;margin-top:12px}
-details.more{border-top:1px solid var(--line)}details.more:last-of-type{border-bottom:1px solid var(--line)}details.more>summary{cursor:pointer;font-weight:600;font-size:17px;min-height:56px;list-style:none;display:flex;align-items:center;justify-content:space-between}.gm>.gc~details.more:first-of-type{margin-top:28px}
+details.more{border-top:1px solid var(--line)}details.more:last-of-type{border-bottom:1px solid var(--line)}details.more>summary{cursor:pointer;font-weight:600;font-size:18px;min-height:56px;list-style:none;display:flex;align-items:center;justify-content:space-between}.gm>.gc~details.more:first-of-type{margin-top:28px}
 details.more>summary::-webkit-details-marker{display:none}details.more>summary:after{content:"";width:9px;height:9px;border:solid var(--mut);border-width:0 2.2px 2.2px 0;transform:rotate(45deg);margin:-5px 5px 0 0;transition:transform .2s}details.more[open]>summary:after{transform:rotate(225deg);margin-top:5px}
 details.more>.inner{padding:0 0 18px}
-@media(max-width:350px){.tm{font-size:14px;gap:5px}.tm .t{display:none}.sr strong{font-size:29px}.vd{font-size:25px}.tc col.n{width:64px}.lk{gap:8px;padding:4px 0;font-size:14px}}
+@media(max-width:350px){.tm{font-size:14px;gap:5px}.tm .t{display:none}.sr strong{font-size:28px}.vd{font-size:28px}.tc col.n{width:64px}.lk{gap:8px;padding:4px 0;font-size:14px}}
 `;
 
 const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
@@ -468,12 +470,14 @@ export function shade(hex: string, big: boolean): string {
 
 /** Where points come from, in his words (Dec 29 2026). `Twos` stands for the first three when ESPN gives no spots. */
 const SPOTS = { rim: "Rim", paint: "Non-Rim Paint 2s", mid: "Non-Paint 2s", three: "Threes", ft: "Free Throws" };
+/** The same stat is called what the team page calls it (src/statnames.ts). `REST` = the two kinds of twos away from the rim, together. */
+const ORB = TEAM.oreb[0], REST = "Non-rim 2s";
 /** One sentence on every stat in the table, shown in the slide-up card. */
 const MEANS: Record<string, string> = {
   [SPOTS.rim]: "Points from layups, dunks and shots right by the basket.", [SPOTS.paint]: "Points from two-pointers inside the painted lane, but not right at the basket.", [SPOTS.mid]: "Points from two-pointers outside the painted lane, like mid-range jumpers.", Twos: "Points from every shot inside the three-point line.",
   [NAMES.half]: MEANING.half, [NAMES.fast]: MEANING.fast, [NAMES.put]: MEANING.put,
   [SPOTS.three]: "Points from shots behind the three-point line.", [SPOTS.ft]: "Points from the foul line, one for each make.", [TS]: "True shooting. What a team makes of its shots, with threes and free throws counted.",
-  "Offensive boards": "How often a team got its own miss back.", Rebounds: "Missed shots a team grabbed, at either end.", Assists: "Passes that led straight to a made basket.", Turnovers: "Times a team lost the ball without getting a shot up. Fewer is better.", "Steals + blocks": "Times a team took the ball away or swatted a shot.",
+  [ORB]: "How often a team got its own miss back.", [REST]: "Points from every other two-pointer, inside the painted lane and outside it.", Rebounds: "Missed shots a team grabbed, at either end.", Assists: "Passes that led straight to a made basket.", Turnovers: "Times a team lost the ball without getting a shot up. Fewer is better.", "Steals + blocks": "Times a team took the ball away or swatted a shot.",
   "Points off turnovers": "Points a team scored after the other team lost the ball.", "Second-chance points": "Points scored after a team got its own miss back.", Fouls: "Fouls called on a team. Fewer is better.",
 };
 /** One row of a two-team table: the better number is bold, and shaded in the team's color once the edge is more than small change for this point of the game. */
@@ -502,7 +506,7 @@ export function teamTable(g: LiveGame): string {
   const points = (g.points ? made(SPOTS.rim, "rim", 2, spot("rim")) + made(SPOTS.paint, "paint", 2, spot("paint")) + made(SPOTS.mid, "mid", 2, spot("mid")) : made("Twos", "rim", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
     + made(SPOTS.three, "three", 3, (t) => ({ m: t.tpm, a: t.tpa })) + made(SPOTS.ft, "ft", 1, (t) => ({ m: t.ftm, a: t.fta }));
   const stats = row(TS, "ts", (t) => { const n = t.fga + 0.44 * t.fta; return n ? (50 * (2 * t.fgm + t.tpm + t.ftm)) / n : 0; }, { pct: true })
-    + row("Offensive boards", "orb", (t, o) => (t.oreb + o.dreb ? (100 * t.oreb) / (t.oreb + o.dreb) : 0), { pct: true })
+    + row(ORB, "orb", boards, { pct: true })
     + row("Rebounds", "reb", (t) => t.oreb + t.dreb) + row("Assists", "ast", (t) => t.ast) + row("Turnovers", "to", (t) => t.to, { less: true }) + row("Steals + blocks", "stk", (t) => t.stl + t.blk)
     + row("Points off turnovers", "offTo", (t) => t.offTo) + (g.second ? row("Second-chance points", "second", (t) => g.second![t === a ? "away" : "home"]) : "") + row("Fouls", "pf", (t) => t.pf, { less: true });
   const hd = (t: Side) => `<th scope="col">${esc(nick(t))}</th>`;
@@ -533,42 +537,46 @@ function fullBox(g: LiveGame): string {
   };
   const n = Math.max(g.lines.home.length, g.lines.away.length);
   const ls = n ? `<div class="scroll"><table class="ls"><tr><th></th>${Array.from({ length: n }, (_, i) => `<th>${periodName(i + 1)}</th>`).join("")}<th>T</th></tr>${(["away", "home"] as const).map((s) => `<tr><td>${esc(g[s].abbr)}</td>${g.lines[s].map((v) => `<td>${esc(v)}</td>`).join("")}<td><b>${g[s].score}</b></td></tr>`).join("")}</table></div>` : "";
-  return `<details class="more"><summary>Full box score</summary><div class="inner">${ls}${t("away")}${t("home")}</div></details>`;
+  return g.players.length ? `<div class="sec">Box score</div>${ls}${t("away")}${t("home")}` : "";
 }
 
 /** The luck-adjusted score, right under the real one so the two read together. */
 const luckRow = (g: LiveGame) => { if (!g.luck) return ""; const l = g.luck, ink = inksOf(g), big = (s: "home" | "away") => `<div><b>${l[s]}</b><span>${teamDot(ink[s])}${esc(nick(g[s]))}</span></div>`;
   return opens("lk", `<b>${l.away}</b><span>Shooting luck-adjusted<i aria-hidden="true">i</i></span><b>${l.home}</b>`, "Shooting luck-adjusted score", `<div class="sv">${big("away")}${big("home")}</div><p>${esc(luckTake(l, { home: g.home.score, away: g.away.score }, { home: who(g.home).n, away: who(g.away).n }, g.state === "in"))}</p><p>${esc(luckNote(l))}</p>`); };
-/** What the page says first after the score: one headline, then the other side's case. */
-function headline(g: LiveGame): string {
-  const w = g.why; if (!w) return ""; if (!w.edges) return `<p class="vd">${esc(w.verdict)}</p>`; // a report saved before edges, until it is reworked
-  const t = topLines(g, w.edges, bigFact(g)), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph above already says who the model favors
-  return `<div class="vb"><p class="vd">${whole(esc(t.head))}</p>${t.under.map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${note ? `<p class="nt">${esc(note)}</p>` : ""}</div>`;
-}
-/** A written verdict: its first sentence is the headline, the rest reads as plain text under it. */
-function storyTop(v: string): string {
-  const m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(v); return `<div class="vb"><p class="vd">${whole(esc(m ? m[1] : v))}</p>${m ? `<p class="dk">${esc(m[2])}</p>` : ""}</div>`;
+/** What the page says first after the score, in a space that never changes size, and what goes with it further down: the other side's case. A written verdict's first sentence is the headline. */
+function headline(g: LiveGame, story: GameStory | null): { head: string; under: string } {
+  if (story) { const m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(story.verdict); return { head: m ? m[1] : story.verdict, under: m ? `<p class="dk">${esc(m[2])}</p>` : "" }; }
+  const w = g.why; if (!w) return { head: "", under: "" }; if (!w.edges) return { head: w.verdict, under: "" }; // a report saved before edges, until it is reworked
+  const t = topLines(g, w.edges, bigFact(g)), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph already says who the model favors
+  const said = new Set(w.rows.map((r) => w.heads[r.side])); // the rows under that heading already make the case
+  return { head: t.head, under: `${t.under.filter((x) => !said.has(x.label)).map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${note ? `<p class="nt">${esc(note)}</p>` : ""}` };
 }
 
 /** A hyphenated word in a headline stays on one line. */
 const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `<span class="nb">${x}</span>`);
-/** The refreshable part of a game page. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = ""): string {
+/** Before tip: the read and the season, cut up for the three tabs. `head` is plain text. */
+export interface Before { head: string; sheet: string; game: string; teams: string; players: string }
+const NAMED = Object.fromEntries((Object.entries({ rim: SPOTS.rim, rest: REST, twos: "Twos", three: SPOTS.three, ft: SPOTS.ft, to: "Turnovers", orb: ORB })).map(([k, n]) => [k, [n, MEANS[n]]])) as unknown as Record<"rim" | "rest" | "twos" | "three" | "ft" | "to" | "orb", Named>;
+/** The refreshable part of a game page: the score and three tabs (src/gamesheet.ts), each thing always in the same tab and in the same order. data-state lets the page stop polling after the final. */
+export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = ""): string {
   if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<a class="tm" href="${teamHref(g[s].abbr)}">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></a>` : s === "away" ? `<a class="tm" href="${teamHref(g.away.abbr)}">${teamDot(ink.away)}${esc(nick(g.away))}</a><strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong>` : `<strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong><a class="tm" href="${teamHref(g.home.abbr)}">${esc(nick(g.home))}${teamDot(ink.home)}</a>`;
-  let body = "";
-  if (g.state !== "pre") { // before tip the page is the pregame read, which also holds who's out
-    const w = g.why, mo = w ? whyTable(w.rows, w.heads) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
-    const tops = (["away", "home"] as const).flatMap((s) => top3(g.players, s).map((p) => `<a class="pl" href="${playerHref(p.id)}">${teamDot(ink[s])}<span><b>${esc(p.name)}</b><small>${esc(secondary(p))}</small></span><strong>${p.pts}<small>pts</small></strong></a>`)).join("");
-    body = `${gameChart(g)}${headline(g)}${w && w.rows.length ? `<div class="wh0">` : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}`}</div><div class="why"><table>${mo}</table></div>${plan}${howTable(g, season)}${teamTable(g)}`;
-    if (story && g.state === "post") body = `${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyTop(story.verdict)}${storyReasons(story)}${plan}${storyPlayers(story, g)}${storyLast(story, g)}${howTable(g, season)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
-    const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
-    body = body + rotationChart(g) + '<div class="mores">%%PRE%%' + players + (story ? storySources(story) : "") + "</div>";
+  let part: Record<"game" | "teams" | "players", string>;
+  if (g.state === "pre") { const b = typeof pre === "string" ? { head: "", sheet: "", game: pre, teams: "", players: "" } : pre; part = { game: (b.head ? headSpace(b.head, "", whole) : "") + b.sheet + b.game, teams: b.teams, players: b.players }; }
+  else {
+    const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null), st = g.state === "post" ? story : null;
+    // the written explanation takes the place of the automatic reasons, which it was written from
+    const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${whyTable(w.rows, w.heads) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
+      : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
+    part = {
+      game: `${headSpace(head, luckRow(g), whole)}${gameSheet(g, NAMED)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${why}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
+      teams: teamTable(g) + howTable(g, season),
+      players: (st ? storyPlayers(st, g) : "") + fullBox(g) + rotationChart(g),
+    };
   }
   const cite = `ESPN ${g.state === "in" ? "live" : g.state === "post" ? "box score" : "game data"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win chance is ESPN's model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
-  const main = g.state === "pre" ? pre + body : body.replace("%%PRE%%", pre);
-  return `<div class="gm" data-state="${g.state}"><div class="sc${pre0 ? " pre0" : ""}">${back("/", "All games")}<div class="sr${`${nick(g.home)}${nick(g.away)}${g.home.score}${g.away.score}`.length > 18 || pre0 && `${nick(g.home)}${nick(g.away)}`.length > 13 ? " tight" : ""}">${team("away")}<div class="clk">${status}</div>${team("home")}</div></div>${luckRow(g)}${main}<p class="src">${cite}</p>${box}</div>`;
+  return `<div class="gm" data-state="${g.state}"><div class="hdr"><div class="sc${pre0 ? " pre0" : ""}">${back("/", "All games")}<div class="sr${`${nick(g.home)}${nick(g.away)}${g.home.score}${g.away.score}`.length > 18 || pre0 && `${nick(g.home)}${nick(g.away)}`.length > 13 ? " tight" : ""}">${team("away")}<div class="clk">${status}</div>${team("home")}</div></div>${tabBar()}</div>${tabPart("game", part.game)}${tabPart("teams", part.teams)}${tabPart("players", part.players)}<p class="src">${cite}</p>${box}</div>`;
 }
 
 /**
@@ -580,7 +588,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   if (today?.ahead) return `<div data-state="in" data-night="${night}" data-ahead><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${strip}${games.length ? nightHead(games, today, who) + comingUp(games, today, who) : lionHead("No games", "nap")}<p class="src">${games.length ? `${listKey(today, who, !!strip)} ` : ""}Schedule: ESPN, updated ${ago(fetchedAt)}.</p></div>`;
   if (!games.length) return `<div data-state="post" data-night="${night}"><div class="top"><h1>No games today</h1><span>${esc(d)}</span></div>${strip}${lionAsleep()}</div>`;
   const over = games.every((g) => g.state === "post"), begun = games.some((g) => g.state !== "pre"), body = begun ? onNow(games, today, full, who, keep) : nightHead(games, today, who) + comingUp(games, today, who);
-  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"${begun ? " data-begun" : ""}><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${strip}${body}${best}<p class="src">${over ? "" : `${listKey(today, who, !!strip)} `}${begun && today?.margins.size ? "What’s unexpected is judged against our own estimate from before tip. " : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div>`;
+  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"${begun ? " data-begun" : ""}><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${strip}${body}${best}<div class="ends">${opens("er", "What the marks mean", "What the marks mean", `${over ? "" : listKey(today, who, !!strip).split(/(?<=[.?]) (?=[A-Z<])/).map((t) => `<p>${t}</p>`).join("")}${begun && today?.margins.size ? "<p>What’s unexpected is judged against our own estimate from before tip.</p>" : ""}<p>Scores: ESPN, updated ${ago(fetchedAt)}.</p>`)}</div></div>`;
 }
 
 export const POLL = `${MOTION_JS}{const el=document.getElementById("live"),src=el.dataset.src;
@@ -590,15 +598,16 @@ all.forEach((x,k)=>{const c=x.box.querySelector(".cur"),tag=c.firstElementChild;
 el.addEventListener("pointerdown",e=>{const box=e.target.closest(".wpb"),g=box&&box.closest("[data-drag]");if(!g||e.pointerType==="touch"&&e.clientX<26)return;/* that close to the edge it is a swipe back */const all=[...g.querySelectorAll(".wpb")].map(b=>{const out=b.previousElementSibling;out.style.minHeight=out.offsetHeight+"px";b.classList.add("on");return{box:b,out,was:out.textContent}});held={box,all,d:JSON.parse(g.dataset.drag)};box.setPointerCapture(e.pointerId);say(e)});
 el.addEventListener("pointermove",e=>{if(held)say(e)});const drop=()=>{if(!held)return;held.all.forEach(x=>{x.out.textContent=x.was;x.out.style.minHeight="";x.box.classList.remove("on")});held=null};el.addEventListener("pointerup",drop);el.addEventListener("pointercancel",drop);
 ${ROT_JS}
+${TABS_JS}
 const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0,touched=0;const t0=Date.now();
 // games change places as they go, so home is never redrawn under a moving or resting thumb: it waits a moment
 if(el.dataset.keep!==undefined){const hand=()=>{touched=Date.now()};when(window,"scroll",hand);when(document,"pointerdown",hand)}
-const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:9;background:#0c1220;color:#fff;border-radius:22px;padding:12px 16px;font-size:15px;text-align:center;cursor:pointer";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
+const bar=()=>{if(document.getElementById("newv"))return;const d=document.createElement("div");d.id="newv";d.style.cssText="position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:9;background:#0c1220;color:#fff;border-radius:22px;padding:12px 16px;font-size:16px;text-align:center;cursor:pointer";d.innerHTML="New version ready. <b style='text-decoration:underline'>Tap to refresh</b>";d.onclick=()=>location.reload();document.body.appendChild(d)};
 const fresh=v=>{if(!mine||!v||v===mine||mine==="dev"||!el.isConnected)return;if(app.busy())bar();else location.reload()};
 // the ask box is never replaced: someone may be typing in it or reading an answer. Everything above it is, and the page is moved by as much as that grew, so the box stays under the thumb
 const put=html=>{const b=el.querySelector("#box");if(!b){el.innerHTML=html;return}const t=document.createElement("template");t.innerHTML=html;const n=t.content.querySelector(".gm"),o=b.parentNode;if(!n)return;const nb=n.querySelector("#box"),y=b.getBoundingClientRect().top;
 [...o.childNodes].forEach(c=>{if(c!==b)c.remove()});o.dataset.state=n.dataset.state;[...n.childNodes].forEach(c=>{if(c!==nb)o.insertBefore(c,b)});const y2=b.getBoundingClientRect().top;if(y<innerHeight){if(y2!==y)scrollBy(0,y2-y)}else if(nb&&!b.querySelector("#talk").firstChild)b.querySelector(".sug").replaceWith(nb.querySelector(".sug"))};
-let again=false;const tick=async(force)=>{if(busy&&force==="day")again=true;if(busy||held||rot||(document.hidden&&!force))return;const day=el.dataset.day||"";const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src+(day?"?day="+day:el.dataset.keep?"?keep="+el.dataset.keep:""),{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();while(Date.now()-touched<1500)await new Promise(k=>setTimeout(k,300));if(held||rot||day!==(el.dataset.day||""))return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);const was=motion.before(el);put(html);motion.after(el,was);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false;if(again){again=false;tick(true)}}};
+let again=false;const tick=async(force)=>{if(busy&&force==="day")again=true;if(busy||held||rot||(document.hidden&&!force))return;const day=el.dataset.day||"";const fin=el.firstElementChild?.dataset.state==="post";if(!force&&fin&&seen&&Date.now()-t0>900000)return;if(!force&&fin&&Date.now()-seen<300000)return;busy=true;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),10000);try{const r=await fetch(src+(day?"?day="+day:el.dataset.keep?"?keep="+el.dataset.keep:""),{cache:"no-store",signal:ac.signal});if(r.ok){const html=await r.text();while(Date.now()-touched<1500)await new Promise(k=>setTimeout(k,300));if(held||rot||day!==(el.dataset.day||""))return;const open=[...el.querySelectorAll("details[open] > summary")].map(x=>x.textContent);const was=motion.before(el);put(html);tabs();motion.after(el,was);seen=Date.now();if(open.length)el.querySelectorAll("details > summary").forEach(x=>{if(open.includes(x.textContent))x.parentElement.open=true});fresh(r.headers.get("x-build"))}}catch(e){}finally{clearTimeout(to);busy=false;if(again){again=false;tick(true)}}};
 // another night was tapped on home: LIST_JS has already shown what it had, this gets the newest
 el.addEventListener("day",()=>{touched=0;tick("day")});
 const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round((Date.now()-+s.dataset.at)/1000);s.textContent=d<5?"just now":d<90?d+"s ago":Math.round(d/60)+" min ago"});
@@ -684,24 +693,26 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
   const asks = readPlan(env.DB, id).catch(caught("game plan"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
-  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false, opts.visitor, undefined, plan ? "" : null) : "", await story, "", (await breaks) ?? null, plan) }; }
+  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan) }; }
   const absent = readNow(env, now).catch(caught("game page absences"));
   if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
-    let pre = "";
-    const [st, teams] = await Promise.all([read, absent]), ink = inksOf(g), side = (s: "away" | "home") => ({ abbr: g[s].abbr, name: nick(g[s]), color: ink[s] });
-    const costs: Costs | undefined = g.state === "pre" && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out, etHour(new Date(g.start)) < 17 ? "today" : "tonight") : undefined; // once it starts the list is just who isn't playing
-    const plan = planHtml(await asks, g, g.state === "pre" ? st?.read?.out : []), before = g.state === "pre";
-    if (st?.status === "ok" && st.read) pre = renderRead(st.read, g, before, opts.visitor, costs, plan ? (before ? plan : "") : null);
-    else if ((st?.status === "building" || st?.status === "queued") && now.getTime() / 1000 - st.at < BUILD_S) pre = WRITING;
+    const [st, teams] = await Promise.all([read, absent]), ink = inksOf(g), side = (s: "away" | "home") => ({ abbr: g[s].abbr, name: nick(g[s]), color: ink[s] }), before = g.state === "pre", has = st?.status === "ok" && st.read ? st.read : null;
+    const costs: Costs | undefined = before && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out, etHour(new Date(g.start)) < 17 ? "today" : "tonight") : undefined; // once it starts the list is just who isn't playing
+    const plan = planHtml(await asks, g, before ? st?.read?.out : []); let note = "";
+    if (has) note = "";
+    else if ((st?.status === "building" || st?.status === "queued") && now.getTime() / 1000 - st.at < BUILD_S) note = WRITING;
     else if (g.state !== "post" && opts.waitUntil && opts.budgetOk && (st?.status !== "failed" || now.getTime() / 1000 - st.at > 600)) {
       opts.waitUntil(queueRead(env, id, now).catch(caught("pregame read queue")));
-      pre = WRITING;
-    } else if (st?.status === "failed" && g.state !== "post") pre = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
-    if (before && !(st?.status === "ok" && st.read)) pre += plan + await whosOut(env, g, now, costs).catch((e) => { console.warn("who's out:", e); return ""; });
-    if (g.state === "pre") pre += matchup(g, (await breaks) ?? null);
-    return { g, html: renderGame(g, pre, null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, before ? "" : plan) };
+      note = WRITING;
+    } else if (st?.status === "failed" && g.state !== "post") note = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
+    if (before) {
+      const p = has && readParts(has, g, opts.visitor, costs, !!plan), m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(p?.verdict ?? "");
+      const [places, out] = await Promise.all([seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), p ? p.out : whosOut(env, g, now, costs).catch((e) => { console.warn("who's out:", e); return ""; })]);
+      return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", sheet: placeSheet(g, places ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + note + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
+    }
+    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note) };
   } catch (e) { return { html: errBox(e) }; }
 }
 
@@ -732,7 +743,7 @@ export async function gamesPage(env: Env, who: string | null = null, peek = fals
   return homeHtml(board, last, before);
 }
 /** `before` = the night on the list, so the page can tell when the list has moved on and last night with it (LIST_JS). */
-export const homeHtml = (board: string, last: string, before: string) => page(NAME, `${nav("games")}<div id="days">${COMEBACK}<div id="live" data-src="/api/live/board" data-keep="">${board}</div><section class="last" data-b="${before.replace(/-/g, "")}">${last}</section></div><p class="me"><a href="/account">Account</a></p>`, { link: "Tonight’s NBA games", css: LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS + WEEK_CSS + COMEBACK_CSS, script: HASH + POLL + LIST_JS, lion: true });
+export const homeHtml = (board: string, last: string, before: string) => page(NAME, `${nav("games")}<div id="days">${COMEBACK}<div id="live" data-src="/api/live/board" data-keep="">${board}</div><section class="last" data-b="${before.replace(/-/g, "")}">${last}</section></div><p class="me"><a href="/account" class="er">Account and alerts</a></p>`, { link: "Tonight’s NBA games", css: LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS + WEEK_CSS + COMEBACK_CSS, script: HASH + POLL + LIST_JS, lion: true });
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
