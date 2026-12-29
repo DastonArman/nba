@@ -8,7 +8,7 @@
  */
 import { BRIEF_NEWS_CSS, briefNews } from "./brief";
 import { TEAMS } from "./briefoff";
-import { bigStories, headline, plain, sizeOf, type BigStory } from "./bigstories";
+import { bigStories, headline, plain, sizeOf, type BigStory, type Kind } from "./bigstories";
 import type { Env } from "./ingest";
 import { teamNights } from "./gamelog";
 import type { GameReport } from "./gamereport";
@@ -17,10 +17,13 @@ import { sourceLink } from "./kbnames";
 import { seasonOf } from "./live";
 import { caught } from "./log";
 import { drawPic, gamePic, playerFact, type Pic } from "./newspic";
+import { linesFor, textOf, writeLines, type Line, type Told } from "./newslines";
+import { backOn, pickHurt, soonest, without, type HurtNote, type HurtRow } from "./newshurt";
 import { hasPoster, poster } from "./playerart";
 import { normName } from "../stats/src/norm";
 import { todaysQuotes, type PlayerQuote } from "./pquotes";
 import { nick } from "./rows";
+import { readNow } from "./teamsnow";
 import { inShort, shortName } from "./shortnames";
 import { esc, nav, opens, page } from "./ui";
 
@@ -36,7 +39,7 @@ const DRAWN = 8;
 const SMALL_NEWS = 25;
 
 export interface Article { id: number; title: string; body: string; url: string | null; at: string; source: string }
-export interface NewsRow { id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null; /** one line under the headline: a record without him, minutes that fell */ fact?: string | null; /** the source's headline, when a newer injury report took its place (`overtake`) */ was?: string }
+export interface NewsRow { id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null; /** one line under the headline: a record without him, minutes that fell */ fact?: string | null; /** the source's headline, when a newer injury report took its place (`overtake`) */ was?: string; kind?: Kind; /** the written headline and why it matters; without them the source's headline stands */ head?: string; why?: string }
 
 /** Words that keep their capital even when an article never writes them mid-sentence. */
 const PROPER = /^(january|february|march|april|june|july|august|september|october|november|december|(mon|tues|wednes|thurs|fri|satur|sun)day|christmas|thanksgiving|all-star|east|west|eastern|western|american|european|olympics?|achilles|all-nba|i)$/i, PLACES = /\b(golden state|new york|new orleans|san antonio|san francisco|los angeles|las vegas|oklahoma city)\b/gi;
@@ -73,7 +76,7 @@ export const freshAt = (s: Pick<BigStory, "firstAt">, items: Article[]): string 
 export function newsRows(stories: BigStory[], items: Map<number, Article>, teamOf: (keys: string[]) => NewsRow["team"], now: Date, nameOf: (key: string) => { name: string; person: boolean } | undefined = () => undefined): NewsRow[] {
   return stories.map((s) => {
     const own = s.itemIds.map((i) => items.get(i)!).filter(Boolean), l = lead(s, own), at = freshAt(s, own), from = l.from, body = tidy(s.what ?? ""), who = s.names.map(nameOf).filter((x) => !!x);
-    return { id: s.id, title: calm(l.title, `${s.what ?? ""}\n${own.map((a) => plain(a.body)).join("\n")}`, who.map((x) => x.name)), people: who.filter((x) => x.person).map((x) => x.name), what: body.startsWith(l.title) && body.length < l.title.length + 20 ? "" : body, court: s.court, rumor: !s.happened, at, size: s.size, rank: s.size - (FADE * Math.max(0, +now - Date.parse(at))) / DAY, team: teamOf(s.names), game: s.eventId, link: sourceLink(from?.url), source: from?.source ?? null, experts: !s.happened || s.kind === "trade" || s.kind === "extension" ? s.experts : [] };
+    return { id: s.id, kind: s.kind, title: calm(l.title, `${s.what ?? ""}\n${own.map((a) => plain(a.body)).join("\n")}`, who.map((x) => x.name)), people: who.filter((x) => x.person).map((x) => x.name), what: body.startsWith(l.title) && body.length < l.title.length + 20 ? "" : body, court: s.court, rumor: !s.happened, at, size: s.size, rank: s.size - (FADE * Math.max(0, +now - Date.parse(at))) / DAY, team: teamOf(s.names), game: s.eventId, link: sourceLink(from?.url), source: from?.source ?? null, experts: !s.happened || s.kind === "trade" || s.kind === "extension" ? s.experts : [] };
   }).filter((r) => +now - Date.parse(r.at) < WINDOW && (r.rumor || r.size >= SMALL_NEWS)).sort((a, b) => b.rank - a.rank || b.id - a.id).slice(0, MOST);
 }
 
@@ -89,7 +92,7 @@ export async function teamTags(env: Env, now: Date) {
 
 /** A quote, and its speaker's poster when we have one. */
 export type Quoted = PlayerQuote & { face?: { pid: number; team: string | null } };
-export interface News { rows: NewsRow[]; checked: number | null; quotes?: Quoted[]; /** the last game report the drawings were made from */ drawn?: string }
+export interface News { rows: NewsRow[]; checked: number | null; quotes?: Quoted[]; /** the last game report the drawings were made from */ drawn?: string; hurt?: HurtRow[]; /** the biggest story, by the writer; the top of the list without it */ lead?: number }
 interface Known { key: string; name: string; kind: string; team: string; proof: string; /** his player_id in the stats database */ pid?: number | null }
 /** The drawing or the line of numbers for one story, from saved game reports. A story's first name is who it is about. */
 async function picFor(env: Env, r: NewsRow, s: BigStory, names: Map<string, Known>, teams: Map<string, TeamTag>, now: Date): Promise<{ pic?: Pic | null; fact?: string | null }> {
@@ -118,10 +121,10 @@ export function overtake(r: NewsRow, kind: string, n: Note | undefined): void {
   if (!said) return;
   Object.assign(r, { was: r.title, title: said[0].toUpperCase() + said.slice(1), what: plain(n.lc ?? ""), at: new Date(n.ra).toISOString(), link: null, source: "ESPN’s injury report" });
 }
-async function newsData(env: Env, now: Date, old: News | null): Promise<News> {
+async function newsData(env: Env, now: Date, old: News | null): Promise<News & { told: Told[] }> {
   const stories = await bigStories(env, new Date(+now - 10 * DAY), now, 0), ids = [...new Set(stories.flatMap((s) => s.itemIds))], keys = [...new Set(stories.flatMap((s) => s.names))];
   const [items, people, teams, last, quotes, drawn] = await Promise.all([
-    env.DB.prepare("SELECT i.id, i.title, substr(i.body, 1, 1500) body, i.url, i.published_at at, o.name source FROM items i JOIN sources o ON o.id = i.source_id WHERE i.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<Article>(),
+    env.DB.prepare("SELECT i.id, i.title, substr(i.body, 1, 2600) body, i.url, i.published_at at, o.name source FROM items i JOIN sources o ON o.id = i.source_id WHERE i.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<Article>(),
     env.DB.prepare("SELECT key, name, kind, coalesce(team, key) team, proof, stats_id pid FROM names WHERE key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).all<Known>(),
     teamTags(env, now),
     env.DB.prepare("SELECT value FROM kb_report WHERE key = 'hoops:last'").first<{ value: string }>(),
@@ -132,10 +135,17 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News> {
   // these change only when another game is saved, so the last ones are kept until then: working one out reads every report of the season
   const same = !!old && !!drawn && old.drawn === drawn, had = new Map((same ? old.rows : []).filter((r) => r.fact !== undefined).map((r) => [`${r.id}|${r.was ?? r.title}`, { pic: r.pic?.k === "face" ? null : r.pic, fact: r.fact }]));
   for (const r of rows.slice(0, DRAWN)) { const k = `${r.id}|${r.title}`; const x = had.get(k) ?? (await picFor(env, r, by.get(r.id)!, names, teams, now).catch(caught("news drawing"))) ?? {}; r.pic = x.pic ?? null; r.fact = x.fact ?? null; }
-  const pidOf = (r: NewsRow) => names.get(by.get(r.id)!.names[0] ?? "")?.pid, hurt = rows.filter((r) => by.get(r.id)!.kind === "injury" && pidOf(r) != null);
-  if (hurt.length && env.STATS_DB) {
-    const t = await env.STATS_DB.prepare("SELECT player_id pid, short_comment c, long_comment lc, reported_at ra FROM injury_latest WHERE player_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(hurt.map(pidOf))).all<Note>().catch(caught("news injuries"));
-    for (const r of hurt) overtake(r, "injury", t?.results.find((x) => x.pid === pidOf(r)));
+  const pidOf = (r: NewsRow) => names.get(by.get(r.id)!.names[0] ?? "")?.pid; let hurt: HurtRow[] = [], notes: HurtNote[] = [];
+  if (env.STATS_DB) {
+    notes = (await env.STATS_DB.prepare("SELECT p.player_id pid, p.espn_id espn, p.name, t.abbr, p.team_espn_id team, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1").all<HurtNote>().catch(caught("news injuries")))?.results ?? [];
+    for (const r of rows) overtake(r, r.kind ?? "", notes.find((x) => x.pid === pidOf(r)));
+    const told = rows.filter((r) => r.kind === "injury").map((r) => ({ id: r.id, pids: by.get(r.id)!.names.map((k) => names.get(k)).filter((x) => x?.kind === "person" && x.pid != null).map((x) => x!.pid!) }));
+    const kept = new Map((same ? old.hurt ?? [] : []).map((h) => [h.pid, h.rec])), qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
+    for (const { n, story } of pickHurt(notes, told, await readNow(env, now), now)) {
+      const rec = kept.get(n.pid) ?? without(await teamNights(qk, seasonOf(now), n.espn, n.abbr).catch(caught("news record")) ?? []);
+      hurt.push({ pid: n.pid, espn: n.espn, name: n.name, team: n.team, back: backOn(n, now), rec, ...(story ? { story } : {}) });
+    }
+    hurt.sort((a, b) => soonest(a.back, now) - soonest(b.back, now));
   }
   const top = rows.slice(0, DRAWN), faces = facesFor(top.map((r) => ({ pic: r.pic, pid: pidOf(r) }))), want = faces.filter((x) => x !== null);
   if (want.length && env.STATS_DB) {
@@ -149,7 +159,15 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News> {
     const t = await env.STATS_DB.prepare("SELECT player_id pid, team_espn_id team, name_norm n FROM players WHERE active = 1 AND name_norm IN (SELECT value FROM json_each(?))").bind(JSON.stringify(said.map((q) => normName(q.who)))).all<{ pid: number; team: string | null; n: string }>().catch(caught("news quote posters"));
     for (const q of said) { const m = t?.results.filter((x) => x.n === normName(q.who)) ?? []; if (m.length === 1) q.face = { pid: m[0].pid, team: m[0].team }; }
   }
-  return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: said, drawn: drawn ?? undefined };
+  const told = rows.map((r): Told => { const own = by.get(r.id)!.itemIds.map((i) => items.results.find((x) => x.id === i)!).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), one = r.kind === "injury" && r.people?.length === 1 ? notes.find((x) => x.pid === pidOf(r)) : undefined;
+    return { id: r.id, sig: `${r.title}|${r.game ? r.what : ""}`, title: r.title, rumor: r.rumor, text: textOf(own, one ? `${one.c ?? ""} ${one.lc ?? ""}` : null) || r.what }; });
+  return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: said, drawn: drawn ?? undefined, hurt, lead: old?.lead, told };
+}
+/** Puts the written lines on the rows. A story that only repeats another one on the page is left out, when they are about the same player or team. */
+export function wordsOn(d: News, lines: Map<number, Line>): News {
+  const at = new Map(d.rows.map((r) => [r.id, r])), about = (r: NewsRow) => new Set([...(r.people ?? []), r.team ?? ""].filter(Boolean));
+  const rows = d.rows.filter((r) => { const o = at.get(lines.get(r.id)?.same ?? -1); return !o || lines.get(o.id)?.same === r.id && o.size < r.size || ![...about(r)].some((x) => about(o).has(x)); });
+  return { ...d, rows: rows.map((r) => { const l = lines.get(r.id); return l ? { ...r, head: l.head, why: l.why } : r; }) };
 }
 
 const SAVED = "news:page", EVERY = 5 * 60; // seconds
@@ -157,7 +175,11 @@ const SAVED = "news:page", EVERY = 5 * 60; // seconds
 export async function newsTick(env: Env, now = new Date()): Promise<boolean> {
   const at = Math.floor(+now / 1000), row = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(SAVED).first<{ value: string }>(), old = row ? (JSON.parse(row.value) as News & { at: number }) : null;
   if (old && at - old.at < EVERY - 20) return false;
-  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(SAVED, JSON.stringify({ at, ...(await newsData(env, now, old)) })).run();
+  const { told, ...d } = await newsData(env, now, old), save = async (lines: Map<number, Line>, lead?: number) => env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(SAVED, JSON.stringify({ at, ...d })).run().then(() => env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('news:next', ?)").bind(JSON.stringify({ at, ...wordsOn({ ...d, lead: lead ?? d.lead }, lines) })).run()); // the written lines are read by us before they are on the page
+  const has = await linesFor(env, told).catch(caught("news lines read")) ?? { lines: new Map<number, Line>(), missing: [] };
+  await save(has.lines); // first with what there is: writing takes a while, and the next tick must see that this one ran
+  const got = has.missing.length ? await writeLines(env, told.filter((t) => has.missing.includes(t.id)), d.rows.filter((r) => has.lines.has(r.id)).map((r) => ({ id: r.id, head: has.lines.get(r.id)!.head })), now).catch(caught("news lines")) : null;
+  if (got) await save((await linesFor(env, told)).lines, got.lead ?? undefined);
   return true;
 }
 /** What was saved. Never works it out here: before the first save the page says it has no stories. */

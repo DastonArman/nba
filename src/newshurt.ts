@@ -1,0 +1,62 @@
+/**
+ * "Who's hurt" on the News page (his pick "Sorted", Dec 29 2026): each hurt player in the news, when he is back, and his team's record without him.
+ * Half of an ordinary night's stories are injuries, and all a fan asks of them is who is back when. The injury report answers that, so no model is asked.
+ */
+import type { TeamNight } from "./gamelog";
+import { plain } from "./bigstories";
+import type { TeamsNow } from "./teamsnow";
+
+/** One line of the injury report (`injury_latest`), with who he is. */
+export interface HurtNote { pid: number; espn: string; name: string; abbr: string; team: string; status: string; c: string | null; lc: string | null; ra: string | null }
+export interface HurtRow { pid: number; espn: string; name: string; team: string; back: string; /** his team's record without him, "" when he has missed too few games */ rec: string; /** the story it came from, when there is one */ story?: number }
+
+const DAY = 86400_000, DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], N = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const num = (s: string) => (/^\d+$/.test(s) ? +s : N.indexOf(s.toLowerCase())), NUM = `(\\d+|${N.slice(1).join("|")})`, cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+/** A calendar day in New York, counted in days, so that two of them can be compared. */
+const dayOf = (t: number) => Math.floor(Date.parse(`${new Date(t).toLocaleDateString("en-US", { timeZone: "America/New_York" })} UTC`) / DAY);
+const say = (d: number) => new Date(d * DAY).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+/** When he is back, in a few words, from the newest note. Never a guess: with nothing to go on it says there is no date. */
+export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra">, now: Date): string {
+  const c = plain(n.c ?? ""), all = `${c} ${plain(n.lc ?? "")}`, none = "No date yet", ra = n.ra ? Date.parse(n.ra) : NaN, today = dayOf(+now), from = Number.isFinite(ra) ? dayOf(ra) : today;
+  if (/season-ending|(?:out|miss) (?:for )?the (?:rest|remainder) of the (?:\S+ )?season|out for the season/i.test(all)) return "Next season";
+  const month = /\b(?:(early|mid|late)(?:-| )?(?:to-(mid|late)(?:-| ))?)(January|February|March|April|May|June|July|August|September|October|November|December)\b/i.exec(c); if (month) return cap(`${month[1].toLowerCase()}${month[2] ? ` to ${month[2].toLowerCase()}` : ""} ${cap(month[3])}`);
+  const game = new RegExp(`\\b(${DAYS.join("|")})(?:'s|\\b)`, "i").exec(c), sure = /\b(questionable|doubtful|probable)\b/i.exec(c)?.[1].toLowerCase();
+  if (game && !/announced|said|recalled/i.test(c.slice(0, game.index))) {
+    // the named weekday on or after the report; one more than four days off is the game just played
+    const ahead = (DAYS.indexOf(game[1].toLowerCase()) - new Date(from * DAY).getUTCDay() + 7) % 7, d = from + (ahead <= 4 ? ahead : ahead - 7), when = d === today ? "tonight" : cap(game[1].toLowerCase());
+    if (d >= today) return sure === "questionable" ? `Maybe ${when}` : sure === "probable" ? `Likely ${when}` : sure === "doubtful" ? `Doubtful ${when}` : `Not ${when}`;
+    return sure ? "Day to day" : none;
+  }
+  const w = new RegExp(`${NUM}(?:\\s*(?:-to-|-|to)\\s*${NUM})?\\s+(?:more |additional )?(day|week|month)s?\\b`, "i").exec(c);
+  if (w) {
+    const unit = { day: 1, week: 7, month: 30 }[w[3].toLowerCase() as "day" | "week" | "month"], a = from + num(w[1]) * unit, b = w[2] ? from + num(w[2]) * unit : a, check = /re-?evaluat|re-?examin|updat|checked|at least|or longer/i.test(c);
+    return (check ? a : b) < today ? none : check || !w[2] ? `${say(a)} or later` : `${say(a)} to ${say(b).replace(say(a).split(" ")[0] + " ", "")}`;
+  }
+  return /day-to-day/i.test(all) ? "Day to day" : /week-to-week/i.test(c) ? "Week to week" : none;
+}
+/** His team's record in the games he missed; "" under three, where it says nothing. */
+export const without = (g: TeamNight[]): string => { const off = g.filter((x) => x.min === null); return off.length >= 3 && off.length < g.length ? `${off.filter((x) => x.m > 0).length}-${off.filter((x) => x.m < 0).length}` : ""; };
+
+const MOST = 8, FRESH = 3 * DAY, REGULAR = 1, STAR = 2.5;
+/** Something other than an injury keeps him out. */
+const OTHER = /\b(personal|illness|suspen\w+|rest(?:ing)? purposes|for rest|conditioning)\b/i;
+/**
+ * Who is in it: a player from one of the page's injury stories (every one a story is about alone; the regulars of a story about several), then the best players whose
+ * line in the injury report is newer than three days and who have missed a game. `worth` is points a night, from `readNow`. Best players first when there are too many.
+ */
+export function pickHurt(notes: HurtNote[], stories: { id: number; pids: number[] }[], teams: TeamsNow | null, now: Date): { n: HurtNote; story?: number }[] {
+  const men = new Map((teams?.teams ?? []).flatMap((t) => t.men.map((m) => [`${m.name}|${t.abbr}`, m] as const))), worth = (n: HurtNote) => men.get(`${n.name}|${n.abbr}`)?.worth ?? 0, by = new Map(notes.map((n) => [n.pid, n])), got = new Map<number, { n: HurtNote; story?: number }>();
+  for (const s of stories) for (const pid of s.pids) { const n = by.get(pid); if (n && !got.has(pid) && !OTHER.test(n.c ?? "") && (s.pids.length === 1 || worth(n) >= REGULAR)) got.set(pid, { n, story: s.id }); }
+  const rank = (a: { n: HurtNote }, b: { n: HurtNote }) => worth(b.n) - worth(a.n), news = [...got.values()].sort(rank);
+  const rest = notes.filter((n) => !got.has(n.pid) && n.ra && +now - Date.parse(n.ra) < FRESH && worth(n) >= STAR && (men.get(`${n.name}|${n.abbr}`)?.missed ?? 0) > 0 && !OTHER.test(n.c ?? "")).map((n) => ({ n })).sort(rank);
+  return [...news, ...rest].slice(0, MOST);
+}
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Soonest first, so the first name is the one who may play tonight. */
+export function soonest(back: string, now: Date): number {
+  if (/tonight/.test(back)) return /Not/.test(back) ? 2 : 0; if (/^(Maybe|Likely|Doubtful)/.test(back)) return 1; if (back === "Day to day") return 3; if (/^Not /.test(back)) return 4; if (back === "Week to week") return 14; if (back === "Next season") return 999;
+  const m = new RegExp(`\\b(${MONTHS.join("|")})[a-z]*\\b(?: (\\d+))?`).exec(back); if (!m) return 500;
+  const mo = MONTHS.indexOf(m[1]), d = m[2] ? +m[2] : /^Early/.test(back) ? 5 : /^Mid/.test(back) ? 15 : 25, y = now.getUTCFullYear() + (mo < now.getUTCMonth() - 5 ? 1 : 0);
+  return 5 + Math.max(0, (Date.UTC(y, mo, d) - +now) / DAY);
+}
