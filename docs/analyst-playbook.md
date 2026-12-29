@@ -13,7 +13,7 @@ Checked nightly by `src/kbplaybook.ts`. Rules are deterministic and cost $0. Res
 | P2 | A one-number metric is context with its rank, never the verdict. Pair it with another stat or an analyst quote. | PB_ONENUM |
 | P3 | On/off, net-on-court and plus-minus come with minutes or games and a noise note. Under ~2,000 min, that number is noisy. | PB_ONOFF |
 | P4 | Sample flags depend on stat type. These are rough points where the season starts to outweigh the prior. Regress in proportion, with no hard cutoff. Usage, drive rate and shot mix are fine after ~1 game. Team net rating needs ~10 games. Team 3P% needs ~58 games. Player shooting % is "small sample" until about a season. | PB_SAMPLE |
-| P5 | When the answer compares or evaluates scoring, use points per 75 (or 100) plus TS relative to league. A PPG figure relayed from an analyst is fine. Never invent per-75 numbers. | PB_SCORING |
+| P5 | When the answer compares or evaluates scoring, use points per 75 possessions, with his minutes a game beside it, plus TS relative to league (Daston's rule, Dec 29 2026). A PPG figure relayed from an analyst is fine. Never invent per-75 numbers. | PB_SCORING |
 | P6 | Call out hot shooting as possible luck or regression. Early team ratings mention schedule. | PB_LUCK |
 | P7 | Frame individual defensive impact numbers in team context, or say they are a muddy signal. | PB_DEFENSE |
 | P8 | The regular season is the base. A single playoff series is noise. Multi-year, opponent-adjusted playoff scoring does count. | PB_PLAYOFF |

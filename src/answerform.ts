@@ -2,10 +2,12 @@
  * Who has played best lately, from box scores: the candidates of a "top players over the last few weeks" answer, and the numbers its writer gets.
  * His pick "Add box scores" (Dec 29 2026), after a top 10 drawn only from who experts praised left out Barnes, Booker and Harden, all top 15 by their games.
  * The order is `gameScore` in `src/bestfive.ts`, the same rule as the night's five best, averaged over the window. A riser is measured against his own
- * games before the window (`best:season`, saved by `bestTick`). The score orders and is never printed: the writer gets minutes, points, rebounds, assists and TS%.
+ * games before the window (`best:season`, saved by `bestTick`). The score orders and is never printed: the writer gets minutes a game, then points, rebounds and assists per 75 possessions
+ * (players are compared per possession: CLAUDE.md), and TS%. A box score has no possessions, so his season's pace is used, as on his page.
  */
 import { gameScore, type Box, type Seen } from "./bestfive";
 import { BOX_V } from "./gamereport";
+import { PER } from "../stats/src/seasonmarks";
 
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 const FIELDS = ["pts", "fgm", "fga", "ftm", "fta", "oreb", "reb", "ast", "stl", "blk", "pf", "to"] as const;
@@ -38,7 +40,9 @@ export function formPicks(all: Form[]): { best: Form[]; risers: Form[] } {
   return { best, risers: all.filter((f) => !ids.has(f.id) && (f.up ?? 0) >= RISE).sort((a, b) => b.up! - a.up!).slice(0, RISERS) };
 }
 
-export interface Lately { since: string; games: number; best: (Form & { name: string; abbr: string })[]; risers: (Form & { name: string; abbr: string })[] }
+/** `pace`: possessions a minute this season, null before PBPStats has him. */
+type Named = Form & { name: string; abbr: string; pace: number | null };
+export interface Lately { since: string; games: number; best: Named[]; risers: Named[] }
 
 /** Read for one answer: the window's games (about 40 ms for two weeks) and each player's name and team today from the stats database. Null when there is nothing to say. */
 export async function formLately(qk: Q, qs: Q, season: string, since: string): Promise<Lately | null> {
@@ -49,15 +53,16 @@ export async function formLately(qk: Q, qs: Q, season: string, since: string): P
   if (rows.length < 8) return null; // a night or two of games is the night's five, not a stretch
   const { best, risers } = formPicks(formFrom(rows, (JSON.parse(saved[0]?.value ?? "{}").by ?? {}) as Seen)), ids = [...best, ...risers].map((f) => f.id);
   if (!ids.length) return null;
-  const who = new Map((await qs("SELECT p.espn_id id, p.name, t.abbr FROM players p LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.espn_id IN (SELECT value FROM json_each(?))", [JSON.stringify(ids)])).map((r) => [String(r.id), r]));
-  const named = (l: Form[]) => l.flatMap((f) => { const w = who.get(f.id); return w?.name ? [{ ...f, name: String(w.name), abbr: String(w.abbr ?? "") }] : []; });
+  const who = new Map((await qs(`SELECT p.espn_id id, p.name, t.abbr, (SELECT json_extract(vals,'$.OffPoss') * 1.0 / NULLIF(json_extract(vals,'$.Minutes'), 0) FROM stat_latest WHERE source = 'pbpstats' AND dataset = 'totals' AND season = ?2 AND phase = 'regular' AND split = 'player' AND entity_kind = 'player' AND entity_id = p.player_id) pace
+    FROM players p LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.espn_id IN (SELECT value FROM json_each(?1))`, [JSON.stringify(ids), season])).map((r) => [String(r.id), r]));
+  const named = (l: Form[]) => l.flatMap((f) => { const w = who.get(f.id); return w?.name ? [{ ...f, name: String(w.name), abbr: String(w.abbr ?? ""), pace: Number(w.pace) || null }] : []; });
   return { since, games: rows.length, best: named(best), risers: named(risers) };
 }
 
-const line = (f: Lately["best"][number]) => `${f.name}${f.abbr ? ` (${f.abbr})` : ""}: ${f.games} games, ${Math.round(f.min)} minutes, ${Math.round(f.pts)} points, ${Math.round(f.reb)} rebounds, ${Math.round(f.ast)} assists${f.ts == null ? "" : `, ${Math.round(f.ts)}% TS`}${(f.up ?? 0) >= RISE ? "; well above his own season before this" : ""}`;
-/** What the writer reads. Averages a game, whole numbers; the order says who played best, and the score behind it stays out. */
+const line = (f: Named) => { const k = f.pace ? PER / (f.min * f.pace) : null, per = (v: number) => Math.round(v * k!); return `${f.name}${f.abbr ? ` (${f.abbr})` : ""}: ${f.games} games, ${Math.round(f.min)} minutes a game${k ? `, per 75: ${per(f.pts)} points, ${per(f.reb)} rebounds, ${per(f.ast)} assists` : ""}${f.ts == null ? "" : `, ${Math.round(f.ts)}% TS`}${(f.up ?? 0) >= RISE ? "; well above his own season before this" : ""}`; };
+/** What the writer reads. Minutes a game and the rest per 75 possessions, whole numbers; the order says who played best, and the score behind it stays out. */
 export function formNotes(l: Lately): { title: string; text: string }[] {
-  const out = [{ title: `Who has played best since ${l.since}, by box score (${l.games} league games, best first; averages a game). A list of the best lately starts from these and from who experts praise; it is production, not impact or defense`, text: l.best.map((f, i) => `${i + 1}. ${line(f)}`).join("\n") }];
+  const out = [{ title: `Who has played best since ${l.since}, by box score (${l.games} league games, best first; per 75 possessions is about a star's full night, so read it with his minutes). A list of the best lately starts from these and from who experts praise; it is production, not impact or defense`, text: l.best.map((f, i) => `${i + 1}. ${line(f)}`).join("\n") }];
   if (l.risers.length) out.push({ title: `Playing well above their own season since ${l.since} (biggest jump first; not among the best above)`, text: l.risers.map(line).join("\n") });
   return out;
 }
