@@ -108,6 +108,16 @@ async function main() {
   // ---- the switch ----
   await env.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'accounts'").run(); ok((await go(env, path, v1)).status === 404 && (await (await go(env, "/login", v1)).text()).includes('name="pw"') && (await go(env, "/auth/google", v1, { method: "POST", body: "{}" })).status === 404, "switched off: no links, no Google, the old sign-in page"); ok((await chat(v1, "203.0.113.77")).status !== 403, "and asking is open again");
 
+  // ---- trying it out before it is on ----
+  { await env.DB.prepare("UPDATE jobs_settings SET value = 'try' WHERE key = 'accounts'").run(); const page = async (p: string, j = {}) => { const r = await go(env, p, j); return { s: r.status, t: await r.text(), r }; }, press = (j: Record<string, string>) => go(env, "/auth/google", j, { method: "POST", body: "{}" });
+    ok((await page("/login", v1)).t.includes('name="pw"') && (await press(v1)).status === 404 && (await chat(v1, "203.0.113.78")).status !== 403 && !(await page("/", v1)).t.includes("sg-"), "being tried: someone without a link sees the site as before, and can ask");
+    ok((await page(`/join/${"A".repeat(43)}`, v1)).s === 404 && (await press({ ...v1, "__Host-invite": "A".repeat(43) })).status === 404, "a made-up link opens nothing");
+    const made = await acc("/account/friends/link", { method: "POST", headers: jok, body: '{"seats":1}' }), link = new URL(((await made.json()) as any).url).pathname, t = { ...v1 }, j = await page(link, t); jar(j.r, t);
+    ok(made.status === 200 && (await (await acc("/account")).text()).includes("/account/friends"), "Daston has his Friends page while he tries it"); ok(j.s === 200 && !!t["__Host-invite"] && (await press({ ...t })).status === 200, "his link opens Google sign-in for whoever opened it");
+    const other = { ...t }, r = await signIn(t, "Trial Person"), id = await friendOf(req("/", t), env); ok(r.status === 302 && !!id && (await personById(env, id))!.state === "in" && (await page("/account", t)).s === 200, "that person signs in and has an account");
+    ok((await press(other)).status === 404 && (await page(link, { ...v1 })).s === 404 && (await press({ ...v1 })).status === 404, "the link is used up, so nobody else can sign in"); await erase(env, id!);
+    await env.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'accounts'").run(); }
+
   // ---- the pages ----
   { const r = await go(env, "/privacy", {}), h = await r.text(); ok(r.status === 200 && h.includes("<h1>Privacy</h1>") && h.includes("OpenAI or Anthropic") && h.includes("within 6 months") && !/@|mailto/.test(h.replace(/<(style|script)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ")), "the privacy page opens for anyone, with the switch off too, and shows no address"); }
   { const plain = () => page("Home", `${nav("games")}<p>x</p>`, { script: "const x=1;", link: "Tonight’s NBA games" }), h = await (await invited(await withSignIn(plain(), false), "invited")).text(), nonce = [...h.matchAll(/<script[^>]*nonce="([^"]+)"/g)].map((m) => m[1]);

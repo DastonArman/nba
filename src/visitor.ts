@@ -29,9 +29,9 @@ import { withPage } from "./withpage";
 import { teamPage } from "./teampage";
 import { friendRoutes } from "./account";
 import { friendOf } from "./auth";
-import { callback, googleReady, inviteCookie, SITE, standIn, standInPage, start, type GEnv } from "./google";
+import { callback, googleReady, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
-import { accountsOn, linkId, linkState, personById, type Person } from "./people";
+import { accountsMode, linkId, linkState, personById, type Person } from "./people";
 import { invited, signInPage, privacyPage, withSignIn } from "./signin";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
@@ -115,9 +115,15 @@ async function stopAsk(req: Request, env: VEnv, v: Visitor | null, g: Guest): Pr
 /** Whoever is signed in here as a friend, or null. Someone waiting is known but may only look. */
 interface Guest { on: boolean; person: Person | null }
 async function guestOf(req: Request, env: VEnv, url: URL): Promise<Guest> {
-  if (!googleReady(env, url) || !(await accountsOn(env).catch((e) => { console.warn("accounts switch not read:", e); return false; }))) return { on: false, person: null };
-  const id = await friendOf(req, env), p = id ? await personById(env, id) : null;
-  return { on: true, person: p && (p.state === "in" || p.state === "waiting") ? p : null };
+  const mode = googleReady(env, url) ? await accountsMode(env).catch((e) => { console.warn("accounts switch not read:", e); return "off" as const; }) : "off";
+  if (mode === "off") return { on: false, person: null };
+  const id = await friendOf(req, env), p = id ? await personById(env, id) : null, person = p && (p.state === "in" || p.state === "waiting") ? p : null;
+  return { on: mode === "on" || !!person || (await trying(req, env, url)), person };
+}
+/** While it is only being tried: whether this browser is opening, or has opened, a link of Daston's that still has a place. */
+async function trying(req: Request, env: VEnv, url: URL): Promise<boolean> {
+  const id = url.pathname.startsWith("/join/") ? await linkId(env.SESSION_SECRET, url.pathname.slice(6)) : await inviteOf(req, env);
+  return !!id && (await linkState(env, id)) === "ok";
 }
 const NEEDS_ACCOUNT = "Sign in to ask a question.", WAITING = "You can ask once Daston lets you in.";
 /** A visitor's menu ends in Sign in, a friend's in Account. Without an account, the page also holds the cards that ask for one. */
