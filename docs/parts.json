@@ -336,10 +336,10 @@
    "name": "Written explanation of a finished game",
    "kind": "answer",
    "state": "meets",
-   "checked": "2026-12-27",
+   "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners. Dec 29: read all 12 from Dec 27 in a row. Every split of a player's minutes adds up to the final margin (18 checked). What repeats: \"won Shamet's 23 minutes by 15 and lost the other 25 by 6\" and the like stood in the verdict or reasons of 10 of 12, three times in one; the writer is now told to use one.",
-   "next": "Read the Dec 28 and 29 ones: is there one minutes split at most, and what repeats now? A scoreless stretch (\"went 4:09 without a basket\") was in 4 of 12.",
+   "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners. Dec 29: read all 12 from Dec 27 in a row. Every split of a player's minutes adds up to the final margin (18 checked). What repeats: \"won Shamet's 23 minutes by 15 and lost the other 25 by 6\" and the like stood in the verdict or reasons of 10 of 12, three times in one; the writer is now told to use one. The four from Dec 28, read against their notes: one split each; scores, fast breaks and luck scores match. Fixed: a player's big number said again beside it (\"12 of 21\", \"12-of-21 shooting\"), and ranks written \"8 of 30\".",
+   "next": "Read the Dec 29 ones: what repeats now?",
    "files": ["src/gamestory.ts", "src/gamestoryview.ts"],
    "tests": ["scripts/story-test.ts"]
   },
@@ -956,6 +956,56 @@
    "proof": "Dec 29: run on the real database, 478 games in about a second. On the 12 games of Dec 27, given the men who really played, it picked the same favorite as today's margin in 11, 2 points apart on average."
   },
   {
+   "id": "award-odds",
+   "name": "Season awards: who is favored and how it moved",
+   "kind": "page",
+   "state": "not checked",
+   "checked": "2026-12-29",
+   "bar": 1,
+   "estimates": [
+    {
+     "what": "Before Dec 29 2026 there are at most seven days, from prices articles printed: often only the favorites, sometimes another book. The line between them is straight because nobody has the days between. Their chances use one usual cut (1.14), measured on six whole lists of Dec 18",
+     "since": "2026-12-29",
+     "ends": "Every day from Dec 29 on is DraftKings' whole list"
+    }
+   ],
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "One more feature area Deanna was interested in was current rankings/predictions for all end of season awards and their implied probabilities so she can track over time",
+     "about": "the ask"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1 One row each (card)",
+     "about": "the look, over a graph each and one award at a time"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Although I don't need to show Oct comparison as default on main view",
+     "about": "the list"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Daily, through your Mac (card)",
+     "about": "the source, over weekly articles"
+    }
+   ],
+   "next": "ESPN's list had no Defensive Player or Clutch Player odds on Dec 29: see whether they come back. Once a month of daily lines is in, look at whether a held thumb on the graph should read a day.",
+   "alarm": "Watchdog key award_odds_late: two days without odds from the Mac",
+   "files": [
+    "src/awards.ts",
+    "src/awardseed.ts"
+   ],
+   "pages": [
+    "/award",
+    "/api/ingest-awards"
+   ],
+   "tests": [
+    "scripts/awards-test.ts"
+   ]
+  },
+  {
    "id": "title-odds",
    "name": "Title chances from the betting line",
    "kind": "data",
@@ -1165,7 +1215,7 @@
      "ends": "Stays"
     }
    ],
-   "next": "Daston sees the real page. Then the other views he said yes to, one at a time: one player and all his teammates, his teammates' shots, the league list.",
+   "next": "Daston sees his teammates' shots on a real player page. Then the last view he said yes to: the league list.",
    "daston": [
     {
      "day": "2026-12-29",
@@ -1206,6 +1256,21 @@
      "day": "2026-12-29",
      "words": "All three (card)",
      "about": "ways in on a player's, a team's and a game's page, as recommended"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1. Points only, as it is (card)",
+     "about": "his own row beside each teammate, over a switch for shots, FTA and assists (recommended)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1. A table (card)",
+     "about": "his teammates' shots with and without him, over bars and a court, as recommended"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Should his teammates shots show as %s so it's easier to interpret than just numbers like 44 or 17",
+     "about": "that table, before it went live"
     }
    ]
   },

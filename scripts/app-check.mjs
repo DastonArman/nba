@@ -11,7 +11,7 @@ import { engine, launch } from "./browser.mjs";
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
-const P = { "/": file("home"), "/news": file("news"), "/hurt": file("hurt"), "/offline": file("offline/index"), "/ask": file("ask"), "/stats": file("stats"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
+const P = { "/": file("home"), "/news": file("news"), "/hurt": file("hurt"), "/offline": file("offline/index"), "/ask": file("ask"), "/stats": file("stats"), "/award/mvp": file("award"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const WEEK = JSON.parse(readFileSync(`${dir}/week.json`, "utf8"));
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
 let noweek = false, grow = "", told = [], asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, extra = "", posts = [];
@@ -169,6 +169,8 @@ const tests = {
     await p.locator("#hu li button").first().click(); ok(await p.isVisible("#sheet .src"), "a hurt player opens his story"); await p.keyboard.press("Escape"); await p.waitForTimeout(400);
     await t.tab("Ask"); await t.at("/ask"); await p.click('#modes [data-m="deep"]'); ok(await p.getAttribute('#modes [data-m="deep"]', "aria-pressed") === "true", "Ask's buttons work");
     await p.goBack(); ok(await t.at("/news") && await t.on() === "News" && await p.isVisible("#hu"), "going back brings the page as it was left");
+    await t.tab("Stats"); await t.at("/stats"); await p.click('.sw button:has-text("Awards")'); ok(await p.locator(".a1 li").count() === 7, "the awards open on the Stats tab"); await p.locator(".a1 a").first().click(); ok(await t.at("/award/mvp") && await t.same() && await p.locator(".ac svg:visible").count() === 1, "an award opens without a reload, one graph drawn"); await p.click(".back"); ok(await t.at("/stats") && await p.isVisible(".a1"), "and back leads to the awards, not the teams"); await t.tab("News"); await t.at("/news");
+    await t.tab("Ask"); await t.at("/ask"); await p.goBack(); await t.at("/news");
     await p.goForward(); ok(await t.at("/ask") && await t.same(), "forward works too");
     await p.reload(); ok(await t.at("/ask"), "a reload stays on the page"); await p.goBack(); ok(await t.at("/news") && await p.isVisible("#hu"), "back still works after a reload"); await t.done();
   },

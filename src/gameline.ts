@@ -26,7 +26,7 @@ const lum = (h: string) => rgb(h).map((v) => v / 255).map((v) => (v <= 0.03928 ?
 export const onWhite = (h: string) => 1.05 / (lum(h) + 0.05);
 /** A pale team color, darkened just until a thin line of it reads on white (3 to 1). */
 export function readable(h: string, contrast = 3): string { let v = rgb(h); while (onWhite(hex(v)) < contrast) v = v.map((x) => x * 0.95); return hex(v); }
-const apart = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+export const apart = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
 /** Two teams in nearly the same color: the visitor wears its second one, or near-black or gray when that is missing (games saved before Dec 27 2026) or no easier to tell apart. */
 export function inks(home: LineTeam, away: LineTeam): { home: string; away: string } {
   const h = readable(home.color), a = readable(away.color); if (apart(h, a) >= 90) return { home: h, away: a };

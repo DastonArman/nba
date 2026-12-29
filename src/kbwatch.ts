@@ -1,3 +1,4 @@
+import { awardsLate } from "./awards";
 import { pageTimes, slowPages } from "./phone";
 import { potRows, pots, potWarnings } from "./spend";
 import type { NamesCheck } from "./namelist";
@@ -226,6 +227,10 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
 
   // 13. pages that open slowly on his and her phones (src/phone.ts). Script errors there go straight to the guard
   const times = await pageTimes(env, t); checks.page_times = times; alerts.push(...slowPages(times));
+
+  // 14. the award odds come from his Mac once a day (src/awards.ts); a day that isn't read can't be read later
+  const late = await awardsLate(env, new Date(t * 1000)); checks.award_odds_days = late;
+  if (late !== null && late >= 2) alerts.push({ key: "award_odds_late", msg: `No award odds from the Mac for ${late} days, and missed days can't be filled in later`, fix: "On the Mac: python3 -I ~/ClaudeNBA/speaker-fix/pipe/ops/award_odds.py prints why. If ESPN now refuses the Mac, tell Daston; don't work around it." });
 
   const at = new Date(t * 1000).toISOString();
   const rep = { at, alerts, fixed, checks };

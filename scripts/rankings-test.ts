@@ -5,6 +5,7 @@ import { EARLY_V, REPORT_V } from "../src/gamereport";
 import { FONT_PATH, fontFile } from "../src/font";
 import { STRIP_WIDTHS } from "../src/charts";
 import { notesOf, placed, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
+import { awardsNow } from "./award-world";
 import { buildPeople, mapSpots, peopleTick, plainKey, readPeople, statsHtml, statsPage } from "../src/statspage";
 import { listsOf, missing, returning } from "../src/ranklists";
 import { sideOn, teamRatings } from "../src/teamrating";
@@ -143,7 +144,7 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   const f = process.argv.indexOf("--html");
   if (f > 0) {
     const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, data = process.argv[f + 2] ? JSON.parse(fs.readFileSync(process.argv[f + 2], "utf8")) : c;
-    fs.writeFileSync(process.argv[f + 1], (await statsHtml(data, process.argv[f + 3] ? JSON.parse(fs.readFileSync(process.argv[f + 3], "utf8")) : people, ...made(data)).text()).replaceAll(FONT_PATH, font));
+    fs.writeFileSync(process.argv[f + 1], (await statsHtml(data, process.argv[f + 3] ? JSON.parse(fs.readFileSync(process.argv[f + 3], "utf8")) : people, ...made(data), await awardsNow()).text()).replaceAll(FONT_PATH, font));
   }
   console.log(fails ? `${fails} of ${n} failed` : `rankings: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();

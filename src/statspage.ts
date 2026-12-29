@@ -7,6 +7,7 @@
  * The map puts every team at its real points per 100 possessions, a point the same distance both ways, so the dots never move: only the letters beside them do (`mapSpots`).
  * Nothing is worked out when the page opens: the teams are the saved rankings (src/rankings.ts), the names and the best players are saved once an hour (`peopleTick`). $0: database reads.
  */
+import { AWARD_CSS, awardList, readAwards, type Awards } from "./awards";
 import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth, valueMark } from "./charts";
 import { readable } from "./gameline";
 import { regularMinutes } from "../stats/src/seasonmarks";
@@ -147,13 +148,13 @@ const E=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot
 const look=()=>{const t=q.value.trim().toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f.'’]/g,"");r.hidden=!t;b.hidden=!!t;if(!t)return;const m=[];for(const f of F)if((" "+f[0]).includes(" "+t)){m.push(f);if(m.length>7)break}
 r.innerHTML=m.length?m.map(f=>'<a href="'+f[4]+'"><i class="td" style="background:'+f[3]+'"></i>'+E(f[1])+"<small>"+E(f[2])+"</small></a>").join(""):"<p>Nobody by that name. Try a last name.</p>"};
 q.addEventListener("input",look);if(q.value)look();
-const sw=[...b.querySelectorAll(".sw button")],pn=[...b.querySelectorAll(".pn")];const turn=i=>{sw.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));pn.forEach((p,j)=>{p.hidden=i!==j})};sw.forEach((x,i)=>x.addEventListener("click",()=>{turn(i);try{sessionStorage.setItem("stats:who",String(i))}catch(e){}}));try{if(sessionStorage.getItem("stats:who")==="1")turn(1)}catch(e){}
+const sw=[...b.querySelectorAll(".sw button")],pn=[...b.querySelectorAll(".pn")];const turn=i=>{sw.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));pn.forEach((p,j)=>{p.hidden=i!==j})};sw.forEach((x,i)=>x.addEventListener("click",()=>{turn(i);try{sessionStorage.setItem("stats:who",String(i))}catch(e){}}));try{const k=+sessionStorage.getItem("stats:who");if(k&&sw[k])turn(k)}catch(e){}
 const bp=$("bp");if(bp){const A=[...bp.children,...$("bt").content.children],be=$("be"),bs=[...$("bs").children];let L=A,n=bp.children.length;const io=new IntersectionObserver(e=>{if(!e.at(-1).isIntersecting||n>=L.length)return;bp.append(...L.slice(n,n+${TOP}));n+=${TOP};io.unobserve(be);io.observe(be)},{rootMargin:"0px 0px 1600px"});io.observe(be);
 bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));const at=r=>+r.dataset.o.split(",")[i];L=A.slice().sort((a,b)=>at(a)-at(b));n=${TOP};for(const r of A)r.querySelector(".rk").textContent=r.dataset.o.split(",")[i];bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)}))}
 const mp=$("mp"),ms=$("ms");if(mp)mp.addEventListener("click",e=>{let best=null,d=1e9;for(const g of mp.querySelectorAll("g[data-a]")){const c=g.lastElementChild.getBoundingClientRect();if(!c.width)continue;const k=Math.hypot(c.x+c.width/2-e.clientX,c.y+c.height/2-e.clientY);if(k<d){d=k;best=g.dataset.a}}
 if(!best||!S[best])return;for(const g of mp.querySelectorAll("g[data-a]"))g.classList.toggle("on",g.dataset.a===best);ms.innerHTML=S[best]})}`;
 
-export function statsHtml(d: Awaited<ReturnType<typeof readRankings>>, p: People | null, now: TeamsNow | null = null, odds: TitleOdds | null = null): Response {
+export function statsHtml(d: Awaited<ReturnType<typeof readRankings>>, p: People | null, now: TeamsNow | null = null, odds: TitleOdds | null = null, awards: Awards | null = null): Response {
   const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []);
   const teamOf = (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" });
   const names = p?.teams ?? [...ranked.values()].map((t) => [t.abbr, t.name] as [string, string]);
@@ -161,7 +162,7 @@ export function statsHtml(d: Awaited<ReturnType<typeof readRankings>>, p: People
     ...(p?.players ?? []).map(([espn, name, abbr]) => { const t = teamOf(abbr), short = shortName(name); return [plainKey(short === name ? name : `${name} ${short}`), name, t.name, t.color, playerHref(espn)] as [string, string, string, string, string]; })];
   const teams = teamsPart(d, now, odds);
   return page("Stats", `${nav("stats")}<h1>Stats</h1><label class="fd">${ICON.find}<input type="search" id="fq" placeholder="Player or team" aria-label="Find a player or team" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label><div class="fr" id="fr" hidden></div>
-<div id="sb"><div class="sg sw" role="group" aria-label="Teams or players"><button type="button" aria-pressed="true"><span>Teams</span></button><button type="button" aria-pressed="false"><span>Players</span></button></div>
-<div class="pn">${teams.html}</div><div class="pn" hidden>${playersPart(p, teamOf)}</div></div>`, { css: CSS, script: script(find, teams.reads) + RANK_JS, about: "Every team and player, and how the league stands" });
+<div id="sb"><div class="sg sw" role="group" aria-label="What to show"><button type="button" aria-pressed="true"><span>Teams</span></button><button type="button" aria-pressed="false"><span>Players</span></button>${awards ? `<button type="button" aria-pressed="false"><span>Awards</span></button>` : ""}</div>
+<div class="pn">${teams.html}</div><div class="pn" hidden>${playersPart(p, teamOf)}</div>${awards ? `<div class="pn" hidden>${awardList(awards)}</div>` : ""}</div>`, { css: CSS + (awards ? AWARD_CSS : ""), script: script(find, teams.reads) + RANK_JS, about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, men, odds] = await Promise.all([readRankings(env, now), readPeople(env, now), readNow(env, now), readTitleOdds(env, now)]); return statsHtml(d, p, men, odds); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, men, odds, awards] = await Promise.all([readRankings(env, now), readPeople(env, now), readNow(env, now), readTitleOdds(env, now), readAwards(env, now)]); return statsHtml(d, p, men, odds, awards); };
