@@ -1,6 +1,6 @@
 /** A question that dies must never stay "running", and a busy library must not kill it (run 68, Dec 26 2026). Run: npm run test:stuck */
 import { closeStuck, ensureChat, recentQuestions, runChat, runStatus } from "../src/chat";
-import { titleWords } from "../src/kbtools";
+import { fuseSegments, titleWords } from "../src/kbtools";
 import { steadyDb } from "../src/steady";
 import { spendDb } from "./fixtures/spend-db";
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", m, x); } };
@@ -38,6 +38,11 @@ async function main() {
   { const base = env.DB, f = flaky(base, /UPDATE chat_runs SET status=\?, answer/, 2), e: any = { DB: f.db }, out: any[] = [];
     await runChat(e, { id: "daston", name: "D", team: "" }, { question: "Is Dolan cheap?" }, (o) => out.push(o));
     const r = await base.prepare("SELECT status, error FROM chat_runs ORDER BY id DESC LIMIT 1").first(); ok(r.status === "error" && f.st.hits === 2 && out.at(-1).t === "error", "a failed question is saved as failed even when the first saves are refused", r); }
+  { // a ranking model that never answers used to cost the whole search: it had 12 s of its own inside a 15 s search (one of four searches for a Bulls question was dropped, run 122, Dec 28 2026)
+    const seg = (id: number) => ({ id, item_id: id, text: `turn ${id}`, speaker: `S${id}`, probably: 0, start_s: 0, title: "t", url: null, published_at: "2026-12-01", show: "s" }), kw = [1, 2, 3].map((n) => ({ passage_id: n, seg_id: n, text: `turn ${n}`, via: "kw" as const })), asked: string[] = [];
+    const db = { prepare: (q: string) => ({ bind: () => ({ all: async () => ({ results: /FROM segments sg JOIN items/.test(q) ? [1, 2, 3].map(seg) : [] }), first: async () => null, run: async () => ({ meta: { changes: 1 } }) }) }) }, e = (ai: any): any => ({ DB: { ...db, batch: async (l: any[]) => l.map(() => ({ results: [], meta: { changes: 1 } })) }, AI: { run: (m: string) => { asked.push(m); return ai; } } }), lists = { kw, vec: [], kwS: [], vecS: [] };
+    for (const v of ["gpt50", "bge"] as const) { const t = Date.now(), r = await fuseSegments(e(new Promise(() => undefined)), "bulls bench", { results: [] }, null, lists, 16, new Set(), v, t + 60); ok(r.map((x: any) => x.segment_id).join() === "1,2,3" && Date.now() - t < 1000, `${v}: a ranking that never comes back leaves the plain order, in time`, [r.length, Date.now() - t]); }
+    const before = asked.length, late = await fuseSegments(e(null), "bulls bench", { results: [] }, null, lists, 16, new Set(), "gpt50", Date.now() - 1); ok(late.length === 3 && asked.length === before, "no time left: the paid ranking isn't asked for"); }
   console.error = quiet; console.warn = warn;
   console.log(fails ? `${fails} of ${n} FAILED` : `stuck: ${n}/${n} ok`); process.exit(fails ? 1 : 0);
 }

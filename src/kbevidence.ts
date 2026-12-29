@@ -58,7 +58,7 @@ async function turnHits(env: Env, specs: { seg: number; quote?: string }[]): Pro
 }
 
 /** withCoverage = false when the caller only wants the hits: an answer runs up to eight of these at once, and each count reads every position. */
-export async function getEvidence(env: Env, a: Record<string, any>, withCoverage = true): Promise<unknown> {
+export async function getEvidence(env: Env, a: Record<string, any>, withCoverage = true, /** ms the caller waits before it gives the search up: the ranking stops 2.5 s before that, and the hits come back in plain order */ waits = Infinity): Promise<unknown> {
   const query = String(a.query ?? "").trim().slice(0, 300); if (!query) throw new Error("query is required");
   const limit = Math.min(Math.max(Math.floor(+a.limit || 8), 3), 10);
   const filt = { show: a.show ? String(a.show) : undefined, since: a.since ? String(a.since) : undefined, speaker: a.speaker ? String(a.speaker) : undefined };
@@ -79,7 +79,7 @@ export async function getEvidence(env: Env, a: Record<string, any>, withCoverage
   // 1. passages + keyword turns, fused and AI-reranked (existing pipeline); runs while the position/entity work below proceeds
   const rerankP = tick("rerank", (async () => {
     const segS = pl.speakers.length ? await searchSegments(env, { query, ...filt, speaker: pl.speakers[0], limit: 10 }) : null;
-    return fuseSegments(env, query, seg, segS, pl, 16, excl, variant);
+    return fuseSegments(env, query, seg, segS, pl, 16, excl, variant, T0 + waits - 2500);
   })());
   if (filt.speaker && posIds.length) { const ok = new Set((await env.DB.prepare("SELECT id FROM positions WHERE id IN (SELECT value FROM json_each(?)) AND lower(speaker) LIKE ?").bind(JSON.stringify(posIds), like(filt.speaker)).all<{ id: number }>()).results.map((r) => r.id)); posIds = posIds.filter((id) => ok.has(id)); }
   let counter: any[] = [], entityInfo: any = null;
