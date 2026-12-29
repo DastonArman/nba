@@ -329,7 +329,7 @@ async function runPack(env: Env, o: { question: string; follow?: Follow | null; 
   const [found, web] = await Promise.all([researchFor(env, pl.plan, o.question), webFor(env, pl.plan, o.question)]);
   let pack = found; if (web?.passages.length) { pack.passages.push(...web.passages); pack.plan.offcourt = true; } if (web) { pl.usd += web.usd; o.trace.push({ step: "web", ms: web.ms, usd: web.usd, found: web.found, stories: web.passages.map((p) => [p.speaker, p.link, p.text]), videosSeen: web.seen, ...(web.error ? { error: web.error } : {}) }); }
   if (o.follow) pack.talk = o.follow.note;
-  o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]) });
+  o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]), ...(pack.more ? { more: pack.more } : {}) }); pl.usd += pack.more?.usd ?? 0;
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   if (o.modes) { const lines = nuggetsOf(pack.passages, 6, aboutWords(pack.subjects)); if (lines.length) o.send({ t: "nuggets", d: lines }); }
   o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });

@@ -41,11 +41,24 @@ export const switchOn = async (env: Env, key: string, question: string) => { con
 /** chat_own: 1 = on, "test" = only for [selftest] questions, anything else = off. */
 export const extrasOn = async (env: Env, ver = "", question = ""): Promise<Pick<Plan, "byPlayer" | "quick" | "change" | "own" | "offcourt">> => ({ offcourt: !ver && (await switchOn(env, "chat_offcourt", question)), own: !ver && ["1", ...(question.startsWith("[selftest]") ? ["test"] : [])].includes(String(await getSetting(env, "chat_own"))), byPlayer: /^deepw[nqc]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1"), change: ver.startsWith("deepwc") || (!ver && (await getSetting(env, "chat_change")) === "1") });
 export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
-  team = teamFor(question, team);
+  team = teamFor(question, team); const reach = deep && (await switchOn(env, "chat_reach", question));
   try {
     const { data, usd } = await within(PLAN_MS, callHaiku(env, deep ? DEEP_PLAN_SYSTEM : PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}\nQuestion: ${question}`, deep ? DEEP_PLAN_SCHEMA : PLAN_SCHEMA));
-    return { plan: { ...cleanPlan(data, question), deep, wide: deep && wide }, usd, fallback: false };
+    return { plan: { ...cleanPlan(data, question, reach), deep, wide: deep && wide, ...(reach ? { reach } : {}) }, usd, fallback: false };
   } catch { return { plan: { ...planFallback(question), deep, wide: deep && wide }, usd: 0, fallback: true }; }
+}
+
+const MORE_SYSTEM = `You help research one NBA question in a library of podcast transcripts and newsletters. A first round of searches has run. You see the question, those searches, and one line for each of the best passages found so far.
+Say what the question asks that these passages do not yet answer, then write up to 3 new searches for exactly that: 4 to 10 words each, phrased the way a host would say it out loud, each on a different gap. Use the names and the specific things the passages mention when that helps (a player, a lineup, a change they keep coming back to). Never repeat a search already run or reword one. If the passages already answer every part of the question, return no searches.`;
+const MORE_SCHEMA = { type: "object", additionalProperties: false, required: ["missing", "queries"], properties: { missing: { type: "string" }, queries: { type: "array", items: { type: "string" } } } };
+const MORE_MS = 7000;
+/** A second round of searches, written after the first results are read (his card, Dec 29 2026: "Free fixes plus a second search", about 0.3 cents an answer). The first round is written blind, so its searches reword each other. */
+export async function moreSearches(env: Env, question: string, plan: Plan, found: string[]): Promise<{ queries: string[]; usd: number; missing?: string }> {
+  try {
+    const { data, usd } = await within(MORE_MS, callHaiku(env, MORE_SYSTEM, `Today is ${today()}.\nQuestion: ${question}\n\nSearches already run:\n${plan.queries.map((q) => `- ${q}`).join("\n")}\n\nBest passages so far:\n${found.slice(0, 60).map((x) => `- ${x.slice(0, 220)}`).join("\n")}`, MORE_SCHEMA));
+    const ran = new Set(plan.queries.map((q) => q.toLowerCase().trim()));
+    return { queries: (Array.isArray(data?.queries) ? data.queries : []).map((q: unknown) => String(q).trim().slice(0, 120)).filter((q: string) => q.length > 8 && !ran.has(q.toLowerCase())).slice(0, 3), usd, missing: String(data?.missing ?? "").slice(0, 300) };
+  } catch (e) { console.warn("second round of searches failed", String(e).slice(0, 200)); return { queries: [], usd: 0 }; }
 }
 
 export async function researchFor(env: Env, plan: Plan, question = "", rerank?: string): Promise<AnswerPack> {
@@ -54,7 +67,8 @@ export async function researchFor(env: Env, plan: Plan, question = "", rerank?: 
   const pack = await within(RESEARCH_MS, buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
-    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(rerank ? { rerank_variant: rerank } : o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false, SEARCH_MS))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
+    more: plan.reach && question ? (found) => moreSearches(env, question, plan, found) : undefined,
+    search: async (query, o) => ((await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(plan.reach ? { per_show: 3 } : {}), ...(rerank ? { rerank_variant: rerank } : o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false, SEARCH_MS))) as any).hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })),
   }));
   // extras: an answer never waits long on them or fails because of them
   const extra = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
