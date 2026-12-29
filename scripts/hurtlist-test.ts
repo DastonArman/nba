@@ -17,6 +17,7 @@ ok(["Wembanyama", "Dončić|Doncic", "Leonard", "Curry", "Edwards"].every((x, i)
 ok(/4-10<i>12-7 with him<\/i>/.test(row("Stephen Curry")) && row("Stephen Curry").includes("Right elbow soreness, Dec 16 to 26") && row("Stephen Curry").includes("bone bruise and is considered day-to-day"), "his card: the record, his other injury, the report's words");
 ok(!v.includes("is considered day-to-day") && row("Stephen Curry", v).includes("Latest report"), "a visitor gets when the report was, never ESPN's sentence");
 ok(row("Jimmy Butler III").includes("Not yet this season") && !row("Jimmy Butler III").includes("with him<"), "a man who hasn't played has no record with him");
+{ const shown = h.replace(/<template[\s\S]*?<\/template>/g, ""), n = (re: RegExp) => (shown.match(re) ?? []).length; ok(n(/<image href="\/f\//g) <= 20 && n(/<image data-f="\/f\//g) > 60, "only the first faces load with the page: the site stops an address asking for 100 things in 10 seconds", [n(/<image href="\/f\//g), n(/<image data-f="\/f\//g)]); }
 ok(!/undefined|NaN|null/.test(h + v) && renderHurt(null, now, true).includes("hasn’t loaded yet"), "nothing missing on the page, and one before the first save");
 ok(renderHurt({ ...d, seen: "2026-12-28T20:00:00Z" }, now, true).includes("as of Monday, 3:00 PM"), "an old report says its day");
 const wed = d.men.map((m, i) => (i ? m : { ...m, c: "X (knee) is questionable for Wednesday's game." })); ok(renderHurt({ ...d, men: wed }, now, true).includes("May play the next game"), "two different days: the group names neither");
