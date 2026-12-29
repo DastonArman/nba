@@ -244,7 +244,7 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: bool
     ...r.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${say(x.text)}`)),
     outRows(r.out, g),
     ...r.watch.map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)),
-    ...r.players.map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}`, x.call)),
+    ...r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}`, x.call)), // whatever a saved read holds, a man listed out above never gets a line about his night
   ].join("");
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
