@@ -44,6 +44,16 @@ Check a new screen, picture or sentence against this before showing it. Quotes a
 
 No yellow: Deanna laughed at the yellow bars, and he picked soft gray for the last labels.
 
+## Numbers
+
+| Kind | Looks like |
+| --- | --- |
+| A percentile | **97th** on its color, blue is low and orange is high. One line above the first one says what it means |
+| A place | **#8** on its color. #1 is always best |
+| A real number | plain ink with its unit: 28 points, 38%, +5.9. Never on a color |
+
+His pick, Dec 29 2026. Never mix them: a percentile has no % sign, and a place is never "8th" beside percentiles.
+
 ## Type and layout
 
 - One typeface, Wix Madefor Display, 14 px or larger. No all caps.

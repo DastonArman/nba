@@ -1,5 +1,5 @@
 import { ESPN, parseRoster, parseTeams } from "./espn";
-import { fillPlayerTeams, parseCoach, saveCoaches, type Coach } from "./teamhist";
+import { fillPlayerTeams, FIRST_SEASON, parseCoach, saveCoaches, type Coach } from "./teamhist";
 import { markUnresolved, upsertRoster, upsertTeams } from "./registry";
 import { sha } from "./norm";
 import { runInjuries } from "./injuries";
@@ -15,7 +15,8 @@ import { runDarko, seedDarkoMetrics } from "./darko";
 import { runEpm, seedEpmMetrics } from "./epm";
 import { queryPlayer, queryHistory } from "./query";
 import { seedTiers } from "./derive";
-import { runPbpTeams, runPbpLineups } from "./team";
+import { fillPastTeams, runPbpTeams, runPbpLineups } from "./team";
+import { runSeasonMarks, runTeamMarks } from "./seasonmarks";
 import { queryTeam } from "./teamquery";
 import { fetchRetry } from "./retry";
 import { catchUp } from "./daily";
@@ -110,6 +111,9 @@ export function etDate(offsetDays: number, now = Date.now()): string {
 
 /** Between the hourly runs, only the injury report: most stars are ruled in or out in the last hour before tip. */
 const LATE_NEWS = "15,30,45 0-4,16-23 * * *";
+/** Every season before this one that PBPStats has. */
+const pastSeasons = () => seasonRange(FIRST_SEASON, currentSeason()).slice(0, -1);
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const u = new URL(req.url);
@@ -171,6 +175,8 @@ export default {
     if (u.pathname === "/run/past-plays") return json(await fillPast(env, getJson, { max: Math.min(60, +(u.searchParams.get("max") ?? 10)) }));
     if (u.pathname === "/run/skills") return json(await runSkills(env));
     if (u.pathname === "/run/shot-maps") return json(await runShotMaps(env));
+    if (u.pathname === "/run/past-teams") return json(await fillPastTeams(env, getJson, pastSeasons()));
+    if (u.pathname === "/run/season-marks") return json({ players: await runSeasonMarks(env), teams: await runTeamMarks(env) });
     if (u.pathname === "/run/quotes") return json(await fillQuotes(env, getText, Math.min(40, +(u.searchParams.get("max") ?? 25))));
     if (u.pathname === "/run/check-minutes") return json(await crossCheckMinutes(env.DB, u.searchParams.get("season") ?? currentSeason(), u.searchParams.get("phase") === "playoffs" ? "playoffs" : "regular", new Date().toISOString(), true));
     if (u.pathname === "/status") {
@@ -202,5 +208,7 @@ export default {
     await safe(() => fillPlayerTeams(env, getJson)); // last: up to 4 seasons of 30 requests while the past is being filled, then once a week
     await safe(() => runSkills(env)); // the shot model's score for each new final; 1,500 games a run while it works through past seasons
     await safe(() => runShotMaps(env)); // each player's shots on the floor, again when there are new finals
+    await safe(() => fillPastTeams(env, getJson, pastSeasons())); // nothing left to ask for once every past season is saved
+    await safe(() => runSeasonMarks(env)); await safe(() => runTeamMarks(env)); // each player's percentiles and each team's places by season, again when the totals change
   },
 };
