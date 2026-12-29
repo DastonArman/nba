@@ -26,23 +26,25 @@ const starList = (l: Star[]) => l.map((s) => (s.playing === "out" ? `<s>${esc(s.
 const nameOf = (who: string) => esc(who[0].toUpperCase() + who.slice(1));
 
 type Marked = Partial<Record<string, number>>;
-/** What was tapped, as this person sees it: their own tap first, then the other one's, 0 = nobody. So a tap always changes what the person tapping sees. */
-const said = (taps: Marked = {}, who: string | null) => (who ? taps[who] || Object.entries(taps).find(([w, t]) => w !== who && t)?.[1] || 0 : 0);
-/** Whether a game's ball is orange: what was tapped, or our pick when nobody has. A visitor sees our picks alone. */
+/** The tap that counts: the last one, whoever made it, so Daston and Deanna always see the same list (his pick "Last tap counts", Dec 29 2026). `taps` come oldest first (src/taps.ts). */
+const newest = (taps: Marked = {}) => Object.entries(taps).filter(([, t]) => t).at(-1);
+/** The same as a number: 1 = watch, -1 = not for us, 0 = nobody tapped, or a visitor is looking. */
+const said = (taps: Marked | undefined, who: string | null) => (who ? newest(taps)?.[1] ?? 0 : 0);
+/** Whether a game's ball is orange: the last tap, or our pick when nobody has tapped. A visitor sees our picks alone. */
 export function lit(pick: boolean, taps: Marked | undefined, who: string | null): boolean { const t = said(taps, who); return t ? t === 1 : pick; }
 /** The ball on a finished night's game someone wanted to watch, as a record and not a button. Only for someone signed in: a visitor never sees it, so callers pass no taps for one. */
 export function marks(taps: Marked = {}): string {
-  const l = Object.entries(taps).filter(([, t]) => t === 1).map(([w]) => nameOf(w));
-  return l.length ? `<span class="tap mks"><span class="hit"><i role="img" aria-label="Wanted to watch">${lionMark}</i><em>${l.length > 1 ? "Both" : l[0]}</em></span></span>` : "";
+  const l = newest(taps);
+  return l?.[1] === 1 ? `<span class="tap mks"><span class="hit"><i role="img" aria-label="Wanted to watch">${lionMark}</i><em>${nameOf(l[0])}</em></span></span>` : "";
 }
 /** A visitor's ball. It marks nothing, but a tap says so: Deanna's home screen app wasn't signed in, and "just nothing happened" (Daston, Dec 29 2026). */
 const VISITOR_BALL = opens("hit", `<i role="img" aria-label="Worth watching">${lionMark}</i>`, "Worth watching", `<p>An orange ball marks a game worth watching.</p><p>To mark games yourself, <a href="/login">sign in</a> first.</p>`);
 /** The ball of a row and what LIST_JS needs to draw and save it. `ours` = orange if nobody taps. `who` = the signed-in person; a visitor gets a ball on our picks that only explains itself, and no names. */
 function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null): { cls: string; attrs: string; html: string } {
   if (!who) return ours ? { cls: " lit vm", attrs: "", html: `<span class="tap">${VISITOR_BALL}</span>` } : { cls: "", attrs: "", html: "" };
-  const taps = today?.taps.get(g.id) ?? {}, other = Object.entries(taps).find(([w, t]) => w !== who && t), on = lit(ours, taps, who);
+  const taps = today?.taps.get(g.id) ?? {}, last = newest(taps), other = newest({ ...taps, [who]: 0 }), on = lit(ours, taps, who); // data-v: this person's tap, 0 once the other one has tapped after it; data-x: what is left if theirs is taken back
   return { cls: ` vt${on ? " lit" : ""}${g.state === "post" ? " fin" : ""}`, html: `<span class="tap"><button type="button" data-tap aria-pressed="${on}" aria-label="${esc(`${nick(g.away)} vs ${nick(g.home)}`)}: worth watching"${on ? ' class="hit"' : ""}><i>${lionMark}</i><em></em></button></span>`,
-    attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${taps[who] ?? 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-b="${today?.big?.has(g.id) ? 1 : 0}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
+    attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${last?.[0] === who ? last[1] : 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-b="${today?.big?.has(g.id) ? 1 : 0}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
 }
 /** One game that hasn't started: a line for each team, home on the bottom. */
 function row(g: GameRow, first: boolean, today: Today | null, who: string | null, night: number): string {
@@ -141,7 +143,7 @@ const rest=({x,p})=>x==="0"?p==="1":x==="1",lit=r=>r.dataset.v==="0"?rest(r.data
 const show=()=>{const ahead=!!L.querySelector("[data-ahead]"),nt=L.firstElementChild?.dataset.night;if(!ahead)delete L.dataset.day;if(nt&&!ahead&&nt!==S.dataset.b){S.dataset.b=nt;fetch("/"+location.search,{cache:"no-store"}).then(r=>r.ok?r.text():Promise.reject()).then(t=>{S.innerHTML=new DOMParser().parseFromString(t,"text/html").querySelector(".last").innerHTML;back.fit()}).catch(()=>{S.dataset.b="0"})}
 const w=[],all=D.querySelectorAll(".vt");all.forEach(r=>{const p=mine[r.dataset.g];if(p&&p.till>Date.now())r.dataset.v=p.v;const {v,x,me,by,g}=r.dataset,on=lit(r),b=r.querySelector("[data-tap]");
 // one that was orange during this visit stays, so the same spot can be tapped again on a finished game
-if(on)was[g]=1;r.classList.toggle("lit",on);b.setAttribute("aria-pressed",String(on));b.classList.toggle("hit",on);b.classList.toggle("was",!!was[g]);b.lastElementChild.textContent=!on?"":v==="1"?x==="1"?"Both":me:x==="1"?by:"";if(on)w.push({t:r.dataset.t,n:r.dataset.n})});
+if(on)was[g]=1;r.classList.toggle("lit",on);b.setAttribute("aria-pressed",String(on));b.classList.toggle("hit",on);b.classList.toggle("was",!!was[g]);b.lastElementChild.textContent=!on?"":v==="1"?me:v==="0"&&x==="1"?by:"";if(on)w.push({t:r.dataset.t,n:r.dataset.n})});
 // the ball under this day, and under others tapped a moment ago that the server may not know yet
 const ds=[...L.querySelectorAll(".ds button")],cur=ds.find(b=>b.hasAttribute("aria-current")),rows=[...all];if(cur&&rows.length){const on=rows.some(({dataset:{v,x,b}})=>v!=="0"?v==="1":x!=="0"?x==="1":b==="1"),till=Math.max(...rows.map(r=>mine[r.dataset.g]?.till||0));if(till>Date.now())cells[cur.dataset.day]={on,till:Math.min(till,Date.now()+3e4)};else delete cells[cur.dataset.day];cur.classList.toggle("k",on)}ds.forEach(b=>{const c=cells[b.dataset.day];if(c&&c.till>Date.now())b.classList.toggle("k",c.on)});
 const nh=D.querySelector(".nh");if(nh){const n=w.length,N=all.length;nh.querySelectorAll("[data-h]").forEach(h=>{h.hidden=(h.dataset.h==="1")!==n>0});if(n)nh.querySelector('[data-h="1"] h2').textContent=n<N?n+" of "+N+" worth watching":n===1?"Worth watching":"All worth watching"}

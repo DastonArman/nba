@@ -37,7 +37,8 @@ const main = async () => {
   await mark(env, "daston", { id, on: !was }, net, noon); ok((await on("daston")).includes(id) === !was, "the same tap twice changes nothing: a widget can send it again");
   ok((await on(null)) === start, "a connection that belongs to nobody sees what a visitor sees");
   await mark(env, "daston", { id, on: was }, net, noon); ok((await on("daston")) === start && (await taps(id)) === "{}", "taking it back leaves nothing behind", await taps(id));
-  await mark(env, "deanna", { id, on: true }, net, noon); await mark(env, "daston", { id, on: false }, net, noon); ok(!(await on("daston")).includes(id) && (await on("deanna")).includes(id), "your own tap beats the other person's");
+  await mark(env, "deanna", { id, on: true }, net, noon); await mark(env, "daston", { id, on: false }, net, new Date(+noon + 3e4)); ok(!(await on("daston")).includes(id) && !(await on("deanna")).includes(id), "the last tap counts for both of them");
+  await mark(env, "deanna", { id, on: true }, net, new Date(+noon + 6e4)); ok((await on("daston")).includes(id) && (await on("deanna")).includes(id), "and the next one after it"); await mark(env, "deanna", { id, on: false }, net, new Date(+noon + 12e4)); ok(!(await on("daston")).includes(id), "off again for both");
   const no = async (who: string | null, x: Record<string, unknown>) => mark(env, who, x, net, noon).then(() => "", (e) => String(e));
   ok(/connect it again/.test(await no(null, { id, on: true })), "nobody can't mark"); ok(/today's list/.test(await no("daston", { id: "401910999", on: true })) && /required/.test(await no("daston", { id: "1 OR 1", on: true })) && /required/.test(await no("daston", { id, on: "yes" })), "only a game on the list, and only on or off");
 

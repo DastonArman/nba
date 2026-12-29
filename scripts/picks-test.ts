@@ -68,6 +68,10 @@ const main = async () => {
   const f = await findStars(qs, noon), is = (t: string) => f.teams[t]?.map((s) => `${s.short} ${s.playing}`).join();
   ok(is("9") === "Steph playing" && is("16") === "Ant out" && is("13") === "Luka doubtful", `Dec 27 as ESPN had it: ${JSON.stringify(f.teams)}`);
   ok(is("27") === "AD maybe", "a note about yesterday's game says nothing about today");
+  { // practice run for taking EPM out (docs/sources.json): with DARKO alone the same men are stars
+    db.exec("CREATE TEMP TABLE kept AS SELECT * FROM stat_latest WHERE source = 'dunksandthrees'; UPDATE stat_latest SET source = 'darko', dataset = 'dpm', vals = json_object('dpm', json_extract(vals,'$.tot')) WHERE source = 'dunksandthrees'");
+    const who = (x: typeof f) => JSON.stringify(Object.entries(x.teams).map(([t, l]) => [t, l.map((s) => s.short)])); ok(who(await findStars(qs, noon)) === who(f), "without EPM, DARKO alone still finds the stars");
+    db.exec("DELETE FROM stat_latest WHERE source = 'darko'; INSERT INTO stat_latest SELECT * FROM kept; DROP TABLE kept"); }
   const kv = (value: string) => ({ DB: { prepare: () => ({ bind: () => ({ first: async () => ({ value }) }) }) } }) as any;
   ok((await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 3600_000)))?.teams["9"].length === 1 && (await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 5 * 3600_000))) === null, "an hours-old list is not shown: a hurt player could read as playing");
 
@@ -93,6 +97,7 @@ const main = async () => {
   const s1 = { night: "20261227", tips: new Map([["a", "2026-12-28T00:00Z"]]), seen: slate() };
   await saveTap(env, "daston", "a", 1, s1, noon); await saveTap(env, "deanna", "a", -1, s1, noon);
   ok(JSON.stringify((await tapsOn(env, ["a"])).get("a")) === '{"daston":1,"deanna":-1}', "each person's tap is kept");
+  { const first = async () => Object.keys((await tapsOn(env, ["a"])).get("a")!).join(); await saveTap(env, "daston", "a", 1, s1, new Date(+noon + 1000)); const later = await first(); ok(later === "deanna,daston" && Object.keys((await tapsFrom(env, "0")).get("a")!).join() === later, "taps come oldest first, and tapping again moves you last", later); await saveTap(env, "deanna", "a", -1, s1, new Date(+noon + 2000)); ok((await first()) === "daston,deanna", "whoever tapped last is last"); }
   await saveTap(env, "daston", "a", 0, s1, noon); ok(!("daston" in (await tapsOn(env, ["a"])).get("a")!), "undone means gone");
   ok(!(await saveTap(env, "daston", "zzz", 1, s1, noon)), "a game that isn't on the list is refused");
   await saveTap(env, "daston", "c", 1, { ...s1, tips: new Map([["c", "2026-12-28T00:00Z"]]) }, noon);
