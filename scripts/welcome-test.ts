@@ -3,7 +3,6 @@ import { DatabaseSync } from "node:sqlite";
 import { askPage } from "../src/chatui";
 import { askPoster, friendAnswers, type FriendAnswer } from "../src/friendask";
 import { experts, faceFor, friendTick, nextAsk, noteOf, readShort, type Man } from "../src/friendfill";
-import { googleButton } from "../src/signin";
 import { nav, page } from "../src/ui";
 import { FEWEST, postersOf, readWelcome, sawWelcome, welcomeHtml, withWelcome, WELCOME_JS } from "../src/welcome";
 import { doneFixture, welcomeFixture } from "./welcome-fixture";
@@ -37,7 +36,7 @@ const by = (f = welcomeFixture()) => { const l = postersOf(f); return { l, get: 
   const home = () => page("Games", `${nav("games")}<p>home</p>`, { script: "let a=1;" }), h = await (await withWelcome(home(), posters)).text(), plain = await home().text();
   ok(h.includes(WELCOME_JS) && h.indexOf('id="wel"') < h.indexOf("</main>") && (h.match(/<script/g) ?? []).length === (plain.match(/<script/g) ?? []).length && h.includes("let a=1;"), "it joins the page's own script, so the page's rules stay as they are");
 
-  { const j = welcomeHtml(posters, googleButton("invited", true)); ok(j.includes("Daston invited you to") && j.includes('data-google="invited"') && j.includes("Look around first") && !j.includes("data-in>") && !welcomeHtml(posters).includes("data-join"), "an invite brings his name and its own button"); }
+  { const j = welcomeHtml(posters, true); ok(j.includes("Daston invited you to") && j.includes("data-si>Sign in<") && j.includes("data-in>") && !welcomeHtml(posters).includes("data-join"), "an invite brings his name and a small Sign in"); }
   /* ---- finished answers on Ask ---- */
   const a = (run: number, day: string): FriendAnswer => ({ run, day, q: `Q${run}?`, a: "A", takes: [{ name: "A Host", says: "x" }], note: "", pid: null, team: "10" }); set("chat_share", "public"); set("ask_friends", "on"); put("ask:friends", [a(1, "2026-12-10"), a(2, "2026-12-27"), a(3, "2026-12-29")]);
   const l = await friendAnswers(env, now); ok(l.map((x) => x.run).join() === "3,2" && l.every((x) => /^\/s\/\d+-[0-9a-f]{32}$/.test(x.href)), "newest first, a week at most, each with its public link", l);
@@ -53,6 +52,7 @@ const by = (f = welcomeFixture()) => { const l = postersOf(f); return { l, get: 
   const T = (x: [string, string][], a = "Analysts are split") => readShort({ a, takes: x.map(([name, says]) => ({ name, says })) }, Q, A, S, names), good = T([["Tim Legler", "Would keep Green"], ["Sam Vecenie", "Better, but can’t contend"], ["Dan Favale", "Would do it, keeping Butler"]]);
   ok(typeof good !== "string" && good.takes.length === 3 && good.note === "From their shows, Dec 9 to 21", "three takes, with when they were said", good);
   ok(T([["Tim Legler", "Would keep Green"], ["Nate Duncan", "Likes it"]]) === "fewer than two experts", "someone the answer doesn't name is left out"); ok(typeof T([["Tim Legler", "Would keep Green"], ["Sam Vecenie", "Moody is the loss"]]) === "string" && typeof T([["Tim Legler", "Would keep Green"], ["Sam Vecenie", "Worth 3 firsts"]]) === "string", "nor a name or number it doesn't have"); ok(typeof T([["Tim Legler", "Would keep Green"], ["Sam Vecenie", "Better"]], "Curry loves it") === "string", "nor in the verdict");
+  { const d = (date: string) => ({ speaker: "Tim Legler", date }); ok(noteOf([d("2026-10-26"), d("2026-12-09"), d("2026-12-24")], "On Dec. 9, he said so; on Dec 24 again.") === "From their shows, Dec 9 to 24", "only the days the answer gives, when it gives any"); }
   ok(noteOf([{ date: "2026-12-29" }]) === "From their shows, Dec 29" && noteOf([{ date: "2026-11-30" }, { date: "2026-12-02" }]) === "From their shows, Nov 30 to Dec 2" && noteOf([{}]) === "From their shows", "the dates in words");
   const men: Man[] = [["Anthony Davis", 516, "27", "AD", 4], ["Nikola Jokić", 134, "7", "Jokic", 8], ["Jamal Murray", 137, "7", "Jamal Murray", 6], ["Tyrese Haliburton", 197, "11", "Haliburton", 5]].map(([name, pid, team, short, power]) => ({ name, pid, team, short, power }) as Man), TM = [{ id: "7", nick: "Nuggets" }, { id: "16", nick: "Wolves" }, { id: "11", nick: "Pacers" }];
   ok(faceFor(Q, A, men, TM).pid === 516 && faceFor("Why did the Nuggets lose to the Wolves?", "", men, TM).pid === 134 && faceFor("How do the Pacers play without Haliburton?", "", men, TM).pid === 197 && faceFor("Who has improved?", "It is Jamal Murray", men, TM).pid === 137, "the man in the question, his team's best, or the first the answer names");
