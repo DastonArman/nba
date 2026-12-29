@@ -1,90 +1,109 @@
 /**
- * /team/<abbreviation>. The page's job: how good are they really right now, and what makes them that way. His pick "Poster" (Dec 28 2026).
- * The three places come from the rankings page's own saved list, the ten skills from `teamNumbers`, the stars and who is out from the stats database. $0, no model.
+ * /team/<abbreviation>. The page's job: how good are they really, and what makes them that way. His picks, Dec 28 and 29 2026, in his order: three places, what they are
+ * best and worst at ("1. Color tags"), both ends of the floor, who plays, every season and this season's games. What experts think comes in between once it is written as a summary, not quotes.
+ * The three places come from the rankings page's own saved list, every other number from `teamNumbers`, who is out from the stats database. $0, no model.
  * Five-man lineups are left out: a team's most used five has only about 200 possessions by New Year, which is noise.
  */
-import { expertsSay, type Said } from "./expertsay";
-import { boxGames, type BoxGame } from "./gamelog";
+import { placeMark, STRIP_CSS, TREND_CSS } from "./charts";
+import { boxGames, paceOf, teamGames, type BoxGame, type TeamGame } from "./gamelog";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
 import { availOf } from "./livepack";
 import { caught } from "./log";
 import { comingGames, nextFor } from "./nextgame";
 import { playerHref } from "./links";
-import { avg, clockCss, day, gameTable, ord, part, POSTER_CSS, POSTER_JS, saidHtml, statusOf, three, top, typo } from "./posterpage";
+import { gamePicker, OVER_CSS, OVER_JS, seasonTable, type GameStat } from "./overtime";
+import { bestSkill } from "./playerpage";
+import { avg, clockCss, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLists, typo } from "./posterpage";
 import { hasPoster, heroColors, standing } from "./playerart";
 import { readRankings, type RankedTeam } from "./rankings";
 import { nick } from "./rows";
 import { shortNames } from "./shortnames";
 import { todaysStars } from "./stars";
 import { emptyPage, esc, nav, page } from "./ui";
-import { placeOf, teamNumbers, type Counts, type TeamNums } from "../stats/src/teamnums";
+import { teamMarksOf, type TeamKey, type TeamMarks } from "../stats/src/seasonmarks";
+import { placeAmongTeams, teamNumbers, type Counts, type TeamNums } from "../stats/src/teamnums";
 
-export interface Man { espn: string; pid: number; name: string; short: string; min: number; pts: number; played: number; missed: number; status: { word: string; out: boolean } | null; part: string }
+export interface Man { espn: string; pid: number; name: string; short: string; min: number; pts: number; played: number; missed: number; status: { word: string; out: boolean } | null; part: string; /** what he is best at, or "" */ best: string }
 export interface TeamView {
   id: string; abbr: string; nick: string; record: string; rank: RankedTeam | null; next: { text: string; href: string | null } | null; games: BoxGame[];
-  /** the roster's regulars, most minutes first */ men: Man[]; /** in the order src/stars.ts gives them */ stars: Man[]; places: Partial<Record<Skill, number>>; said: Said[];
+  /** the roster's regulars, most minutes first */ men: Man[]; /** in the order src/stars.ts gives them */ stars: Man[]; /** every season saved, oldest first; this season is the last */ seasons: { y: string; m: TeamMarks }[]; season: string;
+  /** this season's games with possessions */ log: TeamGame[]; /** the other teams' seasons, to place a stretch of games */ others: TeamNums[];
 }
-/** What a team does well or badly, in a fan's words, and the other way around. How well opponents shoot threes is mostly luck, so it isn't here. */
-const SKILLS = { otov: ["Forcing turnovers", "Forcing turnovers"], tov: ["Keeping the ball", "Turning it over"], othrees: ["Giving up few threes", "Giving up threes"], tp: ["Making threes", "Making threes"], rimpct: ["Finishing at the rim", "Finishing at the rim"], orimpct: ["Protecting the rim", "Protecting the rim"],
-  oreb: ["Offensive rebounds", "Offensive rebounds"], dreb: ["Defensive rebounds", "Defensive rebounds"], ftr: ["Getting to the line", "Getting to the line"], oftr: ["Not fouling", "Fouling too much"] } as const satisfies Partial<Record<keyof TeamNums, readonly [string, string]>>;
+/** Best and worst, in a fan's words, and the other way around. Nothing the table of both ends already says, and not how well opponents shoot threes, which is mostly luck. */
+const SKILLS = { ast: ["Passing", "Passing"], tp: ["Making threes", "Making threes"], rimpct: ["Finishing at the rim", "Finishing at the rim"], rim: ["Getting to the rim", "Getting to the rim"], mid: ["Midrange shots", "Midrange shots"], orimpct: ["Protecting the rim", "Protecting the rim"],
+  orim: ["Keeping teams from the rim", "Letting teams get to the rim"], omid: ["Stopping midrange shots", "Stopping midrange shots"], othrees: ["Giving up few threes", "Giving up threes"], blk: ["Blocks", "Blocks"] } as const satisfies Partial<Record<TeamKey, readonly [string, string]>>;
 type Skill = keyof typeof SKILLS;
-/** Fewest games with and without a star before the two records stand side by side, and the least a teammate has to score without him to be named. */
-const EACH = 5, SCORES = 8, GAMES = 10;
+/** Both ends of the floor, the four things that decide games. */
+const ENDS: [name: string, offense: TeamKey, defense: TeamKey][] = [["Shooting", "efg", "oefg"], ["Turnovers", "tov", "otov"], ["Rebounds", "oreb", "dreb"], ["Free throws", "ftr", "oftr"]];
+/** Best is 12th or better and worst is 19th or worse, so a middling team isn't given a strength it hasn't got. */
+const BEST = 12, WORST = 19, EACH = 3, GAMES = 10;
 
 export async function teamView(env: Env, abbr: string, now = new Date()): Promise<TeamView | null> {
   const S = env.STATS_DB; if (!S || !/^[A-Z]{2,4}$/.test(abbr)) return null;
   const qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results, qs = async (sql: string, b: unknown[] = []) => (await S.prepare(sql).bind(...b).all<any>()).results, season = seasonOf(now);
-  const [T, box, ranks, stars, roster, totals, coming] = await Promise.all([
+  const [T, box, ranks, stars, roster, totals, coming, past, theirs] = await Promise.all([
     qs("SELECT espn_id id, name FROM teams WHERE abbr = ?", [abbr]), boxGames(qk, season, [abbr]), readRankings(env, now).catch(caught("team page rankings")), todaysStars(env, now).catch(caught("team page stars")),
     qs("SELECT p.player_id pid, p.espn_id espn, p.name, i.status, i.short_comment c, i.reported_at ra FROM players p JOIN teams t ON t.espn_id = p.team_espn_id LEFT JOIN injury_latest i ON i.player_id = p.player_id WHERE t.abbr = ? AND p.active = 1 AND p.espn_id IS NOT NULL", [abbr]),
     qs("SELECT t.abbr, l.split, l.vals FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.season=? AND l.phase='regular' AND l.entity_kind='team' AND l.split IN ('team','opponent')", [season]).catch(caught("team page skills")),
-    comingGames(env, now).catch(caught("team page next game"))]);
+    comingGames(env, now).catch(caught("team page next game")),
+    qs("SELECT m.season, m.data FROM team_marks m JOIN teams t ON t.team_id = m.team_id WHERE t.abbr = ? AND m.season < ? ORDER BY m.season", [abbr, season]).catch(caught("team page seasons")),
+    qs("SELECT m.player_id pid, m.data FROM season_marks m JOIN players p ON p.player_id = m.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE t.abbr = ? AND m.season = ?", [abbr, season]).catch(caught("team page players"))]);
   if (!T[0]) return null;
   const games = box.get(abbr)!, short = String(T[0].name).replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, ""), called = shortNames(roster.map((r) => r.name)), rank = ranks?.teams.find((t) => t.abbr === abbr) ?? null;
+  const best = new Map((theirs ?? []).map((r) => [r.pid, bestSkill(JSON.parse(r.data))]));
   const men: Man[] = roster.map((r) => {
     const L = games.flatMap((g) => { const l = g.lines.get(r.espn); return l ? [l] : []; }), missed = [...games].reverse().findIndex((g) => g.lines.has(r.espn));
-    return { espn: r.espn, pid: r.pid, name: r.name, short: called.get(r.name) ?? r.name, played: L.length, missed: missed < 0 ? games.length : missed, min: L.length ? avg(L.map((l) => l.min)) : 0, pts: L.length ? avg(L.map((l) => l.pts)) : 0, status: r.status ? statusOf(availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed < 0 ? games.length : missed), missed < 0 ? games.length : missed) : null, part: part(r.c) };
+    return { espn: r.espn, pid: r.pid, name: r.name, short: called.get(r.name) ?? r.name, played: L.length, missed: missed < 0 ? games.length : missed, min: L.length ? avg(L.map((l) => l.min)) : 0, pts: L.length ? avg(L.map((l) => l.pts)) : 0, status: r.status ? statusOf(availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed < 0 ? games.length : missed), missed < 0 ? games.length : missed) : null, part: part(r.c), best: best.get(r.pid) ?? "" };
   }).sort((a, b) => b.min - a.min);
+  // this season from the totals themselves, never a saved copy, so the page can't disagree with the rest of the site on the same day
   const own = new Map<string, Counts>(), opp = new Map<string, Counts>(); for (const r of totals ?? []) (r.split === "team" ? own : opp).set(r.abbr, JSON.parse(r.vals));
-  const N = new Map([...own].filter(([t]) => opp.has(t)).map(([t, v]) => [t, teamNumbers(v, opp.get(t)!)])), me = N.get(abbr), places: TeamView["places"] = {};
-  if (me && N.size === 30 && me.games >= GAMES) for (const k of Object.keys(SKILLS) as Skill[]) places[k] = placeOf([...N.values()], me, k);
-  const city = String(T[0].name).slice(0, -short.length - 1), key = String(T[0].name).toLowerCase();
-  const said = await expertsSay(qk, { key, about: [short, nick({ short }), city, ...(abbr === "OKC" ? ["OKC"] : abbr === "PHI" ? ["Sixers"] : [])], team: true, names: men.map((m) => m.name) }, now).catch(caught("team page quotes"));
+  const names = [...own.keys()], id = names.indexOf(abbr), by = (m: Map<string, Counts>) => new Map(names.flatMap((t, i) => (m.has(t) ? [[i, m.get(t)!] as [number, Counts]] : []))), mine = own.get(abbr);
+  const this_ = names.length === 30 && mine && mine.GamesPlayed >= GAMES ? teamMarksOf(by(own), by(opp)).get(id) : undefined;
+  const seasons = [...(past ?? []).map((r) => ({ y: r.season as string, m: JSON.parse(r.data) as TeamMarks })), ...(this_ ? [{ y: season, m: this_ }] : [])], pace = mine && paceOf(mine);
+  const log = this_ ? (await teamGames(qk, season, new Map(pace ? [[abbr, pace]] : []), abbr).catch(caught("team page games")))?.get(abbr) ?? [] : [];
   const wins = games.filter((g) => g.us > g.them).length;
   return { id: String(T[0].id), abbr, nick: nick({ short }), record: rank?.record ?? `${wins}-${games.length - wins}`, rank, next: nextFor(coming ?? [], abbr, now, new Set(games.map((g) => g.id))), games, men,
-    stars: (stars?.teams[String(T[0].id)] ?? []).flatMap((s) => men.find((m) => m.pid === s.pid) ?? []), places, said: said ?? [] };
+    stars: (stars?.teams[String(T[0].id)] ?? []).flatMap((s) => men.find((m) => m.pid === s.pid) ?? []), seasons, season, log, others: this_ ? names.filter((t) => t !== abbr && opp.has(t)).map((t) => teamNumbers(own.get(t)!, opp.get(t)!)) : [] };
 }
 
-const w0 = Math.round, record = (G: BoxGame[]) => `${G.filter((g) => g.us > g.them).length}-${G.filter((g) => g.us < g.them).length}`;
-/** The record without a star and with him, and who scores more when he sits. The biggest star who is out goes first, then one who has missed enough games. Records only, never his worth: the gap is mostly noise at this size. */
-export function without(v: Pick<TeamView, "stars" | "men" | "games">): { title: string; line: string } | null {
-  const fits = v.stars.filter((s) => s.played >= EACH && v.games.length - s.played >= EACH), s = fits.find((x) => x.status?.out) ?? fits[0]; if (!s) return null;
-  const on = v.games.filter((g) => g.lines.has(s.espn)), off = v.games.filter((g) => !g.lines.has(s.espn)), pts = (G: BoxGame[], m: Man) => { const l = G.flatMap((g) => g.lines.get(m.espn)?.pts ?? []); return { n: l.length, p: l.length ? w0(avg(l)) : 0 }; };
-  const up = v.men.filter((m) => m !== s).map((m) => ({ m, a: pts(on, m), b: pts(off, m) })).filter((x) => x.a.n >= EACH && x.b.n >= EACH && x.b.p >= SCORES && x.b.p - x.a.p >= 2).sort((x, y) => y.b.p - y.a.p - (x.b.p - x.a.p) || y.b.p - x.b.p).slice(0, 2);
-  return { title: `${record(off)} without ${s.short}, ${record(on)} with him`, line: up.length ? `${up.map((x, i) => (i ? `${x.m.short} ${x.b.p}, up from ${x.a.p}` : `${x.m.short} scores ${x.b.p} a game without him, up from ${x.a.p}`)).join(". ")}.` : "" };
+const w0 = Math.round;
+export function bestAndWorst(m: TeamMarks): { best: [Skill, number][]; worst: [Skill, number][] } {
+  const r = (Object.keys(SKILLS) as Skill[]).flatMap((k) => (m.s[k] ? [[k, m.s[k]![1]] as [Skill, number]] : [])).sort((a, b) => a[1] - b[1]);
+  return { best: r.filter(([, p]) => p <= BEST).slice(0, EACH), worst: r.filter(([, p]) => p >= WORST).reverse().slice(0, EACH) };
 }
-function skillsHtml(places: TeamView["places"]): string {
-  const r = (Object.keys(places) as Skill[]).map((k) => ({ k, p: places[k]! })).sort((a, b) => a.p - b.p); if (r.length < 6) return "";
-  const col = (h: string, x: typeof r, i: 0 | 1) => `<div><h2>${h}</h2>${x.map((y) => `<p>${SKILLS[y.k][i]} <b>${ord(y.p)}</b></p>`).join("")}</div>`;
-  return `<div class="gb">${col("Best at", r.slice(0, 3), 0)}${col("Worst at", r.slice(-3).reverse(), 1)}</div>`;
+function skillsHtml(m: TeamMarks): string {
+  const { best, worst } = bestAndWorst(m), of = m.of, at = (k: TeamKey) => (m.s[k] ? placeMark(m.s[k]![1], of) : "–");
+  return `${twoLists(["Best at", best.map(([k, p]) => [SKILLS[k][0], placeMark(p, of)])], ["Worst at", worst.map(([k, p]) => [SKILLS[k][1], placeMark(p, of)])])}
+<table class="mx"><tr><td></td><th scope="col">Offense</th><th scope="col">Defense</th></tr>${ENDS.map(([n, o, d]) => `<tr><th scope="row">${n}</th><td>${at(o)}</td><td>${at(d)}</td></tr>`).join("")}</table><p class="note">#1 is the best of ${of} teams. On defense: making teams miss, forcing turnovers, getting the rebound, not fouling.</p>`;
+}
+type G = TeamGame; const shots = (x: G["us"]) => x.fga, plays = (x: G["us"]) => x.fga + 0.44 * x.fta + x.to;
+/** A team's stats by season and, where a box score has it, by game: its name, the words after the number, a percent, the least a chart covers, and one game as a count over what. */
+const STATS: [k: TeamKey, name: string, unit: string, pct: boolean, span: number, n?: (g: G) => number, d?: (g: G) => number][] = [
+  ["off", "Offense", "points per 100 possessions", false, 40, (g) => g.pts, (g) => g.poss], ["def", "Defense", "points allowed per 100", false, 40, (g) => g.opp, (g) => g.poss], ["efg", "Shooting", "with threes worth more", true, 30, (g) => g.us.fgm + 0.5 * g.us.tpm, (g) => shots(g.us)], ["tp", "3P%", "on threes", true, 40, (g) => g.us.tpm, (g) => g.us.tpa],
+  ["rimpct", "At the rim", "at the rim", true, 30], ["tov", "Turnovers", "of plays end in a turnover", true, 15, (g) => g.us.to, (g) => plays(g.us)], ["oreb", "Offensive rebounds", "of their misses rebounded", true, 30, (g) => g.us.oreb, (g) => g.us.oreb + g.them.dreb], ["ftr", "Free throws", "free throws per 100 shots", false, 40, (g) => g.us.fta, (g) => shots(g.us)],
+  ["oefg", "Opponent shooting", "allowed, with threes worth more", true, 30, (g) => g.them.fgm + 0.5 * g.them.tpm, (g) => shots(g.them)], ["orimpct", "Opponents at the rim", "allowed at the rim", true, 30], ["otov", "Forced turnovers", "of opponents’ plays end in a turnover", true, 15, (g) => g.them.to, (g) => plays(g.them)],
+  ["dreb", "Defensive rebounds", "of opponents’ misses rebounded", true, 30, (g) => g.us.dreb, (g) => g.us.dreb + g.them.oreb], ["oftr", "Free throws allowed", "opponent free throws per 100 shots", false, 40, (g) => g.them.fta, (g) => shots(g.them)]];
+const LATELY = 10, val = (n: number, pct: boolean) => `${w0(n)}${pct ? "%" : ""}`;
+export function teamGameStats(v: Pick<TeamView, "log" | "others">, color: string | null): GameStat[] {
+  const last = v.log.slice(-LATELY), sum = (f: (g: G) => number) => last.reduce((a, g) => a + f(g), 0);
+  return STATS.flatMap(([k, name, unit, pct, span, n, d]) => { if (!n || !d || !last.length) return []; const x = (100 * sum(n)) / sum(d); return [{ name, unit, val: val(x, pct), mark: v.others.length ? placeMark(placeAmongTeams(v.others, x, k), v.others.length + 1) : "", trend: { pts: v.log.map((g) => ({ at: g.night, n: n(g), k: d(g) })), mul: 100, pct, dec: 0, span, color, label: name } }]; });
 }
 const said1 = (m: Man) => (m.status ? `${m.status.word}${m.part && m.status.word !== "Out last game" ? `, ${m.part}` : ""}` : m.played ? `${w0(m.pts)} points` : "");
 const DRAWN = { 1: 200, 2: 160, 3: 128, 4: 104 } as const;
 export function renderTeam(v: TeamView): string {
-  const c = heroColors(v.id), faces = v.stars.filter((s) => hasPoster(s.pid)).slice(0, 4), size = DRAWN[faces.length as 1 | 2 | 3 | 4], r = v.rank, w = without(v);
+  const c = heroColors(v.id), faces = v.stars.filter((s) => hasPoster(s.pid)).slice(0, 4), size = DRAWN[faces.length as 1 | 2 | 3 | 4], r = v.rank, m = v.seasons.find((s) => s.y === v.season)?.m;
   const art = faces.length ? `<div class="trio" style="grid-template-columns:repeat(${faces.length},minmax(0,1fr));background:linear-gradient(transparent ${size}px,#fff ${size}px)">${faces.map((m) => `<a href="${playerHref(m.espn)}">${standing(m.pid, c.jersey, size, !!m.status?.out)}<b>${typo(m.short)}</b><span>${esc(said1(m))}</span></a>`).join("")}</div>` : "";
-  const next = v.next ? (v.next.href ? `<a href="${v.next.href}">${typo(v.next.text)}</a>` : typo(v.next.text)) : "", five = v.games.slice(-5).reverse(), men = v.men.filter((m) => m.played >= Math.min(3, v.games.length) && m.played).slice(0, 10);
-  const places = r ? three([[ord(r.place), "overall", `${ord(r.byRecord)} by record`], ...(r.off && r.def ? ([[ord(r.off), "offense", "of 30"], [ord(r.def), "defense", "of 30"]] as [string, string, string][]) : [])]) : "";
+  const next = v.next ? (v.next.href ? `<a href="${v.next.href}">${typo(v.next.text)}</a>` : typo(v.next.text)) : "", men = v.men.filter((m) => m.played >= Math.min(3, v.games.length) && m.played).slice(0, 10);
+  const places = r ? three([[r.place, "overall", `#${r.byRecord} by record`], ...(r.off && r.def ? ([[r.off, "offense", "of 30"], [r.def, "defense", "of 30"]] as [number, string, string][]) : [])], 30) : "";
+  const table = seasonTable({ names: STATS.map((s) => s[1]), kinds: ["Place", "Number"], seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , , pct]) => { const x = s.m.s[k]; return x ? { mark: placeMark(x[1], s.m.of), val: val(x[0], pct) } : null; }) })) });
   return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/stats" })}
-${places}${w ? `<h2>${typo(w.title)}</h2>${w.line ? `<p>${typo(w.line)}</p>` : ""}` : ""}${skillsHtml(v.places)}
-${gameTable(five, ["Score"], (g) => day(g.night), (g) => [`${g.us > g.them ? "<b>W</b>" : "L"} ${g.us}-${g.them}`])}
-${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => `<tr><td><a href="${playerHref(m.espn)}">${typo(m.name)}${m.status ? ` <em>${m.status.word}</em>` : ""}</a></td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`).join("")}</table>` : ""}${saidHtml(v.said)}`;
+${places}${m ? skillsHtml(m) : ""}
+${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => `<tr><td><a href="${playerHref(m.espn)}">${typo(m.name)}${m.status ? ` <em>${m.status.word}</em>` : ""}${m.best ? `<small>Best at ${m.best}</small>` : ""}</a></td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`).join("")}</table>` : ""}${table}${gamePicker(teamGameStats(v, c.back))}`;
 }
 const CSS = `.hero.tm{height:auto}.trio{display:grid;margin:14px -18px 0;padding:0 6px;position:relative;z-index:1}.trio a{display:block;min-width:0;text-align:center;text-decoration:none;color:var(--fg);padding-bottom:4px}.trio a:active{opacity:.6}.trio .st{margin:0 auto;max-width:none}.trio b{display:block;font-size:16px;line-height:1.25;margin-top:9px}.trio span{display:block;font-size:14px;line-height:1.3;color:var(--mut)}
-.gb{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin-top:26px}.gb h2{margin:0 0 4px}.gb p{display:flex;justify-content:space-between;gap:8px;margin:0;padding:9px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.3}
-@media(max-width:350px){.gb{gap:0 14px}}`;
-export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: POSTER_CSS + CSS + clockCss(v.id), script: POSTER_JS });
+.mx{margin-top:24px;font-size:16px;table-layout:fixed}.mx th,.mx td{border:0;border-top:1px solid var(--line);height:46px;padding:0;font-size:16px;color:var(--fg)}.mx tr:first-child>*{border:0;height:34px;font-weight:700}.mx tr>:not(:first-child){text-align:center;width:31%}`;
+export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: STRIP_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + CSS + clockCss(v.id), script: POSTER_JS + OVER_JS });
 export async function teamPage(env: Env, abbr: string, now = new Date()): Promise<Response> {
   const v = await teamView(env, abbr.toUpperCase(), now);
   return v ? teamHtml(v) : emptyPage("Not found", `${nav("none")}<h1>There’s no such team</h1><p class="sub">Pick one in <a href="/stats">Stats</a>.</p>`);

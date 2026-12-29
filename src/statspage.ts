@@ -7,7 +7,7 @@
  * The map puts every team at its real points per 100 possessions, a point the same distance both ways, so the dots never move: only the letters beside them do (`mapSpots`).
  * Nothing is worked out when the page opens: the teams are the saved rankings (src/rankings.ts), the names and the best players are saved once an hour (`peopleTick`). $0: database reads.
  */
-import { percentColor, STRIP_WIDTHS, textWidth } from "./charts";
+import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth } from "./charts";
 import { readable } from "./gameline";
 import type { Env } from "./ingest";
 import { playerHref, teamHref } from "./links";
@@ -96,12 +96,10 @@ const MAP_CSS = `.mp{container-type:inline-size;max-width:560px;cursor:pointer;t
 ${STRIP_WIDTHS.map((w, i) => `@container ${i ? `(min-width:${w}px)` : ""}${i && STRIP_WIDTHS[i + 1] ? " and " : ""}${STRIP_WIDTHS[i + 1] ? `(max-width:${STRIP_WIDTHS[i + 1] - 0.01}px)` : ""}{.mp svg:nth-child(${i + 1}){display:block}}`).join("")}`;
 
 // ---------- the page ----------
-/** A place out of `of`, on its color: "#8" (his rule, Dec 29 2026). The same mark as `placeMark` on the player and team pages. */
-const mark = (n: number, of = 30) => { const c = percentColor(Math.round((100 * (of - n)) / Math.max(1, of - 1))); return `<b class="pm" style="background:${c};color:${c === "#2b6cb0" ? "#fff" : "#0c1220"}">#${n}</b>`; };
 const dotOf = (color: string) => `<i class="td" style="background:${esc(color)}"></i>`;
 const signed = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1);
 /** What the line over the map says about one team. */
-const readOf = (t: Mapped) => `<a href="${teamHref(t.abbr)}"><b>${esc(t.name)}</b></a><span>${mark(t.off)} offense ${mark(t.def)} defense</span>`;
+const readOf = (t: Mapped) => `<a href="${teamHref(t.abbr)}"><b>${esc(t.name)}</b></a><span>${placeMark(t.off)} offense ${placeMark(t.def)} defense</span>`;
 const nickOf = (full: string) => (/Trail Blazers$/.test(full) ? "Trail Blazers" : full.split(" ").pop()!);
 /** How a name is matched: small letters, no accents, dots or apostrophes, so "doncic", "pj" and "deaaron" all find their man. */
 export const plainKey = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.'’]/g, "");
@@ -111,23 +109,23 @@ function teamsPart(d: Awaited<ReturnType<typeof readRankings>>): { html: string;
   const T = d.teams.filter((t): t is Mapped => t.off !== null && t.def !== null && typeof t.o === "number" && typeof t.d === "number"), whole = T.length === 30, tied = tiedStretch(d.teams);
   const reads = whole ? Object.fromEntries(T.map((t) => [t.abbr, readOf(t)])) : {};
   const map = whole ? `<p class="ms" id="ms" aria-live="polite">${readOf(T[0])}</p><div class="mp" id="mp">${STRIP_WIDTHS.map((w) => drawMap(T, w, T[0].abbr)).join("")}</div><p class="sub mk">Points per 100 possessions${d.statsAsOf ? `, through ${day(new Date(Date.parse(d.statsAsOf) - 86400_000).toISOString().slice(0, 10))}` : ""}. A square is 5 points. Tap a team to read it.</p>` : "";
-  const row = (t: RankedTeam) => `${tied?.from === t.place ? `<tr class="tie"><td colspan="4">#${tied.from} to #${tied.to} are close. Their order is a rough guess.</td></tr>` : ""}<tr><td>${mark(t.place)}</td><td><a href="${teamHref(t.abbr)}"><b>${dotOf(readable(t.color))}${esc(t.name)}</b><small>${esc(t.record)}${Math.abs(t.byRecord - t.place) >= PLACES ? `<br>#${t.byRecord} by record` : ""}</small></a></td><td>${t.off === null ? "" : mark(t.off)}</td><td>${t.def === null ? "" : mark(t.def)}</td></tr>`;
+  const row = (t: RankedTeam) => `${tied?.from === t.place ? `<tr class="tie"><td colspan="4">#${tied.from} to #${tied.to} are close. Their order is a rough guess.</td></tr>` : ""}<tr><td>${placeMark(t.place)}</td><td><a href="${teamHref(t.abbr)}"><b>${dotOf(readable(t.color))}${esc(t.name)}</b><small>${esc(t.record)}${Math.abs(t.byRecord - t.place) >= PLACES ? `<br>#${t.byRecord} by record` : ""}</small></a></td><td>${t.off === null ? "" : placeMark(t.off)}</td><td>${t.def === null ? "" : placeMark(t.def)}</td></tr>`;
   return { reads, html: `${map}<div class="hr"><h2>All 30</h2><span>Through ${day(d.through)}</span></div>${d.behind ? `<p class="warn">The latest games aren’t counted yet, so this is out of date.</p>` : ""}
 <table class="tt"><thead><tr><th>Rank</th><th>Team</th><th>Offense</th><th>Defense</th></tr></thead><tbody>${d.teams.map(row).join("")}</tbody></table><p class="sub ft">Ranked by scoring margin and opponent, not wins. Blowout minutes are left out.</p>` };
 }
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
   const faces = p.best.some((b) => hasPoster(b.pid));
-  return `<p class="sub bh">Points he adds per 100 possessions (EPM)${p.asOf ? `, as of ${day(p.asOf)}` : ""}. The ${p.of} players with regular minutes.</p><ol class="bps">${p.best.map((b, i) => { const t = teamOf(b.abbr); return `<li><a href="${playerHref(b.espn)}">${mark(i + 1, p.of)}${poster({ pid: b.pid, team: b.team }, 40, true, true) || (faces ? `<i class="np"></i>` : "")}<span><b>${esc(b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><em>${signed(b.epm)}</em></a></li>`; }).join("")}</ol>`;
+  return `<p class="sub bh">Points he adds per 100 possessions (EPM)${p.asOf ? `, as of ${day(p.asOf)}` : ""}. The ${p.of} players with regular minutes.</p><ol class="bps">${p.best.map((b, i) => { const t = teamOf(b.abbr); return `<li><a href="${playerHref(b.espn)}">${placeMark(i + 1, p.of)}${poster({ pid: b.pid, team: b.team }, 40, true, true) || (faces ? `<i class="np"></i>` : "")}<span><b>${esc(b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><em>${signed(b.epm)}</em></a></li>`; }).join("")}</ol>`;
 }
 
 const CSS = `h1{margin-bottom:12px}#sb[hidden],.pn[hidden],.fr[hidden]{display:none}
 .fd{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:14px;background:var(--pale);color:var(--mut)}.fd svg{flex:none}.fd input{all:unset;flex:1;min-width:0;height:48px;font:inherit;font-size:17px;color:var(--fg)}.fd input::placeholder{color:var(--mut)}.fd:focus-within{outline:2px solid var(--fg)}.fd input::-webkit-search-cancel-button{display:none}
 .fr{margin-top:6px;min-height:60vh}.fr a{display:flex;align-items:center;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none;font-size:17px;font-weight:600}.fr a:active,.tt a:active,.bps a:active{opacity:.55}.fr small{margin-left:auto;padding-left:10px;font-weight:400;font-size:14px;color:var(--mut);white-space:nowrap}.fr p{color:var(--mut);margin:14px 0}
 .td{width:11px;height:11px;border-radius:6px;flex:none;display:inline-block;margin-right:8px}
-.pm{display:inline-block;box-sizing:border-box;flex:none;min-width:44px;text-align:center;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap}
+${MARK_CSS}
 .sw{margin:14px 0 18px}.sw button{flex:1}
-.ms{margin:0 0 8px;min-height:56px}.ms a{display:inline-block;text-decoration:none;font-size:19px;line-height:26px}.ms a b:after{content:" ›";color:var(--mut);font-weight:400}.ms span{display:block;white-space:nowrap;color:var(--mut);font-size:15px}.ms .pm{margin:0 4px 0 8px}.ms span .pm:first-child{margin-left:0}.mk{font-size:14px;margin:8px 0 0}
+.ms{margin:0 0 8px;min-height:56px}.ms a{display:inline-block;text-decoration:none;font-size:19px;line-height:26px}.ms a b:after{content:" ›";color:var(--mut);font-weight:400}.ms span{display:block;white-space:nowrap;color:var(--mut);font-size:15px}.ms .pl{margin:0 4px 0 8px}.ms span .pl:first-child{margin-left:0}.mk{font-size:14px;margin:8px 0 0}
 .hr{display:flex;align-items:baseline;gap:10px;margin:28px 0 6px}.hr h2{margin:0}.hr span{color:var(--mut);font-size:15px}
 .tt{table-layout:fixed}.tt th{font-size:14px;padding:8px 0}.tt th:nth-child(1){width:56px}.tt th:nth-child(n+3){width:68px;text-align:center}.tt td{padding:0;vertical-align:middle}.tt td:nth-child(n+3){text-align:center}.tt td a{display:block;padding:8px 0;text-decoration:none}.tt td a b{font-size:17px;font-weight:600;display:flex;align-items:center}.tt small{display:block;margin-left:19px;font-size:14px;color:var(--mut)}.tt .tie td{padding:14px 0 10px;font-size:15px;color:var(--mut)}
 .ft{font-size:14px;margin-top:16px}.bh{font-size:14px;margin:0 0 6px}

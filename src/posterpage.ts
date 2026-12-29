@@ -1,14 +1,12 @@
 /**
- * What a player's page (src/playerpage.ts) and a team's page (src/teampage.ts) share: the poster on top, three big numbers, the last five games, and quotes.
+ * What a player's page (src/playerpage.ts) and a team's page (src/teampage.ts) share: the poster on top, three places, and two lists of what is good and what isn't.
  * His pick "Poster" (Dec 28 2026) with three of five small changes ("345"): his name stays on top as you scroll, the block is the team's main color and never gray, and a hurt player is gray, not faded.
  * Left out by him the same day: a giant name behind the player, and a sentence saying what changed.
  */
 import { whatHurts } from "./hurt";
-import { textWidth } from "./charts";
-import type { Said } from "./expertsay";
-import type { BoxGame } from "./gamelog";
+import { MARK_CSS, placeMark, textWidth } from "./charts";
 import { heroColors } from "./playerart";
-import { nick } from "./rows";
+import { topColor } from "./app";
 import type { Avail } from "./livepack";
 import { back, esc } from "./ui";
 
@@ -37,21 +35,20 @@ export function top(o: { team: string | null; title: string[]; name: string; rig
 <div class="hero ${o.cls}${o.art ? "" : " none"}" style="background:${c.back};color:${c.ink}">${arrow}<h1 style="font-size:${size}px">${o.title.map(typo).join("<br>")}</h1><p>${o.under}</p>${o.art}</div>`;
 }
 /** The strip behind the phone's clock wears the team's color, and so does the name bar that slides in over it: the color never breaks at the clock (his pick "Team color stays", Dec 28 2026). */
-export const clockCss = (team: string | null) => `#clock{background:${heroColors(team).back}}`;
-export const three = (x: [big: string, what: string, small: string][]) => `<div class="n3">${x.map(([n, l, s]) => `<div><b>${esc(n)}</b><span>${esc(l)}</span><small>${esc(s)}</small></div>`).join("")}</div>`;
-export const against = (g: Pick<BoxGame, "home" | "oppShort">) => `${g.home ? "vs" : "at"} ${nick({ short: g.oppShort })}`;
-/** The last five games, newest first, each opening its own page. */
-export const gameTable = (games: BoxGame[], heads: string[], small: (g: BoxGame) => string, cells: (g: BoxGame) => string[]) =>
-  games.length ? `<table class="gt"><tr><th scope="col"><h2>Last ${games.length > 1 ? `${games.length} games` : "game"}</h2></th>${heads.map((h) => `<th scope="col" class="n">${h}</th>`).join("")}</tr>${games.map((g) => `<tr><td><a href="/game/${esc(g.id)}">${typo(against(g))}<small>${small(g)}</small></a></td>${cells(g).map((c) => `<td class="n">${c}</td>`).join("")}</tr>`).join("")}</table>` : "";
-export const saidHtml = (q: Said[]) => (q.length ? `<section class="says"><h2>What experts say</h2>${q.map((x) => `<div class="say"><p>“${typo(x.text)}”</p><span>${typo(x.who)}, ${typo(x.show)}, ${day(x.on)}</span></div>`).join("")}</section>` : "");
+export const clockCss = (team: string | null) => topColor(heroColors(team).back);
+/** Three places in the league, each with what it is and one small line. */
+export const three = (x: [place: number, what: string, small: string][], of: number) => `<div class="n3">${x.map(([n, l, s]) => `<div>${placeMark(n, of)}<span>${esc(l)}</span><small>${esc(s)}</small></div>`).join("")}</div>`;
+/** Good on the left, bad on the right; each row is words and a mark. A side with nothing on it says so in `none`, so a one-sided man doesn't leave a hole. */
+export const twoLists = (a: [head: string, rows: [string, string][]], b: [head: string, rows: [string, string][]]) => `<div class="two">${[a, b].map(([h, r]) => `<div><h2>${h}</h2>${r.length ? `<ul>${r.map(([w, m]) => `<li>${typo(w)}${m}</li>`).join("")}</ul>` : `<p class="note">Nothing stands out.</p>`}</div>`).join("")}</div>`;
 
 export const POSTER_CSS = `.hero{position:relative;margin:calc(-16px - env(safe-area-inset-top)) -18px 20px;padding:calc(20px + env(safe-area-inset-top)) 18px 0;height:calc(418px + env(safe-area-inset-top));overflow:hidden}.hero.none{height:auto;padding-bottom:22px}
 .hero h1{line-height:1;font-weight:800;letter-spacing:-.045em;margin:6px 0 9px;position:relative;z-index:1;text-wrap:initial}.hero p{margin:0;font-size:16px;font-weight:600;line-height:1.5;position:relative;z-index:1}.hero p a{display:inline-block;padding:9px 0;margin:-9px 0;text-decoration-thickness:1px}.hero .back{color:inherit;position:relative;z-index:2}.hero.one>.st{position:absolute;right:-34px;bottom:0}.st{display:block}.hurt{filter:grayscale(1)}
 .slim{position:fixed;z-index:4;top:0;left:0;right:0;padding:calc(3px + env(safe-area-inset-top)) max(18px,calc(50vw - 302px)) 0;height:calc(53px + env(safe-area-inset-top));display:flex;align-items:center;gap:4px;visibility:hidden;opacity:0;transform:translateY(-8px);transition:opacity .18s,transform .18s,visibility .18s}.slim.on{visibility:visible;opacity:1;transform:none}.slim .back{margin:0 0 0 -12px;flex:none;color:inherit}.slim b{font-size:18px;letter-spacing:-.01em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slim span{font-size:15px;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.slim{transition:none}}
 @media(display-mode:standalone){.slim{padding-top:calc(12px + env(safe-area-inset-top));height:calc(62px + env(safe-area-inset-top))}}
-.n3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 6px}.n3 b{display:block;font-size:42px;line-height:1;letter-spacing:-.045em;font-weight:800}.n3 span{display:block;font-weight:600;font-size:16px;margin-top:4px}.n3 small{display:block;font-size:14px;line-height:1.3;color:var(--mut)}.note{font-size:14px;color:var(--mut);margin:8px 0 0}
-.gt{margin-top:26px}.gt th{vertical-align:bottom}.gt h2{margin:0;color:var(--fg)}.gt td{font-size:17px;padding:0 8px 0 0}.gt .n{width:52px;white-space:nowrap}.gt td a{display:block;padding:10px 0;text-decoration:none;font-weight:600}.gt td a:active{opacity:.55}.gt small{display:block;font-size:14px;font-weight:400;color:var(--mut)}.gt em{font-style:normal;font-size:14px;font-weight:400;background:var(--pale);border-radius:6px;padding:1px 7px;margin-left:3px;white-space:nowrap}
-.say{padding:12px 0;border-top:1px solid var(--line)}.says h2+.say{border-top:0;padding-top:4px}.say p{margin:0;font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-.01em;text-wrap:pretty}.say span{display:block;font-size:14px;color:var(--mut);margin-top:4px}
-@media(min-width:677px){.hero{border-radius:0 0 24px 24px}}@media(max-width:350px){.n3{gap:4px}.n3 b{font-size:35px}.n3 small{letter-spacing:-.025em}.gt .n{width:44px}}`;
+.n3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 6px;text-align:center}.n3 .pl{display:block;font-size:32px;font-weight:800;letter-spacing:-.03em;padding:12px 0;border-radius:12px}.n3 span{display:block;font-weight:600;font-size:16px;margin-top:7px}.n3 small{display:block;font-size:14px;line-height:1.3;color:var(--mut)}.note{font-size:14px;color:var(--mut);margin:8px 0 0}.note.up{font-size:15px;color:var(--fg);margin:24px 0 0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:24px}.note.up+.two{margin-top:14px}.two h2{margin:0 0 6px}.two ul{list-style:none;margin:0;padding:0}.two li{border-top:1px solid var(--line);padding:6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px;line-height:1.25;min-height:50px;box-sizing:border-box}
+.gt{margin-top:32px}.gt th{vertical-align:bottom}.gt h2{margin:0;color:var(--fg)}.gt td{font-size:17px;padding:0 8px 0 0}.gt .n{width:52px;white-space:nowrap}.gt td a{display:block;padding:10px 0;text-decoration:none;font-weight:600}.gt td a:active{opacity:.55}.gt small{display:block;font-size:14px;font-weight:400;color:var(--mut)}.gt em{font-style:normal;font-size:14px;font-weight:400;background:var(--pale);border-radius:6px;padding:1px 7px;margin-left:3px;white-space:nowrap}
+@media(min-width:677px){.hero{border-radius:0 0 24px 24px}}${MARK_CSS}@media(max-width:350px){.hero.one>.st{right:-58px}.n3{gap:8px}.n3 .pl{font-size:27px}.two{gap:14px}.two li{font-size:15px;gap:6px}.two .pl{font-size:15px;min-width:40px;padding:5px 4px}.gt .n{width:44px}}`;
 /** The name bar shows once the block's title has gone under the top of the screen. */
 export const POSTER_JS = `{const h=document.querySelector(".hero h1"),s=document.querySelector(".slim");if(h&&s){const go=()=>{const on=h.getBoundingClientRect().bottom<50;if(on!==s.classList.contains("on")){s.classList.toggle("on",on);s.setAttribute("aria-hidden",String(!on));s.querySelector("a").tabIndex=on?0:-1}};when(window,"scroll",go);when(window,"pageshow",go);go()}}`;
