@@ -62,18 +62,23 @@ const kept = (p) => has(p, async () => !!navigator.serviceWorker.controller && !
 const finger = async (width) => {
   for (const path of ["/award/mvp", "/player/5041939", "/team/dal"]) {
     const t = await visit(path), { p } = t, award = path.startsWith("/award"), name = `${path} at ${width}`; await p.setViewportSize({ width, height: 740 });
-    const svg = p.locator(award ? ".ac svg:visible" : ".gw>div:not([hidden]) .tr svg:visible"), words = () => p.evaluate(() => document.querySelector("main").innerText), over = () => p.textContent(award ? ".awd" : ".gw>div:not([hidden]) .rd"), where = () => p.evaluate(() => [...document.querySelectorAll("main *:not(svg *)")].filter((e) => !e.closest(".rd,.awd,.slim")).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y + scrollY, r.width, r.height].map((v) => Math.round(v * 2)); }).join());
-    const hold = async () => {
+    const svg = p.locator(award ? ".ac svg:visible" : ".gw>div:not([hidden]) .ls svg:visible"), words = () => p.evaluate(() => document.querySelector("main").innerText), over = () => p.textContent(award ? ".awd" : ".gw>div:not([hidden]) .rd"), where = () => p.evaluate(() => [...document.querySelectorAll("main *:not(svg *)")].filter((e) => !e.closest(".rd,.awd,.slim")).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y + scrollY, r.width, r.height].map((v) => Math.round(v * 2)); }).join());
+    const hold = async (most = 3) => {
       await svg.evaluate((e) => e.scrollIntoView({ block: "center" })); await p.waitForTimeout(80); const b = await svg.boundingBox(), y = b.y + b.height / 2, was = [await words(), await where()], said = new Set(); await p.mouse.move(b.x + 60, y); await p.mouse.down();
       for (const k of [0.2, 0.4, 0.6, 0.75]) { await p.mouse.move(b.x + b.width * k, y); said.add(await over()); if (await where() !== was[1]) ok(false, `${name}: the page stays put under a finger`, k); const right = await p.evaluate(() => Math.max(0, ...[...document.querySelectorAll(".hl text")].filter((x) => x.style.opacity !== "0").map((x) => x.getBoundingClientRect().right))); if (right > width) ok(false, `${name}: nothing is cut off`, right); }
-      await p.mouse.up(); ok(said.size > 2 && ![...said].some((x) => /undefined|NaN|null/.test(x)), `${name}: sliding reads different days`, [...said].join(" | ")); ok(await words() === was[0] && await where() === was[1] && !await p.locator(".hl").count(), `${name}: letting go puts it back`);
+      await p.mouse.up(); ok(said.size >= most && ![...said].some((x) => /undefined|NaN|null/.test(x)), `${name}: sliding reads different days`, [...said].join(" | ")); ok(await words() === was[0] && await where() === was[1] && !await p.locator(".hl").count(), `${name}: letting go puts it back`);
     };
-    await hold();
+    // on a player's page two rows of charts share one place: his career (two seasons here), then this season
+    const go = p.locator(".gp [data-go]"), career = await go.count() > 0; await hold(career ? 2 : 3);
     if (award) {
       const was = [await words(), await where()], tag = p.locator(".ac svg:visible > .e").nth(1), real = (l) => l.evaluate((e) => { const { x, y, width, height } = e.getBoundingClientRect(); return { x, y, width, height }; }) /* boundingBox() is wrong for words in a drawing in Safari's engine: 256 px off on this page */, b = await real(tag), tap = (r) => p.mouse.click(r.x + 15, r.y + r.height / 2);
       await tap(b); ok(/peaked at|season high/.test(await over()) && await p.locator(".solo").count() === 1 && await where() === was[1], `${name}: a tap on a name leaves only his line`, await over()); await hold(); ok(await p.locator(".solo").count() === 1, `${name}: and he is still there after a slide`);
       await tap(await real(p.locator(".solo .one > .e"))); ok(await words() === was[0] && !await p.locator(".solo").count(), `${name}: a second tap undoes it`);
-    } else for (let i = 1; i < await p.locator(".cs button").count(); i++) { await p.locator(".cs button").nth(i).click(); await hold(); }
+    } else for (const mode of career ? ["c", "g"] : [""]) {
+      if (career) { const h = await p.evaluate(() => document.body.scrollHeight); await p.locator(`[data-go=${mode}]`).click(); ok(await p.evaluate(() => document.body.scrollHeight) === h, `${name}: Career and This season take the same room`); }
+      const chips = p.locator(".cs button:visible"), n = await chips.count(); ok(n > 9, `${name}: its stats are there ${mode}`, n); for (let i = mode === "g" ? 0 : 1; i < n; i++) { await chips.nth(i).click(); await hold(mode === "c" ? 2 : 3); }
+      if (mode === "g") { await p.locator("[data-go=c]").click(); await chips.first().click(); await p.locator("[data-go=g]").click(); ok(await p.locator(".cs [aria-pressed=true]").textContent() === "Points", `${name}: DARKO gives way to points in this season's games`); await p.locator("[data-go=c]").click(); ok(await p.locator(".cs [aria-pressed=true]").textContent() === "DARKO", `${name}: and is back with his career`); }
+    }
     await t.done();
   }
 };
@@ -372,7 +377,7 @@ const tests = {
   },
   /** A scroll that starts on a graph scrolls, and a finger that rests first holds the page still. Real touches: a mouse can't show this. */
   async "scrolling from a graph"() {
-    for (const [path, sel] of [["/award/mvp", ".ac svg:visible"], ["/player/5041939", ".gw>div:not([hidden]) .tr svg:visible"], ["/player/5041939", ".sc"]]) {
+    for (const [path, sel] of [["/award/mvp", ".ac svg:visible"], ["/player/5041939", ".gw>div:not([hidden]) .cr svg:visible"], ["/team/dal", ".gw>div:not([hidden]) .tr svg:visible"], ["/player/5041939", ".sc"]]) {
       const t = await visit(path), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
       await p.evaluate(() => { document.body.style.paddingBottom = "900px"; });
       for (const rest of [0, 260]) for (const way of [-1, 1]) {

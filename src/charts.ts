@@ -177,6 +177,31 @@ function trendTold(t: Trend): string {
   const rows = trendRead(t).map(([v, avg], i) => [t.seasons ? `20${t.pts[i].at}` : day(t.pts[i].at), t.seasons ? written(t, averageOf(t, i, i + 1)) : v, t.seasons ? (ref ? written(t, ref[i]) : "") : avg]).filter((r) => r[1] !== "");
   return ` data-t="${esc(JSON.stringify(rows))}"${t.seasons ? ' data-one="1"' : ""}`;
 }
+// ---------- a career ----------
+/**
+ * One stat over a player's career, a dot per season (Daston's picks, Dec 29 2026: "1. One stat at a time", age along the bottom, one line and never offense and defense laid over the whole).
+ * A percentile runs from 0 to 100 and wears its five colors; a rating in points (DARKO) is in his team's color around 0, an average player. A season without a number leaves a gap, dotted across.
+ * `x` is the year each season began in, so a year away from the league takes its room. `data-x` and `data-y` are where a finger finds the dots (CAREER_JS in src/touch.ts).
+ */
+export interface Career { x: number[]; /** what stands under a season: his age, or ’26 when we don't know it */ under: string[]; aged: boolean; v: (number | null)[]; /** null: a percentile */ color: string | null; label: string }
+export const careerSigned = (v: number, dec = 1) => { const s = Math.abs(v).toFixed(dec); return `${+s === 0 ? "" : v < 0 ? "−" : "+"}${s}`; };
+function drawCareer(c: Career, W: number, id: string): string {
+  const pct = c.color == null, H = 222, top = 12, bot = H - 28, L = 38, R = W - 10, n = (x: number) => String(+x.toFixed(1)), n0 = c.x[0], N = c.x.length, X = (i: number) => L + 8 + ((c.x[i] - n0) / Math.max(1, c.x[N - 1] - n0)) * (R - L - 16);
+  const seen = c.v.filter((v): v is number => v != null), lo = pct ? 0 : Math.min(-2, Math.floor(Math.min(...seen) / 2) * 2), hi = pct ? 100 : Math.max(4, Math.ceil(Math.max(...seen) / 2) * 2), Y = (v: number) => bot - ((v - lo) / (hi - lo)) * (bot - top), step = hi - lo > 8 ? 4 : 2;
+  const ticks: [number, string][] = pct ? [[90, "90th"], [50, "50th"], [10, "10th"]] : [...Array((hi - lo) / 2 + 1)].map((_, k) => lo + 2 * k).filter((v) => v % step === 0).map((v) => [v, careerSigned(v, 0)]);
+  let g = ""; for (const [v, t] of ticks) g += `<path class="${v === (pct ? 50 : 0) ? "md" : "gr"}" d="M${L} ${n(Y(v))}H${R}"/><text x="${L - 7}" y="${n(Y(v) + 5)}" text-anchor="end">${t}</text>`;
+  if (pct) g += `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${n(Y(0))}" y2="${n(Y(100))}">${["#2b6cb0", "#7fb0dc", "#a9b1bd", "#f0a063", "#de5a12"].map((q, k) => `<stop offset="${k / 5}" stop-color="${q}"/><stop offset="${(k + 1) / 5}" stop-color="${q}"/>`).join("")}</linearGradient>`; // the five colors, the pale ones a step darker so a thin line shows
+  const ink = pct ? `url(#${id})` : readable(c.color!); let d = "", gap = "", last = -1; c.v.forEach((v, i) => { if (v == null) return; const at = `${n(X(i))} ${n(Y(v))}`, on = last >= 0 && c.x[i] - c.x[last] === 1; if (last >= 0 && !on) gap += `M${n(X(last))} ${n(Y(c.v[last]!))}L${at}`; d += (on ? "L" : "M") + at; last = i; });
+  g += `<path class="cl" stroke="${ink}" d="${d}"/>${gap ? `<path class="cl" stroke="${ink}" stroke-dasharray="2 5" d="${gap}"/>` : ""}`;
+  const r = (R - L) / N < 17 ? 4.5 : 6; c.v.forEach((v, i) => { if (v != null) g += `<circle cx="${n(X(i))}" cy="${n(Y(v))}" r="${i === N - 1 ? r + 1 : r}" fill="${pct ? percentColor(v) : ink}"/>`; });
+  let end = Infinity, words = c.aged ? textWidth("Age", 14) : 0; if (c.aged) g += `<text x="${L - 7}" y="${H - 5}" text-anchor="end">Age</text>`;
+  const each = Math.ceil(28 / ((R - L - 16) / Math.max(1, c.x[N - 1] - n0))); for (let i = N - 1; i >= 0; i--) { const w = textWidth(c.under[i], 14) / 2; if ((c.x[N - 1] - c.x[i]) % each || X(i) + w > end - 8 || (words && X(i) - w < L - 3)) continue; g += `<text x="${n(X(i))}" y="${H - 5}" text-anchor="middle">${esc(c.under[i])}</text>`; end = X(i) - w; }
+  return `<svg viewBox="0 0 ${W} ${H}" data-x="${c.v.map((v, i) => (v == null ? "" : n(X(i)))).join(" ")}" data-y="${c.v.map((v) => (v == null ? "" : n(Y(v)))).join(" ")}" role="img" aria-label="${esc(c.label)}">${g}</svg>`;
+}
+/** Empty with fewer than two seasons to join. `id` must be its own on the page. */
+export const careerChart = (c: Career, id: string): string => c.v.filter((v) => v != null).length < 2 ? "" : `<div class="ls cr">${STRIP_WIDTHS.map((w) => drawCareer(c, w, `${id}-${w}`)).join("")}</div>`;
+export const CAREER_CSS = `.ls.cr{margin:0}.cr .gr{stroke:#e3e7ec;fill:none}.cr .md{stroke:#a9b1bd;fill:none}.cr .cl{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}.cr circle{stroke:#fff;stroke-width:1.2}`;
+
 /** Empty when there are too few games for a line. `alone`: a finger reads it by itself; on a player's or team's page the line of words above it does that (src/overtime.ts). */
 export const trendChart = (t: Trend, alone = false): string => t.pts.length < (t.seasons ? 2 : TREND_OVER + 1) ? "" : `${t.seasons ? "" : `<p class="tr-k"><i></i>one game<b style="background:${t.color ? readable(t.color) : "#0c1220"}"></b>average of the last ${TREND_OVER}</p>`}<div class="ls tr"${alone ? trendTold(t) : ""}>${STRIP_WIDTHS.map((w) => drawTrend(t, w)).join("")}</div>`;
 
