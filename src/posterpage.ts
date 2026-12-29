@@ -34,8 +34,9 @@ export function top(o: { team: string | null; title: string[]; name: string; rig
   return `<div class="slim" style="background:${c.back};color:${c.ink}" aria-hidden="true">${arrow.replace("<a ", '<a tabindex="-1" ')}<b>${typo(o.name)}</b><span>${typo(o.right)}</span></div>
 <div class="hero ${o.cls}${o.art ? "" : " none"}" style="background:${c.back};color:${c.ink}">${arrow}${o.corner ?? ""}<h1 style="font-size:${size}px">${o.title.map(typo).join("<br>")}</h1><p>${o.under}</p>${o.art}</div>`;
 }
-/** The strip behind the phone's clock wears the team's color, and so does the name bar that slides in over it: the color never breaks at the clock (his pick "Team color stays", Dec 28 2026). */
-export const clockCss = (team: string | null) => topColor(heroColors(team).back);
+/** The strip behind the phone's clock wears the team's color, and so does the name bar that slides in over it: the color never breaks at the clock (his pick "Team color stays", Dec 28 2026).
+ * The strip lies over the name bar here. Under it, the iPhone took the bar for the strip, and as the bar faded out the clock's background went white for two seconds (his recording, Dec 28 2026). While the bar is out the strip has no soft edge, which would lie over the name. */
+export const clockCss = (team: string | null) => topColor(heroColors(team).back) + `#clock{z-index:5}body:has(.slim.on) #clock:after{opacity:0!important}`;
 /** Three places in the league, each with what it is and one small line. */
 export const three = (x: [place: number, what: string, small: string][], of: number) => `<div class="n3">${x.map(([n, l, s]) => `<div>${placeMark(n, of)}<span>${esc(l)}</span><small>${esc(s)}</small></div>`).join("")}</div>`;
 /** Good on the left, bad on the right; each row is a name (HTML, `nameTap` in src/statnames.ts) and a mark. A side with nothing on it says so in `none`, so a one-sided man doesn't leave a hole. */
