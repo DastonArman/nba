@@ -30,7 +30,7 @@ import { readFileSync } from "node:fs";
 // planning
 ok(teamsIn("Why are the Cavs and Blazers bad?").join() === "Portland Trail Blazers,Cleveland Cavaliers", "nicknames", teamsIn("Why are the Cavs and Blazers bad?"));
 ok(teamFor("Best big men defenders this season?", "Rockets") === null && teamFor("What did I miss in the US this week?", "Rockets") === null && teamFor("What do we need at the deadline?", "Rockets") === "Rockets" && teamFor("How is my team doing?", "Rockets") === "Rockets" && teamFor("How are we doing?", null) === null, "the asker's team counts only when they mean it");
-ok(["What do we know about the Edwards injury?", "How worried should we be about Brunson?", "Tell us the best rookies"].every((q) => teamFor(q, "Rockets") === null), "a general we is not the asker's team");
+ok(["What do we know about the Edwards injury?", "How worried should we be about Brunson?", "Tell us the best rookies", "List the top 10 players by performance over the last 2 weeks that we should be watching now", "Which games should we watch tonight?", "Who do we need to keep an eye on?"].every((q) => teamFor(q, "Rockets") === null), "a general we is not the asker's team");
 ok(planFallback("Give me top 10 list of players this year only").kind === "rank", "fallback rank");
 ok(planFallback("Why is the Cavs defense so bad?").teams[0] === "Cleveland Cavaliers", "fallback team");
 { const V = (q: string, players: string[], teams: string[] = []) => cleanPlan({ kind: "rank", rank_pool: teams.length ? "teams" : "players", rank_by: "best", queries: ["a"], players, teams }, q), two = V("Who is the better team right now, the Lakers or the Sixers, and why?", [], ["Los Angeles Lakers", "Philadelphia 76ers"]);
