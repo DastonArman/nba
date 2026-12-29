@@ -9,6 +9,7 @@ import { placeMark } from "./charts";
 import type { Env } from "./ingest";
 import { SMALL } from "./injurycost";
 import type { LiveGame, PlayerLine, TeamLine } from "./live";
+import { judged, normKey, usual, type NormKey, type Norms } from "./norms";
 import { shortNames } from "./shortnames";
 import { TEAM, nameTap, type Named } from "./statnames";
 import type { TeamsNow } from "./teamsnow";
@@ -29,19 +30,21 @@ const draw = (rows: string[]) => (rows.length ? `<table class="s3">${rows.join("
 /** Two players a team, or a dash. */
 const men = (l: PlayerLine[], by: "pts" | "pf", least: number) => cell(l.filter((p) => p[by] >= least).sort((a, b) => b[by] - a[by] || b.min - a.min).slice(0, 2).map((p) => `<span>${esc(p.name)} <b>${p[by]}</b></span>`).join("") || "–");
 
+/** A stat's card, with what a team usually gets. */
+export const usually = (n: Named, norms: Norms | null, k: NormKey, unit = ""): Named => { const u = usual(norms, k); return u === null ? n : [n[0], `${n[1]} In a usual NBA game this season: ${u}${unit}.`]; };
 /** Once a game has started. `means` = the sentence a tap on a name shows (src/live.ts). */
-export function gameSheet(g: LiveGame, names: { rim: Named; rest: Named; twos: Named; three: Named; ft: Named; to: Named; orb: Named }): string {
+export function gameSheet(g: LiveGame, names: { rim: Named; rest: Named; twos: Named; three: Named; ft: Named; to: Named; orb: Named }, /** what is normal in a game this season */ norms: Norms | null = null): string {
   const rows: string[] = [];
   if (g.teams) {
     const a = gameNumbers(g, "away"), h = gameNumbers(g, "home");
-    const num = (n: Named, x: number, y: number, o: { less?: boolean; unit?: string; sub?: [string, string] } = {}) => { const [p, q] = [Math.round(x), Math.round(y)], d = (p - q) * (o.less ? -1 : 1), v = (z: number, i: 0 | 1) => `${z}${o.unit ?? ""}${o.sub ? `<small>${o.sub[i]}</small>` : ""}`; rows.push(line(cell(v(p, 0), d > 0), nameTap(n), cell(v(q, 1), d < 0))); };
-    const made = (n: Named, k: "rim" | "rest" | "twos" | "three" | "ft", worth: number) => { const x = a[k]!, y = h[k]!; num(n, worth * x.m, worth * y.m, { sub: [`${x.m} of ${x.a}`, `${y.m} of ${y.a}`] }); };
+    const num = (n: Named, k: NormKey, x: number, y: number, o: { less?: boolean; unit?: string; sub?: [string, string] } = {}) => { const [p, q] = [Math.round(x), Math.round(y)], d = (p - q) * (o.less ? -1 : 1), v = (z: number, i: 0 | 1) => `${judged(norms, g, k, i ? y : x, `${z}${o.unit ?? ""}`)}${o.sub ? `<small>${o.sub[i]}</small>` : ""}`; rows.push(line(cell(v(p, 0), d > 0), nameTap(usually(n, norms, k, o.unit)), cell(v(q, 1), d < 0))); };
+    const made = (n: Named, k: "rim" | "rest" | "twos" | "three" | "ft", worth: number) => { const x = a[k]!, y = h[k]!; num(n, k, worth * x.m, worth * y.m, { sub: [`${x.m} of ${x.a}`, `${y.m} of ${y.a}`] }); };
     if (a.rim && h.rim && a.rest && h.rest) { made(names.rim, "rim", 2); made(names.rest, "rest", 2); } else made(names.twos, "twos", 2);
-    made(names.three, "three", 3); made(names.ft, "ft", 1); num(names.to, a.to, h.to, { less: true }); num(names.orb, a.orb, h.orb, { unit: "%" });
+    made(names.three, "three", 3); made(names.ft, "ft", 1); num(names.to, "to", a.to, h.to, { less: true }); num(names.orb, "orb", a.orb, h.orb, { unit: "%" });
   }
   const side = (s: S) => g.players.filter((p) => p.side === s);
   if (g.players.length) rows.push(line(men(side("away"), "pts", 1), "Top scorers", men(side("home"), "pts", 1), ' class="nm"'), line(men(side("away"), "pf", 2), "Most fouls", men(side("home"), "pf", 2), ' class="nm"'));
-  return rows.length ? `${g.teams ? `<p class="cap">Points from each kind of shot</p>` : ""}${draw(rows)}` : "";
+  return rows.length ? `${g.teams ? normKey(norms, g, `<p class="cap">Points from each kind of shot</p>`) : ""}${draw(rows)}` : "";
 }
 
 export const PLACES = ["off", "def", "ts", "ftr", "tov", "oreb"] as const;

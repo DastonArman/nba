@@ -29,8 +29,10 @@ import { chanceOf, chanceRow, readMargin } from "./winchance";
 import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { TEAM, TS, type Named } from "./statnames";
-import { boards, gameSheet, placeSheet, seasonPlaces } from "./gamesheet";
+import { EDGE_CSS } from "./charts";
+import { boards, gameSheet, placeSheet, seasonPlaces, usually } from "./gamesheet";
 import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
+import { judged, NORM_CSS, normKey, readNorms, type NormKey, type Norms } from "./norms";
 import { BREAKS_CSS, howOf, howTitle, KINDS, matchup, MEANING, NAMES, readBreaks, techNote, type GameHow, type SeasonBreaks } from "./breaks";
 import { comingUp, injuryNote, nightHead, onNow, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
@@ -358,7 +360,7 @@ export function trimQuote(t: string, max = 260): string {
   return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")) + " …";
 }
 /* ---------- rendering ---------- */
-export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}${SHEET_CSS}
+export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}${SHEET_CSS}${EDGE_CSS}${NORM_CSS}
 ${LION_CSS}
 ${MOTION_CSS}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top>span,.top>a{color:var(--mut);font-size:16px;white-space:nowrap}
@@ -379,8 +381,8 @@ ${MOTION_CSS}
 .wpb .tn{position:absolute;right:4px;transform:translateY(-50%);font-size:14px;line-height:12px;color:var(--mut)}.wpb .an,.wpb .tn{transition:opacity .15s}.wpb.on .an,.wpb.on .tn{opacity:0}
 .cur{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fg);box-shadow:0 0 0 1px #fff;display:none;pointer-events:none}.on .cur{display:block}.cv+.cv .cur span{display:none}.cur span{position:absolute;top:4px;left:0;background:var(--fg);color:#fff;font-size:14px;font-weight:600;line-height:20px;padding:3px 8px;border-radius:6px;white-space:nowrap}
 .qt4{position:relative;height:22px;font-size:14px;line-height:22px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
-.tc table{table-layout:fixed;font-size:16px}.tc col.n{width:74px}.tc tr{display:table-row}.tc td,.tc th{display:table-cell;padding:3px 0;border:0;border-top:1px solid var(--line);vertical-align:middle}.tc tr.g th,.tc tr.g td{border:0;padding:14px 0 4px;font-size:14px;font-weight:400;color:var(--mut)}.tc tr.g th+th{text-align:right;padding-right:8px}.tc tr.g+tr th,.tc tr.g+tr td{border-top:0}.tc tr.g th:first-child{color:var(--fg);font-size:16px;font-weight:600}
-.tc td{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;margin-left:6px;padding:6px 8px 6px 0;border-radius:7px;font-size:18px;line-height:1.25}.tc td small{display:block;font-size:14px;font-weight:400;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}
+.tc table{table-layout:fixed;font-size:16px}.tc col.n{width:74px}.tc tr{display:table-row}.tc td,.tc th{display:table-cell;padding:3px 0;border:0;border-top:1px solid var(--line);vertical-align:middle}.tc tr.g th,.tc tr.g td{border:0;padding:14px 0 4px;font-size:14px;font-weight:400;color:var(--mut)}.tc tr.g th+th{text-align:center}.tc tr.g+tr th,.tc tr.g+tr td{border-top:0}.tc tr.g th:first-child{color:var(--fg);font-size:16px;font-weight:600}
+.tc td{text-align:center;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;padding:6px 0;font-size:18px;line-height:1.25}.tc td small{display:block;font-size:14px;font-weight:400;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}
 .tc th button{all:unset;display:flex;align-items:center;width:100%;min-height:44px;color:var(--fg);font-size:16px;line-height:1.25;cursor:pointer}.tc th button:focus-visible{outline:3px solid #2f6bff}.hint{color:var(--mut);font-size:16px;margin:-4px 0 0}
 .lab{font-size:16px;font-weight:600;margin-bottom:4px}
 .pl{display:flex;align-items:center;gap:10px;text-decoration:none;padding:10px 0;border-top:1px solid var(--line)}.pl:first-child{border-top:0}.pl>span{flex:1;min-width:0;line-height:1.3}.pl>span b{font-weight:600}.pl small{display:block;color:var(--mut);font-size:16px}.pl strong{font-size:28px;letter-spacing:-.03em;line-height:1}.pl strong small{display:inline;font-size:16px;font-weight:500;letter-spacing:0;margin-left:4px}
@@ -466,17 +468,6 @@ export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = [
   return `<div class="gc"${drag}>${m}${w}</div>`;
 }
 
-/** How far apart two teams usually finish, from 13 games on Dec 21-22 2026: the yardstick for how dark a cell gets. */
-const GAP = { rim: 12, paint: 6, mid: 4.5, three: 15, ft: 7, ts: 10, orb: 11, reb: 11, ast: 7, to: 6, stk: 6, half: 12, fast: 7.5, put: 4, offTo: 7, second: 8, pf: 4 };
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const lum = (c: number[]) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0);
-/** A cell in the team's color: a light tint for a clear edge, the full color for a big one. Text turns dark on light team colors (Golden State's yellow). */
-export function shade(hex: string, big: boolean): string {
-  const c = rgb(hex), L = lum(c), card = [255, 255, 255], ink = lum([12, 18, 32]);
-  if (!big) return `background:rgb(${c.map((v, i) => Math.round(0.16 * v + 0.84 * card[i])).join(",")})`;
-  return `background:${hex};color:${1.05 / (L + 0.05) >= (L + 0.05) / (ink + 0.05) ? "#fff" : "var(--fg)"}`;
-}
-
 /** Where points come from, in his words (Dec 29 2026). `Twos` stands for the first three when ESPN gives no spots. */
 const SPOTS = { rim: "Rim", paint: "Non-Rim Paint 2s", mid: "Non-Paint 2s", three: "Threes", ft: "Free Throws" };
 /** The same stat is called what the team page calls it (src/statnames.ts). `REST` = the two kinds of twos away from the rim, together. */
@@ -489,37 +480,37 @@ const MEANS: Record<string, string> = {
   [ORB]: "How often a team got its own miss back.", [REST]: "Points from every other two-pointer, inside the painted lane and outside it.", Rebounds: "Missed shots a team grabbed, at either end.", Assists: "Passes that led straight to a made basket.", Turnovers: "Times a team lost the ball without getting a shot up. Fewer is better.", "Steals + blocks": "Times a team took the ball away or swatted a shot.",
   "Points off turnovers": "Points a team scored after the other team lost the ball.", "Second-chance points": "Points scored after a team got its own miss back.", Fouls: "Fouls called on a team. Fewer is better.",
 };
-/** One row of a two-team table: the better number is bold, and shaded in the team's color once the edge is more than small change for this point of the game. */
-function rowOf(g: LiveGame) {
-  const { away: a, home: h } = g.teams!, ink = inksOf(g), scale = Math.sqrt(g.state === "post" ? 1 : Math.min(1, Math.max(0.1, elapsedFrac(g.period, g.clock))));
-  return (name: string, k: keyof typeof GAP, f: (t: TeamLine, o: TeamLine) => number, o: { less?: boolean; pct?: boolean; shots?: (t: TeamLine) => { m: number; a: number }; under?: (t: TeamLine) => string } = {}) => {
-    const x = f(a, h), y = f(h, a), t = (v: number) => `${Math.round(v)}${o.pct ? "%" : ""}`, d = t(x) === t(y) ? 0 : (x - y) * (o.less ? -1 : 1), z = Math.abs(d) / (GAP[k] * scale);
-    const td = (v: number, on: boolean, s: Side, q = o.shots?.(s === g.away ? a : h)) => `<td${on ? ' class="up"' : ""}><span${on && z >= 0.4 ? ` style="${shade(s.color, z >= 1.2)}"` : ""}>${t(v)}${q ? `<small>${q.m} of ${q.a}</small>` : o.under ? `<small>${o.under(s === g.away ? a : h)}</small>` : ""}</span></td>`;
+/** One row of a two-team table: the better number is bold, and one that is unusual for an NBA game sits on a color (src/norms.ts). */
+function rowOf(g: LiveGame, norms: Norms | null) {
+  const { away: a, home: h } = g.teams!, ink = inksOf(g);
+  return (name: string, k: NormKey, f: (t: TeamLine, o: TeamLine) => number, o: { less?: boolean; pct?: boolean; shots?: (t: TeamLine) => { m: number; a: number }; under?: (t: TeamLine) => string } = {}) => {
+    const x = f(a, h), y = f(h, a), t = (v: number) => `${Math.round(v)}${o.pct ? "%" : ""}`, d = t(x) === t(y) ? 0 : (x - y) * (o.less ? -1 : 1);
+    const td = (v: number, on: boolean, s: Side, q = o.shots?.(s === g.away ? a : h)) => `<td${on ? ' class="up"' : ""}><span>${judged(norms, g, k, v, t(v))}${q ? `<small>${q.m} of ${q.a}</small>` : o.under ? `<small>${o.under(s === g.away ? a : h)}</small>` : ""}</span></td>`;
     const big = (v: number, s: Side) => `<div><b>${t(v)}</b><span>${teamDot(s === g.home ? ink.home : ink.away)}${esc(nick(s))}</span></div>`;
-    return `<tr><th scope="row">${opens("", name, name, `<div class="sv">${big(x, g.away)}${big(y, g.home)}</div><p>${MEANS[name] ?? ""}</p>`)}</th>${td(x, d > 0, g.away)}${td(y, d < 0, g.home)}</tr>`;
+    return `<tr><th scope="row">${opens("", name, name, `<div class="sv">${big(x, g.away)}${big(y, g.home)}</div><p>${usually([name, MEANS[name] ?? ""], norms, k, o.pct ? "%" : "")[1]}</p>`)}</th>${td(x, d > 0, g.away)}${td(y, d < 0, g.home)}</tr>`;
   };
 }
 /** How each team scored (src/breaks.ts), in the look of the table under it. What each usually scores that way shows once the game is over: beside half a game's points it would mislead. */
-export function howTable(g: LiveGame, season: SeasonBreaks | null = null): string {
+export function howTable(g: LiveGame, season: SeasonBreaks | null = null, norms: Norms | null = null): string {
   if (!g.how || !g.teams) return "";
-  const row = rowOf(g), us = (t: TeamLine) => (t === g.teams!.away ? "away" : "home"), hd = (t: Side) => `<th scope="col">${esc(nick(t))}</th>`, usual = g.state === "post" ? { away: season?.teams[g.away.abbr]?.usual, home: season?.teams[g.home.abbr]?.usual } : null;
+  const row = rowOf(g, norms), us = (t: TeamLine) => (t === g.teams!.away ? "away" : "home"), hd = (t: Side) => `<th scope="col">${esc(nick(t))}</th>`, usual = g.state === "post" ? { away: season?.teams[g.away.abbr]?.usual, home: season?.teams[g.home.abbr]?.usual } : null;
   return `<div class="sec">${esc(howTitle(g))}</div><div class="why tc hw"><table><colgroup><col><col class="n"><col class="n"></colgroup><tr class="g"><th scope="col">Points from</th>${hd(g.away)}${hd(g.home)}</tr>${KINDS.map((k) => row(NAMES[k], k, (t) => g.how![us(t)][k].pts, usual?.away && usual.home ? { under: (t) => `usually ${Math.round(usual[us(t)]![k])}` } : {})).join("")}</table></div><p class="src">A fast break is a chance taken within eight seconds of a steal or a defensive rebound.${esc(techNote(g))}</p>`;
 }
-/** Both teams side by side: where the points came from (adds up to the score), then the team stats. The better number is bold, and shaded in the
- *  team's color once the edge is more than small change for this point of the game. */
-export function teamTable(g: LiveGame): string {
+/** Both teams side by side: where the points came from (adds up to the score), then the team stats. The better number is bold, and one that is unusual
+ *  for an NBA game sits on a color from halftime on (his pick "Color the unusual ones", Dec 29 2026; it replaced shading the bigger edge in the team's color). */
+export function teamTable(g: LiveGame, norms: Norms | null = null): string {
   if (!g.teams) return "";
-  const { away: a, home: h } = g.teams, row = rowOf(g);
-  const made = (name: string, k: "rim" | "paint" | "mid" | "three" | "ft", worth: number, shots: (t: TeamLine) => { m: number; a: number }) => row(name, k, (t) => worth * shots(t).m, { shots });
+  const { away: a, home: h } = g.teams, row = rowOf(g, norms);
+  const made = (name: string, k: "rim" | "twos" | "paint" | "mid" | "three" | "ft", worth: number, shots: (t: TeamLine) => { m: number; a: number }) => row(name, k, (t) => worth * shots(t).m, { shots });
   const spot = (k: "rim" | "paint" | "mid") => (t: TeamLine) => g.points![t === a ? "away" : "home"][k];
-  const points = (g.points ? made(SPOTS.rim, "rim", 2, spot("rim")) + made(SPOTS.paint, "paint", 2, spot("paint")) + made(SPOTS.mid, "mid", 2, spot("mid")) : made("Twos", "rim", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
+  const points = (g.points ? made(SPOTS.rim, "rim", 2, spot("rim")) + made(SPOTS.paint, "paint", 2, spot("paint")) + made(SPOTS.mid, "mid", 2, spot("mid")) : made("Twos", "twos", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
     + made(SPOTS.three, "three", 3, (t) => ({ m: t.tpm, a: t.tpa })) + made(SPOTS.ft, "ft", 1, (t) => ({ m: t.ftm, a: t.fta }));
   const stats = row(TS, "ts", (t) => { const n = t.fga + 0.44 * t.fta; return n ? (50 * (2 * t.fgm + t.tpm + t.ftm)) / n : 0; }, { pct: true })
     + row(ORB, "orb", boards, { pct: true })
     + row("Rebounds", "reb", (t) => t.oreb + t.dreb) + row("Assists", "ast", (t) => t.ast) + row("Turnovers", "to", (t) => t.to, { less: true }) + row("Steals + blocks", "stk", (t) => t.stl + t.blk)
     + row("Points off turnovers", "offTo", (t) => t.offTo) + (g.second ? row("Second-chance points", "second", (t) => g.second![t === a ? "away" : "home"]) : "") + row("Fouls", "pf", (t) => t.pf, { less: true });
   const hd = (t: Side) => `<th scope="col">${esc(nick(t))}</th>`;
-  return `<div class="sec">Team comparison</div><p class="hint">Darker means a bigger edge. Tap a stat for what it means.</p><div class="why tc"><table><colgroup><col><col class="n"><col class="n"></colgroup><tr class="g"><th scope="col">Points from</th>${hd(g.away)}${hd(g.home)}</tr>${points}<tr class="g"><th scope="col">Team stats</th><td></td><td></td></tr>${stats}</table></div>`;
+  return `<div class="sec">Team comparison</div>${normKey(norms, g, "", "hint")}<p class="hint">Tap a stat for what it means.</p><div class="why tc"><table><colgroup><col><col class="n"><col class="n"></colgroup><tr class="g"><th scope="col">Points from</th>${hd(g.away)}${hd(g.home)}</tr>${points}<tr class="g"><th scope="col">Team stats</th><td></td><td></td></tr>${stats}</table></div>`;
 }
 
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
@@ -568,7 +559,7 @@ const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `
 export interface Before { head: string; /** the line over the headline: each team's chance to win */ over?: string; sheet: string; game: string; teams: string; players: string }
 const NAMED = Object.fromEntries((Object.entries({ rim: SPOTS.rim, rest: REST, twos: "Twos", three: SPOTS.three, ft: SPOTS.ft, to: "Turnovers", orb: ORB })).map(([k, n]) => [k, [n, MEANS[n]]])) as unknown as Record<"rim" | "rest" | "twos" | "three" | "ft" | "to" | "orb", Named>;
 /** The refreshable part of a game page: the score and three tabs (src/gamesheet.ts), each thing always in the same tab and in the same order. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = ""): string {
+export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null): string {
   if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<a class="tm" href="${teamHref(g[s].abbr)}">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></a>` : s === "away" ? `<a class="tm" href="${teamHref(g.away.abbr)}">${teamDot(ink.away)}${esc(nick(g.away))}</a><strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong>` : `<strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong><a class="tm" href="${teamHref(g.home.abbr)}">${esc(nick(g.home))}${teamDot(ink.home)}</a>`;
@@ -580,8 +571,8 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
     const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${whyTable(w.rows, w.heads) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
     part = {
-      game: `${headSpace(head, luckRow(g), whole)}${gameSheet(g, NAMED)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${why}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
-      teams: teamTable(g) + howTable(g, season),
+      game: `${headSpace(head, luckRow(g), whole)}${gameSheet(g, NAMED, norms)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${why}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
+      teams: teamTable(g, norms) + howTable(g, season, norms),
       players: (st ? storyPlayers(st, g) : "") + fullBox(g) + rotationChart(g),
     };
   }
@@ -702,8 +693,9 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   // Asked for together, because every wait for the database is time the tapped page isn't there.
   const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
   const asks = readPlan(env.DB, id).catch(caught("game plan"));
+  const norms = readNorms(env, done?.season ?? seasonOf(now)).catch(caught("game norms"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
-  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan) }; }
+  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null) }; }
   const absent = readNow(env, now).catch(caught("game page absences")); const pairs = readPairs(env, now).catch(caught("game page pairs"));
   if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
   try {
@@ -722,7 +714,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
       const [places, margin, out] = await Promise.all([seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), readMargin(env.DB, id).catch(caught("chance to win")), p ? p.out : whosOut(env, g, now, costs).catch((e) => { console.warn("who's out:", e); return ""; })]);
       return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", over: chanceRow(chanceOf(margin, g)), sheet: placeSheet(g, places ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + note + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
-    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note) };
+    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note, (await norms) ?? null) };
   } catch (e) { return { html: errBox(e) }; }
 }
 
