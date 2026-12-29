@@ -4,6 +4,7 @@
  * The three places come from the rankings page's own saved list, every other number from `teamNumbers`, who is out from the stats database. $0, no model.
  * Five-man lineups are left out: a team's most used five has only about 200 possessions by New Year, which is noise.
  */
+import { ENDS, HEADS, NAME_CSS, nameTap, TEAM } from "./statnames";
 import { placeMark, STRIP_CSS, TREND_CSS } from "./charts";
 import { boxGames, paceOf, teamGames, type BoxGame, type TeamGame } from "./gamelog";
 import { breakRows, readBreaks, type SeasonBreaks } from "./breaks";
@@ -31,12 +32,9 @@ export interface TeamView {
   /** the roster's regulars, most minutes first */ men: Man[]; /** in the order src/stars.ts gives them */ stars: Man[]; /** every season saved, oldest first; this season is the last */ seasons: { y: string; m: TeamMarks }[]; season: string; /** half court and fast breaks, in places */ breaks: SeasonBreaks | null;
   /** this season's games with possessions */ log: TeamGame[]; /** the other teams' seasons, to place a stretch of games */ others: TeamNums[];
 }
-/** Best and worst, in a fan's words, and the other way around. Nothing the table of both ends already says, and not how well opponents shoot threes, which is mostly luck. */
-const SKILLS = { ast: ["Passing", "Passing"], tp: ["Making threes", "Making threes"], rimpct: ["Finishing at the rim", "Finishing at the rim"], rim: ["Getting to the rim", "Getting to the rim"], mid: ["Midrange shots", "Midrange shots"], orimpct: ["Protecting the rim", "Protecting the rim"],
-  orim: ["Keeping teams from the rim", "Letting teams get to the rim"], omid: ["Stopping midrange shots", "Stopping midrange shots"], othrees: ["Giving up few threes", "Giving up threes"], blk: ["Blocks", "Blocks"] } as const satisfies Partial<Record<TeamKey, readonly [string, string]>>;
-type Skill = keyof typeof SKILLS;
-/** Both ends of the floor, the four things that decide games. */
-const ENDS: [name: string, offense: TeamKey, defense: TeamKey][] = [["Shooting", "efg", "oefg"], ["Turnovers", "tov", "otov"], ["Rebounds", "oreb", "dreb"], ["Free throws", "ftr", "oftr"]];
+/** What the best and worst can be. Nothing the table of both ends already says, and not how well opponents shoot threes, which is mostly luck. */
+const SKILLS = ["ast", "tp", "rimpct", "rim", "mid", "orimpct", "orim", "omid", "othrees", "blk"] as const satisfies readonly TeamKey[];
+type Skill = (typeof SKILLS)[number];
 /** Best is 12th or better and worst is 19th or worse, so a middling team isn't given a strength it hasn't got. */
 const BEST = 12, WORST = 19, EACH = 3, GAMES = 10;
 
@@ -70,25 +68,25 @@ export async function teamView(env: Env, abbr: string, now = new Date()): Promis
 
 const w0 = Math.round;
 export function bestAndWorst(m: TeamMarks): { best: [Skill, number][]; worst: [Skill, number][] } {
-  const r = (Object.keys(SKILLS) as Skill[]).flatMap((k) => (m.s[k] ? [[k, m.s[k]![1]] as [Skill, number]] : [])).sort((a, b) => a[1] - b[1]);
+  const r = SKILLS.flatMap((k) => (m.s[k] ? [[k, m.s[k]![1]] as [Skill, number]] : [])).sort((a, b) => a[1] - b[1]);
   return { best: r.filter(([, p]) => p <= BEST).slice(0, EACH), worst: r.filter(([, p]) => p >= WORST).reverse().slice(0, EACH) };
 }
 function skillsHtml(m: TeamMarks, breaks: string): string {
-  const { best, worst } = bestAndWorst(m), of = m.of, at = (k: TeamKey) => (m.s[k] ? placeMark(m.s[k]![1], of) : "–");
-  return `${twoLists(["Best at", best.map(([k, p]) => [SKILLS[k][0], placeMark(p, of)])], ["Worst at", worst.map(([k, p]) => [SKILLS[k][1], placeMark(p, of)])])}
-<table class="mx"><tr><td></td><th scope="col">Offense</th><th scope="col">Defense</th></tr>${breaks}${ENDS.map(([n, o, d], i) => `<tr${breaks && !i ? ' class="cut"' : ""}><th scope="row">${n}</th><td>${at(o)}</td><td>${at(d)}</td></tr>`).join("")}</table><p class="note">#1 is the best of ${of} teams. On defense: making teams miss, forcing turnovers, getting the rebound, not fouling.${breaks ? " A fast break is a chance taken within eight seconds of a steal or a defensive rebound." : ""}</p>`;
+  const { best, worst } = bestAndWorst(m), of = m.of, at = (k: TeamKey) => (m.s[k] ? placeMark(m.s[k]![1], of) : "–"), row = ([k, p]: [Skill, number]): [string, string] => [nameTap(TEAM[k], `${w0(m.s[k]![0])}%`), placeMark(p, of)];
+  return `${twoLists([HEADS[0], best.map(row)], [HEADS[1], worst.map(row)])}
+<table class="mx"><tr><td></td><th scope="col">Offense</th><th scope="col">Defense</th></tr>${breaks}${ENDS.map(([n, means, o, d], i) => `<tr${breaks && !i ? ' class="cut"' : ""}><th scope="row">${nameTap([n, means])}</th><td>${at(o)}</td><td>${at(d)}</td></tr>`).join("")}</table><p class="note">#1 is the best of ${of} teams. Tap a stat to see what it is.</p>`;
 }
 type G = TeamGame; const shots = (x: G["us"]) => x.fga, plays = (x: G["us"]) => x.fga + 0.44 * x.fta + x.to;
-/** A team's stats by season and, where a box score has it, by game: its name, the words after the number, a percent, the least a chart covers, and one game as a count over what. */
-const STATS: [k: TeamKey, name: string, unit: string, pct: boolean, span: number, n?: (g: G) => number, d?: (g: G) => number][] = [
-  ["off", "Offense", "points per 100 possessions", false, 40, (g) => g.pts, (g) => g.poss], ["def", "Defense", "points allowed per 100", false, 40, (g) => g.opp, (g) => g.poss], ["efg", "Shooting", "with threes worth more", true, 30, (g) => g.us.fgm + 0.5 * g.us.tpm, (g) => shots(g.us)], ["tp", "3P%", "on threes", true, 40, (g) => g.us.tpm, (g) => g.us.tpa],
-  ["rimpct", "Rim", "at the rim", true, 30], ["tov", "Turnovers", "of plays end in a turnover", true, 15, (g) => g.us.to, (g) => plays(g.us)], ["oreb", "Offensive rebounds", "of their misses rebounded", true, 30, (g) => g.us.oreb, (g) => g.us.oreb + g.them.dreb], ["ftr", "Free throws", "free throws per 100 shots", false, 40, (g) => g.us.fta, (g) => shots(g.us)],
-  ["oefg", "Opponent shooting", "allowed, with threes worth more", true, 30, (g) => g.them.fgm + 0.5 * g.them.tpm, (g) => shots(g.them)], ["orimpct", "Opponents at the rim", "allowed at the rim", true, 30], ["otov", "Forced turnovers", "of opponents’ plays end in a turnover", true, 15, (g) => g.them.to, (g) => plays(g.them)],
-  ["dreb", "Defensive rebounds", "of opponents’ misses rebounded", true, 30, (g) => g.us.dreb, (g) => g.us.dreb + g.them.oreb], ["oftr", "Free throws allowed", "opponent free throws per 100 shots", false, 40, (g) => g.them.fta, (g) => shots(g.them)]];
+/** A team's stats by season and, where a box score has it, by game: the words after the number, a percent, the least a chart covers, and one game as a count over what. */
+const STATS: [k: TeamKey, unit: string, pct: boolean, span: number, n?: (g: G) => number, d?: (g: G) => number][] = [
+  ["off", "points per 100 possessions", false, 40, (g) => g.pts, (g) => g.poss], ["def", "points allowed per 100", false, 40, (g) => g.opp, (g) => g.poss], ["efg", "with threes worth more", true, 30, (g) => g.us.fgm + 0.5 * g.us.tpm, (g) => shots(g.us)], ["tp", "on threes", true, 40, (g) => g.us.tpm, (g) => g.us.tpa],
+  ["rimpct", "at the rim", true, 30], ["tov", "of plays end in a turnover", true, 15, (g) => g.us.to, (g) => plays(g.us)], ["oreb", "of their misses rebounded", true, 30, (g) => g.us.oreb, (g) => g.us.oreb + g.them.dreb], ["ftr", "free throws per 100 shots", false, 40, (g) => g.us.fta, (g) => shots(g.us)],
+  ["oefg", "allowed, with threes worth more", true, 30, (g) => g.them.fgm + 0.5 * g.them.tpm, (g) => shots(g.them)], ["orimpct", "allowed at the rim", true, 30], ["otov", "of opponents’ plays end in a turnover", true, 15, (g) => g.them.to, (g) => plays(g.them)],
+  ["dreb", "of opponents’ misses rebounded", true, 30, (g) => g.us.dreb, (g) => g.us.dreb + g.them.oreb], ["oftr", "opponent free throws per 100 shots", false, 40, (g) => g.them.fta, (g) => shots(g.them)]];
 const LATELY = 10, val = (n: number, pct: boolean) => `${w0(n)}${pct ? "%" : ""}`;
 export function teamGameStats(v: Pick<TeamView, "log" | "others">, color: string | null): GameStat[] {
   const last = v.log.slice(-LATELY), sum = (f: (g: G) => number) => last.reduce((a, g) => a + f(g), 0);
-  return STATS.flatMap(([k, name, unit, pct, span, n, d]) => { if (!n || !d || !last.length) return []; const x = (100 * sum(n)) / sum(d); return [{ name, unit, val: val(x, pct), mark: v.others.length ? placeMark(placeAmongTeams(v.others, x, k), v.others.length + 1) : "", trend: { pts: v.log.map((g) => ({ at: g.night, n: n(g), k: d(g) })), mul: 100, pct, dec: 0, span, color, label: name } }]; });
+  return STATS.flatMap(([k, unit, pct, span, n, d]) => { if (!n || !d || !last.length) return []; const x = (100 * sum(n)) / sum(d); return [{ name: TEAM[k][0], unit, val: val(x, pct), mark: v.others.length ? placeMark(placeAmongTeams(v.others, x, k), v.others.length + 1) : "", trend: { pts: v.log.map((g) => ({ at: g.night, n: n(g), k: d(g) })), mul: 100, pct, dec: 0, span, color, label: TEAM[k][0] } }]; });
 }
 const said1 = (m: Man) => (m.status ? `${m.status.word}${m.part && m.status.word !== "Out last game" ? `, ${m.part}` : ""}` : m.played ? `${w0(m.pts)} points` : "");
 const DRAWN = { 1: 200, 2: 160, 3: 128, 4: 104 } as const;
@@ -97,14 +95,14 @@ export function renderTeam(v: TeamView): string {
   const art = faces.length ? `<div class="trio" style="grid-template-columns:repeat(${faces.length},minmax(0,1fr));background:linear-gradient(transparent ${size}px,#fff ${size}px)">${faces.map((m) => `<a href="${playerHref(m.espn)}">${standing(m.pid, c.jersey, size, !!m.status?.out)}<b>${typo(m.short)}</b><span>${esc(said1(m))}</span></a>`).join("")}</div>` : "";
   const next = v.next ? (v.next.href ? `<a href="${v.next.href}">${typo(v.next.text)}</a>` : typo(v.next.text)) : "", men = v.men.filter((m) => m.played >= Math.min(3, v.games.length) && m.played).slice(0, 10);
   const places = r ? three([[r.place, "overall", `#${r.byRecord} by record`], ...(r.off && r.def ? ([[r.off, "offense", "of 30"], [r.def, "defense", "of 30"]] as [number, string, string][]) : [])], 30) : "";
-  const table = seasonTable({ names: STATS.map((s) => s[1]), kinds: ["Place", "Number"], seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , , pct]) => { const x = s.m.s[k]; return x ? { mark: placeMark(x[1], s.m.of), val: val(x[0], pct) } : null; }) })) });
+  const table = seasonTable({ names: STATS.map((s) => TEAM[s[0]][0]), kinds: ["Place", "Number"], seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , pct]) => { const x = s.m.s[k]; return x ? { mark: placeMark(x[1], s.m.of), val: val(x[0], pct) } : null; }) })) });
   return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/stats" })}
 ${places}${m ? skillsHtml(m, breakRows(v.breaks, v.abbr)) : ""}
-${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => `<tr><td><a href="${playerHref(m.espn)}">${typo(m.name)}${m.status ? ` <em>${m.status.word}</em>` : ""}${m.best ? `<small>Best at ${m.best}</small>` : ""}</a></td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`).join("")}</table>` : ""}${table}${gamePicker(teamGameStats(v, c.back))}`;
+${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => `<tr><td><a href="${playerHref(m.espn)}">${typo(m.name)}${m.status ? ` <em>${m.status.word}</em>` : ""}${m.best ? `<small>Best stat: ${esc(m.best)}</small>` : ""}</a></td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`).join("")}</table>` : ""}${table}${gamePicker(teamGameStats(v, c.back))}`;
 }
 const CSS = `.hero.tm{height:auto}.trio{display:grid;margin:14px -18px 0;padding:0 6px;position:relative;z-index:1}.trio a{display:block;min-width:0;text-align:center;text-decoration:none;color:var(--fg);padding-bottom:4px}.trio a:active{opacity:.6}.trio .st{margin:0 auto;max-width:none}.trio b{display:block;font-size:16px;line-height:1.25;margin-top:9px}.trio span{display:block;font-size:14px;line-height:1.3;color:var(--mut)}
 .mx{margin-top:24px;font-size:16px;table-layout:fixed}.mx th,.mx td{border:0;border-top:1px solid var(--line);height:46px;padding:0;font-size:16px;color:var(--fg)}.mx tr:first-child>*{border:0;height:34px;font-weight:700}.mx .cut>*{border-top:2px solid var(--fg)}.mx tr>:not(:first-child){text-align:center;width:31%}`;
-export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: STRIP_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + CSS + clockCss(v.id), script: POSTER_JS + OVER_JS });
+export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: STRIP_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + NAME_CSS + CSS + clockCss(v.id), script: POSTER_JS + OVER_JS });
 export async function teamPage(env: Env, abbr: string, now = new Date()): Promise<Response> {
   const v = await teamView(env, abbr.toUpperCase(), now);
   return v ? teamHtml(v) : emptyPage("Not found", `${nav("none")}<h1>There’s no such team</h1><p class="sub">Pick one in <a href="/stats">Stats</a>.</p>`);

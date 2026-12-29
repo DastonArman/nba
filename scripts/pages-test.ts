@@ -12,6 +12,8 @@ import { part, statusOf } from "../src/posterpage";
 import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../src/teampage";
 import { placeMark, pctMark } from "../src/charts";
 import { placeOf, teamNumbers } from "../stats/src/teamnums";
+import { ENDS, HEADS, PLAYER, TEAM } from "../src/statnames";
+import { textWidth } from "../src/charts";
 import { visitorRoutes } from "../src/visitor";
 import { INSIDE } from "../src/app";
 
@@ -72,9 +74,11 @@ function world() {
   const flagg = (await playerView(env, "5041939", now))!, log = await playerGames(qk, "2026-27", "5041939");
   ok(flagg.games.length === log.games.length && flagg.games.every((g, i) => g.line.pts === log.games[i].pts && g.night === log.games[i].night), "his page and his trend chart count the same games", [flagg.games.length, log.games.length]);
   const F = renderPlayer(flagg); console.log("  Flagg:", F.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 420));
-  ok(F.includes(">Cooper<br>Flagg<") && F.includes('href="/team/dal">Mavs<i') && F.includes('Per game</span><span class="rw"><b>27</b> points</span><span class="rw"><b>7</b> rebounds</span><span class="rw"><b>8</b> assists</span>') && !F.includes("at Kings") && F.includes(artPath(113, true)) && F.includes('height="262"'), "the block says who, his team and his averages, and no next game");
+  ok(F.includes(">Cooper<br>Flagg<") && F.includes('href="/team/dal"><span>Mavs<i') && F.includes('Per game</span><span class="rw"><b>27</b> points</span><span class="rw"><b>7</b> rebounds</span><span class="rw"><b>8</b> assists</span>') && !F.includes("at Kings") && F.includes(artPath(113, true)) && F.includes('height="262"'), "the block says who, his team and his averages, and no next game");
   const fm = flagg.seasons.at(-1)!.m, gb = goodAndBad(fm); ok(F.includes(`${placeMark(8, 255)}<span>overall</span><small>+5.3 EPM</small>`) && F.includes(`${placeMark(57, 255)}<span>defense</span>`) && F.includes("Out of 255 players"), "his places by EPM and what each is worth");
-  ok(gb.good[0][0] === "fta" && gb.good.length === 7 && gb.bad.map((x) => x[0]).join() === "tp,tov" && F.indexOf("Percentiles: <b>97th</b>") < F.indexOf("Good at") && F.indexOf("Percentiles: <b>97th</b>") > 0, "good at, not good at, and what a percentile means before the first one", gb);
+  ok(gb.good.every(([x]) => F.includes(`>${PLAYER[x][0]}</button><template><h3>${PLAYER[x][0]}</h3><p>`)) && Object.values({ ...PLAYER, ...TEAM }).every((x) => x[1].endsWith(".")), "a tap on a stat's name says what it is");
+  ok(Object.values(PLAYER).every((x) => textWidth(x[0], 16, 400) <= 112), "a player's stat names stay on one line at 390 px", Object.values(PLAYER).filter((x) => textWidth(x[0], 16, 400) > 112).map((x) => x[0]));
+  ok(gb.good[0][0] === "fta" && gb.good.length === 7 && gb.bad.map((x) => x[0]).join() === "tp,tov" && F.indexOf("Percentiles: <b>97th</b>") < F.indexOf("<h2>" + HEADS[0]) && F.indexOf("Percentiles: <b>97th</b>") > 0, "good at, not good at, and what a percentile means before the first one", gb);
   ok((["pts", "tp", "tov", "ast", "stl", "blk", "ts"] as const).every((k) => (F.split("By season")[1].includes(pctMark(fm.s[k]![1]!)))) && gb.good.every(([k, p]) => fm.s[k]![1] === p), "the lists and the season table say the same percentile");
   ok(!/What experts say|“/.test(F) && !F.includes("Last 5 games"), "no quotes and no list of games");
   // a mark is a percentile or a place, a real number never sits on a color
@@ -93,17 +97,17 @@ function world() {
   ok((await playerView(env, "5041939", now))!.games.length === flagg.games.length, "and he is counted once in it"); s.exec("DELETE FROM player_teams");
 
   const det = (await teamView(env, "DET", now))!, T = renderTeam(det); console.log("  Pistons:", T.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 900));
-  ok(/Defense<\/th><\/tr><tr><th scope="row">Half court<\/th><td>.*?#14.*?#4<.*?Fast breaks<.*?#5<.*?#13<.*?<tr class="cut"><th scope="row">Shooting/.test(T), "half court and fast breaks lead the table of both ends");
+  ok(/Defense<\/th><\/tr><tr><th scope="row"><button[^>]*>Half court<.*?#14.*?#4<.*?Fast breaks<.*?#5<.*?#13<.*?<tr class="cut"><th scope="row"><button[^>]*>/.test(T) && ENDS.every((e) => T.includes(`>${e[0]}</button>`)), "half court and fast breaks lead the table of both ends");
   ok(det.stars.map((x) => x.short).join() === "Cade,Duren,Ausar" && (T.match(/class="st hurt"/g) ?? []).length === 2, "stars in their own order, the two who are hurt in gray", det.stars.map((x) => [x.short, x.status]));
   ok(T.includes(`${placeMark(6)}<span>overall</span><small>#11 by record</small>`) && T.includes(`${placeMark(14)}<span>offense`) && T.includes(`${placeMark(7)}<span>defense`) && T.includes("Wed vs Pelicans"), "places as the rankings page has them");
   const dm = det.seasons.at(-1)!.m, bw = bestAndWorst(dm), N = new Map(TEAMS.map((t) => [t.abbr, teamNumbers(D.tt.find((x: any) => x.a === t.abbr && x.s === "team").v, D.tt.find((x: any) => x.a === t.abbr && x.s === "opponent").v)]));
   ok(dm.s.off![1] === 14 && dm.s.def![1] === 7 && (["efg", "tp", "omid", "blk", "ast"] as const).every((k) => dm.s[k]![1] === placeOf([...N.values()], N.get("DET")!, k)), "the season table and the three places agree", dm.s);
-  ok(bw.best.map((x) => x.join()).join(" ") === "ast,2 othrees,4 tp,6" && bw.worst.map((x) => x.join()).join(" ") === "orimpct,25 rimpct,22" && /Best at/.test(T) && /Worst at/.test(T), "best and worst, none of them middling", bw);
+  ok(bw.best.map((x) => x.join()).join(" ") === "ast,2 othrees,4 tp,6" && bw.worst.map((x) => x.join()).join(" ") === "orimpct,25 rimpct,22" && HEADS.every((h) => T.includes(`<h2>${h}</h2>`)), "best and worst, none of them middling", bw);
   ok(!bw.best.concat(bw.worst).some(([k]) => ["efg", "oefg", "tov", "otov", "oreb", "dreb", "ftr", "oftr"].includes(k)) && [...T.split('class="mx"')[1].split("</table>")[0].matchAll(/>(#\d+)</g)].map((x) => x[1]).join() === "#14,#4,#5,#13,#11,#8,#8,#2,#24,#29,#19,#24", "both ends say something else than the lists");
-  ok(/Cade Cunningham[^/]*<em>Out<\/em><small>Best at making his own shot<\/small>/.test(T) && /Duncan Robinson<small>Best at making threes</.test(T) && !/What experts say|without Cade|Last 5 games/.test(T), "who plays says what each man is best at");
+  ok(T.includes(`<em>Out</em><small>Best stat: ${PLAYER.self[0]}</small>`) && T.includes(`Duncan Robinson<small>Best stat: ${PLAYER.tpm[0]}</small>`) && !/What experts say|without Cade|Last 5 games/.test(T), "who plays says what each man is best at");
   const tg = teamGameStats(det, null), one = (await teamGames(qk, "2026-27", new Map(), "DET")).get("DET")!, every = (await teamGames(qk, "2026-27", new Map())).get("DET")!; ok(tg.length === 11 && tg.every((x) => x.trend.pts.length === det.games.length && /#\d+/.test(x.mark)) && one.length === every.length, "a team's last ten, placed among the other teams' seasons", tg.map((x) => [x.name, x.val]));
   ok(det.men.length > 9 && [...T.matchAll(/href="\/player\/(\d+)"/g)].every((m) => det.men.some((x) => x.espn === m[1])), "everyone named opens a page");
-  const sac = (await teamView(env, "SAC", now))!, S = renderTeam(sac); ok(S.includes('class="hero tm none"') && !/NaN|undefined|null/.test(S) && S.includes("#29"), "a team with no stars has a shorter block"); ok(S.includes("Worst at") && S.includes("Nothing stands out") === !bestAndWorst(sac.seasons.at(-1)!.m).best.length, "a bad team");
+  const sac = (await teamView(env, "SAC", now))!, S = renderTeam(sac); ok(S.includes('class="hero tm none"') && !/NaN|undefined|null/.test(S) && S.includes("#29"), "a team with no stars has a shorter block"); ok(S.includes(`<h2>${HEADS[1]}`) && S.includes("Nothing stands out") === !bestAndWorst(sac.seasons.at(-1)!.m).best.length, "a bad team");
   s.exec("INSERT INTO team_marks SELECT '2025-26', team_id, 'x', '{\"gp\":82,\"of\":30,\"s\":{\"off\":[117.1,9],\"def\":[109.6,2]}}' FROM teams"); const two = renderTeam((await teamView(env, "DET", now))!); ok(two.includes("2025-26, 82 games") && two.indexOf("2025-26, 82") > two.indexOf("2026-27, "), "past seasons under this one"); s.exec("DELETE FROM team_marks");
   put("rankings:latest", { v: 1, season: "2026-27", through: "2026-12-27", since: null, teams: [] }); k.exec("DELETE FROM kb_report WHERE key IN ('stars:now','games:next')");
   const bare = renderTeam((await teamView(env, "DET", now))!); s.exec("DELETE FROM season_marks"); ok(!/NaN|undefined|null/.test(renderPlayer((await playerView(env, "5041939", now))!)), "a player before anything is worked out"); ok(!/NaN|undefined|null/.test(bare) && bare.includes("Who plays") && /\d+-\d+/.test(bare), "nothing saved yet: still a page");
