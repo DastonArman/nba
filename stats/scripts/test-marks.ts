@@ -33,9 +33,9 @@ ok(all("SELECT data FROM season_marks WHERE player_id = 0 AND season = '2026-27'
 save("2026-27"); ok((await runSeasonMarks({ DB: db })).seasons.join() === "2026-27", "new totals: only that season again");
 
 const DET = { GamesPlayed: 32, OffPoss: 3200, DefPoss: 3200, Points: 3670, OpponentPoints: 3570, FG2A: 1700, FG2M: 950, FG3A: 1100, FG3M: 400, FTA: 700, Turnovers: 420, OffRebounds: 330, DefRebounds: 1000, AtRimFGA: 900, AtRimFGM: 580, ShortMidRangeFGA: 500, ShortMidRangeFGM: 230, LongMidRangeFGA: 300, LongMidRangeFGM: 130, Assists: 850, Blocks: 170 };
-const team = (i: number) => ({ ...DET, Points: DET.Points - 10 * i, OpponentPoints: DET.OpponentPoints + 5 * i, Assists: 850 - i });
+const team = (i: number) => ({ ...DET, Points: DET.Points - 10 * i, OpponentPoints: DET.OpponentPoints + 5 * i, Assists: 850 - i, PtsAssisted2s: 1000 - 5 * i, PtsAssisted3s: 1000 });
 const own = new Map(Array.from({ length: 30 }, (_, i) => [i + 1, team(i)])), opp = new Map(Array.from({ length: 30 }, (_, i) => [i + 1, { ...DET, Points: team(i).OpponentPoints, Turnovers: 420 - i }])), tm = teamMarksOf(own, opp);
-ok(tm.get(1)!.s.off![1] === 1 && tm.get(1)!.s.off![0] === 114.7 && tm.get(30)!.s.def![1] === 30 && tm.get(3)!.s.otov![1] === 3 && tm.get(2)!.s.ast![1] === 2 && tm.get(1)!.of === 30, "each team's places, 1 = best", tm.get(1));
+ok(tm.get(1)!.s.off![1] === 1 && tm.get(1)!.s.off![0] === 114.7 && tm.get(30)!.s.def![1] === 30 && tm.get(3)!.s.otov![1] === 3 && tm.get(2)!.s.ast![1] === 2 && tm.get(1)!.s.ast![0] === 64.5 && tm.get(1)!.of === 30, "each team's places, 1 = best", tm.get(1));
 for (const [id, v] of own) put("pbpstats", "team_totals", "2026-27", "team", "team", id, v, 50); for (const [id, v] of opp) put("pbpstats", "team_totals", "2026-27", "opponent", "team", id, v, 50);
 for (let i = 1; i <= 30; i++) db.raw.prepare("INSERT INTO teams(team_id,espn_id,nba_id,abbr,name,updated_at) VALUES(?,?,?,?,?,'x')").run(i, String(i), "T" + i, "A" + i, "Team " + i);
 let asked = 0; const get = async (u: string) => { asked++; const M = /Type=Opponent/.test(u) ? opp : own; return { multi_row_table_data: [...M].map(([id, v]) => ({ TeamId: "T" + id, TeamAbbreviation: "A" + id, Name: "x", ...v })) }; };
