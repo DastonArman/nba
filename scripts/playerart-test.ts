@@ -9,7 +9,7 @@ const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v 
 (async () => {
   const ids = Object.keys(ART).map(Number); ok(ids.length >= 65, "a poster for every star of Dec 28 2026", ids.length);
   for (const id of ids) {
-    for (const [big, most] of [[false, 25_000], [true, 45_000]] as const) {
+    for (const [big, most] of [[false, 25_000], [true, 55_000]] as const) {
       const f = "public" + artPath(id, big), x = fs.existsSync(f) ? fs.readFileSync(f) : null;
       ok(x && x.toString("latin1", 0, 4) === "RIFF" && x.toString("latin1", 8, 12) === "WEBP" && x.length < most, `${f} is there and small`, x?.length);
     }

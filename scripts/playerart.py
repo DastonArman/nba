@@ -16,7 +16,9 @@ from skimage.measure import approximate_polygon, find_contours
 SRC, OUT = sys.argv[1].rstrip("/") + "/", "public/f"
 V = re.search(r"ART_V = (\d+)", open("src/playerart.ts").read())[1]
 SMALL, LARGE = 288, 720  # as saved: 96 px on a phone with 3 dots a pixel, and 240 px
-LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet"}  # brown or fair hair: a gap in it is less dark
+LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet", "grayson", "huerter", "jaku", "gillespie", "spencer", "svi", "sabonis", "buzelis", "wolf", "scheierman", "podz", "merrill"}  # brown or fair hair: a gap in it is less dark
+PALE = {"huerter", "spencer"}  # sky inside the hair drawn nearly white
+HOLES = {"kpj", "bones", "dort", "oubre", "vassell"}  # the same between dark braids and curls
 CROP = {"allen": (78, 22, 700)}  # drawn from farther away so his whole afro fits: closer by hand (x, y, size inside the tile)
 def tile(n):
     a = np.asarray(Image.open(f"{SRC}big/{n}.jpg").convert("RGB")).astype(int); s = (a[..., 2] - a[..., 0] > 18) & (a[..., 2] > 200)
@@ -33,11 +35,20 @@ def path(m):
 def cut(job):
     pid, n, name = job
     p = tile(n); R, G, B = p[..., 0], p[..., 1], p[..., 2]; H, W = R.shape; row = np.arange(H)[:, None]
-    sky = (B - R > 20) & (B > 200) & (G > 175); lab, k = nd.label(sky); sz = nd.sum(sky, lab, range(1, k + 1)); keep = set(np.unique(np.r_[lab[0], lab[:H * 7 // 10, 0], lab[:H * 7 // 10, -1]])) - {0}
+    sky = (B - R > 20) & (B > 200) & (G > 175)
+    if n in PALE: sky |= (np.minimum(R, B) > 176) & (B - R > -38) & (row < H * .24) & (nd.distance_transform_edt(~sky) < 30)
+    lab, k = nd.label(sky); sz = nd.sum(sky, lab, range(1, k + 1)); keep = set(np.unique(np.r_[lab[0], lab[:H * 7 // 10, 0], lab[:H * 7 // 10, -1]])) - {0}
     for i, o in enumerate(nd.find_objects(lab)):
         cy, cx = (o[0].start + o[0].stop) / 2 / H, (o[1].start + o[1].stop) / 2 / W
         if sz[i] > 25 and not (.3 < cy < .62 and .25 < cx < .78): keep.add(i + 1)
-    sky = np.isin(lab, list(keep)); mx = p.max(-1); lo, hi = (125, 150) if n in LIGHT else (70, 75)
+    sky = np.isin(lab, list(keep))
+    if n in HOLES:
+        x = np.arange(W)[None]; pale = (p.min(-1) > 150) & (B - R > -60) & ~((row > H * .27) & (row < H * .72) & (x > W * .27) & (x < W * .74)) & (row < H * .85)
+        l, q = nd.label(pale & ~sky); rim = nd.uniform_filter((p.max(-1) < 95).astype(float), 25)
+        for i in range(1, q + 1):
+            m = l == i
+            if 12 < m.sum() < 1500 and rim[m].mean() > .2: sky |= nd.binary_dilation(m, iterations=1)
+    mx = p.max(-1); lo, hi = (125, 150) if n in LIGHT else (70, 75)
     def big(m, least):
         l, q = nd.label(m); s = nd.sum(m, l, range(1, q + 1)); return np.isin(l, [i + 1 for i, v in enumerate(s) if v >= least])
     band = nd.binary_dilation(big(nd.binary_opening((p.min(-1) > 185) & (B - R < 14) & (row < H * .55), iterations=4), 2500), iterations=14)
@@ -51,7 +62,7 @@ def cut(job):
         m = np.zeros((H, W)); m[int(H * .38):int(H * .62), int(W * .34):int(W * .76)] = 1; soft = np.stack([nd.median_filter(p[..., i], 15) for i in range(3)], -1); dot = soft.mean(-1) - p.mean(-1); w = (m * (dot > 8) * (dot < 75) * (soft.mean(-1) > 120))[..., None] * .55; p = p * (1 - w) + soft * w
     R, G, B = p[..., 0], p[..., 1], p[..., 2]
     green = big((G - np.maximum(R, B) > 22) & (row > H * .66), 400); hole = sky | green
-    dh = nd.distance_transform_edt(~hole); man = (dh > 5) | (~hole & (p.max(-1) < 80)); far, idx = nd.distance_transform_edt(~man, return_indices=True); F = p[idx[0], idx[1]]
+    dh = nd.distance_transform_edt(~hole); man = (dh > 5) | (~hole & (p.max(-1) < 80)) | (band & (dh > 1.5)); far, idx = nd.distance_transform_edt(~man, return_indices=True); F = p[idx[0], idx[1]]
     ih = nd.distance_transform_edt(~hole, return_distances=False, return_indices=True); K = p[ih[0], ih[1]]
     d = F - K; a = np.clip(((p - K) * d).sum(-1) / np.maximum((d * d).sum(-1), 1), 0, 1); a = np.clip((a - .15) / .7, 0, 1); a[hole] = 0; a[man] = 1; a = np.minimum(a, 1 - see)
     seam = nd.binary_dilation(green, iterations=4) & nd.binary_dilation(sky, iterations=4) & (far > 3); a[seam] = 0
@@ -62,12 +73,15 @@ def cut(job):
     r = H * .085; x, y = cx.repeat(H, 0), H - 1 - row.repeat(W, 1); far_in = np.full((H, W), 99.)
     for side in (x, W - 1 - x):
         t = (~sky)[:, int(r) if side is x else W - 1 - int(r)][int(H * .7):]; h = max(t.sum(), 1)
-        d = 1 - np.hypot(np.clip(r - side, 0, None) / r, y / h); m = side < r; far_in[m] = d[m] * min(r, h)
+        d = 1 - np.hypot(np.clip(r - side, 0, None) / r, y / h); m = (side < r) & (y < h); far_in[m] = d[m] * min(r, h)
     a = a * np.clip(far_in + .5, 0, 1); rgb = rgb * (1 - .55 * np.clip(3.5 - far_in, 0, 1))[..., None]; off = far_in < 0
     # the jersey runs a little under his skin, never out over the sky; its trim is the darker green
     ds = nd.distance_transform_edt(~sky); jer = green | (seam & (nd.distance_transform_edt(~green) <= ds)); under = lambda m, i: m | (nd.binary_dilation(m, iterations=i) & (ds > 5) & ~green)
     lum = nd.gaussian_filter(np.where(green, G, 0), 1.2) / np.maximum(nd.gaussian_filter(green.astype(float), 1.2), .01); ij = nd.distance_transform_edt(~green, return_distances=False, return_indices=True)
-    dk = big(nd.binary_opening(green & (lum < 146), iterations=2), 500); shape = under(jer, 6) & ~off; trim = shape & dk[ij[0], ij[1]]
+    dk = big(nd.binary_opening(green & (lum < 146), iterations=2), 500)
+    if not dk.any():  # drawn without a trim: the same thin edge along his neck and arms as everyone else's, never along hair
+        skin = big(nd.binary_opening(~green & ~sky & (p.max(-1) > 105) & (R > G + 8) & (row > H * .66), iterations=4), 400); dk = green & (nd.distance_transform_edt(~skin) < H * .031)
+    shape = under(jer, 6) & ~off; trim = shape & dk[ij[0], ij[1]]
     soft = np.dstack([rgb * a[..., None], a * 255]).clip(0, 255); S = 720
     c = [np.asarray(Image.fromarray(soft[..., i].astype(np.float32)).resize((S, S), Image.LANCZOS)) for i in range(4)]; al = c[3].clip(0, 255)
     him = Image.fromarray(np.dstack([np.where(al > 2, c[i] * 255 / np.maximum(al, 1), 0) for i in range(3)] + [al]).clip(0, 255).astype(np.uint8), "RGBA")
