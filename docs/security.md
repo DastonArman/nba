@@ -28,12 +28,12 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 | Going around Cloudflare's rules by the workers.dev address | People are sent to the real address, changes are refused; only routes with their own key answer (`wrongDoor`) | `door-test.ts` |
 | Connecting an app to the library as one of us | OAuth with PKCE, one-use codes, short tokens, reuse of an old refresh token ends the connection. Always needs that person's own password, signed in or not. A new connection mails us | `oauth-test.mjs`, `watchdog-test.ts` |
 | A question that tries to talk the model into something | The model that answers can only read the library and stats. It holds no key, can't send anything, and its words are escaped | `visitor-test.ts` |
-| Bad code reaching the site | Tests before every deploy (`scripts/gate.mjs`), few dependencies with a lock file, build actions fixed to an exact version | GitHub |
+| Bad code reaching the site | `main` takes changes only by a pull request whose checks `test` and `guard` passed; no force push, no deleting, and no exceptions, Daston included (GitHub ruleset "main stays tested"). Tests again before every deploy (`scripts/gate.mjs`), few dependencies with a lock file, build actions fixed to an exact version | GitHub |
 | Losing the data | Nightly backups in a private bucket, restored once in full to prove it (`guard/README.md`) | `guard` tests |
 
 ## Still open, and known
 
-- **A very large flood.** Cloudflare absorbs attacks on the network. A big enough crowd of real-looking page views would still add to its bill, about $30 for 100 million of them. Only a Workers spending limit on the account caps that, and reaching it stops the site too.
+- **A very large flood.** Cloudflare absorbs attacks on the network. A big enough crowd of real-looking page views would still add to its bill, about $30 for 100 million of them. The account's Workers spending limit ($10 a billing month, set Dec 29 2026 under Billing > Spend limits) caps that. Reaching it stops every Worker with error 1103, the site and the alarms included, until the limit is raised or the next period starts. Cloudflare says it can run over a little, and it doesn't cover the database or storage.
 - **Passwords are hashed 100,000 times,** the most Workers allow, against the 600,000 OWASP asks for. Guessing on the site is stopped by the counters; a stolen copy of the database would be easier to crack than it should be. Long passwords now, passkeys next.
 - **The counters in `src/door.ts` are rough.** They are kept per Cloudflare location. That is enough against a script, not against a large botnet. Anything that costs money has an exact counter as well.
 - **One key for all programs.** `INGEST_TOKEN` opens every machine route, so whoever holds it can write to the library. Splitting it into narrower keys is next.
@@ -51,4 +51,5 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 2. End someone's sign-ins: change the password on the Account page, or delete their rows from `sessions`.
 3. Cut off connected apps: `UPDATE oauth_tokens SET revoked = 1`.
 4. Replace a key: `npx wrangler secret put NAME`. A new `SESSION_SECRET` signs everyone out who still has an old cookie.
-5. A bad deploy: revert the commit on `main`. The gate runs again and puts the last good version back.
+5. A bad deploy: revert the commit with a pull request to `main`. The gate runs again and puts the last good version back.
+6. The whole site answers with error 1103: the spending limit was reached. Raise it under Billing > Spend limits.
