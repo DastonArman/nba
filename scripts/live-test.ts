@@ -1,7 +1,7 @@
 /** Tests for the live game view parsers and renderers (src/live.ts). Run: npm run test:live
  *  Fixtures are ESPN-shaped (site.api.espn.com summary + scoreboard field names). Players/teams from the stored ESPN box of HOU vs MEM, Dec 18 2026. */
 import { nick } from "../src/rows";
-import { shade, boardFragment, parseSummary, parseScoreboard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
+import { boardFragment, parseSummary, parseScoreboard, renderGame, renderBoard, nightOf, seasonOf, elapsedFrac, top3, trimQuote, espnJson, type Baseline, whyRow, pickMoments, LIVE_CSS } from "../src/live";
 import { tvChips } from "../src/watch";
 import { LIST_JS, lit } from "../src/gamelist";
 import { lion } from "../src/lion";
@@ -183,10 +183,8 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     const spot = (x: number, y: number) => parsePlays({ plays: [{ type: { text: "Jump Shot" }, text: "", team: { id: "10" }, period: { number: 1 }, clock: { displayValue: "5:00" }, shootingPlay: true, pointsAttempted: 2, coordinate: { x, y } }] }, "10")[0], kind = (x: number, y: number) => { const e = spot(x, y); return e.paint ? "paint" : e.k; };
     ok(kind(25, 3) === "rim" && kind(33, 5) === "paint" && kind(25, 13) === "paint" && kind(34, 5) === "mid" && kind(25, 14) === "mid", "twos split into rim, rest of the paint, outside the paint");
     ok(row("TS%") === "46% 46%" && row("Off. rebounds") === "22% *25%" && row("Turnovers") === "*13 14", `team stats, fewer turnovers is better (${row("TS%")}, ${row("Off. rebounds")}, ${row("Turnovers")})`);
-    const cell = (n: string) => T.match(new RegExp(`<th scope="row"><button[^>]*>${n}<.*?</tr>`))![0].replace(/<template>.*?<\/template>/, "").match(/style="[^"]*"/g) ?? [];
-    ok(cell("Threes").length === 1 && /background:#5d76a9;color:/.test(cell("Threes")[0]) && !cell("Turnovers").length, `big edge gets the full team color, a small one stays plain (${cell("Threes")})`);
+    ok(!/background:/.test(T.slice(T.indexOf("Team comparison"), T.indexOf("</table>")).replace(/<template>.*?<\/template>/gs, "")), "no color when what is normal isn't known, and never a team's color on a number");
     ok(/>Threes<.*?30<small>10 of 36<\/small>.*?15<small>5 of 27<\/small>/.test(h) && />Free Throws<.*?17 of 22.*?5 of 7/.test(h) && !/>Assists<[^]*?<\/tr>/.exec(h)![0].includes("<small>"), "shot counts under the shooting rows only");
-    ok(shade("#fdb927", true).endsWith("color:var(--fg)") && shade("#0e2240", true).endsWith("color:#fff") && !/color:#/.test(shade("#fdb927", false)), "text stays readable on light and dark team colors");
     ok(row("Points off turnovers") === "*19 15", "points off turnovers are credited to the team that scored them");
     ok(h.indexOf('class="vd') < h.indexOf('class="s3"') && h.indexOf('class="s3"') < h.indexOf('class="gc"') && h.indexOf('class="gc"') < h.indexOf('data-p="teams"') && h.indexOf('data-p="teams"') < h.indexOf("Team comparison") && !renderGame(gj).includes("Team comparison"), "the full comparison is on the Teams tab, and is absent when ESPN sends no team stats"); }
   ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
