@@ -10,6 +10,7 @@ export interface Env {
   INGEST_TOKEN: string;
   GEMINI_API_KEY?: string;
   YOUTUBE_API_KEY?: string; // a key that can only use the free YouTube Data API; without it no videos are looked up
+  ODDS_API_KEY?: string; // free key of the-odds-api.com for the title odds; without it that list is not offered
   GEMINI_BASE?: string; // tests only: point at a mock server
   GEMINI_MODEL?: string;
   GEMINI_FALLBACK_MODEL?: string;

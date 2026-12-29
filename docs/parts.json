@@ -2,6 +2,51 @@
  "bar": 1,
  "parts": [
   {
+   "id": "alerts",
+   "name": "Phone alerts: clutch time in marked games, 45 points, comebacks from 25 down",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "if it gets noisy or anything, I'm going to immediately turn it off and never turn it back on. So it has to be very judicious from the start to earn the spot on my phone",
+     "about": "the bar for any alert"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "2. Every marked game (card)",
+     "about": "how many clutch alerts, over the first one a night (recommended)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "2. That, plus wild comebacks (card)",
+     "about": "what counts as historic, over 45 points alone (recommended)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1. Just the score (card)",
+     "about": "the words"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1. Put it live (card)",
+     "about": "going live: two switches on the Account page, both off until tapped"
+    }
+   ],
+   "proof": "Live since Dec 29 2026; jobs_settings alerts = off stops all of it. Replayed over all 478 games to Dec 27 2026, looking once a minute: about 7 a week, 3 on the busiest night, 24 quiet nights of 65. Encryption matches the example in RFC 8291. Never yet received on a real iPhone.",
+   "estimates": [{"what": "The counts: which games were marked before Dec 27 2026 is a stand-in, the top third of a night by records", "since": "2026-12-29"}],
+   "pages": ["/api/alerts"],
+   "next": "The first real alert on his iPhone: turning a switch on sends one at once. One open report (WebKit 319865) has Apple accepting alerts and never showing them. After two weeks, count what rang and how many he opened.",
+   "files": [
+    "src/alerts.ts",
+    "src/push.ts"
+   ],
+   "tests": [
+    "scripts/alerts-test.ts"
+   ]
+  },
+  {
    "id": "app",
    "name": "App feel: home screen icon, full screen, no reloads",
    "kind": "page",
@@ -726,9 +771,9 @@
    "state": "not checked",
    "estimates": [
     {
-     "what": "One book, DraftKings, and its cut is taken out by the power method, a standard one but still a choice: Dec 29 2026 it says 27% for the Spurs, simple dividing 25%, Kalshi's market 26 to 27%. Teams under about 1% are rough either way",
+     "what": "Each book's cut is taken out by the power method, a standard one but still a choice: Dec 29 2026 it says 27% for the Spurs, simple dividing 25%, Kalshi's market 26 to 27%. Teams under about 1% are rough either way",
      "since": "2026-12-29",
-     "ends": "It stays an estimate. Better with a second book, if a free one covers all 30"
+     "ends": "It stays an estimate"
     }
    ],
    "next": "Shown on the Stats tab, and on game and team pages (injury-cost)",
@@ -742,7 +787,7 @@
    "bar": 1,
    "checked": "2026-12-29",
    "daston": [{"day": "2026-12-29", "words": "Title chances might be best eatimated from betting lines and showed as implied title odds or something", "about": "the fourth ranking, over our own simulation"}],
-   "proof": "Dec 29: ESPN's list read by hand, prices for all 30 teams. Prices add up to 120%."
+   "proof": "Dec 29: DraftKings' prices for all 30 teams read by hand add up to 120%. The live read has not worked yet: ESPN answered our site 403 twice, so it now needs a free key from The Odds API."
   },
   {
    "id": "teams-now",

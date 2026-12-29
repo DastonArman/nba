@@ -43,8 +43,7 @@ const mem = new Map<string, { at: number; j: unknown }>();
 export async function espnJson(url: string, fetcher: typeof fetch = fetch, now = Date.now()): Promise<any> {
   const hit = mem.get(url);
   if (hit && now - hit.at < TTL_MS) return hit.j;
-  // their second server, with the betting lines, answered 403 on Dec 29 2026, when our request did not say who was asking
-  const r = await fetcher(url, { headers: { accept: "application/json", ...(url.includes("//sports.core.") ? { "user-agent": "nba-kb/1.0 (personal reader)" } : {}) }, cf: { cacheTtl: 15, cacheEverything: true } } as RequestInit);
+  const r = await fetcher(url, { headers: { accept: "application/json" }, cf: { cacheTtl: 15, cacheEverything: true } } as RequestInit);
   if (!r.ok) throw new Error(`ESPN answered ${r.status}`);
   const j = await r.json();
   mem.set(url, { at: now, j });
