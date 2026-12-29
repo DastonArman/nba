@@ -7,7 +7,7 @@ import { expertsSay, heardRight, MOST_WORDS, pickSaid, standsAlone } from "../sr
 import { FONT_PATH, fontFile } from "../src/font";
 import { boxGames, playerGames, teamGames } from "../src/gamelog";
 import { nextFor, nextTick, type Coming } from "../src/nextgame";
-import { gameStats, goodAndBad, playerPage, playerView, renderPlayer } from "../src/playerpage";
+import { ageIn, gameStats, goodAndBad, playerPage, playerView, renderPlayer } from "../src/playerpage";
 import { artPath, heroColors } from "../src/playerart";
 import { ART } from "../src/playerart.data";
 import { beside, part, statusOf } from "../src/posterpage";
@@ -63,6 +63,11 @@ function world() {
     JSON.stringify({ home: { short: hn, color: "#111111" }, away: { short: an, color: "#222222" }, players: pl.map(([id, h, min, pts, reb, ast]: any[]) => { const b = X.box[id]?.[night]; return { id, side: h ? "home" : "away", min, pts, reb, ast, ...(b && b[4] != null ? Object.fromEntries("stl blk to fgm fga tpm tpa ftm fta".split(" ").map((k, i) => [k, b[4 + i]])) : {}) }; }),
       teams: { home: box(X.teams[id][0]), away: box(X.teams[id][1]) } }));
   s.prepare("INSERT INTO season_marks VALUES ('2026-27',0,?,?)").run(`${MARKS_V}/1`, JSON.stringify(CUTS)); for (const [y, pid, m] of X.marks) s.prepare("INSERT INTO season_marks VALUES (?,?,'x',?)").run(y, pid, JSON.stringify(m));
+  // DARKO as it stood on Dec 28 2026, and at the end of their earlier seasons
+  s.exec("UPDATE players SET birth_date='2001-09-25' WHERE player_id=143; UPDATE players SET birth_date='2006-12-21' WHERE player_id=113");
+  for (const [pid, d, o, e] of [[143, 4.12, 3.92, 0.2], [113, 2.9, 2.92, -0.01]]) s.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES ('darko','dpm','2026-27','regular','all','player',?,?,'h',1)").run(pid, JSON.stringify({ dpm: d, o_dpm: o, d_dpm: e }));
+  s.prepare("INSERT INTO darko_past VALUES (143,'2026-27','x',?,NULL)").run(JSON.stringify({ "2025-26": [3.98, 3.56, 0.41], "2024-25": [1.47, 2.1, -0.64], "2023-24": [0.13, 1.71, -1.58], "2022-23": [-0.21, 0.72, -0.93], "2021-22": [-0.61, 0.23, -0.85] }));
+  s.exec(`INSERT INTO darko_past VALUES (113,'2026-27','x','{"2025-26":[-0.29,0.36,-0.65]}',NULL)`);
   const put = (key: string, v: unknown) => k.prepare("INSERT OR REPLACE INTO kb_report VALUES (?,?)").run(key, JSON.stringify(v));
   put("breaks:latest", JSON.parse(fs.readFileSync("scripts/fixtures/breaks-dec27.json", "utf8")));
   put("teams:now", { ...HURT, v: 2, at: now.toISOString(), season: "2026-27" });
@@ -93,7 +98,7 @@ function world() {
   // a mark is a percentile or a place, a real number never sits on a color
   const marks = [...F.matchAll(/<b class="pl"[^>]*>([^<]+)/g)].map((m) => m[1]); ok(marks.length > 30 && marks.every((m) => /^(#\d+|\d+(st|nd|rd|th))$/.test(m)), "only a place or a percentile sits on a color", marks.slice(0, 5));
   { // a finger on the last chart: every game once, with its own points and the side that won first
-    const un = (x: string) => JSON.parse(x.replaceAll("&quot;", '"')), G = un(/data-games="([^"]*)"/.exec(F)![1]), V = un(/data-of="0" data-v="([^"]*)"/.exec(F)![1]), e = flagg.games.at(-1)!; ok(G.length === V.length && +V.at(-1)[0] === e.line.pts && G.at(-1).join() === `Dec 26,vs Suns,won ${Math.max(e.us, e.them)}-${Math.min(e.us, e.them)}` && V[0][1] === "" && V.at(-1)[1] === gameStats(flagg, null)[0].val, "a finger on his chart reads his games", [G.at(-1), V.at(-1)]); }
+    const un = (x: string) => JSON.parse(x.replaceAll("&quot;", '"')), G = un(/data-games="([^"]*)"/.exec(F)![1]), V = un(/data-of="gPoints" data-v="([^"]*)"/.exec(F)![1]), e = flagg.games.at(-1)!; ok(G.length === V.length && +V.at(-1)[0] === e.line.pts && G.at(-1).join() === `Dec 26,vs Suns,won ${Math.max(e.us, e.them)}-${Math.min(e.us, e.them)}` && V[0][1] === "" && V.at(-1)[1] === gameStats(flagg, null)[0].val, "a finger on his chart reads his games", [G.at(-1), V.at(-1)]); }
   const gs = gameStats(flagg, "#0064b1"), full = flagg.games.filter((g) => g.line.fga != null), ten = flagg.games.slice(-10), sum = (k: "pts" | "tpm" | "tpa") => ten.reduce((a, g) => a + g.line[k]!, 0);
   ok(gs.length === 12 && gs[0].val === String(Math.round(sum("pts") / 10)) && gs[8].val === `${Math.round((100 * sum("tpm")) / sum("tpa"))}%` && gs[0].trend.pts.length === full.length && /9\d/.test(gs[0].mark) && /^\d+ per 75$/.test(gs[0].rate!) && /^\d+% of the plays he runs$/.test(gs[3].rate!) && !gs[1].rate && !gs[8].rate, "his last ten: the average, its percentile and the rate it ranks", gs.map((x) => [x.name, x.val, x.mark.replace(/<[^>]+>/g, "")]));
   const cade = (await playerView(env, "4432166", now))!, C = renderPlayer(cade); console.log("  Cade:", C.split("By season")[1].replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 300));
@@ -104,6 +109,14 @@ function world() {
   for (let y = 2000; y < 2021; y++) s.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); const long = renderPlayer((await playerView(env, "4432166", now))!); ok(long.includes("All 27 seasons") && (long.match(/<tr class="old">/g) ?? []).length === 21 && (long.match(/<div class="old">/g) ?? []).length === 21, "a long career opens with six seasons");
   delete ART[156]; // Paul Reed stands for anyone not drawn yet
   const reed = renderPlayer((await playerView(env, "4278562", now))!); ok(reed.includes('class="hero one none"') && !reed.includes("<image") && reed.includes("Pistons"), "no drawing: a shorter block and no stand-in");
+  { // his career
+    const T = C.split('data-mode="c"')[1], un = (x: string) => JSON.parse(x.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&")), of = (n: string) => un(new RegExp(`data-of="c${n}" data-c="([^"]*)"`).exec(T)![1]) as string[], D = of("DARKO"), O = of("Off. DARKO"), P = of("Points");
+    ok([...T.matchAll(/data-stat="([^"]+)"/g)].slice(0, 4).map((m) => m[1]).join() === "DARKO,Off. DARKO,Def. DARKO,Points" && /data-of="cDARKO" data-c="[^"]*"><p/.test(T) && !/data-of="g[^"]*"[^>]*data-v="[^"]*">/.test(T.replace(/ hidden>/g, "")), "his career opens on DARKO, with offense and defense as stats of their own");
+    ok(D[5].includes("<b>+4.1</b> per 100 possessions<small>2026-27, age 25, 15 games</small>") && O[4].includes("+3.6") && ["−0.8", "−0.9"].some((x) => of("Def. DARKO")[0].includes(x)) && D[0].includes("2021-22, age 20, 64 games"), "each season says its number and his age", D);
+    const row = [...C.split("By season")[1].matchAll(/<th scope="row" class="vh">(\d{4}-\d\d),.*?<\/th>(.*?)<\/tr>/g)].map((m) => /class="k0">(.*?)<\/span><span class="k1">([^<]*)/.exec(m[2])!).reverse(); ok(P.every((x, i) => (row[i][1] === "–" ? !x.includes('class="pl"') : x.startsWith(row[i][1].slice(0, 60))) && x.includes(`<b>${row[i][2]}</b> per 75`)), "the career line and the table say the same", P[4]);
+    ok(ageIn("1984-12-30", "2003-04") === 19 && ageIn("2001-09-25", "2026-27") === 25 && ageIn("2006-02-01", "2026-27") === 21 && ageIn("2006-02-02", "2026-27") === 20 && ageIn(null, "2026-27") === null, "a season's age is his age on February 1st");
+    const w3 = world(); w3.s.exec("DROP TABLE darko_past; UPDATE players SET birth_date = NULL"); const B = renderPlayer((await playerView(w3.env, "4432166", now))!); ok(!B.includes('data-of="cDARKO"') && B.includes('data-of="cPoints"') && B.includes("’26") && !/, age |NaN|undefined|null/.test(B) && !reed.includes("data-mode"), "no DARKO or birthday saved: the other stats by season");
+    const one = renderPlayer({ ...flagg, seasons: flagg.seasons.slice(-1) }); ok(one.includes("This season, game by game") && !one.includes("data-mode") && F.includes(">Trends</h2>") && /data-stat="DARKO" data-in="c"/.test(F) && /data-stat="Points" aria/.test(F) && C.includes("<h2>Career</h2>") && !C.includes("data-go="), "a man with one season keeps his games alone; with both there is a switch, and DARKO stays out of the games"); }
   s.exec("INSERT INTO players(player_id,name,name_norm,espn_id,team_espn_id,active,updated_at) VALUES (900,'Giannis Antetokounmpo-Gilgeous','x','900',NULL,1,'x')");
   const none = renderPlayer((await playerView(env, "900", now))!); ok(none.includes("hasn’t played this season") && none.includes("No team") && !/NaN|undefined|null/.test(none), "no games and no team is a page that makes sense"); ok(Number(/font-size:(\d+)px/.exec(none)![1]) < 34, "a long name is drawn smaller");
   // a trade: both teams' games, one season
@@ -158,7 +171,7 @@ function world() {
   const at = process.argv.indexOf("--html");
   if (at > 0) {
     const dir = process.argv[at + 1], v = world().env, { env: old, s: os } = world(), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
-    for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); // a career of 27 seasons, for the look only
+    for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); os.exec("UPDATE players SET birth_date = '1981-10-01' WHERE player_id = 143"); // a career of 27 seasons, for the look only
     const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
     for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)], ["pair", await pairPage(v, "3945274", "4066457", now)], ["pairfew", await pairPage(v, "3032977", "4066261", now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, await pics(await r.text()));
   }

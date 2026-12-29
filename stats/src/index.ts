@@ -12,6 +12,7 @@ import { runShotMaps } from "./shotmap";
 import { fillQuotes, quotesStatus } from "./quotes";
 import { runPbpPlayers, seedMetrics } from "./pbpstats";
 import { runDarko, seedDarkoMetrics } from "./darko";
+import { fillDarkoPast } from "./darkopast";
 import { runEpm, seedEpmMetrics } from "./epm";
 import { queryPlayer, queryHistory } from "./query";
 import { seedTiers } from "./derive";
@@ -167,6 +168,7 @@ export default {
       return json(await runPbpLineups(env, getJson, { season, seasonType, gapMs: 2000 }));
     }
     if (u.pathname === "/run/darko") { await seedDarkoMetrics(env.DB); return json(await runDarko(env, getText, currentSeason())); }
+    if (u.pathname === "/run/darko-past") return json(await fillDarkoPast(env, getText, currentSeason()));
     if (u.pathname === "/run/epm") { await seedEpmMetrics(env.DB); return json(await runEpm(env, getText, currentSeason())); }
     if (u.pathname === "/run/espn") return json(await runEspn(env));
     if (u.pathname === "/freshness") return json(await freshness(env.DB));
@@ -210,6 +212,6 @@ export default {
     await safe(() => runSkills(env)); // the shot model's score for each new final; 1,500 games a run while it works through past seasons
     await safe(() => runShotMaps(env)); // each player's shots on the floor, again when there are new finals
     await safe(() => fillPastTeams(env, getJson, pastSeasons())); // nothing left to ask for once every past season is saved
-    await safe(() => runSeasonMarks(env)); await safe(() => runTeamMarks(env)); // each player's percentiles and each team's places by season, again when the totals change
+    await safe(() => runSeasonMarks(env)); await safe(() => runTeamMarks(env)); await safe(() => fillDarkoPast(env, getText, currentSeason())); // DARKO last: a dozen of its pages a run until every player's past seasons are in, then once a season; before it, each player's percentiles and each team's places by season, again when the totals change
   },
 };
