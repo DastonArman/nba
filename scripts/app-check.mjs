@@ -84,6 +84,17 @@ const tests = {
       const seen = await p.evaluate(() => [...tops].join()); ok(seen === "strip", `${path}: always the strip`, seen); await p.context().close();
     }
   },
+  /** The strip behind the clock takes the next page's color before the slide starts, both ways, and a tap in between loses nothing. */
+  async "the clock's color comes before the slide"() {
+    const t = await visit("/player/5041939", { icon: true, motion: true }), { p } = t, color = () => p.evaluate(() => getComputedStyle(document.getElementById("clock")).backgroundColor), blue = await color();
+    const watch = () => p.evaluate(() => { window.log = []; const f = () => { log.push([getComputedStyle(document.getElementById("clock")).backgroundColor, !!document.documentElement.dataset.go, location.pathname]); if (window.log.length < 90) requestAnimationFrame(f); }; f(); }), first = () => p.evaluate(() => { const i = log.findIndex((x) => x[1]), c = log[i]?.[0]; return { at: i, before: log.slice(0, i).filter((x) => x[0] === c).length, color: c, end: log.at(-1)[0] }; });
+    await p.evaluate(() => { document.querySelector("main .hero").insertAdjacentHTML("afterend", '<a id="tonews" href="/news">News</a>'); }); await watch(); await p.locator("#tonews").click(); await t.at("/news"); await p.waitForTimeout(1600);
+    const out = await first(); ok(out.at > 0 && out.before >= 2 && out.color !== blue && out.end === out.color, "leaving a player's page it is white before the slide", JSON.stringify(out));
+    await p.evaluate(() => { document.querySelector("main").insertAdjacentHTML("afterbegin", '<a id="tohim" href="/player/5041939">Him</a>'); scrollTo(0, 0); }); await watch(); await p.locator("#tohim").click(); await t.at("/player/5041939"); await p.waitForTimeout(1600);
+    const into = await first(); ok(into.at > 0 && into.before >= 2 && into.color === blue && into.end === blue, "opening one it is his team's color before the slide", JSON.stringify(into));
+    await p.evaluate(() => { document.querySelector("main .hero").insertAdjacentHTML("afterend", '<a id="tonews" href="/news">News</a>'); document.querySelector("#tonews").click(); }); await p.waitForFunction(() => location.pathname === "/news"); await p.evaluate(() => { document.querySelector('.tabs a[href="/"]').click(); }); await t.at("/"); await p.waitForTimeout(700);
+    ok(await p.evaluate(() => !!document.querySelector("#days") && !document.getElementById("clock").style.background) && await color() !== blue && await t.on() === "Games", "a tap before the slide goes where it says"); await p.goBack(); await t.at("/news"); await p.waitForTimeout(500); ok(await p.locator("#nl").count() === 1 && await t.same(), "and going back still works"); await t.done();
+  },
   /** Pull to refresh (src/motion.ts): one small ball, one fetch, and the page back where it was. */
   async "pull to refresh"() {
     const t = await visit("/", { motion: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
@@ -233,8 +244,8 @@ const tests = {
     grow = ""; asks = []; const t = await visit("/game/401900003", { clock: true }), { p } = t, top = (s) => p.locator(s).first().evaluate((e) => Math.round(e.getBoundingClientRect().top)), tick = async () => { await p.clock.runFor(20000); await p.waitForTimeout(80); };
     await p.evaluate(() => scrollTo(0, 150)); await t.tab("Ask"); ok(await t.at("/game/401900003") && Math.abs(await top("#box") - 62) < 3, "the Ask tab goes to the box under the score", await top("#box"));
     await t.tab("Ask"); ok(await t.y() === 150, "a second tap goes back", await t.y());
-    const spare = () => p.evaluate(() => { scrollTo(0, 1e6); const q = [...document.querySelectorAll(".sug button")].at(-1).getBoundingClientRect(); return Math.round(document.querySelector(".nav").getBoundingClientRect().top - q.bottom); }); ok(await spare() < 130, "the end of the page isn't an empty half screen", await spare());
-    await p.evaluate(() => scrollTo(0, 150)); await t.tab("Ask"); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(100); ok(await spare() < 130, "nor after the Ask tab was used and left", await spare()); await p.evaluate(() => scrollTo(0, 150)); await t.tab("Ask");
+    const spare = () => p.evaluate(() => { scrollTo(0, 1e6); const q = [...document.querySelectorAll(".sug button")].at(-1).getBoundingClientRect(); return Math.round(document.querySelector(".nav").getBoundingClientRect().top - q.bottom); }); ok(await spare() < 80, "the end of the page isn't an empty half screen", await spare());
+    await p.evaluate(() => scrollTo(0, 150)); await t.tab("Ask"); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(100); ok(await spare() < 80, "nor after the Ask tab was used and left", await spare()); await p.evaluate(() => scrollTo(0, 150)); await t.tab("Ask");
     const s = p.locator(".sug button").nth(1), y = await top(".sug button:nth-child(2)"), q = await s.textContent(); await s.click(); await p.clock.runFor(300); await p.waitForSelector("#talk .ab");
     ok(asks.length === 1 && asks[0].q === q && Math.abs(await top(".sug button:nth-child(2)") - y) < 2, "a question is asked once and its button stays put"); ok(await p.evaluate(() => app.busy()), "an answer being read counts as something to lose");
     await p.fill(".askf input", "half typed"); await p.focus(".askf input"); const b = await top("#box"); grow = `<p style="height:240px">More happened.</p>`; await tick();
