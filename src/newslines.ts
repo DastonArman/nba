@@ -24,7 +24,7 @@ const MAX_OUT = 3000, AT_ONCE = 6, WORST = costOf("terra", 9_000, MAX_OUT), TRIE
 export const SYSTEM = `You write the NBA news page for a fan who opens it once a day and has one minute. For each story you get what was reported about it.
 
 For each story under WRITE THESE:
-- head: the news itself, as you would text it to a friend, under 11 words. "Jalen Johnson is practicing again", never "Hawks announce injury updates". With a result in, give the result, not the test. Name the player or the team. No period at the end.
+- head: the news itself, as you would text it to a friend, under 11 words. "Jalen Johnson is practicing again", never "Hawks announce injury updates". With a result in, give the result, not the test. Name the player or the team, and say what a thing is: "win Player of the Week", never "win weekly awards". A full sentence with its verb ("is out", not "out"), without a period at the end.
 - why: one or two short sentences, under 36 words together, on what the head leaves out: the key detail, then what follows from it (who gets the minutes, where he could go, what the team can or can't do now). Don't repeat the head. "" when the reports hold nothing worth adding.
 - same: the id of another story here if this one only repeats part of its news, otherwise null.
 
