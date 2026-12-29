@@ -43,8 +43,8 @@ export const starsLater = (teams: Record<string, Star[]>): Record<string, Star[]
 export async function weekTick(env: Env, now = new Date()): Promise<boolean> {
   if (now.getUTCMinutes() % 10 !== 6) return false;
   const [week, stars, teams] = await Promise.all([weekGames(env, now), todaysStars(env, now), readNow(env, now)]); if (!week || !stars) return false; // the last one stays until it is too old to trust
-  const tonight = nightOf(now), over = (n: { night: string; games: GameRow[] }) => n.night < tonight || (n.night === tonight && n.games.length > 0 && n.games.every((g) => g.state === "post") && now.getUTCHours() < 17);
-  const i0 = week.nights.findIndex((n) => !over(n)); if (i0 < 0) return false;
+  const tonight = nightOf(now), i0 = week.nights.findIndex((n) => n.night >= tonight); // finished or not, tonight stays first until 6 AM
+  if (i0 < 0) return false;
   const later = starsLater(stars.teams), ids = week.nights.flatMap((n) => n.games.map((g) => g.id)), learned: Learned = await learnedNow(env, ids, tonight);
   const nights = await Promise.all(week.nights.slice(i0).map(async ({ night, games }, i) => {
     if (!i) return { night, games, picks: games.length ? (await todaysPicks(env, games, now)).picks : new Map<string, Pick>() };

@@ -293,7 +293,7 @@ const load = async (env: Env, sql: string, ...b: unknown[]) => { try { return (a
 const offRows = async (env: Env, day?: string) => ((await getSetting(env, "brief_off")) !== "on" ? [] : load(env, `SELECT day, status, brief FROM briefs_off WHERE status IN ('ok','empty')${day ? " AND day = ?" : ""} ORDER BY day DESC LIMIT 14`, ...(day ? [day] : [])));
 const others = (rows: Row[], one: string, path: string, day: string | undefined) => { const more = rows.filter((r) => r.day !== one).slice(0, 6); return more.length ? `<h2>${day ? "Other days" : "Earlier"}</h2><div class="be">${more.map((r) => `<a href="${path}${r.day}"><i>${shortDay(r.day)}</i>${typo(JSON.parse(r.brief!).headline)}</a>`).join("")}</div>` : ""; };
 async function offPage(env: Env, day: string | undefined, now: Date): Promise<Response> {
-  const all = await offRows(env), rows = all.filter((r) => r.status === "ok"), today = et(now), asked = day ? all.find((r) => r.day === day) ?? (await offRows(env, day))[0] : undefined, one = day ? (asked?.status === "ok" ? asked : undefined) : rows[0];
+  const all = await offRows(env), rows = all.filter((r) => r.status === "ok"), today = readerNow(now), asked = day ? all.find((r) => r.day === day) ?? (await offRows(env, day))[0] : undefined, one = day ? (asked?.status === "ok" ? asked : undefined) : rows[0];
   if (!one) return page("Off the court", `${nav("news")}${back("/news", "News")}<div class="brief"><h1>${asked ? "Nothing big off the court that day" : day ? "No off-court brief for that day" : "No off-court brief yet"}</h1><p class="sub">It only comes out when something big happens. <a href="/brief">Read the on-court brief</a></p>${others(rows, "", "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
   const on = (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", one.day))[0], trade: Line | null = on ? JSON.parse(on.brief!).trade : null;
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Nothing yet today." : "Nothing big today."} This is the latest one.</p>` : "";
@@ -303,17 +303,19 @@ async function offPage(env: Env, day: string | undefined, now: Date): Promise<Re
 const moves = (t: Line | null) => t?.flag === "just talk";
 export async function briefPage(env: Env, day: string | undefined, now = new Date(), off = false): Promise<Response> {
   if (off) return offPage(env, day, now);
-  const rows = await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' ORDER BY day DESC LIMIT 8"), today = et(now);
+  const rows = await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' ORDER BY day DESC LIMIT 8"), today = readerNow(now);
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
   if (!one) return emptyPage("Brief", `${nav("news")}${back("/news", "News")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`, 200);
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", both = (await offRows(env, one.day))[0]?.status === "ok", b = JSON.parse(one.brief!) as Brief;
   return page(`Brief, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS, script: b.graph?.strip ? STRIP_JS : undefined });
 }
+/** The clock for someone reading. Until the hour the next brief is written it is still the evening before (min runs past 1440), so nothing turns at midnight (Daston, Dec 29 2026: "we night owls lol"). */
+const readerNow = (now: Date) => { const n = et(now); return n.min < START ? { day: new Date(Date.parse(`${n.day}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), min: n.min + 1440 } : n; };
 /** From here until the next morning the brief on News is one line (told to him with the mocks, Dec 29 2026). */
 const EVENING = 17 * 60;
 /** Today's briefs, read right on the News page (his card, Dec 28 2026: "Right on News, no extra tap"): `top` above the stories, `more` (the smaller points) under them. Only on the day they were written for, and no off-court one on a day with nothing big. `missed`: the two mornings before, one line each, hidden until the page sees that the last visit was before it was written (src/news.ts). */
 export async function briefNews(env: Env, now = new Date()): Promise<{ top: string; more: string; missed: string; line: string }> {
-  const { day, min } = et(now), back = new Date(Date.parse(`${day}T12:00:00Z`) - 2 * 86400_000).toISOString().slice(0, 10), [on, offs, old] = await Promise.all([load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day), offRows(env, day), load(env, "SELECT day, at, brief FROM briefs WHERE status = 'ok' AND day < ? AND day >= ? ORDER BY day DESC", day, back)]);
+  const { day, min } = readerNow(now), back = new Date(Date.parse(`${day}T12:00:00Z`) - 2 * 86400_000).toISOString().slice(0, 10), [on, offs, old] = await Promise.all([load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day), offRows(env, day), load(env, "SELECT day, at, brief FROM briefs WHERE status = 'ok' AND day < ? AND day >= ? ORDER BY day DESC", day, back)]);
   const missed = old.map((r) => { const x = JSON.parse(r.brief!) as Brief; return x.quietFrom ? "" : `<a class="mb" hidden data-at="${r.at * 1000}" href="/brief/${r.day}"><span>${new Date(`${r.day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}’s brief, which you missed</span><b>${typo(x.headline)}</b></a>`; }).join("");
   const late = min >= EVENING, last = late && on[0] ? { day, brief: on[0].brief } : old[0], name1 = (x: string) => new Date(`${x}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
   // read by now, so it makes room for the night's news: one line, until the next one is written
