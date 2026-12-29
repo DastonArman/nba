@@ -10,7 +10,7 @@ const isPublic = async (env: Env) => (await getSetting(env, "chat_share")) === "
 /** `asked` is the full question a short follow-up was understood as ("what about his defense?" means little alone). */
 export type SharedRun = RunRow & { asked?: string | null };
 
-const readRun = (env: Env, id: number) => env.DB.prepare(`SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error,
+export const readRun = (env: Env, id: number) => env.DB.prepare(`SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error,
   CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart,
   CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.asked') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'follow') END asked
   FROM chat_runs WHERE id = ? AND status = 'ok'`).bind(id).first<SharedRun>();

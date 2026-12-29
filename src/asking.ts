@@ -4,6 +4,7 @@ import { getSetting } from "./jobs";
 import { chatStream, runStatus, traceOf } from "./chat";
 import { runJson } from "./chatui";
 import { shareLink } from "./share";
+import { makeCard } from "./sharecard";
 import { isVisitor, ownerOf } from "./house";
 
 export interface Asker { id: string; name: string; team: string }
@@ -38,7 +39,7 @@ export async function askRoute(req: Request, env: Env, ctx: ExecutionContext, us
 }
 
 /** The read routes under an answer, or null when the path is none of them. */
-export async function answerRoutes(req: Request, env: Env, url: URL, user: Asker): Promise<Response | null> {
+export async function answerRoutes(req: Request, env: Env, url: URL, user: Asker, later: (p: Promise<unknown>) => void): Promise<Response | null> {
   if (req.method !== "GET") return null;
   const missing = () => new Response("not found", { status: 404 });
   if (url.pathname === "/api/chat/events") {
@@ -51,6 +52,7 @@ export async function answerRoutes(req: Request, env: Env, url: URL, user: Asker
   const sm = url.pathname.match(/^\/api\/share\/(\d{1,12})$/);
   if (sm) {
     const r = await runStatus(env, Number(sm[1])), path = r && sameOwner(r.user_id, user.id) ? await shareLink(env, r.id) : null;
+    if (r && path?.startsWith("/s/")) later(makeCard(env, r.id, user.id)); // its short version, ready before anyone texts it
     return path ? Response.json({ path }, { headers: noStore }) : missing();
   }
   return null;

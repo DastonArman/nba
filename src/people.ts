@@ -120,19 +120,19 @@ export async function block(env: Env, id: string): Promise<boolean> {
 }
 export const questionsOf = (env: Env, id: string) => env.DB.prepare("SELECT question, at FROM chat_runs WHERE user_id = ? AND user_id LIKE 'v:f:%' ORDER BY id DESC LIMIT 200").bind(id).all<{ question: string; at: number }>().then((r) => r.results, notYet);
 
-/** Every table that holds something of a friend's, and the column that says whose. */
-const OWNED = [["chat_runs", "user_id"], ["game_taps", "who"], ["visitor_asks", "who"]] as const;
+/** Clears every table that holds something of a friend's. `whose` picks the people, in SQL. The shared cards go first: they are found through the questions. */
+const clearing = (whose: string) => [`DELETE FROM share_cards WHERE run IN (SELECT id FROM chat_runs WHERE user_id ${whose})`, `DELETE FROM chat_runs WHERE user_id ${whose}`, `DELETE FROM game_taps WHERE who ${whose}`, `DELETE FROM visitor_asks WHERE who ${whose}`];
 /** Someone deleting their own account: questions, answers, marks and sign-ins go, and the name and Google's id with them. What is left says only that a place on a link was used. The nightly backups keep a copy until they are thrown away (guard/README.md). */
 export async function erase(env: Env, id: string): Promise<void> {
   if (!id.startsWith("v:f:")) throw new Error("not a friend's account");
   await peopleTables(env); await endAll(env, "friend", id);
-  for (const [t, c] of OWNED) await env.DB.prepare(`DELETE FROM ${t} WHERE ${c} = ?`).bind(id).run().catch(notYet);
+  for (const q of clearing("= ?")) await env.DB.prepare(q).bind(id).run().catch(notYet);
   // Google's id goes only with the account: someone Daston removes at that very moment stays known, so they can't come back as a new person
   await env.DB.batch([env.DB.prepare("UPDATE people SET state = 'gone', name = '' WHERE id = ? AND state IN ('in','waiting')").bind(id), env.DB.prepare("DELETE FROM identities WHERE person_id = ?1 AND EXISTS (SELECT 1 FROM people WHERE id = ?1 AND state = 'gone')").bind(id)]);
 }
 /** Cron: what was still on its way when an account was deleted, such as an answer that finished a moment later, goes too. */
 export async function sweepGone(env: Env): Promise<number> {
   await peopleTables(env); if (!(await env.DB.prepare("SELECT 1 FROM people WHERE state = 'gone' LIMIT 1").first())) return 0;
-  let n = 0; for (const [t, c] of OWNED) n += await env.DB.prepare(`DELETE FROM ${t} WHERE ${c} IN (SELECT id FROM people WHERE state = 'gone')`).run().then((r) => r.meta.changes, (e) => notYet(e).length);
+  let n = 0; for (const q of clearing("IN (SELECT id FROM people WHERE state = 'gone')")) n += await env.DB.prepare(q).run().then((r) => r.meta.changes, (e) => notYet(e).length);
   return n;
 }

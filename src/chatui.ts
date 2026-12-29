@@ -6,8 +6,12 @@ import { isVisitor } from "./house";
 import { bareSource } from "./shortquotes";
 import { cleanShow, cleanSrc, friendlyError, type RunRow } from "./chat";
 import type { SharedRun } from "./share";
+import { noCard, type ShareCard } from "./sharecard";
+import { picVersion, shareColors } from "./sharepic";
+import { standing } from "./playerart";
+import { topColor } from "./app";
 import { NAME, iconPath } from "./appicon";
-import { back, esc, ICON, nav, page } from "./ui";
+import { back, esc, ICON, nav, page, typo } from "./ui";
 import { chartSvg, CHART_CSS } from "./answerchart";
 import { CHART_JS } from "./touch";
 import { TAIL_CSS, TAIL_JS } from "./lionlive";
@@ -259,16 +263,28 @@ if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done
   return page(first.question, `${nav("ask")}${back("/history", "Past questions")}<div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
 }
 
-const HEAD_CSS = `.hm{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 18px}.hm a{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:18px;letter-spacing:-.02em;text-decoration:none}.hm img{display:block;border-radius:8px}.hm .ak{font-weight:600;font-size:16px;letter-spacing:0;text-decoration:underline}`;
-/** What someone without a login sees at a shared link: one question, its answer and chart, and the names of the shows behind it. No quotes, no links to sources, no names of who asked. The name on top goes home; `open` = visitors may ask too, so it offers that. */
-export function sharedPage(r: SharedRun, open = true) {
-  const q = r.asked || r.question, text = r.answer ?? "", about = plain(text.replace(/⟦[\d,]+⟧/g, "")).slice(0, 180);
-  const shows = [...new Set((r.sources ? JSON.parse(r.sources) : []).map((s: { show: string | null }) => cleanShow(s.show)).filter(Boolean))] as string[];
-  const day = new Date(r.at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
-  const data = { question: q, answer: text, when: day, chart: chartOf(r.chart), sources: [] };
-  const script = JS + `const c=card(${JSON.stringify(data).replace(/</g, "\\u003c")});$(".tag",c).remove();$(".by",c).remove();$("#one").appendChild(c);`;
-  const res = page(q, `<header class="hm"><a href="/"><img src="${iconPath(180)}" width="36" height="36" alt="">${NAME}</a>${open ? `<a class="ak" href="/ask">Ask your own</a>` : ""}</header><div id="one"></div>${shows.length ? `<p class="sub">From ${esc(shows.join(", "))}</p>` : ""}`, { script, about, css: CHART_CSS + HEAD_CSS,
-    head: `<meta name="robots" content="noindex">` });
+/** A shared answer's top: the question, the short answer and the player on his team's color, with what the experts said, or the chart, on a white card. */
+const SHARED_CSS = `.hero{margin:calc(-16px - env(safe-area-inset-top)) -18px 0;padding:calc(12px + env(safe-area-inset-top)) 18px 16px}.lg{display:inline-flex;align-items:center;gap:9px;min-height:44px;font-weight:700;font-size:16px;letter-spacing:-.02em;text-decoration:none;color:inherit}.lg img{display:block;border-radius:8px}
+.hero h1{font-size:36px;line-height:1.05;letter-spacing:-.04em;margin:10px 0 8px;text-wrap:balance;overflow-wrap:break-word}.hero h1.lo{font-size:28px;line-height:1.1}.mid{display:flex;gap:4px;justify-content:space-between;align-items:flex-end}.sa{flex:1;min-width:0;align-self:flex-start;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.02em;margin:0;text-wrap:balance}.mid i{flex:none;line-height:0;margin:0 14px 0 auto}.mid:last-child{margin-bottom:-16px}.mid .sa:last-child{padding-bottom:22px}
+.wc{position:relative;margin-top:-10px;padding:12px 14px;border-radius:18px;background:#fff;color:var(--fg)}h1+.wc{margin-top:16px}.wc .ch{margin:4px 0}.ws{margin:0;padding:7px 0}.ws b{display:block;font-size:18px;line-height:1.25;letter-spacing:-.01em}.ws span{display:block;margin-top:2px;font-size:14px;color:var(--mut)}.wn{margin:7px 0 2px;font-size:14px;color:var(--mut)}
+#one{margin-top:22px}.fr{margin:28px 0 16px}.askb{display:flex;align-items:center;justify-content:space-between;height:60px;padding:0 8px 0 20px;border-radius:30px;background:var(--pale);color:inherit;font-size:18px;font-weight:600;text-decoration:none}.askb b{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--fg);color:#fff}.askb svg{width:22px;height:22px}@media(max-width:360px){.hero h1{font-size:28px}.sa{font-size:18px}.mid .st{width:128px;height:128px}}`;
+/** Whoever opens a shared answer has no experts here: "your experts" are the ones the answer trusts. */
+const forFriend = (s: string) => s.replace(/\b([Yy])our (experts|analysts|insiders)\b/g, (_, y, w) => `${y === "Y" ? "The" : "the"} ${w}`).replace(/\b(the |The )?(experts|analysts|insiders) you trust\b/g, (_, t, w) => `${t ?? ""}trusted ${w}`);
+/** The bold line under the picture when an answer has no short version: its first bold words, whole. */
+const firstWords = (text: string) => { const b = plain(/\*\*(.+?)\*\*/.exec(text)?.[1] ?? "").replace(/[.:]$/, ""); return b.length > 3 && b.length <= 110 ? b : ""; };
+/**
+ * What someone without a login sees at a shared link (his pick "2. Poster, whole answer", Dec 29 2026, over points to tap open): the poster, then the answer in full, the names of the shows behind it and a way to ask.
+ * One question only. No quotes, no links to sources, no episodes, no name of who asked. `open` = visitors may ask too: without it there is no bottom bar and nothing leads to Ask. `card` is its short version (src/sharecard.ts), empty while there is none.
+ */
+export function sharedPage(r: SharedRun, open = true, card: ShareCard = noCard(r), at?: URL) {
+  const q = card.q, text = forFriend((r.answer ?? "").replace(/⟦[\d,]+⟧/g, "")), c = shareColors(card.team), src = (r.sources ? JSON.parse(r.sources) : []) as { show: string | null; speaker?: string | null; date?: string | null }[];
+  const shows = [...new Set(src.map((s) => cleanShow(s.show)).filter(Boolean))] as string[], showOf = (name: string) => cleanShow(src.filter((s) => s.speaker === name).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]?.show ?? null);
+  const then = new Date(r.at * 1000), year = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", timeZone: "America/New_York" }), day = then.toLocaleDateString("en-US", { month: "long", day: "numeric", ...(year(then) === year(new Date()) ? {} : { year: "numeric" as const }), timeZone: "America/New_York" });
+  const chart = chartOf(r.chart), him = standing(card.pid, c.jersey, 170), says = card.takes.map((t) => `<p class="ws"><b>${typo(t.says)}</b><span>${esc([t.name, showOf(t.name)].filter(Boolean).join(", "))}</span></p>`).join("");
+  const top = `<section class="hero" style="background:${c.back};color:${c.ink}"><a class="lg" href="/"><img src="${iconPath(180)}" width="32" height="32" alt="">${NAME}</a><h1${q.length > 60 ? ' class="lo"' : ""}>${typo(q)}</h1>${card.a || him ? `<div class="mid">${card.a ? `<p class="sa">${typo(card.a)}</p>` : ""}${him ? `<i>${him}</i>` : ""}</div>` : ""}${says || chart ? `<div class="wc">${says ? says + (card.note ? `<p class="wn">${typo(card.note)}</p>` : "") : chart}</div>` : ""}</section>`;
+  const script = JS + `$("#one .ans").innerHTML=md(${JSON.stringify(text).replace(/</g, "\\u003c")},{});touchCharts($("main"));`;
+  const res = page(q, `${open ? nav("ask") : ""}${top}<div id="one"><div class="ans"></div>${says ? chart : ""}</div><p class="sub fr">Answered ${day}${shows.length ? `, from ${esc(shows.slice(0, 6).join(", "))} and season stats` : ""}.</p>${open ? `<a class="askb" href="/ask"><span>Ask your own question</span><b>${SEND}</b></a>` : ""}`, { script, css: CHART_CSS + SHARED_CSS + topColor(c.back),
+    link: card.a || firstWords(text) || q, about: q, pic: at && { src: `${at.origin}${at.pathname}.png?v=${picVersion(card)}`, alt: q }, head: `<meta name="robots" content="noindex">` });
   res.headers.set("x-robots-tag", "noindex, nofollow"); res.headers.set("referrer-policy", "no-referrer");
   return res;
 }

@@ -19,6 +19,7 @@ export interface Env {
   CF_VERSION_METADATA?: { id: string }; // Cloudflare version metadata: lets open pages notice a new deploy
   TEST_COPY?: string; // "1" in a private test copy (wrangler.toml [previews])
   CHAT_RUN?: DurableObjectNamespace; // one object per chat question: runs it, keeps it, streams it (src/chatrun.ts)
+  ASSETS?: Fetcher; // the files in public/, read from inside the Worker (src/sharedraw.ts)
   STRANGERS?: RateLimit; CONNECT?: RateLimit; // counters at the door (src/door.ts)
   COPIES: { list(): Promise<{ key: string; size: number }[]>; file(key: string): Promise<ReadableStream | null> }; // read-only view of the backups (guard/src/index.ts)
   ASR?: R2Bucket; // raw ASR word JSON and labeler output (F5)
