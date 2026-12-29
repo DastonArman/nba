@@ -43,6 +43,7 @@ const secs = (l: [number, number][]) => l.reduce((s, [a, b]) => s + b - a, 0), o
   ok(html.includes('<p class="rd">Spurs by 5, 4th 3:46</p>'), "the line over it is the score on the page", html.match(/<p class="rd">[^<]*/)?.[0]);
   ok(g.rot!.rows.every((r) => r.st.every(([a, b]) => b > a && b <= g.rot!.now)), "no stretch runs past now");
   ok(!/undefined|NaN/.test(html), "no holes in the drawing");
+  ok(/class="rot pinb"/.test(renderGame(g)), "on the page the line of text stays in view while a thumb is held (his pick, Dec 29)");
   ok(html.indexOf("Spurs ahead") < html.indexOf("Knicks ahead") && html.indexOf('</i>Spurs<small>') < html.indexOf('</i>Knicks<small>') && html.indexOf('</i>Spurs<small>') > 0, "home is on the bottom, in the graph and in the list, like the graph at the top of the page");
   { const at = (t: number) => { let y = 0; for (const q of g.why!.diff) { if (q.x > t) break; y = q.y; } return y; }, pts = html.match(/<polyline[^>]* points="([^"]+)"/)![1].split(" ").map((p) => p.split(",").map(Number)), lastY = pts[pts.length - 1][1]; ok(at(g.rot!.now) < 0 && lastY < 55, "the visitors lead, so the line ends above the middle", lastY); }
   { const w = +html.match(/--nm:(\d+)px/)![1]; ok(g.players.every((p) => p.name.length * 8.2 + (p.pf >= 4 ? 62 : 0) <= w), "the name column fits the longest name and its tag", w); }
