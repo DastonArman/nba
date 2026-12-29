@@ -185,13 +185,13 @@ function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("b
 function replyNote(box){try{const j=JSON.parse(localStorage.getItem("nbaReply")||"null");localStorage.removeItem("nbaReply");
  if(!j||!j.qid||Date.now()-j.at>900000)return;const p=document.createElement("p"),a=document.createElement("a");p.className="sub";a.href="/q/"+j.qid;a.textContent="See the answer to “"+j.q+"”";p.appendChild(a);box.prepend(p)}catch(e){}}
 // Replies: a question and everything after it sit in one .conv (one box on the page), with one reply field at its end.
+// Enter starts a new line in both question boxes: only the button sends.
 function convOf(c){let g=c.parentNode;if(!g.classList.contains("conv")){g=document.createElement("div");g.className="conv";c.replaceWith(g);g.appendChild(c)}return g}
 function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.createElement("form");f.className="askbox reply";
   f.innerHTML='<textarea rows="1" maxlength="500" aria-label="Reply to this answer" placeholder="Ask a follow-up"></textarea><button>Send</button>';
   const t=$("textarea",f),b=$("button",f);
-  t.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();f.requestSubmit()}});
   t.addEventListener("input",()=>{t.style.height="auto";t.style.height=Math.min(t.scrollHeight,160)+"px"});
-  f.onsubmit=e=>{e.preventDefault();const text=t.value.trim();if(b.disabled||text.length<3)return;b.disabled=true;t.value="";t.style.height="auto";t.blur();
+  f.onsubmit=e=>{e.preventDefault();const text=t.value.replace(/\s+/g," ").trim();if(b.disabled||text.length<3)return;b.disabled=true;t.value="";t.style.height="auto";t.blur();
    const c=card({question:text,model:"",who});conv.insertBefore(c,f);c.scrollIntoView({behavior:"smooth",block:"start"});
    ask({question:text,qid},c,ev=>{if(done)done(c,ev)}).finally(()=>{b.disabled=false;if(!c._done&&!t.value)t.value=text})}}
  conv.appendChild(f)}
@@ -206,17 +206,16 @@ let mode="quick";try{mode=localStorage.getItem("nbaMode")==="deep"?"deep":"quick
 const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.deeper_ok},replies=${!!budget.follow && budget.haiku_ok};
 const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk&&!ev.deep);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
-form.onsubmit=e=>{e.preventDefault();const text=q.value.trim();if(text.length<3||btn.disabled)return;btn.disabled=true;q.blur();busy(true);scrollTo(0,0);
+form.onsubmit=e=>{e.preventDefault();const text=q.value.replace(/\s+/g," ").trim();if(text.length<3||btn.disabled)return;btn.disabled=true;q.blur();busy(true);scrollTo(0,0);
  const c=card({question:text,model:"",who:${JSON.stringify(user.name)}});box.prepend(c);
  ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;if(c._done)q.value="";else busy(false);paint()})};
 ${ASK_JS}const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(history.state,"","/ask");if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);paint();q.focus()};fromHash();when(window,"hashchange",fromHash);
 // a finished answer stays saved in case the page closes on it, so asking something else has to let go of it
 again.firstElementChild.addEventListener("click",()=>{if(!btn.disabled)try{localStorage.removeItem("nbaRun")}catch(e){}});
-resumeRun(box,after);if(box.children.length&&!q.value)busy(true);replyNote(box);
-q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});`;
+resumeRun(box,after);if(box.children.length&&!q.value)busy(true);replyNote(box);`;
   const shut = !!budget.closed || !budget.haiku_ok;
   return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new">
-<form id="f"><label for="q">Ask anything</label><div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" enterkeyhint="send" autocomplete="off"></textarea></div><div id="fin"></div>
+<form id="f"><label for="q">Ask anything</label><div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" autocomplete="off"></textarea></div><div id="fin"></div>
 <div class="ctl">${modes ? `<div id="modes" class="sg" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button></div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
 ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : askTaps(start)}${pastList(past)}
 <p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS });
