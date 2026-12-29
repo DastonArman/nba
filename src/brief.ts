@@ -10,7 +10,7 @@ import { getSetting } from "./jobs";
 import { OFF_DDL, type OffBrief } from "./briefoff";
 import { sentWindow } from "./kbtools";
 import { noReaders } from "./answerwriter";
-import { costOf, readChat, WRITERS } from "./writertest";
+import { costOf, readChat, WRITERS } from "./writers";
 import { caught } from "./log";
 import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
 import { leagueStrip, SHOT_CSS, shotChart, shotsSaid, STRIP_CSS, STRIP_JS, textWidth } from "./charts";

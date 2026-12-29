@@ -6,7 +6,7 @@ import { BREAKS_CSS, breaksTick, breakRows, chancesOf, HOW_V, howOf, howTitle, m
 import { FONT_PATH, fontFile } from "../src/font";
 import { gameText } from "../src/gamenotes";
 import { buildReport, REPORT_DDL, REPORT_V } from "../src/gamereport";
-import { GAME_JS, LIVE_CSS, renderGame } from "../src/live";
+import { GAME_JS, LIVE_CSS, parseSummary, renderGame } from "../src/live";
 import { nav, page } from "../src/ui";
 import type { Play } from "../stats/src/plays";
 
@@ -42,6 +42,10 @@ const text = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "").rep
   ok(chancesOf([], "H", "A").length === 0, "no plays, no chances");
   const words = gameText(done); ok(words.includes(`fast breaks, meaning within eight seconds of a steal or a defensive rebound, ${done.away.abbr} ${h.away.fast.pts}`) || words.includes(`${done.home.abbr} ${h.home.fast.pts}`), "a writer's notes carry the same count"); ok(!/fast-break points/i.test(words), "and never ESPN's beside it");
 
+  // a live game cut off in the fourth: San Antonio at New York, Dec 25 2026
+  const live = parseSummary(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/live-401909097.json.gz")).toString()).g, new Map()), L = live.how!, sum = (s: "home" | "away") => L[s].half.pts + L[s].fast.pts + L[s].put.pts + L[s].tech;
+  ok(live.state === "in" && Math.abs(sum("home") - live.home.score) <= 4 && Math.abs(sum("away") - live.away.score) <= 4 && renderGame(live).includes("Putbacks"), "a live game is counted as it goes", [sum("home"), live.home.score, sum("away"), live.away.score]);
+
   // the page
   const html = renderGame(done, "", null, "", SB), seen = text(html);
   for (const [k, w] of [["half", "Half court"], ["fast", "Fast breaks"], ["put", "Putbacks"]] as const) ok(seen.includes(`${w} ${h.away[k].pts} usually ${Math.round(SB.teams[done.away.abbr].usual[k])} ${h.home[k].pts} usually ${Math.round(SB.teams[done.home.abbr].usual[k])}`), `${w}: both teams, and what they usually score`, seen.slice(seen.indexOf("Half court"), seen.indexOf("Half court") + 200));
@@ -63,12 +67,12 @@ const text = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "").rep
   const got = await readBreaks(env, "2026-27"); ok(got?.through === "2026-12-27" && JSON.stringify(got.teams) === JSON.stringify(T) && (await readBreaks(env, "2027-28")) === null, "read back for its own season only");
 
   // before tip, and a team's page
-  const pre = { ...done, state: "pre", home: { ...done.home, abbr: "DEN", short: "Nuggets", id: "7", color: "#0e2240" }, away: { ...done.away, abbr: "MIN", short: "Timberwolves", id: "16", color: "#266092" }, how: null } as typeof done, m = matchup(pre, SB), said = text(m);
+  const pre = { ...done, state: "pre", start: "2026-12-29T03:30:00Z", tv: [], luck: null, why: null, wp: [], baseAsOf: null, home: { ...done.home, record: "", abbr: "DEN", short: "Nuggets", id: "7", color: "#0e2240" }, away: { ...done.away, record: "", abbr: "MIN", short: "Timberwolves", id: "16", color: "#266092" }, how: null } as typeof done, m = matchup(pre, SB), said = text(m);
   ok(said.includes("When the Wolves have the ball Wolves scoring Nuggets stopping it Half court #19 #12 Fast breaks #4 #21") && said.includes("When the Nuggets have the ball Nuggets scoring Wolves stopping it Half court #1 #3 Fast breaks #13 #18"), "each offense against the other defense", said);
   ok(matchup(pre, null) === "" && matchup({ ...pre, home: { ...pre.home, abbr: "XXX" } }, SB) === "", "no places, no table"); ok(text(breakRows(SB, "DET")).trim() === "Half court #14 #4 Fast breaks #5 #13" && breakRows(null, "DET") === "", "a team's two rows", text(breakRows(SB, "DET")));
   ok(BREAKS_CSS.includes(".mu .pl"), "the mark keeps its look beside player rows");
 
   const at2 = process.argv.indexOf("--html"); if (at2 > 0) { const dir = process.argv[at2 + 1]; fs.mkdirSync(dir, { recursive: true }); const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, wrap = (b: string) => page("Game", `${nav("games")}<div id="live" data-src="x">${b}</div>`, { css: LIVE_CSS, script: GAME_JS });
-    for (const [f, b] of [["breaks-after", html], ["breaks-before", renderGame(pre, m)], ["breaks-live", renderGame({ ...done, state: "in", period: 3, clock: "6:00" } as typeof done, "", null, "", SB)]]) fs.writeFileSync(`${dir}/${f}.html`, (await wrap(b).text()).replaceAll(FONT_PATH, font)); }
+    for (const [f, b] of [["breaks-after", html], ["breaks-before", renderGame(pre, m)], ["breaks-live", renderGame(live, "", null, "", SB)]]) fs.writeFileSync(`${dir}/${f}.html`, (await wrap(b).text()).replaceAll(FONT_PATH, font)); }
   console.log(`breaks: ${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0);
 })();

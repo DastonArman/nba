@@ -1,3 +1,4 @@
+import { saidSummary } from "./kbnames";
 import type { Env } from "./ingest";
 import { aiOf } from "./spend";
 import { enqueue, type Handler } from "./jobs";
@@ -35,7 +36,7 @@ async function pending(env: Env, limit: number): Promise<{ vec_id: string; kind:
   const q = async (sql: string) => (await env.DB.prepare(sql).bind(limit).all<any>()).results;
   let rows = await q(`SELECT 'd' || d.item_id AS vec_id, 'd' AS kind, d.item_id AS ref, d.item_id AS item_id, d.summary || ' ' || d.takeaways AS text FROM episode_digests d WHERE NOT EXISTS (SELECT 1 FROM kb_embedded e WHERE e.vec_id = 'd' || d.item_id) LIMIT ?`);
   if (!rows.length) rows = await q(`SELECT 'b' || b.id AS vec_id, 'b' AS kind, b.id AS ref, b.item_id AS item_id, b.title || '. ' || COALESCE(b.outline, '') AS text FROM topic_blocks b WHERE NOT EXISTS (SELECT 1 FROM kb_embedded e WHERE e.vec_id = 'b' || b.id) LIMIT ?`);
-  if (!rows.length) rows = await q(`SELECT 'p' || p.id AS vec_id, 'p' AS kind, p.id AS ref, p.item_id AS item_id, p.speaker || ': ' || p.summary AS text FROM positions p WHERE p.variant = 'main' AND NOT EXISTS (SELECT 1 FROM kb_embedded e WHERE e.vec_id = 'p' || p.id) LIMIT ?`);
+  if (!rows.length) rows = await q(`SELECT 'p' || p.id AS vec_id, 'p' AS kind, p.id AS ref, p.item_id AS item_id, p.speaker || ': ' || ${saidSummary()} AS text FROM positions p WHERE p.variant = 'main' AND NOT EXISTS (SELECT 1 FROM kb_embedded e WHERE e.vec_id = 'p' || p.id) LIMIT ?`);
   return rows.map((r) => ({ ...r, text: String(r.text).slice(0, MAX_CHARS) }));
 }
 

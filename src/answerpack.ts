@@ -13,7 +13,7 @@ import { plainRanks } from "./answerfacts";
 import type { Plan, Topic } from "./answerplan";
 import { TEAMS_FULL } from "./answerplan";
 import { sentWindow } from "./kbtools";
-import { cleanShow, cleanSpeaker, sourceLink } from "./kbnames";
+import { cleanShow, cleanSpeaker, sourceLink, saidSummary } from "./kbnames";
 import type { Chart } from "./answerchart";
 import { FROM_WEB, isOff, OFF_FTS, OFFCOURT, offRules, pickOff } from "./offcourt";
 
@@ -101,6 +101,13 @@ export async function teamsOfPlayers(qs: Q, names: string[]): Promise<string[]> 
   const want = names.map(fold); if (!want.length) return [];
   return [...new Set((await qs("SELECT p.name, t.name team FROM players p JOIN teams t ON t.espn_id = p.team_espn_id")).filter((r) => want.includes(fold(String(r.name)))).map((r) => String(r.team)))];
 }
+interface OnTeam { id: number; name: string; team: string; games: number; min: number; pts: number; epm: number | null }
+/** Who is on these teams today, most minutes this season first. */
+export async function rosterOf(qs: Q, teams: string[], season: string): Promise<OnTeam[]> {
+  const of = (source: string, dataset: string, split: string) => `(SELECT vals FROM stat_latest WHERE source = '${source}' AND dataset = '${dataset}' AND season = ?2 AND phase = 'regular' AND split = '${split}' AND entity_kind = 'player' AND entity_id = p.player_id)`; // every column of the table's key, or it reads all 350,000 rows
+  const rows = await qs(`SELECT p.player_id id, p.name, t.abbr team, ${of("pbpstats", "totals", "player")} tot, ${of("dunksandthrees", "epm", "all")} epm FROM players p JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1 AND t.name IN (SELECT value FROM json_each(?1))`, [JSON.stringify(teams), season]);
+  return rows.map((x) => { const v = JSON.parse(x.tot ?? "{}"), e = JSON.parse(x.epm ?? "{}").tot; return { id: Number(x.id), name: String(x.name), team: String(x.team), games: Number(v.GamesPlayed) || 0, min: Number(v.Minutes) || 0, pts: Number(v.Points) || 0, epm: typeof e === "number" ? e : null }; }).sort((a, b) => b.min - a.min);
+}
 /** Search words that mean this subject and nobody else: the full name, plus a first or last name only one well-covered person owns. */
 async function mentionMatch(s: Named, wide = false): Promise<string> {
   const w = s.entity.replace(/[^a-z0-9' ]+/g, " ").trim().split(/\s+/).filter((x) => !/^(jr|sr|ii|iii)$/.test(x)), t = new Set(s.kind === "team" ? [`"${w.join(" ")}"`] : s.entities.map((e) => `"${nameWords(fold(e).replace(/[^a-z0-9' ]+/g, " ").trim()).join(" ")}"`));
@@ -117,7 +124,7 @@ async function countMentions(d: Deps, s: Named, start: string, d14: string, R: R
 
 // ---------- positions ----------
 interface Pos { id: number; item: number; speaker: string; facet: string; polarity: string; basis: string; centrality: string; act: string; words: number; summary: string; d: string; seg: number; quote: string; role: string; entity: string; relayed: string | null; tier: number; score: number }
-const POS_SQL = (vis: string) => `SELECT p.id, p.item_id item, p.speaker, p.facet, p.polarity, p.polarity_basis basis, p.centrality, p.speech_act act, p.word_count words, p.summary, substr(p.said_at,1,10) d, q.segment_id seg, q.quote, pe.role, pe.entity, CASE p.holder_kind WHEN 'source' THEN COALESCE(p.holder, p.attributed_source) ELSE NULL END relayed
+const POS_SQL = (vis: string) => `SELECT p.id, p.item_id item, p.speaker, p.facet, p.polarity, p.polarity_basis basis, p.centrality, p.speech_act act, p.word_count words, ${saidSummary()} summary, substr(p.said_at,1,10) d, q.segment_id seg, q.quote, pe.role, pe.entity, CASE p.holder_kind WHEN 'source' THEN COALESCE(p.holder, p.attributed_source) ELSE NULL END relayed
   FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis' WHERE p.variant = 'main' AND p.status != 'held' AND ${vis}`;
 const BY_TOPIC: Record<Topic, RegExp> = { iq: /eval|scheme|defen|offen|rotation|coach|lineup|shoot|shot|role|outlook|perform|identity|develop|rebound|pass/i, trade_cap: /trade|contract|cap|roster|front_office|draft|value/i, insider: /injur|status|rumor|report|trade_market/i, off_court: /owner|media|league|officiat|business|lottery|schedule|tank/i, analytics: /shoot|shot|eval|perform|effic|offen|defen/i };
 /** The one skill a player ranking is about, or null for "best players". Without it, each candidate came with takes on anything (Dec 23 2026: a defense ranking had October words on Kessler, praised the day before). */
@@ -193,6 +200,9 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const since = plan.days ? iso(new Date(now.getTime() - plan.days * DAY)) : plan.kind === "didhe" ? (plan.people.length ? "2000-01-01" : iso(new Date(Date.parse(start) - 45 * DAY))) : start; // one person: everything he ever said; "has anyone": this season and the weeks before it, or last spring's views pass for a change of mind
   const leagueWide = plan.kind === "rank" || (plan.kind === "catchup" && !named.length);
 
+  // "Top 10 Raptors", "top 5 players on the Bulls" (both his, Dec 23 and 27 2026): the candidates are that team's players. They used to be the league's: 40 of 94 passages were on Giannis, Luka and other teams' stars
+  const ofTeam = plan.kind === "rank" && plan.rank_pool !== "teams" && plan.rank_pool !== "topics" && named.length > 0 && named.every((s) => s.kind === "team") && !!d.qs;
+  const roster = ofTeam ? rosterOf(d.qs!, named.map((s) => s.name), `${start.slice(0, 4)}-${String((+start.slice(0, 4) + 1) % 100).padStart(2, "0")}`).catch((e) => { console.warn("no roster for a team ranking", String(e).slice(0, 200)); return [] as OnTeam[]; }) : Promise.resolve([] as OnTeam[]);
   const before = iso(new Date(Date.parse(start) - 45 * DAY)), movers = plan.change ? named.filter((s) => s.kind === "player" && !s.staff) : [], sides = plan.change ? named.filter((s) => s.kind === "team") : [];
   // searches: the strong rerank only on the first query, cheap order on the rest
   const person = plan.kind === "didhe" ? plan.people[0] : undefined;
@@ -255,9 +265,11 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   })()) : Promise.resolve();
 
   const pool = leagueWide ? tick("pool", (async () => {
-    const from = plan.days ? since : plan.kind === "catchup" ? iso(new Date(now.getTime() - 30 * DAY)) : iso(new Date(now.getTime() - 60 * DAY));
-    const rp = plan.rank_pool, facet = rp === "contracts" ? "p.facet LIKE '%contract%'" : rp === "injuries" ? "p.facet LIKE '%injur%'" : rp === "rookies" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%rookie%' OR p.facet = 'player_eval')" : plan.kind === "rank" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%eval%' OR p.facet LIKE '%rank%' OR p.facet LIKE '%outlook%' OR p.facet LIKE '%value%')" : "p.centrality IN ('headline','segment')", skill = skillOf(plan);
-    let rows = await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.said_at >= ? AND ${skill && rp !== "rookies" ? `(${skill.like.map((l) => `p.facet || ' ' || p.summary LIKE '%${l}%'`).join(" OR ")})` : facet} ORDER BY (p.centrality = 'headline') DESC, p.said_at DESC LIMIT 9000`, [from]);
+    const team = await roster, ids = new Map(team.map((x, i) => [x.id, i])), keys = !team.length ? [] : (await d.qk("SELECT key, stats_id id FROM names WHERE kind = 'person' AND stats_id IN (SELECT value FROM json_each(?))", [JSON.stringify([...ids.keys()])])).map((x) => ({ key: String(x.key), i: ids.get(Number(x.id)) ?? 99 })).sort((a, b) => a.i - b.i);
+    const on = keys.length ? " AND pe.entity IN (SELECT value FROM json_each(?))" : "", who = keys.length ? [JSON.stringify(keys.map((k) => k.key))] : [];
+    const from = plan.days || keys.length ? since : plan.kind === "catchup" ? iso(new Date(now.getTime() - 30 * DAY)) : iso(new Date(now.getTime() - 60 * DAY));
+    const rp = plan.rank_pool, facet = rp === "contracts" ? "p.facet LIKE '%contract%'" : rp === "injuries" ? "p.facet LIKE '%injur%'" : keys.length ? "1" : rp === "rookies" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%rookie%' OR p.facet = 'player_eval')" : plan.kind === "rank" ? "(p.facet LIKE '%award%' OR p.facet LIKE '%eval%' OR p.facet LIKE '%rank%' OR p.facet LIKE '%outlook%' OR p.facet LIKE '%value%')" : "p.centrality IN ('headline','segment')", skill = skillOf(plan);
+    let rows = await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.said_at >= ? AND ${skill && rp !== "rookies" ? `(${skill.like.map((l) => `p.facet || ' ' || p.summary LIKE '%${l}%'`).join(" OR ")})` : facet}${on} ORDER BY (p.centrality = 'headline') DESC, p.said_at DESC LIMIT 9000`, [from, ...who]);
     for (const p of rows) p.entity = fold(p.entity);
     const teams = new Set(TEAMS_FULL.map((t) => t.toLowerCase()));
     if (plan.kind === "rank" && rp !== "teams" && rp !== "topics") rows = rows.filter((p) => !teams.has(p.entity));
@@ -265,7 +277,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     if (rp === "rookies" && d.qs) { const season = `${start.slice(0, 4)}-${String((+start.slice(0, 4) + 1) % 100).padStart(2, "0")}`; const vets = new Set((await d.qs("SELECT DISTINCT lower(p.name) n FROM players p JOIN stat_latest l ON l.entity_id = p.player_id AND l.entity_kind = 'player' AND l.source = 'pbpstats' AND l.season < ?", [season])).map((r) => fold(r.n))); rows = rows.filter((p) => !vets.has(p.entity) && (/rookie/i.test(p.facet + p.summary + p.quote) || rows.some((x) => x.entity === p.entity && /rookie/i.test(x.summary)))); }
     const onSkill = skill ? rows.filter((p) => skill.say.test(`${p.facet} ${p.summary}`)) : [], bySkill = new Set(onSkill.map((p) => p.entity)).size >= 6; // too few takes on it: rank on everything, as before
     if (bySkill) rows = onSkill;
-    else if (skill && rp !== "rookies") rows = (await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.said_at >= ? AND ${facet} ORDER BY (p.centrality = 'headline') DESC, p.said_at DESC LIMIT 9000`, [from])).map((p) => ({ ...p, entity: fold(p.entity) })).filter((p) => !teams.has(p.entity));
+    else if (skill && rp !== "rookies") rows = (await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.said_at >= ? AND ${facet}${on} ORDER BY (p.centrality = 'headline') DESC, p.said_at DESC LIMIT 9000`, [from, ...who])).map((p) => ({ ...p, entity: fold(p.entity) })).filter((p) => !teams.has(p.entity));
     const g = new Map<string, { e: string; eps: Set<number>; sp: Set<string>; pos: Set<string>; neg: Set<string>; rated: Set<string>; ps: Pos[]; s: number }>();
     const want = plan.rank_by === "worst" ? "negative" : "positive";
     for (const p of rows) {
@@ -275,7 +287,8 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     for (const x of g.values()) x.s = plan.kind === "rank" && rp !== "injuries" ? [...(want === "positive" ? x.pos : x.neg)].reduce((a, sp) => a + 1 + tierOf(R, sp, plan.topic).tier, 0) - 0.5 * (want === "positive" ? x.neg : x.pos).size : x.eps.size + 2 * x.rated.size;
     let top = [...g.values()].sort((a, b) => b.s - a.s).slice(0, plan.kind === "rank" ? 24 : 16);
     // praise finds pleasant surprises, not the best players, so a best-players list always covers the league leaders first
-    if (plan.kind === "rank" && want === "positive" && (rp === "players" || !rp) && !bySkill) {
+    if (keys.length) { const lead = keys.slice(0, 10).map((k) => g.get(fold(k.key))).filter((x) => x != null); top = [...lead, ...top.filter((x) => !lead.includes(x))]; } // whoever plays the most is always looked at, praised or not
+    else if (plan.kind === "rank" && want === "positive" && (rp === "players" || !rp) && !bySkill) {
       const lead = (await epm(d).catch(() => [])).slice(0, 14).map((r) => g.get(nameWords(fold(r.name)).join(" "))).filter((x) => x != null);
       top = [...lead, ...top.filter((x) => !lead.includes(x))].slice(0, 24);
     }
@@ -324,7 +337,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     if (terms.length) { const who = (await Promise.all(named.map((s) => mentionMatch(s, plan.wide)))).join(" OR "); await said(`(${terms.map(fts).join(" OR ")})${who ? ` AND (${who})` : ""}`, words(terms), 14, "said on the question's subject"); }
   })()) : Promise.resolve();
 
-  const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes));
+  const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes, roster));
   const [found, subjects] = await Promise.all([searches, counts, perSubject, pool, stats, topical, own, off]) as [{ seg: number; quote?: string }[][], Subject[], void, void, void, void, void, void];
   found.forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${plan.queries[qi]}`, score: 5.5 - i * 0.35 }); } }));
 
@@ -346,7 +359,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
 
 /** What each passage says and who it is about, from the extracted positions: at most four per passage, the main ones first. */
 export async function inShort(d: Pick<Deps, "qk">, segs: number[]): Promise<Map<number, string>> {
-  const rows = segs.length ? await d.qk(`SELECT q.segment_id seg, po.summary s, (SELECT group_concat(e.entity, ', ') FROM position_entities e WHERE e.position_id = po.id AND e.role = 'primary') e FROM position_quotes q JOIN positions po ON po.id = q.position_id WHERE q.role = 'thesis' AND po.status != 'held' AND po.variant = 'main' AND q.segment_id IN (SELECT value FROM json_each(?)) GROUP BY q.segment_id, po.id ORDER BY q.segment_id, CASE po.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, po.id`, [JSON.stringify(segs)]) : [];
+  const rows = segs.length ? await d.qk(`SELECT q.segment_id seg, ${saidSummary("po")} s, (SELECT group_concat(e.entity, ', ') FROM position_entities e WHERE e.position_id = po.id AND e.role = 'primary') e FROM position_quotes q JOIN positions po ON po.id = q.position_id WHERE q.role = 'thesis' AND po.status != 'held' AND po.variant = 'main' AND q.segment_id IN (SELECT value FROM json_each(?)) GROUP BY q.segment_id, po.id ORDER BY q.segment_id, CASE po.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, po.id`, [JSON.stringify(segs)]) : [];
   const by = new Map<number, string[]>();
   for (const r of rows) { const a = by.get(Number(r.seg)) ?? []; if (a.length < 4) a.push(`${r.s}${r.e ? ` (about ${r.e})` : ""}`); by.set(Number(r.seg), a); }
   return new Map([...by].map(([k, a]) => [k, a.join(" | ")]));
@@ -427,16 +440,18 @@ export function hurtLately(rows: { name: string; abbr: string; status: string; c
 }
 /** Which end is good. Without it "#23" in turnovers can read as few or as many. */
 export const TEAM_RANKS = ". Each number comes with its rank among the 30 teams, and #1 is always the best: fewest turnovers, most turnovers forced, lowest opponent shooting. For pace, #1 is the fastest";
-async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"]): Promise<void> {
+async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"], roster: Promise<OnTeam[]>): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
   if (!leagueWide) for (const s of named.filter((x) => !x.staff).slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}${s.kind === "team" ? TEAM_RANKS : ""}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
   if (!d.qs) return;
   try {
-    if (leagueWide && plan.rank_pool !== "contracts" && plan.rank_pool !== "rookies" && plan.rank_pool !== "topics") {
+    const team = await roster;
+    if (team.length) notes.push({ title: "Everyone on the team today, most minutes first. A list of its players now holds only these. EPM is one all-in-one model, context only", text: team.map((x) => `${x.name} (${x.team}): ${x.games ? `${x.games} games, ${Math.round(x.min / x.games)} minutes and ${Math.round(x.pts / x.games)} points a game${x.epm == null ? "" : `, EPM ${x.epm > 0 ? "+" : ""}${x.epm.toFixed(1)}`}` : "has not played this season"}`).join("\n") });
+    if (!team.length && leagueWide && plan.rank_pool !== "contracts" && plan.rank_pool !== "rookies" && plan.rank_pool !== "topics") {
       const ep = await epm(d);
       if (ep.length) notes.push({ title: "EPM leaders (Dunks & Threes, one all-in-one model, context only)", text: ep.map((r, i) => `${i + 1}. ${r.name} (${r.abbr}) ${r.v > 0 ? "+" : ""}${Math.round(r.v)}`).join("; ") });
     }
-    if (leagueWide && (plan.rank_pool === "players" || plan.rank_pool === "rookies")) { // a December 10 take on a player hurt December 20 is out of date
+    if (!team.length && leagueWide && (plan.rank_pool === "players" || plan.rank_pool === "rookies")) { // a December 10 take on a player hurt December 20 is out of date
       const out = await d.qs(ROTATION_HURT);
       if (out.length) notes.push({ title: `Regular players on the ESPN injury report, ${out[0].d}. Anyone here you write about: say so. A line may name a game already played: write it as missed, never as the next game`, text: out.map((r) => `${r.name} (${r.abbr}) ${r.status}: ${injuryLine(String(r.c ?? "").slice(0, 200), d.now ?? new Date(), r.ra)}`).join("\n") });
     }

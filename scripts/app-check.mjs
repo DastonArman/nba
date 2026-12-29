@@ -26,7 +26,7 @@ const server = createServer((req, res) => {
   if (path.startsWith("/api/")) { res.writeHead(404); return res.end(); }
   if (signedOut) return send(`<!doctype html><title>Sign in</title><style>@view-transition{navigation:auto}</style><main><h1 id="signin">Sign in</h1></main>`);
   const h = path.startsWith("/game/") ? game : P[path]; if (!h) { res.writeHead(404, { "content-type": "text/html" }); return res.end("<h1>Nothing here</h1>"); }
-  setTimeout(() => send((icon ? h.replaceAll("(display-mode:standalone)", "all") : h).replace('name="build" content="dev"', `name="build" content="${build}"`)), slow);
+  setTimeout(() => send((icon ? h.replaceAll("(display-mode:standalone)", " all ") : h).replace('name="build" content="dev"', `name="build" content="${build}"`)), slow);
 });
 await new Promise((r) => server.listen(0, r)); const BASE = `http://localhost:${server.address().port}`;
 
@@ -38,6 +38,8 @@ async function visit(path = "/", o = {}) {
  
   const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(5000);
   p.on("pageerror", (e) => errors.push(e.message)); if (o.clock) await p.clock.install();
+  // his iPhone: a clock 62 px tall, and an innerHeight 15 px short of the page's real area (measured on his recording, Dec 28 2026)
+  if (o.icon) { const c = await ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 34 } }); await p.addInitScript(() => Object.defineProperty(window, "innerHeight", { get: () => document.documentElement.clientHeight - 15 })); }
   await p.goto(BASE + path); await p.evaluate(() => { window.same = true; });
   const t = { p, errors, tab: (name) => p.click(`.tabs a:has-text("${name}")`), at: async (path) => { await p.waitForFunction((x) => location.pathname + location.search === x && !document.querySelector("#load.on"), path, { timeout: 4000 }).catch(() => {}); return (await p.evaluate(() => location.pathname + location.search)) === path; }, same: () => p.evaluate(() => window.same === true), y: () => p.evaluate(() => Math.round(scrollY)), on: () => p.evaluate(() => [...document.querySelectorAll(".tabs .on")].map((a) => a.textContent).join()), done: async () => { ok(!errors.length, `${path}: no errors on the page`, errors.join("; ")); await ctx.close(); } };
   return t;
@@ -48,7 +50,7 @@ const tests = {
   async "the name comes back"() {
     const t = await visit("/", { motion: true, icon: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 150, y }] });
     const drag = async (dy, ms = 16, k = 20) => { const y = dy > 0 ? 100 : 620, s = Math.sign(dy) * 16; await T("touchStart", y); await T("touchMove", y + s); for (let i = 1; i <= k; i++) { await T("touchMove", y + s + dy * i / k); if (ms) await p.waitForTimeout(ms); } }, lift = async () => { await T("touchEnd"); await p.waitForTimeout(400); };
-    const out = () => p.evaluate(() => { const r = document.getElementById("name").getBoundingClientRect(); return Math.max(0, Math.round(r.bottom - document.getElementById("clock").offsetHeight)); }), down = async () => { await p.evaluate(() => { scrollTo(0, 0); }); await p.waitForTimeout(150); await p.evaluate(() => scrollTo(0, 700)); await p.waitForTimeout(400); }, snap = async () => (await p.screenshot({ clip: { x: 0, y: 0, width: 250, height: 100 } })).toString("base64");
+    const out = () => p.evaluate(() => { const r = document.getElementById("name").getBoundingClientRect(); return Math.max(0, Math.round(r.bottom - document.getElementById("clock").offsetHeight)); }), down = async () => { await p.evaluate(() => { scrollTo(0, 0); }); await p.waitForTimeout(150); await p.evaluate(() => scrollTo(0, 700)); await p.waitForTimeout(400); }, snap = async () => (await p.screenshot({ clip: { x: 0, y: 0, width: 250, height: 128 } })).toString("base64");
     await p.waitForTimeout(500); const plain = await snap(), full = await p.evaluate(() => document.getElementById("name").offsetHeight); await p.evaluate(() => { document.getElementById("track").style.visibility = "visible"; }); ok(await snap() === plain, "the copy is the heading to the pixel"); await p.evaluate(() => { document.getElementById("track").style.visibility = ""; });
     for (const d of [8, 100, 200]) { await down(); await drag(d); await lift(); ok(await out() === 0, `scrolling up ${d} brings nothing`, await out()); }
     await down(); for (let i = 0; i < 4; i++) { await drag(130); await lift(); await drag(-60); await lift(); } ok(await out() === 0, "nor does reading up and down a few times", await out());
@@ -62,6 +64,16 @@ const tests = {
     }
     await drag(200); await T("touchEnd"); await p.waitForTimeout(2200); await down(); await drag(320); await lift(); await p.evaluate(() => scrollTo(0, 2)); await p.waitForTimeout(300); ok(await p.evaluate(() => { const [a, b] = ["#name", "#live .top"].map((q) => document.querySelector(q).getBoundingClientRect().top); return Math.abs(a - b); }) < 1, "after a pull to refresh it still knows where the heading is"); await p.evaluate(() => scrollTo(0, 30)); await p.waitForTimeout(200); await t.tab("News"); await t.at("/news"); await p.waitForTimeout(500); ok(await p.locator("#track").count() === 0, "it stays behind on home"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(500); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(200); ok(!t.errors.length, "no errors", t.errors.join()); await p.context().close();
     const s = await visit("/", { motion: true }); await s.p.evaluate(() => scrollTo(0, 700)); await s.p.waitForTimeout(200); await s.p.evaluate(() => scrollTo(0, 200)); await s.p.waitForTimeout(200); ok(await s.p.evaluate(() => getComputedStyle(document.getElementById("track")).visibility) === "hidden", "in a browser it isn't there"); await s.p.context().close();
+  },
+  /** A page with a colored top, pulled down: the color goes on up to the clock (`#over`, src/app.ts), and nothing of it shows when the page is at rest. */
+  async "a colored top pulled down"() {
+    for (const path of ["/ask", ...Object.keys(P).filter((x) => /^\/(player|team)\//.test(x))]) {
+      const t = await visit(path, { icon: true }), { p } = t, at = async (y, x = 20) => (await p.screenshot({ clip: { x, y, width: 6, height: 6 } })).toString("base64"), pull = (d) => p.evaluate((d) => { document.querySelector("main").style.transform = d ? `translateY(${d}px)` : ""; }, d);
+      await p.waitForTimeout(300); const whole = async () => (await p.screenshot({ animations: "disabled" })).toString("base64"), color = await at(20), rest = await whole();
+      await p.evaluate(() => { document.getElementById("over").style.display = "none"; }); ok(await whole() === rest, `${path}: at rest it can't be seen`); await p.evaluate(() => { document.getElementById("over").style.display = ""; });
+      await pull(140); ok(await at(90) === color && await at(130, 340) === color, `${path}: no white band when it is pulled down`); await pull(0); await p.context().close();
+    }
+    const t = await visit("/", { icon: true }); ok(await t.p.evaluate(() => getComputedStyle(document.getElementById("over")).display) === "none", "a white page has none"); await t.p.click('.tabs a:has-text("Ask")'); await t.at("/ask"); ok(await t.p.evaluate(() => getComputedStyle(document.getElementById("over")).display) === "block", "and it comes with the page"); await t.p.goBack(); await t.at("/"); ok(await t.p.evaluate(() => getComputedStyle(document.getElementById("over")).display) === "none", "and goes with it"); await t.p.context().close();
   },
   /** Pull to refresh (src/motion.ts): one small ball, one fetch, and the page back where it was. */
   async "pull to refresh"() {

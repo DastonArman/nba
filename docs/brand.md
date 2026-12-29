@@ -22,6 +22,7 @@ Check a new screen, picture or sentence against this before showing it. Quotes a
 - A face must be recognizable and respectful. No logos, numbers, photos, grins or frowns.
 - A number or a chart that says something goes first. A poster is for a story that has neither, each man once among the stories, and for whoever said a quote.
 - No poster yet: leave the space out, never a gray stand-in.
+- The look: crisp flat planes of light and shadow, real texture in hair and beards, a three-quarter turn, a calm face with at most a trace of a smile. Richer, never simpler: he turned down three simpler looks (Dec 28 2026).
 - Code: `src/playerart.ts`.
 
 ## Name and logo

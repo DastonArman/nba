@@ -33,6 +33,8 @@ const CHANGED = /\b(trend\w*|lately|recent(?:ly)?|slump\w*|streak\w*|turn(?:ed|i
 /** He looks back past this season, so the chart goes by season. */
 const SEASON = /\b(?:season|year|lately|so (?:many|much|often)|all the time|keeps?)\b/i;
 const LOOKS_BACK = /\b(careers?|last (?:year|season)|(?:past|previous|recent|other) (?:years|seasons)|by season|each season|every season|over the years|year[- ]over[- ]year|all[- ]time|ever|prime|(?:since|in|from) (?:19|20)\d\d)\b/i;
+/** A list of one team's players, misspelled or not ("top 5 playesr", Dec 27 2026). */
+const RANKS_PLAYERS = /\b(?:top|best|worst|rank\w*)\b(?:\s+[\w']+){0,2}\s+play(?!off|ing|s\b|book|\b)\w+/i;
 /** Fewer games than this and the first ten and the last ten are mostly the same games. */
 const ENOUGH = 15;
 
@@ -42,6 +44,7 @@ export async function chartFor(question: string, plan: Plan, subjects: string[],
   const teams = subjects.filter((s) => TEAMS_FULL.includes(s)), players = subjects.filter((s) => !TEAMS_FULL.includes(s));
   if (players.length === 1 && !(teams.length > 1)) return playerChart(question, players[0], qs, qk, now);
   if (players.length) return null;
+  if (teams.length && (plan.rank_pool === "players" && plan.kind === "rank" || RANKS_PLAYERS.test(question))) return null; // "top 5 players on the Bulls": where the team ranks says nothing about them
   if (teams.length) return (qk && teams.length === 1 && CHANGED.test(question) && !LOOKS_BACK.test(question) ? await teamTrend(question, teams[0], qs, qk, now) : null) ?? teamChart(question, teams, qs);
   if (THREE.test(question)) return leagueThrees(qs);
   if ((plan.kind === "rank" || plan.kind === "catchup") && plan.rank_pool === "players" && plan.rank_by !== "worst" && /\b(best|top)\b/i.test(question) && !DEF.test(question) && !GROUP.test(question)) return bestPlayers(qs);

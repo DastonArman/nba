@@ -6,6 +6,7 @@
 import { whatHurts } from "./hurt";
 import { MARK_CSS, placeMark, textWidth } from "./charts";
 import { heroColors } from "./playerart";
+import { topColor } from "./app";
 import type { Avail } from "./livepack";
 import { back, esc } from "./ui";
 
@@ -34,7 +35,7 @@ export function top(o: { team: string | null; title: string[]; name: string; rig
 <div class="hero ${o.cls}${o.art ? "" : " none"}" style="background:${c.back};color:${c.ink}">${arrow}<h1 style="font-size:${size}px">${o.title.map(typo).join("<br>")}</h1><p>${o.under}</p>${o.art}</div>`;
 }
 /** The strip behind the phone's clock wears the team's color, and so does the name bar that slides in over it: the color never breaks at the clock (his pick "Team color stays", Dec 28 2026). */
-export const clockCss = (team: string | null) => `#clock{background:${heroColors(team).back}}`;
+export const clockCss = (team: string | null) => topColor(heroColors(team).back);
 /** Three places in the league, each with what it is and one small line. */
 export const three = (x: [place: number, what: string, small: string][], of: number) => `<div class="n3">${x.map(([n, l, s]) => `<div>${placeMark(n, of)}<span>${esc(l)}</span><small>${esc(s)}</small></div>`).join("")}</div>`;
 /** Good on the left, bad on the right; each row is words and a mark. A side with nothing on it says so in `none`, so a one-sided man doesn't leave a hole. */

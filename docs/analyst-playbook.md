@@ -19,7 +19,7 @@ Checked nightly by `src/kbplaybook.ts`. Rules are deterministic and cost $0. Res
 | P8 | The regular season is the base. A single playoff series is noise. Multi-year, opponent-adjusted playoff scoring does count. | PB_PLAYOFF |
 | P9 | When `query_stats` returns several sources, show them side by side. | PB_SPREAD |
 | P11 | Keep predictive and descriptive apart. DARKO and predictive EPM estimate true talent going forward, so they are not a verdict on season awards or "best season". | PB_PREDICT |
-| P10 | Label every number with a stats source, or with the analyst who said it. | PB_LABEL |
+| P10 | Label every number with a stats source, or with the analyst who said it. Only for answers in the Claude app: on the site the sources are one tap away. | PB_LABEL |
 
 Gemini review (Neon, High, Dec 18) added P11 and the P4/P5/P8 refinements.
 

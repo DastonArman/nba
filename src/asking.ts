@@ -19,7 +19,7 @@ export async function askRoute(req: Request, env: Env, ctx: ExecutionContext, us
   const d = (await req.json().catch(() => null)) as { question?: string; deeper?: boolean; qid?: number; lens?: string; mode?: string; rid?: string } | null;
   if (!d) return new Response("bad request", { status: 400 });
   const visitor = isVisitor(user.id);
-  if (visitor && (d.deeper || d.mode === "research")) return new Response("forbidden", { status: 403 });
+  if (visitor && d.deeper) return new Response("forbidden", { status: 403 });
   // "[selftest]" marks the site's own test questions, which are paid from another budget and left out of History: typed text can't claim it
   let question = String(d.question ?? "").replace(/^(\s*\[\s*(selftest|replay)\s*\])+/i, "").trim(), qid = 0;
   if (d.deeper || (Number(d.qid) > 0 && (await getSetting(env, "chat_follow")) === "1")) {
@@ -28,7 +28,7 @@ export async function askRoute(req: Request, env: Env, ctx: ExecutionContext, us
     qid = Number(first.qid); // runChat looks up what was said before a reply
     if (d.deeper) question = first.question; // Go deeper re-asks the stored question, never client text
   }
-  const ask = { question, deeper: d.deeper === true, qid, lens: visitor ? "none" : d.lens, ...(d.mode === "quick" ? { mode: "quick" as const } : d.mode === "deep" ? { mode: "deep" as const } : d.mode === "research" ? { mode: "research" as const } : {}) };
+  const ask = { question, deeper: d.deeper === true, qid, lens: visitor ? "none" : d.lens, ...(d.mode === "quick" ? { mode: "quick" as const } : d.mode === "deep" ? { mode: "deep" as const } : {}) };
   const rid = String(d.rid ?? "");
   // jobs_settings chat_transport=do: the question runs inside its own Durable Object and the page attaches to it; anything else = the old single stream
   if (isRid(rid) && env.CHAT_RUN && (await getSetting(env, "chat_transport")) === "do") {

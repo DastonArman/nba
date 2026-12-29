@@ -259,7 +259,7 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
   const counted = state === "post" && evs.length && players.some((p) => p.fga > 0) ? matchBox(evs, players).evs : evs;
   // the plays can trail the score box by a basket, so a live read always takes the score the page shows: it once said "Tied" beside 105-102
-  const teams = state === "pre" ? null : parseTeamLines(j, home.id), offTo = state === "post" && teams && teams.home.offTo + teams.away.offTo > 0 ? { home: teams.home.offTo, away: teams.away.offTo } : undefined;
+  const teams = state === "pre" ? null : parseTeamLines(j, home.id), offTo = teams && teams.home.offTo + teams.away.offTo > 0 ? { home: teams.home.offTo, away: teams.away.offTo } : undefined;
   const now = { home: home.score, away: away.score }, sb = whyBase.shots, model = sb?.known && le ? modelGame(j, sb.known, { home: home.id, away: away.id, season: seasonOf(new Date(comp.date)), tip: String(comp.date) }) : null;
   const adj = (state === "post" && sb?.final) || (model && model(now, undefined, state === "in" ? { period: period || le!.period, left: period ? clockSecs(clock) : clockSecs(le!.clock) } : undefined)) || null;
   const why = state === "pre" || !le ? null : whyNow({ luck: adj ?? undefined, state, period: period || le.period, clock: period ? clock : le.clock, home: { ...home, score: state === "in" || counted !== evs ? home.score : le.home }, away: { ...away, score: state === "in" || counted !== evs ? away.score : le.away }, names, wp: (j?.winprobability ?? []).map((w: any) => ({ id: String(w.playId ?? ""), p: num(w.homeWinPercentage) })), evs, counted, offTo, base: whyBase });

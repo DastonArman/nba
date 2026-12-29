@@ -7,6 +7,10 @@ upload_source_maps = true
 [build]
 command = "node scripts/gate.mjs"
 
+# Files served as they are, before the Worker and without a login: only pictures anyone may see (the player posters). Test copies get them too.
+[assets]
+directory = "./public"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "nba-kb"
