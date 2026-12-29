@@ -31,7 +31,7 @@ const T = [["8", "Pistons", "#1d428a", "18-13"], ["22", "Trail Blazers", "#e03a3
 const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 28, h, m)).toISOString();
 const games = Array.from({ length: 12 }, (_, i) => ({ id: String(401900000 + i), state: "pre", detail: "", start: at([20, 23, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27][i] - 24, i === 8 ? 30 : 0), home: T[(2 * i) % 8], away: T[(2 * i + 1) % 8], tv: i === 3 ? ["NBA TV"] : [] })) as unknown as GameRow[];
 const star = (short: string, playing = "playing") => ({ pid: 0, name: short, short, power: 9, followed: false, playing });
-const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: at(-6), taps: new Map([[games[1].id, { deanna: 1 }]]), margins: new Map(),
+const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: new Date().toISOString(), taps: new Map([[games[1].id, { deanna: 1 }]]), margins: new Map(),
   stars: { "24": [star("Wemby", "doubtful"), star("Fox", "out"), star("Harper"), star("Castle")], "25": [star("SGA", "out"), star("Holmgren", "out"), star("Jalen Williams", "out"), star("Hartenstein", "maybe")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe")], "9": [star("Steph")] } } as unknown as Today;
 
 // the row of days on home, and the list under each later one

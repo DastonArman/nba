@@ -44,22 +44,24 @@ What stays out
 - Polite praise of a teammate or an opponent, thanks, and plain talk of tactics.
 - Coaches, agents and executives. Players only.
 - A second quote from one player, or about the same point.
+- Words from weeks ago that an article only repeats.
 - Anything already shown, and anything else a player said in that same interview or on that same subject. He can come back when something new has happened.
 
 The words
 - quote: copy them exactly from the piece, one run of whole sentences, never joined across a "/" or across "he said". At most ${MAX_WORDS} words: the one or two sentences that carry it, and they must make sense alone: never start with a "They" or "He" that the sentence before explains.
 - Keep the player's own caveat. If leaving out the next sentence would make him sound harsher or surer than he was, take it too or pick another quote.
 - who: the player's full name.
-- about: what a reader needs to understand it, in under ${MAX_ABOUT - 2} words, starting with a small "on" or "after", names capitalized as usual. Best is what he was talking about, when the title or the text tells you ("on being booed in Boston"). Only if they don't, the game ("after 30 points in a loss to the Hawks"). Use only what the piece, its game or a big story says; copy numbers exactly. Never repeat what the quote says, never explain or praise it. If "it" or "he" in the quote means someone, say who. Name teams by nickname.
+- about: what a reader needs to understand it, in under ${MAX_ABOUT - 2} words, starting with a small "on" or "after", names capitalized as usual. Best is what he was talking about, when the title or the text tells you ("on being booed in Boston"). Only if they don't, the game ("after 30 points in a loss to the Hawks"). Use only what the piece, its game or a big story says; copy numbers exactly. Never repeat what the quote says, never explain or praise it. If "it" or "he" in the quote means someone, say who. Name teams by nickname. When he looks back on something from weeks ago, start with what just happened, so it doesn't read as old news: "after his first game in eight months, on skipping introductions in October".
 - used: the piece, and the big story if you took a fact from it, such as ["Q4","S2"].
 
 Answer with JSON only: {"picks":[{"used":["Q1"],"who":"","quote":"","about":""}]}`;
 
 const parts = (t: string) => t.split(/\s*…\s*/).map((x) => x.trim()).filter((x) => count(x) >= 3);
-/** Every paragraph of an article that holds someone's words, with the paragraph before it. */
+/** Every paragraph of an article that holds someone's words, with up to two before it: the first often says what just happened, the second what he is looking back on. */
 export function fromArticle(a: { title: string; body: string }): { parts: string[]; around: string }[] {
   const P = a.body.split(/\n+/).map(plain).filter(Boolean);
-  return P.flatMap((p, i) => { const q = [...p.matchAll(/“([^”]+)”/g)].flatMap((m) => parts(m[1])); return q.some((x) => count(x) >= 5) ? [{ parts: q, around: `${i && !/“/.test(P[i - 1]) ? `${P[i - 1].slice(-350)} ` : ""}${p.slice(0, 1500)}` }] : []; });
+  const before = (i: number) => { const b = P.slice(Math.max(0, i - 2), i); return b.slice(b.map((x) => /“/.test(x)).lastIndexOf(true) + 1).map((x) => `${x.slice(-350)} `).join(""); };
+  return P.flatMap((p, i) => { const q = [...p.matchAll(/“([^”]+)”/g)].flatMap((m) => parts(m[1])); return q.some((x) => count(x) >= 5) ? [{ parts: q, around: `${before(i)}${p.slice(0, 1500)}` }] : []; });
 }
 
 type Post = { url: string; title: string; source: string; event_id: string | null; quotes: string };
