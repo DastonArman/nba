@@ -75,6 +75,15 @@ const tests = {
     }
     const t = await visit("/", { icon: true }); ok(await t.p.evaluate(() => getComputedStyle(document.getElementById("over")).display) === "none", "a white page has none"); await t.p.click('.tabs a:has-text("Ask")'); await t.at("/ask"); ok(await t.p.evaluate(() => getComputedStyle(document.getElementById("over")).display) === "block", "and it comes with the page"); await t.p.goBack(); await t.at("/"); ok(await t.p.evaluate(() => getComputedStyle(document.getElementById("over")).display) === "none", "and goes with it"); await t.p.context().close();
   },
+  /** The iPhone asks what lies at the top, in the middle, and paints behind the clock from that (src/app.ts). It must be the solid strip on every frame, also while the name bar comes and goes. */
+  async "the clock keeps its color"() {
+    for (const path of ["/player/5041939", "/team/det"]) {
+      const t = await visit(path, { icon: true, motion: true }), { p } = t; await p.waitForTimeout(300);
+      await p.evaluate(() => { window.tops = new Set(); const color = getComputedStyle(document.getElementById("clock")).backgroundColor, f = () => { const e = document.elementFromPoint(195, 4), s = getComputedStyle(e); tops.add(e.id === "clock" && s.opacity === "1" && s.visibility === "visible" && s.backgroundColor === color ? "strip" : e.className || e.tagName); requestAnimationFrame(f); }; f(); });
+      for (const y of [700, 0, 700, 30, 0]) { await p.evaluate((y) => scrollTo(0, y), y); await p.waitForTimeout(260); if (y === 700) ok(await p.evaluate(() => { const b = document.querySelector(".slim b").getBoundingClientRect(); return b.top >= document.getElementById("clock").getBoundingClientRect().bottom - 1 && getComputedStyle(document.getElementById("clock"), ":after").opacity === "0"; }), `${path}: and it doesn't touch the name in the bar`); }
+      const seen = await p.evaluate(() => [...tops].join()); ok(seen === "strip", `${path}: always the strip`, seen); await p.context().close();
+    }
+  },
   /** Pull to refresh (src/motion.ts): one small ball, one fetch, and the page back where it was. */
   async "pull to refresh"() {
     const t = await visit("/", { motion: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
@@ -223,7 +232,9 @@ const tests = {
   async "asking on a live game"() {
     grow = ""; asks = []; const t = await visit("/game/401900003", { clock: true }), { p } = t, top = (s) => p.locator(s).first().evaluate((e) => Math.round(e.getBoundingClientRect().top)), tick = async () => { await p.clock.runFor(20000); await p.waitForTimeout(80); };
     await p.evaluate(() => scrollTo(0, 150)); await t.tab("Ask"); ok(await t.at("/game/401900003") && Math.abs(await top("#box") - 62) < 3, "the Ask tab goes to the box under the score", await top("#box"));
-    await t.tab("Ask"); ok(await t.y() === 150, "a second tap goes back", await t.y()); await t.tab("Ask");
+    await t.tab("Ask"); ok(await t.y() === 150, "a second tap goes back", await t.y());
+    const spare = () => p.evaluate(() => { scrollTo(0, 1e6); const q = [...document.querySelectorAll(".sug button")].at(-1).getBoundingClientRect(); return Math.round(document.querySelector(".nav").getBoundingClientRect().top - q.bottom); }); ok(await spare() < 130, "the end of the page isn't an empty half screen", await spare());
+    await p.evaluate(() => scrollTo(0, 150)); await t.tab("Ask"); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(100); ok(await spare() < 130, "nor after the Ask tab was used and left", await spare()); await p.evaluate(() => scrollTo(0, 150)); await t.tab("Ask");
     const s = p.locator(".sug button").nth(1), y = await top(".sug button:nth-child(2)"), q = await s.textContent(); await s.click(); await p.clock.runFor(300); await p.waitForSelector("#talk .ab");
     ok(asks.length === 1 && asks[0].q === q && Math.abs(await top(".sug button:nth-child(2)") - y) < 2, "a question is asked once and its button stays put"); ok(await p.evaluate(() => app.busy()), "an answer being read counts as something to lose");
     await p.fill(".askf input", "half typed"); await p.focus(".askf input"); const b = await top("#box"); grow = `<p style="height:240px">More happened.</p>`; await tick();
