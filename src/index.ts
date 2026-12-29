@@ -66,6 +66,8 @@ import { breaksTick } from "./breaks";
 import { seasonOf } from "./live";
 import { pairPage } from "./pairpage";
 import { pairsTick } from "./pairs";
+import { storiesTick } from "./pairstories";
+import { withPage } from "./withpage";
 import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
 import { faceTick } from "./facegaps";
@@ -334,6 +336,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const pp = url.pathname.match(/^\/player\/(\d{1,12})$/); if (pp) return playerPage(env, pp[1]);
     const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
     const pr = url.pathname.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return pairPage(env, pr[1], pr[2]);
+    if (url.pathname === "/stats/with") return withPage(env);
+    if (url.pathname === "/with") return Response.redirect(new URL("/stats/with", url).href, 302); // the address he was given before the page had its tile
     if (url.pathname === "/news") return newsPage(env, false);
     if (url.pathname === "/hurt") return hurtPage(env, false);
     if (url.pathname === "/games") return gamesPage(env, user.id, liveOpts.peek);
@@ -383,7 +387,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(rankTick(env).catch(caught("cron rankTick")));
     ctx.waitUntil(peopleTick(env).catch(caught("cron peopleTick")));
     ctx.waitUntil(breaksTick(env, seasonOf(new Date())).catch(caught("cron breaksTick")));
-    ctx.waitUntil(pairsTick(env).catch(caught("cron pairsTick")));
+    ctx.waitUntil(pairsTick(env).then(() => storiesTick(env)).catch(caught("cron pairsTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
     ctx.waitUntil(weekTick(env).catch(caught("cron weekTick")));
     ctx.waitUntil(alertTick(env).catch(caught("cron alertTick")));

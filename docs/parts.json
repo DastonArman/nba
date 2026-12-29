@@ -1244,7 +1244,7 @@
      "ends": "Stays"
     }
    ],
-   "next": "Daston sees his teammates' shots on a real player page. Then the last view he said yes to: the league list.",
+   "next": "The last view he said yes to, the league, is on /stats/with (its own row).",
    "daston": [
     {
      "day": "2026-12-29",
@@ -1300,6 +1300,59 @@
      "day": "2026-12-29",
      "words": "Should his teammates shots show as %s so it's easier to interpret than just numbers like 44 or 17",
      "about": "that table, before it went live"
+    }
+   ]
+  },
+  {
+   "id": "with",
+   "name": "With and without: the league's teammate stories",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/with",
+    "/with"
+   ],
+   "files": [
+    "src/pairstories.ts",
+    "src/withpage.ts"
+   ],
+   "tests": [
+    "scripts/pairs-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 29: the rules ran on all 138 real pairs and 256 regulars; the five stories and the table's first 30 rows were read by eye.",
+   "estimates": [],
+   "next": "Read the lead story after a week of games: does it still teach something, or has it stopped changing?",
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "it's more about like the key storylines... the most important stories that you could like learn something from",
+     "about": "after two lists sorted by points and by who is hurt"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I do actually kind of like the lead story than the rest... that's the list of insights actually",
+     "about": "round 1"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I also always value just being able to see the data in a reasonable table and like scroll through",
+     "about": "the table"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1. Table under the stories (card)",
+     "about": "as recommended"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "just be a little bit more clear of like what it means, like going from 16 to 11. Like, honestly, Deanna would not really understand what that means",
+     "about": "the line under each story; he likes the titles"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I would want the default change sorting to show just based on like magnitude... you can kind of see both sides at once",
+     "about": "sorting by With, Without and Change"
     }
    ]
   },

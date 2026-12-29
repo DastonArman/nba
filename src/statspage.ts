@@ -15,6 +15,7 @@
 import { AWARD_CSS, awardList, readAwards, type Awards } from "./awards";
 import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth, valueMark } from "./charts";
 import { readable } from "./gameline";
+import { readStories, type Stories } from "./pairstories";
 import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
 import { playerHref, teamHref } from "./links";
@@ -171,6 +172,9 @@ export const viewHref = (v: View) => `/stats/${v}`;
 /** A view that tells stories shows who its first one is about: him, and the teammate he plays without, faded (as on a pair's page). The view saves it; nothing is worked out here. */
 export interface Story { title: string; href: string; pid: number; without: number; team: string }
 
+/** "With and without" (src/withpage.ts): the man its lead story is about, beside the teammate he plays without. */
+export const withTile = (d: Stories | null): Story[] => { const s = d?.stories.find((q) => q.b); return s ? [{ title: "With and without", href: "/stats/with", pid: s.a.pid, without: s.b!.pid, team: s.team }] : []; };
+
 type Ranked = Awaited<ReturnType<typeof readRankings>>;
 const teamsOf = (d: Ranked, p: People | null) => { const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []); return (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" }); };
 const tile = (href: string, title: string, picture: string) => `<a class="tl" href="${href}"><h2>${esc(title)}</h2><span>${picture}</span></a>`;
@@ -196,7 +200,7 @@ export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = n
   return page("Stats", `${nav("stats")}<h1>Stats</h1><label class="fd">${ICON.find}<input type="search" id="fq" placeholder="Player or team" aria-label="Find a player or team" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label><div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now)]); return statsHtml(d, p, awards); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now)]); return statsHtml(d, p, awards, withTile(st)); };
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
