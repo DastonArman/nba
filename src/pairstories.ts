@@ -23,15 +23,16 @@ const BEST = 10, SCORER = 30;
 export type Lesson = "star" | "passer" | "less" | "help" | "room";
 export interface Who { espn: string; pid: number; name: string; short: string }
 export interface Story { lesson: Lesson; team: string; a: Who; /** the teammate; null when it is about all of them */ b: Who | null; title: string; stat: Stat | "threes"; with: number; without: number; /** his place among the regulars without the teammate */ place: number | null }
-/** One line of the table: whole numbers, as the page shows them. */
-export interface Change { espn: string; pid: number; name: string; team: string; mateEspn: string; mate: string; on: number; off: number; /** bigger than luck */ sure: boolean }
-export interface Stories { v: number; sig: string; season: string; through: string; stories: Story[]; all: Record<Stat, Change[]> }
+/** One line of the table: him and his teammate as places in `men`, whole numbers as the page shows them, and 1 when the change is bigger than luck. */
+export type Change = [me: number, mate: number, on: number, off: number, sure: 0 | 1];
+export type TableMan = [espn: string, pid: number, name: string, team: string];
+export interface Stories { v: number; sig: string; season: string; through: string; stories: Story[]; men: TableMan[]; all: Record<Stat, Change[]> }
 export interface Rate { pid: number; pts: number; ast: number }
 
 interface Side { me: Half; mate: Half; team: string }
 const who = (h: { espn: string; pid: number; name: string }, short: string): Who => ({ espn: h.espn, pid: h.pid, name: h.name, short });
 
-export function storiesOf(d: Pairs, rates: Rate[]): Pick<Stories, "stories" | "all"> {
+export function storiesOf(d: Pairs, rates: Rate[]): Pick<Stories, "stories" | "men" | "all"> {
   const sides: Side[] = d.pairs.flatMap((p) => [{ me: p.a, mate: p.b, team: p.team }, { me: p.b, mate: p.a, team: p.team }]), own = new Map(rates.map((r) => [r.pid, r]));
   /** Where a rate would stand among the other regulars, 1 = most. Null before there are regulars. */
   const place = (pid: number, k: "pts" | "ast", x: number) => (rates.length ? 1 + rates.filter((r) => r.pid !== pid && r[k] > x).length : null), top = (h: Half, k: "pts" | "ast", x: number, n: number) => (place(h.pid, k, x) ?? 999) <= n;
@@ -52,9 +53,10 @@ export function storiesOf(d: Pairs, rates: Rate[]): Pick<Stories, "stories" | "a
   if (h && full) { const a = shortNames([full]).get(full)!; led.add(h.espn); out.push({ lesson: "help", team: h.team, a: who({ ...h, name: full }, a), b: null, title: `${a} gets his teammates more threes`, stat: "threes", with: h.on[2], without: h.off[2], place: null }); }
   // a real scorer who hands over the biggest part of his shots
   tell("room", "fga", (a, b) => `${a} gives up shots to play with ${b}`, (s) => changeOf(s.me, "fga") > 0 && top(s.me, "pts", s.me.off.pts, SCORER), (s) => changeOf(s.me, "fga") / s.me.off.fga);
+  const at = new Map<string, number>(), men: TableMan[] = []; for (const { me, team } of sides) if (!at.has(me.espn)) { at.set(me.espn, men.length); men.push([me.espn, me.pid, me.name, team]); }
   const all = Object.fromEntries(LINE.map((k) => [k, [...sides].sort((x, y) => Math.abs(shownChange(y.me, k)) - Math.abs(shownChange(x.me, k)) || Math.abs(changeOf(y.me, k)) - Math.abs(changeOf(x.me, k)))
-    .map((s): Change => ({ espn: s.me.espn, pid: s.me.pid, name: s.me.name, team: s.team, mateEspn: s.mate.espn, mate: s.mate.name, on: Math.round(s.me.on[k]), off: Math.round(s.me.off[k]), sure: isReal(s.me, k) }))])) as Stories["all"];
-  return { stories: out, all };
+    .map((s): Change => [at.get(s.me.espn)!, at.get(s.mate.espn)!, Math.round(s.me.on[k]), Math.round(s.me.off[k]), isReal(s.me, k) ? 1 : 0])])) as Stories["all"];
+  return { stories: out, men, all };
 }
 
 /** Cron: right after the pairs, twice an hour, and only when they or the season's rates have changed. */
