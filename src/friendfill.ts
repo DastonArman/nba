@@ -51,11 +51,13 @@ async function lately(env: Env, names: AskName[], day: string, now: Date): Promi
 
 export interface Man { pid: number; name: string; team: string; short: string; power: number }
 const has = (text: string, w: string) => new RegExp(`(?<![\\p{L}\\d])${fold(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "u").test(text);
-/** Who stands beside it: the man in the question, then the best man of the first team in it, then the first drawn man the answer names in full. */
+/** Who stands beside it: the man in the question, then the best man of the first team in it, then the team the answer keeps coming back to ("Is Dolan cheap?" is the Knicks, not the man they let go), then the first drawn man it names in full. */
 export function faceFor(q: string, answer: string, men: Man[], teams: { id: string; nick: string }[]): { pid: number | null; team: string } {
   const drawn = men.filter((m) => hasPoster(m.pid)).sort((a, b) => b.power - a.power), f = fold(q), him = drawn.find((m) => has(f, m.short) || has(f, m.name)); if (him) return { pid: him.pid, team: him.team };
   const t = teams.map((x) => ({ x, at: f.indexOf(fold(x.nick)) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at)[0]?.x; if (t) return { pid: drawn.find((m) => m.team === t.id && m.power > 0)?.pid ?? null, team: t.id };
-  const a = fold(answer), first = drawn.map((m) => ({ m, at: a.indexOf(fold(m.name)) })).filter((x) => x.at >= 0).sort((x, y) => x.at - y.at)[0]?.m; return { pid: first?.pid ?? null, team: first?.team ?? "" };
+  const a = fold(answer), times = (w: string) => a.split(fold(w)).length - 1, first = drawn.map((m) => ({ m, at: a.indexOf(fold(m.name)) })).filter((x) => x.at >= 0).sort((x, y) => x.at - y.at)[0]?.m;
+  const top = teams.map((x) => ({ x, n: times(x.nick) })).sort((x, y) => y.n - x.n)[0]; if (top && top.n >= 3 && top.n > (first ? times(first.name) : 0)) return { pid: drawn.find((m) => m.team === top.x.id && m.power > 0)?.pid ?? null, team: top.x.id };
+  return { pid: first?.pid ?? null, team: first?.team ?? "" };
 }
 
 export const SYSTEM = `You shorten a finished answer about the NBA for a poster. You get the question, the answer, and the experts it may name.
