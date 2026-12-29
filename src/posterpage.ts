@@ -8,6 +8,7 @@ import { textWidth } from "./charts";
 import type { Said } from "./expertsay";
 import type { BoxGame } from "./gamelog";
 import { heroColors } from "./playerart";
+import { topColor } from "./app";
 import { nick } from "./rows";
 import type { Avail } from "./livepack";
 import { back, esc } from "./ui";
@@ -37,7 +38,7 @@ export function top(o: { team: string | null; title: string[]; name: string; rig
 <div class="hero ${o.cls}${o.art ? "" : " none"}" style="background:${c.back};color:${c.ink}">${arrow}<h1 style="font-size:${size}px">${o.title.map(typo).join("<br>")}</h1><p>${o.under}</p>${o.art}</div>`;
 }
 /** The strip behind the phone's clock wears the team's color, and so does the name bar that slides in over it: the color never breaks at the clock (his pick "Team color stays", Dec 28 2026). */
-export const clockCss = (team: string | null) => `#clock{background:${heroColors(team).back}}`;
+export const clockCss = (team: string | null) => topColor(heroColors(team).back);
 export const three = (x: [big: string, what: string, small: string][]) => `<div class="n3">${x.map(([n, l, s]) => `<div><b>${esc(n)}</b><span>${esc(l)}</span><small>${esc(s)}</small></div>`).join("")}</div>`;
 export const against = (g: Pick<BoxGame, "home" | "oppShort">) => `${g.home ? "vs" : "at"} ${nick({ short: g.oppShort })}`;
 /** The last five games, newest first, each opening its own page. */

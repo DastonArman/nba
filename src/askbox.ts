@@ -4,6 +4,7 @@
  * The typing area never changes size and the suggestions sit inside it, above the keyboard, so nothing he is about to tap moves; it stays put while the names scroll under it, so a tapped name always shows its questions. What it knows comes from src/askstart.ts.
  */
 import type { AskName, AskStart } from "./askstart";
+import { topColor } from "./app";
 import { esc } from "./ui";
 
 export const SEND = `<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`;
@@ -49,7 +50,7 @@ if(!still)every(()=>{if(q.value||fresh.hidden)return;const t=AS.ex[ei];if(ec<t.l
 paint();
 `;
 
-export const TYPE_CSS = `body:has(#new:not([hidden])) #clock{background:var(--pale)}
+export const TYPE_CSS = `${topColor("var(--pale)", "body:has(#new:not([hidden])) ")}
 #f{--fs:33px;position:sticky;z-index:2;top:0;display:flex;flex-direction:column;height:max(336px,calc(53svh - 8px));max-height:560px;margin:calc(-16px - env(safe-area-inset-top)) -18px 0;padding:calc(20px + env(safe-area-inset-top)) 18px 8px;background:var(--pale);border-radius:0 0 28px 28px;cursor:text}
 #f label{flex:none;font-size:20px;font-weight:700;letter-spacing:-.02em;margin-bottom:8px}.tx{position:relative;flex:none;height:120px}
 #q,#gh{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;resize:none;font:700 var(--fs)/1.18 Wix,system-ui,sans-serif;letter-spacing:-.03em;white-space:pre-wrap;overflow-wrap:break-word}#q{overflow-y:auto;scrollbar-width:none}#q:focus{outline:0}#gh{color:#737e8f;overflow:hidden;pointer-events:none}
