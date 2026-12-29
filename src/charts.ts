@@ -113,7 +113,7 @@ function drawTrend(c: Trend, W: number): string {
   const one = !!c.seasons, ink = c.color ? readable(c.color) : "#0c1220", n = (x: number) => String(+x.toFixed(1)), num = (v: number) => written(c, v);
   const G = c.pts.map((p, i) => ({ t: one ? i : dayOf(p.at), v: ((c.mul ?? 1) * p.n) / (p.k ?? 1), r: one ? averageOf(c, i, i + 1) : i >= TREND_OVER - 1 ? averageOf(c, i + 1 - TREND_OVER, i + 1) : NaN })).filter((g) => one || Number.isFinite(g.t));
   const roll = G.filter((g) => Number.isFinite(g.r)), seen = G.filter((g) => Number.isFinite(g.v)), refs = !c.ref ? [] : Array.isArray(c.ref.v) ? c.ref.v : G.map(() => c.ref!.v as number), ref = refs.at(-1) ?? null, few = G.length < 50, e = roll[roll.length - 1];
-  const vs = [...seen.map((g) => g.v), ...refs]; let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < c.span) { hi += (c.span - hi + lo) / 2; lo = hi - c.span; }
+  const vs = [...seen.map((g) => g.v), ...refs]; let lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < c.span) { const low = lo, high = hi; hi += (c.span - hi + lo) / 2; lo = hi - c.span; /* the room around it never runs past what the stat can be: a count has no −1, a share no 110% */ if (!c.signed && low >= 0 && lo < 0) { lo = 0; hi = c.span; } else if (c.pct && !c.signed && high <= 100 && hi > 100) { hi = 100; lo = Math.max(0, 100 - c.span); } }
   const step = [1, 2, 5, 10, 20, 25, 50].find((s) => Math.ceil(hi / s) - Math.floor(lo / s) <= 5) ?? 100, y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step, whole = (v: number) => written({ ...c, dec: 0 }, v), ticks: number[] = []; for (let v = y0; v <= y1; v += step) ticks.push(v);
 
   const last = num(e.r), beside = ref == null ? [] : c.ref!.bare ? [c.ref!.name] : [c.ref!.name, `avg ${num(ref)}`];

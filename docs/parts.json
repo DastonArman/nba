@@ -998,7 +998,7 @@
    "proof": "Not live yet. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone.",
    "misses": [],
    "bar": 1,
-   "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "The best players are ordered by one number, EPM, which is an estimate itself; only players with 12.5 minutes for every game the busiest player has played are listed", "since": "2026-12-29", "ends": "His pick of what the player list should rank by"}],
+   "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "The best players are ordered by one number, EPM, which is an estimate itself; only players with regular minutes (12.5 a team game, the same rule and places as on a player's own page) are listed", "since": "2026-12-29", "ends": "His pick of what the player list should rank by"}],
    "next": "Look at it on his phone once live: the keyboard over the list of names, and the map on a 320 px screen.",
    "files": ["src/rankings.ts", "src/statspage.ts"],
    "pages": ["/stats", "/rankings"],

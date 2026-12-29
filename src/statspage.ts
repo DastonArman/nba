@@ -9,6 +9,7 @@
  */
 import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth } from "./charts";
 import { readable } from "./gameline";
+import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
 import { playerHref, teamHref } from "./links";
 import { seasonOf } from "./live";
@@ -17,13 +18,13 @@ import { day, readRankings, tiedStretch, type RankedTeam } from "./rankings";
 import { shortName } from "./shortnames";
 import { esc, ICON, nav, page } from "./ui";
 
-const KEY = "stats:people", PEOPLE_V = 1, HOUR = 3600_000;
-/** Who can be on the list of best players: this many minutes for every game the busiest player has played. One good week is not a season. */
-export const MIN_A_GAME = 12.5, TOP = 25;
+const KEY = "stats:people", PEOPLE_V = 2, HOUR = 3600_000;
+/** How many players the list of best players holds. Who can be on it, and their places, follow the same rule as a player's own page (`regularMinutes`): one good week is not a season. */
+export const TOP = 25;
 /** How far a team's record has to be from its place before the row says so. */
 const PLACES = 5;
 
-export interface Best { pid: number; espn: string; name: string; abbr: string; team: string; /** points he adds per 100 possessions (EPM, Dunks & Threes) */ epm: number }
+export interface Best { pid: number; espn: string; name: string; abbr: string; team: string; /** points he adds per 100 possessions (EPM, Dunks & Threes) */ epm: number; /** his place among everyone with the minutes, the same as on his own page */ place: number }
 export interface People { v: number; at: string; season: string; /** the day the points-added numbers are from */ asOf: string | null; teams: [abbr: string, name: string][]; players: [espn: string, name: string, abbr: string][]; best: Best[]; /** how many players had the minutes */ of: number }
 
 export async function buildPeople(env: Env, now: Date): Promise<People> {
@@ -34,11 +35,11 @@ export async function buildPeople(env: Env, now: Date): Promise<People> {
     all("SELECT entity_id pid, source, json_extract(vals,'$.tot') tot, json_extract(vals,'$.Minutes') min, json_extract(vals,'$.GamesPlayed') gp FROM stat_latest WHERE entity_kind = 'player' AND season = ? AND phase = 'regular' AND ((source = 'dunksandthrees' AND dataset = 'epm') OR (source = 'pbpstats' AND dataset = 'totals' AND split = 'player'))", season),
     all("SELECT MAX(source_as_of) a FROM snapshots WHERE source = 'dunksandthrees' AND dataset = 'epm' AND season = ? AND status = 'ok'", season),
   ]);
-  const abbr = new Map(teams.map((t) => [String(t.id), t.abbr as string])), epm = new Map<number, number>(), min = new Map<number, number>(); let most = 0;
-  for (const v of vals) if (v.source === "pbpstats") { min.set(v.pid, Number(v.min) || 0); most = Math.max(most, Number(v.gp) || 0); } else if (Number.isFinite(v.tot) && v.tot !== null) epm.set(v.pid, Number(v.tot));
-  const on = players.filter((p) => abbr.has(String(p.team))), can = on.filter((p) => epm.has(p.pid) && most > 0 && (min.get(p.pid) ?? 0) >= MIN_A_GAME * most);
-  const best = can.sort((a, b) => epm.get(b.pid)! - epm.get(a.pid)!).slice(0, TOP).map((p) => ({ pid: p.pid as number, espn: String(p.espn), name: p.name as string, abbr: abbr.get(String(p.team))!, team: String(p.team), epm: Math.round(epm.get(p.pid)! * 10) / 10 }));
-  return { v: PEOPLE_V, at: now.toISOString(), season, asOf: snap[0]?.a?.slice(0, 10) ?? null, teams: teams.map((t) => [t.abbr, t.name] as [string, string]).sort((a, b) => a[1].localeCompare(b[1])), players: on.map((p) => [String(p.espn), p.name, abbr.get(String(p.team))!] as [string, string, string]), best, of: can.length };
+  const abbr = new Map(teams.map((t) => [String(t.id), t.abbr as string])), epm = new Map<number, number>(), min = new Map<number, number>(), played: number[] = [];
+  for (const v of vals) if (v.source === "pbpstats") { min.set(v.pid, Number(v.min) || 0); if (Number(v.gp) > 0) played.push(Number(v.gp)); } else if (Number.isFinite(v.tot) && v.tot !== null) epm.set(v.pid, Number(v.tot));
+  const on = players.filter((p) => abbr.has(String(p.team))), floor = regularMinutes(played), can = new Set([...epm.keys()].filter((id) => played.length > 0 && (min.get(id) ?? 0) >= floor)), every = [...can].map((id) => epm.get(id)!);
+  const best = on.filter((p) => can.has(p.pid)).sort((a, b) => epm.get(b.pid)! - epm.get(a.pid)!).slice(0, TOP).map((p) => ({ pid: p.pid as number, espn: String(p.espn), name: p.name as string, abbr: abbr.get(String(p.team))!, team: String(p.team), epm: Math.round(epm.get(p.pid)! * 10) / 10, place: 1 + every.filter((x) => x > epm.get(p.pid)!).length }));
+  return { v: PEOPLE_V, at: now.toISOString(), season, asOf: snap[0]?.a?.slice(0, 10) ?? null, teams: teams.map((t) => [t.abbr, t.name] as [string, string]).sort((a, b) => a[1].localeCompare(b[1])), players: on.map((p) => [String(p.espn), p.name, abbr.get(String(p.team))!] as [string, string, string]), best, of: can.size };
 }
 const savedPeople = async (env: Env): Promise<People | null> => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(); const p = r ? (JSON.parse(r.value) as People) : null; return p?.v === PEOPLE_V ? p : null; };
 /** Cron: once an hour, and at once when nothing is saved yet. A trade or a signing is on the page within the hour. */
@@ -116,7 +117,7 @@ function teamsPart(d: Awaited<ReturnType<typeof readRankings>>): { html: string;
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
   const faces = p.best.some((b) => hasPoster(b.pid));
-  return `<p class="sub bh">Points he adds per 100 possessions (EPM)${p.asOf ? `, as of ${day(p.asOf)}` : ""}. The ${p.of} players with regular minutes.</p><ol class="bps">${p.best.map((b, i) => { const t = teamOf(b.abbr); return `<li><a href="${playerHref(b.espn)}">${placeMark(i + 1, p.of)}${poster({ pid: b.pid, team: b.team }, 40, true, true) || (faces ? `<i class="np"></i>` : "")}<span><b>${esc(b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><em>${signed(b.epm)}</em></a></li>`; }).join("")}</ol>`;
+  return `<p class="sub bh">Points he adds per 100 possessions (EPM)${p.asOf ? `, as of ${day(p.asOf)}` : ""}. The ${p.of} players with regular minutes.</p><ol class="bps">${p.best.map((b) => { const t = teamOf(b.abbr); return `<li><a href="${playerHref(b.espn)}">${placeMark(b.place, p.of)}${poster({ pid: b.pid, team: b.team }, 40, true, true) || (faces ? `<i class="np"></i>` : "")}<span><b>${esc(b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><em>${signed(b.epm)}</em></a></li>`; }).join("")}</ol>`;
 }
 
 const CSS = `h1{margin-bottom:12px}#sb[hidden],.pn[hidden],.fr[hidden]{display:none}

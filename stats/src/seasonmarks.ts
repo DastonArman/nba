@@ -47,10 +47,12 @@ const COUNTS = "Minutes GamesPlayed OffPoss Points FtPoints FTA FG2M FG2A FG3M F
 const keep = (p: number) => Math.min(99, Math.max(1, Math.round(p))), round = (x: number) => +x.toFixed(1);
 
 export interface Row { id: number; c: C; epm?: { tot: number; off: number; def: number } | null }
+/** The minutes that make a player a regular, from everyone's games: a fifth man's count, so one traded player with extra games can't raise it. The one rule for "regular minutes", on every page. */
+export const regularMinutes = (gamesPlayed: number[]): number => MINUTES * Math.min(82, [...gamesPlayed].sort((a, b) => b - a)[Math.min(4, gamesPlayed.length - 1)] ?? 0);
 /** One season, everyone at once. `cuts` is empty until there are enough regulars. */
 export function marksOf(rows: Row[], epmAsOf = ""): { players: Map<number, SeasonMarks>; cuts: Cuts } {
-  const played = rows.filter((r) => r.c.GamesPlayed > 0 && r.c.Minutes > 0 && r.c.OffPoss > 0), games = Math.min(82, played.map((r) => r.c.GamesPlayed).sort((a, b) => b - a)[Math.min(4, played.length - 1)] ?? 0);
-  const R = played.filter((r) => r.c.Minutes >= MINUTES * games), enough = R.length >= REGULARS, regular = new Set(enough ? R.map((r) => r.id) : []), cuts: Cuts = {}, all = new Map<MarkKey, number[]>();
+  const played = rows.filter((r) => r.c.GamesPlayed > 0 && r.c.Minutes > 0 && r.c.OffPoss > 0), floor = regularMinutes(played.map((r) => r.c.GamesPlayed)), games = floor / MINUTES;
+  const R = played.filter((r) => r.c.Minutes >= floor), enough = R.length >= REGULARS, regular = new Set(enough ? R.map((r) => r.id) : []), cuts: Cuts = {}, all = new Map<MarkKey, number[]>();
   const fit = (k: MarkKey, c: C) => { const n = def(k).need; return !n || n[0](c) >= n[1] * games; }, rate = (k: MarkKey, c: C) => (def(k).r ?? def(k).v)(c);
   if (enough) for (const k of MARK_KEYS) {
     const v = R.filter((r) => fit(k, r.c)).map((r) => rate(k, r.c)).filter(Number.isFinite).sort((a, b) => a - b); all.set(k, v);
