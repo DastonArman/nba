@@ -58,6 +58,12 @@ const has = async (p, what, tries = 100) => { for (let i = 0; i < tries; i++) { 
 const kept = (p) => has(p, async () => !!navigator.serviceWorker.controller && !!(await caches.match("/")) && !!(await caches.match("/offline")));
 
 const tests = {
+  /** Every page has the same bar at the bottom: a page's own rule for its rows once drew a second line over the tab you are on (Deanna, Dec 29 2026). */
+  async "the bar is the same everywhere"() {
+    const bar = (path) => visit(path).then(async (t) => { const s = await t.p.evaluate(() => [...document.querySelectorAll(".nav, .tabs, .tabs a")].map((e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [c.borderWidth, c.position, c.padding, c.backgroundColor, c.boxShadow, r.x, r.y, r.width, r.height].join(" "); })); await t.done(); return s; });
+    const same = (a, b) => a.length === 6 && a.join() === b.join(), home = await bar("/"); ok(home.slice(2).every((x) => x.startsWith("0px static")), "home: no line of its own on a tab", home.join(" | "));
+    for (const path of ["/news", "/stats", "/ask", "/player/5041939", "/team/det"]) { const b = await bar(path); ok(same(home, b), `${path}: as on home`, b.join(" | ")); }
+  },
   /** The name that comes back on home (src/comeback.ts), watched on every frame: it needs a real push up, moves with the page, and settles onto the real heading with nothing jumping. */
   async "the name comes back"() {
     const t = await visit("/", { motion: true, icon: true }), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 150, y }] });
@@ -119,7 +125,7 @@ const tests = {
   /** src/motion.ts: each small animation runs once, for a real change, moves nothing beside it and leaves the page exactly as the server drew it. */
   async "small animations"() {
     for (const motion of [true, false]) {
-      const how = motion ? "" : "Reduce Motion: ", t = await visit("/ask", { motion }), { p } = t, busy = () => p.evaluate(() => document.getAnimations().filter((a) => !(a instanceof CSSTransition)).length), spots = () => p.evaluate(() => [...document.querySelectorAll("#live .on, #live .pg, #live strong, #live .pt, #live h2")].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width].map(Math.round); }).join("|"));
+      const how = motion ? "" : "Reduce Motion: ", t = await visit("/ask", { motion }), { p } = t, busy = () => p.evaluate(() => document.getAnimations().filter((a) => !(a instanceof CSSTransition)).length), spots = () => p.evaluate(() => [...document.querySelectorAll("#live .ongame, #live .pg, #live strong, #live .pt, #live h2")].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width].map(Math.round); }).join("|"));
       const night = file("homelive"), again = () => p.evaluate(() => window.dispatchEvent(new Event("online")));
       await p.route(BASE + "/", (r) => r.fulfill({ contentType: "text/html", body: night.replace('name="build" content="dev"', 'name="build" content="v1"') })); await p.route("**/api/live/board*", (r) => r.fulfill({ contentType: "text/html", body: board(night), headers: { "x-build": "v1" } }));
       await p.goto(BASE + "/"); await p.waitForTimeout(500); ok(!await busy() && !await p.locator(".rg").count(), `${how}nothing moves and no ring when home opens`);
@@ -129,7 +135,7 @@ const tests = {
       await b.click(); ok(!!await busy() === motion, `${how}the ball ${motion ? "pops" : "just turns orange"}`); ok(was === await spots(), `${how}and nothing else moves`); ok(await soon(async () => !await busy() && !await p.locator(".spark").count()), `${how}once`); await p.waitForTimeout(400); ok(!await busy(), `${how}and it stays over`);
       await same.click(); ok(!await busy() && await same.getAttribute("aria-pressed") === "false", `${how}the same spot takes it back, quietly`);
       // a basket, and a game that has become a surprise since the last look
-      await p.waitForTimeout(1600); const id = await p.evaluate(() => { const s = document.querySelector('#live a[href="/game/401900101"] strong:not(.lo)'), o = document.querySelector('#live .on[data-odd="1"] a'), k = JSON.parse(localStorage.rings), id = /\d+$/.exec(o.href)[0]; s.textContent = "103"; k.g[id] = 0; localStorage.rings = JSON.stringify(k); return id; });
+      await p.waitForTimeout(1600); const id = await p.evaluate(() => { const s = document.querySelector('#live a[href="/game/401900101"] strong:not(.lo)'), o = document.querySelector('#live .ongame[data-odd="1"] a'), k = JSON.parse(localStorage.rings), id = /\d+$/.exec(o.href)[0]; s.textContent = "103"; k.g[id] = 0; localStorage.rings = JSON.stringify(k); return id; });
       const top = p.locator('#live a[href="/game/401900101"] strong:not(.lo)'), place = await top.boundingBox(), rolled = () => p.evaluate(() => window.rolled);
       await p.evaluate(() => { window.rolled = 0; const l = document.getElementById("live"); new MutationObserver(() => { window.rolled = Math.max(window.rolled, l.querySelectorAll(".dg").length); }).observe(l, { childList: true, subtree: true }); }); /* counted in the page: on a slow machine it is over before it can be asked about */
       await again(); if (motion) await soon(rolled); else await p.waitForTimeout(300);
@@ -204,7 +210,7 @@ const tests = {
     try {
       const t = await visit(), { p } = t, keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), b = p.locator('.wl .lit [data-tap]').first(), id = await b.evaluate((x) => x.closest("[data-g]").dataset.g);
       ok(await keep() === "", "nothing is held in place before a tap"); await b.click(); ok(await keep() === `${id}:1`, "a tapped game is held in its group while the page is open", await keep());
-      const on = p.locator('.on.wa:not(.fin) [data-tap]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
+      const on = p.locator('.ongame.wa:not(.fin) [data-tap]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
       await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await keep() === "", "and sorted again on the next visit", await keep());
       await p.evaluate(() => { const l = document.getElementById("live"); l.firstElementChild.dataset.mark = 1; dispatchEvent(new Event("scroll")); dispatchEvent(new Event("online")); }); await p.waitForTimeout(600); ok(await p.evaluate(() => !!document.querySelector("#live [data-mark]")), "an update waits while a thumb is moving the page");
       await p.waitForFunction(() => !document.querySelector("#live [data-mark]"), null, { timeout: 4000 }); ok(true, "and comes right after");
