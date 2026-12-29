@@ -4,19 +4,19 @@
  * Everything is read from what is already saved (season marks, game reports, the shot map), so opening it asks nobody outside and costs nothing. $0, no model.
  * A player without a drawing gets the same page with a shorter block of color. ESPN's id is the address because every box score has it.
  */
-import { pctMark, shotChart, SHOT_CSS, shotSub, shotTitle, STRIP_CSS, TREND_CSS, type Trend } from "./charts";
+import { careerSigned, pctMark, shotChart, SHOT_CSS, shotSub, shotTitle, STRIP_CSS, TREND_CSS, type Trend } from "./charts";
 import { boxGames, type BoxGame, type Line } from "./gamelog";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
 import { availOf } from "./livepack";
 import { caught } from "./log";
-import { HEADS, NAME_CSS, nameTap, PLAYER } from "./statnames";
+import { HEADS, METRIC, NAME_CSS, nameTap, PLAYER } from "./statnames";
 import { teamHref } from "./links";
 import { MATES_CSS, matesTable, SHOTS_CSS, shotsTable } from "./pairpage";
 import { himIn, rimLines, RIM_LINES_CSS, type RimHim } from "./rimpage";
 import { readRim } from "./rim";
 import { matesOf, readPairs, shotsAround, type Beside, type Help } from "./pairs";
-import { gamePicker, OVER_CSS, OVER_JS, seasonTable, type GameStat } from "./overtime";
+import { OVER_CSS, OVER_JS, seasonTable, trends, type CareerStat, type GameStat } from "./overtime";
 import { avg, clockCss, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLists } from "./posterpage";
 import { hasPoster, heroColors, standing } from "./playerart";
 import { nick } from "./rows";
@@ -30,23 +30,26 @@ type Night = BoxGame & { line: Line };
 export interface PlayerView {
   pid: number; name: string; team: { id: string; abbr: string; nick: string } | null; games: Night[]; /** his team's games since he last played */ missed: number;
   status: { word: string; out: boolean } | null; part: string; shots: { map: ShotMap; through: string } | null;
+  /** 1998-09-02 */ born?: string | null; /** DARKO by season, this one as of its last daily read: [DPM, offense, defense] */ darko?: Record<string, [number, number, number]>;
   season: string; /** every season he has played, oldest first */ seasons: { y: string; m: SeasonMarks }[]; cuts: Cuts; /** him beside each big teammate */ mates?: Beside[]; /** where his teammates shoot from with and without him */ around?: Help | null; /** a center at the rim */ rim?: RimHim | null;
 }
 
 export async function playerView(env: Env, espnId: string, now = new Date()): Promise<PlayerView | null> {
   const S = env.STATS_DB; if (!S || !/^\d{1,12}$/.test(espnId)) return null;
   const qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results, qs = async (sql: string, b: unknown[] = []) => (await S.prepare(sql).bind(...b).all<any>()).results, season = seasonOf(now);
-  const p = (await qs(`SELECT p.player_id pid, p.name, p.active, t.espn_id tid, t.abbr, t.name team, i.status, i.short_comment c, i.reported_at ra,
+  const p = (await qs(`SELECT p.player_id pid, p.name, p.birth_date born, p.active, t.espn_id tid, t.abbr, t.name team, i.status, i.short_comment c, i.reported_at ra,
       (SELECT json_group_array(x.abbr) FROM player_teams pt JOIN teams x ON x.team_id = pt.team_id WHERE pt.player_id = p.player_id AND pt.season = ?2) was
     FROM players p LEFT JOIN teams t ON t.espn_id = p.team_espn_id LEFT JOIN injury_latest i ON i.player_id = p.player_id WHERE p.espn_id = ?1`, [espnId, season]))[0]; if (!p) return null;
   const teams = [...new Set([...(p.abbr ? [p.abbr] : []), ...JSON.parse(p.was ?? "[]")])] as string[];
-  const [box, shot, marks, pairs, rim] = await Promise.all([
+  const [box, shot, marks, pairs, dpm, rim] = await Promise.all([
     boxGames(qk, season, teams),
     qs("SELECT data, through FROM shot_maps WHERE season = ? AND espn_id = ?", [season, espnId]).catch(caught("player page shots")),
-    qs("SELECT season, player_id, data FROM season_marks WHERE player_id = ?1 OR (player_id = 0 AND season = ?2 AND made_from LIKE ?3) ORDER BY season", [p.pid, season, `${MARKS_V}/%`]).catch(caught("player page seasons")), readPairs(env, now).catch(caught("player page pairs")), readRim(env, now).catch(caught("player page rim"))]);
+    qs("SELECT season, player_id, data FROM season_marks WHERE player_id = ?1 OR (player_id = 0 AND season = ?2 AND made_from LIKE ?3) ORDER BY season", [p.pid, season, `${MARKS_V}/%`]).catch(caught("player page seasons")), readPairs(env, now).catch(caught("player page pairs")),
+    qs("SELECT (SELECT vals FROM stat_latest WHERE source = 'darko' AND dataset = 'dpm' AND season = ?2 AND phase = 'regular' AND split = 'all' AND entity_kind = 'player' AND entity_id = ?1) now, (SELECT data FROM darko_past WHERE player_id = ?1) past", [p.pid, season]).catch(caught("player page darko")), readRim(env, now).catch(caught("player page rim"))]);
   const games = [...box.values()].flat().flatMap((g) => { const line = g.lines.get(espnId); return line ? [{ ...g, line }] : []; }).sort((a, b) => a.night.localeCompare(b.night) || a.id.localeCompare(b.id));
   const mine = p.abbr ? box.get(p.abbr)! : [], last = games[games.length - 1]?.night ?? "", missed = mine.filter((g) => g.night > last).length;
-  return { rim: himIn(rim ?? null, espnId), pid: p.pid, name: p.name, team: p.abbr ? { id: String(p.tid), abbr: p.abbr, nick: nick({ short: p.team.replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, "") }) } : null, games, missed,
+  const d = JSON.parse(dpm?.[0]?.now ?? "null"), today = d && [d.dpm, d.o_dpm, d.d_dpm].every((x) => typeof x === "number") ? { [season]: [d.dpm, d.o_dpm, d.d_dpm] } : {};
+  return { rim: himIn(rim ?? null, espnId), pid: p.pid, name: p.name, born: p.born, darko: { ...JSON.parse(dpm?.[0]?.past ?? "{}"), ...today }, team: p.abbr ? { id: String(p.tid), abbr: p.abbr, nick: nick({ short: p.team.replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, "") }) } : null, games, missed,
     status: p.status ? statusOf(availOf(String(p.status), String(p.c ?? ""), now, p.ra, missed), missed) : null, part: part(p.c),
     shots: shot?.[0] ? { map: JSON.parse(shot[0].data), through: shot[0].through } : null, season,
     seasons: (marks ?? []).filter((m) => m.player_id).map((m) => ({ y: m.season, m: JSON.parse(m.data) })), cuts: JSON.parse(marks?.find((m) => !m.player_id)?.data ?? "{}"), mates: pairs && p.tid ? matesOf(pairs, espnId, String(p.tid)) : [], around: pairs && p.tid ? shotsAround(pairs, espnId, String(p.tid)) : null };
@@ -81,6 +84,8 @@ const SUMS: Sum[] = ["min", "pts", "reb", "ast", "stl", "blk", "to", "fgm", "fga
 const real = (k: MarkKey, m: Mark) => (k === "self" ? `${m[0].toFixed(0)}% of his points` : isCount(k) ? `${[rateWords(k, m, 1), `${m[0].toFixed(1)} a game`].filter(Boolean).join(", ")}` : `${m[0].toFixed(0)}%`);
 /** "27 per 75", or "14% of the plays he runs" for turnovers. Empty for what isn't a count, and while the rate isn't saved yet. */
 const rateWords = (k: MarkKey, m: Mark, dec: number) => { const r = isCount(k) ? rateOf(k, m) : null; return r == null ? "" : k === "tov" ? `${r.toFixed(0)}% of the plays he runs` : `${r.toFixed(dec)} per 75`; };
+/** The words after a number on the career chart. */
+const UNIT: Partial<Record<MarkKey, string>> = { ...Object.fromEntries(STATS.map(([k, u]) => [k, u])), load: "of the offense", made: "shots created a game", oreb: "offensive rebounds a game", dreb: "defensive rebounds a game", tpa: "threes taken a game" };
 const LATELY = 10;
 const PER75 = "Per 75 possessions, about a star’s full night, so players with different minutes compare fairly. Turnovers are a share of the plays he runs. Shots created is an estimate.";
 /** Only games whose whole line was saved. His last ten are ranked against this season's regulars, at his own pace. */
@@ -92,6 +97,15 @@ export function gameStats(v: Pick<PlayerView, "games" | "seasons" | "cuts" | "se
     const trend: Trend = { pts, mul: pct ? 100 : 1, pct, dec, span, color, label: PLAYER[k][0] };
     return [{ name: PLAYER[k][0], unit, val: written(m[0], dec, pct), mark: m[1] == null || !now ? "" : pctMark(m[1]), rate: now ? rateWords(k, m, dec) : "", trend }];
   });
+}
+/** His age in a season the way basketball counts it: on February 1st. */
+export const ageIn = (born: string | null | undefined, y: string): number | null => { const b = /^(\d{4})-(\d\d-\d\d)/.exec(born ?? ""); return b ? +y.slice(0, 4) + 1 - +b[1] - (b[2] > "02-01" ? 1 : 0) : null; };
+const RANKED = "Percentile among players with regular minutes that season.";
+/** Every stat of the table, season by season, with DARKO's three in front. DARKO is drawn in points, not as a percentile: only this season's whole league is known. `rated`: as in the table, per 75 or per game. */
+export function careerStats(v: Pick<PlayerView, "seasons" | "darko">, color: string, rated: boolean, cols = COLUMNS): CareerStat[] {
+  const S = v.seasons, D = (["darko", "odarko", "ddarko"] as const).map((k, i): CareerStat => { const x = S.map((s) => v.darko?.[s.y]?.[i] ?? null); return { name: METRIC[k][0], color, v: x, said: x.map((q) => ({ mark: "", val: q == null ? "–" : careerSigned(q), unit: q == null ? "" : "per 100 possessions" })), note: `${METRIC[k][1].replace(" right now", "")} 0 is an average player.`.replace(", compared with an average player", "") }; });
+  return [...D, ...[...cols, ["min", 0, false] as (typeof COLUMNS)[number]].map(([k, dec, pct]): CareerStat => ({ name: PLAYER[k][0], color: null, v: S.map((s) => s.m.s[k]?.[1] ?? null), note: k === "tov" ? `${RANKED} Fewer turnovers rank higher.` : k === "made" ? `${RANKED} Shots created is an estimate.` : RANKED,
+    said: S.map((s) => { const m = s.m.s[k], r = m && (rated ? rateOf(k, m) : m[0]), share = rated && k === "tov"; return { mark: m?.[1] == null ? "" : pctMark(m[1]), val: r == null ? "–" : written(r, dec, pct || share), unit: r == null ? "" : share ? "of the plays he runs" : rated && isCount(k) ? "per 75" : UNIT[k] ?? "" }; }) }))];
 }
 const KS = [["pts", "points"], ["reb", "rebounds"], ["ast", "assists"]] as const;
 export function renderPlayer(v: PlayerView): string {
@@ -107,7 +121,7 @@ export function renderPlayer(v: PlayerView): string {
   const cols = v.seasons.every((s) => s.m.s.load) ? COLUMNS : BEFORE;
   const table = seasonTable({ names: cols.map((s) => PLAYER[s[0]][0]), kinds: ["Percentile", rated ? "Per 75" : "Per game"], note: rated ? (cols === COLUMNS ? PER75 : PER75.split(" Turnovers")[0]) : undefined, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, min: s.m.s.min?.[0], cells: cols.map(([k, dec, pct]) => { const x = s.m.s[k], r = x && (rated ? rateOf(k, x) : x[0]); return x ? { mark: x[1] == null ? "" : pctMark(x[1]), val: r == null ? "–" : written(r, dec, pct || (rated && k === "tov")) } : null; }) })) });
   return `${top({ team: v.team?.id ?? null, title: rest.length ? [first, rest.join(" ")] : [first], name: v.name, right: each("pts") != null ? `${line[0].join(" ")} a game` : "", under, corner, art, cls: "one", href: "/" })}
-${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}<p class="note">${shotSub(v.shots.through)}</p>` : ""}${matesTable(v.mates ?? [])}${shotsTable(v.around ?? null, v.season)}${rimLines(v.rim ?? null)}${table}${gamePicker(gameStats(v, c.back), v.games)}`;
+${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}<p class="note">${shotSub(v.shots.through)}</p>` : ""}${matesTable(v.mates ?? [])}${shotsTable(v.around ?? null, v.season)}${rimLines(v.rim ?? null)}${table}${trends(careerStats(v, c.back, rated, cols), v.seasons.map((s) => ({ y: s.y, gp: s.m.gp, age: ageIn(v.born, s.y) })), gameStats(v, c.back), v.games)}`;
 }
 export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + NAME_CSS + MATES_CSS + SHOTS_CSS + RIM_LINES_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: `${POSTER_JS}${OVER_JS}${v.shots?.map.spots ? `${CHART_JS}touchCharts(document)` : ""}` });
 export async function playerPage(env: Env, espnId: string, now = new Date()): Promise<Response> {

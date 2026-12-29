@@ -1,3 +1,4 @@
+import { enough, FRIEND_CSS, friendList, type FriendRow } from "./friendask";
 import { ASK_JS, askTaps, pastList, SEND, TYPE_CSS } from "./askbox";
 import { EVERYONE, PLAIN, type AskStart } from "./askstart";
 import { USERS } from "./auth";
@@ -198,7 +199,8 @@ function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.cr
  conv.appendChild(f)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, budget: { deeper_ok: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, modes = false, start: AskStart | null = null, past: { qid: number; question: string }[] = []) {
+export function askPage(user: { id: string; name: string; team: string }, budget: { deeper_ok: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, modes = false, start: AskStart | null = null, past: { qid: number; question: string }[] = [], /** finished answers, for a friend with no account */ done: FriendRow[] = []) {
+  const fr = enough(done); if (fr) modes = false;
   const script = JS + "const MODES=" + (modes ? "true" : "false") + ",AS=" + JSON.stringify({ names: start?.names ?? [], ex: start?.ex ?? PLAIN, every: EVERYONE }).replace(/</g, "\\u003c") + ";" + String.raw`
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go"),fresh=$("#new"),again=$("#again");
 // one thing at a time: the question box steps aside for its answer, and comes back if there is none
@@ -219,11 +221,11 @@ resumeRun(box,after);if(box.children.length&&!q.value)busy(true);replyNote(box);
 // back with an account: the question that asked for it is answered at once, or only filled in when that was a while ago (someone who had to be let in first)
 if(typeof signIn==="undefined"&&!q.value&&!box.children.length)try{const h=JSON.parse(localStorage.getItem("nbaAsk")||"null");localStorage.removeItem("nbaAsk");if(h&&h.q){q.value=String(h.q).slice(0,500);const m=mb.find(b=>b.dataset.m===h.mode);if(m)m.click();paint();if(Date.now()-h.at<9e5)form.requestSubmit()}}catch(e){}`;
   const shut = !!budget.closed || !budget.haiku_ok;
-  return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new">
+  return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new"${fr ? ` class="fr"` : ""}>
 <form id="f"><label for="q">Ask anything</label><div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" autocomplete="off"></textarea></div><div id="fin"></div>
 <div class="ctl">${modes ? `<div id="modes" class="sg" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button></div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
-${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : askTaps(start)}${pastList(past)}
-<p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS });
+${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : fr ? "" : askTaps(start)}${fr ? friendList(done) : ""}${pastList(past)}
+<p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS + (fr ? FRIEND_CSS : "") });
 }
 const ASKBOX_CSS = `.nug{color:var(--mut);font-size:16px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}${TAIL_CSS}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
 .reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}

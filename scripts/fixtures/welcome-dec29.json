@@ -1,0 +1,194 @@
+{
+"from": "Dec 29 2026, 4:47 PM in New York: stars (only the teams used), rankings, the brief's first numbers and the night of Dec 28, from the live database. Tonight's games are in week-dec29.json. `diff` is every 48 seconds or so, and only for the Nuggets game",
+"now": "2026-12-29T21:47:00Z",
+"stars": "1:3/Dyson Daniels/Daniels/3.1/p,10/Jalen Johnson//2.0/o;2:32/Jayson Tatum/Tatum/6.9/p,34/Derrick White//3.7/p,23/Paul George//3.7/p;4:83/Norman Powell/Powell/1.8/p,89/Caleb Wilson//1.0/p;5:97/Donovan Mitchell/Mitchell/5.7/p,94/James Harden/Harden/3.5/p,90/Jarrett Allen//3.1/p,98/Evan Mobley/Mobley/3.2/p;6:113/Cooper Flagg/Flagg/5.2/p,116/Kyrie Irving/Kyrie/3.7/o;7:134/Nikola Jokic/Jokic/8.3/p,137/Jamal Murray//5.7/p;10:183/Kevin Durant/KD/5.6/p,186/Alperen Sengun/Sengun/4.3/p,194/Fred VanVleet/VanVleet/3.1/p;11:197/Tyrese Haliburton/Haliburton/4.9/o,206/Pascal Siakam/Siakam/3.2/m;13:233/Luka Doncic/Luka/8.6/m,244/Austin Reaves/Reaves/4.6/p,238/Walker Kessler/Kessler/3.0/p;14:270/Giannis Antetokounmpo/Giannis/6.6/p,269/Bam Adebayo/Bam/4.6/p;16:310/Anthony Edwards/Ant/6.2/o,304/LaMelo Ball/LaMelo/3.8/p;17:48/Julius Randle/Randle/2.5/p;19:391/Franz Wagner/Franz/4.8/o,375/Desmond Bane/Bane/3.0/p;20:403/Tyrese Maxey/Maxey/4.2/p,398/Joel Embiid/Embiid/3.7/m,401/LeBron James/LeBron/3.3/m,394/Jaylen Brown/JB/3.0/o;22:426/Deni Avdija/Deni/3.9/p,436/Damian Lillard/Dame/3.9/p;24:476/Victor Wembanyama/Wemby/8.8/m,465/De'Aaron Fox/Fox/3.6/o,463/Stephon Castle/Castle/2.9/p,467/Dylan Harper/Harper/3.0/p;25:360/Shai Gilgeous-Alexander/SGA/8.4/p,362/Chet Holmgren/Chet/4.3/o,371/Jalen Williams/J-Dub/3.0/o;29:251/Cedric Coward/Coward/2.7/p,256/Ty Jerome//3.1/o,252/Zach Edey/Edey/1.9/p",
+"ranks": "SA|Spurs|1|1;BOS|Celtics|2|2;HOU|Rockets|3|4;MIN|Wolves|4|6;MEM|Grizzlies|5|6;DET|Pistons|6|10;OKC|Thunder|7|13;LAL|Lakers|8|2;POR|Blazers|9|15;DEN|Nuggets|10|11;DAL|Mavs|11|8;NY|Knicks|12|16;ATL|Hawks|13|11;ORL|Magic|14|14;IND|Pacers|15|20;MIA|Heat|16|9;CLE|Cavs|17|19;PHI|76ers|18|5;TOR|Raptors|19|23;PHX|Suns|20|16;GS|Warriors|21|18;CHI|Bulls|22|21;BKN|Nets|23|24;CHA|Hornets|24|21;UTAH|Jazz|25|26;WSH|Wizards|26|25;NO|Pelicans|27|27;LAC|Clippers|28|28;SAC|Kings|29|30;MIL|Bucks|30|29",
+"brief": {
+"day": "2026-12-29",
+"headline": "Boston protects the rim while steering threes toward weaker shooters.",
+"cover": {
+"pid": 31,
+"team": "2"
+},
+"rows": [
+{
+"num": "2 of 30",
+"unit": "fewest opponent shots at rim"
+},
+{},
+{},
+{
+"num": "32.6",
+"unit": "% allowed on opposing threes"
+}
+]
+},
+"last": [
+{
+"id": "401910207",
+"start": "2026-12-29T00:30Z",
+"home": {
+"id": "28",
+"abbr": "TOR",
+"name": "Toronto Raptors",
+"short": "Raptors",
+"score": 108,
+"record": "13-19",
+"color": "#d91244",
+"alt": "#000000"
+},
+"away": {
+"id": "3",
+"abbr": "NO",
+"name": "New Orleans Pelicans",
+"short": "Pelicans",
+"score": 95,
+"record": "8-26",
+"color": "#0a2240",
+"alt": "#b4975a"
+},
+"luck": {
+"home": 114,
+"away": 94,
+"sd": 2.27
+},
+"edges": {
+"home": [
+"Better shooting inside the arc",
+"More offensive rebounds"
+],
+"away": [
+"Toronto going cold from three"
+]
+},
+"margin": 2.39,
+"diff": "",
+"played": []
+},
+{
+"id": "401910208",
+"start": "2026-12-29T01:00Z",
+"home": {
+"id": "2",
+"abbr": "BOS",
+"name": "Boston Celtics",
+"short": "Celtics",
+"score": 134,
+"record": "24-8",
+"color": "#008348",
+"alt": "#ffffff"
+},
+"away": {
+"id": "5",
+"abbr": "CLE",
+"name": "Cleveland Cavaliers",
+"short": "Cavaliers",
+"score": 120,
+"record": "15-18",
+"color": "#860038",
+"alt": "#bc945c"
+},
+"luck": {
+"home": 129,
+"away": 118,
+"sd": 2.62
+},
+"edges": {
+"home": [
+"Hot three-point shooting"
+],
+"away": [
+"More trips to the line"
+]
+},
+"margin": 12.29,
+"diff": "",
+"played": []
+},
+{
+"id": "401910209",
+"start": "2026-12-29T02:00Z",
+"home": {
+"id": "21",
+"abbr": "PHX",
+"name": "Phoenix Suns",
+"short": "Suns",
+"score": 110,
+"record": "16-16",
+"color": "#29127a",
+"alt": "#e56020"
+},
+"away": {
+"id": "9",
+"abbr": "GS",
+"name": "Golden State Warriors",
+"short": "Warriors",
+"score": 107,
+"record": "16-17",
+"color": "#fdb927",
+"alt": "#1d428a"
+},
+"luck": {
+"home": 115,
+"away": 104,
+"sd": 2.46
+},
+"edges": {
+"home": [
+"Better shooting inside the arc",
+"Fewer turnovers"
+],
+"away": [
+"Phoenix going cold from three",
+"Brandon Williams's 34 points"
+]
+},
+"margin": 7.54,
+"diff": "",
+"played": []
+},
+{
+"id": "401910210",
+"start": "2026-12-29T03:30Z",
+"home": {
+"id": "7",
+"abbr": "DEN",
+"name": "Denver Nuggets",
+"short": "Nuggets",
+"score": 101,
+"record": "18-13",
+"color": "#0e2240",
+"alt": "#fec524"
+},
+"away": {
+"id": "16",
+"abbr": "MIN",
+"name": "Minnesota Timberwolves",
+"short": "Timberwolves",
+"score": 113,
+"record": "22-12",
+"color": "#266092",
+"alt": "#79bc43"
+},
+"luck": {
+"home": 112,
+"away": 111,
+"sd": 2.47
+},
+"edges": {
+"home": [
+"Fewer turnovers"
+],
+"away": [
+"Better shooting inside the arc"
+]
+},
+"margin": 1.64,
+"diff": "0,0 63,2 123,4 216,3 270,0 339,-3 409,-2 457,-5 514,-5 603,-8 686.7,-7 752,-7 842,-11 903,-16 977,-14 1027,-19 1096,-19 1191,-21 1241,-25 1306,-25 1363,-23 1425.1,-22 1495,-15 1557,-18 1607,-20 1670,-19 1740,-17 1813,-12 1871,-10 1929,-14 2007,-15 2079,-14 2157.5,-13 2239,-13 2306,-7 2369,-9 2435,-9 2556,-12 2610,-13 2669,-15 2722,-17 2775,-15 2880,-12",
+"played": [
+"Nikola Jokić",
+"Jamal Murray"
+]
+}
+]
+}

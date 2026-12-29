@@ -82,24 +82,29 @@
   {
    "id": "darko",
    "name": "DARKO",
-   "gives": "DPM: a second rating of what a player adds",
+   "gives": "DPM: a second rating of what a player adds, today and for every past season",
    "hosts": [
     "darko.app"
    ],
    "rows": [
     "darko"
    ],
-   "kept": "stats database: stat_rows, stat_latest and snapshots with source 'darko'. Worked out from it: what a player is worth in kb_report",
+   "kept": "stats database: stat_rows, stat_latest and snapshots with source 'darko', and the table darko_past (its number for each past season, read once a season from each player's page). Worked out from it: what a player is worth in kb_report",
    "money": "ask",
    "terms": [
     {
      "says": "Its about page states no terms. It offers its table as a download, and says it is built from Basketball-Reference, NBA.com and PBPStats",
      "url": "https://darko.app/about",
      "read": "2026-12-29"
+    },
+    {
+     "says": "Its robots.txt keeps automatic readers off its dated pages (asof=), most of /api/, /compare and /assistant. A player's own page is allowed",
+     "url": "https://darko.app/robots.txt",
+     "read": "2026-12-29"
     }
    ],
    "instead": "Ask its makers, or cut it.",
-   "without": "Stars, injury cost and team strength go on with EPM alone. If EPM goes too, nobody is rated and those three stop meaning anything: keep one."
+   "without": "Stars, injury cost and team strength go on with EPM alone. If EPM goes too, nobody is rated and those three stop meaning anything: keep one. Without it a player's career chart loses its three DARKO lines and keeps the rest."
   },
   {
    "id": "odds-api",
