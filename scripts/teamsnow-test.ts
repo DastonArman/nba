@@ -1,0 +1,26 @@
+/** Each team with everyone in, and with the men it has today (src/teamsnow.ts). Run: npm run test:teamsnow */
+import { buildNow, longOut, nowTick, readNow } from "../src/teamsnow";
+let fails = 0, n = 0;
+const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
+(async () => {
+  ok(longOut("Kuminga (right shoulder) is expected to miss three to four weeks") && longOut("Mitchell suffered a torn ACL") && longOut("will miss the remainder of the 2026-27 season") && !longOut("Curry (rest) is out for Monday's game") && !longOut("He is averaging 20 points this season"), "a note that speaks of weeks, not one night");
+  // A and B, eight even games, nine men each. 10 is A's star; 19 is a star who played last season and not yet this one
+  const nights = [...Array(8).keys()].map((i) => `2026-12-${String(10 + 2 * i).padStart(2, "0")}`), inj = new Map<number, [string, string]>(), missed = new Map<number, number>(); let on = true;
+  const roster = () => [1, 2].flatMap((t) => [...Array(10).keys()].map((i) => ({ pid: t * 10 + i, name: `P${t * 10 + i}`, team: String(t), status: inj.get(t * 10 + i)?.[0] ?? null, c: inj.get(t * 10 + i)?.[1] ?? null, ra: "2026-12-25T18:00:00Z", lg: i === 9 && t === 1 ? 70 : null, lm: i === 9 && t === 1 ? 70 * 30 : null }))).filter((r) => on || r.pid !== 10);
+  const qs = async (sql: string) => /dataset='boxscore'/.test(sql) ? nights.flatMap((_, k) => [1, 2].flatMap((t) => [...Array(9).keys()].filter((i) => 8 - k > (missed.get(t * 10 + i) ?? 0)).map((i) => ({ id: `g${k}`, pid: t * 10 + i, eid: "e", team: String(t), m: 24 })))) : /LEFT JOIN injury_latest/.test(sql) ? roster()
+    : /FROM teams/.test(sql) ? [{ id: "1", abbr: "A" }, { id: "2", abbr: "B" }] : /dunksandthrees/.test(sql) ? [10, 19].map((pid) => ({ pid, source: "dunksandthrees", vals: '{"tot":8}' })).concat([11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28].map((pid) => ({ pid, source: "dunksandthrees", vals: '{"tot":-2}' }))) : [];
+  const qk = async (sql: string) => (/json_each/.test(sql) ? [] : nights.map((night, k) => ({ id: `g${k}`, night, home: k % 2 ? "A" : "B", away: k % 2 ? "B" : "A", hs: 102, aws: 100, early: null })));
+  const run = async () => { const d = await buildNow(qs as any, qk as any, { season: "2026-27", prev: "2025-26" }, new Date("2026-12-25T20:00:00Z")); return d.teams.find((t) => t.abbr === "A")!; }, near = (a: number, b: number) => Math.abs(a - b) < 0.02;
+  const all = await run(); ok(near(all.now, all.full) && !all.men.length, "nobody listed: the two are the same", all);
+  inj.set(10, ["Out", "P10 (rest) is out for Friday's game."]); missed.set(10, 1); const one = await run();
+  ok(one.men[0]?.worth === 5 && one.men[0].cost === 0 && near(one.now, one.full), "one night off is listed and costs nothing in a ranking", one);
+  missed.set(10, 3); const three = await run(); ok(three.men[0].cost === 5 && near(three.full - three.now, 5), "the third game missed counts in full", three);
+  inj.set(10, ["Out", "P10 (knee) is listed as questionable for Friday's game."]); const half = await run(); ok(half.men[0].cost === 2.5, "questionable is half", half);
+  missed.delete(10); inj.set(10, ["Out", "P10 (knee) will miss at least three weeks."]); ok((await run()).men[0].cost === 5, "out for weeks counts from the first day");
+  inj.clear(); inj.set(19, ["Out", "P19 (knee) underwent surgery and will miss 8-10 weeks."]); const few = await run(); ok(near(few.full - all.full, 6.25) && near(few.now, all.now), "a star the season hasn't seen counts at full strength, and not now", few);
+  inj.clear(); on = false; const gone = await run(); ok(near(all.full - gone.full, 5) && near(gone.now, gone.full) && !gone.men.length, "a man who left the roster isn't in either", gone);
+  ok((await nowTick({} as any, new Date("2026-12-25T20:12:00Z"))) === false, "twice an hour");
+  const env = (at: string) => ({ DB: { prepare: () => ({ bind: () => ({ first: async () => ({ value: JSON.stringify({ v: 1, at, teams: [] }) }) }) }) } }) as any;
+  ok(await readNow(env("2026-12-25T18:00:00Z"), new Date("2026-12-25T20:00:00Z")) && (await readNow(env("2026-12-25T01:00:00Z"), new Date("2026-12-25T20:00:00Z"))) === null, "an old injury list is not shown");
+  console.log(`${n - fails} of ${n} passed`); process.exit(fails ? 1 : 0);
+})();
