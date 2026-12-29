@@ -3,6 +3,7 @@
  * Anthony Edwards" from October clips while a two-day-old report sat in the database. Any search naming a hurt player now carries that report, and an injury
  * question also gets the newest things said about the recovery. The pack answer does its own version of this in answerpack.ts.
  */
+import { saidSummary } from "./kbnames";
 import type { Env } from "./ingest";
 import { injuryFull } from "./answernow";
 import { asksInjury } from "./answerplan";
@@ -33,7 +34,7 @@ export async function injuryExtras(qs: Q, qk: Q, visible: string, question: stri
  * (Zach Lowe, Dec 17 2026) has no "Edwards" anywhere, so the text search above cannot find it.
  */
 async function datedCalls(qk: Q, visible: string, s: Named, start: string): Promise<{ seg: number; quote: string; lead: string }[]> {
-  const rows = await qk(`SELECT q.segment_id seg, q.quote, p.summary FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis'
+  const rows = await qk(`SELECT q.segment_id seg, q.quote, ${saidSummary()} summary FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis'
     WHERE p.variant = 'main' AND p.status != 'held' AND ${visible} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? AND p.facet LIKE '%injur%' ORDER BY p.said_at DESC LIMIT 60`, [JSON.stringify(s.entities), start]);
   const seen = new Set<number>();
   return rows.filter((r) => String(r.summary).match(WHEN) && !seen.has(Number(r.seg)) && seen.add(Number(r.seg))).slice(0, 4).map((r) => ({ seg: Number(r.seg), quote: String(r.quote), lead: `(In short: ${r.summary}) ` }));

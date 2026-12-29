@@ -2,7 +2,6 @@
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { spendDb } from "./fixtures/spend-db";
-import { todo } from "../src/pretest";
 import { whatHurts } from "../src/hurt";
 import { writeRead, buildRead, queuedReads, queueRead, storedRead, renderRead, freshenTick, changedMen, whosOut, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, queuedReadTick } from "../src/live";
@@ -265,9 +264,7 @@ for (let i = 0; i < 6; i++) {
     const off = await run([draft], false), on = await run([draft, good], true);
     ok(asked.length === 3 && off.c.verdict!.text.startsWith("Houston should win. Memphis") && on.c.verdict!.text.includes("Best") && asked[2].includes("## Second reading") && asked[2].includes("Memphis's hope"), "second reading: off = one call, on = the draft is read again and the fixed line wins", asked.length);
     const bad2 = await run([draft, { ...good, verdict: { text: "They win by 77.", refs: ["PAPER"] } }], true), lost2 = await run([draft, new Error("busy")], true);
-    ok(bad2.c.verdict!.text === draft.verdict.text && bad2.c.dropped.some((d) => d.where === "edit verdict") && lost2.c.verdict!.text === draft.verdict.text && lost2.c.watch.length === 2, "second reading: an edit that breaks a rule, or fails, leaves the checked draft");
-    const left = todo('{"ids":["401910193","x; DROP","401910194"],"arms":["terra","evidence","nope"]}', new Set(["pregame:test:401910193:evidence"]));
-    ok(left.map((x) => `${x.id}:${x.arm}`).join() === "401910194:evidence,401910193:terra,401910194:terra" && !todo("oops", new Set()).length, "test runs: free ones first, done ones skipped, junk ignored", left); }
+    ok(bad2.c.verdict!.text === draft.verdict.text && bad2.c.dropped.some((d) => d.where === "edit verdict") && lost2.c.verdict!.text === draft.verdict.text && lost2.c.watch.length === 2, "second reading: an edit that breaks a rule, or fails, leaves the checked draft"); }
 
   // cost survives failures and rebuilds
   const usdOf = (id: string) => (kb.prepare("SELECT usd FROM live_reads WHERE event_id=?").get(id) as any).usd;

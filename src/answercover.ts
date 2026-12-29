@@ -6,6 +6,7 @@
  *     search = the research never had it, trimmed = the right turn was found but the key part was cut away, writer = it was in front of the writer and left out.
  * A claimed hit counts only if code can find the sentence it points to.
  */
+import { saidSummary } from "./kbnames";
 import type { Env } from "./ingest";
 import type { AnswerPack } from "./answerpack";
 import { fold, FOLD_SQL, passageBlock, passageTitle } from "./answerpack";
@@ -21,7 +22,7 @@ const MAX_ROWS = 420;
 /** Everything on the subject, one line per take. Independent of the chat's search: straight from the index, balanced across the season. */
 export async function wideIndex(env: Env, pack: AnswerPack): Promise<{ id: number; seg: number; line: string }[]> {
   const vis = await visibleCond(env, "i"), names = [...new Set(pack.subjects.map((s) => fold(s.entity)))], words = [...new Set(pack.plan.focus.map((w) => w.toLowerCase()))].slice(0, 6);
-  const base = `p.id, p.speaker, p.summary, p.said_at d, p.centrality c, q.segment_id seg, s.name show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis'`;
+  const base = `p.id, p.speaker, ${saidSummary()} summary, p.said_at d, p.centrality c, q.segment_id seg, s.name show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis'`;
   const ok = `p.variant = 'main' AND p.status != 'held' AND p.said_at >= ? AND ${vis}`, rank = "CASE p.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END";
   const rows = names.length
     ? (await env.DB.prepare(`SELECT DISTINCT ${base} JOIN position_entities pe ON pe.position_id = p.id AND pe.role != 'context' WHERE ${ok} AND ${FOLD_SQL("pe.entity")} IN (SELECT value FROM json_each(?)) ORDER BY ${rank}, p.said_at DESC LIMIT 1500`).bind(pack.season_start, JSON.stringify(names)).all<any>()).results

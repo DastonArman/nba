@@ -156,11 +156,11 @@
    "name": "Reasons a team is winning",
    "kind": "answer",
    "state": "meets",
-   "checked": "2026-12-27",
+   "checked": "2026-12-28",
    "bar": 1,
-   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments.",
+   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments. Dec 28: during a game, points off turnovers in the reasons now come from the box score like the table's, with a test.",
    "estimates": [{"what": "What counts as \"usual\" for a player early in the season rests on few games", "since": "2026-12-23", "ends": "Blend with last season"}],
-   "next": "Check the live reasons against the box score for points off turnovers. Finals were fixed Dec 27; during a game the reasons still count plays while the table uses the box score.",
+   "next": "Read the reasons during one real game with many turnovers.",
    "files": ["src/livewhy.ts"],
    "tests": ["scripts/live-test.ts", "scripts/report-test.ts"]
   },
@@ -214,7 +214,7 @@
    "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
    "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
    "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
-   "files": ["src/hurt.ts", "src/livepack.ts", "src/livepre.ts", "src/pretest.ts"],
+   "files": ["src/hurt.ts", "src/livepack.ts", "src/livepre.ts"],
    "tests": ["scripts/livepre-test.ts"]
   },
   {
@@ -269,7 +269,7 @@
    "proof": "Dec 25 and 26 at 390 px: easy to read in a minute, the chart is clear. Dec 27 and 28 read line by line against their clips and stats: every number right, two lines misled on each day.",
    "daston": [{"day": "2026-12-28", "words": "Right on News, no extra tap (card)", "about": "where the brief is read"}],
    "next": "Read the first brief with a number beside each row (new Dec 28): is each number the telling one, and is it left out of the sentence? Read the first brief with the Dec 28 fix: the Houston and Miami lines swapped what the speakers argued for opponents' three-point luck, and the lead never said Houston's offense ranks first.",
-   "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts"],
+   "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts", "src/writers.ts"],
    "pages": ["/brief"],
    "tests": ["scripts/brief-test.ts"]
   },
@@ -433,10 +433,13 @@
    "id": "account",
    "name": "Sign in and account",
    "kind": "page",
-   "state": "not checked",
-   "next": "Look at the sign-in page signed out.",
+   "state": "meets",
+   "next": "Try it on a real phone with a saved password.",
    "files": ["src/auth.ts", "src/chatui.ts", "src/ui.ts"],
-   "pages": ["/login", "/logout", "/account"]
+   "pages": ["/login", "/logout", "/account"],
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit."
   },
   {
    "id": "admin",
@@ -570,12 +573,15 @@
    "id": "takes",
    "name": "Pulling the takes out of each episode",
    "kind": "data",
-   "state": "not checked",
-   "next": "Read 20 takes beside their transcript. 749 are held back as doubtful and nobody has said what happens to them. Dec 28: a model reply that was not valid JSON lost a whole topic block without a word (76 live blocks, about 1 in 70) and 47 episodes have no topic outline because the reply was cut off; new replies are now read as far as they go and logged (scripts/kbreply-test.ts). The ones already saved: he chose to refill the 76 blocks and bring in the skipped episodes (card, Dec 28 16:07Z, about $1.15 inside December's limit); refillStep in src/kb.ts asks the model again for those blocks only (scripts/kbrefill-test.ts), and short, fully named episodes are now taken by intake. The 47 outlines are left as they are. Dec 28 17:40Z: the chain that reads each batch stopped itself once its slot number reached 100,000 (tranche 90), so new episodes waited; the stop now counts the chain's own steps (chainGoesOn in src/kb.ts).",
+   "state": "meets",
+   "next": "The takes held back as doubtful, explained: 714 of 749 are from Dec 9, when a bug lost their quotes, 26 changed speaker, 9 failed the judge. Their transcripts can still be found by search, so nothing said is missing. Episode digests may still say \"Guest A\". 47 episodes have no topic outline: he left those as they are.",
    "alarm": "mon:latest (its second reader has been paused on purpose since mid-December)",
    "files": ["src/kb.ts", "src/jobs.ts", "src/kbintake.ts", "src/claims.ts", "src/kbcanary.ts", "src/kbjudge.ts", "src/kbmonitor.ts", "src/kbstage0.ts"],
    "pages": ["/api/kb", "/api/jobs", "/api/ingest-claims", "/api/ingest-items"],
-   "tests": ["scripts/claims-test.mjs", "scripts/canary-test.ts"]
+   "tests": ["scripts/claims-test.mjs", "scripts/canary-test.ts"],
+   "checked": "2026-12-28",
+   "proof": "Read 20 takes from September to December beside their transcript: right person and right meaning in all 20. One summary said \"Guest A\" for a guest we had since named; 688 takes had that (Jared Dubin, John Hollinger, Michael Connor and others), and chat read those lines. Fixed where they are read (saidSummary in src/kbnames.ts), with a test.",
+   "bar": 1
   },
   {
    "id": "search",
@@ -613,8 +619,10 @@
    "name": "Old experiments still in the code",
    "kind": "data",
    "state": "not checked",
-   "next": "List which ones are finished and remove them. Five still start every minute just to find they are switched off.",
-   "files": ["src/headroom.ts", "src/pretest.ts", "src/notespilot.ts", "src/research.ts", "src/writertest.ts", "src/kbe2e.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"]
+   "next": "Still here, each behind a switch that is off: Research mode, the taste test queue and its judge, the question replay. Decide which one is worth keeping for the next change to answers, and remove the rest.",
+   "files": ["src/research.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"],
+   "checked": "2026-12-28",
+   "proof": "Four finished experiments removed Dec 28 (headroom, pregame test runs, Sonnet notes pilot, the first end-to-end library test) and the writer comparison; their results stay in kb_report. Four jobs fewer start every minute."
   },
   {
    "id": "team-player-stats",
@@ -668,12 +676,15 @@
    "id": "pregame-margin",
    "name": "Expected margins, saved before tip",
    "kind": "data",
-   "state": "not checked",
+   "state": "meets",
    "estimates": [{"what": "Tested on four seasons: a typical miss is 14.1 points. Across 3,502 games a big margin holds up: 15 to 20 expected was 17 in fact, over 20 was 28 (17 games). Dec 27 2026 against the betting lines: same favorite in 11 of 12, 3 points apart on average. One player's cost is off by about 3 either way. Past seasons were tested with December 2026 player ratings, the only ones stored", "since": "2026-12-27", "ends": "When a season of daily player ratings is stored (saved since Dec 9)"}],
-   "next": "Compare the first night's saved margins with the results, and check every game got one.",
+   "next": "Look again after about 100 games: is the miss near 11 to 12 points, and do favorites win as often as their margin says?",
    "alarm": "pregame_missing in watch:latest",
    "files": ["src/pregame.ts", "src/teamrating.ts", "src/decided.ts"],
-   "tests": ["scripts/livepre-test.ts"]
+   "tests": ["scripts/livepre-test.ts"],
+   "bar": 1,
+   "checked": "2026-12-28",
+   "proof": "First night, Dec 27: all 12 games got a margin before tip. The favorite won 7 of 12, and the margin missed by 14 points on average; two blowouts (Oklahoma City at Houston, Atlanta at San Antonio) made up nearly half of that. One night is too few to judge the formula. Dec 28: all 4 saved."
   },
   {
    "id": "injuries",

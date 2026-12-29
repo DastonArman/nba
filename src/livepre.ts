@@ -7,7 +7,7 @@ import { once } from "./once";
 import { inShort, shortName } from "./shortnames";
 import type { Env } from "./ingest";
 import { aiOf, anthropicUrl, etDay, paidFetch } from "./spend";
-import { costOf, readChat, WRITERS } from "./writertest";
+import { costOf, readChat, WRITERS } from "./writers";
 import { esc } from "./ui";
 import { MODELS, PRICES } from "./kbreplay";
 import type { Side } from "./live";

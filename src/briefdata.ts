@@ -2,6 +2,7 @@
  * What the daily brief is made from: yesterday's takes from the shows, scored and grouped, plus this morning's team and player numbers in one shape.
  * No model runs here. Trial numbers that set the filters: Dec 18 to 24 2026 (seven days, 230 to 460 takes a day).
  */
+import { saidSummary } from "./kbnames";
 import type { ShotMap } from "../stats/src/shotmap";
 import type { Env } from "./ingest";
 import { fold, ratingsFrom, personKey } from "./answerpack";
@@ -41,7 +42,7 @@ export async function iqRatings(env: Env): Promise<(speaker: string) => string |
 /** Shows land 2 to 24 hours after they are published, so the window runs on when a take was stored, not when it was said. */
 export async function takesBetween(env: Env, from: Date, to: Date): Promise<TakeRow[]> {
   const t = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
-  const iq = await iqRatings(env), r = await env.DB.prepare(`SELECT p.id, p.item_id, p.speaker, p.facet, p.centrality, p.conviction, p.summary, substr(p.said_at,1,10) said_at, s.name show,
+  const iq = await iqRatings(env), r = await env.DB.prepare(`SELECT p.id, p.item_id, p.speaker, p.facet, p.centrality, p.conviction, ${saidSummary()} summary, substr(p.said_at,1,10) said_at, s.name show,
       (SELECT json_group_array(entity) FROM position_entities WHERE position_id = p.id AND role = 'primary' AND entity NOT LIKE '% (unsure)') ents
     FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id
     WHERE p.variant = 'main' AND p.status != 'held' AND i.ep_status = 'live' AND p.speech_act = 'genuine' AND p.centrality != 'passing' AND p.recorded_at >= ? AND p.recorded_at < ? AND i.published_at >= ? ORDER BY p.id`)
