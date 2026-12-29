@@ -18,7 +18,7 @@
  * same day. What they settled:
  *  - A bigger hexagon is more shots, a warmer one more points per shot than the league from that spot. Fouls count. Spots with one shot are left out.
  *  - Percentiles among all players lead, the plain numbers are small. A bar grows from the middle player to a small dot, its number above.
- *  - Every percentile on the site has the same five colors, whatever the stat (`percentColor`). Where lower is better, turn the percentile around: 100 is always best.
+ *  - A percentile's dot has one of five soft colors, whatever the stat (`percentColor`). Where lower is better, turn the percentile around: 100 is always best.
  *
  * `seasonDots`: one game against all his others (part of his pick "His season", Dec 28 2026). A gray dot per earlier game, better ones further right, the big dot in the
  * team's color is this one. The scale is the same for everyone, so a star's usual game sits further right than a role player's.
@@ -185,15 +185,17 @@ function trendTold(t: Trend): string {
  */
 export interface Career { x: number[]; /** what stands under a season: his age, or ’26 when we don't know it */ under: string[]; aged: boolean; v: (number | null)[]; /** null: a percentile */ color: string | null; label: string }
 export const careerSigned = (v: number, dec = 1) => { const s = Math.abs(v).toFixed(dec); return `${+s === 0 ? "" : v < 0 ? "−" : "+"}${s}`; };
+/** The five pastels of a percentile (HEAT) a few steps deeper, so a thin line and the rim of a dot show on white. */
+const DEEP = ["#5b97cf", "#8ab4de", "#a9b1bd", "#eeaa78", "#e8823b"];
 function drawCareer(c: Career, W: number, id: string): string {
   const pct = c.color == null, H = 222, top = 12, bot = H - 28, L = 38, R = W - 10, n = (x: number) => String(+x.toFixed(1)), n0 = c.x[0], N = c.x.length, X = (i: number) => L + 8 + ((c.x[i] - n0) / Math.max(1, c.x[N - 1] - n0)) * (R - L - 16);
   const seen = c.v.filter((v): v is number => v != null), lo = pct ? 0 : Math.min(-2, Math.floor(Math.min(...seen) / 2) * 2), hi = pct ? 100 : Math.max(4, Math.ceil(Math.max(...seen) / 2) * 2), Y = (v: number) => bot - ((v - lo) / (hi - lo)) * (bot - top), step = hi - lo > 8 ? 4 : 2;
   const ticks: [number, string][] = pct ? [[90, "90th"], [50, "50th"], [10, "10th"]] : [...Array((hi - lo) / 2 + 1)].map((_, k) => lo + 2 * k).filter((v) => v % step === 0).map((v) => [v, careerSigned(v, 0)]);
   let g = ""; for (const [v, t] of ticks) g += `<path class="${v === (pct ? 50 : 0) ? "md" : "gr"}" d="M${L} ${n(Y(v))}H${R}"/><text x="${L - 7}" y="${n(Y(v) + 5)}" text-anchor="end">${t}</text>`;
-  if (pct) g += `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${n(Y(0))}" y2="${n(Y(100))}">${["#2b6cb0", "#7fb0dc", "#a9b1bd", "#f0a063", "#de5a12"].map((q, k) => `<stop offset="${k / 5}" stop-color="${q}"/><stop offset="${(k + 1) / 5}" stop-color="${q}"/>`).join("")}</linearGradient>`; // the five colors, the pale ones a step darker so a thin line shows
+  if (pct) g += `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${n(Y(0))}" y2="${n(Y(100))}">${DEEP.map((q, k) => `<stop offset="${k / 5}" stop-color="${q}"/><stop offset="${(k + 1) / 5}" stop-color="${q}"/>`).join("")}</linearGradient>`;
   const ink = pct ? `url(#${id})` : readable(c.color!); let d = "", gap = "", last = -1; c.v.forEach((v, i) => { if (v == null) return; const at = `${n(X(i))} ${n(Y(v))}`, on = last >= 0 && c.x[i] - c.x[last] === 1; if (last >= 0 && !on) gap += `M${n(X(last))} ${n(Y(c.v[last]!))}L${at}`; d += (on ? "L" : "M") + at; last = i; });
   g += `<path class="cl" stroke="${ink}" d="${d}"/>${gap ? `<path class="cl" stroke="${ink}" stroke-dasharray="2 5" d="${gap}"/>` : ""}`;
-  const r = (R - L) / N < 17 ? 4.5 : 6; c.v.forEach((v, i) => { if (v != null) g += `<circle cx="${n(X(i))}" cy="${n(Y(v))}" r="${i === N - 1 ? r + 1 : r}" fill="${pct ? percentColor(v) : ink}"/>`; });
+  const r = (R - L) / N < 17 ? 4.5 : 6; c.v.forEach((v, i) => { if (v != null) g += `<circle cx="${n(X(i))}" cy="${n(Y(v))}" r="${i === N - 1 ? r + 1 : r}" ${pct ? `fill="${percentColor(v)}" style="stroke:${DEEP[Math.min(4, Math.floor(v / 20))]};stroke-width:2"` : `fill="${ink}"`}/>`; });
   let end = Infinity, words = c.aged ? textWidth("Age", 14) : 0; if (c.aged) g += `<text x="${L - 7}" y="${H - 5}" text-anchor="end">Age</text>`;
   const each = Math.ceil(28 / ((R - L - 16) / Math.max(1, c.x[N - 1] - n0))); for (let i = N - 1; i >= 0; i--) { const w = textWidth(c.under[i], 14) / 2; if ((c.x[N - 1] - c.x[i]) % each || X(i) + w > end - 8 || (words && X(i) - w < L - 3)) continue; g += `<text x="${n(X(i))}" y="${H - 5}" text-anchor="middle">${esc(c.under[i])}</text>`; end = X(i) - w; }
   return `<svg viewBox="0 0 ${W} ${H}" data-x="${c.v.map((v, i) => (v == null ? "" : n(X(i)))).join(" ")}" data-y="${c.v.map((v) => (v == null ? "" : n(Y(v)))).join(" ")}" role="img" aria-label="${esc(c.label)}">${g}</svg>`;
@@ -210,23 +212,38 @@ export const TREND_CSS = `.ls.tr{margin:0}.tr text{paint-order:stroke;stroke:#ff
 
 
 // ---------- a player's shots ----------
-/** The five colors of a percentile, 20 points each, from cold to hot: dark blue, light blue, gray, light orange, orange. */
-export const HEAT = ["#2b6cb0", "#9cc3e6", "#d3d7de", "#f6b27a", "#de5a12"];
+/** The five colors of a dot, 20 percentile points each, from cold to hot: a shot chart and the dots of a percentile, which have no number on them. */
+export const HEAT = ["#8db9e4", "#cfe1f3", "#e6e9ee", "#fbd9bd", "#f5a469"];
 export const percentColor = (p: number) => HEAT[Math.max(0, Math.min(4, Math.floor(p / 20)))];
-const inkOn = (p: number) => (p < 20 ? "#fff" : "#0c1220");
+/**
+ * THE ONE PLACE for the color behind a number, on every page: four pastel steps, 20 percentile points each, and nothing behind the middle fifth, so plain means average.
+ * His pick "Pastel" (Dec 29 2026, over color on the best and worst fifth only, and over colored numbers without a box), after "I do want to maybe iterate on the intensity of our color coding color itself so the site isn't too much to look at,
+ * I don't want to make our site just a wall of dark color or whatever haha". Change it here and it changes everywhere.
+ */
+const BEHIND = ["#8db9e4", "#d6e6f5", "", "#fde0c8", "#f5a469"];
+export const KEY_COLORS = { good: BEHIND[4], bad: BEHIND[0] };
+const behind = (p: number) => { const c = BEHIND[Math.max(0, Math.min(4, Math.floor(p / 20)))]; return c ? ` style="background:${c};color:#0c1220"` : ""; };
 /**
  * Three kinds of number, three looks, everywhere (Daston, Dec 29 2026: "How can we be more clear when someone sees a number it is a percentile or absolute value?").
- * A percentile is always "97th" on its color (his pick over "Top 3%" and a circle). A place is always "#8" on its color (`placeMark`). A real number is plain ink with its unit, never on a color.
+ * A percentile is always "97th" on its color (his pick over "Top 3%" and a circle). A place is always "#8" on its color (`placeMark`). A real number is plain ink with its unit,
+ * and sits on a color only where that says how it compares with the league: a color behind a number always means where it stands (his picks the same day, so that anyone can tell high from low "without needing to see a hundred examples of that number before").
  * Where percentiles first appear on a page, one line above them says what they mean: readers took "13th" for a place without it.
  */
-export const pctMark = (p: number): string => `<b class="pl" style="background:${percentColor(p)};color:${inkOn(p)}">${nth(p)}<span class="vh"> percentile</span></b>`;
+export const pctMark = (p: number): string => `<b class="pl"${behind(p)}>${nth(p)}<span class="vh"> percentile</span></b>`;
+/** A place as a percentile: 1st is 100. */
+export const placeP = (n: number, of = 30): number => Math.round((100 * (of - n)) / Math.max(1, of - 1));
+/** A real number on the color of where it stands, in the shape of the marks beside it. */
+export const numMark = (text: string, p: number): string => `<b class="pl"${behind(p)}>${text}</b>`;
 /** 1 is best. `of`: how many teams or players. */
-export const placeMark = (n: number, of = 30): string => { const p = Math.round((100 * (of - n)) / Math.max(1, of - 1)); return `<b class="pl" style="background:${percentColor(p)};color:${inkOn(p)}">#${n}</b>`; };
-/** A real number on the color of its place: only in the table of players' EPM (Stats), where the color is what lets both ends be read at a glance, as on Dunks & Threes. His teammates' shots on a player's page are the second place (`shareMark`; his picks, Dec 29 2026). Everywhere else a real number stays plain. */
+export const placeMark = (n: number, of = 30): string => { const p = placeP(n, of); return `<b class="pl"${behind(p)}>#${n}</b>`; };
+/** A real number on the color of its place: the table of players' EPM (Stats), as on Dunks & Threes. */
 export const valueMark = (text: string, n: number, of: number): string => shareMark(text, Math.round((100 * (of - n)) / Math.max(1, of - 1)));
 /** The same, on the color of a percentile. */
-export const shareMark = (text: string, p: number): string => `<em style="background:${percentColor(p)};color:${inkOn(p)}">${text}</em>`;
-export const MARK_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pl{display:inline-block;box-sizing:border-box;flex:none;min-width:44px;text-align:center;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}.rd .pl{font-size:22px;padding:12px 8px;min-width:64px;border-radius:10px}`;
+export const shareMark = (text: string, p: number): string => `<em${behind(p)}>${text}</em>`;
+/** A number that is on a color only when it is among the best or the worst fifth, and plain otherwise: a game's numbers (`judged` in src/norms.ts), where most of a page is normal and should look it. */
+export const edgeMark = (text: string, p: number | null): string => (p === null || (p >= 20 && p < 80) ? text : `<em class="cx"${behind(p)}>${text}</em>`);
+export const EDGE_CSS = ".cx{display:inline-block;box-sizing:border-box;min-width:46px;text-align:center;border-radius:7px;padding:3px 7px;font-size:18px;font-style:normal;font-weight:700;line-height:1;letter-spacing:0}";
+export const MARK_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pl{color:var(--fg);display:inline-block;box-sizing:border-box;flex:none;min-width:44px;text-align:center;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}.rd .pl{font-size:22px;padding:12px 8px;min-width:64px;border-radius:10px}`;
 export const SHOT_AREAS = ["Rim", "Short twos", "Long twos", "Threes"];
 const hexagon = (x: number, y: number, r: number) => { const n = (v: number) => String(+v.toFixed(2)); return `M${[0, 1, 2, 3, 4, 5].map((i) => { const t = Math.PI / 6 + (i * Math.PI) / 3; return `${n(x + r * Math.cos(t))} ${n(y + r * Math.sin(t))}`; }).join("L")}Z`; };
 

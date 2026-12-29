@@ -1274,6 +1274,7 @@
    ],
    "next": "The last view he said yes to, the league, is on /stats/with (its own row).",
    "daston": [
+    {"day": "2026-12-29", "words": "All three (card)", "about": "color on points, FTA and assists here, and color that stays on a team's seasons when they show numbers"},
     {
      "day": "2026-12-29",
      "words": "Shit I like all 3 haha",
@@ -1610,7 +1611,7 @@
    "state": "not checked",
    "bar": 1,
    "checked": "2026-12-29",
-   "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game.",
+   "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game. Dec 29: the colors for unusual numbers looked at on the same two games at 390 and 320 px; a colored number finished on that side of normal 9 times in 10 from halftime on (464 games), so nothing is colored before.",
    "next": "Watch it through a real game on his phone: is anything he looks for often on the wrong tab? The box score still slides sideways on a phone.",
    "daston": [
     {
@@ -1622,17 +1623,21 @@
      "day": "2026-12-29",
      "words": "3. Both (card)",
      "about": "tabs with a table that never moves on the first one, over tabs alone and over one sheet"
-    }
+    },
+    {"day": "2026-12-29", "words": "I generally want someone to see numbers in context and be able to interpret them as high or low or normal or whatever without needing to see a hundred examples of that number before", "about": "numbers on every page"},
+    {"day": "2026-12-29", "words": "1. Color the unusual ones (card)", "about": "a game's own numbers, over coloring every one and over words"}
    ],
    "files": [
     "src/gamesheet.ts",
-    "src/gametabs.ts"
+    "src/gametabs.ts",
+    "src/norms.ts"
    ],
    "pages": [
     "/game"
    ],
    "tests": [
-    "scripts/gamesheet-test.ts"
+    "scripts/gamesheet-test.ts",
+    "scripts/norms-test.ts"
    ]
   }
  ]
