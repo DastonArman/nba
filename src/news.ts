@@ -1,7 +1,7 @@
 /**
  * /news: what a fan would have read on r/nba, without the junk (Daston, Dec 27 2026: "replace my browing r/nba for daily nba info"). The page's job: in a minute, what
  * changed since he last looked, and why it matters. "Why aren't you actually looking at all the news page [holistically] and thinking if it makes sense to me as a viewer" (Dec 29).
- * His pick "Sorted" (Dec 29 2026): one big story, the other news, who's hurt, off the court. By day this morning's brief is read in full on top; from 5 PM until the next one it is one line.
+ * His pick "Sorted" (Dec 29 2026): one big story, the other news, who's hurt, off the court. The day's brief is read in full on top until the next one is written.
  * Stories and their size come from bigStories, their words from src/newslines.ts, the table from src/newshurt.ts. This file decides the order and what goes where.
  * No video list: a "Most watched on YouTube" group was live for a few minutes on Dec 27 2026 and he hated it ("just like highlights and jokes"). Views reward clips, not news.
  * A visitor gets our words and links. The opening lines of an article are shown only to someone signed in: they are another site's words.
@@ -233,7 +233,7 @@ export function renderNews(d: News, now: Date, visitor: boolean, brief: Partial<
   const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000, first = d.rows.find((r) => r.id === d.lead && +now - Date.parse(r.at) < 1.5 * DAY) ?? d.rows[0], hurt = d.hurt ?? [], listed = new Set(hurt.map((h) => h.story));
   const rest = d.rows.filter((r) => r !== first && !listed.has(r.id)), off = rest.filter(aside), main = rest.filter((r) => !aside(r)), ul = (l: NewsRow[], id = "") => (l.length ? `<ul class="nl"${id}>${l.map((r) => row(r, visitor)).join("")}</ul>` : "");
   return `${brief.top ? `${brief.top}${brief.missed ?? ""}<p class="bw nw">The news</p>` : first ? "" : "<h1>News</h1>"}${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
-${first ? `${row(first, visitor, brief.top ? "h2" : "h1")}${ul(main, ' id="nl"')}` : `<p>No NBA stories in the last three days.</p>`}${table(hurt, d.rows, visitor, d.all)}${off.length ? `<section id="of"><h2 class="hs">Off the court</h2>${ul(off)}</section>` : ""}${brief.top ? "" : `${brief.line ?? ""}${brief.missed ?? ""}`}${brief.more ?? ""}${said(d.quotes ?? [])}`;
+${first ? `${row(first, visitor, brief.top ? "h2" : "h1")}${ul(main, ' id="nl"')}` : `<p>No NBA stories in the last three days.</p>`}${table(hurt, d.rows, visitor, d.all)}${off.length ? `<section id="of"><h2 class="hs">Off the court</h2>${ul(off)}</section>` : ""}${brief.top ? "" : brief.missed ?? ""}${brief.more ?? ""}${said(d.quotes ?? [])}`;
 }
 
 const CSS = `.nw{margin:40px 0 6px}#of+.mb,#hu+.mb,#nl+.mb{margin-top:36px}.hs{font-size:22px;margin:36px 0 12px}.nl{list-style:none;margin:0;padding:0}.ns,#hu li{border-top:1px solid var(--line)}
