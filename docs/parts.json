@@ -739,9 +739,9 @@
    "state": "not checked",
    "estimates": [
     {
-     "what": "An absence counts after two games missed, or when ESPN speaks of weeks: our rule, not measured. A regular under five games this season is valued by last season's minutes. What long injury lists cost was measured with a stand-in for EPM",
+     "what": "Questionable counts as half, our rule. A regular under five games this season is valued by last season's minutes. What long injury lists cost was measured with a stand-in for EPM",
      "since": "2026-12-29",
-     "ends": "When Daston has picked what right now means, and the players-first test has ended"
+     "ends": "When the players-first test has ended"
     }
    ],
    "next": "The page that shows it (thread 'Design player and team pages')",
@@ -754,7 +754,7 @@
    ],
    "bar": 1,
    "checked": "2026-12-29",
-   "daston": [{"day": "2026-12-29", "words": "I want all four, default based on so far this season though", "about": "the four rankings: so far, right now, full strength, title chances"}],
+   "daston": [{"day": "2026-12-29", "words": "I want all four, default based on so far this season though", "about": "the four rankings: so far, right now, full strength, title chances"}, {"day": "2026-12-29", "words": "Yes, everyone on today's list", "about": "card: should a player missing just one game count as out in Right now"}],
    "proof": "Dec 29: 4,572 past games say long injury lists cost nearly what they add up to (14.6 said, 13.2 real), so there is no cap."
   },
   {
