@@ -6,7 +6,7 @@ import { shortName } from "./shortnames";
 import { TEAMS_FULL, type Plan } from "./answerplan";
 import { fold } from "./answerpack";
 import type { ShotMap } from "../stats/src/shotmap";
-import { averageOf, leagueStrip, SHOT_AREAS, MARK_CSS, placeMark, SHOT_CSS, shotChart, shotAbout, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
+import { averageOf, leagueStrip, SHOT_AREAS, MARK_CSS, placeMark, SHOT_CSS, shotChart, shotAbout, shotNote, shotsSaid, shotSub, shotTitle, STRIP_CSS, TREND_CSS, TREND_OVER, trendChart, type Trend } from "./charts";
 import { teamColor, paceOf, playerGames, teamGames, type PlayerGame, type TeamGame } from "./gamelog";
 import { seasonOf } from "./live";
 import { ASKS_GAME } from "./gamenotes";
@@ -176,7 +176,7 @@ const house = (title: string, sub: string, t: Trend, foot: string) => `<figure c
 /** Plain SVG. Colors come from the page: --acc for the subject, --mut for everything else. */
 export function chartSvg(c: Chart): string {
   const through = niceDate(c.as_of), credit = `${c.source}${through && c.form === "line" ? `, through ${through}` : ""}.`;
-  if (c.shots) return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? "")}</p>${shotChart(c.shots)}<div class="chn">${esc(credit)}</div></figure>`;
+  if (c.shots) return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${shotNote(c.sub ?? "")}</p>${shotChart(c.shots)}<div class="chn">${esc(credit)}</div></figure>`;
   if (c.places) return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? "")}</p><table class="vs${c.places.teams.length > 2 ? " v3" : ""}"><tr><td></td>${c.places.teams.map((t) => `<th scope="col">${esc(t)}</th>`).join("")}</tr>${c.places.rows.map((r) => `<tr><th scope="row">${esc(r.what)}</th>${r.places.map((p) => `<td>${placeMark(p, c.places!.of)}</td>`).join("")}</tr>`).join("")}</table><div class="chn">${esc(credit)}</div></figure>`;
   if (c.trend) return house(c.title, c.sub ?? "", c.trend, `${c.note ? `${c.note} ` : ""}${credit}`);
   if (c.form === "line" && c.pts.length > 1) return house(c.title, `20${c.pts[0].x} to 20${c.pts[c.pts.length - 1].x}.`, { seasons: true, pts: c.pts.map((p) => ({ at: p.x, n: p.y })), pct: c.unit === "%", dec: c.dec, span: c.dec ? 4 : c.unit === "%" ? 10 : 12, color: c.color, label: c.title, ref: c.other ? { name: "league", v: c.other.pts.map((p) => p.y) } : null }, `${c.note ? `${c.note} ` : ""}${credit}`);
