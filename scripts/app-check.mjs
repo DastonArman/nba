@@ -341,11 +341,11 @@ const tests = {
     down = false; await again(); await p.waitForFunction(() => !document.getElementById("nosig"), null, { timeout: 6000 }); await p.waitForTimeout(100); ok(Math.abs(await top() - a) < 2 && await t.same(), "back again: the line goes, nothing moves", [a, await top()]); await t.done();
   },
   async "dbg"() {
-    for (const mode of ["fresh", "reload", "news", "hang"]) {
+    for (const mode of ["hang", "hangopen", "noclose"]) {
       const t = await visit("/", { worker: "sw.js" }), { p } = t; await kept(p); await p.waitForTimeout(500);
-      if (mode === "reload") await p.reload(); if (mode === "news") { await p.goto(BASE + "/news"); await p.goto(BASE + "/"); } if (mode === "hang") { hang = true; await p.goto(BASE + "/", { waitUntil: "domcontentloaded" }); hang = false; server.closeAllConnections(); await p.waitForTimeout(500); await p.goto(BASE + "/"); }
+      if (mode === "reload") await p.reload(); if (mode === "news") { await p.goto(BASE + "/news"); await p.goto(BASE + "/"); } if (mode !== "fresh") { hang = true; await p.goto(BASE + "/", { waitUntil: "domcontentloaded" }); hang = false; if (mode === "hang") server.closeAllConnections(); await p.waitForTimeout(500); if (mode !== "noclose") await p.goto(BASE + "/"); }
       const st = () => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return JSON.stringify({ a: r?.active?.state, w: r?.waiting?.state, i: r?.installing?.state, k: (await caches.keys()).length }); }).catch(String);
-      await p.waitForTimeout(500); worker = "sw-off.js"; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); for (const w of [300, 1000, 3000]) { await p.waitForTimeout(w); console.log("DBG", mode, w, await st()); }
+      await p.waitForTimeout(500); worker = "sw-off.js"; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); for (const w of [300, 5000, 5000, 5000, 5000]) { await p.waitForTimeout(w); console.log("DBG", mode, w, await st()); }
       await p.goto("about:blank"); await p.waitForTimeout(500); await p.goto(BASE + "/"); await p.waitForTimeout(500); console.log("DBG", mode, "closed and opened", await st()); await p.context().close();
     }
   },
