@@ -9,6 +9,9 @@ import { LION_ALONE, LION_JS } from "./lionlive";
 export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
+/** Someone's plain words, safe for a page and with curly quotes. */
+export const typo = (s: string) => esc(s).replace(/(^|[\s(])&#39;/g, "$1‘").replace(/&#39;/g, "’").replace(/(^|[\s(])&quot;/g, "$1“").replace(/&quot;/g, "”");
+
 export const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" }) : "never";
 
