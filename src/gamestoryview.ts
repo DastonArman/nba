@@ -53,7 +53,7 @@ export async function nightResults(env: Env, night: string, peek = false, head =
   const l = await findReports(env, { night, limit: 16 }).catch(() => [] as GameReport[]); if (!l.length) return "";
   const [said, saved, taps, best, then] = await Promise.all([Promise.all(l.map(async (r) => [r.id, await readStory(env, r.id, peek)] as const)).then((x) => new Map(x)), outlooks(env.DB, l.map((r) => r.id)).catch((e) => { console.warn("expected margins for a night:", e); return new Map<string, Outlook>(); }),
     who ? tapsOn(env, l.map((r) => r.id)).catch((e) => { console.warn("marks for a night:", e); return new Map() as Awaited<ReturnType<typeof tapsOn>>; }) : new Map() as Awaited<ReturnType<typeof tapsOn>>, bestOf(env, night, l).catch((e) => { console.warn("best performances of a night:", e); return ""; }), starsThen(env, night).catch((e) => { console.warn("stars of a night:", e); return () => []; })]);
-  const { big, quiet, rest } = bySurprise(l, new Map([...saved].map(([id, o]) => [id, o.margin]))), ranked = rest.length < l.length, mark = (r: GameReport) => marks(taps.get(r.id)), any = l.some(mark), out = l.some((r) => [...then(r, "home"), ...then(r, "away")].some((m) => m.playing === "out"));
+  const { big, quiet, rest } = bySurprise(l, new Map([...saved].map(([id, o]) => [id, o.margin]))), ranked = rest.length < l.length, mark = (r: GameReport) => marks(taps.get(r.id));
   const href = (r: GameReport) => `/game/${esc(r.id)}${peek ? "?story=1" : ""}`, why = (r: GameReport) => { const st = said.get(r.id); return (st && inShort(st.verdict, r.players.map((p) => p.full))) ?? r.why?.verdict ?? ""; }, ot = (r: GameReport) => (r.period > 4 ? "Overtime." : "");
   // stars beside the score, as in tonight's list, so a game looks the same all night and the next day
   const duo = (g: GameReport) => bothTeams(g, (t) => then(g, t)), last = (g: GameReport) => { const x = `${ot(g) ? "<b>Overtime.</b> " : ""}${typo(firstSentence(why(g)))}`; return x && `<span class="y">${x}</span>`; };
@@ -62,7 +62,7 @@ export async function nightResults(env: Env, night: string, peek = false, head =
   const plain = rest.map((r) => `<a class="nr1" href="${href(r)}">${duo(r)}${rowLine(r, 58)}${last(r)}${mark(r)}</a>`).join("");
   const over = (t: string, pose: "sniff" | "nap") => (home ? `<h2 class="gh">${t}</h2>` : lionHead(t, pose));
   const open = `<div class="hd">${head}</div>${top ? over("Unexpected", "sniff") : ""}`;
-  return `${open}${top}${top ? best : ""}${low ? over("Went as expected", "nap") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${top ? "" : best}${ranked || out ? `<p class="src">${[ranked && "Expected means our own estimate before the game. An upset is when the team we expected to win lost.", out && "Crossed out: didn’t play.", ranked && any && "Orange ball: wanted to watch."].filter(Boolean).join(" ")}</p>` : ""}`;
+  return `${open}${top}${top ? best : ""}${low ? over("Went as expected", "nap") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${top ? "" : best}`;
 }
 const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** Under tonight's games until the first tip: the last finished night, and the way to earlier ones. Nothing until the explanations are live. */

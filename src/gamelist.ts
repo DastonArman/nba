@@ -109,10 +109,10 @@ export function onNow(games: GameRow[], today: Today | null, full: Full, who: st
   const calm = !s.odd.length && s.usual.length && !s.live.some((x) => x.now?.odd) ? `<p class="none">Nothing unexpected${over ? "" : " so far"}.</p>` : "";
   return `${s.live.length || s.later.length ? head("Watch", "watch") + s.live.map(card(true, true)).join("") + (s.later.length ? `<div class="wl">${later(s.later)}</div>` : "") : ""}${group("Unexpected", s.odd, true, "sniff")}${calm}${group(over ? "Went as expected" : "Going as expected", s.usual, false, "nap")}${group(s.usual.length || s.odd.length || s.live.length ? "Other games" : over ? "Finished" : "Started", s.rest, false)}${s.also.length ? head("Also later") + later(s.also) : ""}`;
 }
-/** How to read the ball and the names, and how fresh they are. */
-export function listKey(today: Today | null, who: string | null = null, days = false): string {
-  const names = today && Object.keys(today.stars).length ? `<s>Crossed out</s> means not playing. A ? means he may not. No names means no big star.${today.report ? ` Injuries as of ${new Date(today.report).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY })}.` : ""}` : "Injury news hasn’t loaded, so no players are shown.";
-  return `${today?.picks.size ? `Orange ball: worth watching. ${who ? "We mark some for you. Tap to change it. " : ""}` : ""}${days ? "Under a day, it means a night worth keeping free. " : ""}${names} Home team on the bottom. Times are New York time. On League Pass unless it says otherwise.`;
+/** Said on the page only when something is wrong: no stars to show, or an injury report too old to trust. There is no list of what the marks mean (Daston, Dec 29 2026, on the one there was: "This is horrid slop"): a mark that needs explaining gets changed instead. */
+export function injuryNote(today: Today | null, now: number): string {
+  const at = today?.report ? Date.parse(today.report) : NaN;
+  return !today || !Object.keys(today.stars).length ? `<p class="none">No injury news yet, so no stars shown.</p>` : now - at > 3 * 3600_000 ? `<p class="none">Injury news is from ${new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY })}.</p>` : "";
 }
 
 /** The ball and the name under it, on home and on an earlier night. */
@@ -129,10 +129,13 @@ ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);b
 .fin .tap button:not(.hit,.was){visibility:hidden}
 .yp{box-sizing:border-box;height:46px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:0 18px;background:#fff;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--mut)}.yp>*{white-space:nowrap;overflow-x:auto;scrollbar-width:none}.yp>.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}.yp b{color:var(--fg);font-weight:600}
 .ongame{position:relative;border-top:1px solid var(--line)}.gh+.ongame,.lh+.ongame{border-top:0}.ongame .tap{position:absolute;right:0;top:6px}.ongame .wc+.tap{top:9px}.ongame .wt+.tap{top:39px}.wc{display:block;text-decoration:none}.wc:active{opacity:.55}.wc{padding:12px 0}.wh{display:block;font-size:18px;font-weight:700;line-height:1.3;letter-spacing:-.01em;margin-bottom:5px}:is(.vt,.vm) .wc .pt{padding-right:52px}.wm{display:block;margin-top:6px;font-size:16px;line-height:1.4;color:var(--body)}.wm b{color:var(--fg);font-weight:600;margin-right:6px}
+.far time:after{content:" ET"}
 .wl{border-top:1px solid var(--line)}.gh+.wl,.lh+.wl{border-top:0}.wl .pg.ft:first-child,.gh+.up>.pg.ft:first-child,.nh+.up>.pg.ft:first-child,.lh+.up>.pg.ft:first-child{border-top-color:transparent}.none{margin:18px 0 0;font-size:16px;color:var(--body)}`;
 
 /** The taps and the line of wanted games. A tap must not move or cover anything, so the same spot always undoes it (Daston, Dec 27 2026): the line rides above the bottom bar at one fixed height, empty or not (it names the games and when they start, never how long two overlap, which he found not worth showing), and scripts/tap-check.mjs taps every game to prove it. The list replaces itself every 20 seconds, so all of it is put back after each refresh. When the list moves on to the next day on a page left open, last night under it is read again. Only where a game ends up is sent, a moment after the last tap. */
 export const LIST_JS = `{${COMEBACK_JS}const D=document.getElementById("days"),S=D.querySelector(".last"),L=document.getElementById("live"),mine={},wait={},was={},cells={},nights={};let failed=false;L.dataset.keep="";
+// times are New York's: say so only on a phone that is somewhere else
+D.classList.toggle("far",(d=>d.toLocaleString("en-US")!==d.toLocaleString("en-US",{timeZone:"America/New_York"}))(new Date()));
 // orange or not without this person's own tap (the other one's, then our pick), and with it: the same rule as lit() above
 const rest=({x,p})=>x==="0"?p==="1":x==="1",lit=r=>r.dataset.v==="0"?rest(r.dataset):r.dataset.v==="1";
 const show=()=>{const ahead=!!L.querySelector("[data-ahead]"),nt=L.firstElementChild?.dataset.night;if(!ahead)delete L.dataset.day;if(nt&&!ahead&&nt!==S.dataset.b){S.dataset.b=nt;fetch("/"+location.search,{cache:"no-store"}).then(r=>r.ok?r.text():Promise.reject()).then(t=>{S.innerHTML=new DOMParser().parseFromString(t,"text/html").querySelector(".last").innerHTML;back.fit()}).catch(()=>{S.dataset.b="0"})}

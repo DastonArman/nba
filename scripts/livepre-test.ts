@@ -292,7 +292,7 @@ for (let i = 0; i < 6; i++) {
     const terra = async () => { by.push("terra"); return { data: good, usd: 0.01 }; }, down = async () => { by.push("terra"); throw Object.assign(new Error("model is down"), { usd: 0.002 }); };
     set("0"); const off = await run("440", terra); set("terra"); const on = await run("441", terra), back = await run("442", down); set("0");
     ok(by.join() === "haiku,terra,terra,haiku" && /haiku/.test(off!.model) && /terra/.test(on!.model) && /haiku/.test(back!.model) && Math.abs(back!.usd - 0.003) < 1e-9, "the switch picks the writer; if Terra is down the game still gets a read, both paid for", by);
-    ok(renderRead(on!, g).includes("Written by Terra") && renderRead(back!, g).includes("Written by Haiku"), "the page says who wrote it");
+    ok(!/Written by|checked against/.test(renderRead(on!, g)), "no small print about how the read was made");
   }
   { // opening a game leaves a note; the every-minute job builds it once
     const at = new Date(), seen: string[] = []; await Promise.all([queueRead(env, "430", at), queueRead(env, "430", at)]); await queueRead(env, "401", at);
@@ -315,12 +315,7 @@ for (let i = 0; i < 6; i++) {
     ok(!withOut("out").includes("His own line.") && withOut("questionable").includes("His own line."), "a man listed out has no line of his own on the page; one in doubt keeps his");
   }
   ok(html.includes("&lt;b&gt;Best&lt;/b&gt;") && html.includes("Who’s out") && html.includes("Sources (1)") && html.includes("Everything Houston does"), "render escapes, shows who's out and sources");
-  ok(html.includes("PBPStats through Dec 17") && html.includes("team numbers stop at Dec 17"), "render says when the numbers are behind");
-  { // the newest injury report across New Year: Jan 2 is newer than Dec 30
-    const base = st!.read!, o = { ...(base.out[0] ?? { side: "away", name: "Test Man", avail: "out", what: "knee", since: "new" }), regular: true };
-    const jan = renderRead({ ...base, at: "2027-01-03T00:00:00Z", out: [{ ...o, reported: "Dec 30" }, { ...o, name: "Other Man", reported: "Jan 2" }] } as any, g);
-    ok(jan.includes("newest Jan 2"), "the newest injury report in January is January's, not December's");
-  }
+  ok(html.includes("Team numbers stop at Dec 17"), "render says when the numbers are behind");
   { // Dec 27 2026, his words: "just update the info, dont just print the same info and add a new disclaimer". News comes in, the read changes, and no line says it is old
     const t = new Date("2026-12-20T00:02:00Z"), id = "450", say = (o: any = {}) => ({ ...good, ...o }), sideG = { ...g, id, state: "pre" }, load = async () => sideG as any;
     const hurt = (pid: number, status: string, note: string) => stats.prepare("INSERT OR REPLACE INTO injury_latest(player_id,status,reported_at,short_comment,long_comment,row_hash,first_seen,last_seen) VALUES (?,?,?,?,'',?,'x','x')").run(pid, status, "2026-12-19T20:00Z", note, `${status}|${note}`);

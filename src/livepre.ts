@@ -241,14 +241,10 @@ export interface ReadParts { /** plain text */ verdict: string; season: string; 
 export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitors see who said it and where, not the words or the link */ bare = false, costs?: Costs, /** the game has questions (src/gameplan.ts), which take the place of the points to watch */ asked = false): ReadParts | null {
   const old = (r as unknown as OldRead)?.v === 2 ? (r as unknown as OldRead) : null;
   if (r?.v !== 3 && !old) return null;
-  const saved = new Date(r.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
-  if (old) return { verdict: "", season: sec("This season", table(old.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join(""))), out: "", watch: sec("What to watch", table(old.storylines.map((x) => row("", esc(x))).join(""))), players: sec("Players to watch", table(old.players.map((x) => row("", `<b>${esc(shortName(x.name))}:</b> ${esc(x.text)}`)).join(""))), foot: `<div class="src">PBPStats${old.stats_as_of ? `, as of ${esc(old.stats_as_of)}` : ""}. Written ${esc(saved)} ET.</div>` };
+  if (old) return { verdict: "", season: sec("This season", table(old.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join(""))), out: "", watch: sec("What to watch", table(old.storylines.map((x) => row("", esc(x))).join(""))), players: sec("Players to watch", table(old.players.map((x) => row("", `<b>${esc(shortName(x.name))}:</b> ${esc(x.text)}`)).join(""))), foot: "" };
   const all = [...r.out, ...r.regulars, ...r.players].map((x) => x.name), called = (t: string) => inShort(t, all), say = (t: string) => esc(called(t)); // the model writes last names, the page says what fans say
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
-  // "Dec 30" carries no year: a day that would be after the read was written is last year's, so Jan 2 is newer than Dec 30
-  const yr = new Date(r.at).getUTCFullYear(), when = (d: string) => { const t = Date.parse(`${d} ${yr} UTC`); return t > Date.parse(r.at) + 2 * 86400_000 ? Date.parse(`${d} ${yr - 1} UTC`) : t; };
-  const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => when(b) - when(a));
   const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote && !bare ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${!bare && episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
   return {
     verdict: called(r.verdict ?? ""),
@@ -256,8 +252,7 @@ export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitor
     out: outPart(r.out, g, costs),
     watch: sec("What to watch", table((asked ? [] : r.watch).map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)).join(""))),
     players: sec("Players to watch", table(r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x) => row("", `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}${x.call ? ` <em>${esc(x.call)}</em>` : ""}`)).join(""))), // whatever a saved read holds, a man listed out above never gets a line about his night
-    foot: `${takes}
-<div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by ${/terra/i.test(r.model) ? "Terra" : "Haiku"} ${esc(saved)} ET, each line checked against those numbers</div>`,
+    foot: `${takes}${late ? `<p class="src">${late[0].toUpperCase()}${late.slice(1)}.</p>` : ""}`,
   };
 }
 /** The whole read in one piece: the card on a game's page once it has started. */

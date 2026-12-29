@@ -59,7 +59,7 @@ ok(!html.includes("<img>") && html.includes("&lt;img&gt;"), "names escaped");
 ok(html.includes("HOU 86%"), "win % label");
 ok(html.includes('data-state="in"') && html.includes(">Box score<") && html.includes("PBPStats") === false, "live render, no PBPStats cite without as-of");
 g.baseAsOf = "2026-12-19";
-ok(renderGame(g).includes("Season numbers: PBPStats, as of 2026-12-19"), "baseline cite");
+ok(renderGame(g).includes("Season numbers through Dec 19."), "baseline cite");
 
 // final: no runs or foul trouble, blown-lead wording
 const f = parseSummary(summary("post"), base);
@@ -102,7 +102,7 @@ const bh = renderBoard(rows, "20261219", Date.parse("2026-12-19T20:00:00Z"), tod
 // the home team is the second name in every stacked list and on a game's page, and the small print agrees (Daston, Dec 28 2026: "Shouldn't home team be on bottom?")
 { const all = rows.map((r) => ({ ...r, state: "pre" as const }));
   const early = renderBoard(all, "20261219", 0, today, new Map(), "daston"), two = [...early.matchAll(/<div class="pg[^>]*data-g="(\d+)".*?<\/a>/g)].map((m) => { const r = rows.find((x) => x.id === m[1])!, t = [...m[0].matchAll(/<b>([^<]+)<\/b>/g)].map((x) => x[1]); return t.length === 2 && t[1] === nick(r.home) && t[0] === nick(r.away); });
-  ok(two.length === rows.length && two.every(Boolean) && early.includes("Home team on the bottom.") && !early.includes("on top"), `the home team is on the bottom (${two})`); }
+  ok(two.length === rows.length && two.every(Boolean), `the home team is on the bottom (${two})`); }
 ok(bh.includes("<h1>Lion’s NBA</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
 { const at = (id: string) => bh.indexOf(`href="/game/${id}"`), h = (t: string) => bh.indexOf(`<h2 class="gh">${t}</h2>`); ok(h("Watch") < at("2") && at("2") < h("Going as expected") && h("Going as expected") < at("3") && at("3") < at("1") && at("1") < h("Also later") && h("Also later") < at("4"), "once a game is on: what to watch, then the rest with games on now first, then what else is later"); }
 ok(bh.includes('<s>Luka<u> out</u></s>, <i>Reaves?</i>') && bh.includes("<span>Steph</span>"), "stars: out is crossed out, unsure has a ?, in the order given");
@@ -110,7 +110,7 @@ ok(bh.includes("<small>Should be &lt;close&gt;</small>") && !bh.includes("Our pi
 { // a tap stays on its game before, during and after it, with the name of who tapped (Daston, Dec 28 2026); a visitor never sees any of it
   const T = (o: Record<string, Record<string, number>>, who: string | null) => renderBoard(rows, "20261219", 0, { ...today, taps: new Map(Object.entries(o)) as Today["taps"] }, new Map(), who), all = { "1": { daston: -1 }, "2": { deanna: 1 }, "3": { daston: 1, deanna: -1 }, "4": { daston: 1 } };
   const h = T(all, "daston"); for (const [id, v, x, by] of [["1", -1, 0, ""], ["2", 0, 1, "Deanna"], ["3", 1, -1, "Deanna"], ["4", 1, 0, ""]] as const) ok(h.includes(`data-g="${id}" data-p="${id === "2" ? 1 : 0}" data-v="${v}" data-me="Daston" data-x="${x}" data-by="${by}"`), `game ${id} (${rows.find((r) => r.id === id)!.state}) carries its marks`);
-  ok(!/daston|deanna|data-(?:g|p|v|x|tap|by|me)\b|Tap to change/i.test(T(all, null)) && (T(all, null).match(/class="mb"/g) ?? []).length === 1 && T(all, null) === T({}, null), "a visitor sees our pick's ball, no names, nothing to mark, and nothing of what was tapped"); ok((T(all, null).match(/data-sheet/g) ?? []).length >= 1 && /<template><h3>Worth watching<\/h3>.*?<a href="\/login">sign in/.test(T(all, null)) && !T(all, "daston").includes('href="/login"'), "a visitor's tap on the ball says it takes a sign-in (Dec 29 2026: Deanna's phone wasn't signed in and nothing happened)"); ok(h.replace(/<\/p><p>/g, " ").includes("Orange ball: worth watching. We mark some for you.") && h.includes("What the marks mean") && !/thumb/i.test(h), "the key says what the ball means");
+  ok(!/daston|deanna|data-(?:g|p|v|x|tap|by|me)\b|Tap to change/i.test(T(all, null)) && (T(all, null).match(/class="mb"/g) ?? []).length === 1 && T(all, null) === T({}, null), "a visitor sees our pick's ball, no names, nothing to mark, and nothing of what was tapped"); ok((T(all, null).match(/data-sheet/g) ?? []).length >= 1 && /<template><h3>Worth watching<\/h3>.*?<a href="\/login">sign in/.test(T(all, null)) && !T(all, "daston").includes('href="/login"'), "a visitor's tap on the ball says it takes a sign-in (Dec 29 2026: Deanna's phone wasn't signed in and nothing happened)"); ok(!/marks mean|Orange ball:|Crossed out|New York time|updated just now/.test(h + T(all, null)) && !/thumb/i.test(h), "no list of what the marks mean, and no small print in its place (Daston, Dec 29 2026: \"This is horrid slop\")");
   ok(lit(true, {}, "daston") && !lit(false, {}, "daston") && !lit(true, { deanna: -1 }, "daston") && lit(false, { daston: 1, deanna: -1 }, "daston") && !lit(true, { daston: 1, deanna: -1 }, "deanna") && lit(false, { deanna: 1, daston: 0 }, "daston") && lit(true, { daston: -1 }, null), "the ball: your own tap, then the other one's, then our pick; a visitor's is our pick alone"); ok(!/yellow| our"/.test(h), "no yellow edge");
 }
 { // before the first tip Lion says how much of a night it is
@@ -120,7 +120,8 @@ ok(bh.includes("<small>Should be &lt;close&gt;</small>") && !bh.includes("Our pi
   is(H(p), "1 of 4 worth watching:up", "a pick that is only the best of a thin night doesn't count"); is(H(p, { "4": { deanna: 1 } }), "2 of 4 worth watching:up", "a game either said yes to counts"); is(H(p, { "1": { deanna: -1 } }), "Nothing big today:asleep", "a pick they turned down doesn't");
   is(H(p, { "4": { deanna: 1 } }, null), "1 of 4 worth watching:up", "a visitor's count never shows where they tapped"); is(H({ "1": P(80, false) }, {}, "daston", [pre[0]]), "Worth watching:up", "a night with one game, which is never marked a pick"); is(H({}), "none", "nothing to judge by, no Lion");
   ok(H({ ...p, "2": P(80, true) }, {}, "daston", rows).startsWith("Watch"), "once a game is on, the groups take over"); }
-ok(bh.includes("No names means no big star") && !renderBoard(rows, "20261219", 0).includes("no big star") && renderBoard(rows, "20261219", 0).includes("Injury news hasn’t loaded"), "no star list: say so, never that a team has none");
+{ const T0 = Date.parse("2026-12-19T20:00:00Z"), at = (h: number) => renderBoard(rows, "20261219", T0, { ...today, report: new Date(T0 - h * 3600_000).toISOString() }, new Map(), "daston");
+  ok(renderBoard(rows, "20261219", 0).includes("No injury news yet, so no stars shown.") && !/njury news/.test(at(1)) && at(4).includes("Injury news is from 11:00 AM."), "injuries: the page speaks up only when the news is missing or hours old"); }
 ok(/data-g="2" data-p="1" data-v="1"/.test(bh) && /data-g="2" data-p="1" data-v="-1"/.test(renderBoard(rows, "20261219", 0, today, new Map(), "deanna")), "each person sees their own tap");
 ok((bh.match(/data-tap/g) ?? []).length === rows.length, "one ball to tap on every game, started or not");
 { const same = renderBoard([rows[1], { ...rows[3], start: rows[1].start }], "20261219", 0, today); ok((same.match(/<time[^>]*>10:00<\/time>/g) ?? []).length === 1, "one time for games that start together"); }
