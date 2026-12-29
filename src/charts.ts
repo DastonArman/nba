@@ -195,8 +195,10 @@ const inkOn = (p: number) => (p < 20 ? "#fff" : "#0c1220");
 export const pctMark = (p: number): string => `<b class="pl" style="background:${percentColor(p)};color:${inkOn(p)}">${nth(p)}<span class="vh"> percentile</span></b>`;
 /** 1 is best. `of`: how many teams or players. */
 export const placeMark = (n: number, of = 30): string => { const p = Math.round((100 * (of - n)) / Math.max(1, of - 1)); return `<b class="pl" style="background:${percentColor(p)};color:${inkOn(p)}">#${n}</b>`; };
-/** A real number on the color of its place: only in the table of players' EPM (Stats), where the color is what lets both ends be read at a glance, as on Dunks & Threes. Everywhere else a real number stays plain. */
-export const valueMark = (text: string, n: number, of: number): string => { const p = Math.round((100 * (of - n)) / Math.max(1, of - 1)); return `<em style="background:${percentColor(p)};color:${inkOn(p)}">${text}</em>`; };
+/** A real number on the color of its place: only in the table of players' EPM (Stats), where the color is what lets both ends be read at a glance, as on Dunks & Threes. His teammates' shots on a player's page are the second place (`shareMark`; his picks, Dec 29 2026). Everywhere else a real number stays plain. */
+export const valueMark = (text: string, n: number, of: number): string => shareMark(text, Math.round((100 * (of - n)) / Math.max(1, of - 1)));
+/** The same, on the color of a percentile. */
+export const shareMark = (text: string, p: number): string => `<em style="background:${percentColor(p)};color:${inkOn(p)}">${text}</em>`;
 export const MARK_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pl{display:inline-block;box-sizing:border-box;flex:none;min-width:44px;text-align:center;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}.rd .pl{font-size:22px;padding:12px 8px;min-width:64px;border-radius:10px}`;
 export const SHOT_AREAS = ["Rim", "Short twos", "Long twos", "Threes"];
 const hexagon = (x: number, y: number, r: number) => { const n = (v: number) => String(+v.toFixed(2)); return `M${[0, 1, 2, 3, 4, 5].map((i) => { const t = Math.PI / 6 + (i * Math.PI) / 3; return `${n(x + r * Math.cos(t))} ${n(y + r * Math.sin(t))}`; }).join("L")}Z`; };
