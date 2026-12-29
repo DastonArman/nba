@@ -350,6 +350,19 @@ const tests = {
   /** src/touch.ts: a finger on a graph over time. It reads real days and games only, and nothing on the page moves. */
   async "a finger on a graph"() { await finger(390); },
   async "a finger on a graph, small phone"() { await finger(320); },
+  /** A scroll that starts on a graph scrolls, and a finger that rests first holds the page still. Real touches: a mouse can't show this. */
+  async "scrolling from a graph"() {
+    for (const [path, sel] of [["/award/mvp", ".ac svg:visible"], ["/player/5041939", ".gw>div:not([hidden]) .tr svg:visible"]]) {
+      const t = await visit(path), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+      await p.evaluate(() => { document.body.style.paddingBottom = "900px"; });
+      for (const rest of [0, 260]) for (const way of [-1, 1]) {
+        await p.locator(sel).evaluate((e) => e.scrollIntoView({ block: "center" })); await p.evaluate(() => scrollY < 150 && document.querySelector("main").style.setProperty("padding-top", "400px")); await p.locator(sel).evaluate((e) => e.scrollIntoView({ block: "center" })); await p.waitForTimeout(100);
+        const b = await p.locator(sel).boundingBox(), x = b.x + 120, y = b.y + b.height / 2, was = await t.y(); await T("touchStart", x, y); if (rest) await p.waitForTimeout(rest); const held = await p.locator(".hl").count(); for (let i = 1; i <= 8; i++) { await T("touchMove", x, y + way * i * 10); await p.waitForTimeout(16); } await T("touchEnd"); await p.waitForTimeout(400);
+        const moved = await t.y() - was; ok(rest ? held === 1 && Math.abs(moved) < 2 : !held && moved * -way > 40, `${path}: ${rest ? "a finger that rests holds the page" : "a scroll goes through"}, ${way > 0 ? "down" : "up"}`, `${held} ${moved}`); ok(!await p.locator(".hl").count(), `${path}: nothing is left on the graph`);
+      }
+      await t.done();
+    }
+  },
   async "no signal"() {
     const t = await visit(), { p } = t; down = true; await t.tab("News"); await p.waitForSelector("#oops:not([hidden])"); ok(await t.at("/") && await t.on() === "Games" && await t.same(), "it says so and stays where you were"); down = false; await t.tab("News"); ok(await t.at("/news") && await t.same(), "the next tap works");
     await p.reload(); await p.evaluate(() => { window.same = true; }); down = true; await p.goBack(); await p.waitForSelector("main button"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "going back without a signal says so"); down = false; await p.click("main button"); await p.waitForSelector("#live"); ok(await t.same(), "and Try again loads it"); await t.done();
