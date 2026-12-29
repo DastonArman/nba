@@ -8,7 +8,7 @@
  */
 import { BRIEF_NEWS_CSS, briefNews } from "./brief";
 import { TEAMS } from "./briefoff";
-import { bigStories, headline, plain, sizeOf, type BigStory, type Kind } from "./bigstories";
+import { bigStories, headline, judge, plain, sizeOf, type BigStory, type Kind } from "./bigstories";
 import type { Env } from "./ingest";
 import { teamNights } from "./gamelog";
 import type { GameReport } from "./gamereport";
@@ -76,9 +76,11 @@ export function lead(s: Pick<BigStory, "title">, items: Article[]): { title: str
 /** When there was last something new: a story's own articles count, a mention in a roundup doesn't. */
 export const freshAt = (s: Pick<BigStory, "firstAt">, items: Article[]): string => items.filter((a) => { const h = headline(a.title, a.body); return h && !h.roundup; }).map((a) => a.at).sort().pop() ?? s.firstAt;
 
+/** The same trade saved a second time, because its headline wasn't read as a trade when it came in: Dec 29 2026, "Wizards Ship Anthony Davis to Warriors" stood under the trade it told again. */
+const toldTwice = (s: BigStory, all: BigStory[]) => s.kind === "other" && s.happened && judge(s.title).kind === "trade" && all.some((o) => o !== s && o.kind === "trade" && o.happened && o.names[0] === s.names[0] && Math.abs(Date.parse(o.firstAt) - Date.parse(s.firstAt)) < 5 * DAY);
 /** The experts are named only on a deal or a rumor, where bigStories checks that the take was about deals. On other stories it knows only that they talked about the same player or team, so saying they talked about the story would be a guess. */
 export function newsRows(stories: BigStory[], items: Map<number, Article>, teamOf: (keys: string[]) => NewsRow["team"], now: Date, nameOf: (key: string) => { name: string; person: boolean } | undefined = () => undefined): NewsRow[] {
-  return stories.map((s) => {
+  return stories.filter((s) => !toldTwice(s, stories)).map((s) => {
     const own = s.itemIds.map((i) => items.get(i)!).filter(Boolean), l = lead(s, own), at = freshAt(s, own), from = l.from, body = tidy(s.what ?? ""), who = s.names.map(nameOf).filter((x) => !!x);
     return { id: s.id, kind: s.kind, title: calm(l.title, `${s.what ?? ""}\n${own.map((a) => plain(a.body)).join("\n")}`, who.map((x) => x.name)), people: who.filter((x) => x.person).map((x) => x.name), what: body.startsWith(l.title) && body.length < l.title.length + 20 ? "" : body, court: s.court, rumor: !s.happened, at, size: s.size, rank: s.size - (FADE * Math.max(0, +now - Date.parse(at))) / DAY, team: teamOf(s.names), game: s.eventId, link: sourceLink(from?.url), source: from?.source ?? null, experts: !s.happened || s.kind === "trade" || s.kind === "extension" ? s.experts : [] };
   }).filter((r) => +now - Date.parse(r.at) < WINDOW && (r.rumor || r.size >= SMALL_NEWS)).sort((a, b) => b.rank - a.rank || b.id - a.id).slice(0, MOST);
@@ -208,10 +210,10 @@ function cardOf(r: NewsRow, visitor: boolean): string {
   return `${r.why ? `<p>${whyOf(r)}</p>` : ""}${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}<p class="src">${when(r.at)}${r.link || r.was ? `, from ${esc(r.source)}` : ""}</p><div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.head ?? r.title}`)}">Ask about it</a></div>`;
 }
 /** One story: the big one (`h`, its heading) or a row of a list. */
-function row(r: NewsRow, visitor: boolean, h?: "h1"): string {
+function row(r: NewsRow, visitor: boolean, h?: "h1", page?: string): string {
   const art = r.pic ? (r.pic.k === "face" ? poster(r.pic, h ? 104 : 64) : drawPic(r.pic, `n${r.id}`)) : "", said = [whyOf(r), factOf(r)].filter(Boolean).join(" "), rumor = r.rumor && !r.head ? `<span class="nm">Rumor</span>` : "";
   const cls = `nr${h ? " big" : ""}${art ? (r.pic!.k === "face" ? " two" : " two wide") : ""}`, tag = h ?? "span", head = `${rumor}<${tag} class="nh">${headOf(r)}</${tag}>`, pic = art && `<span class="np">${art}</span>`, why = said && `<span class="nf">${said}</span>`;
-  const face = h ? `${head}${pic}${why}` : `<span class="nx">${head}${why}</span>${pic}`, attr = `data-at="${Date.parse(r.at)}" data-s="${r.size}"`, tap = r.game ? `<a class="${cls}" href="/game/${esc(r.game)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r, visitor));
+  const face = h ? `${head}${pic}${why}` : `<span class="nx">${head}${why}</span>${pic}`, attr = `data-at="${Date.parse(r.at)}" data-s="${r.size}"`, to = page ?? (r.game ? `/game/${r.game}` : ""), tap = to ? `<a class="${cls}" href="${esc(to)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r, visitor));
   return h ? `<div class="lead">${tap}</div>` : `<li class="ns" ${attr}>${tap}</li>`;
 }
 function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, all = 0): string {
@@ -225,13 +227,14 @@ function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, all = 0): str
 /** What players said this morning (src/pquotes.ts), drawn by src/pressquotes.ts. Each is a sentence or two with a link to its article, so a visitor sees them too. */
 const said = (q: Quoted[]) => (q.length ? `<section id="qs"><h2 class="hs">What players said</h2>${pressQuotes(q)}</section>` : "");
 
-/** Under The Daily Lion there is one list, the biggest story first: money, trades and drama stand in it like any other news, because "on court" and "off court" only made sense to us (his words, Dec 29 2026: "regular ppl would be VERY confused"). Without a Daily Lion the biggest story is the page's heading. */
+/** Under The Daily Lion there is one list, the biggest story first: money, trades and drama stand in it like any other news, because "on court" and "off court" only made sense to us (his words, Dec 29 2026: "regular ppl would be VERY confused"). Without a Daily Lion the biggest story is the page's heading.
+ * The story written up at 7 AM (`brief.big`) keeps its own row and place, with the newest headline, and opens its page: on Dec 29 2026 "plan to waive DeRozan" stood over a bigger trade all day, after he had been waived. */
 export function renderNews(d: News, now: Date, visitor: boolean, brief: Partial<BriefNews> = {}): string {
-  const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000, all = brief.big ? d.rows.filter((r) => r.id !== brief.big!.id) : d.rows, first = all.find((r) => r.id === d.lead && +now - Date.parse(r.at) < 1.5 * DAY) ?? all[0], hurt = d.hurt ?? [], listed = new Set(hurt.map((h) => h.story));
-  const rest = all.filter((r) => r !== first && !listed.has(r.id)), under = brief.top && first ? [{ ...first, size: TOP - 1 }, ...rest] : rest, big = brief.big ? `<li class="ns" data-at="${brief.big.at}" data-s="${TOP}"><a class="nr" href="${esc(brief.big.href)}"><span class="nx"><span class="nh">${typo(brief.big.head)}</span>${brief.big.why ? `<span class="nf">${typo(brief.big.why)}</span>` : ""}</span></a></li>` : "";
-  const items = big + under.map((r) => row(r, visitor)).join(""), list = items ? `<ul class="nl" id="nl">${items}</ul>` : "";
+  const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000, all = d.rows, own = brief.big && all.some((r) => r.id === brief.big!.id) ? brief.big : null, first = all.find((r) => r.id === d.lead && +now - Date.parse(r.at) < 1.5 * DAY) ?? all[0], hurt = d.hurt ?? [], listed = new Set(hurt.map((h) => h.story));
+  const rest = all.filter((r) => r !== first && (!listed.has(r.id) || r.id === own?.id)), under = brief.top && first ? [{ ...first, size: TOP - 1 }, ...rest] : rest, big = brief.big && !own ? `<li class="ns" data-at="${brief.big.at}" data-s="${TOP}"><a class="nr" href="${esc(brief.big.href)}"><span class="nx"><span class="nh">${typo(brief.big.head)}</span>${brief.big.why ? `<span class="nf">${typo(brief.big.why)}</span>` : ""}</span></a></li>` : "";
+  const pageOf = (r: NewsRow) => (r.id === own?.id ? own.href : undefined), items = big + under.map((r) => row(r, visitor, undefined, pageOf(r))).join(""), list = items ? `<ul class="nl" id="nl">${items}</ul>` : "";
   return `${brief.top ? `${brief.top}${brief.missed ?? ""}<h2 class="hs">What happened</h2>` : first ? "" : "<h1>News</h1>"}${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
-${!brief.top && first ? row(first, visitor, "h1") : ""}${list || (first ? "" : `<p>No NBA stories in the last three days.</p>`)}${table(hurt, d.rows, visitor, d.all)}${brief.top ? "" : brief.missed ?? ""}${said(d.quotes ?? [])}`;
+${!brief.top && first ? row(first, visitor, "h1", pageOf(first)) : ""}${list || (first ? "" : `<p>No NBA stories in the last three days.</p>`)}${table(hurt, d.rows, visitor, d.all)}${brief.top ? "" : brief.missed ?? ""}${said(d.quotes ?? [])}`;
 }
 /** Above any story's size, so catching up never moves the page's first story down. */
 const TOP = 1000;

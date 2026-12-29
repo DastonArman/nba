@@ -102,7 +102,14 @@ ok(seats.length === 3 && seats[0].includes(artPath(183)) && seats[0].includes(he
 ok(seats.every((x) => x.includes('class="mc"') && /<a [^>]*href="https:/.test(x)) && seats[0].includes("<q>What else am I gonna wear? I’m KD, I’mma wear KDs.</q>") && seats[0].includes("<b>Kevin Durant</b>"), "his words as he said them, his mics, his name, and the article a tap away");
 const brief = { top: '<header class="dl"><h1>One idea</h1></header>', big: { id: null, at: 1, href: "/brief/off/2026-12-27", head: "The big one", why: "Why it matters" } }, whole = renderNews(d, now, true, brief);
 ok(["One idea", "What happened", 'id="nl"', "The big one", "What players said"].every((x, i, a) => whole.includes(x) && (!i || whole.indexOf(a[i - 1]) < whole.indexOf(x))) && !/Off the court|Smaller|class="lead"|<h1 class="nh"/.test(whole) && open.includes('<h1 class="nh"') && !/[^/]brief\b/i.test(whole), "The Daily Lion, what happened in one list, quotes; without a Daily Lion the big story is the page's heading");
-ok(!renderNews({ ...d, lead: undefined }, now, true, { ...brief, big: { ...brief.big, id: rows[0].id } }).includes(`>${rows[0].title}<`), "the story with a page of its own isn't listed twice");
+{ // Dec 29 2026: one trade from two sources, the second saved as "other"
+  const t = { ...stories[5], id: 901, title: "Wizards To Trade Anthony Davis To Warriors", kind: "trade" as const, size: 85, happened: true, names: ["anthony davis"], firstAt: now.toISOString(), itemIds: [] }, two = { ...t, id: 902, title: "Wizards Ship Anthony Davis to Warriors for Package Involving Draymond Green", kind: "other" as const, size: 30 }, ids = (l: BigStory[]) => newsRows(l, items, () => null, now).map((r) => r.id).join();
+  ok(ids([t, two]) === "901" && ids([two]) === "902" && ids([t, { ...two, title: "Anthony Davis Buys A Restaurant" }]) === "901,902", "a trade told twice is listed once, another story about the same man stays", ids([t, two]));
+}
+{ // Dec 29 2026: the page written up at 7 AM stood over a bigger trade, under a headline that was no longer true
+  const later = rows.find((r) => r !== rows[0] && !r.game)!, h = renderNews({ ...d, hurt: [], lead: rows[0].id }, now, true, { ...brief, big: { ...brief.big, id: later.id } });
+  ok(!h.includes("The big one") && h.split('href="/brief/off/2026-12-27"').length === 2 && h.indexOf('class="nr') < h.indexOf('href="/brief/off/'), "the story with a page of its own is listed once, with its newest headline, in its own place, and opens that page");
+}
 let hurtRows: HurtRow[] = [];
 { // his pick "Sorted", with the stories of Dec 28 2026
   const base = { what: "", court: "on" as const, rumor: false, size: 40, rank: 0, team: "Mavs", game: null, link: "https://x.test/a", source: H, experts: [] as string[], at: "2026-12-28T20:00:00Z" };
