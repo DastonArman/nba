@@ -1,7 +1,7 @@
 /** Face ID sign-in, without a phone: a made-up authenticator that signs as a real one does, and every way of lying about it. Run: npm run test:passkey */
 import { createHash, createSign, generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
 import { accountRoutes } from "../src/account";
-import { friendOf, sessionUser, setPassword, startSession } from "../src/auth";
+import { checkLogin, friendOf, sessionUser, setPassword, startSession } from "../src/auth";
 import { FACE_JS, faceAccount, faceButton, faceLogin, faceName, faceSite, facesOf, rawSig } from "../src/passkey";
 import { spendDb } from "./fixtures/spend-db";
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", m, x); } };
@@ -71,8 +71,30 @@ async function main() {
   await new Promise((r) => setTimeout(r, 1100)); await setPassword(env, "daston", "daston-pass-2"); ok(!(await who(before.jar)) && !(await facesOf(env, "daston")).length && !(await who((await signIn(b.k)).jar)), "a new password ends his keys and his sign-ins"); ok((await send("/account/face/add", made(newKey(), open.j.challenge), half, { me: D })).s === 400, "and a key being added at that moment"); ok((await facesOf(env, "deanna")).length === 1, "Deanna's stays");
   for (let i = 0; i < 10; i++) await setUp(D, "daston-pass-2"); ok((await facesOf(env, "daston")).length === 10 && (await setUp(D, "daston-pass-2")).s.s === 400, "ten at most");
 
+  // ---- what happens in between ----
+  // `meanwhile` holds the first statement that matches, does something else, and then lets it go on
+  const meanwhile = async <T>(re: RegExp, then: () => Promise<unknown>, go: () => Promise<T>): Promise<T> => {
+    const { prepare, batch } = env.DB; let armed = true, inBatch = false; const now = async () => { if (armed) { armed = false; await then(); } }, back = () => { env.DB.prepare = prepare; env.DB.batch = batch; };
+    env.DB.prepare = (q: string) => { const st = prepare.call(env.DB, q); if (!re.test(q) || !armed) return st; inBatch = true; const bind = st.bind.bind(st); st.bind = (...a: unknown[]) => { const b = bind(...a), run = b.run.bind(b); b.run = async () => { await now(); return run(); }; return b; }; return st; };
+    env.DB.batch = async (l: unknown[]) => { if (inBatch && armed) { inBatch = false; await now(); } return batch.call(env.DB, l); };
+    try { const r = await go(); if (armed) throw new Error("nothing was held"); return r; } finally { back(); }
+  };
+  let pw = "daston-pass-2"; const change = async () => { pw += "x"; await setPassword(env, "daston", pw); }; await change();
+  { const jar: Jar = {}, s = await send("/account/face/start", { now: pw }, jar, { me: D }), r = await meanwhile(/^INSERT INTO passkeys/, change, () => send("/account/face/add", made(newKey(), s.j.challenge), jar, { me: D })); ok(r.s === 400 && !(await facesOf(env, "daston")).length, "a password changed while a key is being saved: the key isn't", r.j); }
+  { const c = await setUp(D, pw), r = await meanwhile(/^INSERT INTO sessions/, change, () => signIn(c.k)); ok(r.s === 403 && !(await who(r.jar)) && !(await all("SELECT 1 FROM sessions WHERE who = 'daston'")).length, "a password changed halfway through a Face ID sign-in: no sign-in", r.s); }
+  { const c = await setUp(D, pw), r = await meanwhile(/^INSERT INTO sessions/, async () => { for (const f of await facesOf(env, "daston")) await send("/account/face/remove", { ref: f.ref }, {}, { me: D }); }, () => signIn(c.k)); ok(r.s === 403 && !(await who(r.jar)), "nor when its key is removed halfway", r.s); }
+  { const r = new Request(`${S}/login`, { headers: { "cf-connecting-ip": "10.9.9.9" } }), l = await checkLogin(env, r, "daston", pw), c = l.ok ? await meanwhile(/^INSERT INTO sessions/, change, () => startSession(r, env, "home", "daston", { hash: l.hash })) : []; ok(c === null, "nor halfway through one with the old password", l); }
+  { const k = newKey(); k.id = Buffer.concat([k.id.subarray(0, 19), Buffer.from([0])]); await setUp(D, pw, {}, k); const jar: Jar = {}, s = await send("/account/face/start", { now: "deanna-pass-1" }, jar, { me: W }), d = made(k, s.j.challenge), odd = d.id.slice(0, -1) + "B"; ok(Buffer.from(odd, "base64url").equals(k.id) && odd !== d.id && (await send("/account/face/add", { ...d, id: odd }, jar, { me: W })).s === 400, "a key can't be filed twice by spelling its name another way"); }
+
+  // ---- a flood from everywhere ----
+  { await env.DB.prepare("DELETE FROM passkey_starts").run(); const hit = await Promise.all(Array.from({ length: 700 }, (_, i) => send("/login/face/start", {}, {}, { ip: `172.16.${i >> 8}.${i & 255}` }))); ok(hit.filter((r) => r.s === 200).length === 300 && (await all("SELECT COUNT(*) n FROM passkey_starts"))[0].n === 300, "300 tries in all from places that never signed in, however many there are");
+    const r = new Request(`${S}/login`, { headers: { "cf-connecting-ip": "192.0.2.7" } }); await checkLogin(env, r, "daston", pw); ok((await send("/login/face/start", {}, {}, { ip: "192.0.2.7" })).s === 200, "a place one of the two signed in from before still gets one"); ok((await setUp(D, pw)).r.s === 200, "and setting it up still works");
+    ok(!/SCAN passkey_starts/.test(JSON.stringify(await all("EXPLAIN QUERY PLAN DELETE FROM passkey_starts WHERE at < 5"))), "clearing old tries never reads the whole table"); await env.DB.prepare("DELETE FROM passkey_starts").run(); }
+  { const jar: Jar = {}, big = "x".repeat(30_000); await send("/login/face/start", {}, jar); ok((await send("/login/face", { id: big }, jar)).s === 403 && (await send("/account/face/start", { now: { toString: 1 } }, {}, { me: D })).s === 403, "a huge or odd body is refused, not an error"); }
+  { for (let i = 0; i < 25; i++) await startSession(new Request(S), env, "friend", "v:f:many"); ok((await all("SELECT COUNT(*) n FROM sessions WHERE who = 'v:f:many'"))[0].n === 20, "a friend's newest 20 sign-ins are kept"); }
+
   // ---- the pages ----
-  { const ask = async (path: string, me = D) => { const r = new Request(S + path, { headers: { "user-agent": "iPhone" } }); return accountRoutes(r, env, new URL(r.url), me); }, h = await (await ask("/account/face"))!.text(); ok(h.includes("<h1>Face ID</h1>") && (h.match(/data-drop="/g) ?? []).length === 10 && !h.includes(b64(b.k.id)), "his page lists his devices and shows no key"); ok((await (await ask("/account"))!.text()).includes('href="/account/face"'), "with a row on Account"); }
+  { const ask = async (path: string, me = D) => { const r = new Request(S + path, { headers: { "user-agent": "iPhone" } }); return accountRoutes(r, env, new URL(r.url), me); }, h = await (await ask("/account/face"))!.text(); ok(h.includes("<h1>Face ID</h1>") && (h.match(/data-drop="/g) ?? []).length === (await facesOf(env, "daston")).length && !h.includes(b64(b.k.id)), "his page lists his devices and shows no key"); ok((await (await ask("/account"))!.text()).includes('href="/account/face"'), "with a row on Account"); }
   ok(!/innerHTML|eval\(/.test(FACE_JS), "the script writes no HTML");
   console.log(`passkey: ${n - fails}/${n} ok`); process.exit(fails ? 1 : 0);
 }

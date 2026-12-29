@@ -75,6 +75,10 @@ import { pairPage } from "./pairpage";
 import { pairsTick } from "./pairs";
 import { storiesTick } from "./pairstories";
 import { withPage } from "./withpage";
+import { rimTick } from "./rim";
+import { rimPage } from "./rimpage";
+import { changedTick } from "./changed";
+import { changedPage } from "./changedpage";
 import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
 import { faceTick } from "./facegaps";
@@ -288,10 +292,10 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
-      const r = await checkLogin(env, req, uid, pw);
-      if (r.ok) return new Response(null, { status: 302, headers: [["location", "/"], ...set(await startSession(req, env, "home", uid))] });
+      const r = await checkLogin(env, req, uid, pw), cookies = r.ok ? await startSession(req, env, "home", uid, { hash: r.hash }) : null, err = r.ok ? "Wrong name or password." : r.reason; // null after a right password = it was changed that very moment
+      if (cookies) return new Response(null, { status: 302, headers: [["location", "/"], ...set(cookies)] });
       const open = await visitorsOpen(env, url), face = await faceButton(req, env, url);
-      return open && (await accountsOn(env)) ? signInPage({ pw: true, err: r.reason, who: uid, face }) : loginPage(r.reason, open, face);
+      return open && (await accountsOn(env)) ? signInPage({ pw: true, err, who: uid, face }) : loginPage(err, open, face);
     }
     if (url.pathname === "/logout") return new Response(null, { status: 302, headers: [["location", "/"], ...set(await endSession(req, env))] });
 
@@ -344,6 +348,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
     const pr = url.pathname.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return pairPage(env, pr[1], pr[2]);
     if (url.pathname === "/stats/with") return withPage(env);
+    if (url.pathname === "/stats/rim") return rimPage(env);
+    if (url.pathname === "/stats/changed") return changedPage(env);
     if (url.pathname === "/with") return Response.redirect(new URL("/stats/with", url).href, 302); // the address he was given before the page had its tile
     if (url.pathname === "/news") return newsPage(env, false);
     if (url.pathname === "/hurt") return hurtPage(env, false);
@@ -396,6 +402,8 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(breaksTick(env, seasonOf(new Date())).catch(caught("cron breaksTick")));
     ctx.waitUntil(normsTick(env, seasonOf(new Date())).catch(caught("cron normsTick")));
     ctx.waitUntil(pairsTick(env).then(() => storiesTick(env)).catch(caught("cron pairsTick")));
+    ctx.waitUntil(rimTick(env).catch(caught("cron rimTick")));
+    ctx.waitUntil(changedTick(env).catch(caught("cron changedTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
     ctx.waitUntil(weekTick(env).catch(caught("cron weekTick")));
     ctx.waitUntil(alertTick(env).catch(caught("cron alertTick")));

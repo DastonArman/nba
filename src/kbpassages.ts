@@ -2,7 +2,7 @@ import type { Env } from "./ingest";
 import { aiOf } from "./spend";
 import { enqueue, type Handler } from "./jobs";
 import { visibleCond } from "./kbchange";
-import { EMBED_MODEL, DIMS } from "./kbembed";
+import { EMBED_MODEL, DIMS, embedQuery } from "./kbembed";
 import { searchTerms } from "./ask";
 import { expandTerms } from "./contract";
 
@@ -72,17 +72,23 @@ export const PASSAGE_HANDLER: Handler = {
   },
 };
 
-let spkCache: { at: number; owners: Map<string, Set<string>> } | null = null;
+async function readSpeakers(env: Env): Promise<Map<string, Set<string>>> {
+  const rows = (await env.DB.prepare(`SELECT x.speaker FROM (SELECT speaker FROM segments WHERE speaker IS NOT NULL AND speaker NOT LIKE 'Guest%' GROUP BY speaker HAVING COUNT(*) >= 100) x WHERE EXISTS (SELECT 1 FROM segments sg CROSS JOIN items i ON i.id = sg.item_id WHERE sg.speaker = x.speaker AND ${await visibleCond(env, "i")})`).all<{ speaker: string }>()).results;
+  const owners = new Map<string, Set<string>>();
+  for (const r of rows) for (const t of r.speaker.toLowerCase().split(/\s+/)) if (t.length >= 4) { if (!owners.has(t)) owners.set(t, new Set()); owners.get(t)!.add(r.speaker); }
+  return owners;
+}
+let spkCache: { at: number; owners: Promise<Map<string, Set<string>>> } | null = null;
 /** Speakers named in a query by a unique first or last name token (e.g. "lowe", "nekias"), from speakers with 100+ turns and a live episode. Counted on the speaker index alone: joining every turn to its episode took 0.1 to 1.3 s, and an answer asks this eight times at once. */
 export async function speakersIn(env: Env, query: string): Promise<string[]> {
+  // the read itself is kept, not only its result: an answer's five searches start together, and each used to read every turn again
   if (!spkCache || Date.now() - spkCache.at > 600_000) {
-    const rows = (await env.DB.prepare(`SELECT x.speaker FROM (SELECT speaker FROM segments WHERE speaker IS NOT NULL AND speaker NOT LIKE 'Guest%' GROUP BY speaker HAVING COUNT(*) >= 100) x WHERE EXISTS (SELECT 1 FROM segments sg CROSS JOIN items i ON i.id = sg.item_id WHERE sg.speaker = x.speaker AND ${await visibleCond(env, "i")})`).all<{ speaker: string }>()).results;
-    const owners = new Map<string, Set<string>>();
-    for (const r of rows) for (const t of r.speaker.toLowerCase().split(/\s+/)) if (t.length >= 4) { if (!owners.has(t)) owners.set(t, new Set()); owners.get(t)!.add(r.speaker); }
-    spkCache = { at: Date.now(), owners };
+    const mine = { at: Date.now(), owners: readSpeakers(env) }; spkCache = mine;
+    mine.owners.catch(() => { if (spkCache === mine) spkCache = null; });
   }
+  const owners = await spkCache.owners;
   const out = new Set<string>();
-  for (const t of searchTerms(query)) { const o = spkCache.owners.get(t); if (o && o.size === 1) o.forEach((x) => out.add(x)); }
+  for (const t of searchTerms(query)) { const o = owners.get(t); if (o && o.size === 1) o.forEach((x) => out.add(x)); }
   return [...out];
 }
 
@@ -90,7 +96,7 @@ export interface PassageHit { passage_id: number; seg_id: number; text: string; 
 const like = (s: string) => `%${s.toLowerCase().replace(/[%_]/g, " ")}%`;
 
 /** Best passages for a query by keyword (bm25) and by meaning, each best first, restricted to visible turns. */
-export async function passageLists(env: Env, query: string, f: { show?: string; since?: string; speaker?: string }): Promise<{ kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[]; speakers: string[] }> {
+export async function passageLists(env: Env, query: string, f: { show?: string; since?: string; speaker?: string }, numbers?: Promise<number[] | null>): Promise<{ kw: PassageHit[]; vec: PassageHit[]; kwS: PassageHit[]; vecS: PassageHit[]; speakers: string[] }> {
   const speakers = f.speaker ? [] : await speakersIn(env, query);
   const vis = await visibleCond(env, "i");
   const where = [vis, "sg.kind != 'ad'"], args: unknown[] = [];
@@ -105,11 +111,10 @@ export async function passageLists(env: Env, query: string, f: { show?: string; 
     try { kw = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE passages_fts MATCH ? AND ${where.join(" AND ")} ORDER BY bm25(passages_fts) LIMIT 60`).bind(match, ...args).all<any>()).results.map((r) => ({ ...r, via: "kw" as const })); } catch { /* passages not migrated */ }
   }
   let vecs: PassageHit[] = [];
-  const ai = aiOf(env), vec = (env as any).VECW;
-  if (ai && vec) {
+  const vec = (env as any).VECW, at = vec ? await (numbers ?? embedQuery(env, query)) : null;
+  if (at) {
     try {
-      const e = await ai.run(EMBED_MODEL, { text: [query.slice(0, 500)] });
-      const res = await vec.query(e.data[0], { topK: 100, returnMetadata: "none" });
+      const res = await vec.query(at, { topK: 100, returnMetadata: "none" });
       const ids = (res.matches ?? []).map((m: any) => Number(String(m.id).slice(1))).filter((n: number) => n > 0);
       if (ids.length) {
         const rows = (await env.DB.prepare(`SELECT p.id passage_id, p.seg_id, p.text, sg.speaker ${from} WHERE p.id IN (SELECT value FROM json_each(?)) AND ${where.join(" AND ")}`).bind(JSON.stringify(ids), ...args).all<any>()).results;

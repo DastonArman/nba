@@ -10,16 +10,17 @@
  * - Which person a key belongs to comes from our own row, never from what the browser says.
  * - The signature counter is only logged when it goes backwards: keys synced between a person's own devices don't count reliably.
  */
-import { checkLogin, deviceOf, endPasskeys, network, passkeyTables, randomToken, sha256Hex, startSession, TOO_MANY, userById, type UserId } from "./auth";
+import { checkLogin, deviceOf, endPasskeys, network, passkeyTables, randomToken, sha256Hex, startSession, TOO_MANY, userById, USERS, type UserId } from "./auth";
 import type { Env } from "./ingest";
 
-const SITE = "dastonarman.com", COOKIE = "__Host-face", START_S = 300, PER_NET = 30, MOST = 10;
+const SITE = "dastonarman.com", COOKIE = "__Host-face", START_S = 300, PER_NET = 30, IN_ALL = 300, MOST = 10;
 const now = () => Math.floor(Date.now() / 1000);
 const cookie = (value: string, age: number) => `${COOKIE}=${value}; Max-Age=${age}; Path=/; HttpOnly; Secure; SameSite=Strict`;
 const reply = (body: object, status = 200, cookies: string[] = []) => { const r = Response.json(body, { status, headers: { "cache-control": "no-store" } }); for (const c of cookies) r.headers.append("set-cookie", c); return r; };
 const B64 = /^[\w-]+$/;
 /** Base64url to bytes, or null when it isn't that. */
 const bytes = (s: unknown, most = 4096): Uint8Array<ArrayBuffer> | null => { if (typeof s !== "string" || !B64.test(s) || s.length > most) return null; try { return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)); } catch { return null; } };
+const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.reduce((d, x, i) => d | (x ^ b[i]), 0) === 0;
 const sha = async (b: Uint8Array<ArrayBuffer>) => new Uint8Array(await crypto.subtle.digest("SHA-256", b));
 
@@ -32,20 +33,22 @@ export function faceSite(env: Pick<Env, "TEST_COPY">, url: URL): { origin: strin
 const handleOf = async (who: string) => (await sha256Hex(`passkey:${who}`)).slice(0, 43);
 
 // ---- one try, from start to finish ----
+// At most 30 starts in 5 minutes from one network, and 300 from everyone who has never signed in here from theirs: a flood can neither fill the table nor keep the two of us out.
 type Kind = "in" | "add";
 async function begin(req: Request, env: Env, kind: Kind, who: string | null): Promise<{ challenge: string; cookie: string } | null> {
   await passkeyTables(env); const id = randomToken(), challenge = randomToken(), t = now(), net = await network(req, env.SESSION_SECRET);
-  const r = await env.DB.prepare(`INSERT INTO passkey_starts (id, challenge, kind, who, net, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM passkey_starts WHERE net = ?5 AND at > ?6 - ${START_S}) < ${PER_NET}`)
+  const r = await env.DB.prepare(`INSERT INTO passkey_starts (id, challenge, kind, who, net, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM passkey_starts WHERE net = ?5 AND at > ?6 - ${START_S}) < ${PER_NET}
+      AND (?3 = 'add' OR (SELECT COUNT(*) FROM passkey_starts WHERE at > ?6 - ${START_S}) < ${IN_ALL} OR EXISTS (SELECT 1 FROM auth_tries WHERE who IN (${USERS.map((u) => `'${u.id}'`).join()}) AND net = ?5 AND ok = 1))`)
     .bind(await sha256Hex(id), challenge, kind, who, net, t).run();
   if (!r.meta.changes) return null;
   await env.DB.prepare("DELETE FROM passkey_starts WHERE at < ?").bind(t - 3600).run();
   return { challenge, cookie: cookie(id, START_S) };
 }
 /** The try this browser began, used up by asking: the same answer never counts twice, not even two at once. */
-async function finish(req: Request, env: Env, kind: Kind): Promise<{ challenge: string; who: string | null } | null> {
+async function finish(req: Request, env: Env, kind: Kind): Promise<{ id: string; challenge: string; who: string | null } | null> {
   const id = (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${COOKIE}=([\\w-]{43})(?:;|$)`))?.[1]; if (!id) return null;
   await passkeyTables(env);
-  return env.DB.prepare("UPDATE passkey_starts SET used = 1 WHERE id = ? AND kind = ? AND used = 0 AND at > ? RETURNING challenge, who").bind(await sha256Hex(id), kind, now() - START_S).first<{ challenge: string; who: string | null }>();
+  return env.DB.prepare("UPDATE passkey_starts SET used = 1 WHERE id = ? AND kind = ? AND used = 0 AND at > ? RETURNING id, challenge, who").bind(await sha256Hex(id), kind, now() - START_S).first<{ id: string; challenge: string; who: string | null }>();
 }
 
 /** What the browser and the device say happened, checked. Returns the signed bytes and the counter, or null. */
@@ -87,7 +90,14 @@ export async function dropFace(env: Env, who: string, ref: string): Promise<bool
 export { endPasskeys };
 
 const NOT_IT = "That didn’t work. Use your password.", AGAIN = "That took too long. Try again.", BUSY = "Too many tries. Wait 5 minutes.";
-const bodyOf = async (req: Request): Promise<Record<string, unknown>> => { if (Number(req.headers.get("content-length") ?? 0) > 20_000 || !(req.headers.get("content-type") ?? "").includes("application/json")) return {}; const d = await req.json().catch(() => null); return d && typeof d === "object" ? (d as Record<string, unknown>) : {}; };
+const text = (x: unknown) => (typeof x === "string" ? x : "");
+/** What our own page sent, never more than 20 KB of it, whatever the sender says about its size. */
+async function bodyOf(req: Request): Promise<Record<string, unknown>> {
+  if (!req.body || !(req.headers.get("content-type") ?? "").includes("application/json")) return {};
+  let all = "", n = 0; const to = new TextDecoder(), from = req.body.getReader();
+  for (;;) { const { done, value } = await from.read(); if (done) break; if ((n += value.length) > 20_000) { await from.cancel(); return {}; } all += to.decode(value, { stream: true }); }
+  try { const d = JSON.parse(all + to.decode()); return d && typeof d === "object" ? d : {}; } catch { return {}; }
+}
 
 /** Signing in, for someone who isn't: /login/face/start, then /login/face. One answer for every kind of failure, so it says nothing about which keys exist. Null = not one of these. */
 export async function faceLogin(req: Request, env: Env, url: URL): Promise<Response | null> {
@@ -102,18 +112,19 @@ export async function faceLogin(req: Request, env: Env, url: URL): Promise<Respo
   if (!a || !der || !userById(k.who) || (d.user && d.user !== (await handleOf(k.who)))) return no();
   if (!(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, await keyOf(bytes(k.spki)!), der, a.signed))) return no();
   if (k.count && a.count <= k.count) console.warn("face sign-in: a key's counter went backwards, which a copied key would do");
-  const r = await env.DB.prepare("UPDATE passkeys SET used_at = ?1, count = MAX(count, ?2) WHERE id = ?3").bind(now(), a.count, k.id).run(); if (!r.meta.changes) return no(); // removed while we looked
+  await env.DB.prepare("UPDATE passkeys SET used_at = ?1, count = MAX(count, ?2) WHERE id = ?3").bind(now(), a.count, k.id).run();
+  const cookies = await startSession(req, env, "home", k.who, { key: k.id }); if (!cookies) return no(); // removed while we looked
   await env.DB.prepare("INSERT INTO auth_tries (at, who, net, ok) VALUES (?,?,?,1)").bind(now(), k.who, await network(req, env.SESSION_SECRET)).run(); // a known network, as after a password (startTry)
-  return reply({ ok: true }, 200, [clear, ...(await startSession(req, env, "home", k.who))]);
+  return reply({ ok: true }, 200, [clear, ...cookies]);
 }
 
 /** Adding and removing, for the person signed in: /account/face/start (asks for the password), /account/face/add, /account/face/remove. Null = not one of these. */
 export async function faceAccount(req: Request, env: Env, url: URL, me: { id: string; name: string }): Promise<Response | null> {
   const act = url.pathname.match(/^\/account\/face\/(start|add|remove)$/)?.[1]; if (!act || req.method !== "POST") return null;
   const site = faceSite(env, url), d = await bodyOf(req); if (!site || !userById(me.id)) return reply({ error: NOT_IT }, 404);
-  if (act === "remove") return (await dropFace(env, me.id, String(d.ref ?? ""))) ? reply({ ok: true }) : reply({ error: "It was gone already." }, 404);
+  if (act === "remove") return (await dropFace(env, me.id, text(d.ref))) ? reply({ ok: true }) : reply({ error: "It was gone already." }, 404);
   if (act === "start") {
-    const pw = await checkLogin(env, req, me.id, String(d.now ?? "")); if (!pw.ok) return reply({ error: pw.reason === TOO_MANY ? TOO_MANY : "That’s not your password." }, 403);
+    const pw = await checkLogin(env, req, me.id, text(d.now)); if (!pw.ok) return reply({ error: pw.reason === TOO_MANY ? TOO_MANY : "That’s not your password." }, 403);
     const have = (await env.DB.prepare("SELECT id FROM passkeys WHERE who = ?").bind(me.id).all<{ id: string }>().catch(async () => { await passkeyTables(env); return { results: [] as { id: string }[] }; })).results;
     if (have.length >= MOST) return reply({ error: "That’s the most there can be. Remove one first." }, 400);
     const s = await begin(req, env, "add", me.id); if (!s) return reply({ error: BUSY }, 429);
@@ -123,9 +134,9 @@ export async function faceAccount(req: Request, env: Env, url: URL, me: { id: st
   if (!s) return no(AGAIN); if (s.who !== me.id) return no("Someone else is signed in now. Try again.");
   const auth = bytes(d.auth), id = bytes(d.id, 1400), spki = bytes(d.key, 400), a = await readAnswer(site, "webauthn.create", s.challenge, bytes(d.client), auth);
   // the device says which key it made; it has to be the one the browser hands over, and one we can check signatures with
-  if (!a || !auth || !id || id.length < 16 || !spki || !(auth[32] & 64) || auth.length < 55 + id.length || new DataView(auth.buffer).getUint16(53) !== id.length || !same(auth.subarray(55, 55 + id.length), id) || !(await keyOf(spki).catch(() => null))) return no("That didn’t work. Try again.");
-  const r = await env.DB.prepare(`INSERT INTO passkeys (id, ref, who, spki, count, device, made_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT COUNT(*) FROM passkeys WHERE who = ?3) < ${MOST} ON CONFLICT (id) DO NOTHING`)
-    .bind(d.id, randomToken(12), me.id satisfies string as UserId, d.key, a.count, deviceOf(req), now()).run();
+  if (!a || !auth || !id || id.length < 16 || d.id !== b64(id) || !spki || !(auth[32] & 64) || auth.length < 55 + id.length || new DataView(auth.buffer).getUint16(53) !== id.length || !same(auth.subarray(55, 55 + id.length), id) || !(await keyOf(spki).catch(() => null))) return no("That didn’t work. Try again.");
+  const r = await env.DB.prepare(`INSERT INTO passkeys (id, ref, who, spki, count, device, made_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT COUNT(*) FROM passkeys WHERE who = ?3) < ${MOST} AND EXISTS (SELECT 1 FROM passkey_starts WHERE id = ?8) ON CONFLICT (id) DO NOTHING`)
+    .bind(d.id, randomToken(12), me.id satisfies string as UserId, d.key, a.count, deviceOf(req), now(), s.id).run(); // the start is gone when the password was changed meanwhile (`endPasskeys`): then nothing may be added
   return r.meta.changes ? reply({ ok: true }, 200, [clear]) : no("This one is set up already.");
 }
 

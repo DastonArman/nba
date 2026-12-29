@@ -49,6 +49,7 @@ for (const t of ["Hoops Rumors Glossary: Starter Criteria", "Hoops Rumors Live C
 ok(read("Haynes: DeRozan's Future With Nuggets &#8216;In Question'", "DeMar DeRozan's future with the Nuggets is in question, Chris Haynes reports.")?.main[0] === "demar derozan", "a last name in the headline is settled by the first sentence");
 ok(judge("LeBron James Faces Bronny In Successful Return To L.A.").kind !== "injury", "a return to a city is not a return from injury");
 ok(judge("Raptors Rule Out Kawhi Leonard Another Week").lift[2] < 45, "one more week is not a long absence");
+ok(judge("Wizards Ship Anthony Davis to Warriors for Package Involving Draymond Green").kind === "trade" && judge("Wizards Send Anthony Davis To Warriors For Picks").kind === "trade" && judge("LeBron James Sends Message To Young Fans").kind !== "trade" && judge("Lakers Send Assistant To G League For Season").kind !== "trade", "shipping or sending a player for something is a trade");
 ok(judge("Clippers Trade Kawhi Leonard To Raptors").kind === "trade" && judge("Kings Acquire Zach LaVine").kind === "trade" && judge("Trade Rumors: Davis, Embiid").kind !== "trade", "trades");
 
 // Headlines the rule had not seen when it was written (archive pages of June, November and December 2026). It got two of 63 wrong, both fixed: "Another Week" and "Could Be Approved". Star weights were set by hand for that count; some names below are swapped for ones in this test's list.

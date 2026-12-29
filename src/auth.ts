@@ -54,14 +54,23 @@ export async function endSession(req: Request, env: Secrets, spent = 0): Promise
 }
 /** "iPhone" or "Mac", for the list of places someone is signed in. Only this word is kept: never an address, a place or the browser's full name. */
 export const deviceOf = (req: Request) => { const u = req.headers.get("user-agent") ?? ""; return ["iPhone", "iPad", "Android", "Mac", "Windows"].find((d) => u.includes(d)) ?? null; };
-/** Signs this browser in. Returns every cookie to set: the new one, and the ones that forget who was signed in before. */
-export async function startSession(req: Request, env: Secrets, kind: Kind, who: string): Promise<string[]> {
+/** What a sign-in rested on: the password's hash, or a Face ID key. */
+export type Proof = { hash: string } | { key: string };
+const FRIEND_PLACES = 20; // a friend's newest sign-ins that are kept
+/** Signs this browser in. Returns every cookie to set: the new one, and the ones that forget who was signed in before.
+ *  With `proof`, only if that password or key still counts at that very moment, checked in the statement that saves it: null when it was changed or removed meanwhile. */
+export async function startSession(req: Request, env: Secrets, kind: Kind, who: string): Promise<string[]>;
+export async function startSession(req: Request, env: Secrets, kind: Kind, who: string, proof: Proof): Promise<string[] | null>;
+export async function startSession(req: Request, env: Secrets, kind: Kind, who: string, proof?: Proof): Promise<string[] | null> {
   if (kind === "home" && !userById(who)) throw new Error("unknown user");
   const forget = await endSession(req, env, now()), token = randomToken(), t = now(); await table(env);
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at, device) VALUES (?1,?2,?3,?4,?4,?5,?6)").bind(await sha256Hex(token), kind, who, t, t + MAX_AGE, deviceOf(req)),
+  const id = await sha256Hex(token), still = !proof ? "" : "hash" in proof ? " WHERE EXISTS (SELECT 1 FROM chat_users WHERE id = ?3 AND hash = ?7)" : " WHERE EXISTS (SELECT 1 FROM passkeys WHERE who = ?3 AND id = ?7)";
+  const [made] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at, device) SELECT ?1,?2,?3,?4,?4,?5,?6${still}`).bind(id, kind, who, t, t + MAX_AGE, deviceOf(req), ...(proof ? ["hash" in proof ? proof.hash : proof.key] : [])),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
+    ...(kind === "friend" ? [env.DB.prepare(`DELETE FROM sessions WHERE kind = 'friend' AND who = ?1 AND id NOT IN (SELECT id FROM sessions WHERE kind = 'friend' AND who = ?1 ORDER BY (id = ?2) DESC, seen_at DESC LIMIT ${FRIEND_PLACES})`).bind(who, id)] : []),
   ]);
+  if (!made.meta.changes) return null;
   return [...forget.filter((c) => !c.startsWith(`${COOKIES[kind]}=`)), cookie(COOKIES[kind], token, MAX_AGE)];
 }
 /** Ends every sign-in of one person, on every device. */
@@ -181,6 +190,7 @@ export const passkeyTables = (env: Db) => once(env.DB, "passkeys", () => env.DB.
   env.DB.prepare("CREATE INDEX IF NOT EXISTS passkeys_who ON passkeys (who)"),
   env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_starts (id TEXT PRIMARY KEY, challenge TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('in','add')), who TEXT, net TEXT NOT NULL, at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)"),
   env.DB.prepare("CREATE INDEX IF NOT EXISTS passkey_starts_net ON passkey_starts (net, at)"),
+  env.DB.prepare("CREATE INDEX IF NOT EXISTS passkey_starts_at ON passkey_starts (at)"),
 ]));
 /** Every Face ID key of one person, and any they are in the middle of adding. */
 export async function endPasskeys(env: Db, who: string): Promise<void> { await passkeyTables(env); await env.DB.batch([env.DB.prepare("DELETE FROM passkeys WHERE who = ?").bind(who), env.DB.prepare("DELETE FROM passkey_starts WHERE who = ?").bind(who)]); }
@@ -190,19 +200,18 @@ export async function setPassword(env: Db, uid: string, pw: string): Promise<voi
   await ensureUsers(env);
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   await env.DB.prepare("INSERT OR REPLACE INTO chat_users (id, salt, hash, updated_at) VALUES (?,?,?,?)").bind(uid, salt, await pbkdf2(pw, salt), now()).run();
-  await Promise.all([endAll(env, "home", uid), endPasskeys(env, uid)]); // whoever else had got in is out, a Face ID key they added included
+  await endPasskeys(env, uid); await endAll(env, "home", uid); // whoever else had got in is out, a Face ID key they added included. Keys first: a sign-in that is halfway needs its key to finish
   for (const q of ["UPDATE oauth_tokens SET revoked = 1 WHERE family IN (SELECT family FROM oauth_people WHERE who = ?)", "DELETE FROM oauth_codes WHERE used = 0 AND code_hash IN (SELECT family FROM oauth_people WHERE who = ?)"]) // and the apps they connected
     await env.DB.prepare(q).bind(uid).run().catch((e) => { if (!/no such table/.test(String(e))) throw e; });
 }
 /** Checks one sign-in, on the sign-in page and where an app is connected. */
-export async function checkLogin(env: Secrets, req: Request, uid: string, pw: string): Promise<{ ok: boolean; reason?: string }> {
+export async function checkLogin(env: Secrets, req: Request, uid: string, pw: string): Promise<{ ok: true; hash: string } | { ok: false; reason: string }> {
   if (!userById(uid)) return { ok: false, reason: "Wrong name or password." };
   const id = await startTry(env, req, uid);
   if (id === null) return { ok: false, reason: TOO_MANY };
   const row = await env.DB.prepare("SELECT salt, hash FROM chat_users WHERE id = ?").bind(uid).first<{ salt: string; hash: string }>();
-  const ok = !!row && safeEqual(await pbkdf2(pw, row.salt), row.hash);
-  if (!ok) return { ok, reason: "Wrong name or password." };
+  if (!row || !safeEqual(await pbkdf2(pw, row.salt), row.hash)) return { ok: false, reason: "Wrong name or password." };
   await tryWorked(env, id);
-  return { ok };
+  return { ok: true, hash: row.hash };
 }
 export const hasPassword = async (env: Db, uid: string) => { await ensureUsers(env); return !!(await env.DB.prepare("SELECT 1 x FROM chat_users WHERE id = ?").bind(uid).first()); };

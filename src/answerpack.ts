@@ -75,11 +75,13 @@ export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g
 const ACCENTS: [string, string][] = [..."ćc čc çc šs şs žz ģg ğg ņn ñn ńn ūu üu úu öo óo ōo ée ēe áa āa äa íi īi ıi đd łl".split(" ")].map((p) => [p[0], p[1]]);
 export const FOLD_SQL = (col: string) => ACCENTS.reduce((q, [a, b]) => `REPLACE(${q},'${a}','${b}')`, col);
 const nameWords = (n: string) => n.split(/\s+/).filter((w) => !/^(jr|sr|ii|iii)\.?$/.test(w));
+/** Names like a pattern, most takes first. Each name is counted once and only then stripped of accents: stripping all 92,000 rows took 0.4 s a time, two or three times for each player asked about, and every other read of an answer stood in line behind it (2.4 s of a real one, Dec 29 2026). MATERIALIZED keeps SQLite from undoing that. */
+const ENTITIES_SQL = `WITH e AS MATERIALIZED (SELECT entity, COUNT(*) n FROM position_entities GROUP BY entity) SELECT entity, n FROM e WHERE ${FOLD_SQL("entity")} LIKE ? AND entity NOT LIKE '% (unsure)' ORDER BY n DESC LIMIT 60`;
 /** The stored spelling with the most takes, plus its other spellings ("darian peterson" for Darryn Peterson). */
 export async function resolveSubject(qk: Q, name: string, kind: "player" | "team"): Promise<Named | null> {
   if (kind === "team") { const e = name.toLowerCase(); return { name, kind, entity: e, entities: [e, e.endsWith("trail blazers") ? "blazers" : e.split(" ").pop()!] }; }
   const n = fold(name).replace(/[%_]/g, "").trim(), w = nameWords(n); const known = await keyFor(qk, name); if (!known && (n.length < 3 || !w.length)) return null;
-  const last = w[w.length - 1] ?? n, find = async (pat: string): Promise<{ entity: string; f: string; n: number }[]> => (await qk(`SELECT entity, COUNT(*) n FROM position_entities WHERE ${FOLD_SQL("entity")} LIKE ? AND entity NOT LIKE '% (unsure)' GROUP BY entity ORDER BY n DESC LIMIT 60`, [pat])).map((r) => ({ entity: r.entity, f: fold(r.entity), n: r.n }));
+  const last = w[w.length - 1] ?? n, find = async (pat: string): Promise<{ entity: string; f: string; n: number }[]> => (await qk(ENTITIES_SQL, [pat])).map((r) => ({ entity: r.entity, f: fold(r.entity), n: r.n }));
   const direct = known ? [] : await find(`%${n}%`), whole = direct.filter((r) => ` ${r.f} `.includes(` ${n} `));
   // a full name has to match as written or by sound; a single name goes to whoever is discussed most
   let main = known ? { entity: known.key, f: fold(known.name), n: 1 } : w.length > 1 ? whole.find((r) => r.f === n) ?? whole[0] : whole[0];
@@ -89,7 +91,7 @@ export async function resolveSubject(qk: Q, name: string, kind: "player" | "team
   // other spellings of a confirmed person, to search the transcripts with
   if (known) for (const r of await qk("SELECT spelling FROM name_spellings WHERE key = ? AND instr(spelling, ' ')", [known.key])) e.push(r.spelling);
   if (mw.length > 1) {
-    const sameFirst = await find(`${mw[0]} %`), sameLast = await find(`%${ml}%`), all = [...sameFirst, ...sameLast];
+    const [sameFirst, sameLast] = await Promise.all([find(`${mw[0]} %`), find(`%${ml}%`)]), all = [...sameFirst, ...sameLast];
     for (const r of known ? [] : all) { const x = nameWords(r.f); if (x.length < 2) continue; const xl = x[x.length - 1];
       // same last name and the same-sounding first name, or the same first name and a long last name off by a letter or two (never Jokic and Jovic)
       if ((xl === ml && sound(x[0]) === sound(mw[0])) || (x[0] === mw[0] && ml.length >= 7 && letters(xl, ml) <= 2)) e.push(r.entity); }
@@ -212,7 +214,8 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const before = iso(new Date(Date.parse(start) - 45 * DAY)), movers = plan.change ? named.filter((s) => s.kind === "player" && !s.staff) : [], sides = plan.change ? named.filter((s) => s.kind === "team") : [];
   // searches: the strong rerank only on the first query, cheap order on the rest
   const person = plan.kind === "didhe" ? plan.people[0] : undefined;
-  const searches = tick("search", Promise.all(plan.queries.map((q, i) => d.search(q, { since, speaker: person, strong: i === 0 }).catch(() => []))));
+  const found: { seg: number; quote?: string }[][] = plan.queries.map(() => []), firstRound = plan.queries.map((q, i) => d.search(q, { since, speaker: person, strong: i === 0 }).catch(() => []).then((hits) => { found[i] = hits; }));
+  const searches = tick("search", Promise.all(firstRound)), quickOnes = Promise.all(d.more && firstRound.length > 1 ? firstRound.slice(1) : firstRound);
   const counts = tick("counts", Promise.all(named.map((s) => countMentions(d, s, start, d14, R, plan.topic, plan.wide))));
 
   // News that just broke: the report itself, whoever already talked about a deal like it, and whoever has since. They go first, so nothing else takes their place.
@@ -367,15 +370,22 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   })()) : Promise.resolve();
 
   const stats = tick("stats", statNotes(plan, named, leagueWide, d, notes, roster, lately));
-  const [found, subjects] = await Promise.all([searches, counts, perSubject, pool, stats, topical, own, off]) as [{ seg: number; quote?: string }[][], Subject[], void, void, void, void, void, void];
+  const [, subjects] = await Promise.all([quickOnes, counts, perSubject, pool, stats, topical, own, off]);
+
+  // The second round: the first searches were written before anything was read. It is written while the first search is still being ranked by the slow model (2 s, at times 8): what it reads is one line of each of the 60 best finds, and those ten hits are the only ones it may miss
+  const second = d.more ? (async () => {
+    const byScore = [...wants, ...found.flatMap((hits, qi) => hits.filter((h) => !wants.some((x) => x.seg === h.seg)).map((h, i) => ({ seg: h.seg, quote: h.quote, why: `search: ${plan.queries[qi]}`, score: 5.5 - i * 0.35 })))].sort((a, b) => b.score - a.score);
+    const sum = new Map(briefs.map((p) => [p.seg, `${cleanSpeaker(p.speaker)}, ${p.d}: ${p.summary}`])), lines = byScore.map((w) => sum.get(w.seg) ?? (w.quote && w.why.startsWith("search") ? `(found by search) ${w.quote}` : "")).filter(Boolean);
+    const m = await tick("more", d.more!([...new Set(lines)]).catch(() => ({ queries: [] as string[], usd: 0 })));
+    return { m, hits: m.queries.length ? await tick("search2", Promise.all(m.queries.map((q) => d.search(q, { since, speaker: person, strong: false }).catch(() => [])))) : [] };
+  })() : null;
+  await searches;
   found.forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${plan.queries[qi]}`, score: 5.5 - i * 0.35 }); } }));
 
-  // The second round: the first searches were written before anything was read
   let more: AnswerPack["more"];
-  if (d.more) {
-    const sum = new Map(briefs.map((p) => [p.seg, `${cleanSpeaker(p.speaker)}, ${p.d}: ${p.summary}`])), lines = [...wants].sort((a, b) => b.score - a.score).map((w) => sum.get(w.seg) ?? (w.quote && w.why.startsWith("search") ? `(found by search) ${w.quote}` : "")).filter(Boolean);
-    const m = await tick("more", d.more([...new Set(lines)]).catch(() => ({ queries: [] as string[], usd: 0 }))); let added = 0;
-    if (m.queries.length) (await tick("search2", Promise.all(m.queries.map((q) => d.search(q, { since, speaker: person, strong: false }).catch(() => []))))).forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { added++; used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${m.queries[qi]}`, score: 6 - i * 0.35 }); } })); // a little over the first round's: these were asked for by name
+  if (second) {
+    const { m, hits: again } = await second; let added = 0;
+    again.forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { added++; used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${m.queries[qi]}`, score: 6 - i * 0.35 }); } })); // a little over the first round's: these were asked for by name
     more = { ...m, added };
   }
 
