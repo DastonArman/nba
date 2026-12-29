@@ -11,6 +11,8 @@ export interface PlayerGame { night: string; min: number; pts: number; reb: numb
 
 const FINISHED = "g.status='ok' AND g.phase='regular' AND g.season=?1", BOX_RUNS_HIGH = 1.0245; // used only for a team PBPStats hasn't counted yet
 
+/** A team's color on its charts: the one ESPN gave for its newest game. Null when it can't be read, and the chart is drawn in the site's own ink. */
+export const teamColor = async (qk: Q, espn: string): Promise<string | null> => { try { const r = await qk(["home", "away"].map((s) => `SELECT json_extract(facts,'$.${s}.color') color, night FROM game_reports WHERE status = 'ok' AND json_extract(facts,'$.${s}.id') = ?1`).join(" UNION ALL ") + " ORDER BY night DESC LIMIT 1", [espn]); return r[0]?.color ?? null; } catch (e) { console.warn("no team color:", String(e).slice(0, 200)); return null; } };
 /** Every team's games in order, by ESPN abbreviation. `pace` = possessions a game from PBPStats, by the same abbreviation. */
 export async function teamGames(qk: Q, season: string, pace: Map<string, number>): Promise<Map<string, TeamGame[]>> {
   const out = new Map<string, TeamGame[]>();

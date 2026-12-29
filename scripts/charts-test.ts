@@ -10,6 +10,7 @@ import { fontFile, FONT_PATH } from "../src/font";
 import { nav, page } from "../src/ui";
 
 let fails = 0, n = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { fails++; console.log("FAIL", m); } };
+{ let e = ""; try { new Function(STRIP_JS); } catch (x) { e = String(x); } ok(!e, `the tap script runs: ${e}`); } // a stray bracket in it stopped every script on the Ask page (Dec 29 2026, caught before it went live)
 const NAME: Record<string, string> = { ATL: "Hawks", BKN: "Nets", BOS: "Celtics", CHA: "Hornets", CHI: "Bulls", CLE: "Cavs", DAL: "Mavs", DEN: "Nuggets", DET: "Pistons", GS: "Warriors", HOU: "Rockets", IND: "Pacers", LAC: "Clippers", LAL: "Lakers", MEM: "Grizzlies", MIA: "Heat", MIL: "Bucks", MIN: "Wolves", NO: "Pelicans", NY: "Knicks", OKC: "Thunder", ORL: "Magic", PHI: "76ers", PHX: "Suns", POR: "Blazers", SA: "Spurs", SAC: "Kings", TOR: "Raptors", UTAH: "Jazz", WSH: "Wizards" };
 const KEYS = "off def net threepct threerate rimrate orb drb tov otov opp3 opp3rate opprim opprimpct".split(" ") as Metric[];
 const T = fs.readFileSync("scripts/fixtures/team-numbers-dec26.txt", "utf8").trim().split(";").map((r) => { const [a, ...v] = r.trim().split(","); return { a, v: Object.fromEntries(KEYS.map((k, i) => [k, +v[i]])) as Record<Metric, number> }; });

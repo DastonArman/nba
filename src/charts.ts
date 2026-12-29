@@ -89,8 +89,10 @@ export const STRIP_CSS = `.ls{container-type:inline-size;max-width:560px;margin:
 ${STRIP_WIDTHS.map((w, i) => `@container ${i ? `(min-width:${w}px)` : ""}${i && STRIP_WIDTHS[i + 1] ? " and " : ""}${STRIP_WIDTHS[i + 1] ? `(max-width:${STRIP_WIDTHS[i + 1] - 0.01}px)` : ""}{.ls svg:nth-child(${i + 1}){display:block}}`).join("")}`;
 
 /** A tap on or near a dot names that team in place of the subject; the same tap again, or one on empty space, puts the subject back. Nothing moves; the class names carry "ls-" because the site already uses .pick and .on. */
-export const STRIP_JS = `for(const l of document.querySelectorAll(".ls"))l.addEventListener("click",e=>{const s=e.target.closest("svg");if(!s)return;const o=s.querySelector(".ls-o"),W=s.viewBox.baseVal.width;let b=null,d=26;for(const c of s.querySelectorAll("circle")){const r=c.getBoundingClientRect(),q=Math.hypot(r.x+r.width/2-e.clientX,r.y+r.height/2-e.clientY);if(q<d){d=q;b=c}}
-s.querySelector(".ls-n")?.remove();o?.classList.remove("ls-o");s.classList.remove("ls-t");if(!b||b===o)return;b.classList.add("ls-o");s.classList.add("ls-t");const t=document.createElementNS(s.namespaceURI,"text");t.setAttribute("class","f ls-n");t.setAttribute("y",18);t.textContent=b.dataset.t;s.append(t);const w=t.getComputedTextLength();t.setAttribute("x",Math.max(0,Math.min(W-w,b.cx.baseVal.value-w/2)))});`;
+export const STRIP_TAP = `const stripTap=e=>{const s=e.target.closest(".ls svg");if(!s)return;const o=s.querySelector(".ls-o"),W=s.viewBox.baseVal.width;let b=null,d=26;for(const c of s.querySelectorAll("circle")){const r=c.getBoundingClientRect(),q=Math.hypot(r.x+r.width/2-e.clientX,r.y+r.height/2-e.clientY);if(q<d){d=q;b=c}}
+s.querySelector(".ls-n")?.remove();o?.classList.remove("ls-o");s.classList.remove("ls-t");if(!b||b===o)return;b.classList.add("ls-o");s.classList.add("ls-t");const t=document.createElementNS(s.namespaceURI,"text");t.setAttribute("class","f ls-n");t.setAttribute("y",18);t.textContent=b.dataset.t;s.append(t);const w=t.getComputedTextLength();t.setAttribute("x",Math.max(0,Math.min(W-w,b.cx.baseVal.value-w/2)))};`;
+/** For charts on the page from the start. Where one arrives later (chat), put `stripTap` on what holds it. */
+export const STRIP_JS = `${STRIP_TAP}for(const l of document.querySelectorAll(".ls"))l.addEventListener("click",stripTap);`;
 
 
 // ---------- a trend ----------
