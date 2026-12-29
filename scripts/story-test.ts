@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
 import { gameText } from "../src/gamenotes";
 import { buildStory, draftTrouble, finish, flowLines, pickClips, playerLines, readStory, readyAt, shadeOf, STORY_CAP_USD, STORY_DDL, storySchema, storyTick, writeStory, type Draft, type Notes } from "../src/gamestory";
-import { lastNight, nightResults, plainKey } from "../src/gamestoryview";
+import { lastNight, nightResults, plainKey, rankWords } from "../src/gamestoryview";
 import { parsePlays, stints } from "../src/livewhy";
 import { gamePage, nightPage, renderGame } from "../src/live";
 
@@ -73,7 +73,9 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
     ok(plainKey({ id: "", side: "away", effect: "helped", key: "+18", detail: "" }, r, "Nickeil Alexander-Walker").big === "UTAH +18", "a long name gets the team's short code, so the row stays on one line on a phone");
     ok(["41 pts", "11 reb", "1 ast", "6 TO", "2 of 13", "4 of 9 3s", "9 of 10 FT"].map((x) => k(x)).join("; ") === "41 points; 11 rebounds; 1 assist; 6 turnovers; 2 of 13 shots; 4 of 9 threes; 9 of 10 free throws", "every other big number says what it counts"); }
   { const m = r.players.find((p) => p.full === "Lauri Markkanen")!, one = (stat: string, detail: string) => finish({ ...good, players: [{ name: m.full, effect: "helped", stat, detail }] }, [], notes, r)!.players[0].key;
-    ok(one("assists", `Had ${m.ast} assists.`) === `${m.pts} pts` && one("points", `Scored ${m.pts} points.`) === `${m.fgm} of ${m.fga}` && one("points", "Hit the big shots.") === `${m.pts} pts`, "the big number never repeats the line beside it"); }
+    ok(one("assists", `Had ${m.ast} assists.`) === `${m.pts} pts` && one("points", `Scored ${m.pts} points.`) === `${m.fgm} of ${m.fga}` && one("points", "Hit the big shots.") === `${m.pts} pts`, "the big number never repeats the line beside it");
+    ok(one("shooting", `Scored ${m.pts} on ${m.fgm}-of-${m.fga} shooting.`) !== `${m.fgm} of ${m.fga}`, "nor when the line writes it with hyphens (McDaniels, Dec 28 2026)");
+    ok(rankWords("Boston ranks 8 of 30 in rebounds and 1 of 30 in threes. Tatum made 8 of 30 shots. It ranks 3rd of 30.") === "Boston ranks 8th of 30 in rebounds and 1st of 30 in threes. Tatum made 8 of 30 shots. It ranks 3rd of 30.", "a rank reads as a rank, and shots stay shots"); }
   { set("game_story", "preview"); const get = async (p: Promise<Response>) => (await p).text(), [shut, peek, night, list] = await Promise.all([get(gamePage(env, r.id)), get(gamePage(env, r.id, { peek: true })), get(nightPage(env, r.night, true)), lastNight(env, "2026-12-25", true)]);
     ok(!/How it was won/.test(shut) && /Why Utah won/.test(shut) && /How it was won/.test(peek) && peek.includes(`/api/live/game/${r.id}?story=1`), "the real page shows it in preview only when asked, and keeps asking on refresh");
     ok(night.includes(`/game/${r.id}?story=1`) && /<b>Jazz<\/b><strong>127</.test(night) && /class="gl"/.test(night) && /Wed, Dec 23/.test(list) && (await lastNight(env, "2026-12-25")) === "", "the night's page and the list under tonight's games"); set("game_story", "on"); }

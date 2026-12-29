@@ -34,6 +34,11 @@ m = await tick({ site: 503 }); ok("two in a row is", /not answering/.test(m[0]?.
 t += 3 * H; m = await tick(); ok("a stopped schedule is noticed", /background work has stopped/.test(m[0]?.text)); await site(); await tick();
 t += 25 * H; await site(); m = await tick(); ok("a late backup is noticed", m.length === 1 && (m[0].text.match(/did not finish/g) ?? []).length === 3, JSON.stringify(m));
 await backup(dayOf(t)); await tick();
+const failing = (tries) => r2.put("state/failing-nba-kb.json", JSON.stringify({ day: dayOf(t), tries, error: "Error: table floor_games: no such column: rowid" }));
+await failing(2); ok("a backup that failed twice is not mailed yet", (await tick()).length === 0);
+await failing(3); m = await tick(); ok("three times is, with the table's name", m.length === 1 && /nba-kb keeps failing/.test(m[0].subject) && /floor_games/.test(m[0].text), JSON.stringify(m));
+t += 28 * H; await site(); m = await tick(); ok("and the same database is not mailed again as late", m.length === 1 && (m[0].text.match(/did not finish/g) ?? []).length === 2 && !/nba-kb did not/.test(m[0].text), JSON.stringify(m));
+await r2.delete("state/failing-nba-kb.json"); await backup(dayOf(t)); await tick();
 
 // errors: tail stamps them with the real clock, so the checks use it too
 const ev = (o) => ({ scriptName: "nba-kb", outcome: "ok", logs: [], exceptions: [], ...o }), log = (...message) => ({ level: "error", message, timestamp: 0 });

@@ -1,10 +1,12 @@
-import { days, getJson, putJson, DATABASES, type Env } from "./backup";
+import { days, failingKey, getJson, putJson, DATABASES, type Env, type Failing } from "./backup";
 import { sha } from "./dump";
 
 /** The alarm. It runs outside the site, so it still works when the site does not. It mails once when something new breaks, and reminds every 3 days while it lasts.
  *  Three sources: errors the Workers log (tail), the site's own checks (kb_report watch:latest), and what only an outsider can see: the site is down, its schedule stopped, a backup is late. */
 const REPEAT_MS = 3 * 864e5, SEEN_MS = 7 * 864e5, H = 3600e3, SITE = "https://dastonarman.com/";
 /** Uncaught errors are mailed at once. An error the code caught and logged is mailed the third time in a day: one-off network blips are not news. */
+/** A backup is tried every 10 minutes: three failures in one morning are mailed, with the reason, hours before it counts as late. */
+const TRIES = 3;
 const TIMES = { crash: 1, logged: 3 };
 /** A script error on Daston's or Deanna's phone (src/phone.ts): always a bug of ours, so it is mailed the first time. */
 const PHONE = /^On a phone, /;
@@ -60,6 +62,8 @@ export async function problems(env: Env, st: State, t: number, get: typeof fetch
   } catch (e) { out.push({ key: "db_down", text: "The site's database could not be read.", detail: String(e).slice(0, 300) }); }
   for (const n of Object.keys(DATABASES)) {
     const last = (await days(env.BACKUPS, n)).pop();
+    const f = (await getJson<Failing>(env.BACKUPS, failingKey(n)))?.v;
+    if (f && f.tries >= TRIES) { out.push({ key: `backup_failing:${n}`, text: `The nightly backup of ${n} keeps failing. The last good one is ${last ? `from ${last}` : "missing"}.`, detail: f.error }); continue; }
     if (last && t - Date.parse(last + "T09:00:00Z") > 27 * H) out.push({ key: `backup_late:${n}`, text: `The nightly backup of ${n} did not finish. The last good one is from ${last}.` });
   }
   return out;
