@@ -1,0 +1,25 @@
+// Face ID in a real browser against a local copy: set it up, sign in with it, lose it to a new password. Chromium's own pretend authenticator stands in for the phone.
+// Setup as in chat-test.mjs with the local copy running. Then: node scripts/passkey-check.mjs
+import { execSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { launch } from "./browser.mjs";
+const BASE = process.env.BASE ?? "http://localhost:8799", SHOTS = process.env.SHOTS; if (!/^http:\/\/localhost:/.test(BASE)) throw new Error("local only");
+let fails = 0, n = 0; const ok = (c, m, x = "") => { n++; if (!c) { fails++; console.error("FAIL", m, x); } };
+const sql = (q) => { writeFileSync("/tmp/pk.sql", q + ";"); return JSON.parse(execSync("python3 scripts/local-sql.py /tmp/pk.sql", { encoding: "utf8" })); };
+const setPw = (password) => fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: "Bearer testingest", "content-type": "application/json" }, body: JSON.stringify({ user: "daston", password }) });
+await setPw("daston-pass-1"); sql("DELETE FROM auth_tries"); sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('visitors','on')");
+const b = await launch(), errs = [], c = await b.newContext({ viewport: { width: 390, height: 780 }, reducedMotion: "reduce", serviceWorkers: "block", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1" }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => { if (!/ViewTransition opt-in/.test(e)) errs.push(String(e)); });
+p.on("console", (m) => { if (/Content Security Policy|Permissions/.test(m.text())) errs.push(m.text()); });
+const cdp = await c.newCDPSession(p); await cdp.send("WebAuthn.enable"); const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+const shot = async (k) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${k}.png` }); }, keys = async () => (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials, faceIn = async () => { await p.goto(`${BASE}/login?pw=1`); await p.click("#fc"); };
+const byPassword = async (pw) => { await p.goto(`${BASE}/login?pw=1`); await p.fill("[name=pw]", pw); await p.keyboard.press("Enter"); await p.waitForURL(`${BASE}/`); };
+await p.goto(`${BASE}/login`); ok(!(await p.locator("#fc").count()), "not offered before anyone has it"); await byPassword("daston-pass-1");
+await p.goto(`${BASE}/account`); await shot("account"); await p.click(".er:has-text('Face ID')"); await p.locator("h1", { hasText: "Face ID" }).waitFor(); await shot("face-none");
+await p.click("button.wd"); ok(/Type your password/.test(await p.textContent(".fine")), "it asks for the password"); await p.fill("[name=now]", "nope"); await p.click("button.wd"); await p.locator(".fine.bad").waitFor(); ok(!(await keys()).length, "a wrong password makes no key"); await shot("face-wrong");
+await p.fill("[name=now]", "daston-pass-1"); await p.click("button.wd"); await p.locator("[data-drop]").waitFor(); ok((await keys()).length === 1, "set up"); await shot("face-on");
+await p.fill("[name=now]", "daston-pass-1"); await p.click("button.wd"); await p.locator(".fine.bad").waitFor(); ok(/set up already/.test(await p.textContent(".fine")), "the same phone isn't added twice", await p.textContent(".fine"));
+await p.goto(`${BASE}/logout`); await p.goto(`${BASE}/login`); await p.locator("#fc").waitFor(); await shot("login"); await p.click("#fc"); await p.waitForURL(`${BASE}/`); await p.goto(`${BASE}/account`); ok((await p.textContent("h1")) === "Daston", "Face ID signs him in");
+await p.goto(`${BASE}/logout`); await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false }); await faceIn(); await p.waitForTimeout(600); ok(new URL(p.url()).pathname === "/login" && (await p.goto(`${BASE}/account`)) && !/Daston<\/h1>/.test(await p.content()), "another face doesn't"); await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+await setPw("daston-pass-2"); sql("DELETE FROM auth_tries"); await byPassword("daston-pass-2"); await p.goto(`${BASE}/account`); ok(/Off/.test(await p.textContent(".er:has-text('Face ID')")), "a new password turns it off");
+await p.goto(`${BASE}/logout`); sql("INSERT INTO passkeys (id,ref,who,spki,made_at) VALUES ('x','x','deanna','x',1)"); await faceIn(); await p.locator("#fcs.bad").waitFor(); ok(/Use your password/.test(await p.textContent("#fcs")), "and the old key says to use the password"); await shot("login-old-key"); sql("DELETE FROM passkeys"); sql("DELETE FROM jobs_settings WHERE key='visitors'");
+ok(!errs.length, "no script error and nothing blocked", errs.join("\n")); console.log(`passkey in a browser: ${n - fails}/${n} ok`); await b.close(); process.exit(fails ? 1 : 0);

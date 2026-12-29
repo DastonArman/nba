@@ -175,13 +175,22 @@ export const tryWorked = (env: Db, id: number) => env.DB.batch([
   env.DB.prepare("UPDATE auth_tries SET ok = 1 WHERE id = ?").bind(id),
   env.DB.prepare("DELETE FROM auth_tries WHERE at < ?").bind(Math.floor(Date.now() / 1000) - KEEP_S),
 ]);
+/** Face ID keys and the tries that lead to them (src/passkey.ts). Here because a new password has to end them. */
+export const passkeyTables = (env: Db) => once(env.DB, "passkeys", () => env.DB.batch([
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, ref TEXT NOT NULL UNIQUE, who TEXT NOT NULL, spki TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, device TEXT, made_at INTEGER NOT NULL, used_at INTEGER)"),
+  env.DB.prepare("CREATE INDEX IF NOT EXISTS passkeys_who ON passkeys (who)"),
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_starts (id TEXT PRIMARY KEY, challenge TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('in','add')), who TEXT, net TEXT NOT NULL, at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)"),
+  env.DB.prepare("CREATE INDEX IF NOT EXISTS passkey_starts_net ON passkey_starts (net, at)"),
+]));
+/** Every Face ID key of one person, and any they are in the middle of adding. */
+export async function endPasskeys(env: Db, who: string): Promise<void> { await passkeyTables(env); await env.DB.batch([env.DB.prepare("DELETE FROM passkeys WHERE who = ?").bind(who), env.DB.prepare("DELETE FROM passkey_starts WHERE who = ?").bind(who)]); }
 export async function setPassword(env: Db, uid: string, pw: string): Promise<void> {
   if (!userById(uid)) throw new Error("unknown user");
   if (pw.length < 8 || pw.length > 200) throw new Error("password must be 8-200 characters");
   await ensureUsers(env);
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   await env.DB.prepare("INSERT OR REPLACE INTO chat_users (id, salt, hash, updated_at) VALUES (?,?,?,?)").bind(uid, salt, await pbkdf2(pw, salt), now()).run();
-  await endAll(env, "home", uid);
+  await Promise.all([endAll(env, "home", uid), endPasskeys(env, uid)]); // whoever else had got in is out, a Face ID key they added included
   for (const q of ["UPDATE oauth_tokens SET revoked = 1 WHERE family IN (SELECT family FROM oauth_people WHERE who = ?)", "DELETE FROM oauth_codes WHERE used = 0 AND code_hash IN (SELECT family FROM oauth_people WHERE who = ?)"]) // and the apps they connected
     await env.DB.prepare(q).bind(uid).run().catch((e) => { if (!/no such table/.test(String(e))) throw e; });
 }

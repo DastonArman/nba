@@ -14,7 +14,7 @@
 import { LION_CSS, lionAsleep } from "./lion";
 
 /** Pages this can swap in. The rest (sign in, admin, shared answers) load normally. */
-export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|hurt|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+|pair\/\d+-\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|password|devices|friends(?:\/[\w-]{16})?))?)?$/;
+export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news|hurt|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+|pair\/\d+-\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|password|face|devices|friends(?:\/[\w-]{16})?))?)?$/;
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer. */
 const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
 

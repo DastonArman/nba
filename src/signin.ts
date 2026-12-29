@@ -6,6 +6,7 @@
 import { iconPath, NAME } from "./appicon";
 import { TOO_MANY, USERS } from "./auth";
 import { PERSON_JS } from "./chatui";
+import type { Face } from "./passkey";
 import { back, esc, nav, page } from "./ui";
 
 /** Google's own mark, in its own colors: their rules for this button ask for it. */
@@ -58,11 +59,11 @@ export async function invited(res: Response, card: "invited" | "full" | "ended")
 
 const SHIM = "const when=(t,e,f)=>t.addEventListener(e,f);", top = (h1: string, more = "") => `<div class="wel"><img class="lg" src="${iconPath(180)}" alt=""><h1>${h1}</h1>${more}<div class="dn">`;
 /** The sign-in page once friends have accounts. `pw` = Daston and Deanna's way in, behind a small link. */
-export function signInPage(o: { pw?: boolean; err?: string; who?: string } = {}): Response {
+export function signInPage(o: { pw?: boolean; err?: string; who?: string; /** Face ID, for those who set it up (src/passkey.ts) */ face?: Face | null } = {}): Response {
   const css = WIDE_CSS + WEL_CSS, link = NAME;
   if (o.err === TOO_MANY) return page("Sign in", `${top("Too many tries", "<p>Wait 15 minutes, then try again.</p>")}<a class="wd" href="/">Look around</a></div></div>`, { css, link, status: 429 });
   if (!o.pw) return page("Sign in", `${top(`Sign in to ${NAME}`)}${googleButton("page")}<a class="lk" href="/login?pw=1">Use a password</a><a class="lk" href="/privacy">Privacy</a></div></div>`, { css, link, script: `${SHIM}${signJs(false)}` });
-  return page("Sign in", `${top(`Sign in to ${NAME}`)}<form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}"${(o.who ? o.who === u.id : !i) ? " checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password" autofocus required>${o.err ? `<p class="bad" role="alert">${esc(o.err)}</p>` : ""}<button class="wd">Sign in</button></form><a class="lk" href="/login">Continue with Google</a></div></div>`, { css, link });
+  return page("Sign in", `${top(`Sign in to ${NAME}`)}${o.face?.html ?? ""}<form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}"${(o.who ? o.who === u.id : !i) ? " checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password"${o.face ? "" : " autofocus"} required>${o.err ? `<p class="bad" role="alert">${esc(o.err)}</p>` : ""}<button class="wd${o.face ? " lt" : ""}">${o.face ? "Use the password" : "Sign in"}</button></form><a class="lk" href="/login">Continue with Google</a></div></div>`, { css, link, script: o.face?.script });
 }
 
 /** What we keep about a friend, in plain words. Google's sign-in needs a page like this that opens for everyone (read Dec 29 2026), so it doesn't wait for the accounts switch. Every line is checked against the code: change it when what we keep changes. No contact address, because that is Daston's to give. */

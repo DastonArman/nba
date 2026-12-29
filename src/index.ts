@@ -24,6 +24,7 @@ export { ChatRun } from "./chatrun";
 import { alertRoute, alertTick, sawGame } from "./alerts";
 import { askPage, historyPage, questionPage, sharedPage } from "./chatui";
 import { accountRoutes } from "./account";
+import { faceButton, faceLogin } from "./passkey";
 import { accountsOn } from "./people";
 import { privacyPage, signInPage } from "./signin";
 import { sharedRun } from "./share";
@@ -283,13 +284,14 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 
     if (url.pathname === FONT_PATH) return fontFile();
     const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? (await offlineFile(env, url.pathname)) : null; if (af) return af;
+    if (url.pathname.startsWith("/login/face")) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await faceLogin(req, env, url)); if (r) return r; }
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
       const r = await checkLogin(env, req, uid, pw);
       if (r.ok) return new Response(null, { status: 302, headers: [["location", "/"], ...set(await startSession(req, env, "home", uid))] });
-      const open = await visitorsOpen(env, url);
-      return open && (await accountsOn(env)) ? signInPage({ pw: true, err: r.reason, who: uid }) : loginPage(r.reason, open);
+      const open = await visitorsOpen(env, url), face = await faceButton(req, env, url);
+      return open && (await accountsOn(env)) ? signInPage({ pw: true, err: r.reason, who: uid, face }) : loginPage(r.reason, open, face);
     }
     if (url.pathname === "/logout") return new Response(null, { status: 302, headers: [["location", "/"], ...set(await endSession(req, env))] });
 
@@ -302,7 +304,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (!user) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)); if (wait) return (req.headers.get("accept") ?? "").includes("text/html") ? emptyPage("One moment", `<h1>One moment</h1><p class="sub">That was a lot of pages at once. Try again in a minute.</p>`, 429) : wait; }
     if (url.pathname === "/api/phone") return phoneRoute(req, env, user?.id ?? null); // before the visitor rules: a sign-in page can break too
     if (!user && (await visitorsOpen(env, url))) return visitorRoutes(req, env, ctx, url);
-    if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
+    if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage("", false, await faceButton(req, env, url));
 
     if (url.pathname === "/api/chat" && req.method === "POST") return askRoute(req, env, ctx, user);
     const answer = await answerRoutes(req, env, url, user); if (answer) return answer;
