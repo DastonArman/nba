@@ -9,7 +9,7 @@ import { backOn } from "../src/newshurt";
 import { hurtTap } from "../src/hurtcard";
 import { hurtOn } from "../src/hurtlist";
 import { renderBoard } from "../src/live";
-import { renderNews } from "../src/news";
+import { renderPart } from "../src/news";
 import { renderRead } from "../src/livepre";
 
 let n = 0, fails = 0; const ok = (c: boolean, name: string, got?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", name, got === undefined ? "" : JSON.stringify(got)); } };
@@ -55,7 +55,7 @@ ok(d.men.every((m) => isHurt(m.c!)), "nobody real is dropped", d.men.filter((m) 
   ok(/His page/.test(mine) && /Ask about it/.test(mine) && !own.includes("His page") && own.includes("bone bruise"), "his page is one tap away, except on it; a name finds him too"); ok(mine.includes("is considered day-to-day") && !theirs.includes("is considered day-to-day"), "a visitor never gets ESPN's sentence"); ok(tap(999999, "x") === "x" && tap(undefined, "x") === "x", "somebody not on the list stays text");
   const read = { v: 3, verdict: "", season: [], watch: [], players: [], takes: [], regulars: [], at: now.toISOString(), out: [{ side: "home", name: "Stephen Curry", avail: "out", what: "knee", regular: true, reported: null, since: "new" }] } as any; ok(renderRead(read, { home: team("9", "GS"), away: team("24", "SA") } as any, false, undefined, false, tap).includes("<h3>Stephen Curry</h3>"), "during a game his name in the list opens it");
   const story = { id: 5, title: "Curry has a bone bruise", what: "", court: "on", rumor: false, size: 40, rank: 0, team: "Warriors", kind: "injury", game: null, link: "https://x.test/a", source: "Hoops Rumors", experts: [], at: now.toISOString(), head: "Curry has only a bone bruise", why: "He is day to day." }, man = d.men.find((m) => m.pid === 163)!;
-  const n = renderNews({ rows: [{ ...story, id: 4, title: "Another" }, story], checked: +now / 1000, hurt: [{ pid: 163, espn: "3975", name: "Stephen Curry", team: "9", back: "Day to day", rec: "4-10", story: 5, man }] } as any, now, true); ok(/<h3>Stephen Curry<\/h3>[\s\S]*only a bone bruise[\s\S]*Last played[\s\S]*Read the article/.test(n), "on News his card has the injury and the story about him");
+  const n = renderPart("hurt", { rows: [{ ...story, id: 4, title: "Another" }, story], checked: +now / 1000, hurt: [{ pid: 163, espn: "3975", name: "Stephen Curry", team: "9", back: "Day to day", rec: "4-10", story: 5, man }] } as any, now, true); ok(/<h3>Stephen Curry<\/h3>[\s\S]*only a bone bruise[\s\S]*Last played[\s\S]*Read the article/.test(n), "on News his card has the injury and the story about him");
 }
 { // the Davis trade, Dec 29 2026: ESPN's real notes
   const T: [string, string, string, boolean][] = [

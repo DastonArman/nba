@@ -43,7 +43,7 @@ ok((await ask(null, { question: "who is best?" })).status === 401 && !(await pas
 set({ visitors: "on" });
 
 // 2. open: what a stranger sees
-for (const p of ["/", "/ask", "/games", "/brief", "/brief/off", "/news", "/hurt", "/stats", "/stats/teams", "/stats/players", "/stats/awards", "/history", "/login"]) { const r = await go(p), t = await r.text(); ok((r.status === 200 || (p === "/stats/awards" && r.status === 404)) /* no odds saved locally */ && r.headers.get("x-robots-tag")?.includes("noindex"), `${p} opens, and stays out of search engines`, r.status); ok(!t.includes("/account") && !/PRIVATEKEY|\/item\//.test(t), `${p} has no private links`); }
+for (const p of ["/", "/ask", "/games", "/brief", "/brief/off", "/news", "/news/happened", "/news/hurt", "/news/said", "/hurt", "/stats", "/stats/teams", "/stats/players", "/stats/awards", "/history", "/login"]) { const r = await go(p), t = await r.text(); ok((r.status === 200 || (p === "/stats/awards" && r.status === 404)) /* no odds saved locally */ && r.headers.get("x-robots-tag")?.includes("noindex"), `${p} opens, and stays out of search engines`, r.status); ok(!t.includes("/account") && !/PRIVATEKEY|\/item\//.test(t), `${p} has no private links`); }
 ok((await html("/")).includes("Sign in") && (await html("/ask")).includes('id="go"') && !/<button[^>]*data-tap/.test(await html("/")), "a stranger can ask and can sign in");
 const secretItem = sql(`SELECT id FROM items WHERE title = 'Private episode ${uid}'`)[0].id, h = await ask(daston, { question: "Private question of the house " + uid, mode: "quick" }, "198.51.100.7");
 ok(h.done && longest(h.raw) > 300, "Daston asks as before, nothing is cut", h.raw?.slice(-200));
