@@ -27,9 +27,9 @@ const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v 
   const bare = poster({ pid: 999999, team: 5 }, 92);
   ok(bare === poster({ pid: null, team: "5" }, 92, true, true) && bare.includes(POSTER_COLORS[5][1]) && bare.includes(POSTER_COLORS[5][0]) && !bare.includes("/f/") && bare.length < 1100 && !hasPoster(undefined) && !hasPoster("toString" as any), "until he is drawn: his team's jersey, no file to fetch", bare.length);
   ok(standing(999999, "#111111", 262) === "", "the large one stays empty");
-  const man = (pid: number, min: number, five = 0) => ({ pid, espn: String(pid), name: "", team: "1", min, five });
-  const g = gapsOf([man(94, 900, 5), man(-1, 120), man(-2, 700), man(-3, 90), man(-4, 10, 1), man(-5, 600, 2)], hasPoster);
-  ok(g.missing.map((x) => x.pid).join() === "-5,-2,-4,-1" && g.of === 5 && g.drawn === 1, "the list of missing faces: best fives and minutes first, nobody who has one, nobody who hardly plays", g);
+  const man = (pid: number, min: number, five = 0, out = 0) => ({ pid, espn: String(pid), name: "", team: "1", min, five, out });
+  const g = gapsOf([man(94, 900, 5), man(-1, 120), man(-2, 700), man(-3, 90), man(-4, 10, 1), man(-5, 600, 2), man(-6, 0, 0, 1)], hasPoster);
+  ok(g.missing.map((x) => x.pid).join() === "-5,-2,-4,-1,-6" && g.of === 6 && g.drawn === 1, "the list of missing faces: best fives and minutes first, a man out hurt all season too, nobody who has one, nobody who hardly plays", g);
   // public/ is open to anyone: nothing but these pictures and the rule that lets a phone keep them
   const open = (fs.readdirSync("public", { recursive: true }) as string[]).filter((f) => fs.statSync("public/" + f).isFile()).map((f) => "/" + f).sort(), want = [...ids.flatMap((id) => [artPath(id), artPath(id, true)]), "/_headers"].sort();
   ok(open.join() === want.join(), "public/ holds the posters and nothing else", open.filter((f) => !want.includes(f)));
