@@ -1,0 +1,324 @@
+{
+ "_": "Every outside source of data: what we may do with it and how to swap or cut it. Checked by scripts/sources.mjs in npm test. money: fine = may be sold as it is; buy = its owner sells a license; ask = no terms that allow it, so permission first; replace = its terms forbid it, so another source.",
+ "sources": [
+  {
+   "id": "espn",
+   "name": "ESPN",
+   "gives": "Schedule, live scores, box scores, every play, win chance, injuries, rosters, season award odds (his Mac reads those)",
+   "hosts": [
+    "site.api.espn.com",
+    "sports.core.api.espn.com",
+    "www.espn.com"
+   ],
+   "rows": [
+    "espn"
+   ],
+   "kept": "stats database: players, teams, coaches, injury_latest, injury_history, box_days, past_days, game_plays, stat_rows and stat_latest with source 'espn'. Worked out from it: shot_*, game_reports, floor_*, season award odds, saved pages in kb_report",
+   "money": "replace",
+   "terms": [
+    {
+     "says": "Personal, noncommercial use only; no scripts, no scraping, no use with AI tools (Disney's US terms of May 24 2024, read in a copy kept by a third party)",
+     "url": "https://toolongdidnotread.it/companies/national-geographic/terms/v/20260729_rev01",
+     "read": "2026-12-29"
+    }
+   ],
+   "instead": "BALLDONTLIE: $39.99 a month for NBA with live box scores, plays, injuries, lineups and odds. Its terms (updated Dec 20 2026) allow paid apps and resale, but say any permission from the league is ours to get. Not checked: whether its plays have shot spots, which the shot model and shot charts need. SportsDataIO sells display rights too; price only by quote.",
+   "insteadUrls": [
+    "https://nba.balldontlie.io/",
+    "https://www.balldontlie.io/terms",
+    "https://sportsdata.io/help/data-rights-and-licensing-questions"
+   ],
+   "without": "No site. It is the one source everything stands on, so it is replaced, never cut. Ids of games, teams and players on pages are ESPN's: a new source needs a table from its ids to these."
+  },
+  {
+   "id": "pbpstats",
+   "name": "PBPStats",
+   "gives": "Season totals for players and teams back to 2000-01, lineups, which teams a player was on",
+   "hosts": [
+    "api.pbpstats.com",
+    "www.pbpstats.com"
+   ],
+   "rows": [
+    "pbpstats"
+   ],
+   "kept": "stats database: stat_rows, stat_latest and snapshots with source 'pbpstats', lineup_latest, player_teams. Worked out from it: season_marks, team_marks, rankings and pages in kb_report",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "No terms found for PBPStats itself. Its numbers are counted from NBA.com's play-by-play, and NBA.com's terms (July 13 2026) allow statistics for news or private, noncommercial use only, never in a full, regularly updated statistics database without consent",
+     "url": "https://www.nba.com/terms",
+     "read": "2026-12-29"
+    }
+   ],
+   "instead": "Ask its owner. Or count this season from bought plays; past seasons would have to be bought too.",
+   "without": "Player and team pages lose their numbers, places and every past season; the team rankings lose offense and defense."
+  },
+  {
+   "id": "dunksandthrees",
+   "name": "Dunks & Threes (EPM)",
+   "gives": "EPM: points a player adds per 100 possessions",
+   "hosts": [
+    "dunksandthrees.com"
+   ],
+   "rows": [
+    "dunksandthrees"
+   ],
+   "kept": "stats database: stat_rows, stat_latest and snapshots with source 'dunksandthrees'. Worked out from it: the EPM places in season_marks, stats:people and what a player is worth in kb_report",
+   "money": "buy",
+   "terms": [
+    {
+     "says": "Current values may be shown on a free site, with credit. No table of the whole league, no scraping. A license is needed once anyone pays; it starts at $1,500 a year",
+     "url": "https://dunksandthrees.com/data-use",
+     "read": "2026-12-29"
+    }
+   ],
+   "instead": "Its commercial license. The same numbers arrive another way: only getting them in stats/src/epm.ts changes.",
+   "without": "Best players (/stats/players) is empty and a player's page loses his three places. Stars, injury cost and team strength go on with DARKO alone: on Dec 29 2026, for 296 regulars, what a player is worth stayed within 0.2 points a game for half of them (1.8 at most), and 27 of the top 30 were the same.",
+   "picks": [
+    "Dec 9 2026: read the free page once a night, knowing its terms, over the paid ways",
+    "Dec 29 2026: /stats/players stays open to people who aren't signed in"
+   ]
+  },
+  {
+   "id": "darko",
+   "name": "DARKO",
+   "gives": "DPM: a second rating of what a player adds",
+   "hosts": [
+    "darko.app"
+   ],
+   "rows": [
+    "darko"
+   ],
+   "kept": "stats database: stat_rows, stat_latest and snapshots with source 'darko'. Worked out from it: what a player is worth in kb_report",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "Its about page states no terms. It offers its table as a download, and says it is built from Basketball-Reference, NBA.com and PBPStats",
+     "url": "https://darko.app/about",
+     "read": "2026-12-29"
+    }
+   ],
+   "instead": "Ask its makers, or cut it.",
+   "without": "Stars, injury cost and team strength go on with EPM alone. If EPM goes too, nobody is rated and those three stop meaning anything: keep one."
+  },
+  {
+   "id": "odds-api",
+   "name": "The Odds API",
+   "gives": "Each team's chance to win the title",
+   "hosts": [
+    "api.the-odds-api.com"
+   ],
+   "rows": [],
+   "kept": "title_odds",
+   "money": "fine",
+   "terms": [
+    {
+     "says": "Showing its data on a site or in an app is allowed, for money too, and so is keeping it. Not as a data feed for others",
+     "url": "https://the-odds-api.com/terms-and-conditions.html",
+     "read": "2026-12-29"
+    }
+   ],
+   "instead": "Nothing to replace; a busier site may need a paid plan.",
+   "without": "The Title list goes from the team rankings."
+  },
+  {
+   "id": "youtube",
+   "name": "YouTube Data API",
+   "gives": "Titles of videos fans watch, for off-court answers",
+   "hosts": [
+    "www.googleapis.com",
+    "www.youtube.com"
+   ],
+   "rows": [],
+   "kept": "yt_videos, yt_names (gone within 30 days)",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "Its developer policies apply. Not read for selling yet",
+     "url": "https://developers.google.com/youtube/terms/developer-policies",
+     "read": null
+    }
+   ],
+   "instead": "Read the policies first.",
+   "without": "Off-court answers miss what is only on YouTube."
+  },
+  {
+   "id": "shows",
+   "name": "Podcasts and video shows",
+   "gives": "Transcripts, takes and quotes behind Ask, the brief and expert ratings",
+   "hosts": [
+    "feeds.megaphone.fm"
+   ],
+   "rows": [
+    "whisper",
+    "whisper-fast-ctc"
+   ],
+   "kept": "library: items, segments, passages, positions, position_quotes and topic_blocks, by items.source_id; the raw transcripts in the bucket nba-kb-asr; both search indexes",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "Each show owns its words. None has been asked. Visitors get at most 25 of a show's words in a row, 120 in an answer (src/shortquotes.ts)",
+     "url": null,
+     "read": null
+    }
+   ],
+   "instead": "Each show's permission, one at a time. Every row knows its show, so one that says no can be taken out alone.",
+   "without": "Ask answers from numbers and news only."
+  },
+  {
+   "id": "paid-newsletters",
+   "name": "Paid newsletters and paid audio (Zach Lowe, TrueHoop, Dunc'd On Prime)",
+   "gives": "The same, from what Daston pays for",
+   "hosts": [],
+   "rows": [
+    "email"
+   ],
+   "kept": "as for shows; Dunc'd On Prime (audio) sits among the shows by name",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "Bought for one reader. The terms of each haven't been read",
+     "url": null,
+     "read": null
+    }
+   ],
+   "instead": "Permission, or cut. The first to go if the site ever opens wide.",
+   "without": "Ask loses some of its best evidence."
+  },
+  {
+   "id": "hoopsrumors",
+   "name": "Hoops Rumors",
+   "gives": "Trades, signings and injuries as they are reported",
+   "hosts": [
+    "www.hoopsrumors.com"
+   ],
+   "rows": [
+    "hoopsrumors-rss"
+   ],
+   "kept": "library: items and passages by items.source_id; stories, story_items",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "No terms for its feed found. The page shows our own words and a link",
+     "url": null,
+     "read": null
+    }
+   ],
+   "instead": "Ask, or link only.",
+   "without": "News is slower and thinner."
+  },
+  {
+   "id": "frontofficesports",
+   "name": "Front Office Sports",
+   "gives": "Business news",
+   "hosts": [
+    "frontofficesports.com"
+   ],
+   "rows": [
+    "fos-rss"
+   ],
+   "kept": "library, as Hoops Rumors",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "Not read",
+     "url": null,
+     "read": null
+    }
+   ],
+   "instead": "Ask, or cut.",
+   "without": "Little changes."
+  },
+  {
+   "id": "bluesky",
+   "name": "Bluesky",
+   "gives": "Posts by reporters, and injury notes (In Street Clothes)",
+   "hosts": [
+    "bsky.app",
+    "public.api.bsky.app"
+   ],
+   "rows": [
+    "bluesky",
+    "bluesky-rss",
+    "insider-news"
+   ],
+   "kept": "library, as Hoops Rumors",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "Not read. A post belongs to its author",
+     "url": null,
+     "read": null
+    }
+   ],
+   "instead": "Link to posts instead of keeping them.",
+   "without": "Some news arrives later."
+  },
+  {
+   "id": "talkbasket",
+   "name": "TalkBasket",
+   "gives": "What coaches and players said after games",
+   "hosts": [
+    "www.talkbasket.net"
+   ],
+   "rows": [],
+   "kept": "stats database: game_quotes, quote_days",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "No terms for its feed found. robots.txt allowed AI use on Dec 25 2026",
+     "url": null,
+     "read": null
+    }
+   ],
+   "instead": "Ask, or cut.",
+   "without": "What players said goes from News; game stories lose the coach."
+  },
+  {
+   "id": "wikidata",
+   "name": "Wikidata",
+   "gives": "Who a name is",
+   "hosts": [
+    "query.wikidata.org"
+   ],
+   "rows": [],
+   "kept": "names",
+   "money": "fine",
+   "terms": [
+    {
+     "says": "Its data is in the public domain (CC0). From general knowledge, not read again",
+     "url": null,
+     "read": null
+    }
+   ],
+   "instead": "Nothing to replace.",
+   "without": "Fewer names place themselves."
+  }
+ ],
+ "notData": {
+  "www.w3.org": "SVG's name, not an address we read",
+  "dastonarman.com": "us",
+  "nba-kb.nba-kb-sh4q6.workers.dev": "us",
+  "run": "our own Durable Object",
+  "claude.ai": "sign-in for the connector",
+  "claude.com": "sign-in for the connector",
+  "challenges.cloudflare.com": "the check that a visitor is a person",
+  "web.push.apple.com": "sends alerts",
+  "ntfy.sh": "sends alarms",
+  "api.anthropic.com": "a model",
+  "generativelanguage.googleapis.com": "a model"
+ },
+ "proofLinks": [
+  "en.wikipedia.org",
+  "www.nhl.com",
+  "www.p3.md",
+  "intheno.substack.com",
+  "muckrack.com",
+  "seanpatrickgriffin.net",
+  "podcasts.apple.com",
+  "www.basketball-reference.com",
+  "www.si.com",
+  "www.nba.com",
+  "www.cbssports.com"
+ ]
+}

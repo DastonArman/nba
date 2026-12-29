@@ -10,6 +10,7 @@ Two features that show the same fact call the same code. Before computing a numb
 | --- | --- |
 | Team season numbers (offense, defense, turnovers, rebounding, shot shares) | `teamNumbers` in `stats/src/teamnums.ts` |
 | A speaker's rating | `ratingsFrom` + `personKey` in `src/answerpack.ts` (never match `person` by exact name: transcripts drop "Jr.") |
+| Where data comes from: what each source's terms allow, who sells a license, what replaces it, what breaks without it | `docs/sources.json` (Daston, Dec 29 2026: build for a few friends, "but I want to architecture as if it could" be sold). `node scripts/sources.mjs` lists it, `show <id>` names the files that touch one. A new source goes there first, or `npm test` fails; save its rows under its own `source` name, so they can be taken out alone. Read a source in one place and turn it into our own shape there. Don't build anything else for selling until he asks |
 | Which team a player is on | `players.team_espn_id` in the stats database (never typed into a prompt) |
 | The players a list of one team's best or worst may hold, with minutes, points and EPM ("Top 10 Raptors") | `rosterOf` in `src/answerpack.ts` |
 | A finished game: score, team comparison, reasons, big games, margin over time | `readReport` / `findReports` in `src/gamereport.ts` (saved once when it ends; the `GameReport` comment explains the fields) |
@@ -155,6 +156,7 @@ Every part has a row in `docs/parts.json`: how good it is, what was looked at, w
 - `scripts/week-test.ts`: which nights get a ball on a real week, who may be back by then (add each note it reads wrong), and that a tap days ahead never changes tonight.
 - `scripts/gamenow-test.ts`: what home says about a game in progress and where it puts it. Add each game it gets wrong.
 - `scripts/alerts-test.ts`: what rings, for whom, once, and that an iPhone can read what is sent. Add each alert that shouldn't have rung.
+- `scripts/sources.mjs check`: the code uses no source of data that isn't in `docs/sources.json`.
 - `scripts/parts.mjs check`: every source file and page has a row in `docs/parts.json`.
 - `scripts/hurtlist-test.ts`: the full injury list on a real night: everyone once, in the right group, who isn't really hurt, and one injury listed ten times is one injury. Add each note it reads wrong.
 - `scripts/story-test.ts`: a written explanation can't hold a number, name or quote its notes don't.

@@ -68,6 +68,10 @@ const main = async () => {
   const f = await findStars(qs, noon), is = (t: string) => f.teams[t]?.map((s) => `${s.short} ${s.playing}`).join();
   ok(is("9") === "Steph playing" && is("16") === "Ant out" && is("13") === "Luka doubtful", `Dec 27 as ESPN had it: ${JSON.stringify(f.teams)}`);
   ok(is("27") === "AD maybe", "a note about yesterday's game says nothing about today");
+  { // practice run for taking EPM out (docs/sources.json): with DARKO alone the same men are stars
+    db.exec("CREATE TEMP TABLE kept AS SELECT * FROM stat_latest WHERE source = 'dunksandthrees'; UPDATE stat_latest SET source = 'darko', dataset = 'dpm', vals = json_object('dpm', json_extract(vals,'$.tot')) WHERE source = 'dunksandthrees'");
+    const who = (x: typeof f) => JSON.stringify(Object.entries(x.teams).map(([t, l]) => [t, l.map((s) => s.short)])); ok(who(await findStars(qs, noon)) === who(f), "without EPM, DARKO alone still finds the stars");
+    db.exec("DELETE FROM stat_latest WHERE source = 'darko'; INSERT INTO stat_latest SELECT * FROM kept; DROP TABLE kept"); }
   const kv = (value: string) => ({ DB: { prepare: () => ({ bind: () => ({ first: async () => ({ value }) }) }) } }) as any;
   ok((await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 3600_000)))?.teams["9"].length === 1 && (await todaysStars(kv(JSON.stringify(f)), new Date(+noon + 5 * 3600_000))) === null, "an hours-old list is not shown: a hurt player could read as playing");
 

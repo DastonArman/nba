@@ -1206,6 +1206,18 @@
    "tests": ["scripts/preview-test.mjs"]
   },
   {
+   "id": "data-sources",
+   "name": "Where data comes from: what we may do with it, and how to swap or cut it",
+   "kind": "data",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-29", "words": "I want to architecture as if it could, so later if I decide to, I can go and pay for these data sources officially or cut them out as needed and make it an actual commercial product, but that is a LONG way away", "about": "selling the site one day; for now it is for a few friends"}],
+   "proof": "Dec 29 2026: 13 sources listed, terms read for ESPN, NBA.com, Dunks & Threes, DARKO and The Odds API; EPM taken out in two tests.",
+   "next": "Nothing until he wants to sell or open the site wide. Then: try BALLDONTLIE's plays for shot spots, and ask the shows.",
+   "files": ["docs/sources.json", "scripts/sources.mjs"],
+   "tests": ["scripts/sources.mjs", "scripts/rankings-test.ts", "scripts/picks-test.ts"]
+  },
+  {
    "id": "idea-ask-live",
    "name": "Ask during the game",
    "kind": "idea",
