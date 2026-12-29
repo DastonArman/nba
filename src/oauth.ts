@@ -1,5 +1,6 @@
-import { TOO_MANY, hasSession, safeEqual, startTry, tryWorked } from "./auth";
+import { TOO_MANY, safeEqual, sessionUser, userById, startTry, tryWorked } from "./auth";
 import type { Env } from "./ingest";
+import { once } from "./once";
 import { esc, page } from "./ui";
 
 /** OAuth 2.1 authorization server for the MCP endpoint: DCR (RFC 7591), PKCE S256 only, refresh rotation.
@@ -85,9 +86,12 @@ async function validateAuth(env: Env, p: URLSearchParams | FormData, origin: str
   return { ok: { client_id: g("client_id"), redirect_uri: g("redirect_uri"), code_challenge: g("code_challenge"), state: g("state"), resource }, name: client.client_name };
 }
 
-function consentPage(a: AuthReq, name: string, needPw: boolean, err = ""): Response {
+/** Who a connection belongs to: whoever was signed in to the site when they pressed Allow. One made with the library password belongs to nobody and stays read only, as does every connection from before Dec 29 2026. */
+const ensurePeople = (env: Env) => once(env.DB, "oauth_people", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS oauth_people (family TEXT PRIMARY KEY, who TEXT NOT NULL)").run());
+
+function consentPage(a: AuthReq, name: string, needPw: boolean, err = "", person = ""): Response {
   const hid = Object.entries({ ...a, response_type: "code", code_challenge_method: "S256" }).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("");
-  const r = page("Connect", `<h1>Connect to your NBA library</h1><p class="sub">“${esc(name)}” is asking for read access to your NBA library (search and source status). It cannot change anything.</p>
+  const r = page("Connect", `<h1>Connect to your NBA library</h1><p class="sub">“${esc(name)}” is asking for read access to your NBA library (search and source status). ${person ? `It can also mark today’s games as worth watching, as ${esc(person)}. It cannot change anything else.` : "It cannot change anything."}</p>
 <form method="post" action="/oauth/authorize" class="s" style="flex-direction:column;align-items:stretch">${hid}
 ${needPw ? `<input type="password" name="pw" placeholder="Library password" autofocus required>` : ""}
 <div style="display:flex;gap:8px"><button name="decision" value="allow">Allow</button><button name="decision" value="deny" formnovalidate style="background:transparent;color:inherit;border:1px solid var(--line)">Deny</button></div></form>${err ? `<p class="warn">${esc(err)}</p>` : ""}`);
@@ -100,7 +104,7 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
   if (req.method === "GET") {
     const v = await validateAuth(env, url.searchParams, origin);
     if ("err" in v) return page("Cannot connect", `<h1>Cannot connect</h1><p class="warn">${esc(v.err)}</p>`);
-    return consentPage(v.ok, v.name, !(await hasSession(req, env)));
+    const u = await sessionUser(req, env); return consentPage(v.ok, v.name, !u, "", u?.name);
   }
   const form = await req.formData();
   const v = await validateAuth(env, form, origin);
@@ -113,14 +117,15 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
     return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
   };
   if (form.get("decision") !== "allow") return back({ error: "access_denied" });
-  const signedIn = await hasSession(req, env);
-  if (!signedIn) {
+  const person = await sessionUser(req, env);
+  if (!person) {
     const id = await startTry(env, req, "connector");
     if (id === null) return consentPage(v.ok, v.name, true, TOO_MANY);
     if (!(env.APP_PASSWORD && safeEqual(String(form.get("pw") ?? ""), env.APP_PASSWORD))) return consentPage(v.ok, v.name, true, "Wrong password.");
     await tryWorked(env, id);
   }
   const code = randomToken();
+  if (person) { await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who) VALUES (?,?)").bind(await sha256Hex(code), person.id).run(); }
   await env.DB.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) VALUES (?,?,?,?,?,?)")
     .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL).run();
   return back({ code });
@@ -183,10 +188,11 @@ export async function oauthRoutes(req: Request, env: Env): Promise<Response | nu
   return null;
 }
 
-/** Bearer check for /mcp. */
-export async function bearerOk(req: Request, env: Env): Promise<boolean> {
+/** Bearer check for /mcp: null = not allowed in; `who` = the person this connection belongs to, or null (read only). */
+export async function ownerOf(req: Request, env: Env): Promise<{ who: string | null } | null> {
   const t = (req.headers.get("authorization") ?? "").match(/^Bearer (\S+)$/i)?.[1];
-  if (!t) return false;
-  const row = await env.DB.prepare("SELECT expires_at, revoked FROM oauth_tokens WHERE token_hash = ? AND kind = 'access'").bind(await sha256Hex(t)).first<{ expires_at: number; revoked: number }>();
-  return !!row && !row.revoked && row.expires_at > Math.floor(Date.now() / 1000);
+  if (!t) return null;
+  await ensurePeople(env);
+  const row = await env.DB.prepare("SELECT t.expires_at, t.revoked, p.who FROM oauth_tokens t LEFT JOIN oauth_people p ON p.family = t.family WHERE t.token_hash = ? AND t.kind = 'access'").bind(await sha256Hex(t)).first<{ expires_at: number; revoked: number; who: string | null }>();
+  return row && !row.revoked && row.expires_at > Math.floor(Date.now() / 1000) ? { who: row.who && userById(row.who) ? row.who : null } : null;
 }

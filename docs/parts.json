@@ -54,6 +54,18 @@
    "tests": ["scripts/app-test.ts", "scripts/gamenow-test.ts", "scripts/live-test.ts", "scripts/surprise-test.ts"]
   },
   {
+   "id": "gamewidget",
+   "name": "Tonight's games for the iPhone widget, through the connector",
+   "kind": "data",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-29", "words": "Maybe it'd be like every game that night at a glance, just to be able to see, and then if I could thumbs up and down it there, or do that like a basketball thing, that would be awesome actually. So don't have to open the app every time for that", "about": "the ask for a home screen widget"}],
+   "proof": "Tests on made-up nights: same groups, words and ball as home, a tap saves and undoes, and only a connection made while signed in can save. Not yet read by a real widget or on a phone.",
+   "next": "Connect the library again while signed in, then load it from the widget on his iPhone and check that one tap shows on home.",
+   "files": ["src/gamewidget.ts"],
+   "tests": ["scripts/gamewidget-test.ts"]
+  },
+  {
    "id": "playerart",
    "name": "Our own posters of the stars, in today's team colors",
    "kind": "page",
