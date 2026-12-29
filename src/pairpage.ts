@@ -33,10 +33,10 @@ export function matesTable(l: Beside[]): string {
   if (!l.length) return ""; const called = shortNames([l[0].me.name, ...l.map((x) => x.mate.name)]);
   return `<section class="wt"><div class="wh"><h2>With and without</h2><p>His points per 75 possessions</p><span>With</span><span class="x">Without</span></div>${l.map(({ me, mate, pair }) => `<a href="${pairHref(pair.a.espn, pair.b.espn)}">${pic(mate, pair.team, 40)}<b>${typo(called.get(mate.name) ?? mate.name)}</b><span><i class="vh">with: </i>${Math.round(me.on.pts)}</span><span class="x"><i class="vh">without: </i>${Math.round(me.off.pts)}</span>${go}</a>`).join("")}</section>`;
 }
-/** On a player's page, under that table: where his teammates shoot from with and without him (his pick "A table" over bars and a court, Dec 29 2026). A face over each column, faded = off the floor. */
+/** On a player's page, under that table: where his teammates shoot from with and without him (his pick "A table" over bars and a court, Dec 29 2026). Every number is a share, so it has a % ("so it's easier to interpret than just numbers like 44 or 17"). A face over each column, faded = off the floor. */
 export function shotsTable(h: Help | null, season: string): string {
   if (!h) return ""; const face = poster({ pid: h.pid, team: h.team }, 40, true, true);
-  return `<section class="ts"><h2>His teammates’ shots</h2><p>Out of every 100, ${spanOf(h.seasons, season).toLowerCase()}. The same teammates both times.</p><table><thead><tr><td></td><th scope="col"><span class="fc">${face}</span>With him</th><th scope="col" class="x"><span class="fc off">${face}</span>Without</th></tr></thead><tbody>${["Rim", "Other twos", "Threes"].map((n, i) => `<tr><th scope="row">${n}</th><td>${h.on[i]}</td><td class="x">${h.off[i]}</td></tr>`).join("")}</tbody></table></section>`;
+  return `<section class="ts"><h2>His teammates’ shots</h2><p>Share of their shots from each spot, ${spanOf(h.seasons, season).toLowerCase()}. The same teammates both times.</p><table><thead><tr><td></td><th scope="col"><span class="fc">${face}</span>With him</th><th scope="col" class="x"><span class="fc off">${face}</span>Without</th></tr></thead><tbody>${["Rim", "Other twos", "Threes"].map((n, i) => `<tr><th scope="row">${n}</th><td>${h.on[i]}%</td><td class="x">${h.off[i]}%</td></tr>`).join("")}</tbody></table></section>`;
 }
 /** On a game's page before tip, under a team's missing men: the teammate whose scoring changes most without one of them. */
 export function stepLine(x: Beside | null): string {

@@ -1216,6 +1216,11 @@
      "day": "2026-12-29",
      "words": "1. A table (card)",
      "about": "his teammates' shots with and without him, over bars and a court, as recommended"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Should his teammates shots show as %s so it's easier to interpret than just numbers like 44 or 17",
+     "about": "that table, before it went live"
     }
    ]
   },
