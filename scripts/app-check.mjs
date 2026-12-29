@@ -109,7 +109,7 @@ const tests = {
   /** src/motion.ts: each small animation runs once, for a real change, moves nothing beside it and leaves the page exactly as the server drew it. */
   async "small animations"() {
     for (const motion of [true, false]) {
-      const how = motion ? "" : "Reduce Motion: ", t = await visit("/ask", { motion }), { p } = t, busy = () => p.evaluate(() => document.getAnimations().filter((a) => !(a instanceof CSSTransition)).length), spots = () => p.evaluate(() => [...document.querySelectorAll("#live .on, #live .pg, #live strong, #live .us, #live h2")].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width].map(Math.round); }).join("|"));
+      const how = motion ? "" : "Reduce Motion: ", t = await visit("/ask", { motion }), { p } = t, busy = () => p.evaluate(() => document.getAnimations().filter((a) => !(a instanceof CSSTransition)).length), spots = () => p.evaluate(() => [...document.querySelectorAll("#live .on, #live .pg, #live strong, #live .pt, #live h2")].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width].map(Math.round); }).join("|"));
       const night = file("homelive"), again = () => p.evaluate(() => window.dispatchEvent(new Event("online")));
       await p.route(BASE + "/", (r) => r.fulfill({ contentType: "text/html", body: night.replace('name="build" content="dev"', 'name="build" content="v1"') })); await p.route("**/api/live/board*", (r) => r.fulfill({ contentType: "text/html", body: board(night), headers: { "x-build": "v1" } }));
       await p.goto(BASE + "/"); await p.waitForTimeout(500); ok(!await busy() && !await p.locator(".rg").count(), `${how}nothing moves and no ring when home opens`);
@@ -194,7 +194,7 @@ const tests = {
     try {
       const t = await visit(), { p } = t, keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), b = p.locator('.wl .lit [data-tap]').first(), id = await b.evaluate((x) => x.closest("[data-g]").dataset.g);
       ok(await keep() === "", "nothing is held in place before a tap"); await b.click(); ok(await keep() === `${id}:1`, "a tapped game is held in its group while the page is open", await keep());
-      const on = p.locator('.on:not(.fin):has(.wc) [data-tap]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
+      const on = p.locator('.on.wa:not(.fin) [data-tap]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
       await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await keep() === "", "and sorted again on the next visit", await keep());
       await p.evaluate(() => { const l = document.getElementById("live"); l.firstElementChild.dataset.mark = 1; dispatchEvent(new Event("scroll")); dispatchEvent(new Event("online")); }); await p.waitForTimeout(600); ok(await p.evaluate(() => !!document.querySelector("#live [data-mark]")), "an update waits while a thumb is moving the page");
       await p.waitForFunction(() => !document.querySelector("#live [data-mark]"), null, { timeout: 4000 }); ok(true, "and comes right after");

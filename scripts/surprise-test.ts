@@ -4,6 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
 import { lastNight, nightResults } from "../src/gamestoryview";
+import { starsThen } from "../src/stars";
 import { lion } from "../src/lion";
 import { bySurprise, firstSentence, surpriseOf, surpriseWords } from "../src/surprise";
 let bad = 0; const ok = (c: unknown, m: string) => { if (!c) { bad++; console.error("FAIL", m); } };
@@ -31,21 +32,29 @@ ok(firstSentence("Trey Murphy III and Mikel Brown Jr. Won it. The rest was even.
   const db = new DatabaseSync(":memory:"), stmt = (sql: string, a: any[] = []): any => ({ bind: (...b: any[]) => stmt(sql, b), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }) }), env = { DB: { prepare: (s: string) => stmt(s) } } as any;
   for (const q of [...REPORT_DDL, "CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"]) db.exec(q);
   db.prepare("INSERT INTO game_reports(event_id,v,status,night,home,away,saved_at,facts) VALUES (?,2,'ok',?,'NY','UTAH',0,?)").run(r.id, r.night, JSON.stringify(r));
-  const before = await nightResults(env, r.night, false, "<h1>X</h1>"); ok(before.includes("<h1>X</h1>") && /class="f"/.test(before) && !/expected/i.test(before), "a night from before margins were saved is the plain list");
+  const before = await nightResults(env, r.night, false, "<h1>X</h1>"); ok(before.includes("<h1>X</h1>") && /class="nr1"/.test(before) && !/expected/i.test(before), "a night from before margins were saved is the plain list");
   db.exec("CREATE TABLE pregame_estimates (event_id TEXT, margin REAL, facts TEXT)"); const save = (m: number) => { db.exec("DELETE FROM pregame_estimates"); db.prepare("INSERT INTO pregame_estimates VALUES (?,?,?)").run(r.id, m, JSON.stringify({ rating: { home: 5, away: -2 }, lost: { home: 0, away: 0 } })); };
   save(7.4); const up = await nightResults(env, r.night); ok(/<b>Upset<\/b><span>Jazz 20 points better than expected</.test(up) && /<h2 class="gh">Unexpected</.test(up) && up.includes(lion("sniff", 48)) && /class="gl"/.test(up) && !/Went as expected/.test(up), "a surprise says so, with its line");
-  save(-10); const calm = await nightResults(env, r.night); ok(!/Unexpected/.test(calm) && /<h2 class="gh">Went as expected</.test(calm) && calm.includes(lion("nap", 48)) && /class="qr" href="\/game\/401910178"/.test(calm) && /<b>Jazz<\/b> 127/.test(calm) && !/class="gl"/.test(calm), "a normal game is a quiet score that still opens the game");
+  save(-10); const calm = await nightResults(env, r.night); ok(!/Unexpected/.test(calm) && /<h2 class="gh">Went as expected</.test(calm) && calm.includes(lion("nap", 48)) && /class="nr1 qr" href="\/game\/401910178"/.test(calm) && /<b>Jazz<\/b><strong>127</.test(calm) && !/class="gl"/.test(calm), "a normal game is a quiet score that still opens the game");
   { // under tonight's games: its own title, and no second Lion on the page
     db.exec("CREATE TABLE IF NOT EXISTS jobs_settings (key TEXT PRIMARY KEY, value TEXT); INSERT OR REPLACE INTO jobs_settings VALUES ('game_story','on')"); const h = await lastNight(env, "2026-12-24"), later = await lastNight(env, "2026-12-26");
     ok(/<h2 class="lnh">Last night<\/h2>/.test(h) && /<h2 class="gh">Went as expected<\/h2>/.test(h) && !h.includes('class="lh"') && !h.includes(lion("nap", 48)), "on home it is titled Last night, with plain headings"); ok(/<h2 class="lnh">Wed, Dec 23<\/h2>/.test(later) && !/Last night/.test(later), "a night further back says which one"); }
   // what they marked stays on the game the next day; someone who isn't signed in never sees it
   db.exec("CREATE TABLE game_taps (event_id TEXT, who TEXT, tap INTEGER)"); const tap = (who: string, t: number) => db.prepare("INSERT INTO game_taps VALUES (?,?,?)").run(r.id, who, t); tap("daston", 1);
   for (const m of [7.4, -10]) { save(m); const h = await nightResults(env, r.night, false, "", "deanna"); ok(/aria-label="Wanted to watch"[^]*<em>Daston<\/em>/.test(h) && /Orange ball: wanted to watch/.test(h) && !/<button/.test(h), `a mark on ${m > 0 ? "a surprise" : "a quiet game"}`); ok(!/Daston|class="tap|Orange ball/.test(await nightResults(env, r.night)), "none for a visitor"); }
+  { // every row says who each team's stars are and who sat (Daston, Dec 29 2026)
+    db.exec("CREATE TABLE IF NOT EXISTS kb_report (key TEXT PRIMARY KEY, value TEXT)"); const st = new DatabaseSync(":memory:"); st.exec("CREATE TABLE teams (team_id INTEGER, espn_id TEXT); CREATE TABLE player_teams (player_id INTEGER, season TEXT, team_id INTEGER); INSERT INTO teams VALUES (1,'99'); INSERT INTO player_teams VALUES (4,'2026-27',1)");
+    const q = (sql: string, a: any[] = []): any => ({ bind: (...b: any[]) => q(sql, b), all: async () => ({ results: st.prepare(sql).all(...a) }) }), both = { ...env, STATS_DB: { prepare: (x: string) => q(x) } } as any, top = (side: string) => r.players.filter((p) => p.side === side).sort((a, b) => b.min - a.min).map((p) => p.full), [h1, h2] = top("home"), [a1] = top("away");
+    const m = (pid: number, name: string, playing = "playing") => ({ pid, name, short: name, power: 5, followed: false, playing }), put = (k: string, teams: any) => db.prepare("INSERT OR REPLACE INTO kb_report VALUES (?,?)").run(k, JSON.stringify({ at: "", report: null, teams }));
+    put("stars:now", { [r.home.id]: [m(1, h1, "out"), m(2, "Hurt Man"), m(4, "Came Later")], "99": [m(3, a1)] }); const f = await starsThen(both, r.night), show = (l: any[]) => l.map((x) => `${x.name} ${x.playing}`).join(", ");
+    ok(show(f(r, "home")) === `${h1} playing, Hurt Man out` && show(f(r, "away")) === `${a1} playing`, "the box score says who played and for whom, and a man traded in since isn't called out");
+    for (const x of [7.4, -10]) { save(x); const h = await nightResults(both, r.night); ok(h.includes(`<span>${h1}</span>, <s>Hurt Man<u> out</u></s>`) && h.includes(`<span>${a1}</span>`) && /Crossed out: didn’t play/.test(h), `stars on ${x > 0 ? "a surprise" : "a quiet game"}`); }
+    put("stars:night:" + r.night.replace(/-/g, ""), { [r.home.id]: [m(2, h2)] }); ok(show((await starsThen(both, r.night))(r, "home")) === `${h2} playing`, "that night's own list wins over today's"); db.exec("DELETE FROM kb_report"); }
   tap("deanna", 1); ok(/<em>Both<\/em>/.test(await nightResults(env, r.night, false, "", "daston")), "both of them"); db.exec("UPDATE game_taps SET tap = -1"); ok(!/class="tap|Orange ball/.test(await nightResults(env, r.night, false, "", "daston")), "a game turned down has no mark");
   { // ESPN sends no period once a game is final, so 18 overtime games in a row were never marked as overtime
     const x = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), c = x.espn.header.competitions[0]; delete c.status.period; ok(buildReport(x, 0).period === 4, "a finished game without a period went four quarters");
     for (const t of c.competitors) t.linescores.push({ displayValue: "0" }); const o = buildReport(x, 0); ok(o.period === 5, "five scores by quarter is one overtime");
-    db.prepare("UPDATE game_reports SET facts = ?").run(JSON.stringify(o)); save(7.4); ok((await nightResults(env, r.night)).includes("<b>Overtime.</b> "), "a surprise says it went to overtime"); save(-10); ok((await nightResults(env, r.night)).includes(", OT</span>"), "so does a quiet game");
+    db.prepare("UPDATE game_reports SET facts = ?").run(JSON.stringify(o)); save(7.4); ok((await nightResults(env, r.night)).includes("<b>Overtime.</b> "), "a surprise says it went to overtime"); save(-10); ok((await nightResults(env, r.night)).includes(">Overtime</span>"), "so does a quiet game");
   }
   console.log(bad ? `${bad} failed` : "surprise ok"); process.exit(bad ? 1 : 0);
 })();
