@@ -258,9 +258,9 @@ export async function gameAskRoute(req: Request, env: Env, user: Asker, o: { fet
   const kept = async (status: string, a: Answer | null, usd: number, more: object, error: string | null, by = "none") => { // the answer is shown even when it can't be saved
     try {
       await ensureChat(env); const text = a ? `**${a.head}**${a.points.map((p) => `\n- ${p}`).join("")}` : null;
-      const r = await env.DB.prepare("INSERT INTO chat_runs (qid, user_id, question, model, tools_mode, at, status, answer, answer_plain, sources, trace, usd, ms, error) VALUES (0, ?, ?, ?, 'game', ?, ?, ?, ?, '[]', ?, ?, ?, ?)")
+      const r = await env.DB.prepare(`INSERT INTO chat_runs (qid, user_id, question, model, tools_mode, at, status, answer, answer_plain, sources, trace, usd, ms, error) SELECT 0, ?1, ?2, ?3, 'game', ?4, ?5, ?6, ?7, '[]', ?8, ?9, ?10, ?11${user.id.startsWith("v:f:") ? " WHERE EXISTS (SELECT 1 FROM people WHERE id = ?1 AND state = 'in')" : ""}`)
         .bind(user.id, `${q} (${nick(f.g.away)} at ${nick(f.g.home)}, ${f.when})`, by, Math.floor(t0 / 1000), status, text, text?.replace(/\*\*/g, "") ?? null, JSON.stringify([{ step: "game", id, facts: f.text, ...more }]), usd, Date.now() - t0, error).run();
-      await env.DB.prepare("UPDATE chat_runs SET qid = id WHERE id = ?").bind(r.meta.last_row_id).run();
+      if (r.meta.changes) await env.DB.prepare("UPDATE chat_runs SET qid = id WHERE id = ?").bind(r.meta.last_row_id).run(); // nothing is kept for a friend who left while it was being answered
     } catch (e) { console.warn("ask a game, not saved:", e); }
   };
   try {

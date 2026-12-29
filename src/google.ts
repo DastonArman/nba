@@ -9,7 +9,7 @@
 import { endSession, network, randomToken, safeEqual, sha256Hex, startSession } from "./auth";
 import type { Env } from "./ingest";
 import { once } from "./once";
-import { enter, linkId } from "./people";
+import { accountsOn, enter, linkId } from "./people";
 import { esc, page } from "./ui";
 
 export type GEnv = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
@@ -87,8 +87,8 @@ export async function callback(req: Request, env: GEnv, url: URL, fetcher: typeo
       who = await readNote(j.id_token, { aud: env.GOOGLE_CLIENT_ID!, nonce: s.nonce }, fetcher);
     }
   } catch (e) { console.warn("friend sign-in not finished:", e); return failed; }
-  const p = await enter(env, { provider: "google", ...who }, await inviteOf(req, env));
-  if (!p) return go("/#busy", [clear]);
+  const on = await accountsOn(env), p = await enter(env, { provider: "google", ...who }, await inviteOf(req, env), now(), on);
+  if (!p) return go(on ? "/#busy" : "/", [clear]);
   if (p.state === "blocked" || p.state === "gone") return go("/#gone", [clear, ...(await endSession(req, env))]);
   const cookies = [clear, ...(p.state === "in" ? [cookie(INVITE, "", 0)] : []), ...(await startSession(req, env, "friend", p.id))];
   return go(p.state === "waiting" ? `${s.back}#wait` : s.back, cookies);

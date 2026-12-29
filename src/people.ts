@@ -71,8 +71,8 @@ export const stopLink = async (env: Env, id: string) => { await peopleTables(env
 /** Room on link ?1 at time ?2, as part of the statement that takes the place. */
 const ROOM = `EXISTS (SELECT 1 FROM invites i WHERE i.id = ?1 AND i.cancelled_at IS NULL AND i.expires_at > ?2 AND ${TAKEN} < i.seats)`;
 const byIdentity = (env: Env, provider: string, sub: string) => env.DB.prepare("SELECT p.id, p.name, p.state, p.created_at at FROM identities d JOIN people p ON p.id = d.person_id WHERE d.provider = ? AND d.sub_hash = ?").bind(provider, sub).first<Person>();
-/** Whoever just proved who they are: known, let in by the link, put on the waiting list, or null when that list is full. A known person needs no link. */
-export async function enter(env: Env, who: { provider: string; sub: string; name: string }, link: string | null, t = now()): Promise<Person | null> {
+/** Whoever just proved who they are: known, let in by the link, put on the waiting list, or null when that list is full or there is none (`queue` false, while it is only being tried). A known person needs no link. */
+export async function enter(env: Env, who: { provider: string; sub: string; name: string }, link: string | null, t = now(), queue = true): Promise<Person | null> {
   await peopleTables(env); await forget(env, t);
   const sub = await hmac(env.SESSION_SECRET, `identity:${who.provider}:${who.sub}`), name = cleanName(who.name);
   for (let i = 0; i < 2; i++) {
@@ -85,7 +85,7 @@ export async function enter(env: Env, who: { provider: string; sub: string; name
     const id = `v:f:${randomToken(12)}`, own = "INSERT INTO identities (provider, sub_hash, person_id) SELECT ?1, ?2, id FROM people WHERE id = ?3";
     try { // the person and their identity are saved together or not at all: the same person signing in twice at once is one person, and the second one finds the first
       if (link) await env.DB.batch([env.DB.prepare(`INSERT INTO people (id, name, state, invite_id, created_at) SELECT ?3, ?4, 'in', ?1, ?2 WHERE ${ROOM}`).bind(link, t, id, name), env.DB.prepare(own).bind(who.provider, sub, id)]);
-      let p = await personById(env, id); if (p) return p;
+      let p = await personById(env, id); if (p || !queue) return p;
       await env.DB.batch([env.DB.prepare(`INSERT INTO people (id, name, state, created_at) SELECT ?1, ?2, 'waiting', ?3 WHERE (SELECT COUNT(*) FROM people WHERE state = 'waiting') < ${MOST_WAITING}`).bind(id, name, t), env.DB.prepare(own).bind(who.provider, sub, id)]);
       p = await personById(env, id); return p;
     } catch (e) { if (i || !/UNIQUE/i.test(String(e))) throw e; }
@@ -120,10 +120,18 @@ export async function block(env: Env, id: string): Promise<boolean> {
 }
 export const questionsOf = (env: Env, id: string) => env.DB.prepare("SELECT question, at FROM chat_runs WHERE user_id = ? AND user_id LIKE 'v:f:%' ORDER BY id DESC LIMIT 200").bind(id).all<{ question: string; at: number }>().then((r) => r.results, notYet);
 
+/** Every table that holds something of a friend's, and the column that says whose. */
+const OWNED = [["chat_runs", "user_id"], ["game_taps", "who"], ["visitor_asks", "who"]] as const;
 /** Someone deleting their own account: questions, answers, marks and sign-ins go, and the name and Google's id with them. What is left says only that a place on a link was used. The nightly backups keep a copy until they are thrown away (guard/README.md). */
 export async function erase(env: Env, id: string): Promise<void> {
   if (!id.startsWith("v:f:")) throw new Error("not a friend's account");
   await peopleTables(env); await endAll(env, "friend", id);
-  for (const q of ["DELETE FROM chat_runs WHERE user_id = ?", "DELETE FROM game_taps WHERE who = ?", "DELETE FROM visitor_asks WHERE who = ?"]) await env.DB.prepare(q).bind(id).run().catch(notYet);
+  for (const [t, c] of OWNED) await env.DB.prepare(`DELETE FROM ${t} WHERE ${c} = ?`).bind(id).run().catch(notYet);
   await env.DB.batch([env.DB.prepare("DELETE FROM identities WHERE person_id = ?").bind(id), env.DB.prepare("UPDATE people SET state = 'gone', name = '' WHERE id = ? AND state IN ('in','waiting')").bind(id)]);
+}
+/** Cron: what was still on its way when an account was deleted, such as an answer that finished a moment later, goes too. */
+export async function sweepGone(env: Env): Promise<number> {
+  await peopleTables(env); if (!(await env.DB.prepare("SELECT 1 FROM people WHERE state = 'gone' LIMIT 1").first())) return 0;
+  let n = 0; for (const [t, c] of OWNED) n += await env.DB.prepare(`DELETE FROM ${t} WHERE ${c} IN (SELECT id FROM people WHERE state = 'gone')`).run().then((r) => r.meta.changes, (e) => notYet(e).length);
+  return n;
 }
