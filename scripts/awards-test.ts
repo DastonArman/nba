@@ -40,7 +40,7 @@ const text = (h: string) => h.replace(/<(script|style)[\s\S]*?<\/\1>/g, ""), at 
   ok((await readAwards(w.env, at("2027-08-20T09:00:00Z"))) === null && (await buildAwards(w.env, at("2027-08-20T09:00:00Z"))).races.length === 0, "a new season starts empty");
 
   // what it says
-  const list = text(awardList(b)); ok(list.match(/<li>/g)?.length === 7 && list.includes("from US betting odds, Dec 29.") && list.includes('href="/award/mvp"') && list.includes("70%") && list.includes("Wemby"), "seven rows, the day, a way in");
+  const list = text(awardList(b)); ok(list.match(/<li>/g)?.length === 7 && list.includes("from US betting odds, Dec 29.") && list.includes('href="/award/mvp"') && list.includes("70%") && list.includes("<b>Victor Wembanyama</b>"), "seven rows, the day, a way in");
   ok(!/\bOct\b|\bAug\b/.test(list), "no October in the list (his words)"); ok((list.match(/<small>Dec 23<\/small>/g) ?? []).length === 1, "only a race with older odds says its day");
   ok(!/undefined|NaN|null/.test(list), "no holes");
   for (const r of b.races) {

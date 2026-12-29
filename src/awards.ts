@@ -115,7 +115,7 @@ const say = (d: string) => `<p class="awd">Chance to win, from US betting odds, 
 /** The Awards part of the Stats tab: a row for each award. A race last priced on an earlier day says which. */
 export function awardList(a: Awards): string {
   const last = newest(a), short = shortNames(a.races.flatMap((r) => r.men.map((m) => m.name))), S = (m: Man) => esc(short.get(m.name) ?? m.name);
-  return `${say(last)}<ul class="a1">${a.races.map((r) => { const [m, ...rest] = r.men, d = r.days.at(-1)!; return `<li><a href="${awardHref(r.key)}">${poster({ pid: m.pid, team: m.team }, 56, true, true)}<span class="wh"><small>${nameOf(r.key)}</small><b>${S(m)}</b><small>${rest.filter((x) => x.now !== null).slice(0, 2).map((x) => `<u>${S(x)} ${pc(x.now)}</u>`).join(", ")}</small></span><span class="nw"><em>${pc(m.now)}</em>${d === last ? "" : `<small>${day(d)}</small>`}</span></a></li>`; }).join("")}</ul>`;
+  return `${say(last)}<ul class="a1">${a.races.map((r) => { const [m, ...rest] = r.men, d = r.days.at(-1)!; return `<li><a href="${awardHref(r.key)}">${poster({ pid: m.pid, team: m.team }, 56, true, true)}<span class="wh"><small>${nameOf(r.key)}</small><b>${esc(m.name)}</b><small>${rest.filter((x) => x.now !== null).slice(0, 2).map((x) => `<u>${S(x)} ${pc(x.now)}</u>`).join(", ")}</small></span><span class="nw"><em>${pc(m.now)}</em>${d === last ? "" : `<small>${day(d)}</small>`}</span></a></li>`; }).join("")}</ul>`;
 }
 /** A color for each line: his jersey, or the color behind it when a teammate or a team much like his has that already. */
 export function lineColors(men: { team: string | null }[]): string[] {
