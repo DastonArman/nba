@@ -23,11 +23,12 @@ import { backOn, pickHurt, soonest, without, type HurtNote, type HurtRow } from 
 import { playerHref } from "./links";
 import { hasPoster, poster } from "./playerart";
 import { normName } from "../stats/src/norm";
-import { todaysQuotes, type PlayerQuote } from "./pquotes";
+import { todaysQuotes } from "./pquotes";
+import { PRESS_CSS, pressQuotes, type Quoted } from "./pressquotes";
 import { nick } from "./rows";
 import { readNow } from "./teamsnow";
 import { inShort, shortName } from "./shortnames";
-import { esc, nav, opens, page } from "./ui";
+import { esc, nav, opens, page, typo } from "./ui";
 
 const DAY = 86400_000;
 /**
@@ -92,8 +93,6 @@ export async function teamTags(env: Env, now: Date) {
   return tags.by;
 }
 
-/** A quote, and its speaker's poster when we have one. */
-export type Quoted = PlayerQuote & { face?: { pid: number; team: string | null } };
 export interface News { rows: NewsRow[]; checked: number | null; quotes?: Quoted[]; /** the last game report the drawings were made from */ drawn?: string; hurt?: HurtRow[]; /** how many are in the full list (src/hurtlist.ts); its row shows only when there is one */ all?: number; /** the biggest story, by the writer; the top of the list without it */ lead?: number }
 interface Known { key: string; name: string; kind: string; team: string; proof: string; /** his player_id in the stats database */ pid?: number | null }
 /** The drawing or the line of numbers for one story, from saved game reports. A story's first name is who it is about. */
@@ -191,7 +190,6 @@ export async function savedNews(env: Env): Promise<News> {
 }
 
 /* ---------- the page ---------- */
-const typo = (s: string) => esc(s).replace(/(^|[\s(])&#39;/g, "$1‘").replace(/&#39;/g, "’").replace(/(^|[\s(])&quot;/g, "$1“").replace(/&quot;/g, "”");
 export function ago(at: string, now: Date): string {
   const m = Math.max(0, Math.floor((+now - Date.parse(at)) / 60_000));
   return m < 60 ? `${Math.max(1, m)} min ago` : m < 24 * 60 ? `${Math.floor(m / 60)}h ago` : new Date(at).toLocaleDateString("en-US", { weekday: "long", timeZone: "America/New_York" });
@@ -223,8 +221,8 @@ function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, all = 0): str
   return hurt.length ? `<section id="hu"><h2 class="hs">Who’s hurt</h2><div class="hh"><span>Back</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${all ? `<a class="er" href="/hurt"><span>Everyone who’s hurt<u>${all}</u></span></a>` : ""}</section>` : "";
 }
 
-/** What players said this morning (src/pquotes.ts). Each is a sentence or two with a link to its article, so a visitor sees them too. */
-const said = (q: Quoted[]) => (q.length ? `<section id="qs"><h2 class="hs">What players said</h2><ul class="nl">${q.map((x) => `<li class="ns"><a class="nr${x.face ? " two qf" : ""}" target="_blank" rel="noopener" href="${esc(x.url)}"><span><span class="qt">“${typo(x.text)}”</span><span class="qw"><b>${esc(x.who)}</b>, ${typo(x.about)}</span></span>${x.face ? poster(x.face, 72) : ""}</a></li>`).join("")}</ul></section>` : "");
+/** What players said this morning (src/pquotes.ts), drawn by src/pressquotes.ts. Each is a sentence or two with a link to its article, so a visitor sees them too. */
+const said = (q: Quoted[]) => (q.length ? `<section id="qs"><h2 class="hs">What players said</h2>${pressQuotes(q)}</section>` : "");
 
 /** Under The Daily Lion there is one list, the biggest story first: money, trades and drama stand in it like any other news, because "on court" and "off court" only made sense to us (his words, Dec 29 2026: "regular ppl would be VERY confused"). Without a Daily Lion the biggest story is the page's heading. */
 export function renderNews(d: News, now: Date, visitor: boolean, brief: Partial<BriefNews> = {}): string {
@@ -243,7 +241,7 @@ const CSS = `#hu+.mb,#nl+.mb{margin-top:36px}.hs{font-size:22px;margin:36px 0 12
 .big{padding:0 0 18px}.big .nh{font-size:28px;line-height:1.12;letter-spacing:-.025em;text-wrap:balance}.big .nf{grid-column:1/-1;font-size:18px;margin-top:10px}.big .nm{grid-column:1/-1}
 .hh,.hr{display:grid;grid-template-columns:40px minmax(0,1.3fr) minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:16px}.hh{font-size:14px;color:var(--mut);padding-bottom:6px}.hh span{grid-column:3}.hh i{grid-column:4;font-style:normal;white-space:nowrap;justify-self:end}.hr{padding:0;height:62px}@media(max-width:350px){.hh,.hr{grid-template-columns:32px minmax(0,1.42fr) minmax(0,1fr) 38px;gap:6px}.hr{font-size:14px;letter-spacing:-.025em}.hr .pl{width:32px;height:32px}}.hr b,.hr span{line-height:1.2}.hr span{color:var(--body)}.hr i{font-style:normal;font-weight:700;text-align:right}
 .bn .er,#hu .er{text-decoration:none}#hu .er u{text-decoration:none;color:var(--mut);margin-left:8px}.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
-#sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.qt{display:block;font-size:18px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:16px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}.nr.qf{grid-template-columns:minmax(0,1fr) 72px}[hidden]{display:none!important}`;
+#sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}[hidden]{display:none!important}`;
 type BriefNews = Awaited<ReturnType<typeof briefNews>>;
 /**
  * Catching up: "generally I'm gonna open this page every day or so for news, maybe 1-2 days" (Daston, Dec 28 2026; his card "Yes, both parts"). What arrived since the last
@@ -254,5 +252,5 @@ const JS = `{const L=document.getElementById("nl");try{const n=Date.now(),v=JSON
 if(from){document.querySelectorAll(".mb[data-at]").forEach(a=>{a.hidden=+a.dataset.at<=from});document.querySelectorAll(".ns[data-at]").forEach(s=>s.classList.toggle("old",+s.dataset.at<=from));
 if(L){const S=[...L.children],old=s=>s.classList.contains("old");if(!S.every(old))L.replaceChildren(...S.filter(s=>!old(s)).sort((a,b)=>b.dataset.s-a.dataset.s||b.dataset.at-a.dataset.at),...S.filter(old));else S.forEach(s=>s.classList.remove("old"))}}}catch(e){}}`;
 
-export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>): Response => page("News", `${nav("news")}${renderNews(d, now, visitor, brief)}`, { css: BRIEF_NEWS_CSS + CSS + (brief?.css ?? ""), script: JS });
+export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>): Response => page("News", `${nav("news")}${renderNews(d, now, visitor, brief)}`, { css: BRIEF_NEWS_CSS + CSS + PRESS_CSS + (brief?.css ?? ""), script: JS });
 export const newsPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => { const [d, brief] = await Promise.all([savedNews(env), briefNews(env, now)]); return newsHtml(d, now, visitor, brief); };
