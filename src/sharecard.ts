@@ -26,7 +26,7 @@ export const SHARE_SYSTEM = SYSTEM.replace("Give:\n", `Give:
 `).replace(`{"a":""`, `{"q":"","a":""`) + `
 More rules
 - a stands alone under q: say who or what it is about ("Still elite, but his scoring has slipped", "Yes, but it has cost the Knicks depth"), never a clause nobody can place ("Limit preserves flexibility").
-- A take is here only when someone who reads q and that take, and nothing else, sees that it answers q. A remark about one game, one skill or something beside the question does not. Give two or three such takes, or [] when there are not two. When the list of experts is "none", takes is [].`;
+- A take is here only when someone who reads q and that take, and nothing else, sees that it answers q. When q is about a player or a team as a whole, a view of a strength, a weakness or what comes next counts ("Likes his passing, but stardom uncertain", "Still misses open teammates"). A remark about one game, one matchup or something beside the question does not. Look for them: most answers name experts with a view. Give two or three such takes, or [] when there are not two. When the list of experts is "none", takes is [].`;
 /** The model's reply as a card, or why it can't be used. A tidied question with a name or a number from neither the question nor the answer is dropped for the one that was typed. */
 export function readCard(j: any, base: ShareCard, answer: string, sources: Src[], names: Set<string>): ShareCard | string {
   const got = readShort(j, base.q, answer, sources, names, 0); if (typeof got === "string") return got;
