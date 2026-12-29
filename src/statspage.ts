@@ -20,6 +20,7 @@ import { readChanged, type Changed } from "./changed";
 import { readRim, type Rim } from "./rim";
 import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
+import { findBar, FIND_BOX_CSS, LIST_FIND_CSS, LIST_FIND_JS, plainKey } from "./listfind";
 import { playerHref, teamHref } from "./links";
 import { seasonOf } from "./live";
 import { poster } from "./playerart";
@@ -118,8 +119,6 @@ const signed = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).t
 /** What the line over the map says about one team. */
 const readOf = (t: Mapped) => `<a href="${teamHref(t.abbr)}"><b>${esc(t.name)}</b></a><span>${placeMark(t.off)} offense ${placeMark(t.def)} defense</span>`;
 const nickOf = (full: string) => (/Trail Blazers$/.test(full) ? "Trail Blazers" : full.split(" ").pop()!);
-/** How a name is matched: small letters, no accents, dots or apostrophes, so "doncic", "pj" and "deaaron" all find their man. */
-export const plainKey = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.'’]/g, "");
 
 function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | null, odds: TitleOdds | null): { html: string; reads: Record<string, string> } {
   if (!d?.teams.length) return { html: `<p>No rankings yet. They start once every team has played ten games, and fill in by themselves.</p>`, reads: {} };
@@ -130,16 +129,18 @@ function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | 
 }
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
-  const short = shortNames(p.best.map((b) => b.name));
-  const row = (b: Best) => { const t = teamOf(b.abbr); return `<li data-o="${b.place}"><a href="${playerHref(b.espn)}"><i class="rk">${b.place[0]}</i>${poster({ pid: b.pid, team: b.team }, 36, true, true)}<span><b>${esc(short.get(b.name) ?? b.name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => valueMark(signed(v), b.place[i], p.of)).join("")}</a></li>`; };
-  return `<p class="sub bh">${opens("mw", "EPM", METRIC.epm[0], `<p>${esc(METRIC.epm[1])}</p><p>${esc(METRIC.oepm[0])} counts only offense, ${esc(METRIC.depm[0])} only defense.</p>`)} from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}: points he adds per 100 possessions. Orange is high among players with regular minutes, blue is low.</p>
+  const short = shortNames(p.best.map((b) => b.name)), full = new Map(p.teams), keyOf = (name: string, abbr: string) => { const s = short.get(name) ?? shortName(name); return esc(plainKey(`${name} ${s === name ? "" : s} ${full.get(abbr) ?? ""} ${teamOf(abbr).name} ${abbr}`).replace(/\s+/g, " ")); };
+  const row = (b: Best) => { const t = teamOf(b.abbr), nick = short.get(b.name) ?? b.name; return `<li data-o="${b.place}" data-t="${esc(b.abbr)}" data-k="${keyOf(b.name, b.abbr)}"><a href="${playerHref(b.espn)}"><i class="rk">${b.place[0]}</i>${poster({ pid: b.pid, team: b.team }, 36, true, true)}<span><b>${esc(nick)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => valueMark(signed(v), b.place[i], p.of)).join("")}</a></li>`; };
+  // someone typed who isn't in the list: he is on a roster but hasn't played enough. He gets a line that says so and opens his page, instead of "nobody"
+  const ranked = new Set(p.best.map((b) => b.espn)), rest = p.players.filter(([espn]) => !ranked.has(espn)).map(([espn, name, abbr]) => { const t = teamOf(abbr); return `<li data-t="${esc(abbr)}" data-k="${keyOf(name, abbr)}"><a href="${playerHref(espn)}"><i class="rk"></i><span><b>${esc(name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><small class="few">Too few minutes</small></a></li>`; }).join("");
+  return `${findBar(p.teams.map(([abbr]) => ({ abbr, ...teamOf(abbr) })))}<p class="sub bh">${opens("mw", "EPM", METRIC.epm[0], `<p>${esc(METRIC.epm[1])}</p><p>${esc(METRIC.oepm[0])} counts only offense, ${esc(METRIC.depm[0])} only defense.</p>`)} from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}: points he adds per 100 possessions. Orange is high among players with regular minutes, blue is low.</p>
 <div class="bs" id="bs" role="group" aria-label="Sort by">${[METRIC.epm, METRIC.oepm, METRIC.depm].map(([n], i) => `<button type="button" aria-pressed="${!i}">${n}</button>`).join("")}</div>
-<ol class="bps" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><i id="be"></i>`;
+<ol class="bps" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><template id="bn">${rest}</template><p id="bz" aria-live="polite" hidden>Nobody by that name. Try a last name.</p><i id="be"></i>`;
 }
 
 const DOT_CSS = `.td{width:11px;height:11px;border-radius:6px;flex:none;display:inline-block;margin-right:8px}`;
 const FRONT_CSS = `h1{margin-bottom:12px}#sb[hidden],.fr[hidden]{display:none}
-.fd{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:14px;background:var(--pale);color:var(--mut)}.fd svg{flex:none}.fd input{all:unset;flex:1;min-width:0;height:48px;font:inherit;font-size:18px;color:var(--fg)}.fd input::placeholder{color:var(--mut)}.fd:focus-within{outline:2px solid var(--fg)}.fd input::-webkit-search-cancel-button{display:none}
+${FIND_BOX_CSS}
 .fr{margin-top:6px;min-height:60vh}.fr a{display:flex;align-items:center;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none;font-size:18px;font-weight:600}.fr a:active{opacity:.55}.fr small{margin-left:auto;padding-left:10px;font-weight:400;font-size:14px;color:var(--mut);white-space:nowrap}.fr p{color:var(--mut);margin:14px 0}
 ${DOT_CSS}
 .tm,.tl{box-sizing:border-box;border-radius:18px;background:var(--pale);text-decoration:none;touch-action:manipulation}.tm:active,.tl:active{opacity:.55}.tm h2,.tl h2{margin:0}
@@ -157,14 +158,20 @@ ${MARK_CSS}
 .bs{display:flex;justify-content:flex-end}.mw{all:unset;cursor:pointer;color:var(--fg);font-weight:600;padding:12px 6px 12px 0;margin:-12px -6px -12px 0}.mw:active{opacity:.55}.mw:focus-visible{outline:2px solid var(--fg)}.bs button{all:unset;box-sizing:border-box;width:50px;height:44px;line-height:1.2;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{width:58px}.bs{margin-right:-2px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
 ${MAP_CSS}${RANK_CSS}`;
 
+/** A list of three is as tall as a list of 255 to the page, so nothing jumps while someone types. */
+const PLAYERS_CSS = `.bps{min-height:100vh}.bps:empty{display:none}#bz{color:var(--mut);margin:0;padding:14px 0 100vh;border-top:1px solid var(--line)}#bz[hidden]{display:none}.few{white-space:nowrap}.bps a{padding:5px 0;box-sizing:border-box}`;
+
 /** Every listener is on something the page owns, so leaving the page ends it (src/app.ts). A tap moves nothing: the switch, the box and the line over the map all keep their place. */
 const findJs = (find: [key: string, name: string, under: string, color: string, href: string][]) => `{const F=${JSON.stringify(find)},$=i=>document.getElementById(i),q=$("fq"),r=$("fr"),b=$("sb");
 const E=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const look=()=>{const t=q.value.trim().toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f.'’]/g,"");r.hidden=!t;b.hidden=!!t;if(!t)return;const m=[];for(const f of F)if((" "+f[0]).includes(" "+t)){m.push(f);if(m.length>7)break}
 r.innerHTML=m.length?m.map(f=>'<a href="'+f[4]+'"><i class="td" style="background:'+f[3]+'"></i>'+E(f[1])+"<small>"+E(f[2])+"</small></a>").join(""):"<p>Nobody by that name. Try a last name.</p>"};
 q.addEventListener("input",look);if(q.value)look();}`;
-const PLAYERS_JS = `{const $=i=>document.getElementById(i);const bp=$("bp");if(bp){const A=[...bp.children,...$("bt").content.children],be=$("be"),bs=[...$("bs").children];let L=A,n=bp.children.length;const io=new IntersectionObserver(e=>{if(!e.at(-1).isIntersecting||n>=L.length)return;bp.append(...L.slice(n,n+${TOP}));n+=${TOP};io.unobserve(be);io.observe(be)},{rootMargin:"0px 0px 1600px"});io.observe(be);
-bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));const at=r=>+r.dataset.o.split(",")[i];L=A.slice().sort((a,b)=>at(a)-at(b));n=${TOP};for(const r of A)r.querySelector(".rk").textContent=r.dataset.o.split(",")[i];bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)}))}}`;
+/** The list, its order and what is asked for. The numbers beside the names stay each man's place in the league, however few lines are left. */
+const PLAYERS_JS = `{const $=i=>document.getElementById(i);const bp=$("bp");if(bp){const A=[...bp.children,...$("bt").content.children],N=[...$("bn").content.children],be=$("be"),bz=$("bz"),bs=[...$("bs").children];let L=A,O=A,n=bp.children.length;const io=new IntersectionObserver(e=>{if(!e.at(-1).isIntersecting||n>=L.length)return;bp.append(...L.slice(n,n+${TOP}));n+=${TOP};io.unobserve(be);io.observe(be)},{rootMargin:"0px 0px 1600px"});io.observe(be);
+const redraw=()=>{L=O.filter(narrow);if(typed)L.push(...N.filter(narrow));bz.hidden=!!L.length;bz.textContent=team?"Nobody by that name on this team. Try all teams.":"Nobody by that name. Try a last name.";n=${TOP};bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)};
+bs.forEach((x,i)=>x.addEventListener("click",()=>{bs.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));const at=r=>+r.dataset.o.split(",")[i];O=A.slice().sort((a,b)=>at(a)-at(b));for(const r of A)r.querySelector(".rk").textContent=r.dataset.o.split(",")[i];redraw()}));
+${LIST_FIND_JS}}}`;
 const mapJs = (reads: Record<string, string>) => `{const S=${JSON.stringify(reads)},$=i=>document.getElementById(i),mp=$("mp"),ms=$("ms");if(mp)mp.addEventListener("click",e=>{let best=null,d=1e9;for(const g of mp.querySelectorAll("g[data-a]")){const c=g.lastElementChild.getBoundingClientRect();if(!c.width)continue;const k=Math.hypot(c.x+c.width/2-e.clientX,c.y+c.height/2-e.clientY);if(k<d){d=k;best=g.dataset.a}}
 if(!best||!S[best])return;for(const g of mp.querySelectorAll("g[data-a]"))g.classList.toggle("on",g.dataset.a===best);ms.innerHTML=S[best]})}`;
 
@@ -215,7 +222,7 @@ export const statsPage = async (env: Env, now = new Date()): Promise<Response> =
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
 export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null): Response => { const t = teamsPart(d, now, odds); return view("teams", t.html, VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
-export const playersHtml = (d: Ranked, p: People | null): Response => view("players", playersPart(p, teamsOf(d, p)), VIEW_CSS, PLAYERS_JS, "Everyone with regular minutes, on offense and on defense");
+export const playersHtml = (d: Ranked, p: People | null): Response => view("players", playersPart(p, teamsOf(d, p)), VIEW_CSS + LIST_FIND_CSS + PLAYERS_CSS, PLAYERS_JS, "Everyone with regular minutes, on offense and on defense");
 export const awardsHtml = (a: Awards | null): Response => (a ? view("awards", awardList(a), AWARD_CSS, "", "Who is favored for each award") : emptyPage("Awards", `${nav("stats")}<h1>No award odds yet</h1><p class="sub">They come back with the season. See the rest in <a href="/stats">Stats</a>.</p>`));
 export async function viewPage(env: Env, v: string, now = new Date()): Promise<Response> {
   if (v === "teams") { const [d, men, odds] = await Promise.all([readRankings(env, now), readNow(env, now), readTitleOdds(env, now)]); return teamsHtml(d, men, odds); }
