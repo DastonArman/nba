@@ -14,7 +14,7 @@
 import { LION_CSS, lionAsleep } from "./lion";
 
 /** Pages this can swap in. The rest (sign in, admin, shared answers) load normally. */
-export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/(?:happened|hurt|said))?|hurt|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+|pair\/\d+-\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|password|devices|friends(?:\/[\w-]{16})?))?)?$/;
+export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/(?:happened|hurt|said))?|hurt|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with|changed|rim))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+|pair\/\d+-\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|password|devices|friends(?:\/[\w-]{16})?))?)?$/;
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer. */
 const KEEP = { "/": 10, "/news": 5, "/ask": 30 };
 
@@ -96,7 +96,8 @@ go(u,{how:"push",dir,tap:performance.now(),away}).finally(()=>{if(a)setTimeout((
 const linkOf=e=>{const a=e.target.closest?.("a[href]");if(!a||a.target||a.hasAttribute("download")||a.origin!==location.origin||!INSIDE.test(a.pathname))return null;return a};
 const inBar=a=>a.closest(".nav")||a.classList.contains("back");
 // "auto", though the scrolling is done here: with "manual" an iPhone shows a white page under a swipe back whenever the two pages are scrolled differently (WebKit's ViewGestureControllerIOS drops its picture of the page)
-H.scrollRestoration="auto";const s=H.state;if(s&&s.k){cur.keys.add(s.k);let y=0;try{y=+sessionStorage.getItem("y:"+s.k)||0}catch(e){}if(y)addEventListener("DOMContentLoaded",()=>scrollTo(0,y))}else{const k=id();cur.keys.add(k);H.replaceState({k,prev:null},"")}
+H.scrollRestoration="auto";const s=H.state;if(s&&s.k){cur.keys.add(s.k);let y=0;try{y=+sessionStorage.getItem("y:"+s.k)||0}catch(e){}if(y)addEventListener("DOMContentLoaded",()=>scrollTo(0,y))}else{const k=id();cur.keys.add(k);H.replaceState({k,prev:null},"");// back from signing in with Google: where the page was (src/signin.ts)
+try{const b=JSON.parse(sessionStorage.getItem("back")||"null");sessionStorage.removeItem("back");if(b&&b.y&&b.p===location.pathname&&Date.now()-b.at<9e5)addEventListener("DOMContentLoaded",()=>scrollTo(0,b.y))}catch(e){}}
 // a page that holds the thing a tab is for (the ask box on a live game) marks it data-tab: the tab jumps there, and a second tap goes back to where you were. On a tab that isn't open, "reach" asks the page to open it first and "leave" to go back (src/gametabs.ts)
 // It gets room to land under the score and to answer in, and only then: otherwise that room is an empty half screen at the end of the page
 const here=u=>u!==cur.url&&cur.main.querySelector('[data-tab="'+u+'"]');const jump=b=>{const tell=t=>b.dispatchEvent(new Event(t,{bubbles:true}));const from=scrollY;const hid=!b.offsetHeight;if(hid)tell("reach");b.classList.add("room");const y=Math.min(D.documentElement.scrollHeight-innerHeight,Math.round(b.getBoundingClientRect().top+scrollY-(parseFloat(getComputedStyle(b).scrollMarginTop)||0)));if(cur.from!=null&&Math.abs(scrollY-y)<4){if(cur.hid)tell("leave");scrollTo(0,cur.from);cur.from=null;b.classList.remove("room")}else{cur.from=from;cur.hid=hid;scrollTo(0,y)}};
