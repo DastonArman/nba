@@ -18,6 +18,7 @@ import { bestTonight } from "../src/bestfive";
 import type { Pick, Today } from "../src/picks";
 import { FONT_PATH, fontFile } from "../src/font";
 import { nav, page } from "../src/ui";
+import { weekStrip, type Week } from "../src/week";
 import { SHOT_CSS, shotSub, STRIP_CSS } from "../src/charts";
 
 const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true });
@@ -29,6 +30,10 @@ const star = (short: string, playing = "playing") => ({ pid: 0, name: short, sho
 const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: at(-6), taps: new Map([[games[1].id, { deanna: 1 }]]), margins: new Map(),
   stars: { "24": [star("Wemby", "doubtful"), star("Fox", "out"), star("Harper"), star("Castle")], "25": [star("SGA", "out"), star("Holmgren", "out"), star("Jalen Williams", "out"), star("Hartenstein", "maybe")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe")], "9": [star("Steph")] } } as unknown as Today;
 
+// the row of days on home, and the list under each later one
+const NIGHTS = ["20261227", "20261228", "20261229", "20261230", "20261231", "20270101", "20270102"], idOf = (id: string, i: number) => (i ? id.replace("4019000", `40190${30 + i}`) : id);
+const week: Week = { taps: today.taps, strip: { at: at(0), nights: NIGHTS.map((night, i) => ({ night, ids: i === 4 ? [] : games.map((g) => idOf(g.id, i)), big: i % 3 ? [] : [idOf(games[0].id, i)] })) } }, days = (on: string) => weekStrip(week, NIGHTS[0], on, "daston"); (today as any).big = new Set(week.strip.nights.flatMap((n) => n.big));
+const aheadDay = (i: number) => renderBoard(i === 4 ? [] : games.map((g) => ({ ...g, id: idOf(g.id, i) })), NIGHTS[i], Date.now(), { ...today, picks: new Map([...today.picks].map(([id, p]) => [idOf(id, i), p])), ahead: true }, new Map(), "daston", null, "", days(NIGHTS[i]));
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), done = buildReport(inputs, Date.now()), live = { ...done, state: "in", detail: "Q4 4:00" } as typeof done;
 const words = "They give up the third fewest shots at the rim and rebound almost everything, which is why the first six minutes matter so much.";
 const read: PreRead = { v: 3, verdict: "New York should win, but not by much.", rec: { home: "15-16", away: "8-24" }, season: [{ side: "home", text: words }, { side: "away", text: words }], out: [], watch: [{ chip: "Watch", call: null, lead: "The boards", text: words }], players: [{ name: "Jalen Brunson", side: "home", call: null, text: words }],
@@ -59,13 +64,14 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   const pages: Record<string, Response> = {
     account: accountPage({ id: "daston", name: "Daston" }, [{ id: "daston", name: "Daston", has: true }, { id: "deanna", name: "Deanna", has: true }], "", await alertPanel(env)),
     lastnight: await nightPage(env, "2026-12-26", false, "daston"),
-    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best), last, "2026-12-27"),
+    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best, days(NIGHTS[0])), last, "2026-12-27"),
     homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), last, "2026-12-24"),
-    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), last, "2026-12-27"),
+    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston", null, "", days(NIGHTS[0])), last, "2026-12-27"), homeday: await homeHtml(aheadDay(2), last, "2026-12-27"), homequiet: await homeHtml(aheadDay(4), last, "2026-12-27"),
     pre: before(["GS", "Warriors", "#c48a10"], ["PHX", "Suns", "#29127a"]), predoubt: before(["MEM", "Grizzlies", "#5d76a9"], ["SA", "Spurs", "#0c1220"]), prenone: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"]),
     finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false), askBox(factsOf(inputs.espn, live, new Map()))),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, startFrom(askFixture()), [{ qid: 3, question: "Why did the rockets lose today" }, { qid: 2, question: "why did the rockets lose today?" }, { qid: 1, question: "how have the rockets changed this season?" }]), answer: questionPage([run], budget, "Daston"),
     brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS }),
   };
+  fs.writeFileSync(`${dir}/week.json`, JSON.stringify(Object.fromEntries(NIGHTS.slice(1).map((n, i) => [n, aheadDay(i + 1)]))));
   for (const [k, r] of Object.entries(pages)) fs.writeFileSync(`${dir}/${k}.html`, (await r.text()).replaceAll(FONT_PATH, font));
 })();

@@ -10,11 +10,11 @@
 import type { Env } from "./ingest";
 import { leagueOf } from "./briefdata";
 import { whatHurts } from "./hurt";
-import { availOf, manCost, seasonFor, type Avail, type Q } from "./livepack";
+import { availOf, laterOf, manCost, seasonFor, type Avail, type Q } from "./livepack";
 import { caught } from "./log";
 import { rateTeams, seasonGames, SHRINK, worth, worthEnds } from "./teamrating";
 
-export interface Absent { name: string; avail: Avail; worth: number; missed: number; /** points taken off; 0 = listed, but expected to play */ cost: number; /** the injury in two or three words (src/hurt.ts) */ what?: string }
+export interface Absent { name: string; avail: Avail; /** on a night after today, when it differs (`laterOf`) */ later?: Avail; worth: number; missed: number; /** points taken off; 0 = listed, but expected to play */ cost: number; /** the injury in two or three words (src/hurt.ts) */ what?: string }
 /** off + def = now and fullOff + fullDef = full, higher is better at both ends; missing when the season numbers couldn't be read. */
 export interface TeamNow { abbr: string; full: number; now: number; off?: number; def?: number; fullOff?: number; fullDef?: number; men: Absent[] }
 export interface TeamsNow { /** the injury report it was made from (reportOf) */ sig?: string; v: number; at: string; season: string; teams: TeamNow[] }
@@ -27,7 +27,7 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string; prev: string }, now: Date, /** points scored and allowed per 100 possessions, by ESPN team id */ per100?: Map<string, { o: number; d: number }> | null): Promise<TeamsNow> {
   const [{ games, epm, dpm, ends }, roster, ids] = await Promise.all([seasonGames(qs, qk, season),
-    qs(`SELECT p.player_id pid, p.name, p.team_espn_id team, i.status, i.short_comment c, i.reported_at ra, json_extract(l.vals,'$.GamesPlayed') lg, json_extract(l.vals,'$.Minutes') lm FROM players p LEFT JOIN injury_latest i ON i.player_id = p.player_id
+    qs(`SELECT p.player_id pid, p.name, p.team_espn_id team, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra, json_extract(l.vals,'$.GamesPlayed') lg, json_extract(l.vals,'$.Minutes') lm FROM players p LEFT JOIN injury_latest i ON i.player_id = p.player_id
       LEFT JOIN stat_latest l ON l.entity_id = p.player_id AND l.entity_kind='player' AND l.source='pbpstats' AND l.dataset='totals' AND l.phase='regular' AND l.split='player' AND l.season = ? WHERE p.active = 1 AND p.team_espn_id IS NOT NULL`, [prev]),
     qs("SELECT espn_id id, abbr FROM teams")]);
   const value = (pid: number, mpg: number) => worth(epm.get(pid), dpm.get(pid), mpg), rated = rateTeams(games, value), abbr = new Map(ids.map((t) => [String(t.id), t.abbr as string]));
@@ -50,9 +50,9 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
       const missed = missedOf(r.pid), few = !t.regulars.has(r.pid) && (seen.get(r.pid) ?? 0) < FEW && r.lg >= LAST_GAMES && r.lm / r.lg >= LAST_MIN && (r.status || missed < FEW);
       const w = t.regulars.get(r.pid) ?? (few ? value(r.pid, r.lm / r.lg) : 0); const wo = split.get(r.pid)?.[0] ?? worthEnds(ends.get(r.pid), w, r.lm / r.lg)[0]; if (few) { full += w; fo += wo; }
       if (!r.status || !w) continue;
-      const avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed);
+      const avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed), later = laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), missed);
       if (w) no += wo * (manCost({ avail, worth: w, played: 1 }) / w);
-      men.push({ name: r.name, avail, worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })), what: whatHurts(r.c) });
+      men.push({ name: r.name, avail, ...(later !== avail ? { later } : {}), worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })), what: whatHurts(r.c) });
     }
     const F = r2(full), N = r2(full - men.reduce((s, m) => s + m.cost, 0));
     return { abbr: abbr.get(id)!, full: F, now: N, ...(P && avg ? { off: r2(fo - no), def: r2(N - r2(fo - no)), fullOff: r2(fo), fullDef: r2(F - r2(fo)) } : {}), men: men.sort((a, b) => b.worth - a.worth) };

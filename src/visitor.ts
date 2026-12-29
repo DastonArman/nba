@@ -15,7 +15,7 @@ import { askPage, historyPage, questionPage } from "./chatui";
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { gameAskRoute } from "./gameask";
-import { boardFragment, gameFragment, gamePage, gamesPage, nightPage } from "./live";
+import { boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage } from "./live";
 import { newsPage } from "./news";
 import { playerPage } from "./playerpage";
 import { statsPage } from "./statspage";
@@ -121,7 +121,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
 
   const live = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), visitor: true };
   const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
-  if (path === "/api/live/board") return frag(await boardFragment(env));
+  if (path === "/api/live/board") return frag(await boardFragment(env, null, null, fetch, new Date(), url.searchParams.get("day")));
+  if (path === "/api/live/week") return Response.json(await weekBoards(env), { headers: { "cache-control": "no-store" } });
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true);
   if (path === "/" || path === "/games") return asVisitor(await gamesPage(env));

@@ -40,7 +40,7 @@ function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null
   if (!who) return ours ? { cls: " lit vm", attrs: "", html: `<span class="tap"><span class="hit"><i role="img" aria-label="Worth watching">${lionMark}</i></span></span>` } : { cls: "", attrs: "", html: "" };
   const taps = today?.taps.get(g.id) ?? {}, other = Object.entries(taps).find(([w, t]) => w !== who && t), on = lit(ours, taps, who);
   return { cls: ` vt${on ? " lit" : ""}${g.state === "post" ? " fin" : ""}`, html: `<span class="tap"><button type="button" data-tap aria-pressed="${on}" aria-label="${esc(`${nick(g.away)} vs ${nick(g.home)}`)}: worth watching"${on ? ' class="hit"' : ""}><i>${lionMark}</i><em></em></button></span>`,
-    attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${taps[who] ?? 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
+    attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${taps[who] ?? 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-b="${today?.big?.has(g.id) ? 1 : 0}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
 }
 /** One game that hasn't started: a line for each team, home on the bottom. */
 function row(g: GameRow, first: boolean, today: Today | null, who: string | null, night: number): string {
@@ -48,7 +48,7 @@ function row(g: GameRow, first: boolean, today: Today | null, who: string | null
   const team = (s: "home" | "away") => { const l = today?.stars[g[s].id] ?? [];
     return `<span class="pt"><span class="w">${teamDot(ink[s])}<b>${esc(nick(g[s]))}</b><small>${esc(g[s].record)}</small></span><span class="ps">${starList(l)}</span></span>`; };
   const why = news ? `<small>${esc(news)}</small>` : "", where = tv.cantWatch ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", t = ball(g, ours, today, who);
-  return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}<a href="/game/${esc(g.id)}">${team("away")}${team("home")}</a>${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
+  return `<div class="pg${first ? " ft" : ""}${t.cls}"${t.attrs}>${first ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : ""}${today?.ahead ? `<div class="gx">${team("away")}${team("home")}</div>` : `<a href="/game/${esc(g.id)}">${team("away")}${team("home")}</a>`}${t.html}${why || where ? `<span class="pw">${why}${where ? `<small>${esc(where)}</small>` : ""}</span>` : ""}</div>`;
 }
 
 /** Before the first tip: how much of a night it is, in one look. She stands when a ball is orange and sleeps when none is. Someone who can tap gets both, one hidden, so LIST_JS can change the count at once. */
@@ -105,16 +105,16 @@ export function onNow(games: GameRow[], today: Today | null, full: Full, who: st
   return `${s.live.length || s.later.length ? head("Watch", "watch") + s.live.map(card).join("") + (s.later.length ? `<div class="wl">${later(s.later)}</div>` : "") : ""}${group("Unexpected", s.odd, true, "sniff")}${calm}${group(over ? "Went as expected" : "Going as expected", s.usual, false, "nap")}${group(s.usual.length || s.odd.length || s.live.length ? "Other games" : over ? "Finished" : "Started", s.rest, false)}${s.also.length ? head("Also later") + later(s.also) : ""}`;
 }
 /** How to read the ball and the names, and how fresh they are. */
-export function listKey(today: Today | null, who: string | null = null): string {
+export function listKey(today: Today | null, who: string | null = null, days = false): string {
   const names = today && Object.keys(today.stars).length ? `<s>Crossed out</s> means not playing. A ? means he may not. No names means no big star.${today.report ? ` Injuries as of ${new Date(today.report).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY })}.` : ""}` : "Injury news hasn’t loaded, so no players are shown.";
-  return `${today?.picks.size ? `Orange ball: worth watching. ${who ? "We mark some for you. Tap to change it. " : ""}` : ""}${names} Home team on the bottom. Times are New York time. On League Pass unless it says otherwise.`;
+  return `${today?.picks.size ? `Orange ball: worth watching. ${who ? "We mark some for you. Tap to change it. " : ""}` : ""}${days ? "Under a day, it means a night worth keeping free. " : ""}${names} Home team on the bottom. Times are New York time. On League Pass unless it says otherwise.`;
 }
 
 /** The ball and the name under it, on home and on an earlier night. */
 export const MARK_CSS = `.tap{display:flex;margin-right:-9px}.tap button,.tap>span{position:relative;width:52px;height:56px;padding:0 0 14px;display:grid;place-items:center}.tap i{display:grid;place-items:center;width:36px;height:36px}.mb{display:block}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:6}.tap :not(.hit)>i path{stroke:#8b94a3}
 .tap em{position:absolute;left:50%;bottom:1px;transform:translateX(-50%);font-style:normal;font-size:12.5px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
 export const LIST_CSS = `#live:has([data-begun])~.last{display:none}.lnh{font-size:26px;letter-spacing:-.03em;margin:44px 0 2px}
-.pg{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;border-top:1px solid transparent;padding-bottom:7px}.pg.ft{border-top-color:var(--line)}.pg time{grid-column:1/-1;font-size:15px;font-weight:600;line-height:1.5;padding-top:9px}.pg>a{min-width:0;padding:7px 0 0;text-decoration:none}.pg>a:active{opacity:.55}
+.pg{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;border-top:1px solid transparent;padding-bottom:7px}.pg.ft{border-top-color:var(--line)}.pg time{grid-column:1/-1;font-size:15px;font-weight:600;line-height:1.5;padding-top:9px}.pg>:is(a,.gx){min-width:0;padding:7px 0 0;text-decoration:none}.pg>a:active{opacity:.55}
 .pt{display:grid;grid-template-columns:117px minmax(0,1fr);gap:6px;align-items:baseline}.pt .w{font-size:16px;gap:5px}.pt .w small{font-size:13px}.ps{font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .pw{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;font-size:14px;line-height:1.4}.pw small{font-size:14px;color:var(--mut)}
 ${MARK_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
@@ -126,13 +126,15 @@ ${MARK_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radi
 @media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}.wc .pt{grid-template-columns:1fr;gap:0}.wc .w{width:134px}.u1{grid-template-columns:122px minmax(0,1fr);gap:8px}}`;
 
 /** The taps and the line of wanted games. A tap must not move or cover anything, so the same spot always undoes it (Daston, Dec 27 2026): the line rides above the bottom bar at one fixed height, empty or not (it names the games and when they start, never how long two overlap, which he found not worth showing), and scripts/tap-check.mjs taps every game to prove it. The list replaces itself every 20 seconds, so all of it is put back after each refresh. When the list moves on to the next day on a page left open, last night under it is read again. Only where a game ends up is sent, a moment after the last tap. */
-export const LIST_JS = `{${COMEBACK_JS}const D=document.getElementById("days"),S=D.querySelector(".last"),L=document.getElementById("live"),mine={},wait={},was={};let failed=false;L.dataset.keep="";
+export const LIST_JS = `{${COMEBACK_JS}const D=document.getElementById("days"),S=D.querySelector(".last"),L=document.getElementById("live"),mine={},wait={},was={},cells={},nights={};let failed=false;L.dataset.keep="";
 // orange or not without this person's own tap (the other one's, then our pick), and with it: the same rule as lit() above
 const rest=({x,p})=>x==="0"?p==="1":x==="1",lit=r=>r.dataset.v==="0"?rest(r.dataset):r.dataset.v==="1";
-const show=()=>{const nt=L.firstElementChild?.dataset.night;if(nt&&nt!==S.dataset.b){S.dataset.b=nt;fetch("/"+location.search,{cache:"no-store"}).then(r=>r.ok?r.text():Promise.reject()).then(t=>{S.innerHTML=new DOMParser().parseFromString(t,"text/html").querySelector(".last").innerHTML;back.fit()}).catch(()=>{S.dataset.b="0"})}
+const show=()=>{const ahead=!!L.querySelector("[data-ahead]"),nt=L.firstElementChild?.dataset.night;if(!ahead)delete L.dataset.day;if(nt&&!ahead&&nt!==S.dataset.b){S.dataset.b=nt;fetch("/"+location.search,{cache:"no-store"}).then(r=>r.ok?r.text():Promise.reject()).then(t=>{S.innerHTML=new DOMParser().parseFromString(t,"text/html").querySelector(".last").innerHTML;back.fit()}).catch(()=>{S.dataset.b="0"})}
 const w=[],all=D.querySelectorAll(".vt");all.forEach(r=>{const p=mine[r.dataset.g];if(p&&p.till>Date.now())r.dataset.v=p.v;const {v,x,me,by,g}=r.dataset,on=lit(r),b=r.querySelector("[data-tap]");
 // one that was orange during this visit stays, so the same spot can be tapped again on a finished game
 if(on)was[g]=1;r.classList.toggle("lit",on);b.setAttribute("aria-pressed",String(on));b.classList.toggle("hit",on);b.classList.toggle("was",!!was[g]);b.lastElementChild.textContent=!on?"":v==="1"?x==="1"?"Both":me:x==="1"?by:"";if(on)w.push({t:r.dataset.t,n:r.dataset.n})});
+// the ball under this day, and under others tapped a moment ago that the server may not know yet
+const ds=[...L.querySelectorAll(".ds button")],cur=ds.find(b=>b.hasAttribute("aria-current")),rows=[...all];if(cur&&rows.length){const on=rows.some(({dataset:{v,x,b}})=>v!=="0"?v==="1":x!=="0"?x==="1":b==="1"),till=Math.max(...rows.map(r=>mine[r.dataset.g]?.till||0));if(till>Date.now())cells[cur.dataset.day]={on,till:Math.min(till,Date.now()+3e4)};else delete cells[cur.dataset.day];cur.classList.toggle("k",on)}ds.forEach(b=>{const c=cells[b.dataset.day];if(c&&c.till>Date.now())b.classList.toggle("k",c.on)});
 const nh=D.querySelector(".nh");if(nh){const n=w.length,N=all.length;nh.querySelectorAll("[data-h]").forEach(h=>{h.hidden=(h.dataset.h==="1")!==n>0});if(n)nh.querySelector('[data-h="1"] h2').textContent=n<N?n+" of "+N+" worth watching":n===1?"Worth watching":"All worth watching"}
 const y=document.getElementById("yp");if(!y)return;const say=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;y.append(e)};y.textContent="";
 if(failed)return say("span","Couldn’t save that tap. Try again.");if(!w.length)return say("span","Tap a ball to mark a game to watch.");
@@ -140,6 +142,11 @@ say("b","Watching: "+w.map(x=>x.n+" "+x.t).join(", "));};
 const post=(g,o)=>fetch("/api/taps",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:g,tap:mine[g].v}),...o});
 const send=async(g,was)=>{const v=mine[g].v;try{const r=await post(g);if(r.status===401){location.href="/";return}if(!r.ok)throw 0;if(mine[g].v===v)mine[g].till=Date.now()+3e4}catch(e){if(mine[g].v!==v)return;mine[g]={v:was,till:Date.now()+3e4};failed=true;show()}};
 D.addEventListener("click",e=>{const b=e.target.closest("[data-tap]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,to=!lit(r),n=rest(r.dataset)===to?0:to?1:-1,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&L.querySelector(".on")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.matches(".on")?(r.querySelector(".wc")?3:2):r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show();if(to)motion.bounce(b.querySelector(".mb"))});
+// a tap on a day: that night's list, already here since the page loaded, then the newest from the server. The row of days itself is never redrawn, so the same thumb can go on to the next one
+const pick=d=>{const ds=L.querySelector(".ds"),cur=ds?.querySelector("[aria-current]"),to=ds?.querySelector('[data-day="'+d+'"]');if(!to||to===cur)return;nights[cur.dataset.day]=L.innerHTML;cur.removeAttribute("aria-current");to.setAttribute("aria-current","true");L.dataset.day=to===ds.firstElementChild?"":d;failed=false;if(nights[d]){L.innerHTML=nights[d];L.querySelector(".ds")?.replaceWith(ds)}L.dispatchEvent(new Event("day"))};
+D.addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(b&&b!==L)pick(b.dataset.day)});
+const more=()=>fetch("/api/live/week",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(j=>{Object.assign(nights,j)}).catch(()=>{});if(L.querySelector(".ds"))more();
 when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}L.dataset.keep=""});
-when(document,"visibilitychange",()=>{if(document.hidden)L.dataset.keep=""});
+// back after a while: home is about tonight again
+let left=0;when(document,"visibilitychange",()=>{if(document.hidden){L.dataset.keep="";left=Date.now()}else if(L.dataset.day&&left&&Date.now()-left>18e5){const f=L.querySelector(".ds button");if(f)pick(f.dataset.day)}});
 new MutationObserver(()=>{show();back.fit()}).observe(L,{childList:true});show();back.fit()}`;

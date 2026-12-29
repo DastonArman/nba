@@ -107,6 +107,17 @@ export function availOf(status: string, comment: string, now: Date, reported: st
   if (status === "Out" && !/\b(?:is|listed as|now) questionable\b/i.test(comment)) return "out"; // ESPN can leave "Out" up after its own note says he may play tonight
   return "questionable";
 }
+/**
+ * The same man on a later night, for the week ahead (src/week.ts): out stays out unless ESPN's note leaves the door open, and nobody is ruled out for next week by being doubtful tonight.
+ * Open = "day-to-day", "his next chance to play", or a note about one game from someone who has missed only a few. "Week-to-week" and "without a timetable" keep him out. Checked by eye on the 40 newest notes of Dec 28 2026.
+ */
+export function laterOf(avail: Avail, short: string, long: string, missed: number): Avail {
+  if (avail === "probable" || avail === "questionable") return avail;
+  const t = `${short} ${long}`; if (/\bday-to-day\b/i.test(t)) return "questionable";
+  if (/week-to-week|month-to-month|indefinitely|further notice|re-?evaluated|\b(?:without|no|not|yet to) (?:[\w'-]+ ){0,5}(?:timetables?|timelines?|return date|season debut)\b|rest of the season|season-ending/i.test(t)) return "out";
+  if (avail !== "out" || /\bnext (?:chance|opportunity)\b/i.test(t)) return "questionable";
+  return missed < 5 && /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day's (?:game|matchup|contest|meeting|tilt)\b/.test(short) ? "questionable" : "out";
+}
 export const lastName = (n: string) => { const p = n.replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/, "").split(" "); return p.length > 1 ? p.slice(1).join(" ") : n; };
 const plays = (v: V) => fga(v) + 0.44 * (v.FTA ?? 0) + (v.Turnovers ?? 0);
 const threes = (v: V) => ({ a: v.FG3A ?? 0, p: v.FG3A ? (100 * (v.FG3M ?? 0)) / v.FG3A : 0 });
