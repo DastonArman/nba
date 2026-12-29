@@ -327,8 +327,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
     if (url.pathname === "/") return gamesPage(env, user.id, liveOpts.peek);
     if (url.pathname === "/ask") {
-      const [budget, modes, research, start, past] = await Promise.all([chatBudget(env), getSetting(env, "chat_modes"), getSetting(env, "chat_research"), askFacts(env), recentQuestions(env, user.id, "", 4e9, 12)]);
-      return askPage(user, budget, modes === "1", research === "1", start, past);
+      const [budget, modes, start, past] = await Promise.all([chatBudget(env), getSetting(env, "chat_modes"), askFacts(env), recentQuestions(env, user.id, "", 4e9, 12)]);
+      return askPage(user, budget, modes === "1", start, past);
     }
     if (req.method !== "GET" || url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
     return emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1><p class="sub">Try <a href="/">tonight’s games</a> or <a href="/ask">ask a question</a>.</p>`);

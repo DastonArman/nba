@@ -106,25 +106,9 @@ const failed = (why: string, usd: number) => Object.assign(new Error(why), { usd
 
 export const writerOf = async (env: Env): Promise<"terra" | "haiku"> => ((await getSetting(env, "pack_writer")) === "haiku" || !aiOf(env) ? "haiku" : "terra");
 
-/** Test only (Dec 27 2026, his card: "Drop Research; test a Deep fix"). The headroom check found Deep leaves out about 16% of the must-know points, mostly ones that were in the 30 passages it wrote from. This asks the writer to list every point first and to let length follow the evidence. Used only by self-tests (chat_selftest_variant = cover), never on a real question. */
-export const COVER_BLOCK = `Coverage. These rules win over any word count above.
-- Before you write, list for yourself every distinct point the passages, stats and notes support for the question, and for each part of it: facts, causes, disagreements, and the named details a fan would want (who is hurt, who is a trade target, what a deal would cost, how a result happened).
-- Then write so that no point a fan would be worse off without is left out. A point with a name or a number can be a short bullet, or one clause inside a bullet that already makes a related point.
-- Length follows the evidence: 600 to 900 words when the evidence holds that many distinct points. Never pad, repeat, or stretch thin evidence.`;
-export const withCover = (system: string, cover?: boolean) => (cover ? system + "\n\n" + COVER_BLOCK : system);
-/** Second test variant (Gemini Deep Research, Dec 27 2026: "extract then write" is the technique with evidence for a writer that skips points it was given). The writer first writes a ledger of every fact with its passage number, then the answer; the ledger is cut off before anything is shown or saved. */
-export const LEDGER_BLOCK = `Evidence ledger. These rules win over any word count above.
-First write <evidence_ledger>: one line for every distinct fact, number, caveat, disagreement or named detail in the passages, stats and notes that bears on the question or on any part of it, each ending with its passage number in brackets, like "- Towns signed a four-year extension [12]". Do not skip a line because it seems minor: the next step decides what matters. Then write <final_answer> with the answer itself, following every rule above. Draw on the ledger so that nothing a fan would be worse off without is left out; a named detail can be one short clause inside a bullet. Never mention the ledger in the answer. Never pad or repeat.`;
-export const withLedger = (system: string, on?: boolean) => (on ? system + "\n\n" + LEDGER_BLOCK : system);
-/** What the reader sees: the part after <final_answer>. A reply without the tags loses only the ledger, if there is one. */
-export function finalOf(text: string): string {
-  const a = text.indexOf("<final_answer>");
-  if (a >= 0) return text.slice(a + 14).replace(/<\/final_answer>\s*$/, "").trim();
-  return text.replace(/<evidence_ledger>[\s\S]*?<\/evidence_ledger>/, "").trim();
-}
 
 /** For test runs only; the site always uses the defaults. waitMs: a slow answer is timed instead of lost. fast: OpenAI's faster tier, which costs about twice as much. */
-export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** With take: Haiku reads the lines and picks, instead of the best-scored ones. */ read?: boolean; /** Self-tests only: adds COVER_BLOCK to the writer instructions. */ cover?: boolean; /** Self-tests only: the ledger variant (LEDGER_BLOCK). */ ledger?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
+export interface WriteOpt { waitMs?: number; fast?: boolean; /** Quick test: Terra's reasoning level, and skip the Haiku pick: take the best-scored passages instead. */ effort?: string; take?: number; /** With take: Haiku reads the lines and picks, instead of the best-scored ones. */ read?: boolean; /** Gets the answer as it is written. restart = what was shown came from a try that failed. */ live?: { text: (d: string) => void; restart: () => void } }
 
 /** Reads a streamed reply, passing the words on as they come. A reply that came whole is read as before. */
 export async function readLive(r: unknown, text: (d: string) => void): Promise<Reply> {
@@ -161,7 +145,7 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
   }
   const pickMs = Date.now() - t0, t1 = Date.now(), w = WRITERS.terra;
   on("write");
-  const input = { messages: [{ role: "system", content: noReaders(withLedger(withCover(packSystem(pack.plan.kind, today, team, over, pack.plan.deep), opt.cover), opt.ledger)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.effort ? { reasoning_effort: opt.effort } : {}), ...(opt.fast ? { service_tier: "fast" } : {}), ...(opt.live ? { stream: true, stream_options: { include_usage: true } } : {}) };
+  const input = { messages: [{ role: "system", content: noReaders(packSystem(pack.plan.kind, today, team, over, pack.plan.deep)) }, { role: "user", content: noReaders(userText(pack, question)) }], max_completion_tokens: MAX_OUT, ...w.extra, ...(opt.effort ? { reasoning_effort: opt.effort } : {}), ...(opt.fast ? { service_tier: "fast" } : {}), ...(opt.live ? { stream: true, stream_options: { include_usage: true } } : {}) };
   let why = "", inTok = 0, outTok = 0;
   for (let tries = 1; tries <= 2; tries++) {
     // a second try only when the first failed fast: nobody should wait through two slow ones
@@ -171,7 +155,7 @@ export async function pickAndWrite(env: Env, full: AnswerPack, question: string,
       const call = ai.run(w.model, input, { gateway: { id: "default" } }), r = opt.live ? await timed(call.then((x) => readLive(x, (d) => { if (!late) opt.live!.text(d); })), waitMs).catch((e) => { late = true; throw e; }) : readChat(await timed(call, waitMs));
       if (opt.live && !r.inTok) { r.inTok = Math.round((input.messages[0].content.length + input.messages[1].content.length) / 4); r.outTok = Math.round(r.text.length / 3); } // no count came with the stream: a close guess keeps the budget honest
       usd += price(r.inTok, r.outTok); inTok += r.inTok; outTok += r.outTok;
-      if (whole(r)) return { text: opt.ledger ? finalOf(r.text) : r.text, pack, usd, inTok, outTok, pickMs, writeMs: Date.now() - t1, tries };
+      if (whole(r)) return { text: r.text, pack, usd, inTok, outTok, pickMs, writeMs: Date.now() - t1, tries };
       why = `stopped: ${r.stop}, ${r.text.trim().length} characters`;
       opt.live?.restart();
     } catch (e) { opt.live?.restart(); why = String(e).slice(0, 200); if (why.includes("timed out")) usd += price(15_000, 1000); } // it may still be billed
