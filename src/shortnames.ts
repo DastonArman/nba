@@ -2,6 +2,8 @@
  * What a player is called on the site: "KD", "Wemby", "Steph", "Embiid". The only home of short names; anything that shows a player in a tight space reads
  * `shortNames` (several players shown together) or `shortName` (one). The test for a name is whether a casual fan knows who it is at a glance.
  *
+ * Only where it is tight: a row with room shows the full name (Daston, Dec 29 2026: "a spot where you have room to just put their full name instead of their short name").
+ *
  *  1. Someone fans call something other than his last name, or a star who owns a shared last name, is in CALLED.
  *  2. Everyone else is his last name, so a rookie or a call-up needs no entry.
  *  3. A last name that says nothing alone (shared, someone else's first name, a city or a plain word) shows the full name.

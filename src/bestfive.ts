@@ -15,7 +15,6 @@ import { DOTS_CSS, seasonDots } from "./charts";
 import { BOX_V, type GameReport } from "./gamereport";
 import { elapsedFrac, nightOf, seasonOf, type LiveGame, type PlayerLine } from "./live";
 import { hasPoster, poster, POSTERS } from "./playerart";
-import { shortNames } from "./shortnames";
 import { esc } from "./ui";
 
 export type Box = Pick<PlayerLine, "pts" | "fgm" | "fga" | "ftm" | "fta" | "oreb" | "reb" | "ast" | "stl" | "blk" | "pf" | "to">;
@@ -90,22 +89,22 @@ export async function earlier(env: Env, day: string, now = new Date()): Promise<
 }
 
 /* ---------- on the page ---------- */
+// His full name, not the short one: "a spot where you have room" (Daston, Dec 29 2026). A long one takes two lines beside the picture on a narrow phone, so no row grows.
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
 /** What stands out most in the rest of his line, or his shooting when nothing does. */
 export function also(p: Box & Pick<PlayerLine, "tpm">): string {
   const x: [number, string][] = [];
   if (p.ast >= 5) x.push([p.ast / 7, count(p.ast, "assist")]); if (p.reb >= 7) x.push([p.reb / 9, count(p.reb, "rebound")]); if (p.tpm >= 5) x.push([p.tpm / 5, count(p.tpm, "three")]);
-  if (p.fga >= 10 && p.fgm / p.fga >= 0.7) x.push([p.fgm === p.fga ? 3 : (1.5 * p.fgm) / p.fga, `${p.fgm} of ${p.fga} shooting`]);
+  if (p.fga >= 10 && p.fgm / p.fga >= 0.7) x.push([p.fgm === p.fga ? 3 : (1.5 * p.fgm) / p.fga, `${p.fgm} of ${p.fga} shots`]);
   if (p.stl >= 3) x.push([p.stl / 3, count(p.stl, "steal")]); if (p.blk >= 3) x.push([p.blk / 3, count(p.blk, "block")]);
-  return x.sort((a, b) => b[0] - a[0])[0]?.[1] ?? `${p.fgm} of ${p.fga} shooting`;
+  return x.sort((a, b) => b[0] - a[0])[0]?.[1] ?? `${p.fgm} of ${p.fga} shots`;
 }
 type Shown = Pick<LiveGame, "id" | "home" | "away" | "state" | "players">;
 function section(title: string, best: Best[], games: Map<string, Shown>, faces: Faces): string {
   const l = best.flatMap((b) => { const g = games.get(b.game), p = g?.players.find((x) => x.id === b.id); return g && p ? [{ b, g, p }] : []; }); if (!l.length) return "";
-  const called = shortNames(l.map((x) => x.p.full));
   const row = ({ b, g, p }: (typeof l)[number]) => { const n = b.h.length + 1, place = b.rank === 1 ? `Best of his ${n} games` : `${nth(b.rank)} best of his ${n} games`;
-    return `<a href="/game/${esc(g.id)}"><span class="ba"><strong>${poster({ pid: faces[b.id], team: g[p.side].id }, FACE, true, true)}${esc(called.get(p.full)!)}</strong><b>${count(p.pts, "point")}</b></span>${seasonDots(b.h, b.gs, g[p.side].color ?? null, `Better than ${b.h.length + 1 - b.rank} of his ${b.h.length} earlier games`)}<span class="bb"><em>${g.state === "in" ? "Still playing" : place}</em><small>${also(p)}</small></span></a>`; };
+    return `<a href="/game/${esc(g.id)}"><span class="ba"><strong>${poster({ pid: faces[b.id], team: g[p.side].id }, FACE, true, true)}<span>${esc(p.full)}</span></strong><b>${count(p.pts, "point")}</b></span>${seasonDots(b.h, b.gs, g[p.side].color ?? null, `Better than ${b.h.length + 1 - b.rank} of his ${b.h.length} earlier games`)}<span class="bb"><em>${g.state === "in" ? "Still playing" : place}</em><small>${also(p)}</small></span></a>`; };
   return `<div class="bf"><h2 class="gh">${title}</h2><p>Each dot is one of his games this season, better ones further right. The big dot is this one.</p>${l.map(row).join("")}<p>Ranked by his whole box score and how far it beat his usual game.</p></div>`;
 }
 /** A finished night's five, from the row the cron saved and the night's reports. "" when that night isn't worked out. */
@@ -123,4 +122,5 @@ export function bestTonight(games: LiveGame[], { by, faces }: { by: Seen; faces:
 
 export const BEST_CSS = `${DOTS_CSS}.bf{margin-top:34px}.bf h2.gh{margin:0;padding-bottom:8px;min-height:0;border-bottom:2px solid var(--fg)}.bf p{color:var(--mut);font-size:14px;line-height:1.4;margin:10px 0 0}
 .bf a{display:block;padding:10px 0 9px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}.bf a:last-of-type{border:0}.bf a:active{opacity:.55}.ba,.bb{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px}
-.ba strong{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.015em;line-height:1.3}.ba b{font-size:16px;font-weight:600}.ba:has(svg){align-items:center}.bb em{font-style:normal;font-size:14px;line-height:1.4;font-weight:600}.bb small{font-size:14px;line-height:1.4;color:var(--mut)}`;
+.ba{flex-wrap:nowrap}.ba>b{flex:none}.ba strong{min-width:0;display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.015em;line-height:1.3}.ba b{font-size:16px;font-weight:600}.ba strong>span{min-width:0;text-wrap:balance}.ba:has(svg){align-items:center}.bb em{font-style:normal;font-size:14px;line-height:1.4;font-weight:600}.bb small{font-size:14px;line-height:1.4;color:var(--mut)}
+/* every row is as tall as the next: three lines of a name still fit beside the picture, and the line under the dots never wraps */.ba{height:${FACE}px}.bb{flex-wrap:nowrap;white-space:nowrap}@media(max-width:350px){.ba strong{font-size:16px;line-height:1.15}.bb{gap:8px;letter-spacing:-.01em}}`;

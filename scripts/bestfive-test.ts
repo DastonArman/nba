@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { also, bestFive, bestOf, bestTick, bestTonight, buildBest, earlier, gameScore, nth } from "../src/bestfive";
 import { buildReport, REPORT_DDL, REPORT_V } from "../src/gamereport";
 import { nightResults } from "../src/gamestoryview";
+import { seasonDots } from "../src/charts";
 import { hasPoster } from "../src/playerart";
 import { renderBoard } from "../src/live";
 let bad = 0; const ok = (c: unknown, m: string) => { if (!c) { bad++; console.error("FAIL", m); } };
@@ -18,7 +19,7 @@ ok(who(bestFive([1, 2, 3, 4, 5, 6, 7].map((i) => P(`p${i}`, 20 + i)), Object.fro
 ok(who(bestFive([P("half", 20, 0.5)], { half: flat(30) })) === "half" && !bestFive([P("half", 20)], { half: flat(30) }).length, "at halftime he is measured against half his usual");
 { const [b] = bestFive([P("x", 28.4)], { x: [28.6, 28.4, 28.2, 5, 5, 5] }); ok(b.rank === 2 && b.h.length === 6, "ranked on exact numbers: 28.2 rounds to the same dot but is not better"); }
 ok([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(nth).join() === "1st,2nd,3rd,4th,11th,12th,13th,21st,22nd,101st,111th", "1st to 111th");
-ok(also(box({ ast: 15, reb: 7 })) === "15 assists" && also(box({ fgm: 10, fga: 10, reb: 12 })) === "10 of 10 shooting" && also(box({ fgm: 10, fga: 20, reb: 5 })) === "10 of 20 shooting" && also(box({ stl: 4, blk: 3 })) === "4 steals", "what stands out in the rest of his line");
+ok(also(box({ ast: 15, reb: 7 })) === "15 assists" && also(box({ fgm: 10, fga: 10, reb: 12 })) === "10 of 10 shots" && also(box({ fgm: 10, fga: 20, reb: 5 })) === "10 of 20 shots" && also(box({ stl: 4, blk: 3 })) === "4 steals", "what stands out in the rest of his line");
 
 (async () => {
   const r = buildReport(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), 0); // Utah 127, New York 114, Dec 23 2026
@@ -52,6 +53,12 @@ ok(also(box({ ast: 15, reb: 7 })) === "15 assists" && also(box({ fgm: 10, fga: 1
   { const E = bestTonight([{ ...live, state: "post" }], seen, new Date("2026-12-24T06:30:00Z"), true); ok(/Best performances/.test(E) && !/so far/.test(E), "once the last game is over the list is final"); }
   ok(!L.includes("/f/player-") && L.includes('<svg class="pl"') && bestTonight([live], { ...seen, faces: { [top.id]: pid } }, new Date()).includes(`/f/player-${pid}-`), "a face for a player who has a poster, his team's jersey for one who hasn't");
   ok(/<svg class="pl"[^>]*padding:0/.test(bestTonight([live], { ...seen, faces: { [top.id]: pid } }, new Date())), "a page's own .pl style can't squeeze the face (Last night's 10 px did)");
+  { // every row the same height, whatever his season looks like (Daston, Dec 29 2026)
+    const tall = (g: number[]) => { const s = seasonDots(g, 30, null, ""); return { h: /height="(\d+)"/.exec(s)![1], n: (s.match(/<circle/g) ?? []).length, top: Math.min(...[...s.matchAll(/cy="([-\d.]+)" r="3"/g)].map((m) => +m[1])) }; };
+    const all = [[1, 5, 9, 14, 20], Array(82).fill(12), Array.from({ length: 82 }, (_, i) => i % 23), [-20, 60, 3, 3, 3]].map(tall);
+    ok(new Set(all.map((a) => a.h)).size === 1 && all.every((a) => a.top >= 3) && all.map((a) => a.n).join() === "6,83,83,6", "five games or 82, alike or not: one height, every game a dot, none above the row");
+  }
+  ok(L.includes(`<span>${top.full}</span>`), "his full name");
   const board = renderBoard([{ ...r, detail: "" }] as any, "20261223", 0, null, new Map(), null, null, L); ok(board.indexOf("Best so far") > board.indexOf(`/game/${r.id}`) && board.indexOf("Best so far") < board.indexOf("Scores: ESPN"), "last on home, under every game");
   console.log(bad ? `${bad} failed` : "bestfive ok"); process.exit(bad ? 1 : 0);
 })();
