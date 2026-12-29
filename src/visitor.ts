@@ -26,6 +26,8 @@ import { statsPage, viewPage } from "./statspage";
 import { awardPage } from "./awards";
 import { pairPage } from "./pairpage";
 import { withPage } from "./withpage";
+import { rimPage } from "./rimpage";
+import { changedPage } from "./changedpage";
 import { teamPage } from "./teampage";
 import { friendAnswers } from "./friendask";
 import { readWelcome, sawWelcome, withWelcome } from "./welcome";
@@ -206,6 +208,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1], undefined, true));
   const pr = path.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return asVisitor(await pairPage(env, pr[1], pr[2]));
   if (path === "/stats/with") return asVisitor(await withPage(env));
+  if (path === "/stats/rim") return asVisitor(await rimPage(env));
+  if (path === "/stats/changed") return asVisitor(await changedPage(env));
   if (path === "/with") return Response.redirect(new URL("/stats/with", url).href, 302);
   if (path === "/news") return asVisitor(await newsPage(env, true));
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));

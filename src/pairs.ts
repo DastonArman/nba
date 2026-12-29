@@ -44,7 +44,7 @@ const DDL = [`CREATE TABLE IF NOT EXISTS floor_games (team TEXT NOT NULL, event_
 const ensure = (env: Env) => once(env.DB, "floor_games", () => env.DB.batch(DDL.map((d) => env.DB.prepare(d))));
 export const seasonBefore = (s: string) => { const y = +s.slice(0, 4) - 1; return `${y}-${String((y + 1) % 100).padStart(2, "0")}`; };
 /** The night a game belongs to in New York: tips run from noon to 10:30 PM. */
-const nightOf = (tip: string) => new Date(Date.parse(tip) - 8 * 3600_000).toISOString().slice(0, 10);
+export const nightOf = (tip: string) => new Date(Date.parse(tip) - 8 * 3600_000).toISOString().slice(0, 10);
 
 /** Reads finished games that aren't saved yet, newest first. Returns how many are left. */
 export async function readFloors(env: Env, seasons: string[], max = PER_RUN): Promise<{ read: number; left: number }> {
