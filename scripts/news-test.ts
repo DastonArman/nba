@@ -4,6 +4,8 @@ import { judge, sizeOf, type BigStory } from "../src/bigstories";
 import { ago, calm, freshAt, lead, facesFor, newsHtml, newsRows, overtake, renderNews, type Article } from "../src/news";
 import { drawPic, gamePic, playerFact } from "../src/newspic";
 import { teamNights, type TeamNight } from "../src/gamelog";
+import { backOn, pickHurt, type HurtNote } from "../src/newshurt";
+import { readLines, type Told } from "../src/newslines";
 import { DatabaseSync } from "node:sqlite";
 import { FONT_PATH, fontFile } from "../src/font";
 
@@ -95,6 +97,27 @@ const face = renderNews({ ...d, rows: [{ ...rows[0], game: null, pic: { k: "face
 const spoke = renderNews({ ...d, quotes: [{ ...quotes[0], face: { pid: 183, team: "10" } }, quotes[1]] }, now, true).split('id="qs"')[1]; ok((spoke.match(/<svg class="pl"/g) ?? []).length === 1 && (spoke.match(/two qf/g) ?? []).length === 1, "a quote has its speaker's poster, and one without a poster takes the whole width");
 const brief = { top: '<section class="bn"><h1>One idea</h1></section>', more: "<section><h2>Smaller</h2></section>" }, whole = renderNews(d, now, true, brief);
 ok(!whole.includes("<h1>News</h1>") && ["One idea", "The news", 'id="nl"', "Smaller", "What players said"].every((x, i, a) => !i || whole.indexOf(a[i - 1]) < whole.indexOf(x)) && open.includes("<h1>News</h1>"), "brief, stories, smaller points, quotes; without a brief the page has its name");
+{ // when he is back, from real lines of the injury report of Dec 28 2026
+  const late = new Date("2026-12-29T05:45:00Z"), b = (c: string, ra = "2026-12-28T23:10Z", lc = "", t = late) => backOn({ c, lc, ra }, t);
+  for (const [c, ra, want, lc] of [
+    ["Lillard (calf) is questionable to play in Tuesday's game against the Nets.", "2026-12-29T01:24Z", "Maybe tonight"], ["Diabate (concussion-like symptoms) is listed as probable for Tuesday's game against Orlando.", "2026-12-28T22:34Z", "Likely tonight"],
+    ["The Warriors announced Monday that Curry has been diagnosed with a right knee bone bruise and is considered day-to-day.", "2026-12-29T00:40Z", "Day to day"], ["Johnson (ankle) has progressed to on-court activities and he'll be re-evaluated in 7-10 days, Brad Rowland of the Locked On Podcast Network reports.", "2026-12-28T23:10Z", "Jan 4 or later"],
+    ["Barnes (right knee strain) has resumed on-court activities as part of his return-to-play progression and will be re-evaluated in one week, per Marc J. Spears of ESPN.com.", "2026-12-28T19:09Z", "Jan 4 or later"], ["Cunningham (knee) has progressed to on-court basketball activity, and his status will be updated in two weeks.", "2026-12-26T22:11Z", "Jan 9 or later"],
+    ["Kuminga (right shoulder AC joint sprain) is expected to miss three to four weeks, per Shams Charania of ESPN.", "2026-12-28T21:23Z", "Jan 18 to 25"], ["Edwards (knee) is aiming for a mid-to-late January return, Shams Charania of ESPN reports.", "2026-12-24T19:06Z", "Mid to late January"],
+    ["Wiggins (left Achilles tendinitis) is progressing in his rehabilitation and will be re-evaluated in approximately seven to 10 days, per Brad Rowland.", "2026-12-28T23:11Z", "Jan 4 or later"], ["Brooks remains week-to-week in his recovery from a left knee strain, Hayden Cilley of ClutchPoints.com reports.", "2026-12-24T00:34Z", "Week to week"],
+    ["Duren (hamstring) has been ruled out for Sunday's game against Portland.", "2026-12-27T18:33Z", "No date yet"], ["Irving (left knee injury management) is out for Tuesday's game against the Heat.", "2026-12-28T22:51Z", "Not tonight"], ["Jones is questionable to return to Monday's game against the Timberwolves due to a right adductor strain, Brendan Vogt reports.", "2026-12-29T04:42Z", "Day to day"],
+    ["Murray will miss at least one more week as he continues to recover from a left ankle injury, Sean Cunningham reports.", "2026-12-24T01:01Z", "Dec 30 or later"], ["Holmgren (knee) had surgery.", "2026-11-01T01:01Z", "Next season", "He is out for the season."]] as [string, string, string, string?][]) ok(b(c, ra, lc) === want, `back: ${want}: ${c.slice(0, 50)}`, b(c, ra, lc));
+  ok(b("Johnson (ankle) will be re-evaluated in one week.", "2026-12-10T12:00Z") === "No date yet", "a date that has passed is not shown");
+  const man = (pid: number, name: string, c: string, ra = "2026-12-28T23:00Z"): HurtNote => ({ pid, espn: String(pid), name, abbr: "AA", team: "1", status: "Out", c, lc: null, ra }), T = { teams: [{ abbr: "AA", men: [["A", 5, 3], ["B", 4, 2], ["C", 0.5, 9], ["D", 6, 2], ["E", 3, 20]].map(([name, worth, missed]) => ({ name, worth, missed })) }] } as any;
+  const got = pickHurt([man(1, "A", "x"), man(2, "B", "x"), man(3, "C", "x"), man(4, "D", "D (illness) is out."), man(5, "E", "x", "2026-12-01T00:00Z"), man(6, "F", "x")], [{ id: 7, pids: [6] }, { id: 8, pids: [2, 3] }], T, late).map((x) => `${x.n.name}${x.story ?? ""}`).join();
+  ok(got === "B8,F7,A", "the table: men from the stories, then stars with a new line; no illness, no bench player from a list, nobody whose news is weeks old", got);
+}
+{ // the writer's lines are checked against what it read
+  const t: Told = { id: 5, sig: "", title: "Wolves' Kuminga to miss 3-4 weeks with shoulder sprain", rumor: false, text: "Kuminga is expected to miss three-to-four weeks. Jaden McDaniels and Trey Lyles are among the candidates for more minutes. He signed a $12.4MM deal." }, R = (head: string, why = "", same: number | null = null) => readLines({ stories: [{ id: 5, head, why, same }], lead: 5 }, [t], [9]);
+  const good = R("Kuminga is out 3 to 4 weeks.", "He sprained a shoulder. McDaniels and Lyles should get more minutes.", 9).lines.get(5); ok(good?.head === "Kuminga is out 3 to 4 weeks" && good.why.includes("Lyles") && good.same === 9, "a true line passes", good);
+  ok(!R("Kuminga is out 6 weeks").lines.size && !R("Edwards and Kuminga are out").lines.size && R("Kuminga is out 3 to 4 weeks", "Dosunmu starts.").lines.get(5)?.why === "" && R("Kuminga is out 3 to 4 weeks", "He is averaging 14.3 points.").lines.get(5)?.why === "", "a number or a name that isn't in the story is dropped, the headline alone if only the line under it is wrong");
+  ok(!R("Kuminga won't play tonight").lines.size && R("Kuminga is out", "", 77).lines.get(5)?.same === null && R("Kuminga is out").lead === 5, "no day that is wrong tomorrow, and only stories it was shown");
+}
 const late = renderNews(d, now, true, { ...brief, missed: '<a class="mb" hidden>Old</a>' }); ok(late.indexOf("One idea") < late.indexOf('class="mb"') && late.indexOf('class="mb"') < late.indexOf("The news") && /<li class="ns" data-c="o[nf]+" data-at="\d{13}" data-s="\d+"/.test(late), "a missed brief sits under today's, and each story carries its time and size for catching up");
 
 (async () => {
