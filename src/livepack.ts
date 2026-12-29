@@ -2,6 +2,7 @@ import { placeOf, teamNumbers, type TeamNums } from "../stats/src/teamnums";
 import { teamRatings, TIRED } from "./teamrating";
 import { fold, FOLD_SQL, personKey, ratingsFrom } from "./answerpack";
 import { injuryLine } from "./answernow";
+import { whatHurts } from "./hurt";
 import { isFeed } from "./kbnames";
 import { applyGlossary } from "./kbglossary";
 /**
@@ -201,7 +202,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       const avail = r.status ? availOf(String(r.status), String(r.short_comment ?? ""), now, r.reported_at, missedN) : null;
       pls.push({ pid: r.player_id, name: r.name, side: s, v, pv, epm, dpm, avail, why: [], score: 0 });
       if (!avail) continue;
-      const regular = (gp >= 3 && mpg >= 18) || (gp < 3 && pmpg >= 24), what = /\(([^)]{3,40})\)/.exec(String(r.short_comment ?? ""))?.[1] ?? "";
+      const regular = (gp >= 3 && mpg >= 18) || (gp < 3 && pmpg >= 24), what = whatHurts(r.short_comment);
       const share = teamGp ? gp / teamGp : 0, stale = r.reported_at && Date.parse(r.reported_at) < now.getTime() - 14 * 86400_000;
       const note = injuryLine(r.short_comment, now, r.reported_at) + (stale ? ` [an old report: give its date if you use it]` : "");
       const effect = !gp ? "has not played this season, so the team's numbers never included him" : share < 0.4 ? `played only ${gp} of the team's ${teamGp} games, so the season numbers already show the team mostly without him, and tonight is nothing new`
@@ -484,6 +485,8 @@ export function reasonProblem(where: string, text: string, cited: PackItem[], p:
     for (const o of p.out) if (o.side === owner && new RegExp(`${lastName(o.name)}'s absence|without ${lastName(o.name)}`).test(path)) return `makes a team's own missing player (${o.name}) its route to winning`;
     for (const [re, what] of HABITS) { const at = rankAt(team(owner), what); if (re.test(own) && at >= 21) return `names ${what} as a team's path, but it ranks ${ord(at)} at that`; }
   }
+  // Dec 28 2026: "Boston's path to losing is its own three-point shooting, where Cleveland is 24th at limiting threes": the other side's weakness sold as the favorite's danger
+  if (/\b(?:path|route|way) to (?:losing|lose|a loss|defeat|an upset loss)\b/i.test(text)) return "gives the favorite a way to lose: name what the underdog does well, or name no route";
   for (const part of text.split(/[.;]\s/)) if (/\b(?:of|than) (?:anyone|anybody|any team)\b/i.test(part) && (part.match(ORD) ?? []).some((o) => !/^(?:1st|30th)$/i.test(o))) return "says most or least of anyone about a rank that is neither 1st nor 30th";
   const absent = new Set(p.out.filter((o) => o.avail === "out" || o.avail === "doubtful").map((o) => lastName(o.name))), playing = new Set(p.people.map(lastName).filter((l) => !p.out.some((o) => lastName(o.name) === l)));
   const pair = /([\p{Lu}][\p{L}'-]+)(?:,? and |, )([\p{Lu}][\p{L}-]+)'s absence/u.exec(text); if (pair && absent.has(pair[2]) && playing.has(pair[1])) return `reads as if ${pair[1]} is out, but he is not`;

@@ -203,34 +203,20 @@
    "tests": ["scripts/story-test.ts"]
   },
   {
-  "id": "pregame",
-  "name": "Pregame read",
-  "kind": "answer",
-  "state": "below",
-  "checked": "2026-12-27",
-  "bar": 1,
-  "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test.",
-  "misses": [
-   "A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"
-  ],
-  "estimates": [
-   {
-    "what": "How many points a missing player costs",
-    "since": "2026-12-24",
-    "ends": "Injury cost in points (approved)"
-   }
-  ],
-  "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
-  "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
-  "files": [
-   "src/livepre.ts",
-   "src/livepack.ts",
-   "src/pretest.ts"
-  ],
-  "tests": [
-   "scripts/livepre-test.ts"
-  ]
- },
+   "id": "pregame",
+   "name": "Pregame read",
+   "kind": "answer",
+   "state": "below",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test. Dec 28 evening, read the four saved for that night: a player ruled out during the day kept his own line (Green, GS at PHX), one read gave the favorite \"a path to losing\" out of the other team's weakness, and 34 of 111 injury notes had no reason because ESPN had put none in brackets (Curry and Fox among them). All three fixed, with tests.",
+   "misses": ["A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"],
+   "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
+   "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
+   "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
+   "files": ["src/hurt.ts", "src/livepack.ts", "src/livepre.ts", "src/pretest.ts"],
+   "tests": ["scripts/livepre-test.ts"]
+  },
   {
    "id": "house-charts",
    "name": "House chart: one team against the league",
@@ -434,14 +420,14 @@
    "id": "transcript",
    "name": "Transcript page",
    "kind": "page",
-   "state": "below",
-   "checked": "2026-12-27",
+   "state": "meets",
+   "checked": "2026-12-28",
    "bar": 1,
-   "proof": "One episode at 390 px.",
-   "misses": ["P2: shows \"ingested 2026-12-25 23:44:45 UTC\"", "P4: no menu, and no way to find a passage in a very long page"],
-   "next": "Give it the menu, a plain date, and a way to jump to the part an answer used. One is nearly 50 phone screens long.",
-   "files": ["src/index.ts", "src/kbnames.ts"],
-   "pages": ["/item"]
+   "proof": "Rebuilt Dec 28 and looked at from test data at 390 and 320 px: menu, plain date, topics with times to jump to, who is talking, a link to each turn.",
+   "next": "Nothing on the site links here yet. A link from an answer's sources to the exact turn needs his pick.",
+   "files": ["src/kbnames.ts", "src/transcript.ts"],
+   "pages": ["/item"],
+   "tests": ["scripts/transcript-test.ts"]
   },
   {
    "id": "account",
@@ -497,12 +483,14 @@
    "id": "bigstories",
    "name": "Shared list of NBA stories",
    "kind": "data",
-   "state": "not checked",
+   "state": "meets",
    "bar": 1,
    "estimates": [{"what": "How big a story is comes from a word rule and the player's points, assists and minutes, not from how many people care", "since": "2026-12-27", "ends": "Tuned on what he opens or asks about"}, {"what": "Which expert takes keep a trade rumor on the list follows rules read from TrueHoop and his words, which he has not approved yet", "since": "2026-12-27", "ends": "His yes or changes to the trade news rules"}],
-   "next": "Look at the first full day it saves. Then add team sales, which no rule sizes yet, and moments like a buzzer-beater or a cup win.",
+   "next": "Watch the next few stories that end. Then add team sales, which no rule sizes yet, and moments like a buzzer-beater or a cup win.",
    "files": ["src/bigstories.ts"],
-   "tests": ["scripts/bigstories-test.ts"]
+   "tests": ["scripts/bigstories-test.ts"],
+   "checked": "2026-12-28",
+   "proof": "Read the first full day it saved: the right stories, in a sensible order. One was out of date: DeRozan's still said he and Denver \"may part ways\" hours after two outlets reported he was waived. News that ends a story (waived, traded, signed, back) now takes over its headline, with tests."
   },
   {
    "id": "news",

@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { spendDb } from "./fixtures/spend-db";
 import { todo } from "../src/pretest";
+import { whatHurts } from "../src/hurt";
 import { writeRead, buildRead, queuedReads, queueRead, storedRead, renderRead, freshenTick, changedMen, whosOut, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, queuedReadTick } from "../src/live";
 import { pregameTick, missingEstimates } from "../src/pregame";
@@ -94,6 +95,10 @@ for (let i = 0; i < 6; i++) {
     const ind: any = { items: [it("PAPER", "home", "paper", "On paper: DEN has a modest edge."), it("T-IND", "away", "team", "Indiana Pacers: offensive rebounding 29th (25%)"), it("T-DEN", "home", "team", "Denver Nuggets: offensive rebounding 27th (27%)")], out: [], people: [] }, w = (t: string) => reasonProblem("verdict", t, [], ind);
     ok(w("Denver should win, but only modestly. Indiana's route is the glass: Denver is 27th at recovering its own misses, while Indiana is 5th at grabbing defensive rebounds.") === "" && w("Denver should win, but only modestly. Indiana's route is the defensive glass, against a Denver team that is 27th at getting its own misses back.") === "" && /ranks 29th/.test(w("Denver should win. Indiana's route is the offensive glass.")), "real read: the other team's weakness is not mistaken for the route");
     ok(w("Denver has a modest edge. Indiana's route to an upset is to control the defensive glass and deny second chances.") === "" && /ranks 29th/.test(w("Denver should win. Indiana's route is second chances.")), "real read: denying second chances is defensive rebounding, not offensive");
+    ok(/way to lose/.test(w("Denver should win comfortably. Denver's path to losing is its own three-point shooting, where Indiana is 24th at limiting threes.")), "real read: the underdog's weakness is not the favorite's danger");
+    // about three of ESPN's notes in ten say what is hurt without brackets, and those men stood on the page with no reason
+    const hurts: [string, string][] = [["Green (knee) is out", "knee"], ["Kuminga (right shoulder AC joint sprain) will miss 3-4 weeks", "right shoulder AC joint sprain"], ["Curry hyperextended his right knee during Sunday's game against the Timberwolves", "right knee"], ["Horford will not play in Monday's game against the Suns for rest purposes", "rest"], ["The Thunder announced that Mitchell suffered a torn ACL and MCL in his left knee", "torn ACL and MCL"], ["Turner sustained a sprained right MCL sprain according to Marc J. Spears", "sprained right MCL"], ["Traore will be re-evaluated in 8-10 weeks due to a right hamstring strain", "right hamstring strain"], ["Riley will not return due to a migraine", "migraine"], ["Green will not play in Monday's game against the Suns", ""], ["Head coach Steve Kerr said Murray works his way back with the rest of the group", ""], ["Porzingis announced that he's stepping away from basketball.", ""]];
+    for (const [t, want] of hurts) ok(whatHurts(t) === want, `what is hurt: ${want || "nothing said"}`, whatHurts(t));
     const gs: any = { items: [it("PAPER", "away", "paper", "On paper: MIN has a modest edge."), it("T-GS", "home", "team", "Golden State Warriors: avoiding turnovers 26th (16%)"), it("T-MIN", "away", "team", "Minnesota Timberwolves: avoiding turnovers 18th (15%)")], out: [], people: [] }, x = (t: string) => reasonProblem("verdict", t, [], gs);
     ok(x("Minnesota should win. Golden State has no clear route, so Minnesota would have to slip up on avoiding turnovers.") === "" && /ranks 26th/.test(x("Minnesota should win. Golden State's clear route is avoiding turnovers.")), "real read: saying a team has no route names none");
   }
@@ -334,6 +339,8 @@ for (let i = 0; i < 6; i++) {
     const list = await whosOut(env, sideG as any, t); ok(/Questionable:<\/b> KD/.test(list), "a game with no read yet shows the same list", list);
     const o = (name: string, avail: any, regular = true) => ({ side: "away" as const, name, avail, what: "", regular, reported: null, since: "new" as const }), rd = (out: any[], verdict = "") => ({ v: 3, verdict, season: [], watch: [], players: [], out }) as any;
     ok(!changedMen(rd([o("Isaiah Jackson", "unclear", false)]), { out: [o("Isaiah Jackson", "out", false)], paper: null }).length && changedMen(rd([o("Joel Embiid", "out")], "The only route is Embiid sitting."), { out: [o("Joel Embiid", "questionable")], paper: null }).join() === "Joel Embiid", "who counts: a man a line rests on, not a reserve nobody wrote about");
+    // Dec 28 2026: Draymond Green was ruled out and his own line, which never says his name, stayed on the page all day
+    ok(changedMen({ ...rd([]), players: [{ name: "Draymond Green", side: "away", call: null, text: "Threes fell from 33% to 26%, which should warm up." }] }, { out: [o("Draymond Green", "out")], paper: null }).join() === "Draymond Green", "a man with his own line counts, though the line leaves his name out");
     stats.exec("DELETE FROM injury_latest"); for (const r of had) stats.prepare(`INSERT INTO injury_latest(${Object.keys(r).join()}) VALUES (${Object.keys(r).map(() => "?").join()})`).run(...(Object.values(r) as any[]));
   }
   { // the same man can't be out in the list and in doubt in a sentence, and the list is not written out again
