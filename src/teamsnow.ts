@@ -20,6 +20,8 @@ export interface TeamsNow { v: number; at: string; season: string; teams: TeamNo
 const NOW_V = 2, KEY = "teams:now", FEW = 5, HALF_DAY = 12 * 3600_000;
 /** Last season's games and minutes that make a man a regular while this season has hardly seen him. */
 const LAST_GAMES = 20, LAST_MIN = 12;
+/** ESPN's note says he has stopped playing. He is still on the roster and listed as out (Porzingis, Nov 6 2026), but he isn't part of the team at full strength. */
+export const stopped = (note: string) => /\b(?:step(?:s|ped|ping)? away from (?:basketball|the (?:game|sport|NBA))|(?:announced|announces|announcing) his retirement|(?:has|is) retir(?:ed|ing))\b/i.test(note);
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string; prev: string }, now: Date, /** points scored and allowed per 100 possessions, by ESPN team id */ per100?: Map<string, { o: number; d: number }> | null): Promise<TeamsNow> {
@@ -32,7 +34,7 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
   for (const g of [...games].sort((a, b) => b.night.localeCompare(a.night))) for (const s of ["home", "away"] as const) { (nights.get(g[s]) ?? nights.set(g[s], []).get(g[s])!).push(g); for (const pid of g.mins[s].keys()) seen.set(pid, (seen.get(pid) ?? 0) + 1); }
   const mean = (k: "o" | "d") => [...per100!.values()].reduce((s, t) => s + t[k], 0) / per100!.size, avg = per100?.size ? { o: mean("o"), d: mean("d") } : null;
   const teams = [...rated.teams].map(([id, t]): TeamNow => {
-    const L = nights.get(id)!, here = roster.filter((r) => String(r.team) === id), men: Absent[] = []; let full = t.healthy;
+    const L = nights.get(id)!, here = roster.filter((r) => String(r.team) === id && !stopped(String(r.c ?? ""))), men: Absent[] = []; let full = t.healthy;
     const minutes = (pid: number) => { let m = 0, g = 0; for (const x of L) { const v = (x.home === id ? x.mins.home : x.mins.away).get(pid); if (v) { m += v; g++; } } return g ? m / g : 0; };
     const split = new Map([...t.regulars].map(([pid, w]) => [pid, worthEnds(ends.get(pid), w, minutes(pid))])), P = per100?.get(id);
     let fo = 0, no = 0; // offense at full strength, and what today's absences take from it
@@ -42,7 +44,7 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
       const o = k * (P.o - avg.o + lost(0)), d = k * (avg.d - P.d + lost(1)); fo = o + (t.healthy - o - d) / 2;
     }
     const missedOf = (pid: number) => { const i = L.findIndex((g) => g.mins.home.has(pid) || g.mins.away.has(pid)); return i < 0 ? L.length : i; };
-    for (const pid of t.regulars.keys()) if (!here.some((r) => r.pid === pid)) { full -= t.regulars.get(pid)!; fo -= split.get(pid)![0]; } // left the roster: he isn't part of the team at full strength either
+    for (const pid of t.regulars.keys()) if (!here.some((r) => r.pid === pid)) { full -= t.regulars.get(pid)!; fo -= split.get(pid)![0]; } // left the roster or stopped playing: he isn't part of the team at full strength either
     for (const r of here) {
       const missed = missedOf(r.pid), few = !t.regulars.has(r.pid) && (seen.get(r.pid) ?? 0) < FEW && r.lg >= LAST_GAMES && r.lm / r.lg >= LAST_MIN && (r.status || missed < FEW);
       const w = t.regulars.get(r.pid) ?? (few ? value(r.pid, r.lm / r.lg) : 0); const wo = split.get(r.pid)?.[0] ?? worthEnds(ends.get(r.pid), w, r.lm / r.lg)[0]; if (few) { full += w; fo += wo; }
