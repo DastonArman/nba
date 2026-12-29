@@ -1,6 +1,7 @@
 import { normName } from "./norm";
 import { placeIn, teamNumbers } from "./teamnums";
 import { pctRank, currentSeasonOf } from "./query";
+import { PAST_TEAMS } from "./team";
 
 type V = Record<string, number>;
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -43,10 +44,11 @@ const snapInfo = (db: D1Database, source: string, dataset: string, season: strin
 export async function queryTeam(db: D1Database, o: { team: string; season?: string; phase?: "regular" | "playoffs"; topOnOff?: number }, now = new Date()) {
   const t = await findTeam(db, o.team); if (!t) return { ok: false as const, error: "no team matches that name" };
   const season = o.season ?? currentSeasonOf(now), phase = o.phase ?? "regular";
-  const [own, opp] = [await latest(db, "team_totals", season, phase, "team", "team"), await latest(db, "team_totals", season, phase, "opponent", "team")];
+  const past = season < currentSeasonOf(now), set = past ? PAST_TEAMS : "team_totals"; // a finished season is kept under its own name
+  const [own, opp] = [await latest(db, set, season, phase, "team", "team"), await latest(db, set, season, phase, "opponent", "team")];
   const me = own.find(r => r.id === t.team_id), op = opp.find(r => r.id === t.team_id);
   if (!me || !op) return { ok: false as const, error: `no team data stored for ${t.abbr} ${season} ${phase}` };
-  const info = await snapInfo(db, "pbpstats", "team_totals", season, phase, "team");
+  const info = await snapInfo(db, "pbpstats", set, season, phase, "team");
   const R = ratings(me.v), all = own.map(r => ratings(r.v));
   const place = (xs: number[], v: number, hb: boolean) => ({ rank: `#${placeIn(xs, v, hb)} of ${xs.length} teams`, pct_rank: pctRank(xs, v, hb) }), none = { rank: null, pct_rank: null };
   const rk = (k: "off" | "def" | "net" | "pace", hb: boolean) => { const xs = all.map(a => a[k]).filter((x): x is number => x !== null); const v = R[k]; return v === null ? none : place(xs, v, hb); };
@@ -65,7 +67,8 @@ export async function queryTeam(db: D1Database, o: { team: string; season?: stri
       defense: [fac("def", "efg", "Opp eFG%", false), fac("def", "tov", "Opp TOV% (forced)", true), fac("def", "dreb", "DREB%", true), fac("def", "ftr", "Opp FT rate", false)] },
     noise: games < 10 ? `Only ${games} games: team net rating needs about 10 games to mean much.` : "Team net rating is meaningful after about 10 games; four factors settle slower (eFG% and TOV% noisiest early)." };
   // on/off: players on the ESPN roster of this team, top N by minutes; traded players whose row can't be one stint are skipped, not guessed
-  const roster = (await db.prepare("SELECT p.player_id,p.name FROM players p JOIN teams t ON t.espn_id=p.team_espn_id WHERE t.team_id=?").bind(t.team_id).all<{ player_id: number; name: string }>()).results;
+  // and only this season: today's roster says nothing about who played here then
+  const roster = past ? [] : (await db.prepare("SELECT p.player_id,p.name FROM players p JOIN teams t ON t.espn_id=p.team_espn_id WHERE t.team_id=?").bind(t.team_id).all<{ player_id: number; name: string }>()).results;
   const pr = await latest(db, "totals", season, phase, "player", "player"); const byId = new Map(pr.map(r => [r.id, r.v]));
   const oo = roster.map(p => ({ p, v: byId.get(p.player_id) })).filter((x): x is { p: typeof roster[0]; v: V } => !!x.v).sort((a, b) => b.v.Minutes - a.v.Minutes)
     .map(x => ({ name: x.p.name, o: onOff(x.v, me.v) })).filter(x => x.o).slice(0, o.topOnOff ?? 5)

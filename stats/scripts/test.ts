@@ -221,6 +221,9 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   ok(q.ok && q.ratings[0].label === "Net rating" && q.as_of && q.url && q.games === 25, "queryTeam: ratings block with as-of date, url, games");
   ok(q.four_factors.offense.length === 4 && q.four_factors.defense.length === 4 && q.lineups.length === 1 && q.lineups[0].possessions === 400, "queryTeam: four factors both sides + lineups >= 100 poss");
   ok(q.on_off.length === 1 && /min\)/.test(q.on_off[0].display) && q.on_off[0].minutes_on === 800 && oo.minutes_off === 400, "queryTeam: on/off carries minutes on and off");
+  // a season before this one is saved under its own name; asking for one said nothing was stored (Dec 27 2026)
+  for (const split of ["team", "opponent"]) for (let k = 1; k <= 30; k++) tdb.raw.prepare("INSERT OR REPLACE INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES('pbpstats','team_totals_past','2025-26','regular',?,'team',?,?,'h',900)").run(split, k, JSON.stringify({ ...t, GamesPlayed: 82, Points: 2600 + k }));
+  const old: any = await queryTeam(tdb, { team: "T1", season: "2025-26" }, new Date("2026-12-18")); ok(old.ok && old.season === "2025-26" && old.games === 82 && old.ratings[0].rank === "#30 of 30 teams" && old.on_off.length === 0, "queryTeam: a past season, without today's roster in it");
   ok(/noise|net rating/i.test(q.noise) && (await queryTeam(tdb, { team: "Nowhere" }) as any).ok === false, "queryTeam: noise tag; unknown team is an error");
 }
 

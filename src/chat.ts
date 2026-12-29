@@ -417,12 +417,11 @@ export function chatStream(env: Env, ctx: ExecutionContext, user: { id: string; 
 
 // ---------- reads for pages ----------
 export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null; /** Written the Deep way. */ deep?: number }
-/** `who`: a visitor's id for only theirs, anyone else for the questions of the house. */
+/** `who`: a visitor's id for only theirs, anyone else for the questions of the house. `q` is looked for with instr: the database refuses a LIKE pattern over 50 characters, so searching for a whole past question failed. */
 export async function recentQuestions(env: Env, who: string, q: string, before: number, limit = 30) {
   await ensureChat(env);
-  const like = q ? `%${q.replace(/[%_]/g, "")}%` : "%";
   return (await env.DB.prepare(`SELECT c.id, c.qid, c.user_id, c.question, c.at, c.model, c.status, substr(c.answer_plain,1,160) snip FROM chat_runs c
-    WHERE c.id = c.qid AND c.status != 'running' AND c.question NOT LIKE '[selftest]%' AND ${who.startsWith("v:") ? "c.user_id = ?" : "(c.user_id NOT LIKE 'v:%' OR 0 = length(?))"} AND c.question LIKE ? AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(who, like, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
+    WHERE c.id = c.qid AND c.status != 'running' AND c.question NOT LIKE '[selftest]%' AND ${who.startsWith("v:") ? "c.user_id = ?" : "(c.user_id NOT LIKE 'v:%' OR 0 = length(?))"} AND instr(lower(c.question), lower(?)) > 0 AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(who, q, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
 }
 export async function runsOf(env: Env, qid: number, who: string): Promise<RunRow[]> {
   await ensureChat(env);
