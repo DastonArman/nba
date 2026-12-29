@@ -6,6 +6,7 @@ import { esc, opens, teamDot } from "./ui";
 import { bothTeams, marks } from "./gamelist";
 import { starsThen } from "./stars";
 import { tapsOn } from "./taps";
+import { ownerOf } from "./house";
 import { inksOf, rowLine } from "./rows";
 import { findReports, type GameReport } from "./gamereport";
 import { COUNTS_LUCK, readStory, storyMode, type GameStory, type StoryPlayer } from "./gamestory";
@@ -54,7 +55,7 @@ export const storySources = (s: GameStory) => (s.sources.length ? `<details clas
 export async function nightResults(env: Env, night: string, peek = false, head = "", who: string | null = null, /** under tonight's games: its own title, and Lion stays with tonight */ home = false): Promise<string> {
   const l = await findReports(env, { night, limit: 16 }).catch(() => [] as GameReport[]); if (!l.length) return "";
   const [said, saved, taps, best, then] = await Promise.all([Promise.all(l.map(async (r) => [r.id, await readStory(env, r.id, peek)] as const)).then((x) => new Map(x)), outlooks(env.DB, l.map((r) => r.id)).catch((e) => { console.warn("expected margins for a night:", e); return new Map<string, Outlook>(); }),
-    who ? tapsOn(env, l.map((r) => r.id)).catch((e) => { console.warn("marks for a night:", e); return new Map() as Awaited<ReturnType<typeof tapsOn>>; }) : new Map() as Awaited<ReturnType<typeof tapsOn>>, bestOf(env, night, l).catch((e) => { console.warn("best performances of a night:", e); return ""; }), starsThen(env, night).catch((e) => { console.warn("stars of a night:", e); return () => []; })]);
+    who ? tapsOn(env, l.map((r) => r.id), ownerOf(who)).catch((e) => { console.warn("marks for a night:", e); return new Map() as Awaited<ReturnType<typeof tapsOn>>; }) : new Map() as Awaited<ReturnType<typeof tapsOn>>, bestOf(env, night, l).catch((e) => { console.warn("best performances of a night:", e); return ""; }), starsThen(env, night).catch((e) => { console.warn("stars of a night:", e); return () => []; })]);
   const { big, quiet, rest } = bySurprise(l, new Map([...saved].map(([id, o]) => [id, o.margin]))), ranked = rest.length < l.length, mark = (r: GameReport) => marks(taps.get(r.id));
   const href = (r: GameReport) => `/game/${esc(r.id)}${peek ? "?story=1" : ""}`, why = (r: GameReport) => { const st = said.get(r.id); return (st && inShort(st.verdict, r.players.map((p) => p.full))) ?? r.why?.verdict ?? ""; }, ot = (r: GameReport) => (r.period > 4 ? "Overtime." : "");
   // stars beside the score, as in tonight's list, so a game looks the same all night and the next day

@@ -5,7 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import { runChat, type AskIn } from "./chat";
 import type { Env } from "./ingest";
 import { caught } from "./log";
-import { ownerOf } from "./asking";
+import { ownerOf } from "./house";
 import { steadyDb } from "./steady";
 
 type Ev = Record<string, any>;
