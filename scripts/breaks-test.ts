@@ -47,7 +47,7 @@ const text = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "").rep
   ok(live.state === "in" && Math.abs(sum("home") - live.home.score) <= 4 && Math.abs(sum("away") - live.away.score) <= 4 && renderGame(live).includes("Putbacks"), "a live game is counted as it goes", [sum("home"), live.home.score, sum("away"), live.away.score]);
 
   // the page
-  const html = renderGame(done, "", null, "", SB), seen = text(html);
+  const NORMS = JSON.parse(fs.readFileSync("scripts/fixtures/norms-dec28.json", "utf8")), html = renderGame(done, "", null, "", SB, "", NORMS), seen = text(html);
   for (const [k, w] of [["half", "Half court"], ["fast", "Fast breaks"], ["put", "Putbacks"]] as const) ok(seen.includes(`${w} ${h.away[k].pts} usually ${Math.round(SB.teams[done.away.abbr].usual[k])} ${h.home[k].pts} usually ${Math.round(SB.teams[done.home.abbr].usual[k])}`), `${w}: both teams, and what they usually score`, seen.slice(seen.indexOf("Half court"), seen.indexOf("Half court") + 200));
   ok(!/Fast-break points/.test(html), "ESPN's own fast-break row is gone"); ok(html.indexOf(">Putbacks<") > html.indexOf("Team comparison") && html.indexOf(">Putbacks<") < html.indexOf('data-p="players"'), "on the Teams tab, under the comparison");
   ok(!renderGame({ ...done, state: "in", period: 3, clock: "6:00" } as typeof done, "", null, "", SB).includes("usually"), "no season average beside half a game"); ok(!renderGame({ ...done, how: null }).includes("Putbacks") && !renderGame({ ...done, how: undefined } as any).includes("Putbacks"), "a game saved before the split still has a page");
@@ -73,6 +73,6 @@ const text = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "").rep
   ok(BREAKS_CSS.includes(".mu .pl"), "the mark keeps its look beside player rows");
 
   const at2 = process.argv.indexOf("--html"); if (at2 > 0) { const dir = process.argv[at2 + 1]; fs.mkdirSync(dir, { recursive: true }); const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, wrap = (b: string) => page("Game", `${nav("games")}<div id="live" data-src="x">${b}</div>`, { css: LIVE_CSS, script: GAME_JS });
-    for (const [f, b] of [["breaks-after", html], ["breaks-before", renderGame(pre, m)], ["breaks-live", renderGame(live, "", null, "", SB)]]) fs.writeFileSync(`${dir}/${f}.html`, (await wrap(b).text()).replaceAll(FONT_PATH, font)); }
+    for (const [f, b] of [["breaks-after", html], ["breaks-before", renderGame(pre, m)], ["breaks-live", renderGame(live, "", null, "", SB, "", NORMS)]]) fs.writeFileSync(`${dir}/${f}.html`, (await wrap(b).text()).replaceAll(FONT_PATH, font)); }
   console.log(`breaks: ${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0);
 })();
