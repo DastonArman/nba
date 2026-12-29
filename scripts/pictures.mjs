@@ -19,7 +19,7 @@ async function shoot(browser, dir) {
   await Promise.all(Array.from({ length: 4 }, async () => {
     const ctx = await browser.newContext({ viewport: { width: WIDTH, height: 844 }, reducedMotion: "reduce" });
     while (next < list.length) {
-      const f = list[next++], p = await ctx.newPage(); await p.clock.setFixedTime(AT); await p.goto(`${site.base}/${f}`); await p.evaluate(() => document.fonts.ready);
+      const f = list[next++], p = await ctx.newPage(); await p.clock.setFixedTime(AT); await p.goto(`${site.base}/${f}`); await p.addStyleTag({ content: ".nav{position:static!important}" }); await p.evaluate(() => document.fonts.ready); // the bar would hide what lies under it: at the end it is seen, and so is the rest
       await p.evaluate(() => Promise.all([...document.images].map((i) => { i.loading = "eager"; return i.decode().catch(() => {}); }))); await p.waitForTimeout(150);
       out.set(f.replace(".html", ""), await p.screenshot({ fullPage: true, animations: "disabled", caret: "hide" })); await p.close();
     }
