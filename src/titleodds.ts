@@ -3,7 +3,7 @@
  * A price of +900 pays 9 for 1, so it says 1 in 10. All 30 together say about 120%: the extra is the book's cut. `fair` takes it out.
  * The cut sits mostly on longshots, so dividing everything by 1.2 leaves them too high and the favorite too low. Instead every chance is raised to one power, picked so the 30 add up to 100% (the "power method").
  * On Dec 29 2026 that put the Spurs at 27.2%, dividing at 24.8%, and Kalshi's market, which has almost no cut, stood at 26 to 27%.
- * One row a day in `title_odds`, renewed every hour: the last one of the day stays.
+ * One row a day in `title_odds`, renewed twice an hour: the last one of the day stays.
  */
 import type { Env } from "./ingest";
 import { espnJson, seasonOf } from "./live";
@@ -34,7 +34,7 @@ export function parseFutures(j: any): { book: string; prices: Map<string, string
 }
 
 export async function titleTick(env: Env, now = new Date(), fetcher: typeof fetch = fetch): Promise<TitleOdds | null> {
-  if (now.getUTCMinutes() !== 33 || !env.STATS_DB) return null;
+  if (now.getUTCMinutes() % 30 !== 3 || !env.STATS_DB) return null;
   const season = seasonOf(now), { book, prices } = parseFutures(await espnJson(`https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/seasons/${Number(season.slice(0, 4)) + 1}/futures?limit=100`, fetcher, now.getTime()));
   const abbr = new Map((await env.STATS_DB.prepare("SELECT espn_id id, abbr FROM teams").all<{ id: string; abbr: string }>()).results.map((t) => [String(t.id), t.abbr]));
   const day = now.toLocaleDateString("en-CA", { timeZone: "America/New_York" }), rows = [...prices].flatMap(([id, price]) => (abbr.has(id) ? [{ team: abbr.get(id)!, price }] : [])), m = Number(day.slice(5, 7));

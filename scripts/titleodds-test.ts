@@ -12,13 +12,13 @@ function d1(db: DatabaseSync): any { const st = (sql: string, a: any[] = []): an
   ok(Math.abs(fair([0.5, 0.5])[0] - 0.5) < 1e-9, "no cut, no change");
   const kb = new DatabaseSync(":memory:"), stats = new DatabaseSync(":memory:"); stats.exec("CREATE TABLE teams (espn_id TEXT, abbr TEXT)"); for (let i = 1; i <= 30; i++) stats.exec(`INSERT INTO teams VALUES ('${i}','${i === 24 ? "SA" : i === 23 ? "SAC" : "T" + i}')`);
   const env: any = { DB: d1(kb), STATS_DB: d1(stats) }, at = (iso: string) => new Date(iso);
-  const all = reply(REAL), d = (await titleTick(env, at("2026-12-29T02:33:00Z"), all.f))!;
+  const all = reply(REAL), d = (await titleTick(env, at("2026-12-29T02:03:00Z"), all.f))!;
   ok(/seasons\/2027\/futures/.test(all.url()) && d.teams.length === 30 && d.day === "2026-12-28" && d.total === 1.202 && d.source === "DraftKings, from ESPN", "all 30, with day, source and the book's cut", d);
   ok(d.teams[0].team === "SA" && Math.abs(d.teams[0].chance - 0.2719) < 0.0005 && d.teams[29].team === "SAC" && Math.abs(d.teams.reduce((s, t) => s + t.chance, 0) - 1) < 1e-9, "Spurs first at 27%, Kings last, 100% in all", d.teams[0]);
-  ok((await titleTick(env, at("2026-12-29T02:34:00Z"), all.f)) === null, "once an hour");
-  let threw = ""; try { await titleTick(env, at("2026-12-29T03:33:00Z"), reply(REAL.slice(0, 29)).f); } catch (e) { threw = String(e); } ok(/29 of 30/.test(threw) && (await readTitleOdds(env, at("2026-12-29T04:00:00Z")))?.at === d.at, "a list with a team missing is refused and the last good one stays", threw);
-  await titleTick(env, at("2026-12-29T06:33:00Z"), all.f); ok((kb.prepare("SELECT count(*) n FROM title_odds").get() as any).n === 2, "one row a day");
-  ok((await titleTick(env, at("2027-06-01T06:33:00Z"), reply([["24", "-200"], ["2", "+150"]]).f))?.teams.length === 2, "in the Finals two teams are enough");
+  ok((await titleTick(env, at("2026-12-29T02:34:00Z"), all.f)) === null, "twice an hour");
+  let threw = ""; try { await titleTick(env, at("2026-12-29T03:03:00Z"), reply(REAL.slice(0, 29)).f); } catch (e) { threw = String(e); } ok(/29 of 30/.test(threw) && (await readTitleOdds(env, at("2026-12-29T04:00:00Z")))?.at === d.at, "a list with a team missing is refused and the last good one stays", threw);
+  await titleTick(env, at("2026-12-29T06:03:00Z"), all.f); ok((kb.prepare("SELECT count(*) n FROM title_odds").get() as any).n === 2, "one row a day");
+  ok((await titleTick(env, at("2027-06-01T06:03:00Z"), reply([["24", "-200"], ["2", "+150"]]).f))?.teams.length === 2, "in the Finals two teams are enough");
   ok((await readTitleOdds(env, at("2027-06-20T00:00:00Z"))) === null, "odds older than three days are not shown");
   console.log(`${n - fails} of ${n} passed`); process.exit(fails ? 1 : 0);
 })();
