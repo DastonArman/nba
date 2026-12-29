@@ -9,6 +9,7 @@ import { boxGames, playerGames, teamGames } from "../src/gamelog";
 import { nextFor, nextTick, type Coming } from "../src/nextgame";
 import { gameStats, goodAndBad, playerPage, playerView, renderPlayer } from "../src/playerpage";
 import { artPath, heroColors } from "../src/playerart";
+import { ART } from "../src/playerart.data";
 import { beside, part, statusOf } from "../src/posterpage";
 import { pairPage } from "../src/pairpage";
 import type { Pairs } from "../src/pairs";
@@ -99,6 +100,7 @@ function world() {
   { const old = structuredClone(cade); for (const m of Object.values(old.seasons[0].m.s)) if (m!.length > 2) m!.length = 2; const O = renderPlayer(old).split("By season")[1]; // one season still to be worked out again
     ok(O.includes("Per game") && !O.includes(">Per 75<") && !O.includes("Per 75 possessions") && !/<span class="k1">–/.test(O) && C.includes(">Per 75<"), "seasons being redone: every number stays per game, never a dash or a mix", O.slice(0, 300)); }
   for (let y = 2000; y < 2021; y++) s.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); const long = renderPlayer((await playerView(env, "4432166", now))!); ok(long.includes("All 27 seasons") && (long.match(/<tr class="old">/g) ?? []).length === 21 && (long.match(/<div class="old">/g) ?? []).length === 21, "a long career opens with six seasons");
+  delete ART[156]; // Paul Reed stands for anyone not drawn yet
   const reed = renderPlayer((await playerView(env, "4278562", now))!); ok(reed.includes('class="hero one none"') && !reed.includes("<image") && reed.includes("Pistons"), "no drawing: a shorter block and no stand-in");
   s.exec("INSERT INTO players(player_id,name,name_norm,espn_id,team_espn_id,active,updated_at) VALUES (900,'Giannis Antetokounmpo-Gilgeous','x','900',NULL,1,'x')");
   const none = renderPlayer((await playerView(env, "900", now))!); ok(none.includes("hasn’t played this season") && none.includes("No team") && !/NaN|undefined|null/.test(none), "no games and no team is a page that makes sense"); ok(Number(/font-size:(\d+)px/.exec(none)![1]) < 34, "a long name is drawn smaller");
