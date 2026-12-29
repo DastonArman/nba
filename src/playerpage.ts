@@ -70,15 +70,17 @@ const STATS: [k: MarkKey, unit: string, dec: number, pct: boolean, span: number,
   ["pts", "points a game", 0, false, 20, (g) => g.pts], ["ts", "true shooting", 0, true, 40, (g) => g.pts / 2, (g) => g.fga + 0.44 * g.fta], ["ast", "assists a game", 1, false, 10, (g) => g.ast], ["tov", "turnovers a game", 1, false, 6, (g) => g.to],
   ["reb", "rebounds a game", 1, false, 10, (g) => g.reb], ["stl", "steals a game", 1, false, 5, (g) => g.stl], ["blk", "blocks a game", 1, false, 5, (g) => g.blk], ["tpm", "threes a game", 1, false, 5, (g) => g.tpm], ["tp", "on threes", 0, true, 60, (g) => g.tpm, (g) => g.tpa],
   ["fta", "free throws a game", 1, false, 10, (g) => g.fta], ["ft", "on free throws", 0, true, 50, (g) => g.ftm, (g) => g.fta], ["min", "minutes a game", 0, false, 20, (g) => g.min]];
-/** The table's columns. His minutes stand under each season instead: per 75 flatters a man who plays 18 a night, so they never slide out of sight. */
-const COLUMNS = STATS.filter(([k]) => k !== "min");
+/** The table's columns: decimals, a percent. His pick "3. All in", Dec 29 2026, over fixing turnovers alone: how much of the offense he runs, shots he creates in place of assists, rebounds by end, threes taken and not made. His minutes stand under each season instead: per 75 flatters a man who plays 18 a night, so they never slide out of sight. */
+const COLUMNS: [k: MarkKey, dec: number, pct: boolean][] = [["pts", 0, false], ["ts", 0, true], ["load", 0, true], ["made", 1, false], ["tov", 0, true], ["oreb", 1, false], ["dreb", 1, false], ["stl", 1, false], ["blk", 1, false], ["tpa", 1, false], ["tp", 0, true], ["fta", 1, false], ["ft", 0, true]];
+/** What a season saved before that has, shown until all of his are worked out again. */
+const BEFORE: typeof COLUMNS = STATS.filter(([k]) => k !== "min").map(([k, , dec, pct]) => [k, dec, pct]);
 const SUMS: Sum[] = ["min", "pts", "reb", "ast", "stl", "blk", "to", "fgm", "fga", "tpm", "tpa", "ftm", "fta"], written = (v: number, dec: number, pct: boolean) => v.toFixed(dec) + (pct ? "%" : "");
 /** The number behind a percentile, with its unit, for the card a tap opens. */
 const real = (k: MarkKey, m: Mark) => (k === "self" ? `${m[0].toFixed(0)}% of his points` : isCount(k) ? `${[rateWords(k, m, 1), `${m[0].toFixed(1)} a game`].filter(Boolean).join(", ")}` : `${m[0].toFixed(0)}%`);
-/** "27 per 75", or "14% of his plays" for turnovers. Empty for what isn't a count, and while the rate isn't saved yet. */
-const rateWords = (k: MarkKey, m: Mark, dec: number) => { const r = isCount(k) ? rateOf(k, m) : null; return r == null ? "" : k === "tov" ? `${r.toFixed(0)}% of his plays` : `${r.toFixed(dec)} per 75`; };
+/** "27 per 75", or "14% of the plays he runs" for turnovers. Empty for what isn't a count, and while the rate isn't saved yet. */
+const rateWords = (k: MarkKey, m: Mark, dec: number) => { const r = isCount(k) ? rateOf(k, m) : null; return r == null ? "" : k === "tov" ? `${r.toFixed(0)}% of the plays he runs` : `${r.toFixed(dec)} per 75`; };
 const LATELY = 10;
-const PER75 = "Per 75 possessions, about a star’s full night, so players with different minutes compare fairly. Turnovers are a share of his plays.";
+const PER75 = "Per 75 possessions, about a star’s full night, so players with different minutes compare fairly. Turnovers are a share of the plays he runs. Shots created is an estimate.";
 /** Only games whose whole line was saved. His last ten are ranked against this season's regulars, at his own pace. */
 export function gameStats(v: Pick<PlayerView, "games" | "seasons" | "cuts" | "season">, color: string | null): GameStat[] {
   const G = v.games.filter((g) => SUMS.every((k) => g.line[k] != null)).map((g) => ({ at: g.night, x: { games: 1, ...Object.fromEntries(SUMS.map((k) => [k, g.line[k]!])) } as Stretch })), now = v.seasons.find((s) => s.y === v.season)?.m;
@@ -100,7 +102,8 @@ export function renderPlayer(v: PlayerView): string {
   const lists = l && (l.good.length || l.bad.length) ? `<p class="note up">Percentiles: <b>97th</b> is better than 97% of players with regular minutes. Tap a stat to see what it is.</p>${twoLists([HEADS[0], mark(l.good)], [HEADS[1], mark(l.bad)])}` : m && !m.regular ? `<p>He hasn’t played enough this season to rank.</p>` : "";
   // while seasons are being worked out again (MARKS_V raised), a saved mark can lack its rate: every number stays per game, as saved, until all of his are in
   const rated = v.seasons.every((s) => STATS.some(([k]) => (s.m.s[k]?.length ?? 0) > 2));
-  const table = seasonTable({ names: COLUMNS.map((s) => PLAYER[s[0]][0]), kinds: ["Percentile", rated ? "Per 75" : "Per game"], note: rated ? PER75 : undefined, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, min: s.m.s.min?.[0], cells: COLUMNS.map(([k, , dec, pct]) => { const x = s.m.s[k], r = x && (rated ? rateOf(k, x) : x[0]); return x ? { mark: x[1] == null ? "" : pctMark(x[1]), val: r == null ? "–" : written(r, dec, pct || (rated && k === "tov")) } : null; }) })) });
+  const cols = v.seasons.every((s) => s.m.s.load) ? COLUMNS : BEFORE;
+  const table = seasonTable({ names: cols.map((s) => PLAYER[s[0]][0]), kinds: ["Percentile", rated ? "Per 75" : "Per game"], note: rated ? (cols === COLUMNS ? PER75 : PER75.split(" Turnovers")[0]) : undefined, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, min: s.m.s.min?.[0], cells: cols.map(([k, dec, pct]) => { const x = s.m.s[k], r = x && (rated ? rateOf(k, x) : x[0]); return x ? { mark: x[1] == null ? "" : pctMark(x[1]), val: r == null ? "–" : written(r, dec, pct || (rated && k === "tov")) } : null; }) })) });
   return `${top({ team: v.team?.id ?? null, title: rest.length ? [first, rest.join(" ")] : [first], name: v.name, right: each("pts") != null ? `${line[0].join(" ")} a game` : "", under, corner, art, cls: "one", href: "/" })}
 ${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}<p class="note">${shotSub(v.shots.through)}</p>` : ""}${matesTable(v.mates ?? [])}${shotsTable(v.around ?? null, v.season)}${table}${gamePicker(gameStats(v, c.back), v.games)}`;
 }

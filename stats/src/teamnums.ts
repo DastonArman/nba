@@ -18,6 +18,7 @@ const side = (x: Counts) => ({
 export function teamNumbers(own: Counts, opp: Counts) {
   const off = pc(own.Points, own.OffPoss), def = pc(own.OpponentPoints, own.DefPoss), me = side(own), them = side(opp);
   return { games: own.GamesPlayed, off, def, net: off - def, ...me,
+    /** shots for every 100 possessions, a trip to the line counting as about one, and how many opponents get (Daston's pick, Dec 29 2026): who wins the battle of turnovers and rebounds */ shots100: pc(shotsOf(own) + 0.44 * (own.FTA ?? 0), own.OffPoss), oshots100: pc(shotsOf(opp) + 0.44 * (opp.FTA ?? 0), own.DefPoss),
     oreb: pc(own.OffRebounds, own.OffRebounds + opp.DefRebounds), dreb: pc(own.DefRebounds, own.DefRebounds + opp.OffRebounds), /** of every missed shot, at both ends */ reb: pc(own.OffRebounds + own.DefRebounds, own.OffRebounds + own.DefRebounds + opp.OffRebounds + opp.DefRebounds),
     tpa100: pc(own.FG3A, own.OffPoss), otpa100: pc(opp.FG3A, own.DefPoss),
     /** the share of its points from made shots that came off an assist (free throws left out, as in a player's self-created share), and of the opponents' twos it blocked */ ast: pc((own.PtsAssisted2s ?? NaN) + (own.PtsAssisted3s ?? NaN), 2 * (own.FG2M ?? 0) + 3 * (own.FG3M ?? 0)), blk: pc(own.Blocks ?? 0, opp.FG2A ?? 0),
@@ -25,7 +26,7 @@ export function teamNumbers(own: Counts, opp: Counts) {
 }
 export type TeamNums = ReturnType<typeof teamNumbers>;
 /** Numbers where the lowest team is 1st. For everything else the highest is. */
-const LOW_IS_FIRST = new Set<string>(["def", "tov", "oefg", "ots", "oftr", "orim", "orimpct", "othrees", "otp", "omid"]);
+const LOW_IS_FIRST = new Set<string>(["def", "tov", "oefg", "ots", "oftr", "orim", "orimpct", "othrees", "otp", "omid", "oshots100"]);
 /** A team's place in the league, 1 = best. Every feature that ranks teams calls this. */
 export const placeIn = (all: number[], v: number, highIsFirst: boolean) => 1 + all.filter((x) => Number.isFinite(x) && (highIsFirst ? x > v : x < v)).length;
 /** Where a stretch of a team's games would stand among the other teams' seasons. */

@@ -1,4 +1,4 @@
-import { PER } from "./seasonmarks";
+import { loadOf, PER } from "./seasonmarks";
 
 /** Derived player metrics ("Broad 24" = 14 core + 10 detail). Raw counts are stored; every rate is computed here at query time. */
 export type Vals = Record<string, number | null | undefined>;
@@ -14,6 +14,8 @@ export const n = (x: number | null | undefined) => (typeof x === "number" && Num
 const div = (a: number, b: number): number | null => (b > 0 ? a / b : null);
 /** Players are counted per 75 possessions, about a star's full night, as on their pages (Daston's rule, Dec 29 2026). */
 const per75 = (num: number, poss: number) => div(num * PER, poss);
+/** The share of his team's plays he runs, the same number as on his page. */
+const load = (v: Vals) => (n(v.OffPoss) > 0 ? loadOf(Object.fromEntries(["OffPoss", "Points", "FTA", "FG2A", "FG3A", "FG3M", "Assists", "Turnovers"].map((k) => [k, n(v[k])]))) : null);
 
 export const DERIVED: Derived[] = [
   // ---- core (pbpstats; EPM and DARKO are source metrics, see SOURCE_METRICS) ----
@@ -28,7 +30,8 @@ export const DERIVED: Derived[] = [
   { key: "corner3_pct", label: "Corner 3 %", tier: "core", source: "pbpstats", unit: "pct", dec: 0, higherBetter: true, calc: v => pct(n(v.Corner3FGM), n(v.Corner3FGA)) },
   { key: "ast75", label: "Assists per 75 poss", tier: "core", source: "pbpstats", unit: "per75", dec: 0, higherBetter: true, calc: v => per75(n(v.Assists), n(v.OffPoss)) },
   { key: "unast2_share", label: "Unassisted share of 2-pt points", tier: "core", source: "pbpstats", unit: "pct", dec: 0, higherBetter: true, note: "self-creation proxy", calc: v => pct(n(v.PtsUnassisted2s), n(v.PtsUnassisted2s) + n(v.PtsAssisted2s)) },
-  { key: "tov_pct", label: "Turnovers, share of his plays", tier: "core", source: "pbpstats", unit: "pct", dec: 0, higherBetter: false, note: "shots + 0.44 x free throws + turnovers", calc: v => pct(n(v.Turnovers), n(v.FG2A) + n(v.FG3A) + 0.44 * n(v.FTA) + n(v.Turnovers)) },
+  { key: "tov_pct", label: "Turnovers, share of the plays he runs", tier: "core", source: "pbpstats", unit: "pct", dec: 0, higherBetter: false, note: "his shots, turnovers and shots he sets up for others, so passers are compared fairly", calc: v => pct(100 * n(v.Turnovers), n(v.OffPoss) * (load(v) ?? 0)) },
+  { key: "load_pct", label: "Offensive load", tier: "core", source: "pbpstats", unit: "pct", dec: 0, higherBetter: true, note: "share of his team's plays where he shoots, sets up a shot or loses the ball; a size of role, not of skill", calc: load },
   { key: "stlblk75", label: "Steals + blocks per 75 def poss", tier: "core", source: "pbpstats", unit: "per75", dec: 0, higherBetter: true, calc: v => per75(n(v.Steals) + n(v.Blocks), n(v.DefPoss)) },
   // ---- detail ----
   { key: "longmid_fg", label: "Long mid FG %", tier: "detail", source: "pbpstats", unit: "pct", dec: 0, higherBetter: true, calc: v => pct(n(v.LongMidRangeFGM), n(v.LongMidRangeFGA)) },
@@ -78,7 +81,7 @@ export type StatType = "style" | "efficiency" | "impact" | "volume";
 export const TYPE: Record<string, StatType> = {
   mpg: "volume", rim_share: "style", fg3a_share: "style", unast2_share: "style", ft_rate: "style", ast75: "style", oreb75: "style", dreb75: "style", fouls_drawn75: "style", rim_ast75: "style", ast_pts75: "style",
   pts75: "volume", ts_pct: "efficiency", ts_rel: "efficiency", rim_fg: "efficiency", floater_fg: "efficiency", fg3_pct: "efficiency", corner3_pct: "efficiency", longmid_fg: "efficiency", arc3_pct: "efficiency",
-  tov_pct: "style", badpass_tov75: "style", lostball_tov75: "style", stlblk75: "impact", shots_blocked_rate: "style" };
+  tov_pct: "style", load_pct: "style", badpass_tov75: "style", lostball_tov75: "style", stlblk75: "impact", shots_blocked_rate: "style" };
 export const NOISE: Record<StatType, string> = {
   style: "Style/shot-mix numbers stabilize quickly (a few weeks).",
   volume: "Role and scoring volume are fairly stable; points are a volume stat, so read them with TS.",
