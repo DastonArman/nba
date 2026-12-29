@@ -47,6 +47,8 @@ const sp = ["Danny Leroux", "Nate Duncan", "Ben Taylor"];
 ok(lintAnswer(`Leroux said neither has been efficient, both in the 55% true shooting range (Nov 30).`, { speakers: sp }).checks.every((c) => c.pass), "a stat relayed from a named analyst counts as labeled");
 ok(lintAnswer(`Avdija has 40.6% 3P on 30% usage so far (Duncan 11/30, caveat on shooting).`, { speakers: sp }).checks.find((c) => c.id === "PB_LABEL")?.pass === true, "surname attribution counts");
 ok(lintAnswer(`Their underlying numbers (about +3 net rating) look like a 16-17 win team as of Dec 17.`, { speakers: sp }).checks.find((c) => c.id === "PB_LABEL")?.pass === false, "an unattributed team stat still needs a source");
+{ const own = `- **Cold Rockets, hot Thunder:** Oklahoma City went 18-for-36 from three on Dec 27, 50% from deep.`; // the site's own answer, Dec 28 2026
+  ok(lintAnswer(own, { site: true }).checks.every((c) => !["PB_LABEL", "PB_SAMPLE"].includes(c.id) || c.pass) && lintAnswer(own).checks.some((c) => c.id === "PB_LABEL" && !c.pass), "on the site a source is a tap away, not in the text; makes and attempts are a sample"); }
 ok(lintAnswer(`Nate Duncan said he averages 31 points per game as of Dec 17 (Dunc'd On).`, { speakers: sp }).checks.every((c) => c.id !== "PB_SCORING"), "PPG relayed from an analyst is not forced into per-75");
 ok(stripQuotes(`a “b c” d "e f" g`).replace(/\s+/g, " ") === "a d g", "quotes stripped");
 

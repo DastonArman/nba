@@ -24,7 +24,7 @@ let n = 0, bad = 0; const ok = (c: unknown, m: string, x?: unknown) => { n++; if
 
   const past = pastList([{ qid: 9, question: "Why did the rockets lose today" }, { qid: 8, question: "why did the Rockets lose today?" }, { qid: 7, question: "<b>x</b>" }]);
   ok(past.split("<a ").length === 3 && past.includes("/q/9") && !past.includes("/q/8") && past.includes("&lt;b&gt;"), "the same question asked twice is listed once", past);
-  const me = { id: "daston", name: "D", team: "" }, open = { deeper_ok: true, haiku_ok: true }, html = await askPage(me, open, true, false, s).text(), shut = await askPage(me, { ...open, closed: "Paused right now." }, true, false, s).text(), bare = await askPage(me, open).text();
+  const me = { id: "daston", name: "D", team: "" }, open = { deeper_ok: true, haiku_ok: true }, html = await askPage(me, open, true, s).text(), shut = await askPage(me, { ...open, closed: "Paused right now." }, true, s).text(), bare = await askPage(me, open).text();
   ok(html.includes('data-n="Rockets"') && html.includes('id="go"') && !html.includes("Research<"), "the page has the names");
   ok(shut.includes("Paused right now.") && !shut.includes('data-n="Rockets"') && /id="go"[^>]*disabled/.test(shut), "closed, it says why and offers nothing to tap"); ok(bare.includes('id="q"') && !bare.includes("data-n="+'"R'), "no saved names: still a page");
   const db = (v: unknown) => ({ DB: { prepare: () => ({ bind: () => ({ first: async () => (v ? { value: JSON.stringify(v) } : null) }) }) } }) as any, now = new Date("2026-12-28T20:00:00Z");

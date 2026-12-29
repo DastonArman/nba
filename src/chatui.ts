@@ -87,7 +87,7 @@ function view(d,onDone,t0){
  const put=()=>{const on=d._t?$(".ans",d):$(".q",d);if(stat.previousElementSibling!==on){on.after(stat);if(tl)stat.after(tl.el)}};d.classList.add("run");
  // her tail waits with you until the answer is finished, smaller once words are landing so it never covers them (src/lionlive.ts)
  const drop=()=>{if(tl){tl.drop();tl=null}};
- const show=()=>{if(done)return;if(d._t&&tl)tl.el.classList.add("sm");const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 15s)":" (still going)"):d._payload&&d._payload.mode==="research"?(s<120?" (usually 1–2 min)":" (a big one — still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
+ const show=()=>{if(done)return;if(d._t&&tl)tl.el.classList.add("sm");const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 15s)":" (still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
  const tick=setInterval(show,1000);show();
  const nug=(L)=>{if(!L||!L.length||!d._nug)return;const N=d._nug,was=N.L;N.L=L;if(was)return;let i=0;const say=()=>{N.el.textContent="Found so far: "+N.L[i%N.L.length];i++};say();N.t=setInterval(say,3000)};
  const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug=null}};
@@ -194,12 +194,12 @@ function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.cr
  conv.appendChild(f)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, budget: { deeper_ok: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, modes = false, research = false, start: AskStart | null = null, past: { qid: number; question: string }[] = []) {
+export function askPage(user: { id: string; name: string; team: string }, budget: { deeper_ok: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, modes = false, start: AskStart | null = null, past: { qid: number; question: string }[] = []) {
   const script = JS + "const MODES=" + (modes ? "true" : "false") + ",AS=" + JSON.stringify({ names: start?.names ?? [], ex: start?.ex ?? PLAIN, every: EVERYONE }).replace(/</g, "\\u003c") + ";" + String.raw`
 const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go"),fresh=$("#new"),again=$("#again");
 // one thing at a time: the question box steps aside for its answer, and comes back if there is none
 const busy=on=>{fresh.hidden=on;again.hidden=!on};
-let mode="quick";try{mode=["deep","research"].includes(localStorage.getItem("nbaMode"))?localStorage.getItem("nbaMode"):"quick"}catch(e){}
+let mode="quick";try{mode=localStorage.getItem("nbaMode")==="deep"?"deep":"quick"}catch(e){}
 const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.deeper_ok},replies=${!!budget.follow && budget.haiku_ok};
 const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk&&!ev.deep);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
@@ -214,7 +214,7 @@ q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefau
   const shut = !!budget.closed || !budget.haiku_ok;
   return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new">
 <form id="f"><label for="q">Ask anything</label><div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" enterkeyhint="send" autocomplete="off"></textarea></div><div id="fin"></div>
-<div class="ctl">${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button>${research ? `<button type="button" data-m="research" aria-pressed="false"><span>Research<small>, 2 min</small></span></button>` : ""}</div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
+<div class="ctl">${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button></div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
 ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : askTaps(start)}${pastList(past)}
 <p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS });
 }

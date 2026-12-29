@@ -338,7 +338,7 @@
    "next": "Ask the same five real questions again each month and compare, so a slow decline shows.",
    "files": ["src/answer*.ts", "src/chat.ts"],
    "pages": ["/api/chat"],
-   "tests": ["scripts/answerpack-test.ts", "scripts/playbook-test.ts", "scripts/cover-test.ts"]
+   "tests": ["scripts/answerpack-test.ts", "scripts/playbook-test.ts"]
   },
   {
   "id": "deeper",
@@ -365,9 +365,11 @@
    "name": "Charts inside answers",
    "kind": "page",
    "state": "not checked",
-   "next": "Look at five saved ones on a phone. The columns of 30 teams are still the old drawing: give them a house chart. They sat under two answers on why the Rockets lost one game (Dec 27); since Dec 28 a question about one game gets no season chart.",
+   "next": "The 30 gray columns are still the old drawing. The dots of the daily brief are built and waiting on his card (Dec 28); then look at the other kinds on a phone.",
    "files": ["src/answerchart.ts"],
-   "tests": ["scripts/answerpack-test.ts"]
+   "tests": ["scripts/answerpack-test.ts"],
+   "checked": "2026-12-28",
+   "proof": "Read the charts saved with real answers. \"Top 5 players on the Bulls\" had a chart of where the Bulls rank as a team: a list of a team's players no longer gets one, with tests."
   },
   {
    "id": "waiting",
@@ -607,22 +609,25 @@
    "id": "answer-checks",
    "name": "Checks on saved answers",
    "kind": "data",
-   "state": "not checked",
-   "next": "See whether the weekly score ever led to a fix. If not, drop it.",
+   "state": "meets",
+   "next": "Read the score again around Jan 5, when only the corrected rules are left in it. If it still leads to nothing, drop it.",
    "alarm": "answer:weekly (last one Dec 20)",
    "files": ["src/kbanswercheck.ts", "src/kbplaybook.ts", "src/kbscore.ts", "src/kbreplay.ts"],
    "pages": ["/api/replay"],
-   "tests": ["scripts/score-test.ts", "scripts/judge-test.mjs"]
+   "tests": ["scripts/score-test.ts", "scripts/judge-test.mjs"],
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "Read the last week's score (69% of 263 checks, against a bar of 90). 52 of its 81 failures asked for a stats source by name in the text, which Daston doesn't want on the site, and some asked for a sample size beside \"18-for-36\". Both fixed. It had never led to a fix before."
   },
   {
    "id": "test-rigs",
    "name": "Old experiments still in the code",
    "kind": "data",
    "state": "not checked",
-   "next": "Still here, each behind a switch that is off: Research mode, the taste test queue and its judge, the question replay. Decide which one is worth keeping for the next change to answers, and remove the rest.",
-   "files": ["src/research.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"],
+   "next": "The taste test queue with its judge, and the question replay, are still here behind switches that are off. Keep them for the next change to how answers are written, then decide.",
+   "files": ["src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"],
    "checked": "2026-12-28",
-   "proof": "Four finished experiments removed Dec 28 (headroom, pregame test runs, Sonnet notes pilot, the first end-to-end library test) and the writer comparison; their results stay in kb_report. Four jobs fewer start every minute."
+   "proof": "Four finished experiments removed Dec 28 (headroom, pregame test runs, Sonnet notes pilot, the first end-to-end library test) and the writer comparison; their results stay in kb_report. Four jobs fewer start every minute. Later the same day: Research mode (his card, Dec 27: \"Drop Research\") and the two longer-answer tests that did not beat today's Deep."
   },
   {
    "id": "team-player-stats",

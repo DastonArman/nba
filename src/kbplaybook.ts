@@ -20,7 +20,7 @@ const METRIC = /\b(?:EPM|DARKO|DPM|LEBRON|RAPTOR|BPM|RAPM|PIPM|on[- /]off|plus[-
 const NUM = /[+-]?\d+(?:\.\d+)?%?/;
 const SOURCE = /\b(?:Dunks (?:&|and) Threes|DunksAndThrees|DARKO|Thinking Basketball|TB|Backpicks|Basketball[- ]Reference|B-?Ref|NBA\.com|ESPN|PBPStats|pbpstats|Cleaning the Glass|stats data|outside the library|query_stats|nbarapm|NBA RAPM|StatMuse|Basketball Index|Synergy|Second Spectrum|Sportradar|web sources?)\b/i;
 const DATE = /\b(?:as of|through|thru|snapshot|updated)\b|\b20\d\d-\d\d-\d\d\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.? \d{1,2}\b/i;
-const SAMPLE = /\b(?:\d[\d,]*\s*(?:minutes|min|games|possessions|poss|attempts|shots|tries)|small sample|sample|so far|early|noisy|noise|stabiliz\w*|through \d+|in \d+ games)\b/i;
+const SAMPLE = /\b(?:\d[\d,]*\s*(?:minutes|min|games|possessions|poss|attempts|shots|tries)|small sample|sample|so far|early|noisy|noise|stabiliz\w*|through \d+|in \d+ games|\d+[- ]for[- ]\d+|\d+ of (?:his |its |their )?\d+)\b/i;
 const NOISE = /\b(?:noisy|noise|small sample|sample|muddy|stabiliz\w*|minutes|games|possessions)\b/i;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
@@ -41,7 +41,7 @@ export function isStatSentence(s: string): boolean {
 const near = (ss: string[], i: number, re: RegExp) => re.test(ss[i]) || (i + 1 < ss.length && re.test(ss[i + 1])) || (i > 0 && re.test(ss[i - 1]));
 
 /** Grade one answer. `date` = answer date YYYY-MM-DD (for early-season sample rules); `statSources` = distinct sources query_stats returned, when known. */
-export function lintAnswer(answer: string, opts: { date?: string; statSources?: string[]; speakers?: string[] } = {}): PlaybookResult {
+export function lintAnswer(answer: string, opts: { date?: string; statSources?: string[]; speakers?: string[]; /** written on the site */ site?: boolean } = {}): PlaybookResult {
   const own = stripQuotes(answer), ss = sentences(own), stat = ss.map(isStatSentence);
   if (!stat.some(Boolean)) return { stats: false, checks: [] };
   const checks: CheckResult[] = [];
@@ -84,21 +84,22 @@ export function lintAnswer(answer: string, opts: { date?: string; statSources?: 
   // P11 predictive vs descriptive (Gemini review): DARKO and predictive EPM estimate true talent going forward; they are not a season-award verdict.
   const pred = statSs.find((x) => /\b(?:DARKO|DPM|predictive EPM)\b/i.test(x) && /\b(?:MVP|best season|season so far|deserves? (?:the )?award|all-NBA|won the year)\b/i.test(x));
   if (pred) add("PB_PREDICT", false, `predictive metric used as a season verdict: ${pred}`);
+  // On the site a number's source is one tap away and never in the text (Daston: no source pills), so this rule is only for answers in the Claude app.
   // P10 the answer's own stats carry a source label: a stats source, or (for a number relayed from the library) the analyst who said it.
   const names = [...new Set((opts.speakers ?? []).flatMap((n) => [n, n.split(" ").slice(-1)[0]]).filter((n) => n.length >= 4))];
   const attributed = (x: string) => /\b(?:said|says|noted|cited|argued)\b/i.test(x) || /\bper [A-Z]/.test(x) || names.some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(x));
   const unlabeled = statSs.find((x) => !attributed(x));
-  add("PB_LABEL", SOURCE.test(own) || !unlabeled, `no stats source named for: ${unlabeled}`);
+  if (!opts.site) add("PB_LABEL", SOURCE.test(own) || !unlabeled, `no stats source named for: ${unlabeled}`);
   return { stats: true, checks };
 }
 
 /** Score unchecked logged answers. Nightly, $0. */
 export async function playbookCheck(env: Env, max = 100): Promise<{ checked: number }> {
   for (const d of PLAYBOOK_DDL) await env.DB.prepare(d).run();
-  const rows = (await env.DB.prepare("SELECT a.id, a.at, a.answer FROM usage_answers a WHERE NOT EXISTS (SELECT 1 FROM playbook_checks c WHERE c.answer_id = a.id) ORDER BY a.id LIMIT ?").bind(max).all<{ id: number; at: number; answer: string }>()).results;
+  const rows = (await env.DB.prepare("SELECT a.id, a.at, a.answer, EXISTS (SELECT 1 FROM chat_runs r WHERE r.usage_answer_id = a.id) site FROM usage_answers a WHERE NOT EXISTS (SELECT 1 FROM playbook_checks c WHERE c.answer_id = a.id) ORDER BY a.id LIMIT ?").bind(max).all<{ id: number; at: number; answer: string; site: number }>()).results;
   const speakers = rows.length ? (await env.DB.prepare("SELECT DISTINCT speaker FROM segments WHERE speaker IS NOT NULL AND speaker NOT LIKE 'Guest %' LIMIT 400").all<{ speaker: string }>()).results.map((x) => x.speaker) : [];
   for (const r of rows) {
-    const res = lintAnswer(String(r.answer), { date: new Date(r.at * 1000).toISOString().slice(0, 10), speakers });
+    const res = lintAnswer(String(r.answer), { date: new Date(r.at * 1000).toISOString().slice(0, 10), speakers, site: !!r.site });
     await env.DB.prepare("INSERT OR REPLACE INTO playbook_checks (answer_id, at, applicable, passed, detail) VALUES (?,?,?,?,?)").bind(r.id, Math.floor(Date.now() / 1000), res.checks.length, res.checks.filter((c) => c.pass).length, JSON.stringify(res).slice(0, 4000)).run();
   }
   return { checked: rows.length };
