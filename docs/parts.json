@@ -708,6 +708,31 @@
    "proof": "Dec 29: run on the real database, 478 games in about a second. On the 12 games of Dec 27, given the men who really played, it picked the same favorite as today's margin in 11, 2 points apart on average."
   },
   {
+   "id": "title-odds",
+   "name": "Title chances from the betting line",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [
+    {
+     "what": "One book, DraftKings, and its cut is taken out by the power method, a standard one but still a choice: Dec 29 2026 it says 27% for the Spurs, simple dividing 25%, Kalshi's market 26 to 27%. Teams under about 1% are rough either way",
+     "since": "2026-12-29",
+     "ends": "It stays an estimate. Better with a second book, if a free one covers all 30"
+    }
+   ],
+   "next": "The page that shows it (thread 'Design player and team pages')",
+   "alarm": "cron titleTick in Cloudflare's error groups",
+   "files": [
+    "src/titleodds.ts"
+   ],
+   "tests": [
+    "scripts/titleodds-test.ts"
+   ],
+   "bar": 1,
+   "checked": "2026-12-29",
+   "daston": [{"day": "2026-12-29", "words": "Title chances might be best eatimated from betting lines and showed as implied title odds or something", "about": "the fourth ranking, over our own simulation"}],
+   "proof": "Dec 29: ESPN's list read by hand, prices for all 30 teams. Prices add up to 120%."
+  },
+  {
    "id": "pregame-margin",
    "name": "Expected margins, saved before tip",
    "kind": "data",

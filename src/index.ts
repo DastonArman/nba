@@ -48,6 +48,7 @@ import { replayTick, createRun, refreshRealSet } from "./kbmodelreplay";
 import { scoreTick, calibrate, digest } from "./kbscore";
 import { caught } from "./log";
 import { pregameTick } from "./pregame";
+import { titleTick } from "./titleodds";
 import { trialTick } from "./playersfirst";
 import { nextTick } from "./nextgame";
 import { playerPage } from "./playerpage";
@@ -348,6 +349,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(offTick(env).catch(caught("cron offTick")));
     ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));
     ctx.waitUntil(pregameTick(env).catch(caught("cron pregameTick")));
+    ctx.waitUntil(titleTick(env).catch(caught("cron titleTick")));
     ctx.waitUntil(trialTick(env).catch(caught("cron trialTick")));
     ctx.waitUntil(bestTick(env).catch(caught("cron bestTick")));
     ctx.waitUntil(rankTick(env).catch(caught("cron rankTick")));
