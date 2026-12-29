@@ -10,6 +10,8 @@
 import { shortName } from "./shortnames";
 import type { Env } from "./ingest";
 import { availOf, recentGames, seasonFor, type Avail, type Q } from "./livepack";
+import { nightOf, type LiveGame } from "./live";
+import { normBare } from "../stats/src/links";
 import { worth } from "./teamrating";
 
 /** Kept by `players.name_norm`. All-Star = named to the team, hurt or not. Add a year when the teams are announced (All-Star in February, All-NBA in May) and drop the oldest. */
@@ -84,13 +86,14 @@ export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
   return { at: now.toISOString(), report: seen[0]?.t ?? null, teams: Object.fromEntries(Object.entries(teams).map(([t, all]) => [t, topStars(all).map(({ rank, ...s }) => s)])) };
 }
 
-const KEY = "stars:now", OLD_MS = 3 * 3600_000;
+const KEY = "stars:now", NIGHT = "stars:night:", OLD_MS = 3 * 3600_000;
 /** Cron, every five minutes: works the list out ahead, so a page reads one row. */
 export async function starsTick(env: Env, now = new Date()): Promise<boolean> {
   if (now.getUTCMinutes() % 5 !== 2 || !env.STATS_DB) return false;
   const db = env.STATS_DB, s = await findStars(async (sql, b = []) => (await db.prepare(sql).bind(...b).all<any>()).results, now);
   if (Object.keys(s.teams).length < 12) throw new Error(`stars for only ${Object.keys(s.teams).length} teams`); // the last good list stays, until it is too old to trust
-  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify(s)).run();
+  const save = env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)"), v = JSON.stringify(s);
+  await env.DB.batch([save.bind(KEY, v), save.bind(NIGHT + nightOf(now), v)]); // the second stays as it was when the night ended, for its page later
   return true;
 }
 /** Stars by ESPN team id. Null when the list is missing or hours old: saying nothing beats saying a hurt player is playing. */
@@ -98,4 +101,26 @@ export async function todaysStars(env: Env, now = new Date()): Promise<Stars | n
   const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>();
   const s = r ? (JSON.parse(r.value) as Stars) : null;
   return s && now.getTime() - Date.parse(s.at) < OLD_MS ? s : null;
+}
+
+type Done = Pick<LiveGame, "home" | "away" | "players">;
+/**
+ * Each team's stars in a finished game, and whether they played: the box score says who did, and for which team, so a trade since then changes nothing.
+ * `night` = YYYY-MM-DD. The list is the one saved that night. Nights before Dec 28 2026 have none and use today's: a star who didn't play is then shown as out only if his
+ * team is the only one he has played for this season, because nothing says which team a traded player was on that day.
+ */
+export async function starsThen(env: Env, night: string): Promise<(g: Done, s: "home" | "away") => Star[]> {
+  const r = await env.DB.prepare("SELECT key, value FROM kb_report WHERE key IN (?, ?) ORDER BY key").bind(NIGHT + night.replace(/-/g, ""), KEY).all<{ key: string; value: string }>(), row = r.results.find((x) => x.key !== KEY) ?? r.results[0];
+  if (!row) return () => [];
+  const teams = (JSON.parse(row.value) as Stars).teams, all = Object.values(teams).flat(), moved = new Set<number>();
+  if (row.key === KEY && env.STATS_DB) {
+    const at = new Map(Object.entries(teams).flatMap(([t, l]) => l.map((m) => [m.pid, t] as const)));
+    for (const x of (await env.STATS_DB.prepare("SELECT pt.player_id pid, t.espn_id team FROM player_teams pt JOIN teams t ON t.team_id = pt.team_id WHERE pt.season = ? AND pt.player_id IN (SELECT value FROM json_each(?))").bind(seasonFor(new Date(`${night}T17:00:00Z`)).season, JSON.stringify([...at.keys()])).all<{ pid: number; team: string }>()).results)
+      if (String(x.team) !== at.get(x.pid)) moved.add(x.pid);
+  }
+  return (g, s) => {
+    const on = (t: "home" | "away") => new Set(g.players.filter((p) => p.side === t && p.min > 0).map((p) => normBare(p.full))), mine = on(s), theirs = on(s === "home" ? "away" : "home"), own = teams[g[s].id] ?? [], has = (m: Star) => mine.has(normBare(m.name));
+    const came = all.filter((m) => has(m) && !own.includes(m)).sort((a, b) => b.power - a.power);
+    return [...own.filter((m) => has(m) || (!moved.has(m.pid) && !theirs.has(normBare(m.name)))), ...came].map((m) => ({ ...m, playing: has(m) ? "playing" : "out" }));
+  };
 }
