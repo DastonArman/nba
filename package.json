@@ -43,6 +43,7 @@
     "test:pages": "esbuild scripts/pages-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/pages-test.cjs --log-level=error && node --no-warnings /tmp/pages-test.cjs",
     "test:app": "esbuild scripts/app-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/app-test.cjs --log-level=error && node --no-warnings /tmp/app-test.cjs",
     "check:app": "node scripts/page-checks.mjs app",
+    "check:moves": "node scripts/page-checks.mjs moves",
     "draw:pages": "node scripts/draw-pages.mjs",
     "test:picks": "esbuild scripts/picks-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/picks-test.cjs --log-level=error && node --no-warnings /tmp/picks-test.cjs",
     "test:bestfive": "esbuild scripts/bestfive-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/bestfive-test.cjs --log-level=error && node --no-warnings /tmp/bestfive-test.cjs",

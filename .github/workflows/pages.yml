@@ -14,8 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, webkit]
-    name: ${{ matrix.browser == 'webkit' && 'taps and moves, Safari engine' || 'taps and moves, Chromium' }}
+        include:
+          - { name: "taps and moves, Chromium", browser: chromium, check: app }
+          - { name: "taps, Safari engine", browser: webkit, check: taps }
+          - { name: "moves, Safari engine", browser: webkit, check: moves }
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     container: mcr.microsoft.com/playwright:v1.63.0-noble   # the same version as "playwright" in package.json
@@ -25,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm ci --no-audit --no-fund
-      - run: npm run check:app
+      - run: npm run check:${{ matrix.check }}
   pictures:
     runs-on: ubuntu-latest
     timeout-minutes: 8

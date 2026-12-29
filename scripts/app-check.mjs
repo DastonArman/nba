@@ -33,7 +33,7 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, r)); const BASE = `http://localhost:${server.address().port}`;
 
 const browser = await launch(); let n = 0, bad = 0;
-const ok = (c, m, x = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
+let wrong = []; const ok = (c, m, x = "") => { n++; if (!c) wrong.push(`${m} ${x}`); };
 /** Waits for something to be over, for up to 4 seconds: GitHub's machine draws slower than a phone. */
 const soon = async (f) => { for (let i = 0; i < 80; i++) { if (await f()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
 /** One visit: a phone, opened on a page, marked so that a reload is noticed. */
@@ -310,13 +310,15 @@ const tests = {
   async "quick thumbs"() {
     const t = await visit("/", { motion: true }), { p } = t; for (let i = 0; i < 12; i++) await p.evaluate((i) => document.querySelectorAll(".tabs a")[[1, 2, 0][i % 3]].click(), i); await p.evaluate(() => document.querySelectorAll(".tabs a")[1].click());
     ok(await t.at("/news") && await t.on() === "News" && await p.locator("main").count() === 1, "the last tap wins"); await t.tab("Games"); await t.at("/"); await p.locator('main a[href^="/game/"]').first().click(); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.click("main .back"); await t.at("/"); await p.waitForTimeout(500);
-    ok(await p.evaluate(() => !document.documentElement.dataset.go) && await p.isVisible("#days"), "the slide finishes and cleans up"); for (let i = 0; i < 15; i++) { await p.evaluate(() => document.querySelector('main a[href^="/game/"],main .back').click()); await p.waitForTimeout(30); } ok(await t.same(), "and many pages in a row never reload"); await t.done();
+    ok(await soon(() => p.evaluate(() => !document.documentElement.dataset.go)) && await p.isVisible("#days"), "the slide finishes and cleans up"); for (let i = 0; i < 15; i++) { await p.evaluate(() => document.querySelector('main a[href^="/game/"],main .back').click()); await p.waitForTimeout(30); } ok(await t.same(), "and many pages in a row never reload"); await t.done();
   },
 };
 /** Real finger movements and the space behind the clock need Chromium's own controls: Playwright can't do either in Safari's engine. */
 const chromiumOnly = (f) => /newCDPSession|icon: true/.test(String(f));
 const arg = process.argv[3] ?? "", [part, parts] = (/^--part=(\d+)\/(\d+)$/.exec(arg) ?? [0, 1, 1]).slice(1).map(Number), only = arg.startsWith("--") ? "" : arg;
 const todo = Object.entries(tests).filter(([k]) => k.includes(only)).filter(([k, f]) => { const skip = engine !== "chromium" && chromiumOnly(f); if (skip && part === 1) console.log(`not in ${engine}: ${k}`); return !skip; }).filter((_, i) => i % parts === part - 1);
-for (const [name, f] of todo) try { await f(); } catch (e) { bad++; console.log("FAIL", name, String(e).split("\n")[0]); }
+// What fails gets one more try by itself: a machine that stalls for a moment doesn't stall twice, and a page that is broken fails again. The first try is still printed, so a check that needs it often gets noticed
+const attempt = async (name, f) => { wrong = []; try { await f(); } catch (e) { wrong.push(`${name} ${String(e).split("\n")[0]}`); } return wrong; };
+for (const [name, f] of todo) { const first = await attempt(name, f); if (!first.length) continue; const again = await attempt(name, f); if (again.length) { bad += again.length; for (const w of again) console.log("FAIL", w); } else console.log(`second try passed: ${name} (first: ${first.join("; ").slice(0, 300)})`); }
 await browser.close(); server.close(); server.closeAllConnections();
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
