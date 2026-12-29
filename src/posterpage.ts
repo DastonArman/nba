@@ -26,12 +26,19 @@ export function statusOf(a: Avail | null, missed: number): { word: string; out: 
   return { word: "Questionable", out: false };
 }
 
+/** What stands beside the name in the bar: a long name comes first, so "31 points a game" is cut to "31 points" beside Shai Gilgeous-Alexander, and on the smallest phones it goes. */
+const BAR = 296, BAR_SMALL = 244;
+export function beside(name: string, right: string): string {
+  const w = (r: string) => textWidth(name, 18, 700) + textWidth(r, 15), r = w(right) > BAR ? right.replace(/ a game$/, "") : right;
+  return `<span${w(r) > BAR_SMALL ? ' class="lg"' : ""}>${typo(r)}</span>`;
+}
+
 /** The block of color on top, and the bar with the name that takes its place once it has scrolled away. `title` is HTML-free, one line each. `art` is drawn in the block. */
 export function top(o: { team: string | null; title: string[]; name: string; right: string; under: string; /** what sits across from the back arrow */ corner?: string; art: string; cls: string; href: string }): string {
   const c = heroColors(o.team), size = Math.max(27, Math.min(46, Math.floor(280 / (Math.max(...o.title.map((t) => textWidth(t, 100, 700))) * 0.98 / 100))));
   // reached from many places, so the arrow goes to the one he came from (`data-any`, src/app.ts), and to `href` when there is none
   const arrow = back(o.href, "Back").replace("<a ", "<a data-any ");
-  return `<div class="slim" style="background:${c.back};color:${c.ink}" aria-hidden="true">${arrow.replace("<a ", '<a tabindex="-1" ')}<b>${typo(o.name)}</b><span>${typo(o.right)}</span></div>
+  return `<div class="slim" style="background:${c.back};color:${c.ink}" aria-hidden="true">${arrow.replace("<a ", '<a tabindex="-1" ')}<b>${typo(o.name)}</b>${beside(o.name, o.right)}</div>
 <div class="hero ${o.cls}${o.art ? "" : " none"}" style="background:${c.back};color:${c.ink}">${arrow}${o.corner ?? ""}<h1 style="font-size:${size}px">${o.title.map(typo).join("<br>")}</h1><p>${o.under}</p>${o.art}</div>`;
 }
 /** The strip behind the phone's clock wears the team's color, and so does the name bar that slides in over it: the color never breaks at the clock (his pick "Team color stays", Dec 28 2026).
@@ -44,7 +51,7 @@ export const twoLists = (a: [head: string, rows: [string, string][]], b: [head: 
 
 export const POSTER_CSS = `.hero{position:relative;margin:calc(-16px - env(safe-area-inset-top)) -18px 20px;padding:calc(20px + env(safe-area-inset-top)) 18px 0;height:calc(418px + env(safe-area-inset-top));overflow:hidden}.hero.none{height:auto;padding-bottom:22px}
 .hero h1{line-height:1;font-weight:800;letter-spacing:-.045em;margin:6px 0 9px;position:relative;z-index:1;text-wrap:initial}.hero p{margin:0;font-size:16px;font-weight:600;line-height:1.5;position:relative;z-index:1}.hero p a{display:inline-block;padding:9px 0;margin:-9px 0;text-decoration-thickness:1px}.hero .back{color:inherit;position:relative;z-index:2}.hero .co{position:absolute;right:18px;top:calc(10px + env(safe-area-inset-top));z-index:2;height:44px;display:flex;align-items:center;font-size:16px;font-weight:600;color:inherit;text-decoration:none}.hero .co:active{opacity:.6}.hero a.co span{display:flex;align-items:center;height:34px;box-sizing:border-box;padding:0 13px;border:1.5px solid;border-radius:18px}.hero .co i{width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:6px}.hero.one>.st{position:absolute;right:-34px;bottom:0}.st{display:block}.hurt{filter:grayscale(1)}
-.slim{position:fixed;z-index:4;top:0;left:0;right:0;padding:calc(3px + env(safe-area-inset-top)) max(18px,calc(50vw - 302px)) 0;height:calc(53px + env(safe-area-inset-top));display:flex;align-items:center;gap:4px;visibility:hidden;opacity:0;transform:translateY(-8px);transition:opacity .18s,transform .18s,visibility .18s}.slim.on{visibility:visible;opacity:1;transform:none}.slim .back{margin:0 0 0 -12px;flex:none;color:inherit}.slim b{font-size:18px;letter-spacing:-.01em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slim span{font-size:15px;white-space:nowrap}
+.slim{position:fixed;z-index:4;top:0;left:0;right:0;padding:calc(3px + env(safe-area-inset-top)) max(18px,calc(50vw - 302px)) 0;height:calc(53px + env(safe-area-inset-top));display:flex;align-items:center;gap:4px;visibility:hidden;opacity:0;transform:translateY(-8px);transition:opacity .18s,transform .18s,visibility .18s}.slim.on{visibility:visible;opacity:1;transform:none}.slim .back{margin:0 0 0 -12px;flex:none;color:inherit}.slim b{font-size:18px;letter-spacing:-.01em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slim span{font-size:15px;white-space:nowrap}@media(max-width:374px){.slim .lg{display:none}}
 @media(prefers-reduced-motion:reduce){.slim{transition:none}}
 @media(display-mode:standalone){.slim{padding-top:calc(12px + env(safe-area-inset-top));height:calc(62px + env(safe-area-inset-top))}}
 .n3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 6px;text-align:center}.n3 .pl{display:block;font-size:32px;font-weight:800;letter-spacing:-.03em;padding:12px 0;border-radius:12px}.n3 span{display:block;font-weight:600;font-size:16px;margin-top:7px}.n3 small{display:block;font-size:14px;line-height:1.3;color:var(--mut)}.note{font-size:14px;color:var(--mut);margin:8px 0 0}.note.up{font-size:15px;color:var(--fg);margin:24px 0 0}
