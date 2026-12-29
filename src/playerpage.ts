@@ -78,10 +78,10 @@ const LATELY = 10;
 const PER75 = "Per 75 possessions, about a star’s full night, so players with different minutes compare fairly. Turnovers are a share of his plays. Minutes are a game.";
 /** Only games whose whole line was saved. His last ten are ranked against this season's regulars, at his own pace. */
 export function gameStats(v: Pick<PlayerView, "games" | "seasons" | "cuts" | "season">, color: string | null): GameStat[] {
-  const G = v.games.filter((g) => SUMS.every((k) => g.line[k] != null)).map((g) => ({ at: g.night, x: { games: 1, ...Object.fromEntries(SUMS.map((k) => [k, g.line[k]!])) } as Stretch })), now = v.seasons.find((s) => s.y === v.season)?.m;
+  const G = v.games.filter((g) => SUMS.every((k) => g.line[k] != null)).map((g) => ({ at: g.night, say: `${g.home ? "vs" : "at"} ${g.oppShort}, ${g.us > g.them ? "won" : "lost"} ${g.us}-${g.them}`, x: { games: 1, ...Object.fromEntries(SUMS.map((k) => [k, g.line[k]!])) } as Stretch })), now = v.seasons.find((s) => s.y === v.season)?.m;
   const last = G.slice(-LATELY).reduce((a, g) => { for (const k of ["games", ...SUMS] as const) a[k] = (a[k] ?? 0) + g.x[k]; return a; }, {} as Stretch);
   return STATS.flatMap(([k, unit, dec, pct, span, n, d]) => {
-    const pts = G.map((g) => ({ at: g.at, n: n(g.x), ...(d ? { k: d(g.x) } : {}) })), m = G.length ? stretchMark(v.cuts, now?.pace ?? 2, k, last) : null; if (!m) return [];
+    const pts = G.map((g) => ({ at: g.at, say: g.say, n: n(g.x), ...(d ? { k: d(g.x) } : {}) })), m = G.length ? stretchMark(v.cuts, now?.pace ?? 2, k, last) : null; if (!m) return [];
     const trend: Trend = { pts, mul: pct ? 100 : 1, pct, dec, span, color, label: PLAYER[k][0] };
     return [{ name: PLAYER[k][0], unit, val: written(m[0], dec, pct), mark: m[1] == null || !now ? "" : pctMark(m[1]), rate: now ? rateWords(k, m, dec) : "", trend }];
   });

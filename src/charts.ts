@@ -94,7 +94,7 @@ export const STRIP_JS = `${STRIP_TAP}for(const l of document.querySelectorAll(".
 
 // ---------- a trend ----------
 export interface Trend {
-  /** in order. `at` is a day (2026-12-26) or, with `seasons`, a season (25-26). The value is mul x n / k, so ten games average the way the season does: makes over attempts, points over possessions */ pts: { at: string; n: number; k?: number }[];
+  /** in order. `at` is a day (2026-12-26) or, with `seasons`, a season (25-26). The value is mul x n / k, so ten games average the way the season does: makes over attempts, points over possessions */ pts: { at: string; n: number; k?: number; /** the game in a few words, "vs Celtics, won 112-104", read out under a finger */ say?: string }[];
   mul?: number; seasons?: boolean; color?: string | null; pct?: boolean; signed?: boolean; /** decimals on the numbers */ dec?: number; /** the least the scale covers */ span: number;
   /** what it is measured against: one number, or one per season */ ref?: { name: string; v: number | number[]; /** the name says it all ("even") */ bare?: boolean } | null;
   /** read out before the numbers */ label: string;
@@ -170,7 +170,8 @@ function drawTrend(c: Trend, W: number): string {
   }
   roll.forEach((q, i) => { if (!gone(i)) return; const p = roll[i - 1], s = `out ${q.t - p.t - 1} days`, m = (X(p.t) + X(q.t)) / 2 - textWidth(s, 14) / 2, y = (Y(p.r) + Y(q.r)) / 2; put([20, -10, 28, -18, 36, -26, 46, -36].flatMap((dy) => [0, -10, 10, -22, 22].map((dx) => [m + dx, y + dy])), s, 14, 400); });
   const told = `${c.label}: ${num(roll[0].r)} ${one ? `in ${c.pts[0].at}` : `over the first ${TREND_OVER} games`}, ${last} ${one ? `in ${c.pts[c.pts.length - 1].at}` : `over the last ${TREND_OVER}`}${ref == null || c.ref!.bare ? "" : `, ${c.ref!.name} average ${num(ref)}`}.`;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(told)}">${g}${words}</svg>`;
+  const touch = { top, bot, one, g: G.map((q, i) => [+n(X(q.t)), Number.isFinite(q.v) ? +n(Y(q.v)) : null, Number.isFinite(q.v) ? num(q.v) : "–", Number.isFinite(q.r) ? +n(Y(q.r)) : null, Number.isFinite(q.r) ? num(q.r) : "", c.pts[i].at, c.pts[i].say ?? ""]) };
+  return `<svg data-touch="${esc(JSON.stringify(touch))}" data-ink="${ink}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(told)}">${g}${words}</svg>`;
 }
 
 /** Empty when there are too few games for a line. */
