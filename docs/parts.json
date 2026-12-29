@@ -1,0 +1,920 @@
+{
+ "bar": 1,
+ "parts": [
+  {
+   "id": "app",
+   "name": "App feel: home screen icon, full screen, no reloads",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "daston": [{"day": "2026-12-27", "words": "I feel like app is nicer and better, but I may be technically wrong", "about": "an iPhone app or the website"}, {"day": "2026-12-27", "words": "Start it now (card)", "about": "making the website feel like an app: icon, full screen, no page reloads; game alerts later"}, {"day": "2026-12-27", "words": "hmm maybe an icon that has something to do with data + NBA + something unique to me", "about": "the icon; he then picked the lion (card)"}, {"day": "2026-12-27", "words": "Like i had an idea of a black cat outline from the side bouncing a small basketball (as if the basketball was cat-sized)", "about": "the icon, replacing the first lion"}, {"day": "2026-12-27", "words": "can you make the cat orange like my girl cat Lion?", "about": "the icon; of nine orange cats he then picked number 2, the outline, and 2A, its first version with a brighter ball, as final"}, {"day": "2026-12-27", "words": "our logo very \"square image\", can we make it more like the other things here?", "about": "the icon on the browser tab: now drawn with no square behind it"}, {"day": "2026-12-28", "words": "No look at the whole video to see how all the UI feels as well transitioning around", "about": "his recording of using the site on his iPhone"}, {"day": "2026-12-28", "words": "Softer (card)", "about": "the page slide: 0.4 seconds with a gentle start, the page underneath dims a little"}, {"day": "2026-12-28", "words": "I want to match our new brand identity and change the name to be something with Lion in it", "about": "the logo and the name; he then picked Lion's NBA over Wake Lion, Lion Ball and House Lion, and the logo Asleep around the ball over a peeking face and Lion standing (cards)"}, {"day": "2026-12-28", "words": "1/2/3/4 are all nice.", "about": "small animations, from a try-it page of seven: ball pop, score roll, a ring for something new, the graph drawing on; pull to refresh and the big upset burst went to a second round"}, {"day": "2026-12-28", "words": "Try a different version of pull to refresh that is less noisy", "about": "pull to refresh; of three quiet ones he then picked A small ball (card)"},
+   {
+    "day": "2026-12-28",
+    "words": "Do we not have access to control the top bar like a full immersive app?",
+    "about": "the white strip behind the clock sliced the heading: its edge now fades, on every page."
+   },
+   {
+    "day": "2026-12-28",
+    "words": "It's too sensitive rn",
+    "about": "the first try of the top of home coming back on scroll up, like Instagram's; he then picked a long push over a medium one (recommended), and only the name over the nights switch (recommended), which he doesn't use often"
+   },
+   {
+    "day": "2026-12-28",
+    "words": "the transition when you scroll up and it transitions to the regular top look needs to be really smooth and not jumpy",
+    "about": "the same bar: now a copy of the heading at the same size, watched on every frame in Chromium, not yet on his iPhone"
+   }],
+   "proof": "Moved through every main page in Chromium at 390 px with saved test data: no reload, back returns to the same spot, a tap and an answer both survive leaving the page, and only the page showing keeps updating. On his iPhone (screenshot and recording, Dec 27): full screen, a clean top edge and bottom bar. The recording showed a white page under the swipe back when the two pages were scrolled differently, and a black start; both fixed from WebKit's code. A second recording showed the swipe back fixed, and a jump from Last night to Today when a new version of the site loaded: fixed, tested in Chromium. The black start is not yet seen fixed; since Dec 28 the start shows Lion on white. A third recording (Dec 28, 115 seconds, gone through frame by frame): after a tap a game took 0.4 to 0.5 seconds to start moving and its row looked untapped meanwhile, the graph was see-through during the slide, the luck score card vanished in one frame and let the page behind it scroll, a swipe back also dragged the graph, and buttons moved while an answer was on its way. Fixed and tested in Chromium, not yet seen on his iPhone. His screenshots of Dec 28 showed the iPhone's own blur over the first heading of Ask, News and the brief: WebKit's code can't see a :before, so the strip behind the clock is now a real element. Tested in Chromium with an iPhone's margins, not yet seen on his iPhone. Small animations (Dec 28): checked in Chromium that each runs once, moves nothing beside it, ends exactly as the server drew the page, and is off with Reduce Motion. Not yet seen on his iPhone.",
+   "next": "See a fresh start on his iPhone after the icon is added again. Swiping back from an outside article shows white for a moment: that is the iPhone's own article viewer, outside this site.",
+   "files": ["src/app.ts", "src/motion.ts", "src/comeback.ts", "src/appicon.ts", "src/once.ts"],
+   "tests": ["scripts/app-test.ts", "scripts/app-check.mjs"]
+  },
+  {
+   "id": "home",
+   "name": "Ask page and bottom bar",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "daston": [{"day": "2026-12-27", "words": "definitely it's weird to have like answers be one tab and then the question be something else. Like those are the same thing", "about": "asking and past questions"}, {"day": "2026-12-27", "words": "I'm fine if our nav bar is relatively simple right now", "about": "the bottom bar"}, {"day": "2026-12-28", "words": "I think I want a combo of pick a name, but I do want it then to be at least, maybe at least half the screen to be just a simple, a clear interface to start typing in text", "about": "the Ask page, round 2 of the mocks"}, {"day": "2026-12-28", "words": "2 Writes itself (card)", "about": "the Ask page, over big words on white and an area in the team's color"}, {"day": "2026-12-28", "words": "Yes, but fill the question in first (card)", "about": "what tapping a suggested question does, over asking it at once"}],
+   "proof": "In Chromium at 390 and 320 px with Dec 28's real games: nothing moves while you type, tap a name or undo it, a suggestion fills in and undoes, and the names found are the right ones. Not yet used on a real phone.",
+   "next": "On a real iPhone, check that the keyboard never covers the round Ask button and that the suggestions are easy to tap.",
+   "files": ["src/chatui.ts", "src/askbox.ts", "src/askstart.ts", "src/ui.ts", "src/font.ts", "src/rows.ts"],
+   "pages": ["/ask"]
+  },
+  {
+   "id": "lion",
+   "name": "Lion, the cat drawn from the divider: home, Last night, a day with no games, a game's lead graph; how she moves and what she does when touched",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-28", "words": "I like Lion!", "about": "the idea the brand grows from (card, over the night in sentences and pen marks)"}, {"day": "2026-12-28", "words": "3. Orange cat (card)", "about": "how she is drawn, over an ink line and an orange line"}, {"day": "2026-12-28", "words": "Lion longer tho than that standing photo you did. The one you did is more short and wide than Lion", "about": "the first standing drawing: 2.6 times as tall as wide, she is about 4.5"}, {"day": "2026-12-28", "words": "Longer, sniffs it (card)", "about": "her pose for Unexpected, over knocking the ball off the edge"}, {"day": "2026-12-28", "words": "She's not that long sitting down tho, she's more a cute cinnamon roll", "about": "the sleeping pose, which was a long loaf: long only when she stands or stretches"}, {"day": "2026-12-28", "words": "Both (card)", "about": "Lion on Last night and on Today before the first game, over Last night only and neither"}, {"day": "2026-12-28", "words": "I def want our Lion to have motion and be interactable and feel like such a little cute cat! Deanna would love that! Of course keep it within my design and brand principles", "about": "the ask behind her moving"}, {"day": "2026-12-28", "words": "Playful, plus a little sassy, and sometime sweet, like the real Lion!", "about": "her personality, over sweet and sleepy"}, {"day": "2026-12-28", "words": "2. Small signs of life; 3. The line draws her; All four; Big stretch; Heart and sleepy z's (cards)", "about": "what she does by herself, how she arrives (over coming up from behind the line), what a touch does, her habit, and the only things that appear besides her"}, {"day": "2026-12-28", "words": "If she gets annoyed in real life, she wi just bite the finger poking her or touching her too lon,. She also hates being touched on her butt too much, but loves head scratches!", "about": "so: head half purrs, back half or too much gets a snap, a hard look, and she ignores you a moment"}],
+   "next": "Moving since Dec 28 (src/lionlive.ts), looked at in Chromium at 390 and 320 px on home, a live night, Last night and a day with no games: not yet on a real iPhone. Her head and back halves are about 30 px each at her real size, under a thumb: ask him if that is too fiddly. Her tail waits under the status line while an answer is on its way and stays, smaller, while the words land, until the answer is finished (his pick over dropping at the first word; Ask, and the ask box on a live game): looked at in Chromium with a slow fake answer, not on a phone. The standing and sleeping stretch are the same drawing grown; only the sniff has a stretch drawn from a video of her.",
+   "files": ["src/lion.ts", "src/lionlive.ts"],
+   "tests": ["scripts/app-test.ts", "scripts/gamenow-test.ts", "scripts/live-test.ts", "scripts/surprise-test.ts"]
+  },
+  {
+   "id": "playerart",
+   "name": "Our own posters of the stars, in today's team colors",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}],
+   "proof": "All 65 stars of Dec 28 looked at one by one at four times their size on the page: no marks or logos, no grins, clean edges. The first eight were each named by a fresh AI reader from a gray picture with no name or team; the other 57 were drawn from notes on each man's current ESPN photo and have not had that test.",
+   "next": "A star who joins the list has no poster until someone draws him: draw new ones by hand from the notes in player-art, or on a schedule. Look at them on a real phone.",
+   "files": ["src/playerart.ts", "src/playerart.data.ts", "src/playerart.big.ts"],
+   "tests": ["scripts/playerart-test.ts"]
+  },
+  {
+   "id": "board",
+   "name": "Home: today's games, in time order before the first tip, then by what to watch and what is unexpected",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "daston": [{"day": "2026-12-27", "words": "look through all the games, and then we pick out the ones we might want to watch", "about": "what home is for"}, {"day": "2026-12-27", "words": "we def need to rank starts within this list better", "about": "the order of each team's stars"}, {"day": "2026-12-27", "words": "im not perfectly in love with our circle idea and im still considering changing to either thumbs up/down or something else", "about": "how a game is tapped"}, {"day": "2026-12-27", "words": "1. + and × (card)", "about": "how a game is tapped, over thumbs and × only on our picks"}, {"day": "2026-12-27", "words": "im not in love with the yellow callout things you are doing here visually", "about": "yellow boxes around our reasons; he picked a thin yellow edge instead (card)"}, {"day": "2026-12-27", "words": "i really hate when i tap on a button like the + or x buttons you proposed and then the UI elements all shift", "about": "every button on the site"}, {"day": "2026-12-27", "words": "when we tap + or x on a game, the yellow bar should change too, and all changes like this should be live for all viewers of the site", "about": "the yellow edge"}, {"day": "2026-12-27", "words": "the overlap time is not reallly improtant to show", "about": "the line under the games you want; removed"}, {"day": "2026-12-27", "words": "i didnt expect to see win % as the default line actually, i assume it would be the score line haha.", "about": "the unlabeled win chance line on a live game; he then chose to keep win chance, clearly labeled (card)"}, {"day": "2026-12-27", "words": "i do wonder if itd be nice to have abilit yto swap to score on the home page like how we do it on the game pages", "about": "the Win chance / Lead switch beside On now"}, {"day": "2026-12-27", "words": "it should be more clear wchich games I have x'd because i was confused why some games are light grey vs regular", "about": "a game marked ×; now the × fills in like the +, and the whole row fades, note included"}, {"day": "2026-12-27", "words": "can we make \"lead\" the default view on the home page, but win chance i want still as option", "about": "the live line on home; replaces win chance first, for home only"}, {"day": "2026-12-28", "words": "you are putting spurs by 1 and  san anton leads by 1 twice here, redunandant. same with all the other games too", "about": "the lead said over and under a live game's line; now once, with only the biggest reason under it"},
+   {"day": "2026-12-28", "words": "each line has independent y axis, so theres no sense of \"oh this game was close the whole time\" vs \"oh this game had huge swings the entire game\"", "about": "every lead graph now has one scale, 20 points each way"},
+   {"day": "2026-12-28", "words": "i do want to not cut off values if they go beyond 20. iw ant to auto adjust to show the full trend in those cases", "about": "a game whose lead passed 20 stretches its own graph"},
+   {"day": "2026-12-28", "words": "im not gonna ALWAYS go in and tap games before the first game starts in a night, prolly not even most nights!", "about": "home has to work with no taps"},
+   {"day": "2026-12-28", "words": "at any given moment, im basically lookingat the main page to figure out: what games do i want to watch either now or later in the day; anythign unexpecetd happening in any games otherwise I should be aware of or just normal course of business?", "about": "what home is for once games are on"},
+   {"day": "2026-12-28", "words": "the point of the info is to enable the ultimate user goal smoothly, not just plaster shit on a web page", "about": "what earns a place on home"},
+   {"day": "2026-12-28", "words": "2. Scores and stars (card)", "about": "home during games: what to watch, what is unexpected, the rest as plain scores; over the same groups in sentences"},
+   {"day": "2026-12-28", "words": "blowouts are unexpected if a team wanst favored by at least like 10ish points before the game", "about": "what goes under Unexpected, on home and Last night"},
+   {"day": "2026-12-28", "words": "this doesnt feel \"unexpected\" tho", "about": "a team favored by 4 that won by 21, with the line \"Magic won big\"; a favorite now has to be 25 past what we expected, and the line says why"},
+   {"day": "2026-12-28", "words": "Deanna made fun of our yellow bars styling and said it's very AI slop and didn't understand when I said it was ones I marked to watch [...] you don't show that info after the games start and everything which is really embarassing to me", "about": "the yellow edge, now gone; what they tapped stays on every game all night, with a name"}, {"day": "2026-12-28", "words": "1. Thumbs up / down (card)", "about": "how a game is marked, over + and × and over the words Watch and Skip"}, {"day": "2026-12-28", "words": "There only should be like one marking of whether something is worth watching or not. We don't need like two separate systems and two separate signs", "about": "our gray \"Our pick\" line beside the thumbs"}, {"day": "2026-12-28", "words": "3. Lion's ball (card)", "about": "the one mark, over one thumb (recommended) and two thumbs"}, {"day": "2026-12-28", "words": "Don't make the default that light of a color for unseleceted games then since most games won't have a ball I would guess, don't want it to look like a bugged home screen", "about": "games without a ball: normal rows, not faded as in the mock"},
+   {"day": "2026-12-28", "words": "Shouldn't home team be on bottom?", "about": "the order of the two teams; now the home team is on the bottom everywhere, graphs included"},
+   {"day": "2026-12-28", "words": "The last night tonight selevtor tjing I'm not in love with which is why I said no to it, I don't use it often", "about": "the Tonight / Last night switch on top of home, now gone"}, {"day": "2026-12-28", "words": "2. Under tonight (card)", "about": "where last night lives instead, over one line on top (recommended) and News"}],
+   "proof": "One mark (Dec 28): a 12-game night with 5 orange balls drawn by the real code at 390 and 320 px, before and during games; every ball tapped twice in the same spot, nothing moved and each second tap undid the first. A first-time reader (AI) found the marked games fastest with the ball, but took it for a label rather than a button. Before tip (Dec 28): how many games are worth watching, drawn with that day's real picks and stars at 390 and 320 px. Today's 12 games of Dec 27 drawn by the real code at 390 and 320 px, with the saved stars and margins. Every thumb tapped twice in the same spot, before, during and after games: nothing moved, each second tap undid the first. Four first-time readers (AI) shown it cold named who marked which game and how. During games (Dec 28): drawn by the real code with that night's real scores, stars and margins at 390 and 320 px, nothing cut off, no tap moved anything. The unexpected rule was tried on all 467 games of the season: 9% of games called after a quarter, 18% at half, 29% late, 25% of finals; an upset called at half or later came true 68% of the time. Code review, Dec 28: a visitor’s Watch list followed Daston’s and Deanna’s thumbs, which showed where they had tapped; it now comes from our picks alone (test in gamenow-test).",
+   "estimates": [{"what": "How good a game must be to count as worth watching (50 points) is set by hand", "since": "2026-12-28"}, {"what": "What counts as unexpected in a live game, and which games on now are worth offering, are our own rules, set by hand", "since": "2026-12-28"}],
+   "next": "Look at it on the live site through a whole night, and see whether games change groups too often.",
+   "files": ["src/rows.ts", "src/live.ts", "src/watch.ts", "src/gamelist.ts",
+    "src/gamenow.ts"],
+   "pages": ["/", "/games", "/api/live/board"],
+   "tests": ["scripts/live-test.ts",
+    "scripts/gamenow-test.ts"]
+  },
+  {
+   "id": "night-results",
+   "name": "Last night's results: Unexpected, biggest first, then Went as expected",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "daston": [{"day": "2026-12-28", "words": "Yes", "about": "asked if the Last night tab should show the thumbs and names from home too"}, {"day": "2026-12-27", "words": "Yes (card)", "about": "build last night sorted by surprise"}, {"day": "2026-12-27", "words": "its not clear which games were s surprise since you have to read the words on both top and bottom per game and then think individually and compare them and then think how different they are, too much work for the virewer", "about": "round 1 of the mocks, which printed our expected margin beside each result"}, {"day": "2026-12-27", "words": "1. Verdict first (card)", "about": "the look, round 2, over bars and one surprise of the night"}],
+   "proof": "Under tonight's games (Dec 28): the 12 real games of Dec 27 below the four of Dec 28, real code, 390 and 320 px; gone once a game is on, and a page left open overnight gets the newer night. Lion over both headings (Dec 28): the 12 real games of Dec 27 drawn by the real code at 390 and 320 px. Marks (Dec 28): surprises and quiet games with one mark, both agreeing and the two of them disagreeing, drawn at 390 and 320 px with nothing overlapping; a visitor gets none (tested). First night with margins saved before tip (Dec 27): all 12 were saved in time, 4 games came out as unexpected (Thunder, Hornets and Lakers upsets, Spurs blowout) and nothing overlaps at 390 and 320 px. Overtime was never marked, because ESPN leaves the period out of a finished game: fixed Dec 28, with a test.",
+   "estimates": [{"what": "What counts as a surprise is set by hand: 10 points off when the team we expected to win by 3 or more lost, 15 off otherwise, \"Big upset\" from 25", "since": "2026-12-27", "ends": "After two weeks of saved margins: a normal night should have one to four surprises"}],
+   "next": "After two weeks (Jan 10) count the surprises per night. Then vary the one-line reasons: 5 of 8 games on Dec 26 said threes \"were the whole gap\".",
+   "files": ["src/rows.ts", "src/gamestoryview.ts", "src/surprise.ts", "src/live.ts"],
+   "pages": ["/games"],
+   "tests": ["scripts/story-test.ts", "scripts/surprise-test.ts"]
+  },
+  {
+   "id": "game-ask",
+   "name": "Ask about a live game, at the bottom of its page",
+   "kind": "page",
+   "state": "not checked",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "daston": [{"day": "2026-12-27", "words": "i think bar at bottom will be too nosiy?", "about": "a bar over the bottom tabs, dropped"}, {"day": "2026-12-27", "words": "can we do full box in page, but put it near bottom of the game page?", "about": "where the box goes"}, {"day": "2026-12-27", "words": "Box at the bottom (card)", "about": "the look; the Ask tab jumps to it"}, {"day": "2026-12-27", "words": "i prolly would only ask a question on a game once or twice a week", "about": "how often, so the answer matters more than the entry"}],
+   "proof": "20 questions on five live games, Dec 27, answers compared with the box score by Claude: no wrong number, about 3 seconds and half a cent each. The facts agree with ESPN's plus-minus for all 19 players in the saved Dec 25 game, and for 271 of 281 in 13 finished games. The box was used in a real browser at phone size on the test copy.",
+   "estimates": [{"what": "When a player's plus-minus and the plays disagree, the score with him is left out", "since": "2026-12-27", "ends": "If ESPN logs changes between quarters"}],
+   "next": "Say which team a player who isn't in this game plays for. Have Daston judge the answers.",
+   "files": ["src/gameask.ts"],
+   "pages": ["/api/live/ask"],
+   "tests": ["scripts/gameask-test.ts"]
+  },
+  {
+   "id": "live-game",
+   "name": "Live game page",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "One real game (Suns at Wolves) replayed at the end of Q1, halftime and 3:00 left, at 390 px. Not watched during a real game since the Start button came off. Code review Dec 28: Utah at New York replayed play by play. A charge was counted as a turnover and not a foul, so foul trouble ran short (Jackson Jr. 2 for 4); the reasons in the headline changed between reads (43 times in that game) because the earlier read counted every play so far; both fixed, with tests.",
+   "next": "Ask during the game: first answer in about 5 seconds, with the score and box in hand (he picked it Dec 27).",
+   "daston": [{"day": "2026-12-28", "words": "2. Soft gray (card)", "about": "the last yellow labels, here and in the brief, over plain words and an ink underline"}, {"day": "2026-12-22", "words": "design is pretty solid", "about": "the page outline"}, {"day": "2026-12-27", "words": "i want to explore showing both graphs with win % lower than lead in an individual game page", "about": "the graphs; he said the switch wasn't feeling right"}, {"day": "2026-12-28", "words": "1. Both graphs (card)", "about": "lead on top, a shorter win chance under it, no switch, over a color strip, quarter numbers and the switch"}],
+   "files": ["src/live.ts", "src/livewhy.ts"],
+   "pages": ["/game", "/api/live/game"],
+   "tests": ["scripts/live-test.ts"]
+  },
+  {
+   "id": "final-game",
+   "name": "Finished game page",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Spurs at Knicks (with a written explanation), Suns at Mavericks and Blazers at Wizards at 390 px, everything opened. Found and fixed: points off turnovers read 28 in one place and 26 in another.",
+   "next": "Put the biggest fact in the headline. Mavericks over Suns, Dec 26: Dallas came back from a 7% win chance and Flagg had 41 and 15 assists, and the headline said \"more trips to the line and more shots at the rim\".",
+   "alarm": "sync:latest, nightly",
+   "files": ["src/live.ts", "src/gamereport.ts", "src/gamenotes.ts"],
+   "pages": ["/game"],
+   "tests": ["scripts/report-test.ts", "scripts/sync-test.ts"]
+  },
+  {
+   "id": "why",
+   "name": "Reasons a team is winning",
+   "kind": "answer",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments.",
+   "estimates": [{"what": "What counts as \"usual\" for a player early in the season rests on few games", "since": "2026-12-23", "ends": "Blend with last season"}],
+   "next": "Check the live reasons against the box score for points off turnovers. Finals were fixed Dec 27; during a game the reasons still count plays while the table uses the box score.",
+   "files": ["src/livewhy.ts"],
+   "tests": ["scripts/live-test.ts", "scripts/report-test.ts"]
+  },
+  {
+   "id": "luck",
+   "name": "Shooting luck-adjusted score",
+   "kind": "answer",
+   "state": "meets",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "New method, tested on a season it had never seen (2022-23): its one-night score matched teams' later results better than the older one (.35 against .26). It did so in all six seasons checked.",
+   "estimates": [{"what": "The whole number: it can't see how open a shot was, so it shows the range the model lands in 8 times in 10 (his pick), about 3 to 4 points either way. 22% of games are called either way", "since": "2026-12-27", "ends": "Defender distance, if we ever get it"}],
+   "next": "Test rim defenders on the floor, and a one-time check against NBA tracking data (ask him first).",
+   "files": ["src/livewhy.ts", "src/luckswitch.ts", "src/luckmodel.ts"],
+   "tests": ["scripts/report-test.ts"]
+  },
+  {
+   "id": "charts",
+   "name": "Win probability and score margin charts",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "daston": [{"day": "2026-12-28", "words": "Shouldn't home team be on bottom?", "about": "asked about home's list; the graphs turned over with it, visitors above the middle, so names and lines agree"}],
+   "proof": "Seen on 3 finals and 3 live moments. The win chance is ESPN's and says so.",
+   "next": "Mark the biggest swing with the play behind it. Today the labels are runs only. src/gameline.ts draws the small lines and chartBox the big one, both in the new look (The line, his pick Dec 27).",
+   "files": ["src/live.ts", "src/gameline.ts"],
+   "tests": ["scripts/live-test.ts", "scripts/gameline-test.ts"]
+  },
+  {
+   "id": "story",
+   "name": "Written explanation of a finished game",
+   "kind": "answer",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners.",
+   "next": "Read ten in a row for sameness and errors. Only 6 exist so far, all from Dec 23 and 25.",
+   "files": ["src/gamestory.ts", "src/gamestoryview.ts"],
+   "tests": ["scripts/story-test.ts"]
+  },
+  {
+   "id": "pregame",
+   "name": "Pregame read",
+   "kind": "answer",
+   "state": "below",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test. Dec 28 evening, read the four saved for that night: a player ruled out during the day kept his own line (Green, GS at PHX), one read gave the favorite \"a path to losing\" out of the other team's weakness, and 34 of 111 injury notes had no reason because ESPN had put none in brackets (Curry and Fox among them). All three fixed, with tests.",
+   "misses": ["A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"],
+   "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
+   "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
+   "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
+   "files": ["src/hurt.ts", "src/livepack.ts", "src/livepre.ts", "src/pretest.ts"],
+   "tests": ["scripts/livepre-test.ts"]
+  },
+  {
+   "id": "house-charts",
+   "name": "House chart: one team against the league",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "All 14 team stats for all 30 teams at 320, 360, 390, 430, 560, 700 and 1100 px: no overlapping or cut-off label. Eight cases looked at by eye at 390 px, and tapping a dot moves nothing.",
+   "estimates": [{"what": "An outlier is a team more than 1.5 standard deviations from average, a cutoff set by eye", "since": "2026-12-27", "ends": "Stays unless it names too many or too few teams"}],
+   "next": "First live brief with it (Dec 28, Houston first in offense) checked: numbers and title right. Then the next charts, one at a time from mocks: two teams compared.",
+   "files": ["src/charts.ts"],
+   "tests": ["scripts/charts-test.ts"],
+   "daston": [{"day": "2026-12-27", "words": "hard to understand who the outlier teams are and what the actual range of values is, and what the timeframe is", "about": "the brief's old dot chart"}, {"day": "2026-12-27", "words": "i dont want a bracket for 1 team", "about": "round five"}, {"day": "2026-12-27", "words": "instead of the range at each end, just show the min/max value", "about": "round six"}, {"day": "2026-12-27", "words": "This is great now!", "about": "round seven, Names lead"}]
+  },
+  {
+   "id": "house-trend",
+   "name": "House chart: a trend over a season",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Twelve real seasons (teams, players, 82 games, by season) at 320, 360, 390, 430 and 700 px: no overlapping or cut-off label, looked at by eye at 390 px. Seven teams' numbers worked out from the live database land within 0.7 of PBPStats' season averages.",
+   "estimates": [{"what": "Possessions in one game come from the box score, scaled to PBPStats' season pace", "since": "2026-12-27", "ends": "Stays: nobody publishes them free per game"}],
+   "next": "First real answer (Dec 27, how the Rockets have changed) read: right chart, right numbers. Next, offer it to the brief for a team whose rank has moved.",
+   "files": ["src/charts.ts", "src/gamelog.ts"],
+   "tests": ["scripts/charts-test.ts", "scripts/report-test.ts"],
+   "daston": [{"day": "2026-12-27", "words": "I think every game, but i do want more of some kind of gridlines and x and y axis", "about": "round one"}, {"day": "2026-12-27", "words": "1 and 2", "about": "round three: numbers at the right edge, and where the line started"}]
+  },
+  {
+   "id": "house-shots",
+   "name": "House chart: a player's shots",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Six real players, plus the lowest and highest numbers possible, at every width from 280 to 700 px: no overlapping or cut-off label or dot. Looked at by eye at 320 and 390 px. Left and right checked against which side left- and right-handed players lay the ball in from.",
+   "estimates": [{"what": "A fouled miss is placed where the foul was called, within 3 feet of the shot 94% of the time", "since": "2026-12-27", "ends": "Stays: ESPN gives no other spot"}, {"what": "Percentiles are among players with 150 or more shots, all positions together, and need 20 to 60 shots from an area", "since": "2026-12-27", "ends": "Stays unless he wants positions split"}],
+   "next": "Look at the first real brief and answers that use it. Then use the same percentile colors for other player stats.",
+   "files": ["src/charts.ts", "stats/src/shotmap.ts"],
+   "tests": ["scripts/charts-test.ts", "stats/scripts/test-shotmap.ts"],
+   "daston": [{"day": "2026-12-27", "words": "Dunks and threes and CTG are oriented around showing percentile ranks among all players on stats instead of focusing mostly on absolute values", "about": "round one"}, {"day": "2026-12-27", "words": "we should be color coding all percentile ranges for all types of stats to compare easily", "about": "round five"}, {"day": "2026-12-27", "words": "points per shot is equal", "about": "round eight, instead of true shooting; he picked Compact dots"}]
+  },
+  {
+   "id": "brief",
+   "name": "Daily brief",
+   "kind": "answer",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Dec 25 and 26 at 390 px: easy to read in a minute, the chart is clear. Dec 27 and 28 read line by line against their clips and stats: every number right, two lines misled on each day.",
+   "daston": [{"day": "2026-12-28", "words": "Right on News, no extra tap (card)", "about": "where the brief is read"}],
+   "next": "Read the first brief with a number beside each row (new Dec 28): is each number the telling one, and is it left out of the sentence? Read the first brief with the Dec 28 fix: the Houston and Miami lines swapped what the speakers argued for opponents' three-point luck, and the lead never said Houston's offense ranks first.",
+   "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts"],
+   "pages": ["/brief"],
+   "tests": ["scripts/brief-test.ts"]
+  },
+  {
+   "id": "brief-off",
+   "name": "Off-court brief",
+   "kind": "answer",
+   "state": "below",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Dec 27: trial briefs from five real December days, read against their reports. The numbers checked were right; early drafts led with a rumor and leaned on unrelated ranks, since fixed. Page and box looked at with real text at 390 px, no overlaps at 320 or 390.",
+   "misses": ["A2: It can still pass over a report's sharpest point: the first Bucks drafts left out that other teams' picks are their way to improve"],
+   "next": "Page and home box are built and switched off. After Daston turns it on, read the first real morning line by line: the whole chain has not yet run live. Dec 28 was a true quiet day: it found no big story, showed no box and cost nothing.",
+   "files": ["src/briefoff.ts"],
+   "pages": ["/brief/off"],
+   "tests": ["scripts/briefoff-test.ts"],
+   "daston": [{"day": "2026-12-27", "words": "Two separate briefs (card)", "about": "how big off-court news joins the daily brief"}]
+  },
+  {
+   "id": "offcourt",
+   "name": "Off-court news in answers",
+   "kind": "answer",
+   "state": "below",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Fourteen self-test runs (Dec 27), off-court section read in each: broad answers 32 to 50 s and about 6 cents (Lakers 8.9). Fears, DeRozan, the Bucks, Kawhi, the Lakers and Edwards each got real stories, and a narrow stats question got none. The last Fears run has all three stories he missed, the viral video included. Daston tapped to turn it on Dec 27.",
+   "misses": ["A4: for a video only the title is known, so the answer can't say what the host claims"],
+   "next": "Read the first real questions that use it. Then read the shared story list (bigStories) too.",
+   "files": ["src/offcourt.ts"],
+   "pages": ["/api/chat"],
+   "tests": ["scripts/answerpack-test.ts", "scripts/spend-test.ts"]
+  },
+  {
+  "id": "quick",
+  "name": "Quick answers",
+  "kind": "answer",
+  "state": "below",
+  "checked": "2026-12-28",
+  "bar": 1,
+  "proof": "The Dolan question (Dec 26), traced passage by passage: the reason was in the 196 it found, twice, and the 14 it kept were chosen by who was speaking, not by the question. A fix that reads the lines before it picks was run on 8 real questions (Dec 27): 4 clearly better, 3 about even, 1 slightly narrower (Lakers experts); about 1.9 cents and 14 to 33 s, against 1.5 cents and 12 to 22 s. On since Dec 27 (chat_quick_read = 1; 0 goes back). First real one read Dec 28 (why the Rockets lost to the Thunder): 1.2 cents, 16 s, and its shooting, scoring and bench numbers matched the box score and its sources.",
+  "misses": [
+   "A4: fixed in the test and right in the one real answer so far; one is a small sample"
+  ],
+  "next": "Read a few more real Quick answers, above all ones about news. Then cut the wait: the pick took up to 7 s of it in the test (1 s in the real one).",
+  "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "reading passages before picking them"}],
+  "files": [
+   "src/answer*.ts",
+   "src/chat.ts"
+  ],
+  "pages": [
+   "/api/chat"
+  ],
+  "tests": [
+   "scripts/answerpack-test.ts",
+   "scripts/answercheck-test.ts"
+  ]
+ },
+  {
+   "id": "deep",
+   "name": "Deep answers",
+   "kind": "answer",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "The Jeremiah Fears report (Dec 27) read in full on screen: 33 s, 4 cents, good answer first. Code review Dec 28: an injury line naming a game two to four days ahead was marked as already played (9 of 941 saved lines name one); the game is now dated from its report, with tests. Same review, later: \"this season\" started in the future from Sept 1 to Oct 19 (now October opens a season, as in the stats database), and one line dropped by the checker renumbered every later list in the answer as one; both fixed with tests.",
+   "next": "Ask the same five real questions again each month and compare, so a slow decline shows.",
+   "files": ["src/answer*.ts", "src/chat.ts"],
+   "pages": ["/api/chat"],
+   "tests": ["scripts/answerpack-test.ts", "scripts/playbook-test.ts", "scripts/cover-test.ts"]
+  },
+  {
+  "id": "deeper",
+  "name": "Go deeper",
+  "kind": "answer",
+  "state": "below",
+  "checked": "2026-12-28",
+  "bar": 1,
+  "proof": "The 4 saved ones that finished against 35 Deep answers (Dec 27): 33 to 100% of its bullets were \"X says\", Deep's usually near 10%. The Deep way was run on 4 real questions (Dec 27): about 6 cents instead of up to 26, organized by the question, and the 15 claims checked against the library all held. On since Dec 27. First real one read Dec 28 (why the Rockets lost to the Thunder): 2.8 cents, 26 s, organized by reason, and its game numbers matched the box score. The Sonnet writer is removed; answers it wrote before keep their tag.",
+  "misses": [
+   "A3: fixed in the test and right in the one real answer so far; one is a small sample"
+  ],
+  "next": "Read a few more real ones. Check that Go deeper after a Quick answer adds enough: on the Rockets loss it added free throws, rebounds and the coach, but kept the same main reasons.",
+  "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "using the Deep writer"}],
+  "files": [
+   "src/chat.ts"
+  ],
+  "pages": [
+   "/api/chat"
+  ]
+ },
+  {
+   "id": "answer-chart",
+   "name": "Charts inside answers",
+   "kind": "page",
+   "state": "not checked",
+   "next": "Look at five saved ones on a phone. The columns of 30 teams are still the old drawing: give them a house chart. They sat under two answers on why the Rockets lost one game (Dec 27); since Dec 28 a question about one game gets no season chart.",
+   "files": ["src/answerchart.ts"],
+   "tests": ["scripts/answerpack-test.ts"]
+  },
+  {
+   "id": "waiting",
+   "name": "Quotes shown while an answer is written",
+   "kind": "page",
+   "state": "not checked",
+   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Not yet watched on a phone.",
+   "next": "Watch one question from start to finish on a phone.",
+   "files": ["src/nuggets.ts", "src/chatui.ts"],
+   "tests": ["scripts/nuggets-test.ts"]
+  },
+  {
+   "id": "chat-run",
+   "name": "Getting an answer to the phone",
+   "kind": "safety",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Cloudflare's log of run 68 (Dec 26, 5:30 PM ET): the library refused every statement for about a second, which killed the question and then the write that records a failure. Now a refused statement is tried again for about 8 seconds, a failed run always closes its row, and the every-minute job closes anything left with an error in the log.",
+   "next": "Find which work overloads the library: it happened twice in the week to Dec 27 (12:50 AM and 5:30 PM ET on Dec 26).",
+   "tests": ["scripts/stuck-test.ts"],
+   "files": ["src/chatrun.ts", "src/asking.ts", "src/chat.ts", "src/steady.ts"],
+   "pages": ["/api/chat"]
+  },
+  {
+   "id": "history",
+   "name": "Past questions",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Live page and two saved answers at 390 px. Found and fixed: every answer was tagged HAIKU though another model writes them.",
+   "next": "Shorten long questions to two lines; one takes 9 lines on a phone.",
+   "files": ["src/chatui.ts"],
+   "pages": ["/history", "/q"]
+  },
+  {
+   "id": "share",
+   "name": "Shared answer",
+   "kind": "page",
+   "state": "not checked",
+   "daston": [{"day": "2026-12-28", "words": "All four (recommended) (card)", "about": "the logo, the name and a way home on a shared answer, with her picture on texted links, the opening screen and empty pages"}],
+   "proof": "Drawn at 390 and 320 px from test data: logo and name on top go home, Ask your own opens the question screen. Not yet opened on a phone.",
+   "next": "Open one signed out on a phone, and look at the preview it makes in a text message.",
+   "files": ["src/share.ts", "src/shortquotes.ts", "src/chatui.ts"],
+   "pages": ["/s"],
+   "tests": ["scripts/share-test.ts"]
+  },
+  {
+   "id": "transcript",
+   "name": "Transcript page",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "Rebuilt Dec 28 and looked at from test data at 390 and 320 px: menu, plain date, topics with times to jump to, who is talking, a link to each turn.",
+   "next": "Nothing on the site links here yet. A link from an answer's sources to the exact turn needs his pick.",
+   "files": ["src/kbnames.ts", "src/transcript.ts"],
+   "pages": ["/item"],
+   "tests": ["scripts/transcript-test.ts"]
+  },
+  {
+   "id": "account",
+   "name": "Sign in and account",
+   "kind": "page",
+   "state": "not checked",
+   "next": "Look at the sign-in page signed out.",
+   "files": ["src/auth.ts", "src/chatui.ts", "src/ui.ts"],
+   "pages": ["/login", "/logout", "/account"]
+  },
+  {
+   "id": "admin",
+   "name": "Admin, and this list",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Live page at 390 px, then again after the fix. Fixed: the source table broke words in half on a phone.",
+   "next": "Show what needs attention first. Today it is 38 sources in alphabetical order.",
+   "files": ["src/admin.ts", "src/partslist.ts"],
+   "pages": ["/admin"],
+   "tests": ["scripts/parts.mjs"]
+  },
+  {
+   "id": "visitors",
+   "name": "Open to anyone",
+   "kind": "safety",
+   "state": "meets",
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "76 attacks run against a local copy before it opened on Dec 27 (project notes); its 31 tests rerun today. Code review, Dec 28: the quotes shown while an answer is being written (up to 6 lines of a show’s own words) went to visitors on top of the 120-word limit; they no longer do. A post to the sign-in page that isn’t a form now gets a plain refusal instead of an error.",
+   "next": "Look at every page as a visitor on a phone. The rules are tested; the look is not.",
+   "files": ["src/visitor.ts", "src/shortquotes.ts", "src/asking.ts"],
+   "pages": ["/"],
+   "tests": ["scripts/visitor-test.ts", "scripts/stranger-test.mjs"]
+  },
+  {
+   "id": "episodes",
+   "name": "Getting podcasts into the library",
+   "kind": "data",
+   "state": "below",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Site status and the last Mac run on Dec 27: running every 3 hours, 884 posted, 100 held back because too little speech was recognised.",
+   "misses": ["D1: 173 episodes not processed and 100 held back, and nobody has said whether that is shrinking"],
+   "next": "Work through the 173 waiting episodes (Dunc'd On 129, Thinking Basketball 44), or say plainly which are parked for good.",
+   "alarm": "watch:latest and hb:mac-daily",
+   "files": ["src/whisper.ts", "src/ingest.ts", "scripts/mac-ops"],
+   "pages": ["/api/ingest", "/api/known", "/api/heartbeat", "/api/whisper"],
+   "tests": ["scripts/intake-test.mjs"]
+  },
+  {
+   "id": "bigstories",
+   "name": "Shared list of NBA stories",
+   "kind": "data",
+   "state": "meets",
+   "bar": 1,
+   "estimates": [{"what": "How big a story is comes from a word rule and the player's points, assists and minutes, not from how many people care", "since": "2026-12-27", "ends": "Tuned on what he opens or asks about"}, {"what": "Which expert takes keep a trade rumor on the list follows rules read from TrueHoop and his words, which he has not approved yet", "since": "2026-12-27", "ends": "His yes or changes to the trade news rules"}],
+   "next": "Watch the next few stories that end. Then add team sales, which no rule sizes yet, and moments like a buzzer-beater or a cup win.",
+   "files": ["src/bigstories.ts"],
+   "tests": ["scripts/bigstories-test.ts"],
+   "checked": "2026-12-28",
+   "proof": "Read the first full day it saved: the right stories, in a sensible order. One was out of date: DeRozan's still said he and Denver \"may part ways\" hours after two outlets reported he was waived. News that ends a story (waived, traded, signed, back) now takes over its headline, with tests."
+  },
+  {
+   "id": "news",
+   "name": "News page",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "estimates": [{"what": "The order is a story's size minus 20 points a day (10 until Dec 28), a fade set by eye on the stories of Dec 24 to 28", "since": "2026-12-27", "ends": "Tuned on what he opens"}],
+   "daston": [{"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "pages in general"}, {"day": "2026-12-27", "words": "Turn it on (card)", "about": "the News page going live"}, {"day": "2026-12-27", "words": "I hate this section it's just like highlights and jokes. Not what I care about from a section like this at all. Very slop", "about": "the Most watched on YouTube list, taken off the same day"}, {"day": "2026-12-27", "words": "id be oka with 1-5 player quotes a day based on what is interesting", "about": "player quotes"}, {"day": "2026-12-27", "words": "Build it like this (card)", "about": "the player quotes mock"}, {"day": "2026-12-28", "words": "I like side by side for news", "about": "the new look of News and the brief, over two other mocks"}, {"day": "2026-12-28", "words": "generally I'm gonna open this page every day or so for news, maybe 1-2 days", "about": "how he uses News; he then picked Yes, both parts (card): new since the last visit first, and one line for a missed brief"}],
+   "next": "Does News after a day or two away read right on his phone: new stories on top, the missed brief's line? Look at the first week of the new layout on real days: which stories get a drawing, and whether the headline wording reads right, how the posters look beside stories with no drawing, and the first week of player quotes.",
+   "files": ["src/news.ts", "src/newspic.ts", "src/pquotes.ts"],
+   "pages": ["/news"],
+   "tests": ["scripts/news-test.ts", "scripts/pquotes-test.ts"]
+  },
+  {
+   "id": "ytwatch",
+   "name": "Most-watched NBA videos on YouTube",
+   "kind": "data",
+   "state": "not checked",
+   "bar": 1,
+   "next": "On no page since Dec 27 2026. See if it can hint that a story in the main list is getting big, or that one is missing. Never rank by views on a page again.",
+   "files": ["src/ytwatch.ts", "src/youtube.ts"],
+   "tests": ["scripts/ytwatch-test.ts"]
+  },
+  {
+   "id": "posts",
+   "name": "Newsletters, Hoops Rumors, Front Office Sports and Bluesky",
+   "kind": "data",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Newest item per source on the admin page, Dec 27.",
+   "next": "Check that a writer who posts rarely isn't mistaken for a broken feed: several show \"no new item\".",
+   "alarm": "each feed reports its own failure",
+   "files": ["src/kbhoops.ts", "src/kbfos.ts", "src/kbbsky.ts", "src/kbtext.ts"]
+  },
+  {
+  "id": "speakers",
+  "name": "Who is speaking",
+  "kind": "data",
+  "state": "below",
+  "checked": "2026-12-27",
+  "bar": 1,
+  "proof": "Read every unnamed line of the three episodes the alarm named (Dec 27): all correct as unnamed (fans at a live show, old news clips, a producer). Then counted all 1,209 live episodes since October: half have none, 99% have under 8%, but 8 have a guest nobody named for 20 to 47% of the talk. The host says who it is in 5 of them, and in one more at 15% (185).",
+  "misses": [
+   "D3: 3 October to December episodes still have an unnamed guest for 20 to 47% of the talk (243, 316, 1235): nobody on air makes clear who it is"
+  ],
+  "next": "Find out who the guests in 243, 316 and 1235 are. Six others were named on Dec 27 on Daston's OK (169, 183, 185, 234, 242, 244): reading line by line showed two guests, not one, in both 169 and 183.",
+  "alarm": "mon:latest",
+  "files": [
+   "src/namelist.ts",
+   "src/kbchange.ts",
+   "src/kbversion.ts",
+   "src/kbmonitor.ts"
+  ],
+  "pages": [
+   "/api/ingest-segments"
+  ],
+  "tests": [
+   "scripts/segments-test.mjs"
+  ]
+ },
+  {
+   "id": "names",
+   "name": "Who a name means",
+   "kind": "data",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "The daily check of Dec 27: 0.4% wrong, no open problems.",
+   "next": "Add the next mix-up he finds to the test the same day.",
+   "alarm": "names:check, daily",
+   "files": ["src/names*.ts", "src/namelist.ts", "src/namefind.ts", "src/kbglossary.ts", "src/kblinks.ts"],
+   "tests": ["scripts/names-test.ts", "scripts/glossary-test.ts"]
+  },
+  {
+   "id": "takes",
+   "name": "Pulling the takes out of each episode",
+   "kind": "data",
+   "state": "not checked",
+   "next": "Read 20 takes beside their transcript. 749 are held back as doubtful and nobody has said what happens to them. Dec 28: a model reply that was not valid JSON lost a whole topic block without a word (76 live blocks, about 1 in 70) and 47 episodes have no topic outline because the reply was cut off; new replies are now read as far as they go and logged (scripts/kbreply-test.ts). The ones already saved: he chose to refill the 76 blocks and bring in the skipped episodes (card, Dec 28 16:07Z, about $1.15 inside December's limit); refillStep in src/kb.ts asks the model again for those blocks only (scripts/kbrefill-test.ts), and short, fully named episodes are now taken by intake. The 47 outlines are left as they are. Dec 28 17:40Z: the chain that reads each batch stopped itself once its slot number reached 100,000 (tranche 90), so new episodes waited; the stop now counts the chain's own steps (chainGoesOn in src/kb.ts).",
+   "alarm": "mon:latest (its second reader has been paused on purpose since mid-December)",
+   "files": ["src/kb.ts", "src/jobs.ts", "src/kbintake.ts", "src/claims.ts", "src/kbcanary.ts", "src/kbjudge.ts", "src/kbmonitor.ts", "src/kbstage0.ts"],
+   "pages": ["/api/kb", "/api/jobs", "/api/ingest-claims", "/api/ingest-items"],
+   "tests": ["scripts/claims-test.mjs", "scripts/canary-test.ts"]
+  },
+  {
+   "id": "search",
+   "name": "Finding the right passages",
+   "kind": "data",
+   "state": "not checked",
+   "next": "Use the Dolan question as the first case: find where the passage about Robinson was lost.",
+   "files": ["src/kbevidence.ts", "src/kbpassages.ts", "src/kbembed.ts", "src/kbtools.ts", "src/kbstats.ts", "src/kbcite.ts", "src/kbnames.ts", "src/contract.ts", "src/ask.ts"],
+   "pages": ["/api/search"],
+   "tests": ["scripts/embed-test.ts", "scripts/contract-test.ts"]
+  },
+  {
+   "id": "connector",
+   "name": "Library inside the Claude app",
+   "kind": "answer",
+   "state": "not checked",
+   "next": "Ask it three real questions and read the answers.",
+   "files": ["src/mcp.ts", "src/oauth.ts", "src/kbusage.ts"],
+   "pages": ["/mcp"],
+   "tests": ["scripts/oauth-test.mjs"]
+  },
+  {
+   "id": "answer-checks",
+   "name": "Checks on saved answers",
+   "kind": "data",
+   "state": "not checked",
+   "next": "See whether the weekly score ever led to a fix. If not, drop it.",
+   "alarm": "answer:weekly (last one Dec 20)",
+   "files": ["src/kbanswercheck.ts", "src/kbplaybook.ts", "src/kbscore.ts", "src/kbreplay.ts"],
+   "pages": ["/api/replay"],
+   "tests": ["scripts/score-test.ts", "scripts/judge-test.mjs"]
+  },
+  {
+   "id": "test-rigs",
+   "name": "Old experiments still in the code",
+   "kind": "data",
+   "state": "not checked",
+   "next": "List which ones are finished and remove them. Five still start every minute just to find they are switched off.",
+   "files": ["src/headroom.ts", "src/pretest.ts", "src/notespilot.ts", "src/research.ts", "src/writertest.ts", "src/kbe2e.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"]
+  },
+  {
+   "id": "team-player-stats",
+   "name": "Team and player season numbers",
+   "kind": "data",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Every source updated Dec 26 or 27 with no failed run since Dec 25; its tests pass.",
+   "next": "Show how old each number is wherever it appears, not only on game pages.",
+   "alarm": "sync:latest and the feed freshness check",
+   "files": ["stats/src/*.ts"],
+   "tests": ["scripts/sync-test.ts"]
+  },
+  {
+   "id": "short-names",
+   "name": "What each player is called",
+   "kind": "data",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "All 530 players on a roster Dec 27 read through, with how podcast hosts say about 380 of them counted; no two share a name. One finished game drawn at 390 and 320 px.",
+   "next": "The brief and chat answers still write full or last names. Pregame reads and recaps are changed as they are drawn (inShort).",
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "develop a good \"short name\" for every key rotation player to use, like \"KD\", not \"Durant\"",
+     "about": "names Deanna would know at a glance"
+    }, {"day": "2026-12-27", "words": "\"Podz\" is perfect short name, i love that kind of style! Easily indentifiable, and very short and compact!", "about": "the style to lean toward"}
+   ],
+   "files": [
+    "src/shortnames.ts"
+   ],
+   "tests": [
+    "scripts/shortnames-test.ts"
+   ]
+  },
+  {
+   "id": "picks",
+   "name": "Which games they'd want to watch, each team's stars, and taps",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [{"what": "The weights for good teams, close games, stars and teams they follow are set by hand. On 68 games of Dec 16-26 the picks finished within 8 points as often as the old order's (11 of 24 against 12 of 24), so the gain is in good teams and who is playing, not closer finishes", "since": "2026-12-27", "ends": "About 45 nights with taps, compared by gettingBetter in src/taps.ts"}, {"what": "Stars are ranked by EPM and DARKO for the minutes a man plays, plus small hand-set amounts for honors, scoring and games played. Someone near the bar can come and go from one day to the next", "since": "2026-12-27", "ends": "When Daston has read the list for a few weeks without a name he calls wrong"}],
+   "next": "Nobody sees it until the new list on the landing page reads todaysPicks. Then check a real evening: a star ruled out late must change within 20 minutes.",
+   "daston": [{"day": "2026-12-27", "words": "Yes, in the new list (card)", "about": "using the new order for the picks"}, {"day": "2026-12-27", "words": "we def need to rank starts within this list better", "about": "the star names in the mock"}, {"day": "2026-12-27", "words": "Grizzlies have Coward + Ty Jerome, bucks/kings have nobody, Jazz have Markannen + JJJ, Clippers have nobody, Bulls have some possible ppl! Hornet have nobody", "about": "the seven teams with no star"}, {"day": "2026-12-27", "words": "look up the top 3-4 players ranked on every team in terms of ability to impact winning if they did play (+ combo of them being available to play)", "about": "how stars are chosen"}, {"day": "2026-12-27", "words": "I wanna pick stars like how david thorpe might", "about": "how stars are chosen"}, {"day": "2026-12-27", "words": "Barnes ahead of Kawhi definitely; Coward ahead of Ty Jerome", "about": "the order of the Raptors and Grizzlies: games missed count for more"}],
+   "files": ["src/picks.ts", "src/stars.ts", "src/taps.ts"],
+   "pages": ["/api/taps"],
+   "tests": ["scripts/picks-test.ts"]
+  },
+  {
+   "id": "pregame-margin",
+   "name": "Expected margins, saved before tip",
+   "kind": "data",
+   "state": "not checked",
+   "estimates": [{"what": "Tested on four seasons: a typical miss is 14.1 points. Across 3,502 games a big margin holds up: 15 to 20 expected was 17 in fact, over 20 was 28 (17 games). Dec 27 2026 against the betting lines: same favorite in 11 of 12, 3 points apart on average. One player's cost is off by about 3 either way. Past seasons were tested with December 2026 player ratings, the only ones stored", "since": "2026-12-27", "ends": "When a season of daily player ratings is stored (saved since Dec 9)"}],
+   "next": "Compare the first night's saved margins with the results, and check every game got one.",
+   "alarm": "pregame_missing in watch:latest",
+   "files": ["src/pregame.ts", "src/teamrating.ts", "src/decided.ts"],
+   "tests": ["scripts/livepre-test.ts"]
+  },
+  {
+   "id": "injuries",
+   "name": "Injury reports",
+   "kind": "data",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Updated hourly, last at 1:45 AM ET Dec 27. Dec 28 code review: a traded player was counted for his new team in earlier games between his two teams; the saved box score now decides, with a test.",
+   "next": "Compare one evening's list with the league's own report.",
+   "files": ["stats/src/injuries.ts", "src/injuries.ts"]
+  },
+  {
+   "id": "rosters",
+   "name": "Rosters and past teams",
+   "kind": "data",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Updated Dec 26 from ESPN; its tests pass. No roster was compared by hand.",
+   "next": "Test a player on the day he is traded.",
+   "files": ["stats/src/registry.ts", "stats/src/teamhist.ts", "stats/src/espn.ts"],
+   "tests": ["scripts/sync-test.ts"]
+  },
+  {
+   "id": "plays",
+   "name": "Every play of every game, saved",
+   "kind": "data",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "1,493 games saved as of Dec 27; its tests pass.",
+   "next": "Finish the past seasons the shot model needs.",
+   "files": ["stats/src/plays.ts", "stats/src/pastplays.ts"]
+  },
+  {
+   "id": "quotes",
+   "name": "Coach quotes after games",
+   "kind": "data",
+   "state": "not checked",
+   "next": "Read ten beside their source.",
+   "files": ["stats/src/quotes.ts"]
+  },
+  {
+   "id": "spending",
+   "name": "The spending stop",
+   "kind": "safety",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "40 questions at once against a 3 cent limit: 6 ran, 34 refused (Dec 27, project notes). Its 162 tests rerun today.",
+   "next": "Try it again whenever a new paid call is added.",
+   "alarm": "the admin page and the watchdog",
+   "files": ["src/spend.ts"],
+   "tests": ["scripts/spend-test.ts"]
+  },
+  {
+   "id": "backups",
+   "name": "Nightly backups",
+   "kind": "safety",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "The test copies of the site were built from a real backup on Dec 26. Its tests, which damage and restore a database, pass today.",
+   "next": "Restore one on a schedule, every 60 days, not only when someone thinks of it.",
+   "alarm": "guard emails him",
+   "files": ["guard/src/backup.ts", "guard/src/dump.ts", "guard/src/restore.ts", "guard/src/index.ts"]
+  },
+  {
+   "id": "alarms",
+   "name": "Alarms",
+   "kind": "safety",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "Latest run Dec 27, 07:00 UTC: 1 alert, a real one. It missed the stuck question. Dec 28: 17 episodes with a transcript were held back from the library (a voice without a confirmed name, or under 8 turns) while the report said 0 waiting; the report now counts them as held_back, with no alarm.",
+   "next": "Add stuck questions to what it watches.",
+   "files": ["guard/src/watch.ts", "src/kbwatch.ts", "src/synccheck.ts", "src/log.ts"],
+   "tests": ["scripts/watchdog-test.ts"]
+  },
+  {
+   "id": "releases",
+   "name": "Tests before every release, and test copies",
+   "kind": "safety",
+   "state": "meets",
+   "checked": "2026-12-27",
+   "bar": 1,
+   "proof": "The full set of tests ran and passed in all three projects on Dec 27.",
+   "next": "Let a thread look at a test copy by itself. Today this sandbox can't reach one.",
+   "files": ["src/index.ts", "scripts/gate.mjs", "scripts/preview-test.mjs"],
+   "tests": ["scripts/preview-test.mjs"]
+  },
+  {
+   "id": "idea-ask-live",
+   "name": "Ask during the game",
+   "kind": "idea",
+   "state": "not built",
+   "next": "Next for the live page. First answer in about 5 seconds.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "what the live page adds next"}]
+  },
+  {
+   "id": "idea-phone-app",
+   "name": "Feels like a phone app",
+   "kind": "idea",
+   "state": "not built",
+   "next": "Home screen icon, no page reloads, thumb reach.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "which part of the feel comes first"}]
+  },
+  {
+   "id": "player-team",
+   "name": "Player page and team page",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "what the analyst side starts with"}, {"day": "2026-12-28", "words": "2. Poster (card)", "about": "round 1, over one sentence (recommended) and every game as bars"}, {"day": "2026-12-28", "words": "345", "about": "round 2: the name stays on top as you scroll, the team's main color and never gray, hurt players gray and not faded; not a giant name or a line saying what changed"}, {"day": "2026-12-28", "words": "B. Team color stays (card)", "about": "the name bar and the strip behind the phone's clock keep the team's color as you scroll, over a white bar"}],
+   "proof": "Drawn from the real Mavs and Pistons games through Dec 27 (Flagg, Cade hurt, Jenkins with no drawing, a team with three faces, two and none) at 390 and 320 px, top to bottom and scrolled: nothing cut off or overlapping. Every number comes from the same code as the rankings, the shot chart and the trend chart.",
+   "estimates": [{"what": "Lately is the last 10 games, and shows only from 15 games on", "since": "2026-12-28", "ends": "Stays unless he wants another span"}, {"what": "Quotes are picked by rules (short, stands alone, rated hosts, two weeks), so a dull one can get through", "since": "2026-12-28", "ends": "Read 30 players' quotes on the live site"}],
+   "next": "Look at both on the live site and a real iPhone. Five-man lineups are left out: the Pistons' most used five had only 217 possessions, too few to say anything.",
+   "files": ["src/playerpage.ts", "src/teampage.ts", "src/posterpage.ts", "src/expertsay.ts", "src/nextgame.ts", "src/links.ts"],
+   "pages": ["/player", "/team"],
+   "tests": ["scripts/pages-test.ts"]
+  },
+  {
+   "id": "rotation",
+   "name": "Who played when: the rotation chart on a game's page, live and finished",
+   "kind": "page",
+   "state": "not checked",
+   "files": [
+    "src/rotation.ts"
+   ],
+   "bar": 1,
+   "estimates": [
+    {
+     "what": "About one game in thirteen has a change ESPN never logged. `unlogged` in src/livewhy.ts works out who came in and for whom; on 60 games 1,317 of 1,318 players are within a minute of their box-score minutes and each side always has five",
+     "since": "2026-12-28",
+     "ends": "Stays, unless ESPN's play list gets better. The chart is not drawn when anyone is 3 minutes or more off"
+    }
+   ],
+   "next": "Daston looks at it on a real game night and says what is missing: he asked for a better way to interact and to possibly expand it slightly, and only the held thumb is in so far. Then check it at 390 and 320 px on the live site, on an overtime game too.",
+   "daston": [
+    {
+     "day": "2026-12-27",
+     "words": "Yes (card)",
+     "about": "build it"
+    },
+    {
+     "day": "2026-12-27",
+     "words": "easy to do a basic version that feels like \"bleh\", but hard to make a really well designed one like an Instagram designer might do it",
+     "about": "the design bar"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "2. Everyone (card)",
+     "about": "the full chart of every player, over the stars only, the stretches that moved it, and one player at a time"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "But I want better way to interact with and possibly expand slightly the timelines thingy",
+     "about": "right after that pick"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "Yes to hold a thumb on it. No to tap a player for his night, no to tap a quarter to stretch it, no to bigger bars: keep it compact (cards)",
+     "about": "four small changes, one card each"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "No, one color. Yes, tag 4+ fouls (cards)",
+     "about": "lighter bars for minutes his team lost, and a tag for foul trouble"
+    }
+   ]
+  },
+  {
+   "id": "idea-injury-cost",
+   "name": "What an injury costs, in points",
+   "kind": "idea",
+   "state": "not built",
+   "next": "The numbers are ready: `worth` in src/teamrating.ts, right on average (0.92 of the formula, SE 0.07), about 3 points either way for one player. Show the range. Needs the new look.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+  },
+  {
+   "id": "rankings",
+   "name": "Team rankings page: offense and defense map, then all 30 in order",
+   "kind": "page",
+   "state": "below",
+   "checked": "2026-12-28",
+   "proof": "Live site at 390 and 320 px the morning after 12 games: nothing cut off or overlapping, a tap on the map moves nothing, every record matches ESPN's for the 24 teams that played, all 30 offense and defense places filled. Open without signing in.",
+   "misses": ["P3: a team on the map is 25 px tall, not 44. A tap between teams picks the nearest one, but close neighbors are easy to miss"],
+   "bar": 1,
+   "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "Teams on the map are nudged up to about 3 places so none cover each other. A tap gives the exact places", "since": "2026-12-27", "ends": "Stays: 30 names don't fit a phone otherwise"}],
+   "next": "Link each team in the list to its own page once those exist, which also gives every team a full-size tap.",
+   "files": ["src/rankings.ts"],
+   "pages": ["/rankings"],
+   "tests": ["scripts/rankings-test.ts"],
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "I don't like any of these", "about": "the first three designs, full of season lines"}, {"day": "2026-12-27", "words": "Think about the JTBD of any page and try to make it the simplest thing that achieves that job for a user", "about": "what missed"}, {"day": "2026-12-27", "words": "Graphs and visuals are awesome but be intentional", "about": "what missed"}, {"day": "2026-12-27", "words": "All 30 in order (card)", "about": "the design, round two"}, {"day": "2026-12-27", "words": "I actually like the map too! Maybe map shows first and the list is below it", "about": "the design, round two"}]
+  },
+  {
+   "id": "idea-garbage",
+   "name": "Leave out blowout minutes, tag games decided early",
+   "kind": "idea",
+   "state": "not built",
+   "next": "The rule is built (src/decided.ts, Cleaning the Glass's) and the ratings leave those minutes out. About 33% of games count as decided early. The tag itself needs the new look.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}, {"day": "2026-12-27", "words": "Leave blowout minutes out (card)", "about": "rankings, after seeing it predicts no better"}]
+  },
+  {
+   "id": "best-performances",
+   "name": "The night's five best performances: Last night, and the bottom of home during games",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [{"day": "2026-12-28", "words": "Make the face image slightly bigger even to be more clear", "about": "the face beside each name"}, {"day": "2026-12-28", "words": "1+4", "about": "five small changes: a face beside the name, and shorter rows without the game's result"}, {"day": "2026-12-28", "words": "With the games (card)", "about": "where it lives: with the games, no page of its own"}, {"day": "2026-12-28", "words": "2 His season (card)", "about": "the look, over one big number and a poster on top"}, {"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}],
+   "proof": "Before it was live (Dec 28): the real picks of Dec 23, 26 and 27, and of Dec 27 at 11:05 PM as if live, drawn by the real code at 390 and 320 px with nothing overlapping, and all 65 faces looked at in the closer crop. The order was checked on 478 games. Not yet seen on a live night.",
+   "estimates": [{"what": "The order: Hollinger's game score plus how far it beat his average this season, at least 18, five earlier games needed. Set by hand", "since": "2026-12-28", "ends": "After two weeks: do the five match the performances people talked about that night?"}],
+   "next": "Look at the first real morning and the first live night. Then faces: only 65 players have a poster, and all five had one on 2 of 50 nights.",
+   "files": ["src/bestfive.ts", "src/charts.ts", "src/playerart.ts"],
+   "pages": ["/games"],
+   "tests": ["scripts/bestfive-test.ts"]
+  },
+  {
+   "id": "idea-halfcourt",
+   "name": "Half-court and fast-break scoring",
+   "kind": "idea",
+   "state": "not built",
+   "next": "Season ranks first, then live.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+  },
+  {
+   "id": "idea-meaning",
+   "name": "Tap a stat for what it means",
+   "kind": "idea",
+   "state": "not built",
+   "next": "One sentence each, in a fan's words.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+  },
+  {
+   "id": "idea-without-star",
+   "name": "How a team does without its injured star",
+   "kind": "idea",
+   "state": "not built",
+   "next": "On team pages: record, average margin, who scores more, and how many games. The pregame read already works this out for recent games; reuse it.",
+   "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+  }
+ ]
+}
