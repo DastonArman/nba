@@ -14,6 +14,7 @@ import { back, emptyPage, esc, nav, opens, page, teamDot } from "./ui";
 import { LION_CSS, lionAsleep, lionBall, lionMark } from "./lion";
 import { MOTION_CSS, MOTION_JS } from "./motion";
 import { LEAD_SPAN, inksOf, nick, ROWS_CSS, wholeGame } from "./rows";
+import { planHtml, readPlan, PLAN_CSS } from "./gameplan";
 import { COST_CSS, costRows } from "./injurycost";
 import { readNow } from "./teamsnow";
 import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, renderRead, storedRead, READ_CSS } from "./livepre";
@@ -551,7 +552,7 @@ function storyTop(v: string): string {
 /** A hyphenated word in a headline stays on one line. */
 const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `<span class="nb">${x}</span>`);
 /** The refreshable part of a game page. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null): string {
+export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = ""): string {
   if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<a class="tm" href="${teamHref(g[s].abbr)}">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></a>` : s === "away" ? `<a class="tm" href="${teamHref(g.away.abbr)}">${teamDot(ink.away)}${esc(nick(g.away))}</a><strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong>` : `<strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong><a class="tm" href="${teamHref(g.home.abbr)}">${esc(nick(g.home))}${teamDot(ink.home)}</a>`;
@@ -559,8 +560,8 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
   if (g.state !== "pre") { // before tip the page is the pregame read, which also holds who's out
     const w = g.why, mo = w ? whyTable(w.rows, w.heads) || `<tr><td class="none" colspan="2">Nothing is standing out yet.</td></tr>` : g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`;
     const tops = (["away", "home"] as const).flatMap((s) => top3(g.players, s).map((p) => `<a class="pl" href="${playerHref(p.id)}">${teamDot(ink[s])}<span><b>${esc(p.name)}</b><small>${esc(secondary(p))}</small></span><strong>${p.pts}<small>pts</small></strong></a>`)).join("");
-    body = `${gameChart(g)}${headline(g)}${w && w.rows.length ? `<div class="wh0">` : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}`}</div><div class="why"><table>${mo}</table></div>${howTable(g, season)}${teamTable(g)}`;
-    if (story && g.state === "post") body = `${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyTop(story.verdict)}${storyReasons(story)}${storyPlayers(story, g)}${storyLast(story, g)}${howTable(g, season)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
+    body = `${gameChart(g)}${headline(g)}${w && w.rows.length ? `<div class="wh0">` : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}`}</div><div class="why"><table>${mo}</table></div>${plan}${howTable(g, season)}${teamTable(g)}`;
+    if (story && g.state === "post") body = `${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyTop(story.verdict)}${storyReasons(story)}${plan}${storyPlayers(story, g)}${storyLast(story, g)}${howTable(g, season)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
     body = body + rotationChart(g) + '<div class="mores">%%PRE%%' + players + (story ? storySources(story) : "") + "</div>";
   }
@@ -665,8 +666,9 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   // A finished game is worked out once and saved (gamereport.ts): no fetch, and the numbers never drift with the season averages.
   // Asked for together, because every wait for the database is time the tapped page isn't there.
   const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
+  const asks = readPlan(env.DB, id).catch(caught("game plan"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
-  if (done) { const st = await read; return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false, opts.visitor) : "", await story, "", (await breaks) ?? null) }; }
+  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, false, opts.visitor, undefined, plan ? "" : null) : "", await story, "", (await breaks) ?? null, plan) }; }
   const absent = readNow(env, now).catch(caught("game page absences"));
   if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
   try {
@@ -674,15 +676,16 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
     let pre = "";
     const [st, teams] = await Promise.all([read, absent]), ink = inksOf(g), side = (s: "away" | "home") => ({ abbr: g[s].abbr, name: nick(g[s]), color: ink[s] });
     const costs: Costs | undefined = g.state === "pre" && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out, etHour(new Date(g.start)) < 17 ? "today" : "tonight") : undefined; // once it starts the list is just who isn't playing
-    if (st?.status === "ok" && st.read) pre = renderRead(st.read, g, g.state === "pre", opts.visitor, costs);
+    const plan = planHtml(await asks, g, g.state === "pre" ? st?.read?.out : []), before = g.state === "pre";
+    if (st?.status === "ok" && st.read) pre = renderRead(st.read, g, before, opts.visitor, costs, plan ? (before ? plan : "") : null);
     else if ((st?.status === "building" || st?.status === "queued") && now.getTime() / 1000 - st.at < BUILD_S) pre = WRITING;
     else if (g.state !== "post" && opts.waitUntil && opts.budgetOk && (st?.status !== "failed" || now.getTime() / 1000 - st.at > 600)) {
       opts.waitUntil(queueRead(env, id, now).catch(caught("pregame read queue")));
       pre = WRITING;
     } else if (st?.status === "failed" && g.state !== "post") pre = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
-    if (g.state === "pre" && !(st?.status === "ok" && st.read)) pre += await whosOut(env, g, now, costs).catch((e) => { console.warn("who's out:", e); return ""; });
+    if (before && !(st?.status === "ok" && st.read)) pre += plan + await whosOut(env, g, now, costs).catch((e) => { console.warn("who's out:", e); return ""; });
     if (g.state === "pre") pre += matchup(g, (await breaks) ?? null);
-    return { g, html: renderGame(g, pre, null, await boxFor(env, g, opts.fetcher ?? fetch, now)) };
+    return { g, html: renderGame(g, pre, null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, before ? "" : plan) };
   } catch (e) { return { html: errBox(e) }; }
 }
 
@@ -730,5 +733,5 @@ export function gameLink(g: Pick<LiveGame, "home" | "away" | "state" | "start">,
 }
 export async function gamePage(env: Env, id: string, opts: GameOpts = {}) {
   const { html: frag, g } = await gameView(env, id, opts), q = opts.peek ? "?story=1" : "";
-  return page(g ? `${g.away.short} vs ${g.home.short}` : "Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${frag}</div>`, { link: g && gameLink(g, opts.now ?? new Date()), css: LIVE_CSS + READ_CSS + COST_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
+  return page(g ? `${g.away.short} vs ${g.home.short}` : "Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${frag}</div>`, { link: g && gameLink(g, opts.now ?? new Date()), css: LIVE_CSS + READ_CSS + COST_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 }
