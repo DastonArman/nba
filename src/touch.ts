@@ -5,10 +5,10 @@
  * letting go puts today back, and a second tap undoes the first. The graphs on a game's page have their own (POLL in src/live.ts, src/rotation.ts) and look the same.
  * It works nothing out: the numbers are `data-race` (src/awards.ts) and `data-games` / `data-v` (src/overtime.ts), and where they sit is read from the drawing on the screen.
  */
-/** How a touch is told apart: a scroll is left alone, a sideways move or a short rest is a hold, and the rest is a tap. Where there is nothing to tap, a finger reads at once. */
+/** How a touch is told apart: a scroll is left alone, a sideways move or a short rest is a hold, and the rest is a tap. Never read at once: a held graph stops the page, so a scroll that began on one went nowhere (Dec 29 2026). */
 const PRESS = `const NS="http://www.w3.org/2000/svg",mk=(p,t,a,s)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(s!==undefined)e.textContent=s;p.append(e);return e},shown=box=>[...box.querySelectorAll("svg")].find(s=>getComputedStyle(s).display!=="none"),spot=(s,e)=>{const r=s.getBoundingClientRect(),k=s.viewBox.baseVal.width/r.width;return[(e.clientX-r.left)*k,(e.clientY-r.top)*k]};
-const press=(box,on)=>{let w=null,held=false;const go=e=>{held=true;try{box.setPointerCapture(w.id)}catch(_){}on.hold(e)},end=(e,tap)=>{if(!w||e.pointerId!==w.id)return;clearTimeout(w.to);const was=held;w=null;held=false;if(was)on.off();else if(tap)on.tap(e)};
-box.addEventListener("pointerdown",e=>{if(w||e.button||e.pointerType==="touch"&&e.clientX<26)return;/* that close to the edge it is a swipe back */w={id:e.pointerId,x:e.clientX,y:e.clientY,last:e};if(on.tap)w.to=setTimeout(()=>{if(w)go(w.last)},170);else go(e)});
+const press=(box,on)=>{let w=null,held=false;const go=e=>{held=true;try{box.setPointerCapture(w.id)}catch(_){}on.hold(e)},end=(e,tap)=>{if(!w||e.pointerId!==w.id)return;clearTimeout(w.to);const was=held;w=null;held=false;if(was)on.off();else if(tap&&on.tap)on.tap(e)};
+box.addEventListener("pointerdown",e=>{if(w||e.button||e.pointerType==="touch"&&e.clientX<26)return;/* that close to the edge it is a swipe back */w={id:e.pointerId,x:e.clientX,y:e.clientY,last:e};w.to=setTimeout(()=>{if(w)go(w.last)},170)});
 box.addEventListener("pointermove",e=>{if(!w||e.pointerId!==w.id)return;w.last=e;if(held){on.hold(e);return}const dx=Math.abs(e.clientX-w.x),dy=Math.abs(e.clientY-w.y);if(dy>8&&dy>dx){clearTimeout(w.to);w=null}else if(dx>6){clearTimeout(w.to);go(e)}});
 box.addEventListener("pointerup",e=>end(e,true));box.addEventListener("pointercancel",e=>end(e,false));box.addEventListener("touchmove",e=>{if(held&&e.cancelable)e.preventDefault()},{passive:false})};`;
 
