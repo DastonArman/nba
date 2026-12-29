@@ -16,6 +16,7 @@ import { TEAMS_FULL } from "./answerplan";
 import { sentWindow } from "./kbtools";
 import { cleanShow, cleanSpeaker, sourceLink, saidSummary } from "./kbnames";
 import type { Chart } from "./answerchart";
+import { dealMatch, dealTalk, EVENT, freshNote, type Side } from "./freshnews";
 import { FROM_WEB, isOff, OFF_FTS, OFFCOURT, offRules, pickOff } from "./offcourt";
 
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
@@ -36,7 +37,9 @@ const DAY = 86400_000, iso = (d: Date) => d.toISOString().slice(0, 10);
  * It was September, which put the start weeks in the future from Sept 1 to Oct 19: "this season" then found nothing. In early October, before opening night, it is Oct 1.
  */
 export const seasonStart = (now: Date) => { const y = now.getUTCMonth() >= 9 ? now.getUTCFullYear() : now.getUTCFullYear() - 1, open = `${y}-10-20`; return open <= iso(now) ? open : `${y}-10-01`; };
-const LABEL: Record<Topic, string> = { iq: "basketball IQ", trade_cap: "trades and cap", insider: "insider news", off_court: "off-court", analytics: "analytics" };
+const LABEL: Record<Topic, string> = { iq: "basketball IQ", trade_cap: "trades and cap", insider: "insider news", off_court: "off-court", analytics: "analytics", deal: "deals" };
+/** What counts on a deal: who knows the cap, who hears things, who knows how the pieces play. */
+const ON_DEALS = ["trade_cap", "insider", "iq"] as const;
 
 // ---------- ratings ----------
 /** "Steve Jones Jr." in the ratings is "Steve Jones" in the transcripts: compare names without suffixes or punctuation. */
@@ -50,6 +53,7 @@ export function ratingsFrom(rows: { person: string; strength: Topic; rating: str
 /** 3 = Gold on this topic, 2 = Expert on this topic, 1 = rated Gold or Expert on something else, 0 = everyone else. The label only ever names the level on this topic. */
 export function tierOf(r: Ratings, speaker: string | null, topic: Topic): { tier: number; label: string } {
   const x = r.get(personKey(speaker)); if (!x) return { tier: 0, label: "" };
+  if (topic === "deal") return ON_DEALS.map((t) => tierOf(r, speaker, t)).sort((a, b) => b.tier - a.tier)[0];
   if (x[topic] === "Gold") return { tier: 3, label: `Gold on ${LABEL[topic]}` };
   if (x[topic] === "Expert") return { tier: 2, label: `Expert on ${LABEL[topic]}` };
   return { tier: x[topic] ? 0 : Object.values(x).some((v) => v === "Gold" || v === "Expert") ? 1 : 0, label: "" };
@@ -127,7 +131,7 @@ async function countMentions(d: Deps, s: Named, start: string, d14: string, R: R
 interface Pos { id: number; item: number; speaker: string; facet: string; polarity: string; basis: string; centrality: string; act: string; words: number; summary: string; d: string; seg: number; quote: string; role: string; entity: string; relayed: string | null; tier: number; score: number }
 const POS_SQL = (vis: string) => `SELECT p.id, p.item_id item, p.speaker, p.facet, p.polarity, p.polarity_basis basis, p.centrality, p.speech_act act, p.word_count words, ${saidSummary()} summary, substr(p.said_at,1,10) d, q.segment_id seg, q.quote, pe.role, pe.entity, CASE p.holder_kind WHEN 'source' THEN COALESCE(p.holder, p.attributed_source) ELSE NULL END relayed
   FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis' WHERE p.variant = 'main' AND p.status != 'held' AND ${vis}`;
-const BY_TOPIC: Record<Topic, RegExp> = { iq: /eval|scheme|defen|offen|rotation|coach|lineup|shoot|shot|role|outlook|perform|identity|develop|rebound|pass/i, trade_cap: /trade|contract|cap|roster|front_office|draft|value/i, insider: /injur|status|rumor|report|trade_market/i, off_court: /owner|media|league|officiat|business|lottery|schedule|tank/i, analytics: /shoot|shot|eval|perform|effic|offen|defen/i };
+const BY_TOPIC: Record<Topic, RegExp> = { iq: /eval|scheme|defen|offen|rotation|coach|lineup|shoot|shot|role|outlook|perform|identity|develop|rebound|pass/i, trade_cap: /trade|contract|cap|roster|front_office|draft|value/i, insider: /injur|status|rumor|report|trade_market/i, off_court: /owner|media|league|officiat|business|lottery|schedule|tank/i, analytics: /shoot|shot|eval|perform|effic|offen|defen/i, deal: /trade|contract|cap|roster|front_office|draft|value|outlook/i };
 /** The one skill a player ranking is about, or null for "best players". Without it, each candidate came with takes on anything (Dec 23 2026: a defense ranking had October words on Kessler, praised the day before). */
 interface Skill { ask: RegExp; say: RegExp; like: string[] } // like = the same words for the database: the last 60 days hold over 20,000 takes, more than one load may read
 const SKILLS: Skill[] = [
@@ -197,7 +201,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const load = async (sql: string, binds: unknown[]): Promise<Pos[]> => (await d.qk(sql, binds)).map((r) => { const t = tierOf(R, r.speaker, plan.topic).tier, p = { ...r, tier: t, score: 0 } as Pos; p.score = scorePos(p, plan); return p; });
 
   for (const seg of plan.keep ?? []) { used.add(seg); byName.add(seg); wants.push({ seg, why: BEHIND, score: 6 }); }
-  const named = (await Promise.all([...plan.players.map((n) => resolveSubject(d.qk, n, "player")), ...(plan.staff ?? []).map((n) => resolveSubject(d.qk, n, "player").then((x) => x && { ...x, staff: true })), ...plan.teams.map((n) => resolveSubject(d.qk, n, "team"))])).filter((x): x is Named => !!x).slice(0, 4);
+  const named = (await Promise.all([...plan.players.map((n) => resolveSubject(d.qk, n, "player")), ...(plan.staff ?? []).map((n) => resolveSubject(d.qk, n, "player").then((x) => x && { ...x, staff: true })), ...plan.teams.map((n) => resolveSubject(d.qk, n, "team"))])).filter((x): x is Named => !!x).slice(0, plan.fresh ? 7 : 4);
   const since = plan.days ? iso(new Date(now.getTime() - plan.days * DAY)) : plan.kind === "didhe" ? (plan.people.length ? "2000-01-01" : iso(new Date(Date.parse(start) - 45 * DAY))) : start; // one person: everything he ever said; "has anyone": this season and the weeks before it, or last spring's views pass for a change of mind
   const leagueWide = plan.kind === "rank" || (plan.kind === "catchup" && !named.length);
 
@@ -210,8 +214,17 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const searches = tick("search", Promise.all(plan.queries.map((q, i) => d.search(q, { since, speaker: person, strong: i === 0 }).catch(() => []))));
   const counts = tick("counts", Promise.all(named.map((s) => countMentions(d, s, start, d14, R, plan.topic, plan.wide))));
 
+  // News that just broke: the report itself, whoever already talked about a deal like it, and whoever has since. They go first, so nothing else takes their place.
+  const deal = plan.fresh ? tick("deal", (async () => {
+    const f = plan.fresh!, sides: Side[] = named.filter((s) => !s.staff).map((s) => { const w = nameWords(s.entity); return { player: s.kind === "player", said: s.kind === "team" ? [s.entity.endsWith("trail blazers") ? "blazers" : w[w.length - 1], ...(NICKS[s.entity] ? [NICKS[s.entity]] : [])] : [...new Set([...s.entities.map(fold), w[w.length - 1]])] }; });
+    if (f.item) for (const x of await d.qk("SELECT id FROM segments WHERE item_id = ? ORDER BY idx LIMIT 2", [f.item])) { used.add(x.id); byName.add(x.id); wants.push({ seg: x.id, why: EVENT, score: 14 }); }
+    if (!sides.some((s) => s.player) || sides.length < 2) return;
+    const rows = await d.qk(`SELECT p.seg_id seg, p.text, sg.speaker, substr(i.published_at,1,10) d FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid JOIN segments sg ON sg.id = p.seg_id JOIN items i ON i.id = p.item_id WHERE passages_fts MATCH ? AND sg.kind != 'ad' AND ${d.visible} AND i.published_at >= ? AND i.id != ? ORDER BY i.published_at DESC LIMIT 1200`, [dealMatch(sides), iso(new Date(Date.parse(f.at) - 60 * DAY)), f.item ?? 0]);
+    for (const x of dealTalk(rows.map((r) => ({ ...r, tier: tierOf(R, r.speaker, plan.topic).tier })), sides, iso(new Date(Date.parse(f.at))))) { if (used.has(x.seg)) continue; used.add(x.seg); byName.add(x.seg); wants.push(x); }
+  })()) : Promise.resolve();
   const few: Named[] = []; // players the notes barely cover: 23 of 82 passages on Matisse Thybulle reached the writer (Dec 25 2026)
   const perSubject = tick("positions", (async () => {
+    await deal;
     for (const s of leagueWide ? [] : named) {
       const all = await load(`${POS_SQL(d.visible)} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(s.entities), since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
       if (plan.byPlayer && s.kind === "player" && !s.staff && new Set(all.filter((p) => p.role !== "context").map((p) => p.seg)).size < 80) few.push(s);
@@ -466,7 +479,7 @@ export function hurtLately(rows: { name: string; abbr: string; status: string; c
 export const TEAM_RANKS = ". Each number comes with its rank among the 30 teams, and #1 is always the best: fewest turnovers, most turnovers forced, lowest opponent shooting. For pace, #1 is the fastest";
 async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Deps, notes: AnswerPack["notes"], roster: Promise<OnTeam[]>, lately: Promise<Lately | null> = Promise.resolve(null)): Promise<void> {
   const trim = (o: any) => JSON.stringify(o, (k, v) => (k === "url" || k === "chart" ? undefined : v)).replace(/[{}"[\]]/g, " ").replace(/\s+/g, " ").slice(0, 5000);
-  if (!leagueWide) for (const s of named.filter((x) => !x.staff).slice(0, 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}${s.kind === "team" ? TEAM_RANKS : ""}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
+  if (!leagueWide) for (const s of named.filter((x) => !x.staff).slice(0, plan.fresh ? 7 : 3)) { try { const r = await d.stats(s.kind === "team" ? { team: s.name } : { player: s.name }); if (r && !r.error) notes.push({ title: `Stats for ${s.name}${s.kind === "team" ? TEAM_RANKS : ""}`, text: plainRanks(trim(r)) }); } catch { /* stats are optional */ } }
   if (!d.qs) return;
   try {
     const team = await roster;
@@ -514,6 +527,7 @@ export function packHeader(p: AnswerPack): string {
   if (fresh.length && fresh.length < p.passages.length) L.push(`The last seven days: ${fresh.map((i) => `[${i}]`).join(" ")}. Read these twice. Where one of them disagrees with an older passage, the older one is history.`);
   const off = p.plan.offcourt ? p.passages.flatMap((x, i) => (isOff(x.why) ? [i + 1] : [])) : [];
   if (off.length) L.push(offRules(off, off.filter((n) => p.passages[n - 1].why === FROM_WEB)));
+  if (p.plan.fresh) L.push(freshNote(p.plan.fresh, p.passages, (Date.parse(p.built) - Date.parse(p.plan.fresh.at)) / 3600_000));
   for (const n of p.notes) L.push(`## ${n.title}\n${n.text}`);
   return L.join("\n\n");
 }

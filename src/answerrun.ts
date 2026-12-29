@@ -14,6 +14,7 @@ import { teamFor, cleanPlan, comparesPast, planFallback, DEEP_PLAN_SCHEMA, DEEP_
 import { buildAnswerPack, fold, packHeader, passageBlock, teamsOfPlayers, type AnswerPack, type Passage } from "./answerpack";
 import { asksBroadly, asPassages, popularVideos, videoPassages, webStories } from "./offcourt";
 import { byTheme } from "./answertheme";
+import { earlyReactions } from "./freshnews";
 import { packSystem, QUICK_STYLE, type StyleOver } from "./answerstyle";
 import { chartFor, chartNote } from "./answerchart";
 import { lastSeasonNote, nowNote } from "./answernow";
@@ -40,10 +41,10 @@ export const wideOn = async (env: Env) => (await getSetting(env, "chat_wide")) =
 export const switchOn = async (env: Env, key: string, question: string) => { const v = String(await getSetting(env, key)); const own = question.startsWith("[selftest]"); return v === "1" || (v === "test" && own) || (v === "people" && !own); };
 /** chat_own: 1 = on, "test" = only for [selftest] questions, anything else = off. */
 export const extrasOn = async (env: Env, ver = "", question = ""): Promise<Pick<Plan, "byPlayer" | "quick" | "change" | "own" | "offcourt">> => ({ offcourt: !ver && (await switchOn(env, "chat_offcourt", question)), own: !ver && ["1", ...(question.startsWith("[selftest]") ? ["test"] : [])].includes(String(await getSetting(env, "chat_own"))), byPlayer: /^deepw[nqc]/.test(ver) || (!ver && (await getSetting(env, "chat_players")) === "1"), quick: ver.startsWith("deepwq") || (!ver && (await getSetting(env, "chat_quick")) === "1"), change: ver.startsWith("deepwc") || (!ver && (await getSetting(env, "chat_change")) === "1") });
-export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
+export async function planQuestion(env: Env, question: string, team: string | null, deep = false, wide = false, news = ""): Promise<{ plan: Plan; usd: number; fallback: boolean }> {
   team = teamFor(question, team); const reach = deep && (await switchOn(env, "chat_reach", question));
   try {
-    const { data, usd } = await within(PLAN_MS, callHaiku(env, deep ? DEEP_PLAN_SYSTEM : PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}\nQuestion: ${question}`, deep ? DEEP_PLAN_SCHEMA : PLAN_SCHEMA));
+    const { data, usd } = await within(PLAN_MS, callHaiku(env, deep ? DEEP_PLAN_SYSTEM : PLAN_SYSTEM, `Today is ${today()}.${team ? ` The asker follows the ${team} ("my team", "we").` : ""}${news}\nQuestion: ${question}`, deep ? DEEP_PLAN_SCHEMA : PLAN_SCHEMA));
     return { plan: { ...cleanPlan(data, question, reach), deep, wide: deep && wide, ...(reach ? { reach } : {}) }, usd, fallback: false };
   } catch { return { plan: { ...planFallback(question), deep, wide: deep && wide }, usd: 0, fallback: true }; }
 }
@@ -94,8 +95,9 @@ async function teamsAsked(env: Env, pack: AnswerPack): Promise<string[]> {
 }
 /** The web half of off-court news (jobs_settings chat_web), run beside the library search. null = switched off, or not a broad question. */
 export async function webFor(env: Env, plan: Plan, question: string): Promise<{ passages: Passage[]; usd: number; ms: number; found: number; error?: string; seen?: string[] } | null> {
-  if (!asksBroadly(plan, question) || !(await switchOn(env, "chat_web", question))) return null;
+  if (!(plan.fresh || asksBroadly(plan, question)) || !(await switchOn(env, "chat_web", question))) return null;
   const who = plan.players[0] ?? plan.staff?.[0] ?? plan.teams[0], day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  if (plan.fresh) { const r = await earlyReactions(env, plan.fresh, day); return { passages: r.passages, usd: r.usd, ms: r.ms, found: r.passages.length, ...(r.error ? { error: r.error } : {}) }; }
   const team = plan.players[0] && env.STATS_DB ? (await teamsOfPlayers(async (sql, binds = []) => (await env.STATS_DB!.prepare(sql).bind(...binds).all<any>()).results, [who]).catch(() => []))[0] ?? null : null;
   const [r, y] = await Promise.all([webStories(env, who, team, day), popularVideos(env, who)]), error = [r.error, y.error].filter(Boolean).join(" | ");
   return { passages: [...asPassages(r.stories), ...videoPassages(y.videos, who)], usd: r.usd, ms: Math.max(r.ms, y.ms), found: r.stories.length + y.videos.length, seen: y.seen, ...(error ? { error } : {}) };

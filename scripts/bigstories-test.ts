@@ -74,7 +74,7 @@ ok(fed.items.length === 1 && fed.skippedTeasers === 1 && fed.items[0].external_i
 /* ---------- saved in the real tables ---------- */
 function d1(db: DatabaseSync): any {
   const go = (sql: string, a: unknown[]) => db.prepare(sql).all(...(a as any[])) as any[];
-  const stmt = (sql: string, args: unknown[] = []): any => ({ bind: (...a: unknown[]) => stmt(sql, a), first: async () => go(sql, args)[0] ?? null, all: async () => ({ results: go(sql, args), meta: {} }), run: async () => ({ results: go(sql, args), meta: {} }) });
+  const stmt = (sql: string, args: unknown[] = []): any => ({ bind: (...a: unknown[]) => stmt(sql, a), first: async () => go(sql, args)[0] ?? null, all: async () => ({ results: go(sql, args), meta: {} }), run: async () => { const r = db.prepare(sql).run(...(args as any[])); return { results: [], meta: { changes: Number(r.changes) } }; } });
   return { prepare: (sql: string) => stmt(sql), batch: async (s: any[]) => { const r = []; for (const x of s) r.push(await x.all()); return r; } };
 }
 async function main() {

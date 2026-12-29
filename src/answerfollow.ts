@@ -35,10 +35,10 @@ export const FOLLOW_SYSTEM = `Someone is talking with an NBA expert who answers 
 export const FOLLOW_SCHEMA = { type: "object", additionalProperties: false, required: ["question", "about_last"], properties: { question: { type: "string" }, about_last: { type: "boolean" } } };
 
 export interface Asked { question: string; about: boolean; usd: number; fallback: boolean }
-export async function fullQuestion(env: Env, talk: Turn[], reply: string, ask: typeof callHaiku = callHaiku, ms = 8000): Promise<Asked> {
+export async function fullQuestion(env: Env, talk: Turn[], reply: string, ask: typeof callHaiku = callHaiku, ms = 8000, news = ""): Promise<Asked> {
   let t: ReturnType<typeof setTimeout> | undefined;
   try {
-    const { data, usd } = await Promise.race([ask(env, FOLLOW_SYSTEM, `<conversation>\n${talkText(talk)}\n</conversation>\n\nTheir newest reply: ${clean(reply)}`, FOLLOW_SCHEMA), new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("timed out")), ms); })]);
+    const { data, usd } = await Promise.race([ask(env, FOLLOW_SYSTEM, `<conversation>\n${talkText(talk)}\n</conversation>\n${news}\nTheir newest reply: ${clean(reply)}`, FOLLOW_SCHEMA), new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("timed out")), ms); })]);
     const q = String(data?.question ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
     if (q.length < 3) throw Object.assign(new Error("no question"), { usd });
     return { question: q, about: data.about_last === true, usd, fallback: false };

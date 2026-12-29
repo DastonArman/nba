@@ -40,7 +40,7 @@ ok(sql("SELECT COUNT(*) n FROM jobs_settings WHERE key LIKE 'lease:%'")[0].n ===
 sql("DELETE FROM kb_report WHERE key LIKE '%:last'; DELETE FROM jobs_settings WHERE key IN ('hoops_last','isc_last','bsky_last')");
 await tick(); await sleep(1500);
 const errs = sql("SELECT key FROM kb_report WHERE key IN ('hoops:error','isc:error','bsky:error')").length;
-const wait = Number(sql("SELECT value FROM jobs_settings WHERE key = 'hoops_last'")[0]?.value ?? 0) + 3 * 3600 - now();
+const wait = Number(sql("SELECT value FROM jobs_settings WHERE key = 'hoops_last'")[0]?.value ?? 0) + 5 * 60 - now();
 ok(errs === 3 && wait > 800 && wait <= 900, "feed errors recorded, next try in 15 minutes", JSON.stringify({ errs, wait }));
 let slot = 0; const watch = async () => { sql("DELETE FROM jobs WHERE kind = 'kb_watch'"); await post("/api/jobs/enqueue", { kind: "kb_watch", target: "main", slot: `r${++slot}` }); for (let i = 0; i < 6; i++) { const r = await (await post("/api/jobs/tick")).json(); if (r.ran?.startsWith("kb_watch")) break; } return JSON.parse(sql("SELECT value FROM kb_report WHERE key='watch:latest'")[0].value); };
 sql(`INSERT OR REPLACE INTO jobs_settings (key, value) VALUES ('watch_first_run', '1')`);

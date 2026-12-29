@@ -2,7 +2,7 @@ import { applyGlossary } from "./kbglossary";
 import { hashSegments } from "./kbversion";
 import { hasDerived, relabelInPlace, stageShadow } from "./kbchange";
 import { notOnboarded } from "./kbintake";
-import { addTextSegments, isPromoPost, newsletterAuthor } from "./kbtext";
+import { addTextSegments, isPromoPost, newsletterAuthor, textSegments } from "./kbtext";
 export interface Env {
   DB: D1Database;
   APP_PASSWORD: string;
@@ -140,6 +140,25 @@ export async function ingestItems(env: Env, items: InItem[]) {
     added++;
   }
   return { added, duplicate, skipped };
+}
+
+/** What an article said before it was updated, and what it says now. */
+export interface Changed { id: number; was: { title: string; body: string }; title: string; body: string }
+/** Articles of the last two days that their site has rewritten since they were saved. Paragraphs that did not change keep their id, because answers point at them. */
+export async function refreshItems(env: Env, items: InItem[], now = new Date()): Promise<Changed[]> {
+  const fresh = items.filter((it) => +now - Date.parse(it.published_at) < 2 * 86400_000); if (!fresh.length) return [];
+  const old = new Map((await env.DB.prepare("SELECT id, external_id, title, body, author FROM items WHERE external_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(fresh.map((x) => x.external_id))).all<{ id: number; external_id: string; title: string; body: string; author: string }>()).results.map((r) => [r.external_id, r]));
+  const out: Changed[] = [];
+  for (const it of fresh) {
+    const o = old.get(it.external_id), body = cleanBody(it.body ?? ""); if (!o || !body || !it.title || (o.body === body && o.title === it.title)) continue;
+    const segs = textSegments(body), had = (await env.DB.prepare("SELECT idx, text FROM segments WHERE item_id = ? ORDER BY idx").bind(o.id).all<{ idx: number; text: string }>()).results;
+    let same = 0; while (same < had.length && same < segs.length && had[same].text === segs[same]) same++;
+    // one batch is one transaction: the article is never half old and half new
+    await env.DB.batch([env.DB.prepare("UPDATE items SET title = ?, body = ? WHERE id = ?").bind(it.title, body, o.id), env.DB.prepare("DELETE FROM chunks WHERE item_id = ?").bind(o.id), ...chunkText(body).map((t, i) => env.DB.prepare("INSERT INTO chunks (item_id, idx, text) VALUES (?,?,?)").bind(o.id, i, t)),
+      env.DB.prepare("DELETE FROM segments WHERE item_id = ? AND idx >= ?").bind(o.id, same), ...segs.slice(same).map((t, i) => env.DB.prepare("INSERT INTO segments (item_id, idx, start_s, speaker, probably, conf, kind, text) VALUES (?,?,NULL,?,0,NULL,'analysis',?)").bind(o.id, same + i, it.author ?? it.source, t))]);
+    out.push({ id: o.id, was: { title: o.title, body: o.body }, title: it.title, body });
+  }
+  return out;
 }
 
 /** Which external ids we already hold, so a sync can skip them before transcribing. */
