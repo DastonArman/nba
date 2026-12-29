@@ -215,10 +215,11 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
       const all = await load(`${POS_SQL(d.visible)} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(s.entities), since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
       if (plan.byPlayer && s.kind === "player" && !s.staff && new Set(all.filter((p) => p.role !== "context").map((p) => p.seg)).size < 80) few.push(s);
       // A take is filed under whoever it is mainly about, so a team question missed what was said about its players: 1,005 Rockets takes were filed only under a player, against 920 under the team, and "how have the Rockets changed" reached 17% of them (Dec 29 2026)
+      const men: Pos[] = [];
       if (plan.reach && s.kind === "team" && d.qs && plan.kind !== "injury" && plan.kind !== "didhe") {
-        const men = (await rosterOf(d.qs, [s.name], `${start.slice(0, 4)}-${String((+start.slice(0, 4) + 1) % 100).padStart(2, "0")}`).catch((e) => { console.warn("no roster for a team question", String(e).slice(0, 200)); return [] as OnTeam[]; })).slice(0, 9); // by minutes: the ones a team's story is about
-        const keys = !men.length ? [] : (await d.qk("SELECT key FROM names WHERE kind = 'person' AND stats_id IN (SELECT value FROM json_each(?))", [JSON.stringify(men.map((m) => m.id))])).map((x) => String(x.key));
-        if (keys.length) { const have = new Set(all.map((p) => p.id)), theirs = await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.centrality IN ('headline','segment') AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(keys), since]); for (const p of theirs) if (!have.has(p.id)) { have.add(p.id); all.push({ ...p, score: p.score - 0.75 }); } } // a little under a take on the team itself
+        const squad = (await rosterOf(d.qs, [s.name], `${start.slice(0, 4)}-${String((+start.slice(0, 4) + 1) % 100).padStart(2, "0")}`).catch((e) => { console.warn("no roster for a team question", String(e).slice(0, 200)); return [] as OnTeam[]; })).slice(0, 9); // by minutes: the ones a team's story is about
+        const keys = !squad.length ? [] : (await d.qk("SELECT key FROM names WHERE kind = 'person' AND stats_id IN (SELECT value FROM json_each(?))", [JSON.stringify(squad.map((m) => m.id))])).map((x) => String(x.key));
+        if (keys.length) { const have = new Set(all.map((p) => p.id)), theirs = await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.centrality IN ('headline','segment') AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(keys), since]); for (const p of theirs) if (!have.has(p.id)) { have.add(p.id); const x = { ...p, score: p.score - 0.75 }; all.push(x); men.push(x); } } // a little under a take on the team itself
       }
       briefs.push(...all); // one person too: the best-scored takes can leave out his newest (sealed test, Dec 23 2026)
       if (plan.kind === "injury") {
@@ -245,6 +246,8 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
       const d45 = iso(new Date(now.getTime() - 45 * DAY)), rec = all.filter((p) => p.d >= d45 && p.role === "primary"), pos = rec.filter((p) => p.polarity === "positive").length, neg = rec.filter((p) => p.polarity === "negative").length;
       const other = pos >= neg ? "negative" : "positive";
       add(pickPos(rec.filter((p) => p.polarity === other), 4, 1, used), "counterpoint", 1);
+      // their own places: sharing the team's 30, a take on a player rarely won one (87 of about 680 turns gathered on the first real question, Dec 29 2026)
+      if (men.length) add(pickPos(men.filter((p) => p.tier >= 2), n(10), 2, used), `on ${s.name} players`, 1);
     }
   })());
 
