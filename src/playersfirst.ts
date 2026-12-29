@@ -9,7 +9,7 @@
  */
 import type { Env } from "./ingest";
 import { availOf, type Avail, type Paper, type Q } from "./livepack";
-import { espnJson } from "./live";
+import { ESPN, espnJson } from "./live";
 import { caught } from "./log";
 import { once } from "./once";
 import { HOME, HOME_WEIGHT, nightBefore, seasonGames, solve, TIRED, type RatedGame } from "./teamrating";
@@ -117,9 +117,9 @@ export async function saveTrial(env: Env, d: TrialData, g: { id: string; night: 
     .bind(g.id, g.night, g.tip, g.home.abbr, g.away.abbr, TRIAL_V, r2(margin), r2(paper.margin), paper.v, JSON.stringify(facts), now.toISOString()).run();
 }
 
-/** The closing line as home minus away: the middle of the books, without the ones that keep moving during the game. ESPN writes the spread from the home side, minus = favored. */
+/** The closing line as home minus away, from the game's own summary (DraftKings; ESPN's separate odds server refuses our site). If there are several books, the middle one, without the ones that keep moving during the game. ESPN writes the spread from the home side, minus = favored. */
 export function lineOf(j: any): { line: number; books: number } | null {
-  const xs = (j?.items ?? []).filter((x: any) => !/live/i.test(x?.provider?.name ?? "") && typeof x?.spread === "number" && Number.isFinite(x.spread)).map((x: any) => -x.spread).sort((a: number, b: number) => a - b);
+  const xs = (j?.pickcenter ?? []).filter((x: any) => !/live/i.test(x?.provider?.name ?? "") && typeof x?.spread === "number" && Number.isFinite(x.spread)).map((x: any) => -x.spread).sort((a: number, b: number) => a - b);
   const m = xs.length >> 1; return xs.length ? { line: xs.length % 2 ? xs[m] : (xs[m - 1] + xs[m]) / 2, books: xs.length } : null;
 }
 export interface TrialRow { night: string; margin: number; today: number; line: number; final: number }
@@ -143,7 +143,7 @@ export async function trialTick(env: Env, now = new Date(), fetcher: typeof fetc
   const open = (await env.DB.prepare("SELECT event_id id FROM strength_trial WHERE line IS NULL AND substr(tip,1,16) < ? AND substr(tip,1,16) > ? ORDER BY tip LIMIT 20").bind(iso(DAY / 6).slice(0, 16), iso(5 * DAY).slice(0, 16)).all<{ id: string }>()).results;
   let lined = 0;
   for (const g of open) {
-    const l = await espnJson(`https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/events/${g.id}/competitions/${g.id}/odds?limit=50`, fetcher, now.getTime()).then(lineOf).catch(caught("trial closing line"));
+    const l = await espnJson(`${ESPN}/summary?event=${g.id}`, fetcher, now.getTime()).then(lineOf).catch(caught("trial closing line"));
     if (l) { await env.DB.prepare("UPDATE strength_trial SET line=?, books=?, line_at=? WHERE event_id=?").bind(l.line, l.books, now.toISOString(), g.id).run(); lined++; }
   }
   const rows = (await env.DB.prepare(`SELECT t.night, t.margin, t.today, t.line, r.home_score - r.away_score final FROM strength_trial t JOIN game_reports r ON r.event_id = t.event_id

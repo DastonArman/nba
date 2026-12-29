@@ -726,9 +726,9 @@
    "state": "not checked",
    "estimates": [
     {
-     "what": "One book, DraftKings, and its cut is taken out by the power method, a standard one but still a choice: Dec 29 2026 it says 27% for the Spurs, simple dividing 25%, Kalshi's market 26 to 27%. Teams under about 1% are rough either way",
+     "what": "Each book's cut is taken out by the power method, a standard one but still a choice: Dec 29 2026 it says 27% for the Spurs, simple dividing 25%, Kalshi's market 26 to 27%. Teams under about 1% are rough either way",
      "since": "2026-12-29",
-     "ends": "It stays an estimate. Better with a second book, if a free one covers all 30"
+     "ends": "It stays an estimate"
     }
    ],
    "next": "The page that shows it (thread 'Design player and team pages')",
@@ -742,7 +742,7 @@
    "bar": 1,
    "checked": "2026-12-29",
    "daston": [{"day": "2026-12-29", "words": "Title chances might be best eatimated from betting lines and showed as implied title odds or something", "about": "the fourth ranking, over our own simulation"}],
-   "proof": "Dec 29: ESPN's list read by hand, prices for all 30 teams. Prices add up to 120%."
+   "proof": "Dec 29: DraftKings' prices for all 30 teams read by hand add up to 120%. The live read has not worked yet: ESPN answered our site 403 twice, so it now needs a free key from The Odds API."
   },
   {
    "id": "teams-now",
