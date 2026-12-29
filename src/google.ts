@@ -27,7 +27,8 @@ const cookieIn = (req: Request, name: string, shape: string) => (req.headers.get
 const cookie = (name: string, value: string, age: number) => `${name}=${value}; Max-Age=${age}; Path=/; HttpOnly; Secure; SameSite=Lax`;
 /** The link someone opened, kept on their phone so they can look around first and still come in by it. */
 export const inviteCookie = (code: string) => cookie(INVITE, code, 7 * 86400);
-export const inviteOf = async (req: Request, env: Env) => { const c = cookieIn(req, INVITE, "[\\w-]{43}"); return c ? linkId(env.SESSION_SECRET, c) : null; };
+export const inviteCode = (req: Request) => cookieIn(req, INVITE, "[\\w-]{43}");
+export const inviteOf = async (req: Request, env: Env) => { const c = inviteCode(req); return c ? linkId(env.SESSION_SECRET, c) : null; };
 
 const table = (env: Env) => once(env.DB, "signin_starts", () => env.DB.batch([
   "CREATE TABLE IF NOT EXISTS signin_starts (id TEXT PRIMARY KEY, state TEXT NOT NULL, nonce TEXT NOT NULL, verifier TEXT NOT NULL, back TEXT NOT NULL, kind TEXT NOT NULL, net TEXT NOT NULL, at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)",

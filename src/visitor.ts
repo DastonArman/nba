@@ -33,10 +33,10 @@ import { friendAnswers } from "./friendask";
 import { readWelcome, sawWelcome, withWelcome } from "./welcome";
 import { friendRoutes } from "./account";
 import { friendOf } from "./auth";
-import { callback, googleReady, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
+import { callback, googleReady, inviteCode, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
-import { accountsOn, linkId, linkState, personById, type Person } from "./people";
-import { invited, signInPage, privacyPage, withSignIn } from "./signin";
+import { accountsMode, linkId, linkState, personById, type Person } from "./people";
+import { insideApp, invited, signInPage, privacyPage, withSignIn, type Out } from "./signin";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
@@ -117,18 +117,28 @@ async function stopAsk(req: Request, env: VEnv, v: Visitor | null, g: Guest): Pr
 }
 
 /** Whoever is signed in here as a friend, or null. Someone waiting is known but may only look. */
-interface Guest { on: boolean; person: Person | null }
+interface Guest { on: boolean; person: Person | null; /** inside another app, where Google refuses: the way out */ out?: Out | null }
 async function guestOf(req: Request, env: VEnv, url: URL): Promise<Guest> {
-  if (!googleReady(env, url) || !(await accountsOn(env).catch((e) => { console.warn("accounts switch not read:", e); return false; }))) return { on: false, person: null };
-  const id = await friendOf(req, env), p = id ? await personById(env, id) : null;
-  return { on: true, person: p && (p.state === "in" || p.state === "waiting") ? p : null };
+  const mode = googleReady(env, url) ? await accountsMode(env).catch((e) => { console.warn("accounts switch not read:", e); return "off" as const; }) : "off";
+  if (mode === "off") return { on: false, person: null };
+  const id = await friendOf(req, env), p = id ? await personById(env, id) : null, person = p && (p.state === "in" || p.state === "waiting") ? p : null;
+  return { on: mode === "on" || !!person || (await trying(req, env, url)), person, out: outOf(req, url) };
+}
+function outOf(req: Request, url: URL): Out | null {
+  const a = insideApp(req.headers.get("user-agent") ?? ""); if (!a) return null;
+  const code = url.pathname.match(/^\/join\/([\w-]{43})$/)?.[1] ?? inviteCode(req); return { ...a, to: code ? `/join/${code}` : "" };
+}
+/** While it is only being tried: whether this browser is opening, or has opened, a link of Daston's that still has a place. */
+async function trying(req: Request, env: VEnv, url: URL): Promise<boolean> {
+  const id = url.pathname.startsWith("/join/") ? await linkId(env.SESSION_SECRET, url.pathname.slice(6)) : await inviteOf(req, env);
+  return !!id && (await linkState(env, id)) === "ok";
 }
 const NEEDS_ACCOUNT = "Sign in to ask a question.", WAITING = "You can ask once Daston lets you in.";
 /** A visitor's menu ends in Sign in, a friend's in Account. Without an account, the page also holds the cards that ask for one. */
 async function forGuest(res: Response, g: Guest): Promise<Response> {
   if (!(res.headers.get("content-type") ?? "").includes("text/html")) return res;
   if (g.person?.state === "in") return new Response((await res.text()).replace(/(<a href="\/account"[^>]*>)Account[^<]*<\/a>/, "$1Account</a>"), res);
-  return g.on ? withSignIn(await signedOut(res), !!g.person) : signedOut(res);
+  return g.on ? withSignIn(await signedOut(res), !!g.person, g.out) : signedOut(res);
 }
 /** Today's posters, or null: home must open whatever happens to them. */
 const welcomeOr = (env: Env) => readWelcome(env).catch((e) => { console.warn("the welcome:", e); return null; });
@@ -138,7 +148,8 @@ async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url:
   if (path === "/auth/google" && req.method === "POST") {
     if (url.hostname === `www.${SITE}`) return Response.json({ to: `https://${SITE}/login` }); // one address from start to finish: the cookies belong to it
     if (!v?.human) return no(403, "Couldn't check that you're a person. Reload the page and try again.", { check: siteKey(env) });
-    const d = (await req.json().catch(() => null)) as { kind?: unknown; back?: unknown } | null, s = await start(req, env, url, d ?? {});
+    const d = (await req.json().catch(() => null)) as { kind?: unknown; back?: unknown; ready?: unknown } | null; if (d?.ready) return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } }); // only the check above
+    const s = await start(req, env, url, d ?? {});
     return s ? Response.json({ to: s.to }, { headers: { "cache-control": "no-store", "set-cookie": s.cookie } }) : no(429, "Too many tries. Wait 10 minutes.");
   }
   if (!get) return null;
@@ -147,11 +158,11 @@ async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url:
   if (path.startsWith("/join/")) {
     if (g.person?.state === "in") return away("/");
     if (url.hostname === `www.${SITE}`) return away(`https://${SITE}${path}`);
-    const code = path.slice(6), id = await linkId(env.SESSION_SECRET, code), state = await linkState(env, id), [home, hello] = await Promise.all([gamesPage(env), state === "ok" && !g.person ? welcomeOr(env) : null]), at = await forGuest(home, g), r = await invited(hello ? await withWelcome(at, hello, true) : at, state === "ok" ? "invited" : state);
+    const code = path.slice(6), id = await linkId(env.SESSION_SECRET, code), state = await linkState(env, id), [home, hello] = await Promise.all([gamesPage(env), state === "ok" && !g.person ? welcomeOr(env) : null]), at = await forGuest(home, g), r = await invited(hello ? await withWelcome(at, hello, true) : at, state === "ok" ? "invited" : state, g.out?.to);
     if (state === "ok") r.headers.append("set-cookie", inviteCookie(code)); // the phone remembers it; nothing is used up here
     return r;
   }
-  if (path === "/login") return g.person ? away("/") : signInPage({ pw: url.searchParams.has("pw") });
+  if (path === "/login") return g.person ? away("/") : signInPage({ pw: url.searchParams.has("pw"), out: g.out });
   return null;
 }
 

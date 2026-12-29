@@ -6,7 +6,7 @@ import { ALERT_CSS, alertPanel } from "./alerts";
 import { checkLogin, endOne, endOthers, endSession, setPassword, signIns, startSession, TOO_MANY, USERS, userById, type SignIn } from "./auth";
 import type { Env } from "./ingest";
 import { appsOf, disconnect, type App } from "./oauth";
-import { accountsOn, block, erase, everyone, letIn, linkPath, makeLink, openLinks, personById, questionsOf, SEATS, stopLink, waiting, type Friend, type Link, type Person } from "./people";
+import { block, erase, everyone, friendsPages, letIn, linkPath, makeLink, openLinks, personById, questionsOf, SEATS, stopLink, waiting, type Friend, type Link, type Person } from "./people";
 import { WIDE_CSS } from "./signin";
 import { back, emptyPage, esc, nav, page } from "./ui";
 
@@ -33,7 +33,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export const askedWords = (f: Pick<Friend, "asked" | "week">) => (f.week ? `${plural(f.week, "question")} this week` : f.asked ? "No questions this week" : "No questions yet");
 /** "Sam wants to join", for the Account row on Daston's home and Account pages. "" when nobody is waiting. */
 export const askersLine = (names: string[]) => (!names.length ? "" : names.length === 1 ? `${names[0].split(" ")[0]} wants to join` : `${names.length} want to join`);
-export const askers = async (env: Env) => ((await accountsOn(env)) ? askersLine(await waiting(env)) : "");
+export const askers = async (env: Env) => ((await friendsPages(env)) ? askersLine(await waiting(env)) : "");
 
 // ---- the pages ----
 export const accountHtml = (name: string, o: { /** null = no Friends row */ friends: string | null; alerts: boolean; places: number }) => show(name, "/", `<div class="acl">${o.friends === null ? "" : row("/account/friends", "Friends", o.friends, true)}${o.alerts ? row("/account/alerts", "Alerts on this phone", "", false, "alv") : ""}</div><div class="acl">${row("/account/password", "Password")}${row("/account/devices", "Where you’re signed in", plural(o.places, "device"))}${OUT}</div>`,
@@ -88,7 +88,7 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
   const path = url.pathname, posting = req.method === "POST", boss = me.id === "daston"; if (!/^\/account(\/|$)/.test(path)) return null;
   if (!posting && req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
   if (path === "/account" && !posting) {
-    const [on, panel, places] = await Promise.all([boss ? accountsOn(env) : false, alertPanel(env), signIns(req, env, "home", me.id)]), n = on ? (await waiting(env)).length : 0;
+    const [on, panel, places] = await Promise.all([boss ? friendsPages(env) : false, alertPanel(env), signIns(req, env, "home", me.id)]), n = on ? (await waiting(env)).length : 0;
     return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length) });
   }
   if (path === "/account/alerts" && !posting) { const a = await alertPanel(env); return a ? show("Alerts on this phone", "/account", a.html, { css: ALERT_CSS, script: a.script }) : NOT(); }
@@ -110,7 +110,7 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
     const f = await formOf(req); if (f.has("others")) await endOthers(req, env, "home", me.id); else if (f.has("app")) await disconnect(env, me.id, f.get("app")!); else if (f.has("ref")) await endOne(env, "home", me.id, f.get("ref")!);
     return to("/account/devices");
   }
-  if (!boss || !(await accountsOn(env))) return NOT();
+  if (!boss || !(await friendsPages(env))) return NOT();
   if (path === "/account/friends" && !posting) { const [all, links] = await Promise.all([everyone(env), openLinks(env)]); return friendsHtml(all, await Promise.all(links.map(async (l) => ({ ...l, url: url.origin + (await linkPath(env.SESSION_SECRET, l.id)) })))); }
   if (path === "/account/friends/link" && posting) {
     if (!(req.headers.get("content-type") ?? "").includes("json")) { await stopLink(env, (await formOf(req)).get("stop") ?? ""); return to("/account/friends"); }
