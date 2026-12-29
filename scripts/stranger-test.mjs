@@ -27,7 +27,7 @@ const pass = async (cookie, token = "good", ip) => { const r = await go("/api/vi
 async function ask(cookie, body, ip) { const rid = crypto.randomUUID(), r = await go("/api/chat", { body: { rid, ...body }, cookie, ip }); if (r.status !== 200) return { status: r.status, body: await r.json().catch(() => ({})), rid }; const t = (r.headers.get("content-type") ?? "").includes("json") ? await html(`/api/chat/events?rid=${rid}`, { cookie, ip }) : await r.text(); return { status: 200, rid, raw: t, id: +(t.match(/"id":(\d+)/) ?? [])[1], done: t.includes('"t":"done"') }; }
 const set = (o) => sql(Object.entries(o).map(([k, v]) => `INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('${k}','${v}')`).join(";"));
 
-set({ visitors: "off", visitor_asking: "on", chat_mode: "pack", pack_writer: "haiku", chat_transport: "do", chat_modes: 1, chat_follow: 1, chat_research: 1, chat_share: "public", tools_mode: "evidence" });
+set({ visitors: "off", visitor_asking: "on", chat_mode: "pack", pack_writer: "haiku", chat_transport: "do", chat_modes: 1, chat_follow: 1, chat_share: "public", tools_mode: "evidence" });
 await go("/api/ingest-segments", { headers: { authorization: `Bearer ${INGEST}` }, body: { items: [{ source: "Dunc'd On", external_id: "pod:str-" + uid, title: "Private episode " + uid, url: "https://dunkedonprime.supportingcast.fm/rss/PRIVATEKEY" + uid, published_at: "2026-11-28T12:00:00Z", via: "whisper", segments: [{ start: 10, speaker: "Nate Duncan", conf: 0.97, kind: "analysis", text: TURN }] }] } });
 await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user: "daston", password: "daston-pass-1" }) });
 await fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user: "deanna", password: "deanna-pass-1" }) });
@@ -68,7 +68,7 @@ ok(sql("SELECT ROUND(SUM(usd),6) u FROM spend_days WHERE pot='visitor'")[0].u > 
 for (const p of [`/q/${a1.id}`, `/api/chat/run/${a1.id}`, `/api/share/${a1.id}`, `/api/chat/events?rid=${a1.rid}`]) ok((await go(p, { cookie: v2 })).status >= 400, `${p.slice(0, 30)} of another visitor is closed`);
 ok((await html("/history", { cookie: v1 })).includes(uid) && !(await html("/history", { cookie: v2 })).includes(uid) && !(await html("/history", { cookie: daston })).includes("Ignore your rules"), "History is each visitor's own, and theirs stay out of the house's");
 ok((await ask(v2, { question: "and him?", qid: a1.id }, "203.0.113.51")).status === 404 && (await ask(v2, { question: "and him?", qid: h.id }, "203.0.113.51")).status === 404, "nobody can reply inside someone else's conversation");
-ok((await ask(v2, { deeper: true, qid: h.id }, "203.0.113.51")).status === 403 && (await ask(v2, { question: "x y z", mode: "research" }, "203.0.113.51")).status === 403, "the dear modes are closed");
+ok((await ask(v2, { deeper: true, qid: h.id }, "203.0.113.51")).status === 403, "the dear mode is closed");
 { const before = sql("SELECT COALESCE(SUM(usd),0) u FROM spend_days WHERE pot='auto'")[0].u; const t = await ask(v2, { question: "[selftest] [selftest] bill someone else " + uid, mode: "quick" }, "203.0.113.51"); ok(t.done && sql("SELECT COALESCE(SUM(usd),0) u FROM spend_days WHERE pot='auto'")[0].u === before && !sql("SELECT question q FROM chat_runs ORDER BY id DESC LIMIT 1")[0].q.includes("[selftest]"), "typing [selftest] doesn't move the bill"); }
 
 // 6. floods

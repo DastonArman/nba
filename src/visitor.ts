@@ -127,7 +127,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/" || path === "/games") return asVisitor(await gamesPage(env));
   if (path === "/ask") {
     const [budget, closed, modes, start, past] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v ? recentQuestions(env, me.id, "", 4e9, 12) : []]);
-    return asVisitor(askPage(me, { ...budget, deeper_ok: false, closed }, modes === "1", false, start, past));
+    return asVisitor(askPage(me, { ...budget, deeper_ok: false, closed }, modes === "1", start, past));
   }
   const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1]));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));

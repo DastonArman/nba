@@ -18,7 +18,7 @@ import { nick } from "./rows";
 import { aiOf, isSpendStop, payer, usdOf } from "./spend";
 import { esc } from "./ui";
 import { TAIL_CSS } from "./lionlive";
-import { readChat } from "./writertest";
+import { readChat } from "./writers";
 
 const other = (s: HA): HA => (s === "home" ? "away" : "home");
 const SIDES = ["home", "away"] as const;

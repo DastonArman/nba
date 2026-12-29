@@ -59,10 +59,10 @@
    "kind": "page",
    "state": "not checked",
    "bar": 1,
-   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}],
-   "proof": "All 65 stars of Dec 28 looked at one by one at four times their size on the page: no marks or logos, no grins, clean edges. The first eight were each named by a fresh AI reader from a gray picture with no name or team; the other 57 were drawn from notes on each man's current ESPN photo and have not had that test.",
+   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}, {"day": "2026-12-28", "words": "I want to eventually improve our photos of people and expand beyond 65. These deserve a whole in depth process and re generation to improve, maybe multiple mocks. Not something to just one shot", "about": "a second set, and more players"}, {"day": "2026-12-28", "words": "All 3 of those new looks for posters were shit and worse thsn what we have now", "about": "portrait, cut paper and ink looks: the live look stays, only richer"}, {"day": "2026-12-29", "words": "Yes, all 65 live (card)", "about": "the second set, seen beside the first"}],
+   "proof": "All 65 redrawn Dec 29 from each man's current ESPN photo and compared with it by eye, then looked at large, as a small circle and on the player and team pages. A fresh AI reader, not told which was live, picked the new one for 60, the old for 2 and tied 3; Duren, Embiid and Trae were redrawn after that and not judged again.",
    "next": "A star who joins the list has no poster until someone draws him: draw new ones by hand from the notes in player-art, or on a schedule. Look at them on a real phone.",
-   "files": ["src/playerart.ts", "src/playerart.data.ts", "src/playerart.big.ts"],
+   "files": ["src/playerart.ts", "src/playerart.data.ts"],
    "tests": ["scripts/playerart-test.ts"]
   },
   {
@@ -156,11 +156,11 @@
    "name": "Reasons a team is winning",
    "kind": "answer",
    "state": "meets",
-   "checked": "2026-12-27",
+   "checked": "2026-12-28",
    "bar": 1,
-   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments.",
+   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments. Dec 28: during a game, points off turnovers in the reasons now come from the box score like the table's, with a test.",
    "estimates": [{"what": "What counts as \"usual\" for a player early in the season rests on few games", "since": "2026-12-23", "ends": "Blend with last season"}],
-   "next": "Check the live reasons against the box score for points off turnovers. Finals were fixed Dec 27; during a game the reasons still count plays while the table uses the box score.",
+   "next": "Read the reasons during one real game with many turnovers.",
    "files": ["src/livewhy.ts"],
    "tests": ["scripts/live-test.ts", "scripts/report-test.ts"]
   },
@@ -214,7 +214,7 @@
    "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
    "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
    "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
-   "files": ["src/hurt.ts", "src/livepack.ts", "src/livepre.ts", "src/pretest.ts"],
+   "files": ["src/hurt.ts", "src/livepack.ts", "src/livepre.ts"],
    "tests": ["scripts/livepre-test.ts"]
   },
   {
@@ -269,7 +269,7 @@
    "proof": "Dec 25 and 26 at 390 px: easy to read in a minute, the chart is clear. Dec 27 and 28 read line by line against their clips and stats: every number right, two lines misled on each day.",
    "daston": [{"day": "2026-12-28", "words": "Right on News, no extra tap (card)", "about": "where the brief is read"}],
    "next": "Read the first brief with a number beside each row (new Dec 28): is each number the telling one, and is it left out of the sentence? Read the first brief with the Dec 28 fix: the Houston and Miami lines swapped what the speakers argued for opponents' three-point luck, and the lead never said Houston's offense ranks first.",
-   "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts"],
+   "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts", "src/writers.ts"],
    "pages": ["/brief"],
    "tests": ["scripts/brief-test.ts"]
   },
@@ -338,7 +338,7 @@
    "next": "Ask the same five real questions again each month and compare, so a slow decline shows.",
    "files": ["src/answer*.ts", "src/chat.ts"],
    "pages": ["/api/chat"],
-   "tests": ["scripts/answerpack-test.ts", "scripts/playbook-test.ts", "scripts/cover-test.ts"]
+   "tests": ["scripts/answerpack-test.ts", "scripts/playbook-test.ts"]
   },
   {
   "id": "deeper",
@@ -365,9 +365,11 @@
    "name": "Charts inside answers",
    "kind": "page",
    "state": "not checked",
-   "next": "Look at five saved ones on a phone. The columns of 30 teams are still the old drawing: give them a house chart. They sat under two answers on why the Rockets lost one game (Dec 27); since Dec 28 a question about one game gets no season chart.",
+   "next": "The 30 gray columns are still the old drawing. The dots of the daily brief are built and waiting on his card (Dec 28); then look at the other kinds on a phone.",
    "files": ["src/answerchart.ts"],
-   "tests": ["scripts/answerpack-test.ts"]
+   "tests": ["scripts/answerpack-test.ts"],
+   "checked": "2026-12-28",
+   "proof": "Read the charts saved with real answers. \"Top 5 players on the Bulls\" had a chart of where the Bulls rank as a team: a list of a team's players no longer gets one, with tests."
   },
   {
    "id": "waiting",
@@ -433,10 +435,13 @@
    "id": "account",
    "name": "Sign in and account",
    "kind": "page",
-   "state": "not checked",
-   "next": "Look at the sign-in page signed out.",
+   "state": "meets",
+   "next": "Try it on a real phone with a saved password.",
    "files": ["src/auth.ts", "src/chatui.ts", "src/ui.ts"],
-   "pages": ["/login", "/logout", "/account"]
+   "pages": ["/login", "/logout", "/account"],
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit."
   },
   {
    "id": "admin",
@@ -570,12 +575,15 @@
    "id": "takes",
    "name": "Pulling the takes out of each episode",
    "kind": "data",
-   "state": "not checked",
-   "next": "Read 20 takes beside their transcript. 749 are held back as doubtful and nobody has said what happens to them. Dec 28: a model reply that was not valid JSON lost a whole topic block without a word (76 live blocks, about 1 in 70) and 47 episodes have no topic outline because the reply was cut off; new replies are now read as far as they go and logged (scripts/kbreply-test.ts). The ones already saved: he chose to refill the 76 blocks and bring in the skipped episodes (card, Dec 28 16:07Z, about $1.15 inside December's limit); refillStep in src/kb.ts asks the model again for those blocks only (scripts/kbrefill-test.ts), and short, fully named episodes are now taken by intake. The 47 outlines are left as they are. Dec 28 17:40Z: the chain that reads each batch stopped itself once its slot number reached 100,000 (tranche 90), so new episodes waited; the stop now counts the chain's own steps (chainGoesOn in src/kb.ts).",
+   "state": "meets",
+   "next": "The takes held back as doubtful, explained: 714 of 749 are from Dec 9, when a bug lost their quotes, 26 changed speaker, 9 failed the judge. Their transcripts can still be found by search, so nothing said is missing. Episode digests may still say \"Guest A\". 47 episodes have no topic outline: he left those as they are.",
    "alarm": "mon:latest (its second reader has been paused on purpose since mid-December)",
    "files": ["src/kb.ts", "src/jobs.ts", "src/kbintake.ts", "src/claims.ts", "src/kbcanary.ts", "src/kbjudge.ts", "src/kbmonitor.ts", "src/kbstage0.ts"],
    "pages": ["/api/kb", "/api/jobs", "/api/ingest-claims", "/api/ingest-items"],
-   "tests": ["scripts/claims-test.mjs", "scripts/canary-test.ts"]
+   "tests": ["scripts/claims-test.mjs", "scripts/canary-test.ts"],
+   "checked": "2026-12-28",
+   "proof": "Read 20 takes from September to December beside their transcript: right person and right meaning in all 20. One summary said \"Guest A\" for a guest we had since named; 688 takes had that (Jared Dubin, John Hollinger, Michael Connor and others), and chat read those lines. Fixed where they are read (saidSummary in src/kbnames.ts), with a test.",
+   "bar": 1
   },
   {
    "id": "search",
@@ -601,20 +609,25 @@
    "id": "answer-checks",
    "name": "Checks on saved answers",
    "kind": "data",
-   "state": "not checked",
-   "next": "See whether the weekly score ever led to a fix. If not, drop it.",
+   "state": "meets",
+   "next": "Read the score again around Jan 5, when only the corrected rules are left in it. If it still leads to nothing, drop it.",
    "alarm": "answer:weekly (last one Dec 20)",
    "files": ["src/kbanswercheck.ts", "src/kbplaybook.ts", "src/kbscore.ts", "src/kbreplay.ts"],
    "pages": ["/api/replay"],
-   "tests": ["scripts/score-test.ts", "scripts/judge-test.mjs"]
+   "tests": ["scripts/score-test.ts", "scripts/judge-test.mjs"],
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "Read the last week's score (69% of 263 checks, against a bar of 90). 52 of its 81 failures asked for a stats source by name in the text, which Daston doesn't want on the site, and some asked for a sample size beside \"18-for-36\". Both fixed. It had never led to a fix before."
   },
   {
    "id": "test-rigs",
    "name": "Old experiments still in the code",
    "kind": "data",
    "state": "not checked",
-   "next": "List which ones are finished and remove them. Five still start every minute just to find they are switched off.",
-   "files": ["src/headroom.ts", "src/pretest.ts", "src/notespilot.ts", "src/research.ts", "src/writertest.ts", "src/kbe2e.ts", "src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"]
+   "next": "The taste test queue with its judge, and the question replay, are still here behind switches that are off. Keep them for the next change to how answers are written, then decide.",
+   "files": ["src/kbmodelreplay.ts", "src/answerrun.ts", "src/answercover.ts"],
+   "checked": "2026-12-28",
+   "proof": "Four finished experiments removed Dec 28 (headroom, pregame test runs, Sonnet notes pilot, the first end-to-end library test) and the writer comparison; their results stay in kb_report. Four jobs fewer start every minute. Later the same day: Research mode (his card, Dec 27: \"Drop Research\") and the two longer-answer tests that did not beat today's Deep."
   },
   {
    "id": "team-player-stats",
@@ -668,12 +681,15 @@
    "id": "pregame-margin",
    "name": "Expected margins, saved before tip",
    "kind": "data",
-   "state": "not checked",
+   "state": "meets",
    "estimates": [{"what": "Tested on four seasons: a typical miss is 14.1 points. Across 3,502 games a big margin holds up: 15 to 20 expected was 17 in fact, over 20 was 28 (17 games). Dec 27 2026 against the betting lines: same favorite in 11 of 12, 3 points apart on average. One player's cost is off by about 3 either way. Past seasons were tested with December 2026 player ratings, the only ones stored", "since": "2026-12-27", "ends": "When a season of daily player ratings is stored (saved since Dec 9)"}],
-   "next": "Compare the first night's saved margins with the results, and check every game got one.",
+   "next": "Look again after about 100 games: is the miss near 11 to 12 points, and do favorites win as often as their margin says?",
    "alarm": "pregame_missing in watch:latest",
    "files": ["src/pregame.ts", "src/teamrating.ts", "src/decided.ts"],
-   "tests": ["scripts/livepre-test.ts"]
+   "tests": ["scripts/livepre-test.ts"],
+   "bar": 1,
+   "checked": "2026-12-28",
+   "proof": "First night, Dec 27: all 12 games got a margin before tip. The favorite won 7 of 12, and the margin missed by 14 points on average; two blowouts (Oklahoma City at Houston, Atlanta at San Antonio) made up nearly half of that. One night is too few to judge the formula. Dec 28: all 4 saved."
   },
   {
    "id": "injuries",

@@ -7,8 +7,7 @@ import { FONT_PATH, fontFile } from "../src/font";
 import { boxGames, playerGames, teamGames } from "../src/gamelog";
 import { nextFor, nextTick, type Coming } from "../src/nextgame";
 import { gameStats, goodAndBad, playerPage, playerView, renderPlayer } from "../src/playerpage";
-import { artPath, artFile, heroColors } from "../src/playerart";
-import { ART } from "../src/playerart.data";
+import { artPath, heroColors } from "../src/playerart";
 import { part, statusOf } from "../src/posterpage";
 import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../src/teampage";
 import { placeMark, pctMark } from "../src/charts";
@@ -126,8 +125,7 @@ function world() {
   ok(pickSaid([{ speaker: "Nate Duncan", facet: "trade_fit", centrality: "headline", conviction: "firm", said_at: "2026-12-28", show: "x", quote: "he would be the best player they could get in a deal" }], () => "Gold", him, false, now).length === 0, "trade talk stays out");
   const said = async (key: string, about: string[], team: boolean, names: string[]) => expertsSay(qk as any, { key, about, team, names }, now), q1 = await said("cooper flagg", ["Flagg", "Cooper"], false, ["Cooper Flagg"]), q2 = await said("detroit pistons", ["Pistons", "Detroit"], true, ["Ausar Thompson"]);
   ok(q1.length === 3 && q1.some((x) => x.text.startsWith("Flagg is having the best season")) && new Set(q1.map((x) => x.who)).size === 3, "three voices, his name spelled right", q1); ok([...q1, ...q2].every((x) => x.text.split(" ").length <= MOST_WORDS), "short enough for a visitor");
-  // the drawings and the colors
-  for (const id of Object.keys(ART).map(Number)) { const r = artFile(artPath(id, true)), b = r && new Uint8Array(await r.arrayBuffer()); ok(b && String.fromCharCode(...b.slice(8, 12)) === "WEBP" && b.length < 45_000, `large picture ${id}`, b?.length); }
+  // the colors
   const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }, cr = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   for (const t of TEAMS) { const c = heroColors(t.id), [r, g, b] = [1, 3, 5].map((i) => parseInt(c.back.slice(i, i + 2), 16)); ok(cr(c.back, c.ink === "#fff" ? "#ffffff" : c.ink) >= 4.5, `${t.abbr}: words read on its color`, c); ok(cr(c.back, c.jersey) > 1.25, `${t.abbr}: the jersey shows`); ok(["BKN", "SA", "MEM", "WSH"].includes(t.abbr) || Math.max(r, g, b) - Math.min(r, g, b) > 30, `${t.abbr}: not gray`, c.back); }
   // the way in
@@ -138,7 +136,7 @@ function world() {
   if (at > 0) {
     const dir = process.argv[at + 1], v = world().env, { env: old, s: os } = world(), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
     for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); // a career of 27 seasons, for the look only
-    const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${Buffer.from(await artFile(m)!.arrayBuffer()).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
+    const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
     for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "5107199", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, await pics(await r.text()));
   }
   console.log(fails ? `${fails} of ${n} failed` : `pages: ${n} checks passed`); process.exit(fails ? 1 : 0);

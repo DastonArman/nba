@@ -14,12 +14,8 @@ import { itemPage } from "./transcript";
 import { usageDigestTick } from "./kbusage";
 import { USERS, checkLogin, clearCookie, hasPassword, makeSessionCookie, renewed, safeEqual, sessionUser, setPassword } from "./auth";
 import { calibrateTick, tasteTick } from "./answerrun";
-import { writerTestTick } from "./writertest";
 import { briefPage, briefTick } from "./brief";
 import { offTick } from "./briefoff";
-import { headroomJudgeTick, headroomTick } from "./headroom";
-import { pretestTick } from "./pretest";
-import { notesPilotTick } from "./notespilot";
 import { chatSelftestTick, closeStuck, oldAnswer, chatBudget, ensureChat, readsOk, recentQuestions, runsOf } from "./chat";
 export { ChatRun } from "./chatrun";
 import { accountPage, askPage, historyPage, questionPage, sharedPage } from "./chatui";
@@ -36,14 +32,13 @@ import { partsPage } from "./partslist";
 import { oauthRoutes } from "./oauth";
 import { enqueue, getSetting, setSetting, status as jobStatus, tick as jobTick, HANDLERS } from "./jobs";
 import { KB_HANDLER, REFILL_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
-import { E2E_HANDLER, e2eReport } from "./kbe2e";
 import { INTAKE_HANDLER, intakeStep } from "./kbintake";
 import { EMBED_HANDLER, embedBatch, embedStatus } from "./kbembed";
 import { JUDGE_HANDLER, judgeStatus } from "./kbjudge";
 import { STAGE1_HANDLER, SHOWGATE_HANDLER } from "./kbstage0";
 import { promoteStep, putArtifact, getArtifact, ARTIFACT_KINDS, MAX_ARTIFACT_BYTES } from "./kbchange";
 import { runKbTool } from "./kbtools";
-const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_refill: REFILL_HANDLER, kb_e2e: E2E_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER, kb_stage1: STAGE1_HANDLER, kb_showgate: SHOWGATE_HANDLER, kb_passages: PASSAGE_HANDLER, kb_monitor: MONITOR_HANDLER, kb_watch: WATCH_HANDLER };
+const ALL_HANDLERS = { ...HANDLERS, kb_advance: KB_HANDLER, kb_refill: REFILL_HANDLER, kb_intake: INTAKE_HANDLER, kb_embed: EMBED_HANDLER, kb_judge: JUDGE_HANDLER, kb_stage1: STAGE1_HANDLER, kb_showgate: SHOWGATE_HANDLER, kb_passages: PASSAGE_HANDLER, kb_monitor: MONITOR_HANDLER, kb_watch: WATCH_HANDLER };
 import { PASSAGE_HANDLER } from "./kbpassages";
 import { MONITOR_HANDLER } from "./kbmonitor";
 import { WATCH_HANDLER, recordHeartbeat, watchSlot } from "./kbwatch";
@@ -63,7 +58,6 @@ import { askFacts, askTick } from "./askstart";
 import { build, emptyPage, loginPage, nav } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
-import { artFile } from "./playerart";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
 import { tapRoute, boardFragment, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick } from "./live";
@@ -174,7 +168,6 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       }
       if (op === "advance" && req.method === "POST") return Response.json(await kbAdvance(env));
       if (op === "report") return Response.json(await kbReport(env));
-      if (op === "e2e/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_e2e", "e2e1", "000", { n: 0 }) });
       if (op === "intake/step" && req.method === "POST") return Response.json(await intakeStep(env));
       if (op === "intake/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_intake", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "embed/step" && req.method === "POST") return Response.json(await embedBatch(env));
@@ -183,7 +176,6 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (op === "judge/status") return Response.json(await judgeStatus(env));
       if (op === "judge/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_judge", "main", String(Math.floor(Date.now() / 1000)), {}) });
       if (op === "embed/start" && req.method === "POST") return Response.json({ created: await enqueue(env, "kb_embed", "main", String(Math.floor(Date.now() / 1000)), {}) });
-      if (op === "e2e/report") return Response.json(await e2eReport(env));
       if (op === "promote" && req.method === "POST") return Response.json(await promoteStep(env, url.searchParams.has("budget_ms") ? Number(url.searchParams.get("budget_ms")) : undefined));
       if (op === "tool" && req.method === "POST") {
         const d = (await req.json().catch(() => null)) as { name?: string; args?: Record<string, unknown> } | null;
@@ -252,7 +244,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     if (url.pathname === FONT_PATH) return fontFile();
-    const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? artFile(url.pathname) : null; if (af) return af;
+    const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) : null; if (af) return af;
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
@@ -335,8 +327,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
     if (url.pathname === "/") return gamesPage(env, user.id, liveOpts.peek);
     if (url.pathname === "/ask") {
-      const [budget, modes, research, start, past] = await Promise.all([chatBudget(env), getSetting(env, "chat_modes"), getSetting(env, "chat_research"), askFacts(env), recentQuestions(env, user.id, "", 4e9, 12)]);
-      return askPage(user, budget, modes === "1", research === "1", start, past);
+      const [budget, modes, start, past] = await Promise.all([chatBudget(env), getSetting(env, "chat_modes"), askFacts(env), recentQuestions(env, user.id, "", 4e9, 12)]);
+      return askPage(user, budget, modes === "1", start, past);
     }
     if (req.method !== "GET" || url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
     return emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1><p class="sub">Try <a href="/">tonight’s games</a> or <a href="/ask">ask a question</a>.</p>`);
@@ -345,13 +337,8 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(whisperStep(env as WhisperEnv).catch(caught("cron whisperStep")));
     ctx.waitUntil(chatSelftestTick(env).catch(caught("cron chatSelftestTick")));
     ctx.waitUntil(closeStuck(env).catch(caught("cron closeStuck")));
-    ctx.waitUntil(headroomTick(env).catch(caught("cron headroomTick")));
-    ctx.waitUntil(pretestTick(env).catch(caught("cron pretestTick")));
-    ctx.waitUntil(notesPilotTick(env).catch(caught("cron notesPilotTick")));
-    ctx.waitUntil(headroomJudgeTick(env).catch(caught("cron headroomJudgeTick")));
     ctx.waitUntil(calibrateTick(env).catch(caught("cron calibrateTick")));
     ctx.waitUntil(tasteTick(env, (q) => oldAnswer(env, q)).catch(caught("cron tasteTick")));
-    ctx.waitUntil(writerTestTick(env).catch(caught("cron writerTestTick")));
     ctx.waitUntil(briefTick(env).catch(caught("cron briefTick")));
     ctx.waitUntil(offTick(env).catch(caught("cron offTick")));
     ctx.waitUntil(reportTick(env).catch(caught("cron reportTick")));

@@ -3,7 +3,7 @@ import { teamRatings, TIRED } from "./teamrating";
 import { fold, FOLD_SQL, personKey, ratingsFrom } from "./answerpack";
 import { injuryLine } from "./answernow";
 import { whatHurts } from "./hurt";
-import { isFeed } from "./kbnames";
+import { isFeed, saidSummary } from "./kbnames";
 import { applyGlossary } from "./kbglossary";
 /**
  * Evidence pack for the pregame read (v3). Code does the analysis: which side is better on paper, which absences are news, where one team's strength meets
@@ -290,7 +290,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   const buzz = new Map<string, number>(), usedPos = new Set<number>(), gone = [...goneNames.values()].map((n) => fold(lastName(n))); let ln = 0;
   for (const s of SIDES) {
     const who = new Map<string, string>([[fold(g[s].name), g[s].name], ...reg(s).map((p) => [fold(p.name), p.name] as [string, string]), ...items.filter((i) => i.kind === "injury" && i.side === s && i.name).map((i) => [fold(i.name!), i.name!] as [string, string])]);
-    const rows = await qk(`SELECT p.id, p.item_id, p.speaker, p.facet, p.conviction, p.polarity, p.polarity_basis, p.centrality, p.summary, p.said_at, s.name show, i.title, i.url,
+    const rows = await qk(`SELECT p.id, p.item_id, p.speaker, p.facet, p.conviction, p.polarity, p.polarity_basis, p.centrality, ${saidSummary()} summary, p.said_at, s.name show, i.title, i.url,
         (SELECT group_concat(e.entity || '|' || e.role, ';') FROM position_entities e WHERE e.position_id = p.id) ents,
         (SELECT q.quote FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis' LIMIT 1) quote,
         (SELECT sg.start_s FROM position_quotes q JOIN segments sg ON sg.id = q.segment_id WHERE q.position_id = p.id AND q.role = 'thesis' LIMIT 1) start_s

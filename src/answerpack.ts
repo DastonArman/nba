@@ -13,7 +13,7 @@ import { plainRanks } from "./answerfacts";
 import type { Plan, Topic } from "./answerplan";
 import { TEAMS_FULL } from "./answerplan";
 import { sentWindow } from "./kbtools";
-import { cleanShow, cleanSpeaker, sourceLink } from "./kbnames";
+import { cleanShow, cleanSpeaker, sourceLink, saidSummary } from "./kbnames";
 import type { Chart } from "./answerchart";
 import { FROM_WEB, isOff, OFF_FTS, OFFCOURT, offRules, pickOff } from "./offcourt";
 
@@ -117,7 +117,7 @@ async function countMentions(d: Deps, s: Named, start: string, d14: string, R: R
 
 // ---------- positions ----------
 interface Pos { id: number; item: number; speaker: string; facet: string; polarity: string; basis: string; centrality: string; act: string; words: number; summary: string; d: string; seg: number; quote: string; role: string; entity: string; relayed: string | null; tier: number; score: number }
-const POS_SQL = (vis: string) => `SELECT p.id, p.item_id item, p.speaker, p.facet, p.polarity, p.polarity_basis basis, p.centrality, p.speech_act act, p.word_count words, p.summary, substr(p.said_at,1,10) d, q.segment_id seg, q.quote, pe.role, pe.entity, CASE p.holder_kind WHEN 'source' THEN COALESCE(p.holder, p.attributed_source) ELSE NULL END relayed
+const POS_SQL = (vis: string) => `SELECT p.id, p.item_id item, p.speaker, p.facet, p.polarity, p.polarity_basis basis, p.centrality, p.speech_act act, p.word_count words, ${saidSummary()} summary, substr(p.said_at,1,10) d, q.segment_id seg, q.quote, pe.role, pe.entity, CASE p.holder_kind WHEN 'source' THEN COALESCE(p.holder, p.attributed_source) ELSE NULL END relayed
   FROM position_entities pe JOIN positions p ON p.id = pe.position_id JOIN items i ON i.id = p.item_id JOIN position_quotes q ON q.position_id = p.id AND q.role = 'thesis' WHERE p.variant = 'main' AND p.status != 'held' AND ${vis}`;
 const BY_TOPIC: Record<Topic, RegExp> = { iq: /eval|scheme|defen|offen|rotation|coach|lineup|shoot|shot|role|outlook|perform|identity|develop|rebound|pass/i, trade_cap: /trade|contract|cap|roster|front_office|draft|value/i, insider: /injur|status|rumor|report|trade_market/i, off_court: /owner|media|league|officiat|business|lottery|schedule|tank/i, analytics: /shoot|shot|eval|perform|effic|offen|defen/i };
 /** The one skill a player ranking is about, or null for "best players". Without it, each candidate came with takes on anything (Dec 23 2026: a defense ranking had October words on Kessler, praised the day before). */
@@ -346,7 +346,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
 
 /** What each passage says and who it is about, from the extracted positions: at most four per passage, the main ones first. */
 export async function inShort(d: Pick<Deps, "qk">, segs: number[]): Promise<Map<number, string>> {
-  const rows = segs.length ? await d.qk(`SELECT q.segment_id seg, po.summary s, (SELECT group_concat(e.entity, ', ') FROM position_entities e WHERE e.position_id = po.id AND e.role = 'primary') e FROM position_quotes q JOIN positions po ON po.id = q.position_id WHERE q.role = 'thesis' AND po.status != 'held' AND po.variant = 'main' AND q.segment_id IN (SELECT value FROM json_each(?)) GROUP BY q.segment_id, po.id ORDER BY q.segment_id, CASE po.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, po.id`, [JSON.stringify(segs)]) : [];
+  const rows = segs.length ? await d.qk(`SELECT q.segment_id seg, ${saidSummary("po")} s, (SELECT group_concat(e.entity, ', ') FROM position_entities e WHERE e.position_id = po.id AND e.role = 'primary') e FROM position_quotes q JOIN positions po ON po.id = q.position_id WHERE q.role = 'thesis' AND po.status != 'held' AND po.variant = 'main' AND q.segment_id IN (SELECT value FROM json_each(?)) GROUP BY q.segment_id, po.id ORDER BY q.segment_id, CASE po.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, po.id`, [JSON.stringify(segs)]) : [];
   const by = new Map<number, string[]>();
   for (const r of rows) { const a = by.get(Number(r.seg)) ?? []; if (a.length < 4) a.push(`${r.s}${r.e ? ` (about ${r.e})` : ""}`); by.set(Number(r.seg), a); }
   return new Map([...by].map(([k, a]) => [k, a.join(" | ")]));

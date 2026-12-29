@@ -5,6 +5,7 @@
  *
  * jobs_settings: game_story = on (everyone sees it), preview (written, shown only with ?story=1) or off. game_story_run = <event id> writes one game now.
  */
+import { saidSummary } from "./kbnames";
 import type { Env } from "./ingest";
 import { aiOf } from "./spend";
 import { getSetting, setSetting } from "./jobs";
@@ -16,7 +17,7 @@ import { gameText } from "./gamenotes";
 import { parsePlays, sources, stints, type Ev, type HA, type PlayerBase } from "./livewhy";
 import { isSponsorRead } from "./kbtools";
 import { noReaders } from "./answerwriter";
-import { costOf, readChat, WRITERS } from "./writertest";
+import { costOf, readChat, WRITERS } from "./writers";
 import { queryTeam } from "../stats/src/teamquery";
 import { readQuotes } from "../stats/src/quotes";
 
@@ -136,7 +137,7 @@ async function clipsFor(env: Env, r: GameReport): Promise<Clip[]> {
 async function viewsBefore(env: Env, r: GameReport): Promise<Clip[]> {
   const iq = await iqRatings(env), out: Clip[] = [], tip = r.start.slice(0, 10), from = new Date(Date.parse(r.start) - 16 * 86400_000).toISOString().slice(0, 10);
   for (const s of ["away", "home"] as const) {
-    const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.summary, p.conviction, substr(p.said_at,1,10) said, sc.name show, i.url FROM position_entities e JOIN positions p ON p.id = e.position_id JOIN items i ON i.id = p.item_id JOIN sources sc ON sc.id = i.source_id
+    const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, ${saidSummary()} summary, p.conviction, substr(p.said_at,1,10) said, sc.name show, i.url FROM position_entities e JOIN positions p ON p.id = e.position_id JOIN items i ON i.id = p.item_id JOIN sources sc ON sc.id = i.source_id
       WHERE e.entity = ? AND e.role = 'primary' AND p.variant = 'main' AND p.status != 'held' AND p.speech_act = 'genuine' AND p.centrality = 'central' AND ${await visibleCond(env, "i")} AND p.said_at >= ? AND p.said_at < ? AND p.facet NOT LIKE '%trade%' AND p.facet NOT LIKE '%contract%' ORDER BY p.said_at DESC LIMIT 60`).bind(r[s].name.toLowerCase(), from, tip).all<any>()).results;
     const seen = new Map<string, number>(); let k = 0;
     for (const x of rows) { const rated = iq(x.speaker), w = personKey(x.speaker); if ((rated !== "Gold" && rated !== "Expert") || (seen.get(w) ?? 0) >= 2) continue; seen.set(w, (seen.get(w) ?? 0) + 1);

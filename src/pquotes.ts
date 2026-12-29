@@ -13,7 +13,7 @@ import { gameLine } from "./gamenotes";
 import type { GameReport } from "./gamereport";
 import { getSetting } from "./jobs";
 import { sourceLink } from "./kbnames";
-import { costOf } from "./writertest";
+import { costOf } from "./writers";
 
 export interface PlayerQuote { text: string; who: string; about: string; url: string; source: string }
 /** One place a quote was said: the words as saved, cut where our own saving joined two parts, and what the article says around them. */

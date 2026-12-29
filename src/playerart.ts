@@ -2,15 +2,15 @@
  * Our own drawings of players: a calm cut-paper poster, head and shoulders, in the colors of the team he is on today (Daston's pick "Posters", Dec 28 2026, over signature moves and
  * comic faces; his ask: "stylized branding of players... We should develop our own similar"). The only home of a player's picture: anything that shows one calls `poster`.
  * A picture holds no team: its background and jersey are clear, and the two colors are drawn behind it from `team`, so a trade needs no new drawing. Pass the team from `players.team_espn_id`.
+ * Since Dec 29 2026 these are the second set (his "Yes, all 65 live"): the same look, redrawn richer from each man's current photo.
  * No picture, no stand-in: `poster` gives "" and the row has to look finished without one. Never a league or team logo, a number, a grin or a frown: the same picture stands beside an injury.
  * A new player: look at his current ESPN photo (never copy or trace one), draw him with the words in the project notes (player-art), then run scripts/playerart.py.
  */
 import { onWhite } from "./gameline";
-import { BIG } from "./playerart.big";
 import { ART } from "./playerart.data";
 
-/** Raise it when a picture changes: phones keep each one for a year. */
-const ART_V = 1, PATH = /^\/f\/player-(\d+)(-big)?-(\d+)\.webp$/;
+/** Raise it when a picture changes, then run the script: phones keep each one for a year. The files are in public/f and Cloudflare serves them itself, without this Worker and without a login: they say nothing about who is looking. */
+const ART_V = 2;
 export const artPath = (pid: number, big = false) => `/f/player-${pid}${big ? "-big" : ""}-${ART_V}.webp`;
 
 /** [behind him, his jersey] by ESPN team id. Picked by eye from each team's own colors: light enough behind black hair, and the two far enough apart. No white jersey: on a white page it eats the bottom of the circle. */
@@ -24,6 +24,11 @@ export const POSTER_COLORS: Record<string, [back: string, jersey: string]> = {
 /** Someone without a team: no team's color. */
 const NO_TEAM: [string, string] = ["#dfe4ea", "#5b6472"];
 
+/** The jersey's trim: a darker shade of the jersey, or a lighter one when it is nearly black. */
+const trim = (jersey: string) => { const c = [1, 3, 5].map((i) => parseInt(jersey.slice(i, i + 2), 16)), dark = c[0] + c[1] + c[2] <= 120; return "#" + c.map((v) => (dark ? v + 34 : Math.round(v * 0.68)).toString(16).padStart(2, "0")).join(""); };
+/** What both sizes share: his jersey in the team's color, and him over it. */
+const drawn = (pid: number, jersey: string, big: boolean) => `<path d="${ART[pid][0]}" fill="${jersey}"/><path d="${ART[pid][1]}" fill="${trim(jersey)}"/><image href="${artPath(pid, big)}" width="100" height="100"/>`;
+
 /** How many players have one. */
 export const POSTERS = Object.keys(ART).length;
 export const hasPoster = (pid: number | null | undefined) => pid != null && Object.hasOwn(ART, pid);
@@ -31,7 +36,7 @@ export const hasPoster = (pid: number | null | undefined) => pid != null && Obje
 export function poster(p: { pid: number | null | undefined; team: string | number | null | undefined }, size: number, round = true, close = false): string {
   if (!hasPoster(p.pid)) return "";
   const [back, jersey] = POSTER_COLORS[String(p.team ?? "")] ?? NO_TEAM;
-  return `<svg class="pl" viewBox="${close ? "10 7 80 80" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none;padding:0;border-top:0" aria-hidden="true"><path d="${ART[p.pid!][0]}" fill="${jersey}"/><image href="${artPath(p.pid!)}" width="100" height="100"/></svg>`;
+  return `<svg class="pl" viewBox="${close ? "5 2 90 90" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none;padding:0;border-top:0" aria-hidden="true">${drawn(p.pid!, jersey, false)}</svg>`;
 }
 
 /**
@@ -45,10 +50,4 @@ export function heroColors(team: string | number | null | undefined): { back: st
 }
 /** The same picture drawn large, with nothing behind it: it stands on the block of color. `gray`: he is hurt (his pick over a faded one). "" when he has none. */
 export const standing = (pid: number | null | undefined, jersey: string, size: number, gray = false): string =>
-  hasPoster(pid) ? `<svg class="st${gray ? " hurt" : ""}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true"><path d="${ART[pid!][0]}" fill="${jersey}"/><image href="${artPath(pid!, true)}" width="100" height="100"/></svg>` : "";
-
-/** The picture itself, open without a login like the icon: it says nothing about who is looking. */
-export function artFile(path: string): Response | null {
-  const m = PATH.exec(path), pid = Number(m?.[1]); if (!m || Number(m[3]) !== ART_V || !hasPoster(pid)) return null;
-  return new Response(Uint8Array.from(atob(m[2] ? BIG[pid] : ART[pid][1]), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/webp", "cache-control": "public, max-age=31536000, immutable" } });
-}
+  hasPoster(pid) ? `<svg class="st${gray ? " hurt" : ""}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${drawn(pid!, jersey, true)}</svg>` : "";

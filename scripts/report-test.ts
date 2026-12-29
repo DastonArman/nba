@@ -215,6 +215,8 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     const j = copy(inputs); for (const tm of j.espn.boxscore.teams) for (const st of tm.statistics) if (st.name === "turnoverPoints") st.displayValue = "71";
     for (const p of j.espn.plays.filter((p: any) => /Bad Pass|Lost Ball|Turnover/i.test(p.type?.text ?? "") && String(p.team?.id) === r.away.id)) p.team.id = r.home.id; // one side gets every turnover, so there is a turnover reason to read
     const to = buildReport(j, 0).why!.rows.find((q) => q.key === "to"); ok(to && /71/.test(to.sub), `the reasons use the box score's points off turnovers (${to?.sub})`);
+    const live = copy(j.espn), st = live.header.competitions[0].status; st.type.state = "in"; st.type.name = "STATUS_IN_PROGRESS"; st.period = 4; st.displayClock = "0:30"; // the same game with 30 seconds left
+    const on = parseSummary(live, new Map()), said = on.why!.rows.find((q) => q.key === "to"); ok(on.state === "in" && on.teams!.home.offTo === 71 && said && /71/.test(said.sub), `during a game too: the reasons and the table give one number (${said?.sub})`);
   }
   { // against the stats database's own copy of the box score
     const c = world(390); await reportTick(c.env, night, fetcher); const add = (pts: number) => { c.stats.exec("DELETE FROM snapshots WHERE split = '" + ID + "'; DELETE FROM stat_rows"); c.stats.exec(`INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (9001,'espn','boxscore','2026-27','regular-season','${ID}','2026-12-24','2026-12-24T05:00:00Z','u',1,'ok')`);
