@@ -14,15 +14,16 @@ import type { Env } from "./ingest";
 import { playerHref, teamHref } from "./links";
 import { seasonOf } from "./live";
 import { hasPoster, poster } from "./playerart";
-import { day, readRankings, tiedStretch, type RankedTeam } from "./rankings";
+import { day, readRankings, type RankedTeam } from "./rankings";
+import { RANK_CSS, RANK_JS, rankLists } from "./ranklists";
 import { shortName } from "./shortnames";
+import { readNow, type TeamsNow } from "./teamsnow";
+import { readTitleOdds, type TitleOdds } from "./titleodds";
 import { esc, ICON, nav, page } from "./ui";
 
 const KEY = "stats:people", PEOPLE_V = 2, HOUR = 3600_000;
 /** How many players the list of best players holds. Who can be on it, and their places, follow the same rule as a player's own page (`regularMinutes`): one good week is not a season. */
 export const TOP = 25;
-/** How far a team's record has to be from its place before the row says so. */
-const PLACES = 5;
 
 export interface Best { pid: number; espn: string; name: string; abbr: string; team: string; /** points he adds per 100 possessions (EPM, Dunks & Threes) */ epm: number; /** his place among everyone with the minutes, the same as on his own page */ place: number }
 export interface People { v: number; at: string; season: string; /** the day the points-added numbers are from */ asOf: string | null; teams: [abbr: string, name: string][]; players: [espn: string, name: string, abbr: string][]; best: Best[]; /** how many players had the minutes */ of: number }
@@ -105,14 +106,12 @@ const nickOf = (full: string) => (/Trail Blazers$/.test(full) ? "Trail Blazers" 
 /** How a name is matched: small letters, no accents, dots or apostrophes, so "doncic", "pj" and "deaaron" all find their man. */
 export const plainKey = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.'’]/g, "");
 
-function teamsPart(d: Awaited<ReturnType<typeof readRankings>>): { html: string; reads: Record<string, string> } {
+function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | null, odds: TitleOdds | null): { html: string; reads: Record<string, string> } {
   if (!d?.teams.length) return { html: `<p>No rankings yet. They start once every team has played ten games, and fill in by themselves.</p>`, reads: {} };
-  const T = d.teams.filter((t): t is Mapped => t.off !== null && t.def !== null && typeof t.o === "number" && typeof t.d === "number"), whole = T.length === 30, tied = tiedStretch(d.teams);
+  const T = d.teams.filter((t): t is Mapped => t.off !== null && t.def !== null && typeof t.o === "number" && typeof t.d === "number"), whole = T.length === 30;
   const reads = whole ? Object.fromEntries(T.map((t) => [t.abbr, readOf(t)])) : {};
   const map = whole ? `<p class="ms" id="ms" aria-live="polite">${readOf(T[0])}</p><div class="mp" id="mp">${STRIP_WIDTHS.map((w) => drawMap(T, w, T[0].abbr)).join("")}</div><p class="sub mk">Points per 100 possessions${d.statsAsOf ? `, through ${day(new Date(Date.parse(d.statsAsOf) - 86400_000).toISOString().slice(0, 10))}` : ""}. A square is 5 points. Tap a team to read it.</p>` : "";
-  const row = (t: RankedTeam) => `${tied?.from === t.place ? `<tr class="tie"><td colspan="4">#${tied.from} to #${tied.to} are close. Their order is a rough guess.</td></tr>` : ""}<tr><td>${placeMark(t.place)}</td><td><a href="${teamHref(t.abbr)}"><b>${dotOf(readable(t.color))}${esc(t.name)}</b><small>${esc(t.record)}${Math.abs(t.byRecord - t.place) >= PLACES ? `<br>#${t.byRecord} by record` : ""}</small></a></td><td>${t.off === null ? "" : placeMark(t.off)}</td><td>${t.def === null ? "" : placeMark(t.def)}</td></tr>`;
-  return { reads, html: `${map}<div class="hr"><h2>All 30</h2><span>Through ${day(d.through)}</span></div>${d.behind ? `<p class="warn">The latest games aren’t counted yet, so this is out of date.</p>` : ""}
-<table class="tt"><thead><tr><th>Rank</th><th>Team</th><th>Offense</th><th>Defense</th></tr></thead><tbody>${d.teams.map(row).join("")}</tbody></table><p class="sub ft">Ranked by scoring margin and opponent, not wins. Blowout minutes are left out.</p>` };
+  return { reads, html: map + rankLists(d, now, odds) };
 }
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
   if (!p?.best.length) return `<p>The list of the best players isn’t ready yet. It fills in by itself.</p>`;
@@ -122,16 +121,15 @@ function playersPart(p: People | null, teamOf: (abbr: string) => { name: string;
 
 const CSS = `h1{margin-bottom:12px}#sb[hidden],.pn[hidden],.fr[hidden]{display:none}
 .fd{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px;border-radius:14px;background:var(--pale);color:var(--mut)}.fd svg{flex:none}.fd input{all:unset;flex:1;min-width:0;height:48px;font:inherit;font-size:17px;color:var(--fg)}.fd input::placeholder{color:var(--mut)}.fd:focus-within{outline:2px solid var(--fg)}.fd input::-webkit-search-cancel-button{display:none}
-.fr{margin-top:6px;min-height:60vh}.fr a{display:flex;align-items:center;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none;font-size:17px;font-weight:600}.fr a:active,.tt a:active,.bps a:active{opacity:.55}.fr small{margin-left:auto;padding-left:10px;font-weight:400;font-size:14px;color:var(--mut);white-space:nowrap}.fr p{color:var(--mut);margin:14px 0}
+.fr{margin-top:6px;min-height:60vh}.fr a{display:flex;align-items:center;min-height:52px;border-bottom:1px solid var(--line);text-decoration:none;font-size:17px;font-weight:600}.fr a:active,.bps a:active{opacity:.55}.fr small{margin-left:auto;padding-left:10px;font-weight:400;font-size:14px;color:var(--mut);white-space:nowrap}.fr p{color:var(--mut);margin:14px 0}
 .td{width:11px;height:11px;border-radius:6px;flex:none;display:inline-block;margin-right:8px}
 ${MARK_CSS}
 .sw{margin:14px 0 18px}.sw button{flex:1}
 .ms{margin:0 0 8px;min-height:56px}.ms a{display:inline-block;text-decoration:none;font-size:19px;line-height:26px}.ms a b:after{content:" ›";color:var(--mut);font-weight:400}.ms span{display:block;white-space:nowrap;color:var(--mut);font-size:15px}.ms .pl{margin:0 4px 0 8px}.ms span .pl:first-child{margin-left:0}.mk{font-size:14px;margin:8px 0 0}
 .hr{display:flex;align-items:baseline;gap:10px;margin:28px 0 6px}.hr h2{margin:0}.hr span{color:var(--mut);font-size:15px}
-.tt{table-layout:fixed}.tt th{font-size:14px;padding:8px 0}.tt th:nth-child(1){width:56px}.tt th:nth-child(n+3){width:68px;text-align:center}.tt td{padding:0;vertical-align:middle}.tt td:nth-child(n+3){text-align:center}.tt td a{display:block;padding:8px 0;text-decoration:none}.tt td a b{font-size:17px;font-weight:600;display:flex;align-items:center}.tt small{display:block;margin-left:19px;font-size:14px;color:var(--mut)}.tt .tie td{padding:14px 0 10px;font-size:15px;color:var(--mut)}
 .ft{font-size:14px;margin-top:16px}.bh{font-size:14px;margin:0 0 6px}
 .bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:17px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}.np{width:40px;flex:none}
-${MAP_CSS}`;
+${MAP_CSS}${RANK_CSS}`;
 
 /** Every listener is on something the page owns, so leaving the page ends it (src/app.ts). A tap moves nothing: the switch, the box and the line over the map all keep their place. */
 const script = (find: [key: string, name: string, under: string, color: string, href: string][], reads: Record<string, string>) => `{const F=${JSON.stringify(find)},S=${JSON.stringify(reads)},$=i=>document.getElementById(i),q=$("fq"),r=$("fr"),b=$("sb");
@@ -143,15 +141,15 @@ const sw=[...b.querySelectorAll(".sw button")],pn=[...b.querySelectorAll(".pn")]
 const mp=$("mp"),ms=$("ms");if(mp)mp.addEventListener("click",e=>{let best=null,d=1e9;for(const g of mp.querySelectorAll("g[data-a]")){const c=g.lastElementChild.getBoundingClientRect();if(!c.width)continue;const k=Math.hypot(c.x+c.width/2-e.clientX,c.y+c.height/2-e.clientY);if(k<d){d=k;best=g.dataset.a}}
 if(!best||!S[best])return;for(const g of mp.querySelectorAll("g[data-a]"))g.classList.toggle("on",g.dataset.a===best);ms.innerHTML=S[best]})}`;
 
-export function statsHtml(d: Awaited<ReturnType<typeof readRankings>>, p: People | null): Response {
+export function statsHtml(d: Awaited<ReturnType<typeof readRankings>>, p: People | null, now: TeamsNow | null = null, odds: TitleOdds | null = null): Response {
   const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []);
   const teamOf = (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" });
   const names = p?.teams ?? [...ranked.values()].map((t) => [t.abbr, t.name] as [string, string]);
   const find: Parameters<typeof script>[0] = [...names.map(([abbr, name]) => { const t = teamOf(abbr); return [plainKey(`${name} ${t.name} ${abbr}`), name, "Team", t.color, teamHref(abbr)] as [string, string, string, string, string]; }),
     ...(p?.players ?? []).map(([espn, name, abbr]) => { const t = teamOf(abbr), short = shortName(name); return [plainKey(short === name ? name : `${name} ${short}`), name, t.name, t.color, playerHref(espn)] as [string, string, string, string, string]; })];
-  const teams = teamsPart(d);
+  const teams = teamsPart(d, now, odds);
   return page("Stats", `${nav("stats")}<h1>Stats</h1><label class="fd">${ICON.find}<input type="search" id="fq" placeholder="Player or team" aria-label="Find a player or team" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label><div class="fr" id="fr" hidden></div>
 <div id="sb"><div class="sg sw" role="group" aria-label="Teams or players"><button type="button" aria-pressed="true"><span>Teams</span></button><button type="button" aria-pressed="false"><span>Players</span></button></div>
-<div class="pn">${teams.html}</div><div class="pn" hidden>${playersPart(p, teamOf)}</div></div>`, { css: CSS, script: script(find, teams.reads), about: "Every team and player, and how the league stands" });
+<div class="pn">${teams.html}</div><div class="pn" hidden>${playersPart(p, teamOf)}</div></div>`, { css: CSS, script: script(find, teams.reads) + RANK_JS, about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p] = await Promise.all([readRankings(env, now), readPeople(env, now)]); return statsHtml(d, p); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, men, odds] = await Promise.all([readRankings(env, now), readPeople(env, now), readNow(env, now), readTitleOdds(env, now)]); return statsHtml(d, p, men, odds); };
