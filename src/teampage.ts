@@ -98,7 +98,7 @@ export function renderTeam(v: TeamView): string {
   const next = v.next ? (v.next.href ? `<a href="${v.next.href}">${typo(v.next.text)}</a>` : typo(v.next.text)) : "", men = v.men.filter((m) => m.played >= Math.min(3, v.games.length) && m.played).slice(0, 10);
   const places = r ? three([[r.place, "overall", `#${r.byRecord} by record`], ...(r.off && r.def ? ([[r.off, "offense", "of 30"], [r.def, "defense", "of 30"]] as [number, string, string][]) : [])], 30) : "";
   const table = seasonTable({ names: STATS.map((s) => s[1]), kinds: ["Place", "Number"], seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , , pct]) => { const x = s.m.s[k]; return x ? { mark: placeMark(x[1], s.m.of), val: val(x[0], pct) } : null; }) })) });
-  return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/rankings" })}
+  return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/stats" })}
 ${places}${m ? skillsHtml(m, breakRows(v.breaks, v.abbr)) : ""}
 ${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => `<tr><td><a href="${playerHref(m.espn)}">${typo(m.name)}${m.status ? ` <em>${m.status.word}</em>` : ""}${m.best ? `<small>Best at ${m.best}</small>` : ""}</a></td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`).join("")}</table>` : ""}${table}${gamePicker(teamGameStats(v, c.back))}`;
 }
@@ -107,5 +107,5 @@ const CSS = `.hero.tm{height:auto}.trio{display:grid;margin:14px -18px 0;padding
 export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: STRIP_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + CSS + clockCss(v.id), script: POSTER_JS + OVER_JS });
 export async function teamPage(env: Env, abbr: string, now = new Date()): Promise<Response> {
   const v = await teamView(env, abbr.toUpperCase(), now);
-  return v ? teamHtml(v) : emptyPage("Not found", `${nav("none")}<h1>There’s no such team</h1><p class="sub">Pick one from the <a href="/rankings">team rankings</a>.</p>`);
+  return v ? teamHtml(v) : emptyPage("Not found", `${nav("none")}<h1>There’s no such team</h1><p class="sub">Pick one in <a href="/stats">Stats</a>.</p>`);
 }

@@ -11,7 +11,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const dir = process.argv[2] ?? "/tmp/tap-pages", file = (n) => readFileSync(`${dir}/${n}.html`, "utf8");
 const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^>]*>(?:(?!<\/a>)[\s\S])*<\/a>)?<section class="last"/.exec(h)[1];
-const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/rankings": file("rankings"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
+const P = { "/": file("home"), "/news": file("news"), "/ask": file("ask"), "/stats": file("stats"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
 let grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false;
 const server = createServer((req, res) => {

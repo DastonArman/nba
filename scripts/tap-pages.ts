@@ -52,7 +52,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     lastnight: await nightPage(env, "2026-12-26", false, "daston"),
     homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best), last, "2026-12-27"),
     homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), last, "2026-12-24"),
-    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), last, "2026-12-27", `<a class="nx rl" href="/rankings"><b>Team rankings</b><span>›</span></a>`),
+    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston"), last, "2026-12-27"),
     finished: game(done, renderRead(read, done, false)), live: game(live, renderRead(read, done, false), askBox(factsOf(inputs.espn, live, new Map()))),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, startFrom(askFixture()), [{ qid: 3, question: "Why did the rockets lose today" }, { qid: 2, question: "why did the rockets lose today?" }, { qid: 1, question: "how have the rockets changed this season?" }]), answer: questionPage([run], budget, "Daston"),
     brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS }),

@@ -94,5 +94,5 @@ ${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.sh
 export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + ".big{margin-top:32px}" + clockCss(v.team?.id ?? null), script: POSTER_JS + OVER_JS });
 export async function playerPage(env: Env, espnId: string, now = new Date()): Promise<Response> {
   const v = await playerView(env, espnId, now);
-  return v ? playerHtml(v) : emptyPage("Not found", `${nav("none")}<h1>We don’t know this player</h1><p class="sub">Find him on his team’s page, from the <a href="/rankings">team rankings</a>.</p>`);
+  return v ? playerHtml(v) : emptyPage("Not found", `${nav("none")}<h1>We don’t know this player</h1><p class="sub">Find him on his team’s page, or type his name in <a href="/stats">Stats</a>.</p>`);
 }
