@@ -18,7 +18,7 @@ import { hasPoster, poster, POSTERS } from "./playerart";
 import { shortNames } from "./shortnames";
 import { esc } from "./ui";
 
-type Box = Pick<PlayerLine, "pts" | "fgm" | "fga" | "ftm" | "fta" | "oreb" | "reb" | "ast" | "stl" | "blk" | "pf" | "to">;
+export type Box = Pick<PlayerLine, "pts" | "fgm" | "fga" | "ftm" | "fta" | "oreb" | "reb" | "ast" | "stl" | "blk" | "pf" | "to">;
 /** Hollinger's game score: https://www.basketball-reference.com/about/glossary.html */
 export const gameScore = (p: Box): number => p.pts + 0.4 * p.fgm - 0.7 * p.fga - 0.4 * (p.fta - p.ftm) + 0.7 * p.oreb + 0.3 * (p.reb - p.oreb) + p.stl + 0.7 * p.ast + 0.7 * p.blk - 0.4 * p.pf - p.to;
 
@@ -115,10 +115,10 @@ export async function bestOf(env: Env, night: string, reports: GameReport[]): Pr
   return r?.b ? section("Best performances", JSON.parse(r.b), new Map(reports.map((g) => [g.id, g])), JSON.parse(r.f ?? "{}")) : "";
 }
 /** The five best so far, from the games home has just read. A finished game still saved the old way has no steals or blocks and is left out until it is reworked. */
-export function bestTonight(games: LiveGame[], { by, faces }: { by: Seen; faces: Faces }, now: Date): string {
+export function bestTonight(games: LiveGame[], { by, faces }: { by: Seen; faces: Faces }, now: Date, /** every game of the night is finished */ over = false): string {
   const on = games.filter((g) => g.state !== "pre").flatMap((g) => g.players.filter((p) => p.min > 0 && Number.isFinite(p.stl + p.blk + p.oreb)).map((p) => ({ id: p.id, game: g.id, gs: gameScore(p), share: g.state === "in" ? elapsedFrac(g.period, g.clock) : 1 })));
   const late = +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now), when = late >= 17 || late < 6 ? "tonight" : "today";
-  return section(`Best so far ${when}`, bestFive(on, by), new Map(games.map((g) => [g.id, g])), faces);
+  return section(over ? "Best performances" : `Best so far ${when}`, bestFive(on, by), new Map(games.map((g) => [g.id, g])), faces);
 }
 
 export const BEST_CSS = `${DOTS_CSS}.bf{margin-top:34px}.bf h2.gh{margin:0;padding-bottom:8px;min-height:0;border-bottom:2px solid var(--fg)}.bf p{color:var(--mut);font-size:14px;line-height:1.4;margin:10px 0 0}

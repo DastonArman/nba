@@ -113,6 +113,8 @@ export async function getEvidence(env: Env, a: Record<string, any>, withCoverage
   const order = [...fused, ...entityList.filter((id) => !fused.includes(id))];
   const pById = new Map<number, any>(passageHits.map((h) => [h.segment_id, h]));
   const posMeta = new Map(specs.map((s) => [s.seg, s.pos]));
+  // one daily show can fill a search by itself: 20 of 37 hits on a Rockets question were one show's game recaps (Dec 29 2026)
+  const perShow = Math.floor(+a.per_show || 0), shows = new Map<string, number>();
   const hits: any[] = [], seen = new Set<number>();
   for (const id of order) {
     if (hits.length >= limit) break;
@@ -120,6 +122,7 @@ export async function getEvidence(env: Env, a: Record<string, any>, withCoverage
     const p = pById.get(id), ph = posHits.get(id);
     const h: Hit | undefined = p ? { segment_id: id, text: p.text, speaker: p.speaker, probably: p.probably, show: p.show, episode: p.episode, published: p.published, link: p.link, relaying: p.relaying, turn_chars: p.turn_chars } : ph;
     if (!h || !String(h.text).trim()) continue;
+    if (perShow) { const n = shows.get(h.show) ?? 0; if (n >= perShow) continue; shows.set(h.show, n + 1); }
     seen.add(id);
     hits.push({ n: hits.length + 1, text: h.text, citation: cite(h), speaker: h.speaker, ...(h.probably ? { probably: true } : {}), show: h.show, episode: h.episode, published: h.published, link: h.link, segment_id: id, ...(p?.also_here ? { also_here: p.also_here } : {}), ...(h.relaying ? { relaying: h.relaying } : {}), ...(h.turn_chars > 1100 ? { excerpt_of_longer_turn: true } : {}), ...(posMeta.get(id) ? { position: posMeta.get(id) } : {}) });
   }
