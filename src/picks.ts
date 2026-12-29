@@ -4,7 +4,7 @@
  * Order of weight: how good both teams are tonight, whether it should be close, which stars are playing, then a little for who they follow.
  * The numbers come from src/teamrating.ts through the margins saved before tip (src/pregame.ts) and from src/stars.ts. The weights are set by hand: an estimate.
  */
-import type { GameRow, Side } from "./live";
+import { nightOf, type GameRow, type Side } from "./live";
 import { todaysStars, type Star } from "./stars";
 import type { Env } from "./ingest";
 import { nick } from "./rows";
@@ -74,9 +74,9 @@ export async function outlooks(db: D1Database, ids: string[]): Promise<Map<strin
 /** Everything a list of today's games needs: which are picks and why, each team's stars and whether they play, and who tapped what. `stars` is empty when the saved list is too old to trust. */
 /** Our pick as a reader sees it, the orange ball: chosen, good enough on its own (the best of a thin night isn't), and watchable in New York. A night with one game is judged on the game alone. `night` = how many games it has. */
 export function isOurs(g: GameRow, picks: Map<string, Pick> | undefined, night: number): boolean { const p = picks?.get(g.id); return !!p && (p.pick || night === 1) && p.score >= FLOOR && !tvChips(g).cantWatch; }
-export interface Today { picks: Map<string, Pick>; stars: Record<string, Star[]>; /** when ESPN's injury report was last read */ report: string | null; taps: Map<string, Record<string, Tap>>; /** home minus away as saved before tip; a game without one is missing */ margins: Map<string, number> }
+export interface Today { picks: Map<string, Pick>; stars: Record<string, Star[]>; /** when ESPN's injury report was last read */ report: string | null; taps: Map<string, Record<string, Tap>>; /** home minus away as saved before tip; a game without one is missing */ margins: Map<string, number>; /** games good enough to keep the night free for (src/week.ts) */ big?: Set<string>; /** a later night of the week: its games have no page yet */ ahead?: true }
 export async function todaysPicks(env: Env, games: GameRow[], now = new Date()): Promise<Today> {
-  const ids = games.map((g) => g.id), [s, o, l, taps] = await Promise.all([todaysStars(env, now), outlooks(env.DB, ids), learnedNow(env, ids), tapsOn(env, ids)]);
+  const ids = games.map((g) => g.id), [s, o, l, taps] = await Promise.all([todaysStars(env, now), outlooks(env.DB, ids), learnedNow(env, ids, nightOf(now)), tapsOn(env, ids)]);
   return { picks: pickGames(games, s?.teams ?? {}, o, l), stars: s?.teams ?? {}, report: s?.report ?? null, taps, margins: new Map([...o].map(([id, x]) => [id, x.margin])) };
 }
 /** The night as a tap finds it, kept so the learning later sees the same numbers. */

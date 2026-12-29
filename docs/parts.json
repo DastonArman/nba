@@ -123,6 +123,51 @@
    "tests": ["scripts/playerart-test.ts"]
   },
   {
+   "id": "week-ahead",
+   "name": "The week ahead: seven days on top of home, a ball under the nights to keep free",
+   "kind": "page",
+   "state": "not checked",
+   "checked": "2026-12-29",
+   "bar": 1,
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "Yes, start with mocks (card)",
+     "about": "add the week ahead: which nights are worth keeping free"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "2 Days on top (card)",
+     "about": "where it lives, over under tonight's games and its own page; as recommended"
+    }
+   ],
+   "proof": "Dec 29: the real week of Dec 29 to Jan 4 drawn by the real code at 390 and 320 px (balls on Tue, Thu, Sat, Sun). Every day and ball tapped twice in a browser: the row of days never moves, a day shows at once, a tap follows to the ball under its day. The line for a night worth keeping free (85 points) was tried on 66 past nights: about 3 of 7 with that day's injuries, 6 of 7 with everyone healthy, so at most the best 4 nights get a ball.",
+   "estimates": [
+    {
+     "what": "How good a night's best game must be (85 points) and the limit of 4 nights in 7 are set by hand",
+     "since": "2026-12-29"
+    },
+    {
+     "what": "Whether a man who is out today may be back on a later night is read from the words of ESPN's note, and then costs his team half",
+     "since": "2026-12-29"
+    },
+    {
+     "what": "A Knicks or Nets game on NBA TV counts as one he can watch in New York; no source confirms it",
+     "since": "2026-12-29"
+    }
+   ],
+   "next": "Compare what it said on Dec 29 with how those seven nights turned out, and whether hurt players came back when it left the door open.",
+   "files": [
+    "src/week.ts"
+   ],
+   "pages": [
+    "/api/live/week"
+   ],
+   "tests": [
+    "scripts/week-test.ts"
+   ]
+  },
+  {
    "id": "board",
    "name": "Home: today's games, in time order before the first tip, then by what to watch and what is unexpected",
    "kind": "page",
