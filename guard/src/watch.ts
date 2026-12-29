@@ -6,6 +6,8 @@ import { sha } from "./dump";
 const REPEAT_MS = 3 * 864e5, SEEN_MS = 7 * 864e5, H = 3600e3, SITE = "https://dastonarman.com/";
 /** Uncaught errors are mailed at once. An error the code caught and logged is mailed the third time in a day: one-off network blips are not news. */
 const TIMES = { crash: 1, logged: 3 };
+/** A script error on Daston's or Deanna's phone (src/phone.ts): always a bug of ours, so it is mailed the first time. */
+const PHONE = /^On a phone, /;
 export interface Problem { key: string; text: string; detail?: string }
 interface State { open: Record<string, { sent: number; text: string }>; errors: Record<string, number>; siteBad: number; weekly: string }
 
@@ -19,7 +21,7 @@ export async function tail(events: TraceItem[], env: Env): Promise<void> {
   for (const e of events) {
     const found: { crash: boolean; text: string }[] = e.exceptions.map((x) => ({ crash: true, text: `${x.name}: ${x.message}` }));
     if (/^exceeded/.test(e.outcome)) found.push({ crash: true, text: e.outcome === "exceededMemory" ? "ran out of memory" : "ran out of processing time" });
-    for (const l of e.logs) if (l.level === "error") found.push({ crash: false, text: [l.message].flat().map(plain).join(" ") });
+    for (const l of e.logs) if (l.level === "error") { const text = [l.message].flat().map(plain).join(" "); found.push({ crash: PHONE.test(text), text }); }
     for (const f of found) {
       const id = (await sha(`${e.scriptName} ${kind(f.text)}`)).slice(0, 16), k = `${day}/${id}`, n = (recent.get(k) ?? 0) + 1;
       if (n > TIMES.logged) continue;
@@ -40,7 +42,7 @@ async function newErrors(env: Env, st: State, t: number): Promise<Problem[]> {
     if (t - (st.errors[id] ?? 0) < SEEN_MS) continue;
     const e = (await getJson<{ worker: string; crash: boolean; text: string }>(env.BACKUPS, keys[keys.length - 1]))!.v;
     if (keys.length < (e.crash ? TIMES.crash : TIMES.logged)) continue;
-    out.push({ key: `error:${id}`, text: `${e.worker === "nba-kb" ? "The site" : e.worker} ${e.crash ? "crashed on something" : "keeps failing at something"}: ${kind(e.text)}`, detail: e.text });
+    out.push({ key: `error:${id}`, text: PHONE.test(e.text) ? `A page broke on a phone. ${kind(e.text).replace(PHONE, "")}` : `${e.worker === "nba-kb" ? "The site" : e.worker} ${e.crash ? "crashed on something" : "keeps failing at something"}: ${kind(e.text)}`, detail: e.text });
   }
   return out;
 }

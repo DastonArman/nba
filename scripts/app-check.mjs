@@ -14,7 +14,7 @@ const board = (h) => /<div id="live"[^>]*>([\s\S]*?)<\/div>(?:<a class="nx rl"[^
 const P = { "/": file("home"), "/news": file("news"), "/offline": file("offline/index"), "/ask": file("ask"), "/stats": file("stats"), "/player/5041939": file("player"), "/team/det": file("team"), "/team/dal": file("teamtwo"), "/brief": file("brief"), "/history": file("answer").replace(/<main>[\s\S]*?<\/main>/, `<main><a class="back" href="/ask">Ask</a><form method="get" action="/history"><input type="text" name="q"><button>Search</button></form><a id="one" href="/q/1">One</a></main>`).replace(/<script data-page>[\s\S]*?<\/script>/, ""), "/q/1": file("answer") };
 const WEEK = JSON.parse(readFileSync(`${dir}/week.json`, "utf8"));
 const game = file("live").replace('data-src="x"', 'data-src="/api/live/game/1"');
-let noweek = false, grow = "", asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, extra = "", posts = [];
+let noweek = false, grow = "", told = [], asks = [], hits = [], taps = [], build = "v1", down = false, signedOut = false, finish = null, slow = 0, script = null, icon = false, worker = "", hang = false, extra = "", posts = [];
 const server = createServer((req, res) => {
   const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy(); if (hang) return;
   const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...more }); res.end(body); };
@@ -24,6 +24,7 @@ const server = createServer((req, res) => {
   if (path === "/f/mark.png") return send("x", "image/png");
   if (path === "/api/live/board") return send(extra + (WEEK[u.searchParams.get("day")] ?? board(P["/"])), "text/html", { "x-build": build });
   if (path.startsWith("/api/live/game/")) return send(/<div id="live"[^>]*>([\s\S]*?)<\/div><\/main>/.exec(game)[1].replace(/<p class="src">/, `${grow}$&`), "text/html", { "x-build": build });
+  if (path === "/api/phone") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { told.push(JSON.parse(b)); res.writeHead(204); res.end(); }); }
   if (path === "/api/taps") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { taps.push(JSON.parse(b)); send("{}", "application/json"); }); }
   if (path === "/api/live/ask") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { asks.push(JSON.parse(b)); setTimeout(() => send(JSON.stringify({ html: `<p class="aq">${asks.at(-1).q}</p><p class="ab">An answer.</p><ul class="al"><li>A point.</li></ul>` }), "application/json"), 150); }); }
   if (path === "/api/chat") return send(`{"rid":"r"}`, "application/json");
@@ -353,6 +354,15 @@ const tests = {
   async "a newer version or a sign-in page"() {
     const t = await visit(), { p } = t; build = "newer"; await t.tab("News"); await p.waitForFunction(() => window.same === undefined); ok(await t.at("/news"), "a newer version loads in full"); await p.evaluate(() => { window.same = true; });
     signedOut = true; await t.tab("Ask"); await p.waitForSelector("#signin"); ok(true, "a sign-in page shows"); await t.done();
+  },
+  async "what a phone reports"() {
+    told = []; const t = await visit("/", { motion: true }), { p } = t, errors = () => told.filter((x) => x.error), times = () => told.flatMap((x) => x.times ?? []), away = (h) => p.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, h);
+    slow = 300; await p.locator('main a[href^="/game/"]').first().click(); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.waitForTimeout(700); slow = 0; await p.click("main .back"); await t.at("/"); await p.waitForTimeout(500);
+    ok(!told.length, "nothing is sent while the app is in use", JSON.stringify(told)); await away(true); await p.waitForTimeout(150);
+    ok(times().length === 1 && /^\/game\/\d+$/.test(times()[0][0]) && times()[0][1] >= 300 && times()[0][1] < 2500, "putting it away sends how long the game took to open, and not the page that was still there", JSON.stringify(told)); await away(false);
+    told = []; slow = 300; await p.locator('main a[href^="/game/"]').first().click(); await away(true); await away(false); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.waitForTimeout(500); slow = 0; await away(true); await p.waitForTimeout(100); ok(!times().length, "a page that opened while the app was away isn't timed", JSON.stringify(told)); await away(false);
+    ok(!errors().length && !t.errors.length, "no error so far"); await p.evaluate(() => { for (let i = 0; i < 3; i++) setTimeout(() => { null.x; }, 0); Promise.reject(new Error("a promise")); Promise.reject(new TypeError("Load failed")); fetch("/api/x", { signal: AbortSignal.abort() }); }); await p.waitForTimeout(300);
+    ok(errors().length === 2 && errors().some((x) => /^TypeError: /.test(x.error)) && errors().some((x) => x.error === "Error: a promise") && errors().every((x) => x.page.startsWith("/game/") && x.build === "v1" && x.at !== undefined), "each script error is told once, with the page and the version; no signal is not one", JSON.stringify(told)); await p.context().close();
   },
   async "quick thumbs"() {
     const t = await visit("/", { motion: true }), { p } = t; for (let i = 0; i < 12; i++) await p.evaluate((i) => document.querySelectorAll(".tabs a")[[1, 2, 0][i % 3]].click(), i); await p.evaluate(() => document.querySelectorAll(".tabs a")[1].click());

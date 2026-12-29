@@ -18,6 +18,7 @@ Backs up every database each night, and mails when something breaks. It is its o
 `src/watch.ts`, every 10 minutes. One email when something new breaks, a reminder every 3 days while it lasts, and one line on Mondays so silence is never mistaken for health.
 
 - **Errors:** the other Workers name this one in `tail_consumers`, so it sees what they log. A crash is mailed at once; an error that was caught and logged (`caught()` in `src/log.ts`) the third time in a day. The same error is not mailed again for 7 days.
+- **Phones:** a script error on Daston's or Deanna's phone (`src/phone.ts`) is mailed the first time. Visitors' errors come as one fixed line; the details are in the site's logs.
 - **The site's own checks:** every alert in `kb_report` `watch:latest`. Add new checks there (`src/kbwatch.ts`), not here.
 - **What only an outsider can see:** the site does not answer, its schedule stopped, a backup is late.
 

@@ -39,7 +39,7 @@
     "test:gameline": "esbuild scripts/gameline-test.ts --bundle --platform=node --outfile=/tmp/gameline-test.cjs --log-level=error && node --no-warnings /tmp/gameline-test.cjs",
     "check:taps": "node scripts/page-checks.mjs taps",
     "test:preview": "node scripts/preview-test.mjs",
-    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre playersfirst titleodds teamsnow injurycost charts brief briefoff sync names report share story nuggets chatmd preview spend visitor watchdog kbreply kbrefill bigstories stuck ytwatch news ask pquotes gameline picks surprise gamenow gamewidget week alerts gameask rotation breaks gameplan gamesheet shortnames rankings app playerart pages bestfive transcript parts; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
+    "test": "for t in contract glossary score answercheck playbook live answerpack writers livepre playersfirst titleodds teamsnow injurycost charts brief briefoff sync names report share story nuggets chatmd preview spend visitor watchdog kbreply kbrefill bigstories stuck ytwatch news ask pquotes gameline picks surprise gamenow gamewidget week alerts gameask rotation breaks gameplan gamesheet shortnames rankings app phone playerart pages bestfive transcript parts; do echo \"== $t\"; npm run -s test:$t || exit 1; done",
     "test:transcript": "esbuild scripts/transcript-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/transcript-test.cjs --log-level=error && node --no-warnings /tmp/transcript-test.cjs",
     "test:pages": "esbuild scripts/pages-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/pages-test.cjs --log-level=error && node --no-warnings /tmp/pages-test.cjs",
     "test:app": "esbuild scripts/app-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/app-test.cjs --log-level=error && node --no-warnings /tmp/app-test.cjs",
@@ -65,6 +65,7 @@
     "test:story": "esbuild scripts/story-test.ts --bundle --platform=node --outfile=/tmp/story-test.cjs --log-level=error && node --no-warnings /tmp/story-test.cjs",
     "test:briefoff": "esbuild scripts/briefoff-test.ts --bundle --platform=node --outfile=/tmp/briefoff-test.cjs --log-level=error && node --no-warnings /tmp/briefoff-test.cjs",
     "test:shortnames": "esbuild scripts/shortnames-test.ts --bundle --platform=node --outfile=/tmp/shortnames-test.cjs --log-level=error && node --no-warnings /tmp/shortnames-test.cjs",
+    "test:phone": "esbuild scripts/phone-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/phone-test.cjs --log-level=error && node --no-warnings /tmp/phone-test.cjs",
     "test:charts": "esbuild scripts/charts-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/charts-test.cjs --log-level=error && node --no-warnings /tmp/charts-test.cjs",
     "test:brief": "esbuild scripts/brief-test.ts --bundle --platform=node --outfile=/tmp/brief-test.cjs --log-level=error && node --no-warnings /tmp/brief-test.cjs"
   },
