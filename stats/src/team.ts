@@ -28,10 +28,10 @@ async function resolveTeams(db: D1Database, rows: TeamRow[], now: string) {
 }
 
 /** Team + Opponent totals. Contract: the Opponent table's points must match the Team table's OpponentPoints (within 1.5%), so the two tables are one consistent view. */
-export async function runPbpTeams(env: { DB: D1Database }, getJson: (u: string) => Promise<any>, o: { season: string; seasonType: "Regular Season" | "Playoffs" }, now = new Date().toISOString()) {
+export async function runPbpTeams(env: { DB: D1Database }, getJson: (u: string) => Promise<any>, o: { season: string; seasonType: "Regular Season" | "Playoffs"; /** a season that is over is kept apart: the brief, the rankings and the daily retry all ask when `team_totals` was last read */ past?: boolean }, now = new Date().toISOString()) {
   const db = env.DB, phase = phaseOf(o.seasonType);
   const url = (t: string) => PBP + "/get-totals/nba?Season=" + o.season + "&SeasonType=" + encodeURIComponent(o.seasonType) + "&Type=" + t;
-  const key = { source: "pbpstats", dataset: "team_totals", season: o.season, phase, split: "team", url: url("Team") };
+  const key = { source: "pbpstats", dataset: o.past ? PAST_TEAMS : "team_totals", season: o.season, phase, split: "team", url: url("Team") };
   try {
     const team = parseTeams(await getJson(url("Team"))), opp = parseTeams(await getJson(url("Opponent")));
     if (team.length < 20 || opp.length !== team.length) throw new Error("contract: team rows " + team.length + " / opponent rows " + opp.length);
@@ -50,6 +50,16 @@ export async function runPbpTeams(env: { DB: D1Database }, getJson: (u: string) 
     const b = await storeRows(db, { ...key, split: "opponent", url: url("Opponent"), asOf }, mk(opp), now, opp.length, "team");
     return { ok: true, teams: team.length, resolved: rs.map.size, skipped: rs.skipped, changed: a.changed + b.changed };
   } catch (e: any) { await rejectSnapshot(db, key, now, String(e.message)); return { ok: false, error: String(e.message) }; }
+}
+
+/** Team totals of the seasons before this one, for a team's table by season. */
+export const PAST_TEAMS = "team_totals_past";
+/** Past seasons not saved yet, newest first: two requests each. One that failed three times today waits for tomorrow. */
+export async function fillPastTeams(env: { DB: D1Database }, getJson: (u: string) => Promise<any>, seasons: string[], max = 5, gapMs = 2000, now = new Date()) {
+  const q = (status: string, since: string) => env.DB.prepare("SELECT season, COUNT(*) n FROM snapshots WHERE source='pbpstats' AND dataset=? AND split='team' AND status=? AND fetched_at>=? GROUP BY season").bind(PAST_TEAMS, status, since).all<{ season: string; n: number }>();
+  const ok = new Set((await q("ok", "")).results.map((r) => r.season)), bad = new Map((await q("rejected", new Date(now.getTime() - 86400_000).toISOString())).results.map((r) => [r.season, r.n])), out: unknown[] = [];
+  for (const season of [...seasons].reverse().filter((s) => !ok.has(s) && (bad.get(s) ?? 0) < 3).slice(0, max)) { out.push({ season, ...(await runPbpTeams(env, getJson, { season, seasonType: "Regular Season", past: true }, now.toISOString())) }); if (gapMs) await new Promise((r) => setTimeout(r, gapMs)); }
+  return out;
 }
 
 export const LINEUP_MIN_POSS = 100;

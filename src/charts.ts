@@ -185,6 +185,16 @@ export const TREND_CSS = `.ls.tr{margin:0}.tr text{paint-order:stroke;stroke:#ff
 /** The five colors of a percentile, 20 points each, from cold to hot: dark blue, light blue, gray, light orange, orange. */
 export const HEAT = ["#2b6cb0", "#9cc3e6", "#d3d7de", "#f6b27a", "#de5a12"];
 export const percentColor = (p: number) => HEAT[Math.max(0, Math.min(4, Math.floor(p / 20)))];
+const inkOn = (p: number) => (p < 20 ? "#fff" : "#0c1220");
+/**
+ * Three kinds of number, three looks, everywhere (Daston, Dec 29 2026: "How can we be more clear when someone sees a number it is a percentile or absolute value?").
+ * A percentile is always "97th" on its color (his pick over "Top 3%" and a circle). A place is always "#8" on its color (`placeMark`). A real number is plain ink with its unit, never on a color.
+ * Where percentiles first appear on a page, one line above them says what they mean: readers took "13th" for a place without it.
+ */
+export const pctMark = (p: number): string => `<b class="pl" style="background:${percentColor(p)};color:${inkOn(p)}">${nth(p)}<span class="vh"> percentile</span></b>`;
+/** 1 is best. `of`: how many teams or players. */
+export const placeMark = (n: number, of = 30): string => { const p = Math.round((100 * (of - n)) / Math.max(1, of - 1)); return `<b class="pl" style="background:${percentColor(p)};color:${inkOn(p)}">#${n}</b>`; };
+export const MARK_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pl{display:inline-block;box-sizing:border-box;flex:none;min-width:44px;text-align:center;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}.rd .pl{font-size:20px;padding:12px 8px;min-width:64px;border-radius:10px}`;
 export const SHOT_AREAS = ["At the rim", "Short twos", "Long twos", "Threes"];
 const hexagon = (x: number, y: number, r: number) => { const n = (v: number) => String(+v.toFixed(2)); return `M${[0, 1, 2, 3, 4, 5].map((i) => { const t = Math.PI / 6 + (i * Math.PI) / 3; return `${n(x + r * Math.cos(t))} ${n(y + r * Math.sin(t))}`; }).join("L")}Z`; };
 
@@ -208,8 +218,8 @@ function shotRows(m: ShotMap, W: number): string {
   const gap = small ? 12 : 20, L = small ? 76 : 84, G = (W - L - gap) / 2, B = L + G + gap, tail = textWidth("100%", 15) + 2, H = 44, top = 62; g += text(L, 50, "Share of shots", ' class="h"') + text(B, 50, small ? "Pts per shot" : "Points per shot", ' class="h"');
   const cell = (x: number, y: number, p: number | null, v: string) => {
     if (p === null) { g += text(x, y + 27, "too few shots"); return; }
-    const R = x + G - tail, X = (q: number) => x + 6 + (q / 100) * (R - x - 12), at = X(p), mid = X(50), Y = y + 30, c = percentColor(p), half = textWidth(String(p), 14, 700) / 2;
-    g += `<path class="tk" d="M${n(x + 2)} ${Y}H${n(R - 2)}"/><path class="md" d="M${n(mid)} ${Y - 8}V${Y + 8}"/><path stroke="${c}" stroke-width="6" d="M${n(mid)} ${Y}H${n(at)}"/><circle cx="${n(at)}" cy="${Y}" r="7" fill="${c}"/>` + text(Math.max(x + half, Math.min(R - half, at)), Y - 12, String(p), ' class="p" text-anchor="middle"') + text(x + G, Y + 5, v, `${END} class="v"`);
+    const R = x + G - tail, X = (q: number) => x + 6 + (q / 100) * (R - x - 12), at = X(p), mid = X(50), Y = y + 30, c = percentColor(p), half = textWidth(nth(p), 14, 700) / 2;
+    g += `<path class="tk" d="M${n(x + 2)} ${Y}H${n(R - 2)}"/><path class="md" d="M${n(mid)} ${Y - 8}V${Y + 8}"/><path stroke="${c}" stroke-width="6" d="M${n(mid)} ${Y}H${n(at)}"/><circle cx="${n(at)}" cy="${Y}" r="7" fill="${c}"/>` + text(Math.max(x + half, Math.min(R - half, at)), Y - 12, nth(p), ' class="p" text-anchor="middle"') + text(x + G, Y + 5, v, `${END} class="v"`);
   };
   m.areas.forEach((a, i) => { const y = top + i * H; g += `<path class="ru" d="M0 ${y}H${W}"/>` + text(0, y + 30, SHOT_AREAS[i], small ? ' class="a s"' : ' class="a"'); cell(L, y, a.share.p, `${a.share.n}%`); cell(B, y, a.pps?.p ?? null, a.pps?.n.toFixed(2) ?? ""); });
   return `<svg viewBox="0 0 ${W} ${top + 4 * H}" role="img" aria-label="${esc(shotsSaid(m))}">${g}</svg>`;

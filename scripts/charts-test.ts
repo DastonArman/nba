@@ -82,7 +82,7 @@ for (const { name, map } of [...P, { name: "lowest", map: edge(0, 0.55) }, { nam
 ok(P.length === 6 && !off.size, `every player and size is clean: ${[...off].slice(0, 6).join(" | ")}`);
 ok([0, 19, 20, 39, 40, 59, 60, 79, 80, 100].map((p) => HEAT.indexOf(percentColor(p))).join() === "0,0,1,1,2,2,3,3,4,4", "five colors, 20 points each");
 const gi = put(tables(man("Giannis"))[2]).map((x) => x.s), gm = man("Giannis");
-ok(["61%", "93", "1.50", "89", "too few shots"].every((x) => gi.includes(x)), `Giannis: percentiles, plain numbers, and no rank from ten threes: ${gi.join(" / ")}`);
+ok(["61%", "93rd", "1.50", "89th", "too few shots"].every((x) => gi.includes(x)), `Giannis: percentiles, plain numbers, and no rank from ten threes: ${gi.join(" / ")}`);
 ok((shotChart(gm).match(/<path class="hx"/g) ?? []).length === 5 && (shotChart(gm).match(/M-?[\d.]+ -?[\d.]+L/g) ?? []).length >= gm.hex.split(/[ |]/).length, "every saved spot is drawn");
 ok(shotTitle("Giannis", gm) === "Giannis takes a bigger share of his shots at the rim than 93% of players" && shotTitle("Giannis", gm, { k: "pps" }) === "Giannis at the rim: more points per shot than 89% of players", `the title says what stands out: ${shotTitle("Giannis", gm)}`);
 ok(shotTitle("X", edge(100, 1.5), { k: "pps" }) === "X at the rim: more points per shot than almost every player" && /smaller share.*than almost every player$/.test(shotTitle("X", edge(0, 1), { k: "share" })), "never better than 100% of players");
