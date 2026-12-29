@@ -28,7 +28,7 @@ export function parseSeasons(html: string, season: string): Record<string, Dpm> 
 
 const TABLE = "CREATE TABLE IF NOT EXISTS darko_past (player_id INTEGER PRIMARY KEY, read_in TEXT NOT NULL, read_at TEXT NOT NULL, data TEXT, note TEXT)"; // as in migrations/0014_darko_past.sql
 /** Players on a team now who played before this season and weren't read yet, those with the most games first. Slowly: about 450 pages, once a season. One that failed waits a day, and three failures with nothing read stop the day's work. */
-export async function fillDarkoPast(env: { DB: D1Database }, getText: (u: string) => Promise<string>, season: string, max = 12, gapMs = 1500, now = new Date()) {
+export async function fillDarkoPast(env: { DB: D1Database }, getText: (u: string) => Promise<string>, season: string, max = 30, gapMs = 1500, now = new Date()) {
   const db = env.DB, at = now.toISOString(), since = new Date(now.getTime() - 86400_000).toISOString(); await db.prepare(TABLE).run();
   const day = await db.prepare("SELECT SUM(note IS NULL) ok, SUM(note IS NOT NULL) bad FROM darko_past WHERE read_at >= ?").bind(since).first<{ ok: number; bad: number }>(); let ok = day?.ok ?? 0, bad = day?.bad ?? 0;
   const men = (await db.prepare(`SELECT p.player_id pid, p.nba_id nba FROM players p LEFT JOIN darko_past d ON d.player_id = p.player_id LEFT JOIN season_marks m ON m.player_id = p.player_id AND m.season = ?1
