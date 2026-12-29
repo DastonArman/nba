@@ -30,6 +30,7 @@ import { searchClaims, searchSegments } from "./contract";
 import { recordFact, expireClaims, type FactIn } from "./claims";
 import { adminPage } from "./admin";
 import { partsPage } from "./partslist";
+import { offlineFile } from "./offline";
 import { oauthRoutes } from "./oauth";
 import { enqueue, getSetting, setSetting, status as jobStatus, tick as jobTick, HANDLERS } from "./jobs";
 import { KB_HANDLER, REFILL_HANDLER, KB_DDL, advance as kbAdvance, kbReport } from "./kb";
@@ -253,7 +254,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     if (url.pathname === FONT_PATH) return fontFile();
-    const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) : null; if (af) return af;
+    const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? (await offlineFile(env, url.pathname)) : null; if (af) return af;
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");

@@ -1,6 +1,6 @@
 /**
  * Sends one alert to one iPhone. Apple's web push needs no company in between and costs nothing: the alert is encrypted for that phone (RFC 8291), signed with our own key (RFC 8292) and
- * posted to the address the phone gave us. It is a "declarative" push (webkit.org, iOS 18.4 and later): the phone shows it by itself, so the site needs no service worker.
+ * posted to the address the phone gave us. It is a "declarative" push (webkit.org, iOS 18.4 and later): the phone shows it by itself, so no service worker takes part: the one the site has (src/offline.ts) only keeps pages for when there is no signal.
  * What an iPhone won't do for a web app: buttons on the alert, or replacing an earlier one. So an alert is sent once and says what was true then; TTL drops it if the phone was off.
  */
 import type { Env } from "./ingest";

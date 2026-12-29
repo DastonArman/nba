@@ -4,6 +4,7 @@ import { appFile, CARD_PATH, iconPath, launchLinks, manifest, MANIFEST_PATH, TAB
 import { askPage, historyPage, questionPage, sharedPage } from "../src/chatui";
 import { GAME_JS, gameLink, homeHtml, POLL } from "../src/live";
 import { MOTION_CSS, MOTION_JS } from "../src/motion";
+import { NO_WORKER, offlineFile, offlinePage, WORKER, WORKER_PATH } from "../src/offline";
 import { newsHtml } from "../src/news";
 import { statsHtml } from "../src/statspage";
 import { playerHtml, type PlayerView } from "../src/playerpage";
@@ -61,6 +62,12 @@ const run = { id: 1, qid: 1, user_id: "daston", team: null, question: "Why?", mo
   ok(/display-mode:standalone\)\{#clock\{[^}]*\}@supports\(animation-timeline:scroll\(\)\)\{#clock:after\{[^}]*background:inherit;pointer-events:none/.test(gh), "its lower edge fades in the page's own color, on the home screen only, and never takes a tap");
   ok(!loose(MOTION_JS).length && !/<\/script/i.test(MOTION_JS) && !/infinite/.test(MOTION_CSS + MOTION_JS) && MOTION_JS.includes("prefers-reduced-motion"), "small animations run once, leave nothing running, and are off with Reduce Motion");
   ok(!/<\/script/i.test(APP_JS), "the page kept for no signal can't end the script it sits in");
+  // opening with no signal (src/offline.ts; how it behaves: npm run check:app)
+  const env = (v: string | null) => ({ DB: { prepare: () => ({ first: async () => { if (v === "broken") throw Error("no database"); return v && { value: v }; } }) } }) as any, sw = async (v: string | null) => (await offlineFile(env(v), WORKER_PATH))!;
+  for (const [k, js] of [["the no-signal worker", WORKER], ["the one that switches it off", NO_WORKER]] as const) { try { new Function("self", js); ok(true, ""); } catch (e) { ok(false, `${k} can't be read: ${e}`); } ok(!/addEventListener\("(push|notification)|unregister|pushManager/.test(js), `${k} takes no part in alerts`); }
+  ok((await (await sw(null)).text()) === WORKER && (await (await sw("off")).text()) === NO_WORKER && (await (await sw("broken")).text()) === WORKER && (await sw(null)).headers.get("cache-control") === "no-cache", "it is on unless switched off, and a phone always asks for the newest");
+  const lost = await offlinePage().text(); ok(lost.includes("data-off") && lost.includes('class="lz"') && !/Daston|Deanna/.test(lost), "the page for one that was never saved has nothing private on it");
+  for (const [k, h] of [["home", await (await homeHtml("<div></div>", "", "")).text()]] as const) ok(h.includes("<!--live--><div></div><!--/live-->"), `${k}: marks the part that renews itself`);
   // Lion moving (src/lionlive.ts)
   const lionJs = /<script data-page>([\s\S]*?)<\/script>/.exec(gh)?.[1] ?? "", homeJs = await (await homeHtml("<div></div>", "", "")).text();
   ok(lionJs.startsWith("app.run(") && lionJs.includes(LION_JS) && homeJs.includes(LION_JS) && !loose(LION_JS).length && !/<\/script/i.test(LION_JS), "she moves on a page that draws her and on home, inside app.run, and stops with the page");

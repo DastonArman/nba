@@ -47,6 +47,39 @@
    ]
   },
   {
+   "id": "offline",
+   "name": "Opening the app without a signal: Home, News and opened games as last seen",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "3A. Last seen + its time (card)",
+     "about": "what the home screen app opens to with no signal, over Lion asleep with Try again (kept for pages never opened)"
+    }
+   ],
+   "proof": "In Chromium at 390 px, with the real worker and the site cut off: Home, News and a game opened before come up with the time, home as its last 20-second update left it; yesterday's says so; the line goes and nothing jumps when the signal is back; a site that doesn't answer gives way after 4 seconds; a new version shows on the next opening; signing in or out forgets every page; a sign-in page is never kept; the off switch empties the phone. Never yet seen on a real iPhone, where a worker and the alerts share one subscription (webkit.org).",
+   "estimates": [
+    {
+     "what": "4 seconds before the saved page is shown: set by hand, from the slowest 1% of openings taking 1.8 seconds",
+     "since": "2026-12-29"
+    }
+   ],
+   "pages": [
+    "/sw.js",
+    "/offline"
+   ],
+   "next": "On his iPhone: open in airplane mode from the icon, and see that an alert still arrives. Then compare how long opening takes with before (0.42 seconds in the middle, Dec 22 to 29).",
+   "files": [
+    "src/offline.ts"
+   ],
+   "tests": [
+    "scripts/app-test.ts",
+    "scripts/app-check.mjs"
+   ]
+  },
+  {
    "id": "app",
    "name": "App feel: home screen icon, full screen, no reloads",
    "kind": "page",

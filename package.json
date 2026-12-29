@@ -42,7 +42,7 @@
     "test:transcript": "esbuild scripts/transcript-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/transcript-test.cjs --log-level=error && node --no-warnings /tmp/transcript-test.cjs",
     "test:pages": "esbuild scripts/pages-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/pages-test.cjs --log-level=error && node --no-warnings /tmp/pages-test.cjs",
     "test:app": "esbuild scripts/app-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/app-test.cjs --log-level=error && node --no-warnings /tmp/app-test.cjs",
-    "check:app": "D=/tmp/tap-pages; npm run -s check:taps && node scripts/app-check.mjs $D",
+    "check:app": "D=/tmp/tap-pages; npm run -s check:taps && esbuild scripts/offline-print.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/offline-print.cjs --log-level=error && node /tmp/offline-print.cjs $D && node scripts/app-check.mjs $D",
     "test:picks": "esbuild scripts/picks-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/picks-test.cjs --log-level=error && node --no-warnings /tmp/picks-test.cjs",
     "test:bestfive": "esbuild scripts/bestfive-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/bestfive-test.cjs --log-level=error && node --no-warnings /tmp/bestfive-test.cjs",
     "test:surprise": "esbuild scripts/surprise-test.ts --bundle --platform=node --external:cloudflare:workers --outfile=/tmp/surprise-test.cjs --log-level=error && node --no-warnings /tmp/surprise-test.cjs",
