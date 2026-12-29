@@ -8,7 +8,7 @@
  * and what is above it must stay. A button that does one thing and goes away ("Go deeper") has nothing to undo. Skipped: the "12s ago" clock, links, disabled buttons, buttons that send a form, and ones that open the slide-up card, which covers the page on purpose.
  */
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { launch } from "./browser.mjs";
+import { launch, open as visit } from "./browser.mjs";
 
 /** Runs in the page. `window.__tap` numbers the controls, takes a picture of where every element is, and says what the control's state is. */
 const setup = () => {
@@ -21,9 +21,10 @@ const setup = () => {
     count: () => list().length,
     info: (i) => { const e = list()[i]; return e && { label: label(e), kind: kind(e), state: state(e) }; },
     /** scrolls it to the middle, or as low as a thumb can still reach it, and gives the point to tap */
-    place: (i, low) => {
+    place: async (i, low) => {
       const e = list()[i], mid = () => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, hits = () => { const p = mid(), t = document.elementFromPoint(p.x, p.y); return t && e.contains(t); };
       for (let y = low ? innerHeight - 6 : innerHeight / 2; y > 0; y -= 6) { scrollBy({ top: mid().y - y, behavior: "instant" }); if (hits()) break; if (!low) y -= 30; }
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // a bar that answers the scroll does so a frame later, more on a busy machine
       const p = mid(); before = where(); window.__el = e; return hits() ? p : null;
     },
     /** what is not where it was. `all` = everything counts; otherwise only the control and what ended above it */
@@ -45,7 +46,7 @@ if (!pages.length) { console.log("Give it a page."); process.exit(2); }
 const browser = await launch(), found = new Map(); let taps = 0;
 await Promise.all([320, 390].flatMap((width) => pages.map(async (p) => {
   const page = await browser.newPage({ viewport: { width, height: 740 }, hasTouch: true, reducedMotion: "reduce" }), url = /^https?:/.test(p) ? p : pathToFileURL(p).href;
-  const open = async () => { await page.goto(url); await page.evaluate(() => document.fonts.ready); await page.evaluate(setup); };
+  const open = async () => { await visit(page, url); await page.evaluate(setup); };
   await open(); const n = await page.evaluate(() => __tap.count());
   for (let i = 0; i < n; i++) for (const low of [false, true]) {
     const c = await page.evaluate((i) => __tap.info(i), i); if (!c) continue; if (!(await page.evaluate(([i, low]) => __tap.place(i, low), [i, low]))) continue; await page.waitForTimeout(50); // a bar that answers the scroll is there before the tap, so it is not the tap that moved it

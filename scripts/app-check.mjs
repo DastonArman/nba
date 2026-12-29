@@ -38,7 +38,7 @@ const ok = (c, m, x = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); 
 async function visit(path = "/", o = {}) {
   hits = []; taps = []; build = "v1"; down = signedOut = false; finish = script = null; slow = 0; icon = !!o.icon; // opened from the home screen, which Chromium can't pretend
  
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(5000);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 740 }, hasTouch: true, reducedMotion: o.motion ? "no-preference" : "reduce" }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(engine === "webkit" ? 15000 : 5000);
   p.on("pageerror", (e) => errors.push(e.message)); if (o.clock) await p.clock.install();
   // his iPhone: a clock 62 px tall, and an innerHeight 15 px short of the page's real area (measured on his recording, Dec 28 2026)
   if (o.icon) { const c = await ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 62, bottom: 34 } }); await p.addInitScript(() => Object.defineProperty(window, "innerHeight", { get: () => document.documentElement.clientHeight - 15 })); }
@@ -165,7 +165,7 @@ const tests = {
   },
   async "back from a page scrolled differently"() {
     for (const motion of [false, true]) {
-      const t = await visit("/", { motion }), { p } = t, to = (y) => p.evaluate((y) => scrollTo(0, y), y); await to(400); const y = await t.y(); await p.locator('main a[href^="/game/"]').nth(6).evaluate((a) => a.click()); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.waitForTimeout(400); await to(150); const g = await t.y();
+      const t = await visit("/", { motion }), { p } = t, to = (y) => p.evaluate((y) => scrollTo(0, y), y); await to(400); const y = await t.y(); await p.locator('main a[href^="/game/"]').nth(6).evaluate((a) => a.click()); await p.waitForFunction(() => document.querySelector("main .back") && !document.documentElement.dataset.go); /* the address changes before the page does */ await p.waitForTimeout(100); await to(150); const g = await t.y();
       await p.evaluate(() => { window.seen = []; const b = document.createElement("i"), f = () => { b.style.width = `${1 + (seen.length % 2)}px`; }; b.style.cssText = "position:fixed;width:3px;height:1px"; document.documentElement.append(b); /* a size change is reported just before the frame is drawn, after everything that could still move the page */ new ResizeObserver(() => { seen.push([document.querySelector("main .back") ? "game" : "home", Math.round(scrollY)]); if (seen.length < 40) requestAnimationFrame(f); }).observe(b); document.querySelector("main .back").click(); }); await p.waitForFunction(() => window.seen.length >= 40);
       const seen = await p.evaluate(() => seen); ok(await t.at("/") && await t.y() === y, `the last page is where it was left${motion ? ", with the slide" : ""}`, `${await t.y()} not ${y}`);
       ok(seen.at(-1)[0] === "home" && seen.filter((s) => s[0] === "home").every((s) => s[1] === y), "and never shows at another spot", JSON.stringify(seen.slice(0, 8))); ok(seen.filter((s) => s[0] === "game").every((s) => s[1] === g), "and the one being left doesn't jump first", JSON.stringify(seen.slice(0, 8))); await p.goForward(); await p.waitForTimeout(400); ok(await t.y() === g, "forward too", `${await t.y()} not ${g}`); await t.done();

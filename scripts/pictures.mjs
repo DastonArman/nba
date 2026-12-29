@@ -7,7 +7,7 @@
  */
 import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { engine, launch } from "./browser.mjs";
+import { engine, launch, open } from "./browser.mjs";
 import { names, servePages } from "./pages-server.mjs";
 
 const WIDTH = 390, AT = +(process.env.DRAW_NOW || Date.now());
@@ -19,7 +19,7 @@ async function shoot(browser, dir) {
   await Promise.all(Array.from({ length: 4 }, async () => {
     const ctx = await browser.newContext({ viewport: { width: WIDTH, height: 844 }, reducedMotion: "reduce" });
     while (next < list.length) {
-      const f = list[next++], p = await ctx.newPage(); await p.clock.setFixedTime(AT); await p.goto(`${site.base}/${f}`); await p.addStyleTag({ content: ".nav{position:static!important}" }); await p.evaluate(() => document.fonts.ready); // the bar would hide what lies under it: at the end it is seen, and so is the rest
+      const f = list[next++], p = await ctx.newPage(); await p.clock.setFixedTime(AT); await open(p, `${site.base}/${f}`); await p.addStyleTag({ content: ".nav{position:static!important}" }); // the bar would hide what lies under it: at the end it is seen, and so is the rest
       await p.evaluate(() => Promise.all([...document.images].map((i) => { i.loading = "eager"; return i.decode().catch(() => {}); }))); await p.waitForTimeout(150);
       out.set(f.replace(".html", ""), await p.screenshot({ fullPage: true, animations: "disabled", caret: "hide" })); await p.close();
     }

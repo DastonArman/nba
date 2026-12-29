@@ -5,7 +5,7 @@
  * Needs Playwright with Chromium. Text inside a drawing, text only a screen reader gets, and a bar fixed over scrolling text, don't count.
  */
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { launch } from "./browser.mjs";
+import { launch, open } from "./browser.mjs";
 
 const find = () => {
   const out = [], bits = [], w = document.documentElement.clientWidth;
@@ -32,7 +32,7 @@ if (!pages.length) { console.log("Give it a page."); process.exit(2); }
 const browser = await launch(); let bad = 0;
 for (const width of [320, 390]) {
   const page = await browser.newPage({ viewport: { width, height: 844 } });
-  for (const p of pages) { await page.goto(/^https?:/.test(p) ? p : pathToFileURL(p).href); await page.evaluate(() => document.fonts.ready); const hits = await page.evaluate(find); bad += hits.length; for (const h of hits) console.log(`${width}px ${p.split("/").pop()}: ${h}`); }
+  for (const p of pages) { await open(page, /^https?:/.test(p) ? p : pathToFileURL(p).href); const hits = await page.evaluate(find); bad += hits.length; for (const h of hits) console.log(`${width}px ${p.split("/").pop()}: ${h}`); }
   await page.close();
 }
 await browser.close();
