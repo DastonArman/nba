@@ -956,6 +956,56 @@
    "proof": "Dec 29: run on the real database, 478 games in about a second. On the 12 games of Dec 27, given the men who really played, it picked the same favorite as today's margin in 11, 2 points apart on average."
   },
   {
+   "id": "award-odds",
+   "name": "Season awards: who is favored and how it moved",
+   "kind": "page",
+   "state": "not checked",
+   "checked": "2026-12-29",
+   "bar": 1,
+   "estimates": [
+    {
+     "what": "Before Dec 29 2026 there are at most seven days, from prices articles printed: often only the favorites, sometimes another book. The line between them is straight because nobody has the days between. Their chances use one usual cut (1.14), measured on six whole lists of Dec 18",
+     "since": "2026-12-29",
+     "ends": "Every day from Dec 29 on is DraftKings' whole list"
+    }
+   ],
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "One more feature area Deanna was interested in was current rankings/predictions for all end of season awards and their implied probabilities so she can track over time",
+     "about": "the ask"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "1 One row each (card)",
+     "about": "the look, over a graph each and one award at a time"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Although I don't need to show Oct comparison as default on main view",
+     "about": "the list"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Daily, through your Mac (card)",
+     "about": "the source, over weekly articles"
+    }
+   ],
+   "next": "ESPN's list had no Defensive Player or Clutch Player odds on Dec 29: see whether they come back. Once a month of daily lines is in, look at whether a held thumb on the graph should read a day.",
+   "alarm": "Watchdog key award_odds_late: two days without odds from the Mac",
+   "files": [
+    "src/awards.ts",
+    "src/awardseed.ts"
+   ],
+   "pages": [
+    "/award",
+    "/api/ingest-awards"
+   ],
+   "tests": [
+    "scripts/awards-test.ts"
+   ]
+  },
+  {
    "id": "title-odds",
    "name": "Title chances from the betting line",
    "kind": "data",
