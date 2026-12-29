@@ -56,3 +56,10 @@ export const ENDS: readonly (readonly [name: string, means: string, offense: Tea
 /** A name you can tap: the slide-up card says what it measures, and the real number when there is one. Safe HTML. */
 export const nameTap = (x: Named, real = ""): string => opens("nmb", esc(x[0]), esc(x[0]), `<p>${esc(x[1])}</p>${real ? `<p><b>${esc(real)}</b></p>` : ""}`);
 export const NAME_CSS = ".nmb{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-width:0;min-height:44px;display:flex;align-items:center;text-align:left;font-size:16px;line-height:1.25;color:var(--fg)}.nmb:active{opacity:.55}.nmb:focus-visible{outline:2px solid var(--fg);outline-offset:-2px;border-radius:6px}";
+
+/** A center's rim defense (src/rim.ts): on his page, and the list's columns under two headings that say whose number it is (his pick "Opponents / His own", Dec 29 2026, after "The league table titles aren't clear tho"). */
+const SITS = "Ranked by how much lower it is than when he sits.";
+export const RIM_NAMES = {
+  pts: ["Opp. rim points", `Points opponents score right at the basket with him on the floor, per 100 possessions. ${SITS}`], att: [`Opp. rim attempts`, `Shots opponents take right at the basket with him on the floor, per 100 possessions. ${SITS}`], fg: [OPP(RIM), `The share of opponents’ shots right at the basket that go in with him on the floor. ${SITS}`],
+  blk: ["Rim shots blocked", "The share of opponents’ shots right at the basket he blocks."], foul: ["Rim fouls", "Shooting fouls he commits right at the basket, per 75 possessions. Fewer is better."],
+} as const satisfies Record<"pts" | "att" | "fg" | "blk" | "foul", Named>;

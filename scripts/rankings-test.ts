@@ -6,7 +6,7 @@ import { FONT_PATH, fontFile } from "../src/font";
 import { STRIP_WIDTHS } from "../src/charts";
 import { notesOf, placed, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
 import { awardsNow } from "./award-world";
-import { buildPeople, mapSpots, peopleTick, plainKey, readPeople, playersHtml, smallMap, statsHtml, statsPage, teamsHtml, viewPage } from "../src/statspage";
+import { buildPeople, mapSpots, peopleTick, plainKey, readPeople, playersHtml, smallMap, statsHtml, statsPage, teamsHtml, viewPage, changedTile, rimTile } from "../src/statspage";
 import { listsOf, missing, returning } from "../src/ranklists";
 import { sideOn, teamRatings } from "../src/teamrating";
 import { visitorRoutes } from "../src/visitor";
@@ -156,7 +156,7 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
     const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, data = process.argv[f + 2] ? JSON.parse(fs.readFileSync(process.argv[f + 2], "utf8")) : c;
     // beside the tab itself, its views: teams.html and players.html in the same folder
     const file = process.argv[f + 1], who = process.argv[f + 3] ? JSON.parse(fs.readFileSync(process.argv[f + 3], "utf8")) : people, put = async (name: string, r: Response) => fs.writeFileSync(name, (await r.text()).replaceAll(FONT_PATH, font));
-    await put(file, statsHtml(data, who, await awardsNow(), [{ title: "With and without", href: "/stats/with", pid: 244, without: 233, team: "13" }])); await put(file.replace(/[^/]+$/, "statsmore.html"), statsHtml(data, who, await awardsNow())); await put(file.replace(/[^/]+$/, "teams.html"), teamsHtml(data, ...made(data))); await put(file.replace(/[^/]+$/, "players.html"), playersHtml(data, who));
+    await put(file, statsHtml(data, who, await awardsNow(), [{ title: "With and without", href: "/stats/with", pid: 244, without: 233, team: "13" }], [...changedTile({ stories: [1] } as any), ...rimTile({} as any)])); await put(file.replace(/[^/]+$/, "statsmore.html"), statsHtml(data, who, await awardsNow())); await put(file.replace(/[^/]+$/, "teams.html"), teamsHtml(data, ...made(data))); await put(file.replace(/[^/]+$/, "players.html"), playersHtml(data, who));
   }
   console.log(fails ? `${fails} of ${n} failed` : `rankings: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();

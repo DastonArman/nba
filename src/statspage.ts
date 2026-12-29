@@ -16,6 +16,8 @@ import { AWARD_CSS, awardList, readAwards, type Awards } from "./awards";
 import { MARK_CSS, placeMark, STRIP_WIDTHS, textWidth, valueMark } from "./charts";
 import { readable } from "./gameline";
 import { readStories, type Stories } from "./pairstories";
+import { readChanged, type Changed } from "./changed";
+import { readRim, type Rim } from "./rim";
 import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
 import { playerHref, teamHref } from "./links";
@@ -176,6 +178,15 @@ export interface Story { title: string; href: string; pid: number; without: numb
 /** "With and without" (src/withpage.ts): the man its lead story is about, beside the teammate he plays without. */
 export const withTile = (d: Stories | null): Story[] => { const s = d?.stories.find((q) => q.b); return s ? [{ title: "With and without", href: "/stats/with", pid: s.a.pid, without: s.b!.pid, team: s.team }] : []; };
 
+/** A view that only needs its name and a picture. The pictures of these two are his to pick. */
+export interface Tile { title: string; href: string; picture: string }
+/** Last season on the left, this one on the right: one goes up, one goes down. */
+export const SLOPES = `<svg width="86" height="62" viewBox="0 0 86 62" aria-hidden="true" fill="none" stroke-linecap="round" stroke-width="5"><path d="M10 14L76 48" stroke="#8db9e4"/><path d="M10 48L76 14" stroke="#f0893c"/><g stroke="none"><circle cx="10" cy="14" r="7" fill="#8db9e4"/><circle cx="76" cy="48" r="7" fill="#8db9e4"/><circle cx="10" cy="48" r="7" fill="#f0893c"/><circle cx="76" cy="14" r="7" fill="#f0893c"/></g></svg>`;
+/** A hand over the rim. */
+export const RIM_HAND = `<svg width="80" height="66" viewBox="0 0 80 66" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 48l5 16M58 48l-5 16M34 49l3 15M46 49l-3 15M24 55l13 9M56 55l-13 9" stroke="#aab2be" stroke-width="2.2"/><path d="M27 26V14M34.500 24V8M42 24V7M49.500 26V12" stroke="#2a3140" stroke-width="6.400"/><path d="M57 32l5-7" stroke="#2a3140" stroke-width="6.400"/><path d="M24 26h29l4 5-5 12a5 5 0 0 1-5 3H31a6 6 0 0 1-6-5z" fill="#2a3140"/><path d="M16 48h48" stroke="#f0893c" stroke-width="6"/></svg>`;
+export const changedTile = (d: Changed | null, picture = SLOPES): Tile[] => (d?.stories.length ? [{ title: "Most changed", href: "/stats/changed", picture }] : []);
+export const rimTile = (d: Rim | null, picture = RIM_HAND): Tile[] => (d ? [{ title: "Rim defense", href: "/stats/rim", picture }] : []);
+
 type Ranked = Awaited<ReturnType<typeof readRankings>>;
 const teamsOf = (d: Ranked, p: People | null) => { const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []); return (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" }); };
 const tile = (href: string, title: string, picture: string) => `<a class="tl" href="${href}"><h2>${esc(title)}</h2><span>${picture}</span></a>`;
@@ -192,16 +203,16 @@ export function smallMap(d: Ranked): string {
 const TROPHY = `<svg width="62" height="62" viewBox="0 0 100 100" aria-hidden="true"><path d="M27 20H11c0 20 6 30 21 33M73 20h16c0 20-6 30-21 33" fill="none" stroke="#b98516" stroke-width="7"/><path d="M25 9h50c0 34-5 52-25 54C30 61 25 43 25 9z" fill="#e0ae36"/><path d="M50 9h25c0 34-5 52-25 54z" fill="#c89320" opacity=".56"/><path d="M33 16c0 18 2 29 8 36" fill="none" stroke="#f6dc92" stroke-width="5" stroke-linecap="round"/><path d="M45 62h10l3 15H42z" fill="#b98516"/><path d="M29 77h42v14H29z" fill="#2a3140"/><path d="M50 77h21v14H50z" fill="#1a202c"/></svg>`;
 
 /** The tab itself: the box, and a tile for each view: the main two, then the rest in pairs. */
-export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = null, stories: Story[] = []): Response {
+export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = null, stories: Story[] = [], more: Tile[] = []): Response {
   const ranked = d?.teams ?? [], teamOf = teamsOf(d, p), names = p?.teams ?? ranked.map((t) => [t.abbr, t.name] as [string, string]);
   const find: Parameters<typeof findJs>[0] = [...names.map(([abbr, name]) => { const t = teamOf(abbr); return [plainKey(`${name} ${t.name} ${abbr}`), name, "Team", t.color, teamHref(abbr)] as [string, string, string, string, string]; }),
     ...(p?.players ?? []).map(([espn, name, abbr]) => { const t = teamOf(abbr), short = shortName(name); return [plainKey(short === name ? name : `${name} ${short}`), name, t.name, t.color, playerHref(espn)] as [string, string, string, string, string]; })];
   const big = main("teams", ranked.length ? "All 30, offense and defense" : "Starts after ten games each", smallMap(d)) + main("players", p?.best.length ? "In order of EPM" : "Fills in by itself soon", p?.best.length ? faces(p.best.slice(0, 3)) : "");
-  const small = stories.map((s) => tile(s.href, s.title, faces([{ pid: s.pid, team: s.team }, { pid: s.without, team: s.team }]))).join("") + (awards ? tile(viewHref("awards"), VIEWS.awards, TROPHY) : "");
+  const small = stories.map((s) => tile(s.href, s.title, faces([{ pid: s.pid, team: s.team }, { pid: s.without, team: s.team }]))).join("") + (awards ? tile(viewHref("awards"), VIEWS.awards, TROPHY) : "") + more.map((t) => tile(t.href, t.title, t.picture)).join("");
   return page("Stats", `${nav("stats")}<h1>Stats</h1><label class="fd">${ICON.find}<input type="search" id="fq" placeholder="Player or team" aria-label="Find a player or team" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label><div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now)]); return statsHtml(d, p, awards, withTile(st)); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim)]); };
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
