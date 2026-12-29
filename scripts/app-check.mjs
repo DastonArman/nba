@@ -162,6 +162,11 @@ const tests = {
     await p.reload(); await t.at("/news"); ok(J(await list()) === J(now), "a reload keeps the page as it was");
     await seen({ from: 0, last: Date.now() - 2 * 36e5 }); await p.reload(); await t.at("/news"); ok(J(await list()) === J(first) && await missed() === 0, "with nothing new the page looks as usual, not all gray"); await t.done();
   },
+  async "faces on the injury list"() {
+    const t = await visit("/hurt"), { p } = t, left = () => p.locator("#hl [data-f]").count(), bare = () => p.evaluate(() => [...document.querySelectorAll("#hl li [data-f]")].filter((x) => { const r = x.closest("li").getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length);
+    await p.waitForTimeout(200); const first = await left(); ok(first > 50 && await bare() === 0, "only the ones near the top load at first", first); await p.click("#hs button:last-child"); await p.waitForTimeout(200); ok(await bare() === 0, "sorted by team, everyone in view has his");
+    await p.evaluate(() => scrollTo(0, 1e6)); await p.waitForTimeout(200); ok(await bare() === 0 && await left() < first, "and so does the end of the list", await left()); await t.done();
+  },
   async "tabs and pages"() {
     const t = await visit(), { p } = t, css = await p.evaluate(() => document.querySelector("style[data-page]").textContent);
     await t.tab("News"); ok(await t.at("/news") && await t.same(), "News opens without a reload"); ok(await t.on() === "News" && await p.title() === "News", "the bar and the title follow");
