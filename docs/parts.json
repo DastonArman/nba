@@ -788,11 +788,22 @@
      "day": "2026-12-29",
      "words": "I want switch option to have the default sort by stars like that first option",
      "about": "how the list opens, on top of his pick \"4 Switch\" (card)"
-    }
+    },
+   {
+    "day": "2026-12-29",
+    "words": "Is there a possibility of making injured players tappable to see their injury info?",
+    "about": "home and every page that says a player is out; he picked \"That player\" (card)"
+   },
+   {
+    "day": "2026-12-29",
+    "words": "But I don't want it to be too noisy with those dashed line underlines everywhere",
+    "about": "the mock's hint under injured names: there is none now"
+   }
    ],
    "next": "Faces past the first 20 load while scrolling, because the site stops an address asking for 100 things in 10 seconds. Read a week of notes against what the page says (back, what is wrong, who is left off). Past seasons' injuries have no source yet.",
    "files": [
-    "src/hurtlist.ts"
+    "src/hurtlist.ts",
+    "src/hurtcard.ts"
    ],
    "pages": [
     "/hurt"
