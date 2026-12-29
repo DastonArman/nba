@@ -68,11 +68,11 @@ export function rotationChart(g: LiveGame): string {
 }
 
 export const ROT_CSS = `
-.rot{margin:26px 0 0}.rot .rh{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}.rot .rs{font-size:15px;color:var(--mut);margin:0 0 12px}
+.rot{margin:26px 0 0}.rot .rh{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}.rot .rs{font-size:16px;color:var(--mut);margin:0 0 12px}
 .rot .rd{height:24px;line-height:24px;font-size:16px;font-weight:600;margin:0 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rot .hold{position:relative;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .rot .c3{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fg);display:none;pointer-events:none}.rot .hold.drag .c3{display:block}
-.rot .th{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;margin:14px 0 4px}.rot .th .t{width:9px;height:9px}.rot .th small{margin-left:auto;font-weight:400;font-size:14px;color:var(--mut);width:74px;display:flex;justify-content:space-between}
+.rot .th{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;margin:14px 0 4px}.rot .th .t{width:9px;height:9px}.rot .th small{margin-left:auto;font-weight:400;font-size:14px;color:var(--mut);width:74px;display:flex;justify-content:space-between}
 .rot .r,.rot .ax,.rot .rl{display:grid;grid-template-columns:min(var(--nm),36vw) 1fr 28px 34px;gap:0 4px;align-items:center}
 .rot .r{height:25px;font-size:14px}.rot .nm{display:flex;align-items:center;min-width:0;color:var(--body)}.rot .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rot .r.on .nm{color:var(--fg);font-weight:700}
 .rot .nm u{flex:none;text-decoration:none;font-weight:400;font-size:14px;background:var(--pale);border-radius:6px;padding:0 5px;margin-left:5px;color:var(--fg)}

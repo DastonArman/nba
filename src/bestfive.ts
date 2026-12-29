@@ -123,4 +123,4 @@ export function bestTonight(games: LiveGame[], { by, faces }: { by: Seen; faces:
 
 export const BEST_CSS = `${DOTS_CSS}.bf{margin-top:34px}.bf h2.gh{margin:0;padding-bottom:8px;min-height:0;border-bottom:2px solid var(--fg)}.bf p{color:var(--mut);font-size:14px;line-height:1.4;margin:10px 0 0}
 .bf a{display:block;padding:10px 0 9px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}.bf a:last-of-type{border:0}.bf a:active{opacity:.55}.ba,.bb{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px}
-.ba strong{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.015em;line-height:1.3}.ba b{font-size:15px;font-weight:600}.ba:has(svg){align-items:center}.bb em{font-style:normal;font-size:14px;line-height:1.4;font-weight:600}.bb small{font-size:14px;line-height:1.4;color:var(--mut)}`;
+.ba strong{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.015em;line-height:1.3}.ba b{font-size:16px;font-weight:600}.ba:has(svg){align-items:center}.bb em{font-style:normal;font-size:14px;line-height:1.4;font-weight:600}.bb small{font-size:14px;line-height:1.4;color:var(--mut)}`;

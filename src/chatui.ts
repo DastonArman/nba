@@ -217,13 +217,13 @@ q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefau
   const shut = !!budget.closed || !budget.haiku_ok;
   return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new">
 <form id="f"><label for="q">Ask anything</label><div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" enterkeyhint="send" autocomplete="off"></textarea></div><div id="fin"></div>
-<div class="ctl">${modes ? `<div id="modes" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button></div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
+<div class="ctl">${modes ? `<div id="modes" class="sg" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button></div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
 ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : askTaps(start)}${pastList(past)}
 <p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS });
 }
-const ASKBOX_CSS = `.nug{color:var(--mut);font-size:15px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}${TAIL_CSS}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
+const ASKBOX_CSS = `.nug{color:var(--mut);font-size:16px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}${TAIL_CSS}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
 .reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}
-.conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:21px}.acts .shr{margin-right:-14px}`;
+.conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:22px}.acts .shr{margin-right:-14px}`;
 const ASK_CSS = `#out>.conv{margin:14px 0}#again{margin:26px 0 0}[hidden]{display:none!important}
 ${ASKBOX_CSS}${TYPE_CSS}`;
 
@@ -253,7 +253,7 @@ if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done
   return page(first.question, `${nav("ask")}${back("/history", "Past questions")}<div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
 }
 
-const HEAD_CSS = `.hm{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 18px}.hm a{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:17px;letter-spacing:-.02em;text-decoration:none}.hm img{display:block;border-radius:8px}.hm .ak{font-weight:600;font-size:15px;letter-spacing:0;text-decoration:underline}`;
+const HEAD_CSS = `.hm{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 18px}.hm a{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700;font-size:18px;letter-spacing:-.02em;text-decoration:none}.hm img{display:block;border-radius:8px}.hm .ak{font-weight:600;font-size:16px;letter-spacing:0;text-decoration:underline}`;
 /** What someone without a login sees at a shared link: one question, its answer and chart, and the names of the shows behind it. No quotes, no links to sources, no names of who asked. The name on top goes home; `open` = visitors may ask too, so it offers that. */
 export function sharedPage(r: SharedRun, open = true) {
   const q = r.asked || r.question, text = r.answer ?? "", about = plain(text.replace(/⟦[\d,]+⟧/g, "")).slice(0, 180);

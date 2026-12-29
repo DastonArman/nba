@@ -265,4 +265,4 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side }, bare = fal
   const p = readParts(r, g, bare, costs, asked); return p ? `${p.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${p.season}${p.out}${p.watch}${p.players}${p.foot}` : "";
 }
 export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}
-#sheet .pv{font-size:20px;font-weight:700;line-height:1.24;letter-spacing:-.02em;margin:0;max-width:none;color:var(--fg);text-wrap:pretty}.why td>em{font-style:normal;background:var(--pale);color:var(--fg);font-weight:600;font-size:14px;padding:1px 6px;border-radius:4px;white-space:nowrap}`;
+#sheet .pv{font-size:22px;font-weight:700;line-height:1.24;letter-spacing:-.02em;margin:0;max-width:none;color:var(--fg);text-wrap:pretty}.why td>em{font-style:normal;background:var(--pale);color:var(--fg);font-weight:600;font-size:14px;padding:1px 6px;border-radius:4px;white-space:nowrap}`;

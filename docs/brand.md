@@ -57,7 +57,7 @@ His pick, Dec 29 2026. Never mix them: a percentile has no % sign, and a place i
 
 ## Type and layout
 
-- One typeface, Wix Madefor Display, 14 px or larger. No all caps.
+- One typeface, Wix Madefor Display, in seven sizes: 14, 16, 18, 22, 28, 36 and 44 px. No all caps.
 - One drawn line does the work: it divides, it turns into Lion, and it is a game's lead. No boxes inside boxes.
 - "Don't add visuals for no reason." A picture or chart stays only if it tells the reader something the words don't.
 - A tap never moves the page.
