@@ -21,6 +21,7 @@ import { nick } from "./rows";
 import { shortName } from "./shortnames";
 import { emptyPage, esc, nav, page } from "./ui";
 import { isCount, MARKS_V, rateOf, stretchMark, type Cuts, type Mark, type MarkKey, type SeasonMarks, type Stretch } from "../stats/src/seasonmarks";
+import { CHART_JS } from "./touch";
 import type { ShotMap } from "../stats/src/shotmap";
 
 type Night = BoxGame & { line: Line };
@@ -101,7 +102,7 @@ export function renderPlayer(v: PlayerView): string {
   return `${top({ team: v.team?.id ?? null, title: rest.length ? [first, rest.join(" ")] : [first], name: v.name, right: each("pts") != null ? `${line[0].join(" ")} a game` : "", under, corner, art, cls: "one", href: "/" })}
 ${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}<p class="note">${shotSub(v.shots.through)}</p>` : ""}${matesTable(v.mates ?? [])}${shotsTable(v.around ?? null, v.season)}${table}${gamePicker(gameStats(v, c.back), v.games)}`;
 }
-export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + NAME_CSS + MATES_CSS + SHOTS_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: POSTER_JS + OVER_JS });
+export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + NAME_CSS + MATES_CSS + SHOTS_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: `${POSTER_JS}${OVER_JS}${v.shots?.map.spots ? `${CHART_JS}touchCharts(document)` : ""}` });
 export async function playerPage(env: Env, espnId: string, now = new Date()): Promise<Response> {
   const v = await playerView(env, espnId, now);
   return v ? playerHtml(v) : emptyPage("Not found", `${nav("none")}<h1>We don’t know this player</h1><p class="sub">Find him on his team’s page, or type his name in <a href="/stats">Stats</a>.</p>`);

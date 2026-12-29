@@ -12,6 +12,7 @@ import { seasonOf } from "./live";
 import { ASKS_GAME } from "./gamenotes";
 import { nick } from "./rows";
 import { PER } from "../stats/src/seasonmarks";
+import { TOUCH_CSS } from "./touch";
 import { placeIn, placeOf, teamNumbers, type Counts, type TeamNums } from "../stats/src/teamnums";
 
 type Qs = (sql: string, binds?: unknown[]) => Promise<any[]>;
@@ -171,7 +172,7 @@ export function chartNote(c: Chart): { title: string; text: string } {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const niceDate = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : null);
 /** The house trend chart, under a title that says what happened. */
-const house = (title: string, sub: string, t: Trend, foot: string) => `<figure class="ch hc"><figcaption>${esc(title)}</figcaption><p class="chs">${esc(sub)}</p>${trendChart(t)}${foot ? `<div class="chn">${esc(foot)}</div>` : ""}</figure>`;
+const house = (title: string, sub: string, t: Trend, foot: string) => `<figure class="ch hc"><figcaption>${esc(title)}</figcaption><p class="chs">${esc(sub)}</p>${trendChart(t, true)}${foot ? `<div class="chn">${esc(foot)}</div>` : ""}</figure>`;
 /** Plain SVG. Colors come from the page: --acc for the subject, --mut for everything else. */
 export function chartSvg(c: Chart): string {
   const through = niceDate(c.as_of), credit = `${c.source}${through && c.form === "line" ? `, through ${through}` : ""}.`;
@@ -206,4 +207,4 @@ export function chartSvg(c: Chart): string {
   const d = niceDate(c.as_of), alt = `${c.title}: ${c.pts.map((p) => `${p.x} ${f(p.y)}`).join(", ")}`;
   return `<figure class="ch"><figcaption>${esc(c.title)}</figcaption>${key}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(alt)}">${g}</svg><div class="chn">${c.note ? `${esc(c.note)} ` : ""}${esc(c.source)}${d ? `, through ${d}` : ""}.</div></figure>`;
 }
-export const CHART_CSS = `${STRIP_CSS}${TREND_CSS}${SHOT_CSS}${MARK_CSS}.vs{width:100%;border-collapse:collapse;font-size:16px}.vs th,.vs td{border:0;font-size:16px;padding:7px 0;background:none;text-align:center;font-weight:400;color:var(--fg)}.vs tr:first-child th{font-weight:600}.v3 tr:first-child th{font-size:14px}.vs th[scope=row]{text-align:left}.vs tr+tr{border-top:1px solid var(--line)}.ch.hc{max-width:560px}.hc .chn{font-size:14px}.ch.hc figcaption{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0;text-wrap:balance}.chs{color:var(--mut);font-size:16px;line-height:1.4;margin:4px 0 10px}.ch{margin:18px 0 6px;max-width:460px}.ch figcaption{font-weight:650;font-size:16px;margin-bottom:6px}.ch>svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}.chk,.chn{font-size:14px;color:var(--mut,#75695a)}.chk{margin-bottom:6px}.chn{margin-top:6px}`;
+export const CHART_CSS = `${STRIP_CSS}${TREND_CSS}${SHOT_CSS}${MARK_CSS}${TOUCH_CSS}.vs{width:100%;border-collapse:collapse;font-size:16px}.vs th,.vs td{border:0;font-size:16px;padding:7px 0;background:none;text-align:center;font-weight:400;color:var(--fg)}.vs tr:first-child th{font-weight:600}.v3 tr:first-child th{font-size:14px}.vs th[scope=row]{text-align:left}.vs tr+tr{border-top:1px solid var(--line)}.ch.hc{max-width:560px}.hc .chn{font-size:14px}.ch.hc figcaption{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.015em;margin:0;text-wrap:balance}.chs{color:var(--mut);font-size:16px;line-height:1.4;margin:4px 0 10px}.ch{margin:18px 0 6px;max-width:460px}.ch figcaption{font-weight:650;font-size:16px;margin-bottom:6px}.ch>svg{display:block;width:100%;height:auto;overflow:visible;font-family:inherit}.chk,.chn{font-size:14px;color:var(--mut,#75695a)}.chk{margin-bottom:6px}.chn{margin-top:6px}`;
