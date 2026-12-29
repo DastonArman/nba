@@ -70,7 +70,9 @@ const finger = async (width) => {
     await hold();
     if (award) {
       const was = [await words(), await where()], tag = p.locator(".ac svg:visible > .e").nth(1), b = await tag.boundingBox(), tap = (r) => p.mouse.click(r.x + 15, r.y + r.height / 2);
-      await tap(b); ok(/peaked at|season high/.test(await over()) && await p.locator(".solo").count() === 1 && await where() === was[1], `${name}: a tap on a name leaves only his line`, await over()); await hold(); ok(await p.locator(".solo").count() === 1, `${name}: and he is still there after a slide`);
+      await p.evaluate(() => { window.seen = []; for (const k of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) document.addEventListener(k, (e) => seen.push([k.slice(7), e.clientX, e.clientY, Math.round(e.timeStamp), Math.round(performance.now()), e.target.tagName].join(" ")), true); });
+      const real = await tag.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }); // printed when the tap fails: where the name is, and what the page felt
+      await tap(b); const felt = `box ${[b.x, b.y, b.width, b.height].map(Math.round)} real ${real} felt ${(await p.evaluate(() => seen)).join(" / ")} errors ${t.errors}`; ok(/peaked at|season high/.test(await over()) && await p.locator(".solo").count() === 1 && await where() === was[1], `${name}: a tap on a name leaves only his line`, `${await over()} ${felt}`); await hold(); ok(await p.locator(".solo").count() === 1, `${name}: and he is still there after a slide`);
       await tap(await p.locator(".solo .one > .e").boundingBox()); ok(await words() === was[0] && !await p.locator(".solo").count(), `${name}: a second tap undoes it`);
     } else for (let i = 1; i < await p.locator(".cs button").count(); i++) { await p.locator(".cs button").nth(i).click(); await hold(); }
     await t.done();
