@@ -146,27 +146,25 @@ const tests = {
   },
   /** News after a day or two away (src/news.ts): what is new comes first, biggest on top, and a missed brief gets its line. */
   async "catching up on News"() {
-    const t = await visit("/news"), { p } = t, seen = (v) => p.evaluate((x) => localStorage.setItem("newsSeen", JSON.stringify(x)), v), list = () => p.evaluate(() => [...document.querySelectorAll("#nl>li:not([hidden])")].map((l) => l.classList.contains("ng") ? l.textContent : { at: +l.dataset.at, s: +l.dataset.s })), missed = () => p.locator(".mb:visible").count();
-    const first = await list(); ok(first.every((x) => x.at) && await missed() === 0, "a first visit has no headings and no missed brief");
+    const t = await visit("/news"), { p } = t, seen = (v) => p.evaluate((x) => localStorage.setItem("newsSeen", JSON.stringify(x)), v), list = () => p.evaluate(() => [...document.querySelectorAll("#nl>li")].map((l) => ({ at: +l.dataset.at, s: +l.dataset.s, old: l.classList.contains("old") }))), missed = () => p.locator(".mb[data-at]:visible").count(), J = JSON.stringify;
+    const first = await list(); ok(first.length > 2 && first.every((x) => x.at && !x.old) && await missed() === 0, "a first visit marks nothing as seen and shows no missed brief");
     const times = first.map((x) => x.at).sort((a, b) => a - b), from = times[times.length >> 1]; await seen({ from: 0, last: from }); await p.reload(); await t.at("/news");
-    const now = await list(), cut = now.indexOf("You’ve seen these"), fresh = now.slice(1, cut), old = now.slice(cut + 1);
-    ok(/^New since /.test(now[0]) && cut > 1 && fresh.every((x) => x.at > from) && old.length && old.every((x) => x.at <= from) && fresh.length + old.length === first.length, "new ones first, seen ones under them, none lost", JSON.stringify(now));
-    ok(fresh.every((x, i) => !i || fresh[i - 1].s >= x.s) && JSON.stringify(old) === JSON.stringify(first.filter((x) => x.at <= from)), "the biggest new one is on top, and seen ones keep their order", JSON.stringify(now));
-    ok(await missed() === await p.evaluate((f) => [...document.querySelectorAll(".mb")].filter((a) => +a.dataset.at > f).length, from), "only the briefs written since get a line");
-    await p.reload(); await t.at("/news"); ok(JSON.stringify(await list()) === JSON.stringify(now), "a reload keeps the page as it was");
-    for (const k of ["on", "off", ""]) { await p.click(`.nsg [data-k="${k}"]`); const l = await list(); ok(l.every((x, i) => typeof x !== "string" || typeof l[i + 1] === "object"), "no heading over nothing", k); } ok(JSON.stringify(await list()) === JSON.stringify(now), "All brings everything back");
-    await seen({ from: 0, last: Date.now() - 2 * 36e5 }); await p.reload(); await t.at("/news"); const none = await list(); ok(/^Nothing new since /.test(none[0]) && none.length === first.length + 1 && await missed() === 0, "nothing new says so, over the usual list", none[0]);
-    await p.click('.nsg [data-k="off"]'); ok(/^Nothing new/.test((await list())[0]), "and still says so for one side"); await t.done();
+    const now = await list(), fresh = now.filter((x) => !x.old), old = now.filter((x) => x.old);
+    ok(fresh.length && old.length && J(now) === J([...fresh, ...old]) && fresh.every((x) => x.at > from) && old.every((x) => x.at <= from) && now.length === first.length, "new ones first, seen ones under them, none lost", J(now));
+    ok(fresh.every((x, i) => !i || fresh[i - 1].s >= x.s) && J(old.map((x) => x.at)) === J(first.filter((x) => x.at <= from).map((x) => x.at)), "the biggest new one is on top, and seen ones keep their order", J(now));
+    ok(await missed() === await p.evaluate((f) => [...document.querySelectorAll(".mb[data-at]")].filter((a) => +a.dataset.at > f).length, from), "only the briefs written since get a line");
+    await p.reload(); await t.at("/news"); ok(J(await list()) === J(now), "a reload keeps the page as it was");
+    await seen({ from: 0, last: Date.now() - 2 * 36e5 }); await p.reload(); await t.at("/news"); ok(J(await list()) === J(first) && await missed() === 0, "with nothing new the page looks as usual, not all gray"); await t.done();
   },
   async "tabs and pages"() {
     const t = await visit(), { p } = t, css = await p.evaluate(() => document.querySelector("style[data-page]").textContent);
     await t.tab("News"); ok(await t.at("/news") && await t.same(), "News opens without a reload"); ok(await t.on() === "News" && await p.title() === "News", "the bar and the title follow");
     ok(await p.evaluate((c) => document.querySelectorAll("main").length === 1 && document.querySelectorAll("style[data-page]").length === 1 && document.querySelector("style[data-page]").textContent !== c, css), "one page at a time, with its own styles");
-    await p.click('.nsg [data-k="off"]'); ok(await p.getAttribute('.nsg [data-k="off"]', "aria-pressed") === "true", "its buttons work");
+    await p.locator("#hu li button").first().click(); ok(await p.isVisible("#sheet .src"), "a hurt player opens his story"); await p.keyboard.press("Escape"); await p.waitForTimeout(400);
     await t.tab("Ask"); await t.at("/ask"); await p.click('#modes [data-m="deep"]'); ok(await p.getAttribute('#modes [data-m="deep"]', "aria-pressed") === "true", "Ask's buttons work");
-    await p.goBack(); ok(await t.at("/news") && await t.on() === "News" && await p.getAttribute('.nsg [data-k="off"]', "aria-pressed") === "true", "going back brings the page as it was left");
+    await p.goBack(); ok(await t.at("/news") && await t.on() === "News" && await p.isVisible("#hu"), "going back brings the page as it was left");
     await p.goForward(); ok(await t.at("/ask") && await t.same(), "forward works too");
-    await p.reload(); ok(await t.at("/ask"), "a reload stays on the page"); await p.goBack(); ok(await t.at("/news") && await p.isVisible(".nsg"), "back still works after a reload"); await t.done();
+    await p.reload(); ok(await t.at("/ask"), "a reload stays on the page"); await p.goBack(); ok(await t.at("/news") && await p.isVisible("#hu"), "back still works after a reload"); await t.done();
   },
   async "a game and back to the same place"() {
     const t = await visit(), { p } = t; await p.evaluate(() => scrollTo(0, 300)); const y = await t.y(), g = p.locator('main a[href^="/game/"]').nth(6), href = await g.getAttribute("href");

@@ -36,7 +36,7 @@ export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra">, now: Date): string 
   return /day-to-day/i.test(all) ? "Day to day" : /week-to-week/i.test(c) ? "Week to week" : none;
 }
 /** His team's record in the games he missed; "" under three, where it says nothing. */
-export const without = (g: TeamNight[]): string => { const off = g.filter((x) => x.min === null); return off.length >= 3 && off.length < g.length ? `${off.filter((x) => x.m > 0).length}-${off.filter((x) => x.m < 0).length}` : ""; };
+export const without = (g: TeamNight[]): string => { const off = g.filter((x) => x.min === null); return off.length >= 4 && off.length < g.length ? `${off.filter((x) => x.m > 0).length}-${off.filter((x) => x.m < 0).length}` : ""; };
 
 const MOST = 8, FRESH = 3 * DAY, REGULAR = 1, STAR = 2.5;
 /** Something other than an injury keeps him out. */
