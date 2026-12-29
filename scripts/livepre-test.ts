@@ -130,6 +130,13 @@ for (let i = 0; i < 6; i++) {
   ok(noBox.healthy === noBox.asPlayed, "ratings: a score with no box score yet calls nobody absent");
   const sold = rateTeams([...Array(6).keys()].map((i) => gm(day(i), "A", "B", 0)).concat([{ ...gm(day(9), "C", "D", 0), mins: { home: new Map([[A0, 30]]), away: new Map() } }]), val);
   ok(!sold.teams.get("A")!.regulars.has(A0), "ratings: a traded player is no longer missed by his old team");
+  // a star back from a long absence (Fable's check, Dec 29 2026): his team's number must not fall the night he plays his fifth game
+  const know = { was: new Set([A0]), back: new Map([["A", new Map([[A0, 30]])]]) };
+  const backIn = (k: number) => rateTeams([...Array(20 + k).keys()].map((i) => gm(day(i), i % 2 ? "A" : "B", i % 2 ? "B" : "A", i < 20 ? 0 : i % 2 ? 6 : -6, i < 20 ? A0 : 0)), val, k < 5 ? know : { was: know.was }).teams;
+  const goneT = backIn(0), gone = goneT.get("A")!, four = backIn(4).get("A")!, fifth = backIn(5).get("A")!, lift = (t: string) => goneT.get(t)!.healthy - goneT.get(t)!.asPlayed;
+  ok(Math.abs(lift("A") - lift("B") - 6) < 1e-6 && Math.abs(gone.healthy + goneT.get("B")!.healthy) < 1e-6 && gone.regulars.get(A0) === 6, "ratings: a man out all season adds his whole worth to the healthy rating, so taking it off again gives the team as it played");
+  ok(four.regulars.has(A0) && fifth.regulars.has(A0) && fifth.healthy > four.healthy - 0.2 && fifth.healthy > fifth.asPlayed + 1.5, "ratings: the fifth game back doesn't make the team worse");
+  ok(fifth.after.get(A0) === "" && rateTeams([...Array(25).keys()].map((i) => gm(day(i), i % 2 ? "A" : "B", i % 2 ? "B" : "A", 0, i < 20 ? A0 : 0)), val).teams.get("A")!.after.get(A0) === day(20), "ratings: missed games count from the start for last season's regular, from his first game for anyone else");
   const early = async (full: number | null) => { kb.prepare("UPDATE game_reports SET facts=? WHERE home='HOU'").run(JSON.stringify({ decided: full == null ? null : { full } })); return (await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now, { paperOnly: true })).paper!.sides.home.rating; };
   const e0 = await early(null), e20 = await early(20); await early(null);
   ok(e20 > e0 + 2, "ratings: a game decided early counts at the margin when it was decided");
@@ -156,7 +163,7 @@ for (let i = 0; i < 6; i++) {
   const saved = () => kb.prepare("SELECT * FROM pregame_estimates WHERE event_id='900'").get() as any;
   const tipT = "2026-12-20T23:00:00Z", at = (h: string) => new Date(`2026-12-20T${h}:00Z`);
   await pregameTick(env, at("16:04"), board("pre", tipT)); const s1 = saved();
-  ok(s1.home === "HOU" && s1.first_margin === s1.margin && Math.abs(s1.margin - pack.paper!.margin) < 0.01 && JSON.parse(s1.facts).rating.home > 0 && s1.v === 3, "a game today is saved with its ingredients");
+  ok(s1.home === "HOU" && s1.first_margin === s1.margin && Math.abs(s1.margin - pack.paper!.margin) < 0.01 && JSON.parse(s1.facts).rating.home > 0 && s1.v === 4, "a game today is saved with its ingredients");
   stats.exec("INSERT INTO injury_latest(player_id,status,reported_at,short_comment,row_hash,first_seen,last_seen) VALUES (2,'Out','2026-12-20T17:00:00Z','Durant (knee) is out for Sunday''s game.','h','x','x')");
   await pregameTick(env, at("16:14"), board("pre", tipT)); ok(saved().saved_at === s1.saved_at, "not redone every ten minutes hours before tip");
   await pregameTick(env, at("22:54"), board("pre", tipT)); const s2 = saved();

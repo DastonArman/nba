@@ -2,7 +2,7 @@
  * How good each team is, in points a game against an average one, and what each regular is worth to it. The only home of both: the pregame margin (`paperOf` in
  * src/livepack.ts) reads it, and so does the page ranking all 30 teams (src/rankings.ts).
  * Method: ridge regression on margins with a term for home court. Minutes after a game was decided are left out (src/decided.ts), Daston's pick on Dec 27 2026:
- * on 2,144 games of 2023-24 and 2024-25 that predicted later games no better and no worse (squared error -0.2 +/- 0.6). Allowing for who was out did help (-7.2 +/- 2.3).
+ * on 2,144 games of 2023-24 and 2024-25 that predicted later games no better and no worse (squared error -0.2 +/- 0.6). Allowing for who was out did help (-7.2 +/- 2.3). Who counts as out, and from when: the comment on `rateTeams`.
  * No Worker bindings on purpose, like livepack.ts.
  */
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
@@ -33,11 +33,11 @@ export interface RatedGame { night: string; home: string; away: string; margin: 
 export interface Rated {
   games: number;
   /** as they have played, injuries and all: what a ranking shows */ asPlayed: number;
-  /** with every regular in: take off tonight's absences to get tonight's team */ healthy: number;
-  /** players whose absence counts: regulars who last played for this team. Points a night. */ regulars: Map<number, number>;
+  /** with every man who counts in: take off tonight's absences to get tonight's team */ healthy: number;
+  /** players whose absence counts: regulars who last played for this team, and men back from a long absence (`Known.back`). Points a night. */ regulars: Map<number, number>;
+  /** the night after which a game a man missed counts as missed: "" = from the team's first game, otherwise his first game for it */ after: Map<number, string>;
 }
 export interface Ratings { home: number; teams: Map<string, Rated> }
-
 /** Gauss-Jordan; the matrix is symmetric with a positive diagonal, so no pivoting is needed. */
 export function solve(A: number[][], B: number[][]): number[][] {
   const M = A.map((r, i) => [...r, ...B[i]]), n = A.length, w = M[0].length;
@@ -49,25 +49,68 @@ export function solve(A: number[][], B: number[][]): number[][] {
 }
 export const nightBefore = (d: string) => new Date(Date.parse(d + "T12:00:00Z") - 86400_000).toISOString().slice(0, 10);
 
-export function rateTeams(played: RatedGame[], value: (pid: number, mpg: number) => number): Ratings {
+/**
+ * What the box scores can't say. `was` = a regular last season. `back` = men the season has hardly seen who still belong to a team at full strength, by team, with last season's minutes a game:
+ * on the roster, a regular last season, under five games this season, and hurt or back within the last five games (Holmgren, Dec 2026). `knownMen` reads both.
+ */
+export interface Known { was?: Set<number>; back?: Map<string, Map<number, number>> }
+
+/**
+ * Who counts, and from when, is judged with everything known today, not as it stood on the night of each game. Until Dec 29 2026 a man's missed games were added back only from the day he
+ * first counted as a regular, so a star who missed the first 30 games dragged his team's number down the night he played his fifth (Fable's check, Dec 29 2026; Daston's card "Fix it now").
+ * A man's missed games count from the team's first game when he has played for nobody else this season and was a regular last season, otherwise from his first game for it.
+ * The pull toward an average team is on how the team played, not on the men it missed: a man out all season adds his whole worth to `healthy` (against a league that misses nobody more than usual) and takes it all off again while he is out.
+ * Tested on 5,356 games of five seasons against the old rule: squared error -0.68 +/- 0.42, lower in four of five (a typical miss of 13.81 against 13.84). Small, and the right way.
+ */
+export function rateTeams(played: RatedGame[], value: (pid: number, mpg: number) => number, known: Known = {}): Ratings {
   const games = [...played].sort((a, b) => a.night.localeCompare(b.night)), teams = [...new Set(games.flatMap((g) => [g.home, g.away]))].sort(), at = new Map(teams.map((t, i) => [t, i]));
   const n = teams.length, A = Array.from({ length: n + 1 }, (_, r) => Array.from({ length: n + 1 }, (_, c) => (r !== c ? 0 : r === n ? HOME_WEIGHT : SHRINK))), B = Array.from({ length: n + 1 }, (_, r) => (r === n ? [HOME * HOME_WEIGHT, HOME * HOME_WEIGHT] : [0, 0]));
-  const count = teams.map(() => 0), last = new Map<string, string>(), lastTeam = new Map<number, string>(), log = new Map(teams.map((t) => [t, new Map<number, { g: number; m: number }>()]));
-  const regulars = (t: string) => new Map([...log.get(t)!].filter(([pid, x]) => lastTeam.get(pid) === t && x.g >= MIN_GAMES && x.m / x.g >= MIN_MPG).map(([pid, x]) => [pid, value(pid, x.m / x.g)]));
+  const count = teams.map(() => 0), lost = teams.map(() => 0), last = new Map<string, string>(), lastTeam = new Map<number, string>(), had = new Map<number, Set<string>>(), seen = new Map<number, number>();
+  const log = new Map(teams.map((t) => [t, new Map<number, { g: number; m: number; first: string }>()]));
+  for (const g of games) for (const s of ["home", "away"] as const) for (const [pid, m] of g.mins[s]) {
+    const l = log.get(g[s])!, p = l.get(pid) ?? { g: 0, m: 0, first: g.night }; l.set(pid, { g: p.g + 1, m: p.m + m, first: p.first });
+    lastTeam.set(pid, g[s]); seen.set(pid, (seen.get(pid) ?? 0) + 1); (had.get(pid) ?? had.set(pid, new Set()).get(pid)!).add(g[s]);
+  }
+  const only = (pid: number, t: string) => [...(had.get(pid) ?? [])].every((x) => x === t);
+  const who = new Map(teams.map((t) => {
+    const men = new Map<number, { w: number; after: string }>();
+    for (const [pid, x] of log.get(t)!) if (lastTeam.get(pid) === t && x.g >= MIN_GAMES && x.m / x.g >= MIN_MPG) men.set(pid, { w: value(pid, x.m / x.g), after: only(pid, t) && known.was?.has(pid) ? "" : x.first });
+    for (const [pid, mpg] of known.back?.get(t) ?? []) if (!men.has(pid) && (seen.get(pid) ?? 0) < MIN_GAMES && (lastTeam.get(pid) ?? t) === t) men.set(pid, { w: value(pid, mpg), after: only(pid, t) ? "" : log.get(t)!.get(pid)?.first ?? "9999" });
+    return [t, men] as const;
+  }));
   for (const g of games) {
     const boxed = g.mins.home.size >= 5 && g.mins.away.size >= 5; // a score saved before its box score: nobody is called absent
-    const out = (s: "home" | "away") => (boxed ? [...regulars(g[s])].reduce((sum, [pid, v]) => sum + (g.mins[s].has(pid) ? 0 : v), 0) : 0);
-    const h = at.get(g.home)!, a = at.get(g.away)!, eve = nightBefore(g.night), tired = (last.get(g.home) === eve ? TIRED : 0) - (last.get(g.away) === eve ? TIRED : 0);
-    const y = [g.margin + tired, g.margin + tired + out("home") - out("away")], x: [number, number][] = [[h, 1], [a, -1], [n, 1]];
+    const out = (s: "home" | "away") => { let sum = 0; if (boxed) for (const [pid, x] of who.get(g[s])!) if (g.night > x.after && !g.mins[s].has(pid)) sum += x.w; return sum; };
+    const h = at.get(g.home)!, a = at.get(g.away)!, eve = nightBefore(g.night), tired = (last.get(g.home) === eve ? TIRED : 0) - (last.get(g.away) === eve ? TIRED : 0), oh = out("home"), oa = out("away");
+    const y = [g.margin + tired, g.margin + tired + oh - oa], x: [number, number][] = [[h, 1], [a, -1], [n, 1]];
     for (const [r, v] of x) { for (const [c, u] of x) A[r][c] += v * u; y.forEach((z, k) => { B[r][k] += v * z; }); }
-    for (const s of ["home", "away"] as const) {
-      count[at.get(g[s])!]++; last.set(g[s], g.night);
-      for (const [pid, m] of g.mins[s]) { const l = log.get(g[s])!, p = l.get(pid) ?? { g: 0, m: 0 }; l.set(pid, { g: p.g + 1, m: p.m + m }); lastTeam.set(pid, g[s]); }
-    }
+    count[h]++; count[a]++; lost[h] += oh; lost[a] += oa; last.set(g.home, g.night); last.set(g.away, g.night);
   }
+  // pulled toward an average team that misses what this one missed; the league's own average is taken out again, so the 30 healthy ratings still add up to zero
+  const miss = lost.map((x, i) => x / count[i]), usual = miss.reduce((x, y) => x + y, 0) / (n || 1);
+  teams.forEach((_, i) => { B[i][1] += SHRINK * (miss[i] - usual); });
   const X = solve(A, B);
-  return { home: X[n][1], teams: new Map(teams.map((t, i) => [t, { games: count[i], asPlayed: X[i][0], healthy: X[i][1], regulars: regulars(t) }])) };
+  return { home: X[n][1], teams: new Map(teams.map((t, i) => [t, { games: count[i], asPlayed: X[i][0], healthy: X[i][1], regulars: new Map([...who.get(t)!].map(([pid, x]) => [pid, x.w])), after: new Map([...who.get(t)!].map(([pid, x]) => [pid, x.after])) }])) };
 }
+
+/** ESPN's note says he has stopped playing. He is still on the roster and listed as out (Porzingis, Nov 6 2026), but he isn't part of the team at full strength. */
+export const stopped = (note: string) => /\b(?:step(?:s|ped|ping)? away from (?:basketball|the (?:game|sport|NBA))|(?:announced|announces|announcing) his retirement|(?:has|is) retir(?:ed|ing))\b/i.test(note);
+/** Last season's games and minutes that make a man a regular while this season has hardly seen him. */
+const LAST_GAMES = 20, LAST_MIN = 12;
+/** Today's rosters with the injury list and last season's minutes, and what `rateTeams` needs from them. One read, shared by the pregame margin and the right-now numbers, so both count the same men. */
+export async function knownMen(qs: Q, games: RatedGame[], prev: string): Promise<{ known: Known; roster: any[] }> {
+  const roster = await qs(`SELECT p.player_id pid, p.name, p.team_espn_id team, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra, json_extract(l.vals,'$.GamesPlayed') lg, json_extract(l.vals,'$.Minutes') lm FROM players p LEFT JOIN injury_latest i ON i.player_id = p.player_id
+      LEFT JOIN stat_latest l ON l.entity_id = p.player_id AND l.entity_kind='player' AND l.source='pbpstats' AND l.dataset='totals' AND l.phase='regular' AND l.split='player' AND l.season = ? WHERE p.active = 1 AND p.team_espn_id IS NOT NULL`, [prev]);
+  const nights = new Map<string, RatedGame[]>(); for (const g of [...games].sort((a, b) => b.night.localeCompare(a.night))) for (const s of ["home", "away"] as const) (nights.get(g[s]) ?? nights.set(g[s], []).get(g[s])!).push(g);
+  const was = new Set<number>(), back = new Map<string, Map<number, number>>();
+  for (const r of roster) {
+    if (!(r.lg >= LAST_GAMES && r.lm / r.lg >= LAST_MIN)) continue; was.add(r.pid);
+    const t = String(r.team), L = nights.get(t) ?? [], i = L.findIndex((g) => g.mins.home.has(r.pid) || g.mins.away.has(r.pid));
+    if (!stopped(String(r.c ?? "")) && (r.status || (i >= 0 && i < MIN_GAMES))) (back.get(t) ?? back.set(t, new Map()).get(t)!).set(r.pid, r.lm / r.lg);
+  }
+  return { known: { was, back }, roster };
+}
+const seasonBefore = (s: string) => { const y = Number(s.slice(0, 4)) - 1; return `${y}-${String((y + 1) % 100).padStart(2, "0")}`; };
 
 /** Which side a man in a box score played for. `teams` = his team now, then every team he has had this season. `seen` = the side the saved game has him on, which decides when both teams are his. */
 export function sideOn(teams: string[], home: string, away: string, seen?: "home" | "away"): "home" | "away" | null {
@@ -79,7 +122,8 @@ export function sideOn(teams: string[], home: string, away: string, seen?: "home
 /** This season's ratings, by ESPN team id, or as they stood after the night `through`. */
 export async function teamRatings(qs: Q, qk: Q, season: string, through = "9999"): Promise<Ratings> {
   const { games, epm, dpm } = await seasonGames(qs, qk, season, through);
-  return rateTeams(games, (pid, mpg) => worth(epm.get(pid), dpm.get(pid), mpg));
+  // a look back at an earlier night has no injury list from that night: only the box scores speak
+  return rateTeams(games, (pid, mpg) => worth(epm.get(pid), dpm.get(pid), mpg), through === "9999" ? (await knownMen(qs, games, seasonBefore(season))).known : {});
 }
 /** This season's finished games and today's player ratings. Scores come from the saved game reports (every finished game has one; the play lists don't), minutes from the box scores. */
 export async function seasonGames(qs: Q, qk: Q, season: string, through = "9999"): Promise<{ games: RatedGame[]; epm: Map<number, number>; dpm: Map<number, number>; /** offense and defense, the average of the two sources like `worth` */ ends: Map<number, [number, number]> }> {
