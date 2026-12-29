@@ -25,7 +25,7 @@ import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { TS } from "./statnames";
 import { BREAKS_CSS, howOf, howTitle, KINDS, matchup, MEANING, NAMES, readBreaks, techNote, type GameHow, type SeasonBreaks } from "./breaks";
-import { comingUp, listKey, nightHead, onNow, LIST_CSS, LIST_JS, MARK_CSS, tipShort } from "./gamelist";
+import { comingUp, listKey, nightHead, onNow, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { PERSON_JS } from "./chatui";
@@ -350,7 +350,7 @@ ${LION_CSS}
 ${MOTION_CSS}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top>span,.top>a{color:var(--mut);font-size:15px;white-space:nowrap}
 .gh{all:unset;display:flex;align-items:center;min-height:44px;margin-top:14px;font-size:17px;font-weight:600;letter-spacing:-.01em;cursor:pointer}.gh:focus-visible{outline:3px solid #2f6bff}h2.gh{cursor:default}
-.nx{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 0;border-top:1px solid var(--line);text-decoration:none}.gh+template+.nx,.gh+.nx,.gh+.f,.gh+template+.f{border-top:0}
+.nx{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 0;border-top:1px solid var(--line);text-decoration:none}.gh+template+.nx,.gh+.nx{border-top:0}
 .whys{margin:0;padding:0;list-style:none}.whys li{padding:10px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--body)}.whys li:first-child{border:0;padding-top:0}.whys b{display:block;color:var(--fg);font-weight:600}
 .sc{position:sticky;top:env(safe-area-inset-top);z-index:4;background:#fff;display:flex;align-items:center;margin:-16px -18px 0;padding:6px 18px 6px 6px;min-height:62px}.sc .back{margin:0;flex:none}.sr{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}.tm{display:flex;align-items:center;gap:7px;min-height:44px;font-weight:600;font-size:16px;white-space:nowrap;text-decoration:none}.tm:active,a.pl:active{opacity:.55}.tm small{color:var(--mut);font-weight:400;font-size:14px}.sr strong{font-size:35px;font-weight:700;letter-spacing:-.045em;line-height:1.1}.clk{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;min-width:36px}.sr.tight{gap:4px}.tight .tm{font-size:14.5px;gap:5px;letter-spacing:-.01em}.tight strong{font-size:28px}@media(max-width:350px){.tight .tm{font-size:12.5px;gap:3px}.tight strong{font-size:23px}.tight .clk{min-width:0;font-size:12px}}.clk b{display:block;font-weight:500;white-space:nowrap}
 .pre0 .tm{display:block;line-height:1.3}.pre0 .tm small{display:block}.pre0 .tm:last-child{text-align:right}.pre0 .clk b{color:var(--fg);font-size:17px;font-weight:600}
@@ -720,7 +720,7 @@ const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+locati
 export async function nightPage(env: Env, night: string, peek = false, who: string | null = null) {
   if (Number.isNaN(Date.parse(`${night}T12:00:00Z`))) return emptyPage("Not found", `${nav("games")}${back("/games", "All games")}<h1>There’s no such night</h1>`); // /games/9999-99-99 used to be titled "Invalid Date"
   const h = `<h1>${nightTitle(night)}</h1>`, l = await nightResults(env, night, peek, h, who).catch(() => "");
-  return page(`Games, ${nightTitle(night)}`, `${nav("games")}${back(`/games${peek ? "?story=1" : ""}`, "All games")}${l || `${h}<p class="sub">No finished games saved for this night.</p>${lionAsleep()}`}`, { css: LIVE_CSS + STORY_CSS + MARK_CSS + BEST_CSS });
+  return page(`Games, ${nightTitle(night)}`, `${nav("games")}${back(`/games${peek ? "?story=1" : ""}`, "All games")}${l || `${h}<p class="sub">No finished games saved for this night.</p>${lionAsleep()}`}`, { css: LIVE_CSS + STORY_CSS + MARK_CSS + DUO_CSS + BEST_CSS });
 }
 /** A game's title in a text message: "Cavs vs Celtics, 8:00 tonight" until it starts, then the date. Never the score: the message would keep an old one, or give away how it ended. */
 export function gameLink(g: Pick<LiveGame, "home" | "away" | "state" | "start">, now: Date): string {
