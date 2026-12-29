@@ -3,7 +3,7 @@
  * table by season alike, so the two can't disagree. His picks, Dec 28 2026: percentiles for everything under the EPM, and a table of every season.
  *
  * Every count is kept twice. His average a game, the number fans know, for the top of his page. And his rate, which is what is ranked and what stands beside a percentile:
- * per 75 possessions, about a star's full night (turnovers: the share of his plays), so a star who plays 38 minutes isn't last in the league at taking care of the ball.
+ * per 75 possessions, about a star's full night (turnovers: the share of the plays he runs, `loadOf`), so a star who plays 38 minutes isn't last in the league at taking care of the ball.
  * Daston's pick, Dec 29 2026: ranked per possession but shown per game, Coby White's 18 a game stood over his 20 a game of two years before. Shooting percentages are both.
  * Compared with everyone who played regular minutes that season, all positions together. $0: it reads the season totals already saved.
  */
@@ -12,7 +12,7 @@ import { PAST_TEAMS } from "./team";
 import { placeOf, teamNumbers, type Counts, type TeamNums } from "./teamnums";
 
 /** Raise it when the math changes: every season is then worked out again. */
-export const MARKS_V = 2;
+export const MARKS_V = 3;
 /** Regular minutes: this many for each game a team has played (400 by Dec 27, about 1,000 in a full season). */
 export const MINUTES = 12.5;
 /** With fewer regulars than this a percentile says little (the first weeks of a season). */
@@ -23,11 +23,21 @@ export const PER = 75;
 type C = Record<string, number>;
 interface Def { /** his average a game, or a percentage */ v: (c: C) => number; /** his rate, when it isn't the same number: this is what is ranked */ r?: (c: C) => number; /** the least he needs of something for each game his team has played, before his rate is ranked */ need?: [(c: C) => number, number]; /** the lowest is best */ low?: true }
 const g = (k: string) => (c: C) => c[k] / c.GamesPlayed, per = (k: string) => (c: C) => (PER * c[k]) / c.OffPoss, shots = (c: C) => c.FG2A + c.FG3A, plays = (c: C) => shots(c) + 0.44 * c.FTA + c.Turnovers, mid = (c: C) => c.ShortMidRangeFGA + c.LongMidRangeFGA;
+/**
+ * The best analysts' measure of a man's role (Daston's pick "All in", Dec 29 2026, after "what stats we think are most valuable to look at and not just "old" stats"): Ben Taylor's offensive load, the share of
+ * his team's plays where he shoots, sets up a shot or loses the ball. Formulas as published at craftednba.com/glossary, per 100 possessions. Shots created (Box Creation) is an estimate from the box score:
+ * open shots he makes for teammates, from his assists, how much of a scoring threat he is and his three. Nobody's falls under zero. Tested Dec 29 2026 on 3,755 seasons of regulars since 2013-14: load repeats
+ * the next season as well as assists do (.90, .91). Turnovers against load instead of against his own shots: the top 20 passers go from the 25th percentile on average to the 44th, and it repeats about as well (.76, .79).
+ */
+const h = (k: string) => (c: C) => (100 * c[k]) / c.OffPoss;
+export const createdOf = (c: C): number => { const ast = h("Assists")(c), use = h("Points")(c) + h("Turnovers")(c), three = (2 / (1 + Math.exp(-h("FG3A")(c))) - 1) * (c.FG3A ? c.FG3M / c.FG3A : 0); return Math.max(0, 0.1843 * ast + 0.0969 * use - 2.3021 * three + 0.0582 * ast * use * three - 1.1942); };
+export const loadOf = (c: C): number => { const made = createdOf(c); return 0.75 * (h("Assists")(c) - 0.38 * made) + (100 * plays(c)) / c.OffPoss + made; };
 const both = (k: string): Def => ({ v: g(k), r: per(k) });
 export const MARKS = {
   pts: both("Points"), ts: { v: (c: C) => (50 * c.Points) / (shots(c) + 0.44 * c.FTA) }, fg: { v: (c: C) => (100 * (c.FG2M + c.FG3M)) / shots(c) },
   tpm: both("FG3M"), tp: { v: (c: C) => (100 * c.FG3M) / c.FG3A, need: [(c: C) => c.FG3A, 1.5] }, fta: both("FTA"), ft: { v: (c: C) => (100 * c.FtPoints) / c.FTA, need: [(c: C) => c.FTA, 1] },
-  reb: both("Rebounds"), ast: both("Assists"), tov: { v: g("Turnovers"), r: (c: C) => (100 * c.Turnovers) / plays(c), low: true }, stl: both("Steals"), blk: both("Blocks"), min: { v: g("Minutes") },
+  reb: both("Rebounds"), ast: both("Assists"), tov: { v: g("Turnovers"), r: (c: C) => (100 * h("Turnovers")(c)) / loadOf(c), low: true }, stl: both("Steals"), blk: both("Blocks"), min: { v: g("Minutes") },
+  load: { v: loadOf }, made: { v: (c: C) => (createdOf(c) * c.OffPoss) / 100 / c.GamesPlayed, r: (c: C) => (PER / 100) * createdOf(c) }, tpa: both("FG3A"),
   // the rest are for what he is good and not good at
   self: { v: (c: C) => (100 * (c.PtsUnassisted2s + c.PtsUnassisted3s)) / (2 * c.FG2M + 3 * c.FG3M) }, rimA: both("AtRimFGA"), rimP: { v: (c: C) => (100 * c.AtRimFGM) / c.AtRimFGA, need: [(c: C) => c.AtRimFGA, 1.25] },
   midP: { v: (c: C) => (100 * (c.ShortMidRangeFGM + c.LongMidRangeFGM)) / mid(c), need: [mid, 1.25] }, oreb: both("OffRebounds"), dreb: both("DefRebounds"),
@@ -40,7 +50,7 @@ const def = (k: MarkKey): Def => MARKS[k];
 export type Mark = [n: number, p: number | null, r?: number];
 /** Points and the like, where his average a game and his rate are two numbers. */
 export const isCount = (k: MarkKey): boolean => !!def(k).r;
-/** The number that belongs beside a percentile: his rate, per 75 possessions or for turnovers a share of his plays. Null while a season saved before rates were kept waits to be worked out again: never the other number in its place. */
+/** The number that belongs beside a percentile: his rate, per 75 possessions or for turnovers a share of the plays he runs. Null while a season saved before rates were kept waits to be worked out again: never the other number in its place. */
 export const rateOf = (k: MarkKey, m: Mark): number | null => (isCount(k) ? m[2] ?? null : m[0]);
 export interface EpmPlace { /** points for each 100 possessions */ v: number; /** his place among the same regulars, 1 = best */ place: number }
 export interface SeasonMarks {
@@ -111,7 +121,7 @@ export async function runSeasonMarks(env: { DB: D1Database }): Promise<{ seasons
 
 /* ---------- teams ---------- */
 /** The rows of a team's table by season. The numbers are `teamNumbers`', the places `placeOf`'s, so they are the ones used everywhere else. */
-export const TEAM_MARKS = ["off", "def", "ts", "tp", "rimpct", "mid", "ast", "tov", "oreb", "ftr", "ots", "orimpct", "omid", "orim", "othrees", "blk", "otov", "dreb", "oftr", "rim"] as const satisfies readonly (keyof TeamNums)[];
+export const TEAM_MARKS = ["off", "def", "ts", "tp", "rimpct", "mid", "ast", "tov", "oreb", "ftr", "ots", "orimpct", "omid", "orim", "othrees", "blk", "otov", "dreb", "oftr", "rim", "shots100", "oshots100"] as const satisfies readonly (keyof TeamNums)[];
 export type TeamKey = (typeof TEAM_MARKS)[number];
 export interface TeamMarks { gp: number; /** teams in the league that season: 29 before 2004-05 */ of: number; /** [the number, its place, 1 = best] */ s: Partial<Record<TeamKey, [n: number, place: number]>> }
 export function teamMarksOf(own: Map<number, Counts>, opp: Map<number, Counts>): Map<number, TeamMarks> {
@@ -119,8 +129,8 @@ export function teamMarksOf(own: Map<number, Counts>, opp: Map<number, Counts>):
   return new Map([...N].map(([id, n]) => [id, { gp: n.games, of: all.length, s: Object.fromEntries(TEAM_MARKS.filter((k) => Number.isFinite(n[k])).map((k) => [k, [round(n[k]), placeOf(all, n, k)]])) }]));
 }
 const LEAGUE = 29;
-/** Raise it when a team's number changes, so every team season is worked out again without touching the players'. 2: assists as a share of points, not of made shots; true shooting in place of eFG% (Daston, Dec 29 2026: "I feel like we should only show TS% and not eFG%"). */
-export const TEAM_MARKS_V = 2;
+/** Raise it when a team's number changes, so every team season is worked out again without touching the players'. 2: assists as a share of points, not of made shots; true shooting in place of eFG% (Daston, Dec 29 2026: "I feel like we should only show TS% and not eFG%"). 3: shots per 100 possessions at both ends. */
+export const TEAM_MARKS_V = 3;
 export async function runTeamMarks(env: { DB: D1Database }): Promise<{ seasons: string[] }> {
   const db = env.DB, W = "source='pbpstats' AND dataset IN ('team_totals', ?) AND phase='regular' AND entity_kind='team' AND split IN ('team','opponent')";
   const [T, had] = await Promise.all([db.prepare(`SELECT season, MAX(snapshot_id) snap, COUNT(*) n FROM stat_latest WHERE ${W} GROUP BY season ORDER BY season DESC`).bind(PAST_TEAMS).all<{ season: string; snap: number; n: number }>(), db.prepare("SELECT season, MIN(made_from) made_from FROM team_marks GROUP BY season").all<{ season: string; made_from: string }>()]);
