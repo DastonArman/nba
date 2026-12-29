@@ -7,6 +7,7 @@
  * Today's list only: never on a game that has started or an older one.
  */
 import { placeMark } from "./charts";
+import { shortHurt } from "./hurt";
 import type { Avail, OutRow } from "./livepack";
 import { poster } from "./playerart";
 import { shortNames } from "./shortnames";
@@ -40,9 +41,9 @@ function ranks(d: TeamsNow, t: TeamNow): string {
 }
 /** Who is missing, biggest loss first: pictures for those who matter, everyone else on a line. A man in doubt is never called out. */
 function missing(men: Man[], extra: string[], team: string | number, faces = STAR): string {
-  const own = men.filter((m, i) => m.worth >= faces || (i < 2 && m.cost >= SMALL)), rest = men.filter((m) => !own.includes(m)), out = [...rest.filter((m) => m.avail === "out").map((m) => m.name), ...extra], unsure = rest.filter((m) => m.avail !== "out").map((m) => m.name);
+  const own = men.filter((m, i) => m.worth >= faces || (i < 2 && m.cost >= SMALL)), rest = men.filter((m) => !own.includes(m)), say = (m: Man) => `${m.name}${m.what ? ` (${shortHurt(m.what)})` : ""}`, out = [...rest.filter((m) => m.avail === "out").map(say), ...extra], unsure = rest.filter((m) => m.avail !== "out").map(say);
   const line = (l: string, n: string[]) => (n.length ? `<p class="wl">${l}: ${esc(and(n))}</p>` : "");
-  return `${own.map((m) => { const what = (m.what ?? "").replace(/^(?:left|right) /i, ""), word = [DOUBT[m.avail], what].filter(Boolean).join(", "); return `<div class="wm">${poster({ pid: m.pid, team }, 44, true, true)}<p><b>${esc(m.name)}</b>${word ? `<span>${esc(word[0].toUpperCase() + word.slice(1))}</span>` : ""}</p></div>`; }).join("")}${line(own.some((m) => m.avail === "out") ? "Also out" : "Out", out)}${line(own.some((m) => m.avail !== "out") ? "Also in doubt" : "In doubt", unsure)}`;
+  return `${own.map((m) => { const what = shortHurt(m.what ?? "", 40), word = [DOUBT[m.avail], what].filter(Boolean).join(", "); return `<div class="wm">${poster({ pid: m.pid, team }, 44, true, true)}<p><b>${esc(m.name)}</b>${word ? `<span>${esc(word[0].toUpperCase() + word.slice(1))}</span>` : ""}</p></div>`; }).join("")}${line(own.some((m) => m.avail === "out") ? "Also out" : "Out", out)}${line(own.some((m) => m.avail !== "out") ? "Also in doubt" : "In doubt", unsure)}`;
 }
 const NOTE = "Ranks are our estimate, against the other 29 teams at full strength.";
 
@@ -51,7 +52,7 @@ interface CostSide { /** ESPN team id, for the pictures */ id: string; abbr: str
 export function costRows(d: TeamsNow | null, g: { away: CostSide; home: CostSide }, out: OutRow[], /** who scores more without one of these men (src/pairs.ts), drawn */ steps: (abbr: string, missing: Absent[]) => string = () => ""): string | null {
   const sides = (["away", "home"] as const).map((s) => ({ s, t: d?.teams.find((t) => t.abbr === g[s].abbr) })); if (!d || sides.some((x) => !x.t || !placesNow(d, x.t.abbr))) return null;
   return sides.map(({ s, t }) => {
-    const men: Man[] = t!.men.filter((m) => m.cost > 0).map((m) => ({ ...m, what: out.find((o) => o.side === s && o.name === m.name)?.what || m.what })), extra = out.filter((o) => o.side === s && o.regular && o.avail === "out" && !t!.men.some((m) => m.name === o.name)).map((o) => o.name);
+    const men: Man[] = t!.men.filter((m) => m.cost > 0).map((m) => ({ ...m, what: out.find((o) => o.side === s && o.name === m.name)?.what || m.what })), extra = out.filter((o) => o.side === s && o.regular && o.avail === "out" && !t!.men.some((m) => m.name === o.name)).map((o) => `${o.name}${o.what ? ` (${shortHurt(o.what)})` : ""}`);
     return `<div class="co"><h4>${esc(g[s].name)}</h4>${missing(men, extra, g[s].id) || `<p class="wl">Nobody out</p>`}${steps(t!.abbr, big(t!))}<div class="wk">${ranks(d, t!)}</div></div>`;
   }).join("") + `<p class="wl we">${NOTE}</p>`;
 }

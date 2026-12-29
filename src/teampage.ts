@@ -20,6 +20,7 @@ import { gamePicker, OVER_CSS, OVER_JS, seasonTable, type GameStat } from "./ove
 import { bestSkill } from "./playerpage";
 import { pairStrip, STRIP_PAIR_CSS } from "./pairpage";
 import { mainPair, readPairs, type Pair } from "./pairs";
+import { shortHurt } from "./hurt";
 import { avg, clockCss, part, POSTER_CSS, POSTER_JS, statusOf, three, top, twoLists, typo } from "./posterpage";
 import { hasPoster, heroColors, standing } from "./playerart";
 import { readRankings, type RankedTeam } from "./rankings";
@@ -93,7 +94,7 @@ export function teamGameStats(v: Pick<TeamView, "log" | "others">, color: string
   const last = v.log.slice(-LATELY), sum = (f: (g: G) => number) => last.reduce((a, g) => a + f(g), 0);
   return STATS.flatMap(([k, unit, pct, span, n, d]) => { if (!n || !d || !last.length) return []; const x = (100 * sum(n)) / sum(d); return [{ name: TEAM[k][0], unit, val: val(x, pct), mark: v.others.length ? placeMark(placeAmongTeams(v.others, x, k), v.others.length + 1) : "", trend: { pts: v.log.map((g) => ({ at: g.night, n: n(g), k: d(g) })), mul: 100, pct, dec: 0, span, color, label: TEAM[k][0] } }]; });
 }
-const said1 = (m: Man) => (m.status ? `${m.status.word}${m.part && m.status.word !== "Out last game" ? `, ${m.part}` : ""}` : m.played ? `${w0(m.pts)} points` : "");
+const said1 = (m: Man) => (m.status ? `${m.status.word}${m.part && m.status.word !== "Out last game" ? `, ${shortHurt(m.part, 0)}` : ""}` : m.played ? `${w0(m.pts)} points` : "");
 const DRAWN = { 1: 200, 2: 160, 3: 128, 4: 104 } as const;
 export function renderTeam(v: TeamView): string {
   const c = heroColors(v.id), faces = v.stars.filter((s) => hasPoster(s.pid)).slice(0, 4), size = DRAWN[faces.length as 1 | 2 | 3 | 4], r = v.rank, m = v.seasons.find((s) => s.y === v.season)?.m;
@@ -103,7 +104,7 @@ export function renderTeam(v: TeamView): string {
   const table = seasonTable({ names: STATS.map((s) => TEAM[s[0]][0]), kinds: ["Place", "Number"], seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , pct]) => { const x = s.m.s[k]; return x ? { mark: placeMark(x[1], s.m.of), val: val(x[0], pct), p: placeP(x[1], s.m.of) } : null; }) })) });
   return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/stats" })}
 ${places}${costBox(v.absent ?? null, v.abbr, v.id)}${m ? skillsHtml(m, breakRows(v.breaks, v.abbr)) : ""}
-${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => `<tr><td><a href="${playerHref(m.espn)}">${typo(m.name)}${m.status ? ` <em>${m.status.word}</em>` : ""}${m.best ? `<small>Best stat: ${esc(m.best)}</small>` : ""}</a></td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`).join("")}</table>` : ""}${pairStrip(v.pair ?? null, v.nick)}${table}${gamePicker(teamGameStats(v, c.back), v.games)}`;
+${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => `<tr><td><a href="${playerHref(m.espn)}">${typo(m.name)}${m.status ? ` <em>${m.status.word}${m.part && m.status.word !== "Out last game" ? `, ${esc(shortHurt(m.part))}` : ""}</em>` : ""}${m.best ? `<small>Best stat: ${esc(m.best)}</small>` : ""}</a></td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`).join("")}</table>` : ""}${pairStrip(v.pair ?? null, v.nick)}${table}${gamePicker(teamGameStats(v, c.back), v.games)}`;
 }
 const CSS = `.hero.tm{height:auto}.trio{display:grid;margin:14px -18px 0;padding:0 6px;position:relative;z-index:1}.trio a{display:block;min-width:0;text-align:center;text-decoration:none;color:var(--fg);padding-bottom:4px}.trio a:active{opacity:.6}.trio .st{margin:0 auto;max-width:none}.trio b{display:block;font-size:16px;line-height:1.25;margin-top:9px}.trio span{display:block;font-size:14px;line-height:1.3;color:var(--mut)}
 .mx{margin-top:24px;font-size:16px;table-layout:fixed}.mx th,.mx td{border:0;border-top:1px solid var(--line);height:46px;padding:0;font-size:16px;color:var(--fg)}.mx tr:first-child>*{border:0;height:34px;font-weight:700}.mx .cut>*{border-top:2px solid var(--fg)}.mx tr>:not(:first-child){text-align:center;width:31%}`;

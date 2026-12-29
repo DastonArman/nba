@@ -18,8 +18,9 @@ import { seasonOf } from "./live";
 import { caught } from "./log";
 import { drawPic, gamePic, playerFact, type Pic } from "./newspic";
 import { linesFor, textOf, writeLines, type Line, type Told } from "./newslines";
+import { hurtShort } from "./hurt";
 import { countHurt } from "./hurtlist";
-import { backOn, pickHurt, soonest, without, type HurtNote, type HurtRow } from "./newshurt";
+import { backOn, pickHurt, soonest, without, withHim, type HurtNote, type HurtRow } from "./newshurt";
 import { playerHref } from "./links";
 import { hasPoster, poster } from "./playerart";
 import { normName } from "../stats/src/norm";
@@ -141,10 +142,10 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News & {
     notes = (await env.STATS_DB.prepare("SELECT p.player_id pid, p.espn_id espn, p.name, t.abbr, p.team_espn_id team, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1").all<HurtNote>().catch(caught("news injuries")))?.results ?? [];
     for (const r of rows) overtake(r, r.kind ?? "", notes.find((x) => x.pid === pidOf(r)));
     const told = rows.filter((r) => r.kind === "injury").map((r) => ({ id: r.id, pids: by.get(r.id)!.names.map((k) => names.get(k)).filter((x) => x?.kind === "person" && x.pid != null).map((x) => x!.pid!) }));
-    const kept = new Map((same ? old.hurt ?? [] : []).map((h) => [h.pid, h.rec])), qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
+    const kept = new Map((same ? old.hurt ?? [] : []).filter((h) => !h.rec || h.on).map((h) => [h.pid, { rec: h.rec, on: h.on }])), qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
     for (const { n, story } of pickHurt(notes, told, await readNow(env, now), now)) {
-      const rec = kept.get(n.pid) ?? without(await teamNights(qk, seasonOf(now), n.espn, n.abbr).catch(caught("news record")) ?? []);
-      hurt.push({ pid: n.pid, espn: n.espn, name: n.name, team: n.team, back: backOn(n, now), rec, ...(story ? { story } : {}) });
+      let got = kept.get(n.pid); if (!got) { const g = await teamNights(qk, seasonOf(now), n.espn, n.abbr).catch(caught("news record")) ?? [], rec = without(g); got = { rec, on: rec ? withHim(g) : undefined }; }
+      hurt.push({ pid: n.pid, espn: n.espn, name: n.name, team: n.team, back: backOn(n, now), what: hurtShort(n.c, n.lc, 16), rec: got.rec, ...(got.on ? { on: got.on } : {}), ...(story ? { story } : {}) });
     }
     hurt.sort((a, b) => soonest(a.back, now) - soonest(b.back, now));
   }
@@ -215,7 +216,7 @@ function row(r: NewsRow, visitor: boolean, h?: "h1"): string {
 }
 function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, all = 0): string {
   const line = (h: HurtRow) => {
-    const s = rows.find((r) => r.id === h.story), inside = `${poster({ pid: h.pid, team: h.team }, 40, true, true)}<b>${typo(h.name)}</b><span>${esc(h.back)}</span><i>${h.rec}</i>`;
+    const s = rows.find((r) => r.id === h.story), inside = `${poster({ pid: h.pid, team: h.team }, 40, true, true)}<b>${typo(h.name)}${h.what ? `<small>${typo(h.what[0].toUpperCase() + h.what.slice(1))}</small>` : ""}</b><span>${esc(h.back)}</span><i>${h.rec}${h.rec && h.on ? `<small>${h.on} with</small>` : ""}</i>`;
     return `<li>${s ? opens("hr", inside, headOf(s), cardOf(s, visitor)) : `<a class="hr" href="${playerHref(h.espn)}">${inside}</a>`}</li>`;
   };
   return hurt.length ? `<section id="hu"><h2 class="hs">Who’s hurt</h2><div class="hh"><span>Back</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${all ? `<a class="er" href="/hurt"><span>Everyone who’s hurt<u>${all}</u></span></a>` : ""}</section>` : "";
@@ -239,7 +240,7 @@ const CSS = `#hu+.mb,#nl+.mb{margin-top:36px}.hs{font-size:22px;margin:36px 0 12
 .nr,.hr{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr{padding:15px 0}.nr:focus-visible,.hr:focus-visible{outline:3px solid #2f6bff}.nr:active,.hr:active{opacity:.55}.nr.two{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center}.nr.wide{grid-template-columns:minmax(0,1fr) 112px}
 .nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:0;text-wrap:pretty}.nf{display:block;font-size:16px;line-height:1.4;color:var(--body);margin-top:4px;text-wrap:pretty}.old .nh{font-weight:500;color:var(--mut)}.old .nf{color:var(--mut)}
 .big{padding:0 0 18px}.big .nh{font-size:28px;line-height:1.12;letter-spacing:-.025em;text-wrap:balance}.big .nf{grid-column:1/-1;font-size:18px;margin-top:10px}.big .nm{grid-column:1/-1}
-.hh,.hr{display:grid;grid-template-columns:40px minmax(0,1.3fr) minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:16px}.hh{font-size:14px;color:var(--mut);padding-bottom:6px}.hh span{grid-column:3}.hh i{grid-column:4;font-style:normal;white-space:nowrap;justify-self:end}.hr{padding:0;height:62px}@media(max-width:350px){.hh,.hr{grid-template-columns:32px minmax(0,1.42fr) minmax(0,1fr) 38px;gap:6px}.hr{font-size:14px;letter-spacing:-.025em}.hr .pl{width:32px;height:32px}}.hr b,.hr span{line-height:1.2}.hr span{color:var(--body)}.hr i{font-style:normal;font-weight:700;text-align:right}
+.hh,.hr{display:grid;grid-template-columns:40px minmax(0,130fr) minmax(0,94fr) 66px;gap:8px;align-items:center;font-size:16px}.hh{font-size:14px;color:var(--mut);padding-bottom:6px}.hh span{grid-column:3}.hh i{grid-column:4;font-style:normal;white-space:nowrap;justify-self:end}.hr{padding:0;height:62px}.hr b{letter-spacing:-.015em}@media(max-width:380px){.hh,.hr{grid-template-columns:32px minmax(0,107fr) minmax(0,74fr) 60px;gap:4px}.hr :is(b,span){letter-spacing:-.045em}.hr small{letter-spacing:-.04em}.hr{font-size:14px;letter-spacing:-.025em}.hr .pl{width:32px;height:32px}}.hr b,.hr span{line-height:1.2}.hr small{display:block;white-space:nowrap;font-size:14px;line-height:1.3;font-weight:400;color:var(--mut)}.hr span{color:var(--body)}.hr i{font-style:normal;font-weight:700;text-align:right}
 .bn .er,#hu .er{text-decoration:none}#hu .er u{text-decoration:none;color:var(--mut);margin-left:8px}.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
 #sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}[hidden]{display:none!important}`;
 type BriefNews = Awaited<ReturnType<typeof briefNews>>;

@@ -9,7 +9,7 @@ import type { TeamsNow } from "./teamsnow";
 
 /** One line of the injury report (`injury_latest`), with who he is. */
 export interface HurtNote { pid: number; espn: string; name: string; abbr: string; team: string; status: string; c: string | null; lc: string | null; ra: string | null }
-export interface HurtRow { pid: number; espn: string; name: string; team: string; back: string; /** his team's record without him, "" when he has missed too few games */ rec: string; /** the story it came from, when there is one */ story?: number }
+export interface HurtRow { pid: number; espn: string; name: string; team: string; back: string; /** what is wrong with him, `hurtShort`; missing or "" when the report doesn't say */ what?: string; /** his team's record without him, "" when he has missed too few games */ rec: string; /** and with him, beside it (his pick, Dec 29 2026: a record alone doesn't say whether it is unusual) */ on?: string; /** the story it came from, when there is one */ story?: number }
 
 const DAY = 86400_000, DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], N = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const num = (s: string) => (/^\d+$/.test(s) ? +s : N.indexOf(s.toLowerCase())), NUM = `(\\d+|${N.slice(1).join("|")})`, cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -41,6 +41,9 @@ export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra"> & { status?: string 
 }
 /** His team's record in the games he missed; "" under three, where it says nothing. */
 export const without = (g: TeamNight[]): string => { const off = g.filter((x) => x.min === null); return off.length >= 4 && off.length < g.length ? `${off.filter((x) => x.m > 0).length}-${off.filter((x) => x.m < 0).length}` : ""; };
+
+/** And in the games he played. */
+export const withHim = (g: TeamNight[]): string => { const on = g.filter((x) => x.min !== null); return `${on.filter((x) => x.m > 0).length}-${on.filter((x) => x.m < 0).length}`; };
 
 const MOST = 8, FRESH = 3 * DAY, REGULAR = 1, STAR = 2.5;
 /** Something other than an injury keeps him out. */
