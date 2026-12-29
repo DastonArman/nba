@@ -18,13 +18,13 @@ const say = (d: number) => new Date(d * DAY).toLocaleDateString("en-US", { month
 
 /** When he is back, in a few words, from the newest note. Never a guess: with nothing to go on it says there is no date. */
 export function backOn(n: Pick<HurtNote, "c" | "lc" | "ra">, now: Date): string {
-  const c = plain(n.c ?? ""), all = `${c} ${plain(n.lc ?? "")}`, none = "No date yet", ra = n.ra ? Date.parse(n.ra) : NaN, today = dayOf(+now), from = Number.isFinite(ra) ? dayOf(ra) : today;
+  const c = plain(n.c ?? ""), all = `${c} ${plain(n.lc ?? "")}`, none = "No date yet", ra = n.ra ? Date.parse(n.ra) : NaN, today = dayOf(+now), tonight = dayOf(+now - 6 * 3600_000), from = Number.isFinite(ra) ? dayOf(ra) : today; // the coming evening is "tonight" from 6 AM, as on home: at 1 AM it is still its weekday
   if (/season-ending|(?:out|miss) (?:for )?the (?:rest|remainder) of the (?:\S+ )?season|out for the season/i.test(all)) return "Next season";
   const month = /\b(?:(early|mid|late)(?:-| )?(?:to-(mid|late)(?:-| ))?)(January|February|March|April|May|June|July|August|September|October|November|December)\b/i.exec(c); if (month) return cap(`${month[1].toLowerCase()}${month[2] ? ` to ${month[2].toLowerCase()}` : ""} ${cap(month[3])}`);
   const game = new RegExp(`\\b(${DAYS.join("|")})(?:'s|\\b)`, "i").exec(c), sure = /\b(questionable|doubtful|probable)\b/i.exec(c)?.[1].toLowerCase();
   if (game && !/announced|said|recalled/i.test(c.slice(0, game.index))) {
     // the named weekday on or after the report; one more than four days off is the game just played
-    const ahead = (DAYS.indexOf(game[1].toLowerCase()) - new Date(from * DAY).getUTCDay() + 7) % 7, d = from + (ahead <= 4 ? ahead : ahead - 7), when = d === today ? "tonight" : cap(game[1].toLowerCase());
+    const ahead = (DAYS.indexOf(game[1].toLowerCase()) - new Date(from * DAY).getUTCDay() + 7) % 7, d = from + (ahead <= 4 ? ahead : ahead - 7), when = d === tonight ? "tonight" : cap(game[1].toLowerCase());
     if (d >= today) return sure === "questionable" ? `Maybe ${when}` : sure === "probable" ? `Likely ${when}` : sure === "doubtful" ? `Doubtful ${when}` : `Not ${when}`;
     return sure ? "Day to day" : none;
   }

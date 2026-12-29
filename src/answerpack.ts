@@ -20,8 +20,8 @@ import { FROM_WEB, isOff, OFF_FTS, OFFCOURT, offRules, pickOff } from "./offcour
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number; gist?: string; short?: string; early?: boolean }
 export interface Subject { staff?: boolean; name: string; kind: "player" | "team"; entity: string; turns: number; episodes: number; turns14: number; episodes14: number; last: string | null; rated14: string[] }
-export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[]; /** Decided on everything found, before a pick narrows it: a pick made mostly of one-line takes is not a quiet library. */ thin?: boolean; /** The conversation so far, for a reply (answerfollow.ts). */ talk?: string }
-export interface Deps { qk: Q; visible: string; search: (query: string, o: { since?: string; speaker?: string; strong: boolean }) => Promise<{ seg: number; quote?: string }[]>; stats: (a: { player?: string; team?: string }) => Promise<any>; qs: Q | null; now?: Date }
+export interface AnswerPack { plan: Plan; built: string; season_start: string; subjects: Subject[]; passages: Passage[]; notes: { title: string; text: string }[]; chars: number; dropped: number; ms: Record<string, number>; chart?: Chart | null; dropped_segs?: number[]; /** Decided on everything found, before a pick narrows it: a pick made mostly of one-line takes is not a quiet library. */ thin?: boolean; /** The conversation so far, for a reply (answerfollow.ts). */ talk?: string; /** The second round of searches: what was asked for, what it cost, how many new passages came. */ more?: { queries: string[]; usd: number; missing?: string; added: number } }
+export interface Deps { qk: Q; visible: string; search: (query: string, o: { since?: string; speaker?: string; strong: boolean }) => Promise<{ seg: number; quote?: string }[]>; stats: (a: { player?: string; team?: string }) => Promise<any>; qs: Q | null; now?: Date; /** Writes more searches after reading one line of each passage found so far. */ more?: (found: string[]) => Promise<{ queries: string[]; usd: number; missing?: string }> }
 
 /** 80,000 tokens is the ceiling (Haiku's price is 5x above 100,000). About 3.6 characters a token, so this stays near 55,000. */
 /** Why a passage is here when it compares the team with and without him in so many words: the writer always gets the best few. */
@@ -214,6 +214,13 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     for (const s of leagueWide ? [] : named) {
       const all = await load(`${POS_SQL(d.visible)} AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ${person ? "AND lower(p.speaker) LIKE ?" : ""} ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(s.entities), since, ...(person ? [`%${person.toLowerCase().replace(/[%_]/g, "")}%`] : [])]);
       if (plan.byPlayer && s.kind === "player" && !s.staff && new Set(all.filter((p) => p.role !== "context").map((p) => p.seg)).size < 80) few.push(s);
+      // A take is filed under whoever it is mainly about, so a team question missed what was said about its players: 1,005 Rockets takes were filed only under a player, against 920 under the team, and "how have the Rockets changed" reached 17% of them (Dec 29 2026)
+      const men: Pos[] = [];
+      if (plan.reach && s.kind === "team" && d.qs && plan.kind !== "injury" && plan.kind !== "didhe") {
+        const squad = (await rosterOf(d.qs, [s.name], `${start.slice(0, 4)}-${String((+start.slice(0, 4) + 1) % 100).padStart(2, "0")}`).catch((e) => { console.warn("no roster for a team question", String(e).slice(0, 200)); return [] as OnTeam[]; })).slice(0, 9); // by minutes: the ones a team's story is about
+        const keys = !squad.length ? [] : (await d.qk("SELECT key FROM names WHERE kind = 'person' AND stats_id IN (SELECT value FROM json_each(?))", [JSON.stringify(squad.map((m) => m.id))])).map((x) => String(x.key));
+        if (keys.length) { const have = new Set(all.map((p) => p.id)), theirs = await load(`${POS_SQL(d.visible)} AND pe.role = 'primary' AND p.centrality IN ('headline','segment') AND pe.entity IN (SELECT value FROM json_each(?)) AND p.said_at >= ? ORDER BY p.said_at DESC LIMIT 1500`, [JSON.stringify(keys), since]); for (const p of theirs) if (!have.has(p.id)) { have.add(p.id); const x = { ...p, score: p.score - 0.75 }; all.push(x); men.push(x); } } // a little under a take on the team itself
+      }
       briefs.push(...all); // one person too: the best-scored takes can leave out his newest (sealed test, Dec 23 2026)
       if (plan.kind === "injury") {
         const hurt = s.kind === "team" && d.qs ? (await d.qs("SELECT p.name FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE t.name = ? ORDER BY (i.status = 'Out') DESC, i.reported_at DESC LIMIT 6", [s.name])).map((r) => String(r.name)) : [];
@@ -239,6 +246,8 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
       const d45 = iso(new Date(now.getTime() - 45 * DAY)), rec = all.filter((p) => p.d >= d45 && p.role === "primary"), pos = rec.filter((p) => p.polarity === "positive").length, neg = rec.filter((p) => p.polarity === "negative").length;
       const other = pos >= neg ? "negative" : "positive";
       add(pickPos(rec.filter((p) => p.polarity === other), 4, 1, used), "counterpoint", 1);
+      // their own places: sharing the team's 30, a take on a player rarely won one (87 of about 680 turns gathered on the first real question, Dec 29 2026)
+      if (men.length) add(pickPos(men.filter((p) => p.tier >= 2), n(10), 2, used), `on ${s.name} players`, 1);
     }
   })());
 
@@ -341,6 +350,15 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
   const [found, subjects] = await Promise.all([searches, counts, perSubject, pool, stats, topical, own, off]) as [{ seg: number; quote?: string }[][], Subject[], void, void, void, void, void, void];
   found.forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${plan.queries[qi]}`, score: 5.5 - i * 0.35 }); } }));
 
+  // The second round: the first searches were written before anything was read
+  let more: AnswerPack["more"];
+  if (d.more) {
+    const sum = new Map(briefs.map((p) => [p.seg, `${cleanSpeaker(p.speaker)}, ${p.d}: ${p.summary}`])), lines = [...wants].sort((a, b) => b.score - a.score).map((w) => sum.get(w.seg) ?? (w.quote && w.why.startsWith("search") ? `(found by search) ${w.quote}` : "")).filter(Boolean);
+    const m = await tick("more", d.more([...new Set(lines)]).catch(() => ({ queries: [] as string[], usd: 0 }))); let added = 0;
+    if (m.queries.length) (await tick("search2", Promise.all(m.queries.map((q) => d.search(q, { since, speaker: person, strong: false }).catch(() => []))))).forEach((hits, qi) => hits.forEach((h, i) => { const w = wants.find((x) => x.seg === h.seg); if (w) w.score += 2; else { added++; used.add(h.seg); wants.push({ seg: h.seg, quote: h.quote, why: `search: ${m.queries[qi]}`, score: 6 - i * 0.35 }); } })); // a little over the first round's: these were asked for by name
+    more = { ...m, added };
+  }
+
   const passages = await tick("text", passagesFor(d, wants, R, plan, since, byName));
   passages.sort((a, b) => b.score - a.score);
   let chars = 0, dropped = 0; const kept: Passage[] = [], dropped_segs: number[] = [];
@@ -354,7 +372,7 @@ export async function buildAnswerPack(plan: Plan, d: Deps): Promise<AnswerPack> 
     first = [...about, ...pickBriefs(briefs.filter((p) => onTopic.has(p.seg)), new Set([...have, ...about.map((p) => p.seg)]), Math.min(most, 140))], brief = [...first, ...pickBriefs(briefs, new Set([...have, ...first.map((p) => p.seg)]), most - first.length)], lines = await tick("briefs", passagesFor(d, brief.map((p) => ({ seg: p.seg, quote: p.quote, why: "one line", score: 0, relayed: p.relayed })), R, plan, since, byName)).catch(() => [] as Passage[]);
   for (const x of lines.sort((a, b) => a.date.localeCompare(b.date) || a.item - b.item || a.idx - b.idx)) { const p = brief.find((y) => y.seg === x.seg)!; kept.push({ ...x, text: p.quote, before: null, gist: p.summary }); chars += p.summary.length + 90; }
   for (const p of kept) if (p.date < start) p.early = true; // an October pick or preview is not a finding
-  return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms };
+  return { plan, built: now.toISOString(), season_start: start, subjects, passages: kept, notes, chars, dropped, dropped_segs, ms, ...(more ? { more } : {}) };
 }
 
 /** What each passage says and who it is about, from the extracted positions: at most four per passage, the main ones first. */
