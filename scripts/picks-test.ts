@@ -93,6 +93,7 @@ const main = async () => {
   const s1 = { night: "20261227", tips: new Map([["a", "2026-12-28T00:00Z"]]), seen: slate() };
   await saveTap(env, "daston", "a", 1, s1, noon); await saveTap(env, "deanna", "a", -1, s1, noon);
   ok(JSON.stringify((await tapsOn(env, ["a"])).get("a")) === '{"daston":1,"deanna":-1}', "each person's tap is kept");
+  { const first = async () => Object.keys((await tapsOn(env, ["a"])).get("a")!).join(); await saveTap(env, "daston", "a", 1, s1, new Date(+noon + 1000)); const later = await first(); ok(later === "deanna,daston" && Object.keys((await tapsFrom(env, "0")).get("a")!).join() === later, "taps come oldest first, and tapping again moves you last", later); await saveTap(env, "deanna", "a", -1, s1, new Date(+noon + 2000)); ok((await first()) === "daston,deanna", "whoever tapped last is last"); }
   await saveTap(env, "daston", "a", 0, s1, noon); ok(!("daston" in (await tapsOn(env, ["a"])).get("a")!), "undone means gone");
   ok(!(await saveTap(env, "daston", "zzz", 1, s1, noon)), "a game that isn't on the list is refused");
   await saveTap(env, "daston", "c", 1, { ...s1, tips: new Map([["c", "2026-12-28T00:00Z"]]) }, noon);

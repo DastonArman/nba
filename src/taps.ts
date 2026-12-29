@@ -86,16 +86,16 @@ export async function learnedNow(env: Env, today: string[] = [], night = "999999
 }
 /** Whose taps to read: "home" = the two of them together, anything else = that one person's. */
 const whose = (owner: string) => (owner === "home" ? `(${homeSql("who")} OR ? IS NULL)` : "who = ?");
-/** One owner's taps on these games (`ownerOf` in src/house.ts): event id, then who. */
+/** One owner's taps on these games (`ownerOf` in src/house.ts): event id, then who, oldest tap first, because the last one is the one that counts (`lit` in src/gamelist.ts). */
 export async function tapsOn(env: Env, ids: string[], owner = "home"): Promise<Map<string, Record<string, Tap>>> {
   const out = new Map<string, Record<string, Tap>>(); if (!ids.length) return out;
-  const rows = await env.DB.prepare(`SELECT event_id, who, tap FROM game_taps WHERE event_id IN (SELECT value FROM json_each(?)) AND ${whose(owner)}`).bind(JSON.stringify(ids), owner).all<{ event_id: string; who: string; tap: Tap }>().then((r) => r.results).catch(none);
+  const rows = await env.DB.prepare(`SELECT event_id, who, tap FROM game_taps WHERE event_id IN (SELECT value FROM json_each(?)) AND ${whose(owner)} ORDER BY at, who`).bind(JSON.stringify(ids), owner).all<{ event_id: string; who: string; tap: Tap }>().then((r) => r.results).catch(none);
   for (const r of rows as { event_id: string; who: string; tap: Tap }[]) out.set(r.event_id, { ...out.get(r.event_id), [r.who]: r.tap });
   return out;
 }
-/** One owner's taps from this night on, for the week ahead. */
+/** One owner's taps from this night on, for the week ahead, oldest first too. */
 export async function tapsFrom(env: Env, night: string, owner = "home"): Promise<Map<string, Record<string, Tap>>> {
-  const out = new Map<string, Record<string, Tap>>(), rows = await env.DB.prepare(`SELECT event_id, who, tap FROM game_taps WHERE night >= ? AND ${whose(owner)}`).bind(night, owner).all<{ event_id: string; who: string; tap: Tap }>().then((r) => r.results).catch(none);
+  const out = new Map<string, Record<string, Tap>>(), rows = await env.DB.prepare(`SELECT event_id, who, tap FROM game_taps WHERE night >= ? AND ${whose(owner)} ORDER BY at, who`).bind(night, owner).all<{ event_id: string; who: string; tap: Tap }>().then((r) => r.results).catch(none);
   for (const r of rows as { event_id: string; who: string; tap: Tap }[]) out.set(r.event_id, { ...out.get(r.event_id), [r.who]: r.tap });
   return out;
 }
