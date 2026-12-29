@@ -8,6 +8,7 @@ import { aiOf } from "./spend";
 import { back, emptyPage, esc, nav, page } from "./ui";
 import { getSetting } from "./jobs";
 import { OFF_DDL, type OffBrief } from "./briefoff";
+import { coverTick, DAILY, lionCss, lionPoster, type Cover } from "./dailylion";
 import { sentWindow } from "./kbtools";
 import { noReaders } from "./answerwriter";
 import { costOf, readChat, WRITERS } from "./writers";
@@ -190,9 +191,9 @@ function draftOf(j: any): Draft {
 }
 
 /* ---------- storage ---------- */
-export interface Brief { headline: string; call: string; rows: Line[]; graph: Graph | null; also: Line[]; trade: Line | null; quietFrom: string | null; sources: Source[]; asOf: string }
+export interface Brief { headline: string; call: string; rows: Line[]; graph: Graph | null; also: Line[]; trade: Line | null; quietFrom: string | null; sources: Source[]; asOf: string; /** whose poster it opens with, added after it is written (src/dailylion.ts) */ cover?: Cover }
 const DDL = "CREATE TABLE IF NOT EXISTS briefs (day TEXT PRIMARY KEY, status TEXT NOT NULL, at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, usd REAL NOT NULL DEFAULT 0, cutoff TEXT, plan TEXT, draft TEXT, brief TEXT, error TEXT)";
-interface Row { day: string; status: string; at: number; attempts: number; usd: number; cutoff: string | null; plan: string | null; brief: string | null }
+interface Row { day: string; status: string; at: number; attempts: number; usd: number; cutoff: string | null; plan: string | null; brief: string | null; /** the off-court page only */ stories?: string | null }
 export const et = (d: Date) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value])); return { day: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute }; };
 const agoDay = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) - n * DAY_MS).toISOString().slice(0, 10);
 
@@ -254,6 +255,7 @@ export async function briefTick(env: Env, now = new Date()): Promise<void> {
     if (!plan.lead) { await save("status = 'empty', error = NULL"); return; }
     const w = await write(env, L, plan, day, now, spent);
     await save("status = 'ok', brief = ?, draft = ?, error = ?", JSON.stringify(w.brief), JSON.stringify(w.draft), w.notes.length ? w.notes.join(" | ").slice(0, 1500) : null);
+    await coverTick(env).catch(caught("daily lion poster")); // the next News tick tries again
   } catch (e) { console.error("daily brief failed:", e); await save("status = 'failed', error = ?", String((e as Error).message ?? e).slice(0, 500)); }
 }
 
@@ -266,73 +268,73 @@ const dot = (s: string) => (/[.?!]$/.test(s) ? s : `${s}.`);
  * The brief's rows, "Side by side" (his pick, Dec 28 2026): a number and what it counts on the left, the point on the right. A row with no number of its own has its tag there.
  * The number shrinks a little when it is long, so it never runs into the point.
  */
-const SIDE = 86, big = (n: string) => { const fit = (27 * SIDE) / (textWidth(n, 27, 700) * 1.04); return fit >= 28 ? 28 : fit >= 22 ? 22 : 18; }; // the largest of the site's sizes that fits (TEXT_SIZES in src/ui.ts)
+const SIDE = 86, big = (n: string) => { const fit = (27 * SIDE) / (textWidth(n, 27, 700) * 1.04); return fit >= 22 ? 22 : 18; }; // the largest of the site's sizes that fits (TEXT_SIZES in src/ui.ts)
 type Side = Omit<Line, "used"> & { more?: string };
 const sides = (l: Side[], flags = true) => l.map((r) => `<div class="sd">${r.num ? `<div class="sk"><b style="font-size:${big(r.num)}px">${typo(r.num)}</b>${typo(r.unit ?? "")}</div>` : `<div class="sk">${typo(nick({ short: r.tag }))}</div>`}<div class="sb"><b>${typo(dot(r.bold))}</b>${r.rest ? ` ${typo(r.rest)}` : ""}${flags && r.flag ? ` <em>${typo(r.flag)}</em>` : ""}${r.more ? `<small>${typo(r.more)}</small>` : ""}</div></div>`).join("");
 export const SIDE_CSS = `.sd{display:grid;grid-template-columns:${SIDE}px minmax(0,1fr);gap:14px;padding:16px 0;border-top:1px solid var(--line)}.sk{font-size:14px;line-height:1.25;color:var(--mut);padding-top:3px}.sk b{display:block;line-height:1.05;font-weight:800;letter-spacing:-.045em;color:var(--fg);margin:-3px 0 4px;white-space:nowrap}
-.sb{font-size:18px;line-height:1.4;color:var(--body)}.sb b{color:var(--fg);font-weight:700}.sb em{font-style:normal;font-size:14px;font-weight:600;background:var(--pale);color:var(--fg);padding:2px 7px;border-radius:5px;white-space:nowrap}.sb small{display:block;font-size:16px;color:var(--mut);margin-top:4px}`;
-/** Two briefs, one switch, only on a day that has both. */
-const twoWays = (day: string, off: boolean) => `<nav class="b2" aria-label="Which brief"><a href="/brief/${day}"${off ? "" : ' aria-current="page"'}>On the court</a><a href="/brief/off/${day}"${off ? ' aria-current="page"' : ""}>Off the court</a></nav>`;
-/** The day's off-court brief. A trade idea is off-court talk, so it moves over from the on-court brief on a day that has both. */
-export function renderOff(b: OffBrief, day: string, trade: Line | null = null): string {
+.sb{font-size:16px;line-height:1.4;color:var(--body)}.sb b{color:var(--fg);font-weight:700}.sb em{font-style:normal;font-size:14px;font-weight:600;background:var(--pale);color:var(--fg);padding:2px 7px;border-radius:5px;white-space:nowrap}.sb small{display:block;font-size:16px;color:var(--mut);margin-top:4px}`;
+/** The day's big story off the court, on a page of its own. It was one of two briefs with an "On the court / Off the court" switch until he said regular people would be "VERY confused" by that (Dec 29 2026). */
+export function renderOff(b: OffBrief, day: string): string {
   const also = b.also.map((l) => ({ ...l, flag: "", more: l.court ? `On the court: ${dot(l.court)}` : "" }));
   return `<div class="bh"><b>${longDay(day)}</b><span>1 min read</span></div>
 <h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${sides(b.rows.map((l) => ({ ...l, flag: "" })))}
-${also.length || trade ? `<h2>Also off the court</h2>${sides([...also, ...(trade ? [trade] : [])])}` : ""}
+${also.length ? `<h2>Also happened</h2>${sides(also)}` : ""}
 <details class="bd"><summary>Sources</summary><ul>${b.sources.map((s) => `<li>${s.url && /^https:/.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${typo(s.title)}</a>` : typo(s.title)}<br>${typo(s.show)}, ${shortDay(s.date)}</li>`).join("")}</ul></details>`;
 }
-export function renderBrief(b: Brief, day: string): string {
-  return `<div class="bh"><b>${longDay(day)}</b><span>${b.quietFrom ? "30 sec read" : "1 min read"}</span></div>
-${b.quietFrom ? `<p class="bq">Nothing strong today. This one is from ${longDay(b.quietFrom)}.</p>` : ""}<h1>${typo(b.headline)}</h1>${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${sides(b.rows)}
+/** Its poster, then the reasons, the chart and the smaller ideas. */
+export function renderBrief(b: Brief, day: string, note = ""): string {
+  return `${lionPoster(b.cover, longDay(day), typo(b.headline), "/news")}<div class="brief">${note}${called(b)}${sides(b.rows)}
 ${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${typo(b.graph.sub)}</p>${b.graph.strip ? leagueStrip(b.graph.strip) : b.graph.shots ? shotChart(b.graph.shots) : `<div class="bv">${b.graph.svg}</div>`}` : ""}
-${b.also.length || b.trade ? `<h2>Also new</h2>${sides([...b.also, ...(b.trade ? [b.trade] : [])])}` : ""}
-<details class="bd"><summary>Sources</summary><p>${b.sources.map((s) => `${typo(s.show)}, ${shortDay(s.date)}`).join(". ")}. Stats: PBPStats. Injuries: ESPN. Stats as of ${shortDay(b.asOf)}.</p></details>`;
+${ideas(b).length ? `<h2>${ideas(b).length > 1 ? "Smaller ideas" : "One smaller idea"}</h2>${sides(ideas(b))}` : ""}
+<details class="bd"><summary>Sources</summary><p>${b.sources.map((s) => `${typo(s.show)}, ${shortDay(s.date)}`).join(". ")}. Stats: PBPStats. Injuries: ESPN. Stats as of ${shortDay(b.asOf)}.</p></details></div>`;
 }
+const ideas = (b: Brief): Line[] => [...b.also, ...(b.trade ? [b.trade] : [])];
+/** The judgment under the headline, and on a quiet day which day the idea is from. */
+const called = (b: Brief) => `${b.call ? `<p class="bc">${typo(b.call)}</p>` : ""}${b.quietFrom ? `<p class="bq">Nothing strong today, so this idea is from ${longDay(b.quietFrom)}.</p>` : ""}`;
 const load = async (env: Env, sql: string, ...b: unknown[]) => { try { return (await env.DB.prepare(sql).bind(...b).all<Row>()).results; } catch { return []; } }; // no table until the first run
 /** The off-court brief's rows, newest first. None while it is switched off, so its box, switch and page go with one setting. */
-const offRows = async (env: Env, day?: string) => ((await getSetting(env, "brief_off")) !== "on" ? [] : load(env, `SELECT day, status, brief FROM briefs_off WHERE status IN ('ok','empty')${day ? " AND day = ?" : ""} ORDER BY day DESC LIMIT 14`, ...(day ? [day] : [])));
+const offRows = async (env: Env, day?: string) => ((await getSetting(env, "brief_off")) !== "on" ? [] : load(env, `SELECT day, status, at, stories, brief FROM briefs_off WHERE status IN ('ok','empty')${day ? " AND day = ?" : ""} ORDER BY day DESC LIMIT 14`, ...(day ? [day] : [])));
 const others = (rows: Row[], one: string, path: string, day: string | undefined) => { const more = rows.filter((r) => r.day !== one).slice(0, 6); return more.length ? `<h2>${day ? "Other days" : "Earlier"}</h2><div class="be">${more.map((r) => `<a href="${path}${r.day}"><i>${shortDay(r.day)}</i>${typo(JSON.parse(r.brief!).headline)}</a>`).join("")}</div>` : ""; };
 async function offPage(env: Env, day: string | undefined, now: Date): Promise<Response> {
   const all = await offRows(env), rows = all.filter((r) => r.status === "ok"), today = readerNow(now), asked = day ? all.find((r) => r.day === day) ?? (await offRows(env, day))[0] : undefined, one = day ? (asked?.status === "ok" ? asked : undefined) : rows[0];
-  if (!one) return page("Off the court", `${nav("news")}${back("/news", "News")}<div class="brief"><h1>${asked ? "Nothing big off the court that day" : day ? "No off-court brief for that day" : "No off-court brief yet"}</h1><p class="sub">It only comes out when something big happens. <a href="/brief">Read the on-court brief</a></p>${others(rows, "", "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
-  const on = (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", one.day))[0], trade: Line | null = on ? JSON.parse(on.brief!).trade : null;
+  if (!one) return page("The big story", `${nav("news")}${back("/news", "News")}<div class="brief"><h1>${asked ? "No big story that day" : day ? "Nothing for that day" : "No big story yet"}</h1><p class="sub">There is only one when something big happens off the court. <a href="/brief">Read ${DAILY}</a></p>${others(rows, "", "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
   const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Nothing yet today." : "Nothing big today."} This is the latest one.</p>` : "";
-  return page(`Off the court, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${on ? twoWays(one.day, true) : ""}${old}${renderOff(JSON.parse(one.brief!), one.day, moves(trade) ? trade : null)}${others(rows, one.day, "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
+  return page(`The big story, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${old}${renderOff(JSON.parse(one.brief!), one.day)}${others(rows, one.day, "/brief/off/", day)}</div>`, { css: BRIEF_CSS });
 }
-/** Only an idea moves. A trade that happened stays in the on-court brief too: it changes who plays. */
-const moves = (t: Line | null) => t?.flag === "just talk";
 export async function briefPage(env: Env, day: string | undefined, now = new Date(), off = false): Promise<Response> {
   if (off) return offPage(env, day, now);
   const rows = await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' ORDER BY day DESC LIMIT 8"), today = readerNow(now);
   const one = day ? rows.find((r) => r.day === day) ?? (await load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day))[0] : rows[0];
-  if (!one) return emptyPage("Brief", `${nav("news")}${back("/news", "News")}<h1>${day ? "No brief for that day" : "No brief yet"}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`, 200);
-  const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s brief isn’t ready yet." : "No brief today."} This is the latest one.</p>` : "", both = (await offRows(env, one.day))[0]?.status === "ok", b = JSON.parse(one.brief!) as Brief;
-  return page(`Brief, ${longDay(one.day)}`, `${nav("news")}${back("/news", "News")}<div class="brief">${both ? twoWays(one.day, false) : ""}${old}${renderBrief(both && moves(b.trade) ? { ...b, trade: null } : b, one.day)}${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS, script: b.graph?.strip ? STRIP_JS : undefined });
+  if (!one) return emptyPage(DAILY, `${nav("news")}${back("/news", "News")}<h1>${day ? `No ${DAILY.slice(4)} for that day` : `No ${DAILY.slice(4)} yet`}</h1><p class="sub">A new one comes each morning around 7 AM ET.</p>`, 200);
+  const old = !day && one.day !== today.day ? `<p class="bq">${today.min < 9 * 60 ? "Today’s isn’t ready yet." : "There is none today."} This is the latest one.</p>` : "", b = JSON.parse(one.brief!) as Brief;
+  return page(`${DAILY}, ${longDay(one.day)}`, `${nav("news")}${renderBrief(b, one.day, old)}<div class="brief">${others(rows, one.day, "/brief/", day)}</div>`, { css: BRIEF_CSS + lionCss(b.cover) + STRIP_CSS + SHOT_CSS, link: `${DAILY}: ${b.headline}`, script: b.graph?.strip ? STRIP_JS : undefined });
 }
 /** The clock for someone reading. Until the hour the next brief is written it is still the evening before (min runs past 1440), so nothing turns at midnight (Daston, Dec 29 2026: "we night owls lol"). */
 const readerNow = (now: Date) => { const n = et(now); return n.min < START ? { day: new Date(Date.parse(`${n.day}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), min: n.min + 1440 } : n; };
-/** From here until the next morning the brief on News is one line (told to him with the mocks, Dec 29 2026). */
-const EVENING = 17 * 60;
-/** Today's briefs, read right on the News page (his card, Dec 28 2026: "Right on News, no extra tap"): `top` above the stories, `more` (the smaller points) under them. Only on the day they were written for, and no off-court one on a day with nothing big. `missed`: the two mornings before, one line each, hidden until the page sees that the last visit was before it was written (src/news.ts). */
-export async function briefNews(env: Env, now = new Date()): Promise<{ top: string; more: string; missed: string; line: string }> {
-  const { day, min } = readerNow(now), back = new Date(Date.parse(`${day}T12:00:00Z`) - 2 * 86400_000).toISOString().slice(0, 10), [on, offs, old] = await Promise.all([load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day), offRows(env, day), load(env, "SELECT day, at, brief FROM briefs WHERE status = 'ok' AND day < ? AND day >= ? ORDER BY day DESC", day, back)]);
-  const missed = old.map((r) => { const x = JSON.parse(r.brief!) as Brief; return x.quietFrom ? "" : `<a class="mb" hidden data-at="${r.at * 1000}" href="/brief/${r.day}"><span>${new Date(`${r.day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}’s brief, which you missed</span><b>${typo(x.headline)}</b></a>`; }).join("");
-  const late = min >= EVENING, last = late && on[0] ? { day, brief: on[0].brief } : old[0], name1 = (x: string) => new Date(`${x}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-  // read by now, so it makes room for the night's news: one line, until the next one is written
-  const line = last && (late || !on[0]) && last.day >= new Date(Date.parse(`${day}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10) ? `<a class="mb" href="/brief/${last.day}"><span>${name1(last.day)}’s brief</span><b>${typo((JSON.parse(last.brief!) as Brief).headline)}</b></a>${late && offs[0]?.status === "ok" ? `<a class="mb" href="/brief/off/${day}"><span>Off the court, ${name1(day)}</span><b>${typo((JSON.parse(offs[0].brief!) as OffBrief).headline)}</b></a>` : ""}` : "";
-  if (late || !on[0] && !offs[0]) return { top: "", more: "", line, missed: line && !late ? missed.replace(/^<a[\s\S]*?<\/a>/, (m) => (m.includes(`/brief/${last.day}"`) ? "" : m)) : missed };
-  const b = on[0] ? (JSON.parse(on[0].brief!) as Brief) : null, o = offs[0]?.status === "ok" ? (JSON.parse(offs[0].brief!) as OffBrief) : null, name = new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-  const one = (href: string, h: "h1" | "h2", said: string, x: { headline: string; call: string }, rows: Side[], link: string) => `<section class="bn"><p class="bw">${said}</p><${h}>${typo(x.headline)}</${h}>${x.call ? `<p class="bc">${typo(x.call)}</p>` : ""}${sides(rows, false)}<a class="bm" href="${href}">${link}</a></section>`;
-  const top = (b ? one("/brief", "h1", b.quietFrom ? `The brief, from ${longDay(b.quietFrom)}` : `This morning’s brief, ${name}`, b, b.rows, b.graph ? "Chart, sources and earlier days" : "Sources and earlier days") : "") + (o ? one("/brief/off", b ? "h2" : "h1", `Off the court, ${name}`, o, o.rows.map((l) => ({ ...l, flag: "" })), "Sources and earlier days") : "");
-  const small: Side[] = b ? [...b.also.map((l) => ({ ...l, flag: "" })), ...(b.trade ? [b.trade] : [])] : [], off: Side[] = (o?.also ?? []).map((l) => ({ ...l, flag: "", more: l.court ? `On the court: ${dot(l.court)}` : "" }));
-  return { top, missed, line: "", more: small.length || off.length ? `<section><h2 class="hs">Smaller things from the shows</h2>${sides([...small, ...off])}</section>` : "" };
+const COUNT = ["", "a smaller idea", "two smaller ideas", "three smaller ideas", "four smaller ideas", "five smaller ideas"];
+/** What its own page has that News doesn't. */
+const restOf = (b: Brief) => { const x = [b.graph ? "chart" : "", COUNT[Math.min(5, ideas(b).length)], "earlier days"].filter(Boolean), s = x.length > 1 ? `${x.slice(0, -1).join(", ")} and ${x[x.length - 1]}` : x[0]; return s[0].toUpperCase() + s.slice(1); };
+/**
+ * The Daily Lion as News opens with it: `top` is the poster and the reasons, in full all day and all night, until the next one is written. It shrank to one line at 5 PM for one night, and he said "The brief seems
+ * really deprioritized when to me it's a core component I want to read" (Dec 29 2026). `big`: the day's story off the court, when there is one with a page of its own: it goes first under What happened, in place of the row about
+ * the same story (`id`). `missed`: the two mornings before, one line each, hidden until the page sees that the last visit was before it was written (src/news.ts).
+ */
+export async function briefNews(env: Env, now = new Date()): Promise<{ top: string; css: string; missed: string; big: { id: number | null; at: number; href: string; head: string; why: string } | null }> {
+  const { day } = readerNow(now), [on, offs, old] = await Promise.all([load(env, "SELECT day, brief FROM briefs WHERE status = 'ok' AND day = ?", day), offRows(env, day), load(env, "SELECT day, at, brief FROM briefs WHERE status = 'ok' AND day < ? AND day >= ? ORDER BY day DESC", day, agoDay(day, 2))]);
+  // until today's is written, yesterday's stays, with its own day on it
+  const cur = on[0] ?? (old[0]?.day === agoDay(day, 1) ? old[0] : null), weekday = (x: string) => new Date(`${x}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  const missed = old.filter((r) => r !== cur).map((r) => { const x = JSON.parse(r.brief!) as Brief; return x.quietFrom ? "" : `<a class="mb" hidden data-at="${r.at * 1000}" href="/brief/${r.day}"><span>${weekday(r.day)}’s ${DAILY.slice(4)}, which you missed</span><b>${typo(x.headline)}</b></a>`; }).join("");
+  const b = cur ? (JSON.parse(cur.brief!) as Brief) : null, off = offs[0]?.status === "ok" ? offs[0] : null, o = off ? (JSON.parse(off.brief!) as OffBrief) : null;
+  return {
+    top: b ? `${lionPoster(b.cover, longDay(cur!.day), typo(b.headline))}<section class="bn">${called(b)}${sides(b.rows, false)}<a class="er" href="/brief/${cur!.day}"><span>${restOf(b)}</span></a></section>` : "", css: b ? lionCss(b.cover) : "", missed,
+    big: o ? { id: (JSON.parse(off!.stories ?? "[]") as { id: number }[])[0]?.id ?? null, at: off!.at * 1000, href: `/brief/off/${off!.day}`, head: o.headline.replace(/\.$/, ""), why: o.call } : null,
+  };
 }
-export const BRIEF_NEWS_CSS = `${SIDE_CSS}.bw{font-size:14px;color:var(--mut);margin:0}.bn h1{font-size:28px;line-height:1.16;margin:3px 0 0}.bn h2{font-size:28px;margin:3px 0 0}.bn .bc{font-size:18px;line-height:1.4;color:var(--body);margin:8px 0 18px}.bn+.bn{margin-top:30px}.mb{display:block;border-top:1px solid var(--line);padding:14px 0 15px;text-decoration:none}.mb span{display:block;font-size:14px;color:var(--mut)}.mb b{display:block;font-size:18px;line-height:1.24;letter-spacing:-.015em;margin-top:1px;text-wrap:pretty}.bm{display:block;border-top:1px solid var(--line);padding:12px 0;font-size:16px;color:var(--mut)}`;
+export const BRIEF_NEWS_CSS = `${SIDE_CSS}.bn .bc{font-size:18px;line-height:1.4;color:var(--body);margin:0 0 16px}.bn .bq{font-size:16px;color:var(--mut);margin:0 0 14px}.mb{display:block;border-top:1px solid var(--line);padding:14px 0 15px;text-decoration:none}.mb span{display:block;font-size:14px;color:var(--mut)}.mb b{display:block;font-size:18px;line-height:1.24;letter-spacing:-.015em;margin-top:1px;text-wrap:pretty}`;
 /** The saved graphs were drawn in the old brown colors, so their fills are re-colored here instead of redrawn. */
 export const BRIEF_CSS = `${SIDE_CSS}.bh{display:flex;justify-content:space-between;color:var(--mut);font-size:16px}.bh b{font-weight:400}.bq{color:var(--mut);margin:0 0 14px}.brief h1{margin:8px 0 9px}.bc{font-size:18px;line-height:1.42;color:var(--body);margin:0 0 20px}
 .bg{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin:30px 0 0}.bs{color:var(--mut);font-size:16px;margin:3px 0 10px}.bv svg{display:block;width:100%;max-width:480px;margin:0 auto}.bv text{font:500 14px Wix,system-ui,sans-serif}.bv .g{fill:#5b6474}.bv .i{fill:#0c1220}.bv .b{font-weight:700}
 .bv [fill="#3b2f26"]{fill:#0c1220}.bv [fill="#fbfaf7"]{fill:#fff}.bv [fill="#b9b0a1"]{fill:#aab2bf}.bv [stroke="#6e655c"]{stroke:#5b6474}.bv [stroke="#b9b0a1"]{stroke:#aab2bf}.bv [stroke="#3b2f26"]{stroke:#0c1220}
-.b2{display:flex;background:var(--pale);border-radius:14px;padding:4px;margin:0 0 20px}.b2 a{flex:1;min-height:44px;display:grid;place-items:center;border-radius:11px;color:#4b5463;font-size:16px;font-weight:600;text-decoration:none}.b2 [aria-current]{background:#fff;color:var(--fg);box-shadow:0 1px 2px rgba(12,18,32,.18)}
 .bd ul{list-style:none;margin:0;padding:0}.bd li{margin:0 0 14px}.bd li a{display:inline-block;padding:4px 0;color:var(--fg)}
 .bd{margin-top:18px;font-size:16px;color:var(--mut)}.bd p{margin:0}
 .be a{display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line);text-decoration:none;line-height:1.35}.be i{flex:none;width:54px;font-style:normal;color:var(--mut);font-size:16px}`;

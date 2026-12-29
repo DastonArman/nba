@@ -30,6 +30,7 @@ Check a new screen, picture or sentence against this before showing it. Quotes a
 
 - **Lion's NBA**, with a curly apostrophe. `NAME` in `src/appicon.ts`; never typed anywhere else.
 - The logo is Lion asleep around a ball (his pick). On light blue where it meets the world: the phone icon and texted links. On white when the app opens, and with no square in a browser tab.
+- The morning's read is **The Daily Lion** (his pick, Dec 29 2026), never "the brief" on a page. It opens as a poster: the team's color, the headline, the player it is about. `DAILY` in `src/dailylion.ts`.
 - A texted link shows her picture and a title that says what it is. Never a score.
 - No tagline and no sign-off.
 

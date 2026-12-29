@@ -1,4 +1,5 @@
 /** Draws the site's pages with buttons from saved test data, for scripts/tap-check.mjs and scripts/layout-check.mjs. Run: npm run check:taps */
+import { lionCss } from "../src/dailylion";
 import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
@@ -90,7 +91,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     pre: before(["GS", "Warriors", "#c48a10"], ["PHX", "Suns", "#29127a"]), predoubt: before(["MEM", "Grizzlies", "#5d76a9"], ["SA", "Spurs", "#0c1220"]), prenone: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"]),
     finished: game(done, renderRead(read, done), "", planHtml(PLAN.jazz, done)), live: game(live, renderRead(read, done), askBox(factsOf(inputs.espn, live, new Map())), planHtml(PLAN.jazz, live)), christmas: game(xmas, "", "", planHtml(PLAN.spurs, xmas)),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, startFrom(askFixture()), [{ qid: 3, question: "Why did the rockets lose today" }, { qid: 2, question: "why did the rockets lose today?" }, { qid: 1, question: "how have the rockets changed this season?" }]), answer: questionPage([run], budget, "Daston"),
-    brief: page("Brief", `${nav("news")}<div class="brief">${renderBrief({ headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}</div>`, { css: BRIEF_CSS + STRIP_CSS + SHOT_CSS }),
+    brief: page("Brief", `${nav("news")}${renderBrief({ cover: { pid: 183, team: "10" }, headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}`, { css: BRIEF_CSS + lionCss({ pid: 183, team: "10" }) + STRIP_CSS + SHOT_CSS }),
   };
   fs.writeFileSync(`${dir}/week.json`, JSON.stringify(Object.fromEntries(NIGHTS.slice(1).map((n, i) => [n, aheadDay(i + 1)]))));
   for (const [k, r] of Object.entries(pages)) fs.writeFileSync(`${dir}/${k}.html`, (await r.text()).replaceAll(FONT_PATH, font));
