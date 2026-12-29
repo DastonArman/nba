@@ -53,15 +53,18 @@ const ui=(()=>{const l=D.createElement("div");l.id="load";D.body.append(l);const
 const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),html:await r.text()}));
 // going back, the browser scrolls the page still showing to where the next one was. This undoes it before anything is drawn
 const hold=()=>{const y=scrollY;requestAnimationFrame(()=>scrollTo(0,y))};
+// An iPhone reads the color behind its clock from the page, but not while a page slides in: a player's page came in under a white strip that turned half a second later (his recording, Dec 28 2026). So the strip takes the next page's color first, and the slide starts a moment after. A tap in that moment finishes the change at once
+const K=D.getElementById("clock"),shade=()=>getComputedStyle(K).backgroundColor,topOf=v=>(/(?:^|})\\s*#clock,#over\\{background:(#[0-9a-f]+)/i.exec(v.css.textContent)||[])[1]||(v.main.querySelector("#new:not([hidden])")?"var(--pale)":"var(--bg)");let due=null;const flush=()=>{if(due)due()};
 // puts a page in place of the one showing. A page seen before comes back as it was left
-const show=(v,o)=>{const u=new URL(o.to||v.url,location.href),k=o.key||(o.how==="replace"&&H.state&&H.state.k)||id();
+const show=(v,o)=>{flush();const u=new URL(o.to||v.url,location.href),k=o.key||(o.how==="replace"&&H.state&&H.state.k)||id();
 if(o.how==="push")H.pushState({k,prev:cur.url},"",u);else if(o.how==="replace")H.replaceState({...(o.quiet&&H.state),k,prev:H.state&&H.state.prev},"",u);
-const swap=()=>{const old=cur;if(old!==v){fire(old,"pagehide");old.left=Date.now();old.y=scrollY;D.getElementById("sheet")?.close();old.main.replaceWith(v.main);old.css.replaceWith(v.css);if(o.how!=="push")old.keys.delete(k)}
+const swap=()=>{K.style.background="";const old=cur;if(old!==v){fire(old,"pagehide");old.left=Date.now();old.y=scrollY;D.getElementById("sheet")?.close();old.main.replaceWith(v.main);old.css.replaceWith(v.css);if(o.how!=="push")old.keys.delete(k)}
 v.keys.add(k);cur=v;const i=kept.indexOf(v);if(i>=0)kept.splice(i,1);kept.push(v);if(o.fresh&&old!==v&&old.url===v.url)drop(old);while(kept.length>8)drop(kept[0]);
 D.title=v.title;mark(v.on);scrollTo(0,o.y??v.y);if(!o.quiet){v.main.tabIndex=-1;v.main.focus({preventScroll:true})}
 if(v.code!==null){const s=D.createElement("script");s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow")};
 const calm=!o.dir||!D.startViewTransition||matchMedia("(prefers-reduced-motion:reduce)").matches;if(calm)return swap();
-D.documentElement.dataset.go=o.dir;if(o.how==="pop")hold();const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
+const slide=()=>{D.documentElement.dataset.go=o.dir;if(o.how==="pop")hold();const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
+if(!K.offsetHeight)return slide();const was=shade();K.style.background=topOf(v);if(shade()===was)return slide();if(o.how==="pop")hold();const w=setTimeout(()=>{due=null;slide()},100);due=()=>{clearTimeout(w);due=null;swap()}};
 const go=async(to,o)=>{const u=new URL(to,location.href),n=++seq;if(ctrl)ctrl.abort();const full=()=>{o.how==="pop"?location.reload():o.how==="replace"?location.replace(u):location.assign(u)};
 let r;const c=ctrl=new AbortController(),timer=setTimeout(()=>c.abort(),20000);if(!o.quiet)ui.on(true);
 try{r=ready&&ready.u===u.pathname+u.search&&Date.now()-ready.t<8000?await ready.p.catch(()=>get(u,c.signal)):await get(u,c.signal)}catch(e){r=null}clearTimeout(timer);ready=null;if(n!==seq)return;ui.on(false);
@@ -82,11 +85,11 @@ H.scrollRestoration="auto";const s=H.state;if(s&&s.k){cur.keys.add(s.k);let y=0;
 const here=u=>u!==cur.url&&cur.main.querySelector('[data-tab="'+u+'"]');const jump=b=>{b.classList.add("room");const y=Math.min(D.documentElement.scrollHeight-innerHeight,Math.round(b.getBoundingClientRect().top+scrollY-(parseFloat(getComputedStyle(b).scrollMarginTop)||0)));if(cur.from!=null&&Math.abs(scrollY-y)<4){scrollTo(0,cur.from);cur.from=null;b.classList.remove("room")}else{cur.from=scrollY;scrollTo(0,y)}};
 // only the bar and the back arrow load ahead of the tap: opening a game starts work on the server, so a thumb that is only scrolling must not
 D.addEventListener("pointerdown",e=>{const a=linkOf(e);if(!a||!inBar(a)||at(a.href)===cur.url||here(at(a.href))||tab(at(a.href)))return;const p=get(a.href);p.catch(()=>{});ready={u:a.pathname+a.search,t:Date.now(),p}},{passive:true});D.addEventListener("touchstart",()=>{},{passive:true});
-D.addEventListener("click",e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=linkOf(e);if(!a)return;e.preventDefault();const url=at(a.href);
+D.addEventListener("click",e=>{flush();if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=linkOf(e);if(!a)return;e.preventDefault();const url=at(a.href);
 if(a.closest(".nav")){const b=here(url);if(b)return jump(b);if(url===cur.url&&scrollY>0)return scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"});mark([...bar.querySelectorAll("a")].indexOf(a));return open(a.href)}
 if(a.classList.contains("back")){if(H.state&&H.state.prev&&(H.state.prev===url||"any"in a.dataset)){mineBack=true;return H.back()}return open(a.href,"out",a)}open(a.href,"in",a)});
 D.addEventListener("submit",e=>{const f=e.target,u=new URL(f.action,location.href);if(e.defaultPrevented||f.method!=="get"||u.origin!==location.origin||!INSIDE.test(u.pathname))return;e.preventDefault();u.search=new URLSearchParams(new FormData(f));D.activeElement?.blur();open(u.href)});
-addEventListener("popstate",e=>{const url=at(location.href),k=e.state&&e.state.k,dir=mineBack?"out":"";mineBack=false;if(!k){H.replaceState({k:[...cur.keys][0],prev:null},"");if(url===cur.url)return}
+addEventListener("popstate",e=>{flush();const url=at(location.href),k=e.state&&e.state.k,dir=mineBack?"out":"";mineBack=false;if(!k){H.replaceState({k:[...cur.keys][0],prev:null},"");if(url===cur.url)return}
 const v=kept.find(v=>v.keys.has(k)&&v.url===url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);if(v!==cur)show(v,{how:"pop",key:k,dir})}else{hold();go(location.href,{how:"pop",key:k,dir})}});
 const keep=()=>{try{sessionStorage.setItem("y:"+(H.state&&H.state.k),String(Math.round(scrollY)))}catch(e){}};addEventListener("pagehide",keep);
 // an app left in the background for a while opens on what is true now, without anyone refreshing it
