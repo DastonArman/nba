@@ -2,7 +2,7 @@
  * The one question a day the site asks itself, so a friend with no account finds something current on Ask (his pick "The site asks one daily", Dec 29 2026: "about 9 cents each, up to $3 a month from
  * the visitors' $15 budget"; a question a person typed is never used). Answered by the same code as anyone's, held to a visitor's short quotes, then shown by src/friendask.ts.
  * The question is one of the day's own examples (`examples` in src/askstart.ts, by rule). A small call then says the answer in a few words and what each expert said; code drops whatever isn't in the answer.
- * Off unless `jobs_settings` `ask_friends` = `on`.
+ * Off unless `jobs_settings` `ask_friends` is `check` (answers are made and saved, and no page shows them, so they can be read first) or `on`.
  */
 import { fold } from "./answerpack";
 import { askFacts } from "./askstart";
@@ -83,7 +83,7 @@ interface Day { day: string; tries: number; at: number; month: string; /** small
 const STATE = "ask:friends:day";
 /** Cron: from 11 AM in New York, when the morning's shows are in. A second one, with another question, only if the first gave nothing to show. */
 export async function friendTick(env: Env, now = new Date(), run: typeof runChat = runChat, write: typeof ask = ask): Promise<boolean> {
-  if (!env.STATS_DB || (await getSetting(env, "ask_friends")) !== "on") return false;
+  if (!env.STATS_DB || !["on", "check"].includes(String(await getSetting(env, "ask_friends")))) return false;
   const { day } = et(now), hour = +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", hourCycle: "h23" }).format(now); if (hour < HOUR) return false;
   const read = async <T>(k: string) => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(k).first<{ value: string }>(); return r ? (JSON.parse(r.value) as T) : null; }, save = (k: string, v: unknown) => env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(k, JSON.stringify(v)).run();
   const l = (await read<FriendAnswer[]>(KEY)) ?? []; if (l.length > 1 && l.some((x) => x.day === day)) return false; // the very first day asks two: one alone isn't shown

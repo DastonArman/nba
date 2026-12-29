@@ -1,6 +1,6 @@
 /** The checks every request and page goes through (src/door.ts). Run: npm run test:door. The running site is attacked by scripts/security-test.mjs and scripts/stranger-test.mjs. */
 import { CSP, crossSite, MACHINE, seal, tooFast, wrongDoor } from "../src/door";
-import { accountPage } from "../src/chatui";
+import { accountHtml } from "../src/account";
 import { oauthRoutes } from "../src/oauth";
 import { emptyPage, loginPage, nav, page } from "../src/ui";
 let bad = 0, n = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { bad++; console.error("FAIL", m, got); } };
@@ -25,7 +25,7 @@ async function main() {
   ok((await tooFast(env(false), "STRANGERS", "net"))?.status === 429 && !(await tooFast(env(true), "STRANGERS", "net")) && !(await tooFast(env(null), "STRANGERS", "net")) && !(await tooFast({} as any, "CONNECT", "net")) && keys[0] === "net", "too many is a 429; a broken or missing counter lets the page open");
   // every script on every kind of page carries that page's nonce, and nothing needs more than the rules allow
   const seen = new Set<string>();
-  for (const [k, r] of [["with the bar", page("T", `${nav("games")}<p>x</p>`, { script: "1" })], ["alone", loginPage("no")], ["empty", emptyPage("T", nav("none"))], ["account", accountPage({ id: "daston", name: "Daston" }, [])]] as const) {
+  for (const [k, r] of [["with the bar", page("T", `${nav("games")}<p>x</p>`, { script: "1" })], ["alone", loginPage("no")], ["empty", emptyPage("T", nav("none"))], ["account", accountHtml("Daston", { friends: null, alerts: false, places: 1 })]] as const) {
     const csp = r.headers.get("content-security-policy")!, nonce = /'nonce-([0-9a-f]{32})'/.exec(csp)?.[1] ?? "", h = await r.text(), tags = h.match(/<script\b[^>]*>/g) ?? [];
     ok(nonce && !seen.has(nonce) && csp === CSP(nonce), `${k}: a nonce of its own`); seen.add(nonce);
     ok(tags.length && tags.every((t) => t.includes(`nonce="${nonce}"`)), `${k}: on every script`, tags);

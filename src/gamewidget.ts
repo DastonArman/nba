@@ -30,7 +30,7 @@ export interface WidgetGame { id: string; state: GameRow["state"]; tip: string; 
 export interface Tonight { at: string; day: string; /** when ESPN's injury report was last read */ injuries: string | null; can_mark: boolean; /** in time order */ games: WidgetGame[] }
 
 async function read(env: Env, who: string | null, fetcher: typeof fetch, now: Date) {
-  const { games, day } = await slateNow(fetcher, now), [today, full] = await Promise.all([todaysPicks(env, games, now), fullGames(env, games, fetcher, now)]);
+  const { games, day } = await slateNow(fetcher, now), [today, full] = await Promise.all([todaysPicks(env, games, now, "home"), fullGames(env, games, fetcher, now)]);
   return { games, day, today, full, ...placeAll(games, today, full, who) };
 }
 /** Whether a game's ball is orange when this person hasn't tapped it: our pick, or while it is on, what home says. */

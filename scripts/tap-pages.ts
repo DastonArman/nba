@@ -4,7 +4,9 @@ import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { renderBrief, BRIEF_CSS } from "../src/brief";
-import { accountPage, askPage, questionPage } from "../src/chatui";
+import { appFile, iconPath } from "../src/appicon";
+import { accountPages } from "./account-pages";
+import { askPage, questionPage } from "../src/chatui";
 import { alertPanel } from "../src/alerts";
 import { startFrom } from "../src/askstart";
 import { askFixture } from "./ask-fixture";
@@ -27,6 +29,7 @@ import type { Pick, Today } from "../src/picks";
 import { FONT_PATH, fontFile } from "../src/font";
 import { nav, page } from "../src/ui";
 import { chanceOf, chanceRow } from "../src/winchance";
+import { googleButton, invited, withSignIn } from "../src/signin";
 import { postersOf, withWelcome } from "../src/welcome";
 import { askPoster } from "../src/friendask";
 import { doneFixture, welcomeFixture } from "./welcome-fixture";
@@ -86,8 +89,9 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   db.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT)"); db.prepare("INSERT INTO kb_report VALUES ('stars:night:20261226', ?)").run(JSON.stringify({ at: "", report: null, teams: { ...today.stars, "5": [star("Mitchell"), star("Harden"), star("Jarrett Allen"), star("Mobley")] } }));
   const last = await lastNight(env, "2026-12-27", false, "daston"); if (!last.includes(">Last night<")) throw new Error("no last night drawn");
   db.exec("INSERT INTO jobs_settings VALUES ('alerts','on')");
+  fs.mkdirSync(`${process.argv[2]}/f`, { recursive: true }); fs.writeFileSync(`${process.argv[2]}${iconPath(180)}`, Buffer.from(await appFile(iconPath(180))!.arrayBuffer())); // the logo on the sign-in page
   const pages: Record<string, Response> = {
-    account: accountPage({ id: "daston", name: "Daston" }, [{ id: "daston", name: "Daston", has: true }, { id: "deanna", name: "Deanna", has: true }], "", await alertPanel(env)),
+    ...(await accountPages(async () => homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, null, "", days(NIGHTS[0])), last, "2026-12-27"), () => askPage({ id: "v:new", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture())), await alertPanel(env))),
     lastnight: await nightPage(env, "2026-12-26", false, "daston"),
     homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best, days(NIGHTS[0])), last, "2026-12-27"),
     // 1:30 AM, the last game is over: still tonight
@@ -101,7 +105,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   };
   { const x = JSON.parse(fs.readFileSync("scripts/fixtures/stories-dec28.json", "utf8")), all = { ...duos, pairs: [...duos.pairs, ...x.pairs], help: [...duos.help, ...x.help] }; pages.with = withHtml({ v: 1, sig: "", season: duos.season, through: duos.through, ...storiesOf(all, x.rates) }); }
   // a friend's first time on home, as it stood on Dec 29 2026
-  { const f = { ...welcomeFixture(), ask: askPoster(doneFixture()) }; pages.askfriend = askPage({ id: "v:x", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture()), [], doneFixture()); pages.welcome = await withWelcome(await homeHtml(renderBoard(f.games, "20261229", +f.now, f.today!), "", "2026-12-29"), postersOf(f)); }
+  { const f = { ...welcomeFixture(), ask: askPoster(doneFixture()) }; pages.askfriend = askPage({ id: "v:x", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture()), [], doneFixture()); const guest = () => homeHtml(renderBoard(f.games, "20261229", +f.now, f.today!), "", "2026-12-29"); pages.welcomeinvited = await invited(await withWelcome(await withSignIn(await guest(), false), postersOf(f), googleButton("invited", true)), "invited"); pages.welcome = await withWelcome(await homeHtml(renderBoard(f.games, "20261229", +f.now, f.today!), "", "2026-12-29"), postersOf(f)); }
   fs.writeFileSync(`${dir}/week.json`, JSON.stringify(Object.fromEntries(NIGHTS.slice(1).map((n, i) => [n, aheadDay(i + 1)]))));
   for (const [k, r] of Object.entries(pages)) fs.writeFileSync(`${dir}/${k}.html`, (await r.text()).replaceAll(FONT_PATH, font));
 })();

@@ -18,6 +18,7 @@ import { thin } from "./gameline";
 import { tipLine, tipShort } from "./gamelist";
 import { askPoster, friendAnswers } from "./friendask";
 import { findReports, type GameReport } from "./gamereport";
+import { ownerOf } from "./house";
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { lionMark } from "./lion";
@@ -120,7 +121,7 @@ export async function welcomeTick(env: Env, now = new Date(), fetcher: typeof fe
   const newest = await env.DB.prepare("SELECT MAX(night) night FROM game_reports WHERE status = 'ok' AND night >= ?").bind(new Date(+now - 3 * 86400_000).toISOString().slice(0, 10)).first<{ night: string | null }>();
   const [slate, last, brief, ranks, done, teams] = await Promise.all([slateNow(fetcher, now), newest?.night ? findReports(env, { night: newest.night, limit: 15 }) : [],
     env.DB.prepare("SELECT day, brief FROM briefs WHERE status = 'ok' ORDER BY day DESC LIMIT 1").first<{ day: string; brief: string }>(), readRankings(env, now), friendAnswers(env, now), env.STATS_DB.prepare("SELECT espn_id id, abbr FROM teams").all<{ id: string; abbr: string }>()]);
-  const today = await todaysPicks(env, slate.games, now), exp = await env.DB.prepare("SELECT event_id, margin FROM pregame_estimates WHERE event_id IN (SELECT value FROM json_each(?)) AND margin IS NOT NULL").bind(JSON.stringify(last.map((r) => r.id))).all<{ event_id: string; margin: number }>();
+  const today = await todaysPicks(env, slate.games, now, ownerOf("")), exp = await env.DB.prepare("SELECT event_id, margin FROM pregame_estimates WHERE event_id IN (SELECT value FROM json_each(?)) AND margin IS NOT NULL").bind(JSON.stringify(last.map((r) => r.id))).all<{ event_id: string; margin: number }>();
   const l = postersOf({ now, games: slate.games, today, last, expected: new Map(exp.results.map((x) => [x.event_id, x.margin])), brief: brief && { day: brief.day, b: JSON.parse(brief.brief) }, ranks, ids: new Map(teams.results.map((t) => [t.abbr, String(t.id)])), ask: askPoster(done) });
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ at: +now, posters: l })).run();
   return true;
@@ -142,9 +143,9 @@ function pieceHtml(p: Piece): string {
   return p.rows.map((r) => `<p class="wr">${placeMark(r.place)}<span>${esc(r.what)}</span></p>`).join("");
 }
 export const posterHtml = (p: Poster): string => { const c = heroColors(p.team); return `<a class="ps5" href="${esc(p.href)}" style="background:${c.back};color:${c.ink}"><span class="wt5">${esc(p.tag)}</span><h2>${typo(p.q)}</h2><p class="wa5">${typo(p.a)}</p><i>${standing(p.pid, c.jersey, 300)}</i><div class="wc5">${pieceHtml(p.piece)}</div></a>`; };
-/** `foot` = what is pinned at the bottom, and `hello` the words on top, when an invite brings its own (src/signin.ts). */
-export const welcomeHtml = (l: Poster[], hello = `Welcome to <br>${esc(NAME)}`, foot = `<button type="button" class="wgo" data-in>See ${l[0]?.piece.kind === "games" ? "tonight’s" : "the"} games</button>`): string =>
-  `<noscript><style>#wel{display:none!important}</style></noscript><section id="wel" role="dialog" aria-modal="true" aria-labelledby="welh"><div class="wsc"><header><img src="${iconPath(180)}" width="72" height="72" alt=""><h1 id="welh">${hello}</h1></header>${l.map(posterHtml).join("")}</div><div class="wft">${foot}</div></section>`;
+/** `join` = what stands at the bottom for someone Daston invited (`googleButton` in src/signin.ts): the same welcome with his name on top. It shows again until he closes it, even after the plain one. */
+export const welcomeHtml = (l: Poster[], join = "", hello = join ? `Daston invited you to ${esc(NAME)}` : `Welcome to <br>${esc(NAME)}`, foot = join || `<button type="button" class="wgo" data-in>See ${l[0]?.piece.kind === "games" ? "tonight’s" : "the"} games</button>`): string =>
+  `<noscript><style>#wel{display:none!important}</style></noscript><section id="wel"${join ? " data-join" : ""} role="dialog" aria-modal="true" aria-labelledby="welh"><div class="wsc"><header><img src="${iconPath(180)}" width="72" height="72" alt=""><h1 id="welh">${hello}</h1></header>${l.map(posterHtml).join("")}</div><div class="wft">${foot}</div></section>`;
 
 /** It lies over the whole screen, bottom bar and clock strip too. The posters settle into place as you scroll and never trap a finger (`proximity`). A phone too short for a whole poster gets a smaller man. */
 export const WELCOME_CSS = `${MARK_CSS}html:has(#wel:not([hidden])){overflow:hidden}body:has(#wel:not([hidden],.bye)) .nav{visibility:hidden}
@@ -160,15 +161,15 @@ export const WELCOME_CSS = `${MARK_CSS}html:has(#wel:not([hidden])){overflow:hid
 
 /** Inside the page's own script (src/app.ts). The page someone left is kept as it was, so after a poster is opened the welcome goes once home is off the screen, and going back finds home. Seen once it is closed, a poster is opened or the last one is on screen. A page kept by the phone from before that opens without it. */
 export const WELCOME_JS = `{const W=document.getElementById("wel");if(W){const rest=[...W.parentNode.children].filter(x=>x!==W&&x.localName!=="script"),seen=()=>{document.cookie="seen=1;path=/;max-age=31536000;samesite=lax"+(location.protocol==="https:"?";secure":"")},off=x=>rest.forEach(e=>{e.inert=x}),end=()=>{W.hidden=true;off(false)};
-if(/(?:^|; )seen=1/.test(document.cookie))end();else{off(true);const S=W.querySelector(".wsc");for(const k of["touchstart","touchmove","touchend"])W.addEventListener(k,e=>e.stopPropagation(),{passive:true});
+if(!("join"in W.dataset)&&/(?:^|; )seen=1/.test(document.cookie))end();else{off(true);const S=W.querySelector(".wsc");for(const k of["touchstart","touchmove","touchend"])W.addEventListener(k,e=>e.stopPropagation(),{passive:true});
 S.addEventListener("scroll",()=>{if(S.scrollTop+S.clientHeight>=S.scrollHeight-60)seen()},{passive:true});
-W.addEventListener("click",e=>{if(e.target.closest("a.ps5")){seen();new MutationObserver((_,o)=>{if(!W.isConnected){o.disconnect();end()}}).observe(document.body,{childList:true,subtree:true})}else if(e.target.closest("[data-in]")){seen();if(matchMedia("(prefers-reduced-motion:reduce)").matches)return end();W.classList.add("bye");setTimeout(end,280)}})}}}`;
+W.addEventListener("click",e=>{if(e.target.closest("a.ps5")){seen();new MutationObserver((_,o)=>{if(!W.isConnected){o.disconnect();end()}}).observe(document.body,{childList:true,subtree:true})}else if(e.target.closest("[data-in],[data-shut]")){seen();if(matchMedia("(prefers-reduced-motion:reduce)").matches)return end();W.classList.add("bye");setTimeout(end,280)}})}}}`;
 
 /** Home with the welcome over it. The page's own script and its rules (src/door.ts) stay as they are: this one joins it. */
-export async function withWelcome(res: Response, l: Poster[], hello?: string, foot?: string): Promise<Response> {
+export async function withWelcome(res: Response, l: Poster[], join?: string): Promise<Response> {
   const html = await res.text(), open = /<script data-page nonce="[^"]+">app\.run\(\(\{when,every,redo\}\)=>\{/.exec(html); if (!open) return new Response(html, res);
   const at = open.index + open[0].length;
-  return new Response((html.slice(0, at) + WELCOME_JS + html.slice(at)).replace(/(<style data-page>[\s\S]*?)<\/style>/, (_, s) => `${s}${WELCOME_CSS}</style>`).replace("</main>", () => `${welcomeHtml(l, hello, foot)}</main>`), res);
+  return new Response((html.slice(0, at) + WELCOME_JS + html.slice(at)).replace(/(<style data-page>[\s\S]*?)<\/style>/, (_, s) => `${s}${WELCOME_CSS}</style>`).replace("</main>", () => `${welcomeHtml(l, join)}</main>`), res);
 }
 /** Whether this phone has had it. */
 export const sawWelcome = (req: Request) => /(?:^|; )seen=1(?:;|$)/.test(req.headers.get("cookie") ?? "");

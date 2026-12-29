@@ -14,15 +14,18 @@ import { linkTick } from "./kblinks";
 import { namesTick } from "./namelist";
 import { itemPage } from "./transcript";
 import { usageDigestTick } from "./kbusage";
-import { TOO_MANY, USERS, checkLogin, endSession, hasPassword, network, renewed, safeEqual, sessionUser, setPassword, startSession, whoMark } from "./auth";
+import { checkLogin, endSession, hasPassword, network, renewed, safeEqual, sessionUser, setPassword, startSession, whoMark } from "./auth";
 import { crossSite, seal, tooFast, wrongDoor } from "./door";
 import { calibrateTick, tasteTick } from "./answerrun";
 import { briefPage, briefTick } from "./brief";
 import { offTick } from "./briefoff";
 import { chatSelftestTick, closeStuck, oldAnswer, chatBudget, ensureChat, readsOk, recentQuestions, runsOf } from "./chat";
 export { ChatRun } from "./chatrun";
-import { alertPanel, alertRoute, alertTick, sawGame } from "./alerts";
-import { accountPage, askPage, historyPage, questionPage, sharedPage } from "./chatui";
+import { alertRoute, alertTick, sawGame } from "./alerts";
+import { askPage, historyPage, questionPage, sharedPage } from "./chatui";
+import { accountRoutes } from "./account";
+import { accountsOn } from "./people";
+import { privacyPage, signInPage } from "./signin";
 import { sharedRun } from "./share";
 import { answerRoutes, askRoute } from "./asking";
 import { homeSql } from "./house";
@@ -285,7 +288,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
       const r = await checkLogin(env, req, uid, pw);
       if (r.ok) return new Response(null, { status: 302, headers: [["location", "/"], ...set(await startSession(req, env, "home", uid))] });
-      return loginPage(r.reason, await visitorsOpen(env, url));
+      const open = await visitorsOpen(env, url);
+      return open && (await accountsOn(env)) ? signInPage({ pw: true, err: r.reason, who: uid }) : loginPage(r.reason, open);
     }
     if (url.pathname === "/logout") return new Response(null, { status: 302, headers: [["location", "/"], ...set(await endSession(req, env))] });
 
@@ -316,22 +320,10 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (!runs.length) return emptyPage("Not found", `${nav("ask")}<h1>There’s no such question</h1><p class="sub">Look in <a href="/history">past questions</a> or <a href="/ask">ask a new one</a>.</p>`);
       return questionPage(runs, await chatBudget(env), user.name);
     }
-    if (url.pathname === "/account" && req.method === "GET") {
-      const has = await Promise.all(USERS.map(async (u) => ({ ...u, has: await hasPassword(env, u.id) })));
-      return accountPage(user, has, url.searchParams.get("m") ?? "", await alertPanel(env));
-    }
+    const account = await accountRoutes(req, env, url, user); if (account) return account;
+    if (url.pathname === "/privacy") return privacyPage();
+    if (url.pathname.startsWith("/join/")) return new Response(null, { status: 302, headers: { location: "/" } });
     if (url.pathname === "/api/alerts") return alertRoute(req, env, user.id);
-    if (url.pathname === "/account/password" && req.method === "POST") {
-      const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 });
-      const target = String(f.get("for") ?? ""), pw = String(f.get("pw") ?? "");
-      if (target !== user.id && user.id !== "daston") return new Response("forbidden", { status: 403 });
-      const mine = await checkLogin(env, req, user.id, String(f.get("now") ?? "")); // an unlocked phone is not enough to take the account over
-      if (!mine.ok) return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent(mine.reason === TOO_MANY ? TOO_MANY : "That isn’t your password now. Nothing was changed.") } });
-      try { await setPassword(env, target, pw); } catch (e) { return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent(String(e).replace("Error: ", "")) } }); }
-      // a new password ends that person's older sessions, so whoever changed their own gets a fresh one here
-      return new Response(null, { status: 302, headers: [["location", "/account?m=" + encodeURIComponent("Saved.")], ...(target === user.id ? set(await startSession(req, env, "home", target)) : [])] });
-    }
-
     const m = url.pathname.match(/^\/item\/(\d+)$/);
     if (m) return itemPage(env, Number(m[1]));
     if (url.pathname === "/api/search") {

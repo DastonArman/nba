@@ -47,7 +47,7 @@ export async function weekTick(env: Env, now = new Date()): Promise<boolean> {
   if (i0 < 0) return false;
   const later = starsLater(stars.teams), ids = week.nights.flatMap((n) => n.games.map((g) => g.id)), learned: Learned = await learnedNow(env, ids, tonight);
   const nights = await Promise.all(week.nights.slice(i0).map(async ({ night, games }, i) => {
-    if (!i) return { night, games, picks: games.length ? (await todaysPicks(env, games, now)).picks : new Map<string, Pick>() };
+    if (!i) return { night, games, picks: games.length ? (await todaysPicks(env, games, now, "home")).picks : new Map<string, Pick>() };
     const eve = new Set(week.nights[i0 + i - 1].games.flatMap((g) => [g.home.id, g.away.id])), look = new Map(games.flatMap((g) => { const o = outlookAhead(g, teams, eve); return o ? [[g.id, o] as const] : []; }));
     return { night, games, picks: pickGames(games, later, look, learned) };
   }));
@@ -62,8 +62,8 @@ async function read<T extends { at: string }>(env: Env, key: string, now: Date):
 }
 export interface Week { strip: Strip; taps: Today["taps"] }
 /** Null when it stopped being renewed: home then has no row of days, as before. */
-export async function readWeek(env: Env, now = new Date()): Promise<Week | null> {
-  const [strip, taps] = await Promise.all([read<Strip>(env, STRIP, now), tapsFrom(env, nightOf(now))]); return strip && { strip, taps };
+export async function readWeek(env: Env, now: Date, owner: string): Promise<Week | null> {
+  const [strip, taps] = await Promise.all([read<Strip>(env, STRIP, now), tapsFrom(env, nightOf(now), owner)]); return strip && { strip, taps };
 }
 export const readAhead = (env: Env, now = new Date()) => read<Ahead>(env, AHEAD, now);
 /** One later night as the list wants it. */

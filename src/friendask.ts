@@ -20,9 +20,9 @@ const DAYS = 7, MOST = 6;
 /** Fewer than this looks like leftovers, not a page. */
 const FEWEST = 2;
 
-/** The ones worth showing now, with their links. None when answers can't be opened without a login. */
+/** The ones worth showing now, with their links. None when answers can't be opened without a login, or until the switch is `on` (src/friendfill.ts). */
 export async function friendAnswers(env: Env, now = new Date()): Promise<FriendRow[]> {
-  const [r, open] = await Promise.all([env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), getSetting(env, "chat_share")]); if (!r || open !== "public") return [];
+  const [r, open, sw] = await Promise.all([env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), getSetting(env, "chat_share"), getSetting(env, "ask_friends")]); if (!r || open !== "public" || sw !== "on") return [];
   const since = new Date(+now - DAYS * 86400_000).toISOString().slice(0, 10), l = (JSON.parse(r.value) as FriendAnswer[]).filter((x) => x.day >= since).sort((a, b) => b.day.localeCompare(a.day)).slice(0, MOST);
   return Promise.all(l.map(async (x) => ({ ...x, href: `/s/${x.run}-${await shareSig(env.SESSION_SECRET, x.run)}` })));
 }

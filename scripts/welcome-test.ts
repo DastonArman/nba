@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { askPage } from "../src/chatui";
 import { askPoster, friendAnswers, type FriendAnswer } from "../src/friendask";
 import { experts, faceFor, friendTick, nextAsk, noteOf, readShort, type Man } from "../src/friendfill";
+import { googleButton } from "../src/signin";
 import { nav, page } from "../src/ui";
 import { FEWEST, postersOf, readWelcome, sawWelcome, welcomeHtml, withWelcome, WELCOME_JS } from "../src/welcome";
 import { doneFixture, welcomeFixture } from "./welcome-fixture";
@@ -36,8 +37,9 @@ const by = (f = welcomeFixture()) => { const l = postersOf(f); return { l, get: 
   const home = () => page("Games", `${nav("games")}<p>home</p>`, { script: "let a=1;" }), h = await (await withWelcome(home(), posters)).text(), plain = await home().text();
   ok(h.includes(WELCOME_JS) && h.indexOf('id="wel"') < h.indexOf("</main>") && (h.match(/<script/g) ?? []).length === (plain.match(/<script/g) ?? []).length && h.includes("let a=1;"), "it joins the page's own script, so the page's rules stay as they are");
 
+  { const j = welcomeHtml(posters, googleButton("invited", true)); ok(j.includes("Daston invited you to") && j.includes('data-google="invited"') && j.includes("Look around first") && !j.includes("data-in>") && !welcomeHtml(posters).includes("data-join"), "an invite brings his name and its own button"); }
   /* ---- finished answers on Ask ---- */
-  const a = (run: number, day: string): FriendAnswer => ({ run, day, q: `Q${run}?`, a: "A", takes: [{ name: "A Host", says: "x" }], note: "", pid: null, team: "10" }); set("chat_share", "public"); put("ask:friends", [a(1, "2026-12-10"), a(2, "2026-12-27"), a(3, "2026-12-29")]);
+  const a = (run: number, day: string): FriendAnswer => ({ run, day, q: `Q${run}?`, a: "A", takes: [{ name: "A Host", says: "x" }], note: "", pid: null, team: "10" }); set("chat_share", "public"); set("ask_friends", "on"); put("ask:friends", [a(1, "2026-12-10"), a(2, "2026-12-27"), a(3, "2026-12-29")]);
   const l = await friendAnswers(env, now); ok(l.map((x) => x.run).join() === "3,2" && l.every((x) => /^\/s\/\d+-[0-9a-f]{32}$/.test(x.href)), "newest first, a week at most, each with its public link", l);
   set("chat_share", "home"); ok(!(await friendAnswers(env, now)).length, "none when an answer needs a login");
   const bare = (h: string) => h.replace(/nonce="[^"]+"/g, ""), ask = async (d: typeof l) => (await askPage({ id: "v:1", name: "You", team: "" }, { deeper_ok: false, haiku_ok: true }, true, null, [], d).text()), t = await ask(l), none = await ask([]);
@@ -58,8 +60,9 @@ const by = (f = welcomeFixture()) => { const l = postersOf(f); return { l, get: 
     k.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE game_reports (night TEXT, status TEXT, facts TEXT); CREATE TABLE chat_runs (id INTEGER PRIMARY KEY, user_id TEXT, question TEXT, at INTEGER, status TEXT, usd REAL, answer_plain TEXT, sources TEXT); CREATE TABLE players (player_id INTEGER, name TEXT, team_espn_id TEXT, active INTEGER)"); for (const m of men) k.prepare("INSERT INTO players VALUES (?, ?, ?, 1)").run(m.pid, m.name, m.team);
     const E = { DB, STATS_DB: DB, SESSION_SECRET: "s" } as any, at = (t: string) => { const d = new Date(t); k.prepare("INSERT OR REPLACE INTO kb_report VALUES ('ask:start', ?)").run(JSON.stringify({ at: +d, ex: [Q, "How do the Pacers play without Haliburton?", "Why did the Nuggets lose to the Wolves?"] })); return d; }, asked: string[] = []; let price = 0.09;
     const run = (async (_: any, u: any, a: any, send: any) => { asked.push(a.question); const id = Number(k.prepare("INSERT INTO chat_runs (user_id, question, at, status, usd, answer_plain, sources) VALUES (?, ?, ?, 'ok', ?, ?, ?)").run(u.id, a.question, Date.parse("2026-12-29T17:00:00Z") / 1000, price, A, JSON.stringify(S)).lastInsertRowid); send({ t: "start", id }); }) as any, write = (async () => ({ a: "Analysts are split", takes: [{ name: "Tim Legler", says: "Would keep Green" }, { name: "Sam Vecenie", says: "Better, but can’t contend" }] })) as any, tick = (t: string, w = write) => friendTick(E, at(t), run, w);
-    ok(!(await tick("2026-12-29T17:00:00Z")), "off until it is switched on"); k.exec("INSERT INTO jobs_settings VALUES ('ask_friends','on'), ('chat_share','public')"); ok(!(await tick("2026-12-29T15:00:00Z")), "not before 11 AM");
+    ok(!(await tick("2026-12-29T17:00:00Z")), "off until it is switched on"); k.exec("INSERT INTO jobs_settings VALUES ('ask_friends','check'), ('chat_share','public')"); ok(!(await tick("2026-12-29T15:00:00Z")), "not before 11 AM");
     ok(await tick("2026-12-29T17:00:00Z") && !(await tick("2026-12-29T17:05:00Z")) && await tick("2026-12-29T17:30:00Z") && !(await tick("2026-12-29T20:00:00Z")), "two on the very first day, since one alone isn't shown", asked); ok(new Set(asked).size === 2, "never the same question");
+    ok(!(await friendAnswers(E, new Date("2026-12-29T20:00:00Z"))).length, "made but not shown while they are being read"); k.exec("UPDATE jobs_settings SET value = 'on' WHERE key = 'ask_friends'");
     const f = await friendAnswers(E, new Date("2026-12-29T20:00:00Z")); ok(f.length === 2 && f.some((x) => x.pid === 516) && f.every((x) => x.takes.length === 2), "and friends see them", f);
     ok(await tick("2026-12-30T17:00:00Z") && !(await tick("2026-12-30T18:00:00Z")), "one a day after that"); at("2026-12-31T17:00:00Z"); price = 2.7; k.exec("DELETE FROM chat_runs WHERE id = 1; UPDATE chat_runs SET usd = 1.4"); ok(!(await tick("2026-12-31T17:00:00Z")) && asked.length === 3, "it stops before $3 a month");
     k.exec("UPDATE chat_runs SET usd = 0, at = 0"); ok(!(await tick("2026-12-31T17:00:00Z", (async () => ({ a: "", takes: [] })) as any)) && !(await tick("2026-12-31T17:01:00Z")), "an answer that can't be shortened isn't shown, and isn't paid for every minute"); }
