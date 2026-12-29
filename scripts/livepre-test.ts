@@ -301,6 +301,11 @@ for (let i = 0; i < 6; i++) {
 
   // rendering
   const html = renderRead(st!.read!, g, true);
+  {
+    // Dec 28 2026: a read saved before the fix for changedMen still said the threes of a man listed out "should warm up"
+    const p = st!.read!.players[0], withOut = (avail: string) => renderRead({ ...st!.read!, players: [{ ...p, text: "His own line." }], out: [{ side: p.side, name: p.name, avail, what: "knee", regular: true, reported: "Dec 27", since: "new" }] } as any, g, true);
+    ok(!withOut("out").includes("His own line.") && withOut("questionable").includes("His own line."), "a man listed out has no line of his own on the page; one in doubt keeps his");
+  }
   ok(html.includes("&lt;b&gt;Best&lt;/b&gt;") && html.includes(" open>") && html.includes("Who&#39;s out") && html.includes("Sources (1)") && html.includes("Everything Houston does"), "render escapes, opens before tip, shows who's out and sources");
   ok(html.includes("PBPStats through Dec 17") && html.includes("team numbers stop at Dec 17"), "render says when the numbers are behind");
   { // the newest injury report across New Year: Jan 2 is newer than Dec 30
