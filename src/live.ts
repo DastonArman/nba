@@ -463,11 +463,13 @@ export function shade(hex: string, big: boolean): string {
   return `background:${hex};color:${1.05 / (L + 0.05) >= (L + 0.05) / (ink + 0.05) ? "#fff" : "var(--fg)"}`;
 }
 
+/** Where points come from, in his words (Dec 29 2026). `Twos` stands for the first three when ESPN gives no spots. */
+const SPOTS = { rim: "Rim", paint: "Non-Rim Paint 2s", mid: "Non-Paint 2s", three: "Threes", ft: "Free Throws" };
 /** One sentence on every stat in the table, shown in the slide-up card. */
 const MEANS: Record<string, string> = {
-  "At the rim": "Points from layups, dunks and shots right by the basket.", "Rest of the paint": "Points from short shots inside the lane, but not right at the basket.", "Other twos": "Points from two-pointers taken outside the lane, like mid-range jumpers.", Twos: "Points from every shot inside the three-point line.",
+  [SPOTS.rim]: "Points from layups, dunks and shots right by the basket.", [SPOTS.paint]: "Points from two-pointers inside the painted lane, but not right at the basket.", [SPOTS.mid]: "Points from two-pointers outside the painted lane, like mid-range jumpers.", Twos: "Points from every shot inside the three-point line.",
   [NAMES.half]: MEANING.half, [NAMES.fast]: MEANING.fast, [NAMES.put]: MEANING.put,
-  Threes: "Points from shots behind the three-point line.", "Free throws": "Points from the foul line, one for each make.", Shooting: "Share of shots made, with a made three counting as one and a half because it’s worth more.",
+  [SPOTS.three]: "Points from shots behind the three-point line.", [SPOTS.ft]: "Points from the foul line, one for each make.", Shooting: "Share of shots made, with a made three counting as one and a half because it’s worth more.",
   "Offensive boards": "How often a team got its own miss back.", Rebounds: "Missed shots a team grabbed, at either end.", Assists: "Passes that led straight to a made basket.", Turnovers: "Times a team lost the ball without getting a shot up. Fewer is better.", "Steals + blocks": "Times a team took the ball away or swatted a shot.",
   "Points off turnovers": "Points a team scored after the other team lost the ball.", "Second-chance points": "Points scored after a team got its own miss back.", Fouls: "Fouls called on a team. Fewer is better.",
 };
@@ -494,8 +496,8 @@ export function teamTable(g: LiveGame): string {
   const { away: a, home: h } = g.teams, row = rowOf(g);
   const made = (name: string, k: "rim" | "paint" | "mid" | "three" | "ft", worth: number, shots: (t: TeamLine) => { m: number; a: number }) => row(name, k, (t) => worth * shots(t).m, { shots });
   const spot = (k: "rim" | "paint" | "mid") => (t: TeamLine) => g.points![t === a ? "away" : "home"][k];
-  const points = (g.points ? made("At the rim", "rim", 2, spot("rim")) + made("Rest of the paint", "paint", 2, spot("paint")) + made("Other twos", "mid", 2, spot("mid")) : made("Twos", "rim", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
-    + made("Threes", "three", 3, (t) => ({ m: t.tpm, a: t.tpa })) + made("Free throws", "ft", 1, (t) => ({ m: t.ftm, a: t.fta }));
+  const points = (g.points ? made(SPOTS.rim, "rim", 2, spot("rim")) + made(SPOTS.paint, "paint", 2, spot("paint")) + made(SPOTS.mid, "mid", 2, spot("mid")) : made("Twos", "rim", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
+    + made(SPOTS.three, "three", 3, (t) => ({ m: t.tpm, a: t.tpa })) + made(SPOTS.ft, "ft", 1, (t) => ({ m: t.ftm, a: t.fta }));
   const stats = row("Shooting", "efg", (t) => (t.fga ? (100 * (t.fgm + 0.5 * t.tpm)) / t.fga : 0), { pct: true })
     + row("Offensive boards", "orb", (t, o) => (t.oreb + o.dreb ? (100 * t.oreb) / (t.oreb + o.dreb) : 0), { pct: true })
     + row("Rebounds", "reb", (t) => t.oreb + t.dreb) + row("Assists", "ast", (t) => t.ast) + row("Turnovers", "to", (t) => t.to, { less: true }) + row("Steals + blocks", "stk", (t) => t.stl + t.blk)
