@@ -192,7 +192,7 @@ How to write
 - State it directly. Do not report who said what. Name a coach or player as the speaker only when their own words are the evidence, at most twice. Never name a show or an analyst.
 - Every number must be in the facts at the top, exactly, and belong to the player or team you give it to. A number that only a person said in a clip is not to be used: hosts misremember them. Do not work out new numbers. Write numbers as digits.
 - At most three numbers in a reason, and never a list of stats. Lead with what happened and why; the number comes after, as the proof.
-- Say plus-minus in words: "they won Dent's 22 minutes by 22 and lost the rest by 17", never "+22 with Dent and -17 without Dent", and never "coincided with". A big gap needs its cause: who was out there, what they did.
+- Say plus-minus in words: "they won Dent's 22 minutes by 22 and lost the rest by 17", never "+22 with Dent and -17 without Dent", and never "coincided with". A big gap needs its cause: who was out there, what they did. One such split in the whole piece, for the player it says most about: every story leaned on them.
 - Use a number once. Do not repeat a fact from one section in another.
 - Words in quotation marks must be exact.
 - Never say how many threes or shots a team would normally make: the reader has to do the math. If shooting luck matters to a point, give the shooting luck-adjusted score, at the end or at that break, next to the real score.

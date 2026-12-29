@@ -1,4 +1,4 @@
-import { searchSegments } from "./contract";
+import { NOT_IN_LIBRARY, searchSegments } from "./contract";
 import { KB_TOOLS, KB_TOOL_NAMES, runKbTool } from "./kbtools";
 import type { Env } from "./ingest";
 import { bearerOk } from "./oauth";
@@ -28,7 +28,7 @@ const TOOLS = [
   },
   {
     name: "source_status",
-    description: "List the sources in the library with item counts, newest item date, last sync and how many episodes are still queued.",
+    description: "List the sources in the library with item counts, newest item date, last sync and how many listed episodes never came in (queued).",
     inputSchema: { type: "object", properties: {} },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
@@ -50,7 +50,7 @@ export async function visibleTools(env: Env) {
 async function sourceStatus(env: Env) {
   const rows = (await env.DB.prepare(
     `SELECT s.name, s.kind, COUNT(i.id) items, MAX(i.published_at) newest, MAX(i.ingested_at) synced,
-       (SELECT COUNT(*) FROM whisper_jobs w WHERE w.source = s.name AND w.status = 'pending') queued
+       (SELECT COUNT(*) FROM whisper_jobs w WHERE w.source = s.name AND ${NOT_IN_LIBRARY}) queued
      FROM sources s LEFT JOIN items i ON i.source_id = s.id GROUP BY s.id ORDER BY s.name`).all()).results;
   // stats feeds: when each was last fetched OK, what date the data runs through, and whether the latest try failed (read-only, from the stats database)
   const stats = env.STATS_DB ? await freshness(env.STATS_DB).catch(() => null) : null;

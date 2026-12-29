@@ -155,9 +155,11 @@ export async function searchClaims(env: Env, p: SearchParams): Promise<Envelope<
   return { ...seg, fallback: "segments" };
 }
 
-async function pendingNotes(env: Env): Promise<string[]> {
+/** Episodes on the old transcription list (Dec 5 2026) that never came in. The Mac has since brought in more than half of that list by another road, so the list alone said 173 were missing when 77 were. */
+export const NOT_IN_LIBRARY = "w.status = 'pending' AND w.title NOT IN (SELECT title FROM items WHERE ep_status = 'live')";
+export async function pendingNotes(env: Env): Promise<string[]> {
   try {
-    const r = await env.DB.prepare("SELECT source, COUNT(*) n FROM whisper_jobs WHERE status = 'pending' GROUP BY source").all<{ source: string; n: number }>();
-    return r.results.map((x) => `${x.source}: ${x.n} episode${x.n === 1 ? "" : "s"} not processed yet`);
+    const r = await env.DB.prepare(`SELECT source, COUNT(*) n, substr(MIN(published_at), 1, 10) a, substr(MAX(published_at), 1, 10) b FROM whisper_jobs w WHERE ${NOT_IN_LIBRARY} GROUP BY source`).all<{ source: string; n: number; a: string; b: string }>();
+    return r.results.map((x) => `${x.source}: ${x.n === 1 ? `the episode of ${x.a} is` : `${x.n} episodes from ${x.a} to ${x.b} are`} not in the library`);
   } catch { return []; }
 }

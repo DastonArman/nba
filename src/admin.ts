@@ -1,3 +1,4 @@
+import { NOT_IN_LIBRARY } from "./contract";
 import type { Env } from "./ingest";
 import { potRows, pots } from "./spend";
 import { esc, fmtDate, nav, page } from "./ui";
@@ -8,7 +9,7 @@ const STALE_HOURS = 72;
 export async function adminPage(env: Env): Promise<Response> {
   const rows = (await env.DB.prepare(
     `SELECT s.name, s.kind, COUNT(i.id) items, MAX(i.published_at) newest, MAX(i.ingested_at) synced,
-       (SELECT COUNT(*) FROM whisper_jobs w WHERE w.source = s.name AND w.status = 'pending') queued
+       (SELECT COUNT(*) FROM whisper_jobs w WHERE w.source = s.name AND ${NOT_IN_LIBRARY}) queued
      FROM sources s LEFT JOIN items i ON i.source_id = s.id GROUP BY s.id ORDER BY s.name`,
   ).all<Row>().catch(() => ({ results: [] as Row[] }))).results;
   const now = Date.now();
@@ -29,6 +30,6 @@ export async function adminPage(env: Env): Promise<Response> {
 <h2>Spending</h2><div class="scroll"><table><tr><th>Budget</th><th class="n">Today</th><th class="n">This month</th><th>State</th></tr>${money}</table></div>
 <p class="meta">Every paid call stops at these limits. Days and months are New York time.</p>
 <h2>Visitors</h2>${visitors}
-<h2>Ingest status</h2><div class="scroll"><table><tr><th>Source</th><th class="v">Via</th><th class="n">Items</th><th>Newest</th><th class="n">Queued</th><th>State</th></tr>${body}</table></div>
+<h2>Ingest status</h2><div class="scroll"><table><tr><th>Source</th><th class="v">Via</th><th class="n">Items</th><th>Newest</th><th class="n">Missing</th><th>State</th></tr>${body}</table></div>
 <p class="meta">A source is flagged after ${STALE_HOURS} hours with nothing new. Ratings and notes arrive with the people table.</p>`, { css: "th{overflow-wrap:normal}td.d,td.n,th.n{white-space:nowrap}@media(max-width:520px){.v{display:none}}" });
 }
