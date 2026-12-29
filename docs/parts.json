@@ -1641,13 +1641,13 @@
   },
   {
    "id": "game-sheet",
-   "name": "Game page: the table on top and the tabs Game, Teams, Players",
+   "name": "Game page: the lead, the table and the tabs Game, Teams, Players",
    "kind": "page",
    "state": "not checked",
    "bar": 1,
    "checked": "2026-12-29",
-   "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game. Dec 29: the colors for unusual numbers looked at on the same two games at 390 and 320 px; a colored number finished on that side of normal 9 times in 10 from halftime on (464 games), so nothing is colored before.",
-   "next": "Watch it through a real game on his phone: is anything he looks for often on the wrong tab? The box score still slides sideways on a phone.",
+   "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game. Dec 29: the colors for unusual numbers looked at on the same two games at 390 and 320 px; a colored number finished on that side of normal 9 times in 10 from halftime on (464 games), so nothing is colored before. Dec 29, the lead first: the live headline read on 1,245 real moments of the Dec 21 and 22 games; Game and Players tabs looked at in Chromium at 390 and 320 px, live and final.",
+   "next": "Watch it through a real game on his phone: is the lead first right, and is anything he looks for often on the wrong tab? When a game ends the table drops about 30 px, because the graph gets its title back.",
    "daston": [
     {
      "day": "2026-12-29",
@@ -1660,7 +1660,10 @@
      "about": "tabs with a table that never moves on the first one, over tabs alone and over one sheet"
     },
     {"day": "2026-12-29", "words": "I generally want someone to see numbers in context and be able to interpret them as high or low or normal or whatever without needing to see a hundred examples of that number before", "about": "numbers on every page"},
-    {"day": "2026-12-29", "words": "1. Color the unusual ones (card)", "about": "a game's own numbers, over coloring every one and over words"}
+    {"day": "2026-12-29", "words": "1. Color the unusual ones (card)", "about": "a game's own numbers, over coloring every one and over words"},
+    {"day": "2026-12-29", "words": "1. The lead first (card)", "about": "what a live game opens with, over players first and over a shorter table with the graph under it (recommended)"},
+    {"day": "2026-12-29", "words": "No, keep the sizes (card)", "about": "shorter graphs and one-line table rows so all of it fits one screen"},
+    {"day": "2026-12-29", "words": "Yes, one headline (card)", "about": "the headline and the lead graph's title joined into one sentence"}
    ],
    "files": [
     "src/gamesheet.ts",
