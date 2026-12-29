@@ -32,7 +32,7 @@ if (!pages.length) { console.log("Give it a page."); process.exit(2); }
 const browser = await launch(); let bad = 0;
 for (const width of [320, 390]) {
   const page = await browser.newPage({ viewport: { width, height: 844 } });
-  for (const p of pages) { await open(page, /^https?:/.test(p) ? p : pathToFileURL(p).href); const hits = await page.evaluate(find); bad += hits.length; for (const h of hits) console.log(`${width}px ${p.split("/").pop()}: ${h}`); }
+  for (const p of pages) { await open(page, /^https?:/.test(p) ? p : pathToFileURL(p).href, true); const hits = await page.evaluate(find); bad += hits.length; for (const h of hits) console.log(`${width}px ${p.split("/").pop()}: ${h}`); }
   await page.close();
 }
 await browser.close();

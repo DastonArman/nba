@@ -19,7 +19,7 @@ async function shoot(browser, dir) {
   await Promise.all(Array.from({ length: 4 }, async () => {
     const ctx = await browser.newContext({ viewport: { width: WIDTH, height: 844 }, reducedMotion: "reduce" });
     while (next < list.length) {
-      const f = list[next++], p = await ctx.newPage(); await p.clock.setFixedTime(AT); await open(p, `${site.base}/${f}`); await p.addStyleTag({ content: ".nav{position:static!important}" }); // the bar would hide what lies under it: at the end it is seen, and so is the rest
+      const f = list[next++], p = await ctx.newPage(); await p.clock.setFixedTime(AT); await open(p, `${site.base}/${f}`, true); await p.addStyleTag({ content: ".nav{position:static!important}" }); // the bar would hide what lies under it: at the end it is seen, and so is the rest
       await p.evaluate(() => Promise.all([...document.images].map((i) => { i.loading = "eager"; return i.decode().catch(() => {}); }))); await p.waitForTimeout(150);
       out.set(f.replace(".html", ""), await p.screenshot({ fullPage: true, animations: "disabled", caret: "hide" })); await p.close();
     }
@@ -50,10 +50,10 @@ async function differ(browser, before, after) {
 const browser = await launch(), args = process.argv.slice(2);
 if (args[0] === "--self") {
   const html = (c, more = "") => `<!doctype html><title>x</title><style>body{margin:0;font:16px sans-serif}i{display:block;width:40px;height:2px;background:${c}}</style><p>The same words</p><i></i>${more}`, dir = () => mkdtempSync(`${tmpdir()}/pics-`), a = dir(), b = dir();
-  for (const [f, x, y] of [["same", html("#0c1220"), html("#0c1220")], ["thin", html("#0c1220"), html("#5b6474")], ["taller", html("#0c1220"), html("#0c1220", "<p>One more line</p>".repeat(60))]]) { writeFileSync(`${a}/${f}.html`, x); writeFileSync(`${b}/${f}.html`, y); }
+  for (const [f, x, y] of [["same", html("#0c1220"), html("#0c1220")], ["thin", html("#0c1220"), html("#5b6474")], ["folded", html("#0c1220", "<details><summary>More</summary><b>17</b></details>"), html("#0c1220", "<details><summary>More</summary><b>18</b></details>")], ["taller", html("#0c1220"), html("#0c1220", "<p>One more line</p>".repeat(60))]]) { writeFileSync(`${a}/${f}.html`, x); writeFileSync(`${b}/${f}.html`, y); }
   const d = (await differ(browser, await shoot(browser, a), await shoot(browser, b))).map((x) => x.k).join(), l = (t) => { const x = named(t); return x === "all" ? x : [...x].join(); };
-  const good = d === "taller,thin" && l("Text\n\nLooks different: home, game\n") === "home,game" && l("**Looks different:** all") === "all" && l("- looks different: `news`") === "news" && l("It looks different now. <!-- Looks different: all -->") === "";
-  await browser.close(); console.log(good ? `It sees a line that changed color and a page that grew, and nothing on an unchanged page (${engine}).` : `BROKEN: it saw "${d}".`); process.exit(good ? 0 : 1);
+  const good = d === "folded,taller,thin" && l("Text\n\nLooks different: home, game\n") === "home,game" && l("**Looks different:** all") === "all" && l("- looks different: `news`") === "news" && l("It looks different now. <!-- Looks different: all -->") === "";
+  await browser.close(); console.log(good ? `It sees a line that changed color, a page that grew and a number in a closed box, and nothing on an unchanged page (${engine}).` : `BROKEN: it saw "${d}".`); process.exit(good ? 0 : 1);
 }
 const [B, A, out] = args; if (!out) { console.log("Give it the folder before, the folder after, and where to put the pictures."); process.exit(2); }
 const [before, after] = await Promise.all([shoot(browser, B), shoot(browser, A)]), found = await differ(browser, before, after), said = named(process.env.SAID); await browser.close(); mkdirSync(out, { recursive: true });
