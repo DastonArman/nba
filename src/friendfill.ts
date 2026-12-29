@@ -69,11 +69,13 @@ function wrong(s: string, from: string, names: Set<string>): string | null {
 export function readShort(j: any, q: string, answer: string, sources: Src[], names: Set<string>): Pick<FriendAnswer, "a" | "takes" | "note"> | string {
   const from = `${q} ${answer}`, a = str(j?.a).replace(/\.$/, ""), bad = wrong(a, from, names); if (bad) return `verdict: ${bad}`;
   const may = experts(answer, sources), takes = (Array.isArray(j?.takes) ? j.takes : []).map((t: any) => ({ name: str(t?.name), says: str(t?.says).replace(/\.$/, "") })).filter((t: { name: string; says: string }, i: number, l: { name: string }[]) => may.includes(t.name) && l.findIndex((x) => x.name === t.name) === i && !wrong(t.says, from, names)).slice(0, 3);
-  return takes.length < 2 ? "fewer than two experts" : { a, takes, note: noteOf(sources.filter((s) => takes.some((t: { name: string }) => t.name === str(s.speaker)))) };
+  return takes.length < 2 ? "fewer than two experts" : { a, takes, note: noteOf(sources.filter((s) => takes.some((t: { name: string }) => t.name === str(s.speaker))), answer) };
 }
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 /** When they said it, so a take from before a trade is never read as a reaction to it. */
-export function noteOf(l: Src[]): string {
-  const d = l.map((s) => str(s.date).slice(0, 10)).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x)).sort(); if (!d.length) return "From their shows";
+export function noteOf(l: Src[], answer = ""): string {
+  const told = new Set(l.filter((s) => { const [, m, d] = str(s.date).slice(0, 10).split("-"); return m && new RegExp(`\\b${MONTHS[+m - 1]}[a-z]*\\.? ${+d}\\b`).test(answer); })), dated = new Set([...told].map((s) => str(s.speaker))); // for a speaker the answer gives days for, those days only, not every show it read
+  const d = l.filter((s) => told.has(s) || !dated.has(str(s.speaker))).map((s) => str(s.date).slice(0, 10)).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x)).sort(); if (!d.length) return "From their shows";
   const say = (x: string, short = false) => new Date(`${x}T12:00:00Z`).toLocaleDateString("en-US", { ...(short ? {} : { month: "short" as const }), day: "numeric", timeZone: "UTC" }), [a, b] = [d[0], d[d.length - 1]];
   return `From their shows, ${say(a)}${a === b ? "" : ` to ${say(b, a.slice(0, 7) === b.slice(0, 7))}`}`;
 }
