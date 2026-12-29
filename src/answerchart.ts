@@ -106,7 +106,7 @@ async function playerChart(question: string, name: string, qs: Qs, qk: Qs | null
   if (rows.length < 2) return null; // one season has no trend
   const base = { color: log?.color, source: "PBPStats", as_of: await asOf(qs, "pbpstats", "totals") }, form = rows.length > 5 ? "line" as const : "cols" as const;
   if (SHOTS.test(question)) {
-    const zone = (v: Record<string, number>) => { const t = n(v.FG2A) + n(v.FG3A); return [["At the rim", n(v.AtRimFGA)], ["Short twos", n(v.ShortMidRangeFGA)], ["Long twos", n(v.LongMidRangeFGA)], ["Threes", n(v.FG3A)]].map(([x, y]) => ({ x: String(x), y: t ? (Number(y) / t) * 100 : 0 })); };
+    const zone = (v: Record<string, number>) => { const t = n(v.FG2A) + n(v.FG3A); return [["Rim", n(v.AtRimFGA)], ["Short twos", n(v.ShortMidRangeFGA)], ["Long twos", n(v.LongMidRangeFGA)], ["Threes", n(v.FG3A)]].map(([x, y]) => ({ x: String(x), y: t ? (Number(y) / t) * 100 : 0 })); };
     const now = rows[rows.length - 1], was = rows[rows.length - 2];
     return { form: "rows", title: `Where ${last}'s shots come from`, name: short(now.s), pts: zone(now.v).map((p) => ({ ...p, hi: true })), other: { name: short(was.s), pts: zone(was.v) }, unit: "%", dec: 0, ...base };
   }

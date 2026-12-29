@@ -72,7 +72,7 @@ export function flowLines(r: GameReport, espn: any, st: Map<string, [number, num
   const score = (t: number) => { const y = lead(t); return y === 0 ? "tied" : `${(y > 0 ? r.home : r.away).abbr} by ${Math.abs(y)}`; };
   for (const [half, from, to] of [["First half", 0, 1440], ["After halftime", 1440, 9999]] as const) {
     const s = sources(evs.filter((e) => (from === 0 ? e.period <= 2 : e.period > 2))), z = (x: HA, k: "rim" | "three") => `${s[x][k].m} of ${s[x][k].a}`, mid = (x: HA) => `${s[x].paint.m + s[x].mid.m} of ${s[x].paint.a + s[x].mid.a}`;
-    L.push(`- ${half} shots. ${order.map((x) => `${r[x].abbr}: ${z(x, "three")} on threes, ${z(x, "rim")} at the rim, ${mid(x)} on other twos`).join(". ")}.`);
+    L.push(`- ${half} shots. ${order.map((x) => `${r[x].abbr}: ${z(x, "three")} on threes, ${z(x, "rim")} at the rim, ${mid(x)} on 2s away from the rim`).join(". ")}.`);
   }
   for (const s of order) {
     const made = [0, ...evs.filter((e) => e.side === s && e.made && shot(e)).map((e) => e.t), gameMinutes(r) * 60]; let best = [0, 0]; for (let i = 1; i < made.length; i++) if (made[i] - made[i - 1] > best[1] - best[0]) best = [made[i - 1], made[i]];

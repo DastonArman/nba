@@ -88,7 +88,7 @@ ok((shotChart(gm).match(/<path class="hx"/g) ?? []).length === 5 && (shotChart(g
 ok(shotTitle("Giannis", gm) === "Giannis takes a bigger share of his shots at the rim than 93% of players" && shotTitle("Giannis", gm, { k: "pps" }) === "Giannis at the rim: more points per shot than 89% of players", `the title says what stands out: ${shotTitle("Giannis", gm)}`);
 ok(shotTitle("X", edge(100, 1.5), { k: "pps" }) === "X at the rim: more points per shot than almost every player" && /smaller share.*than almost every player$/.test(shotTitle("X", edge(0, 1), { k: "share" })), "never better than 100% of players");
 ok(shotTitle("Anunoby", man("OG"), shotAbout("Anunoby's rim finishing has dropped")) === "Anunoby at the rim: fewer points per shot than 66% of players" && /^X takes .* on threes than/.test(shotTitle("X", gm, shotAbout("fewer threes this year"))) && /^Giannis takes .* on threes than 92%/.test(shotTitle("Giannis", gm, shotAbout("Is he making threes?"))), "the title is about what the page is about, or the nearest thing it has shots for");
-ok(/At the rim: 61% of his shots \(93rd percentile\), 1\.50 points per shot \(89th percentile\)/.test(shotsSaid(gm)) && /through Dec\u00a026,/.test(shotSub("2026-12-26")), "the same numbers in words");
+ok(/Rim: 61% of his shots \(93rd percentile\), 1\.50 points per shot \(89th percentile\)/.test(shotsSaid(gm)) && /through Dec\u00a026,/.test(shotSub("2026-12-26")), "the same numbers in words");
 
 (async () => {
   const arg = (k: string) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`;
