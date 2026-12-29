@@ -17,7 +17,7 @@ import { caught } from "./log";
 import { checkBrief, hurtInLead, injuryNote, mainGraph, missed, sideText, tidy, type Draft, type Graph, type LeadWho, type Line, type Ref } from "./briefcheck";
 import { teamColor } from "./gamelog";
 import { CHART_JS, TOUCH_CSS } from "./touch";
-import { leagueStrip, SHOT_CSS, shotChart, shotsSaid, STRIP_CSS, textWidth } from "./charts";
+import { leagueStrip, SHOT_CSS, shotChart, shotNote, shotsSaid, STRIP_CSS, textWidth } from "./charts";
 import { nick } from "./rows";
 import { fold } from "./answerpack";
 import { gameInClips, gameText } from "./gamenotes";
@@ -287,7 +287,7 @@ ${also.length ? `<h2>Also happened</h2>${sides(also)}` : ""}
 /** Its poster, then the reasons, the chart and the smaller ideas. */
 export function renderBrief(b: Brief, day: string, note = ""): string {
   return `${lionPoster(b.cover, longDay(day), typo(b.headline), "/news")}<div class="brief">${note}${called(b)}${sides(b.rows)}
-${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${typo(b.graph.sub)}</p>${b.graph.strip ? leagueStrip(b.graph.strip) : b.graph.shots ? shotChart(b.graph.shots) : `<div class="bv">${b.graph.svg}</div>`}` : ""}
+${b.graph ? `<p class="bg">${typo(b.graph.title)}</p><p class="bs">${b.graph.shots ? shotNote(b.graph.sub) : typo(b.graph.sub)}</p>${b.graph.strip ? leagueStrip(b.graph.strip) : b.graph.shots ? shotChart(b.graph.shots) : `<div class="bv">${b.graph.svg}</div>`}` : ""}
 ${ideas(b).length ? `<h2>${ideas(b).length > 1 ? "Smaller ideas" : "One smaller idea"}</h2>${sides(ideas(b))}` : ""}
 <details class="bd"><summary>Sources</summary><p>${b.sources.map((s) => `${typo(s.show)}, ${shortDay(s.date)}`).join(". ")}. Stats: PBPStats. Injuries: ESPN. Stats as of ${shortDay(b.asOf)}.</p></details></div>`;
 }

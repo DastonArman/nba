@@ -1,6 +1,6 @@
 /**
- * The table that opens a game's page, and the three tabs under the score (his pick "3. Both", Dec 29 2026, over tabs alone and over one long sheet; Dec 22 he had picked one scroll, when the page was far shorter).
- * His words: "getting kinda long and congested", "get quick info in a structured format easy to build muscle memory with". So the rule here is PLACES: the table starts at the same height in every game (the headline
+ * The table on a game's page (first before tip; right under the lead graphs once a game starts: his pick "1. The lead first", Dec 29 2026, with the graphs at full size, his "No, keep the sizes"), and the three tabs under the score (his pick "3. Both", Dec 29 2026, over tabs alone and over one long sheet; Dec 22 he had picked one scroll, when the page was far shorter).
+ * His words: "getting kinda long and congested", "get quick info in a structured format easy to build muscle memory with". So the rule here is PLACES: the table starts at the same height in every game that is on (the headline
  * over it has a fixed space, and the text gets smaller before the space grows), its rows never change order, and a row with nothing to say yet shows a dash instead of leaving.
  * Before tip the rows hold places out of 30 this season; once a game starts, what happened in it. Turnovers and rebounds are the same two rows in both. The first four rows of a game add up to the score.
  * Left is the visitor and right is home, like the score above. Nothing here is worked out twice: a game's numbers are `gameNumbers`, which the full comparison on the Teams tab also uses, and places are `teamNumbers`'.
@@ -28,7 +28,7 @@ export const boards = (t: TeamLine, o: TeamLine) => (t.oreb + o.dreb ? (100 * t.
 const cell = (html: string, on = false) => `<td${on ? ' class="up"' : ""}>${html}</td>`, line = (a: string, name: string, h: string, cls = "") => `<tr${cls}>${a}<th scope="row">${name}</th>${h}</tr>`;
 const draw = (rows: string[]) => (rows.length ? `<table class="s3">${rows.join("")}</table>` : "");
 /** Two players a team, or a dash. */
-const men = (l: PlayerLine[], by: "pts" | "pf", least: number) => cell(l.filter((p) => p[by] >= least).sort((a, b) => b[by] - a[by] || b.min - a.min).slice(0, 2).map((p) => `<span>${esc(p.name)} <b>${p[by]}</b></span>`).join("") || "–");
+const men = (l: PlayerLine[], by: "pts" | "pf", least: number) => cell(l.filter((p) => p[by] >= least).sort((a, b) => b[by] - a[by] || b.min - a.min).slice(0, 2).map((p) => `<span${`${p.name} ${p[by]}`.length > 13 ? ' class="lg"' : ""}>${esc(p.name)} <b>${p[by]}</b></span>`).join("") || "–");
 
 /** A stat's card, with what a team usually gets. */
 export const usually = (n: Named, norms: Norms | null, k: NormKey, unit = ""): Named => { const u = usual(norms, k); return u === null ? n : [n[0], `${n[1]} In a usual NBA game this season: ${u}${unit}.`]; };

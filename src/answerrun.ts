@@ -169,11 +169,14 @@ const DDL = [
 ];
 const SONNET = "claude-sonnet-5-6";
 const EST: Record<string, number> = { qs_fb: 0.001, qs_base: 0.005, qs_none: 0.005, qe_low_8: 0.02, q_low_8: 0.02, q_medium_25: 0.03, q_low_25: 0.02, mist: 0.02, haiku: 0.02, sonnet: 0.2, pack: 0.002, old: 0.02, must: 0.12, grade: 0.03, grade_sonnet: 0.03, terra: 0.024 };
-const QUICK = "(substr(arm, 1, 2) = 'q_' OR substr(arm, 1, 3) = 'qe_' OR substr(arm, 1, 3) = 'qs_' OR substr(arm, 1, 5) = 'mist_')";
+const QUICK = "(substr(arm, 1, 2) = 'q_' OR substr(arm, 1, 3) = 'qe_' OR substr(arm, 1, 3) = 'qs_' OR substr(arm, 1, 5) = 'mist_')", THINK = "substr(arm, 1, 3) = 'dq_'";
 /** The Quick-mode writer test (Dec 26 2026, his $1) has its own cap, so the main taste cap, which was nearly spent, neither stops it nor gets its money. */
 export const QUICK_CAP_USD = 1.3;
 export const quickSpent = async (env: Env) => (await env.DB.prepare(`SELECT COALESCE(SUM(usd),0) s FROM taste_runs WHERE ${QUICK}`).first<{ s: number }>())?.s ?? 0;
-export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare(`SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs WHERE NOT ${QUICK}) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs) s`).first<{ s: number }>(); return r?.s ?? 0; };
+/** How much Terra should think before a Deep answer (his card "Test on 3 questions", Dec 29 2026, about 25 cents): its own hard stop, apart from the other two. */
+export const THINK_CAP_USD = 0.3;
+const thinkSpent = async (env: Env) => (await env.DB.prepare(`SELECT COALESCE(SUM(usd),0) s FROM taste_runs WHERE ${THINK}`).first<{ s: number }>())?.s ?? 0;
+export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare(`SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs WHERE NOT ${QUICK} AND NOT ${THINK}) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs WHERE ver NOT LIKE 'dq%') s`).first<{ s: number }>(); return r?.s ?? 0; };
 
 /** The second look at a draft. On unless jobs_settings pack_check = "off". */
 export const checkOn = async (env: Env) => (await getSetting(env, "pack_check")) !== "off";
@@ -223,7 +226,8 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
   const need = rows.reduce((a, r) => a + (EST[r.arm] ?? (/^(q_|qe_|qs_|mist_)/.test(r.arm) ? 0.03 : 0.2)), 0);
   const quickNeed = rows.filter((r) => /^(q_|qe_|qs_|mist_)/.test(r.arm)).reduce((a, r) => a + (EST[r.arm] ?? 0.03), 0);
   if (quickNeed && (await quickSpent(env)) + quickNeed > QUICK_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:quick_stopped', ?)").bind(`quick cap $${QUICK_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
-  if ((await tasteSpent(env)) + (need - quickNeed) > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
+  const others = rows.some((r) => !/^(q_|qe_|qs_|mist_|dq_)/.test(r.arm)); // the Deep thinking test checks its own stop, run by run
+  if (others && (await tasteSpent(env)) + (need - quickNeed) > TASTE_CAP_USD) { await setSetting(env, "taste_run", "0"); await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('taste:stopped', ?)").bind(`cap $${TASTE_CAP_USD} at ${new Date().toISOString()}`).run(); return; }
   const at = Math.floor(Date.now() / 1000);
   // two ticks can read the same rows: run only the ones this tick claimed, so no answer is ever paid for twice
   const mine = new Set((await env.DB.prepare("UPDATE taste_runs SET status = 'running', at = ? WHERE id IN (SELECT value FROM json_each(?)) AND status = 'queued' RETURNING id").bind(at, JSON.stringify(rows.map((r) => r.id))).all<{ id: number }>()).results.map((r) => r.id));
@@ -248,6 +252,18 @@ export async function tasteTick(env: Env, runOld: (question: string) => Promise<
         let first = 0; const w = await pickAndWrite(env, pack, r.question, today(), null, await styleFor(env, r.sver), undefined, undefined, { waitMs: 150_000, effort: qe[1], take: +qe[2], live: { text: () => { first ||= Date.now() - t0; }, restart: () => undefined } }); usd = pl.usd + w.usd;
         const { text: raw } = readMarks(stamp(w.text, w.pack).text, w.pack);
         await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(raw, w.text, JSON.stringify({ plan_ms: tPlan, found_ms: tFound, first_word_ms: first, search_ms: tFound - tPlan, write_ms: w.writeMs, words: raw.split(/\s+/).length, passages: w.pack.passages.length, plan_fallback: pl.fallback, total_ms: Date.now() - t0 }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run(); continue;
+      }
+      const dq = /^dq_(low|medium)$/.exec(r.arm);
+      if (dq) { // medium goes first: it plans, searches and picks as a real Deep question does, and low then writes from exactly those passages, so only the thinking differs
+        if ((await thinkSpent(env)) + 0.05 > THINK_CAP_USD) throw new Error(`stopped at the test's own limit of $${THINK_CAP_USD}`);
+        const saved = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>(); if (!saved && dq[1] === "low") throw new Error("needs the medium answer first");
+        let pack: AnswerPack, planUsd = 0;
+        if (saved) pack = JSON.parse(saved.pack); else { const pl = await planQuestion(env, r.question, null, true, true); pack = await researchFor(env, { ...pl.plan, ...(await extrasOn(env, "", r.question)) }, r.question); planUsd = pl.usd + (pack.more?.usd ?? 0); }
+        const tFound = Date.now() - t0; let began = 0, first = 0;
+        const w = await pickAndWrite(env, pack, r.question, today(), null, {}, (s) => { if (s === "write") began = Date.now(); }, undefined, { waitMs: 150_000, effort: dq[1], picked: !!saved, live: { text: () => { first ||= Date.now(); }, restart: () => { first = 0; } } }); usd = planUsd + w.usd;
+        if (!saved) await env.DB.prepare("INSERT OR REPLACE INTO taste_packs (qid, ver, at, question, pack, usd, ms) VALUES (?,?,?,?,?,0,?)").bind(r.qid, r.ver, at, r.question, JSON.stringify(w.pack), tFound).run();
+        const { text: raw, cited } = readMarks(stamp(w.text, w.pack).text, w.pack), g = await guardAnswer(raw, w.pack, await turnTexts(env, w.pack), r.question, null), srcs = sourcesFor(w.pack, cited, g);
+        await env.DB.prepare("UPDATE taste_runs SET status='ok', answer=?, raw=?, sources=?, guard=?, metrics=?, in_tok=?, out_tok=?, usd=?, ms=? WHERE id=?").bind(g.text, w.text, JSON.stringify(srcs), JSON.stringify(g.log), JSON.stringify({ ...metricsOf(w.pack, g, srcs), found_ms: tFound, stages: pack.ms, pick_ms: w.pickMs, think_ms: first - began, write_ms: w.writeMs, tries: w.tries }), w.inTok, w.outTok, usd, Date.now() - t0, r.id).run(); continue;
       }
       let row = await env.DB.prepare("SELECT pack FROM taste_packs WHERE qid = ? AND ver = ?").bind(r.qid, r.ver).first<{ pack: string }>();
       if (!row) {
