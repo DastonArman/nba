@@ -53,7 +53,7 @@ async function visit(path = "/", o = {}) {
 }
 
 /** The no-signal worker is there and has saved home and its own page. */
-const has = async (p, what) => { for (let i = 0; i < 100; i++) { if (await p.evaluate(what)) return; await p.waitForTimeout(50); } throw Error("never saved"); };
+const has = async (p, what, tries = 100) => { for (let i = 0; i < tries; i++) { if (await p.evaluate(what)) return; await p.waitForTimeout(50); } throw Error("never saved"); };
 const kept = (p) => has(p, async () => !!navigator.serviceWorker.controller && !!(await caches.match("/")) && !!(await caches.match("/offline")));
 
 const tests = {
@@ -340,15 +340,6 @@ const tests = {
     down = true; await again(); await p.waitForTimeout(400); ok(await line() === "", "one missed update says nothing"); await p.evaluate(() => scrollTo(0, 300)); await p.waitForTimeout(100); const a = await top(); await again(); await p.waitForSelector("#nosig", { state: "attached" }); await p.waitForTimeout(100); ok(/Scores as of \d/.test(await line()) && Math.abs(await top() - a) < 2, "two do, and what is being read stays put", [a, await top()]);
     down = false; await again(); await p.waitForFunction(() => !document.getElementById("nosig"), null, { timeout: 6000 }); await p.waitForTimeout(100); ok(Math.abs(await top() - a) < 2 && await t.same(), "back again: the line goes, nothing moves", [a, await top()]); await t.done();
   },
-  async "dbg"() {
-    for (const mode of ["hang", "hangopen", "noclose"]) {
-      const t = await visit("/", { worker: "sw.js" }), { p } = t; await kept(p); await p.waitForTimeout(500);
-      if (mode === "reload") await p.reload(); if (mode === "news") { await p.goto(BASE + "/news"); await p.goto(BASE + "/"); } if (mode !== "fresh") { hang = true; await p.goto(BASE + "/", { waitUntil: "domcontentloaded" }); hang = false; if (mode === "hang") server.closeAllConnections(); await p.waitForTimeout(500); if (mode !== "noclose") await p.goto(BASE + "/"); }
-      const st = () => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return JSON.stringify({ a: r?.active?.state, w: r?.waiting?.state, i: r?.installing?.state, k: (await caches.keys()).length }); }).catch(String);
-      await p.waitForTimeout(500); worker = "sw-off.js"; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); for (const w of [300, 5000, 5000, 5000, 5000]) { await p.waitForTimeout(w); console.log("DBG", mode, w, await st()); }
-      await p.goto("about:blank"); await p.waitForTimeout(500); await p.goto(BASE + "/"); await p.waitForTimeout(500); console.log("DBG", mode, "closed and opened", await st()); await p.context().close();
-    }
-  },
   async "weak signal, a new version, signing out, the off switch"() {
     const t = await visit("/", { worker: "sw.js" }), { p } = t, line = () => p.evaluate(() => document.getElementById("nosig")?.textContent ?? ""), version = () => p.evaluate(() => document.querySelector("meta[name=build]").content), keys = () => p.evaluate(async () => (await (await caches.open("pages-1")).keys()).map((k) => new URL(k.url).pathname)); await kept(p);
     hang = true; const s = Date.now(); await p.goto(BASE + "/", { waitUntil: "domcontentloaded" }); const took = Date.now() - s; ok(await line() !== "" && took > 3500 && took < 7000, "a site that doesn't answer: the saved page after 4 seconds", took); hang = false; server.closeAllConnections();
@@ -357,7 +348,7 @@ const tests = {
     signedOut = true; await p.goto(BASE + "/"); await p.waitForTimeout(200); down = true; await p.goto(BASE + "/"); ok(!await p.locator("#signin").count(), "a sign-in page is never kept as home"); down = false; await p.goto(BASE + "/logout"); await p.waitForTimeout(300); ok(!(await keys()).length, "signing out forgets every page", (await keys()).join()); down = true; await p.goto(BASE + "/"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "so nothing private opens after it"); down = signedOut = false;
     await p.goto(BASE + "/"); await p.waitForTimeout(300); ok((await keys()).includes("/"), "signed in again, it is kept again"); await p.evaluate(() => { const f = document.createElement("form"); f.method = "post"; f.action = "/login"; document.body.append(f); f.submit(); }); await p.waitForTimeout(500); ok(posts.length === 1, "signing in still reaches the site");
     await p.evaluate(async () => { await fetch("/f/mark.png"); await fetch("/api/taps", { method: "POST", body: "{}" }); }); hits = []; await p.evaluate(() => fetch("/f/mark.png")); ok(!hits.includes("/f/mark.png") && taps.length === 1, "a picture is asked for once, a tap goes straight through");
-    worker = "sw-off.js"; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); await has(p, async () => !(await caches.keys()).length); down = true; ok(await p.goto(BASE + "/").then(() => false, () => true), "switched off, it keeps nothing and steps aside"); await p.context().close();
+    worker = "sw-off.js"; await p.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())); await has(p, async () => !(await caches.keys()).length, 400); /* up to 20 s: Safari's engine keeps the old worker until the unanswered request above is given up on, GIVE_UP in src/offline.ts */ down = true; ok(await p.goto(BASE + "/").then(() => false, () => true), "switched off, it keeps nothing and steps aside"); await p.context().close();
   },
   async "a newer version or a sign-in page"() {
     const t = await visit(), { p } = t; build = "newer"; await t.tab("News"); await p.waitForFunction(() => window.same === undefined); ok(await t.at("/news"), "a newer version loads in full"); await p.evaluate(() => { window.same = true; });

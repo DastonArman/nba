@@ -64,7 +64,7 @@
      "about": "after the test copy was handed to him to try on his iPhone in airplane mode"
     }
    ],
-   "proof": "In Chromium at 390 px, with the real worker and the site cut off: Home, News and a game opened before come up with the time, home as its last 20-second update left it; yesterday's says so; the line goes and nothing jumps when the signal is back; a site that doesn't answer gives way after 4 seconds; a new version shows on the next opening; signing in or out forgets every page; a sign-in page is never kept; the off switch empties the phone. He tried the test copy on his iPhone (Dec 29) and said it worked. No alert was turned on there, so alerts beside a worker are not yet seen: they share one subscription (webkit.org).",
+   "proof": "In Chromium at 390 px, with the real worker and the site cut off: Home, News and a game opened before come up with the time, home as its last 20-second update left it; yesterday's says so; the line goes and nothing jumps when the signal is back; a site that doesn't answer gives way after 4 seconds; a new version shows on the next opening; signing in or out forgets every page; a sign-in page is never kept; the off switch empties the phone. The same runs in Safari's engine on every pull request; there a request that was never answered kept the old worker for good, off switch included, until the wait was limited to 15 seconds (Dec 29). He tried the test copy on his iPhone (Dec 29) and said it worked. No alert was turned on there, so alerts beside a worker are not yet seen: they share one subscription (webkit.org).",
    "estimates": [
     {
      "what": "4 seconds before the saved page is shown: set by hand, from the slowest 1% of openings taking 1.8 seconds",
