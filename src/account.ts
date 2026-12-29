@@ -1,0 +1,130 @@
+/**
+ * The Account pages: Daston's and Deanna's, and a friend's. His pick "Build the rest as drawn" (Dec 29 2026): one short list, each row a page of its own.
+ * Every change is a POST and asks who is signed in, never the form. Nothing here is reachable without a sign-in: src/index.ts sends the two of them, src/visitor.ts a friend.
+ */
+import { ALERT_CSS, alertPanel } from "./alerts";
+import { checkLogin, endOne, endOthers, endSession, setPassword, signIns, startSession, TOO_MANY, USERS, userById, type SignIn } from "./auth";
+import type { Env } from "./ingest";
+import { appsOf, disconnect, type App } from "./oauth";
+import { accountsOn, block, erase, everyone, letIn, linkPath, makeLink, openLinks, personById, questionsOf, SEATS, stopLink, waiting, type Friend, type Link, type Person } from "./people";
+import { WIDE_CSS } from "./signin";
+import { back, emptyPage, esc, nav, page } from "./ui";
+
+const CSS = `${WIDE_CSS}.acl{margin-top:22px}.acl+.acl{margin-top:36px}.er>span:first-child{flex:none}.er .v{margin-left:auto;margin-right:10px;padding-left:12px;color:var(--mut)}.er .v.n{color:var(--fg);font-weight:600}.er.pl:after{display:none}.acl>.er:last-of-type,.rows>:last-child{border-bottom:1px solid var(--line)}
+.rw{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:8px 0;border-top:1px solid var(--line);font-size:16px;text-decoration:none}.rw>span{min-width:0}.rw b{font-weight:600}.rw small{display:block;font-size:14px;color:var(--mut);margin-top:1px}.rw form,.rw .bs{display:flex;gap:8px;flex:none;margin:0}a.rw:after{content:"";flex:none;width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:5px}a.rw:active{opacity:.55}
+.sb{min-height:44px;padding:0 18px}.sb.lt{background:var(--pale);color:var(--fg)}.sb:active{opacity:.6}.rows{margin:22px 0 10px}
+.st{display:flex;align-items:center;justify-content:space-between;margin:18px 0 10px}.st button{width:56px;height:56px;border-radius:28px;padding:0;background:var(--pale);color:var(--fg);font-size:28px;font-weight:400;line-height:1}.st span{text-align:center;font-size:16px;color:var(--mut)}.st b{display:block;font-size:44px;line-height:1;letter-spacing:-.04em;color:var(--fg)}
+.pf .fine{min-height:40px}.pf input[type=password]{height:52px;border-radius:16px;margin-top:12px}.qq{border-top:1px solid var(--line);padding:14px 0;line-height:1.4}.qq small{display:block;color:var(--mut);font-size:14px;margin-top:2px}.big{font-size:18px;color:var(--body);margin:6px 0 10px}`;
+const show = (title: string, up: string, body: string, more: { script?: string; css?: string } = {}) => page(title, `${nav("none")}${back(up, up === "/" ? "Games" : "Back")}<h1>${esc(title)}</h1>${body}`, { css: CSS + (more.css ?? ""), script: more.script });
+const row = (href: string, label: string, v = "", loud = false, id = "") => `<a class="er" href="${href}"><span>${label}</span><span class="v${loud ? " n" : ""}"${id ? ` id="${id}"` : ""}>${esc(v)}</span></a>`;
+const OUT = `<a class="er pl" href="/logout">Sign out</a>`;
+const sheet = (button: string, card: string) => `${button}<template>${card}</template>`;
+const post = (action: string, fields: Record<string, string>, buttons: string) => `<form method="post" action="${action}">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("")}${buttons}</form>`;
+const shut = (words: string) => `<button type="button" class="wd lt" data-shut>${words}</button>`;
+/** "Keep" closes its card. */
+const SHUT_JS = `when(document,"click",e=>{if(e.target.closest?.("[data-shut]"))document.querySelector("#sheet .grab").click()});`;
+
+/** A day begins at 6 AM in New York here, as on every page (`nightOf` in src/live.ts). */
+const dayOf = (t: number) => new Date(t * 1000 - 6 * 3600_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const ny = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t * 1000).toLocaleString("en-US", { ...o, timeZone: "America/New_York" });
+/** "today", "yesterday", "Dec 12". */
+export const dayWord = (t: number, now = Date.now() / 1000) => (dayOf(t) >= dayOf(now) ? "today" : dayOf(t) === dayOf(now - 86400) ? "yesterday" : ny(t, { month: "short", day: "numeric" }));
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const askedWords = (f: Pick<Friend, "asked" | "week">) => (f.week ? `${plural(f.week, "question")} this week` : f.asked ? "No questions this week" : "No questions yet");
+/** "Sam wants to join", for the Account row on Daston's home and Account pages. "" when nobody is waiting. */
+export const askersLine = (names: string[]) => (!names.length ? "" : names.length === 1 ? `${names[0].split(" ")[0]} wants to join` : `${names.length} want to join`);
+export const askers = async (env: Env) => ((await accountsOn(env)) ? askersLine(await waiting(env)) : "");
+
+// ---- the pages ----
+export const accountHtml = (name: string, o: { /** null = no Friends row */ friends: string | null; alerts: boolean; places: number }) => show(name, "/", `<div class="acl">${o.friends === null ? "" : row("/account/friends", "Friends", o.friends, true)}${o.alerts ? row("/account/alerts", "Alerts on this phone", "", false, "alv") : ""}</div><div class="acl">${row("/account/password", "Password")}${row("/account/devices", "Where you’re signed in", plural(o.places, "device"))}${OUT}</div>`,
+  o.alerts ? { script: `window.pushManager?.getSubscription().then(s=>{document.getElementById("alv").textContent=s?"On":"Off"}).catch(()=>{});` } : {});
+export const friendAccountHtml = (name: string, asked: number) => show(name, "/", `<div class="acl">${row("/history", "Your questions", String(asked))}${OUT}</div><div class="acl">${sheet(`<button type="button" class="er pl" data-sheet aria-haspopup="dialog">Delete account</button>`, `<h3>Delete your account?</h3><p>Your marks and questions are erased for good.</p>${post("/account/delete", {}, `<button class="wd">Delete account</button>`)}${shut("Keep it")}`)}</div>`, { script: SHUT_JS });
+
+const rw = (name: string, sub: string, right: string) => `<div class="rw"><span><b>${esc(name)}</b><small>${esc(sub)}</small></span>${right}</div>`;
+const tail = (id: string) => id.replace(/^v:f:/, "");
+export function friendsHtml(all: Friend[], links: (Link & { url: string })[], now = Date.now() / 1000): Response {
+  const by = (s: string) => all.filter((f) => f.state === s), wait = by("waiting"), inn = by("in"), off = by("blocked"), rows = (h: string) => (h ? `<div class="rows">${h}</div>` : "");
+  const left = (l: Link) => { const d = Math.max(1, Math.ceil((l.expires_at - now) / 86400)); return `${l.taken} of ${l.seats} joined, ${plural(d, "day")} left`; };
+  const body = `${rows(wait.map((f) => rw(f.name, "Wants to join", post(`/account/friends/${tail(f.id)}`, {}, `<button class="sb lt" name="do" value="block">No</button><button class="sb" name="do" value="in">Let in</button>`))).join(""))}
+${rows(inn.map((f) => `<a class="rw" href="/account/friends/${tail(f.id)}"><span><b>${esc(f.name)}</b><small>${askedWords(f)}</small></span></a>`).join(""))}
+${rows(links.map((l) => rw("Invite link", left(l), `<span class="bs">${post("/account/friends/link", { stop: l.id }, `<button class="sb lt">Stop</button>`)}<button type="button" class="sb lt" data-send="${esc(l.url)}">Send</button></span>`)).join(""))}
+${all.length || links.length ? "" : `<p class="big">Send a link, and a friend can mark games and ask questions.</p>`}
+${sheet(`<button type="button" class="wd" data-sheet aria-haspopup="dialog">Invite friends</button>`, `<h3>How many can join?</h3><div class="st"><button type="button" data-n="-1" aria-label="Fewer">−</button><span aria-live="polite"><b id="seats">${SEATS.usual}</b><i id="seatw" style="font-style:normal">people</i></span><button type="button" data-n="1" aria-label="More">+</button></div><button type="button" class="wd" id="mk">Send link</button><p class="fine" id="mks" role="status">The link works for 7 days.</p>`)}
+${off.length ? `<h2>Removed</h2>${rows(off.map((f) => rw(f.name, "Can’t sign in", post(`/account/friends/${tail(f.id)}`, {}, `<button class="sb lt" name="do" value="in">Let in</button>`))).join(""))}` : ""}`;
+  // a link is made first and shared after, so one that was sent always works. If the phone won't open its share sheet that late, the new link's own Send button does it straight from a tap
+  const script = `const share=async(url,b)=>{if(!navigator.share){try{await navigator.clipboard.writeText(url);const w=b.textContent;b.textContent="Copied";setTimeout(()=>{b.textContent=w},1500)}catch(e){}return}try{await navigator.share({url})}catch(e){}};let made=0;
+when(document,"click",async e=>{const t=e.target.closest?.("[data-send],[data-n],#mk");if(!t)return;if(t.dataset.send)return share(t.dataset.send,t);const b=document.querySelector("#sheet #seats"),s=document.querySelector("#sheet #mks");
+if(t.dataset.n){const n=Math.min(${SEATS.most},Math.max(${SEATS.least},+b.textContent+ +t.dataset.n));b.textContent=n;b.nextElementSibling.textContent=n===1?"person":"people";return}
+if(made)return;made=1;t.disabled=true;s.classList.remove("bad");try{const r=await fetch("/account/friends/link",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({seats:+b.textContent})}),j=await r.json().catch(()=>({}));if(!r.ok||!j.url)throw Error(j.error||"That didn’t work. Try again.");await share(j.url,t);location.reload()}catch(x){s.textContent=x instanceof TypeError?"Couldn’t reach the site. Check your signal.":x.message;s.classList.add("bad");made=0;t.disabled=false}});`;
+  return show("Friends", "/account", body, { script });
+}
+export const friendHtml = (p: Person, asked: { question: string; at: number }[], now = Date.now() / 1000) => { const first = esc(p.name.split(" ")[0]); return show(p.name, "/account/friends", `<p class="sub">Joined ${ny(p.at, { month: "short", day: "numeric" })}</p><h2>Questions</h2>${asked.length ? `<div class="rows" style="margin-top:0">${asked.map((q) => `<div class="qq">${esc(q.question)}<small>${dayWord(q.at, now).replace(/^./, (c) => c.toUpperCase())}, ${ny(q.at, { hour: "numeric", minute: "2-digit" })}</small></div>`).join("")}</div>` : `<p class="sub">None yet.</p>`}
+${sheet(`<button type="button" class="wd lt" data-sheet aria-haspopup="dialog" style="margin-top:28px">Remove ${first}</button>`, `<h3>Remove ${first}?</h3><p>${first} is signed out right away, and an old link won’t work again.</p>${post(`/account/friends/${tail(p.id)}`, { do: "block" }, `<button class="wd">Remove</button>`)}${shut("Keep")}`)}`, { script: SHUT_JS }); };
+
+export function devicesHtml(places: SignIn[], apps: App[]): Response {
+  const others = places.filter((p) => !p.here).length;
+  const list = places.map((p) => rw(p.device ?? "Another device", p.here ? "This one" : `Last used ${dayWord(p.seen)}`, p.here ? "" : post("/account/devices", { ref: p.ref }, `<button class="sb lt">Sign out</button>`))).join("");
+  return show("Where you’re signed in", "/account", `<div class="rows">${list}</div>${others > 1 ? post("/account/devices", { others: "1" }, `<button class="wd lt">Sign out everywhere else</button>`) : ""}${apps.length ? `<h2>Connected apps</h2><div class="rows" style="margin-top:0">${apps.map((a) => rw(`“${a.name}”`, `Connected ${dayWord(a.at)}, last used ${dayWord(a.used)}`, post("/account/devices", { app: a.ref }, `<button class="sb lt">Disconnect</button>`))).join("")}</div>` : ""}`);
+}
+
+export const SAVED = "Saved. Every other phone and connected app was signed out. This one stays.", WRONG = "That’s not the password you use now. Nothing was changed.", SHORT = "Use 8 characters or more.", LONG = "Use 200 characters or fewer.";
+/** The answer stands under the boxes and what was typed stays in them, so a mistake in one box doesn't cost the other. Without a script the form still works, and the answer is `msg`. */
+export function passwordHtml(me: string, target: { id: string; name: string }, other: { id: string; name: string } | null, msg: { ok: boolean; text: string } | null = null): Response {
+  const own = me === target.id, note = own ? "Saving signs you out everywhere else." : `Saving signs ${target.name} out everywhere.`;
+  const script = `{const f=document.querySelector(".pf"),s=f.querySelector(".fine"),b=f.querySelector("button"),say=(t,bad)=>{s.textContent=t;s.classList.toggle("bad",bad)};f.addEventListener("submit",async e=>{e.preventDefault();if(b.disabled)return;const n=f.elements.pw.value.length;if(n<8)return say(${JSON.stringify(SHORT)},true);b.disabled=true;
+try{const r=await fetch(f.action,{method:"POST",headers:{accept:"application/json"},body:new URLSearchParams(new FormData(f))}),j=await r.json();say(j.text,!j.ok);if(j.ok){f.elements.now.value=f.elements.pw.value="";document.activeElement?.blur()}}catch(x){say("Couldn’t reach the site. Check your signal.",true)}b.disabled=false})}`;
+  return show(own ? "Password" : `${target.name}’s password`, own ? "/account" : "/account/password", `<form class="pf" method="post" action="/account/password" novalidate><input type="hidden" name="for" value="${esc(target.id)}"><input type="text" name="username" autocomplete="username" value="${esc(own ? me : target.id)}" hidden>
+<input type="password" name="now" placeholder="${own ? "Password you use now" : "Your own password"}" aria-label="${own ? "Password you use now" : "Your own password"}" required autocomplete="current-password"><input type="password" name="pw" placeholder="New password, 8 characters or more" aria-label="New password, 8 characters or more" required autocomplete="new-password">
+<button class="wd" style="margin-top:18px">Save</button><p class="fine${msg && !msg.ok ? " bad" : ""}" role="status">${esc(msg?.text ?? note)}</p></form>${other ? `<div class="acl">${row(`/account/password?for=${other.id}`, `Set ${other.name}’s password`)}</div>` : ""}`, { script });
+}
+
+// ---- the routes ----
+const to = (path: string, cookies: string[] = []) => new Response(null, { status: 303, headers: [["location", path], ...cookies.map((c): [string, string] => ["set-cookie", c])] });
+const NOT = () => emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1><p class="sub">Go to <a href="/account">your account</a>.</p>`);
+const formOf = async (req: Request) => new Map([...((await req.formData().catch(() => null)) ?? [])].map(([k, v]) => [k, String(v)]));
+
+/** Daston's and Deanna's. Only Daston sees friends and may set the other password. Null = not an account page. */
+export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: string; name: string }): Promise<Response | null> {
+  const path = url.pathname, posting = req.method === "POST", boss = me.id === "daston"; if (!/^\/account(\/|$)/.test(path)) return null;
+  if (!posting && req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
+  if (path === "/account" && !posting) {
+    const [on, panel, places] = await Promise.all([boss ? accountsOn(env) : false, alertPanel(env), signIns(req, env, "home", me.id)]), n = on ? (await waiting(env)).length : 0;
+    return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length) });
+  }
+  if (path === "/account/alerts" && !posting) { const a = await alertPanel(env); return a ? show("Alerts on this phone", "/account", a.html, { css: ALERT_CSS, script: a.script }) : NOT(); }
+  if (path === "/account/password") {
+    const other = boss ? USERS.find((u) => u.id !== me.id) ?? null : null;
+    if (!posting) { const t = url.searchParams.get("for") === other?.id && other ? other : me; return passwordHtml(me.id, t, t === me ? other : null); }
+    const f = await formOf(req), target = userById(f.get("for") ?? ""), pw = f.get("pw") ?? "", json = (req.headers.get("accept") ?? "").includes("application/json");
+    if (!target || (target.id !== me.id && !boss)) return new Response("forbidden", { status: 403 });
+    const say = (ok: boolean, text: string, cookies: string[] = []) => { const r = json ? Response.json({ ok, text }, { status: ok ? 200 : 400, headers: { "cache-control": "no-store" } }) : passwordHtml(me.id, target, target.id === me.id ? other : null, { ok, text }); for (const c of cookies) r.headers.append("set-cookie", c); return r; };
+    if (pw.length < 8) return say(false, SHORT); if (pw.length > 200) return say(false, LONG);
+    const mine = await checkLogin(env, req, me.id, f.get("now") ?? ""); // an unlocked phone is not enough to take the account over
+    if (!mine.ok) return say(false, mine.reason === TOO_MANY ? TOO_MANY : WRONG);
+    await setPassword(env, target.id, pw);
+    // a new password ends that person's older sign-ins, so whoever changed their own gets a fresh one here
+    return target.id === me.id ? say(true, SAVED, await startSession(req, env, "home", me.id)) : say(true, `Saved. ${target.name} signs in with the new one.`);
+  }
+  if (path === "/account/devices") {
+    if (!posting) { const [places, apps] = await Promise.all([signIns(req, env, "home", me.id), appsOf(env, me.id)]); return devicesHtml(places, apps); }
+    const f = await formOf(req); if (f.has("others")) await endOthers(req, env, "home", me.id); else if (f.has("app")) await disconnect(env, me.id, f.get("app")!); else if (f.has("ref")) await endOne(env, "home", me.id, f.get("ref")!);
+    return to("/account/devices");
+  }
+  if (!boss || !(await accountsOn(env))) return NOT();
+  if (path === "/account/friends" && !posting) { const [all, links] = await Promise.all([everyone(env), openLinks(env)]); return friendsHtml(all, await Promise.all(links.map(async (l) => ({ ...l, url: url.origin + (await linkPath(env.SESSION_SECRET, l.id)) })))); }
+  if (path === "/account/friends/link" && posting) {
+    if (!(req.headers.get("content-type") ?? "").includes("json")) { await stopLink(env, (await formOf(req)).get("stop") ?? ""); return to("/account/friends"); }
+    const id = await makeLink(env, me.id, ((await req.json().catch(() => null)) as { seats?: unknown } | null)?.seats);
+    return id ? Response.json({ url: url.origin + (await linkPath(env.SESSION_SECRET, id)) }, { headers: { "cache-control": "no-store" } }) : Response.json({ error: "Too many links are open. Stop one first." }, { status: 400 });
+  }
+  const one = path.match(/^\/account\/friends\/([\w-]{16})$/), p = one && (await personById(env, `v:f:${one[1]}`)); if (!p || p.state === "gone") return NOT();
+  if (!posting) return p.state === "in" ? friendHtml(p, await questionsOf(env, p.id)) : to("/account/friends");
+  const act = (await formOf(req)).get("do"); if (act === "in") await letIn(env, p.id); else if (act === "block") await block(env, p.id); else return new Response("bad request", { status: 400 });
+  return to("/account/friends");
+}
+/** A friend's: their questions, sign out, and deleting the account. */
+export async function friendRoutes(req: Request, env: Env, url: URL, p: Person): Promise<Response | null> {
+  if (url.pathname === "/account" && (req.method === "GET" || req.method === "HEAD")) return friendAccountHtml(p.name, (await questionsOf(env, p.id)).length);
+  if (url.pathname === "/account/delete" && req.method === "POST") { const cookies = await endSession(req, env); await erase(env, p.id); return to("/", cookies); }
+  return null;
+}

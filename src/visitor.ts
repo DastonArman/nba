@@ -5,6 +5,9 @@
  * visitorRoutes is a list of what a visitor may open. A route that isn't in it doesn't exist for them, so a new page is private until it is added here.
  * Money: visitors have their own budget (src/spend.ts, pot "visitor"), so nothing here can use up Daston's and Deanna's.
  * Bots: the first question needs one Cloudflare Turnstile check, good for a day on that device.
+ *
+ * With jobs_settings `accounts` = "on", a visitor can be a friend with an account (src/people.ts): the same list of pages, plus tapping games, their own questions and their Account page. A friend is never one of the two of the house.
+ * Asking then needs an account (his pick, Dec 29 2026: "Nobody asks anything without an account").
  */
 import { hmac, network, safeEqual } from "./auth";
 import { answerRoutes, askRoute, type Asker } from "./asking";
@@ -24,6 +27,12 @@ import { awardPage } from "./awards";
 import { pairPage } from "./pairpage";
 import { withPage } from "./withpage";
 import { teamPage } from "./teampage";
+import { friendRoutes } from "./account";
+import { friendOf } from "./auth";
+import { callback, googleReady, inviteCookie, SITE, standIn, standInPage, start, type GEnv } from "./google";
+import { tapRoute } from "./live";
+import { accountsOn, linkId, linkState, personById, type Person } from "./people";
+import { invited, signInPage, withSignIn } from "./signin";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
@@ -94,22 +103,61 @@ async function closedWhy(env: Env): Promise<string> {
 const no = (status: number, error: string, more: object = {}) => Response.json({ error, ...more }, { status, headers: { "cache-control": "no-store" } });
 
 /** Why this question may not run, or null: every way a visitor can ask goes through here. */
-async function stopAsk(req: Request, env: VEnv, v: Visitor | null): Promise<Response | null> {
+async function stopAsk(req: Request, env: VEnv, v: Visitor | null, g: Guest): Promise<Response | null> {
   if (Number(req.headers.get("content-length") ?? 0) > 10_000) return no(413, "That question is too long.");
+  if (g.on && g.person?.state !== "in") return no(403, g.person ? WAITING : NEEDS_ACCOUNT);
   const why = await closedWhy(env); if (why) return no(429, why);
   if (!v?.human) return no(403, "Couldn't check that you're a person. Reload the page and try again.", { check: siteKey(env) });
   if (!(await countAsk(env, v.id, await network(req, env.SESSION_SECRET)))) return no(429, "That's a lot of questions at once. Try again in a few minutes.");
   return null;
 }
 
-/** A visitor's menu ends in Sign in, not Account. */
-async function asVisitor(res: Response): Promise<Response> {
+/** Whoever is signed in here as a friend, or null. Someone waiting is known but may only look. */
+interface Guest { on: boolean; person: Person | null }
+async function guestOf(req: Request, env: VEnv, url: URL): Promise<Guest> {
+  if (!googleReady(env, url) || !(await accountsOn(env).catch((e) => { console.warn("accounts switch not read:", e); return false; }))) return { on: false, person: null };
+  const id = await friendOf(req, env), p = id ? await personById(env, id) : null;
+  return { on: true, person: p && (p.state === "in" || p.state === "waiting") ? p : null };
+}
+const NEEDS_ACCOUNT = "Sign in to ask a question.", WAITING = "You can ask once Daston lets you in.";
+/** A visitor's menu ends in Sign in, a friend's in Account. Without an account, the page also holds the cards that ask for one. */
+async function forGuest(res: Response, g: Guest): Promise<Response> {
+  if (!(res.headers.get("content-type") ?? "").includes("text/html")) return res;
+  if (g.person?.state === "in") return new Response((await res.text()).replace(/(<a href="\/account"[^>]*>)Account[^<]*<\/a>/, "$1Account</a>"), res);
+  return g.on ? withSignIn(await signedOut(res), !!g.person) : signedOut(res);
+}
+/** Google sign-in, the links Daston sends, and the sign-in page. Null = none of these. */
+async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url: URL, v: Visitor | null, g: Guest): Promise<Response | null> {
+  const path = url.pathname, get = req.method === "GET" || req.method === "HEAD", away = (to: string) => new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+  if (path === "/auth/google" && req.method === "POST") {
+    if (url.hostname === `www.${SITE}`) return Response.json({ to: `https://${SITE}/login` }); // one address from start to finish: the cookies belong to it
+    if (!v?.human) return no(403, "Couldn't check that you're a person. Reload the page and try again.", { check: siteKey(env) });
+    const d = (await req.json().catch(() => null)) as { kind?: unknown; back?: unknown } | null, s = await start(req, env, url, d ?? {});
+    return s ? Response.json({ to: s.to }, { headers: { "cache-control": "no-store", "set-cookie": s.cookie } }) : no(429, "Too many tries. Wait 10 minutes.");
+  }
+  if (!get) return null;
+  if (path === "/auth/google/callback") return callback(req, env, url);
+  if (path === "/auth/stand-in" && standIn(env, url)) return standInPage(url);
+  if (path.startsWith("/join/")) {
+    if (g.person?.state === "in") return away("/");
+    if (url.hostname === `www.${SITE}`) return away(`https://${SITE}${path}`);
+    const code = path.slice(6), id = await linkId(env.SESSION_SECRET, code), state = await linkState(env, id), r = await invited(await forGuest(await gamesPage(env), g), state === "ok" ? "invited" : state);
+    if (state === "ok") r.headers.append("set-cookie", inviteCookie(code)); // the phone remembers it; nothing is used up here
+    return r;
+  }
+  if (path === "/login") return g.person ? away("/") : signInPage({ pw: url.searchParams.has("pw") });
+  return null;
+}
+
+async function signedOut(res: Response): Promise<Response> {
   if (!(res.headers.get("content-type") ?? "").includes("text/html")) return res;
   return new Response((await res.text()).replace(/<a href="\/account"([^>]*)>Account[^<]*<\/a>/, `<a href="/login"$1>Sign in</a>`), res);
 }
 
 export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionContext, url: URL): Promise<Response> {
-  const path = url.pathname, v = await readVisitor(req, env), me = askerOf(v);
+  const path = url.pathname, [v, g] = await Promise.all([readVisitor(req, env), guestOf(req, env, url)]), p = g.person?.state === "in" ? g.person : null;
+  const me: Asker = p ? { id: p.id, name: "You", team: "" } : askerOf(v), who = p?.id ?? null, asVisitor = (r: Response) => forGuest(r, g);
+  if (g.on) { const r = (await signInRoutes(req, env, ctx, url, v, g)) ?? (p && (await friendRoutes(req, env, url, p))); if (r) return r; }
   if (req.method === "POST") {
     if (path === "/api/visitor/check") {
       const d = (await req.json().catch(() => null)) as { token?: string } | null;
@@ -117,24 +165,25 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
       const id = v?.id ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
       return Response.json({ ok: true }, { headers: { "cache-control": "no-store", "set-cookie": await visitorCookie(env.SESSION_SECRET, id) } });
     }
+    if (path === "/api/taps" && who) return tapRoute(req, env, who);
     if (path !== "/api/chat" && path !== "/api/live/ask") return new Response("not found", { status: 404 });
-    return (await stopAsk(req, env, v)) ?? (path === "/api/chat" ? askRoute(req, env, ctx, me) : gameAskRoute(req, env, me));
+    return (await stopAsk(req, env, p ? { id: p.id, human: true } : v, g)) ?? (path === "/api/chat" ? askRoute(req, env, ctx, me) : gameAskRoute(req, env, me));
   }
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
   const own = await answerRoutes(req, env, url, me); if (own) return own;
 
   const live = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), visitor: true };
   const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
-  if (path === "/api/live/board") return frag(await boardFragment(env, null, null, fetch, new Date(), url.searchParams.get("day")));
-  if (path === "/api/live/week") return Response.json(await weekBoards(env), { headers: { "cache-control": "no-store" } });
+  if (path === "/api/live/board") return frag(await boardFragment(env, who, who && url.searchParams.get("keep"), fetch, new Date(), url.searchParams.get("day")));
+  if (path === "/api/live/week") return Response.json(await weekBoards(env, who), { headers: { "cache-control": "no-store" } });
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true);
-  if (path === "/" || path === "/games") return asVisitor(await gamesPage(env));
+  if (path === "/" || path === "/games") return asVisitor(await gamesPage(env, who));
   if (path === "/ask") {
-    const [budget, closed, modes, start, past] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v ? recentQuestions(env, me.id, "", 4e9, 12) : []]);
+    const [budget, closed, modes, start, past] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v || p ? recentQuestions(env, me.id, "", 4e9, 12) : []]);
     return asVisitor(askPage(me, { ...budget, deeper_ok: false, closed }, modes === "1", start, past));
   }
-  const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1]));
+  const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1], false, who));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));
   const bm = path.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[2], new Date(), !!bm[1]));
   if (path === "/stats") return asVisitor(await statsPage(env));
@@ -149,13 +198,13 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/news") return asVisitor(await newsPage(env, true));
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));
   if (path === "/history") {
-    const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v ? await recentQuestions(env, me.id, q, before, 30) : [];
-    return asVisitor(historyPage(rows, q, rows.length === 30 ? rows[rows.length - 1].at : null, "What you've asked on this device."));
+    const before = Number(url.searchParams.get("before")) || 4e9, q = (url.searchParams.get("q") ?? "").trim().slice(0, 100), rows = v || p ? await recentQuestions(env, me.id, q, before, 30) : [];
+    return asVisitor(historyPage(rows, q, rows.length === 30 ? rows[rows.length - 1].at : null, p ? "What you've asked." : "What you've asked on this device."));
   }
   const qm = path.match(/^\/q\/(\d{1,12})$/);
   if (qm) {
-    const runs = v ? await runsOf(env, Number(qm[1]), me.id) : [];
-    if (runs.length) return asVisitor(questionPage(runs, { ...(await chatBudget(env, "visitor")), deeper_ok: false }, me.name));
+    const runs = v || p ? await runsOf(env, Number(qm[1]), me.id) : [];
+    if (runs.length) return asVisitor(questionPage(runs, { ...(await chatBudget(env, "visitor")), deeper_ok: false, ...(g.on && !p ? { follow: false } : {}) }, me.name));
   }
   if (path.startsWith("/api/")) return new Response("not found", { status: 404 });
   return asVisitor(emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1><p class="sub">Or you need to <a href="/login">sign in</a> to see it. Try <a href="/">tonight’s games</a>.</p>`));

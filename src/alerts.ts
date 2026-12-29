@@ -112,11 +112,11 @@ export const ALERT_CSS = `.sw{display:grid;grid-template-columns:minmax(0,1fr) 5
 #al{border-top:1px solid var(--line);padding-top:12px;margin:0 0 8px;min-height:80px;font-size:16px;color:var(--mut)}`;
 const KEY_NOTE = "Turning the ball off on a game also stops its clutch alert. You won’t get one for a game you already have open here.";
 const row = (k: string, name: string, words: string) => `<div class="sw"><div><b>${name}</b><p>${words}</p></div><button type="button" data-al="${k}" aria-pressed="false" aria-label="${name} alerts" disabled></button></div>`;
-/** The Alerts part of the Account page, or nothing while the switch in jobs_settings is off. */
+/** What is on the page "Alerts on this phone" (src/account.ts), or nothing while the switch in jobs_settings is off. */
 export async function alertPanel(env: Env): Promise<{ html: string; script: string } | null> {
   if ((await getSetting(env, "alerts")) !== "on") return null;
   const { pub } = await ourKeys(env);
-  return { html: `<h2>Alerts on this phone</h2>${row("clutch", "Clutch time", "A game with an orange ball before tip is within 5 points in the last 5 minutes. About 7 a week.")}${row("historic", "Something historic", "In any game: a player reaches 45 with time left, or a team down 25 makes it close late. About 3 every 2 weeks.")}<p id="al" role="status" data-note="${KEY_NOTE}">${KEY_NOTE}</p>`,
+  return { html: `${row("clutch", "Clutch time", "A game with an orange ball before tip is within 5 points in the last 5 minutes. About 7 a week.")}${row("historic", "Something historic", "In any game: a player reaches 45 with time left, or a team down 25 makes it close late. About 3 every 2 weeks.")}<p id="al" role="status" data-note="${KEY_NOTE}">${KEY_NOTE}</p>`,
     script: `{const KEY=${JSON.stringify(pub)},P=window.pushManager,say=document.getElementById("al"),B=[...document.querySelectorAll("[data-al]")],on={clutch:false,historic:false};let sub=null,busy=false;
 const draw=()=>B.forEach(b=>b.setAttribute("aria-pressed",String(on[b.dataset.al]))),tell=t=>{say.textContent=t||say.dataset.note};
 const post=async b=>{const r=await fetch("/api/alerts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"That didn’t save. Try again.");return d};

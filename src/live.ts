@@ -35,6 +35,7 @@ import { BREAKS_CSS, howOf, howTitle, KINDS, matchup, MEANING, NAMES, readBreaks
 import { comingUp, injuryNote, nightHead, onNow, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
+import { askers } from "./account";
 import { PERSON_JS } from "./chatui";
 import { TAIL_JS } from "./lionlive";
 import { saveTap, tapsOn } from "./taps";
@@ -745,12 +746,12 @@ export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): 
 
 /** The Games page, which is home: today's games, and under them the last finished night until the first tip (his pick "Under tonight" over a switch, Dec 28 2026). */
 export async function gamesPage(env: Env, who: string | null = null, peek = false) {
-  const board = await boardFragment(env, who), n = /data-night="(\d{4})(\d\d)(\d\d)"/.exec(board), before = n ? n.slice(1).join("-") : new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+  const [board, note] = await Promise.all([boardFragment(env, who), who === "daston" ? askers(env).catch(caught("people waiting")) : ""]), n = /data-night="(\d{4})(\d\d)(\d\d)"/.exec(board), before = n ? n.slice(1).join("-") : new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
   const last = await lastNight(env, before, peek, who).catch(() => "");
-  return homeHtml(board, last, before);
+  return homeHtml(board, last, before, note ?? "");
 }
-/** `before` = the night on the list, so the page can tell when the list has moved on and last night with it (LIST_JS). */
-export const homeHtml = (board: string, last: string, before: string) => page(NAME, `${nav("games")}<div id="days">${COMEBACK}<div id="live" data-src="/api/live/board" data-keep="">${livePart(board)}</div><section class="last" data-b="${before.replace(/-/g, "")}">${last}</section></div><p class="me"><a href="/account" class="er">Account and alerts</a></p>`, { link: "Tonight’s NBA games", css: LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS + WEEK_CSS + COMEBACK_CSS, script: HASH + POLL + LIST_JS, lion: true });
+/** `note` = who wants to join, for Daston. `before` = the night on the list, so the page can tell when the list has moved on and last night with it (LIST_JS). */
+export const homeHtml = (board: string, last: string, before: string, note = "") => page(NAME, `${nav("games")}<div id="days">${COMEBACK}<div id="live" data-src="/api/live/board" data-keep="">${livePart(board)}</div><section class="last" data-b="${before.replace(/-/g, "")}">${last}</section></div><p class="me"><a href="/account" class="er">Account and alerts${note ? `<b>${esc(note)}</b>` : ""}</a></p>`, { link: "Tonight’s NBA games", css: LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS + WEEK_CSS + COMEBACK_CSS, script: HASH + POLL + LIST_JS, lion: true });
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
