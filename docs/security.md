@@ -15,6 +15,7 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 | Threat | What stops it | Tested in |
 | --- | --- | --- |
 | Guessing a password | PBKDF2 hashes. 8 wrong tries per network, counted exactly in the database (`auth_tries`), and 60 per person from everywhere. A network they already use is exempt from the 60, so guessing can't lock them out at home. 20 wrong in an hour, from anywhere, mails us | `security-test.mjs`, `watchdog-test.ts` |
+| Getting past Face ID, or adding a key to our accounts | Passkeys for the two of us (`src/passkey.ts`): the phone keeps the secret half and signs only for this site, so there is nothing to guess, steal from the database or type into a look-alike page. Each try is one random challenge, for one browser, one purpose, once, within 5 minutes. The origin, the site's name, the person being recognized and the signature are all checked. Adding a key asks for the password in use and mails us. A new password removes every key of that person, one being added or used at that very moment included. At most 300 tries in 5 minutes from places that never signed in | `passkey-test.ts`, `passkey-check.mjs` |
 | Copying a sign-in cookie | `__Host-` cookie: https only, unreadable by scripts, never sent to another host. The database holds only its hash. Signing out ends it on the server, so a copy stops working too. A new password ends every sign-in of that person, and every app they connected. A cookie from before Dec 29 2026 works once, is swapped, and is then spent | `security-test.mjs` |
 | Another website using a signed-in phone | Every change must come from our own pages (`crossSite` in `src/door.ts`), and cookies are SameSite | `door-test.ts`, `security-test.mjs` |
 | Script slipped into a page through a title, a quote or an answer | Text is escaped. If one got through, the page's rules (`CSP`) run only scripts with that page's own nonce, on a tap inside the site too, and send data nowhere else. A blocked script on our own phones mails us | `door-test.ts`, `npm run check:app` runs the pages under the real rules |
@@ -34,11 +35,12 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 ## Still open, and known
 
 - **A very large flood.** Cloudflare absorbs attacks on the network. A big enough crowd of real-looking page views would still add to its bill, about $30 for 100 million of them. The account's Workers spending limit ($10 a billing month, set Dec 29 2026 under Billing > Spend limits) caps that. Reaching it stops every Worker with error 1103, the site and the alarms included, until the limit is raised or the next period starts. Cloudflare says it can run over a little, and it doesn't cover the database or storage.
-- **Passwords are hashed 100,000 times,** the most Workers allow, against the 600,000 OWASP asks for. Guessing on the site is stopped by the counters; a stolen copy of the database would be easier to crack than it should be. Long passwords now, passkeys next.
+- **Passwords are hashed 100,000 times,** the most Workers allow, against the 600,000 OWASP asks for. Guessing on the site is stopped by the counters; a stolen copy of the database would be easier to crack than it should be. Long passwords help. Face ID doesn't change this, because the password still works as a backup.
 - **The counters in `src/door.ts` are rough.** They are kept per Cloudflare location. That is enough against a script, not against a large botnet. Anything that costs money has an exact counter as well.
 - **One key for all programs.** `INGEST_TOKEN` opens every machine route, so whoever holds it can write to the library. Splitting it into narrower keys is next.
 - **An old cookie copied before it was swapped** works until its owner next visits, and never after January 20 2027.
-- **Passwords only.** No passkeys yet for the two of us.
+- **The password still opens the door.** Face ID is offered first, but someone who learns a password can still sign in with it. Connecting an app and changing a password ask for the password, never Face ID.
+- **Face ID keys sync** between a person's own devices through Apple. Whoever takes over that Apple account, and passes Apple's own checks, has the key too.
 - **A friend picks their own Google name.** A stranger can wait to be let in as "Deanna". Someone who asks to join without your link may not be who the name says: check with them first. A home sign-in never comes from Google, so the name opens nothing by itself.
 - **Someone Daston removed** stays on his list with their name, questions and the hash of their Google id, so that they can't walk back in. They have no button that erases it.
 - **A deleted account** is gone from the site's database at once. An answer can stay in its own chat object for up to 24 hours, and the nightly backups keep a copy for up to 6 months (`guard/README.md`). The card says so.
@@ -48,7 +50,7 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 ## If something looks wrong
 
 1. Close the site to strangers: `jobs_settings` `visitors` = `off`. Stop their questions only: the button on `/admin`.
-2. End someone's sign-ins: change the password on the Account page, or delete their rows from `sessions`.
+2. End someone's sign-ins: change the password on the Account page, which also removes their Face ID keys. By hand: delete their rows from `sessions` and `passkeys`.
 3. Cut off connected apps: `UPDATE oauth_tokens SET revoked = 1`.
 4. Replace a key: `npx wrangler secret put NAME`. A new `SESSION_SECRET` signs everyone out who still has an old cookie.
 5. A bad deploy: revert the commit with a pull request to `main`. The gate runs again and puts the last good version back.

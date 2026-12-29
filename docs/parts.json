@@ -677,13 +677,13 @@
    "name": "Sign in and account",
    "kind": "page",
    "state": "meets",
-   "next": "Try it on a real phone with a saved password.",
-   "files": ["src/auth.ts", "src/account.ts", "src/ui.ts"],
+   "next": "Try Face ID on a real iPhone, from Safari and from the home screen app: only a pretend authenticator has been used so far. Then restyle its two screens.",
+   "files": ["src/auth.ts", "src/account.ts", "src/passkey.ts", "src/ui.ts"],
    "pages": ["/login", "/logout", "/account"],
-   "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs", "scripts/security-test.mjs"],
+   "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs", "scripts/security-test.mjs", "scripts/passkey-test.ts", "scripts/passkey-check.mjs"],
    "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit. Dec 29, later: Account is one short list, each row a page of its own (his pick \"Build the rest as drawn\"). Every page drawn at 390 and 320 px and looked at; a password change, the list of sign-ins and a sign-out tried in Chromium on a local copy."
+   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit. Dec 29, later: Account is one short list, each row a page of its own (his pick \"Build the rest as drawn\"). Every page drawn at 390 and 320 px and looked at; a password change, the list of sign-ins and a sign-out tried in Chromium on a local copy. Face ID sign-in: 94 tests of false answers, races and floods, an outside attack that found no way in,, and set-up, sign-in, another face, a new password and an old key walked in Chromium with its pretend authenticator."
   },
   {
    "id": "friends",
