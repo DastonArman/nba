@@ -14,7 +14,7 @@ import { isOurs, type Today } from "./picks";
 import type { Star } from "./stars";
 import { lionHead, lionMark, type Pose } from "./lion";
 import { inksOf, nick } from "./rows";
-import { esc, teamDot } from "./ui";
+import { esc, opens, teamDot } from "./ui";
 import { tvChips } from "./watch";
 
 const NY = "America/New_York";
@@ -35,9 +35,11 @@ export function marks(taps: Marked = {}): string {
   const l = Object.entries(taps).filter(([, t]) => t === 1).map(([w]) => nameOf(w));
   return l.length ? `<span class="tap mks"><span class="hit"><i role="img" aria-label="Wanted to watch">${lionMark}</i><em>${l.length > 1 ? "Both" : l[0]}</em></span></span>` : "";
 }
-/** The ball of a row and what LIST_JS needs to draw and save it. `ours` = orange if nobody taps. `who` = the signed-in person; a visitor gets a picture on our picks, nothing to tap and no names. */
+/** A visitor's ball. It marks nothing, but a tap says so: Deanna's home screen app wasn't signed in, and "just nothing happened" (Daston, Dec 29 2026). */
+const VISITOR_BALL = opens("hit", `<i role="img" aria-label="Worth watching">${lionMark}</i>`, "Worth watching", `<p>An orange ball marks a game worth watching.</p><p>To mark games yourself, <a href="/login">sign in</a> first.</p>`);
+/** The ball of a row and what LIST_JS needs to draw and save it. `ours` = orange if nobody taps. `who` = the signed-in person; a visitor gets a ball on our picks that only explains itself, and no names. */
 function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null): { cls: string; attrs: string; html: string } {
-  if (!who) return ours ? { cls: " lit vm", attrs: "", html: `<span class="tap"><span class="hit"><i role="img" aria-label="Worth watching">${lionMark}</i></span></span>` } : { cls: "", attrs: "", html: "" };
+  if (!who) return ours ? { cls: " lit vm", attrs: "", html: `<span class="tap">${VISITOR_BALL}</span>` } : { cls: "", attrs: "", html: "" };
   const taps = today?.taps.get(g.id) ?? {}, other = Object.entries(taps).find(([w, t]) => w !== who && t), on = lit(ours, taps, who);
   return { cls: ` vt${on ? " lit" : ""}${g.state === "post" ? " fin" : ""}`, html: `<span class="tap"><button type="button" data-tap aria-pressed="${on}" aria-label="${esc(`${nick(g.away)} vs ${nick(g.home)}`)}: worth watching"${on ? ' class="hit"' : ""}><i>${lionMark}</i><em></em></button></span>`,
     attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${taps[who] ?? 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-b="${today?.big?.has(g.id) ? 1 : 0}" data-t="${esc(tipShort(g.start))}" data-n="${esc(nick(g.home))}"` };
