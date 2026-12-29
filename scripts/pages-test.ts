@@ -172,7 +172,8 @@ function world() {
 
   const at = process.argv.indexOf("--html");
   if (at > 0) {
-    const dir = process.argv[at + 1], v = world().env, { env: old, s: os } = world(), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
+    const dir = process.argv[at + 1], w = world(), v = w.env, { env: old, s: os } = world(), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
+    w.k.prepare("INSERT INTO kb_report VALUES ('hurt:all', ?)").run(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8"));
     for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); os.exec("UPDATE players SET birth_date = '1981-10-01' WHERE player_id = 143"); // a career of 27 seasons, for the look only
     const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
     for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)], ["pair", await pairPage(v, "3945274", "4066457", now)], ["pairfew", await pairPage(v, "3032977", "4066261", now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, await pics(await r.text()));

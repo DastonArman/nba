@@ -36,7 +36,7 @@ import { friendOf } from "./auth";
 import { callback, googleReady, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
 import { accountsOn, linkId, linkState, personById, type Person } from "./people";
-import { googleButton, invited, signInPage, privacyPage, withSignIn } from "./signin";
+import { invited, signInPage, privacyPage, withSignIn } from "./signin";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
@@ -132,9 +132,6 @@ async function forGuest(res: Response, g: Guest): Promise<Response> {
 }
 /** Today's posters, or null: home must open whatever happens to them. */
 const welcomeOr = (env: Env) => readWelcome(env).catch((e) => { console.warn("the welcome:", e); return null; });
-/** An invite opens on the welcome instead of the small card he picked first: off until he picks it. */
-const inviteWelcome = async (env: Env) => (await getSetting(env, "welcome_invite")) === "on";
-const JOIN = googleButton("invited", true);
 /** Google sign-in, the links Daston sends, and the sign-in page. Null = none of these. */
 async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url: URL, v: Visitor | null, g: Guest): Promise<Response | null> {
   const path = url.pathname, get = req.method === "GET" || req.method === "HEAD", away = (to: string) => new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
@@ -150,7 +147,7 @@ async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url:
   if (path.startsWith("/join/")) {
     if (g.person?.state === "in") return away("/");
     if (url.hostname === `www.${SITE}`) return away(`https://${SITE}${path}`);
-    const code = path.slice(6), id = await linkId(env.SESSION_SECRET, code), state = await linkState(env, id), [home, hello] = await Promise.all([gamesPage(env), state === "ok" && !g.person && (await inviteWelcome(env)) ? welcomeOr(env) : null]), at = await forGuest(home, g), r = await invited(hello ? await withWelcome(at, hello, JOIN) : at, state === "ok" ? "invited" : state);
+    const code = path.slice(6), id = await linkId(env.SESSION_SECRET, code), state = await linkState(env, id), [home, hello] = await Promise.all([gamesPage(env), state === "ok" && !g.person ? welcomeOr(env) : null]), at = await forGuest(home, g), r = await invited(hello ? await withWelcome(at, hello, true) : at, state === "ok" ? "invited" : state);
     if (state === "ok") r.headers.append("set-cookie", inviteCookie(code)); // the phone remembers it; nothing is used up here
     return r;
   }
@@ -193,8 +190,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
     const [home, hello] = await Promise.all([gamesPage(env, who), path === "/" && !g.person && !sawWelcome(req) ? welcomeOr(env) : null]);
     if (!hello) return asVisitor(home);
     const id = g.on ? await inviteOf(req, env) : null; // came by an invite and hasn't closed it, or Google didn't finish
-    const join = !!id && (await linkState(env, id)) === "ok"; if (join && !(await inviteWelcome(env))) return asVisitor(home); // his small invite card has the page to itself
-    return withWelcome(await asVisitor(home), hello, join ? JOIN : "");
+    const join = !!id && (await linkState(env, id)) === "ok";
+    return withWelcome(await asVisitor(home), hello, join);
   }
   if (path === "/ask") {
     const [budget, closed, modes, start, past, done] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v || p ? recentQuestions(env, me.id, "", 4e9, 12) : [], friendAnswers(env)]);
@@ -207,8 +204,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const sv = path.match(/^\/stats\/(teams|players|awards)$/); if (sv) return asVisitor(await viewPage(env, sv[1]));
   const aw = path.match(/^\/award\/(\w{3,6})$/); if (aw) return asVisitor(await awardPage(env, aw[1]));
   if (path === "/rankings") return Response.redirect(new URL("/stats/teams", url).href, 302);
-  const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1]));
-  const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1]));
+  const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1], undefined, true));
+  const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1], undefined, true));
   const pr = path.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return asVisitor(await pairPage(env, pr[1], pr[2]));
   if (path === "/stats/with") return asVisitor(await withPage(env));
   if (path === "/stats/rim") return asVisitor(await rimPage(env));

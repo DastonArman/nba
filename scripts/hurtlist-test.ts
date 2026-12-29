@@ -6,6 +6,11 @@ import { manyNights, teamNights } from "../src/gamelog";
 import { FONT_PATH, fontFile } from "../src/font";
 import { buildHurt, groupOf, hurtHtml, isHurt, renderHurt, spells, type HurtList } from "../src/hurtlist";
 import { backOn } from "../src/newshurt";
+import { hurtTap } from "../src/hurtcard";
+import { hurtOn } from "../src/hurtlist";
+import { renderBoard } from "../src/live";
+import { renderNews } from "../src/news";
+import { renderRead } from "../src/livepre";
 
 let n = 0, fails = 0; const ok = (c: boolean, name: string, got?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", name, got === undefined ? "" : JSON.stringify(got)); } };
 const d: HurtList = JSON.parse(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8")), now = new Date("2026-12-29T07:40:00Z"), h = renderHurt(d, now, false), v = renderHurt(d, now, true);
@@ -37,6 +42,21 @@ ok(d.men.every((m) => isHurt(m.c!)), "nobody real is dropped", d.men.filter((m) 
   ok(!n("quadriceps", "Doncic (right quad contusion) is out for Thursday's game.").length, "a quad and a quadriceps are the same muscle"); ok(!n("torn ACL", "Mitchell (left knee) is out for Friday's game.").length, "a torn ACL is the knee"); ok(!n("adductor", "Peterson is out Tuesday with a strained groin.").length, "an adductor is the groin");
   const k = n("right external oblique muscle strain", "Kuzma (right adductor injury management) is out.", "Kuzma (groin) is out for Monday's game.", "Kuzma (abdomen) is out for Saturday's game."); ok(k.length === 1 && /adductor/.test(k[0]), "one injury under three names", k);
 }
+{ // a tap on an injured player opens his injury (his pick "That player", Dec 29 2026)
+  const tap = hurtTap(d.men, now, false), s = (pid: number, short: string, playing: string) => ({ pid, name: short, short, power: 5, followed: false, playing }), stars = { "24": [s(476, "Wemby", "maybe"), s(465, "Fox", "out"), s(463, "Castle", "playing")], "29": [s(1, "Resting", "out")] }, team = (id: string, short: string) => ({ id, abbr: short, name: short, short, record: "", color: "#111111", score: 90 });
+  const today = (hurt?: typeof tap) => ({ picks: new Map(), stars, report: now.toISOString(), taps: new Map(), margins: new Map(), hurt }) as any, g = (state: string) => ({ id: "401", state, detail: "2:10 - 4th", start: "2026-12-30T01:00Z", away: team("24", "Spurs"), home: { ...team("29", "Grizzlies"), score: 80 }, tv: [] }) as any;
+  for (const state of ["pre", "in", "post"]) {
+    const b = renderBoard([g(state)], "20261229", +now, today(tap), new Map(), "daston");
+    ok((b.match(/data-sheet[^>]*>(<s>Fox|<i>Wemby)/g) ?? []).length === 2 && /<h3>Victor Wembanyama<\/h3>/.test(b) && !/data-sheet[^>]*><span>Castle|data-sheet[^>]*><s>Resting/.test(b), `${state}: only the injured are buttons, and only when we know the injury`);
+    ok(!/<a [^>]*href="\/game[^>]*>(?!<\/a>)/.test(b) && b.includes('href="/game/401"'), `${state}: the row still opens the game, and no button sits inside its link`);
+    ok(!renderBoard([g(state)], "20261229", +now, today(), new Map(), "daston").includes("<h3>Victor"), `${state}: without the list the names are only text`);
+  }
+  const mine = tap(163, "x"), theirs = hurtTap(d.men, now, true)(163, "x"), own = tap("Stephen Curry", "x", "ij", { here: true });
+  ok(/His page/.test(mine) && /Ask about it/.test(mine) && !own.includes("His page") && own.includes("bone bruise"), "his page is one tap away, except on it; a name finds him too"); ok(mine.includes("is considered day-to-day") && !theirs.includes("is considered day-to-day"), "a visitor never gets ESPN's sentence"); ok(tap(999999, "x") === "x" && tap(undefined, "x") === "x", "somebody not on the list stays text");
+  const read = { v: 3, verdict: "", season: [], watch: [], players: [], takes: [], regulars: [], at: now.toISOString(), out: [{ side: "home", name: "Stephen Curry", avail: "out", what: "knee", regular: true, reported: null, since: "new" }] } as any; ok(renderRead(read, { home: team("9", "GS"), away: team("24", "SA") } as any, false, undefined, false, tap).includes("<h3>Stephen Curry</h3>"), "during a game his name in the list opens it");
+  const story = { id: 5, title: "Curry has a bone bruise", what: "", court: "on", rumor: false, size: 40, rank: 0, team: "Warriors", kind: "injury", game: null, link: "https://x.test/a", source: "Hoops Rumors", experts: [], at: now.toISOString(), head: "Curry has only a bone bruise", why: "He is day to day." }, man = d.men.find((m) => m.pid === 163)!;
+  const n = renderNews({ rows: [{ ...story, id: 4, title: "Another" }, story], checked: +now / 1000, hurt: [{ pid: 163, espn: "3975", name: "Stephen Curry", team: "9", back: "Day to day", rec: "4-10", story: 5, man }] } as any, now, true); ok(/<h3>Stephen Curry<\/h3>[\s\S]*only a bone bruise[\s\S]*Last played[\s\S]*Read the article/.test(n), "on News his card has the injury and the story about him");
+}
 { // the Davis trade, Dec 29 2026: ESPN's real notes
   const T: [string, string, string, boolean][] = [
     ["The Wizards are trading Davis to the Warriors in exchange for Draymond Green, Kristaps Porzingis, Moses Moody and an unprotected 2032 first-round pick, Shams Charania of ESPN reports.", "Davis immediately gives Golden State an elite interior scoring threat and defensive anchor alongside Stephen Curry.", "", true],
@@ -48,6 +68,7 @@ ok(d.men.every((m) => isHurt(m.c!)), "nobody real is dropped", d.men.filter((m) 
   for (const [c, lc, what, only] of T) ok(hurtIs(c, lc) === what && onlyTraded(c, lc) === only, `traded, not hurt: ${c.slice(0, 40)}`, [hurtIs(c, lc), onlyTraded(c, lc)]);
 }
 (async () => {
+  { const db = new DatabaseSync(":memory:"); db.exec("CREATE TABLE kb_report (key TEXT, value TEXT)"); db.prepare("INSERT INTO kb_report VALUES ('hurt:all', ?)").run(JSON.stringify(d)); const env = { DB: { prepare: (q: string) => ({ bind: (...b: any[]) => ({ all: async () => ({ results: db.prepare(q).all(...b) }) }) }) } } as any, l = await hurtOn(env, ["24", "9"]); ok(l.length === d.men.filter((m) => m.team === "24" || m.team === "9").length && l.some((m) => m.pid === 476) && JSON.stringify(l[0]) === JSON.stringify(d.men.find((m) => m.pid === l[0].pid)), "home reads only the men on tonight's teams", l.length); }
   { // the same games as teamNights, for a trade, a game against the old team and a man who never played
     const db = new DatabaseSync(":memory:"), put = (night: string, home: string, away: string, hs: number, as: number, men: [string, string, number][] = []) => db.prepare("INSERT INTO game_reports VALUES ('ok','regular','2026-27',?,?,?,?,?,?)").run(night, home, away, hs, as, JSON.stringify({ players: men.map(([side, id, min]) => ({ side, id, min })) }));
     db.exec("CREATE TABLE game_reports (status TEXT, phase TEXT, season TEXT, night TEXT, home TEXT, away TEXT, home_score INT, away_score INT, facts TEXT)");
