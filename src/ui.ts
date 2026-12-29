@@ -123,8 +123,8 @@ export const page = (title: string, inner: string, extra: { script?: string; css
 /** A page with nothing on it (no such page, no games that night): the words say what to do next, and Lion is asleep under them. */
 export const emptyPage = (title: string, inner: string, status = 404) => page(title, inner + lionAsleep(), { css: LION_CSS, status });
 
-export const loginPage = (err = "", open = false, face: { html: string; script: string } | null = null) =>
+export const loginPage = (err = "", open = false, face: { html: string; script: string; css: string } | null = null) =>
   page("Sign in", `<h1>${NAME}</h1><p class="sub">${open ? `For Daston and Deanna. <a href="/">Everyone else can go straight in.</a>` : "Private."}</p>
 ${face?.html ?? ""}<form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${i === 0 ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div>
-<input type="password" name="pw" placeholder="Password"${face ? "" : " autofocus"} required><div class="row"><button>Sign in</button></div></form>
-${err ? `<p class="warn">${esc(err)}</p>` : ""}`, { head: homeScreen(), link: NAME, script: face?.script });
+<input type="password" name="pw" placeholder="Password"${face ? "" : " autofocus"} required>${face ? `<button class="wd">Sign in</button>` : `<div class="row"><button>Sign in</button></div>`}</form>
+${err ? `<p class="warn" role="alert">${esc(err)}</p>` : ""}`, { head: homeScreen(), link: NAME, script: face?.script, css: face?.css });

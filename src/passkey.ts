@@ -12,6 +12,7 @@
  */
 import { checkLogin, deviceOf, endPasskeys, network, passkeyTables, randomToken, sha256Hex, startSession, TOO_MANY, userById, USERS, type UserId } from "./auth";
 import type { Env } from "./ingest";
+import { WIDE_CSS } from "./signin";
 
 const SITE = "dastonarman.com", COOKIE = "__Host-face", START_S = 300, PER_NET = 30, IN_ALL = 300, MOST = 10;
 const now = () => Math.floor(Date.now() / 1000);
@@ -158,9 +159,12 @@ add:now=>run(async()=>{const s=await post("/account/face/start",{now});if(s.erro
 const j=await post("/account/face/add",{id:c.id,client:to(r.clientDataJSON),auth:to(r.getAuthenticatorData()),key:to(r.getPublicKey())});if(j.error)forget(s.rpId,c.id);return j.error||""}),
 drop:ref=>run(async()=>(await post("/account/face/remove",{ref})).error||"")}})();`;
 
-export interface Face { html: string; script: string }
-/** The button for a sign-in page and the line under it, with its script. It stays hidden in a browser that can't. */
-export const faceBox = (name: string): Face => ({ html: `<div class="fc" hidden><button type="button" class="wd" id="fc">Sign in with ${name}</button><p class="fine" id="fcs" role="status"></p></div>`,
-  script: `${FACE_JS}{const b=document.getElementById("fc"),s=document.getElementById("fcs");if(face.can)b.parentNode.hidden=false;b.addEventListener("click",async()=>{b.disabled=true;s.textContent="";s.classList.remove("bad");const t=await face.in();if(t===""){location.replace("/");return}s.textContent=t||"";s.classList.toggle("bad",!!t);b.disabled=false})}` });
+export interface Face { html: string; script: string; css: string }
+/**
+ * What a sign-in page shows first to those who set it up: the button, a line that always has its space, and a small link to the password, a step of its own so that "back" returns. The password form comes right after it on both pages and waits behind that link;
+ * in a browser that can't, without a script, or after a wrong password, the form is what shows.
+ */
+export const faceBox = (name: string): Face => ({ css: WIDE_CSS, html: `<div class="fc" hidden><button type="button" class="wd" id="fc">Sign in with ${name}</button><p class="fine" id="fcs" role="status"></p><a class="lk" id="fcp" href="#password">Use a password</a></div>`,
+  script: `${FACE_JS}{const b=document.getElementById("fc"),s=document.getElementById("fcs");const box=b.parentNode,f=box.nextElementSibling,first=face.can&&!document.querySelector("main [role=alert]"),turn=()=>{const pw=!first||location.hash==="#password";box.hidden=pw;f.hidden=!pw;if(first&&pw)f.elements.pw.focus()};turn();window.addEventListener("hashchange",turn);b.addEventListener("click",async()=>{b.disabled=true;s.textContent="";s.classList.remove("bad");const t=await face.in();if(t===""){location.replace("/");return}s.textContent=t||"";s.classList.toggle("bad",!!t);b.disabled=false})}` });
 /** Null until someone has set it up: then only the password shows. */
 export const faceButton = async (req: Request, env: Env, url: URL): Promise<Face | null> => ((await faceOffered(env, url)) ? faceBox(faceName(req)) : null);

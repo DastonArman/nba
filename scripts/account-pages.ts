@@ -4,7 +4,7 @@ import { accountHtml, devicesHtml, faceHtml, friendAccountHtml, friendHtml, frie
 import { ALERT_CSS } from "../src/alerts";
 import type { Friend } from "../src/people";
 import { invited, privacyPage, signInPage, withSignIn } from "../src/signin";
-import { back, nav, page } from "../src/ui";
+import { back, loginPage, nav, page } from "../src/ui";
 const day = 86400, INAPP = { app: "Instagram", ios: true, to: `/join/${"a".repeat(43)}` };
 export async function accountPages(home: () => Response | Promise<Response>, ask: () => Response, alerts: { html: string; script: string } | null): Promise<Record<string, Response>> {
   const t = Math.floor(Date.now() / 1000), f = (n: number, name: string, state: Friend["state"], asked = 0, week = 0): Friend => ({ id: `v:f:${String(n).padStart(16, "0")}`, name, state, at: t - n * day, asked, week });
@@ -15,7 +15,7 @@ export async function accountPages(home: () => Response | Promise<Response>, ask
     accountfriends: friendsHtml(all, link), accountempty: friendsHtml([], []), accountone: friendHtml(all[2], [{ question: "Is Wemby the best player in the league?", at: t - 3600 }, { question: "Why are the Thunder losing so much?", at: t - day }]),
     accountpassword: passwordHtml("daston", me, { id: "deanna", name: "Deanna" }), accountother: passwordHtml("daston", { id: "deanna", name: "Deanna" }, null, { ok: false, text: "That’s not the password you use now. Nothing was changed." }),
     accountdevices: devicesHtml([{ ref: "a".repeat(16), device: "iPhone", made: t, seen: t, here: true }, { ref: "b".repeat(16), device: "Mac", made: t - 9 * day, seen: t - day, here: false }, { ref: "c".repeat(16), device: null, made: t - 99 * day, seen: t - 40 * day, here: false }], [{ ref: "d".repeat(16), name: "Claude", at: t - 3 * day, used: t }]),
-    accountface: faceHtml("Face ID", "daston", [{ ref: "a".repeat(16), device: "iPhone", made: t - 9 * day, used: t }, { ref: "b".repeat(16), device: "Mac", made: t, used: null }]), accountfaceoff: faceHtml("Face ID", "daston", []), signinface: signInPage({ pw: true, face: faceBox("Face ID") }),
+    accountface: faceHtml("Face ID", "daston", [{ ref: "a".repeat(16), device: "iPhone", made: t - 9 * day, used: t }, { ref: "b".repeat(16), device: "Mac", made: t, used: null }]), accountfaceoff: faceHtml("Face ID", "daston", []), signinface: signInPage({ pw: true, face: faceBox("Face ID") }), loginface: loginPage("", true, faceBox("Face ID")),
     privacy: privacyPage(), signin: signInPage(), signinpassword: signInPage({ pw: true, err: "Wrong name or password." }), signinmany: signInPage({ pw: true, err: "Too many tries. Wait 15 minutes." }),
     guesthome: await withSignIn(await home(), false), guestinvited: await invited(await withSignIn(await home(), false), "invited"), guestask: await withSignIn(ask(), false), guestinapp: await invited(await withSignIn(await home(), false, INAPP), "invited", INAPP.to), guestwaiting: await withSignIn(await home(), true),
   };
