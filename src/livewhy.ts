@@ -242,7 +242,7 @@ const poss = (w: { n: string }) => (w.n.endsWith("s") ? w.n + "'" : w.n + "'s");
 const pc = (x: number) => Math.round(100 * x);
 const pn = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
 
-export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; /** points off turnovers from the box score (finals only), so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; /** the shot model's luck-adjusted score right now, when it is on */ luck?: LuckScore; base: WhyBase }
+export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; /** points off turnovers from the box score, so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; /** the shot model's luck-adjusted score right now, when it is on */ luck?: LuckScore; base: WhyBase }
 
 /* ---------- runs ---------- */
 interface Run { side: HA; a: number; b: number; i: number; j: number }
@@ -575,7 +575,7 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   if (Math.abs(cur - old) >= MOVE || Math.sign(cur) !== Math.sign(old) || (Math.abs(old) <= 3 ? Math.abs(cur) > 5 : Math.abs(cur) <= 1)) return fresh;
   const ids = new Set(evs.map((e) => e.id)), brk = cut % 720 === 0 && cut <= 2880, period = cut < 2880 ? Math.floor(cut / 720) + (brk ? 0 : 1) : brk ? 4 : 5 + Math.floor((cut - 2880) / 300);
   const left = period <= 4 ? period * 720 - cut : 2880 + (period - 4) * 300 - cut, clock = mmss(left);
-  const at = explain({ ...g, period, clock, evs, counted: undefined /* live it is every play so far, which made this read a new one on every basket */, wp: g.wp.filter((w) => ids.has(w.id)), home: { ...g.home, score: l.home }, away: { ...g.away, score: l.away } });
+  const at = explain({ ...g, period, clock, evs, counted: undefined /* live it is every play so far, which made this read a new one on every basket */, offTo: undefined /* the box score is about now, not then */, wp: g.wp.filter((w) => ids.has(w.id)), home: { ...g.home, score: l.home }, away: { ...g.away, score: l.away } });
   if (!at || (/whole gap/.test(at.verdict) && full.parts.threes * Math.sign(cur) < Math.abs(cur))) return fresh;
   // the live win chance is on the page, so a model line that no longer matches it can't wait either
   const model = (v: string) => v.match(/ESPN's model[^.]*\./)?.[0]; if (model(at.verdict) && model(at.verdict) !== model(full.verdict)) return fresh;

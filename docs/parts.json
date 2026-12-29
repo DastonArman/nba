@@ -156,11 +156,11 @@
    "name": "Reasons a team is winning",
    "kind": "answer",
    "state": "meets",
-   "checked": "2026-12-27",
+   "checked": "2026-12-28",
    "bar": 1,
-   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments.",
+   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments. Dec 28: during a game, points off turnovers in the reasons now come from the box score like the table's, with a test.",
    "estimates": [{"what": "What counts as \"usual\" for a player early in the season rests on few games", "since": "2026-12-23", "ends": "Blend with last season"}],
-   "next": "Check the live reasons against the box score for points off turnovers. Finals were fixed Dec 27; during a game the reasons still count plays while the table uses the box score.",
+   "next": "Read the reasons during one real game with many turnovers.",
    "files": ["src/livewhy.ts"],
    "tests": ["scripts/live-test.ts", "scripts/report-test.ts"]
   },
@@ -676,12 +676,15 @@
    "id": "pregame-margin",
    "name": "Expected margins, saved before tip",
    "kind": "data",
-   "state": "not checked",
+   "state": "meets",
    "estimates": [{"what": "Tested on four seasons: a typical miss is 14.1 points. Across 3,502 games a big margin holds up: 15 to 20 expected was 17 in fact, over 20 was 28 (17 games). Dec 27 2026 against the betting lines: same favorite in 11 of 12, 3 points apart on average. One player's cost is off by about 3 either way. Past seasons were tested with December 2026 player ratings, the only ones stored", "since": "2026-12-27", "ends": "When a season of daily player ratings is stored (saved since Dec 9)"}],
-   "next": "Compare the first night's saved margins with the results, and check every game got one.",
+   "next": "Look again after about 100 games: is the miss near 11 to 12 points, and do favorites win as often as their margin says?",
    "alarm": "pregame_missing in watch:latest",
    "files": ["src/pregame.ts", "src/teamrating.ts", "src/decided.ts"],
-   "tests": ["scripts/livepre-test.ts"]
+   "tests": ["scripts/livepre-test.ts"],
+   "bar": 1,
+   "checked": "2026-12-28",
+   "proof": "First night, Dec 27: all 12 games got a margin before tip. The favorite won 7 of 12, and the margin missed by 14 points on average; two blowouts (Oklahoma City at Houston, Atlanta at San Antonio) made up nearly half of that. One night is too few to judge the formula. Dec 28: all 4 saved."
   },
   {
    "id": "injuries",
