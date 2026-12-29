@@ -4,7 +4,7 @@ import { awardHtml, awardList, awardPage, awardsLate, awardTick, buildAwards, ch
 import { SEED, SEED_FROM } from "../src/awardseed";
 import { FONT_PATH, fontFile } from "../src/font";
 import { apart, onWhite } from "../src/gameline";
-import { statsHtml, statsPage } from "../src/statspage";
+import { awardsHtml, statsHtml } from "../src/statspage";
 import { implied } from "../src/titleodds";
 import { visitorRoutes } from "../src/visitor";
 import { awardsNow, awardWorld } from "./award-world";
@@ -22,7 +22,7 @@ const text = (h: string) => h.replace(/<(script|style)[\s\S]*?<\/\1>/g, ""), at 
   ok(SEED.every((s) => SEED_FROM[s.day] && s.odds.split(" ").every((x) => /^\d+:[+-]\d{3,6}$/.test(x) && implied(x.split(":")[1]) !== null)) && new Set(SEED.map((s) => s.day + s.award)).size === SEED.length, "every day collected by hand has a source and real prices");
 
   const w = awardWorld(), now = at("2026-12-29T08:00:00Z"); ok((await readAwards(w.env, now)) === null, "nothing saved, nothing shown");
-  ok(!(await statsHtml(null, null).text()).includes("Awards"), "then the Stats tab has no Awards");
+  ok(!(await statsHtml(null, null).text()).includes("/stats/awards") && (await awardsHtml(null).text()).includes("No award odds yet"), "then the Stats tab has no tile for them, and their page says so");
   ok((await awardTick(w.env, at("2026-12-29T08:03:00Z"))) === false && (await awardTick(w.env, at("2026-12-29T08:07:00Z"))) === true && (await awardTick(w.env, at("2026-12-29T08:17:00Z"))) === false && (await awardTick(w.env, at("2026-12-29T09:07:00Z"))) === true, "worked out at once, then hourly");
   const a = (await readAwards(w.env, now))!, race = (x: Awards, k: string) => x.races.find((r) => r.key === k)!;
   ok(a.races.map((r) => r.men[0].name).join() === "Victor Wembanyama,Darius Acuff Jr.,Victor Wembanyama,Davion Mitchell,Jrue Holiday,Tuomas Iisalo,Luka Doncic", "each award's favorite", a.races.map((r) => r.men[0].name));
@@ -44,7 +44,7 @@ const text = (h: string) => h.replace(/<(script|style)[\s\S]*?<\/\1>/g, ""), at 
   ok(!/\bOct\b|\bAug\b/.test(list), "no October in the list (his words)"); ok((list.match(/<small>Dec 23<\/small>/g) ?? []).length === 1, "only a race with older odds says its day");
   ok(!/undefined|NaN|null/.test(list), "no holes");
   for (const r of b.races) {
-    const h = text(await awardHtml(b, r).text()); ok(!/undefined|NaN|null|Infinity/.test(h) && h.includes("<svg viewBox") && h.includes('href="/stats"'), `${r.key}: draws`);
+    const h = text(await awardHtml(b, r).text()); ok(!/undefined|NaN|null|Infinity/.test(h) && h.includes("<svg viewBox") && h.includes('href="/stats/awards"'), `${r.key}: draws`);
     for (const svg of h.match(/<svg viewBox="0 0 \d+ 250"[\s\S]*?<\/svg>/g) ?? []) { const W = +/0 0 (\d+)/.exec(svg)![1], ends = [...svg.matchAll(/class="e" x="([\d.]+)" y="([\d.]+)"/g)].map((m) => [+m[1], +m[2]]); ok(ends.length > 0 && ends.every(([x, y], i) => x < W && y > 0 && y < 250 && ends.every((e, j) => i === j || Math.abs(e[1] - y) >= 17.9)), `${r.key} at ${W}: the names beside the lines don't touch`, ends); }
   }
   ok(text(await awardHtml(b, race(b, "MIP")).text()).includes("Davion Mitchell") && /class="h"[^>]*>Jerome</.test(await awardHtml(b, race(b, "MIP")).text()), "someone who led and faded keeps a gray line with his name");
@@ -56,9 +56,10 @@ const text = (h: string) => h.replace(/<(script|style)[\s\S]*?<\/\1>/g, ""), at 
   const go = (p: string) => visitorRoutes(new Request("https://x.test" + p), w.env, { waitUntil() {} } as any, new URL("https://x.test" + p));
   const p = await awardPage(w.env, "6moy", now); ok(p.status === 200 && (await p.text()).includes("<h1>Sixth Man</h1>") && (await awardPage(w.env, "nope", now)).status === 404, "an award's own page, and one that isn't there");
   ok((await go("/award/mvp")).status !== 302 && (await go("/award/nope")).status === 404, "a visitor can open one");
-  void statsPage;
+  { const h = await awardsHtml(b).text(), s = await statsHtml(null, null, b).text(); ok(h.includes("<h1>Awards</h1>") && h.includes('href="/award/mvp"') && h.includes('href="/stats"') && s.includes('class="tl" href="/stats/awards"') && !/7\d%/.test(text(s)), "the seven races are a page of their own, and the tile to it holds no numbers"); ok((await go("/stats/awards")).status === 200 && (await go("/stats/nope")).status !== 200, "a visitor can open it, and nothing else under Stats"); }
   const h = process.argv.indexOf("--html"); if (h > 0) {
     const dir = process.argv[h + 1], font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, d = await awardsNow();
+    fs.writeFileSync(`${dir}/awards.html`, (await awardsHtml(d).text()).replaceAll(FONT_PATH, font));
     for (const [k, name] of [["MVP", "award"], ["MIP", "awardfaded"], ["COY", "awardcoach"], ...(process.argv[h + 2] ? [["ROY", "awardroy"], ["DPOY", "awarddpoy"], ["6MOY", "award6"], ["CLUTCH", "awardclutch"]] : [])]) fs.writeFileSync(`${dir}/${name}.html`, (await awardHtml(d, race(d, k)).text()).replaceAll(FONT_PATH, font));
   }
   console.log(fails ? `${fails} of ${n} failed` : `awards: ${n} checks passed`); process.exit(fails ? 1 : 0);
