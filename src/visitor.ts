@@ -176,7 +176,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
     return (await stopAsk(req, env, p ? { id: p.id, human: true } : v, g)) ?? (path === "/api/chat" ? askRoute(req, env, ctx, me) : gameAskRoute(req, env, me));
   }
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
-  const own = await answerRoutes(req, env, url, me); if (own) return own;
+  const own = await answerRoutes(req, env, url, me, (p) => ctx.waitUntil(p)); if (own) return own;
 
   const live = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), visitor: true };
   const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });

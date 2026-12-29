@@ -27,6 +27,8 @@ import { accountRoutes } from "./account";
 import { accountsOn } from "./people";
 import { privacyPage, signInPage } from "./signin";
 import { sharedRun } from "./share";
+import { cardOf } from "./sharecard";
+import { sharedPicture } from "./sharedraw";
 import { answerRoutes, askRoute } from "./asking";
 import { homeSql } from "./house";
 import { gameAskRoute } from "./gameask";
@@ -298,8 +300,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/logout") return new Response(null, { status: 302, headers: [["location", "/"], ...set(await endSession(req, env))] });
 
     if (url.pathname.startsWith("/s/")) { // the one page that opens without a login: a single shared answer (src/share.ts)
-      const r = await sharedRun(env, url.pathname);
-      if (r) return sharedPage(r, await visitorsOpen(env, url));
+      const pic = url.pathname.endsWith(".png"), r = await sharedRun(env, pic ? url.pathname.slice(0, -4) : url.pathname);
+      if (r) { const [open, card] = await Promise.all([visitorsOpen(env, url), cardOf(env, r)]); return pic ? sharedPicture(env, ctx, url, card) : sharedPage(r, open, card, url); }
     }
 
     const user = await sessionUser(req, env);
@@ -309,7 +311,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
 
     if (url.pathname === "/api/chat" && req.method === "POST") return askRoute(req, env, ctx, user);
-    const answer = await answerRoutes(req, env, url, user); if (answer) return answer;
+    const answer = await answerRoutes(req, env, url, user, (p) => ctx.waitUntil(p)); if (answer) return answer;
     if (url.pathname === "/api/live/ask") return gameAskRoute(req, env, user);
     if (url.pathname === "/api/taps") return tapRoute(req, env, user.id);
     if (url.pathname === "/api/chat/budget") return Response.json(await chatBudget(env));

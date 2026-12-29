@@ -10,6 +10,7 @@ command = "node scripts/gate.mjs"
 # Files served as they are, before the Worker and without a login: only pictures anyone may see (the player posters). Test copies get them too.
 [assets]
 directory = "./public"
+binding = "ASSETS"
 
 [[d1_databases]]
 binding = "DB"
