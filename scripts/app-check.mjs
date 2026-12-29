@@ -275,7 +275,7 @@ const tests = {
     ok(asks.length === 3 && await p.locator(".old summary").textContent() === "Who is number 24?", "the last answer folds away when another comes"); await p.click(".bh a"); ok(await t.at("/ask"), "Any topic opens the Ask page"); grow = ""; await t.done();
   },
   async "a tapped game stays pressed until its page is there"() {
-    const t = await visit("/", { motion: true }), { p } = t; slow = 400; const g = p.locator('main a[href^="/game/"]').first(), dim = () => g.evaluate((a) => +getComputedStyle(a).opacity);
+    const t = await visit("/", { motion: true }), { p } = t; slow = 1200; const g = p.locator('main a[href^="/game/"]').first(), dim = () => g.evaluate((a) => +getComputedStyle(a).opacity);
     await g.click(); await p.waitForTimeout(200); ok(await dim() < 0.7, "it looks tapped while its page is on the way", await dim()); await p.waitForFunction(() => location.pathname.startsWith("/game/"));
     await p.waitForFunction(() => document.documentElement.go); await p.evaluate(() => document.documentElement.go.ready); const parts = await p.evaluate(() => [...new Set(document.getAnimations().map((a) => a.effect.pseudoElement?.match(/\((.*)\)/)?.[1]).filter(Boolean))].sort().join()); ok(parts === "nav,root" || parts === "root", "the graph slides with its page, not on its own", parts);
     slow = 0; await p.waitForTimeout(400); await p.click("main .back"); await t.at("/"); await p.waitForTimeout(400); ok(await dim() === 1, "and looks normal on the way back", await dim()); await t.done();
