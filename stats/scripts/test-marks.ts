@@ -1,7 +1,7 @@
 // Percentiles and places by season (src/seasonmarks.ts). Made-up players with real payload shapes; Cooper Flagg's and Detroit's counts are real, through Dec 27 2026.
 import { readFileSync } from "node:fs";
 import { makeDb } from "./d1shim";
-import { MARK_KEYS, marksOf, placeAmong, REGULARS, runSeasonMarks, runTeamMarks, teamMarksOf, type Row, type SeasonMarks, type TeamMarks } from "../src/seasonmarks";
+import { MARK_KEYS, marksOf, placeAmong, rateOf, REGULARS, runSeasonMarks, runTeamMarks, teamMarksOf, type Row, type SeasonMarks, type TeamMarks } from "../src/seasonmarks";
 import { fillPastTeams, PAST_TEAMS } from "../src/team";
 let fails = 0; const ok = (c: any, m: string, more?: unknown) => { console.log((c ? "PASS " : "FAIL ") + m + (c || more === undefined ? "" : " " + JSON.stringify(more))); if (!c) fails++; };
 
@@ -10,14 +10,16 @@ type C = typeof FLAGG;
 const man = (i: number, o: Partial<C> = {}): C => ({ ...FLAGG, Minutes: 700, GamesPlayed: 30, OffPoss: 1450, Points: 200 + 4 * i, FTA: 60 + i, FtPoints: 50 + (i % 9), FG3A: 100, FG3M: 25 + (i % 20), Assists: 40 + i, Turnovers: 20 + (i % 40), ...o });
 const rows: Row[] = [{ id: 1, c: FLAGG, epm: { tot: 5.94, off: 4.75, def: 1.19 } }, ...Array.from({ length: 80 }, (_, i) => ({ id: 100 + i, c: man(i), epm: { tot: i / 20 - 2, off: i / 20 - 2, def: 2 - i / 20 } })), { id: 900, c: man(0, { Minutes: 90, GamesPlayed: 12, OffPoss: 190, Points: 90 }), epm: { tot: 9, off: 9, def: 9 } }, { id: 901, c: man(3, { FG3A: 20, FG3M: 15 }) }];
 const M = marksOf(rows, "2026-12-28"), f = M.players.get(1)!;
-ok(f.s.pts![0] === 27.6 && f.s.ts![0] === 61.1 && f.s.reb![0] === 6.9 && f.s.ast![0] === 8.2 && f.s.tov![0] === 3.7 && f.s.min![0] === 35.3, "the number shown is his average a game", f.s);
+ok(f.s.pts![0] === 27.6 && f.s.ts![0] === 61.1 && f.s.reb![0] === 6.9 && f.s.ast![0] === 8.2 && f.s.tov![0] === 3.7 && f.s.min![0] === 35.3, "his average a game is kept", f.s);
+ok(f.s.pts![2] === 28.4 && f.s.ast![2] === 8.4 && f.s.tov![2] === 13.9 && f.s.ts!.length === 2 && rateOf("pts", f.s.pts!) === 28.4 && rateOf("ts", f.s.ts!) === 61.1 && rateOf("pts", [27.6, 99]) === null, "beside it his rate: per 75 possessions, turnovers as a share of his plays, and never the average in its place", f.s);
+{ const all = [...M.players.values()].filter((p) => p.regular), bad = MARK_KEYS.filter((k) => { const v = all.map((p) => p.s[k]).filter((m) => m && m[1] !== null).map((m) => [rateOf(k, m!)!, k === "tov" ? 100 - m![1]! : m![1]!]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); return v.some((m, i) => i && m[0] > v[i - 1][0] && m[1] < v[i - 1][1]); }); ok(!bad.length, "a higher number never has a lower percentile (18 points a game stood over 20, Dec 29 2026)", bad); }
 ok(f.s.pts![1] === 99 && MARK_KEYS.every((k) => { const p = f.s[k]?.[1]; return p == null || (p >= 1 && p <= 99); }), "a percentile runs from 1 to 99");
 ok(f.epm!.tot.place === 1 && f.epm!.tot.v === 5.9 && f.epm!.def.place === 18 && f.epm!.of === 81 && f.epm!.asOf === "2026-12-28", "his EPM and his place in it, among the regulars", f.epm);
 const few = M.players.get(900)!; ok(!few.regular && few.s.pts![0] === 7.5 && few.s.pts![1] === null && !few.epm, "too few minutes: his averages, no percentile and no place", few);
 ok(M.players.get(901)!.s.tp![0] === 75 && M.players.get(901)!.s.tp![1] === null && M.players.get(901)!.s.pts![1] !== null, "too few threes: no percentile for how well he shoots them, the rest stands");
 // a star who has the ball all night against a big man who never does: per game he turns it over most, per play he is careful
 const careful = marksOf([...rows.slice(1, 81).map((r) => ({ ...r, c: { ...r.c, Turnovers: 75 } })), { id: 1, c: { ...FLAGG, Turnovers: 80 } }]).players.get(1)!; ok(careful.s.tov![0] > 2 && careful.s.tov![1] === 99, "turnovers are ranked for each play, and few is good", careful.s.tov);
-ok(placeAmong(M.cuts, "pts", 60) === 99 && placeAmong(M.cuts, "pts", 0) === 1 && Math.abs(placeAmong(M.cuts, "pts", (100 * (200 + 4 * 40)) / 1450)! - 50) <= 3 && placeAmong(M.cuts, "tov", 0)! === 99, "a stretch of games is placed among this season's regulars");
+ok(placeAmong(M.cuts, "pts", 60) === 99 && placeAmong(M.cuts, "pts", 0) === 1 && Math.abs(placeAmong(M.cuts, "pts", (75 * (200 + 4 * 40)) / 1450)! - 50) <= 3 && placeAmong(M.cuts, "tov", 0)! === 99, "a stretch of games is placed among this season's regulars");
 ok(marksOf(rows.slice(0, REGULARS - 5)).players.get(1)!.s.pts![1] === null, "the first weeks of a season: no percentiles yet");
 
 /* the jobs */
