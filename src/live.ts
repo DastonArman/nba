@@ -703,7 +703,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
     const [st, teams] = await Promise.all([read, absent]), side = (s: "away" | "home") => ({ id: g[s].id, abbr: g[s].abbr, name: nick(g[s]) }), before = g.state === "pre", has = st?.status === "ok" && st.read ? st.read : null;
-    const costs: Costs | undefined = before && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out, etHour(new Date(g.start)) < 17 ? "today" : "tonight") : undefined; // once it starts the list is just who isn't playing
+    const costs: Costs | undefined = before && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out) : undefined; // once it starts the list is just who isn't playing
     const plan = planHtml(await asks, g, before ? st?.read?.out : []); let note = "";
     if (has) note = "";
     else if ((st?.status === "building" || st?.status === "queued") && now.getTime() / 1000 - st.at < BUILD_S) note = WRITING;

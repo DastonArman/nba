@@ -2,8 +2,8 @@
  * Who is missing and what it does to a team, on a game's page before tip and on a team's page. The job: who is out, and is it a lot.
  * His picks, Dec 29 2026: "2 Each rank labeled", "but work in the player photos, and put injury info above how team performs with and without injury". It replaced bars of points for each player ("Its kinda noisy and I maybe regret it a bit")
  * and two places with an arrow between them ("it's a mystery to most ppl what that mean"). So: no points per player, no arrow, and each place on its own line with its words beside it.
- * Every number is `readNow`'s (src/teamsnow.ts); nothing is added up here. A place says where the team stands with everyone in and with today's list, the same two places as on the Stats tab.
- * Other teams are hurt too, so a team can lose a player and still move up (the Suns, Dec 28: #21 healthy, #17 that night). Then a line says why. When a star may still play, the two lines are with him and without him.
+ * Every number is `readNow`'s (src/teamsnow.ts); nothing is added up here. Both places are among the other 29 teams at full strength, so injuries can only hold a rank or lower it ("How can a team be better WITH injuries ? Seems counter intuitive", Dec 29).
+ * The Stats tab's "Now" asks something else, who is best tonight with every team's injuries in (the Suns, Dec 28: #17 there). So the words here are "without them", never "now" or "tonight". When a star may still play, the lines are with him and without him.
  * Today's list only: never on a game that has started or an older one.
  */
 import { placeMark } from "./charts";
@@ -23,20 +23,20 @@ type Man = Absent;
 const big = (t: TeamNow): Man[] => t.men.filter((m) => m.cost >= SMALL);
 /** The biggest man who may or may not play, when he is big enough to say the place both ways. */
 const doubt = (t: TeamNow) => t.men.filter((m) => m.worth >= STAR && may(m)).sort((a, b) => b.worth - a.worth)[0];
+/** Where a team this good would stand among the other 29 with everyone in. */
+const among = (d: TeamsNow, t: TeamNow, v: number) => 1 + d.teams.filter((x) => x !== t && x.full > v + 1e-9).length;
+/** The team's place with everyone in and with today's list. The other teams are at full strength both times, so missing players can only hold a place or lower it. */
+export const placesHurt = (d: TeamsNow, t: TeamNow): { full: number; hurt: number } => ({ full: among(d, t, t.full), hurt: among(d, t, t.now) });
 /** The team's place if he sits and if he plays; everyone else stays as listed. */
-export function eitherWay(d: TeamsNow, t: TeamNow, m: Absent): { sits: number; plays: number } {
-  const at = (v: number) => 1 + d.teams.filter((x) => x !== t && x.now > v + 1e-9).length;
-  return { sits: at(t.now - (m.worth - m.cost)), plays: at(t.now + m.cost) };
-}
+export const eitherWay = (d: TeamsNow, t: TeamNow, m: Absent): { sits: number; plays: number } => ({ sits: among(d, t, t.now - (m.worth - m.cost)), plays: among(d, t, t.now + m.cost) });
 const and = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`);
 
-/** The places, one to a line, and why when a team doesn't drop. */
-function ranks(d: TeamsNow, t: TeamNow, word: string): string {
-  const p = placesNow(d, t.abbr)!, q = doubt(t), e = q && eitherWay(d, t, q), row = (l: string, n: number) => `<div class="wr"><span>${esc(l)}</span>${placeMark(n)}</div>`, all = "NBA rank with everyone";
-  if (!big(t).length) return row("NBA rank", p.now);
+/** The places, one to a line. */
+function ranks(d: TeamsNow, t: TeamNow): string {
+  const p = placesHurt(d, t), q = doubt(t), e = q && eitherWay(d, t, q), row = (l: string, n: number) => `<div class="wr"><span>${esc(l)}</span>${placeMark(n)}</div>`, all = "NBA rank with everyone";
+  if (!big(t).length) return row("NBA rank", p.full);
   if (q && e && e.sits !== e.plays) return `${big(t).length > 1 ? row(all, p.full) : ""}${row(`NBA rank if ${q.name} plays`, e.plays)}${row("If he sits", e.sits)}`;
-  const why = p.now < p.full ? "Up because other teams are hurt more" : p.now === p.full ? "No change, because others are hurt too" : "";
-  return `${row(all, p.full)}${row(`NBA rank ${word}`, p.now)}${why ? `<p class="wl">${why}</p>` : ""}`;
+  return `${row(all, p.full)}${row(`NBA rank without ${t.men.filter((m) => m.cost > 0).length > 1 ? "them" : "him"}`, p.hurt)}`;
 }
 /** Who is missing, biggest loss first: pictures for those who matter, everyone else on a line. A man in doubt is never called out. */
 function missing(men: Man[], extra: string[], team: string | number, faces = STAR): string {
@@ -44,15 +44,15 @@ function missing(men: Man[], extra: string[], team: string | number, faces = STA
   const line = (l: string, n: string[]) => (n.length ? `<p class="wl">${l}: ${esc(and(n))}</p>` : "");
   return `${own.map((m) => { const what = (m.what ?? "").replace(/^(?:left|right) /i, ""), word = [DOUBT[m.avail], what].filter(Boolean).join(", "); return `<div class="wm">${poster({ pid: m.pid, team }, 44, true, true)}<p><b>${esc(m.name)}</b>${word ? `<span>${esc(word[0].toUpperCase() + word.slice(1))}</span>` : ""}</p></div>`; }).join("")}${line(own.some((m) => m.avail === "out") ? "Also out" : "Out", out)}${line(own.some((m) => m.avail !== "out") ? "Also in doubt" : "In doubt", unsure)}`;
 }
-const NOTE = "Ranks are our estimate, out of 30 teams.";
+const NOTE = "Ranks are our estimate, against the other 29 teams at full strength.";
 
 interface CostSide { /** ESPN team id, for the pictures */ id: string; abbr: string; name: string }
 /** The game page's "Who's out" before tip. `out` is the read's own list: a regular on it whose loss costs nothing is still named. Null when the saved numbers don't cover the league; the page then keeps its list in words. */
-export function costRows(d: TeamsNow | null, g: { away: CostSide; home: CostSide }, out: OutRow[], word: "today" | "tonight"): string | null {
+export function costRows(d: TeamsNow | null, g: { away: CostSide; home: CostSide }, out: OutRow[]): string | null {
   const sides = (["away", "home"] as const).map((s) => ({ s, t: d?.teams.find((t) => t.abbr === g[s].abbr) })); if (!d || sides.some((x) => !x.t || !placesNow(d, x.t.abbr))) return null;
   return sides.map(({ s, t }) => {
     const men: Man[] = t!.men.filter((m) => m.cost > 0).map((m) => ({ ...m, what: out.find((o) => o.side === s && o.name === m.name)?.what || m.what })), extra = out.filter((o) => o.side === s && o.regular && o.avail === "out" && !t!.men.some((m) => m.name === o.name)).map((o) => o.name);
-    return `<div class="co"><h4>${esc(g[s].name)}</h4>${missing(men, extra, g[s].id) || `<p class="wl">Nobody out</p>`}<div class="wk">${ranks(d, t!, word)}</div></div>`;
+    return `<div class="co"><h4>${esc(g[s].name)}</h4>${missing(men, extra, g[s].id) || `<p class="wl">Nobody out</p>`}<div class="wk">${ranks(d, t!)}</div></div>`;
   }).join("") + `<p class="wl we">${NOTE}</p>`;
 }
 
@@ -61,7 +61,7 @@ export function costBox(d: TeamsNow | null, abbr: string, team: string | number)
   const t = d?.teams.find((x) => x.abbr === abbr), men = t?.men.filter((m) => m.cost > 0) ?? []; if (!d || !t || !big(t).length || !placesNow(d, abbr)) return "";
   const said = shortNames(t.men.map((m) => m.name)), short = (n: string) => said.get(n) ?? n, n = men.length, sure = men.every((m) => m.avail === "out"), top = men.slice(0, 2).map((m) => short(m.name));
   const head = n === 1 ? `${top[0]} is ${sure ? "out" : men[0].avail === "unclear" ? "in doubt" : DOUBT[men[0].avail]}` : `${n} players out${sure ? "" : " or in doubt"}, led by ${top.join(" and ")}`;
-  return opens("cb", `<span><b>${esc(head)}</b>${ranks(d, t, "right now")}</span><i aria-hidden="true">›</i>`, sure ? "Who’s out" : "Who’s out or in doubt", `${missing(men, [], team, 0)}<p class="cn">${NOTE}</p>`);
+  return opens("cb", `<span><b>${esc(head)}</b>${ranks(d, t)}</span><i aria-hidden="true">›</i>`, sure ? "Who’s out" : "Who’s out or in doubt", `${missing(men, [], team, 0)}<p class="cn">${NOTE}</p>`);
 }
 
 export const COST_CSS = `.co+.co{margin-top:28px}.co h4{margin:0 0 6px;font-size:18px;font-weight:700;color:var(--fg)}.wm{display:flex;align-items:center;gap:12px;padding:5px 0}.wm p{margin:0;min-width:0;max-width:none;font-size:16px;line-height:1.3;color:var(--fg)}.wm p b{display:block;font-weight:600}.wm p span{color:var(--mut)}.wl,#sheet .wl{margin:5px 0;font-size:16px;line-height:1.4;color:var(--mut);text-wrap:pretty}.wk{margin-top:8px}
