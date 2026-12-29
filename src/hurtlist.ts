@@ -20,7 +20,7 @@ import { back, esc, nav, opens, page } from "./ui";
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 /** An injury he had earlier this season, as far as we kept the report. */
 export interface Spell { what: string; from: string; to: string }
-export interface HurtMan extends HurtNote { /** his team's short name */ nick: string; worth: number; /** the last night he played, "" when not this season */ last: string; missed: number; /** his team's record without him and with him */ off: string; on: string; also: Spell[] }
+export interface HurtMan extends HurtNote { /** his team's short name */ nick: string; worth: number; /** the last night he played, "" when not this season */ last: string; missed: number; /** he played for another team earlier this season: the games here are this team's only */ moved?: boolean; /** his team's record without him and with him */ off: string; on: string; also: Spell[] }
 export interface HurtList { at: number; /** when the injury report was last read */ seen: string; men: HurtMan[] }
 
 /** A line that says he played or signed, and nothing about being hurt: the report keeps some of those for weeks. */
@@ -28,11 +28,14 @@ const FINE = /\b(recorded|scored|tallied|posted|contributed|signed a|come off th
 export const isHurt = (c: string) => !stopped(c) && !(FINE.test(c) && !AWAY.test(c));
 /** The words a page uses: a contusion is a bruise. */
 export const wrong = (c: string | null) => whatHurts(c).replace(/\bcontusion\b/i, "bruise").replace(/ reasons$/, "");
-const NOT_HURT = /^(rest|illness|migraine|personal)/, WHERE = /\b(ACL|MCL|PCL|UCL|AC joint|Achilles|rotator cuff|labrum|meniscus|patellar|pectoral|hamstring|quad|groin|adductor|calf|thigh|glute|shin|tibia|fibula|knee|ankle|foot|midfoot|heel|toe|hip|pelvis|oblique|abdom\w+|ribs?|shoulder|elbow|forearm|wrist|hand|finger|thumb|neck|nose|eye|jaw|back|concussion)\b/i, SIDE = /\b(left|right)\b/i;
+const NOT_HURT = /^(rest|illness|migraine|personal)/, WHERE = /\b(ACL|MCL|PCL|UCL|AC joint|Achilles|rotator cuff|labrum|meniscus|patellar|pectoral|hamstring|quad(?:riceps)?|groin|adductor|calf|thigh|glute|shin|tibia|fibula|knee|ankle|foot|midfoot|heel|toe|hip|pelvis|oblique|abdom\w+|ribs?|shoulder|elbow|forearm|wrist|hand|finger|thumb|neck|nose|eye|jaw|back|concussion)\b/i, SIDE = /\b(left|right)\b/i;
+/** Different words for the same part: the report changes them from one day to the next. */
+const PARTS: [RegExp, string][] = [[/^(?:acl|mcl|pcl|patellar|meniscus|knee)$/, "knee"], [/^(?:ac joint|rotator cuff|labrum|shoulder)$/, "shoulder"], [/^(?:ucl|elbow)$/, "elbow"], [/^quad/, "quad"], [/^(?:groin|adductor)$/, "groin"], [/^(?:oblique|abdom)/, "abdomen"], [/^(?:shin|tibia|fibula)$/, "shin"], [/^(?:foot|midfoot|heel|toe)$/, "foot"]];
+const partOf = (x: string) => { const p = WHERE.exec(x)?.[0].toLowerCase() ?? ""; return PARTS.find(([re]) => re.test(p))?.[1] ?? p; };
 const ny = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 /** The other injuries in the report's history, oldest first. Lines about the same part of the body are one injury, however often it was cleared and listed again; the one he has now is left out. */
 export function spells(lines: { c: string | null; at: string }[], now: string): Spell[] {
-  const same = (a: string, b: string) => { const p = WHERE.exec(a)?.[0].toLowerCase(), s = SIDE.exec(a)?.[0].toLowerCase(), t = SIDE.exec(b)?.[0].toLowerCase(); return !!p && p === WHERE.exec(b)?.[0].toLowerCase() && (!s || !t || s === t); }, out: Spell[] = [];
+  const same = (a: string, b: string) => { const p = partOf(a), s = SIDE.exec(a)?.[0].toLowerCase(), t = SIDE.exec(b)?.[0].toLowerCase(); return !!p && p === partOf(b) && (!s || !t || s === t); }, out: Spell[] = [];
   for (const l of lines) {
     const what = wrong(l.c), day = ny(l.at); if (!what || NOT_HURT.test(what) || !WHERE.test(what) || same(what, now)) continue;
     const s = out.find((x) => same(x.what, what)); if (!s) out.push({ what, from: day, to: day }); else { s.to = day; if (what.length > s.what.length) s.what = what; }
@@ -45,10 +48,10 @@ export async function buildHurt(qs: Q, qk: Q, worth: Map<string, number>, now: D
   const [notes, past] = await Promise.all([
     qs("SELECT p.player_id pid, p.espn_id espn, p.name, t.abbr, t.name club, p.team_espn_id team, i.status, i.short_comment c, i.long_comment lc, i.reported_at ra, i.last_seen seen FROM injury_latest i JOIN players p ON p.player_id = i.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1"),
     qs("SELECT player_id pid, short_comment c, reported_at at FROM injury_history WHERE kind = 'set' AND reported_at >= '2026-10-01' AND player_id IN (SELECT player_id FROM injury_latest) ORDER BY seen_at")]);
-  const men = notes.filter((n) => isHurt(n.c ?? "")), nights = await manyNights(qk, seasonOf(now), men.map((m) => ({ espn: String(m.espn), abbr: m.abbr })));
+  const men = notes.filter((n) => isHurt(n.c ?? "")), moved = new Set<string>(), nights = await manyNights(qk, seasonOf(now), men.map((m) => ({ espn: String(m.espn), abbr: m.abbr })), moved);
   return { at: Math.floor(+now / 1000), seen: notes.map((n) => n.seen as string).sort().pop() ?? now.toISOString(), men: men.map(({ club, seen, ...n }): HurtMan => {
     const g = nights.get(String(n.espn)) ?? [], off = g.filter((x) => x.min === null), on = g.filter((x) => x.min !== null);
-    return { ...n, espn: String(n.espn), team: String(n.team), nick: /Trail Blazers$/.test(club) ? "Trail Blazers" : club.split(" ").pop(), worth: worth.get(`${n.name}|${n.abbr}`) ?? 0, last: on.length ? on[on.length - 1].night : "", missed: off.length, off: record(off), on: record(on), also: spells(past.filter((p) => p.pid === n.pid), wrong(n.c)) };
+    return { ...n, espn: String(n.espn), team: String(n.team), nick: /Trail Blazers$/.test(club) ? "Trail Blazers" : club.split(" ").pop(), worth: worth.get(`${n.name}|${n.abbr}`) ?? 0, last: on.length ? on[on.length - 1].night : "", missed: off.length, ...(moved.has(String(n.espn)) ? { moved: true } : {}), off: record(off), on: record(on), also: spells(past.filter((p) => p.pid === n.pid), wrong(n.c)) };
   }).sort((a, b) => b.worth - a.worth || a.name.localeCompare(b.name)) };
 }
 
@@ -86,7 +89,7 @@ function groupNames(backs: string[]): string[] {
 }
 function card(m: HurtMan, b: string, visitor: boolean): string {
   const line = (k: string, v: string) => `<div class="hk"><span>${k}</span><b>${v}</b></div>`, said = `${m.c ?? ""}`.trim(), span = (s: Spell) => `${cap(s.what)}, ${day(s.from)}${s.to > s.from ? ` to ${s.to.slice(0, 7) === s.from.slice(0, 7) ? +s.to.slice(8) : day(s.to)}` : ""}`;
-  return `<div class="ht">${poster({ pid: m.pid, team: m.team }, 72, true, true)}<p><b>${typo(cap(wrong(m.c))) || "No reason given"}</b><br>${esc(m.nick)}</p></div>${line("Back", b)}${line("Last played", m.last ? day(m.last) : "Not yet this season")}${line("Missed", m.missed ? `${m.missed} game${m.missed > 1 ? "s" : ""} this season` : "No games yet")}${m.missed >= SOME ? line(`${esc(m.nick)} without him`, `${m.off}${m.last ? `<i>${m.on} with him</i>` : ""}`) : ""}${m.also.length ? `<div class="hx"><span>Also hurt this season</span>${m.also.map((s) => `<p>${typo(span(s))}</p>`).join("")}</div>` : ""}${said && m.ra ? (visitor ? line("Latest report", day(ny(m.ra))) : `<div class="hx"><span>Latest report, ${day(ny(m.ra))}</span><p>${typo(said)}</p></div>`) : ""}<div class="na"><a class="btn" href="${playerHref(m.espn)}">His page</a><a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the latest on ${m.name}'s injury?`)}">Ask about it</a></div>`;
+  return `<div class="ht">${poster({ pid: m.pid, team: m.team }, 72, true, true)}<p><b>${typo(cap(wrong(m.c))) || "No reason given"}</b><br>${esc(m.nick)}</p></div>${line("Back", b)}${line("Last played", m.last ? day(m.last) : m.moved ? `Not yet for the ${esc(m.nick)}` : "Not yet this season")}${line("Missed", m.missed ? `${m.missed} game${m.missed > 1 ? "s" : ""} ${m.moved ? `with the ${esc(m.nick)}` : "this season"}` : "No games yet")}${m.missed >= SOME ? line(`${esc(m.nick)} without him`, `${m.off}${m.last ? `<i>${m.on} with him</i>` : ""}`) : ""}${m.also.length ? `<div class="hx"><span>Also hurt this season</span>${m.also.map((s) => `<p>${typo(span(s))}</p>`).join("")}</div>` : ""}${said && m.ra ? (visitor ? line("Latest report", day(ny(m.ra))) : `<div class="hx"><span>Latest report, ${day(ny(m.ra))}</span><p>${typo(said)}</p></div>`) : ""}<div class="na"><a class="btn" href="${playerHref(m.espn)}">His page</a><a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the latest on ${m.name}'s injury?`)}">Ask about it</a></div>`;
 }
 export function renderHurt(d: HurtList | null, now: Date, visitor: boolean): string {
   const top = `${back("/news", "News")}<h1>Everyone who’s hurt</h1>`; if (!d) return `${top}<p class="sub">The injury report hasn’t loaded yet. Try again in a few minutes.</p>`;
