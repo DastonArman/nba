@@ -670,7 +670,7 @@
    "tests": ["scripts/security-test.mjs"],
    "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Looks the same. Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit."
+   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit."
   },
   {
    "id": "admin",

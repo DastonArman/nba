@@ -30,13 +30,14 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 
 ## Still open, and known
 
-- **A very large flood.** Cloudflare absorbs attacks on the network. A big enough crowd of real-looking page views would still add to its bill, and nothing here caps that.
+- **A very large flood.** Cloudflare absorbs attacks on the network. A big enough crowd of real-looking page views would still add to its bill, about $30 for 100 million of them. Only a Workers spending limit on the account caps that, and reaching it stops the site too.
+- **Passwords are hashed 100,000 times,** the most Workers allow, against the 600,000 OWASP asks for. Guessing on the site is stopped by the counters; a stolen copy of the database would be easier to crack than it should be. Long passwords now, passkeys next.
 - **The counters in `src/door.ts` are rough.** They are kept per Cloudflare location. That is enough against a script, not against a large botnet. Anything that costs money has an exact counter as well.
 - **One key for all programs.** `INGEST_TOKEN` opens every machine route, so whoever holds it can write to the library. Splitting it into narrower keys is next.
 - **An old cookie copied before it was swapped** works until its owner next visits, and never after January 20 2027.
 - **Passwords only.** No passkeys yet for the two of us.
 - **Inline styles are allowed.** They can't run code; they could change how a page looks if escaping failed.
-- **A stolen, unlocked phone** is signed in. Changing the password from any other device ends it.
+- **A stolen, unlocked phone** is signed in, but can't change a password without knowing the one in use. Changing it from any other device ends the phone's sign-in.
 
 ## If something looks wrong
 

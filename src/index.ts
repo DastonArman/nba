@@ -14,7 +14,7 @@ import { linkTick } from "./kblinks";
 import { namesTick } from "./namelist";
 import { itemPage } from "./transcript";
 import { usageDigestTick } from "./kbusage";
-import { USERS, checkLogin, endSession, hasPassword, network, renewed, safeEqual, sessionUser, setPassword, startSession, whoMark } from "./auth";
+import { TOO_MANY, USERS, checkLogin, endSession, hasPassword, network, renewed, safeEqual, sessionUser, setPassword, startSession, whoMark } from "./auth";
 import { crossSite, seal, tooFast, wrongDoor } from "./door";
 import { calibrateTick, tasteTick } from "./answerrun";
 import { briefPage, briefTick } from "./brief";
@@ -292,7 +292,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     const user = await sessionUser(req, env);
-    if (!user) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)); if (wait) return wait; }
+    if (!user) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)); if (wait) return (req.headers.get("accept") ?? "").includes("text/html") ? emptyPage("One moment", `<h1>One moment</h1><p class="sub">That was a lot of pages at once. Try again in a minute.</p>`, 429) : wait; }
     if (url.pathname === "/api/phone") return phoneRoute(req, env, user?.id ?? null); // before the visitor rules: a sign-in page can break too
     if (!user && (await visitorsOpen(env, url))) return visitorRoutes(req, env, ctx, url);
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
@@ -322,6 +322,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 });
       const target = String(f.get("for") ?? ""), pw = String(f.get("pw") ?? "");
       if (target !== user.id && user.id !== "daston") return new Response("forbidden", { status: 403 });
+      const mine = await checkLogin(env, req, user.id, String(f.get("now") ?? "")); // an unlocked phone is not enough to take the account over
+      if (!mine.ok) return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent(mine.reason === TOO_MANY ? TOO_MANY : "That isn’t your password now. Nothing was changed.") } });
       try { await setPassword(env, target, pw); } catch (e) { return new Response(null, { status: 302, headers: { location: "/account?m=" + encodeURIComponent(String(e).replace("Error: ", "")) } }); }
       // a new password ends that person's older sessions, so whoever changed their own gets a fresh one here
       return new Response(null, { status: 302, headers: [["location", "/account?m=" + encodeURIComponent("Saved.")], ...(target === user.id ? set(await startSession(req, env, "home", target)) : [])] });

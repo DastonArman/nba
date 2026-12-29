@@ -57,7 +57,9 @@ await setPw("daston", "second-pass-2");
 ok(!(await signedIn(old)), "old session ends when the password changes");
 ok(await signedIn(dee), "the other person stays signed in");
 const fresh = await login("daston", "second-pass-2", "198.51.100.7"); ok(!!fresh && await signedIn(fresh), "new password gives a working session");
-const own = await form("/account/password", { for: "daston", pw: "third-pass-33" }, "198.51.100.7", { cookie: fresh });
+for (const f of [{ for: "daston", pw: "taken-over-1" }, { for: "deanna", now: "a guess", pw: "taken-over-1" }]) await form("/account/password", f, "198.51.100.7", { cookie: fresh });
+ok(await signedIn(fresh) && await signedIn(dee) && !(await login("daston", "taken-over-1", "198.51.100.7")), "without the password in use, a signed-in phone changes nobody's");
+const own = await form("/account/password", { for: "daston", now: "second-pass-2", pw: "third-pass-33" }, "198.51.100.7", { cookie: fresh });
 ok(await signedIn(cookieOf(own)), "changing your own password keeps this browser signed in");
 // 5. signing out ends the sign-in itself, so a cookie copied earlier is dead too
 const mine2 = await login("deanna", "deanna-pass-1", "198.51.100.7"), other = await login("deanna", "deanna-pass-1", "198.51.100.7");

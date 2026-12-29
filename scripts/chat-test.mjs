@@ -158,5 +158,5 @@ const bud = await (await fetch(`${BASE}/api/chat/budget`, { headers: { cookie: d
 const ex = await (await fetch(`${BASE}/api/chat/export?limit=2`, { headers: { authorization: `Bearer ${INGEST}` } })).json(); ok(ex.length === 2 && ex[0].trace, "export route returns full traces for the quality loop");
 // account page: Daston can set Deanna's password, Deanna cannot set his
 ok((await post("/account/password", { for: "daston", pw: "hackhack123" }, nCookie, "application/x-www-form-urlencoded")).status === 403, "Deanna cannot change Daston's password");
-ok((await post("/account/password", { for: "deanna", pw: "newpass-0001" }, dCookie, "application/x-www-form-urlencoded")).status === 302 && !!(await login("deanna", "newpass-0001")), "Daston can set Deanna's password");
+ok((await post("/account/password", { for: "deanna", now: "daston-pass-1", pw: "newpass-0001" }, dCookie, "application/x-www-form-urlencoded")).status === 302 && !!(await login("deanna", "newpass-0001")), "Daston can set Deanna's password");
 mock.close(); process.exit(fails ? 1 : 0);
