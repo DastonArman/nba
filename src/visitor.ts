@@ -205,8 +205,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const sv = path.match(/^\/stats\/(teams|players|awards)$/); if (sv) return asVisitor(await viewPage(env, sv[1]));
   const aw = path.match(/^\/award\/(\w{3,6})$/); if (aw) return asVisitor(await awardPage(env, aw[1]));
   if (path === "/rankings") return Response.redirect(new URL("/stats/teams", url).href, 302);
-  const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1]));
-  const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1]));
+  const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1], undefined, true));
+  const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1], undefined, true));
   const pr = path.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return asVisitor(await pairPage(env, pr[1], pr[2]));
   if (path === "/stats/with") return asVisitor(await withPage(env));
   if (path === "/with") return Response.redirect(new URL("/stats/with", url).href, 302);

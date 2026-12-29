@@ -1,0 +1,40 @@
+/**
+ * One hurt player's card: what is wrong, when he may be back, games missed, his team's record without him and the newest report with its date. A tap on an injured player opens it anywhere on the site
+ * (his ask, Dec 29 2026: "making injured players tappable to see their injury info", then his pick "That player" over everyone hurt in the game).
+ * Nothing says that a name can be tapped: "I don't want it to be too noisy with those dashed line underlines everywhere" (the same day). A name crossed out or with a question mark already looks different.
+ * The men and their numbers are src/hurtlist.ts's; this file only draws. A man who is out and not on that list (rest, a trade) stays plain text.
+ */
+import { normBare } from "../stats/src/links";
+import { hurtIs } from "./hurt";
+import { playerHref } from "./links";
+import { backOn, type HurtNote } from "./newshurt";
+import { poster } from "./playerart";
+import { esc, opens } from "./ui";
+
+/** An injury he had earlier this season, as far as we kept the report. */
+export interface Spell { what: string; from: string; to: string }
+export interface HurtMan extends HurtNote { /** his team's short name */ nick: string; worth: number; /** the last night he played, "" when not this season */ last: string; missed: number; /** he played for another team earlier this season: the games here are this team's only */ moved?: boolean; /** his team's record without him and with him */ off: string; on: string; also: Spell[] }
+/** The words a page uses: a contusion is a bruise. */
+export const wrong = (c: string | null, lc?: string | null) => hurtIs(c, lc).replace(/\bcontusion\b/i, "bruise").replace(/ reasons$/, "");
+export const ny = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+export const typo = (s: string) => esc(s).replace(/(^|[\s(])&quot;/g, "$1“").replace(/&quot;/g, "”").replace(/&#39;/g, "’");
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+export const day = (d: string) => new Date(`${/^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : d}T12:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+/** A record in fewer games than this says nothing (as on News). */
+const SOME = 4;
+/** `here` = the page is his own, so there is no button to it. `news` = the story about him, on News (HTML). */
+interface Extra { here?: boolean; news?: { why: string; link: string } }
+export function hurtCard(m: HurtMan, now: Date, visitor: boolean, extra: Extra = {}): string {
+  const line = (k: string, v: string) => `<div class="hk"><span>${k}</span><b>${v}</b></div>`, said = `${m.c ?? ""}`.trim(), span = (s: Spell) => `${cap(s.what)}, ${day(s.from)}${s.to > s.from ? ` to ${s.to.slice(0, 7) === s.from.slice(0, 7) ? +s.to.slice(8) : day(s.to)}` : ""}`;
+  return `<div class="hch">${poster({ pid: m.pid, team: m.team }, 72, true, true)}<p><b>${typo(cap(wrong(m.c, m.lc))) || "No reason given"}</b><br>${esc(m.nick)}</p></div>${extra.news?.why ? `<p class="hwhy">${extra.news.why}</p>` : ""}${line("Back", backOn(m, now))}${line("Last played", m.last ? day(m.last) : m.moved ? `Not yet for the ${esc(m.nick)}` : "Not yet this season")}${line("Missed", m.missed ? `${m.missed} game${m.missed > 1 ? "s" : ""} ${m.moved ? `with the ${esc(m.nick)}` : "this season"}` : "No games yet")}${m.missed >= SOME ? line(`${esc(m.nick)} without him`, `${m.off}${m.last ? `<i>${m.on} with him</i>` : ""}`) : ""}${m.also.length ? `<div class="hsay"><span>Also hurt this season</span>${m.also.map((s) => `<p>${typo(span(s))}</p>`).join("")}</div>` : ""}${said && m.ra ? (visitor ? line("Latest report", day(ny(m.ra))) : `<div class="hsay"><span>Latest report, ${day(ny(m.ra))}</span><p>${typo(said)}</p></div>`) : ""}<div class="na">${extra.news?.link ?? ""}${extra.here ? "" : `<a class="btn${extra.news?.link ? " ghost" : ""}" href="${playerHref(m.espn)}">His page</a>`}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the latest on ${m.name}'s injury?`)}">Ask about it</a></div>`;
+}
+
+/** Makes `label` (HTML) the button that opens a man's card, by player_id or by name; a man we have no injury for comes back as he was. */
+export type HurtTap = (who: number | string | undefined, label: string, cls?: string, extra?: Extra) => string;
+export function hurtTap(men: HurtMan[], now: Date, visitor: boolean): HurtTap {
+  const by = new Map<number | string, HurtMan>(men.flatMap((m) => [[m.pid, m], [normBare(m.name), m]] as const));
+  return (who, label, cls = "ij", extra) => { const m = who === undefined ? undefined : by.get(typeof who === "string" ? normBare(who) : who); return m ? opens(cls, label, typo(m.name), hurtCard(m, now, visitor, extra)) : label; };
+}
+/** `.ij` = the name as a button that looks like the text it was. `:before` is the part a thumb can hit; the words lie over it, so on two lines of names each name still opens its own card. */
+export const HURT_CARD_CSS = `.ij{all:unset;box-sizing:border-box;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent}.ij:before{content:"";position:absolute;z-index:1;inset:-5px -4px}.ij>*{position:relative;z-index:2}.ij:active{opacity:.55}.ij:focus-visible{outline:3px solid #2f6bff}/* a row that opens a page and holds such a button: the link (.rowgo) lies under it, over everything else */.hasgo{position:relative}.rowgo{position:absolute;inset:0}.hasgo:has(.rowgo:active){opacity:.55}.hasgo:has(.going){opacity:.55}#sheet .hwhy{font-size:16px;margin:0 0 12px;max-width:none}
+.hch{display:flex;gap:16px;align-items:center;margin-bottom:12px}#sheet .hch p{margin:0;color:var(--mut);font-size:16px}#sheet .hch b{color:var(--fg);font-size:18px}.hk{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--line);padding:11px 0}.hk span,.hsay span{color:var(--mut)}.hk b{font-weight:600;text-align:right}.hk i{display:block;font-style:normal;font-weight:400;color:var(--mut)}.hsay{border-top:1px solid var(--line);padding:11px 0}#sheet .hsay p{font-size:16px;line-height:1.42;margin:3px 0 0;max-width:none}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}`;

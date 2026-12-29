@@ -12,6 +12,8 @@ import { availOf } from "./livepack";
 import { caught } from "./log";
 import { HEADS, METRIC, NAME_CSS, nameTap, PLAYER } from "./statnames";
 import { teamHref } from "./links";
+import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
+import { hurtOn } from "./hurtlist";
 import { MATES_CSS, matesTable, SHOTS_CSS, shotsTable } from "./pairpage";
 import { matesOf, readPairs, shotsAround, type Beside, type Help } from "./pairs";
 import { OVER_CSS, OVER_JS, seasonTable, trends, type CareerStat, type GameStat } from "./overtime";
@@ -27,7 +29,7 @@ import type { ShotMap } from "../stats/src/shotmap";
 type Night = BoxGame & { line: Line };
 export interface PlayerView {
   pid: number; name: string; team: { id: string; abbr: string; nick: string } | null; games: Night[]; /** his team's games since he last played */ missed: number;
-  status: { word: string; out: boolean } | null; part: string; shots: { map: ShotMap; through: string } | null;
+  status: { word: string; out: boolean } | null; part: string; /** opens his injury card */ hurt?: HurtTap; shots: { map: ShotMap; through: string } | null;
   /** 1998-09-02 */ born?: string | null; /** DARKO by season, this one as of its last daily read: [DPM, offense, defense] */ darko?: Record<string, [number, number, number]>;
   season: string; /** every season he has played, oldest first */ seasons: { y: string; m: SeasonMarks }[]; cuts: Cuts; /** him beside each big teammate */ mates?: Beside[]; /** where his teammates shoot from with and without him */ around?: Help | null;
 }
@@ -107,7 +109,7 @@ const KS = [["pts", "points"], ["reb", "rebounds"], ["ast", "assists"]] as const
 export function renderPlayer(v: PlayerView): string {
   const n = v.games.length, m = v.seasons.find((s) => s.y === v.season)?.m, [first, ...rest] = v.name.split(" "), c = heroColors(v.team?.id), hurt = v.status ? `${v.status.word}${v.part ? `, ${v.part}` : ""}` : "";
   const each = (k: (typeof KS)[number][0]) => (m?.s[k] ? Math.round(m.s[k]![0]) : n ? Math.round(avg(v.games.map((g) => g.line[k]))) : null), line = KS.flatMap(([k, w]) => { const x = each(k); return x == null ? [] : [[x, x === 1 ? w.slice(0, -1) : w] as const]; });
-  const under = `${hurt ? `<span class="hu">${esc(hurt)}</span>` : ""}${line.length ? `<span class="pg">Per game</span>${line.map(([x, w]) => `<span class="rw"><b>${x}</b> ${w}</span>`).join("")}` : ""}`, corner = v.team ? `<a class="co" href="${teamHref(v.team.abbr)}"><span>${esc(v.team.nick)}<i aria-hidden="true"></i></span></a>` : `<span class="co">No team</span>`;
+  const under = `${hurt ? (v.hurt ?? ((_, x) => x))(v.pid, `<span class="hu">${esc(hurt)}</span>`, "ij", { here: true }) : ""}${line.length ? `<span class="pg">Per game</span>${line.map(([x, w]) => `<span class="rw"><b>${x}</b> ${w}</span>`).join("")}` : ""}`, corner = v.team ? `<a class="co" href="${teamHref(v.team.abbr)}"><span>${esc(v.team.nick)}<i aria-hidden="true"></i></span></a>` : `<span class="co">No team</span>`;
   const art = hasPoster(v.pid) ? standing(v.pid, c.jersey, 262) : "", signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(1)}`, on = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const e = m?.epm, places = e ? `${three([[e.tot.place, "EPM", signed(e.tot.v)], [e.off.place, "Off. EPM", signed(e.off.v)], [e.def.place, "Def. EPM", signed(e.def.v)]], e.of)}<p class="note">Out of ${e.of} players with regular minutes${/^\d{4}-\d\d-\d\d$/.test(e.asOf) ? `, ${on(e.asOf)}` : ""}. EPM is the points his team gains per 100 possessions with him instead of an average player.</p>` : "";
   const l = m?.regular ? goodAndBad(m) : null, mark = (x: [MarkKey, number][]) => x.map(([k, p]) => [nameTap(PLAYER[k], real(k, m!.s[k]!)), pctMark(p)] as [string, string]);
@@ -119,8 +121,8 @@ export function renderPlayer(v: PlayerView): string {
   return `${top({ team: v.team?.id ?? null, title: rest.length ? [first, rest.join(" ")] : [first], name: v.name, right: each("pts") != null ? `${line[0].join(" ")} a game` : "", under, corner, art, cls: "one", href: "/" })}
 ${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.shots ? `<h2 class="big">${esc(shotTitle(shortName(v.name), v.shots.map))}</h2>${shotChart(v.shots.map)}<p class="note">${shotSub(v.shots.through)}</p>` : ""}${matesTable(v.mates ?? [])}${shotsTable(v.around ?? null, v.season)}${table}${trends(careerStats(v, c.back, rated), v.seasons.map((s) => ({ y: s.y, gp: s.m.gp, age: ageIn(v.born, s.y) })), gameStats(v, c.back), v.games)}`;
 }
-export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + NAME_CSS + MATES_CSS + SHOTS_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: `${POSTER_JS}${OVER_JS}${v.shots?.map.spots ? `${CHART_JS}touchCharts(document)` : ""}` });
-export async function playerPage(env: Env, espnId: string, now = new Date()): Promise<Response> {
-  const v = await playerView(env, espnId, now);
+export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + HURT_CARD_CSS + OVER_CSS + NAME_CSS + MATES_CSS + SHOTS_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: `${POSTER_JS}${OVER_JS}${v.shots?.map.spots ? `${CHART_JS}touchCharts(document)` : ""}` });
+export async function playerPage(env: Env, espnId: string, now = new Date(), visitor = false): Promise<Response> {
+  const v = await playerView(env, espnId, now); if (v?.status && v.team) v.hurt = hurtTap((await hurtOn(env, [v.team.id]).catch(caught("player page injury"))) ?? [], now, visitor);
   return v ? playerHtml(v) : emptyPage("Not found", `${nav("none")}<h1>We don’t know this player</h1><p class="sub">Find him on his team’s page, or type his name in <a href="/stats">Stats</a>.</p>`);
 }

@@ -2,6 +2,7 @@
  * "Who's hurt" on the News page (his pick "Sorted", Dec 29 2026): each hurt player in the news, when he is back, and his team's record without him.
  * Half of an ordinary night's stories are injuries, and all a fan asks of them is who is back when. The injury report answers that, so no model is asked.
  */
+import type { HurtMan } from "./hurtcard";
 import type { TeamNight } from "./gamelog";
 import { plain } from "./bigstories";
 import { onlyTraded } from "./hurt";
@@ -9,7 +10,7 @@ import type { TeamsNow } from "./teamsnow";
 
 /** One line of the injury report (`injury_latest`), with who he is. */
 export interface HurtNote { pid: number; espn: string; name: string; abbr: string; team: string; status: string; c: string | null; lc: string | null; ra: string | null }
-export interface HurtRow { pid: number; espn: string; name: string; team: string; back: string; /** what is wrong with him, `hurtShort`; missing or "" when the report doesn't say */ what?: string; /** his team's record without him, "" when he has missed too few games */ rec: string; /** and with him, beside it (his pick, Dec 29 2026: a record alone doesn't say whether it is unusual) */ on?: string; /** the story it came from, when there is one */ story?: number }
+export interface HurtRow { /** the rest of his injury, for his card (src/hurtcard.ts) */ man?: HurtMan; pid: number; espn: string; name: string; team: string; back: string; /** what is wrong with him, `hurtShort`; missing or "" when the report doesn't say */ what?: string; /** his team's record without him, "" when he has missed too few games */ rec: string; /** and with him, beside it (his pick, Dec 29 2026: a record alone doesn't say whether it is unusual) */ on?: string; /** the story it came from, when there is one */ story?: number }
 
 const DAY = 86400_000, DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], N = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const num = (s: string) => (/^\d+$/.test(s) ? +s : N.indexOf(s.toLowerCase())), NUM = `(\\d+|${N.slice(1).join("|")})`, cap = (s: string) => s[0].toUpperCase() + s.slice(1);

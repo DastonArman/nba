@@ -101,7 +101,7 @@ const today: Today = { picks: new Map([["2", { score: 80, pick: true, reason: "S
 const bh = renderBoard(rows, "20261219", Date.parse("2026-12-19T20:00:00Z"), today, new Map(), "daston");
 // the home team is the second name in every stacked list and on a game's page, and the small print agrees (Daston, Dec 28 2026: "Shouldn't home team be on bottom?")
 { const all = rows.map((r) => ({ ...r, state: "pre" as const }));
-  const early = renderBoard(all, "20261219", 0, today, new Map(), "daston"), two = [...early.matchAll(/<div class="pg[^>]*data-g="(\d+)".*?<\/a>/g)].map((m) => { const r = rows.find((x) => x.id === m[1])!, t = [...m[0].matchAll(/<b>([^<]+)<\/b>/g)].map((x) => x[1]); return t.length === 2 && t[1] === nick(r.home) && t[0] === nick(r.away); });
+  const early = renderBoard(all, "20261219", 0, today, new Map(), "daston"), two = early.split('<div class="pg').slice(1).map((m) => { const r = rows.find((x) => x.id === m.match(/data-g="(\d+)"/)![1])!, t = [...m.split('class="tap"')[0].matchAll(/<b>([^<]+)<\/b>/g)].map((x) => x[1]); return t.length === 2 && t[1] === nick(r.home) && t[0] === nick(r.away); });
   ok(two.length === rows.length && two.every(Boolean), `the home team is on the bottom (${two})`); }
 ok(bh.includes("<h1>Lion’s NBA</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
 { const at = (id: string) => bh.indexOf(`href="/game/${id}"`), h = (t: string) => bh.indexOf(`<h2 class="gh">${t}</h2>`); ok(h("Watch") < at("2") && at("2") < h("Going as expected") && h("Going as expected") < at("3") && at("3") < at("1") && at("1") < h("Also later") && h("Also later") < at("4"), "once a game is on: what to watch, then the rest with games on now first, then what else is later"); }

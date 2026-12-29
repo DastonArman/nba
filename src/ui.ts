@@ -84,7 +84,7 @@ const shut=()=>{if(bye||!s.open)return;if(matchMedia("(prefers-reduced-motion:re
 s.addEventListener("close",()=>{clearTimeout(bye);bye=0;s.classList.remove("bye")});s.addEventListener("cancel",e=>{e.preventDefault();shut()});
 // the page behind stays where it is: a card too short to scroll would hand the drag on to it
 s.addEventListener("touchmove",e=>{if(e.touches.length<2&&(s.scrollHeight<=s.clientHeight||e.touches[0].clientY<s.getBoundingClientRect().top))e.preventDefault()},{passive:false});
-document.addEventListener("click",e=>{const b=e.target.closest("[data-sheet]");if(b){const t=b.nextElementSibling;if(t?.localName!=="template")return;body.replaceChildren(t.content.cloneNode(true));s.setAttribute("aria-label",body.querySelector("h3")?.textContent||"");s.showModal();s.scrollTop=0}else if(e.target===s)shut()});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-sheet]");if(b){const t=b.nextElementSibling;if(t?.localName!=="template")return;body.replaceChildren(t.content.cloneNode(true));s.setAttribute("aria-label",body.querySelector("h3")?.textContent||"");if(!s.open)s.showModal();s.scrollTop=0}else if(e.target===s)shut()});
 const g=s.firstElementChild;g.addEventListener("click",()=>{if(!s.style.transform)shut()});g.addEventListener("pointerdown",e=>{y=e.clientY;g.setPointerCapture(e.pointerId);s.style.transition="none"});g.addEventListener("pointermove",e=>{if(y!==null)s.style.transform="translateY("+Math.max(0,e.clientY-y)+"px)"});
 const up=e=>{if(y===null)return;const d=e.clientY-y;y=null;s.style.transition="";s.style.transform="";if(d>60)shut()};g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up)}`;
 /** A button and the card it opens. `card` is HTML. */

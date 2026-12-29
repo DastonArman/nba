@@ -3,6 +3,7 @@
  * Code builds the evidence (src/livepack.ts), a model writes the sentences (Haiku 5.5, or Terra when jobs_settings `pregame_writer` = terra), code checks each line against the evidence and drops what doesn't hold.
  * Built the first time someone opens that game, then saved and kept right until tip: freshenTick.
  */
+import type { HurtTap } from "./hurtcard";
 import { once } from "./once";
 import { inShort, shortName } from "./shortnames";
 import type { Env } from "./ingest";
@@ -219,26 +220,26 @@ const day = (d: string) => new Date(d.slice(0, 10) + "T12:00:00Z").toLocaleDateS
 const row = (tag: string, html: string, call?: string | null) => `<tr><td class="k">${esc(tag)}${call ? `<em>${esc(call)}</em>` : ""}</td><td>${html}</td></tr>`;
 
 /** One line a team: tonight's absences first, then the doubtful ones, then those out for a long time. Written by code from ESPN's report, never by the model. */
-function outLine(out: OutRow[], s: S): string {
-  const mine = out.filter((o) => o.side === s && o.regular && o.avail !== "probable"), name = (o: OutRow) => `${esc(shortName(o.name))}${o.what ? ` (${esc(o.what)})` : ""}`;
+function outLine(out: OutRow[], s: S, tap: HurtTap = (_, x) => x): string {
+  const mine = out.filter((o) => o.side === s && o.regular && o.avail !== "probable"), name = (o: OutRow) => tap(o.name, `${esc(shortName(o.name))}${o.what ? ` (${esc(o.what)})` : ""}`);
   const part = (label: string, f: (o: OutRow) => boolean) => { const xs = mine.filter(f); return xs.length ? `<b>${label}:</b> ${xs.map(name).join(", ")}.` : ""; };
   return [part("Out", (o) => o.avail === "out" && o.since === "new"), part("Doubtful", (o) => o.avail === "doubtful"), part("Questionable", (o) => o.avail === "questionable"), part("No word yet for tonight", (o) => o.avail === "unclear"), part("Out most of the season", (o) => o.avail === "out" && o.since === "long")].filter(Boolean).join(" ") || "No regulars out or in doubt.";
 }
 /** Both teams' absences as table rows: the one place a page says who is out. */
-const outRows = (out: OutRow[], g: { away: Side; home: Side }) => table((["away", "home"] as const).map((s) => row("", `<b>${esc(g[s].abbr)}</b> ${outLine(out, s)}`)).join(""));
+const outRows = (out: OutRow[], g: { away: Side; home: Side }, tap?: HurtTap) => table((["away", "home"] as const).map((s) => row("", `<b>${esc(g[s].abbr)}</b> ${outLine(out, s, tap)}`)).join(""));
 const table = (rows: string) => (rows ? `<div class="why"><table>${rows}</table></div>` : ""), sec = (t: string, html: string) => (html ? `<div class="sec">${t}</div>${html}` : "");
 /** The list with pictures and what it does to each team's rank (src/injurycost.ts), before tip only. Null = the words above. */
 export type Costs = (out: OutRow[]) => string | null;
-const outPart = (out: OutRow[], g: { away: Side; home: Side }, costs?: Costs) => { const c = costs?.(out); return c ? sec("Who’s out", c) : sec("Who’s out", outRows(out, g)); };
+const outPart = (out: OutRow[], g: { away: Side; home: Side }, costs?: Costs, tap?: HurtTap) => { const c = costs?.(out); return c ? sec("Who’s out", c) : sec("Who’s out", outRows(out, g, tap)); };
 /** The same list for a game with no read yet. */
-export async function whosOut(env: Env, g: { away: Side; home: Side }, now = new Date(), costs?: Costs): Promise<string> {
+export async function whosOut(env: Env, g: { away: Side; home: Side }, now = new Date(), costs?: Costs, tap?: HurtTap): Promise<string> {
   if (!env.STATS_DB) return "";
   const { out } = await buildPack(qOf(env.STATS_DB), qOf(env.DB), { away: packSide(g.away), home: packSide(g.home) }, now, { paperOnly: true });
-  return outPart(out, g, costs);
+  return outPart(out, g, costs, tap);
 }
 /** The read cut into the pieces a game's page puts under its tabs before tip (src/live.ts). Safe HTML, "" for a piece it hasn't got. */
 export interface ReadParts { /** plain text */ verdict: string; season: string; out: string; watch: string; players: string; foot: string }
-export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitors see who said it and where, not the words or the link */ bare = false, costs?: Costs, /** the game has questions (src/gameplan.ts), which take the place of the points to watch */ asked = false): ReadParts | null {
+export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitors see who said it and where, not the words or the link */ bare = false, costs?: Costs, /** the game has questions (src/gameplan.ts), which take the place of the points to watch */ asked = false, /** opens an injured player's card */ tap?: HurtTap): ReadParts | null {
   const old = (r as unknown as OldRead)?.v === 2 ? (r as unknown as OldRead) : null;
   if (r?.v !== 3 && !old) return null;
   if (old) return { verdict: "", season: sec("This season", table(old.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join(""))), out: "", watch: sec("What to watch", table(old.storylines.map((x) => row("", esc(x))).join(""))), players: sec("Players to watch", table(old.players.map((x) => row("", `<b>${esc(x.name)}:</b> ${esc(x.text)}`)).join(""))), foot: "" };
@@ -249,15 +250,15 @@ export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitor
   return {
     verdict: called(r.verdict ?? ""),
     season: sec("This season", table(r.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${say(x.text)}`)).join(""))),
-    out: outPart(r.out, g, costs),
+    out: outPart(r.out, g, costs, tap),
     watch: sec("What to watch", table((asked ? [] : r.watch).map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)).join(""))),
     players: sec("Players to watch", table(r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x) => row("", `<b>${esc(x.name)} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}${x.call ? ` <em>${esc(x.call)}</em>` : ""}`)).join(""))), // whatever a saved read holds, a man listed out above never gets a line about his night
     foot: `${takes}${late ? `<p class="src">${late[0].toUpperCase()}${late.slice(1)}.</p>` : ""}`,
   };
 }
 /** The whole read in one piece: the card on a game's page once it has started. */
-export function renderRead(r: PreRead, g: { away: Side; home: Side }, bare = false, costs?: Costs, asked = false): string {
-  const p = readParts(r, g, bare, costs, asked); return p ? `${p.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${p.season}${p.out}${p.watch}${p.players}${p.foot}` : "";
+export function renderRead(r: PreRead, g: { away: Side; home: Side }, bare = false, costs?: Costs, asked = false, tap?: HurtTap): string {
+  const p = readParts(r, g, bare, costs, asked, tap); return p ? `${p.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${p.season}${p.out}${p.watch}${p.players}${p.foot}` : "";
 }
 export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}
 #sheet .pv{font-size:22px;font-weight:700;line-height:1.24;letter-spacing:-.02em;margin:0;max-width:none;color:var(--fg);text-wrap:pretty}.why td>em{font-style:normal;background:var(--pale);color:var(--fg);font-weight:600;font-size:14px;padding:1px 6px;border-radius:4px;white-space:nowrap}`;

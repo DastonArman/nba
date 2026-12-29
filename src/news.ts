@@ -19,7 +19,8 @@ import { caught } from "./log";
 import { drawPic, gamePic, playerFact, type Pic } from "./newspic";
 import { linesFor, textOf, writeLines, type Line, type Told } from "./newslines";
 import { hurtShort } from "./hurt";
-import { countHurt } from "./hurtlist";
+import { HURT_CARD_CSS, hurtTap } from "./hurtcard";
+import { countHurt, hurtOn } from "./hurtlist";
 import { backOn, pickHurt, soonest, without, withHim, type HurtNote, type HurtRow } from "./newshurt";
 import { playerHref } from "./links";
 import { hasPoster, poster } from "./playerart";
@@ -147,6 +148,7 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News & {
       let got = kept.get(n.pid); if (!got) { const g = await teamNights(qk, seasonOf(now), n.espn, n.abbr).catch(caught("news record")) ?? [], rec = without(g); got = { rec, on: rec ? withHim(g) : undefined }; }
       hurt.push({ pid: n.pid, espn: n.espn, name: n.name, team: n.team, back: backOn(n, now), what: hurtShort(n.c, n.lc, 16), rec: got.rec, ...(got.on ? { on: got.on } : {}), ...(story ? { story } : {}) });
     }
+    const men = (await hurtOn(env, hurt.map((h) => h.team)).catch(caught("news injury cards"))) ?? []; for (const h of hurt) h.man = men.find((m) => m.pid === h.pid);
     hurt.sort((a, b) => soonest(a.back, now) - soonest(b.back, now));
   }
   const top = rows.slice(0, DRAWN), faces = facesFor(top.map((r) => ({ pic: r.pic, pid: pidOf(r) }))), want = faces.filter((x) => x !== null);
@@ -203,8 +205,9 @@ const when = (at: string) => new Date(at).toLocaleString("en-US", { weekday: "lo
 /** The line of numbers as a sentence: a record needs its team, because it follows our own words. */
 const factOf = (r: NewsRow) => (r.fact ? typo(/^\d/.test(r.fact) && r.team ? `The ${r.team} are ${r.fact.replace(", ", " and ")}.` : `${r.fact}.`) : "");
 /** What a story opens. */
+const articleOf = (r: NewsRow) => (r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">Read the article</a>` : "");
 function cardOf(r: NewsRow, visitor: boolean): string {
-  const link = r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">Read the article</a>` : "";
+  const link = articleOf(r);
   return `${r.why ? `<p>${whyOf(r)}</p>` : ""}${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}<p class="src">${when(r.at)}${r.link || r.was ? `, from ${esc(r.source)}` : ""}</p><div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.head ?? r.title}`)}">Ask about it</a></div>`;
 }
 /** One story: the big one (`h`, its heading) or a row of a list. */
@@ -214,9 +217,12 @@ function row(r: NewsRow, visitor: boolean, h?: "h1"): string {
   const face = h ? `${head}${pic}${why}` : `<span class="nx">${head}${why}</span>${pic}`, attr = `data-at="${Date.parse(r.at)}" data-s="${r.size}"`, tap = r.game ? `<a class="${cls}" href="/game/${esc(r.game)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r, visitor));
   return h ? `<div class="lead">${tap}</div>` : `<li class="ns" ${attr}>${tap}</li>`;
 }
-function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, all = 0): string {
+function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, now: Date, all = 0): string {
+  const tap = hurtTap(hurt.flatMap((h) => h.man ?? []), now, visitor);
   const line = (h: HurtRow) => {
     const s = rows.find((r) => r.id === h.story), inside = `${poster({ pid: h.pid, team: h.team }, 40, true, true)}<b>${typo(h.name)}${h.what ? `<small>${typo(h.what[0].toUpperCase() + h.what.slice(1))}</small>` : ""}</b><span>${esc(h.back)}</span><i>${h.rec}${h.rec && h.on ? `<small>${h.on} with</small>` : ""}</i>`;
+    // the injury first, whoever he is; a story about him adds its line and its article
+    if (h.man) return `<li>${tap(h.pid, inside, "hr", s && { news: { why: `<b>${headOf(s)}</b>${whyOf(s) && `<br>${whyOf(s)}`}`, link: articleOf(s) } })}</li>`;
     return `<li>${s ? opens("hr", inside, headOf(s), cardOf(s, visitor)) : `<a class="hr" href="${playerHref(h.espn)}">${inside}</a>`}</li>`;
   };
   return hurt.length ? `<section id="hu"><h2 class="hs">Who’s hurt</h2><div class="hh"><span>Back</span><i>Without him</i></div><ul class="nl">${hurt.map(line).join("")}</ul>${all ? `<a class="er" href="/hurt"><span>Everyone who’s hurt<u>${all}</u></span></a>` : ""}</section>` : "";
@@ -231,7 +237,7 @@ export function renderNews(d: News, now: Date, visitor: boolean, brief: Partial<
   const rest = all.filter((r) => r !== first && !listed.has(r.id)), under = brief.top && first ? [{ ...first, size: TOP - 1 }, ...rest] : rest, big = brief.big ? `<li class="ns" data-at="${brief.big.at}" data-s="${TOP}"><a class="nr" href="${esc(brief.big.href)}"><span class="nx"><span class="nh">${typo(brief.big.head)}</span>${brief.big.why ? `<span class="nf">${typo(brief.big.why)}</span>` : ""}</span></a></li>` : "";
   const items = big + under.map((r) => row(r, visitor)).join(""), list = items ? `<ul class="nl" id="nl">${items}</ul>` : "";
   return `${brief.top ? `${brief.top}${brief.missed ?? ""}<h2 class="hs">What happened</h2>` : first ? "" : "<h1>News</h1>"}${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
-${!brief.top && first ? row(first, visitor, "h1") : ""}${list || (first ? "" : `<p>No NBA stories in the last three days.</p>`)}${table(hurt, d.rows, visitor, d.all)}${brief.top ? "" : brief.missed ?? ""}${said(d.quotes ?? [])}`;
+${!brief.top && first ? row(first, visitor, "h1") : ""}${list || (first ? "" : `<p>No NBA stories in the last three days.</p>`)}${table(hurt, d.rows, visitor, now, d.all)}${brief.top ? "" : brief.missed ?? ""}${said(d.quotes ?? [])}`;
 }
 /** Above any story's size, so catching up never moves the page's first story down. */
 const TOP = 1000;
@@ -253,5 +259,5 @@ const JS = `{const L=document.getElementById("nl");try{const n=Date.now(),v=JSON
 if(from){document.querySelectorAll(".mb[data-at]").forEach(a=>{a.hidden=+a.dataset.at<=from});document.querySelectorAll(".ns[data-at]").forEach(s=>s.classList.toggle("old",+s.dataset.at<=from));
 if(L){const S=[...L.children],old=s=>s.classList.contains("old");if(!S.every(old))L.replaceChildren(...S.filter(s=>!old(s)).sort((a,b)=>b.dataset.s-a.dataset.s||b.dataset.at-a.dataset.at),...S.filter(old));else S.forEach(s=>s.classList.remove("old"))}}}catch(e){}}`;
 
-export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>): Response => page("News", `${nav("news")}${renderNews(d, now, visitor, brief)}`, { css: BRIEF_NEWS_CSS + CSS + PRESS_CSS + (brief?.css ?? ""), script: JS });
+export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>): Response => page("News", `${nav("news")}${renderNews(d, now, visitor, brief)}`, { css: BRIEF_NEWS_CSS + HURT_CARD_CSS + CSS + PRESS_CSS + (brief?.css ?? ""), script: JS });
 export const newsPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => { const [d, brief] = await Promise.all([savedNews(env), briefNews(env, now)]); return newsHtml(d, now, visitor, brief); };
