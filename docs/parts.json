@@ -809,6 +809,21 @@
    "proof": "Read the last week's score (69% of 263 checks, against a bar of 90). 52 of its 81 failures asked for a stats source by name in the text, which Daston doesn't want on the site, and some asked for a sample size beside \"18-for-36\". Both fixed. It had never led to a fix before."
   },
   {
+   "id": "phone-reports",
+   "name": "What breaks or is slow on a phone, reported to the alarm emails",
+   "kind": "safety",
+   "state": "meets",
+   "checked": "2026-12-29",
+   "bar": 1,
+   "daston": [{"day": "2026-12-29", "words": "All four (card)", "about": "phone errors to the alarm emails, with three other checks"}],
+   "proof": "In Chromium and Safari's engine: a script error, a rejected promise and a slow page each arrive once, and lost signal does not. A stranger's report can't put its own words in an alarm, and all of them together are one email a week.",
+   "estimates": [{"what": "1 second is the line for a slow page (SLOW_MS), set before any time from a real phone", "since": "2026-12-29"}],
+   "next": "After a week of real times in page_times, set the line for a slow page from them.",
+   "files": ["src/phone.ts"],
+   "pages": ["/api/phone"],
+   "tests": ["scripts/phone-test.ts", "scripts/app-check.mjs", "guard/scripts/watch-test.mjs"]
+  },
+  {
    "id": "page-checks",
    "name": "Checks that catch a broken page before he does: taps, moves, overlaps and pictures on every pull request, also in Safari's engine",
    "kind": "safety",

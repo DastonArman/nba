@@ -45,8 +45,11 @@ m = await tick(); ok("the same error three times is one line", m.length === 1 &&
 await post("/tail", { events: [ev({ outcome: "exception", exceptions: [{ name: "TypeError", message: "x is not a function", timestamp: 0 }] }), ev({ outcome: "exceededMemory" })] });
 m = await tick(); ok("crashes are mailed at once", /2 new problems/.test(m[0]?.subject), JSON.stringify(m));
 ok("and only once", (await tick()).length === 0);
+await post("/tail", { events: [ev({ logs: [log("On a phone, /game: TypeError: x is undefined\nat 7:120, version abc")] })] });
+m = await tick(); ok("a script error on his phone is mailed the first time, with where it was", m.length === 1 && m[0].subject === "NBA site: A page broke on a phone. /game: TypeError: x is undefined" && /at 7:120/.test(m[0].text), JSON.stringify(m));
+await post("/tail", { events: [ev({ logs: [log("On a phone, /game: TypeError: x is undefined\nat 9:9, version def")] })] }); ok("and the same one isn't mailed again", (await tick()).length === 0);
 for (let i = 0; i < 50; i++) await post("/tail", { events: [ev({ logs: [log("cron score:", `Error: job ${i} timed out`)] })] });
-ok("a repeating error does not fill the storage", (await r2.list({ prefix: "errors/" })).objects.length <= 5);
+ok("a repeating error does not fill the storage", (await r2.list({ prefix: "errors/" })).objects.length <= 7);
 await post("/tail", { events: [ev({ outcome: "canceled" }), ev({ outcome: "ok" })] }); ok("a visitor closing the page is not an error", (await tick()).length === 0);
 
 let mon = t; while (new Date(mon).getUTCDay() !== 1 || dayOf(mon) === dayOf(t)) mon += D; t = Date.parse(dayOf(mon) + "T14:05:00Z"); await site(); await backup(dayOf(t));

@@ -24,6 +24,7 @@ import { sharedRun } from "./share";
 import { answerRoutes, askRoute } from "./asking";
 import { gameAskRoute } from "./gameask";
 import { visitorRoutes, visitorsOpen } from "./visitor";
+import { phoneRoute } from "./phone";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
@@ -270,6 +271,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     const user = await sessionUser(req, env);
+    if (url.pathname === "/api/phone") return phoneRoute(req, env, user?.id ?? null); // before the visitor rules: a sign-in page can break too
     if (!user && (await visitorsOpen(env, url))) return visitorRoutes(req, env, ctx, url);
     if (!user) return url.pathname.startsWith("/api/") ? new Response("unauthorized", { status: 401 }) : loginPage();
 

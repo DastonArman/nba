@@ -39,6 +39,9 @@ export const APP_CSS = `main:focus{outline:0}#nosig{margin:0 -18px 14px;padding:
 [data-go=in]::view-transition-old(root){animation-name:off-l}[data-go=in]::view-transition-new(root){animation-name:on-r}[data-go=out]::view-transition-old(root){animation-name:off-r;z-index:1}[data-go=out]::view-transition-new(root){animation-name:on-l}
 @keyframes on-r{from{transform:translateX(100%)}}@keyframes off-l{to{transform:translateX(-30%);filter:brightness(.88)}}@keyframes on-l{from{transform:translateX(-30%);filter:brightness(.88)}}@keyframes off-r{to{transform:translateX(100%)}}`;
 
+/** `timed(url, ms)` keeps how long a page took to open; the times are sent together when the app is put away (src/phone.ts). */
+const TIMES_JS = `const times=[],timed=(u,ms)=>{if(ms<2e4&&times.length<40)times.push([u.split("?")[0],Math.round(ms)])},sendTimes=()=>{if(times.length)navigator.sendBeacon?.("/api/phone",JSON.stringify({times:times.splice(0)}))};`;
+
 /** `data-off` = tried again by itself, as soon as there is a signal. */
 export const NO_LOAD_WORDS = `<h1>Couldn’t load this page</h1><p class="sub" data-off>Check your signal.</p><p><button type="button">Try again</button></p>`;
 /** What going back shows with no signal. It is sent with every page, because it can't be fetched then. */
@@ -48,7 +51,7 @@ export const SEEN_AT = `const seenAt=(p,at)=>{const d=new Date(at),n=new Date(),
 export const APP_JS = `const app=(()=>{const D=document,H=history,INSIDE=${INSIDE},KEEP=${JSON.stringify(KEEP)},bar=D.querySelector(".nav"),mine=D.querySelector("meta[name=build]").content;${SEEN_AT}
 const at=u=>{const x=new URL(u,location.href);return(x.pathname==="/games"?"/":x.pathname)+x.search},id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const view=(d,u)=>({url:at(u),main:d.querySelector("main"),css:d.querySelector("style[data-page]"),title:d.title,on:[...d.querySelectorAll(".tabs a")].findIndex(a=>a.className==="on"),keys:new Set(),hooks:[],timers:[],y:0,left:0,code:null});
-let cur=view(D,location.href),seq=0,ctrl=null,ready=null,mineBack=false,hid=0;const kept=[cur];
+${TIMES_JS}let cur=view(D,location.href),seq=0,ctrl=null,ready=null,mineBack=false,hid=0,away=0;const kept=[cur];
 const mark=i=>[...bar.querySelectorAll("a")].forEach((a,j)=>{a.className=i===j?"on":"";i===j?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current")});
 const drop=v=>{v.hooks.forEach(h=>h.t.removeEventListener(h.type,h.g));v.timers.forEach(clearInterval);const i=kept.indexOf(v);if(i>=0)kept.splice(i,1)};
 const fire=(v,type)=>v.hooks.forEach(h=>{if(h.t===window&&h.type===type)h.fn(new Event(type))});
@@ -65,7 +68,7 @@ if(o.how==="push")H.pushState({k,prev:cur.url},"",u);else if(o.how==="replace")H
 const swap=()=>{K.style.background="";const old=cur;if(old!==v){fire(old,"pagehide");old.left=Date.now();old.y=scrollY;D.getElementById("sheet")?.close();old.main.replaceWith(v.main);old.css.replaceWith(v.css);if(o.how!=="push")old.keys.delete(k)}
 v.keys.add(k);cur=v;const i=kept.indexOf(v);if(i>=0)kept.splice(i,1);kept.push(v);if(o.fresh&&old!==v&&old.url===v.url)drop(old);while(kept.length>8)drop(kept[0]);
 D.title=v.title;mark(v.on);scrollTo(0,o.y??v.y);if(!o.quiet){v.main.tabIndex=-1;v.main.focus({preventScroll:true})}
-if(v.code!==null){const s=D.createElement("script");s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow")};
+if(v.code!==null){const s=D.createElement("script");s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow");if(o.tap)requestAnimationFrame(()=>{if(o.away===away&&!D.getElementById("nosig"))timed(v.url,performance.now()-o.tap)})};
 const calm=!o.dir||!D.startViewTransition||matchMedia("(prefers-reduced-motion:reduce)").matches;if(calm)return swap();
 const slide=()=>{D.documentElement.dataset.go=o.dir;if(o.how==="pop")hold();const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
 if(!K.offsetHeight)return slide();const was=shade();K.style.background=topOf(v);if(shade()===was)return slide();if(o.how==="pop")hold();const w=setTimeout(()=>{due=null;slide()},100);due=()=>{clearTimeout(w);due=null;swap()}};
@@ -88,7 +91,8 @@ if("serviceWorker"in navigator)addEventListener("load",()=>{const S=navigator.se
 const tab=u=>kept.findLast(v=>v.url===u&&v!==cur&&KEEP[u]&&Date.now()-v.left<KEEP[u]*6e4);
 // going to a place: a tab comes back the way it was left, everything else is fetched
 const open=(href,dir,a)=>{const u=new URL(href,location.href),url=at(u);if(url===cur.url)return go(u,{how:"replace",fresh:true});const v=!u.hash&&tab(url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);return show(v,{how:"push",dir})}// what was tapped stays pressed until its page is there
-if(a)a.classList.add("going");go(u,{how:"push",dir}).finally(()=>{if(a)setTimeout(()=>a.classList.remove("going"),300)})};
+if(a)a.classList.add("going");// from the tap until the page is drawn; not counted when the app was put away in between, or when there was no signal
+go(u,{how:"push",dir,tap:performance.now(),away}).finally(()=>{if(a)setTimeout(()=>a.classList.remove("going"),300)})};
 const linkOf=e=>{const a=e.target.closest?.("a[href]");if(!a||a.target||a.hasAttribute("download")||a.origin!==location.origin||!INSIDE.test(a.pathname))return null;return a};
 const inBar=a=>a.closest(".nav")||a.classList.contains("back");
 // "auto", though the scrolling is done here: with "manual" an iPhone shows a white page under a swipe back whenever the two pages are scrolled differently (WebKit's ViewGestureControllerIOS drops its picture of the page)
@@ -106,7 +110,7 @@ addEventListener("popstate",e=>{flush();const url=at(location.href),k=e.state&&e
 const v=kept.find(v=>v.keys.has(k)&&v.url===url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);if(v!==cur)show(v,{how:"pop",key:k,dir})}else{hold();go(location.href,{how:"pop",key:k,dir})}});
 const keep=()=>{try{sessionStorage.setItem("y:"+(H.state&&H.state.k),String(Math.round(scrollY)))}catch(e){}};addEventListener("pagehide",keep);
 // an app left in the background for a while opens on what is true now, without anyone refreshing it
-D.addEventListener("visibilitychange",()=>{if(D.hidden){hid=Date.now();keep();return}if(hid&&Date.now()-hid>6e5&&/^\\/(news|brief(\\/off)?)?$/.test(cur.url)&&!D.querySelector("dialog[open]"))go(cur.url,{how:"replace",fresh:true,quiet:true,y:scrollY});hid=0});
+D.addEventListener("visibilitychange",()=>{if(D.hidden){hid=Date.now();away++;keep();sendTimes();return}if(hid&&Date.now()-hid>6e5&&/^\\/(news|brief(\\/off)?)?$/.test(cur.url)&&!D.querySelector("dialog[open]"))go(cur.url,{how:"replace",fresh:true,quiet:true,y:scrollY});hid=0});
 /** true while a kept page holds words someone typed or an answer being written: a reload would lose them */
 const busy=()=>kept.some(v=>[...v.main.querySelectorAll("textarea,#box input,#box .one")].some(t=>t.value||t.className==="one")||[...v.main.querySelectorAll(".stat:not(.warn)")].some(s=>s.textContent));
 return{run,busy,line}})();`;
