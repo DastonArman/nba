@@ -241,7 +241,7 @@ export interface ReadParts { /** plain text */ verdict: string; season: string; 
 export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitors see who said it and where, not the words or the link */ bare = false, costs?: Costs, /** the game has questions (src/gameplan.ts), which take the place of the points to watch */ asked = false): ReadParts | null {
   const old = (r as unknown as OldRead)?.v === 2 ? (r as unknown as OldRead) : null;
   if (r?.v !== 3 && !old) return null;
-  if (old) return { verdict: "", season: sec("This season", table(old.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join(""))), out: "", watch: sec("What to watch", table(old.storylines.map((x) => row("", esc(x))).join(""))), players: sec("Players to watch", table(old.players.map((x) => row("", `<b>${esc(shortName(x.name))}:</b> ${esc(x.text)}`)).join(""))), foot: "" };
+  if (old) return { verdict: "", season: sec("This season", table(old.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join(""))), out: "", watch: sec("What to watch", table(old.storylines.map((x) => row("", esc(x))).join(""))), players: sec("Players to watch", table(old.players.map((x) => row("", `<b>${esc(x.name)}:</b> ${esc(x.text)}`)).join(""))), foot: "" };
   const all = [...r.out, ...r.regulars, ...r.players].map((x) => x.name), called = (t: string) => inShort(t, all), say = (t: string) => esc(called(t)); // the model writes last names, the page says what fans say
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
@@ -251,7 +251,7 @@ export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitor
     season: sec("This season", table(r.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${say(x.text)}`)).join(""))),
     out: outPart(r.out, g, costs),
     watch: sec("What to watch", table((asked ? [] : r.watch).map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)).join(""))),
-    players: sec("Players to watch", table(r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x) => row("", `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}${x.call ? ` <em>${esc(x.call)}</em>` : ""}`)).join(""))), // whatever a saved read holds, a man listed out above never gets a line about his night
+    players: sec("Players to watch", table(r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x) => row("", `<b>${esc(x.name)} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}${x.call ? ` <em>${esc(x.call)}</em>` : ""}`)).join(""))), // whatever a saved read holds, a man listed out above never gets a line about his night
     foot: `${takes}${late ? `<p class="src">${late[0].toUpperCase()}${late.slice(1)}.</p>` : ""}`,
   };
 }
