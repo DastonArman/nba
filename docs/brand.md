@@ -51,7 +51,7 @@ No yellow: Deanna laughed at the yellow bars, and he picked soft gray for the la
 
 | Kind | Looks like |
 | --- | --- |
-| A percentile | **97th**, on soft orange in the best fifth and soft blue in the worst, plain between. One line above the first one says what it means |
+| A percentile | **97th**, on a pastel: blue is low, orange is high, the lighter steps lie between, and an average one is plain. One line above the first one says what it means |
 | A place | **#8**, colored the same way. #1 is always best |
 | A real number | plain ink with its unit: 28 points, 38%, +5.9. On a color only where the color says how it compares: a game’s unusual numbers, two teammates, a team’s seasons, EPM, his teammates’ shots |
 

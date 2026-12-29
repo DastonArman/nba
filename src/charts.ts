@@ -189,12 +189,13 @@ export const TREND_CSS = `.ls.tr{margin:0}.tr text{paint-order:stroke;stroke:#ff
 export const HEAT = ["#8db9e4", "#cfe1f3", "#e6e9ee", "#fbd9bd", "#f5a469"];
 export const percentColor = (p: number) => HEAT[Math.max(0, Math.min(4, Math.floor(p / 20)))];
 /**
- * THE ONE PLACE for the color behind a number, on every page: soft blue for the worst fifth, soft orange for the best fifth, nothing between them, so plain means normal.
- * His pick "Only high and low" over four pastel steps and over colored numbers without a box, Dec 29 2026, after "I do want to maybe iterate on the intensity of our color coding color itself so the site isn't too much to look at,
+ * THE ONE PLACE for the color behind a number, on every page: four pastel steps, 20 percentile points each, and nothing behind the middle fifth, so plain means average.
+ * His pick "Pastel" (Dec 29 2026, over color on the best and worst fifth only, and over colored numbers without a box), after "I do want to maybe iterate on the intensity of our color coding color itself so the site isn't too much to look at,
  * I don't want to make our site just a wall of dark color or whatever haha". Change it here and it changes everywhere.
  */
-export const KEY_COLORS = { good: "#f8bb8c", bad: "#a9cbec" };
-const behind = (p: number) => (p < 20 ? ` style="background:${KEY_COLORS.bad};color:#0c1220"` : p >= 80 ? ` style="background:${KEY_COLORS.good};color:#0c1220"` : "");
+const BEHIND = ["#8db9e4", "#d6e6f5", "", "#fde0c8", "#f5a469"];
+export const KEY_COLORS = { good: BEHIND[4], bad: BEHIND[0] };
+const behind = (p: number) => { const c = BEHIND[Math.max(0, Math.min(4, Math.floor(p / 20)))]; return c ? ` style="background:${c};color:#0c1220"` : ""; };
 /**
  * Three kinds of number, three looks, everywhere (Daston, Dec 29 2026: "How can we be more clear when someone sees a number it is a percentile or absolute value?").
  * A percentile is always "97th" on its color (his pick over "Top 3%" and a circle). A place is always "#8" on its color (`placeMark`). A real number is plain ink with its unit,
