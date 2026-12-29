@@ -17,6 +17,8 @@ import { MOTION_CSS, MOTION_JS } from "./motion";
 import { LEAD_SPAN, inksOf, nick, ROWS_CSS, wholeGame } from "./rows";
 import { planHtml, readPlan, PLAN_CSS } from "./gameplan";
 import { COST_CSS, costRows } from "./injurycost";
+import { STEP_CSS, stepLine } from "./pairpage";
+import { readPairs, stepsUp } from "./pairs";
 import { readNow } from "./teamsnow";
 import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, readParts, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
@@ -698,12 +700,12 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   const asks = readPlan(env.DB, id).catch(caught("game plan"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
   if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan) }; }
-  const absent = readNow(env, now).catch(caught("game page absences"));
+  const absent = readNow(env, now).catch(caught("game page absences")); const pairs = readPairs(env, now).catch(caught("game page pairs"));
   if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
   try {
     const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
-    const [st, teams] = await Promise.all([read, absent]), side = (s: "away" | "home") => ({ id: g[s].id, abbr: g[s].abbr, name: nick(g[s]) }), before = g.state === "pre", has = st?.status === "ok" && st.read ? st.read : null;
-    const costs: Costs | undefined = before && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out) : undefined; // once it starts the list is just who isn't playing
+    const [st, teams, duos] = await Promise.all([read, absent, pairs]), side = (s: "away" | "home") => ({ id: g[s].id, abbr: g[s].abbr, name: nick(g[s]) }), before = g.state === "pre", has = st?.status === "ok" && st.read ? st.read : null;
+    const costs: Costs | undefined = before && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out, (abbr, men) => (duos ? stepLine(stepsUp(duos, String(g[g.away.abbr === abbr ? "away" : "home"].id), men.map((m) => ({ name: m.name, out: m.avail === "out" || m.avail === "doubtful" })))) : "")) : undefined; // once it starts the list is just who isn't playing
     const plan = planHtml(await asks, g, before ? st?.read?.out : []); let note = "";
     if (has) note = "";
     else if ((st?.status === "building" || st?.status === "queued") && now.getTime() / 1000 - st.at < BUILD_S) note = WRITING;
@@ -764,5 +766,5 @@ export function gameLink(g: Pick<LiveGame, "home" | "away" | "state" | "start">,
 }
 export async function gamePage(env: Env, id: string, opts: GameOpts = {}) {
   const { html: frag, g } = await gameView(env, id, opts), q = opts.peek ? "?story=1" : "";
-  return page(g ? `${g.away.short} vs ${g.home.short}` : "Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${livePart(frag)}</div>`, { link: g && gameLink(g, opts.now ?? new Date()), css: LIVE_CSS + READ_CSS + COST_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
+  return page(g ? `${g.away.short} vs ${g.home.short}` : "Game", `${nav("games")}<div id="live" data-src="/api/live/game/${esc(id)}${q}">${livePart(frag)}</div>`, { link: g && gameLink(g, opts.now ?? new Date()), css: LIVE_CSS + READ_CSS + COST_CSS + STEP_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 }

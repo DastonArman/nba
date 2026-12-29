@@ -10,6 +10,8 @@ import { nextFor, nextTick, type Coming } from "../src/nextgame";
 import { gameStats, goodAndBad, playerPage, playerView, renderPlayer } from "../src/playerpage";
 import { artPath, heroColors } from "../src/playerart";
 import { beside, part, statusOf } from "../src/posterpage";
+import { pairPage } from "../src/pairpage";
+import type { Pairs } from "../src/pairs";
 import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../src/teampage";
 import { placeMark, pctMark } from "../src/charts";
 import { placeOf, teamNumbers } from "../stats/src/teamnums";
@@ -40,6 +42,7 @@ const SAID: [string, string, string, string, string, string, string][] = [
 const COMING: Coming[] = [{ id: "401910230", start: "2026-12-31T00:00Z", home: "DET", away: "NO", homeNick: "Pistons", awayNick: "Pelicans" }, { id: "401910231", start: "2026-12-31T01:30Z", home: "SAC", away: "DAL", homeNick: "Kings", awayNick: "Mavs" }];
 const box = (v: number[]) => Object.fromEntries("fgm fga tpm tpa ftm fta oreb dreb to".split(" ").map((k, i) => [k, v[i]]));
 const HURT = JSON.parse(fs.readFileSync("scripts/fixtures/teams-now-dec28.json", "utf8")); for (const t of HURT.teams) for (const m of t.men) m.what = whatHurts(m.c);
+const PAIRS = JSON.parse(fs.readFileSync("scripts/fixtures/pairs-dec28.json", "utf8")) as Pairs;
 function world() {
   const s = new DatabaseSync(":memory:"), k = new DatabaseSync(":memory:"); for (const f of fs.readdirSync("stats/migrations").sort()) s.exec(fs.readFileSync("stats/migrations/" + f, "utf8"));
   k.exec(`CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE source_ratings (person TEXT, strength TEXT, rating TEXT);
@@ -62,6 +65,7 @@ function world() {
   const put = (key: string, v: unknown) => k.prepare("INSERT OR REPLACE INTO kb_report VALUES (?,?)").run(key, JSON.stringify(v));
   put("breaks:latest", JSON.parse(fs.readFileSync("scripts/fixtures/breaks-dec27.json", "utf8")));
   put("teams:now", { ...HURT, v: 2, at: now.toISOString(), season: "2026-27" });
+  put("pairs:latest", PAIRS);
   put("games:next", { at: now.toISOString(), games: COMING });
   put("stars:now", { at: now.toISOString(), report: null, teams: { 6: [113, 116].map((pid) => ({ pid })), 8: [143, 144, 159].map((pid) => ({ pid })) } });
   const rk = (abbr: string, name: string, record: string, place: number, byRecord: number, off: number, def: number) => ({ abbr, name, record, place, byRecord, off, def, rating: 0, moved: 0, color: ({ DET: "#1d428a", DAL: "#0064b1", SAC: "#5a2d81" } as Record<string, string>)[abbr] });
@@ -110,7 +114,8 @@ function world() {
   ok(dm.s.off![1] === 14 && dm.s.def![1] === 7 && (["ts", "tp", "omid", "blk", "ast"] as const).every((k) => dm.s[k]![1] === placeOf([...N.values()], N.get("DET")!, k)), "the season table and the three places agree", dm.s);
   ok(bw.best.map((x) => x.join()).join(" ") === "ast,4 othrees,4 tp,6" && bw.worst.map((x) => x.join()).join(" ") === "orimpct,25 rimpct,22" && HEADS.every((h) => T.includes(`<h2>${h}</h2>`)), "best and worst, none of them middling", bw);
   ok(!bw.best.concat(bw.worst).some(([k]) => ["ts", "ots", "tov", "otov", "oreb", "dreb", "ftr", "oftr"].includes(k)) && [...T.split('class="mx"')[1].split("</table>")[0].matchAll(/>(#\d+)</g)].map((x) => x[1]).join() === "#14,#4,#5,#13,#11,#9,#8,#2,#24,#29,#19,#24", "both ends say something else than the lists");
-  ok(T.includes(`<em>Out</em><small>Best stat: ${PLAYER.self[0]}</small>`) && T.includes(`Duncan Robinson<small>Best stat: ${PLAYER.tpm[0]}</small>`) && !/What experts say|without Cade|Last 5 games/.test(T), "who plays says what each man is best at");
+  ok(T.includes(`<em>Out</em><small>Best stat: ${PLAYER.self[0]}</small>`) && T.includes(`Duncan Robinson<small>Best stat: ${PLAYER.tpm[0]}</small>`) && !/What experts say|(?<!With and )without Cade|Last 5 games/.test(T), "who plays says what each man is best at");
+  ok(/<table class="gt men">[\s\S]*href="\/pair\/4432166-4433621"[\s\S]*By season/.test(T) && C.indexOf('class="wt"') < C.indexOf("By season") && C.includes('href="/pair/4432166-4433621"') && C.includes('href="/pair/4432166-3157465"') && !reed.includes('class="wt"'), "both pages lead to the pair, and a man without numbers has no table");
   const tg = teamGameStats(det, null), one = (await teamGames(qk, "2026-27", new Map(), "DET")).get("DET")!, every = (await teamGames(qk, "2026-27", new Map())).get("DET")!; ok(tg.length === 11 && tg.every((x) => x.trend.pts.length === det.games.length && /#\d+/.test(x.mark)) && one.length === every.length, "a team's last ten, placed among the other teams' seasons", tg.map((x) => [x.name, x.val]));
   ok(det.men.length > 9 && [...T.matchAll(/href="\/player\/(\d+)"/g)].every((m) => det.men.some((x) => x.espn === m[1])), "everyone named opens a page");
   ok(/4 players out or in doubt, led by Cade and Duren[\s\S]*NBA rank with everyone[\s\S]*NBA rank without them/.test(T) && T.indexOf('class="cb"') < T.indexOf("Strengths") && T.indexOf('class="cb"') > T.indexOf("by record"), "who is missing and what it does to their place, under the three places"); { const w = world(); w.k.exec("DELETE FROM kb_report WHERE key='teams:now'"); ok(!renderTeam((await teamView(w.env, "DET", now))!).includes('class="cb"'), "no fresh injury list: nothing is said"); }
@@ -143,14 +148,14 @@ function world() {
   for (const t of TEAMS) { const c = heroColors(t.id), [r, g, b] = [1, 3, 5].map((i) => parseInt(c.back.slice(i, i + 2), 16)); ok(cr(c.back, c.ink === "#fff" ? "#ffffff" : c.ink) >= 4.5, `${t.abbr}: words read on its color`, c); ok(cr(c.back, c.jersey) > 1.25, `${t.abbr}: the jersey shows`); ok(["BKN", "SA", "MEM", "WSH"].includes(t.abbr) || Math.max(r, g, b) - Math.min(r, g, b) > 30, `${t.abbr}: not gray`, c.back); }
   // the way in
   ok(INSIDE.test("/player/5041939") && INSIDE.test("/team/dal") && !INSIDE.test("/player/x"), "opens without a reload");
-  const go = async (p: string) => (await visitorRoutes(new Request("https://dastonarman.com" + p), w2.env, { waitUntil() {} } as any, new URL("https://dastonarman.com" + p))).status; ok((await go("/player/5041939")) === 200 && (await go("/team/det")) === 200, "a visitor may open both");
+  const go = async (p: string) => (await visitorRoutes(new Request("https://dastonarman.com" + p), w2.env, { waitUntil() {} } as any, new URL("https://dastonarman.com" + p))).status; ok((await go("/player/5041939")) === 200 && (await go("/team/det")) === 200 && (await go("/pair/3945274-4066457")) === 200, "a visitor may open all three");
 
   const at = process.argv.indexOf("--html");
   if (at > 0) {
     const dir = process.argv[at + 1], v = world().env, { env: old, s: os } = world(), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
     for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); // a career of 27 seasons, for the look only
     const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
-    for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, await pics(await r.text()));
+    for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)], ["pair", await pairPage(v, "3945274", "4066457", now)], ["pairfew", await pairPage(v, "3032977", "4066261", now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, await pics(await r.text()));
   }
   ok(beside("Shai Gilgeous-Alexander", "31 points a game") === '<span class="lg">31 points</span>' && beside("Alex Caruso", "9 points a game") === "<span>9 points a game</span>", "a long name is never cut in the bar", beside("Shai Gilgeous-Alexander", "31 points a game"));
   console.log(fails ? `${fails} of ${n} failed` : `pages: ${n} checks passed`); process.exit(fails ? 1 : 0);

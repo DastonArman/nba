@@ -48,11 +48,11 @@ const NOTE = "Ranks are our estimate, against the other 29 teams at full strengt
 
 interface CostSide { /** ESPN team id, for the pictures */ id: string; abbr: string; name: string }
 /** The game page's "Who's out" before tip. `out` is the read's own list: a regular on it whose loss costs nothing is still named. Null when the saved numbers don't cover the league; the page then keeps its list in words. */
-export function costRows(d: TeamsNow | null, g: { away: CostSide; home: CostSide }, out: OutRow[]): string | null {
+export function costRows(d: TeamsNow | null, g: { away: CostSide; home: CostSide }, out: OutRow[], /** who scores more without one of these men (src/pairs.ts), drawn */ steps: (abbr: string, missing: Absent[]) => string = () => ""): string | null {
   const sides = (["away", "home"] as const).map((s) => ({ s, t: d?.teams.find((t) => t.abbr === g[s].abbr) })); if (!d || sides.some((x) => !x.t || !placesNow(d, x.t.abbr))) return null;
   return sides.map(({ s, t }) => {
     const men: Man[] = t!.men.filter((m) => m.cost > 0).map((m) => ({ ...m, what: out.find((o) => o.side === s && o.name === m.name)?.what || m.what })), extra = out.filter((o) => o.side === s && o.regular && o.avail === "out" && !t!.men.some((m) => m.name === o.name)).map((o) => o.name);
-    return `<div class="co"><h4>${esc(g[s].name)}</h4>${missing(men, extra, g[s].id) || `<p class="wl">Nobody out</p>`}<div class="wk">${ranks(d, t!)}</div></div>`;
+    return `<div class="co"><h4>${esc(g[s].name)}</h4>${missing(men, extra, g[s].id) || `<p class="wl">Nobody out</p>`}${steps(t!.abbr, big(t!))}<div class="wk">${ranks(d, t!)}</div></div>`;
   }).join("") + `<p class="wl we">${NOTE}</p>`;
 }
 

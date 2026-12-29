@@ -51,6 +51,8 @@ export function heroColors(team: string | number | null | undefined): { back: st
   const [back, jersey] = MAIN[String(team ?? "")] ?? POSTER_COLORS[String(team ?? "")] ?? NO_TEAM;
   return { back, jersey, ink: onWhite(back) >= 4.5 ? "#fff" : "#0c1220" };
 }
+/** The small picture with nothing behind it, or the empty jersey until he is drawn: for someone standing in a scene in a list (src/pressquotes.ts). */
+export const cutout = (p: { pid: number | null | undefined }, jersey: string, size: number): string => `<svg viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${hasPoster(p.pid) ? drawn(p.pid!, jersey, false) : jerseyOnly(jersey)}</svg>`;
 /** The same picture drawn large, with nothing behind it: it stands on the block of color. `gray`: he is hurt (his pick over a faded one). "" when he has none. */
 export const standing = (pid: number | null | undefined, jersey: string, size: number, gray = false): string =>
   hasPoster(pid) ? `<svg class="st${gray ? " hurt" : ""}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${drawn(pid!, jersey, true)}</svg>` : "";

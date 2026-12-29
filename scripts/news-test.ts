@@ -1,4 +1,5 @@
 /** The News page: order, headlines, what a visitor may see. Stories are the real list of Dec 27 2026, 11:30 AM ET, article text cut short; who talked about each one is made up for the test. Run: npm run test:news. `--html <file>` also writes the page, for scripts/layout-check.mjs. */
+import { artPath, heroColors } from "../src/playerart";
 import * as fs from "fs";
 import { judge, sizeOf, type BigStory } from "../src/bigstories";
 import { ago, calm, freshAt, lead, facesFor, newsHtml, newsRows, overtake, wordsOn, renderNews, type Article } from "../src/news";
@@ -94,7 +95,9 @@ const drawn = renderNews({ ...d, rows: rows.map((r, i) => (i === 0 ? { ...r, pic
 ok(renderNews({ ...d, rows: [{ ...rows[0], game: null, title: "Stephen Curry to undergo MRI", people: ["Stephen Curry"] }] }, now, true).includes(">Steph to undergo MRI<"), "names are the ones fans use");
 ok(JSON.stringify(facesFor([{ pic: line, pid: 163 }, { pid: 401 }, { pid: 163 }, { pid: 401 }, { pid: 999999 }, { pid: null }])) === "[null,401,null,null,null,null]", "a story without a drawing gets its star's poster, once a page, and nothing for a player we haven't drawn");
 const face = renderNews({ ...d, rows: [{ ...rows[0], game: null, pic: { k: "face", pid: 401, team: "20" } }] }, now, true); ok(face.includes("/f/player-401-") && !face.includes("<p></p>"), "a poster needs no caption");
-const spoke = renderNews({ ...d, quotes: [{ ...quotes[0], face: { pid: 183, team: "10" } }, quotes[1]] }, now, true).split('id="qs"')[1]; ok((spoke.match(/<svg class="pl"/g) ?? []).length === 1 && (spoke.match(/two qf/g) ?? []).length === 1, "a quote has its speaker's poster, and one without a poster takes the whole width");
+const spoke = renderNews({ ...d, quotes: [{ ...quotes[0], face: { pid: 183, team: "10" } }, { ...quotes[1], face: { pid: 999999, team: "18" } }, { ...quotes[1], who: "Two Names" }] }, now, true).split('id="qs"')[1], seats = spoke.split("<li>").slice(1);
+ok(seats.length === 3 && seats[0].includes(artPath(183)) && seats[0].includes(heroColors("10").back) && !seats[1].includes("/f/") && seats[1].includes(heroColors("18").jersey) && seats[2].includes(heroColors(null).back) && !/undefined|null/.test(spoke), "a quote stands on its speaker's team color with his picture, his team's jersey until he is drawn, and no team's color when we don't know which player it is");
+ok(seats.every((x) => x.includes('class="mc"') && /<a [^>]*href="https:/.test(x)) && seats[0].includes("<q>What else am I gonna wear? I’m KD, I’mma wear KDs.</q>") && seats[0].includes("<b>Kevin Durant</b>"), "his words as he said them, his mics, his name, and the article a tap away");
 const brief = { top: '<section class="bn"><h1>One idea</h1></section>', more: "<section><h2>Smaller</h2></section>" }, whole = renderNews(d, now, true, brief);
 ok(["One idea", "The news", 'class="lead"', 'id="nl"', "Off the court", "Smaller", "What players said"].every((x, i, a) => whole.includes(x) && (!i || whole.indexOf(a[i - 1]) < whole.indexOf(x))) && !whole.includes('<h1 class="nh"') && open.includes('<h1 class="nh"'), "brief, the big story, the news, off the court, smaller points, quotes; without a brief the big story is the page's heading");
 let hurtRows: HurtRow[] = [];

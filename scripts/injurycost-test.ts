@@ -19,7 +19,7 @@ ok(placesNow({ ...D, teams: D.teams.slice(1) }, "GS") === null && costRows({ ...
 // a game's page
 const gs = rows("GS", "PHX"), s = plain(gs); console.log("  GS at PHX:", s);
 ok(/^GS Stephen Curry Knee[^#]* Jimmy Butler III Knee Also out: Moses Moody, De'Anthony Melton, Al Horford and Draymond Green NBA rank with everyone #10 NBA rank without them #28 PHX/.test(s), "who is out first, then the ranks, each with its words", s);
-ok(/PHX Dillon Brooks [^#]*Mark Williams [^#]*NBA rank with everyone #21 NBA rank without them #23/.test(s), "small absences still show who, and the Suns drop (Dec 28 it said #21 to #17: "How can a team be better WITH injuries ?")", s);
+ok(/PHX Dillon Brooks [^#]*Mark Williams [^#]*NBA rank with everyone #21 NBA rank without them #23/.test(s), "small absences still show who, and the Suns drop (Dec 28 it said #21 to #17: 'How can a team be better WITH injuries ?')", s);
 ok(!/→|\bpoints?\b|%|\b11\b/.test(s) && !/class="c[kr]"/.test(gs), "no points per player, no bars, no arrow (his words, Dec 29)", s);
 ok((gs.match(/<svg/g) ?? []).length === 4 && gs.includes("/f/player-163-"), "a picture for each man with his own row", (gs.match(/<svg/g) ?? []).length); ok(s.includes("our estimate, against the other 29 teams at full strength"), "it says it is an estimate");
 const old = costRows({ ...D, teams: D.teams.map((t) => ({ ...t, men: t.men.map(({ pid, ...m }) => m) })) }, g("GS", "PHX"), [])!; ok((old.match(/<svg/g) ?? []).length === 4 && !old.includes("/f/player-") && !/undefined/.test(old), "a list saved without ids shows team jerseys");

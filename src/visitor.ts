@@ -20,6 +20,7 @@ import { newsPage } from "./news";
 import { hurtPage } from "./hurtlist";
 import { playerPage } from "./playerpage";
 import { statsPage } from "./statspage";
+import { pairPage } from "./pairpage";
 import { teamPage } from "./teampage";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
@@ -138,6 +139,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/rankings") return Response.redirect(new URL("/stats", url).href, 302);
   const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1]));
   const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1]));
+  const pr = path.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return asVisitor(await pairPage(env, pr[1], pr[2]));
   if (path === "/news") return asVisitor(await newsPage(env, true));
   if (path === "/hurt") return asVisitor(await hurtPage(env, true));
   if (path === "/history") {
