@@ -1,7 +1,7 @@
 /**
  * /news: what a fan would have read on r/nba, without the junk (Daston, Dec 27 2026: "replace my browing r/nba for daily nba info").
  * His layout, "Side by side" (Dec 28 2026): this morning's brief read right here on top, then the news, then the brief's smaller points, then what players said.
- * On the left of a brief row stands its number; on the right of a story stands a small drawing, when one says something (src/newspic.ts).
+ * On the left of a brief row stands its number; on the right of a story stands a game's line or a star's poster, when there is one (src/newspic.ts).
  * Stories and their size come from bigStories. This file decides only the order (size, minus age), and which headline and link stand for a story.
  * No video list: a "Most watched on YouTube" group was live for a few minutes on Dec 27 2026 and he hated it ("just like highlights and jokes"). Views reward clips, not news.
  * A visitor gets headlines and links. The opening lines of an article are shown only to someone signed in: they are another site's words.
@@ -16,7 +16,7 @@ import { getSetting } from "./jobs";
 import { sourceLink } from "./kbnames";
 import { seasonOf } from "./live";
 import { caught } from "./log";
-import { drawPic, gamePic, picNote, playerPic, type Pic } from "./newspic";
+import { drawPic, gamePic, playerFact, type Pic } from "./newspic";
 import { hasPoster, poster } from "./playerart";
 import { normName } from "../stats/src/norm";
 import { todaysQuotes, type PlayerQuote } from "./pquotes";
@@ -36,7 +36,7 @@ const DRAWN = 8;
 const SMALL_NEWS = 25;
 
 export interface Article { id: number; title: string; body: string; url: string | null; at: string; source: string }
-export interface NewsRow { id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null }
+export interface NewsRow { id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null; /** one line under the headline: a record without him, minutes that fell */ fact?: string | null; /** the source's headline, when a newer injury report took its place (`overtake`) */ was?: string }
 
 /** Words that keep their capital even when an article never writes them mid-sentence. */
 const PROPER = /^(january|february|march|april|june|july|august|september|october|november|december|(mon|tues|wednes|thurs|fri|satur|sun)day|christmas|thanksgiving|all-star|east|west|eastern|western|american|european|olympics?|achilles|all-nba|i)$/i, PLACES = /\b(golden state|new york|new orleans|san antonio|san francisco|los angeles|las vegas|oklahoma city)\b/gi;
@@ -91,20 +91,32 @@ export async function teamTags(env: Env, now: Date) {
 export type Quoted = PlayerQuote & { face?: { pid: number; team: string | null } };
 export interface News { rows: NewsRow[]; checked: number | null; quotes?: Quoted[]; /** the last game report the drawings were made from */ drawn?: string }
 interface Known { key: string; name: string; kind: string; team: string; proof: string; /** his player_id in the stats database */ pid?: number | null }
-/** The drawing for one story, from saved game reports. A story's first name is who it is about. */
-async function picFor(env: Env, r: NewsRow, s: BigStory, names: Map<string, Known>, teams: Map<string, TeamTag>, now: Date): Promise<Pic | null> {
+/** The drawing or the line of numbers for one story, from saved game reports. A story's first name is who it is about. */
+async function picFor(env: Env, r: NewsRow, s: BigStory, names: Map<string, Known>, teams: Map<string, TeamTag>, now: Date): Promise<{ pic?: Pic | null; fact?: string | null }> {
   if (r.game) {
     const g = await env.DB.prepare("SELECT json_extract(facts, '$.home') home, json_extract(facts, '$.away') away, json_extract(facts, '$.why.diff') diff FROM game_reports WHERE event_id = ? AND status = 'ok'").bind(r.game).first<{ home: string; away: string; diff: string | null }>();
-    return g?.diff ? gamePic({ home: JSON.parse(g.home), away: JSON.parse(g.away), why: { diff: JSON.parse(g.diff) } as GameReport["why"] }, r.team) : null;
+    return { pic: g?.diff ? gamePic({ home: JSON.parse(g.home), away: JSON.parse(g.away), why: { diff: JSON.parse(g.diff) } as GameReport["why"] }, r.team) : null };
   }
-  const p = names.get(s.names[0] ?? ""), t = p && teams.get(p.team), espn = p?.proof.match(/^espn:(\d+)$/)?.[1]; if (!p || p.kind !== "person" || !t || !espn) return null;
+  const p = names.get(s.names[0] ?? ""), t = p && teams.get(p.team), espn = p?.proof.match(/^espn:(\d+)$/)?.[1]; if (!p || p.kind !== "person" || !t || !espn || r.people?.length !== 1) return {};
   const qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results;
-  return playerPic(s, shortName(p.name), t.color, await teamNights(qk, seasonOf(now), espn, t.abbr));
+  return { fact: playerFact(s, r.people.length, shortName(p.name), await teamNights(qk, seasonOf(now), espn, t.abbr)) };
 }
-/** Posters for stories without a drawing: only who the story is about, only stars we have drawn, and each man once a page, a drawing of his season or his game included. */
+/** Posters for stories without a drawing: only who the story is about, only stars we have drawn, and each man once a page, his game's line included. */
 export function facesFor(rows: { pic?: Pic | null; pid: number | null | undefined }[]): (number | null)[] {
   const seen = new Set(rows.flatMap((r) => (r.pic && r.pid != null ? [r.pid] : [])));
   return rows.map((r) => { if (r.pic || !hasPoster(r.pid) || seen.has(r.pid!)) return null; seen.add(r.pid!); return r.pid!; });
+}
+/** ESPN's newest note on a player, from the injury report (`injury_latest`, renewed all day). */
+export interface Note { pid: number; c: string | null; lc: string | null; ra: string | null }
+/**
+ * An injury story is replaced by a newer injury report on the same player: at 12:40 AM on Dec 29 2026 the page still said Curry was getting an MRI, five hours after the
+ * result was in our own database. Only a story about one player, because one man's report says nothing about the others.
+ */
+export function overtake(r: NewsRow, kind: string, n: Note | undefined): void {
+  if (kind !== "injury" || r.people?.length !== 1 || !n?.c || !n.ra || !(Date.parse(n.ra) > Date.parse(r.at))) return;
+  const said = plain(n.c).replace(/^The [\p{L}\d .'’]+? (?:announced|said|confirmed)(?: (?:on )?\p{Lu}\p{L}+day)? that /u, "").replace(/ \([^)]*\)/g, "").replace(/, (?:according to|per) .*$|, [^,]+ reports\.?$/, "").replace(/\.$/, "").trim();
+  if (!said) return;
+  Object.assign(r, { was: r.title, title: said[0].toUpperCase() + said.slice(1), what: plain(n.lc ?? ""), at: new Date(n.ra).toISOString(), link: null, source: "ESPN’s injury report" });
 }
 async function newsData(env: Env, now: Date, old: News | null): Promise<News> {
   const stories = await bigStories(env, new Date(+now - 10 * DAY), now, 0), ids = [...new Set(stories.flatMap((s) => s.itemIds))], keys = [...new Set(stories.flatMap((s) => s.names))];
@@ -117,10 +129,15 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News> {
     getSetting(env, "stories_report")]);
   const names = new Map(people.results.map((p) => [p.key, p])), by = new Map(stories.map((s) => [s.id, s]));
   const rows = newsRows(stories, new Map(items.results.map((i) => [i.id, i])), (ks) => ks.map((k) => teams.get(names.get(k)?.team ?? "")?.nick).find(Boolean) ?? null, now, (k) => { const n = names.get(k); return n && { name: n.name, person: n.kind === "person" }; });
-  // a drawing changes only when another game is saved, so the last ones are kept until then: working one out reads every report of the season
-  const same = !!old && !!drawn && old.drawn === drawn, had = new Map((same ? old.rows : []).filter((r) => r.pic !== undefined).map((r) => [`${r.id}|${r.title}`, r.pic?.k === "face" ? null : r.pic!]));
-  for (const r of rows.slice(0, DRAWN)) { const k = `${r.id}|${r.title}`; r.pic = had.has(k) ? had.get(k)! : (await picFor(env, r, by.get(r.id)!, names, teams, now).catch(caught("news drawing"))) ?? null; }
-  const top = rows.slice(0, DRAWN), faces = facesFor(top.map((r) => ({ pic: r.pic, pid: names.get(by.get(r.id)!.names[0] ?? "")?.pid }))), want = faces.filter((x) => x !== null);
+  // these change only when another game is saved, so the last ones are kept until then: working one out reads every report of the season
+  const same = !!old && !!drawn && old.drawn === drawn, had = new Map((same ? old.rows : []).filter((r) => r.fact !== undefined).map((r) => [`${r.id}|${r.was ?? r.title}`, { pic: r.pic?.k === "face" ? null : r.pic, fact: r.fact }]));
+  for (const r of rows.slice(0, DRAWN)) { const k = `${r.id}|${r.title}`; const x = had.get(k) ?? (await picFor(env, r, by.get(r.id)!, names, teams, now).catch(caught("news drawing"))) ?? {}; r.pic = x.pic ?? null; r.fact = x.fact ?? null; }
+  const pidOf = (r: NewsRow) => names.get(by.get(r.id)!.names[0] ?? "")?.pid, hurt = rows.filter((r) => by.get(r.id)!.kind === "injury" && pidOf(r) != null);
+  if (hurt.length && env.STATS_DB) {
+    const t = await env.STATS_DB.prepare("SELECT player_id pid, short_comment c, long_comment lc, reported_at ra FROM injury_latest WHERE player_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(hurt.map(pidOf))).all<Note>().catch(caught("news injuries"));
+    for (const r of hurt) overtake(r, "injury", t?.results.find((x) => x.pid === pidOf(r)));
+  }
+  const top = rows.slice(0, DRAWN), faces = facesFor(top.map((r) => ({ pic: r.pic, pid: pidOf(r) }))), want = faces.filter((x) => x !== null);
   if (want.length && env.STATS_DB) {
     // asked every time, not kept with the drawings: his colors follow a trade within minutes
     const t = await env.STATS_DB.prepare("SELECT player_id pid, team_espn_id team FROM players WHERE player_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(want)).all<{ pid: number; team: string | null }>().catch(caught("news posters"));
@@ -158,12 +175,12 @@ export function ago(at: string, now: Date): string {
 const list = (a: string[]) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 
 function row(r: NewsRow, now: Date, visitor: boolean): string {
-  const title = inShort(r.title, r.people ?? []), pic = r.pic ? `<span class="np">${drawPic(r.pic, `n${r.id}`)}</span>` : "";
-  const face = `<span class="nx"><span class="nm">${esc(r.team ?? "League")}, ${ago(r.at, now)}${r.rumor ? ", rumor" : ""}</span><span class="nh">${typo(title)}</span></span>${pic}`;
+  const title = inShort(r.title, r.people ?? []), art = r.pic ? drawPic(r.pic, `n${r.id}`) : "", pic = art && `<span class="np">${art}</span>`;
+  const face = `<span class="nx"><span class="nm">${esc(r.team ?? "League")}, ${ago(r.at, now)}${r.rumor ? ", rumor" : ""}</span><span class="nh">${typo(title)}</span>${r.fact ? `<span class="nf">${typo(r.fact)}</span>` : ""}</span>${pic}`;
   const attr = `data-c="${r.court}" data-at="${Date.parse(r.at)}" data-s="${r.size}"`, cls = pic ? "nr two" : "nr";
   if (r.game) return `<li class="ns" ${attr}><a class="${cls}" href="/game/${esc(r.game)}">${face}</a></li>`;
   const link = r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">Read the article</a>` : "";
-  const card = `${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.pic && picNote(r.pic) ? `<p>${typo(picNote(r.pic))}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}${r.link ? `<p class="src">From ${esc(r.source)}</p>` : ""}<div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.title}`)}">Ask about it</a></div>`;
+  const card = `${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}${r.link || r.was ? `<p class="src">From ${esc(r.source)}</p>` : ""}<div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.title}`)}">Ask about it</a></div>`;
   return `<li class="ns" ${attr}>${opens(cls, face, typo(title), card)}</li>`;
 }
 
@@ -181,7 +198,7 @@ ${d.rows.length ? `<div class="sg nsg" role="group" aria-label="Which stories"><
 const CSS = `.hs{font-size:22px;margin:36px 0 12px}.nsg{margin:12px 0 14px}.nsg button{flex:1}.nsg button span{padding:7px 4px}.nl{list-style:none;margin:0;padding:0}.ns{border-top:1px solid var(--line)}
 .nr{all:unset;box-sizing:border-box;display:block;width:100%;padding:15px 0;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr:focus-visible{outline:3px solid #2f6bff}.nr:active{opacity:.55}.nr.two{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:16px;align-items:center}
 .nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.ng{padding:22px 0 9px;font-size:16px;color:var(--mut)}.ng:first-child{padding-top:4px}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:1px 0 0;text-wrap:pretty}
-.np{display:block}.np .pic{display:block;width:100%;height:auto}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
+.nf{display:block;font-size:16px;line-height:1.35;color:var(--body);margin-top:4px;text-wrap:pretty}.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
 #sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.qt{display:block;font-size:18px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:16px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}.nr.qf{grid-template-columns:minmax(0,1fr) 72px}[hidden]{display:none!important}`;
 type BriefNews = Awaited<ReturnType<typeof briefNews>>;
 /**
