@@ -19,11 +19,6 @@ import { tvChips } from "./watch";
 const NY = "America/New_York";
 /** "7:00". Morning games say AM; everything else on the list is PM. */
 export const tipShort = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY }).replace(/\s*PM$/, "");
-/** What the switch calls the night on the list. A night still running after midnight is "Tonight", and tomorrow's games can show before midnight once every game is over. */
-export function dayName(night: string, now: Date): string {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: NY }).format(now).replace(/-/g, "");
-  return night === today ? "Today" : night > today ? "Tomorrow" : "Tonight";
-}
 
 const starList = (l: Star[]) => l.map((s) => (s.playing === "out" ? `<s>${esc(s.short)}<u> out</u></s>` : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`)).join(", ");
 
@@ -111,7 +106,7 @@ export function listKey(today: Today | null, who: string | null = null): string 
 /** The ball and the name under it, on home and on an earlier night. */
 export const MARK_CSS = `.tap{display:flex;margin-right:-9px}.tap button,.tap>span{position:relative;width:52px;height:56px;padding:0 0 14px;display:grid;place-items:center}.tap i{display:grid;place-items:center;width:36px;height:36px}.mb{display:block}.tap :not(.hit)>i circle{fill:#fff;stroke:#8b94a3;stroke-width:6}.tap :not(.hit)>i path{stroke:#8b94a3}
 .tap em{position:absolute;left:50%;bottom:1px;transform:translateX(-50%);font-style:normal;font-size:12.5px;line-height:16px;font-weight:600;letter-spacing:-.03em;color:var(--fg);white-space:nowrap}`;
-export const LIST_CSS = `.dy{margin:4px 0 6px}.dy button{flex:1}#days[data-on=last] .td{display:none}#days:not([data-on=last]):has(.dy)>.last{display:none}
+export const LIST_CSS = `#live:has([data-begun])~.last{display:none}.lnh{font-size:26px;letter-spacing:-.03em;margin:44px 0 2px}
 .pg{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;border-top:1px solid transparent;padding-bottom:7px}.pg.ft{border-top-color:var(--line)}.pg time{grid-column:1/-1;font-size:15px;font-weight:600;line-height:1.5;padding-top:9px}.pg>a{min-width:0;padding:7px 0 0;text-decoration:none}.pg>a:active{opacity:.55}
 .pt{display:grid;grid-template-columns:117px minmax(0,1fr);gap:6px;align-items:baseline}.pt .w{font-size:16px;gap:5px}.pt .w small{font-size:13px}.ps{font-size:14px;line-height:1.35;letter-spacing:-.015em}.ps i{font-style:normal;color:var(--body)}.ps s{color:var(--mut)}.ps i,.ps s,.ps span{white-space:nowrap}.ps u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .pw{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;font-size:14px;line-height:1.4}.pw small{font-size:14px;color:var(--mut)}
@@ -123,13 +118,11 @@ ${MARK_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radi
 .ur{padding:9px 0}.u1{display:grid;grid-template-columns:142px minmax(0,1fr);gap:16px;align-items:center;min-height:50px}.ub{display:grid;gap:2px}.us{display:flex;align-items:center;gap:6px;min-width:0;font-size:16px;font-weight:600;white-space:nowrap}.us strong{margin-left:auto;font-weight:700}.ut{font-size:14px;white-space:nowrap;letter-spacing:-.02em}.u2{display:block;margin-top:4px;font-size:15px;line-height:1.4;color:var(--body)}.u2 small{display:block;font-size:14px;color:var(--mut)}
 @media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}.wc .pt{grid-template-columns:1fr;gap:0}.wc .w{width:134px}.u1{grid-template-columns:122px minmax(0,1fr);gap:8px}}`;
 
-/** The switch, the taps and the line of wanted games. A tap must not move or cover anything, so the same spot always undoes it (Daston, Dec 27 2026): the line rides above the bottom bar at one fixed height, empty or not (it names the games and when they start, never how long two overlap, which he found not worth showing), and scripts/tap-check.mjs taps every game to prove it. The list replaces itself every 20 seconds, so all of it is put back after each refresh. Only where a game ends up is sent, a moment after the last tap. */
-export const LIST_JS = `{const D=document.getElementById("days"),L=document.getElementById("live"),mine={},wait={},was={};let on=history.state?.day||"today",failed=false;L.dataset.keep="";
+/** The taps and the line of wanted games. A tap must not move or cover anything, so the same spot always undoes it (Daston, Dec 27 2026): the line rides above the bottom bar at one fixed height, empty or not (it names the games and when they start, never how long two overlap, which he found not worth showing), and scripts/tap-check.mjs taps every game to prove it. The list replaces itself every 20 seconds, so all of it is put back after each refresh. When the list moves on to the next day on a page left open, last night under it is read again. Only where a game ends up is sent, a moment after the last tap. */
+export const LIST_JS = `{const D=document.getElementById("days"),S=D.querySelector(".last"),L=document.getElementById("live"),mine={},wait={},was={};let failed=false;L.dataset.keep="";
 // orange or not without this person's own tap (the other one's, then our pick), and with it: the same rule as lit() above
 const rest=({x,p})=>x==="0"?p==="1":x==="1",lit=r=>r.dataset.v==="0"?rest(r.dataset):r.dataset.v==="1";
-// kept with this place in the history, so a reload for a new version of the site (or one the phone does by itself) comes back to the same night
-const keep=()=>history.replaceState({...history.state,day:on},"");
-const show=()=>{D.dataset.on=on;D.querySelectorAll(".dy button").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.d===on));if(b.dataset.d==="last")b.firstElementChild.textContent=D.dataset.last});
+const show=()=>{const nt=L.firstElementChild?.dataset.night;if(nt&&nt!==S.dataset.b){S.dataset.b=nt;fetch("/"+location.search,{cache:"no-store"}).then(r=>r.ok?r.text():Promise.reject()).then(t=>{S.innerHTML=new DOMParser().parseFromString(t,"text/html").querySelector(".last").innerHTML}).catch(()=>{S.dataset.b="0"})}
 const w=[],all=D.querySelectorAll(".vt");all.forEach(r=>{const p=mine[r.dataset.g];if(p&&p.till>Date.now())r.dataset.v=p.v;const {v,x,me,by,g}=r.dataset,on=lit(r),b=r.querySelector("[data-tap]");
 // one that was orange during this visit stays, so the same spot can be tapped again on a finished game
 if(on)was[g]=1;r.classList.toggle("lit",on);b.setAttribute("aria-pressed",String(on));b.classList.toggle("hit",on);b.classList.toggle("was",!!was[g]);b.lastElementChild.textContent=!on?"":v==="1"?x==="1"?"Both":me:x==="1"?by:"";if(on)w.push({t:r.dataset.t,n:r.dataset.n})});
@@ -139,7 +132,7 @@ if(failed)return say("span","Couldn’t save that tap. Try again.");if(!w.length
 say("b","Watching: "+w.map(x=>x.n+" "+x.t).join(", "));};
 const post=(g,o)=>fetch("/api/taps",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:g,tap:mine[g].v}),...o});
 const send=async(g,was)=>{const v=mine[g].v;try{const r=await post(g);if(r.status===401){location.href="/";return}if(!r.ok)throw 0;if(mine[g].v===v)mine[g].till=Date.now()+3e4}catch(e){if(mine[g].v!==v)return;mine[g]={v:was,till:Date.now()+3e4};failed=true;show()}};
-D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();return}const b=e.target.closest("[data-tap]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,to=!lit(r),n=rest(r.dataset)===to?0:to?1:-1,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&L.querySelector(".on")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.matches(".on")?(r.querySelector(".wc")?3:2):r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show();if(to)motion.bounce(b.querySelector(".mb"))});
+D.addEventListener("click",e=>{const b=e.target.closest("[data-tap]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,to=!lit(r),n=rest(r.dataset)===to?0:to?1:-1,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&L.querySelector(".on")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.matches(".on")?(r.querySelector(".wc")?3:2):r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show();if(to)motion.bounce(b.querySelector(".mb"))});
 when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}L.dataset.keep=""});
-when(window,"pageshow",keep);when(document,"visibilitychange",()=>{if(document.hidden)L.dataset.keep=""});
+when(document,"visibilitychange",()=>{if(document.hidden)L.dataset.keep=""});
 new MutationObserver(show).observe(L,{childList:true});show()}`;

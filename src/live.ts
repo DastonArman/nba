@@ -21,7 +21,7 @@ import { rankLink } from "./rankings";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
 import { lastNight, nightResults, nightTitle, storyLast, storyNames, storyPlayers, storyReasons, storySources, STORY_CSS } from "./gamestoryview";
 import { tvChips } from "./watch";
-import { comingUp, dayName, listKey, nightHead, onNow, LIST_CSS, LIST_JS, MARK_CSS, tipShort } from "./gamelist";
+import { comingUp, listKey, nightHead, onNow, LIST_CSS, LIST_JS, MARK_CSS, tipShort } from "./gamelist";
 import { seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { PERSON_JS } from "./chatui";
@@ -559,8 +559,7 @@ export function renderBoard(games: GameRow[], night: string, fetchedAt: number, 
   const day = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`), d = day.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
   if (!games.length) return `<div data-state="post" data-night="${night}"><div class="top"><h1>No games today</h1><span>${esc(d)}</span></div>${lionAsleep()}</div>`;
   const over = games.every((g) => g.state === "post"), begun = games.some((g) => g.state !== "pre"), body = begun ? onNow(games, today, full, who, keep) : nightHead(games, today, who) + comingUp(games, today, who);
-  const name = dayName(night, new Date(fetchedAt)), sw = `<div class="sg dy" role="group" aria-label="Which games"><button type="button" data-d="today" aria-pressed="true"><span>${name}</span></button><button type="button" data-d="last" aria-pressed="false"><span>Last night</span></button></div>`;
-  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${sw}<div class="td">${body}${best}<p class="src">${over ? "" : `${listKey(today, who)} `}${begun && today?.margins.size ? "What’s unexpected is judged against our own estimate from before tip. " : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div></div>`;
+  return `<div data-state="${over ? "post" : "in"}" data-night="${night}"${begun ? " data-begun" : ""}><div class="top"><h1>${NAME}</h1><span>${esc(d)}</span></div>${body}${best}<p class="src">${over ? "" : `${listKey(today, who)} `}${begun && today?.margins.size ? "What’s unexpected is judged against our own estimate from before tip. " : ""}Scores: ESPN, updated ${ago(fetchedAt)}.</p></div>`;
 }
 
 export const POLL = `${MOTION_JS}{const el=document.getElementById("live"),src=el.dataset.src;
@@ -680,14 +679,14 @@ export async function liveReadTick(env: Env, budgetOk: () => Promise<boolean>): 
   if (!(await buildRead(env, g, budgetOk)) && old?.status === "ok") await env.DB.prepare("UPDATE live_reads SET status = 'ok', read = ? WHERE event_id = ?").bind(old.read, id).run(); // a failed redo keeps the read it had
 }
 
-/** The Games page, which is home: today's games, and the last finished night behind the switch. */
+/** The Games page, which is home: today's games, and under them the last finished night until the first tip (his pick "Under tonight" over a switch, Dec 28 2026). */
 export async function gamesPage(env: Env, who: string | null = null, peek = false) {
   const board = await boardFragment(env, who), n = /data-night="(\d{4})(\d\d)(\d\d)"/.exec(board), before = n ? n.slice(1).join("-") : new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
   const last = await lastNight(env, before, peek, who).catch(() => "");
-  const prev = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10), was = last.includes(`>${nightTitle(prev)}<`) ? "Last night" : "Earlier"; // the last finished night can be days ago
-  return homeHtml(board, last, was, await rankLink(env).catch(() => ""));
+  return homeHtml(board, last, before, await rankLink(env).catch(() => ""));
 }
-export const homeHtml = (board: string, last: string, was: string, ranks = "") => page(NAME, `${nav("games")}<div id="days" data-last="${was}"><div id="live" data-src="/api/live/board" data-keep="">${board}</div><section class="last">${last || `<p class="sub">No earlier games saved.</p>`}</section></div>${ranks}<p class="me"><a href="/account">Account</a></p>`, { link: "Tonight’s NBA games", css: LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS, script: HASH + POLL + LIST_JS, lion: true });
+/** `before` = the night on the list, so the page can tell when the list has moved on and last night with it (LIST_JS). */
+export const homeHtml = (board: string, last: string, before: string, ranks = "") => page(NAME, `${nav("games")}<div id="days"><div id="live" data-src="/api/live/board" data-keep="">${board}</div>${ranks}<section class="last" data-b="${before.replace(/-/g, "")}">${last}</section></div><p class="me"><a href="/account">Account</a></p>`, { link: "Tonight’s NBA games", css: LIVE_CSS + STORY_CSS + LIST_CSS + BEST_CSS, script: HASH + POLL + LIST_JS, lion: true });
 /** Links made before Ask had its own page (Dec 27 2026) point at /#ask. */
 const HASH = `if(location.hash.startsWith("#ask"))location.replace("/ask"+location.hash);`;
 /** An earlier night's results. */
