@@ -11,7 +11,7 @@
  * Bullets are ranked by how many points of margin they explain, so a loud stat that isn't moving the game stays out.
  */
 import type { ModelBase } from "./luckmodel";
-import { esc } from "./ui";
+import { esc, opens } from "./ui";
 
 export type HA = "home" | "away";
 export interface WhySide { id: string; abbr: string; name: string; short: string; score: number }
@@ -612,7 +612,8 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
 export function whyTable(rows: WhyRow[], heads: Record<HA, string>): string {
   let was = "";
   return rows.map((r) => {
-    const h = r.tag === "Fouls" ? "Foul trouble" : heads[r.side], top = h === was ? "" : `<tr class="g"><th colspan="2">${esc(h)}</th></tr>`; was = h;
-    return `${top}<tr><td class="k">${esc(r.tag)}${r.call ? `<em>${esc(r.call)}</em>` : ""}</td><td><b>${esc(r.fact)}</b>${r.sub ? ` <span>${esc(r.sub)}</span>` : ""}</td></tr>`;
+    const h = r.tag === "Fouls" ? "Foul trouble" : heads[r.side], top = h === was ? "" : `<div class="sec">${esc(h)}</div>`; was = h;
+    const tag = `${esc(r.tag)}${r.call ? `<em>${esc(r.call)}</em>` : ""}`, words = `<span><small>${tag}</small><b>${esc(r.fact)}</b></span>`;
+    return `${top}${r.sub ? opens("hr", words, tag, `<p><b>${esc(r.fact)}</b> ${esc(r.sub)}</p>`) : `<div class="hr">${words}</div>`}`;
   }).join("");
 }

@@ -285,7 +285,7 @@ for (let i = 0; i < 6; i++) {
     const terra = async () => { by.push("terra"); return { data: good, usd: 0.01 }; }, down = async () => { by.push("terra"); throw Object.assign(new Error("model is down"), { usd: 0.002 }); };
     set("0"); const off = await run("440", terra); set("terra"); const on = await run("441", terra), back = await run("442", down); set("0");
     ok(by.join() === "haiku,terra,terra,haiku" && /haiku/.test(off!.model) && /terra/.test(on!.model) && /haiku/.test(back!.model) && Math.abs(back!.usd - 0.003) < 1e-9, "the switch picks the writer; if Terra is down the game still gets a read, both paid for", by);
-    ok(renderRead(on!, g, true).includes("Written by Terra") && renderRead(back!, g, true).includes("Written by Haiku"), "the page says who wrote it");
+    ok(renderRead(on!, g).includes("Written by Terra") && renderRead(back!, g).includes("Written by Haiku"), "the page says who wrote it");
   }
   { // opening a game leaves a note; the every-minute job builds it once
     const at = new Date(), seen: string[] = []; await Promise.all([queueRead(env, "430", at), queueRead(env, "430", at)]); await queueRead(env, "401", at);
@@ -301,17 +301,17 @@ for (let i = 0; i < 6; i++) {
   ok(/cut off/.test(err.message) && err.usd > 0, "a cut-off reply reports what it cost");
 
   // rendering
-  const html = renderRead(st!.read!, g, true);
+  const html = renderRead(st!.read!, g);
   {
     // Dec 28 2026: a read saved before the fix for changedMen still said the threes of a man listed out "should warm up"
-    const p = st!.read!.players[0], withOut = (avail: string) => renderRead({ ...st!.read!, players: [{ ...p, text: "His own line." }], out: [{ side: p.side, name: p.name, avail, what: "knee", regular: true, reported: "Dec 27", since: "new" }] } as any, g, true);
+    const p = st!.read!.players[0], withOut = (avail: string) => renderRead({ ...st!.read!, players: [{ ...p, text: "His own line." }], out: [{ side: p.side, name: p.name, avail, what: "knee", regular: true, reported: "Dec 27", since: "new" }] } as any, g);
     ok(!withOut("out").includes("His own line.") && withOut("questionable").includes("His own line."), "a man listed out has no line of his own on the page; one in doubt keeps his");
   }
-  ok(html.includes("&lt;b&gt;Best&lt;/b&gt;") && html.includes(" open>") && html.includes("Who&#39;s out") && html.includes("Sources (1)") && html.includes("Everything Houston does"), "render escapes, opens before tip, shows who's out and sources");
+  ok(html.includes("&lt;b&gt;Best&lt;/b&gt;") && html.includes("Who’s out") && html.includes("Sources (1)") && html.includes("Everything Houston does"), "render escapes, shows who's out and sources");
   ok(html.includes("PBPStats through Dec 17") && html.includes("team numbers stop at Dec 17"), "render says when the numbers are behind");
   { // the newest injury report across New Year: Jan 2 is newer than Dec 30
     const base = st!.read!, o = { ...(base.out[0] ?? { side: "away", name: "Test Man", avail: "out", what: "knee", since: "new" }), regular: true };
-    const jan = renderRead({ ...base, at: "2027-01-03T00:00:00Z", out: [{ ...o, reported: "Dec 30" }, { ...o, name: "Other Man", reported: "Jan 2" }] } as any, g, true);
+    const jan = renderRead({ ...base, at: "2027-01-03T00:00:00Z", out: [{ ...o, reported: "Dec 30" }, { ...o, name: "Other Man", reported: "Jan 2" }] } as any, g);
     ok(jan.includes("newest Jan 2"), "the newest injury report in January is January's, not December's");
   }
   { // Dec 27 2026, his words: "just update the info, dont just print the same info and add a new disclaimer". News comes in, the read changes, and no line says it is old
@@ -321,7 +321,7 @@ for (let i = 0; i < 6; i++) {
     const fill = (user: string) => { const ids = [...user.matchAll(/^\[(P\d)\]/gm)].map((m) => m[1]); return { verdict: { text: "Houston should win.", refs: ["PAPER"] }, season: good.season, watch: [{ lead: "Memphis gives it away", text: /Durant \(HOU\) is out/.test(user) ? "Houston takes it, even without Durant." : "Houston takes it, and Durant finishes the breaks.", refs: [good.watch[0].refs[0], /Durant \(HOU\) is out/.test(user) ? "I-HOU-1" : "P1", "P2", "T-HOU"] }, good.watch[1]], players: ids.map((ref) => ({ ref, text: "Steady so far.", refs: [ref] })) }; };
     let wrote = 0; const llm = async (_e: any, _s: any, user: string) => { wrote++; return { data: fill(user), usd: 0.004 }; };
     const tick = (at = t, okd = true, l: any = llm) => freshenTick(env, async () => okd, load, at, ((e: any, x: any, b: any, w: any) => buildRead(e, x, b, w, l)) as any);
-    const get = async () => (await storedRead(env, id))!.read!, page = async () => renderRead(await get(), sideG as any, true);
+    const get = async () => (await storedRead(env, id))!.read!, page = async () => renderRead(await get(), sideG as any);
     await buildRead(env, sideG as any, async () => true, new Date("2026-12-19T23:50:00Z"), llm as any);
     kb.exec("CREATE TABLE IF NOT EXISTS pregame_estimates (event_id TEXT PRIMARY KEY, night TEXT, tip TEXT, home TEXT, away TEXT, v INT, margin REAL, facts TEXT, stats_as_of TEXT, saved_at TEXT, first_margin REAL, first_at TEXT)");
     kb.prepare("INSERT INTO pregame_estimates VALUES (?, '2026-12-19', '2026-12-20T01:00Z', ?, ?, 3, 5, '{}', '', '', 5, '')").run(id, ...["10", "29"].map((t) => (stats.prepare("SELECT abbr FROM teams WHERE espn_id = ?").get(t) as any).abbr));
@@ -359,7 +359,7 @@ for (let i = 0; i < 6; i++) {
   const v2 = JSON.stringify({ v: 2, season: [{ side: "home", text: "Old line." }], storylines: ["Old story."], players: [{ name: "Kevin Durant", side: "home", text: "Old." }], takes: [], stats_as_of: "2026-12-18", at: now.toISOString() });
   kb.prepare("INSERT INTO live_reads (event_id, at, model, usd, status, read) VALUES ('420', ?, 'm', 0.001, 'ok', ?)").run(Math.floor(now.getTime() / 1000), v2);
   ok((await storedRead(env, "420", now.getTime() + 3600_000))?.status === "old" && (await storedRead(env, "420", now.getTime() + 86400_000))?.status === "ok", "an old-style read is rebuilt for tonight, kept for past games");
-  ok(renderRead(JSON.parse(v2), g, false).includes("Old story.") && (await buildRead(env, { ...g, id: "420" }, async () => true, now, fakeLlm))?.v === 3 && usdOf("420") > 0.003, "old-style read still renders and can be replaced");
+  ok(renderRead(JSON.parse(v2), g).includes("Old story.") && (await buildRead(env, { ...g, id: "420" }, async () => true, now, fakeLlm))?.v === 3 && usdOf("420") > 0.003, "old-style read still renders and can be replaced");
 
   // failure path: stored as failed, live page unaffected
   const g2 = { ...g, id: "402" };

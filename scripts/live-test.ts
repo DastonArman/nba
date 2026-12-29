@@ -57,7 +57,7 @@ ok(g.moments.some((m) => m.kind === "fouls" && /Edey &lt;img&gt; <b>4 fouls<\/b>
 const html = renderGame(g);
 ok(!html.includes("<img>") && html.includes("&lt;img&gt;"), "names escaped");
 ok(html.includes("HOU 86%"), "win % label");
-ok(html.includes('data-state="in"') && html.includes("Full box score") && html.includes("PBPStats") === false, "live render, no PBPStats cite without as-of");
+ok(html.includes('data-state="in"') && html.includes(">Box score<") && html.includes("PBPStats") === false, "live render, no PBPStats cite without as-of");
 g.baseAsOf = "2026-12-19";
 ok(renderGame(g).includes("Season numbers: PBPStats, as of 2026-12-19"), "baseline cite");
 
@@ -71,7 +71,7 @@ const pre = parseSummary(summary("pre"), base);
 const ph = renderGame(pre, `<details class="more pre" open><summary>Pregame read</summary>x</details>`);
 ok(pre.players.length === 0 && !("injuries" in pre), "before tip: no players, and ESPN's bare Out label is not passed on (it can mean last night's game)");
 ok(ph.includes("Pregame read") && !ph.includes("Injury report"), "before tip the page is the pregame read, with no second injury list under it");
-{ const r = renderGame(g, "PRE"); ok(r.indexOf('class="gc"') > 0 && r.indexOf('class="gc"') < r.indexOf('class="why"') && r.indexOf("PRE") > r.indexOf('class="why"') && r.indexOf("PRE") < r.indexOf("Top players"), "order: the line, why, then pregame read and top players folded away"); }
+{ const r = renderGame(g, "PRE"); ok(r.indexOf('class="s3"') > 0 && r.indexOf('class="s3"') < r.indexOf('class="gc"') && r.indexOf('class="gc"') < r.indexOf('class="why"') && r.indexOf("PRE") > r.indexOf('class="why"') && r.indexOf("PRE") < r.indexOf('data-p="teams"') && r.indexOf(">Box score<") > r.indexOf('data-p="players"'), "order: the table, the line, why, the pregame read in a card; the box score under Players"); }
 { const sd = (id: string, abbr: string) => ({ id, abbr, name: abbr, short: abbr, score: 50, record: "", color: "#000" });
   const pl = [{ id: "p", name: "A. B", side: "home" as const, min: 20, pts: 15, reb: 0, ast: 0, to: 0, pf: 0, fgm: 5, fga: 8, tpm: 5, tpa: 6, pm: 0 },
     { id: "q", name: "C. D", side: "away" as const, min: 20, pts: 4, reb: 0, ast: 0, to: 0, pf: 0, fgm: 2, fga: 10, tpm: 0, tpa: 3, pm: 0 }];
@@ -175,21 +175,21 @@ const ZERO = { fgm: 1, fga: 2, tpm: 0, tpa: 1, ftm: 0, fta: 1, oreb: 1, dreb: 1,
   { const s = w.rows.filter((r) => r.tag !== "Fouls").map((r) => r.side); ok(s.join() === [...s].sort((a, b) => +(a !== "home") - +(b !== "home")).join() && w.heads.home === "Why Houston leads", `rows: the leader's reasons first (${s})`); }
   { const st = (o: Record<string, string>) => Object.entries({ "fieldGoalsMade-fieldGoalsAttempted": "26-76", "threePointFieldGoalsMade-threePointFieldGoalsAttempted": "10-36", "freeThrowsMade-freeThrowsAttempted": "17-22", offensiveRebounds: "10", defensiveRebounds: "30", totalTurnovers: "13", turnoverPoints: "15", ...o }).map(([name, displayValue]) => ({ name, displayValue }));
     const t = parseSummary({ ...J, boxscore: { ...J.boxscore, teams: [{ team: { id: "29" }, statistics: st({}) }, { team: { id: "10" }, statistics: st({ "fieldGoalsMade-fieldGoalsAttempted": "32-78", "threePointFieldGoalsMade-threePointFieldGoalsAttempted": "5-27", "freeThrowsMade-freeThrowsAttempted": "5-7", defensiveRebounds: "35", totalTurnovers: "14", turnoverPoints: "19" }) }] } }, new Map(), 1), h = renderGame(t);
-    const row = (n: string) => h.match(new RegExp(`<th scope="row"><button[^>]*>${n}<.*?</tr>`))?.[0].match(/<td[^>]*><span[^>]*>[\d%]+/g)?.map((x) => x.replace(/<td( class="up")?><span[^>]*>/, (_, u) => (u ? "*" : ""))).join(" ");
+    const T = h.slice(h.indexOf('data-p="teams"')), row = (n: string) => T.match(new RegExp(`<th scope="row"><button[^>]*>${n}<.*?</tr>`))?.[0].match(/<td[^>]*><span[^>]*>[\d%]+/g)?.map((x) => x.replace(/<td( class="up")?><span[^>]*>/, (_, u) => (u ? "*" : ""))).join(" ");
 const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mid.m) + 3 * q.three.m + q.ft.m;
     ok(sum(P.home) === J.H() && sum(P.away) === J.A() && row("Threes") === "*30 15" && row("Free Throws") === "*17 5" && ["Rim", "Non-Rim Paint 2s", "Non-Paint 2s"].every((x) => row(x)), `points by source add up to the score (${sum(P.away)}, ${sum(P.home)})`);
     const spot = (x: number, y: number) => parsePlays({ plays: [{ type: { text: "Jump Shot" }, text: "", team: { id: "10" }, period: { number: 1 }, clock: { displayValue: "5:00" }, shootingPlay: true, pointsAttempted: 2, coordinate: { x, y } }] }, "10")[0], kind = (x: number, y: number) => { const e = spot(x, y); return e.paint ? "paint" : e.k; };
     ok(kind(25, 3) === "rim" && kind(33, 5) === "paint" && kind(25, 13) === "paint" && kind(34, 5) === "mid" && kind(25, 14) === "mid", "twos split into rim, rest of the paint, outside the paint");
-    ok(row("TS%") === "46% 46%" && row("Offensive boards") === "22% *25%" && row("Turnovers") === "*13 14", `team stats, fewer turnovers is better (${row("TS%")}, ${row("Offensive boards")}, ${row("Turnovers")})`);
-    const cell = (n: string) => h.match(new RegExp(`<th scope="row"><button[^>]*>${n}<.*?</tr>`))![0].replace(/<template>.*?<\/template>/, "").match(/style="[^"]*"/g) ?? [];
+    ok(row("TS%") === "46% 46%" && row("Off. rebounds") === "22% *25%" && row("Turnovers") === "*13 14", `team stats, fewer turnovers is better (${row("TS%")}, ${row("Off. rebounds")}, ${row("Turnovers")})`);
+    const cell = (n: string) => T.match(new RegExp(`<th scope="row"><button[^>]*>${n}<.*?</tr>`))![0].replace(/<template>.*?<\/template>/, "").match(/style="[^"]*"/g) ?? [];
     ok(cell("Threes").length === 1 && /background:#5d76a9;color:/.test(cell("Threes")[0]) && !cell("Turnovers").length, `big edge gets the full team color, a small one stays plain (${cell("Threes")})`);
     ok(/>Threes<.*?30<small>10 of 36<\/small>.*?15<small>5 of 27<\/small>/.test(h) && />Free Throws<.*?17 of 22.*?5 of 7/.test(h) && !/>Assists<[^]*?<\/tr>/.exec(h)![0].includes("<small>"), "shot counts under the shooting rows only");
     ok(shade("#fdb927", true).endsWith("color:var(--fg)") && shade("#0e2240", true).endsWith("color:#fff") && !/color:#/.test(shade("#fdb927", false)), "text stays readable on light and dark team colors");
     ok(row("Points off turnovers") === "*19 15", "points off turnovers are credited to the team that scored them");
-    ok(h.indexOf('class="vd"') < h.indexOf('class="why"') && h.indexOf('class="why"') < h.indexOf("Team comparison") && h.indexOf('class="gc"') < h.indexOf('class="vd"') && !renderGame(gj).includes("Team comparison"), "comparison sits under the why rows, and is absent when ESPN sends no team stats"); }
+    ok(h.indexOf('class="vd') < h.indexOf('class="s3"') && h.indexOf('class="s3"') < h.indexOf('class="gc"') && h.indexOf('class="gc"') < h.indexOf('data-p="teams"') && h.indexOf('data-p="teams"') < h.indexOf("Team comparison") && !renderGame(gj).includes("Team comparison"), "the full comparison is on the Teams tab, and is absent when ESPN sends no team stats"); }
   ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
   const html = renderGame(gj);
-  ok(html.includes('class="vd"') && html.includes("<em>likely to even out</em>") && html.includes('class="ct"') && html.indexOf('class="vd"') < html.indexOf('class="why"'), "page: verdict, tagged rows, titled win line");
+  ok(html.includes('class="vd') && html.includes("<em>likely to even out</em>") && html.includes('class="ct"') && html.indexOf('class="vd') < html.indexOf('class="hr"'), "page: verdict, tagged rows, titled win line");
   { // replay every scoring play: the verdict may reuse an older read's reasons, but never an older lead or leader
     const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st }, cs = J.header.competitions[0].competitors, end = [J.H(), J.A()];
     for (const p of J.plays.filter((p: any) => p.scoringPlay)) {
@@ -201,7 +201,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     }
     { // the play list a basket behind, with the plays tied: the page once said "Tied" beside 105-102
       const j: any = JSON.parse(JSON.stringify(J)), c = j.header.competitions[0].competitors, tie = j.plays.findLastIndex((p: any) => p.scoringPlay && p.homeScore === p.awayScore && p.homeScore > 8); j.plays = j.plays.slice(0, tie + 1); const p = j.plays[tie], h = c.find((x: any) => x.homeAway === "home"), a = c.find((x: any) => x.homeAway === "away"); h.score = String(p.homeScore); a.score = String(p.awayScore + 3); j.header.competitions[0].status = { ...j.header.competitions[0].status, period: p.period.number, displayClock: p.clock.displayValue, type: { ...j.header.competitions[0].status.type, name: "STATUS_IN_PROGRESS", state: "in", completed: false } };
-      const g = parseSummary(j, new Map(), 1), top = /<p class="vd">([^<]*)/.exec(renderGame(g))![1]; ok(tie > 0 && /leads? by 3/.test(top) && !/Tied/.test(top + g.why!.verdict + JSON.stringify(g.why!.heads)), `plays tied, score box ahead by 3: ${top}`); }
+      const g = parseSummary(j, new Map(), 1), top = /<p class="vd[^"]*"><span>([^<]*)/.exec(renderGame(g))![1]; ok(tie > 0 && /leads? by 3/.test(top) && !/Tied/.test(top + g.why!.verdict + JSON.stringify(g.why!.heads)), `plays tied, score box ahead by 3: ${top}`); }
     cs[0].score = String(end[0] + 2); const ahead = parseSummary(J, new Map(), 1).why!.verdict; ok(ahead.includes(`by ${end[0] + 2 - end[1]}`), `plays a basket behind the score box: the headline follows the box (${ahead})`); cs[0].score = String(end[0]);
     Object.assign(st, was); ok(wrong.length === 0, `verdict lead matches the score on every basket ${wrong[0] ?? ""}`); }
   ok(w.diff[w.diff.length - 1].y === J.H() - J.A() && w.diff.every((q, i) => !i || q.x >= w.diff[i - 1].x), "margin line: in game order, ending at the current margin");
