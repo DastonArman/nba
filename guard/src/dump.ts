@@ -1,7 +1,8 @@
 /** Reading a database table by table, and the text form a backup is stored in: one JSON array per row, the rowid first.
  *  D1's own export blocks the live site while it runs and refuses databases with search tables, so rows are read in small pages instead. */
 export interface Chunk { key: string; from: number; to: number; rows: number; bytes: number; sha: string }
-export interface TableDump { name: string; cols: string[]; rows: number; chunks: Chunk[] }
+/** `key`: the primary key of a table made WITHOUT ROWID. Its rows are numbered 1, 2, 3 in key order where other tables have a rowid. */
+export interface TableDump { name: string; cols: string[]; key?: string[]; rows: number; chunks: Chunk[] }
 export interface Schema { tables: { name: string; sql: string }[]; search: { name: string; sql: string }[]; indexes: string[]; triggers: string[]; views: string[]; order: string[]; late: Record<string, string[]>; seq: { name: string; seq: number }[] }
 
 const PAGE_BYTES = 3_000_000, CHUNK_BYTES = 12_000_000, MAX_PAGE = 5000;
@@ -37,25 +38,37 @@ export async function readSchema(db: D1Database): Promise<Schema> {
 const line = (cols: string[], r: Record<string, unknown>) => JSON.stringify([r.__rid, ...cols.map((c) => cell(r[c]))]) + "\n";
 
 /** Rows of a table in rowid order, a few megabytes at a time. Row sizes vary from 20 bytes to a megabyte, so the page size follows what the last page weighed. */
-async function* pages(db: D1Database, table: string, cols: string[], after = Number.MIN_SAFE_INTEGER, upto = Number.MAX_SAFE_INTEGER) {
-  let n = 20, last = after;
+async function* pages(db: D1Database, table: string, cols: string[], after = Number.MIN_SAFE_INTEGER, upto = Number.MAX_SAFE_INTEGER, key?: string[]) {
+  let n = 20, last = after, at: unknown[] | null = null;
+  if (key) last = Math.max(0, after);
+  const ks = key?.map(q).join(", "), sel = cols.map(q).join(", ");
+  /** The next n rows. Without a rowid: the ones after the last key seen (the first time, after `last` rows). */
+  const next = async (n: number): Promise<Record<string, unknown>[]> => {
+    if (!key) return (await db.prepare(`SELECT rowid AS __rid, ${sel} FROM ${q(table)} WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?`).bind(last, upto, n).all()).results;
+    const max = Math.min(n, upto - last); if (max < 1) return [];
+    const s = at ? db.prepare(`SELECT ${sel} FROM ${q(table)} WHERE (${ks}) > (${key.map(() => "?").join(", ")}) ORDER BY ${ks} LIMIT ?`).bind(...at, max) : db.prepare(`SELECT ${sel} FROM ${q(table)} ORDER BY ${ks} LIMIT ? OFFSET ?`).bind(max, last);
+    return (await s.all()).results.map((r, i) => ({ ...r, __rid: last + 1 + i }));
+  };
   for (;;) {
     let rows: Record<string, unknown>[];
-    try { rows = (await db.prepare(`SELECT rowid AS __rid, ${cols.map(q).join(", ")} FROM ${q(table)} WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?`).bind(last, upto, n).all()).results; }
+    try { rows = await next(n); }
     catch (e) { if (n === 1) throw e; n = Math.max(1, Math.floor(n / 8)); continue; }
     if (!rows.length) return;
     const text = rows.map((r) => line(cols, r));
     const size = text.reduce((a, t) => a + t.length, 0);
     yield { text, rids: rows.map((r) => r.__rid as number) };
     last = rows[rows.length - 1].__rid as number;
+    if (key) at = key.map((k) => { const v = rows[rows.length - 1][k]; return Array.isArray(v) ? Uint8Array.from(v).buffer : v; });
     if (rows.length < n) return;
     n = Math.max(1, Math.min(MAX_PAGE, n * 4, Math.floor(PAGE_BYTES / Math.max(1, size / rows.length))));
   }
 }
 
 export async function dumpTable(db: D1Database, table: string, put: (n: number, text: string) => Promise<string>): Promise<TableDump> {
-  const cols = (await db.prepare(`PRAGMA table_info(${q(table)})`).all<{ name: string }>()).results.map((r) => r.name);
-  const out: TableDump = { name: table, cols, rows: 0, chunks: [] };
+  const info = (await db.prepare(`PRAGMA table_info(${q(table)})`).all<{ name: string; pk: number }>()).results, cols = info.map((r) => r.name);
+  const sql = (await db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").bind(table).first<{ sql: string }>())?.sql ?? "";
+  const key = /WITHOUT\s+ROWID[^)]*$/i.test(sql) ? info.filter((r) => r.pk).sort((a, b) => a.pk - b.pk).map((r) => r.name) : undefined;
+  const out: TableDump = { name: table, cols, ...(key && { key }), rows: 0, chunks: [] };
   let buf: string[] = [], size = 0, from = 0, to = 0;
   const flush = async () => {
     if (!buf.length) return;
@@ -63,7 +76,7 @@ export async function dumpTable(db: D1Database, table: string, put: (n: number, 
     out.chunks.push({ key: await put(out.chunks.length + 1, text), from, to, rows: buf.length, bytes: text.length, sha: await sha(text) });
     out.rows += buf.length; buf = []; size = 0;
   };
-  for await (const p of pages(db, table, cols)) for (let i = 0; i < p.text.length; i++) {
+  for await (const p of pages(db, table, cols, undefined, undefined, key)) for (let i = 0; i < p.text.length; i++) {
     if (!buf.length) from = p.rids[i];
     buf.push(p.text[i]); size += p.text[i].length; to = p.rids[i];
     if (size >= CHUNK_BYTES) await flush();
@@ -75,6 +88,6 @@ export async function dumpTable(db: D1Database, table: string, put: (n: number, 
 /** Read the same rows again from another database and compare fingerprints: true only if every value is identical. */
 export async function sameChunk(db: D1Database, t: TableDump, c: Chunk): Promise<boolean> {
   let text = "";
-  for await (const p of pages(db, t.name, t.cols, c.from - 1, c.to)) text += p.text.join("");
+  for await (const p of pages(db, t.name, t.cols, c.from - 1, c.to, t.key)) text += p.text.join("");
   return (await sha(text)) === c.sha;
 }

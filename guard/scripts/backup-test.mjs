@@ -24,6 +24,8 @@ await kb.batch([
   "CREATE TABLE t_parent (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE)",
   "CREATE TABLE t_child (id INTEGER PRIMARY KEY, parent INTEGER NOT NULL REFERENCES t_parent(id), up INTEGER REFERENCES t_child(id), v REAL, raw BLOB)",
   `CREATE TABLE "odd name" (k TEXT PRIMARY KEY, "select" TEXT, n)`,
+  "CREATE TABLE t_keyed (team TEXT NOT NULL, n INTEGER NOT NULL, data TEXT, PRIMARY KEY (team, n)) WITHOUT ROWID", "CREATE TABLE t_tree (up TEXT REFERENCES t_tree(k), k TEXT PRIMARY KEY) WITHOUT ROWID",
+  "CREATE TABLE t_bytes (k BLOB PRIMARY KEY, v TEXT) STRICT, WITHOUT ROWID",
   "CREATE TABLE t_big (id INTEGER PRIMARY KEY, body TEXT)",
   "CREATE TABLE t_doc (id INTEGER PRIMARY KEY, text TEXT)",
   "CREATE VIRTUAL TABLE t_doc_fts USING fts5(text, content='t_doc', content_rowid='id')",
@@ -36,6 +38,9 @@ await kb.prepare("INSERT INTO t_parent (id, name) VALUES (90000, 'gone')").run()
 await many("INSERT INTO t_child VALUES (?, ?, ?, ?, ?)", [...Array(4000)].map((_, i) => [i + 1, (i % 3000) * 7 + 1, i ? i : null, i % 5 ? i / 3 : null, i % 9 ? null : new Uint8Array([0, 255, i % 256, 10]).buffer]));
 await kb.prepare("UPDATE t_child SET up = 4000 WHERE id = 1").run();   // points forward, at a row that comes later
 await many(`INSERT INTO "odd name" VALUES (?, ?, ?)`, [["a\nb", "quote ' \" \\ ", 1], ["é😀\u2028", "", 1.5], ["\u0000z", null, "7"], ["c", "x".repeat(10), 9007199254740991]]);
+await many("INSERT INTO t_keyed (team, n, data) VALUES (?, ?, ?)", [...Array(5000)].map((_, i) => [["ATL", "é", "a'b", "", "ZZ"][i % 5], (i * 7919) % 100003, i % 50 ? `d${i}` : "y".repeat(90_000)]));
+await kb.batch([["c", null], ["a", "c"], ["b", "a"]].map((x) => kb.prepare("INSERT INTO t_tree (k, up) VALUES (?, ?)").bind(...x)));
+await many("INSERT INTO t_bytes VALUES (?, ?)", [...Array(300)].map((_, i) => [new Uint8Array([i % 7, 255, i >> 8, i & 255]).buffer, `v${i}`]));
 for (let i = 1; i <= 24; i++) await kb.prepare("INSERT INTO t_big VALUES (?, ?)").bind(i, String.fromCharCode(97 + i % 26).repeat(i % 3 ? 1_200_000 : 5)).run();
 await many("INSERT INTO t_doc VALUES (?, ?)", [...Array(6000)].map((_, i) => [i * 2 + 1, i % 1000 ? `word${i} plays defense` : `rareword${i} zone`]));
 await keep.prepare("CREATE TABLE kept (a TEXT, b INTEGER)").run(); await keep.prepare("INSERT INTO kept VALUES ('x', 1), ('x', 1)").run();
@@ -47,6 +52,7 @@ ok("all three backed up", done.length === 3, JSON.stringify(done)); console.log(
 const m = await (await r2.get(`db/nba-kb/${day}/manifest.json`)).json();
 ok("search tables and their inner tables are left out", !m.tables.some((t) => /fts/.test(t.name)) && m.schema.search.some((s) => s.name === "t_doc_fts"));
 ok("big table was split into several files", m.tables.find((t) => t.name === "t_big").chunks.length > 1);
+const keyed = m.tables.find((t) => t.name === "t_keyed"); ok("a table without rowids is read by its key, every row once", keyed.rows === 5000 && keyed.key.join() === "team,n" && keyed.chunks[0].from === 1 && keyed.chunks.at(-1).to === 5000, JSON.stringify(keyed).slice(0, 300)); ok("also when the key is raw bytes", m.tables.find((t) => t.name === "t_bytes").rows === 300);
 ok("rows that point at others are copied first", m.schema.order.indexOf("t_child") < m.schema.order.indexOf("t_parent"));
 ok("second run the same day does nothing", (await call(`/backup?t=${at("10", day)}`)).length === 0);
 
@@ -78,6 +84,16 @@ const half = { started: "x", schema: m.schema, tables: m.tables.slice(0, 5), sto
 const out = await call(`/backup?t=${at("09")}`);
 const m2 = await (await r2.get(`db/nba-kb/${day}/manifest.json`))?.json();
 ok("a cut-off backup carries on", m2?.started === "x" && m2.rows === m.rows, JSON.stringify(out));
+
+// one table that can't be read: the rest is saved, the other databases finish, and the alarm gets its name
+const day2 = "2099-12-28"; await kb.prepare("CREATE VIEW t_gone AS SELECT 1 AS a").run();
+const prog = `db/nba-kb/${day2}/progress.json`; await r2.put(prog, JSON.stringify({ started: "y", schema: { ...m.schema, order: ["t_gone", ...m.schema.order] }, tables: [], stored: 0 }));
+const hit = await call(`/backup?t=${at("09", day2)}`), fail = async () => (await r2.get("state/failing-nba-kb.json"))?.json();
+ok("one bad table doesn't stop the other databases", hit.length === 3 && hit[0] === "nba-kb: failed" && !!(await r2.head(`done/nba-stats/${day2}`)) && !!(await r2.head(`done/nba-kb-keep/${day2}`)) && !(await r2.head(`done/nba-kb/${day2}`)), JSON.stringify(hit));
+ok("the tables after it are saved", (await (await r2.get(prog)).json()).tables.length === m.schema.order.length); ok("and it is named", /table t_gone/.test((await fail()).error) && (await fail()).tries === 1);
+await call(`/backup?t=${at("10", day2)}`); ok("tries are counted", (await fail()).tries === 2);
+const p2 = await (await r2.get(prog)).json(); p2.schema.order.shift(); await r2.put(prog, JSON.stringify(p2)); await call(`/backup?t=${at("11", day2)}`);
+ok("once it can be read the backup finishes and the alarm clears", !!(await r2.head(`done/nba-kb/${day2}`)) && !(await fail()));
 
 const all = [...Array(200)].map((_, i) => new Date(Date.UTC(2026, 11, 26) + i * 864e5).toISOString().slice(0, 10)), gone = await call("/keep", all), left = all.filter((d) => !gone.includes(d));
 ok("keeps 7 days, 5 Sundays, 6 months", left.length >= 15 && left.length <= 18 && all.slice(-7).every((d) => left.includes(d)), left.join());
