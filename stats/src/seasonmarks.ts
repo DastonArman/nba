@@ -101,7 +101,7 @@ export async function runSeasonMarks(env: { DB: D1Database }): Promise<{ seasons
 
 /* ---------- teams ---------- */
 /** The rows of a team's table by season. The numbers are `teamNumbers`', the places `placeOf`'s, so they are the ones used everywhere else. */
-export const TEAM_MARKS = ["off", "def", "efg", "tp", "rimpct", "mid", "ast", "tov", "oreb", "ftr", "oefg", "orimpct", "omid", "orim", "othrees", "blk", "otov", "dreb", "oftr", "rim"] as const satisfies readonly (keyof TeamNums)[];
+export const TEAM_MARKS = ["off", "def", "ts", "tp", "rimpct", "mid", "ast", "tov", "oreb", "ftr", "ots", "orimpct", "omid", "orim", "othrees", "blk", "otov", "dreb", "oftr", "rim"] as const satisfies readonly (keyof TeamNums)[];
 export type TeamKey = (typeof TEAM_MARKS)[number];
 export interface TeamMarks { gp: number; /** teams in the league that season: 29 before 2004-05 */ of: number; /** [the number, its place, 1 = best] */ s: Partial<Record<TeamKey, [n: number, place: number]>> }
 export function teamMarksOf(own: Map<number, Counts>, opp: Map<number, Counts>): Map<number, TeamMarks> {
@@ -109,12 +109,14 @@ export function teamMarksOf(own: Map<number, Counts>, opp: Map<number, Counts>):
   return new Map([...N].map(([id, n]) => [id, { gp: n.games, of: all.length, s: Object.fromEntries(TEAM_MARKS.filter((k) => Number.isFinite(n[k])).map((k) => [k, [round(n[k]), placeOf(all, n, k)]])) }]));
 }
 const LEAGUE = 29;
+/** Raise it when a team's number changes, so every team season is worked out again without touching the players'. 2: assists as a share of points, not of made shots; true shooting in place of eFG% (Daston, Dec 29 2026: "I feel like we should only show TS% and not eFG%"). */
+export const TEAM_MARKS_V = 2;
 export async function runTeamMarks(env: { DB: D1Database }): Promise<{ seasons: string[] }> {
   const db = env.DB, W = "source='pbpstats' AND dataset IN ('team_totals', ?) AND phase='regular' AND entity_kind='team' AND split IN ('team','opponent')";
   const [T, had] = await Promise.all([db.prepare(`SELECT season, MAX(snapshot_id) snap, COUNT(*) n FROM stat_latest WHERE ${W} GROUP BY season ORDER BY season DESC`).bind(PAST_TEAMS).all<{ season: string; snap: number; n: number }>(), db.prepare("SELECT season, MIN(made_from) made_from FROM team_marks GROUP BY season").all<{ season: string; made_from: string }>()]);
   const was = new Map(had.results.map((r) => [r.season, r.made_from])), done: string[] = [];
   for (const t of T.results) {
-    const from = `${MARKS_V}/${t.snap}/${t.n}`; if (t.n < 2 * LEAGUE || was.get(t.season) === from) continue;
+    const from = `t${TEAM_MARKS_V}/${t.snap}/${t.n}`; if (t.n < 2 * LEAGUE || was.get(t.season) === from) continue;
     const own = new Map<number, Counts>(), opp = new Map<number, Counts>(); // once a season is over its rows can be in both places: the finished one, read later, wins
     for (const r of (await db.prepare(`SELECT entity_id id, split, vals FROM stat_latest WHERE ${W} AND season = ? ORDER BY snapshot_id`).bind(PAST_TEAMS, t.season).all<{ id: number; split: string; vals: string }>()).results) (r.split === "team" ? own : opp).set(r.id, JSON.parse(r.vals));
     await db.batch([db.prepare("DELETE FROM team_marks WHERE season = ?").bind(t.season), db.prepare("INSERT INTO team_marks(season, team_id, made_from, data) SELECT ?, value->>0, ?, value->>1 FROM json_each(?)").bind(t.season, from, JSON.stringify([...teamMarksOf(own, opp)].map(([id, m]) => [id, JSON.stringify(m)])))]);
