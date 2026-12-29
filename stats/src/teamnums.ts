@@ -18,7 +18,7 @@ const side = (x: Counts) => ({
 export function teamNumbers(own: Counts, opp: Counts) {
   const off = pc(own.Points, own.OffPoss), def = pc(own.OpponentPoints, own.DefPoss), me = side(own), them = side(opp);
   return { games: own.GamesPlayed, off, def, net: off - def, ...me,
-    oreb: pc(own.OffRebounds, own.OffRebounds + opp.DefRebounds), dreb: pc(own.DefRebounds, own.DefRebounds + opp.OffRebounds),
+    oreb: pc(own.OffRebounds, own.OffRebounds + opp.DefRebounds), dreb: pc(own.DefRebounds, own.DefRebounds + opp.OffRebounds), /** of every missed shot, at both ends */ reb: pc(own.OffRebounds + own.DefRebounds, own.OffRebounds + own.DefRebounds + opp.OffRebounds + opp.DefRebounds),
     tpa100: pc(own.FG3A, own.OffPoss), otpa100: pc(opp.FG3A, own.DefPoss),
     /** the share of its points from made shots that came off an assist (free throws left out, as in a player's self-created share), and of the opponents' twos it blocked */ ast: pc((own.PtsAssisted2s ?? NaN) + (own.PtsAssisted3s ?? NaN), 2 * (own.FG2M ?? 0) + 3 * (own.FG3M ?? 0)), blk: pc(own.Blocks ?? 0, opp.FG2A ?? 0),
     omid: them.mid, oefg: them.efg, ots: them.ts, otov: them.tov, oftr: them.ftr, orim: them.rim, orimpct: them.rimpct, othrees: them.threes, otp: them.tp };

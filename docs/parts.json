@@ -365,11 +365,11 @@
    "name": "Charts inside answers",
    "kind": "page",
    "state": "meets",
-   "next": "Two teams side by side still get the old gray columns: give them a house chart from a mock. Answers saved before Dec 29 say HOU, not Rockets.",
+   "next": "Read the first real answer that compares two teams. Answers saved before Dec 29 say HOU, not Rockets, and keep the old gray columns for two teams.",
    "files": ["src/answerchart.ts"],
    "tests": ["scripts/answerpack-test.ts"],
    "checked": "2026-12-29",
-   "proof": "One team against the other 29 is now the dots of the daily brief (his card, Dec 28: \"Use the dots\"), looked at with the Rockets' real numbers at 390 and 320 px; a tap names any team, in chat and on a shared answer. \"Top 5 players on the Bulls\" no longer gets a chart of where the team ranks. Tests for both.",
+   "proof": "One team against the other 29 is now the dots of the daily brief (his card, Dec 28: \"Use the dots\"), looked at with the Rockets' real numbers at 390 and 320 px; a tap names any team, in chat and on a shared answer. \"Top 5 players on the Bulls\" no longer gets a chart of where the team ranks. Two or three teams side by side: a table of places (his card, Dec 28: \"Places\", over two kinds of dot chart) out of 30 (point margin, offense, defense, turnovers, rebounding), looked at at 320 and 390 px. Tests for all three.",
    "bar": 1
   },
   {
@@ -413,7 +413,7 @@
    "kind": "page",
    "state": "not checked",
    "daston": [{"day": "2026-12-28", "words": "All four (recommended) (card)", "about": "the logo, the name and a way home on a shared answer, with her picture on texted links, the opening screen and empty pages"}],
-   "proof": "Drawn at 390 and 320 px from test data: logo and name on top go home, Ask your own opens the question screen. Not yet opened on a phone.",
+   "proof": "Drawn at 390 and 320 px from test data: logo and name on top go home, Ask your own opens the question screen. Looked at again Dec 29 with a chart and three shows under it: nothing cut off or too wide. Not yet opened on a phone.",
    "next": "Open one signed out on a phone, and look at the preview it makes in a text message.",
    "files": ["src/share.ts", "src/shortquotes.ts", "src/chatui.ts"],
    "pages": ["/s"],
