@@ -1,4 +1,5 @@
 /** Tests for the daily brief (src/brief*.ts) against real SQLite copies of both schemas. No model is called. Run: npm run test:brief */
+import { coverOf, type Rosters } from "../src/dailylion";
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { leagueOf, playerLine, resolve, sortTakes, teamLine, type League, type TakeRow } from "../src/briefdata";
@@ -49,7 +50,7 @@ function dbs(asOf = "2026-12-24") {
   put("totals", "2026-27", "player", "player", 2, P({ GamesPlayed: 4, Minutes: 136, FG2A: 59, FG3A: 45, FG3M: 18 }));
   stats.exec(`INSERT INTO injury_latest VALUES (2,'Out','2026-12-20T20:00Z','Edwards (knee) has been ruled out for Monday''s game against the Suns.','x','h','2026-12-01T00:00Z','2026-12-24T10:00Z')`);
   kb.exec(`CREATE TABLE game_reports(event_id TEXT, night TEXT, status TEXT, facts TEXT); INSERT INTO game_reports VALUES ('1','2026-12-20','ok','{"home":{"id":"18","color":"#111111"},"away":{"id":"2","color":"#008348"}}'),('2','2026-12-23','ok','{"home":{"id":"2","color":"#008348"},"away":{"id":"18","color":"#266092"}}');
-  CREATE TABLE jobs_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE sources(id INTEGER PRIMARY KEY, name TEXT);
+  CREATE TABLE kb_report(key TEXT PRIMARY KEY, value TEXT); CREATE TABLE jobs_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE sources(id INTEGER PRIMARY KEY, name TEXT);
   CREATE TABLE items(id INTEGER PRIMARY KEY, source_id INT, url TEXT, title TEXT, published_at TEXT, ep_status TEXT DEFAULT 'live'); CREATE TABLE segments(id INTEGER PRIMARY KEY, item_id INT, text TEXT);
   CREATE TABLE positions(id INTEGER PRIMARY KEY, item_id INT, variant TEXT DEFAULT 'main', speaker TEXT, facet TEXT, centrality TEXT, conviction TEXT, speech_act TEXT DEFAULT 'genuine', summary TEXT, said_at TEXT, recorded_at TEXT, status TEXT DEFAULT 'ok');
   CREATE TABLE position_entities(position_id INT, entity TEXT, role TEXT); CREATE TABLE position_quotes(position_id INT, segment_id INT, quote TEXT, role TEXT); CREATE TABLE source_ratings(person TEXT, strength TEXT, rating TEXT);
@@ -237,6 +238,14 @@ function dbs(asOf = "2026-12-24") {
     ok(sent.length === 3 && /41/.test(sent[2].messages[1].content.split("# FIX THESE")[1]) && /41 minutes/.test(row(x.kb).brief), "the missing evidence is asked for once and lands");
     ok(/third clip/.test(sent[1].messages[1].content), "the contract line sees three clips");
   }
+  { // whose poster The Daily Lion opens with, on the real briefs of Dec 25 to 28 2026
+    const R: Rosters = { teams: [["10", "Rockets"], ["7", "Nuggets"], ["18", "Knicks"], ["14", "Heat"], ["22", "Trail Blazers"]].map(([espn, nick]) => ({ espn, nick })), players: ([[183, "Kevin Durant", "10"], [186, "Alperen Sengun", "10"], [215, "Kris Dunn", "7"], [134, "Nikola Jokic", "7"], [270, "Giannis Antetokounmpo", "14"], [436, "Damian Lillard", "22"]] as const).map(([id, name, team]) => ({ id, name, team })) };
+    const B = (headline: string, rest = "") => ({ headline, call: "", rows: [{ tag: "", bold: "", rest, flag: "", used: [] }] }), c = (subject: string, b: ReturnType<typeof B>, stars?: any) => { const x = coverOf(subject, b, R, stars); return `${x.pid} ${x.team}`; };
+    ok(c("Houston Rockets", B("Houston's offense is cooling", "Oklahoma City trapped Durant out at half court. With more space around Sengun, they rebound.")) === "183 10", "a team's idea: the first man it names");
+    ok(c("Houston Rockets", B("Sengun's passing", "Durant waits for Sengun.")) === "186 10", "or the one it names most");
+    ok(c("Kris Dunn", B("Dunn pushes Denver out", "With Jokic near the screen")) === "215 7" && c("Giannis Antetokounmpo", B("x")) === "270 14", "a player's idea is his, and nobody stands in for him");
+    ok(c("Portland Trail Blazers", B("Portland defends"), { 22: [{ pid: 999999 }, { pid: 436 }] }) === "436 22" && c("Portland Trail Blazers", B("Portland defends")) === "null 22" && c("The league", B("x")) === "null null", "nobody named: the team's best drawn star, otherwise the color alone");
+  }
   { const x = dbs(); wire(x.env, [PICK, WRITE("")]); sent.length = 0; await briefTick(x.env, morning); ok(sent.length === 0, "off until switched on"); }
   {
     const x = dbs(); x.kb.exec("INSERT INTO jobs_settings VALUES ('brief','on')"); wire(x.env, [PICK, WRITE("It wins without him.")]); sent.length = 0;
@@ -246,17 +255,18 @@ function dbs(asOf = "2026-12-24") {
     ok(r?.status === "ok" && sent.length === 2, `runs once with two calls (${r?.status} ${r?.error})`);
     ok(r.usd > 0.02 && r.usd < 0.04, "books what it really cost");
     await briefTick(x.env, morning); ok(sent.length === 2, "never pays twice for a day");
+    ok(!!JSON.parse(row(x.kb).brief).cover?.team, "its poster is chosen as soon as it is written", JSON.parse(row(x.kb).brief).cover);
     const html = await (await briefPage(x.env, undefined, morning)).text();
     ok(/Minnesota looks even better once Anthony Edwards returns/.test(html) && /Anthony Edwards is listed as out/.test(html) && !/Monday|Suns/.test(html.replace(/<svg.*?<\/svg>/gs, "")), "page: headline plus the injury line from code");
     ok(/Full strength is the real test\./.test(html), "page: bold points end with a period");
     ok(html.indexOf("Full strength") < html.indexOf('class="ls"') && html.indexOf('class="ls"') < html.indexOf("Boston guards the rim"), "page: reasons, then graph, then the smaller ones");
     ok(/class="f"[^>]*>Wolves /.test(html) && html.includes("#266092") && JSON.parse(row(x.kb).brief).graph.svg === undefined, "the chart is saved as numbers, and drawn in the color from the team's latest game");
     ok(/Thinking Basketball, Dec 23/.test(html) && !/private-token|\(audio\)/.test(html), "page: sources by name, never a feed address");
-    const news = await briefNews(x.env, morning); ok(/<h1>[^<]*looks even better/.test(news.top) && /Full strength/.test(news.top) && /Boston guards the rim/.test(news.more), "the News page holds today's brief: its reasons on top, the smaller points for under the stories");
-    const next = await briefNews(x.env, new Date("2026-12-25T13:00:00Z")); ok(next.top === news.top && /<p class="bw">Thursday’s brief<\/p>/.test(next.top) && next.missed === "", "until today's is written, yesterday's stays on top with its own day on it", next);
+    const news = await briefNews(x.env, morning); ok(/<h1>[^<]*looks even better/.test(news.top) && /Full strength/.test(news.top) && /<b>The Daily Lion<\/b><span>Thu, Dec 24</.test(news.top) && !/Boston guards the rim/.test(news.top) && /Chart, [a-z ]+ smaller ideas? and earlier days/.test(news.top), "News opens with The Daily Lion and its reasons; the smaller ideas are on its own page", news.top);
+    const next = await briefNews(x.env, new Date("2026-12-25T13:00:00Z")); ok(next.top === news.top && /<span>Thu, Dec 24</.test(next.top) && next.missed === "", "until today's is written, yesterday's stays on top with its own day on it", next);
     const owl = await briefNews(x.env, new Date("2026-12-25T06:30:00Z")), page1 = await (await briefPage(x.env, undefined, false, new Date("2026-12-25T06:30:00Z"))).text(); ok(JSON.stringify(owl) === JSON.stringify(await briefNews(x.env, new Date("2026-12-25T04:30:00Z"))) && owl.top !== "" && !/latest one/.test(page1), "News and the brief read the same at 1:30 AM as at 11:30 PM", owl);
-    const later = await briefNews(x.env, new Date("2026-12-26T13:00:00Z")); ok(/^<a class="mb" hidden data-at="\d{13}" href="\/brief\/2026-12-24"><span>Thursday’s brief, which you missed<\/span>/.test(later.missed) && later.top === "" && news.missed === "" && (await briefNews(x.env, new Date("2026-12-27T13:00:00Z"))).missed === "", "after that it is a hidden line for whoever missed it, for two days", later);
-    const eve = await briefNews(x.env, new Date("2026-12-24T22:30:00Z")), wee = await briefNews(x.env, new Date("2026-12-25T07:30:00Z")); ok(eve.top === news.top && eve.more === news.more && wee.top === news.top, "the brief stays in full on top all evening and past midnight", eve);
+    const later = await briefNews(x.env, new Date("2026-12-26T13:00:00Z")); ok(/^<a class="mb" hidden data-at="\d{13}" href="\/brief\/2026-12-24"><span>Thursday’s Daily Lion, which you missed<\/span>/.test(later.missed) && later.top === "" && news.missed === "" && (await briefNews(x.env, new Date("2026-12-27T13:00:00Z"))).missed === "", "after that it is a hidden line for whoever missed it, for two days", later);
+    const eve = await briefNews(x.env, new Date("2026-12-24T22:30:00Z")), wee = await briefNews(x.env, new Date("2026-12-25T07:30:00Z")); ok(eve.top === news.top && wee.top === news.top, "the brief stays in full on top all evening and past midnight", eve);
     ok(/latest one/.test(await (await briefPage(x.env, undefined, new Date("2026-12-25T18:00:00Z"))).text()), "page: an old brief says so");
     ok(hurtInLead(L, D({}, { headline: "Edwards can shoot." }), [ed]).length === 1 && hurtInLead(L, D({}, { headline: "Minnesota defends." }), [ed]).length === 0, "the injury line follows a last name in the lead");
     ok(!/Daston|Deanna/i.test(JSON.stringify(sent)), "no reader is named to the model");

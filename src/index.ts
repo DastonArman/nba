@@ -2,6 +2,7 @@ import { iscTick, bskyTick, feedFailed } from "./kbbsky";
 import { bigStoriesTick, gameStoriesTick } from "./bigstories";
 import { hoopsTick } from "./kbhoops";
 import { fosTick } from "./kbfos";
+import { coverTick } from "./dailylion";
 import { newsPage, newsTick, savedNews } from "./news";
 import { hurtPage, hurtTick } from "./hurtlist";
 import { quotesTick } from "./pquotes";
@@ -392,6 +393,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(gameStoriesTick(env).catch(caught("cron gameStoriesTick")));
     ctx.waitUntil(hurtTick(env).catch(caught("cron hurtTick")));
     ctx.waitUntil(newsTick(env).catch(caught("cron newsTick")));
+    ctx.waitUntil(coverTick(env).catch(caught("cron coverTick")));
     ctx.waitUntil(askTick(env).catch(caught("cron askTick")));
     ctx.waitUntil(quotesTick(env, async () => (await savedNews(env)).rows.slice(0, 12).map((r) => r.title)).catch(caught("cron quotesTick")));
     ctx.waitUntil(ytTick(env).catch(caught("cron ytTick")));

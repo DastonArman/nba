@@ -1,7 +1,7 @@
 /**
  * /news: what a fan would have read on r/nba, without the junk (Daston, Dec 27 2026: "replace my browing r/nba for daily nba info"). The page's job: in a minute, what
  * changed since he last looked, and why it matters. "Why aren't you actually looking at all the news page [holistically] and thinking if it makes sense to me as a viewer" (Dec 29).
- * His pick "Sorted" (Dec 29 2026): one big story, the other news, who's hurt, off the court. The day's brief is read in full on top until the next one is written.
+ * His pick "2 Poster" (Dec 29 2026, over the look "Sorted" of the same night): The Daily Lion in full as a poster (src/dailylion.ts), then What happened, Who's hurt, What players said. Nothing else gets a heading here.
  * Stories and their size come from bigStories, their words from src/newslines.ts, the table from src/newshurt.ts. This file decides the order and what goes where.
  * No video list: a "Most watched on YouTube" group was live for a few minutes on Dec 27 2026 and he hated it ("just like highlights and jokes"). Views reward clips, not news.
  * A visitor gets our words and links. The opening lines of an article are shown only to someone signed in: they are another site's words.
@@ -209,14 +209,12 @@ function cardOf(r: NewsRow, visitor: boolean): string {
   return `${r.why ? `<p>${whyOf(r)}</p>` : ""}${r.what && !visitor ? `<p>${typo(r.what)}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}<p class="src">${when(r.at)}${r.link || r.was ? `, from ${esc(r.source)}` : ""}</p><div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.head ?? r.title}`)}">Ask about it</a></div>`;
 }
 /** One story: the big one (`h`, its heading) or a row of a list. */
-function row(r: NewsRow, visitor: boolean, h?: "h1" | "h2"): string {
+function row(r: NewsRow, visitor: boolean, h?: "h1"): string {
   const art = r.pic ? (r.pic.k === "face" ? poster(r.pic, h ? 104 : 64) : drawPic(r.pic, `n${r.id}`)) : "", said = [whyOf(r), factOf(r)].filter(Boolean).join(" "), rumor = r.rumor && !r.head ? `<span class="nm">Rumor</span>` : "";
   const cls = `nr${h ? " big" : ""}${art ? (r.pic!.k === "face" ? " two" : " two wide") : ""}`, tag = h ?? "span", head = `${rumor}<${tag} class="nh">${headOf(r)}</${tag}>`, pic = art && `<span class="np">${art}</span>`, why = said && `<span class="nf">${said}</span>`;
   const face = h ? `${head}${pic}${why}` : `<span class="nx">${head}${why}</span>${pic}`, attr = `data-at="${Date.parse(r.at)}" data-s="${r.size}"`, tap = r.game ? `<a class="${cls}" href="/game/${esc(r.game)}">${face}</a>` : opens(cls, face, headOf(r), cardOf(r, visitor));
   return h ? `<div class="lead">${tap}</div>` : `<li class="ns" ${attr}>${tap}</li>`;
 }
-/** Off the court is business and drama. A trade, a signing or a firing changes who plays, so it stays with the news. */
-const aside = (r: NewsRow) => r.court === "off" && !["trade", "signing", "extension", "firing"].includes(r.kind ?? "other");
 function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, all = 0): string {
   const line = (h: HurtRow) => {
     const s = rows.find((r) => r.id === h.story), inside = `${poster({ pid: h.pid, team: h.team }, 40, true, true)}<b>${typo(h.name)}</b><span>${esc(h.back)}</span><i>${h.rec}</i>`;
@@ -228,20 +226,23 @@ function table(hurt: HurtRow[], rows: NewsRow[], visitor: boolean, all = 0): str
 /** What players said this morning (src/pquotes.ts). Each is a sentence or two with a link to its article, so a visitor sees them too. */
 const said = (q: Quoted[]) => (q.length ? `<section id="qs"><h2 class="hs">What players said</h2><ul class="nl">${q.map((x) => `<li class="ns"><a class="nr${x.face ? " two qf" : ""}" target="_blank" rel="noopener" href="${esc(x.url)}"><span><span class="qt">“${typo(x.text)}”</span><span class="qw"><b>${esc(x.who)}</b>, ${typo(x.about)}</span></span>${x.face ? poster(x.face, 72) : ""}</a></li>`).join("")}</ul></section>` : "");
 
-/** brief: this morning's, from src/brief.ts. With one on top, its headline is the page's; without one the big story's is. */
+/** Under The Daily Lion there is one list, the biggest story first: money, trades and drama stand in it like any other news, because "on court" and "off court" only made sense to us (his words, Dec 29 2026: "regular ppl would be VERY confused"). Without a Daily Lion the biggest story is the page's heading. */
 export function renderNews(d: News, now: Date, visitor: boolean, brief: Partial<BriefNews> = {}): string {
-  const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000, first = d.rows.find((r) => r.id === d.lead && +now - Date.parse(r.at) < 1.5 * DAY) ?? d.rows[0], hurt = d.hurt ?? [], listed = new Set(hurt.map((h) => h.story));
-  const rest = d.rows.filter((r) => r !== first && !listed.has(r.id)), off = rest.filter(aside), main = rest.filter((r) => !aside(r)), ul = (l: NewsRow[], id = "") => (l.length ? `<ul class="nl"${id}>${l.map((r) => row(r, visitor)).join("")}</ul>` : "");
-  return `${brief.top ? `${brief.top}${brief.missed ?? ""}<p class="bw nw">The news</p>` : first ? "" : "<h1>News</h1>"}${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
-${first ? `${row(first, visitor, brief.top ? "h2" : "h1")}${ul(main, ' id="nl"')}` : `<p>No NBA stories in the last three days.</p>`}${table(hurt, d.rows, visitor, d.all)}${off.length ? `<section id="of"><h2 class="hs">Off the court</h2>${ul(off)}</section>` : ""}${brief.top ? "" : brief.missed ?? ""}${brief.more ?? ""}${said(d.quotes ?? [])}`;
+  const late = d.checked === null || +now / 1000 - d.checked > DAY / 1000, all = brief.big ? d.rows.filter((r) => r.id !== brief.big!.id) : d.rows, first = all.find((r) => r.id === d.lead && +now - Date.parse(r.at) < 1.5 * DAY) ?? all[0], hurt = d.hurt ?? [], listed = new Set(hurt.map((h) => h.story));
+  const rest = all.filter((r) => r !== first && !listed.has(r.id)), under = brief.top && first ? [{ ...first, size: TOP - 1 }, ...rest] : rest, big = brief.big ? `<li class="ns" data-at="${brief.big.at}" data-s="${TOP}"><a class="nr" href="${esc(brief.big.href)}"><span class="nx"><span class="nh">${typo(brief.big.head)}</span>${brief.big.why ? `<span class="nf">${typo(brief.big.why)}</span>` : ""}</span></a></li>` : "";
+  const items = big + under.map((r) => row(r, visitor)).join(""), list = items ? `<ul class="nl" id="nl">${items}</ul>` : "";
+  return `${brief.top ? `${brief.top}${brief.missed ?? ""}<h2 class="hs">What happened</h2>` : first ? "" : "<h1>News</h1>"}${late ? `<p class="warn">New stories haven’t loaded for over a day, so this may be out of date.</p>` : ""}
+${!brief.top && first ? row(first, visitor, "h1") : ""}${list || (first ? "" : `<p>No NBA stories in the last three days.</p>`)}${table(hurt, d.rows, visitor, d.all)}${brief.top ? "" : brief.missed ?? ""}${said(d.quotes ?? [])}`;
 }
+/** Above any story's size, so catching up never moves the page's first story down. */
+const TOP = 1000;
 
-const CSS = `.nw{margin:40px 0 6px}#of+.mb,#hu+.mb,#nl+.mb{margin-top:36px}.hs{font-size:22px;margin:36px 0 12px}.nl{list-style:none;margin:0;padding:0}.ns,#hu li{border-top:1px solid var(--line)}
+const CSS = `#hu+.mb,#nl+.mb{margin-top:36px}.hs{font-size:22px;margin:36px 0 12px}.nl{list-style:none;margin:0;padding:0}.ns,#hu li{border-top:1px solid var(--line)}
 .nr,.hr{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;white-space:normal;-webkit-tap-highlight-color:transparent}.nr{padding:15px 0}.nr:focus-visible,.hr:focus-visible{outline:3px solid #2f6bff}.nr:active,.hr:active{opacity:.55}.nr.two{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center}.nr.wide{grid-template-columns:minmax(0,1fr) 112px}
 .nm{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut)}.nh{display:block;font-size:18px;font-weight:700;line-height:1.24;letter-spacing:-.015em;margin:0;text-wrap:pretty}.nf{display:block;font-size:16px;line-height:1.4;color:var(--body);margin-top:4px;text-wrap:pretty}.old .nh{font-weight:500;color:var(--mut)}.old .nf{color:var(--mut)}
 .big{padding:0 0 18px}.big .nh{font-size:28px;line-height:1.12;letter-spacing:-.025em;text-wrap:balance}.big .nf{grid-column:1/-1;font-size:18px;margin-top:10px}.big .nm{grid-column:1/-1}
 .hh,.hr{display:grid;grid-template-columns:40px minmax(0,1.3fr) minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:16px}.hh{font-size:14px;color:var(--mut);padding-bottom:6px}.hh span{grid-column:3}.hh i{grid-column:4;font-style:normal;white-space:nowrap;justify-self:end}.hr{padding:0;height:62px}@media(max-width:350px){.hh,.hr{grid-template-columns:32px minmax(0,1.42fr) minmax(0,1fr) 38px;gap:6px}.hr{font-size:14px;letter-spacing:-.025em}.hr .pl{width:32px;height:32px}}.hr b,.hr span{line-height:1.2}.hr span{color:var(--body)}.hr i{font-style:normal;font-weight:700;text-align:right}
-#hu .er{text-decoration:none}#hu .er u{text-decoration:none;color:var(--mut);margin-left:8px}.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
+.bn .er,#hu .er{text-decoration:none}#hu .er u{text-decoration:none;color:var(--mut);margin-left:8px}.np{display:block}.np .gl{display:block}.np .pl{display:block;margin:0 auto}.pc{display:block;font-size:14px;line-height:1.3;color:var(--mut);margin-top:6px}.pc b{color:var(--fg);font-weight:700}
 #sheet .src{font-size:14px;color:var(--mut)}.na{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.qt{display:block;font-size:18px;font-weight:600;line-height:1.34;letter-spacing:-.01em;text-wrap:pretty}.qw{display:block;font-size:16px;line-height:1.4;color:var(--mut);margin-top:6px}.qw b{color:var(--fg);font-weight:600}.nr.qf{grid-template-columns:minmax(0,1fr) 72px}[hidden]{display:none!important}`;
 type BriefNews = Awaited<ReturnType<typeof briefNews>>;
 /**
@@ -253,5 +254,5 @@ const JS = `{const L=document.getElementById("nl");try{const n=Date.now(),v=JSON
 if(from){document.querySelectorAll(".mb[data-at]").forEach(a=>{a.hidden=+a.dataset.at<=from});document.querySelectorAll(".ns[data-at]").forEach(s=>s.classList.toggle("old",+s.dataset.at<=from));
 if(L){const S=[...L.children],old=s=>s.classList.contains("old");if(!S.every(old))L.replaceChildren(...S.filter(s=>!old(s)).sort((a,b)=>b.dataset.s-a.dataset.s||b.dataset.at-a.dataset.at),...S.filter(old));else S.forEach(s=>s.classList.remove("old"))}}}catch(e){}}`;
 
-export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>): Response => page("News", `${nav("news")}${renderNews(d, now, visitor, brief)}`, { css: BRIEF_NEWS_CSS + CSS, script: JS });
+export const newsHtml = (d: News, now: Date, visitor: boolean, brief?: Partial<BriefNews>): Response => page("News", `${nav("news")}${renderNews(d, now, visitor, brief)}`, { css: BRIEF_NEWS_CSS + CSS + (brief?.css ?? ""), script: JS });
 export const newsPage = async (env: Env, visitor: boolean, now = new Date()): Promise<Response> => { const [d, brief] = await Promise.all([savedNews(env), briefNews(env, now)]); return newsHtml(d, now, visitor, brief); };
