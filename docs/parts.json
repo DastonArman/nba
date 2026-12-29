@@ -1201,6 +1201,38 @@
    "state": "not built",
    "next": "On team pages: record, average margin, who scores more, and how many games. The pregame read already works this out for recent games; reuse it.",
    "daston": [{"day": "2026-12-27", "words": "Yes (card)", "about": "build it"}]
+  },
+  {
+   "id": "game-sheet",
+   "name": "Game page: the table on top and the tabs Game, Teams, Players",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "checked": "2026-12-29",
+   "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game.",
+   "next": "Watch it through a real game on his phone: is anything he looks for often on the wrong tab? The box score still slides sideways on a phone.",
+   "daston": [
+    {
+     "day": "2026-12-29",
+     "words": "The game page is getting kinda long and congested now imo, may be worth thinking how to make more easy to skin through and get quick info in a structured format easy to build muscle memory with",
+     "about": "the whole game page, five screens long"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "3. Both (card)",
+     "about": "tabs with a table that never moves on the first one, over tabs alone and over one sheet"
+    }
+   ],
+   "files": [
+    "src/gamesheet.ts",
+    "src/gametabs.ts"
+   ],
+   "pages": [
+    "/game"
+   ],
+   "tests": [
+    "scripts/gamesheet-test.ts"
+   ]
   }
  ]
 }

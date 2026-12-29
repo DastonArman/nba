@@ -48,7 +48,7 @@ ok(planHtml(null, pre) === "" && planHtml([], pre) === "", "no questions, no par
 // ---- on a real page: once, below the reasons, and the points to watch leave the read ----
 const J = JSON.parse(zlib.gunzipSync(fs.readFileSync("scripts/fixtures/live-401909097.json.gz")).toString()), real = parseSummary(J.g, new Map());
 const asks: Ask[] = [{ k: "to-", side: "away", r: [24, 4] }], html = renderGame(real, "", null, "", null, planHtml(asks, real));
-ok((html.match(/class="gp"/g) ?? []).length === 1 && html.indexOf('class="gp"') > html.indexOf('class="why"') && html.indexOf('class="gp"') < html.indexOf(">Team"), "on the page once, below the reasons and above the team tables");
+ok((html.match(/class="gp"/g) ?? []).length === 1 && html.indexOf('class="gp"') > html.indexOf('class="hr"') && html.indexOf('class="hr"') > 0 && html.indexOf('class="gp"') < html.indexOf('data-p="teams"'), "on the page once, below the reasons and above the team tables");
 const read: any = { v: 3, verdict: "V", rec: {}, season: [], out: [], watch: [{ chip: "Turnovers", call: null, lead: "LEAD", text: "T" }], players: [], takes: [], regulars: [], at: "2026-12-25T12:00:00Z", model: "h" };
-ok(/LEAD/.test(renderRead(read, real, true)) && !/LEAD/.test(renderRead(read, real, true, false, undefined, planHtml(asks, { ...real, state: "pre" }))), "the questions take the place of the points to watch");
+ok(/LEAD/.test(renderRead(read, real)) && !/LEAD/.test(renderRead(read, real, false, undefined, planHtml(asks, { ...real, state: "pre" }))), "the questions take the place of the points to watch");
 console.log(`${n - fails}/${n} game plan checks passed`); if (fails) process.exit(1);

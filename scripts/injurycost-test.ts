@@ -45,5 +45,5 @@ ok(shortHurt("right shoulder AC joint sprain") === "shoulder" && shortHurt("illn
 // the read uses it before tip and keeps the words afterwards
 const side = (abbr: string) => ({ id: "1", abbr, name: abbr, short: abbr, color: "#111111", score: 0, record: "" }) as any, G = { away: side("GS"), home: side("PHX") };
 const read = { v: 3, verdict: "", rec: { home: "", away: "" }, season: [], out: [{ side: "away", name: "Stephen Curry", avail: "out", what: "knee", regular: true, reported: "Dec 28", since: "new" }], watch: [], players: [], takes: [], regulars: [], dropped: 0, tries: 1, stats_as_of: null, players_as_of: null, model: "terra", usd: 0, at: "2026-12-28T20:00:00Z" } as unknown as PreRead;
-ok(renderRead(read, G, true, false, (o) => costRows(D, g("GS", "PHX"), o, "tonight")).includes("the points it costs") && !renderRead(read, G, false).includes("the points it costs"), "only when the page asks for it, which is before tip");
+ok(renderRead(read, G, false, (o) => costRows(D, g("GS", "PHX"), o, "tonight")).includes("the points it costs") && !renderRead(read, G).includes("the points it costs"), "only when the page asks for it, which is before tip");
 console.log(`${n - fails} of ${n} passed`); process.exit(fails ? 1 : 0);

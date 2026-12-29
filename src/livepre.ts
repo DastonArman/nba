@@ -225,38 +225,44 @@ function outLine(out: OutRow[], s: S): string {
   return [part("Out", (o) => o.avail === "out" && o.since === "new"), part("Doubtful", (o) => o.avail === "doubtful"), part("Questionable", (o) => o.avail === "questionable"), part("No word yet for tonight", (o) => o.avail === "unclear"), part("Out most of the season", (o) => o.avail === "out" && o.since === "long")].filter(Boolean).join(" ") || "No regulars out or in doubt.";
 }
 /** Both teams' absences as table rows: the one place a page says who is out. */
-const outRows = (out: OutRow[], g: { away: Side; home: Side }) => (["away", "home"] as const).map((s, i) => row(i ? "" : "Who's out", `<b>${esc(g[s].abbr)}</b> ${outLine(out, s)}`)).join("");
+const outRows = (out: OutRow[], g: { away: Side; home: Side }) => table((["away", "home"] as const).map((s) => row("", `<b>${esc(g[s].abbr)}</b> ${outLine(out, s)}`)).join(""));
+const table = (rows: string) => (rows ? `<div class="why"><table>${rows}</table></div>` : ""), sec = (t: string, html: string) => (html ? `<div class="sec">${t}</div>${html}` : "");
 /** The list with what each absence costs (src/injurycost.ts), before tip only. Null = the words above. */
 export type Costs = (out: OutRow[]) => string | null;
-const outPart = (out: OutRow[], g: { away: Side; home: Side }, costs?: Costs) => { const c = costs?.(out); return c ? row("Who’s out, and the points it costs", c) : outRows(out, g); };
+const outPart = (out: OutRow[], g: { away: Side; home: Side }, costs?: Costs) => { const c = costs?.(out); return c ? sec("Who’s out, and the points it costs", c) : sec("Who’s out", outRows(out, g)); };
 /** The same list for a game with no read yet. */
 export async function whosOut(env: Env, g: { away: Side; home: Side }, now = new Date(), costs?: Costs): Promise<string> {
   if (!env.STATS_DB) return "";
   const { out } = await buildPack(qOf(env.STATS_DB), qOf(env.DB), { away: packSide(g.away), home: packSide(g.home) }, now, { paperOnly: true });
-  return `<div class="why"><table>${outPart(out, g, costs)}</table></div>`;
+  return outPart(out, g, costs);
 }
-export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: boolean, /** visitors see who said it and where, not the words or the link */ bare = false, costs?: Costs, /** tonight's questions (src/gameplan.ts). They take the place of the points to watch: null = this game has none, so the points stay */ plan: string | null = null): string {
+/** The read cut into the pieces a game's page puts under its tabs before tip (src/live.ts). Safe HTML, "" for a piece it hasn't got. */
+export interface ReadParts { /** plain text */ verdict: string; season: string; out: string; watch: string; players: string; foot: string }
+export function readParts(r: PreRead, g: { away: Side; home: Side }, /** visitors see who said it and where, not the words or the link */ bare = false, costs?: Costs, /** the game has questions (src/gameplan.ts), which take the place of the points to watch */ asked = false): ReadParts | null {
   const old = (r as unknown as OldRead)?.v === 2 ? (r as unknown as OldRead) : null;
-  if (r?.v !== 3 && !old) return "";
-  const box = (inner: string) => `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary><div class="inner">${inner}</div></details>`;
+  if (r?.v !== 3 && !old) return null;
   const saved = new Date(r.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
-  const first = (tag: string, i: number) => (i ? "" : tag);
-  if (old) return box(`<div class="why"><table>${old.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join("")}${old.storylines.map((x, i) => row(first("Watch", i), esc(x))).join("")}${old.players.map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))}:</b> ${esc(x.text)}`)).join("")}</table></div><div class="src">PBPStats${old.stats_as_of ? `, as of ${esc(old.stats_as_of)}` : ""}. Written ${esc(saved)} ET.</div>`);
-  const all = [...r.out, ...r.regulars, ...r.players].map((x) => x.name), say = (t: string) => esc(inShort(t, all)); // the model writes last names, the page says what fans say
-  const rows = [
-    ...r.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${say(x.text)}`)),
-    outPart(r.out, g, costs),
-    ...(plan == null ? r.watch : []).map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)),
-    ...r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}`, x.call)), // whatever a saved read holds, a man listed out above never gets a line about his night
-  ].join("");
+  if (old) return { verdict: "", season: sec("This season", table(old.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}:</b> ${esc(x.text)}`)).join(""))), out: "", watch: sec("What to watch", table(old.storylines.map((x) => row("", esc(x))).join(""))), players: sec("Players to watch", table(old.players.map((x) => row("", `<b>${esc(shortName(x.name))}:</b> ${esc(x.text)}`)).join(""))), foot: `<div class="src">PBPStats${old.stats_as_of ? `, as of ${esc(old.stats_as_of)}` : ""}. Written ${esc(saved)} ET.</div>` };
+  const all = [...r.out, ...r.regulars, ...r.players].map((x) => x.name), called = (t: string) => inShort(t, all), say = (t: string) => esc(called(t)); // the model writes last names, the page says what fans say
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
   const night = new Date(Date.parse(r.at) - 86400_000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }), late = [r.stats_as_of && r.stats_as_of < night ? `team numbers stop at ${day(r.stats_as_of)}` : "", r.players_as_of && r.players_as_of < night ? `player numbers stop at ${day(r.players_as_of)}` : ""].filter(Boolean).join(" and ");
   // "Dec 30" carries no year: a day that would be after the read was written is last year's, so Jan 2 is newer than Dec 30
   const yr = new Date(r.at).getUTCFullYear(), when = (d: string) => { const t = Date.parse(`${d} ${yr} UTC`); return t > Date.parse(r.at) + 2 * 86400_000 ? Date.parse(`${d} ${yr - 1} UTC`) : t; };
   const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => when(b) - when(a));
   const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote && !bare ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${!bare && episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
-  return box(`${r.verdict ? `<p class="pv">${say(r.verdict)}</p>` : ""}${plan ?? ""}<div class="why"><table>${rows}</table></div>${takes}
-<div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by ${/terra/i.test(r.model) ? "Terra" : "Haiku"} ${esc(saved)} ET, each line checked against those numbers</div>`);
+  return {
+    verdict: called(r.verdict ?? ""),
+    season: sec("This season", table(r.season.map((x) => row("", `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${say(x.text)}`)).join(""))),
+    out: outPart(r.out, g, costs),
+    watch: sec("What to watch", table((asked ? [] : r.watch).map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)).join(""))),
+    players: sec("Players to watch", table(r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x) => row("", `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}${x.call ? ` <em>${esc(x.call)}</em>` : ""}`)).join(""))), // whatever a saved read holds, a man listed out above never gets a line about his night
+    foot: `${takes}
+<div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by ${/terra/i.test(r.model) ? "Terra" : "Haiku"} ${esc(saved)} ET, each line checked against those numbers</div>`,
+  };
+}
+/** The whole read in one piece: the card on a game's page once it has started. */
+export function renderRead(r: PreRead, g: { away: Side; home: Side }, bare = false, costs?: Costs, asked = false): string {
+  const p = readParts(r, g, bare, costs, asked); return p ? `${p.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${p.season}${p.out}${p.watch}${p.players}${p.foot}` : "";
 }
 export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}
-.pre .pv{font-size:22px;font-weight:700;line-height:1.22;letter-spacing:-.025em;margin:4px 0 12px;text-wrap:pretty}`;
+#sheet .pv{font-size:20px;font-weight:700;line-height:1.24;letter-spacing:-.02em;margin:0;max-width:none;color:var(--fg);text-wrap:pretty}.why td>em{font-style:normal;background:var(--pale);color:var(--fg);font-weight:600;font-size:14px;padding:1px 6px;border-radius:4px;white-space:nowrap}`;
