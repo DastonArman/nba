@@ -13,6 +13,7 @@ import { beside, part, statusOf } from "../src/posterpage";
 import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../src/teampage";
 import { placeMark, pctMark } from "../src/charts";
 import { placeOf, teamNumbers } from "../stats/src/teamnums";
+import { MARKS_V } from "../stats/src/seasonmarks";
 import { ENDS, HEADS, PLAYER, TEAM } from "../src/statnames";
 import { textWidth } from "../src/charts";
 import { visitorRoutes } from "../src/visitor";
@@ -57,7 +58,7 @@ function world() {
   for (const [id, night, home, away, hs, aw, hn, an, pl] of D.games) k.prepare("INSERT INTO game_reports VALUES (?,99,?,'2026-27','regular',?,?,?,?,'ok',0,?)").run(id, night, home, away, hs, aw,
     JSON.stringify({ home: { short: hn, color: "#111111" }, away: { short: an, color: "#222222" }, players: pl.map(([id, h, min, pts, reb, ast]: any[]) => { const b = X.box[id]?.[night]; return { id, side: h ? "home" : "away", min, pts, reb, ast, ...(b && b[4] != null ? Object.fromEntries("stl blk to fgm fga tpm tpa ftm fta".split(" ").map((k, i) => [k, b[4 + i]])) : {}) }; }),
       teams: { home: box(X.teams[id][0]), away: box(X.teams[id][1]) } }));
-  s.prepare("INSERT INTO season_marks VALUES ('2026-27',0,'x',?)").run(JSON.stringify(CUTS)); for (const [y, pid, m] of X.marks) s.prepare("INSERT INTO season_marks VALUES (?,?,'x',?)").run(y, pid, JSON.stringify(m));
+  s.prepare("INSERT INTO season_marks VALUES ('2026-27',0,?,?)").run(`${MARKS_V}/1`, JSON.stringify(CUTS)); for (const [y, pid, m] of X.marks) s.prepare("INSERT INTO season_marks VALUES (?,?,'x',?)").run(y, pid, JSON.stringify(m));
   const put = (key: string, v: unknown) => k.prepare("INSERT OR REPLACE INTO kb_report VALUES (?,?)").run(key, JSON.stringify(v));
   put("breaks:latest", JSON.parse(fs.readFileSync("scripts/fixtures/breaks-dec27.json", "utf8")));
   put("teams:now", { ...HURT, v: 2, at: now.toISOString(), season: "2026-27" });
@@ -87,10 +88,10 @@ function world() {
   // a mark is a percentile or a place, a real number never sits on a color
   const marks = [...F.matchAll(/<b class="pl"[^>]*>([^<]+)/g)].map((m) => m[1]); ok(marks.length > 30 && marks.every((m) => /^(#\d+|\d+(st|nd|rd|th))$/.test(m)), "only a place or a percentile sits on a color", marks.slice(0, 5));
   const gs = gameStats(flagg, "#0064b1"), full = flagg.games.filter((g) => g.line.fga != null), ten = flagg.games.slice(-10), sum = (k: "pts" | "tpm" | "tpa") => ten.reduce((a, g) => a + g.line[k]!, 0);
-  ok(gs.length === 13 && gs[0].val === String(Math.round(sum("pts") / 10)) && gs[4].val === `${Math.round((100 * sum("tpm")) / sum("tpa"))}%` && gs[0].trend.pts.length === full.length && /9\d/.test(gs[0].mark), "his last ten: the average and its percentile", gs.map((x) => [x.name, x.val, x.mark.replace(/<[^>]+>/g, "")]));
+  ok(gs.length === 13 && gs[0].val === String(Math.round(sum("pts") / 10)) && gs[5].val === `${Math.round((100 * sum("tpm")) / sum("tpa"))}%` && gs[0].trend.pts.length === full.length && /9\d/.test(gs[0].mark) && /^\d+ per 75$/.test(gs[0].rate!) && /^\d+% of his plays$/.test(gs[10].rate!) && !gs[1].rate && !gs[2].rate, "his last ten: the average, its percentile and the rate it ranks", gs.map((x) => [x.name, x.val, x.mark.replace(/<[^>]+>/g, "")]));
   const cade = (await playerView(env, "4432166", now))!, C = renderPlayer(cade); console.log("  Cade:", C.split("By season")[1].replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 300));
   ok(cade.status?.word === "Out" && cade.missed > 3 && C.includes("Out, knee") && !C.includes("Pelicans<"), "someone hurt: what it is", { m: cade.missed, s: cade.status });
-  const rows = [...C.matchAll(/<th scope="row" class="vh">(\d{4}-\d\d), (\d+) games<\/th>(.*?)<\/tr>/g)]; ok(rows.map((x) => x[1]).join() === "2026-27,2025-26,2024-25,2023-24,2022-23,2021-22" && !rows[4][3].includes('class="pl"') && rows[4][3].includes('<span class="k0">–</span><span class="k1">20</span>') && !C.includes("All 6 seasons"), "every season, newest first; twelve games are shown and not ranked", rows.map((x) => x[1]));
+  const rows = [...C.matchAll(/<th scope="row" class="vh">(\d{4}-\d\d), (\d+) games<\/th>(.*?)<\/tr>/g)]; ok(rows.map((x) => x[1]).join() === "2026-27,2025-26,2024-25,2023-24,2022-23,2021-22" && !rows[4][3].includes('class="pl"') && rows[4][3].includes('<span class="k0">–</span><span class="k1">21</span>') && F.includes("Per 75 possessions, about") && F.indexOf(">Minutes</th>") < F.indexOf(">TS%</th>") && !C.includes("All 6 seasons"), "every season, newest first; twelve games are shown and not ranked", rows.map((x) => x[1]));
   for (let y = 2000; y < 2021; y++) s.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); const long = renderPlayer((await playerView(env, "4432166", now))!); ok(long.includes("All 27 seasons") && (long.match(/<tr class="old">/g) ?? []).length === 21 && (long.match(/<div class="old">/g) ?? []).length === 21, "a long career opens with six seasons");
   const reed = renderPlayer((await playerView(env, "4278562", now))!); ok(reed.includes('class="hero one none"') && !reed.includes("<image") && reed.includes("Pistons"), "no drawing: a shorter block and no stand-in");
   s.exec("INSERT INTO players(player_id,name,name_norm,espn_id,team_espn_id,active,updated_at) VALUES (900,'Giannis Antetokounmpo-Gilgeous','x','900',NULL,1,'x')");
