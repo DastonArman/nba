@@ -63,7 +63,6 @@ import { askFacts, askTick } from "./askstart";
 import { build, emptyPage, loginPage, nav } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
-import { artFile } from "./playerart";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
 import { tapRoute, boardFragment, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick } from "./live";
@@ -252,7 +251,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     }
 
     if (url.pathname === FONT_PATH) return fontFile();
-    const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? artFile(url.pathname) : null; if (af) return af;
+    const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) : null; if (af) return af;
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
