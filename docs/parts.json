@@ -392,6 +392,16 @@
      "day": "2026-12-28",
      "words": "Yes, but below the reasons (card)",
      "about": "putting it live, over the answers right under the headline (recommended)"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "This part doesn't feel great and intuitive",
+     "about": "the answer during a game: a big \"About even\" under the question"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "3. Question left, answer right (card)",
+     "about": "over one plain sentence and over size follows the news (recommended)"
     }
    ],
    "proof": "Dec 29: when a call may be made was measured on 254 saved games since Nov 20 (the numbers are in the file's comment). The rule was then run on 16 real games of Dec 27 and 28, with that night's injury list but today's averages: 1 to 3 questions each, and 33 answers in the 14 finished ones: 13 yes, 5 only a little, 7 about even, 8 no. Looked at three real games at 390 and 320 px: before tip, 3:46 left, and final.",
@@ -1712,7 +1722,7 @@
    "state": "not checked",
    "bar": 1,
    "checked": "2026-12-29",
-   "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game. Dec 29: the colors for unusual numbers looked at on the same two games at 390 and 320 px; a colored number finished on that side of normal 9 times in 10 from halftime on (464 games), so nothing is colored before. Dec 29, the lead first: the live headline read on 1,245 real moments of the Dec 21 and 22 games; Game and Players tabs looked at in Chromium at 390 and 320 px, live and final.",
+   "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game. Dec 29: the colors for unusual numbers looked at on the same two games at 390 and 320 px; a colored number finished on that side of normal 9 times in 10 from halftime on (464 games), so nothing is colored before. Dec 29, the lead first: the live headline read on 1,245 real moments of the Dec 21 and 22 games; Game and Players tabs looked at in Chromium at 390 and 320 px, live and final. The reasons' opening sentences read on 431 real moments of the same games.",
    "next": "Watch it through a real game on his phone: is the lead first right, and is anything he looks for often on the wrong tab? When a game ends the table drops about 30 px, because the graph gets its title back.",
    "daston": [
     {
@@ -1724,6 +1734,21 @@
      "day": "2026-12-29",
      "words": "3. Both (card)",
      "about": "tabs with a table that never moves on the first one, over tabs alone and over one sheet"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "I want to keep everything holistic and consistent",
+     "about": "what the live page can learn from the rest of the site"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Yes, say what happened (card)",
+     "about": "each reason opens with what happened, its numbers smaller under it"
+    },
+    {
+     "day": "2026-12-29",
+     "words": "Yes, add the row (card)",
+     "about": "Non-rim 2s on the Teams tab, his two kinds under it"
     },
     {"day": "2026-12-29", "words": "I generally want someone to see numbers in context and be able to interpret them as high or low or normal or whatever without needing to see a hundred examples of that number before", "about": "numbers on every page"},
     {"day": "2026-12-29", "words": "1. Color the unusual ones (card)", "about": "a game's own numbers, over coloring every one and over words"},
