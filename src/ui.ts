@@ -24,7 +24,7 @@ main{max-width:640px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top))
 h1,h2,h3{line-height:1.18;letter-spacing:-.02em;text-wrap:balance}h1{font-size:28px;font-weight:700;letter-spacing:-.03em;margin:0 0 6px}h2{font-size:20px;font-weight:700;margin:32px 0 8px}h3{font-size:17px;font-weight:600;margin:22px 0 6px}
 .sub,.meta,footer,.src{color:var(--mut);font-size:15px}.src{font-size:14px;margin-top:24px}
 a{color:inherit;text-underline-offset:3px}:focus-visible{outline:3px solid #2f6bff;outline-offset:2px}
-table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;font-weight:400;color:var(--mut);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:16px}th{text-align:left;font-weight:400;color:var(--mut);font-size:14px}
 td,th{padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}td.n,th.n{text-align:right}td,.n,strong,b{font-variant-numeric:tabular-nums}
 form.s{display:flex;gap:8px;margin:18px 0 0}
 input[type=text],input[type=password],select,textarea{width:100%;padding:12px 16px;font:inherit;font-size:16px;border:1px solid #c9cfd8;border-radius:14px;background:#fff;color:inherit}
