@@ -25,6 +25,7 @@ import { alertPanel, alertRoute, alertTick, sawGame } from "./alerts";
 import { accountPage, askPage, historyPage, questionPage, sharedPage } from "./chatui";
 import { sharedRun } from "./share";
 import { answerRoutes, askRoute } from "./asking";
+import { homeSql } from "./house";
 import { gameAskRoute } from "./gameask";
 import { visitorRoutes, visitorsOpen } from "./visitor";
 import { phoneRoute } from "./phone";
@@ -271,7 +272,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       }
       await ensureChat(env);
       const since = Number(url.searchParams.get("since")) || 0, lim = Math.min(Number(url.searchParams.get("limit")) || 50, 200);
-      return Response.json((await env.DB.prepare("SELECT * FROM chat_runs WHERE at >= ? AND status != 'running' AND user_id NOT LIKE 'v:%' ORDER BY id LIMIT ?").bind(since, lim).all()).results);
+      return Response.json((await env.DB.prepare(`SELECT * FROM chat_runs WHERE at >= ? AND status != 'running' AND ${homeSql("user_id")} ORDER BY id LIMIT ?`).bind(since, lim).all()).results);
     }
 
     if (url.pathname === FONT_PATH) return fontFile();

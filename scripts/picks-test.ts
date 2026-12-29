@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { outlookFromRecords, pickGames, rateGame, type Outlook } from "../src/picks";
 import { findStars, isStar, playingOf, starPower, todaysStars, topStars, type Star } from "../src/stars";
-import { gettingBetter, isLate, learn, learnedNow, NOTHING_LEARNED, pairsOf, saveTap, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
+import { gettingBetter, isLate, learn, learnedNow, NOTHING_LEARNED, pairsOf, saveTap, tapsFrom, tapsOn, type Parts, type Seen, type TapRow } from "../src/taps";
 import { tapRoute } from "../src/live";
 let bad = 0; const ok = (c: unknown, m: string) => { if (!c) { bad++; console.error("FAIL", m); } };
 
@@ -97,6 +97,12 @@ const main = async () => {
   ok(!(await saveTap(env, "daston", "zzz", 1, s1, noon)), "a game that isn't on the list is refused");
   await saveTap(env, "daston", "c", 1, { ...s1, tips: new Map([["c", "2026-12-28T00:00Z"]]) }, noon);
   ok((await learnedNow(env, ["a", "b", "c"])).from === 0 && (await learnedNow(env)).from > 0, "a tap on a game on tonight's list teaches the next night, so it never re-marks another game tonight");
+  // a third person's taps: kept, theirs alone, and nothing on the site moves
+  { const before = JSON.stringify([await learnedNow(env), [...(await tapsOn(env, ["a", "b", "c"]))], [...(await tapsFrom(env, "0"))]]), nights = JSON.stringify(kb.prepare("SELECT * FROM tap_nights").all()), s2 = { ...s1, night: "20261226", tips: new Map(["a", "b", "c"].map((g) => [g, "2026-12-28T00:00Z"])) };
+    for (const [g, t] of [["a", 1], ["b", 1], ["c", -1]] as const) await saveTap(env, "v:f:sam", g, t, s2, noon);
+    ok(JSON.stringify([await learnedNow(env), [...(await tapsOn(env, ["a", "b", "c"]))], [...(await tapsFrom(env, "0"))]]) === before, "a friend's taps change no mark and no pick for the two at home");
+    ok(JSON.stringify(kb.prepare("SELECT * FROM tap_nights").all()) === nights, "nor the night the picks learn from");
+    ok(JSON.stringify([...(await tapsOn(env, ["a", "b", "c"], "v:f:sam"))]) === '[["a",{"v:f:sam":1}],["b",{"v:f:sam":1}],["c",{"v:f:sam":-1}]]' && (await tapsFrom(env, "0", "v:f:sam")).size === 3 && (await tapsOn(env, ["a"], "v:f:alex")).size === 0, "a friend gets back their own taps, and nobody else's"); }
   const post = (b: unknown) => tapRoute(new Request("https://x/api/taps", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }), env, "daston", (async () => { throw new Error("no fetch for a bad request"); }) as any, noon);
   ok((await post({ id: "1 OR 1", tap: 1 })).status === 400 && (await post({ id: "401910201", tap: 5 })).status === 400, "only a game id and 1, -1 or 0");
   console.log(bad ? `${bad} failed` : "picks: ok"); process.exit(bad ? 1 : 0);
