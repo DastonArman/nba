@@ -40,7 +40,7 @@ const COOKIES: Record<Kind, string> = { home: "__Host-lion", friend: "__Host-fri
 const cookie = (name: string, value: string, age: number) => `${name}=${value}; Max-Age=${age}; Path=/; HttpOnly; Secure; SameSite=Lax`;
 const tokenIn = (req: Request, kind: Kind) => (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${COOKIES[kind]}=([A-Za-z0-9_-]{43})(?:;|$)`))?.[1] ?? null;
 const table = (env: Db) => once(env.DB, "sessions", () => env.DB.batch([
-  env.DB.prepare("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, who TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"),
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, who TEXT NOT NULL, made_at INTEGER NOT NULL, seen_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, device TEXT)"),
   env.DB.prepare("CREATE INDEX IF NOT EXISTS sessions_who ON sessions (kind, who)"),
 ]));
 const now = () => Math.floor(Date.now() / 1000);
@@ -52,12 +52,14 @@ export async function endSession(req: Request, env: Secrets, spent = 0): Promise
   if (old) { await table(env); await env.DB.prepare("INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at) VALUES (?1,'old',?2,?3,?3,?4) ON CONFLICT (id) DO UPDATE SET made_at = MIN(made_at, excluded.made_at)").bind(await sha256Hex(old.raw), old.uid, spent, OLD_UNTIL).run(); }
   return [COOKIES.home, COOKIES.friend, OLD].map((n) => cookie(n, "", 0));
 }
+/** "iPhone" or "Mac", for the list of places someone is signed in. Only this word is kept: never an address, a place or the browser's full name. */
+export const deviceOf = (req: Request) => { const u = req.headers.get("user-agent") ?? ""; return ["iPhone", "iPad", "Android", "Mac", "Windows"].find((d) => u.includes(d)) ?? null; };
 /** Signs this browser in. Returns every cookie to set: the new one, and the ones that forget who was signed in before. */
 export async function startSession(req: Request, env: Secrets, kind: Kind, who: string): Promise<string[]> {
   if (kind === "home" && !userById(who)) throw new Error("unknown user");
   const forget = await endSession(req, env, now()), token = randomToken(), t = now(); await table(env);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at) VALUES (?1,?2,?3,?4,?4,?5)").bind(await sha256Hex(token), kind, who, t, t + MAX_AGE),
+    env.DB.prepare("INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at, device) VALUES (?1,?2,?3,?4,?4,?5,?6)").bind(await sha256Hex(token), kind, who, t, t + MAX_AGE, deviceOf(req)),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
   ]);
   return [...forget.filter((c) => !c.startsWith(`${COOKIES[kind]}=`)), cookie(COOKIES[kind], token, MAX_AGE)];
