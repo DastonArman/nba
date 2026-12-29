@@ -6,7 +6,7 @@
 import { iconPath, NAME } from "./appicon";
 import { TOO_MANY, USERS } from "./auth";
 import { PERSON_JS } from "./chatui";
-import { esc, page } from "./ui";
+import { back, esc, nav, page } from "./ui";
 
 /** Google's own mark, in its own colors: their rules for this button ask for it. */
 const G = `<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.400 38 47 32 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-7.900-6.200a24 24 0 0 0 0 21.600l7.900-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.200C6.500 42.600 14.600 48 24 48z"/></svg>`;
@@ -60,6 +60,16 @@ const SHIM = "const when=(t,e,f)=>t.addEventListener(e,f);", top = (h1: string, 
 export function signInPage(o: { pw?: boolean; err?: string; who?: string } = {}): Response {
   const css = WIDE_CSS + WEL_CSS, link = NAME;
   if (o.err === TOO_MANY) return page("Sign in", `${top("Too many tries", "<p>Wait 15 minutes, then try again.</p>")}<a class="wd" href="/">Look around</a></div></div>`, { css, link, status: 429 });
-  if (!o.pw) return page("Sign in", `${top(`Sign in to ${NAME}`)}${googleButton("page")}<a class="lk" href="/login?pw=1">Use a password</a></div></div>`, { css, link, script: `${SHIM}${signJs(false)}` });
+  if (!o.pw) return page("Sign in", `${top(`Sign in to ${NAME}`)}${googleButton("page")}<a class="lk" href="/login?pw=1">Use a password</a><a class="lk" href="/privacy">Privacy</a></div></div>`, { css, link, script: `${SHIM}${signJs(false)}` });
   return page("Sign in", `${top(`Sign in to ${NAME}`)}<form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}"${(o.who ? o.who === u.id : !i) ? " checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password" autofocus required>${o.err ? `<p class="bad" role="alert">${esc(o.err)}</p>` : ""}<button class="wd">Sign in</button></form><a class="lk" href="/login">Continue with Google</a></div></div>`, { css, link });
 }
+
+/** What we keep about a friend, in plain words. Google's sign-in needs a page like this that opens for everyone (read Dec 29 2026), so it doesn't wait for the accounts switch. Every line is checked against the code: change it when what we keep changes. No contact address, because that is Daston's to give. */
+export const privacyPage = () => page("Privacy", `${nav("none")}${back("/", "Back")}<h1>Privacy</h1>
+<p>Looking around needs no account. There are no ads.</p>
+<h2>If you sign in</h2><p>Google gives us your name and an ID, which we keep scrambled. We don’t ask for your email, and we never see your password.</p><p>We keep your questions, their answers and the games you mark. Daston can read the questions.</p>
+<h2>Who else gets your questions</h2><p>Your questions go to OpenAI or Anthropic, whose AI writes the answers. Cloudflare runs the site.</p>
+<h2>Without an account</h2><p>A cookie with a random ID stays on your phone for up to 180 days. A question asked without an account is saved with that ID. We keep a scrambled network address for a short time, to stop abuse.</p>
+<h2>Deleting your account</h2><p>You can do it on your Account page. Your name, marks, questions and answers leave the site, and backup copies are gone within 6 months. If Daston removed you, you can’t sign in to do it, so ask him.</p>
+<h2>Using the site</h2><p>It’s free, made by fans for friends, and not part of the NBA. Answers can be wrong.</p>
+<p class="sub">Last changed Dec 29, 2026</p>`, { link: `Privacy on ${NAME}` });

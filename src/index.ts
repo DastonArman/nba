@@ -25,7 +25,7 @@ import { alertRoute, alertTick, sawGame } from "./alerts";
 import { askPage, historyPage, questionPage, sharedPage } from "./chatui";
 import { accountRoutes } from "./account";
 import { accountsOn } from "./people";
-import { signInPage } from "./signin";
+import { privacyPage, signInPage } from "./signin";
 import { sharedRun } from "./share";
 import { answerRoutes, askRoute } from "./asking";
 import { homeSql } from "./house";
@@ -318,6 +318,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       return questionPage(runs, await chatBudget(env), user.name);
     }
     const account = await accountRoutes(req, env, url, user); if (account) return account;
+    if (url.pathname === "/privacy") return privacyPage();
     if (url.pathname.startsWith("/join/")) return new Response(null, { status: 302, headers: { location: "/" } });
     if (url.pathname === "/api/alerts") return alertRoute(req, env, user.id);
     const m = url.pathname.match(/^\/item\/(\d+)$/);

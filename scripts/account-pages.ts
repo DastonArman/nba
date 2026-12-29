@@ -2,7 +2,7 @@
 import { accountHtml, devicesHtml, friendAccountHtml, friendHtml, friendsHtml, passwordHtml } from "../src/account";
 import { ALERT_CSS } from "../src/alerts";
 import type { Friend } from "../src/people";
-import { invited, signInPage, withSignIn } from "../src/signin";
+import { invited, privacyPage, signInPage, withSignIn } from "../src/signin";
 import { back, nav, page } from "../src/ui";
 const day = 86400;
 export async function accountPages(home: () => Response | Promise<Response>, ask: () => Response, alerts: { html: string; script: string } | null): Promise<Record<string, Response>> {
@@ -14,7 +14,7 @@ export async function accountPages(home: () => Response | Promise<Response>, ask
     accountfriends: friendsHtml(all, link), accountempty: friendsHtml([], []), accountone: friendHtml(all[2], [{ question: "Is Wemby the best player in the league?", at: t - 3600 }, { question: "Why are the Thunder losing so much?", at: t - day }]),
     accountpassword: passwordHtml("daston", me, { id: "deanna", name: "Deanna" }), accountother: passwordHtml("daston", { id: "deanna", name: "Deanna" }, null, { ok: false, text: "That’s not the password you use now. Nothing was changed." }),
     accountdevices: devicesHtml([{ ref: "a".repeat(16), device: "iPhone", made: t, seen: t, here: true }, { ref: "b".repeat(16), device: "Mac", made: t - 9 * day, seen: t - day, here: false }, { ref: "c".repeat(16), device: null, made: t - 99 * day, seen: t - 40 * day, here: false }], [{ ref: "d".repeat(16), name: "Claude", at: t - 3 * day, used: t }]),
-    signin: signInPage(), signinpassword: signInPage({ pw: true, err: "Wrong name or password." }), signinmany: signInPage({ pw: true, err: "Too many tries. Wait 15 minutes." }),
+    privacy: privacyPage(), signin: signInPage(), signinpassword: signInPage({ pw: true, err: "Wrong name or password." }), signinmany: signInPage({ pw: true, err: "Too many tries. Wait 15 minutes." }),
     guesthome: await withSignIn(await home(), false), guestinvited: await invited(await withSignIn(await home(), false), "invited"), guestask: await withSignIn(ask(), false), guestwaiting: await withSignIn(await home(), true),
   };
 }

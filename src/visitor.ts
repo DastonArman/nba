@@ -32,7 +32,7 @@ import { friendOf } from "./auth";
 import { callback, googleReady, inviteCookie, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
 import { accountsOn, linkId, linkState, personById, type Person } from "./people";
-import { invited, signInPage, withSignIn } from "./signin";
+import { invited, signInPage, privacyPage, withSignIn } from "./signin";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
@@ -178,6 +178,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/api/live/week") return Response.json(await weekBoards(env, who), { headers: { "cache-control": "no-store" } });
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true);
+  if (path === "/privacy") return asVisitor(privacyPage());
   if (path === "/" || path === "/games") return asVisitor(await gamesPage(env, who));
   if (path === "/ask") {
     const [budget, closed, modes, start, past] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v || p ? recentQuestions(env, me.id, "", 4e9, 12) : []]);
