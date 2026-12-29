@@ -42,11 +42,10 @@ function standing(g: LiveGame): string {
   return running ? `${lead}, ${q} ${g.clock}` : g.period === 2 ? `${lead} at the half` : `${lead} after ${g.period <= 4 ? `the ${q}` : q}`;
 }
 
-/** How wide the chart's clock is in a game still on (`span`), and where the held moment is said when the line of text has scrolled away (`pin`). */
-export interface RotOpts { span?: "game" | "quarters" | "now"; pin?: "none" | "bar" | "tag" }
-export function rotationChart(g: LiveGame, o: RotOpts = {}): string {
+/** While a game is on the clock covers only the quarters played so far, so the first quarter fills the width (his pick, Dec 29 2026); a finished game is whole. */
+export function rotationChart(g: LiveGame): string {
   const r = g.rot, diff = g.why?.diff; if (!r || !diff || diff.length < 3) return "";
-  const P = new Map(g.players.map((p) => [p.id, p])), ink = inksOf(g), whole = wholeGame(Math.max(r.now, 1)), qEnd = r.now <= 2880 ? Math.max(720, Math.ceil(r.now / 720) * 720) : whole, end = g.state !== "in" || !o.span || o.span === "game" ? whole : o.span === "quarters" ? qEnd : Math.max(r.now, 120), X = (t: number) => (t / end) * 100, live = g.state === "in";
+  const P = new Map(g.players.map((p) => [p.id, p])), ink = inksOf(g), whole = wholeGame(Math.max(r.now, 1)), qEnd = r.now <= 2880 ? Math.max(720, Math.ceil(r.now / 720) * 720) : whole, end = g.state === "in" ? qEnd : whole, X = (t: number) => (t / end) * 100, live = g.state === "in";
   const marks = [720, 1440, 2160, ...Array.from({ length: Math.max(0, (end - 2880) / 300) }, (_, i) => 2880 + 300 * i)].filter((t) => t < end).map((t) => X(t).toFixed(2));
   const grid = `background:linear-gradient(90deg,${marks.map((x) => `transparent calc(${x}% - 1px),#dfe3e9 calc(${x}% - 1px),#dfe3e9 ${x}%,transparent ${x}%`).join(",")})`;
   // the lead on the same clock, the visitors above and home below like every graph on the site: at least LEAD_SPAN each way like every lead graph, more only when a lead passed it
@@ -65,7 +64,7 @@ export function rotationChart(g: LiveGame, o: RotOpts = {}): string {
   };
   const qs = ORD.map((q, i) => ({ q, w: Math.min(end, (i + 1) * 720) - i * 720 })).filter((x) => x.w > 0), cols = [...qs.map((x) => `${x.w}fr`), ...(end > 2880 ? [`${end - 2880}fr`] : [])].join(" ");
   const data = { end, now: r.now, m: diff.map((q) => [Math.round(q.x), q.y]), home: nick(g.home), away: nick(g.away) };
-  return `<div class="rot${o.pin === "bar" ? " pinb" : ""}" style="--nm:${nm}px"><h2 class="rh">Who played when</h2><p class="rs">${live ? "Bold is on the floor now. " : ""}Hold a thumb on the graph: the players on the floor at that moment stay dark.</p><p class="rd">${esc(standing(g))}</p><div class="hold" data-rot="${esc(JSON.stringify(data))}">${line}${team("away")}${team("home")}<div class="c3"></div>${o.pin === "tag" ? `<div class="tg"></div>` : ""}</div><div class="ax"><span></span><div style="grid-template-columns:${cols}">${qs.map((x) => `<span>${x.w / end < 0.1 ? "" : `${x.q[0]}<s>${x.q.slice(1)}</s>`}</span>`).join("")}${end > 2880 ? "<span>OT</span>" : ""}</div><span></span><span></span></div></div>`;
+  return `<div class="rot" style="--nm:${nm}px"><h2 class="rh">Who played when</h2><p class="rs">${live ? "Bold is on the floor now. " : ""}Hold a thumb on the graph: the players on the floor at that moment stay dark.</p><p class="rd">${esc(standing(g))}</p><div class="hold" data-rot="${esc(JSON.stringify(data))}">${line}${team("away")}${team("home")}<div class="c3"></div></div><div class="ax"><span></span><div style="grid-template-columns:${cols}">${qs.map((x) => `<span>${x.w / end < 0.1 ? "" : `${x.q[0]}<s>${x.q.slice(1)}</s>`}</span>`).join("")}${end > 2880 ? "<span>OT</span>" : ""}</div><span></span><span></span></div></div>`;
 }
 
 export const ROT_CSS = `
@@ -79,8 +78,8 @@ export const ROT_CSS = `
 .rot .nm u{flex:none;text-decoration:none;font-weight:400;font-size:14px;background:var(--pale);border-radius:6px;padding:0 5px;margin-left:5px;color:var(--fg)}
 .rot .n{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut)}.rot .pm{color:var(--fg);font-weight:600}
 .rot .tk{position:relative;height:11px}.rot .tk i{position:absolute;top:0;height:11px;border-radius:6px}
-.rot.pinb.held .rd{position:sticky;top:calc(env(safe-area-inset-top) + 62px);z-index:3;background:#fff;box-shadow:-18px 0 0 #fff,18px 0 0 #fff,-18px 5px 0 #fff,18px 5px 0 #fff,0 5px 0 #fff,-18px 6px 0 var(--line),18px 6px 0 var(--line),0 6px 0 var(--line)}
-.rot .tg{position:absolute;z-index:3;display:none;pointer-events:none;white-space:nowrap;background:var(--fg);color:#fff;font-size:14px;font-weight:600;line-height:20px;padding:3px 9px;border-radius:13px}.rot .hold.drag .tg{display:block}
+/* while a thumb is held the line of text sticks under the score, so the moment is said wherever the thumb is (his pick, Dec 29 2026) */
+.rot.held .rd{position:sticky;top:calc(env(safe-area-inset-top) + 62px);z-index:3;background:#fff;box-shadow:-18px 0 0 #fff,18px 0 0 #fff,-18px 5px 0 #fff,18px 5px 0 #fff,0 5px 0 #fff,-18px 6px 0 var(--line),18px 6px 0 var(--line),0 6px 0 var(--line)}
 .rot .bn{border-top:1px dashed #d5dae1;margin-top:3px;padding-top:3px}
 .rot .ax{font-size:14px;color:var(--mut);margin-top:4px}.rot .ax div{display:grid;text-align:center}.rot .ax s{text-decoration:none}@media(max-width:350px){.rot .ax s{display:none}}
 .rot .rl svg{display:block;width:100%;height:110px;background:var(--pale)}.rot .rl span{font-size:14px;color:var(--mut);line-height:1.02}
@@ -89,9 +88,9 @@ export const ROT_CSS = `
 /** The thumb, inside POLL: `rot` is what is held, and the page is not redrawn while it is. */
 export const ROT_JS = `let rot=null;const rsay=e=>{const {d,svg,hold,c3,rd,rows}=rot,r=svg.getBoundingClientRect(),h=hold.getBoundingClientRect(),t=Math.max(0,Math.min(d.now-1,(e.clientX-r.left)/r.width*d.end));let m=0;for(const q of d.m){if(q[0]>t)break;m=q[1]}
 const i=t<2880?Math.min(3,Math.floor(t/720)):4+Math.floor((t-2880)/300),l=i<4?720-(t-i*720):300-(t-2880-(i-4)*300);c3.style.left=(r.left-h.left+t/d.end*r.width)+"px";const say=
-(m?(m>0?d.home:d.away)+" by "+Math.abs(m):"Tied")+", "+(i<4?["1st","2nd","3rd","4th"][i]:i===4?"OT":i-3+"OT")+" "+Math.floor(l/60)+":"+String(Math.floor(l%60)).padStart(2,"0");rd.textContent=say;if(rot.tg){const x=r.left-h.left+t/d.end*r.width,y=(e.clientY??rot.y)-h.top;rot.y=e.clientY??rot.y;rot.tg.textContent=say;rot.tg.style.top=Math.max(0,y-78)+"px";rot.tg.style.left=x+"px";rot.tg.style.transform="translateX("+(x>h.width*.55?"calc(-100% - 8px)":"8px")+")"}
+(m?(m>0?d.home:d.away)+" by "+Math.abs(m):"Tied")+", "+(i<4?["1st","2nd","3rd","4th"][i]:i===4?"OT":i-3+"OT")+" "+Math.floor(l/60)+":"+String(Math.floor(l%60)).padStart(2,"0");rd.textContent=say;
 rows.forEach(x=>x.el.classList.toggle("dim",!x.st.some(s=>s[0]<=t&&t<s[1])))};
-let rwait=null;const rgo=(w,e)=>{rwait=null;const hold=w.hold,rd=hold.previousElementSibling;rot={y:w.y,tg:hold.querySelector(".tg"),hold,svg:w.svg,c3:hold.querySelector(".c3"),rd,was:rd.textContent,d:JSON.parse(hold.dataset.rot),rows:[...hold.querySelectorAll(".r")].map(x=>({el:x,st:JSON.parse(x.dataset.st)}))};try{hold.setPointerCapture(w.id)}catch(_){}hold.classList.add("drag");hold.parentElement.classList.add("held");rsay(e)};
+let rwait=null;const rgo=(w,e)=>{rwait=null;const hold=w.hold,rd=hold.previousElementSibling;rot={hold,svg:w.svg,c3:hold.querySelector(".c3"),rd,was:rd.textContent,d:JSON.parse(hold.dataset.rot),rows:[...hold.querySelectorAll(".r")].map(x=>({el:x,st:JSON.parse(x.dataset.st)}))};try{hold.setPointerCapture(w.id)}catch(_){}hold.classList.add("drag");hold.parentElement.classList.add("held");rsay(e)};
 // a touch on a name, or one that turns into a scroll, is not a hold: the line comes after a short rest on the bars, or at once when the thumb moves sideways
 el.addEventListener("pointerdown",e=>{const hold=e.target.closest(".rot .hold");if(!hold||e.pointerType==="touch"&&e.clientX<26)return;const svg=hold.querySelector("svg"),r=svg.getBoundingClientRect();if(e.clientX<r.left-6||e.clientX>r.right+6)return;const w={hold,svg,id:e.pointerId,x:e.clientX,y:e.clientY};if(e.pointerType==="mouse"){rgo(w,e);return}w.to=setTimeout(()=>{if(rwait===w)rgo(w,{clientX:w.lx??w.x})},160);rwait=w});
 el.addEventListener("pointermove",e=>{if(rot){rsay(e);return}const w=rwait;if(!w||e.pointerId!==w.id)return;const dx=Math.abs(e.clientX-w.x),dy=Math.abs(e.clientY-w.y);if(dy>8&&dy>dx){clearTimeout(w.to);rwait=null}else if(dx>6){clearTimeout(w.to);rgo(w,e)}else{w.lx=e.clientX}});

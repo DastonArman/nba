@@ -560,7 +560,7 @@ export function renderGame(g: LiveGame, pre = "", story: GameStory | null = null
     body = `${gameChart(g)}${headline(g)}${w && w.rows.length ? `<div class="wh0">` : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}`}</div><div class="why"><table>${mo}</table></div>${howTable(g, season)}${teamTable(g)}`;
     if (story && g.state === "post") body = `${gameChart(g, story.shade?.bands)}${story.shade ? `<p class="shc">${esc(story.shade.caption)}</p>` : ""}${storyTop(story.verdict)}${storyReasons(story)}${storyPlayers(story, g)}${storyLast(story, g)}${howTable(g, season)}${teamTable(g)}`; // the written explanation takes the place of the automatic reasons, which it was written from
     const players = `<details class="more"><summary>Top players</summary><div class="inner">${tops}</div></details>${fullBox(g)}`;
-    body = body + rotationChart(g, { pin: "bar" }) + '<div class="mores">%%PRE%%' + players + (story ? storySources(story) : "") + "</div>";
+    body = body + rotationChart(g) + '<div class="mores">%%PRE%%' + players + (story ? storySources(story) : "") + "</div>";
   }
   const cite = `ESPN ${g.state === "in" ? "live" : g.state === "post" ? "box score" : "game data"}, updated ${ago(g.fetchedAt)}.${g.wp.length > 1 ? " Win chance is ESPN's model." : ""}${g.baseAsOf ? ` Season numbers: PBPStats, as of ${esc(g.baseAsOf)}.` : ""} <a href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">ESPN game page</a>`;
   const main = g.state === "pre" ? pre + body : body.replace("%%PRE%%", pre);

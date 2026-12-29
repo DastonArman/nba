@@ -833,7 +833,7 @@
      "ends": "Stays, unless ESPN's play list gets better. The chart is not drawn when anyone is 3 minutes or more off"
     }
    ],
-   "next": "Dec 29: his silent screen recording of a live first quarter showed five faults. Fixed: the lead line and team order now put home on the bottom like the top graph, a touch on a name or a scroll no longer puts up the line, and no name is cut off. Open, each needs his pick from a mock: nothing says which moment it is once the line of text has scrolled away, and early in a game everything sits in a quarter of the width. Then an overtime game on a real page.",
+   "next": "Dec 29, from his screen recording of a live first quarter: home is on the bottom, a touch on a name or a scroll no longer puts up the line, no name is cut off, the score and time stick under the score while a thumb is held, and the clock covers only the quarters played so far. Next: watch his next recording or words on a game night, and check an overtime game on a real page.",
    "daston": [
     {
      "day": "2026-12-27",
@@ -865,7 +865,7 @@
      "words": "No, one color. Yes, tag 4+ fouls (cards)",
      "about": "lighter bars for minutes his team lost, and a tag for foul trouble"
     }
-   ]
+   , {"day": "2026-12-29", "words": "1. Text stays in view (card)", "about": "where the held moment is said once the text has scrolled away, over a tag above the thumb"}, {"day": "2026-12-29", "words": "1. Quarters played so far (card)", "about": "how wide the chart is early in a game, over only up to this moment and the whole game"}]
   },
   {
    "id": "breaks",
