@@ -32,7 +32,7 @@ const main = async () => {
   ok(!/margin/.test(JSON.stringify(a)), "our expected margin never leaves the site");
   ok(a.games.filter((g) => g.group === "later").every((g) => g.on) && a.games.filter((g) => g.group === "also").every((g) => !g.on), "orange exactly where home says Watch");
 
-  const taps = async (id: string) => JSON.stringify((await tapsOn(env, [id])).get(id) ?? {}), start = await on("daston"), id = "401910207", was = start.includes(id);
+  const taps = async (id: string) => JSON.stringify((await tapsOn(env, [id], "home")).get(id) ?? {}), start = await on("daston"), id = "401910207", was = start.includes(id);
   await mark(env, "daston", { id, on: !was }, net, noon); ok((await on("daston")).includes(id) === !was && (await taps(id)) === `{"daston":${was ? -1 : 1}}`, "a tap turns the ball and is saved as his", await taps(id));
   await mark(env, "daston", { id, on: !was }, net, noon); ok((await on("daston")).includes(id) === !was, "the same tap twice changes nothing: a widget can send it again");
   ok((await on(null)) === start, "a connection that belongs to nobody sees what a visitor sees");

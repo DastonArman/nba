@@ -96,16 +96,16 @@ const main = async () => {
   const env = { DB: { prepare: (s: string) => st(s), batch: async (xs: any[]) => { for (const x of xs) await x.run(); } } } as any;
   const s1 = { night: "20261227", tips: new Map([["a", "2026-12-28T00:00Z"]]), seen: slate() };
   await saveTap(env, "daston", "a", 1, s1, noon); await saveTap(env, "deanna", "a", -1, s1, noon);
-  ok(JSON.stringify((await tapsOn(env, ["a"])).get("a")) === '{"daston":1,"deanna":-1}', "each person's tap is kept");
-  { const first = async () => Object.keys((await tapsOn(env, ["a"])).get("a")!).join(); await saveTap(env, "daston", "a", 1, s1, new Date(+noon + 1000)); const later = await first(); ok(later === "deanna,daston" && Object.keys((await tapsFrom(env, "0")).get("a")!).join() === later, "taps come oldest first, and tapping again moves you last", later); await saveTap(env, "deanna", "a", -1, s1, new Date(+noon + 2000)); ok((await first()) === "daston,deanna", "whoever tapped last is last"); }
-  await saveTap(env, "daston", "a", 0, s1, noon); ok(!("daston" in (await tapsOn(env, ["a"])).get("a")!), "undone means gone");
+  ok(JSON.stringify((await tapsOn(env, ["a"], "home")).get("a")) === '{"daston":1,"deanna":-1}', "each person's tap is kept");
+  { const first = async () => Object.keys((await tapsOn(env, ["a"], "home")).get("a")!).join(); await saveTap(env, "daston", "a", 1, s1, new Date(+noon + 1000)); const later = await first(); ok(later === "deanna,daston" && Object.keys((await tapsFrom(env, "0", "home")).get("a")!).join() === later, "taps come oldest first, and tapping again moves you last", later); await saveTap(env, "deanna", "a", -1, s1, new Date(+noon + 2000)); ok((await first()) === "daston,deanna", "whoever tapped last is last"); }
+  await saveTap(env, "daston", "a", 0, s1, noon); ok(!("daston" in (await tapsOn(env, ["a"], "home")).get("a")!), "undone means gone");
   ok(!(await saveTap(env, "daston", "zzz", 1, s1, noon)), "a game that isn't on the list is refused");
   await saveTap(env, "daston", "c", 1, { ...s1, tips: new Map([["c", "2026-12-28T00:00Z"]]) }, noon);
   ok((await learnedNow(env, ["a", "b", "c"])).from === 0 && (await learnedNow(env)).from > 0, "a tap on a game on tonight's list teaches the next night, so it never re-marks another game tonight");
   // a third person's taps: kept, theirs alone, and nothing on the site moves
-  { const before = JSON.stringify([await learnedNow(env), [...(await tapsOn(env, ["a", "b", "c"]))], [...(await tapsFrom(env, "0"))]]), nights = JSON.stringify(kb.prepare("SELECT * FROM tap_nights").all()), s2 = { ...s1, night: "20261226", tips: new Map(["a", "b", "c"].map((g) => [g, "2026-12-28T00:00Z"])) };
+  { const before = JSON.stringify([await learnedNow(env), [...(await tapsOn(env, ["a", "b", "c"], "home"))], [...(await tapsFrom(env, "0", "home"))]]), nights = JSON.stringify(kb.prepare("SELECT * FROM tap_nights").all()), s2 = { ...s1, night: "20261226", tips: new Map(["a", "b", "c"].map((g) => [g, "2026-12-28T00:00Z"])) };
     for (const [g, t] of [["a", 1], ["b", 1], ["c", -1]] as const) await saveTap(env, "v:f:sam", g, t, s2, noon);
-    ok(JSON.stringify([await learnedNow(env), [...(await tapsOn(env, ["a", "b", "c"]))], [...(await tapsFrom(env, "0"))]]) === before, "a friend's taps change no mark and no pick for the two at home");
+    ok(JSON.stringify([await learnedNow(env), [...(await tapsOn(env, ["a", "b", "c"], "home"))], [...(await tapsFrom(env, "0", "home"))]]) === before, "a friend's taps change no mark and no pick for the two at home");
     ok(JSON.stringify(kb.prepare("SELECT * FROM tap_nights").all()) === nights, "nor the night the picks learn from");
     ok(JSON.stringify([...(await tapsOn(env, ["a", "b", "c"], "v:f:sam"))]) === '[["a",{"v:f:sam":1}],["b",{"v:f:sam":1}],["c",{"v:f:sam":-1}]]' && (await tapsFrom(env, "0", "v:f:sam")).size === 3 && (await tapsOn(env, ["a"], "v:f:alex")).size === 0, "a friend gets back their own taps, and nobody else's"); }
   const post = (b: unknown) => tapRoute(new Request("https://x/api/taps", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }), env, "daston", (async () => { throw new Error("no fetch for a bad request"); }) as any, noon);

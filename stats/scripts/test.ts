@@ -231,7 +231,7 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
 {
   const qdb = makeDb(readFileSync("migrations/0001_init.sql", "utf8") + readFileSync("migrations/0003_tier.sql", "utf8"));
   const now = "2026-12-17T10:00:00Z";
-  ok(DERIVED.filter(d => d.tier === "core").length + SOURCE_METRICS.filter(m => m.tier === "core").length === 20, "catalog: core = 13 derived + 7 source-model values (14 metrics, EPM/DARKO off+def paired)");
+  ok(DERIVED.filter(d => d.tier === "core").length + SOURCE_METRICS.filter(m => m.tier === "core").length === 21, "catalog: core = 14 derived + 7 source-model values (15 metrics, EPM/DARKO off+def paired)");
   await seedTiers(qdb);
   ok(qdb.raw.prepare("SELECT COUNT(*) n FROM metrics WHERE tier='detail'").get().n >= 10, "registry: tier column populated for detail metrics");
   for (let i = 1; i <= 12; i++) qdb.raw.prepare("INSERT INTO players(player_id,name,name_norm,active,updated_at) VALUES(?,?,?,1,?)").run(i, "Star " + i, "star " + i, now);
@@ -250,7 +250,7 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   ok(q.ok && q.blocks.length === 3 && pbp && q.blocks.every((b: any) => b.as_of && b.url), "query: one block per source, each with as_of + url");
   const ts = pbp.metrics.find((m: any) => m.key === "ts_pct");
   ok(Math.abs(ts.value - (640 / (2 * (280 + 0.44 * 80)) * 100)) < 0.01 && ts.display === "102%", "query: TS% computed from raw counts, whole-number display");
-  ok(pbp.metrics.length === 25, "query: broad set returns the 24 derived values plus TS vs league (shown " + pbp.metrics.length + ")");
+  ok(pbp.metrics.length === 26, "query: broad set returns the 25 derived values plus TS vs league (shown " + pbp.metrics.length + ")");
   ok(pbp.metrics.find((m: any) => m.key === "ts_pct").pct_rank === 96, "query: percentile among qualified players (top of 12 = 96)");
   ok(pbp.metrics.find((m: any) => m.key === "tov_pct").pct_rank !== null && pbp.qualified === true, "query: lower-is-better metric ranked");
   const epm = q.blocks.find((b: any) => b.source === "Dunks & Threes");

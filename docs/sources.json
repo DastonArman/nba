@@ -311,7 +311,9 @@
   "web.push.apple.com": "sends alerts",
   "ntfy.sh": "sends alarms",
   "api.anthropic.com": "a model",
-  "generativelanguage.googleapis.com": "a model"
+  "generativelanguage.googleapis.com": "a model",
+  "accounts.google.com": "Where a friend signs in with Google (src/google.ts). We keep a name and a keyed hash, nothing else",
+  "oauth2.googleapis.com": "The same sign-in: swaps Google's one-use code for who it was"
  },
  "proofLinks": [
   "en.wikipedia.org",

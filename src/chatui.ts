@@ -1,4 +1,3 @@
-import { ALERT_CSS } from "./alerts";
 import { ASK_JS, askTaps, pastList, SEND, TYPE_CSS } from "./askbox";
 import { EVERYONE, PLAIN, type AskStart } from "./askstart";
 import { USERS } from "./auth";
@@ -208,13 +207,17 @@ let mode="quick";try{mode=localStorage.getItem("nbaMode")==="deep"?"deep":"quick
 const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.deeper_ok},replies=${!!budget.follow && budget.haiku_ok};
 const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk&&!ev.deep);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
-form.onsubmit=e=>{e.preventDefault();const text=q.value.replace(/\s+/g," ").trim();if(text.length<3||btn.disabled)return;btn.disabled=true;q.blur();busy(true);scrollTo(0,0);
+form.onsubmit=e=>{e.preventDefault();const text=q.value.replace(/\s+/g," ").trim();if(text.length<3||btn.disabled)return;
+ // no account yet: the question is kept on the phone and the card asks for one (src/signin.ts)
+ if(typeof signIn!=="undefined"){try{localStorage.setItem("nbaAsk",JSON.stringify({q:text,mode,at:Date.now()}))}catch(e){}q.blur();return signIn("ask")}btn.disabled=true;q.blur();busy(true);scrollTo(0,0);
  const c=card({question:text,model:"",who:${JSON.stringify(user.name)}});box.prepend(c);
  ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;if(c._done)q.value="";else busy(false);paint()})};
 ${ASK_JS}const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(history.state,"","/ask");if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);paint();q.focus()};fromHash();when(window,"hashchange",fromHash);
 // a finished answer stays saved in case the page closes on it, so asking something else has to let go of it
 again.firstElementChild.addEventListener("click",()=>{if(!btn.disabled)try{localStorage.removeItem("nbaRun")}catch(e){}});
-resumeRun(box,after);if(box.children.length&&!q.value)busy(true);replyNote(box);`;
+resumeRun(box,after);if(box.children.length&&!q.value)busy(true);replyNote(box);
+// back with an account: the question that asked for it is answered at once, or only filled in when that was a while ago (someone who had to be let in first)
+if(typeof signIn==="undefined"&&!q.value&&!box.children.length)try{const h=JSON.parse(localStorage.getItem("nbaAsk")||"null");localStorage.removeItem("nbaAsk");if(h&&h.q){q.value=String(h.q).slice(0,500);const m=mb.find(b=>b.dataset.m===h.mode);if(m)m.click();paint();if(Date.now()-h.at<9e5)form.requestSubmit()}}catch(e){}`;
   const shut = !!budget.closed || !budget.haiku_ok;
   return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new">
 <form id="f"><label for="q">Ask anything</label><div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" autocomplete="off"></textarea></div><div id="fin"></div>
@@ -268,10 +271,3 @@ export function sharedPage(r: SharedRun, open = true) {
   return res;
 }
 
-export function accountPage(user: { id: string; name: string }, setFor: { id: string; name: string; has: boolean }[], msg = "", alerts: { html: string; script: string } | null = null) {
-  const admin = user.id === "daston", now = `<input type="password" name="now" placeholder="Your password now" required autocomplete="current-password" style="margin-bottom:10px">`;
-  return page("Account", `${nav("none")}<h1>${esc(user.name)}</h1>${msg ? `<p class="warn">${esc(msg)}</p>` : ""}
-${alerts?.html ?? ""}<h2>Your password</h2><form method="post" action="/account/password"><input type="hidden" name="for" value="${esc(user.id)}">${now}<input type="password" name="pw" placeholder="New password (8+ characters)" required minlength="8" autocomplete="new-password"><div class="row"><button>Save</button></div></form>
-${admin ? setFor.filter((u) => u.id !== user.id).map((u) => `<h2>${esc(u.name)}'s password ${u.has ? "" : "(not set)"}</h2><form method="post" action="/account/password"><input type="hidden" name="for" value="${esc(u.id)}">${now}<input type="password" name="pw" placeholder="New password for ${esc(u.name)}" required minlength="8" autocomplete="new-password"><div class="row"><button>Set</button></div></form>`).join("") : ""}
-<p style="margin-top:28px"><a class="btn ghost" href="/logout">Sign out</a></p>`, alerts ? { css: ALERT_CSS, script: alerts.script } : {});
-}

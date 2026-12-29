@@ -665,12 +665,25 @@
    "kind": "page",
    "state": "meets",
    "next": "Try it on a real phone with a saved password.",
-   "files": ["src/auth.ts", "src/chatui.ts", "src/ui.ts"],
+   "files": ["src/auth.ts", "src/account.ts", "src/ui.ts"],
    "pages": ["/login", "/logout", "/account"],
-   "tests": ["scripts/security-test.mjs"],
+   "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs", "scripts/security-test.mjs"],
    "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit."
+   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit. Dec 29, later: Account is one short list, each row a page of its own (his pick \"Build the rest as drawn\"). Every page drawn at 390 and 320 px and looked at; a password change, the list of sign-ins and a sign-out tried in Chromium on a local copy."
+  },
+  {
+   "id": "friends",
+   "name": "Friends' accounts",
+   "kind": "page",
+   "state": "meets",
+   "checked": "2026-12-29",
+   "bar": 1,
+   "proof": "Not switched on yet (jobs_settings accounts). 110 tests: 20 people at once on a link for 3 let in 3, 12 kinds of false note from Google refused, a friend finds nothing at any private page. The whole way in was walked in Chromium on a local copy with a pretend Google: link, question, waiting, let in, removed, deleted.",
+   "next": "Real Google and a real iPhone, from Safari and from the home screen app: neither has been tried. Then the welcome an invited friend sees, which is his to pick.",
+   "files": ["src/people.ts", "src/google.ts", "src/signin.ts"],
+   "pages": ["/join", "/privacy"],
+   "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs"]
   },
   {
    "id": "admin",
@@ -1421,17 +1434,15 @@
      "day": "2026-12-29",
      "words": "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not \"Overall\" or something)",
      "about": "the three places on a player's page now say EPM, Off. EPM and Def. EPM"
-    },
-    {
+    }, {"day": "2026-12-29", "words": "inform what stats we think are most valuable to look at and not just \"old\" stats like how we show true shooting instead of fg%", "about": "the season table, from how Ben Taylor and Nate Duncan judge players; then picked \"3. All in\" over fixing turnovers and adding load (recommended)"}, {"day": "2026-12-29", "words": "But the word shot chances isnt clear to me", "about": "the new row on team pages, after picking \"Yes, add the row\"; then picked \"3. True shots\" over \"Shots per 100\" (recommended)"}, {
      "day": "2026-12-29",
      "words": "1 + 3 + I want the offensive and defensive components as their own individual stats to select and not overlaid on the overall DARKO number",
      "about": "the career chart: a Career / This season switch, age along the bottom, one line at a time"
     }],
    "proof": "Drawn from the real Mavs and Pistons games at 390 and 320 px: nothing cut off or overlapping, the season table looked at part way through a slide and at both ends, and no tap changes the page's height. The lists on top and the season table read the same saved percentiles (tested). Since Dec 29 the season table shows the rate a percentile ranks (per 75 possessions), and a test fails if a higher number has a lower percentile.",
-   "estimates": [{"what": "A season's age on the career chart is his age on February 1st, so for part of the year it is one off from today's", "since": "2026-12-29", "ends": "Stays"}, {"what": "Regular minutes are 12.5 for each game a team has played, and good starts at the 60th percentile, not good below the 40th", "since": "2026-12-29", "ends": "Stays unless he wants another line"}, {"what": "A last-10 percentile uses his season's pace, because a box score has no possessions", "since": "2026-12-29", "ends": "Stays"}],
+   "estimates": [{"what": "A season's age on the career chart is his age on February 1st, so for part of the year it is one off from today's", "since": "2026-12-29", "ends": "Stays"}, {"what": "Regular minutes are 12.5 for each game a team has played, and good starts at the 60th percentile, not good below the 40th", "since": "2026-12-29", "ends": "Stays unless he wants another line"}, {"what": "A last-10 percentile uses his season's pace, because a box score has no possessions", "since": "2026-12-29", "ends": "Stays"}, {"what": "Shots created, and the passing in offensive load, come from box scores by Ben Taylor's formula, not from tracked passes", "since": "2026-12-29", "ends": "Stays: tracked passes aren't free"}],
    "next": "The experts' summary (about Jan 3). Past team seasons fill in the night after this goes live: check they are there. Look at both pages on a real iPhone. Try sliding on the last chart there too. Past DARKO seasons come in over about a day after they go live: check them against darko.app for three players.",
-   "files": ["src/playerpage.ts", "src/teampage.ts", "src/posterpage.ts", "src/expertsay.ts", "src/nextgame.ts", "src/links.ts", "src/overtime.ts", "src/statnames.ts", "stats/src/darkopast.ts",
-    "stats/src/seasonmarks.ts"],
+   "files": ["src/playerpage.ts", "src/teampage.ts", "src/posterpage.ts", "src/expertsay.ts", "src/nextgame.ts", "src/links.ts", "src/overtime.ts", "src/statnames.ts", "stats/src/darkopast.ts", "stats/src/seasonmarks.ts"],
    "pages": ["/player", "/team"],
    "tests": ["scripts/pages-test.ts", "stats/scripts/test-marks.ts"]
   },

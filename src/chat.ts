@@ -152,16 +152,17 @@ async function toolResult(env: Env, st: State, entry: any, out: any): Promise<an
   return blocks;
 }
 
-async function runTool(env: Env, name: string, input: Record<string, unknown>, question: string): Promise<unknown> {
+/** `keep` false: nothing about the question goes in the shared log of lookups, which belongs to nobody and would outlive a deleted account. A visitor's lookups are in their own run's trace. */
+export async function runTool(env: Env, name: string, input: Record<string, unknown>, question: string, keep: boolean): Promise<unknown> {
   const t0 = Date.now(); let out: unknown;
   try {
     if (name === "get_evidence") out = await withInjuries(env, await visibleCond(env, "i"), question, input, await getEvidence(env, input));
     else if (name === "query_stats") out = await withInjuries(env, await visibleCond(env, "i"), "", input, await queryStats(env, input));
     else if (KB_TOOL_NAMES.has(name) && name !== "flag_position") out = await runKbTool(env, name, input);
     else throw new Error(`Unknown tool: ${name}`);
-    await logUsage(env, name, { ...input, question }, t0, out);
+    if (keep) await logUsage(env, name, { ...input, question }, t0, out);
     return out;
-  } catch (e) { await logUsage(env, name, { ...input, question }, t0, null, String(e)); throw e; }
+  } catch (e) { if (keep) await logUsage(env, name, { ...input, question }, t0, null, String(e)); throw e; }
 }
 
 // ---------- Anthropic streaming ----------
@@ -288,7 +289,7 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
       const results: any[] = [], uses = r.content.filter((x) => x.type === "tool_use");
       for (const b of uses) send({ t: "status", d: statusLine(b.name, b.input) });
       // independent tool calls from one model turn run together; results are folded in order so source numbers stay stable
-      const outs = await Promise.all(uses.map(async (b) => { const tt = Date.now(); try { return { out: await runTool(env, b.name, b.input ?? {}, question), ms: Date.now() - tt } as any; } catch (e) { return { e, ms: Date.now() - tt } as any; } }));
+      const outs = await Promise.all(uses.map(async (b) => { const tt = Date.now(); try { return { out: await runTool(env, b.name, b.input ?? {}, question, !visitor), ms: Date.now() - tt } as any; } catch (e) { return { e, ms: Date.now() - tt } as any; } }));
       for (let i = 0; i < uses.length; i++) {
         const b = uses[i], o = outs[i], entry: any = { tool: b.name, input: b.input, ms: o.ms };
         st.trace.push(entry);

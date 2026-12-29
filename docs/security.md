@@ -19,6 +19,9 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 | Another website using a signed-in phone | Every change must come from our own pages (`crossSite` in `src/door.ts`), and cookies are SameSite | `door-test.ts`, `security-test.mjs` |
 | Script slipped into a page through a title, a quote or an answer | Text is escaped. If one got through, the page's rules (`CSP`) run only scripts with that page's own nonce, on a tap inside the site too, and send data nowhere else. A blocked script on our own phones mails us | `door-test.ts`, `npm run check:app` runs the pages under the real rules |
 | A stranger opening a private page or someone else's question | `visitorRoutes` is a list: a new page is closed until added. Whose question it is: `sameOwner`, and who counts as home: a fixed list of two (`src/house.ts`) | `visitor-test.ts`, `stranger-test.mjs` |
+| Strangers or bots making accounts | Only Daston lets someone in: by a link for 1 to 10 people that ends after 7 days, or by hand from a waiting list of at most 50. The place is taken and counted in one database statement. A bot check and 20 starts per network come before Google. Links are signed, so the database holds none that work | `accounts-test.ts` |
+| Forging or stealing a Google sign-in | Code flow with PKCE, `state` and `nonce`, all in one record that works once, for 10 minutes, and only with this browser's cookie. Google's note is checked in full (signature, sender, site, age, nonce). The way back is always a path on this site. The pretend Google needs a test copy and another host than ours | `accounts-test.ts` |
+| A friend reaching what belongs to the two of us | A friend's sign-in is a kind of its own and is never a home one. Friends get the visitors' list of pages plus their own marks, questions and account. Removing someone ends their sign-ins in the same step | `accounts-test.ts`, `friends-check.mjs` |
 | The next person on a shared phone | Saved pages are thrown away when the person signed in changes, however that happened (`claim` in `src/offline.ts`) | `check:app` |
 | Running up the bill | `src/spend.ts` books the worst cost before each paid call and refuses past a limit. Visitors have their own small pot. Turnstile and exact counters before a question | `test:spend`, `stranger-test.mjs` |
 | Bots and scrapers | Cloudflare's network counter, then ours for people not signed in (`STRANGERS`), and transcripts are never served to a visitor. No page is offered to search engines | `security-test.mjs` |
@@ -36,6 +39,9 @@ What the site protects, from whom, what stops them, and what is still open. Chan
 - **One key for all programs.** `INGEST_TOKEN` opens every machine route, so whoever holds it can write to the library. Splitting it into narrower keys is next.
 - **An old cookie copied before it was swapped** works until its owner next visits, and never after January 20 2027.
 - **Passwords only.** No passkeys yet for the two of us.
+- **A friend picks their own Google name.** A stranger can wait to be let in as "Deanna". Someone who asks to join without your link may not be who the name says: check with them first. A home sign-in never comes from Google, so the name opens nothing by itself.
+- **Someone Daston removed** stays on his list with their name, questions and the hash of their Google id, so that they can't walk back in. They have no button that erases it.
+- **A deleted account** is gone from the site's database at once. An answer can stay in its own chat object for up to 24 hours, and the nightly backups keep a copy for up to 6 months (`guard/README.md`). The card says so.
 - **Inline styles are allowed.** They can't run code; they could change how a page looks if escaping failed.
 - **A stolen, unlocked phone** is signed in, but can't change a password without knowing the one in use. Changing it from any other device ends the phone's sign-in.
 

@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { makeDb } from "./d1shim";
 import { MARK_KEYS, marksOf, placeAmong, rateOf, REGULARS, runSeasonMarks, runTeamMarks, teamMarksOf, type Row, type SeasonMarks, type TeamMarks } from "../src/seasonmarks";
+import { DERIVED } from "../src/derive";
 import { fillPastTeams, PAST_TEAMS } from "../src/team";
 import { fillDarkoPast, parseSeasons } from "../src/darkopast";
 let fails = 0; const ok = (c: any, m: string, more?: unknown) => { console.log((c ? "PASS " : "FAIL ") + m + (c || more === undefined ? "" : " " + JSON.stringify(more))); if (!c) fails++; };
@@ -12,7 +13,11 @@ const man = (i: number, o: Partial<C> = {}): C => ({ ...FLAGG, Minutes: 700, Gam
 const rows: Row[] = [{ id: 1, c: FLAGG, epm: { tot: 5.94, off: 4.75, def: 1.19 } }, ...Array.from({ length: 80 }, (_, i) => ({ id: 100 + i, c: man(i), epm: { tot: i / 20 - 2, off: i / 20 - 2, def: 2 - i / 20 } })), { id: 900, c: man(0, { Minutes: 90, GamesPlayed: 12, OffPoss: 190, Points: 90 }), epm: { tot: 9, off: 9, def: 9 } }, { id: 901, c: man(3, { FG3A: 20, FG3M: 15 }) }];
 const M = marksOf(rows, "2026-12-28"), f = M.players.get(1)!;
 ok(f.s.pts![0] === 27.6 && f.s.ts![0] === 61.1 && f.s.reb![0] === 6.9 && f.s.ast![0] === 8.2 && f.s.tov![0] === 3.7 && f.s.min![0] === 35.3, "his average a game is kept", f.s);
-ok(f.s.pts![2] === 28.4 && f.s.ast![2] === 8.4 && f.s.tov![2] === 13.9 && f.s.ts!.length === 2 && rateOf("pts", f.s.pts!) === 28.4 && rateOf("ts", f.s.ts!) === 61.1 && rateOf("pts", [27.6, 99]) === null, "beside it his rate: per 75 possessions, turnovers as a share of his plays, and never the average in its place", f.s);
+ok(f.s.pts![2] === 28.4 && f.s.ast![2] === 8.4 && f.s.tov![2] === 9.4 && f.s.ts!.length === 2 && rateOf("pts", f.s.pts!) === 28.4 && rateOf("ts", f.s.ts!) === 61.1 && rateOf("pts", [27.6, 99]) === null, "beside it his rate: per 75 possessions, turnovers as a share of the plays he runs, and never the average in its place", f.s);
+// offensive load: checked by hand from Flagg's counts; Ask is given the same two numbers as his page; a passer with the same shots and turnovers looks more careful, which the old rate missed
+{ const ask = (k: string, c: C) => DERIVED.find((d) => d.key === k)!.calc(c)!, t = marksOf([...rows.slice(1), { id: 1, c: FLAGG }, { id: 2, c: { ...FLAGG, Assists: 100 } }]).players, a = t.get(1)!.s, b = t.get(2)!.s;
+  ok(f.s.load![0] === 53.4 && f.s.made![2] === 9.4 && f.s.load!.length === 2 && Math.abs(ask("load_pct", FLAGG) - f.s.load![0]) < 0.06 && Math.abs(ask("tov_pct", FLAGG) - f.s.tov![2]!) < 0.06, "his load, the shots he creates, and Ask agrees", [f.s.load, f.s.made, f.s.tov, ask("load_pct", FLAGG), ask("tov_pct", FLAGG)]);
+  ok(a.tov![2]! < b.tov![2]! && a.load![0] > b.load![0] && a.tov![0] === b.tov![0], "passing counts as running a play", [a.tov, b.tov]); }
 { const all = [...M.players.values()].filter((p) => p.regular), bad = MARK_KEYS.filter((k) => { const v = all.map((p) => p.s[k]).filter((m) => m && m[1] !== null).map((m) => [rateOf(k, m!)!, k === "tov" ? 100 - m![1]! : m![1]!]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); return v.some((m, i) => i && m[0] > v[i - 1][0] && m[1] < v[i - 1][1]); }); ok(!bad.length, "a higher number never has a lower percentile (18 points a game stood over 20, Dec 29 2026)", bad); }
 ok(f.s.pts![1] === 99 && MARK_KEYS.every((k) => { const p = f.s[k]?.[1]; return p == null || (p >= 1 && p <= 99); }), "a percentile runs from 1 to 99");
 ok(f.epm!.tot.place === 1 && f.epm!.tot.v === 5.9 && f.epm!.def.place === 18 && f.epm!.of === 81 && f.epm!.asOf === "2026-12-28", "his EPM and his place in it, among the regulars", f.epm);

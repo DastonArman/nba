@@ -10,16 +10,17 @@ export type Named = readonly [name: string, means: string];
 /** The words over the two lists. */
 export const HEADS = ["Strengths", "Weaknesses"] as const;
 const OPP = (name: string) => `Opp. ${/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name}`, POSS = "Ranked per 75 possessions, about a star’s full night, so extra minutes don’t help him.";
-const RIM = "Rim FG%", RIM_SHOTS = "Rim attempts", TWOS = "Non-rim 2P%", FTA = "FT attempts";
+const RIM = "Rim FG%", RIM_SHOTS = "Rim attempts", TWOS = "Non-rim 2P%", FTA = "FT attempts", SHOTS = "True shots";
 /** Shooting, everywhere on the site: never eFG% beside it. */
 export const TS = "TS%";
 
 export const PLAYER = {
   pts: ["Points", `Points he scores. ${POSS}`], ts: [TS, "True shooting. What he makes of his shots, with threes and free throws counted. An average regular is near 58%."], self: ["% of points self-created", "The share of his points from made shots that came without a teammate’s assist. Free throws aren’t counted."],
   rimA: [RIM_SHOTS, `Shots he takes right at the basket, made or missed. ${POSS}`], rimP: [RIM, "The share of his shots right at the basket that go in."], midP: [TWOS, "The share of his other two-pointers that go in, inside the paint and outside it."],
-  tp: ["3P%", "The share of his threes that go in."], tpm: ["Threes made", `Threes he makes. ${POSS}`], fg: ["FG%", "The share of all his shots that go in."], fta: [FTA, `Free throws he takes, made or missed. ${POSS}`], ft: ["FT%", "The share of his free throws that go in."],
+  tp: ["3P%", "The share of his threes that go in."], tpa: ["3PA", `Threes he takes, made or missed. ${POSS}`], tpm: ["Threes made", `Threes he makes. ${POSS}`], fg: ["FG%", "The share of all his shots that go in."], fta: [FTA, `Free throws he takes, made or missed. ${POSS}`], ft: ["FT%", "The share of his free throws that go in."],
   reb: ["Rebounds", `Missed shots he grabs, at either end. ${POSS}`], oreb: ["Off. rebounds", `His own team’s misses he gets back. ${POSS}`], dreb: ["Def. rebounds", `The other team’s misses he grabs. ${POSS}`],
-  ast: ["Assists", `Passes that led straight to a basket. ${POSS}`], tov: ["Turnovers", "The share of his plays that end in a turnover. Fewer is better, so a high percentile means he rarely loses the ball."],
+  ast: ["Assists", `Passes that led straight to a basket. ${POSS}`], tov: ["Turnovers", "The share of the plays he runs that end in a turnover, counting the shots he sets up for others. Fewer is better, so a high percentile means he rarely loses the ball."],
+  load: ["Offensive load", "How much of the offense he runs: the share of plays where he shoots, sets up a shot or loses the ball. The biggest stars are near 55%."], made: ["Shots created", `Open shots he makes for teammates. An estimate from his box scores, by Ben Taylor’s formula. ${POSS}`],
   stl: ["Steals", `Times he takes the ball away. ${POSS}`], blk: ["Blocks", `Shots he blocks. ${POSS}`], min: ["Minutes", "Minutes he plays."],
 } as const satisfies Record<MarkKey, Named>;
 
@@ -33,6 +34,7 @@ export const TEAM = {
   tov: ["Turnovers", "The share of their plays that end in a turnover. Fewer is better."], otov: [OPP("turnovers"), "The share of opponents’ plays that end in a turnover. More is better."],
   oreb: ["Off. rebounds", "The share of their own misses they get back."], dreb: ["Def. rebounds", "The share of opponents’ misses they grab."],
   ftr: [FTA, "Free throws they take for every 100 shots."], oftr: [OPP(FTA), "Free throws opponents take for every 100 shots. Lower is better."],
+  shots100: [SHOTS, "Shots they get for every 100 possessions. A trip to the line counts as about one."], oshots100: [OPP(SHOTS), "Shots opponents get for every 100 possessions. A trip to the line counts as about one. Lower is better."],
 } as const satisfies Record<TeamKey, Named>;
 
 /** The ratings that carry a name of their own, always called by it (Daston, Dec 29 2026: "I also want to more clearly mark DARKO or EPM or whatever as what they are (ie DARKO not "Overall" or something)"). Never "overall", "impact" or "one model" in its place. */
@@ -45,6 +47,7 @@ export const METRIC = {
 /** The table of both ends: one name for a row, and what it means at each end. */
 export const ENDS: readonly (readonly [name: string, means: string, offense: TeamKey, defense: TeamKey])[] = [
   [TS, "True shooting. What a team makes of its shots, with threes and free throws counted. On defense: how low they hold opponents.", "ts", "ots"],
+  [SHOTS, "Shots a team gets for every 100 possessions, a trip to the line counting as about one. Rebounds add them and turnovers take them away. On defense: how few they allow.", "shots100", "oshots100"],
   ["Turnovers", "The share of plays that end in a turnover. On offense, fewer is better. On defense: how many they force.", "tov", "otov"],
   ["Rebounds", "On offense: the share of their own misses they get back. On defense: the share of opponents’ misses they grab.", "oreb", "dreb"],
   [FTA, "Free throws taken for every 100 shots. On defense: how few they give up.", "ftr", "oftr"],
