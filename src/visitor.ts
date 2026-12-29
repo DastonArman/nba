@@ -18,7 +18,7 @@ import { gameAskRoute } from "./gameask";
 import { boardFragment, gameFragment, gamePage, gamesPage, nightPage } from "./live";
 import { newsPage } from "./news";
 import { playerPage } from "./playerpage";
-import { rankingsPage } from "./rankings";
+import { statsPage } from "./statspage";
 import { teamPage } from "./teampage";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
@@ -132,7 +132,8 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const gn = path.match(/^\/games\/(\d{4}-\d{2}-\d{2})$/); if (gn) return asVisitor(await nightPage(env, gn[1]));
   const gm = path.match(/^\/game\/(\d{6,12})$/); if (gm) return asVisitor(await gamePage(env, gm[1], live));
   const bm = path.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (bm) return asVisitor(await briefPage(env, bm[2], new Date(), !!bm[1]));
-  if (path === "/rankings") return asVisitor(await rankingsPage(env));
+  if (path === "/stats") return asVisitor(await statsPage(env));
+  if (path === "/rankings") return Response.redirect(new URL("/stats", url).href, 302);
   const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1]));
   const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1]));
   if (path === "/news") return asVisitor(await newsPage(env, true));

@@ -1,9 +1,11 @@
-/** The team rankings page: order, records, notes and the tied stretch, on a made-up season in a real SQLite copy. Run: npm run test:rankings. `--html <file>` also writes the page, for scripts/layout-check.mjs. */
+/** The team rankings and the Stats tab that shows them: order, records, notes and the tied stretch, the map, the best players and the box that finds a name, on a made-up season in a real SQLite copy. Run: npm run test:rankings. `--html <file>` also writes the page, for scripts/layout-check.mjs. */
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { EARLY_V, REPORT_V } from "../src/gamereport";
 import { FONT_PATH, fontFile } from "../src/font";
-import { notesOf, MAP, placed, spread, rankingsHtml, rankingsPage, rankLink, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
+import { STRIP_WIDTHS } from "../src/charts";
+import { notesOf, placed, rankTick, readRankings, tiedStretch, type RankedTeam } from "../src/rankings";
+import { buildPeople, mapSpots, MIN_A_GAME, peopleTick, plainKey, readPeople, statsHtml, statsPage } from "../src/statspage";
 import { sideOn, teamRatings } from "../src/teamrating";
 import { visitorRoutes } from "../src/visitor";
 
@@ -24,6 +26,14 @@ function world(rounds: number) {
   NAMES.forEach((_, i) => stats.exec(`INSERT INTO teams(team_id,espn_id,abbr,name,updated_at) VALUES (${i + 1},'${i + 1}','T${i}','x','x')`));
   stats.exec("INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (1,'pbpstats','team_totals','2026-27','regular','team','2026-12-18','x','u',30,'ok')");
   NAMES.forEach((_, i) => { for (const split of ["team", "opponent"]) stats.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES ('pbpstats','team_totals','2026-27','regular',?,'team',?,?,'h',1)").run(split, i + 1, JSON.stringify({ GamesPlayed: 29, OffPoss: 2900, DefPoss: 2900, Points: 3400 - 10 * i, OpponentPoints: 3000 + 10 * ((i * 7) % 30) })); });
+  // five men on rosters, one without a team and one retired. "Hot Fortnight" has the best number and too few minutes
+  const man = (pid: number, name: string, team: string | null, active: number, epm: number | null, min: number) => {
+    stats.prepare("INSERT INTO players(player_id,name,name_norm,espn_id,team_espn_id,active,updated_at) VALUES (?,?,?,?,?,?,'x')").run(pid, name, name.toLowerCase(), `e${pid}`, team, active);
+    if (epm !== null) stats.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES ('dunksandthrees','epm','2026-27','regular','all','player',?,?,'h',2)").run(pid, JSON.stringify({ tot: epm }));
+    if (min) stats.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES ('pbpstats','totals','2026-27','regular','player','player',?,?,'h',1)").run(pid, JSON.stringify({ Minutes: min, GamesPlayed: Math.min(29, Math.ceil(min / 30)) }));
+  };
+  stats.exec("INSERT INTO snapshots(snapshot_id,source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES (2,'dunksandthrees','epm','2026-27','regular','all','2026-12-19','x','u',5,'ok')");
+  man(1, "Best Man", "1", 1, 6.54, 900); man(2, "Second Man", "2", 1, 3.1, 700); man(3, "Dönçić O'Neal Jr.", "3", 1, -1, 200); man(4, "Hot Fortnight", "4", 1, 9.9, 250); man(5, "Bench Man", "5", 1, null, 0); man(6, "No Team", null, 1, 5, 800); man(7, "Gone Guy", "7", 0, 5, 800);
   const W = NAMES.map(() => [0, 0]); let id = 0;
   // strength falls from team 0 to team 29; team 5 wins every game by one, so its record flatters it
   const add = (day: number, h: number, a: number, margin: number, cup = false) => {
@@ -52,13 +62,16 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   ok(notesOf(team(9, 1.9, { moved: -3.5 }), "2026-11-28").join() === "4 points a game worse since Nov 28" && !notesOf(team(9, 1, { moved: null }), null).length, "a slide is said, and no month to compare with is not");
   ok(placed([{ record: "20-10" }, { record: "10-20" }, { record: "20-10" }]).join() === "1,3,1", "equal records share a place");
 
-  // the map, at the real places of Dec 24 2026 and at the worst case: nobody covers anybody, nobody leaves the map, and everyone stays near his place
-  const O = [4, 1, 6, 11, 2, 15, 3, 10, 20, 21, 7, 5, 19, 16, 18, 8, 22, 9, 13, 14, 12, 17, 23, 24, 26, 27, 25, 29, 28, 30], D = [2, 9, 1, 3, 5, 7, 12, 14, 6, 4, 13, 15, 8, 10, 11, 19, 16, 28, 20, 23, 18, 27, 26, 17, 24, 22, 25, 21, 30, 29];
-  for (const [what, off, def, near] of [["real", O, D, 30], ["everyone on one diagonal", O, O, 80]] as const) {
-    const P = spread(off.map((o, i) => ({ abbr: `T${i}`, off: o, def: def[i] }))), hit = P.flatMap((a, i) => P.slice(i + 1).filter((b) => Math.abs(a.x - b.x) < MAP.chip && Math.abs(a.y - b.y) < MAP.tall));
-    const far = Math.max(...P.map((p, i) => Math.hypot(p.x - ((30 - off[i]) / 29) * (MAP.w - MAP.chip), p.y - MAP.top - ((def[i] - 1) / 29) * (MAP.h - 2 * MAP.top - MAP.tall))));
-    console.log(`  map, ${what}: moved at most ${far.toFixed(0)} px`); ok(!hit.length && P.every((p) => p.x >= 0 && p.x <= MAP.w - MAP.chip && p.y >= MAP.top - 0.1 && p.y <= MAP.h - MAP.top - MAP.tall + 0.1) && far <= near, `the map, ${what}`, { hit: hit.length, far });
+  // the map, at the real numbers of Dec 26 2026 and at a worst case, at every width a phone can have: a dot is exactly where its numbers say, a point is the same distance both ways, and no letters cover other letters or another dot
+  const REAL: [string, number, number][] = [["ATL", 113.3, 111.0], ["BOS", 117.2, 107.2], ["BKN", 113.1, 117.2], ["CHA", 111.5, 115.2], ["CHI", 114.5, 117.7], ["CLE", 116.3, 117.9], ["DAL", 116.7, 113.7], ["DEN", 116.6, 115.0], ["DET", 114.8, 111.7], ["GS", 115.1, 115.7], ["HOU", 121.9, 112.0], ["IND", 114.7, 113.3], ["LAC", 109.2, 116.4], ["LAL", 117.7, 113.5], ["MEM", 118.0, 111.1]];
+  const fill = (base: [string, number, number][]) => [...base, ...Array.from({ length: 30 - base.length }, (_, i) => [`X${i}`, 108 + ((i * 37) % 130) / 10, 107 + ((i * 53) % 120) / 10] as [string, number, number])].map(([abbr, o, d]) => ({ abbr, o, d }));
+  for (const [what, teams] of [["real", fill(REAL)], ["a tight pack", Array.from({ length: 30 }, (_, i) => ({ abbr: `UTAH${i % 3 ? "" : "X"}`.slice(0, 4), o: 113 + (i % 6) * 0.7, d: 112 + Math.floor(i / 6) * 0.9 }))]] as const) for (const W of STRIP_WIDTHS) {
+    const m = mapSpots(teams, W), a = m.spots[0], b = m.spots.find((s2, i) => i && Math.abs(teams[i].o - teams[0].o) > 1 && Math.abs(teams[i].d - teams[0].d) > 1)!, j = m.spots.indexOf(b);
+    ok(Math.abs((b.x - a.x) / (teams[j].o - teams[0].o) - m.k) < 1e-6 && Math.abs((b.y - a.y) / (teams[j].d - teams[0].d) - m.k) < 1e-6, `the map, ${what}, ${W} px: a point is the same distance both ways`);
+    ok(m.spots.every((s2) => s2.x >= 6 && s2.x <= W - 6 && s2.y >= 6 && s2.y <= m.H - 6 && s2.lx >= 0 && s2.lx + s2.w <= W + 0.01 && s2.ly >= 0 && s2.ly + 12 <= m.H + 0.01), `the map, ${what}, ${W} px: nothing leaves it`);
+    ok(m.bad[0] === 0 && (what !== "real" || m.bad[1] === 0), `the map, ${what}, ${W} px: no letters on other letters${what === "real" ? " or on another team's dot" : ""}`, m.bad);
   }
+  { const m = mapSpots(fill(REAL), 284), hou = m.spots.find((x) => x.abbr === "HOU")!, lac = m.spots.find((x) => x.abbr === "LAC")!, bos = m.spots.find((x) => x.abbr === "BOS")!; ok(hou.x > bos.x && bos.x > lac.x && bos.y < hou.y && hou.y < lac.y, "more offense is further right, better defense further up"); }
   { // a man traded from A to B, in the games his two teams played before the trade: he played for A (code review, Dec 28 2026)
     ok(sideOn(["2", "1", "2"], "1", "2", "home") === "home" && sideOn(["2", "1", "2"], "1", "2") === "away" && sideOn(["2"], "1", "2", "home") === "away" && sideOn(["9"], "1", "2") === null, "the saved box score decides only when both teams are his");
     const ids = [...Array(8).keys()].map((i) => `g${i}`), night = (i: number) => `2026-11-${String(i + 1).padStart(2, "0")}`;
@@ -69,9 +82,9 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   }
   const w = world(29), now = new Date(Date.parse(w.last + "T12:07:00Z") + 86400_000);
   ok((await rankTick(w.env, new Date(+now + 60_000))) === false, "only every ten minutes");
-  w.kb.exec(`UPDATE game_reports SET v = ${EARLY_V - 1} WHERE event_id > '0100'`); ok((await rankTick(w.env, now)) === false, "waits while many games don't say yet when they were decided early"); ok(!(await rankLink(w.env)).includes("/rankings"), "no link on home to an empty page");
+  w.kb.exec(`UPDATE game_reports SET v = ${EARLY_V - 1} WHERE event_id > '0100'`); ok((await rankTick(w.env, now)) === false, "waits while many games don't say yet when they were decided early");
   w.kb.exec(`UPDATE game_reports SET v = ${EARLY_V}`);
-  ok((await rankTick(w.env, now)) === true, "worked out and saved, though the games wait for a newer report version that changes no margin"); ok((await rankLink(w.env)).includes("/rankings"), "then home links to it");
+  ok((await rankTick(w.env, now)) === true, "worked out and saved, though the games wait for a newer report version that changes no margin");
   const d = (await readRankings(w.env, now))!, r = await teamRatings(async (s, b = []) => w.stats.prepare(s).all(...(b as any[])), async (s, b = []) => w.kb.prepare(s).all(...(b as any[])), "2026-27");
   ok(d.teams.length === 30 && d.through === w.last && !d.behind, "all thirty, through the last night");
   ok(d.teams.every((t, i) => t.place === i + 1 && (!i || t.rating <= d.teams[i - 1].rating)), "best to worst");
@@ -87,20 +100,31 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   const later = new Date(Date.parse(cup + "T12:07:00Z") + 86400_000); ok(await rankTick(w.env, later), "a new game means new rankings");
   const c = (await readRankings(w.env, later))!; ok(c.through === cup && c.teams.find((t) => t.name === "Hawks")!.record === before, "the Cup final stays out of the record", c.teams[0]);
 
-  const html = await (await rankingsPage(w.env, later)).text();
-  ok(html.match(/<li class="rk">/g)?.length === 30 && html.includes("through Dec") && !/undefined|NaN|null/.test(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "")), "the page lists thirty teams");
-  ok(html.match(/class="mc"/g)?.length === 30 && html.indexOf('id="mp"') < html.indexOf("Best to worst"), "the map comes first");
-  const lost = world(29); lost.stats.exec("DELETE FROM stat_latest WHERE entity_id = 4"); await rankTick(lost.env, now); const part = await (await rankingsPage(lost.env, now)).text(); ok(!part.includes('id="mp"') && part.match(/<li class="rk">/g)?.length === 30 && (await rankTick(lost.env, now)), "without the season numbers the list still shows, and the map is tried again");
-  const v = await visitorRoutes(new Request("https://x.test/rankings"), w.env, { waitUntil() {} } as any, new URL("https://x.test/rankings")); ok(v.status === 200 && (await v.text()).includes("Team rankings"), "a visitor can open it");
+  ok(c.teams.every((t) => typeof t.o === "number" && typeof t.d === "number") && Math.abs(c.teams.find((t) => t.name === "Hawks")!.o! - 3400 / 29) < 0.01, "the points per 100 possessions behind the places are saved", c.teams[0]);
+  // the Stats page: the map first, thirty teams with their three places, and the old address still works
+  ok((await peopleTick(w.env, new Date("2026-12-20T12:04:00Z"))) === false && (await peopleTick(w.env, new Date("2026-12-20T12:03:00Z"))) === true && (await peopleTick(w.env, new Date("2026-12-20T12:13:00Z"))) === false && (await peopleTick(w.env, new Date("2026-12-20T13:03:00Z"))) === true, "names are saved at once, then once an hour");
+  const people = (await readPeople(w.env, later))!;
+  ok(people.players.length === 5 && people.teams.length === 30 && !people.players.some((x) => x[1] === "Gone Guy" || x[1] === "No Team"), "everyone on a roster can be found, nobody else", people.players);
+  ok(people.best.map((x) => x.name).join() === "Best Man,Second Man" && people.of === 2 && people.best[0].epm === 6.5 && people.best[0].abbr === "T0" && people.asOf === "2026-12-19", `the best players need ${MIN_A_GAME} minutes a game: a great two weeks is left out`, people.best);
+  const html = await (await statsPage(w.env, later)).text(), seen = html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "");
+  ok(seen.match(/<tr><td><b class="pl"/g)?.length === 30 && seen.includes("Through Dec") && !/undefined|NaN|null/.test(seen), "the page lists thirty teams");
+  ok(seen.match(/<svg viewBox="[^"]*" role="img"/g)?.length === STRIP_WIDTHS.length && seen.match(/data-a="/g)?.length === 30 * STRIP_WIDTHS.length && seen.indexOf('id="mp"') < seen.indexOf("All 30"), "the map comes first, drawn for every width");
+  ok(/<nav class="tabs"[^>]*>(?:<a [^>]*>.*?<\/a>){4}<\/nav>/.test(html) && html.includes('href="/stats" class="on"') && /News<.*Stats<.*Ask</.test(html.slice(html.indexOf('<nav class="tabs"'))), "four tabs: Games, News, Stats, Ask");
+  ok(seen.includes('href="/team/t0"') && seen.includes('href="/player/e1"') && seen.indexOf("Best Man") < seen.indexOf("Second Man") && !seen.includes("Hot Fortnight"), "a team and a player open their own pages");
+  ok(html.includes('"doncic oneal jr') && plainKey("Dönçić O'Neal Jr.") === "doncic oneal jr" && html.includes('"/player/e3"'), "a name is found without its accents and apostrophes");
+  const lost = world(29); lost.stats.exec("DELETE FROM stat_latest WHERE entity_id = 4 AND entity_kind = 'team'"); await rankTick(lost.env, now); const part = (await (await statsPage(lost.env, now)).text()).replace(/<(script|style)[\s\S]*?<\/\1>/g, ""); ok(!part.includes('id="mp"') && part.match(/<tr><td><b class="pl"/g)?.length === 30 && (await rankTick(lost.env, now)), "without the season numbers the list still shows, and the map is tried again");
+  { const old = JSON.parse(JSON.stringify(c)); for (const t of old.teams) { delete t.o; delete t.d; } const h = await statsHtml({ ...old, behind: false }, people).text(); ok(!h.includes('id="mp"') && h.includes("All 30"), "a ranking saved before the points were kept shows no map, and nothing breaks"); }
+  const v = await visitorRoutes(new Request("https://x.test/stats"), w.env, { waitUntil() {} } as any, new URL("https://x.test/stats")); ok(v.status === 200 && (await v.text()).includes("<h1>Stats</h1>"), "a visitor can open it");
+  const moved = await visitorRoutes(new Request("https://x.test/rankings"), w.env, { waitUntil() {} } as any, new URL("https://x.test/rankings")); ok(moved.status === 302 && moved.headers.get("location") === "https://x.test/stats", "the old address leads to it");
   const early = world(5), soon = new Date(Date.parse(early.last + "T12:07:00Z") + 86400_000); await rankTick(early.env, soon);
-  ok((await (await rankingsPage(early.env, soon)).text()).includes("ten games"), "five games in, it says when rankings start");
-  const none = world(0); await rankTick(none.env, soon); ok((await rankingsPage(none.env, soon)).status === 200, "no games at all still opens");
+  ok((await (await statsPage(early.env, soon)).text()).includes("ten games"), "five games in, it says when rankings start");
+  const none = world(0); await rankTick(none.env, soon); ok((await statsPage(none.env, soon)).status === 200 && (await statsHtml(null, null).text()).includes("isn’t ready yet"), "no games at all, and no names at all, still opens");
   const young = world(12), y = new Date(Date.parse(young.last + "T12:07:00Z") + 86400_000); await rankTick(young.env, y); ok((await readRankings(young.env, y))!.since === null, "no move is shown when a month ago is too early to know");
 
   const f = process.argv.indexOf("--html");
   if (f > 0) {
     const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, data = process.argv[f + 2] ? JSON.parse(fs.readFileSync(process.argv[f + 2], "utf8")) : c;
-    fs.writeFileSync(process.argv[f + 1], (await rankingsHtml(data).text()).replaceAll(FONT_PATH, font));
+    fs.writeFileSync(process.argv[f + 1], (await statsHtml(data, process.argv[f + 3] ? JSON.parse(fs.readFileSync(process.argv[f + 3], "utf8")) : people).text()).replaceAll(FONT_PATH, font));
   }
   console.log(fails ? `${fails} of ${n} failed` : `rankings: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();

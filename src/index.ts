@@ -50,9 +50,10 @@ import { caught } from "./log";
 import { pregameTick } from "./pregame";
 import { nextTick } from "./nextgame";
 import { playerPage } from "./playerpage";
+import { rankTick } from "./rankings";
+import { peopleTick, statsPage } from "./statspage";
 import { breaksTick } from "./breaks";
 import { seasonOf } from "./live";
-import { rankTick, rankingsPage } from "./rankings";
 import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
 import { starsTick } from "./stars";
@@ -304,7 +305,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const liveOpts = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), peek: url.searchParams.get("story") === "1" };
     const bm = url.pathname.match(/^\/brief(\/off)?(?:\/(\d{4}-\d{2}-\d{2}))?$/);
     if (bm) return briefPage(env, bm[2], new Date(), !!bm[1]);
-    if (url.pathname === "/rankings") return rankingsPage(env);
+    if (url.pathname === "/stats") return statsPage(env);
+    if (url.pathname === "/rankings") return Response.redirect(new URL("/stats", url).href, 302); // where the rankings were until Dec 29 2026
     const pp = url.pathname.match(/^\/player\/(\d{1,12})$/); if (pp) return playerPage(env, pp[1]);
     const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
     if (url.pathname === "/news") return newsPage(env, false);
@@ -347,6 +349,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(pregameTick(env).catch(caught("cron pregameTick")));
     ctx.waitUntil(bestTick(env).catch(caught("cron bestTick")));
     ctx.waitUntil(rankTick(env).catch(caught("cron rankTick")));
+    ctx.waitUntil(peopleTick(env).catch(caught("cron peopleTick")));
     ctx.waitUntil(breaksTick(env, seasonOf(new Date())).catch(caught("cron breaksTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
     ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
