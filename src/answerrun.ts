@@ -173,8 +173,8 @@ const QUICK = "(substr(arm, 1, 2) = 'q_' OR substr(arm, 1, 3) = 'qe_' OR substr(
 /** The Quick-mode writer test (Dec 26 2026, his $1) has its own cap, so the main taste cap, which was nearly spent, neither stops it nor gets its money. */
 export const QUICK_CAP_USD = 1.3;
 export const quickSpent = async (env: Env) => (await env.DB.prepare(`SELECT COALESCE(SUM(usd),0) s FROM taste_runs WHERE ${QUICK}`).first<{ s: number }>())?.s ?? 0;
-/** How much Terra should think before a Deep answer (his card "Test on 3 questions", Dec 29 2026, about 25 cents): its own hard stop, apart from the other two. */
-export const THINK_CAP_USD = 0.3;
+/** How much Terra should think before a Deep answer (his card "Test on 3 questions", Dec 29 2026, about 25 cents; 5 more on "Finish the third question first"): its own hard stop, apart from the other two. */
+export const THINK_CAP_USD = 0.35;
 const thinkSpent = async (env: Env) => (await env.DB.prepare(`SELECT COALESCE(SUM(usd),0) s FROM taste_runs WHERE ${THINK}`).first<{ s: number }>())?.s ?? 0;
 export const tasteSpent = async (env: Env) => { const r = await env.DB.prepare(`SELECT (SELECT COALESCE(SUM(usd),0) FROM taste_runs WHERE NOT ${QUICK} AND NOT ${THINK}) + (SELECT COALESCE(SUM(usd),0) FROM taste_packs WHERE ver NOT LIKE 'dq%') s`).first<{ s: number }>(); return r?.s ?? 0; };
 
