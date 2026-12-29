@@ -433,10 +433,13 @@
    "id": "account",
    "name": "Sign in and account",
    "kind": "page",
-   "state": "not checked",
-   "next": "Look at the sign-in page signed out.",
+   "state": "meets",
+   "next": "Try it on a real phone with a saved password.",
    "files": ["src/auth.ts", "src/chatui.ts", "src/ui.ts"],
-   "pages": ["/login", "/logout", "/account"]
+   "pages": ["/login", "/logout", "/account"],
+   "checked": "2026-12-28",
+   "bar": 1,
+   "proof": "Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit."
   },
   {
    "id": "admin",
@@ -570,12 +573,14 @@
    "id": "takes",
    "name": "Pulling the takes out of each episode",
    "kind": "data",
-   "state": "not checked",
-   "next": "Read 20 takes beside their transcript. 749 are held back as doubtful and nobody has said what happens to them. Dec 28: a model reply that was not valid JSON lost a whole topic block without a word (76 live blocks, about 1 in 70) and 47 episodes have no topic outline because the reply was cut off; new replies are now read as far as they go and logged (scripts/kbreply-test.ts). The ones already saved: he chose to refill the 76 blocks and bring in the skipped episodes (card, Dec 28 16:07Z, about $1.15 inside December's limit); refillStep in src/kb.ts asks the model again for those blocks only (scripts/kbrefill-test.ts), and short, fully named episodes are now taken by intake. The 47 outlines are left as they are. Dec 28 17:40Z: the chain that reads each batch stopped itself once its slot number reached 100,000 (tranche 90), so new episodes waited; the stop now counts the chain's own steps (chainGoesOn in src/kb.ts).",
+   "state": "meets",
+   "next": "The takes held back as doubtful, explained: 714 of 749 are from Dec 9, when a bug lost their quotes, 26 changed speaker, 9 failed the judge. Their transcripts can still be found by search, so nothing said is missing. Episode digests may still say \"Guest A\". 47 episodes have no topic outline: he left those as they are.",
    "alarm": "mon:latest (its second reader has been paused on purpose since mid-December)",
    "files": ["src/kb.ts", "src/jobs.ts", "src/kbintake.ts", "src/claims.ts", "src/kbcanary.ts", "src/kbjudge.ts", "src/kbmonitor.ts", "src/kbstage0.ts"],
    "pages": ["/api/kb", "/api/jobs", "/api/ingest-claims", "/api/ingest-items"],
-   "tests": ["scripts/claims-test.mjs", "scripts/canary-test.ts"]
+   "tests": ["scripts/claims-test.mjs", "scripts/canary-test.ts"],
+   "checked": "2026-12-28",
+   "proof": "Read 20 takes from September to December beside their transcript: right person and right meaning in all 20. One summary said \"Guest A\" for a guest we had since named; 688 takes had that (Jared Dubin, John Hollinger, Michael Connor and others), and chat read those lines. Fixed where they are read (saidSummary in src/kbnames.ts), with a test."
   },
   {
    "id": "search",

@@ -7,7 +7,7 @@ import { keyFor, unconfirmed } from "./namelist";
 import { searchSegments, expandTerms, relayHint } from "./contract";
 import { searchTerms } from "./ask";
 import { cite, BLOCK_NOTE } from "./kbcite";
-import { sourceLink } from "./kbnames";
+import { sourceLink, saidSummary } from "./kbnames";
 
 /** Position tools for Claude/Gemini over the knowledge layer. Positions are an INDEX into verbatim quotes: always quote, never rely on the summary alone. */
 export const fold = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
@@ -74,7 +74,7 @@ export async function queryPositions(env: Env, a: any, withCoverage = true) {
   if (a.since) { w.push("p.said_at >= ?"); b.push(String(a.since)); }
   if (["positive", "negative", "mixed"].includes(a.polarity)) { w.push("p.polarity = ?"); b.push(a.polarity); }
   if (a.firm_only === true) w.push("p.polarity_basis = 'firm'");
-  const rows = (await env.DB.prepare(`SELECT p.id, p.item_id, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.kind, p.speech_act, p.polarity, p.polarity_basis, p.conviction, p.centrality, p.summary, p.said_at, p.attribution, p.flagged, p.status, p.judge_entailed, p.judge_reason, p.judge_version, i.title episode, i.url, s.name show
+  const rows = (await env.DB.prepare(`SELECT p.id, p.item_id, p.speaker, p.holder, p.holder_kind, p.attributed_source, p.facet, p.subfacet, p.kind, p.speech_act, p.polarity, p.polarity_basis, p.conviction, p.centrality, ${saidSummary()} summary, p.said_at, p.attribution, p.flagged, p.status, p.judge_entailed, p.judge_reason, p.judge_version, i.title episode, i.url, s.name show
     FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")}
     ORDER BY p.said_at DESC, CASE p.centrality WHEN 'headline' THEN 0 WHEN 'segment' THEN 1 ELSE 2 END, p.id LIMIT ? OFFSET ?`).bind(...b, limit + 1, offset).all<any>()).results;
   const page = rows.slice(0, limit), ids = JSON.stringify(page.map((r) => r.id));
@@ -106,7 +106,7 @@ async function counterViews(env: Env, a: any, page: any[], baseW: string[]) {
   const pats = await nameLikes(env, String(a.entity)); w.push(`+p.id IN (SELECT position_id FROM position_entities WHERE ${anyLike("entity", pats)} AND role = 'primary')`);
   const binds: unknown[] = [dominant, JSON.stringify(page.map((r) => r.id)), JSON.stringify(facets), dates[0], dates[dates.length - 1], ...pats];
   if (a.speaker) { w.push("lower(p.speaker) LIKE ?"); binds.push(like(String(a.speaker))); }
-  const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.attributed_source, p.summary, p.said_at, p.polarity, p.polarity_basis, p.facet, i.title episode, s.name show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")} ORDER BY CASE p.polarity_basis WHEN 'firm' THEN 0 ELSE 1 END, p.said_at DESC LIMIT 3`).bind(...binds).all<any>()).results;
+  const rows = (await env.DB.prepare(`SELECT p.id, p.speaker, p.attributed_source, ${saidSummary()} summary, p.said_at, p.polarity, p.polarity_basis, p.facet, i.title episode, s.name show FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE ${w.join(" AND ")} ORDER BY CASE p.polarity_basis WHEN 'firm' THEN 0 ELSE 1 END, p.said_at DESC LIMIT 3`).bind(...binds).all<any>()).results;
   if (!rows.length) return [];
   const qs = (await env.DB.prepare("SELECT q.position_id, q.segment_id, q.quote, q.role FROM position_quotes q WHERE q.position_id IN (SELECT value FROM json_each(?)) ORDER BY q.position_id, q.role").bind(JSON.stringify(rows.map((r) => r.id))).all<any>()).results;
   return rows.map((r) => ({ position_id: r.id, speaker: r.speaker, attributed_source: r.attributed_source, stance: r.polarity_basis === "firm" ? r.polarity : "leaning_" + r.polarity, facet: r.facet, summary: r.summary, said_at: r.said_at, show: r.show, episode: r.episode, quotes: qs.filter((q) => q.position_id === r.id).slice(0, 2).map((q) => ({ segment_id: q.segment_id, role: q.role, text: q.quote })) }));
@@ -232,7 +232,7 @@ async function browse(env: Env, a: any) {
   if (!d) return { error: "episode has no digest yet" };
   const tk = JSON.parse(d.takeaways || "[]"), hd = JSON.parse(d.host_disagreements || "[]");
   const ids = [...new Set([...tk.flatMap((t: any) => t.position_ids), ...hd.flatMap((x: any) => [x.a, x.b])])].slice(0, 40);
-  const ps = ids.length ? (await env.DB.prepare("SELECT id, speaker, summary FROM positions WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<any>()).results : [];
+  const ps = ids.length ? (await env.DB.prepare(`SELECT p.id, p.speaker, ${saidSummary()} summary FROM positions p WHERE p.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all<any>()).results : [];
   const pm = new Map(ps.map((p) => [p.id, p]));
   const blocks = (await env.DB.prepare("SELECT id block_id, title, outline, tone FROM topic_blocks WHERE item_id = ? ORDER BY idx").bind(it.id).all<any>()).results;
   return { episode_id: it.id, title: it.title, show: d.show, published: d.published, summary: d.summary, tone: d.tone, coverage_note: d.coverage,
@@ -265,7 +265,7 @@ async function resolveRanked(env: Env, fused: { key: string; score: number; in: 
   const rows = new Map<string, any>();
   const run = async (kind: string, sql: string, k: string) => { if (ids(k) === "[]") return; try { for (const r of (await env.DB.prepare(sql).bind(ids(k)).all<any>()).results) rows.set(k + r.id, { kind, ...r }); } catch { /* table missing */ } };
   await run("block", "SELECT b.id, b.item_id, b.title, b.outline, i.title episode, substr(i.published_at,1,10) published, s.name show FROM topic_blocks b JOIN items i ON i.id = b.item_id JOIN sources s ON s.id = i.source_id WHERE b.id IN (SELECT value FROM json_each(?))", "b");
-  await run("position", "SELECT p.id, p.item_id, p.speaker, p.summary, p.polarity, p.status, i.title episode, substr(i.published_at,1,10) published, s.name show, (SELECT group_concat(q.segment_id) FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis') quote_segment_ids FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.status != 'held' AND p.id IN (SELECT value FROM json_each(?))", "p");
+  await run("position", `SELECT p.id, p.item_id, p.speaker, ${saidSummary()} summary, p.polarity, p.status, i.title episode, substr(i.published_at,1,10) published, s.name show, (SELECT group_concat(q.segment_id) FROM position_quotes q WHERE q.position_id = p.id AND q.role = 'thesis') quote_segment_ids FROM positions p JOIN items i ON i.id = p.item_id JOIN sources s ON s.id = i.source_id WHERE p.status != 'held' AND p.id IN (SELECT value FROM json_each(?))`, "p");
   await run("digest", "SELECT d.item_id id, d.item_id, d.summary, d.tone, i.title episode, substr(i.published_at,1,10) published, s.name show FROM episode_digests d JOIN items i ON i.id = d.item_id JOIN sources s ON s.id = i.source_id WHERE d.item_id IN (SELECT value FROM json_each(?))", "d");
   return enrichRanked(env, fused.filter((f) => rows.has(f.key)).map((f) => ({ matched: f.in.map((x) => (x === 0 ? "keyword" : "meaning")), ...rows.get(f.key) })));
 }
