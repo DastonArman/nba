@@ -27,7 +27,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   { const h = renderGame(live), first = part(h, "game"); ok(first.indexOf('class="hl"') < first.indexOf('class="gc"') && first.indexOf('class="gc"') < first.indexOf('class="s3"'), "live: headline, lead, table");
     ok(/San Antonio leads by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(renderGame(done).includes(done.why!.title), "a finished game keeps the graph's title");
     ok(renderGame({ ...live, period: 1, why: null, wp: [] } as LiveGame).includes("gc soon") && !renderGame({ ...live, why: null, wp: [] } as LiveGame).includes("gc soon"), "the graphs' space is held only at the start");
-    ok(h.includes("See it on ESPN") && h.split('class="bx"').length === 3, "ESPN has a row of its own, and both teams a box score"); }
+    ok(h.includes("See it on ESPN") && h.split('class="pbx"').length === 3, "ESPN has a row of its own, and both teams a box score"); }
   { const g = (h: number, a: number) => ({ state: "in", home: { ...live.home, score: h }, away: { ...live.away, score: a } }), E = { home: [], away: ["Hot three-point shooting"] }, t = (m: any, h = 74, a = 79) => topLines(g(h, a), E, null, m).head;
     ok(t({ side: "away", mid: "", took: "retook" }) === "San Antonio just retook the lead and is up 5, thanks to hot three-point shooting", "a new lead", t({ side: "away", mid: "", took: "retook" }));
     ok(t({ side: "away", mid: "and has never trailed" }) === "San Antonio leads by 5 and has never trailed, thanks to hot three-point shooting", "never trailed"); ok(t({ side: "home", mid: "down from 12" }) === "San Antonio leads by 5 thanks to hot three-point shooting", "a story about the other team is left out");
@@ -52,5 +52,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   ok(/Wemby questionable/.test(text(sheet)) && /Fox/.test(text(sheet)), "who is out, and who is only in doubt", text(sheet));
   ok(part(h, "game").includes("QUESTIONS") && part(h, "teams").includes("SEASON") && part(h, "players").includes("OUTLIST"), "before tip the same three tabs"); ok(part(renderGame(pre), "teams").includes("Nothing here yet"), "an empty tab says so");
   ok(placeSheet(pre, null, null) === "" && names(placeSheet(pre, P, null)).length === 6 && names(placeSheet(pre, null, league)).join() === "Out", "whatever is missing is left out");
+  { const h = part(renderGame(live), "players"), at = h.indexOf('class="rot'), cls = (x: string) => new Set([...x.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(" "))), a = cls(h.slice(0, at)), b = cls(h.slice(at));
+    ok(at > 0 && ![...a].some((c) => /^p?b[nxs]$/.test(c) && b.has(c)), "the box score's look never reaches the rows of Who played when (it hid a bench player's bars on Dec 29)"); }
   console.log(`${n - fails} of ${n} passed`); process.exit(fails ? 1 : 0);
 })();
