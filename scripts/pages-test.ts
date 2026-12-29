@@ -56,6 +56,7 @@ function world() {
       teams: { home: box(X.teams[id][0]), away: box(X.teams[id][1]) } }));
   s.prepare("INSERT INTO season_marks VALUES ('2026-27',0,'x',?)").run(JSON.stringify(CUTS)); for (const [y, pid, m] of X.marks) s.prepare("INSERT INTO season_marks VALUES (?,?,'x',?)").run(y, pid, JSON.stringify(m));
   const put = (key: string, v: unknown) => k.prepare("INSERT OR REPLACE INTO kb_report VALUES (?,?)").run(key, JSON.stringify(v));
+  put("breaks:latest", JSON.parse(fs.readFileSync("scripts/fixtures/breaks-dec27.json", "utf8")));
   put("games:next", { at: now.toISOString(), games: COMING });
   put("stars:now", { at: now.toISOString(), report: null, teams: { 6: [113, 116].map((pid) => ({ pid })), 8: [143, 144, 159].map((pid) => ({ pid })) } });
   const rk = (abbr: string, name: string, record: string, place: number, byRecord: number, off: number, def: number) => ({ abbr, name, record, place, byRecord, off, def, rating: 0, moved: 0, color: "#111111" });
@@ -93,12 +94,13 @@ function world() {
   ok((await playerView(env, "5041939", now))!.games.length === flagg.games.length, "and he is counted once in it"); s.exec("DELETE FROM player_teams");
 
   const det = (await teamView(env, "DET", now))!, T = renderTeam(det); console.log("  Pistons:", T.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 900));
+  ok(/Defense<\/th><\/tr><tr><th scope="row">Half court<\/th><td>.*?#14.*?#4<.*?Fast breaks<.*?#5<.*?#13<.*?<tr class="cut"><th scope="row">Shooting/.test(T), "half court and fast breaks lead the table of both ends");
   ok(det.stars.map((x) => x.short).join() === "Cade,Duren,Ausar" && (T.match(/class="st hurt"/g) ?? []).length === 2, "stars in their own order, the two who are hurt in gray", det.stars.map((x) => [x.short, x.status]));
   ok(T.includes(`${placeMark(6)}<span>overall</span><small>#11 by record</small>`) && T.includes(`${placeMark(14)}<span>offense`) && T.includes(`${placeMark(7)}<span>defense`) && T.includes("Wed vs Pelicans"), "places as the rankings page has them");
   const dm = det.seasons.at(-1)!.m, bw = bestAndWorst(dm), N = new Map(TEAMS.map((t) => [t.abbr, teamNumbers(D.tt.find((x: any) => x.a === t.abbr && x.s === "team").v, D.tt.find((x: any) => x.a === t.abbr && x.s === "opponent").v)]));
   ok(dm.s.off![1] === 14 && dm.s.def![1] === 7 && (["efg", "tp", "omid", "blk", "ast"] as const).every((k) => dm.s[k]![1] === placeOf([...N.values()], N.get("DET")!, k)), "the season table and the three places agree", dm.s);
   ok(bw.best.map((x) => x.join()).join(" ") === "ast,2 othrees,4 tp,6" && bw.worst.map((x) => x.join()).join(" ") === "orimpct,25 rimpct,22" && /Best at/.test(T) && /Worst at/.test(T), "best and worst, none of them middling", bw);
-  ok(!bw.best.concat(bw.worst).some(([k]) => ["efg", "oefg", "tov", "otov", "oreb", "dreb", "ftr", "oftr"].includes(k)) && [...T.split('class="mx"')[1].split("</table>")[0].matchAll(/>(#\d+)</g)].map((x) => x[1]).join() === "#11,#8,#8,#2,#24,#29,#19,#24", "both ends say something else than the lists");
+  ok(!bw.best.concat(bw.worst).some(([k]) => ["efg", "oefg", "tov", "otov", "oreb", "dreb", "ftr", "oftr"].includes(k)) && [...T.split('class="mx"')[1].split("</table>")[0].matchAll(/>(#\d+)</g)].map((x) => x[1]).join() === "#14,#4,#5,#13,#11,#8,#8,#2,#24,#29,#19,#24", "both ends say something else than the lists");
   ok(/Cade Cunningham[^/]*<em>Out<\/em><small>Best at making his own shot<\/small>/.test(T) && /Duncan Robinson<small>Best at making threes</.test(T) && !/What experts say|without Cade|Last 5 games/.test(T), "who plays says what each man is best at");
   const tg = teamGameStats(det, null), one = (await teamGames(qk, "2026-27", new Map(), "DET")).get("DET")!, every = (await teamGames(qk, "2026-27", new Map())).get("DET")!; ok(tg.length === 11 && tg.every((x) => x.trend.pts.length === det.games.length && /#\d+/.test(x.mark)) && one.length === every.length, "a team's last ten, placed among the other teams' seasons", tg.map((x) => [x.name, x.val]));
   ok(det.men.length > 9 && [...T.matchAll(/href="\/player\/(\d+)"/g)].every((m) => det.men.some((x) => x.espn === m[1])), "everyone named opens a page");

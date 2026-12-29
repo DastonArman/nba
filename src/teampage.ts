@@ -6,6 +6,7 @@
  */
 import { placeMark, STRIP_CSS, TREND_CSS } from "./charts";
 import { boxGames, paceOf, teamGames, type BoxGame, type TeamGame } from "./gamelog";
+import { breakRows, readBreaks, type SeasonBreaks } from "./breaks";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
 import { availOf } from "./livepack";
@@ -27,7 +28,7 @@ import { placeAmongTeams, teamNumbers, type Counts, type TeamNums } from "../sta
 export interface Man { espn: string; pid: number; name: string; short: string; min: number; pts: number; played: number; missed: number; status: { word: string; out: boolean } | null; part: string; /** what he is best at, or "" */ best: string }
 export interface TeamView {
   id: string; abbr: string; nick: string; record: string; rank: RankedTeam | null; next: { text: string; href: string | null } | null; games: BoxGame[];
-  /** the roster's regulars, most minutes first */ men: Man[]; /** in the order src/stars.ts gives them */ stars: Man[]; /** every season saved, oldest first; this season is the last */ seasons: { y: string; m: TeamMarks }[]; season: string;
+  /** the roster's regulars, most minutes first */ men: Man[]; /** in the order src/stars.ts gives them */ stars: Man[]; /** every season saved, oldest first; this season is the last */ seasons: { y: string; m: TeamMarks }[]; season: string; /** half court and fast breaks, in places */ breaks: SeasonBreaks | null;
   /** this season's games with possessions */ log: TeamGame[]; /** the other teams' seasons, to place a stretch of games */ others: TeamNums[];
 }
 /** Best and worst, in a fan's words, and the other way around. Nothing the table of both ends already says, and not how well opponents shoot threes, which is mostly luck. */
@@ -42,13 +43,13 @@ const BEST = 12, WORST = 19, EACH = 3, GAMES = 10;
 export async function teamView(env: Env, abbr: string, now = new Date()): Promise<TeamView | null> {
   const S = env.STATS_DB; if (!S || !/^[A-Z]{2,4}$/.test(abbr)) return null;
   const qk = async (sql: string, b: unknown[] = []) => (await env.DB.prepare(sql).bind(...b).all<any>()).results, qs = async (sql: string, b: unknown[] = []) => (await S.prepare(sql).bind(...b).all<any>()).results, season = seasonOf(now);
-  const [T, box, ranks, stars, roster, totals, coming, past, theirs] = await Promise.all([
+  const [T, box, ranks, stars, roster, totals, coming, past, theirs, breaks] = await Promise.all([
     qs("SELECT espn_id id, name FROM teams WHERE abbr = ?", [abbr]), boxGames(qk, season, [abbr]), readRankings(env, now).catch(caught("team page rankings")), todaysStars(env, now).catch(caught("team page stars")),
     qs("SELECT p.player_id pid, p.espn_id espn, p.name, i.status, i.short_comment c, i.reported_at ra FROM players p JOIN teams t ON t.espn_id = p.team_espn_id LEFT JOIN injury_latest i ON i.player_id = p.player_id WHERE t.abbr = ? AND p.active = 1 AND p.espn_id IS NOT NULL", [abbr]),
     qs("SELECT t.abbr, l.split, l.vals FROM stat_latest l JOIN teams t ON t.team_id = l.entity_id WHERE l.source='pbpstats' AND l.dataset='team_totals' AND l.season=? AND l.phase='regular' AND l.entity_kind='team' AND l.split IN ('team','opponent')", [season]).catch(caught("team page skills")),
     comingGames(env, now).catch(caught("team page next game")),
     qs("SELECT m.season, m.data FROM team_marks m JOIN teams t ON t.team_id = m.team_id WHERE t.abbr = ? AND m.season < ? ORDER BY m.season", [abbr, season]).catch(caught("team page seasons")),
-    qs("SELECT m.player_id pid, m.data FROM season_marks m JOIN players p ON p.player_id = m.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE t.abbr = ? AND m.season = ?", [abbr, season]).catch(caught("team page players"))]);
+    qs("SELECT m.player_id pid, m.data FROM season_marks m JOIN players p ON p.player_id = m.player_id JOIN teams t ON t.espn_id = p.team_espn_id WHERE t.abbr = ? AND m.season = ?", [abbr, season]).catch(caught("team page players")), readBreaks(env, season).catch(caught("team page breaks"))]);
   if (!T[0]) return null;
   const games = box.get(abbr)!, short = String(T[0].name).replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, ""), called = shortNames(roster.map((r) => r.name)), rank = ranks?.teams.find((t) => t.abbr === abbr) ?? null;
   const best = new Map((theirs ?? []).map((r) => [r.pid, bestSkill(JSON.parse(r.data))]));
@@ -64,7 +65,7 @@ export async function teamView(env: Env, abbr: string, now = new Date()): Promis
   const log = this_ ? (await teamGames(qk, season, new Map(pace ? [[abbr, pace]] : []), abbr).catch(caught("team page games")))?.get(abbr) ?? [] : [];
   const wins = games.filter((g) => g.us > g.them).length;
   return { id: String(T[0].id), abbr, nick: nick({ short }), record: rank?.record ?? `${wins}-${games.length - wins}`, rank, next: nextFor(coming ?? [], abbr, now, new Set(games.map((g) => g.id))), games, men,
-    stars: (stars?.teams[String(T[0].id)] ?? []).flatMap((s) => men.find((m) => m.pid === s.pid) ?? []), seasons, season, log, others: this_ ? names.filter((t) => t !== abbr && opp.has(t)).map((t) => teamNumbers(own.get(t)!, opp.get(t)!)) : [] };
+    stars: (stars?.teams[String(T[0].id)] ?? []).flatMap((s) => men.find((m) => m.pid === s.pid) ?? []), seasons, season, breaks: breaks ?? null, log, others: this_ ? names.filter((t) => t !== abbr && opp.has(t)).map((t) => teamNumbers(own.get(t)!, opp.get(t)!)) : [] };
 }
 
 const w0 = Math.round;
@@ -72,10 +73,10 @@ export function bestAndWorst(m: TeamMarks): { best: [Skill, number][]; worst: [S
   const r = (Object.keys(SKILLS) as Skill[]).flatMap((k) => (m.s[k] ? [[k, m.s[k]![1]] as [Skill, number]] : [])).sort((a, b) => a[1] - b[1]);
   return { best: r.filter(([, p]) => p <= BEST).slice(0, EACH), worst: r.filter(([, p]) => p >= WORST).reverse().slice(0, EACH) };
 }
-function skillsHtml(m: TeamMarks): string {
+function skillsHtml(m: TeamMarks, breaks: string): string {
   const { best, worst } = bestAndWorst(m), of = m.of, at = (k: TeamKey) => (m.s[k] ? placeMark(m.s[k]![1], of) : "–");
   return `${twoLists(["Best at", best.map(([k, p]) => [SKILLS[k][0], placeMark(p, of)])], ["Worst at", worst.map(([k, p]) => [SKILLS[k][1], placeMark(p, of)])])}
-<table class="mx"><tr><td></td><th scope="col">Offense</th><th scope="col">Defense</th></tr>${ENDS.map(([n, o, d]) => `<tr><th scope="row">${n}</th><td>${at(o)}</td><td>${at(d)}</td></tr>`).join("")}</table><p class="note">#1 is the best of ${of} teams. On defense: making teams miss, forcing turnovers, getting the rebound, not fouling.</p>`;
+<table class="mx"><tr><td></td><th scope="col">Offense</th><th scope="col">Defense</th></tr>${breaks}${ENDS.map(([n, o, d], i) => `<tr${breaks && !i ? ' class="cut"' : ""}><th scope="row">${n}</th><td>${at(o)}</td><td>${at(d)}</td></tr>`).join("")}</table><p class="note">#1 is the best of ${of} teams. On defense: making teams miss, forcing turnovers, getting the rebound, not fouling.${breaks ? " A fast break is a chance taken within eight seconds of a steal or a defensive rebound." : ""}</p>`;
 }
 type G = TeamGame; const shots = (x: G["us"]) => x.fga, plays = (x: G["us"]) => x.fga + 0.44 * x.fta + x.to;
 /** A team's stats by season and, where a box score has it, by game: its name, the words after the number, a percent, the least a chart covers, and one game as a count over what. */
@@ -98,11 +99,11 @@ export function renderTeam(v: TeamView): string {
   const places = r ? three([[r.place, "overall", `#${r.byRecord} by record`], ...(r.off && r.def ? ([[r.off, "offense", "of 30"], [r.def, "defense", "of 30"]] as [number, string, string][]) : [])], 30) : "";
   const table = seasonTable({ names: STATS.map((s) => s[1]), kinds: ["Place", "Number"], seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , , pct]) => { const x = s.m.s[k]; return x ? { mark: placeMark(x[1], s.m.of), val: val(x[0], pct) } : null; }) })) });
   return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/rankings" })}
-${places}${m ? skillsHtml(m) : ""}
+${places}${m ? skillsHtml(m, breakRows(v.breaks, v.abbr)) : ""}
 ${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => `<tr><td><a href="${playerHref(m.espn)}">${typo(m.name)}${m.status ? ` <em>${m.status.word}</em>` : ""}${m.best ? `<small>Best at ${m.best}</small>` : ""}</a></td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`).join("")}</table>` : ""}${table}${gamePicker(teamGameStats(v, c.back))}`;
 }
 const CSS = `.hero.tm{height:auto}.trio{display:grid;margin:14px -18px 0;padding:0 6px;position:relative;z-index:1}.trio a{display:block;min-width:0;text-align:center;text-decoration:none;color:var(--fg);padding-bottom:4px}.trio a:active{opacity:.6}.trio .st{margin:0 auto;max-width:none}.trio b{display:block;font-size:16px;line-height:1.25;margin-top:9px}.trio span{display:block;font-size:14px;line-height:1.3;color:var(--mut)}
-.mx{margin-top:24px;font-size:16px;table-layout:fixed}.mx th,.mx td{border:0;border-top:1px solid var(--line);height:46px;padding:0;font-size:16px;color:var(--fg)}.mx tr:first-child>*{border:0;height:34px;font-weight:700}.mx tr>:not(:first-child){text-align:center;width:31%}`;
+.mx{margin-top:24px;font-size:16px;table-layout:fixed}.mx th,.mx td{border:0;border-top:1px solid var(--line);height:46px;padding:0;font-size:16px;color:var(--fg)}.mx tr:first-child>*{border:0;height:34px;font-weight:700}.mx .cut>*{border-top:2px solid var(--fg)}.mx tr>:not(:first-child){text-align:center;width:31%}`;
 export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: STRIP_CSS + TREND_CSS + POSTER_CSS + OVER_CSS + CSS + clockCss(v.id), script: POSTER_JS + OVER_JS });
 export async function teamPage(env: Env, abbr: string, now = new Date()): Promise<Response> {
   const v = await teamView(env, abbr.toUpperCase(), now);
