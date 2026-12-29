@@ -235,7 +235,7 @@ export async function whosOut(env: Env, g: { away: Side; home: Side }, now = new
   const { out } = await buildPack(qOf(env.STATS_DB), qOf(env.DB), { away: packSide(g.away), home: packSide(g.home) }, now, { paperOnly: true });
   return `<div class="why"><table>${outPart(out, g, costs)}</table></div>`;
 }
-export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: boolean, /** visitors see who said it and where, not the words or the link */ bare = false, costs?: Costs): string {
+export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: boolean, /** visitors see who said it and where, not the words or the link */ bare = false, costs?: Costs, /** tonight's questions (src/gameplan.ts). They take the place of the points to watch: null = this game has none, so the points stay */ plan: string | null = null): string {
   const old = (r as unknown as OldRead)?.v === 2 ? (r as unknown as OldRead) : null;
   if (r?.v !== 3 && !old) return "";
   const box = (inner: string) => `<details class="more pre"${open ? " open" : ""}><summary>Pregame read</summary><div class="inner">${inner}</div></details>`;
@@ -246,7 +246,7 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: bool
   const rows = [
     ...r.season.map((x, i) => row(first("Season", i), `<b>${esc(g[x.side].abbr)}${r.rec[x.side] ? ` ${esc(r.rec[x.side])}` : ""}:</b> ${say(x.text)}`)),
     outPart(r.out, g, costs),
-    ...r.watch.map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)),
+    ...(plan == null ? r.watch : []).map((x) => row(x.chip, `<b>${say(x.lead)}.</b> ${say(x.text)}`, x.call)),
     ...r.players.filter((x) => !r.out.some((o) => o.name === x.name && o.avail === "out")).map((x, i) => row(first("Players", i), `<b>${esc(shortName(x.name))} (${esc(g[x.side].abbr)}):</b> ${say(x.text)}`, x.call)), // whatever a saved read holds, a man listed out above never gets a line about his night
   ].join("");
   // Stats are pulled overnight. If a pull failed, say how old the numbers are instead of letting them pass as last night's.
@@ -255,7 +255,7 @@ export function renderRead(r: PreRead, g: { away: Side; home: Side }, open: bool
   const yr = new Date(r.at).getUTCFullYear(), when = (d: string) => { const t = Date.parse(`${d} ${yr} UTC`); return t > Date.parse(r.at) + 2 * 86400_000 ? Date.parse(`${d} ${yr - 1} UTC`) : t; };
   const rep = r.out.filter((o) => o.regular && o.reported).map((o) => o.reported!).sort((a, b) => when(b) - when(a));
   const takes = r.takes.length ? `<details class="qs"><summary>Sources (${r.takes.length})</summary>${r.takes.map((q) => `${q.quote && !bare ? `<p class="qt">“${esc(q.quote)}”</p>` : ""}<div class="by">${esc(q.speaker)}, ${esc(q.show)}${q.episode ? `, ${!bare && episodeLink(q.link, null) ? `<a href="${esc(q.link!)}" rel="noopener">${esc(q.episode)}</a>` : esc(q.episode)}` : ""}, ${esc(q.date)}</div>`).join("")}</details>` : "";
-  return box(`${r.verdict ? `<p class="pv">${say(r.verdict)}</p>` : ""}<div class="why"><table>${rows}</table></div>${takes}
+  return box(`${r.verdict ? `<p class="pv">${say(r.verdict)}</p>` : ""}${plan ?? ""}<div class="why"><table>${rows}</table></div>${takes}
 <div class="src">PBPStats${r.stats_as_of ? ` through ${day(r.stats_as_of)}` : ""}${late ? ` (${late})` : ""} · EPM, DARKO · ESPN injury report${rep.length ? `, newest ${esc(rep[0])}` : ""} · Written by ${/terra/i.test(r.model) ? "Terra" : "Haiku"} ${esc(saved)} ET, each line checked against those numbers</div>`);
 }
 export const READ_CSS = `.qt{margin:8px 0 0}.by{font-size:14px;color:var(--mut)}

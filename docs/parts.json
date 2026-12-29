@@ -269,10 +269,49 @@
    "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test. Dec 28 evening, read the four saved for that night: a player ruled out during the day kept his own line (Green, GS at PHX), one read gave the favorite \"a path to losing\" out of the other team's weakness, and 34 of 111 injury notes had no reason because ESPN had put none in brackets (Curry and Fox among them). All three fixed, with tests. Later that evening, read the five newest: four hold together and the two rewritten ones are right about who plays; Green still had his line in a read saved before the fix, so the page itself now leaves out a man listed out.",
    "misses": ["A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"],
    "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
-   "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went.",
+   "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went. Since Dec 29 the points to watch give way to the game plan's questions when a game has them (src/gameplan.ts).",
    "daston": [{"day": "2026-12-27", "words": "Keep Haiku (card)", "about": "letting Terra write the pregame reads"}, {"day": "2026-12-27", "words": "just fucking update the info, dont just print the same info and add a new disclaimer... thats lazy, do the work for me as a viewer!", "about": "the \"Since this was written\" box on a pregame read"}],
    "files": ["src/hurt.ts", "src/livepack.ts", "src/livepre.ts"],
    "tests": ["scripts/livepre-test.ts"]
+  },
+  {
+   "id": "game-plan",
+   "name": "Questions before tip, answered during the game",
+   "kind": "answer",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [
+    {
+     "day": "2026-12-28",
+     "words": "Yes, start with mocks (card)",
+     "about": "a game plan that gets checked while you watch"
+    },
+    {
+     "day": "2026-12-28",
+     "words": "2 Questions (card)",
+     "about": "each point is a question whose answer fills in, over a marked list, bars and no new part"
+    }
+   ],
+   "proof": "Dec 29: when a call may be made was measured on 254 saved games since Nov 20 (the numbers are in the file's comment). The rule was then run on 16 real games of Dec 27 and 28, with that night's injury list but today's averages: 1 to 3 questions each, and 33 answers in the 14 finished ones: 13 yes, 5 only a little, 7 about even, 8 no. Looked at three real games at 390 and 320 px: before tip, 3:46 left, and final.",
+   "estimates": [
+    {
+     "what": "When a call may be made, and how big a gap is a yes: about 1 call in 8 made at halftime ended the other way",
+     "since": "2026-12-29",
+     "ends": "Measure again with 300 more games"
+    },
+    {
+     "what": "Threes and 'about even' answers say the least",
+     "since": "2026-12-29",
+     "ends": "After two weeks of real nights: drop a kind that seldom gives a clear yes or no"
+    }
+   ],
+   "next": "Watch it through one real game on a phone. Count how often an answer flips after halftime on real nights.",
+   "files": [
+    "src/gameplan.ts"
+   ],
+   "tests": [
+    "scripts/gameplan-test.ts"
+   ]
   },
   {
    "id": "house-charts",
