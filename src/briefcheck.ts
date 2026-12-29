@@ -27,7 +27,7 @@ const digits = (s: string) => [...s.matchAll(/(?<![\w.])[-+−]?(\d+(?:\.\d+)?)/
 const spoken = (s: string) => [...digits(s).map((x) => x.n), ...(s.toLowerCase().match(/[a-z]+/g) ?? []).flatMap((w) => { const o = ORD.indexOf(w), n = NUM.indexOf(w); return o > 0 ? [o] : n > 0 ? [n] : []; })];
 /** Only numbers spoken as a place: "they won by 6" does not back up "sixth". */
 const ranksSaid = (s: string) => [...s.matchAll(new RegExp(`\\b(${ORD.slice(1).join("|")}|\\d+(?:st|nd|rd|th))\\b|(?:\\bno\\.|\\bnumber|\\branked|#) ?(\\d+|${NUM.slice(1).join("|")})\\b`, "gi"))].map((m) => (m[1] ? ordOf(m[1]) : /^\d/.test(m[2]) ? +m[2] : NUM.indexOf(m[2].toLowerCase())));
-const ALWAYS = [100, 30, 82]; // per 100, of 30 teams, a full season
+const ALWAYS = [100, 75, 30, 82]; // per 100, a player per 75, of 30 teams, a full season
 const near = (n: number, d: number, src: number) => Math.abs(Math.abs(src) - n) <= 0.5 * 10 ** -d + 1e-9;
 /** Which end of the floor a rank is about, when the words right around it say so. "27th in offensive rebounding" is about neither. */
 function endOf(line: string, from: number, to: number): "off" | "def" | null {

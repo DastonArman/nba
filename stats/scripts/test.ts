@@ -252,7 +252,7 @@ ok(re.ok === false && /not found/.test(re.error), "epm: layout change rejected")
   ok(Math.abs(ts.value - (640 / (2 * (280 + 0.44 * 80)) * 100)) < 0.01 && ts.display === "102%", "query: TS% computed from raw counts, whole-number display");
   ok(pbp.metrics.length === 25, "query: broad set returns the 24 derived values plus TS vs league (shown " + pbp.metrics.length + ")");
   ok(pbp.metrics.find((m: any) => m.key === "ts_pct").pct_rank === 96, "query: percentile among qualified players (top of 12 = 96)");
-  ok(pbp.metrics.find((m: any) => m.key === "tov100").pct_rank !== null && pbp.qualified === true, "query: lower-is-better metric ranked");
+  ok(pbp.metrics.find((m: any) => m.key === "tov_pct").pct_rank !== null && pbp.qualified === true, "query: lower-is-better metric ranked");
   const epm = q.blocks.find((b: any) => b.source === "Dunks & Threes");
   ok(epm.metrics.find((m: any) => m.key === "tot").display === "+6.8", "query: EPM at one decimal with sign");
   ok(typeof q.flag === "string" && /defense/.test(q.flag) && /EPM -0\.4 vs DARKO \+0\.8/.test(q.flag), "query: EPM vs DARKO disagreement flagged, never averaged: " + q.flag);

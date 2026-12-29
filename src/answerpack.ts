@@ -102,12 +102,12 @@ export async function teamsOfPlayers(qs: Q, names: string[]): Promise<string[]> 
   const want = names.map(fold); if (!want.length) return [];
   return [...new Set((await qs("SELECT p.name, t.name team FROM players p JOIN teams t ON t.espn_id = p.team_espn_id")).filter((r) => want.includes(fold(String(r.name)))).map((r) => String(r.team)))];
 }
-interface OnTeam { id: number; name: string; team: string; games: number; min: number; pts: number; epm: number | null }
+interface OnTeam { id: number; name: string; team: string; games: number; min: number; pts: number; /** possessions on offense */ poss: number; epm: number | null }
 /** Who is on these teams today, most minutes this season first. */
 export async function rosterOf(qs: Q, teams: string[], season: string): Promise<OnTeam[]> {
   const of = (source: string, dataset: string, split: string) => `(SELECT vals FROM stat_latest WHERE source = '${source}' AND dataset = '${dataset}' AND season = ?2 AND phase = 'regular' AND split = '${split}' AND entity_kind = 'player' AND entity_id = p.player_id)`; // every column of the table's key, or it reads all 350,000 rows
   const rows = await qs(`SELECT p.player_id id, p.name, t.abbr team, ${of("pbpstats", "totals", "player")} tot, ${of("dunksandthrees", "epm", "all")} epm FROM players p JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1 AND t.name IN (SELECT value FROM json_each(?1))`, [JSON.stringify(teams), season]);
-  return rows.map((x) => { const v = JSON.parse(x.tot ?? "{}"), e = JSON.parse(x.epm ?? "{}").tot; return { id: Number(x.id), name: String(x.name), team: String(x.team), games: Number(v.GamesPlayed) || 0, min: Number(v.Minutes) || 0, pts: Number(v.Points) || 0, epm: typeof e === "number" ? e : null }; }).sort((a, b) => b.min - a.min);
+  return rows.map((x) => { const v = JSON.parse(x.tot ?? "{}"), e = JSON.parse(x.epm ?? "{}").tot; return { id: Number(x.id), name: String(x.name), team: String(x.team), games: Number(v.GamesPlayed) || 0, min: Number(v.Minutes) || 0, pts: Number(v.Points) || 0, poss: Number(v.OffPoss) || 0, epm: typeof e === "number" ? e : null }; }).sort((a, b) => b.min - a.min);
 }
 /** Search words that mean this subject and nobody else: the full name, plus a first or last name only one well-covered person owns. */
 async function mentionMatch(s: Named, wide = false): Promise<string> {
@@ -470,7 +470,7 @@ async function statNotes(plan: Plan, named: Named[], leagueWide: boolean, d: Dep
   if (!d.qs) return;
   try {
     const team = await roster;
-    if (team.length) notes.push({ title: "Everyone on the team today, most minutes first. A list of its players now holds only these. EPM is one all-in-one model, context only", text: team.map((x) => `${x.name} (${x.team}): ${x.games ? `${x.games} games, ${Math.round(x.min / x.games)} minutes and ${Math.round(x.pts / x.games)} points a game${x.epm == null ? "" : `, EPM ${x.epm > 0 ? "+" : ""}${x.epm.toFixed(1)}`}` : "has not played this season"}`).join("\n") });
+    if (team.length) notes.push({ title: "Everyone on the team today, most minutes first. A list of its players now holds only these. EPM is one all-in-one model, context only", text: team.map((x) => `${x.name} (${x.team}): ${x.games ? `${x.games} games, ${Math.round(x.min / x.games)} minutes a game${x.poss ? `, ${Math.round((75 * x.pts) / x.poss)} points per 75 possessions` : ""}${x.epm == null ? "" : `, EPM ${x.epm > 0 ? "+" : ""}${x.epm.toFixed(1)}`}` : "has not played this season"}`).join("\n") });
     const form = await lately; if (form) notes.push(...formNotes(form));
     if (!team.length && leagueWide && plan.rank_pool !== "contracts" && plan.rank_pool !== "rookies" && plan.rank_pool !== "topics") {
       const ep = await epm(d);
