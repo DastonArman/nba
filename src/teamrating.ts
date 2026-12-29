@@ -8,7 +8,7 @@
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 
 /** shrink = games of an average team mixed into each rating. home = where home court starts, held by homeWeight games. tired = a second night in a row. */
-const SHRINK = 12;
+export const SHRINK = 12;
 export const HOME = 2, HOME_WEIGHT = 100;
 export const TIRED = 1.5;
 /** Who counts as a regular: enough games and minutes for this team that his absence shows. */
@@ -17,6 +17,16 @@ const MIN_GAMES = 5, MIN_MPG = 12;
 /** Points a night a player adds over a freely available one (rated -2): the average of EPM and DARKO, for the minutes he plays. Unrated counts as -1.5. */
 export const worth = (epm: number | null | undefined, dpm: number | null | undefined, mpg: number) =>
   (Math.max(0, (epm != null && dpm != null ? (epm + dpm) / 2 : epm ?? dpm ?? -1.5) + 2) * mpg) / 48;
+
+/** A freely available player's -2, split into offense and defense: what the men rated -3 to -1 average (151 players, Dec 29 2026). */
+const FREE = [-1.4, -0.6] as const;
+/** `worth` split into what he adds on offense and on defense; the two always add up to it. A poor defender has a minus on defense: without him the team defends better.
+ * Checked on 478 games of 2026-27, points per 100 possessions for each point of worth that sat out: the offense half cost 1.3 +/- 0.3 of the team's scoring. The defense half gave opponents 2.1 +/- 0.6,
+ * the right way but not a sure size, and the team's own scoring rose too (1.9 +/- 0.6). EPM and DARKO also agree less on defense (.77) than on offense (.90): the defense half is the rougher one. */
+export function worthEnds(ends: [number, number] | undefined, total: number, mpg: number): [number, number] {
+  if (!total) return [0, 0];
+  return ends ? [((ends[0] - FREE[0]) * mpg) / 48, total - ((ends[0] - FREE[0]) * mpg) / 48] : [total / 2, total / 2];
+}
 
 /** A finished game. `margin` = home minus away, blowout minutes left out. `mins` = everyone who played, by the team he played for that night. Teams are named by whatever key the caller uses. */
 export interface RatedGame { night: string; home: string; away: string; margin: number; mins: { home: Map<number, number>; away: Map<number, number> } }
@@ -72,7 +82,7 @@ export async function teamRatings(qs: Q, qk: Q, season: string, through = "9999"
   return rateTeams(games, (pid, mpg) => worth(epm.get(pid), dpm.get(pid), mpg));
 }
 /** This season's finished games and today's player ratings. Scores come from the saved game reports (every finished game has one; the play lists don't), minutes from the box scores. */
-export async function seasonGames(qs: Q, qk: Q, season: string, through = "9999"): Promise<{ games: RatedGame[]; epm: Map<number, number>; dpm: Map<number, number> }> {
+export async function seasonGames(qs: Q, qk: Q, season: string, through = "9999"): Promise<{ games: RatedGame[]; epm: Map<number, number>; dpm: Map<number, number>; /** offense and defense, the average of the two sources like `worth` */ ends: Map<number, [number, number]> }> {
   const [finals, box, teams, vals, moved] = await Promise.all([
     qk("SELECT event_id id, night, home, away, home_score hs, away_score aws, json_extract(facts,'$.decided.full') early FROM game_reports WHERE status='ok' AND season=? AND phase='regular'", [season])
       .catch((e) => { if (/no such table/.test(String(e))) return []; throw e; }), // a fresh test copy: no games, so no ratings
@@ -83,7 +93,14 @@ export async function seasonGames(qs: Q, qk: Q, season: string, through = "9999"
     qs("SELECT pt.player_id pid, t.espn_id team FROM player_teams pt JOIN teams t ON t.team_id = pt.team_id WHERE pt.season=?", [season]),
   ]);
   const idOf = new Map(teams.map((t) => [t.abbr as string, String(t.id)])), epm = new Map<number, number>(), dpm = new Map<number, number>(), had = new Map<number, string[]>(), byGame = new Map<string, any[]>();
-  for (const r of vals) { const v = JSON.parse(r.vals); if (r.source === "darko") dpm.set(r.pid, v.dpm); else epm.set(r.pid, v.tot); }
+  const halves = new Map<number, [number, number][]>();
+  for (const r of vals) {
+    const v = JSON.parse(r.vals), dk = r.source === "darko", e: [number, number] = dk ? [v.o_dpm, v.d_dpm] : [v.off, v.def];
+    if (dk) dpm.set(r.pid, v.dpm); else epm.set(r.pid, v.tot);
+    if (e.every(Number.isFinite)) halves.set(r.pid, [...(halves.get(r.pid) ?? []), e]);
+  }
+  const mean = (L: [number, number][], k: 0 | 1) => L.reduce((s, e) => s + e[k], 0) / L.length;
+  const ends = new Map([...halves].filter(([pid, L]) => L.length === Number(epm.has(pid)) + Number(dpm.has(pid))).map(([pid, L]): [number, [number, number]] => [pid, [mean(L, 0), mean(L, 1)]]));
   for (const r of moved) had.set(r.pid, [...(had.get(r.pid) ?? []), String(r.team)]);
   for (const r of box) (byGame.get(r.id) ?? byGame.set(r.id, []).get(r.id)!).push(r);
   const played = finals.filter((f) => f.night <= through), mine = (r: any) => [String(r.team), ...(had.get(r.pid) ?? [])];
@@ -101,5 +118,5 @@ export async function seasonGames(qs: Q, qk: Q, season: string, through = "9999"
     }
     return [{ night: f.night, home, away, margin: f.early ?? f.hs - f.aws, mins }];
   });
-  return { games, epm, dpm };
+  return { games, epm, dpm, ends };
 }
