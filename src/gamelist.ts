@@ -6,6 +6,7 @@
  * It stays on the game before, during and after it, in the same spot. A finished game nobody tapped shows none.
  * Our picks come from src/picks.ts, the stars (biggest first, never re-sorted here) from src/stars.ts, and what a tap teaches from src/taps.ts. This file only draws.
  */
+import { COMEBACK_JS } from "./comeback";
 import { groupsOf, nowOf, type Placed } from "./gamenow";
 import { normBare } from "../stats/src/links";
 import type { GameRow, LiveGame } from "./live";
@@ -124,7 +125,7 @@ ${MARK_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radi
 @media(max-width:350px){.pt{grid-template-columns:1fr;gap:0}.ps{padding-left:17px}.wc .pt{grid-template-columns:1fr;gap:0}.wc .w{width:134px}.u1{grid-template-columns:122px minmax(0,1fr);gap:8px}}`;
 
 /** The switch, the taps and the line of wanted games. A tap must not move or cover anything, so the same spot always undoes it (Daston, Dec 27 2026): the line rides above the bottom bar at one fixed height, empty or not (it names the games and when they start, never how long two overlap, which he found not worth showing), and scripts/tap-check.mjs taps every game to prove it. The list replaces itself every 20 seconds, so all of it is put back after each refresh. Only where a game ends up is sent, a moment after the last tap. */
-export const LIST_JS = `{const D=document.getElementById("days"),L=document.getElementById("live"),mine={},wait={},was={};let on=history.state?.day||"today",failed=false;L.dataset.keep="";
+export const LIST_JS = `{${COMEBACK_JS}const D=document.getElementById("days"),L=document.getElementById("live"),mine={},wait={},was={};let on=history.state?.day||"today",failed=false;L.dataset.keep="";
 // orange or not without this person's own tap (the other one's, then our pick), and with it: the same rule as lit() above
 const rest=({x,p})=>x==="0"?p==="1":x==="1",lit=r=>r.dataset.v==="0"?rest(r.dataset):r.dataset.v==="1";
 // kept with this place in the history, so a reload for a new version of the site (or one the phone does by itself) comes back to the same night
@@ -139,7 +140,7 @@ if(failed)return say("span","Couldn’t save that tap. Try again.");if(!w.length
 say("b","Watching: "+w.map(x=>x.n+" "+x.t).join(", "));};
 const post=(g,o)=>fetch("/api/taps",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:g,tap:mine[g].v}),...o});
 const send=async(g,was)=>{const v=mine[g].v;try{const r=await post(g);if(r.status===401){location.href="/";return}if(!r.ok)throw 0;if(mine[g].v===v)mine[g].till=Date.now()+3e4}catch(e){if(mine[g].v!==v)return;mine[g]={v:was,till:Date.now()+3e4};failed=true;show()}};
-D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();return}const b=e.target.closest("[data-tap]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,to=!lit(r),n=rest(r.dataset)===to?0:to?1:-1,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&L.querySelector(".on")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.matches(".on")?(r.querySelector(".wc")?3:2):r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show();if(to)motion.bounce(b.querySelector(".mb"))});
+D.addEventListener("click",e=>{const d=e.target.closest(".dy button");if(d){on=d.dataset.d;keep();show();back.fit();return}const b=e.target.closest("[data-tap]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,to=!lit(r),n=rest(r.dataset)===to?0:to?1:-1,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&L.querySelector(".on")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+(r.matches(".on")?(r.querySelector(".wc")?3:2):r.closest(".wl")?1:0);if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show();if(to)motion.bounce(b.querySelector(".mb"))});
 when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}L.dataset.keep=""});
 when(window,"pageshow",keep);when(document,"visibilitychange",()=>{if(document.hidden)L.dataset.keep=""});
-new MutationObserver(show).observe(L,{childList:true});show()}`;
+new MutationObserver(()=>{show();back.fit()}).observe(L,{childList:true});show();back.fit()}`;
