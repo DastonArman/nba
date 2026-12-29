@@ -3609,6 +3609,13 @@ Nick Maddox||item:1511|M
 Roosh Williams||item:441|M
 Justin Rowan||item:555|M
 Jonathan Givony||item:212|M
+Matt Issa||item:1233|M
+Kevin Gray||item:641|M
+Sean Patrick Griffin||https://seanpatrickgriffin.net/gaming-the-game-the-story-behind-the-nba-betting-scandal-and-the-gambler-who-made-it-happen/|M
+Terrence Oglesby||item:1068|M
+Luca Evans||item:315|M
+Andy Kamenetzky||https://podcasts.apple.com/us/podcast/locked-on-lakers-daily-podcast-on-the-los-angeles-lakers/id1034379593|M
+Brian Kamenetzky||https://podcasts.apple.com/us/podcast/locked-on-lakers-daily-podcast-on-the-los-angeles-lakers/id1034379593|M
 Carter Rodriguez||item:555|M
 Alan Hahn||item:235|M
 Chao Meng||item:239|M

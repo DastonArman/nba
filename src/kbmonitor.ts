@@ -56,6 +56,10 @@ export async function runMonitors(env: Env): Promise<{ date: string; alerts: str
   // Over 15% is a guest nobody named. The three it flagged at 8 to 9% on Dec 27 2026 were read line by line and were right as they were: fans asking questions, old news clips, a producer cutting in.
   checks.unknown_over_8pct_last48h = unk; const lost = unk.filter((u: any) => u.pct > 15).map((u: any) => u.id); if (lost.length) alerts.push(`${lost.length} new episodes with a guest nobody named (over 15% of the talk): ${lost.slice(0, 6).join(", ")}`);
 
+  // a guest saved as "Guest A" has a voice of their own and still no name: 25 episodes and about 320 takes stood like that until Dec 29 2026, because only blank labels were counted. A few turns are clips in a digest.
+  const guests = (await env.DB.prepare(`SELECT i.id, ROUND(100.0 * SUM(CASE WHEN g.speaker GLOB 'Guest [A-Z]' THEN length(g.text) ELSE 0 END) / MAX(1, SUM(length(g.text))), 1) pct FROM items i JOIN segments g ON g.item_id = i.id AND g.kind != 'ad' WHERE i.ep_status = 'live' AND i.ingested_at >= datetime('now', '-48 hours') GROUP BY i.id HAVING SUM(g.speaker GLOB 'Guest [A-Z]') >= 8 AND pct > 10`).all<any>()).results;
+  checks.guests_without_name_last48h = guests; if (guests.length) alerts.push(`${guests.length} new episodes with a guest saved as "Guest A": ${guests.slice(0, 6).map((u: any) => u.id).join(", ")} (the host usually says who it is in the first two turns)`);
+
   // ingest recency (cannot tell whether the Mac is on; only whether new episodes arrived)
   const last = await one<any>("SELECT MAX(ingested_at) m, ROUND((julianday('now') - julianday(MAX(ingested_at))) * 24, 1) hrs FROM items WHERE ep_status = 'live'");
   checks.hours_since_last_ingest = last.hrs; if (last.hrs > 26) alerts.push(`no new episode ingested for ${last.hrs} h (ask the Mac thread; do not assume it is offline)`);
