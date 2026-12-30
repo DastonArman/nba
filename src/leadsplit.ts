@@ -21,14 +21,14 @@ const NAMES = ["Better play", "Hotter shooting"] as const;
 /** What the two words mean, written out with this game's own numbers. */
 function explain(g: LiveGame, s: LeadSplit | null, val: (x: number) => string): string {
   const live = g.state === "in", part = (i: 0 | 1, v: string, text: string) => `<div class="sx"><b>${NAMES[i]}</b><b>${v}</b><p>${text}</p></div>`;
-  const one = "Who got better shots, more free throws and more rebounds, and who lost the ball less.", two = "Whether those shots went in more or less often than these players usually make them.", last = "Hot and cold shooting changes a lot from night to night, so the first number says more about the two teams.";
+  const one = "Who got better shots, more free throws and more rebounds, and who lost the ball less.", two = "Whether those shots went in more or less often than these players normally make them.", last = "Hot and cold shooting changes a lot from night to night, so the first number says more about the two teams.";
   if (!s) return part(0, "Too soon", one) + part(1, "Too soon", two) + `<p>${last}</p><p>The numbers come after about 6 minutes of play.</p>`;
   const l = g.luck!, m = g.home.score - g.away.score, n = (t: "home" | "away") => esc(nick(g[t])), first = m < 0 ? "away" : "home", then = first === "home" ? "away" : "home", by = luckRange(l), f = s.fundamentals;
   const off = (t: "home" | "away") => { const d = g[t].score - l[t], w = live ? "are" : "were"; return d ? `${n(t)} ${w} ${Math.abs(d)} point${Math.abs(d) === 1 ? "" : "s"} ${d > 0 ? "above" : "below"} normal` : `${n(t)} ${w} right at normal`; };
   const top = l[first] >= l[then] ? first : then, low = top === "home" ? "away" : "home";
   const sign = m < 0 ? -1 : 1, x = s.fundamentals * sign, y = s.making * sign, sum = y > x ? [y, x] : [x, y], eq = `${sum[0]} ${sum[1] < 0 ? "−" : "+"} ${Math.abs(sum[1])} = ${m ? `${n(first)} by ${Math.abs(m)}` : "tied"}`;
   const range = by === null ? "too close to call" : by ? `${n(f > 0 ? "home" : "away")} by ${by[0]} to ${by[1]}` : f ? `${n(f > 0 ? "home" : "away")} by about ${Math.abs(f)}` : "about even";
-  return part(0, val(f), `${one} With normal shooting it ${live ? "would be" : "would have been"} ${n(top)} ${l[top]}, ${n(low)} ${l[low]}.`) + part(1, val(s.making), `${two} ${off(first)}, ${off(then)}.`) + `<div class="sx"><b>Together</b><b>${eq}</b></div><p>${last}</p><p>It’s an estimate, because we can’t see how open a shot was. Likely range with normal shooting: ${range}.</p>`;
+  return part(0, val(f), `${one} With shots falling at their normal rate it ${live ? "would be" : "would have been"} ${n(top)} ${l[top]}, ${n(low)} ${l[low]}.`) + part(1, val(s.making), `${two} ${off(first)}, ${off(then)}.`) + `<div class="sx"><b>Together</b><b>${eq}</b></div><p>${last}</p><p>It’s an estimate, because ${l.sd === undefined ? "it doesn't account for defense" : "it can't see how open a shot was"}. The likely range for ${NAMES[0].toLowerCase()}: ${range}.</p>`;
 }
 export function leadSplit(g: LiveGame): string {
   const s = splitOf(g), ink = inksOf(g), soon = !s && g.state === "in" && played(g) < 0.15; if (!s && !soon) return "";
