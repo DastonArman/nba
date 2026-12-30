@@ -38,6 +38,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   ok(renderGame({ ...live, points: null }).includes(">Twos<") && names(renderGame({ ...live, teams: null })).join() === "Top scorers,Most fouls", "what ESPN doesn't send leaves its rows out, not wrong");
   { const h = renderGame({ ...live, players: live.players.map((p) => ({ ...p, pts: 0, pf: 0 })) }); ok(/<td>–<\/td><th scope="row">Top scorers<\/th><td>–<\/td>/.test(h), "nobody has scored: a dash holds the place"); }
   ok(renderGame(live, "WHAT WE SAID").indexOf("WHAT WE SAID") > 0 && part(renderGame(live, "WHAT WE SAID"), "game").includes("What we said before tip") && !renderGame(live).includes("What we said before tip"), "the pregame read is one tap away, and has no row without a read");
+  { const long = renderGame({ ...live, players: live.players.map((p) => (p.name === "Brunson" ? { ...p, name: "Alexander-Walker" } : p)) }), two = long.split('<table class="s3 nmid">')[1] ?? ""; ok(/Top scorers.*Most fouls/s.test(two.split("</table>")[0]) && names(long).length === 6 && !renderGame(live).includes("s3 nmid"), "a very long name gets a wider spot, and only then"); }
   // nothing was dropped: every reason, with its second half in the card
   for (const r of live.why!.rows) ok(renderGame(live).includes(r.fact.replace(/&/g, "&amp;").replace(/'/g, "&#39;")), `reason kept: ${r.fact}`);
   // each reason opens with what happened, its own team's numbers under it; never the old label
