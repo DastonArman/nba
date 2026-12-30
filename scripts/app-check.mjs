@@ -242,7 +242,7 @@ const tests = {
     await p.reload(); ok(await t.at("/ask"), "a reload stays on the page"); await p.goBack(); ok(await t.at("/news") && await p.isVisible(".fl"), "back still works after a reload"); await t.done();
   },
   async "a game and back to the same place"() {
-    const t = await visit(), { p } = t; await p.evaluate(() => scrollTo(0, 300)); const y = await t.y(), g = p.locator('main a[href^="/game/"]').nth(6), href = await g.getAttribute("href");
+    const t = await visit(), { p } = t; const g = p.locator('main a[href^="/game/"]').nth(6); await g.evaluate((e) => e.scrollIntoView({ block: "center" })); const y = await t.y(), href = await g.getAttribute("href");
     hits = []; await g.dispatchEvent("pointerdown"); await p.waitForTimeout(100); ok(!hits.some((h) => h.startsWith("/game/")), "touching a game while scrolling opens nothing");
     await g.click(); ok(await t.at(href) && await t.same() && await t.y() === 0, "a game opens at its top without a reload"); ok(hits.filter((h) => h === href).length === 1, "and is asked for once");
     await p.click("main .back"); ok(await t.at("/") && Math.abs(await t.y() - y) < 60 && await t.same(), "its back arrow returns to the same spot", `${await t.y()} not ${y}`);
