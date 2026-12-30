@@ -3,6 +3,8 @@ import type { Env } from "./ingest";
 import { once } from "./once";
 import { bodyOf, FACE_JS, faceAsk, faceCheck, faceName, faceOffered } from "./passkey";
 import { esc, page } from "./ui";
+import { NAME } from "./appicon";
+import { tall, WEL_CSS, WIDE_CSS } from "./signin";
 
 /** OAuth 2.1 authorization server for the MCP endpoint: DCR (RFC 7591), PKCE S256 only, refresh rotation.
  *  Adding another client later (Gemini) means adding its callback to ALLOWED_REDIRECTS; nothing else changes. */
@@ -90,12 +92,13 @@ const askFor = async (a: AuthReq) => `app:${await sha256Hex(JSON.stringify([a.cl
 async function consentPage(req: Request, env: Env, a: AuthReq, name: string, err = "", person = ""): Promise<Response> {
   const [face, ...pw] = await Promise.all([faceOffered(env, new URL(req.url)), ...USERS.map((u) => passwordOn(env, u.id))]), who = USERS.filter((_, i) => pw[i]), it = faceName(req), first = who.find((u) => u.name === person) ?? who[0];
   const hid = Object.entries({ ...a, response_type: "code", code_challenge_method: "S256" }).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("");
-  const r = page("Connect", `<h1>Connect to your NBA library</h1><p class="sub">“${esc(name)}” is asking for read access to your NBA library (search and source status). It can also mark today’s games as worth watching, in your name. It cannot change anything else.</p>
-<form method="post" action="/oauth/authorize" class="s" style="flex-direction:column;align-items:stretch">${hid}
-${face ? `<input type="hidden" name="face"><button type="button" id="fa" hidden>Allow with ${it}</button><p class="warn" id="fas" role="status" hidden></p>` : ""}
-${who.length ? `<div id="pw" style="display:flex;flex-direction:column;gap:8px"><div class="pick">${who.map((u) => `<label><input type="radio" name="user" value="${u.id}" ${u === first ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" autocomplete="current-password"${face ? "" : " autofocus"} required><button name="decision" value="allow">Allow</button></div>` : face ? "" : `<p class="warn">Set up Face ID on your Account page first.</p>`}
-<button name="decision" value="deny" formnovalidate style="background:transparent;color:inherit;border:1px solid var(--line)">Deny</button></form>${err ? `<p class="warn">${esc(err)}</p>` : ""}`,
-    face ? { script: `${FACE_JS}{const b=document.getElementById("fa"),s=document.getElementById("fas"),f=b.form;if(face.can){b.hidden=false;b.addEventListener("click",async()=>{b.disabled=true;s.hidden=true;const a=await face.prove(Object.fromEntries([...new FormData(f)].filter(([k])=>k!=="pw"&&k!=="user"&&k!=="face")),"/oauth/face");if(a&&typeof a==="object"){f.elements.face.value=JSON.stringify(a);const d=document.createElement("input");d.type="hidden";d.name="decision";d.value="allow";f.append(d);f.submit();return}s.textContent=a||"";s.hidden=!a;b.disabled=false})}}` } : {});
+  const back = new URL(a.redirect_uri).host;
+  const r = page("Connect", tall(`Let ${esc(name)} use ${NAME}?`, `<p>It can search the library and stats, and mark games in your name. It can’t change anything else.</p>`, `<form method="post" action="/oauth/authorize">${hid}
+${face ? `<input type="hidden" name="face"><button type="button" class="wd" id="fa" hidden>Allow with ${it}</button>` : ""}
+${who.length ? `<div id="pw"><div class="pick">${who.map((u) => `<label><input type="radio" name="user" value="${u.id}" ${u === first ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password"${face ? "" : " autofocus"} required><button class="wd" name="decision" value="allow">Allow</button></div>` : ""}
+<button class="wd lt" name="decision" value="deny" formnovalidate>Don’t allow</button>${face && who.length ? `<button type="button" class="lk" id="up" hidden>Use a password</button>` : ""}<p class="fine${err ? " bad" : ""}" id="fas" role="status">${esc(err || (face || who.length ? `You’ll go back to ${back}.` : "Set up Face ID on your Account page first."))}</p></form>`),
+    { css: WIDE_CSS + WEL_CSS, script: face ? `${FACE_JS}{const b=document.getElementById("fa"),s=document.getElementById("fas"),f=b.form,pw=document.getElementById("pw"),up=document.getElementById("up"),turn=on=>{b.hidden=!on;if(pw)pw.hidden=on;if(up)up.hidden=!on};if(face.can)turn(${!err || !who.length});else if(!pw){s.textContent="This browser can’t do it. Try Safari.";s.classList.add("bad")}up?.addEventListener("click",()=>{turn(false);f.elements.pw.focus()});
+b.addEventListener("click",async()=>{b.disabled=true;s.classList.remove("bad");s.textContent="";const a=await face.prove(Object.fromEntries([...new FormData(f)].filter(([k])=>k!=="pw"&&k!=="user"&&k!=="face")),"/oauth/face");if(a&&typeof a==="object"){f.elements.face.value=JSON.stringify(a);const d=document.createElement("input");d.type="hidden";d.name="decision";d.value="allow";f.append(d);f.submit();return}s.textContent=a||"";s.classList.toggle("bad",!!a);b.disabled=false})}` : undefined });
   r.headers.set("content-security-policy", r.headers.get("content-security-policy")!.replace(" form-action 'self';", "")); // Allow ends at Claude's address, and may pass through others of theirs on the way
   return r;
 }

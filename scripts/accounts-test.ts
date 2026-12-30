@@ -1,10 +1,12 @@
 /** Friends' accounts, without a server: only people Daston lets in, a link can't be stretched, Google's answer is checked in full, a friend opens nothing private, and one friend's things are only theirs. Run: npm run test:accounts */
-import { accountRoutes, askedWords, askersLine, dayWord, friendHtml, friendsHtml } from "../src/account";
+import { accountHtml, accountRoutes, askedWords, askersLine, dayWord, faceHtml, friendHtml, friendsHtml, googleHtml, passwordHtml } from "../src/account";
 import { friendOf, sessionUser, setPassword, startSession } from "../src/auth";
 import { ensureChat, runTool } from "../src/chat";
 import { backTo, callback, readNote, standIn, start } from "../src/google";
 import { renderBoard } from "../src/live";
 import { block, cleanName, enter, erase, sweepGone, everyone, letIn, linkId, linkPath, linkState, makeLink, MOST_WAITING, openLinks, peopleTables, personById, stopLink } from "../src/people";
+import { withStep } from "../src/nopass";
+import { faceBox } from "../src/passkey";
 import { CARDS, insideApp, invited, privacyPage, signInPage, withSignIn } from "../src/signin";
 import { nav, page } from "../src/ui";
 import { visitorCookie, visitorRoutes } from "../src/visitor";
@@ -143,6 +145,10 @@ async function main() {
   ok(askersLine(["Sam Lee"]) === "Sam wants to join" && askersLine(["A", "B"]) === "2 want to join" && askersLine([]) === "" && askedWords({ asked: 0, week: 0 }) === "No questions yet" && askedWords({ asked: 3, week: 1 }) === "1 question this week", "the words count people right");
   { const t = Date.parse("2026-12-29T06:30:00Z") / 1000; ok(dayWord(t, t + 3600) === "today" && dayWord(t - 86400, t) === "yesterday" && dayWord(t, Date.parse("2026-12-29T15:00:00Z") / 1000) === "yesterday", "a day ends at 6 AM"); }
   { const h = await friendHtml({ id: "v:f:x", name: "<img src=x>", state: "in", at: now }, [{ question: "<script>1</script>", at: now }]).text() + await friendsHtml([], []).text(); ok(!h.includes("<img src=x>") && !h.includes("<script>1"), "names and questions are plain words"); }
+  { const day = Math.floor(Date.now() / 1000), all = [faceHtml("Face ID", "daston", []), googleHtml(null, false, true), await withStep(page("T", `${nav("games")}<p>x</p>`), { step: "link", here: false, keys: false }, "Face ID"), passwordHtml("daston", { id: "daston", name: "Daston" }, null), signInPage({ pw: true })], forms = (await Promise.all(all.map((r) => r.text()))).flatMap((h) => h.match(/<form[\s\S]*?<\/form>/g) ?? []).filter((f) => f.includes('type="password"'));
+    ok(forms.length === 5 && forms.every((f) => /^<form[^>]* method="post"/.test(f)), "a typed password never ends up in an address", forms.length);
+    const none = await signInPage({ pw: true, users: [], face: faceBox("Face ID") }).text(), one = await signInPage({ pw: true, users: [{ id: "deanna", name: "Deanna" }] }).text(); ok(!/type="password"|Use a password/.test(none) && none.includes("data-google") && none.includes('id="fc"'), "nobody has a password: no trace of one"); ok(one.includes('value="deanna" checked') && !one.includes('value="daston"'), "one of them has: only that one is offered it");
+    const acc = await accountHtml("Daston", { friends: null, alerts: false, places: 1, google: { made: day, used: null }, pw: false, other: "Deanna" }).text(); ok(!acc.includes("/account/password") && acc.includes("Sign out and try it") && acc.includes("That one is Deanna’s"), "Account without a password, and the cards for coming back from Google"); }
   { const h = await signInPage().text(), all = h + await signInPage({ pw: true, err: "Too many tries. Wait 15 minutes." }).text() + await privacyPage().text() + JSON.stringify(CARDS); ok(h.indexOf("Continue with Google</button>") < h.indexOf('<a class="wd lt" href="/">Continue without an account</a>') && h.includes("You only need an account to mark games and ask questions.") && !/look(ing)? around/i.test(all), "the way past sign-in says what it is"); }
   console.warn = quiet; ok(!loud.length, "nothing rang the alarm", loud); console.log(`accounts: ${n - fails}/${n} ok`); process.exit(fails ? 1 : 0);
 }

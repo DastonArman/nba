@@ -233,6 +233,8 @@ export async function endEverything(env: Db, uid: string): Promise<void> {
 const STOPPED = "stopped";
 /** Whether this person still has a password. */
 export const passwordOn = async (env: Db, uid: string) => { await ensureUsers(env); return !!(await env.DB.prepare("SELECT 1 x FROM chat_users WHERE id = ? AND hash != ?").bind(uid, STOPPED).first()); };
+/** The ones of the two who still have a password: a sign-in page offers one only to them. */
+export const withPassword = async (env: Db) => { const on = await Promise.all(USERS.map((u) => passwordOn(env, u.id))); return USERS.filter((_, i) => on[i]); };
 /** Ends one person's password for good, only when they can come in without it: a linked Google account that has signed them in, and `key`, the Face ID they just used. Their sign-ins and keys stay. False = not yet. */
 export async function stopPassword(env: Db, uid: string, key: string): Promise<boolean> {
   await passkeyTables(env); await ensureUsers(env);

@@ -24,7 +24,8 @@ export { ChatRun } from "./chatrun";
 import { alertRoute, alertTick, sawGame } from "./alerts";
 import { askPage, historyPage, questionPage, sharedPage } from "./chatui";
 import { accountRoutes } from "./account";
-import { faceButton, faceLogin } from "./passkey";
+import { faceButton, faceLogin, faceName } from "./passkey";
+import { stepOf, withStep } from "./nopass";
 import { accountsOn, sweepGone } from "./people";
 import { privacyPage, signInPage } from "./signin";
 import { sharedRun } from "./share";
@@ -33,7 +34,7 @@ import { sharedPicture } from "./sharedraw";
 import { answerRoutes, askRoute } from "./asking";
 import { homeSql } from "./house";
 import { gameAskRoute } from "./gameask";
-import { visitorRoutes, visitorsOpen } from "./visitor";
+import { signInWays, visitorRoutes, visitorsOpen } from "./visitor";
 import { phoneRoute } from "./phone";
 import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, ingestItems, ingestSegments, knownIds } from "./ingest";
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
@@ -299,8 +300,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
       const r = await checkLogin(env, req, uid, pw), cookies = r.ok ? await startSession(req, env, "home", uid, { hash: r.hash }) : null, err = r.ok ? "Wrong name or password." : r.reason; // null after a right password = it was changed that very moment
       if (cookies) return new Response(null, { status: 302, headers: [["location", "/"], ...set(cookies)] });
-      const open = await visitorsOpen(env, url), face = await faceButton(req, env, url);
-      return open && (await accountsOn(env)) ? signInPage({ pw: true, err, who: uid, face }) : loginPage(err, open, face);
+      const [open, ways] = await Promise.all([visitorsOpen(env, url), signInWays(req, env, url)]);
+      return open && (await accountsOn(env)) ? signInPage({ pw: true, err, who: uid, ...ways }) : loginPage(err, open, ways.face);
     }
     if (url.pathname === "/logout") return new Response(null, { status: 302, headers: [["location", "/login"], ...set([...(await endSession(req, env)), SEEN])] }); // the way back in is right there, and the welcome is for someone new
 
@@ -381,7 +382,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
         return new Response(null, { status: 303, headers: { location: "/admin" } });
       }
     }
-    if (url.pathname === "/") return gamesPage(env, user.id, liveOpts.peek);
+    if (url.pathname === "/") { const [home, step] = await Promise.all([gamesPage(env, user.id, liveOpts.peek), stepOf(req, env, url, user.id)]); return withStep(home, step, faceName(req)); }
     if (url.pathname === "/ask") {
       const [budget, modes, start, past] = await Promise.all([chatBudget(env), getSetting(env, "chat_modes"), askFacts(env), recentQuestions(env, user.id, "", 4e9, 12)]);
       return askPage(user, budget, modes === "1", start, past);

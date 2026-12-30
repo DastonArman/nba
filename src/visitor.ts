@@ -32,7 +32,7 @@ import { teamPage } from "./teampage";
 import { friendAnswers } from "./friendask";
 import { readWelcome, sawWelcome, withWelcome } from "./welcome";
 import { friendRoutes } from "./account";
-import { friendOf } from "./auth";
+import { friendOf, withPassword } from "./auth";
 import { faceButton } from "./passkey";
 import { callback, googleReady, inviteCode, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
@@ -143,6 +143,8 @@ async function forGuest(res: Response, g: Guest): Promise<Response> {
 }
 /** Today's posters, or null: home must open whatever happens to them. */
 const welcomeOr = (env: Env) => readWelcome(env).catch((e) => { console.warn("the welcome:", e); return null; });
+/** What the sign-in page offers besides Google. */
+export const signInWays = async (req: Request, env: Env, url: URL) => { const [face, users] = await Promise.all([faceButton(req, env, url), withPassword(env)]); return { face, users }; };
 /** Google sign-in, the links Daston sends, and the sign-in page. Null = none of these. */
 async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url: URL, v: Visitor | null, g: Guest): Promise<Response | null> {
   const path = url.pathname, get = req.method === "GET" || req.method === "HEAD", away = (to: string) => new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
@@ -163,7 +165,7 @@ async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url:
     if (state === "ok") r.headers.append("set-cookie", inviteCookie(code)); // the phone remembers it; nothing is used up here
     return r;
   }
-  if (path === "/login") return g.person ? away("/") : signInPage(url.searchParams.has("pw") ? { pw: true, face: await faceButton(req, env, url) } : { out: g.out });
+  if (path === "/login") return g.person ? away("/") : signInPage({ pw: url.searchParams.has("pw"), out: g.out, ...(await signInWays(req, env, url)) });
   return null;
 }
 

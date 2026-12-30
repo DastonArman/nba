@@ -95,7 +95,7 @@ export async function dropFace(env: Env, who: string, ref: string): Promise<bool
 }
 export { endPasskeys };
 
-const NOT_IT = "That didn’t work. Use your password.", AGAIN = "That took too long. Try again.", BUSY = "Too many tries. Wait 5 minutes.";
+const NOT_IT = "That didn’t work. Sign in another way.", AGAIN = "That took too long. Try again.", BUSY = "Too many tries. Wait 5 minutes.";
 const text = (x: unknown) => (typeof x === "string" ? x : "");
 /** What our own page sent, never more than 20 KB of it, whatever the sender says about its size. */
 export async function bodyOf(req: Request): Promise<Record<string, unknown>> {
@@ -137,7 +137,7 @@ export async function faceLogin(req: Request, env: Env, url: URL): Promise<Respo
   if (url.pathname.endsWith("/start")) { const s = await begin(req, env, "in", null); return s ? reply({ challenge: s.challenge, rpId: site.rp }, 200, [s.cookie]) : reply({ error: BUSY }, 429); }
   const d = await bodyOf(req), s = await finish(req, env, "in"), clear = cookie("", 0), no = (error = NOT_IT) => reply({ error }, 403, [clear]);
   if (!s) return no(AGAIN);
-  const k = await signedBy(env, site, s, d); if ("no" in k) return k.no === "gone" ? reply({ error: "This one isn’t set up any more. Use your password.", gone: true }, 403, [clear]) : no();
+  const k = await signedBy(env, site, s, d); if ("no" in k) return k.no === "gone" ? reply({ error: "This one isn’t set up any more. Sign in another way.", gone: true }, 403, [clear]) : no();
   const cookies = await startSession(req, env, "home", k.who, { key: k.id }); if (!cookies) return no(); // removed while we looked
   await knownHere(req, env, k.who);
   return reply({ ok: true }, 200, [clear, ...cookies]);
@@ -197,12 +197,12 @@ add:how=>run(async()=>{const s=await post("/account/face/start",proof(how));if(s
 const j=await post("/account/face/add",{id:c.id,client:to(r.clientDataJSON),auth:to(r.getAuthenticatorData()),key:to(r.getPublicKey())});if(j.error)forget(s.rpId,c.id);else kept();return j.error||""}),
 drop:ref=>run(async()=>(await post("/account/face/remove",{ref})).error||"")}})();`;
 
-export interface Face { html: string; script: string; css: string }
+export interface Face { html: string; script: string; css: string; name: string }
 /**
  * What a sign-in page shows first to those who set it up: the button, a line that always has its space, and a small link to the password, a step of its own so that "back" returns. The password form comes right after it on both pages and waits behind that link;
  * in a browser that can't, without a script, or after a wrong password, the form is what shows.
  */
-export const faceBox = (name: string): Face => ({ css: WIDE_CSS, html: `<div class="fc" hidden><button type="button" class="wd" id="fc">Sign in with ${name}</button><p class="fine" id="fcs" role="status"></p><a class="lk" id="fcp" href="#password">Use a password</a></div>`,
+export const faceBox = (name: string): Face => ({ name, css: WIDE_CSS, html: `<div class="fc" hidden><button type="button" class="wd" id="fc">Sign in with ${name}</button><p class="fine" id="fcs" role="status"></p><a class="lk" id="fcp" href="#password">Use a password</a></div>`,
   script: `${FACE_JS}{const b=document.getElementById("fc"),s=document.getElementById("fcs");const box=b.parentNode,f=box.nextElementSibling,first=face.can&&!document.querySelector("main [role=alert]"),turn=()=>{const pw=!first||location.hash==="#password";box.hidden=pw;f.hidden=!pw;if(first&&pw)f.elements.pw.focus()};turn();window.addEventListener("hashchange",turn);b.addEventListener("click",async()=>{b.disabled=true;s.textContent="";s.classList.remove("bad");const t=await face.in();if(t===""){location.replace("/");return}s.textContent=t||"";s.classList.toggle("bad",!!t);b.disabled=false})}` });
 /** Null until someone has set it up: then only the password shows. */
 export const faceButton = async (req: Request, env: Env, url: URL): Promise<Face | null> => ((await faceOffered(env, url)) ? faceBox(faceName(req)) : null);
