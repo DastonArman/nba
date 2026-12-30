@@ -78,6 +78,12 @@ export async function queueRead(env: Env, id: string, now = new Date()): Promise
     ON CONFLICT(event_id) DO UPDATE SET at = excluded.at, status = 'queued'
     WHERE NOT (live_reads.status IN ('building', 'queued') AND live_reads.at > ?) AND NOT (live_reads.status = 'ok' AND COALESCE(json_extract(live_reads.read, '$.v'), 0) = 3)`).bind(id, at, MODELS.haiku, at - BUILD_S).run();
 }
+/** Which of these games have never been asked for, or were asked for and dropped. One that failed waits for someone to open it. */
+export async function unwritten(env: Env, ids: string[], now = new Date()): Promise<string[]> {
+  await ensureLiveReads(env);
+  const had = new Set((await env.DB.prepare("SELECT event_id FROM live_reads WHERE event_id IN (SELECT value FROM json_each(?)) AND NOT (status = 'queued' AND at <= ?)").bind(JSON.stringify(ids), Math.floor(now.getTime() / 1000) - 600).all<{ event_id: string }>()).results.map((r) => r.event_id));
+  return ids.filter((id) => !had.has(id));
+}
 /** Games waiting for a read. A request older than ten minutes is dropped: opening the page again renews it. */
 export async function queuedReads(env: Env, now = new Date()): Promise<string[]> {
   try { return (await env.DB.prepare("SELECT event_id FROM live_reads WHERE status = 'queued' AND at > ? ORDER BY at LIMIT 4").bind(Math.floor(now.getTime() / 1000) - 600).all<{ event_id: string }>()).results.map((r) => r.event_id); } catch { return []; } // no table yet = nothing asked for

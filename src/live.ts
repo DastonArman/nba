@@ -20,7 +20,7 @@ import { COST_CSS, costRows } from "./injurycost";
 import { STEP_CSS, stepLine } from "./pairpage";
 import { readPairs, stepsUp } from "./pairs";
 import { readNow } from "./teamsnow";
-import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, queueRead, readParts, renderRead, storedRead, READ_CSS } from "./livepre";
+import { type Costs, BUILD_S, buildRead, freshenTick, whosOut, queuedReads, unwritten, queueRead, readParts, renderRead, storedRead, READ_CSS } from "./livepre";
 import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
@@ -34,19 +34,20 @@ import { teamsTab, TEAMS_CSS } from "./gameteams";
 import { SPLIT_CSS, withSplit } from "./leadsplit";
 import { gameMen, MEN_CSS, MEN_JS, playersTab, type GameMen } from "./gamemen";
 import { reasonList } from "./gamereasons";
-import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
+import { headSpace, noHead, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
 import { readNorms, type Norms } from "./norms";
 import { BREAKS_CSS, howOf, matchup, readBreaks, type GameHow, type SeasonBreaks } from "./breaks";
 import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
 import { hurtOn } from "./hurtlist";
-import { comingUp, injuryNote, nightHead, onNow, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
-import { seenNow, todaysPicks, type Today } from "./picks";
+import { comingUp, injuryNote, lit, nightHead, onNow, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
+import { isOurs, seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
 import { askers } from "./account";
 import { PERSON_JS } from "./chatui";
 import { TAIL_JS } from "./lionlive";
 import { saveTap, tapsOn } from "./taps";
 import { ownerOf } from "./house";
+import { getSetting } from "./jobs";
 import { aheadOf, bigOf, calButton, pastNights, readAhead, readWeek, weekStrip, WEEK_CSS, type Ahead, type Week } from "./week";
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
@@ -504,14 +505,14 @@ const ahead = (g: LiveGame, s: "home" | "away") => g[s].score > g[s === "home" ?
 /** A hyphenated word in a headline stays on one line. */
 const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `<span class="nb">${x}</span>`);
 /** Before tip: the read and the season, cut up for the three tabs. `head` is plain text. */
-export interface Before { head: string; /** the line over the headline: each team's chance to win */ over?: string; sheet: string; game: string; teams: string; players: string }
+export interface Before { head: string; /** the line over the headline: each team's chance to win */ over?: string; /** the headline is being written: its place says so */ wait?: boolean; sheet: string; game: string; teams: string; players: string }
 /** The refreshable part of a game page: the score and three tabs (src/gamesheet.ts), each thing always in the same tab and in the same order. data-state lets the page stop polling after the final. */
 export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null, /** what the page knows about each player: his picture, his usual, how much he adds */ men: GameMen = {}): string {
   if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<a class="tm" href="${teamHref(g[s].abbr)}">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></a>` : s === "away" ? `<a class="tm" href="${teamHref(g.away.abbr)}">${teamDot(ink.away)}${esc(nick(g.away))}</a><strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong>` : `<strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong><a class="tm" href="${teamHref(g.home.abbr)}">${esc(nick(g.home))}${teamDot(ink.home)}</a>`;
   let part: Record<"game" | "teams" | "players", string>;
-  if (g.state === "pre") { const b = typeof pre === "string" ? { head: "", sheet: "", game: pre, teams: "", players: "" } : pre; part = { game: (b.head || b.over ? headSpace(b.head, b.over ?? "", whole) : "") + b.sheet + b.game, teams: b.teams, players: b.players }; }
+  if (g.state === "pre") { const b = typeof pre === "string" ? { head: "", sheet: "", game: pre, teams: "", players: "" } : pre; part = { game: (b.head || b.over || b.wait ? (b.head ? headSpace(b.head, b.over ?? "", whole) : noHead(b.over ?? "", b.wait ? WRITING : "")) : "") + b.sheet + b.game, teams: b.teams, players: b.players }; }
   else {
     const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null), st = g.state === "post" ? story : null;
     // the written explanation takes the place of the automatic reasons, which it was written from
@@ -646,7 +647,7 @@ export async function onBoard(id: string, fetcher: typeof fetch, now: Date): Pro
 const NOT_TONIGHT = `<div class="gm" data-state="post">${back("/", "All games")}<h1>This game isn't on tonight's list</h1><p class="sub"><a href="/">See tonight's games</a></p>${lionAsleep()}</div>`;
 
 /** Opening a game queues its pregame read once (Haiku, saved once, only inside the chat budget), however many people open it. Finished games never build one. */
-const WRITING = `<div class="src">Writing the pregame read. It takes a minute or two and shows up here by itself.</div>`;
+const WRITING = "Writing the pregame read. It takes a minute or two and shows up here by itself.";
 export const gameFragment = async (env: Env, id: string, opts: GameOpts = {}): Promise<string> => (await gameView(env, id, opts)).html;
 type GameOpts = { fetcher?: typeof fetch; now?: Date; waitUntil?: (p: Promise<unknown>) => void; budgetOk?: () => Promise<boolean>; visitor?: boolean; /** show an explanation that is not live yet */ peek?: boolean };
 /** A game's page, and the game it read (none when it can't be read). */
@@ -660,10 +661,13 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   const norms = readNorms(env, done?.season ?? seasonOf(now)).catch(caught("game norms"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
   if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null, await men(done)) }; }
+  // Everything else at once, because each wait after another is time on the page he tapped from (2.5 seconds for Celtics at Bulls, Dec 30 2026). A game with a saved margin is on today's list, so the scoreboard isn't asked first.
+  const saved = readMargin(env.DB, id).catch(caught("chance to win")), fetcher = opts.fetcher ?? fetch;
   const absent = readNow(env, now).catch(caught("game page absences")); const pairs = readPairs(env, now).catch(caught("game page pairs"));
-  if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
+  const places = seasonPlaces(env, seasonOf(now)).catch(caught("game page places"));
+  if ((await saved) == null && !(await onBoard(id, fetcher, now))) return { html: NOT_TONIGHT };
   try {
-    const g = await loadGame(env, id, opts.fetcher ?? fetch, now);
+    const g = await loadGame(env, id, fetcher, now);
     const [st, teams, duos, hurt] = await Promise.all([read, absent, pairs, g.state === "post" ? undefined : tapsFor(env, [g], now, !!opts.visitor)]), side = (s: "away" | "home") => ({ id: g[s].id, abbr: g[s].abbr, name: nick(g[s]) }), before = g.state === "pre", has = st?.status === "ok" && st.read ? st.read : null;
     const costs: Costs | undefined = before && teams ? (out) => costRows(teams, { away: side("away"), home: side("home") }, out, (abbr, men) => (duos ? stepLine(stepsUp(duos, String(g[g.away.abbr === abbr ? "away" : "home"].id), men.map((m) => ({ name: m.name, out: m.avail === "out" || m.avail === "doubtful" })))) : ""), hurt) : undefined; // once it starts the list is just who isn't playing
     const plan = planHtml(await asks, g, before ? st?.read?.out : []); let note = "";
@@ -675,10 +679,10 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
     } else if (st?.status === "failed" && g.state !== "post") note = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
     if (before) {
       const p = has && readParts(has, g, opts.visitor, costs, !!plan, hurt), m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(p?.verdict ?? "");
-      const [places, margin, out] = await Promise.all([seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), readMargin(env.DB, id).catch(caught("chance to win")), p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
-      return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", over: chanceRow(chanceOf(margin, g)), sheet: placeSheet(g, places ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + note + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
+      const [seats, margin, out] = await Promise.all([places, saved, p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
+      return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", wait: note === WRITING, over: chanceRow(chanceOf(margin, g)), sheet: placeSheet(g, seats ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + (note === WRITING ? "" : note) + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
-    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note, (await norms) ?? null, await men(g)) };
+    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + (note === WRITING ? `<div class="src">${WRITING}</div>` : note), (await norms) ?? null, await men(g)) };
   } catch (e) { return { html: errBox(e) }; }
 }
 
@@ -688,6 +692,18 @@ export async function queuedReadTick(env: Env, budgetOk: () => Promise<boolean>,
   const done = await Promise.allSettled(ids.map(async (id) => build(env, await loadGame(env, id, fetcher), budgetOk)));
   for (const d of done) if (d.status === "rejected") console.warn("queued pregame read:", d.reason); // still queued, so the next minute tries again
   return ids.length;
+}
+/**
+ * The reads he is most likely to open are written before he does (his rule: nothing makes him wait). From 7 AM in New York, once the night's numbers are in: tonight's picks and any game with an orange ball,
+ * two at a time. Not every game: at about 2 cents each that would pass the $3 a month these reads may use, and then none would be written. The rest are still written when opened.
+ */
+export async function readyReadTick(env: Env, budgetOk: () => Promise<boolean>, fetcher: typeof fetch = fetch, now = new Date()): Promise<string[]> {
+  if (now.getUTCMinutes() % 10 !== 7 || +now.toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/New_York" }) < 7 || (await getSetting(env, "reads_ready")) === "off") return [];
+  const games = (await slateNow(fetcher, now)).games, open = games.filter((g) => g.state === "pre"); if (!open.length) return [];
+  const t = await todaysPicks(env, games, now, ownerOf("daston")), want = open.filter((g) => lit(isOurs(g, t.picks, games.length), t.taps.get(g.id), "daston")).map((g) => g.id), ids = (await unwritten(env, want, now)).slice(0, 2);
+  if (!ids.length || !(await budgetOk())) return [];
+  for (const id of ids) await queueRead(env, id, now);
+  return ids;
 }
 /** Keeps every saved read right until tip (freshenTick in livepre.ts). */
 export const keepReadsFresh = (env: Env, budgetOk: () => Promise<boolean>, now = new Date()) => freshenTick(env, budgetOk, (id) => loadGame(env, id), now);

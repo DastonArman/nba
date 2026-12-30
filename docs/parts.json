@@ -112,7 +112,7 @@
     "words": "the transition when you scroll up and it transitions to the regular top look needs to be really smooth and not jumpy",
     "about": "the same bar: now a copy of the heading at the same size. His recording of Dec 28 (no words) showed it 15 px too low on his iPhone, the list and a second name showing through above it, and a white band when Ask was pulled down; both fixed, and app-check now copies his phone's clock height and that 15 px. His second recording that night (no words) showed white behind the clock for two seconds on a player's page as the name bar faded out: the strip now lies over that bar, and app-check watches what lies at the top on every frame. His third recording (no words) showed it hold while scrolling down, but white for half a second as a player's page opened: the strip now takes the next page's color before the slide; the iPhone itself not seen yet"
    }],
-   "proof": "Moved through every main page in Chromium at 390 px with saved test data: no reload, back returns to the same spot, a tap and an answer both survive leaving the page, and only the page showing keeps updating. On his iPhone (screenshot and recording, Dec 27): full screen, a clean top edge and bottom bar. The recording showed a white page under the swipe back when the two pages were scrolled differently, and a black start; both fixed from WebKit's code. A second recording showed the swipe back fixed, and a jump from Last night to Today when a new version of the site loaded: fixed, tested in Chromium. The black start is not yet seen fixed; since Dec 28 the start shows Lion on white. A third recording (Dec 28, 115 seconds, gone through frame by frame): after a tap a game took 0.4 to 0.5 seconds to start moving and its row looked untapped meanwhile, the graph was see-through during the slide, the luck score card vanished in one frame and let the page behind it scroll, a swipe back also dragged the graph, and buttons moved while an answer was on its way. Fixed and tested in Chromium, not yet seen on his iPhone. His screenshots of Dec 28 showed the iPhone's own blur over the first heading of Ask, News and the brief: WebKit's code can't see a :before, so the strip behind the clock is now a real element. Tested in Chromium with an iPhone's margins, not yet seen on his iPhone. Small animations (Dec 28): checked in Chromium that each runs once, moves nothing beside it, ends exactly as the server drew the page, and is off with Reduce Motion. Not yet seen on his iPhone. His six-minute recording of Dec 29 (watched whole): tabs waited 1 to 1.5 seconds, rows blinked when a scroll began on them, the card closed only by its small handle, and a stopped invite link came back with a swipe. Now the other tabs are fetched ahead, the pressed look waits a tenth of a second, the card is pulled down from anywhere at its top, and a change to a friend takes the page's place. Tested in Chromium, not yet seen on his iPhone.",
+   "proof": "Moved through every main page in Chromium at 390 px with saved test data: no reload, back returns to the same spot, a tap and an answer both survive leaving the page, and only the page showing keeps updating. On his iPhone (screenshot and recording, Dec 27): full screen, a clean top edge and bottom bar. The recording showed a white page under the swipe back when the two pages were scrolled differently, and a black start; both fixed from WebKit's code. A second recording showed the swipe back fixed, and a jump from Last night to Today when a new version of the site loaded: fixed, tested in Chromium. The black start is not yet seen fixed; since Dec 28 the start shows Lion on white. A third recording (Dec 28, 115 seconds, gone through frame by frame): after a tap a game took 0.4 to 0.5 seconds to start moving and its row looked untapped meanwhile, the graph was see-through during the slide, the luck score card vanished in one frame and let the page behind it scroll, a swipe back also dragged the graph, and buttons moved while an answer was on its way. Fixed and tested in Chromium, not yet seen on his iPhone. His screenshots of Dec 28 showed the iPhone's own blur over the first heading of Ask, News and the brief: WebKit's code can't see a :before, so the strip behind the clock is now a real element. Tested in Chromium with an iPhone's margins, not yet seen on his iPhone. Small animations (Dec 28): checked in Chromium that each runs once, moves nothing beside it, ends exactly as the server drew the page, and is off with Reduce Motion. Not yet seen on his iPhone. His six-minute recording of Dec 29 (watched whole): tabs waited 1 to 1.5 seconds, rows blinked when a scroll began on them, the card closed only by its small handle, and a stopped invite link came back with a swipe. Now the other tabs are fetched ahead, the pressed look waits a tenth of a second, the card is pulled down from anywhere at its top, and a change to a friend takes the page's place. Tested in Chromium, not yet seen on his iPhone. Dec 30, his recording: rows still went gray under a slow scroll, so a finger that moves clears the look until the next touch, and the picture an iPhone keeps for a swipe back no longer has a gray row. Tried with touches in Chromium, not yet on his phone.",
    "next": "See a fresh start on his iPhone after the icon is added again. Swiping back from an outside article shows white for a moment: that is the iPhone's own article viewer, outside this site.",
    "files": ["src/app.ts", "src/motion.ts", "src/comeback.ts", "src/appicon.ts", "src/once.ts"],
    "tests": ["scripts/app-test.ts", "scripts/app-check.mjs"]
@@ -180,7 +180,7 @@
   },
   {
    "id": "week-ahead",
-   "name": "The week ahead: seven days on top of home, a ball under the nights to keep free",
+   "name": "The days on top of home: the week ahead, last night, and a calendar for older nights",
    "kind": "page",
    "state": "not checked",
    "checked": "2026-12-29",
@@ -195,9 +195,19 @@
      "day": "2026-12-29",
      "words": "2 Days on top (card)",
      "about": "where it lives, over under tonight's games and its own page; as recommended"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "These 2 ui elements are sloppy. I need better historical date picker",
+     "about": "the Earlier links at the bottom of Games; now last night in the row and a calendar"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "I kinda like slide back, but I also don't want people scrolling beyond like 1 night ago (last nights games) in this, and if they want to they should use the date picker. I wanna enforce a simple ish UI at the top to not get too crazy since 98% of people want just today's games",
+     "about": "how far the row of days goes back"
     }
    ],
-   "proof": "Dec 29: the real week of Dec 29 to Jan 4 drawn by the real code at 390 and 320 px (balls on Tue, Thu, Sat, Sun). Every day and ball tapped twice in a browser: the row of days never moves, a day shows at once, a tap follows to the ball under its day. The line for a night worth keeping free (85 points) was tried on 66 past nights: about 3 of 7 with that day's injuries, 6 of 7 with everyone healthy, so at most the best 4 nights get a ball.",
+   "proof": "Dec 29: the real week of Dec 29 to Jan 4 drawn by the real code at 390 and 320 px (balls on Tue, Thu, Sat, Sun). Every day and ball tapped twice in a browser: the row of days never moves, a day shows at once, a tap follows to the ball under its day. The line for a night worth keeping free (85 points) was tried on 66 past nights: about 3 of 7 with that day's injuries, 6 of 7 with everyone healthy, so at most the best 4 nights get a ball. Dec 30: last night and the calendar tried in Chromium at 390 and 320 px (slide, tap, tap again, an older night, back to today, no signal), and nothing moves under a tap.",
    "estimates": [
     {
      "what": "How good a night's best game must be (85 points) and the limit of 4 nights in 7 are set by hand",
@@ -291,7 +301,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "One real game (Suns at Wolves) replayed at the end of Q1, halftime and 3:00 left, at 390 px. Not watched during a real game since the Start button came off. Code review Dec 28: Utah at New York replayed play by play. A charge was counted as a turnover and not a foul, so foul trouble ran short (Jackson Jr. 2 for 4); the reasons in the headline changed between reads (43 times in that game) because the earlier read counted every play so far; both fixed, with tests.",
+   "proof": "One real game (Suns at Wolves) replayed at the end of Q1, halftime and 3:00 left, at 390 px. Not watched during a real game since the Start button came off. Code review Dec 28: Utah at New York replayed play by play. A charge was counted as a turnover and not a foul, so foul trouble ran short (Jackson Jr. 2 for 4); the reasons in the headline changed between reads (43 times in that game) because the earlier read counted every play so far; both fixed, with tests. Dec 30, his recording: Celtics at Bulls took 2.5 seconds to open. The database and ESPN are now asked at once instead of one after another. The real times are in page_times.",
    "next": "Ask during the game: first answer in about 5 seconds, with the score and box in hand (he picked it Dec 27).",
    "daston": [{"day": "2026-12-28", "words": "2. Soft gray (card)", "about": "the last yellow labels, here and in the brief, over plain words and an ink underline"}, {"day": "2026-12-22", "words": "design is pretty solid", "about": "the page outline"}, {"day": "2026-12-27", "words": "i want to explore showing both graphs with win % lower than lead in an individual game page", "about": "the graphs; he said the switch wasn't feeling right"}, {"day": "2026-12-28", "words": "1. Both graphs (card)", "about": "lead on top, a shorter win chance under it, no switch, over a color strip, quarter numbers and the switch"}],
    "files": ["src/live.ts", "src/livewhy.ts"],
@@ -375,7 +385,7 @@
    "state": "below",
    "checked": "2026-12-28",
    "bar": 1,
-   "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test. Dec 28 evening, read the four saved for that night: a player ruled out during the day kept his own line (Green, GS at PHX), one read gave the favorite \"a path to losing\" out of the other team's weakness, and 34 of 111 injury notes had no reason because ESPN had put none in brackets (Curry and Fox among them). All three fixed, with tests. Later that evening, read the five newest: four hold together and the two rewritten ones are right about who plays; Green still had his line in a read saved before the fix, so the page itself now leaves out a man listed out.",
+   "proof": "Read all 8 saved. The Christmas ones are muddled: Nuggets at Warriors argued from a Denver player as if he were Golden State's. The one written since the fix (Suns at Mavericks) reads well. Six Dec 27 games written three ways and read side by side: a second reading was no clearer than one Haiku draft and took twice as long; Terra gave a clear verdict in all six in 16 to 34 s for about 1.6 cents (Haiku 0.6). Before that, read the notes the writer gets for three Dec 27 games: they called a doubtful Wembanyama out, handed the writer \"an unusual shooting night\" as a route, and said \"edge in turnovers\" without saying which kind. All three fixed. Dec 28 code review: the footer's \"newest\" injury report date ignored the year, so in early January it would have named a December report as newest; fixed with a test. Dec 28 evening, read the four saved for that night: a player ruled out during the day kept his own line (Green, GS at PHX), one read gave the favorite \"a path to losing\" out of the other team's weakness, and 34 of 111 injury notes had no reason because ESPN had put none in brackets (Curry and Fox among them). All three fixed, with tests. Later that evening, read the five newest: four hold together and the two rewritten ones are right about who plays; Green still had his line in a read saved before the fix, so the page itself now leaves out a man listed out. Dec 30, his recording: both games he opened said the read was being written, with a hole under the chance to win. Reads for tonight's picks are now ready from 7 AM, the wait is said in the headline's own place, and with no headline nothing is held open.",
    "misses": ["A2: Haiku lost 2 of 6 verdicts to our own checker (fixed) and seldom ties its points together"],
    "estimates": [{"what": "How many points a missing player costs", "since": "2026-12-24", "ends": "Injury cost in points (approved)"}],
    "next": "Dec 27: reads now rewrite themselves when an injury changes what they say, and each man has one status on the page. Check a few rewritten ones by hand. Haiku stays the writer (Daston, Dec 27). Read the next real reads for points that don't connect, and fix the notes it gets. Then compare the reads with how the games went. Since Dec 29 the points to watch give way to the game plan's questions when a game has them (src/gameplan.ts).",
@@ -705,6 +715,7 @@
    "files": ["src/auth.ts", "src/account.ts", "src/passkey.ts", "src/homelink.ts", "src/access.ts", "src/signed.ts", "src/nopass.ts", "src/ui.ts"],
    "pages": ["/login", "/logout", "/account"],
    "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs", "scripts/security-test.mjs", "scripts/passkey-test.ts", "scripts/homelink-test.ts", "scripts/access-test.ts", "scripts/passkey-check.mjs", "scripts/nopass-check.mjs"],
+   "daston": [{"day": "2026-12-30", "words": "I also need better settings page entry point that is more clear", "about": "the Account and alerts row at the bottom of Games; now a person in the top corner of the four main pages (his pick)"}],
    "checked": "2026-12-29",
    "bar": 1,
    "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit. Dec 29, later: Account is one short list, each row a page of its own (his pick \"Build the rest as drawn\"). Every page drawn at 390 and 320 px and looked at; a password change, the list of sign-ins and a sign-out tried in Chromium on a local copy. Face ID sign-in: 94 tests of false answers, races and floods, an outside attack that found no way in, and set-up, sign-in, another face, a new password and an old key walked in Chromium with its pretend authenticator. Dec 30: from his own recording (a friend's account in Chrome on his iPhone): sign-in, a ball on and off, and signing out worked; on this short page the bottom bar stood about 85 points too high once Chrome hid its toolbars, because the page was shorter than the full screen. A page with the bar is now at least as tall as the full screen (src/ui.ts). Drawn in Chromium only; look at it again on his phone. Dec 30: signing in without a password (src/homelink.ts, src/nopass.ts), every screen drawn at 390 and 320 px and both people walked through it in Chromium on a local copy: linking Google, Face ID checks for one thing, signing out everywhere, a one-time code; 70 tests. Dec 30: Delete account is red. Dec 30: a door through Cloudflare Access is built and switched off (src/access.ts): 55 tests of false notes, and refusals tried on a local copy; never tried with the real Cloudflare yet."
@@ -854,7 +865,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Newest item per source on the admin page, Dec 27.",
+   "proof": "Newest item per source on the admin page, Dec 27. Dec 30, his recording: McCollum was still probable for a game he had already played. A story about a hurt player now gives way to the game he came back in, checked on the two real ones of Dec 29.",
    "next": "Check that a writer who posts rarely isn't mistaken for a broken feed: several show \"no new item\".",
    "alarm": "each feed reports its own failure",
    "files": ["src/kbhoops.ts", "src/kbfos.ts", "src/kbbn.ts", "src/kbbsky.ts", "src/kbtext.ts"]
@@ -994,7 +1005,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Every source updated Dec 26 or 27 with no failed run since Dec 25; its tests pass.",
+   "proof": "Every source updated Dec 26 or 27 with no failed run since Dec 25; its tests pass. Dec 30: about every other morning PBPStats sent the day before's totals and nobody noticed, so numbers were a night behind (18 teams that morning). It is now asked again until last night's games are in.",
    "next": "Show how old each number is wherever it appears, not only on game pages.",
    "alarm": "sync:latest and the feed freshness check",
    "files": ["stats/src/*.ts"],
@@ -1440,7 +1451,7 @@
     "scripts/changed-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the rules ran on real numbers for both seasons; the six stories and the first rows of each stat were read by eye. What luck alone does was measured on 268 players.",
+   "proof": "Dec 29: the rules ran on real numbers for both seasons; the six stories and the first rows of each stat were read by eye. What luck alone does was measured on 268 players. Dec 30: TS% is a fourth choice over the table; its luck was measured on 240 players (56 / sqrt(tries)), and 20 of 197 changes are bigger than twice that. Drawn at 390 and 320 px.",
    "estimates": [
     {
      "what": "Shots created is an estimate from box scores, by Ben Taylor's formula.",
@@ -1453,7 +1464,12 @@
      "day": "2026-12-29",
      "words": "1. Stories first",
      "about": "the card with a list only beside it"
-    }
+    },
+   {
+    "day": "2026-12-30",
+    "words": "Can this page have TS%?",
+    "about": "a screenshot of the table under Every change"
+   }
    ]
   },
   {

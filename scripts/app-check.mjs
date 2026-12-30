@@ -316,7 +316,7 @@ const tests = {
       await p.waitForTimeout(300); const rest = await left(), half = await seen("20261226"); ok(half > .35 && half < .65 && await seen("20270102") > .98, "at rest half of last night shows, and all seven days", [half, await seen("20270102")]); ok(await p.locator(".ds button").count() === 8, "the row goes back one night and no further");
       ok(hits.includes("/api/live/board?day=20261226"), "last night is here before it is asked for"); await p.locator('.ds [data-day="20261226"]').click({ position: { x: 44, y: 20 } }); ok(await night() === "20261226" && await on() === "20261226", "a tap on it shows it at once", await night()); await p.waitForTimeout(300); ok(await left() === rest, "and the row stays put"); await p.evaluate(() => { document.querySelector(".ds").scrollLeft = 0; }); ok(!await p.isVisible(".last") && /Back to today/.test(await p.textContent("#live .dl")), "in place, with a way back");
       await p.waitForTimeout(1500); const far = await left(); await p.evaluate(() => dispatchEvent(new Event("online"))); await p.waitForTimeout(400); ok(await left() === far && far < rest, "an update leaves the row where it was", [far, await left()]);
-      await p.locator("#live .dl button").click(); await p.waitForTimeout(500); ok(await night() === "20261227" && Math.abs(await left() - rest) < 2 && await p.isVisible(".last"), "Back to today does that, and the row comes back too", [await night(), await left()]);
+      await p.locator("#live .dl button").click(); await p.waitForTimeout(500); ok(await night() === "20261227" && await left() === 0 && await p.isVisible(".last"), "Back to today does that, and the row stays where it was slid to", [await night(), await left()]);
       const card = () => p.evaluate(() => { const s = document.getElementById("sheet"); return { open: s.open, off: [...s.querySelectorAll('.cm button:disabled')].map((b) => b.dataset.day).filter((d) => d > "20261020" && d < "20261227").join(), months: [...s.querySelectorAll("h4")].map((h) => h.textContent).join(), cur: s.querySelector(".cm [aria-current]")?.dataset.day, wide: s.scrollWidth <= s.clientWidth }; }), inSight = () => p.locator("#sheet .cm [aria-current]").evaluate((b) => { const r = b.getBoundingClientRect(), s = document.getElementById("sheet").getBoundingClientRect(); return r.top > s.top + 60 && r.bottom < innerHeight; });
       await p.locator("#live [data-cal]").click(); await p.waitForTimeout(400); const c = await card(); ok(c.open && c.months === "October 2026,November 2026,December 2026,January 2027" && c.cur === "20261227" && c.wide && await inSight(), "the calendar goes from the first night to the week ahead, and opens at the day shown", JSON.stringify(c)); ok(c.off === "20261103,20261126,20261209,20261224", "days without games can't be tapped", c.off);
       await p.locator(`#sheet [data-day="${old}"]`).click(); await p.waitForTimeout(700); ok(!(await card()).open && await night() === old && !await on(), "a night from October in two taps, and no day in the row is marked", [await night(), await on()]);
@@ -507,6 +507,17 @@ const tests = {
       }
       await t.done();
     }
+  },
+  /** Rows went gray under a thumb that was only scrolling (his recordings, Dec 29 and 30 2026). */
+  async "a scroll never presses a row"() {
+    const t = await visit("/news"), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }), a = p.locator("main a:not(.back):visible").first();
+    const look = () => a.evaluate((e) => +getComputedStyle(e).opacity), b = await a.boundingBox(), x = b.x + 60, y = b.y + 20, was = await t.y();
+    // a page made by hand has no touch press in every engine, so the finger's row is held down with the browser's own switch
+    const { root } = await cdp.send("DOM.getDocument"); await cdp.send("CSS.enable"); const css = await a.evaluate((e) => { e.id ||= "pressme"; return `#${CSS.escape(e.id)}`; }), { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: css }); await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["active"] });
+    await p.waitForTimeout(200); ok(await look() < 0.7, "a resting thumb presses the row", await look());
+    await T("touchStart", x, y); await T("touchMove", x, y - 20); await p.waitForTimeout(40); ok(await look() === 1, "once it moves the row looks as it did", await look());
+    for (let i = 3; i < 9; i++) await T("touchMove", x, y - i * 10); await T("touchEnd"); await p.waitForTimeout(60); ok(await look() === 1, "and stays so while the phone still holds it pressed", await look());
+    await p.waitForTimeout(400); await T("touchStart", x, 300); await p.waitForTimeout(200); ok(await look() < 0.7, "the next touch can press again", await look()); await T("touchEnd"); await t.done();
   },
   async "no signal"() {
     const t = await visit(), { p } = t; down = true; await t.tab("News"); await p.waitForSelector("#oops:not([hidden])"); ok(await t.at("/") && await t.on() === "Games" && await t.same(), "it says so and stays where you were"); down = false; await t.tab("News"); ok(await t.at("/news") && await t.same(), "the next tap works");

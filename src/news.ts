@@ -11,7 +11,7 @@ import { briefNews, MISSED_CSS } from "./brief";
 import { TEAMS } from "./briefoff";
 import { bigStories, headline, judge, plain, sizeOf, type BigStory, type Kind } from "./bigstories";
 import type { Env } from "./ingest";
-import { teamNights } from "./gamelog";
+import { teamNights, type TeamNight } from "./gamelog";
 import type { GameReport } from "./gamereport";
 import { getSetting } from "./jobs";
 import { sourceLink } from "./kbnames";
@@ -48,7 +48,7 @@ const DRAWN = 8;
 const SMALL_NEWS = 25;
 
 export interface Article { id: number; title: string; body: string; url: string | null; at: string; source: string }
-export interface NewsRow { /** its source is an episode, not an article */ ep?: boolean; id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null; /** one line under the headline: a record without him, minutes that fell */ fact?: string | null; /** the source's headline, when a newer injury report took its place (`overtake`) */ was?: string; kind?: Kind; /** the written headline and why it matters; without them the source's headline stands */ head?: string; why?: string }
+export interface NewsRow { /** he has played since: what the box score says took the story's place (`cameBack`) */ back?: { head: string; why: string; at: string } | null; /** its source is an episode, not an article */ ep?: boolean; id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null; /** one line under the headline: a record without him, minutes that fell */ fact?: string | null; /** the source's headline, when a newer injury report took its place (`overtake`) */ was?: string; kind?: Kind; /** the written headline and why it matters; without them the source's headline stands */ head?: string; why?: string }
 
 /** Words that keep their capital even when an article never writes them mid-sentence. */
 const PROPER = /^(january|february|march|april|june|july|august|september|october|november|december|(mon|tues|wednes|thurs|fri|satur|sun)day|christmas|thanksgiving|all-star|east|west|eastern|western|american|european|olympics?|achilles|all-nba|i)$/i, PLACES = /\b(golden state|new york|new orleans|san antonio|san francisco|los angeles|las vegas|oklahoma city)\b/gi;
@@ -130,6 +130,28 @@ export function overtake(r: NewsRow, kind: string, n: Note | undefined): void {
   if (!said) return;
   Object.assign(r, { was: r.title, title: said[0].toUpperCase() + said.slice(1), what: plain(n.lc ?? ""), at: new Date(n.ra).toISOString(), link: null, source: "ESPN’s injury report" });
 }
+/** A game a player played in, from its saved report. */
+export interface Played { night: string; /** tip-off */ start: string; /** when the final was saved, in seconds */ saved: number; side: "home" | "away"; min: number; pts: number; hs: number; aws: number; home: string; away: string }
+const COMING_BACK = /\b(?:return|back|available|probable|questionable|cleared|activated)/i, TO_A_TEAM = /\breturn\w* to (?:the )?\p{Lu}/u;
+/**
+ * A story about a hurt player ends when he plays again: on the morning of Dec 30 2026 the page still said McCollum was "probable to return Tuesday" and Lillard "available to return",
+ * and both had played the night before. ESPN takes a healthy man off its report, so no newer note replaces the story (`overtake`). `g` = his first game that tipped after the story,
+ * `nights` = his team's games. Only for someone who missed the game right before it, so a man who played through it all has nothing to come back from.
+ */
+export function cameBack(r: Pick<NewsRow, "title" | "people">, kind: string, g: Played, nights: TeamNight[]): NonNullable<NewsRow["back"]> | null {
+  if (r.people?.length !== 1 || !(kind === "injury" || kind === "other" && COMING_BACK.test(r.title) && !TO_A_TEAM.test(r.title))) return null;
+  const at = nights.findIndex((x) => x.night === g.night); let missed = 0; while (at - missed > 0 && nights[at - missed - 1].min === null) missed++; if (at < 0 || !missed) return null;
+  const [us, them, our, their] = g.side === "home" ? [g.home, g.away, g.hs, g.aws] : [g.away, g.home, g.aws, g.hs], n = (x: number, w: string) => `${x} ${w}${x === 1 ? "" : "s"}`;
+  const day = new Date(`${g.night}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  return { head: `${r.people[0]} returned ${day} with ${n(g.pts, "point")} in ${n(g.min, "minute")}`, why: `He had missed ${missed === 1 ? "one game" : `${missed} games in a row`}. The ${us} ${our > their ? "beat" : "lost to"} the ${them} ${Math.max(our, their)}-${Math.min(our, their)}.`,
+    at: new Date(Math.min(g.saved * 1000, Date.parse(g.start) + 3.5 * 3600_000)).toISOString() };
+}
+/** His first game that tipped after `at`, or null. */
+async function playedSince(env: Env, espn: string, at: string): Promise<Played | null> {
+  const x = await env.DB.prepare(`SELECT g.night, json_extract(g.facts,'$.start') start, g.saved_at saved, g.home_score hs, g.away_score aws, json_extract(g.facts,'$.home') home, json_extract(g.facts,'$.away') away, p.value p FROM game_reports g, json_each(g.facts,'$.players') p
+    WHERE g.status = 'ok' AND g.night >= ? AND json_extract(p.value,'$.id') = ? AND json_extract(p.value,'$.min') > 0 AND julianday(json_extract(g.facts,'$.start')) > julianday(?) ORDER BY g.night LIMIT 1`).bind(new Date(Date.parse(at) - DAY).toISOString().slice(0, 10), espn, at).first<any>();
+  if (!x) return null; const p = JSON.parse(x.p); return { night: x.night, start: x.start, saved: x.saved, side: p.side, min: p.min, pts: p.pts, hs: x.hs, aws: x.aws, home: nick(JSON.parse(x.home)), away: nick(JSON.parse(x.away)) };
+}
 /** An off-court story links to the report the show or newsletter was talking about; without one, to the episode, never to a show's homepage (Dec 30 2026: the first one opened a sports site's front page). */
 export const offLink = (link: string | null, r: Pick<NewsRow, "link" | "source">): Pick<NewsRow, "link" | "source" | "ep"> => (link ? { link, source: new URL(link).hostname.replace(/^www\./, "") } : { link: episodeLink(r.link, null), source: r.source, ep: true });
 async function newsData(env: Env, now: Date, old: News | null): Promise<News & { told: Told[]; off: Map<number, OffLine> }> {
@@ -161,6 +183,12 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News & {
     const men = (await hurtOn(env, hurt.map((h) => h.team)).catch(caught("news injury cards"))) ?? []; for (const h of hurt) h.man = men.find((m) => m.pid === h.pid);
     hurt.sort((a, b) => soonest(a.back, now) - soonest(b.back, now));
   }
+  for (const r of rows) {
+    if (r.people?.length !== 1 || (r.kind !== "injury" && r.kind !== "other")) continue;
+    const p = names.get(by.get(r.id)!.names[0] ?? ""), espn = p?.proof.match(/^espn:(\d+)$/)?.[1], team = p && teams.get(p.team)?.abbr; if (!espn || !team) continue;
+    const b = (same && !r.was ? old?.rows.find((o) => o.id === r.id && o.was === r.title)?.back : null) ?? await (async () => { const g = await playedSince(env, espn, r.at); return g && cameBack(r, r.kind!, g, await teamNights(async (sql, a = []) => (await env.DB.prepare(sql).bind(...a).all<any>()).results, seasonOf(now), espn, team)); })().catch(caught("news return"));
+    if (b) Object.assign(r, { back: b, head: b.head, why: b.why, was: r.was ?? r.title, title: b.head, what: "", at: b.at, link: null, source: "the box score" });
+  }
   const top = rows.slice(0, DRAWN), faces = facesFor(top.map((r) => ({ pic: r.pic, pid: pidOf(r) }))), want = faces.filter((x) => x !== null);
   if (want.length && env.STATS_DB) {
     // asked every time, not kept with the drawings: his colors follow a trade within minutes
@@ -173,7 +201,7 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News & {
     const t = await env.STATS_DB.prepare("SELECT player_id pid, team_espn_id team, name_norm n FROM players WHERE active = 1 AND name_norm IN (SELECT value FROM json_each(?))").bind(JSON.stringify(said.map((q) => normName(q.who)))).all<{ pid: number; team: string | null; n: string }>().catch(caught("news quote posters"));
     for (const q of said) { const m = t?.results.filter((x) => x.n === normName(q.who)) ?? []; if (m.length === 1) q.face = { pid: m[0].pid, team: m[0].team }; }
   }
-  const told = rows.filter((r) => !off.has(r.id)).map((r): Told => { const own = by.get(r.id)!.itemIds.map((i) => items.results.find((x) => x.id === i)!).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), one = r.kind === "injury" && r.people?.length === 1 ? notes.find((x) => x.pid === pidOf(r)) : undefined;
+  const told = rows.filter((r) => !off.has(r.id) && !r.back).map((r): Told => { const own = by.get(r.id)!.itemIds.map((i) => items.results.find((x) => x.id === i)!).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), one = r.kind === "injury" && r.people?.length === 1 ? notes.find((x) => x.pid === pidOf(r)) : undefined;
     return { id: r.id, sig: `2|${r.title}|${r.game ? r.what : ""}`, title: r.title, rumor: r.rumor, text: textOf(own, one ? `${one.c ?? ""} ${one.lc ?? ""}` : null) || r.what }; });
   return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: said, drawn: drawn ?? undefined, hurt, all: await countHurt(env).catch(caught("news hurt count")) ?? undefined, lead: old?.lead, told, off };
 }

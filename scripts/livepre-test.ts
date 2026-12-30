@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
 import { spendDb } from "./fixtures/spend-db";
 import { whatHurts } from "../src/hurt";
-import { writeRead, buildRead, queuedReads, queueRead, storedRead, renderRead, freshenTick, changedMen, whosOut, liveReadSpend, callHaiku } from "../src/livepre";
+import { writeRead, buildRead, queuedReads, queueRead, storedRead, unwritten, renderRead, freshenTick, changedMen, whosOut, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, queuedReadTick } from "../src/live";
 import { pregameTick, missingEstimates } from "../src/pregame";
 import { moreShots, edgeWords, checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames, paperOf } from "../src/livepack";
@@ -309,6 +309,7 @@ for (let i = 0; i < 6; i++) {
     await queuedReadTick(env, async () => true, f, (async (_e: any, x: any, b: any) => { seen.push(x.id); return buildRead(env, x, b, new Date(), fakeLlm); }) as any);
     ok(seen.join() === "430" && (await storedRead(env, "430"))?.status === "ok" && !(await queuedReads(env)).length, "the job writes the read and clears the note");
     await queueRead(env, "431", new Date(Date.now() - 700_000)); ok(!(await queuedReads(env)).length, "a request nobody renewed for ten minutes is dropped");
+    ok((await unwritten(env, ["430", "431", "999"])).join() === "431,999", "reads written ahead: only games that have none, a dropped request included");
   }
   const realFetch = globalThis.fetch; globalThis.fetch = (async () => new Response(JSON.stringify({ stop_reason: "max_tokens", content: [{ type: "text", text: "{" }], usage: { input_tokens: 1000, output_tokens: 8000 } }))) as any;
   const err: any = await callHaiku({ ANTHROPIC_API_KEY: "k", DB: spendDb() } as any, "s", "u").catch((e) => e); globalThis.fetch = realFetch;
