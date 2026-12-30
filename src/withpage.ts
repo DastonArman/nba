@@ -7,7 +7,7 @@
 import { shortNames } from "./shortnames";
 import { PAIR } from "./statnames";
 import type { Env } from "./ingest";
-import { changeTable, CHANGE_JS, STORY_PAGE_CSS, type ChangeTable } from "./changetable";
+import { changeTable, CHANGE_JS, STORY_PAGE_CSS, TINTED, type ChangeTable } from "./changetable";
 import { pairHref, playerHref } from "./links";
 import type { Stat } from "./pairs";
 import { readStories, type Stories, type Story } from "./pairstories";
@@ -36,7 +36,7 @@ const tableOf = (d: Stories): ChangeTable => ({ tabs: TABS.filter(([k]) => d.all
 export function renderWith(d: Stories): string {
   const [first, ...rest] = d.stories, tabs = TABS.filter(([k]) => d.all[k].length);
   return `<h1>With and without</h1><p class="sub">Who changes most when a key teammate sits. Last season and this one, through ${day(d.through)}.</p>${first ? lead(first) + rest.map(row).join("") : ""}
-${tabs.length ? `<h2 class="t2">Every change</h2><p class="sub">Each team’s four top scorers. Gray changes could be luck.</p>${changeTable(tableOf(d))}` : ""}`;
+${tabs.length ? `<h2 class="t2">Every change</h2><p class="sub">Each team’s four top scorers. ${d.all.pts[0]?.length > 5 ? `${TINTED} ` : ""}Gray changes could be luck.</p>${changeTable(tableOf(d))}` : ""}`;
 }
 export const withHtml = (d: Stories): Response => page("With and without", `${nav("stats")}${back("/stats", "Stats")}${renderWith(d)}`, { css: STORY_PAGE_CSS, script: CHANGE_JS, about: "Who changes most when a key teammate sits" });
 export async function withPage(env: Env, now = new Date()): Promise<Response> {

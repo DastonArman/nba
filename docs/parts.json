@@ -1467,7 +1467,7 @@
     "scripts/changed-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the rules ran on real numbers for both seasons; the six stories and the first rows of each stat were read by eye. What luck alone does was measured on 268 players. Dec 30: TS% is a fourth choice over the table; its luck was measured on 240 players (56 / sqrt(tries)), and 20 of 197 changes are bigger than twice that. Drawn at 390 and 320 px.",
+   "proof": "Dec 29: the rules ran on real numbers for both seasons; the six stories and the first rows of each stat were read by eye. What luck alone does was measured on 268 players. Dec 30: TS% is a fourth choice over the table; its luck was measured on 240 players (56 / sqrt(tries)), and 20 of 197 changes are bigger than twice that. Drawn at 390 and 320 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain.",
    "estimates": [
     {
      "what": "Shots created is an estimate from box scores, by Ben Taylor's formula.",
@@ -1490,6 +1490,11 @@
     "day": "2026-12-30",
     "words": "Also became a scorer is weird for bones hyland since he already was a scorer and just started scoring even MORE",
     "about": "a story's title. A title now says what a man is only when he wasn't close to it last season"
+   },
+   {
+    "day": "2026-12-30",
+    "words": "Why aren't we doing some form of color coding here?",
+    "about": "the plain table under the stories; then he picked \"1. Color both numbers\", as recommended"
    }
    ]
   },
@@ -1549,7 +1554,7 @@
     "scripts/pairs-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the rules ran on all 138 real pairs and 256 regulars; the five stories and the table's first 30 rows were read by eye. Dec 29 (polish review): the gray line under a name says the teammate's short name (without Luka), because two full names folded to three lines at 390 px.",
+   "proof": "Dec 29: the rules ran on all 138 real pairs and 256 regulars; the five stories and the table's first 30 rows were read by eye. Dec 29 (polish review): the gray line under a name says the teammate's short name (without Luka), because two full names folded to three lines at 390 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain.",
    "estimates": [],
    "next": "Read the lead story after a week of games: does it still teach something, or has it stopped changing?",
    "daston": [
@@ -1582,6 +1587,11 @@
      "day": "2026-12-29",
      "words": "I would want the default change sorting to show just based on like magnitude... you can kind of see both sides at once",
      "about": "sorting by With, Without and Change"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "And same question for similar tables on other stats pages",
+     "about": "the plain table under the stories; then he picked \"1. Color both numbers\", as recommended"
     }
    ]
   },

@@ -11,12 +11,13 @@
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
 import { seasonBefore } from "./pairs";
+import { stepOf } from "./charts";
 import { teamNick } from "./rows";
 import { MARKS_V } from "../stats/src/seasonmarks";
 
 const KEY = "changed:latest";
 /** Raise when a rule or what is saved changes. */
-export const CHANGED_V = 3;
+export const CHANGED_V = 4;
 export const TRACKED = ["pts", "ts", "load", "made"] as const;
 export type Tracked = (typeof TRACKED)[number];
 export const REAL: Record<Exclude<Tracked, "ts">, number> = { pts: 4, load: 4, made: 2 };
@@ -29,7 +30,8 @@ export type Year = Record<Tracked, [n: number, p: number]>;
 export interface TwoYears { espn: string; pid: number; name: string; team: string; nick: string; /** last season's team, when he has moved since */ from: string; was: Year; now: Year; /** tries to score, last season and this one */ tries: [was: number, now: number] }
 export interface Shift { espn: string; pid: number; name: string; team: string; from: string; title: string; stat: Exclude<Tracked, "ts">; was: number; now: number; /** his place in the league now, for points */ place: number | null }
 export type ChangedMan = [espn: string, pid: number, name: string, team: string, nick: string, from: string];
-export type Every = [man: number, was: number, now: number, sure: 0 | 1];
+/** The last two are the color steps of the two numbers: each among its own season's regulars. */
+export type Every = [man: number, was: number, now: number, sure: 0 | 1, sw?: number, sn?: number];
 export interface Changed { v: number; sig: string; season: string; through: string; stories: Shift[]; men: ChangedMan[]; /** a list saved before TS% was here has none */ all: Record<Exclude<Tracked, "ts">, Every[]> & { ts?: Every[] } }
 
 const by = (m: TwoYears, k: Tracked) => m.now[k][0] - m.was[k][0], shown = (m: TwoYears, k: Tracked) => Math.round(m.now[k][0]) - Math.round(m.was[k][0]);
@@ -49,7 +51,7 @@ export function changedOf(men: TwoYears[], rates: { pid: number; pts: number }[]
   tell("pts", true, (a) => `${a} scores a lot more`, (_, now) => now >= 75);
   tell("made", true, (a) => `${a} sets up more teammates`, (_, now) => now >= 75);
   tell("pts", false, (a) => `${a} scores a lot less`, (was) => was >= 80);
-  const all = Object.fromEntries(TRACKED.map((k) => [k, men.map((m, i) => ({ m, i })).sort((a, b) => Math.abs(shown(b.m, k)) - Math.abs(shown(a.m, k)) || Math.abs(by(b.m, k)) - Math.abs(by(a.m, k))).map(({ m, i }) => [i, Math.round(m.was[k][0]), Math.round(m.now[k][0]), isShift(m, k) ? 1 : 0])])) as Changed["all"];
+  const all = Object.fromEntries(TRACKED.map((k) => [k, men.map((m, i) => ({ m, i })).sort((a, b) => Math.abs(shown(b.m, k)) - Math.abs(shown(a.m, k)) || Math.abs(by(b.m, k)) - Math.abs(by(a.m, k))).map(({ m, i }) => [i, Math.round(m.was[k][0]), Math.round(m.now[k][0]), isShift(m, k) ? 1 : 0, stepOf(m.was[k][1]), stepOf(m.now[k][1])])])) as unknown as Changed["all"];
   return { stories: out, men: men.map((m) => [m.espn, m.pid, m.name, m.team, m.nick, m.from]), all };
 }
 
@@ -74,7 +76,7 @@ export async function changedTick(env: Env, now = new Date()): Promise<"" | "bui
   if (!men.length) return "";
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ v: CHANGED_V, sig, season, through: from.results[0].d ? new Date(Date.parse(from.results[0].d.slice(0, 10)) - 86400_000).toISOString().slice(0, 10) : "", ...changedOf(men, [...here.values()].map((r) => ({ pid: r.pid, pts: r.pts }))) } satisfies Changed)).run(); return "built";
 }
-/** An older list still shows until the next save: its words, and no TS% if it was saved before that was here. */
+/** An older list still shows until the next save: its words, and no TS% or colors if it was saved before those were here. */
 export async function readChanged(env: Env, now = new Date()): Promise<Changed | null> {
   const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), d: Changed | null = r ? JSON.parse(r.value) : null; return d && d.v <= CHANGED_V && d.season === seasonOf(now) ? d : null;
 }
