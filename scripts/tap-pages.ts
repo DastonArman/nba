@@ -25,7 +25,7 @@ import { READ_CSS, readParts, renderRead, type PreRead } from "../src/livepre";
 import { placeSheet, seasonPlaces, type Places } from "../src/gamesheet";
 import { matchup } from "../src/breaks";
 import { lastNight, STORY_CSS } from "../src/gamestoryview";
-import { bestTonight } from "../src/bestfive";
+import { bestTonight, STATS } from "../src/bestfive";
 import type { Pick, Today } from "../src/picks";
 import { FONT_PATH, fontFile } from "../src/font";
 import { nav, page } from "../src/ui";
@@ -81,8 +81,9 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     return { row: { ...games[0], id, state, detail, home: { ...T[home], score: 101 + Math.max(0, y) }, away: { ...T[home + 1], score: 101 + Math.max(0, -y) } } as GameRow, full: { ...done, id, state, players: [], why: { ...w, diff: d } } as any }; };
   const on = [cut("401900100", 2000, 1, 0, "10:01 - 3rd"), cut("401900101", 2750, 0.3, 2, "2:10 - 4th"), cut("401900102", 1500, -1.2, 4, "End of 2nd"), cut("401900103", 1440, 0.5, 6, "Halftime"), cut("401900104", 2880, 1, 2, "Final/OT", "post"), cut("401900105", 2880, 1, 6, "Final", "post")], board = [...on.map((g) => g.row), ...games.slice(4)];
   const night = { ...today, margins: new Map([["401900100", 3], ["401900101", 6], ["401900102", 9], ["401900103", 2], ["401900104", -14], ["401900105", 4]]), picks: new Map([...today.picks, ...on.map((g, i) => [g.row.id, { ...today.picks.get(games[1].id)!, score: 30, pick: !i }] as const)]) } as Today;
-  const best = bestTonight([{ ...live, period: 4, clock: "4:00" }], { by: Object.fromEntries(live.players.map((p, i) => [p.id, Array.from({ length: 30 }, (_, k) => (k * 7 + i) % 14)])), faces: Object.fromEntries(live.players.map((p, i) => [p.id, [403, 244, 113, 3][i % 4]])) }, new Date()); if (!best) throw new Error("no best performances drawn");
-  const over = on.map((g, i) => cut(g.row.id, 2880, [1, 0.3, -1.2, 0.5, 1, 1][i], [0, 2, 4, 6, 2, 6][i], i === 4 ? "Final/OT" : "Final", "post")), final = best.replace(/Best so far \w+/, "Best performances").replaceAll("Still playing", "Best of his 31 games");
+  // every man's points as if they were his most this season, so the list is full
+  const best = bestTonight([{ ...live, period: 4, clock: "4:00", players: live.players.map((p) => ({ ...p, pts: p.pts + 20 })) }], { by: Object.fromEntries(live.players.map((p, i) => [p.id, Array.from({ length: 30 }, (_, k) => (k * 7 + i) % 14)])), past: Object.fromEntries(live.players.map((p, i) => [p.id, STATS.map((_, s) => Array.from({ length: 30 }, (_, k) => (k * 7 + i) % (s ? 9 : 24)))])), faces: Object.fromEntries(live.players.map((p, i) => [p.id, [403, 244, 113, 3][i % 4]])) }, new Date()); if (!best) throw new Error("no best performances drawn");
+  const over = on.map((g, i) => cut(g.row.id, 2880, [1, 0.3, -1.2, 0.5, 1, 1][i], [0, 2, 4, 6, 2, 6][i], i === 4 ? "Final/OT" : "Final", "post")), final = best.replace(/Best so far \w+/, "Best performances").replaceAll("Still playing:", "Also");
   // the morning after, with marks on it: two surprises (one they disagreed on) and quiet games
   const db = new DatabaseSync(":memory:"), stmt = (sql: string, a: any[] = []): any => ({ bind: (...b: any[]) => stmt(sql, b), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => db.prepare(sql).run(...a) }), env = { DB: { prepare: (q: string) => stmt(q) } } as any;
   for (const q of [...REPORT_DDL, "CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)", "INSERT INTO jobs_settings VALUES ('game_story','on')", "CREATE TABLE pregame_estimates (event_id TEXT, margin REAL, facts TEXT)", "CREATE TABLE game_taps (event_id TEXT, who TEXT, tap INTEGER, at TEXT)"]) db.exec(q);
