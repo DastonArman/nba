@@ -938,7 +938,7 @@
   },
   {
    "id": "phone-reports",
-   "name": "What breaks or is slow on a phone, reported to the alarm emails",
+   "name": "What breaks or is slow on a phone, reported to the morning check",
    "kind": "safety",
    "state": "meets",
    "checked": "2026-12-29",
