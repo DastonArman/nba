@@ -11,6 +11,7 @@ import { placeMark, placeP, STRIP_CSS, TREND_CSS } from "./charts";
 import { boxGames, paceOf, teamGames, type BoxGame, type TeamGame } from "./gamelog";
 import { breakRows, readBreaks, type SeasonBreaks } from "./breaks";
 import type { Env } from "./ingest";
+import { LINES_CSS, linesHtml, overPlaces, teamInsights } from "./insights";
 import { seasonOf } from "./live";
 import { availOf } from "./livepack";
 import { caught } from "./log";
@@ -19,7 +20,7 @@ import { playerHref } from "./links";
 import { gamePicker, OVER_CSS, OVER_JS, seasonTable, type GameStat } from "./overtime";
 import { bestSkill } from "./playerpage";
 import { pairStrip, STRIP_PAIR_CSS } from "./pairpage";
-import { mainPair, readPairs, type Pair } from "./pairs";
+import { mainPair, readPairs, seasonBefore, type Pair } from "./pairs";
 import { shortHurt } from "./hurt";
 import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
 import { hurtOn } from "./hurtlist";
@@ -105,16 +106,17 @@ export function renderTeam(v: TeamView): string {
   const c = heroColors(v.id), faces = v.stars.filter((s) => hasPoster(s.pid)).slice(0, 4), size = DRAWN[faces.length as 1 | 2 | 3 | 4], r = v.rank, m = v.seasons.find((s) => s.y === v.season)?.m;
   const art = faces.length ? `<div class="trio" style="grid-template-columns:repeat(${faces.length},minmax(0,1fr));background:linear-gradient(transparent ${size}px,#fff ${size}px)">${faces.map((m) => `<a href="${playerHref(m.espn)}">${standing(m.pid, c.jersey, size, !!m.status?.out)}<b>${typo(m.short)}</b><span>${esc(said1(m))}</span></a>`).join("")}</div>` : "";
   const next = v.next ? (v.next.href ? `<a href="${v.next.href}">${typo(v.next.text)}</a>` : typo(v.next.text)) : "", men = v.men.filter((m) => m.played >= Math.min(3, v.games.length) && m.played).slice(0, 10);
+  const before = v.seasons[v.seasons.length - 2], know = m ? teamInsights({ now: m, was: before?.y === seasonBefore(v.season) ? before.m : null, rank: r, fast: v.breaks?.teams[v.abbr]?.fast ?? null, half: v.breaks?.teams[v.abbr]?.half ?? null }) : [];
   const places = r ? three([[r.place, "overall", `#${r.byRecord} by record`], ...(r.off && r.def ? ([[r.off, "offense", "of 30"], [r.def, "defense", "of 30"]] as [number, string, string][]) : [])], 30) : "";
   const table = seasonTable({ names: STATS.map((s) => TEAM[s[0]][0]), kinds: ["Place", "Number"], seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , pct]) => { const x = s.m.s[k]; return x ? { mark: placeMark(x[1], s.m.of), val: val(x[0], pct), p: placeP(x[1], s.m.of) } : null; }) })) });
   return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/stats" })}
-${places}${costBox(v.absent ?? null, v.abbr, v.id, v.hurt)}${m ? skillsHtml(m, breakRows(v.breaks, v.abbr)) : ""}
+${places && overPlaces(know[0]?.title ?? "")}${places}${linesHtml(know.slice(1).map((i) => [i.title, i.under]))}${costBox(v.absent ?? null, v.abbr, v.id, v.hurt)}${m ? skillsHtml(m, breakRows(v.breaks, v.abbr)) : ""}
 ${men.length ? `<table class="gt men"><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">Min</th><th scope="col" class="n">Pts</th></tr>${men.map((m) => { const word = m.status ? `<em>${m.status.word}${m.part && m.status.word !== "Out last game" ? `, ${esc(shortHurt(m.part))}` : ""}</em>` : "", tap = word && v.hurt ? v.hurt(m.pid, word) : word, inside = `${typo(m.name)}${word && ` ${tap}`}${m.best ? `<small>Best stat: ${esc(m.best)}</small>` : ""}`;
   return `<tr><td>${tap !== word ? `<div class="hasgo mrow"><a class="rowgo" href="${playerHref(m.espn)}" aria-label="${typo(m.name)}"></a>${inside}</div>` : `<a href="${playerHref(m.espn)}">${inside}</a>`}</td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`; }).join("")}</table>` : ""}${pairStrip(v.pair ?? null, v.nick)}${table}${gamePicker(teamGameStats(v, c.back), v.games)}`;
 }
 const CSS = `.gt .mrow{padding:10px 0;font-weight:600}.gt td .rowgo{padding:0}.hero.tm{height:auto}.trio{display:grid;margin:14px -18px 0;padding:0 6px;position:relative;z-index:1}.trio a{display:block;min-width:0;text-align:center;text-decoration:none;color:var(--fg);padding-bottom:4px}.trio a:active{opacity:.6}.trio .st{margin:0 auto;max-width:none}.trio b{display:block;font-size:16px;line-height:1.25;margin-top:9px}.trio span{display:block;font-size:14px;line-height:1.3;color:var(--mut)}
 .mx{margin-top:24px;font-size:16px;table-layout:fixed}.mx th,.mx td{border:0;border-top:1px solid var(--line);height:46px;padding:0;font-size:16px;color:var(--fg)}.mx tr:first-child>*{border:0;height:34px;font-weight:700}.mx .cut>*{border-top:2px solid var(--fg)}.mx tr>:not(:first-child){text-align:center;width:31%}`;
-export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: STRIP_CSS + TREND_CSS + POSTER_CSS + HURT_CARD_CSS + COST_CSS + OVER_CSS + NAME_CSS + STRIP_PAIR_CSS + CSS + clockCss(v.id), script: POSTER_JS + OVER_JS });
+export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: STRIP_CSS + TREND_CSS + POSTER_CSS + HURT_CARD_CSS + COST_CSS + LINES_CSS + OVER_CSS + NAME_CSS + STRIP_PAIR_CSS + CSS + clockCss(v.id), script: POSTER_JS + OVER_JS });
 export async function teamPage(env: Env, abbr: string, now = new Date(), visitor = false): Promise<Response> {
   const v = await teamView(env, abbr.toUpperCase(), now); if (v) v.hurt = hurtTap((await hurtOn(env, [v.id]).catch(caught("team page injuries"))) ?? [], now, visitor);
   return v ? teamHtml(v) : emptyPage("Not found", `${nav("none")}<h1>There’s no such team</h1>${goRows(["/stats", "Stats"])}`);

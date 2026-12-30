@@ -26,7 +26,7 @@ export function reasonList(w: Why, g: LiveGame, men: GameMen = {}, norms: Norms 
   return w.rows.map((r) => {
     const h = r.tag === "Fouls" ? "Foul trouble" : w.heads[r.side], top = h === was ? "" : `<div class="sec">${esc(h)}</div>`; was = h;
     const id = r.of ? "" : r.key.split(":")[1] ?? "", side = r.of ?? g.players.find((p) => p.id === id)?.side ?? r.side, say = typo(r.say || r.fact), call = r.call ? r.call[0].toUpperCase() + r.call.slice(1) : "", under = [r.under, call].filter(Boolean).join(". ");
-    const row = `${poster({ pid: men[id]?.pid ?? null, team: g[side].id }, 40, true, true)}<span><b>${say.replace(/mid-range/g, `<span class="nb">mid-range</span>`)}</b>${under ? `<small>${typo(under)}</small>` : ""}</span>${r.num ? `<strong>${numberOf(r, g, norms)}<small>${esc(r.unit ?? "")}</small></strong>` : ""}`;
+    const row = `${poster({ pid: men[id]?.pid ?? null, team: g[side].id }, 40, true, true)}<span><b>${say.replace(/mid-range/g, `<span class="nb">mid-range</span>`)}</b>${under ? `<small>${typo(under).replace(/mid-range/g, `<span class="nb">mid-range</span>`)}</small>` : ""}</span>${r.num ? `<strong>${numberOf(r, g, norms)}<small>${esc(r.unit ?? "")}</small></strong>` : ""}`;
     return `${top}${opens("hr rr", row, say, `<p>${r.say ? `<b>${esc(r.fact)}</b> ` : ""}${esc(r.sub)}${call ? ` ${typo(call)}.` : ""}</p>`)}`;
   }).join("");
 }

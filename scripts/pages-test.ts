@@ -11,6 +11,7 @@ import { ageIn, gameStats, goodAndBad, playerPage, playerView, renderPlayer } fr
 import { artPath, heroColors } from "../src/playerart";
 import { ART } from "../src/playerart.data";
 import { beside, part, statusOf } from "../src/posterpage";
+import { headline, INSIGHTS_V } from "../src/insights";
 import { pairPage } from "../src/pairpage";
 import type { Pairs } from "../src/pairs";
 import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../src/teampage";
@@ -72,6 +73,7 @@ function world() {
   put("breaks:latest", JSON.parse(fs.readFileSync("scripts/fixtures/breaks-dec27.json", "utf8")));
   put("teams:now", { ...HURT, v: 2, at: now.toISOString(), season: "2026-27" });
   put("pairs:latest", PAIRS);
+  put("insights:latest", { v: INSIGHTS_V, sig: "", season: "2026-27", men: JSON.parse(fs.readFileSync("scripts/fixtures/insights-dec30.json", "utf8")) });
   put("games:next", { at: now.toISOString(), games: COMING });
   put("stars:now", { at: now.toISOString(), report: null, teams: { 6: [113, 116].map((pid) => ({ pid })), 8: [143, 144, 159].map((pid) => ({ pid })) } });
   const rk = (abbr: string, name: string, record: string, place: number, byRecord: number, off: number, def: number) => ({ abbr, name, record, place, byRecord, off, def, rating: 0, moved: 0, color: ({ DET: "#1d428a", DAL: "#0064b1", SAC: "#5a2d81" } as Record<string, string>)[abbr] });
@@ -139,6 +141,8 @@ function world() {
   const tg = teamGameStats(det, null), one = (await teamGames(qk, "2026-27", new Map(), "DET")).get("DET")!, every = (await teamGames(qk, "2026-27", new Map())).get("DET")!; ok(tg.length === 11 && tg.every((x) => x.trend.pts.length === det.games.length && /#\d+/.test(x.mark)) && one.length === every.length, "a team's last ten, placed among the other teams' seasons", tg.map((x) => [x.name, x.val]));
   ok(det.men.length > 9 && [...T.matchAll(/href="\/player\/(\d+)"/g)].every((m) => det.men.some((x) => x.espn === m[1])), "everyone named opens a page");
   ok(/4 players out or in doubt, led by Cade and Duren[\s\S]*NBA rank with everyone[\s\S]*NBA rank without them/.test(T) && T.indexOf('class="cb"') < T.indexOf("Strengths") && T.indexOf('class="cb"') > T.indexOf("by record"), "who is missing and what it does to their place, under the three places"); { const w = world(); w.k.exec("DELETE FROM kb_report WHERE key='teams:now'"); ok(!renderTeam((await teamView(w.env, "DET", now))!).includes('class="cb"'), "no fresh injury list: nothing is said"); }
+  ok(T.indexOf('class="ih"') > 0 && T.indexOf('class="ih"') < T.indexOf('class="n3"') && T.indexOf('class="n3"') < T.indexOf('<ul class="in">') && T.indexOf('<ul class="in">') < T.indexOf('class="cb"'), "a team: the headline, its places, the lines, then who is out");
+  ok(F.indexOf('class="ih"') < F.indexOf('class="n3"') && F.indexOf('class="n3"') < F.indexOf('<ul class="in">') && F.indexOf('<ul class="in">') < F.indexOf(HEADS[0]) && F.includes("The offense runs through him") && F.includes(headline(flagg.seasons.at(-1)!.m, flagg.age ?? null)!.title), "a player: the headline over his places, his lines under them, then strengths");
   const sac = (await teamView(env, "SAC", now))!, S = renderTeam(sac); ok(S.includes('class="hero tm none"') && !/NaN|undefined|null/.test(S) && S.includes("#29"), "a team with no stars has a shorter block"); ok(S.includes(`<h2>${HEADS[1]}`) && S.includes("Nothing stands out") === !bestAndWorst(sac.seasons.at(-1)!.m).best.length, "a bad team");
   s.exec("INSERT INTO team_marks SELECT '2025-26', team_id, 'x', '{\"gp\":82,\"of\":30,\"s\":{\"off\":[117.1,9],\"def\":[109.6,2]}}' FROM teams"); const two = renderTeam((await teamView(env, "DET", now))!); ok(two.includes("2025-26, 82 games") && two.indexOf("2025-26, 82") > two.indexOf("2026-27, "), "past seasons under this one"); s.exec("DELETE FROM team_marks");
   put("rankings:latest", { v: 1, season: "2026-27", through: "2026-12-27", since: null, teams: [] }); k.exec("DELETE FROM kb_report WHERE key IN ('stars:now','games:next')");

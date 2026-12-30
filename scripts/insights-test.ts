@@ -1,0 +1,51 @@
+/** The main things to know on a player's and a team's page: what the rules say about made-up men whose numbers are known, that shooting needs two seasons, and that the cron saves each man's lines once and never shows them under another team. */
+import * as fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { headline, insightsTick, linesHtml, playerInsights, readLines, teamInsights, yearsOld, type Him, type League } from "../src/insights";
+import { MARK_KEYS, MARKS_V, type SeasonMarks, type TeamMarks } from "../stats/src/seasonmarks";
+
+let n = 0, bad = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { bad++; console.log("FAIL", m, JSON.stringify(x)); } };
+const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): any => ({ bind: (...b: any[]) => st(q, b), first: async () => db.prepare(q).get(...a) ?? null, all: async () => ({ results: db.prepare(q).all(...a) }), run: async () => ({ meta: { changes: db.prepare(q).run(...a).changes } }) }); return { prepare: (q: string) => st(q) }; };
+type Over = Partial<Record<string, [n: number, p: number, r?: number]>>;
+const epm = (tot: number, off: number, def: number) => ({ tot: { v: 0, place: tot }, off: { v: 0, place: off }, def: { v: 0, place: def }, of: 256, asOf: "2026-12-29" });
+const man = (o: Over = {}, e = epm(120, 120, 120), more = {}) => ({ gp: 30, min: 900, regular: true, pace: 100, epm: e, s: { ...Object.fromEntries(MARK_KEYS.map((k) => [k, [10, 50, 10]])), ...o }, ...more }) as unknown as SeasonMarks;
+const L: League = { men: Array.from({ length: 40 }, (_, i) => ({ pid: 1000 + i, pos: i % 3 ? "G" : "C", m: man() })) };
+const him = (now: SeasonMarks, was: SeasonMarks | null = null, more: Partial<Him> = {}): Him => ({ pid: 1, pos: "F", age: 26, now, was, from: "", mix: null, mates: [], help: null, rim: null, short: (x) => x, ...more });
+const said = (h: Him) => playerInsights(h, L).map((i) => i.title);
+
+(async () => {
+  const H = (t: number, o: number, d: number, age = 26) => headline(man({}, epm(t, o, d)), age)?.title;
+  ok(H(1, 6, 1, 22) === "The best player in the league" && H(8, 10, 56, 20) === "One of the ten best players in the league at 20" && H(2, 1, 104, 38) === "One of the five best players in the league, still, at 38", "the best, and an age worth saying");
+  ok(H(78, 223, 5) === "He’s on the floor for his defense" && H(30, 17, 184) === "Helps on offense, gives some back on defense" && H(251, 211, 251, 20) === "Still learning at 20" && H(232, 253, 54) === "A rough season so far" && H(142, 146, 128) === "About average at both ends", "everyone else gets a true line");
+  ok(headline(man({}, undefined, { regular: false }), 25) === null && playerInsights(him(man({}, undefined, { regular: false })), L).length === 0, "without regular minutes nothing is said");
+  const hot = { tp: [44, 95] as [number, number] }, cold = { tp: [28, 5] as [number, number] };
+  ok(!said(him(man(hot))).includes("You can’t leave him open") && !said(him(man(hot), man(cold))).includes("You can’t leave him open") && said(him(man(hot), man(hot))).includes("You can’t leave him open"), "one hot season isn't a shooter, two are");
+  ok(!said(him(man(cold), man())).some((t) => /three isn/.test(t)) && said(him(man(cold), man(cold))).some((t) => /three isn/.test(t)), "nor is one cold one a problem");
+  const more = playerInsights(him(man({ pts: [28, 97, 28] }), man({ pts: [21, 80, 21] }), { from: "Bulls" }), L).find((i) => i.family === "new"); ok(more?.title === "Scoring much more than last season" && more.under === "28 points a game, 21 last season with the Bulls", "a real change, and his old team", more);
+  ok(!playerInsights(him(man({ pts: [23, 85, 23] }), man({ pts: [21, 80, 21] })), L).some((i) => i.family === "new"), "2 points more is within luck");
+  const all = playerInsights(him(man({ pts: [30, 99, 30], ts: [48, 5], tp: [25, 3], ft: [50, 3], fta: [9, 98, 9], load: [60, 99], tov: [20, 4, 20], ast: [9, 98, 9], reb: [12, 98, 12], stl: [2, 97, 2], blk: [2, 97, 2] }, epm(3, 2, 90)), man({ pts: [30, 99, 30], ts: [48, 5], tp: [25, 3], ft: [50, 3] })), L);
+  ok(all.length === 4 && all[0].family === "level" && new Set(all.map((i) => i.family)).size === 4 && all.filter((i) => !i.good).length <= 1, "four at most, no topic twice, one bad thing at most", all);
+  ok(yearsOld("2006-12-21", new Date("2026-12-30T12:00:00Z")) === 20 && yearsOld("2006-12-31", new Date("2026-12-30T12:00:00Z")) === 19 && yearsOld(null, new Date()) === null, "his age today");
+
+  // teams: Dec 28 2026
+  const T = (o: Record<string, [number, number]>) => ({ gp: 32, of: 30, s: o }) as unknown as TeamMarks, rank = (place: number, byRecord: number, off: number, def: number, moved = 0) => ({ place, byRecord, off, def, moved });
+  const tor = teamInsights({ now: T({ off: [113, 18], def: [114, 16], shots100: [105, 1], ts: [54, 30], ots: [60, 30], otov: [16, 1] }), was: null, rank: rank(19, 22, 18, 16), fast: null, half: null }); ok(tor.map((i) => i.title).join("|") === "Average at both ends|They get by on extra shots, not good shooting|Opponents shoot well against them|They force turnovers", "the Raptors", tor);
+  const lal = teamInsights({ now: T({ off: [118, 3], def: [113, 11] }), was: T({ off: [118, 9], def: [113, 15] }), rank: rank(8, 2, 3, 11), fast: null, half: null }); ok(lal[0].title === "Good at both ends" && lal[1].title === "Not as good as their record" && lal[1].under === "2nd by wins and losses, 8th by how they’ve played", "the Lakers", lal);
+  ok(teamInsights({ now: T({ off: [113, 23], def: [110, 5] }), was: null, rank: rank(12, 20, 23, 5), fast: null, half: null })[0].title === "The defense is ahead of the offense", "a losing team doesn't \"win with defense\"");
+  ok(!teamInsights({ now: T({ off: [113, 14], def: [110, 14] }), was: T({ off: [113, 22], def: [110, 14] }), rank: rank(14, 14, 14, 14, 2.4), fast: null, half: null }).some((i) => ["year", "moved"].includes(i.family)), "small moves aren't news");
+
+  // the cron
+  const s = new DatabaseSync(":memory:"), k = new DatabaseSync(":memory:"); for (const m of fs.readdirSync("stats/migrations").sort()) s.exec(fs.readFileSync("stats/migrations/" + m, "utf8")); k.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT)"); s.exec("PRAGMA foreign_keys=OFF");
+  for (const [id, a, name] of [[6, "DAL", "Dallas Mavericks"], [4, "CHI", "Chicago Bulls"]] as const) s.prepare("INSERT INTO teams(team_id, espn_id, abbr, name, updated_at) VALUES (?,?,?,?,'x')").run(id, String(id), a, name);
+  s.exec("INSERT INTO players(player_id,name,name_norm,espn_id,team_espn_id,active,position,birth_date,updated_at) VALUES (1,'Ann O''Neal','x','77','6',1,'F','2000-01-01','x'),(2,'Bench Man','y','78','6',1,'G',NULL,'x'); INSERT INTO player_teams VALUES (1,'2025-26',4,60,2000)");
+  const mark = (y: string, id: number, from: string, d: unknown) => s.prepare("INSERT INTO season_marks(season, player_id, made_from, data) VALUES (?,?,?,?)").run(y, id, from, JSON.stringify(d));
+  mark("2026-27", 0, `${MARKS_V}/9`, {}); mark("2025-26", 0, `${MARKS_V}/8`, {}); mark("2026-27", 1, "x", man({ pts: [28, 97, 28] })); mark("2025-26", 1, "x", man({ pts: [21, 80, 21] })); mark("2026-27", 2, "x", man({}, undefined, { regular: false }));
+  s.prepare("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES ('pbpstats','totals','2026-27','regular','player','player',1,?,'h',1)").run(JSON.stringify({ AtRimFGA: 10, FG2A: 30, FG3A: 70 }));
+  const env = { DB: d1(k), STATS_DB: d1(s) } as any, at = new Date("2026-12-30T15:19:00Z");
+  ok(await insightsTick(env, new Date("2026-12-30T15:20:00Z")) === "" && await insightsTick(env, at) === "built" && await insightsTick(env, at) === "", "saved once, on its minute");
+  const l = await readLines(env, "77", "6", at); ok(l.some(([t, u]) => t === "Scoring much more than last season" && u.endsWith("with the Bulls")) && l.some(([t, u]) => t.startsWith("Almost everything") && u === "70% of his shots") && !l.some(([t]) => t === "About average at both ends"), "his lines, without the one the page works out", l);
+  ok((await readLines(env, "78", "6", at)).length === 0 && (await readLines(env, "77", "4", at)).length === 0 && (await readLines(env, "77", "6", new Date("2027-11-20T15:00:00Z"))).length === 0, "none for a man without minutes, under another team or next season");
+  s.exec("UPDATE players SET team_espn_id = '4' WHERE player_id = 1"); ok(await insightsTick(env, at) === "built" && (await readLines(env, "77", "4", at)).length > 0, "a trade renews them");
+  ok(linesHtml([]) === "" && linesHtml([["A <b>", "x"]]).includes("A &lt;b&gt;"), "nothing to say draws nothing");
+  console.log(`insights: ${n} checks ${bad ? `, ${bad} FAILED` : "passed"}`); if (bad) process.exit(1);
+})();

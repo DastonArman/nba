@@ -1,7 +1,8 @@
 /**
  * The season awards: who is favored for each of the seven, and how that has moved since before the season. Deanna's wish, asked for by Daston Dec 29 2026: "current rankings/predictions for all end of season awards and their implied
  * probabilities so she can track over time". The job: see who is winning each award, and tap one to see how it got there.
- * His picks the same day: "One row each" on the Stats tab, a tap for the graph, and no October comparison in the list ("I don't need to show Oct comparison as default on main view").
+ * The list is seven posters (his pick "2 Posters", Dec 30 2026, over headlines and over faces sized by chance), after he and Deanna found one row each "a big table of text": the favorite on his team's color, his chance and a verdict. The why and the rivals are a tap away.
+ * No October comparison in the list ("I don't need to show Oct comparison as default on main view", Dec 29 2026). The verdicts and sentences are src/awardsay.ts.
  *
  * The chances are US betting odds with the book's cut taken out, the same way as the title odds (`fair` in src/titleodds.ts). Not our own prediction.
  * ESPN prints DraftKings' price for everyone in all seven races but refuses this site, so his Mac reads it once a day and sends it here (scripts/mac-ops/award_odds.py, his pick "Daily, through your Mac"). $0.
@@ -10,13 +11,14 @@
  *
  * One row a day and award in `award_odds`, as sent. What the pages show is worked out when a new day arrives and saved in `kb_report` key `awards:latest`, so a page reads one row.
  */
+import { headline, SHORT, verdict, whys } from "./awardsay";
 import { STRIP_WIDTHS, textWidth } from "./charts";
 import { apart, readable } from "./gameline";
 import type { Env } from "./ingest";
 import { playerHref } from "./links";
 import { seasonOf } from "./live";
 import { once } from "./once";
-import { POSTER_COLORS, poster } from "./playerart";
+import { cutout, heroColors, POSTER_COLORS, poster, standing } from "./playerart";
 import { shortNames } from "./shortnames";
 import { teamNick } from "./rows";
 import { SEED, SEED_SEASON } from "./awardseed";
@@ -66,7 +68,7 @@ export function chances(p: Prices, whole: boolean): Map<string, number> {
   const ids = Object.keys(p), raw = ids.map((i) => implied(p[i])!), f = whole && raw.reduce((a, b) => a + b, 0) > 1 && raw.length > 1 ? fair(raw) : raw.map((x) => x ** USUAL); return new Map(ids.map((id, i) => [id, f[i]]));
 }
 export interface Man { id: string; pid: number | null; name: string; team: string | null; nick: string; /** a player has a page of his own, a coach has none */ page: boolean; /** [which day, chance 0 to 1] */ pts: [number, number][]; now: number | null }
-export interface Race { key: string; days: string[]; men: Man[] }
+export interface Race { key: string; days: string[]; men: Man[]; /** what the favorite has done this season; none in a row saved before Dec 30 2026 */ why?: string }
 export interface Awards { v: number; at: string; season: string; seed: number; races: Race[] }
 const KEY = "awards:latest", AWARDS_V = 1, /** once this likely, his line stays on the graph after he fades */ WAS = 0.15, FEW = 5;
 export async function buildAwards(env: Env, now: Date): Promise<Awards> {
@@ -90,6 +92,7 @@ export async function buildAwards(env: Env, now: Date): Promise<Awards> {
     if (!men.length || men[0].now === null) return [];
     return [{ key, days, men: men.filter((m, i) => (m.now !== null && (i < FEW || m.now >= 0.01)) || m.top >= WAS).map(({ top: _, ...m }) => m) }];
   });
+  const why = await whys(env, races, season, now); for (const r of races) r.why = why[r.key] ?? "";
   return { v: AWARDS_V, at: now.toISOString(), season, seed: SEED.length, races };
 }
 const saved = async (env: Env): Promise<Awards | null> => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(); return r ? JSON.parse(r.value) : null; };
@@ -114,10 +117,13 @@ const pc = (v: number | null | undefined) => (v == null ? "–" : v < 0.01 ? "&l
 const nameOf = (key: string) => AWARDS.find((a) => a.key === key)!.name, newest = (a: Awards) => a.races.map((r) => r.days.at(-1)!).sort().at(-1)!;
 const say = (d: string) => `<p class="awd">Chance to win, from US betting odds, ${day(d)}.</p>`;
 
-/** The Awards page under the Stats tab: a row for each award. A race last priced on an earlier day says which. */
+/** The Awards page under the Stats tab: a poster for each award, always in the same place, the MVP's across the top. A race last priced on an earlier day says which. */
 export function awardList(a: Awards): string {
-  const last = newest(a), short = shortNames(a.races.flatMap((r) => r.men.map((m) => m.name))), S = (m: Man) => esc(short.get(m.name) ?? m.name);
-  return `${say(last)}<ul class="a1">${a.races.map((r) => { const [m, ...rest] = r.men, d = r.days.at(-1)!; return `<li><a href="${awardHref(r.key)}">${poster({ pid: m.pid, team: m.team }, 56, true, true)}<span class="wh"><small>${nameOf(r.key)}</small><b>${esc(m.name)}</b><small>${rest.filter((x) => x.now !== null).slice(0, 2).map((x) => `<u>${S(x)} ${pc(x.now)}</u>`).join(", ")}</small></span><span class="nw"><em>${pc(m.now)}</em>${d === last ? "" : `<small>${day(d)}</small>`}</span></a></li>`; }).join("")}</ul>`;
+  const last = newest(a), short = shortNames(a.races.map((r) => r.men[0].name));
+  return `${say(last)}<div class="pg">${a.races.map((r, i) => {
+    const m = r.men[0], wide = !i, c = heroColors(m.team), size = wide ? 176 : 128, d = r.days.at(-1)!, name = esc(wide ? m.name : short.get(m.name) ?? m.name);
+    return `<a class="pc${wide ? " w" : ""}" href="${awardHref(r.key)}" style="background:${c.back};color:${c.ink}"><span class="pa">${SHORT[r.key]}</span><b>${name}</b><em>${pc(m.now)}</em><span class="pw">${verdict(r)}${d === last ? "" : `<br>${day(d)}`}</span><span class="pp">${standing(m.pid, c.jersey, size) || cutout({ pid: null }, c.jersey, size)}</span></a>`;
+  }).join("")}</div>`;
 }
 /** A color for each line: his jersey, or the color behind it when a teammate or a team much like his has that already. */
 export function lineColors(men: { team: string | null }[]): string[] {
@@ -149,11 +155,11 @@ function draw(r: Race, W: number): string {
   const names = was.map((m) => { const p = m.pts.reduce((a, b) => (b[1] > a[1] ? b : a)); if (p === m.pts[0]) return ""; /* he only fell: his name would sit on the lines that start there, and he is in the list below */ const w = textWidth(label(m), 14) / 2; return `<text class="h" x="${Math.min(x1 - w, Math.max(x0 + w + 2, X(p[0]))).toFixed(1)}" y="${(Y(p[1]) - 7).toFixed(1)}" text-anchor="middle">${esc(label(m))}</text>`; }).join("");
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Chance to win since ${day(r.days[0])}. Now: ${show.map((m) => `${m.name} ${plain(m.now)}`).join(", ")}`)}">${grid}${ticks}${was.map((m) => path(m, "#c3c9d2", 2)).join("")}${names}${show.map((m, i) => path(m, ink[i], 3)).reverse().join("")}${show.map((m, i) => `<circle cx="${x1.toFixed(1)}" cy="${Y(m.now!).toFixed(1)}" r="4.5" fill="${ink[i]}"/>`).reverse().join("")}${ends.map((e) => `<text class="e" x="${(x1 + 9).toFixed(1)}" y="${(e.y + 5).toFixed(1)}" style="fill:${e.c}">${esc(label(e.m))} ${pc(e.m.now)}</text>`).join("")}</svg>`;
 }
-/** One award: the graph, then everyone with a chance, then and now. */
+/** One award: what is going on and why, the graph, then everyone with a chance, then and now. */
 export function awardHtml(a: Awards, r: Race): Response {
   const short = shortNames(r.men.map((m) => m.name)), first = (m: Man) => (m.pts[0]?.[0] === 0 ? m.pts[0][1] : null);
   const row = (m: Man) => { const inner = `${poster({ pid: m.pid, team: m.team }, 40, true, true)}<span class="wh"><b>${esc(short.get(m.name) ?? m.name)}</b><small>${esc(m.nick)}</small></span><i>${pc(first(m))}</i><em>${pc(m.now)}</em>`; return `<li>${m.page ? `<a href="${playerHref(m.id)}">${inner}</a>` : `<div>${inner}</div>`}</li>`; };
-  return page(nameOf(r.key), `${nav("stats")}${back("/stats/awards", "Awards")}<h1>${nameOf(r.key)}</h1>${say(r.days.at(-1)!)}${r.days.length > 1 ? `<div class="ac" data-race="${touched(r)}">${STRIP_WIDTHS.map((w) => draw(r, w)).join("")}</div><div class="lh"><span>${month(r.days[0])}</span><span>Now</span></div>` : ""}<ul class="aw${r.days.length > 1 ? "" : " one"}">${r.men.filter((m) => m.now !== null).map(row).join("")}</ul>`, { css: AWARD_CSS + TOUCH_CSS + RACE_CSS, script: r.days.length > 1 ? RACE_JS : "", about: "Who is favored, and how it has moved" });
+  return page(nameOf(r.key), `${nav("stats")}${back("/stats/awards", "Awards")}<h1>${nameOf(r.key)}</h1><p class="dw">${esc(headline(r))}.</p>${r.why ? `<p class="dy">${esc(r.why)}</p>` : ""}${say(r.days.at(-1)!)}${r.days.length > 1 ? `<div class="ac" data-race="${touched(r)}">${STRIP_WIDTHS.map((w) => draw(r, w)).join("")}</div><div class="lh"><span>${month(r.days[0])}</span><span>Now</span></div>` : ""}<ul class="aw${r.days.length > 1 ? "" : " one"}">${r.men.filter((m) => m.now !== null).map(row).join("")}</ul>`, { css: AWARD_CSS + TOUCH_CSS + RACE_CSS, script: r.days.length > 1 ? RACE_JS : "", about: "Who is favored, and how it has moved" });
 }
 export async function awardPage(env: Env, key: string, now = new Date()): Promise<Response> {
   const a = await readAwards(env, now), r = a?.races.find((x) => x.key === key.toUpperCase());
@@ -161,8 +167,10 @@ export async function awardPage(env: Env, key: string, now = new Date()): Promis
 }
 /** The day under a finger is said in the line over the graph and on a tag, so there is room for the tag between them. Nothing glides: two names that trade places slid through each other, and a line that glided behind the finger disagreed with the numbers for a moment (his recordings, Dec 29 2026). */
 const RACE_CSS = `.awd{margin-bottom:32px}.ac .held>circle,.ac .held>.e,.ac .held>.h,.ac .solo>circle,.ac .solo>.e,.ac .solo>.h{visibility:hidden}.ac .solo>path{stroke:#dfe3e9;stroke-width:2}.ac .v{font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}.ac text.tg{fill:#fff;font-weight:600}.ac .cur{stroke:#0c1220}`;
-export const AWARD_CSS = `.awd{color:var(--mut);margin:0 0 12px}.a1,.aw{list-style:none;margin:0;padding:0}.a1 li,.aw li{border-top:1px solid var(--line)}.a1 a{display:flex;gap:12px;align-items:center;min-height:84px;padding:10px 0;box-sizing:border-box;text-decoration:none}.a1 a:active,.aw a:active{opacity:.55}
-.wh{flex:1;min-width:0}.wh b{display:block;font-size:18px;font-weight:600;line-height:1.3}.wh small,.nw small{display:block;font-size:14px;color:var(--mut);line-height:1.35}.wh u{text-decoration:none;white-space:nowrap}.nw{text-align:right;flex:none}.nw em{font-style:normal;font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+export const AWARD_CSS = `.awd{color:var(--mut);font-size:14px;margin:0 0 16px}.aw{list-style:none;margin:0;padding:0}.aw li{border-top:1px solid var(--line)}.aw a:active{opacity:.55}.dw{font-size:18px;line-height:1.35;font-weight:700;margin:0 0 4px}.dy{color:var(--mut);line-height:1.4;margin:0 0 20px}
+.pg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:560px}.pc{position:relative;display:block;height:206px;border-radius:16px;overflow:hidden;padding:12px 14px;box-sizing:border-box;text-decoration:none}.pc:active{opacity:.7}.pc>*{position:relative;z-index:1;display:block}.pa{font-size:14px;line-height:1.3}.pc b{font-size:18px;line-height:1.25;font-weight:700}.pc em{font-style:normal;font-size:28px;font-weight:700;line-height:1.15;margin-top:4px;font-variant-numeric:tabular-nums}.pw{font-size:14px;line-height:1.25;width:62px}.pc .pp{position:absolute;right:-14px;bottom:-6px;z-index:0;line-height:0}
+.pc.w{grid-column:1/-1}.pc.w b{font-size:22px}.pc.w em{font-size:44px}.w .pw{width:110px}.pc.w .pp{right:-4px;bottom:-9px}@media(max-width:350px){.pc{height:216px}.pc.w{height:206px}.pc .pp{right:-26px}.pc:not(.w) .pp svg{width:104px;height:104px}.pc.w .pp{right:-14px}}
+.wh{flex:1;min-width:0}.wh b{display:block;font-size:18px;font-weight:600;line-height:1.3}.wh small{display:block;font-size:14px;color:var(--mut);line-height:1.35}
 .ac{container-type:inline-size;max-width:560px}.ac svg{display:none;width:100%;overflow:visible}.ac text{font:400 14px Wix,system-ui,sans-serif;font-variant-numeric:tabular-nums;fill:#5b6472}.ac .h{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}.ac .e{font-weight:700}.ac line{stroke:#e3e7ec}.ac path{fill:none;stroke-linejoin:round;stroke-linecap:round}.ac circle{stroke:#fff;stroke-width:1.5}
 ${STRIP_WIDTHS.map((w, i) => `@container ${i ? `(min-width:${w}px)` : ""}${i && STRIP_WIDTHS[i + 1] ? " and " : ""}${STRIP_WIDTHS[i + 1] ? `(max-width:${STRIP_WIDTHS[i + 1] - 0.01}px)` : ""}{.ac svg:nth-child(${i + 1}){display:block}}`).join("")}
 .lh{display:flex;justify-content:flex-end;font-size:14px;color:var(--mut);margin:18px 0 6px}.lh span{width:56px;text-align:right}.aw li>*{display:flex;gap:12px;align-items:center;min-height:58px;text-decoration:none}.aw i,.aw em{font-style:normal;flex:none;width:56px;margin-left:-12px;text-align:right;font-size:18px;font-variant-numeric:tabular-nums}.aw i{color:var(--mut)}.aw em{font-weight:700}.aw.one i{display:none}`;
