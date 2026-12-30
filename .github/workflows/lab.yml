@@ -1,0 +1,16 @@
+name: lab
+on: { pull_request: { types: [opened, synchronize] } }
+permissions: { contents: read }
+jobs:
+  lab:
+    strategy: { fail-fast: false, matrix: { pre: ["", "1"], n: [1, 2] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    env: { HOME: /root, BROWSER: webkit, NOPRE: "${{ matrix.pre }}", LAB: "15" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          node scripts/draw-pages.mjs /tmp/p
+          for i in 1 2 3; do node scripts/app-check.mjs /tmp/p "opened with no signal" > /tmp/l$i 2>&1 & done; wait; cat /tmp/l1 /tmp/l2 /tmp/l3
