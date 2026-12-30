@@ -44,6 +44,9 @@ export const METRIC = {
   darko: ["DARKO", `${DPM}.`], odarko: ["Off. DARKO", `${DPM}, counting only offense.`], ddarko: ["Def. DARKO", `${DPM}, counting only defense.`],
 } as const satisfies Record<string, Named>;
 
+/** A team's rating on the team rankings (src/ranklists.ts). Never plain "net rating": that is points scored minus points allowed with nothing taken out (`net` in teamnums.ts, used by Ask and the pregame read), and the two differ by about 2 points for the best teams. */
+export const NET = ["Adj. net rating", "How many points better or worse a team is than an average team over one full game, about 100 possessions.", "Adjusted for how good the opponents were. Minutes after a game was already decided don’t count."] as const;
+
 /** The table of both ends: one name for a row, and what it means at each end. */
 export const ENDS: readonly (readonly [name: string, means: string, offense: TeamKey, defense: TeamKey])[] = [
   [TS, "True shooting. What a team makes of its shots, with threes and free throws counted. On defense: how low they hold opponents.", "ts", "ots"],
