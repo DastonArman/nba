@@ -24,7 +24,8 @@ import { packSystem } from "./answerstyle";
 import { aboutWords, nuggetsOf } from "./nuggets";
 import { QUICK_READ_STYLE, QUICK_STYLE } from "./answerstyle";
 import { pickAndWrite, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
-import { chartSvg } from "./answerchart";
+import { chartSvg, rankedChart } from "./answerchart";
+import { readPeople } from "./statspage";
 import { guardAnswer } from "./answerguard";
 
 /** Website chat (Phase 1). Messages API (Haiku 5.5), tools run in process,
@@ -389,6 +390,7 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
   o.trace.push({ step: "check", ms: lap(), log: g.log, stamped: st.log, metrics: metricsOf(pack, g, srcs) });
   if (o.guard || g.text !== seen) o.send({ t: "fix", d: g.text });
   for (const s of srcs) o.send({ t: "src", s });
+  if (!pack.chart && !err && pl.plan.kind === "rank") pack.chart = rankedChart(o.question, pl.plan, g.text, await readPeople(env).catch(() => null)); // compares the players the answer ranks, so it waits for the answer
   const chart = pack.chart && !err ? chartSvg(pack.chart) : null; if (chart) o.send({ t: "chart", d: chart });
   o.trace.push({ step: "chart", chart: pack.chart ?? null });
   return { text: o.guard ? o.guard.whole(g.text) : g.text, srcs: o.guard ? srcs.map((s) => ({ ...s, quote: "" })) : srcs, extraUsd, err };
