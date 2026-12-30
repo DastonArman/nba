@@ -29,7 +29,7 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
   for (const g of [...games].sort((a, b) => b.night.localeCompare(a.night))) for (const s of ["home", "away"] as const) (nights.get(g[s]) ?? nights.set(g[s], []).get(g[s])!).push(g);
   const mean = (k: "o" | "d") => [...per100!.values()].reduce((s, t) => s + t[k], 0) / per100!.size, avg = per100?.size ? { o: mean("o"), d: mean("d") } : null;
   const teams = [...rated.teams].map(([id, t]): TeamNow => {
-    const L = nights.get(id)!, here = roster.filter((r) => String(r.team) === id && !stopped(String(r.c ?? ""))), men: Absent[] = [];
+    const L = nights.get(id)!, here = roster.filter((r) => String(r.team) === id && !stopped(String(r.c ?? ""), r.lc)), men: Absent[] = [];
     const halves = (men: Map<number, number>) => new Map([...men].map(([pid, w]) => [pid, worthEnds(ends.get(pid), w, t.mpg.get(pid)!)])), split = halves(t.regulars), old = halves(t.left), P = per100?.get(id);
     let fo = 0, no = 0; // offense at full strength, and what today's absences take from it
     if (P && avg) {
