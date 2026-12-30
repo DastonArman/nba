@@ -17,7 +17,7 @@ if ! source $O/preflight.sh; then
   echo "FAILED: preflight: $PREFLIGHT_PROBLEMS" | tee $P/DAILY_FAILED.txt >> $LOG
   hb failed "preflight: $PREFLIGHT_PROBLEMS"; note "Pre-flight failed: ${PREFLIGHT_PROBLEMS%%$'\n'*}"; exit 1
 fi
-python3 -I $O/award_odds.py >> $LOG 2>&1  # the season awards' odds, once a day; before the lock, so a long transcription never costs a day
+python3 -I $O/award_odds.py >> $LOG 2>&1  # the season awards' odds, once a day, and again only while an award is missing; before the lock, so a long transcription never costs a day
 touch $P/.daily.wanted; trap 'rm -f $P/.daily.wanted' EXIT  # tells backfill chains to pause between batches so this run can take the lock
 # Runs every 3 h (his card Dec 22: new episodes answerable within a few hours). A backfill batch may hold the lock for up to ~40 min:
 # wait up to 75 min. If still held, skip QUIETLY (the next run is <3 h away) unless no run has succeeded for 12 h; then report FAILED so the watchdog alerts.

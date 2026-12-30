@@ -1122,9 +1122,14 @@
     "day": "2026-12-30",
     "words": "re organize the awards page UI a bit to be better and less a big table of text",
     "about": "the list, from Deanna's comments; then picked \"2 Posters\" (card)"
+   },
+   {
+    "day": "2026-12-30",
+    "words": "Yes, recheck when missing (card)",
+    "about": "his Mac reading ESPN again later in the day, up to 8 times"
    }
   ],
-   "next": "ESPN's list had no Defensive Player or Clutch Player odds on Dec 29: see whether they come back. The slide on his iPhone (his recording, Dec 29) showed names on top of each other and a line starting off the graph: fixed and tested on every frame. Look at it on his phone again.",
+   "next": "ESPN's list had no Defensive Player or Clutch Player odds on Dec 29 and 30, and no Coach on Dec 30 (read at 2:30 AM). The Mac now looks again while one is missing: see whether they come back by day. The slide on his iPhone (his recording, Dec 29) showed names on top of each other and a line starting off the graph: fixed and tested on every frame. Look at it on his phone again.",
    "alarm": "Watchdog key award_odds_late: two days without odds from the Mac",
    "files": [
     "src/awards.ts",
