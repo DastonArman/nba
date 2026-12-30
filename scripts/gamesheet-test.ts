@@ -34,11 +34,11 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   { const g = (h: number, a: number) => ({ state: "in", home: { ...live.home, score: h }, away: { ...live.away, score: a } }), E = { home: [], away: ["Hot three-point shooting"] }, t = (m: any, h = 74, a = 79) => topLines(g(h, a), E, null, m).head;
   { // the lead in two parts: they add up, sit right under the leader's heading, and keep their place before there is an estimate
     const w = live.why!, L = live.home.score > live.away.score ? "home" : "away", h = renderGame({ ...live, luck: { home: live.home.score - 9, away: live.away.score + 4, breaks: [] } }), s = splitOf({ ...live, luck: { home: live.home.score - 9, away: live.away.score + 4, breaks: [] } })!;
-    ok(s.making === 13 && s.fundamentals + s.making === live.home.score - live.away.score, "fundamentals and shot making add up to the margin");
-    ok(h.includes(`<div class="sec">${w.heads[L]}</div><button type="button" class="sp"`) && h.split('class="sp"').length === 2 && h.includes("+13 pts"), "the two boxes open Why X leads, once");
+    ok(s.luck === 13 && s.adjusted + s.luck === live.home.score - live.away.score, "the adjusted margin and the luck add up to the actual margin");
+    ok(h.includes(`<div class="sec">${w.heads[L]}</div><button type="button" class="sp"`) && h.split('class="sp"').length === 2 && h.includes("by 13 pts"), "the two margins open Why X leads, once");
     const other = L === "home" ? "away" : "home", flipped = { ...live, luck: { home: 90, away: 90, breaks: [] }, why: { ...w, rows: w.rows.filter((r) => r.side === other && r.tag !== "Fouls") } }, f = renderGame(flipped as LiveGame);
     ok(f.includes(`<div class="sec">${w.heads[L]}</div><button type="button" class="sp"`) && f.includes("Even"), "also when every reason is the other team's");
-    const soon = { ...live, period: 1, clock: "9:00", luck: null } as LiveGame; ok(renderGame(soon).split("Too soon").length >= 3 && !renderGame({ ...live, luck: null }).includes('class="sp"'), "too soon early, nothing when the estimate is off"); }
+    const soon = { ...live, period: 1, clock: "9:00", luck: null } as LiveGame; ok(renderGame(soon).split("Too soon").length >= 2 && !renderGame({ ...live, luck: null }).includes('class="sp"'), "too soon early, nothing when the estimate is off"); }
   { const g: any = { state: "in", home: { ...live.home, score: 80 }, away: { ...live.away, score: 70 } }, h = topLines(g, { home: ["Orlando going cold from three", "Better finishing at the rim"], away: [] }).head;
     ok(/thanks to better finishing at the rim and Orlando going cold from three$/.test(h), "a headline can't be read as the cold team finishing better at the rim: " + h);
     const why = fs.readFileSync("src/livewhy.ts", "utf8"); ok(!/shooting inside (the arc|and out)/.test(why), "a headline names the shots: at the rim, mid-range or threes"); }
