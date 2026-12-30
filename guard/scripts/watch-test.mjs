@@ -37,6 +37,7 @@ t += 4 * D; await site(mac); await backup(dayOf(t)); ok("one after a week", (awa
 await site(); await tick(); await site(mac); ok("fixed and broken again starts the 3 days again", (await tick()).length === 0);
 const face = { key: "face:ab", msg: "Face ID sign-in was just set up on an iPhone for Daston.", fix: "x" };
 await site([face]); m = await tick(); ok("a new way into an account is mailed at once", m.length === 1 && /Face ID/.test(m[0].subject), JSON.stringify(m));
+for (const [key, msg] of [["google:daston:1", "A Google account was just linked to Daston's sign-in"], ["code:ab", "Someone just signed in as Daston with a one-time code"], ["connected:ab", "An app was just connected"]]) { await site([{ key, msg, fix: "x" }]); m = await tick(); ok(`so is ${key.split(":")[0]}, and the one before isn't called fixed`, m.length === 1 && m[0].text.includes(msg) && !/Fixed since/.test(m[0].text), JSON.stringify(m)); }
 await site([{ key: "guessing", msg: "Someone is guessing passwords", fix: "x" }]); m = await tick(); ok("so is password guessing, and the sign-in isn't called fixed", m.length === 1 && !/Fixed since/.test(m[0].text), JSON.stringify(m));
 const money = [{ key: "spend_auto", msg: "Spending stop", fix: "x" }, { key: "mon:spend # is over", msg: "Daily monitor: spend 38 is over", fix: "x" }];
 await site(money); await tick(); t += 4 * D; await site(money); await backup(dayOf(t)); ok("a budget running low is never mailed", (await tick()).length === 0);
