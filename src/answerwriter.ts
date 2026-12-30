@@ -17,7 +17,7 @@ import { costOf, readChat, WRITERS, type Reply } from "./writers";
 
 export const PICK_MAX = 25;
 const pickMax = (pack: AnswerPack) => (pack.plan.deep ? 30 : PICK_MAX);
-const PICK_MIN = 5, PICK_MS = 25_000, QUICK_PICK_MS = 8_000, WRITE_MS = 50_000, RETRY_BEFORE_MS = 20_000, MAX_OUT = 8000;
+const PICK_MIN = 5, PICK_MS = 25_000, QUICK_PICK_MS = 4_000, WRITE_MS = 50_000, RETRY_BEFORE_MS = 20_000, MAX_OUT = 8000;
 
 const PICK_SYSTEM = `You choose the evidence for an NBA answer. Another writer will write the answer and will see only the passages you choose, plus the stats and notes. You do not write the answer.
 
