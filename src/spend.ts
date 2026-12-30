@@ -6,6 +6,7 @@
  * Money sits in three pots that can't use each other's: "home" (Daston's and Deanna's questions), "visitor" (everyone else's) and "auto" (everything nobody is waiting on).
  * The features' own smaller caps (pipeline, stories, brief, tests) still apply first.
  */
+import { noCredit, noteRefused, notePaid, onCredit } from "./credit";
 import type { Env } from "./ingest";
 
 export type Pot = "home" | "visitor" | "auto";
@@ -159,7 +160,11 @@ export function aiOf(env: Env): PaidAi | undefined {
       const b = await book(env, model, worstUsd(model, input));
       let r: any;
       try { r = await (opts === undefined ? ai.run(model, input) : ai.run(model, input, opts)); }
-      catch (e) { if (!/time|abort/i.test(String(e))) await settle(env, b, 0); throw e; } // an error isn't billed, but a timeout may be, so that keeps the booked amount
+      catch (e) {
+        if (onCredit(model) && noCredit(e)) await noteRefused(env, b.usd, e).catch((x) => { console.warn("empty credit not noted:", x); }); // the caller falls back or tries again as before
+        if (!/time|abort/i.test(String(e))) await settle(env, b, 0); throw e;
+      } // an error isn't billed, but a timeout may be, so that keeps the booked amount
+      if (onCredit(model)) await notePaid(env, b.usd).catch((x) => { console.warn("credit back not noted:", x); });
       if (r instanceof ReadableStream) return metered(env, b, r);
       await settle(env, b, usdOf(model, r?.usage));
       return r;

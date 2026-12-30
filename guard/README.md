@@ -18,7 +18,7 @@ Backs up every database each night, and mails when something breaks. It is its o
 
 `src/watch.ts`, every 10 minutes. Few emails, on purpose (Daston, Dec 29 2026: "Can I get less emails about the site btw? Most I archive immediately").
 
-- **Mailed at once:** the site is down, its database can't be read, its schedule stopped, someone is guessing passwords, an app was connected, Face ID was set up, a Google account was linked, a one-time code was used, or the morning check below stopped.
+- **Mailed at once:** the site is down, its database can't be read, its schedule stopped, the prepaid AI credit is used up (only Daston can add more), someone is guessing passwords, an app was connected, Face ID was set up, a Google account was linked, a one-time code was used, or the morning check below stopped.
 - **Everything else** goes into `kb_report` `guard:latest` (`open` problems and the last 7 days of `errors`). Claude reads it every morning at 9:10 ET, fixes what it can and writes `{"at": "..."}` to `guard:seen`. A problem still there after 3 days is mailed, then once a week.
 - **Never mailed:** a budget running low, a single error, a weekly "all well". The morning check going quiet for 3 days is what gets mailed instead.
 

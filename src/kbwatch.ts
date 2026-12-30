@@ -1,4 +1,5 @@
 import { awardsLate } from "./awards";
+import { creditCheck } from "./credit";
 import { pageTimes, slowPages } from "./phone";
 import { potRows, pots, potWarnings } from "./spend";
 import type { NamesCheck } from "./namelist";
@@ -227,6 +228,7 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
   const money = await pots(env, new Date(t * 1000));
   checks.spend = Object.fromEntries(potRows(money).map((p) => [p.pot, { today: p.today, month: p.spent, refused: p.refused }]));
   for (const w of potWarnings(money)) alerts.push({ key: `spend_${w.pot}`, msg: `Spending stop: ${w.msg}`, fix: "SELECT model, usd, calls, refused FROM spend_days for today shows what used it. If that is expected, it clears tomorrow (or next month); raising a limit in src/spend.ts needs Daston's OK." });
+  const credit = await creditCheck(env, new Date(t * 1000)); checks.credit = credit.state; alerts.push(...credit.alerts); // the prepaid credit GPT-6.1 Terra runs on
 
   // 13. pages that open slowly on his and her phones (src/phone.ts). Script errors there go straight to the guard
   const times = await pageTimes(env, t); checks.page_times = times; alerts.push(...slowPages(times));

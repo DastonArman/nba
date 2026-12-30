@@ -1,6 +1,7 @@
 /** The one spending stop (src/spend.ts): no paid call goes around it, and it stops under parallel calls, streams, batches, failures and a broken database. Run: npm run test:spend */
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
+import { creditCheck, noCredit } from "../src/credit";
 import { aiOf, book, etDay, LIMITS, paidFetch, payer, pots, potWarnings, settleBatch, SpendStop, usdOf, worstUsd } from "../src/spend";
 
 console.warn = () => undefined; // refusals are expected here
@@ -81,6 +82,26 @@ async function main() {
     const T = "openai/gpt-6.1-terra", ai = aiOf(payer(env, "home"))!, at = async () => (await pots(env)).home.spent; await ai.run(T, { max_completion_tokens: 8000 }); const a = await at(); ok(near(a, (1000 * 1.05 + 100 * 5.25) / 1e6), "a Cloudflare call is settled", a);
     mode = "err"; await ai.run(T, {}).catch(() => 0); ok(near(await at(), a), "a Cloudflare error is not charged"); mode = "slow"; await ai.run(T, { max_completion_tokens: 8000 }).catch(() => 0); ok(await at() > a + 0.04, "a timeout keeps the booked amount");
     ok(aiOf({ DB: env.DB } as any) === undefined, "no binding, no AI"); }
+
+  // 8b. the prepaid credit: a refusal is noted, a small call that still passes isn't "back", a top-up is counted once, and the warning comes days before
+  { const { env, db } = fakeEnv(), at = (d: string) => new Date(`2027-01-${d}T17:00:00Z`), T = "openai/gpt-6.1-terra", keys = async (d: string) => (await creditCheck(env, at(d))).alerts.map((a) => a.key).join();
+    const real2052 = "AiGatewayError: 2052: Insufficient unified billing balance for this request. Your available balance is $0.01. Add credits on the AI Gateway Cloudflare dashboard, or use your own provider key (BYOK).";
+    ok(noCredit(new Error(real2052)) && noCredit("2021: Insufficient balance; add money to your gateway or use BYOK") && !noCredit("2018: rate limited") && !noCredit("3040: capacity") && !noCredit("7005: failed"), "only an empty credit counts as one");
+    let mode = "ok"; env.AI = { run: async () => { if (mode === "out") throw new Error(real2052); if (mode === "busy") throw new Error("3040: capacity"); return { usage: { prompt_tokens: 1000, completion_tokens: 100 } }; } };
+    const ai = aiOf(env)!, big = { max_completion_tokens: 8000 }, small = { max_completion_tokens: 200 }, now = async () => (await creditCheck(env)).alerts.map((a) => a.key).join();
+    await ai.run(T, big); mode = "busy"; await ai.run(T, big).catch(() => 0); ok(await now() === "", "nothing refused, nothing known: quiet");
+    mode = "out"; const before = (await pots(env)).auto.spent; let threw = ""; for (let i = 0; i < 2; i++) await ai.run(T, big).catch((e) => { threw = String(e); }); ok(/2052/.test(threw) && near((await pots(env)).auto.spent, before), "the caller still gets the error, and pays nothing");
+    const a = (await creditCheck(env)).alerts; ok(a.length === 1 && a[0].key === "ai_credit_out" && /2 calls/.test(a[0].msg), "an empty credit is an alarm", a);
+    await ai.run("@cf/openai/gpt-oss-120b", big).catch(() => 0); ok(/2 calls/.test((await creditCheck(env)).alerts[0].msg), "Cloudflare's own models don't count");
+    mode = "ok"; await ai.run(T, small); ok(await now() === "ai_credit_out", "a small call on the last cents doesn't end it");
+    await ai.run(T, big); ok(await now() === "ai_credit_unknown", "a big one does, and then asks how much was bought", await now());
+    const put = (k: string, v: unknown) => db.prepare("INSERT OR REPLACE INTO kb_report VALUES (?, ?)").run(k, JSON.stringify(v)), sec = (d: string) => +at(d) / 1000;
+    db.exec("DELETE FROM spend_days; DELETE FROM kb_report"); put("credit:out", { first: sec("02"), at: sec("02"), n: 9, worst: 0.04, left: 0.01, back: null }); put("credit:left", { at: sec("02"), usd: 0.01, used: 0 });
+    ok(await keys("02") === "ai_credit_out", "still out"); put("credit:bought", { at: sec("03"), usd: 10 }); ok(await keys("03") === "", "told of a top-up: quiet, before any call has tried it");
+    for (const d of ["03", "04", "05", "06", "07", "08"]) await book(env, T, 1, at(d));
+    const s1 = (await creditCheck(env, at("05"))).state as any; const s2 = (await creditCheck(env, at("08"))).state as any; ok(near(s1.left, s2.left) && near(s2.left, 10.01 - 6 * 1.3), "bought credit is counted once, and what goes is taken off", s2);
+    ok(near(s2.a_day, 1.3) && await keys("08") === "ai_credit_low", "under four days left: a warning", s2); ok(/about 2 days/.test((await creditCheck(env, at("08"))).alerts[0].msg), "with how long it lasts", (await creditCheck(env, at("08"))).alerts[0].msg);
+    put("credit:bought", { at: sec("09"), usd: 20 }); ok(await keys("09") === "", "topped up again: quiet"); }
 
   // 9. batches
   { const { env } = fakeEnv(); reply(() => Response.json({ id: "b1" })); const req = { params: { model: HAIKU, max_tokens: 16000, messages: [] } };

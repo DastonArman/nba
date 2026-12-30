@@ -5,8 +5,8 @@ import { sha } from "./dump";
  *  At once: only what is urgent or a matter of who got in (URGENT). Everything else goes into kb_report guard:latest, which Claude reads and fixes every morning at 9:10 ET, and is mailed only when it is still broken after 3 days.
  *  Three sources: errors the Workers log (tail), the site's own checks (kb_report watch:latest), and what only an outsider can see: the site is down, its schedule stopped, a backup is late. */
 const WAIT_MS = 3 * 864e5, REPEAT_MS = 7 * 864e5, SEEN_MS = 7 * 864e5, H = 3600e3, SITE = "https://dastonarman.com/";
-const URGENT = /^(site_down|db_down|schedule_stopped|morning_silent|watch:(guessing$|(connected|face|google|code):))/;
-/** Never mailed: a budget running low stops by itself, and raising one is a card. */
+const URGENT = /^(site_down|db_down|schedule_stopped|morning_silent|watch:(guessing$|ai_credit_out$|(connected|face|google|code):))/;
+/** Never mailed: a budget running low stops by itself, and raising one is a card. The prepaid AI credit running out is the other thing (URGENT): nothing brings it back but Daston. */
 const NEVER = /^watch:(spend_|mon:spend )/;
 /** News about a sign-in, not something that gets fixed. */
 const NOTICE = /^watch:(connected|face|google|code):/;
