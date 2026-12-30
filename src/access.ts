@@ -7,6 +7,7 @@
  * - A note counts for 5 minutes, and not at all if that person signed out everywhere after it was made.
  * - `/admin` asks for a note of its own once `ACCESS_ADMIN_AUD` is set, beside the sign-in here: `adminOk`.
  * - Signing out on a browser that came in this way also ends Cloudflare's sign-in (`wayOut`), or the next tap would walk straight back in.
+ * - The Google button leads to a second door, `/login/google` (`FRIENDS`), which Cloudflare opens to anyone with a Google account: who comes in is decided here, by Google's own id and the invite, exactly as before (`callbackCf` in src/google.ts). It opens nothing private: when the email is Daston's or Deanna's, it only sends them on to `/login/cf`, where Cloudflare checks its list of two. Switch `jobs_settings` `access_google`: off, `try` (only a browser holding one of Daston's invites) or `on`; its door is `ACCESS_GOOGLE_AUD`. Nobody types an email.
  * The old ways in (src/homelink.ts, src/passkey.ts) stay until this one is proven on their iPhones.
  */
 import { knownHere, sha256Hex, startSession, userById, type UserId } from "./auth";
@@ -15,9 +16,9 @@ import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { readSigned } from "./signed";
 
-export const DOOR = "/login/cf";
+export const DOOR = "/login/cf", FRIENDS = "/login/google";
 const FRESH_S = 300, MARK = "__Host-cf", now = () => Math.floor(Date.now() / 1000);
-const mark = (v: string, age: number) => `${MARK}=${v}; Max-Age=${age}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+export const mark = (v: string, age: number) => `${MARK}=${v}; Max-Age=${age}; Path=/; HttpOnly; Secure; SameSite=Lax`;
 const team = (env: Env) => (/^[a-z0-9][a-z0-9-]{0,62}$/.test(env.ACCESS_TEAM ?? "") ? `https://${env.ACCESS_TEAM}.cloudflareaccess.com` : null);
 const AUD = /^[0-9a-f]{64}$/;
 
@@ -25,6 +26,12 @@ const AUD = /^[0-9a-f]{64}$/;
 export async function accessMode(env: Env): Promise<"off" | "try" | "on"> {
   if (!team(env) || !AUD.test(env.ACCESS_AUD ?? "")) return "off";
   const s = await getSetting(env, "access"); return s === "try" || s === "on" ? s : "off";
+}
+
+/** The Google button's way through Cloudflare: off, try or on. */
+export async function googleMode(env: Env): Promise<"off" | "try" | "on"> {
+  if (!team(env) || !AUD.test(env.ACCESS_GOOGLE_AUD ?? "")) return "off";
+  const s = await getSetting(env, "access_google"); return s === "try" || s === "on" ? s : "off";
 }
 
 /** Cloudflare's note on this request, checked in full: signature, our team, this door, its age, and that it is about a person. Throws on anything that isn't right. */
@@ -38,8 +45,18 @@ export async function readPass(req: Request, env: Env, aud: string | undefined, 
   if (typeof c.email !== "string" || !c.email.includes("@") || c.email.length > 320 || typeof c.sub !== "string" || !c.sub || c.common_name) throw new Error("names nobody"); // a program's key has no email
   return { email: c.email.trim().toLowerCase(), at: c.iat };
 }
+/** Who came through the Google button's door: the email on Cloudflare's note, and Google's own id and name, which the note leaves out and Cloudflare tells whoever holds it. Throws on anything that isn't right. */
+export async function readGoogle(req: Request, env: Env, fetcher: typeof fetch = fetch): Promise<{ email: string; sub: string; name: string }> {
+  const p = await readPass(req, env, env.ACCESS_GOOGLE_AUD, fetcher); if (p.at < now() - FRESH_S) throw new Error("made too long ago");
+  const r = await fetcher(`${team(env)}/cdn-cgi/access/get-identity`, { headers: { cookie: `CF_Authorization=${req.headers.get("cf-access-jwt-assertion")}` }, redirect: "manual", signal: AbortSignal.timeout(10_000) }); if (!r.ok) throw new Error(`Cloudflare didn't say who it is: ${r.status}`);
+  const c = (await r.json()) as { id?: unknown; name?: unknown; email?: unknown; idp?: { type?: unknown } } | null;
+  if (c?.idp?.type !== "google") throw new Error("not signed in with Google"); // any other id could be a number someone else has at Google
+  if (typeof c.email !== "string" || c.email.trim().toLowerCase() !== p.email) throw new Error("two different people");
+  if (typeof c.id !== "string" || !/^\d{5,255}$/.test(c.id)) throw new Error("without Google's id");
+  return { email: p.email, sub: c.id, name: typeof c.name === "string" ? c.name : "" };
+}
 /** Which of the two an email belongs to, or null. */
-async function whose(env: Env, email: string): Promise<UserId | null> {
+export async function whose(env: Env, email: string): Promise<UserId | null> {
   const raw = await getSetting(env, "access_people"), id = await sha256Hex(email);
   let list: Record<string, unknown> = {}; try { list = JSON.parse(raw); } catch { console.error("the list of who Cloudflare sign-in is for could not be read"); }
   return (list && typeof list === "object" && Object.hasOwn(list, id) && userById(String(list[id]))?.id) || null;

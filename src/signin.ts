@@ -110,11 +110,12 @@ export function signInPage(o: { pw?: boolean; err?: string; who?: string; out?: 
 }
 
 /** What we keep about a friend, in plain words. Google's sign-in needs a page like this that opens for everyone (read Dec 29 2026), so it doesn't wait for the accounts switch. Every line is checked against the code: change it when what we keep changes. No contact address, because that is Daston's to give. */
-export const privacyPage = () => page("Privacy", `${nav("none")}${back("/", "Back")}<h1>Privacy</h1>
+/** `cf`: signing in goes through Cloudflare (`googleMode` in src/access.ts), which keeps the email. */
+export const privacyPage = (cf = false) => page("Privacy", `${nav("none")}${back("/", "Back")}<h1>Privacy</h1>
 <p>Games, news and stats are open without an account. There are no ads.</p>
-<h2>If you sign in</h2><p>Google gives us your name and an ID, which we keep scrambled. We don’t ask for your email, and we never see your password.</p><p>We keep your questions, their answers and the games you mark. Daston can read the questions.</p>
+<h2>If you sign in</h2>${cf ? `<p>Google gives us your name and an ID, which we keep scrambled. Cloudflare runs the sign-in for us. It keeps your email, your name and a record of when you signed in. We don’t save your email, and we never see your password.</p>` : `<p>Google gives us your name and an ID, which we keep scrambled. We don’t ask for your email, and we never see your password.</p>`}<p>We keep your questions, their answers and the games you mark. Daston can read the questions.</p>
 <h2>Who else gets your questions</h2><p>Your questions go to OpenAI or Anthropic, whose AI writes the answers. Cloudflare runs the site.</p>
 <h2>Without an account</h2><p>A cookie with a random ID stays on your phone for up to 180 days. A question asked without an account is saved with that ID. We keep a scrambled network address for a short time, to stop abuse.</p>
 <h2>Deleting your account</h2><p>You can do it on your Account page. Your name, marks, questions and answers leave the site, and backup copies are gone within 6 months. If Daston removed you, you can’t sign in to do it, so ask him. Still waiting to be let in? “Take back your request” erases it.</p>
 <h2>Using the site</h2><p>It’s free, made by fans for friends, and not part of the NBA. Answers can be wrong.</p>
-<p class="sub">Last changed Dec 29, 2026</p>`, { link: `Privacy on ${NAME}` });
+<p class="sub">Last changed Dec ${cf ? 30 : 29}, 2026</p>`, { link: `Privacy on ${NAME}` });
