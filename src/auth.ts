@@ -54,24 +54,41 @@ export async function endSession(req: Request, env: Secrets, spent = 0): Promise
 }
 /** "iPhone" or "Mac", for the list of places someone is signed in. Only this word is kept: never an address, a place or the browser's full name. */
 export const deviceOf = (req: Request) => { const u = req.headers.get("user-agent") ?? ""; return ["iPhone", "iPad", "Android", "Mac", "Windows"].find((d) => u.includes(d)) ?? null; };
-/** What a sign-in rested on: the password's hash, or a Face ID key. */
-export type Proof = { hash: string } | { key: string };
+/** What someone showed to prove who they are: the password's hash, a Face ID key, their linked Google account (`since` = when that trip to Google began), or a one-time code. */
+export type Proof = { hash: string } | { key: string } | { google: string; since: number } | { code: string };
+/** The same proof as a condition inside the statement that saves something, so what ended a moment ago counts for nothing. `who` is that person's place in the statement, `at` the first free one. */
+export function still(p: Proof | undefined, who: string, at: number): { sql: string; args: (string | number)[] } {
+  if (!p) return { sql: "1", args: [] };
+  if ("hash" in p) return { sql: `EXISTS (SELECT 1 FROM chat_users WHERE id = ${who} AND hash = ?${at})`, args: [p.hash] };
+  if ("key" in p) return { sql: `EXISTS (SELECT 1 FROM passkeys WHERE who = ${who} AND id = ?${at})`, args: [p.key] };
+  if ("code" in p) return { sql: `EXISTS (SELECT 1 FROM home_codes WHERE who = ${who} AND id = ?${at} AND used = 1)`, args: [p.code] };
+  // a "sign out everywhere" while they were at Google ends that trip too
+  return { sql: `EXISTS (SELECT 1 FROM home_links WHERE who = ${who} AND sub_hash = ?${at}) AND NOT EXISTS (SELECT 1 FROM chat_users WHERE id = ${who} AND updated_at >= ?${at + 1})`, args: [p.google, p.since] };
+}
+const OFFER_S = 600;
 const FRIEND_PLACES = 20; // a friend's newest sign-ins that are kept
 /** Signs this browser in. Returns every cookie to set: the new one, and the ones that forget who was signed in before.
- *  With `proof`, only if that password or key still counts at that very moment, checked in the statement that saves it: null when it was changed or removed meanwhile. */
+ *  With `proof`, only if it still counts at that very moment, checked in the statement that saves it: null when it was changed or removed meanwhile.
+ *  After Google or a one-time code, this one sign-in may set up Face ID without anything more, once, for 10 minutes (`offerOf`). */
 export async function startSession(req: Request, env: Secrets, kind: Kind, who: string): Promise<string[]>;
 export async function startSession(req: Request, env: Secrets, kind: Kind, who: string, proof: Proof): Promise<string[] | null>;
 export async function startSession(req: Request, env: Secrets, kind: Kind, who: string, proof?: Proof): Promise<string[] | null> {
   if (kind === "home" && !userById(who)) throw new Error("unknown user");
   const forget = await endSession(req, env, now()), token = randomToken(), t = now(); await table(env);
-  const id = await sha256Hex(token), still = !proof ? "" : "hash" in proof ? " WHERE EXISTS (SELECT 1 FROM chat_users WHERE id = ?3 AND hash = ?7)" : " WHERE EXISTS (SELECT 1 FROM passkeys WHERE who = ?3 AND id = ?7)";
+  const id = await sha256Hex(token), so = still(proof, "?3", 7), offer = !!proof && ("google" in proof || "code" in proof); if (offer) await passkeyTables(env);
   const [made] = await env.DB.batch([
-    env.DB.prepare(`INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at, device) SELECT ?1,?2,?3,?4,?4,?5,?6${still}`).bind(id, kind, who, t, t + MAX_AGE, deviceOf(req), ...(proof ? ["hash" in proof ? proof.hash : proof.key] : [])),
+    env.DB.prepare(`INSERT INTO sessions (id, kind, who, made_at, seen_at, expires_at, device) SELECT ?1,?2,?3,?4,?4,?5,?6 WHERE ${so.sql}`).bind(id, kind, who, t, t + MAX_AGE, deviceOf(req), ...so.args),
     env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(t),
+    ...(offer ? [env.DB.prepare("INSERT INTO face_offers (id, who, until) SELECT id, who, ?2 FROM sessions WHERE id = ?1").bind(id, t + OFFER_S), env.DB.prepare("DELETE FROM face_offers WHERE until < ?").bind(t)] : []),
     ...(kind === "friend" ? [env.DB.prepare(`DELETE FROM sessions WHERE kind = 'friend' AND who = ?1 AND id NOT IN (SELECT id FROM sessions WHERE kind = 'friend' AND who = ?1 ORDER BY (id = ?2) DESC, seen_at DESC LIMIT ${FRIEND_PLACES})`).bind(who, id)] : []),
   ]);
   if (!made.meta.changes) return null;
   return [...forget.filter((c) => !c.startsWith(`${COOKIES[kind]}=`)), cookie(COOKIES[kind], token, MAX_AGE)];
+}
+/** This sign-in's id when it may set up Face ID without anything more, or null. */
+export async function offerOf(req: Request, env: Db, who: string): Promise<string | null> {
+  const t = tokenIn(req, "home"); if (!t) return null; await passkeyTables(env);
+  return (await env.DB.prepare("SELECT id FROM face_offers WHERE id = ? AND who = ? AND until > ?").bind(await sha256Hex(t), who, now()).first<{ id: string }>())?.id ?? null;
 }
 /** Ends every sign-in of one person, on every device. */
 export const endAll = async (env: Db, kind: Kind, who: string) => { await table(env); await env.DB.prepare("DELETE FROM sessions WHERE kind = ? AND who = ?").bind(kind, who).run(); };
@@ -134,7 +151,7 @@ export const friendOf = async (req: Request, env: Secrets) => (await session(req
 export async function renewed(req: Request, env: Secrets): Promise<string[]> {
   const s = (await session(req, env, "home")) ?? (await session(req, env, "friend"));
   if (!s || now() - s.seen < RENEW_AFTER) return [];
-  if (s.kind === "home") await env.DB.prepare("INSERT INTO auth_tries (at, who, net, ok) VALUES (?,?,?,1)").bind(now(), s.who, await network(req, env.SESSION_SECRET)).run(); // their network stays a known one, so a stranger's guesses can't keep them out of it (startTry)
+  if (s.kind === "home") await knownHere(req, env, s.who);
   if (!s.token) return startSession(req, env, "home", s.who);
   const r = await env.DB.prepare("UPDATE sessions SET seen_at = ?1, expires_at = ?2 WHERE id = ?3").bind(now(), now() + MAX_AGE, await sha256Hex(s.token)).run();
   return r.meta.changes ? [cookie(COOKIES[s.kind], s.token, MAX_AGE)] : [];
@@ -169,6 +186,8 @@ export async function network(req: Request, secret: string): Promise<string> {
   }
   return (await hmac(secret, `net:${ip}`)).slice(0, 24);
 }
+/** Someone who lives here was here: their network is a known one, so a stranger's guesses can't keep them out of it (startTry). */
+export const knownHere = async (req: Request, env: Secrets, who: string) => { await ensureUsers(env); await env.DB.prepare("INSERT INTO auth_tries (at, who, net, ok) VALUES (?,?,?,1)").bind(now(), who, await network(req, env.SESSION_SECRET)).run(); };
 /** Books one try BEFORE the password is checked, in one statement, so parallel guesses cannot slip past the limit.
  *  Also a total per person across all networks, which a network that signed in before (last 90 days) is exempt from. Null = refused. */
 export async function startTry(env: Db & { SESSION_SECRET: string }, req: Request, who: string): Promise<number | null> {
@@ -184,25 +203,48 @@ export const tryWorked = (env: Db, id: number) => env.DB.batch([
   env.DB.prepare("UPDATE auth_tries SET ok = 1 WHERE id = ?").bind(id),
   env.DB.prepare("DELETE FROM auth_tries WHERE at < ?").bind(Math.floor(Date.now() / 1000) - KEEP_S),
 ]);
-/** Face ID keys and the tries that lead to them (src/passkey.ts). Here because a new password has to end them. */
+/** Face ID keys (src/passkey.ts), and everything halfway: tries that lead to a key or a check, trips to Google to link an account (src/homelink.ts), offers to set up Face ID, one-time codes. Here because signing out everywhere has to end them all.
+ *  `about` is what one try is for: a check for one thing opens nothing else. The table `passkey_starts` from before Dec 30 2026 is no longer read. */
 export const passkeyTables = (env: Db) => once(env.DB, "passkeys", () => env.DB.batch([
   env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, ref TEXT NOT NULL UNIQUE, who TEXT NOT NULL, spki TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, device TEXT, made_at INTEGER NOT NULL, used_at INTEGER)"),
   env.DB.prepare("CREATE INDEX IF NOT EXISTS passkeys_who ON passkeys (who)"),
-  env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_starts (id TEXT PRIMARY KEY, challenge TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('in','add')), who TEXT, net TEXT NOT NULL, at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)"),
-  env.DB.prepare("CREATE INDEX IF NOT EXISTS passkey_starts_net ON passkey_starts (net, at)"),
-  env.DB.prepare("CREATE INDEX IF NOT EXISTS passkey_starts_at ON passkey_starts (at)"),
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS face_starts (id TEXT PRIMARY KEY, challenge TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('in','add','check')), about TEXT NOT NULL DEFAULT '', who TEXT, net TEXT NOT NULL, at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)"),
+  env.DB.prepare("CREATE INDEX IF NOT EXISTS face_starts_net ON face_starts (net, at)"),
+  env.DB.prepare("CREATE INDEX IF NOT EXISTS face_starts_at ON face_starts (at)"),
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS face_offers (id TEXT PRIMARY KEY, who TEXT NOT NULL, until INTEGER NOT NULL)"),
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS home_links (who TEXT PRIMARY KEY, sub_hash TEXT NOT NULL UNIQUE, made_at INTEGER NOT NULL, used_at INTEGER)"), // whose Google account opens this one (src/homelink.ts)
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS link_starts (id TEXT PRIMARY KEY, who TEXT NOT NULL, at INTEGER NOT NULL)"),
+  env.DB.prepare("CREATE TABLE IF NOT EXISTS home_codes (id TEXT PRIMARY KEY, who TEXT NOT NULL, made_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, used_at INTEGER)"),
 ]));
-/** Every Face ID key of one person, and any they are in the middle of adding. */
-export async function endPasskeys(env: Db, who: string): Promise<void> { await passkeyTables(env); await env.DB.batch([env.DB.prepare("DELETE FROM passkeys WHERE who = ?").bind(who), env.DB.prepare("DELETE FROM passkey_starts WHERE who = ?").bind(who)]); }
+/** What one person may be in the middle of with a key. Part of removing one, so what it had begun can't be finished. */
+export const HALFWAY = ["face_starts", "link_starts"].map((t) => `DELETE FROM ${t} WHERE who = ?1`);
+/** Every Face ID key of one person, and every way to a new one. */
+export async function endPasskeys(env: Db, who: string): Promise<void> { await passkeyTables(env); await env.DB.batch(["DELETE FROM passkeys WHERE who = ?1", "DELETE FROM face_offers WHERE who = ?1", "DELETE FROM home_codes WHERE who = ?1", ...HALFWAY].map((q) => env.DB.prepare(q).bind(who))); }
+/** Signs one person out of everything: Face ID keys, whatever is halfway, every sign-in, every connected app. What stays is the link to their Google account, which is how they come back in, and the password while there is one.
+ *  Keys go before sign-ins: a sign-in that is halfway needs its key to finish. */
+export async function endEverything(env: Db, uid: string): Promise<void> {
+  if (!userById(uid)) throw new Error("unknown user");
+  await ensureUsers(env); await env.DB.prepare("INSERT INTO chat_users (id, salt, hash, updated_at) VALUES (?1,'',?2,?3) ON CONFLICT (id) DO UPDATE SET updated_at = MAX(updated_at, excluded.updated_at)").bind(uid, STOPPED, now()).run();
+  await endPasskeys(env, uid); await endAll(env, "home", uid);
+  for (const q of ["UPDATE oauth_tokens SET revoked = 1 WHERE family IN (SELECT family FROM oauth_people WHERE who = ?)", "DELETE FROM oauth_codes WHERE used = 0 AND code_hash IN (SELECT family FROM oauth_people WHERE who = ?)"])
+    await env.DB.prepare(q).bind(uid).run().catch((e) => { if (!/no such table/.test(String(e))) throw e; });
+}
+/** What stands in place of a password's hash once it is stopped: no password can ever give it. The row itself must stay: its `updated_at` is what ends old sign-ins. */
+const STOPPED = "stopped";
+/** Whether this person still has a password. */
+export const passwordOn = async (env: Db, uid: string) => { await ensureUsers(env); return !!(await env.DB.prepare("SELECT 1 x FROM chat_users WHERE id = ? AND hash != ?").bind(uid, STOPPED).first()); };
+/** Ends one person's password for good, only when they can come in without it: a linked Google account that has signed them in, and `key`, the Face ID they just used. Their sign-ins and keys stay. False = not yet. */
+export async function stopPassword(env: Db, uid: string, key: string): Promise<boolean> {
+  await passkeyTables(env); await ensureUsers(env);
+  return (await env.DB.prepare("UPDATE chat_users SET salt = '', hash = ?2 WHERE id = ?1 AND hash != ?2 AND EXISTS (SELECT 1 FROM passkeys WHERE who = ?1 AND id = ?3) AND EXISTS (SELECT 1 FROM home_links WHERE who = ?1 AND used_at IS NOT NULL)").bind(uid, STOPPED, key).run()).meta.changes > 0;
+}
 export async function setPassword(env: Db, uid: string, pw: string): Promise<void> {
   if (!userById(uid)) throw new Error("unknown user");
   if (pw.length < 8 || pw.length > 200) throw new Error("password must be 8-200 characters");
   await ensureUsers(env);
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   await env.DB.prepare("INSERT OR REPLACE INTO chat_users (id, salt, hash, updated_at) VALUES (?,?,?,?)").bind(uid, salt, await pbkdf2(pw, salt), now()).run();
-  await endPasskeys(env, uid); await endAll(env, "home", uid); // whoever else had got in is out, a Face ID key they added included. Keys first: a sign-in that is halfway needs its key to finish
-  for (const q of ["UPDATE oauth_tokens SET revoked = 1 WHERE family IN (SELECT family FROM oauth_people WHERE who = ?)", "DELETE FROM oauth_codes WHERE used = 0 AND code_hash IN (SELECT family FROM oauth_people WHERE who = ?)"]) // and the apps they connected
-    await env.DB.prepare(q).bind(uid).run().catch((e) => { if (!/no such table/.test(String(e))) throw e; });
+  await endEverything(env, uid); // whoever else had got in is out, a Face ID key they added included
 }
 /** Checks one sign-in, on the sign-in page and where an app is connected. */
 export async function checkLogin(env: Secrets, req: Request, uid: string, pw: string): Promise<{ ok: true; hash: string } | { ok: false; reason: string }> {
@@ -214,4 +256,3 @@ export async function checkLogin(env: Secrets, req: Request, uid: string, pw: st
   await tryWorked(env, id);
   return { ok: true, hash: row.hash };
 }
-export const hasPassword = async (env: Db, uid: string) => { await ensureUsers(env); return !!(await env.DB.prepare("SELECT 1 x FROM chat_users WHERE id = ?").bind(uid).first()); };

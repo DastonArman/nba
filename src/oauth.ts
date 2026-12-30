@@ -1,6 +1,7 @@
-import { USERS, checkLogin, randomToken, safeEqual, sessionUser, sha256Hex, userById } from "./auth";
+import { USERS, checkLogin, passwordOn, randomToken, safeEqual, sessionUser, sha256Hex, still, userById, type Proof } from "./auth";
 import type { Env } from "./ingest";
 import { once } from "./once";
+import { bodyOf, FACE_JS, faceAsk, faceCheck, faceName, faceOffered } from "./passkey";
 import { esc, page } from "./ui";
 
 /** OAuth 2.1 authorization server for the MCP endpoint: DCR (RFC 7591), PKCE S256 only, refresh rotation.
@@ -80,15 +81,21 @@ async function validateAuth(env: Env, p: URLSearchParams | FormData, origin: str
   return { ok: { client_id: g("client_id"), redirect_uri: g("redirect_uri"), code_challenge: g("code_challenge"), state: g("state"), resource }, name: client.client_name };
 }
 
-/** Who a connection belongs to: whoever gave their password when they pressed Allow. One from before Dec 29 2026 belongs to nobody and stays read only. */
+/** Who a connection belongs to: whoever proved it was them when they pressed Allow. One from before Dec 29 2026 belongs to nobody and stays read only. */
 const ensurePeople = (env: Env) => once(env.DB, "oauth_people", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS oauth_people (family TEXT PRIMARY KEY, who TEXT NOT NULL)").run().then(() => env.DB.prepare("ALTER TABLE oauth_people ADD COLUMN at INTEGER").run()).catch((e) => { if (!/duplicate column/.test(String(e))) throw e; }));
 
-function consentPage(a: AuthReq, name: string, err = "", person = ""): Response {
+/** What the Face ID on this page is for: this app, this address, this one request. An answer made for one opens no other. */
+const askFor = async (a: AuthReq) => `app:${await sha256Hex(JSON.stringify([a.client_id, a.redirect_uri, a.code_challenge, a.resource]))}`;
+
+async function consentPage(req: Request, env: Env, a: AuthReq, name: string, err = "", person = ""): Promise<Response> {
+  const [face, ...pw] = await Promise.all([faceOffered(env, new URL(req.url)), ...USERS.map((u) => passwordOn(env, u.id))]), who = USERS.filter((_, i) => pw[i]), it = faceName(req), first = who.find((u) => u.name === person) ?? who[0];
   const hid = Object.entries({ ...a, response_type: "code", code_challenge_method: "S256" }).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("");
   const r = page("Connect", `<h1>Connect to your NBA library</h1><p class="sub">“${esc(name)}” is asking for read access to your NBA library (search and source status). It can also mark today’s games as worth watching, in your name. It cannot change anything else.</p>
 <form method="post" action="/oauth/authorize" class="s" style="flex-direction:column;align-items:stretch">${hid}
-<div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${u.name === (person || USERS[0].name) ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" autocomplete="current-password" autofocus required>
-<div style="display:flex;gap:8px"><button name="decision" value="allow">Allow</button><button name="decision" value="deny" formnovalidate style="background:transparent;color:inherit;border:1px solid var(--line)">Deny</button></div></form>${err ? `<p class="warn">${esc(err)}</p>` : ""}`);
+${face ? `<input type="hidden" name="face"><button type="button" id="fa" hidden>Allow with ${it}</button><p class="warn" id="fas" role="status" hidden></p>` : ""}
+${who.length ? `<div id="pw" style="display:flex;flex-direction:column;gap:8px"><div class="pick">${who.map((u) => `<label><input type="radio" name="user" value="${u.id}" ${u === first ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" autocomplete="current-password"${face ? "" : " autofocus"} required><button name="decision" value="allow">Allow</button></div>` : face ? "" : `<p class="warn">Set up Face ID on your Account page first.</p>`}
+<button name="decision" value="deny" formnovalidate style="background:transparent;color:inherit;border:1px solid var(--line)">Deny</button></form>${err ? `<p class="warn">${esc(err)}</p>` : ""}`,
+    face ? { script: `${FACE_JS}{const b=document.getElementById("fa"),s=document.getElementById("fas"),f=b.form;if(face.can){b.hidden=false;b.addEventListener("click",async()=>{b.disabled=true;s.hidden=true;const a=await face.prove(Object.fromEntries([...new FormData(f)].filter(([k])=>k!=="pw"&&k!=="user"&&k!=="face")),"/oauth/face");if(a&&typeof a==="object"){f.elements.face.value=JSON.stringify(a);const d=document.createElement("input");d.type="hidden";d.name="decision";d.value="allow";f.append(d);f.submit();return}s.textContent=a||"";s.hidden=!a;b.disabled=false})}}` } : {});
   r.headers.set("content-security-policy", r.headers.get("content-security-policy")!.replace(" form-action 'self';", "")); // Allow ends at Claude's address, and may pass through others of theirs on the way
   return r;
 }
@@ -98,7 +105,7 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
   if (req.method === "GET") {
     const v = await validateAuth(env, url.searchParams, origin);
     if ("err" in v) return page("Cannot connect", `<h1>Cannot connect</h1><p class="warn">${esc(v.err)}</p>`);
-    const u = await sessionUser(req, env); return consentPage(v.ok, v.name, "", u?.name);
+    const u = await sessionUser(req, env); return consentPage(req, env, v.ok, v.name, "", u?.name);
   }
   const form = await req.formData().catch(() => null); if (!form) return new Response("bad request", { status: 400 });
   const v = await validateAuth(env, form, origin);
@@ -111,15 +118,29 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
     return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
   };
   if (form.get("decision") !== "allow") return back({ error: "access_denied" });
-  // always the password, signed in or not: anyone can register an app called "Claude" and send a link, and one tap must not be enough
-  const uid = String(form.get("user") ?? ""), r = await checkLogin(env, req, uid, String(form.get("pw") ?? "")), person = userById(uid);
-  if (!r.ok) return consentPage(v.ok, v.name, r.reason, person?.name);
+  // always proof, signed in or not: anyone can register an app called "Claude" and send a link, and one tap must not be enough
+  const shown = String(form.get("face") ?? ""); let uid: string, proof: Proof;
+  if (shown) {
+    const k = await faceCheck(req, env, url, shown.length < 20_000 ? jsonOr(shown) : null, null, await askFor(v.ok)); if (!k) return consentPage(req, env, v.ok, v.name, "That didn’t work. Try again.");
+    uid = k.who; proof = k.proof;
+  } else {
+    uid = String(form.get("user") ?? ""); const r = await checkLogin(env, req, uid, String(form.get("pw") ?? "")); if (!r.ok) return consentPage(req, env, v.ok, v.name, r.reason, userById(uid)?.name);
+    proof = { hash: r.hash };
+  }
+  const person = userById(uid)!, so = still(proof, "?7", 8);
   const code = randomToken();
-  if (person) { await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who, at) VALUES (?,?,?)").bind(await sha256Hex(code), person.id, Math.floor(Date.now() / 1000)).run(); }
-  const saved = await env.DB.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM chat_users WHERE id = ? AND hash = ?)")
-    .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL, uid, r.hash).run();
-  if (!saved.meta.changes) return consentPage(v.ok, v.name, "Wrong name or password.", person?.name); // the password was changed that very moment
+  await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who, at) VALUES (?,?,?)").bind(await sha256Hex(code), person.id, Math.floor(Date.now() / 1000)).run();
+  const saved = await env.DB.prepare(`INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE ${so.sql}`)
+    .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL, uid, ...so.args).run();
+  if (!saved.meta.changes) return consentPage(req, env, v.ok, v.name, "That didn’t work. Try again.", person.name); // the password or key ended that very moment
   return back({ code });
+}
+
+const jsonOr = (s: string): unknown => { try { return JSON.parse(s); } catch { return null; } };
+/** Begins the Face ID check on the page above. */
+async function face(req: Request, env: Env, url: URL): Promise<Response> {
+  const d = await bodyOf(req), p = new URLSearchParams(Object.entries(d).filter((x): x is [string, string] => typeof x[1] === "string")), v = await validateAuth(env, p, url.origin);
+  return "err" in v ? Response.json({ error: v.err }, { status: 400, headers: { "cache-control": "no-store" } }) : faceAsk(req, env, url, null, await askFor(v.ok));
 }
 
 /** The apps one person connected and can still use the library, newest first. `at` is the day it was connected, `used` the last day it renewed itself. */
@@ -188,6 +209,7 @@ export async function oauthRoutes(req: Request, env: Env): Promise<Response | nu
   if (p === "/.well-known/oauth-authorization-server" || p === "/.well-known/oauth-authorization-server/mcp" || p === "/.well-known/openid-configuration")
     return json(asMetadata(origin), 200, { "cache-control": "public, max-age=300" });
   if (p === "/oauth/register" && req.method === "POST") return register(req, env);
+  if (p === "/oauth/face" && req.method === "POST") return face(req, env, url);
   if (p === "/oauth/authorize" && (req.method === "GET" || req.method === "POST")) return authorize(req, env, origin);
   if (p === "/oauth/token" && req.method === "POST") return token(req, env, origin);
   return null;

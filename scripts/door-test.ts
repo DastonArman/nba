@@ -8,7 +8,7 @@ console.warn = () => undefined;
 const S = "https://dastonarman.com", from = (path: string, method = "POST", h: Record<string, string> = {}, at = S) => { const u = new URL(at + path); return crossSite(new Request(u, { method, headers: h }), u); };
 async function main() {
   // another website asking on someone's behalf
-  for (const p of ["/api/chat", "/api/taps", "/login", "/account/password", "/admin/visitors", "/api/live/ask", "/api/alerts", "/api/phone", "/api/visitor/check", "/oauth/authorize"]) {
+  for (const p of ["/api/chat", "/api/taps", "/login", "/account/password", "/admin/visitors", "/api/live/ask", "/api/alerts", "/api/phone", "/api/visitor/check", "/oauth/authorize", "/oauth/face", "/account/google", "/account/check", "/account/everywhere", "/account/password/stop", "/login/code"]) {
     ok(from(p, "POST", { "sec-fetch-site": "cross-site" }) && from(p, "POST", { "sec-fetch-site": "same-site" }) && from(p, "POST", { origin: "https://evil.example" }) && from(p, "POST", { origin: "null" }) && from(p, "POST", { "sec-fetch-site": "cross-site", origin: S }), `${p}: refused from another site`);
     ok(!from(p, "POST", { "sec-fetch-site": "same-origin", origin: S }) && !from(p, "POST", { origin: S }), `${p}: fine from our own page, in a new browser and an old one`);
   }
@@ -40,7 +40,7 @@ async function main() {
   ok(!seal(new Response("", { headers: { "content-type": "text/javascript" } }), new URL(S + "/sw.js"), null).headers.has("content-security-policy"), "the no-signal worker keeps its own rules");
   ok(!seal(new Response(""), new URL("http://localhost/"), null).headers.has("strict-transport-security"), "not on a local copy");
   // connecting an app ends at Claude's address, so that one page has no rule about where its form may go
-  { const db = { prepare: () => ({ bind: () => ({ first: async () => ({ client_name: "<b>x", redirect_uris: '["https://claude.ai/api/mcp/auth_callback"]' }) }) }) }, q = new URLSearchParams({ client_id: "c", redirect_uri: "https://claude.ai/api/mcp/auth_callback", code_challenge: "a".repeat(43) });
+  { const first = async () => ({ client_name: "<b>x", redirect_uris: '["https://claude.ai/api/mcp/auth_callback"]' }), db = { batch: async () => [], prepare: () => ({ first, bind: () => ({ first }) }) }, q = new URLSearchParams({ client_id: "c", redirect_uri: "https://claude.ai/api/mcp/auth_callback", code_challenge: "a".repeat(43) });
     const r = (await oauthRoutes(new Request(`${S}/oauth/authorize?${q}`), { DB: db, SESSION_SECRET: "s" } as any))!, c = r.headers.get("content-security-policy")!, t = await r.text(); ok(!c.includes("form-action") && c.includes("frame-ancestors 'none'") && t.includes("&lt;b&gt;x") && t.includes('name="user"') && !seal(new Response("", { headers: { "content-type": "text/html" } }), new URL(`${S}/oauth/authorize`), null).headers.has("cross-origin-opener-policy"), "the page that connects an app", c); }
 }
 main().then(() => { console.log(bad ? `${bad} of ${n} failed` : `door: ${n} checks passed`); process.exit(bad ? 1 : 0); }, (e) => { console.error(e); process.exit(1); });

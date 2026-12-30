@@ -3,11 +3,12 @@
  * Every change is a POST and asks who is signed in, never the form. Nothing here is reachable without a sign-in: src/index.ts sends the two of them, src/visitor.ts a friend.
  */
 import { ALERT_CSS, alertPanel } from "./alerts";
-import { checkLogin, endOne, endOthers, endSession, setPassword, signIns, startSession, TOO_MANY, USERS, userById, type SignIn } from "./auth";
+import { checkLogin, endEverything, endOne, endOthers, endSession, passwordOn, setPassword, signIns, startSession, stopPassword, TOO_MANY, USERS, userById, type SignIn } from "./auth";
+import { googleReady, start } from "./google";
 import type { Env } from "./ingest";
 import { appsOf, disconnect, type App } from "./oauth";
 import { block, erase, everyone, friendsPages, letIn, linkPath, makeLink, openLinks, personById, questionsOf, SEATS, stopLink, waiting, type Friend, type Link, type Person } from "./people";
-import { FACE_JS, faceAccount, faceName, faceSite, facesOf, type Passkey } from "./passkey";
+import { bodyOf, FACE_JS, faceAccount, faceAsk, faceCheck, faceName, faceSite, facesOf, proven, type Passkey } from "./passkey";
 import { WIDE_CSS } from "./signin";
 import { back, emptyPage, esc, nav, page } from "./ui";
 
@@ -104,11 +105,24 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
   }
   if (path === "/account/alerts" && !posting) { const a = await alertPanel(env); return a ? show("Alerts on this phone", "/account", a.html, { css: ALERT_CSS, script: a.script }) : NOT(); }
   if (path.startsWith("/account/face")) { if (posting) return (await faceAccount(req, env, url, me)) ?? NOT(); return path === "/account/face" && faceSite(env, url) ? faceHtml(faceName(req), me.id, await facesOf(env, me.id)) : NOT(); }
+  // Proof for one thing, then the thing: `about` is what the Face ID is asked for, and it opens nothing else
+  if (path === "/account/check" && posting) { const about = (await bodyOf(req)).about; return about === "add" || about === "link" || about === "nopw" ? faceAsk(req, env, url, me.id, about) : new Response("bad request", { status: 400 }); }
+  if (path === "/account/google" && posting) {
+    if (!googleReady(env, url)) return NOT();
+    const d = await bodyOf(req), keys = await facesOf(env, me.id), no = (error: string, status = 403) => Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
+    if (keys.length && !d.face) return no("Use Face ID for this."); // whoever knows only the password can't tie their own Google account to this one
+    const p = await proven(req, env, url, me.id, d, "link"); if ("error" in p) return no(p.error);
+    const s = await start(req, env, url, { back: "/account" }, { who: me.id, proof: p.proof }); if (!s) return no("Too many tries. Wait 10 minutes.", 429);
+    return Response.json({ to: s.to }, { headers: [["cache-control", "no-store"], ["set-cookie", s.cookie]] });
+  }
+  if (path === "/account/password/stop" && posting) { const p = await faceCheck(req, env, url, (await bodyOf(req)).face, me.id, "nopw"), ok = !!p && (await stopPassword(env, me.id, p.proof.key)); return Response.json(ok ? { ok } : { error: "Not yet. Sign in once with Google and once with Face ID first." }, { status: ok ? 200 : 403, headers: { "cache-control": "no-store" } }); }
+  if (path === "/account/everywhere" && posting) { const cookies = await endSession(req, env); await endEverything(env, me.id); return to("/login", cookies); } // asks for no proof: whoever does it only ends things
   if (path === "/account/password") {
     const other = boss ? USERS.find((u) => u.id !== me.id) ?? null : null;
     if (!posting) { const t = url.searchParams.get("for") === other?.id && other ? other : me; return passwordHtml(me.id, t, t === me ? other : null); }
     const f = await formOf(req), target = userById(f.get("for") ?? ""), pw = f.get("pw") ?? "", json = (req.headers.get("accept") ?? "").includes("application/json");
     if (!target || (target.id !== me.id && !boss)) return new Response("forbidden", { status: 403 });
+    if (!(await passwordOn(env, target.id))) return new Response("forbidden", { status: 403 }); // stopped for good: a new one would be a way in nobody needs
     const say = (ok: boolean, text: string, cookies: string[] = []) => { const r = json ? Response.json({ ok, text }, { status: ok ? 200 : 400, headers: { "cache-control": "no-store" } }) : passwordHtml(me.id, target, target.id === me.id ? other : null, { ok, text }); for (const c of cookies) r.headers.append("set-cookie", c); return r; };
     if (pw.length < 8) return say(false, SHORT); if (pw.length > 200) return say(false, LONG);
     const mine = await checkLogin(env, req, me.id, f.get("now") ?? ""); // an unlocked phone is not enough to take the account over
