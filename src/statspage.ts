@@ -30,7 +30,7 @@ import { RANK_CSS, RANK_JS, rankLists } from "./ranklists";
 import { shortName, shortNames } from "./shortnames";
 import { readNow, type TeamsNow } from "./teamsnow";
 import { readTitleOdds, type TitleOdds } from "./titleodds";
-import { back, emptyPage, esc, ICON, nav, opens, page } from "./ui";
+import { back, emptyPage, esc, goRows, ICON, nav, opens, page, tapNote } from "./ui";
 
 const KEY = "stats:people", PEOPLE_V = 3, HOUR = 3600_000;
 /**
@@ -124,7 +124,7 @@ function teamsPart(d: Awaited<ReturnType<typeof readRankings>>, now: TeamsNow | 
   if (!d?.teams.length) return { html: `<p>No rankings yet. They start once every team has played ten games, and fill in by themselves.</p>`, reads: {} };
   const T = d.teams.filter((t): t is Mapped => t.off !== null && t.def !== null && typeof t.o === "number" && typeof t.d === "number"), whole = T.length === 30;
   const reads = whole ? Object.fromEntries(T.map((t) => [t.abbr, readOf(t)])) : {};
-  const map = whole ? `<p class="ms" id="ms" aria-live="polite">${readOf(T[0])}</p><div class="mp" id="mp">${STRIP_WIDTHS.map((w) => drawMap(T, w, T[0].abbr)).join("")}</div><p class="sub mk">Points per 100 possessions${d.statsAsOf ? `, through ${day(new Date(Date.parse(d.statsAsOf) - 86400_000).toISOString().slice(0, 10))}` : ""}. A square is 5 points. Tap a team to read it.</p>` : "";
+  const map = whole ? `<p class="ms" id="ms" aria-live="polite">${readOf(T[0])}</p><div class="mp" id="mp">${STRIP_WIDTHS.map((w) => drawMap(T, w, T[0].abbr)).join("")}</div><div class="mk">${tapNote(`Points per 100 possessions${d.statsAsOf ? `, through ${day(new Date(Date.parse(d.statsAsOf) - 86400_000).toISOString().slice(0, 10))}` : ""}`, "The map", "A square is 5 points each way. Tap a team to read its numbers.")}</div>` : "";
   return { reads, html: map + rankLists(d, now, odds) };
 }
 function playersPart(p: People | null, teamOf: (abbr: string) => { name: string; color: string }): string {
@@ -133,7 +133,7 @@ function playersPart(p: People | null, teamOf: (abbr: string) => { name: string;
   const row = (b: Best) => { const t = teamOf(b.abbr), nick = short.get(b.name) ?? b.name; return `<li data-o="${b.place}" data-t="${esc(b.abbr)}" data-k="${keyOf(b.name, b.abbr)}"><a href="${playerHref(b.espn)}"><i class="rk">${b.place[0]}</i>${poster({ pid: b.pid, team: b.team }, 36, true, true)}<span><b>${esc(nick)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => valueMark(signed(v), b.place[i], p.of)).join("")}</a></li>`; };
   // someone typed who isn't in the list: he is on a roster but hasn't played enough. He gets a line that says so and opens his page, instead of "nobody"
   const ranked = new Set(p.best.map((b) => b.espn)), rest = p.players.filter(([espn]) => !ranked.has(espn)).map(([espn, name, abbr]) => { const t = teamOf(abbr); return `<li data-t="${esc(abbr)}" data-k="${keyOf(name, abbr)}"><a href="${playerHref(espn)}"><i class="rk"></i><span><b>${esc(name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><small class="few">Too few minutes</small></a></li>`; }).join("");
-  return `${findBar(p.teams.map(([abbr]) => ({ abbr, ...teamOf(abbr) })))}<p class="sub bh">${opens("mw", "EPM", METRIC.epm[0], `<p>${esc(METRIC.epm[1])}</p><p>${esc(METRIC.oepm[0])} counts only offense, ${esc(METRIC.depm[0])} only defense.</p>`)} from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}: points he adds per 100 possessions. Orange is high among players with regular minutes, blue is low.</p>
+  return `${findBar(p.teams.map(([abbr]) => ({ abbr, ...teamOf(abbr) })))}<p class="sub bh">${opens("mw", "EPM", METRIC.epm[0], `<p>${esc(METRIC.epm[1])}</p><p>${esc(METRIC.oepm[0])} counts only offense, ${esc(METRIC.depm[0])} only defense.</p><p>Orange is high among players with regular minutes, blue is low.</p>`)} from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}</p>
 <div class="bs" id="bs" role="group" aria-label="Sort by">${[METRIC.epm, METRIC.oepm, METRIC.depm].map(([n], i) => `<button type="button" aria-pressed="${!i}">${n}</button>`).join("")}</div>
 <ol class="bps" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><template id="bn">${rest}</template><p id="bz" aria-live="polite" hidden>Nobody by that name. Try a last name.</p><i id="be"></i>`;
 }
@@ -150,9 +150,9 @@ ${DOT_CSS}
 @media(max-width:374px){.tl{padding:12px 12px 14px}.tl h2{letter-spacing:-.045em}.tm .fs svg{width:49px;height:49px}.tm .fs svg+svg{margin-left:-11px}}`;
 const VIEW_CSS = `${DOT_CSS}
 ${MARK_CSS}
-.ms{margin:0 0 8px;min-height:56px}.ms a{display:inline-block;text-decoration:none;font-size:18px;line-height:26px}.ms a b:after{content:" ›";color:var(--mut);font-weight:400}.ms span{display:block;white-space:nowrap;color:var(--mut);font-size:16px}.ms .pl{margin:0 4px 0 8px}.ms span .pl:first-child{margin-left:0}.mk{font-size:14px;margin:8px 0 0}
+.ms{margin:0 0 8px;min-height:56px}.ms a{display:inline-block;text-decoration:none;font-size:18px;line-height:26px}.ms a b:after{content:" ›";color:var(--mut);font-weight:400}.ms span{display:block;white-space:nowrap;color:var(--mut);font-size:16px}.ms .pl{margin:0 4px 0 8px}.ms span .pl:first-child{margin-left:0}.mk{margin:2px 0 0}
 .hr{display:flex;align-items:baseline;gap:10px;margin:28px 0 6px}.hr h2{margin:0}.hr span{color:var(--mut);font-size:16px}
-.ft{font-size:14px;margin-top:16px}.bh{font-size:14px;margin:0 0 6px}
+.ft{margin-top:6px}.bh{font-size:14px;margin:0 0 6px}
 .bps a:active{opacity:.55}.bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:18px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
 .bps a{gap:7px}.rk{font-style:normal;flex:none;min-width:30px;white-space:nowrap;letter-spacing:-.03em;color:var(--mut);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.bps a>em{flex:none;width:46px;box-sizing:border-box;padding:6px 0;border-radius:7px;text-align:center;font-size:16px;font-weight:700;line-height:1.1}.bps a>em+em{margin-left:-3px}
 .bs{display:flex;justify-content:flex-end}.mw{all:unset;cursor:pointer;color:var(--fg);font-weight:600;padding:12px 6px 12px 0;margin:-12px -6px -12px 0}.mw:active{opacity:.55}.mw:focus-visible{outline:2px solid var(--fg)}.bs button{all:unset;box-sizing:border-box;width:50px;height:44px;line-height:1.2;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{width:58px}.bs{margin-right:-2px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
@@ -223,7 +223,7 @@ export const statsPage = async (env: Env, now = new Date()): Promise<Response> =
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
 export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null): Response => { const t = teamsPart(d, now, odds); return view("teams", t.html, VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
 export const playersHtml = (d: Ranked, p: People | null): Response => view("players", playersPart(p, teamsOf(d, p)), VIEW_CSS + LIST_FIND_CSS + PLAYERS_CSS, PLAYERS_JS, "Everyone with regular minutes, on offense and on defense");
-export const awardsHtml = (a: Awards | null): Response => (a ? view("awards", awardList(a), AWARD_CSS, "", "Who is favored for each award") : emptyPage("Awards", `${nav("stats")}<h1>No award odds yet</h1><p class="sub">They come back with the season. See the rest in <a href="/stats">Stats</a>.</p>`));
+export const awardsHtml = (a: Awards | null): Response => (a ? view("awards", awardList(a), AWARD_CSS, "", "Who is favored for each award") : emptyPage("Awards", `${nav("stats")}<h1>No award odds yet</h1><p class="sub">They come back with the season.</p>${goRows(["/stats", "Stats"])}`));
 export async function viewPage(env: Env, v: string, now = new Date()): Promise<Response> {
   if (v === "teams") { const [d, men, odds] = await Promise.all([readRankings(env, now), readNow(env, now), readTitleOdds(env, now)]); return teamsHtml(d, men, odds); }
   if (v === "players") { const [d, p] = await Promise.all([readRankings(env, now), readPeople(env, now)]); return playersHtml(d, p); }

@@ -28,7 +28,7 @@ import { lastNight, STORY_CSS } from "../src/gamestoryview";
 import { bestTonight, STATS } from "../src/bestfive";
 import type { Pick, Today } from "../src/picks";
 import { FONT_PATH, fontFile } from "../src/font";
-import { nav, page } from "../src/ui";
+import { emptyPage, goRows, nav, page } from "../src/ui";
 import { chanceOf, chanceRow } from "../src/winchance";
 import { invited, withSignIn } from "../src/signin";
 import { postersOf, withWelcome } from "../src/welcome";
@@ -103,6 +103,7 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
     home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston", null, "", days(NIGHTS[0])), last, "2026-12-27"), homevisitor: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, null, "", days(NIGHTS[0])), last, "2026-12-27"), homeday: await homeHtml(aheadDay(2), last, "2026-12-27"), homequiet: await homeHtml(aheadDay(4), last, "2026-12-27"),
     pre: before(["GS", "Warriors", "#c48a10"], ["PHX", "Suns", "#29127a"]), predoubt: before(["MEM", "Grizzlies", "#5d76a9"], ["SA", "Spurs", "#0c1220"]), prenone: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"]),
     finished: game(done, renderRead(read, done), "", planHtml(PLAN.jazz, done)), live: game(live, renderRead(read, done), askBox(factsOf(inputs.espn, live, new Map())), planHtml(PLAN.jazz, live)), christmas: game(xmas, "", "", planHtml(PLAN.spurs, xmas)),
+    gone: emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>${goRows(["/", "Tonight’s games"], ["/ask", "Ask a question"])}`),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, startFrom(askFixture()), [{ qid: 3, question: "Why did the rockets lose today" }, { qid: 2, question: "why did the rockets lose today?" }, { qid: 1, question: "how have the rockets changed this season?" }]), answer: questionPage([run], budget, "Daston"), history: historyPage([{ qid: 1, user_id: "daston", question: "Who are the best three-point shooters off the dribble this season, and who is open the most?", at: 1798300000, model: "terra", status: "ok", snip: "**Curry, by a distance.** Shows agree on him first.\n\n1. **Stephen Curry** makes more of them than anyone\n2. The next name is much closer to the pack, and Coope" }, { qid: 2, user_id: "deanna", question: "Why did the Rockets lose?", at: 1798290000, model: "terra", status: "ok", snip: "They missed open threes." }, { qid: 3, user_id: "daston", question: "Is Flagg an All-Star?", at: 1798280000, model: "terra", status: "running", snip: null }], "", null),
     brief: page("Brief", `${nav("news")}${renderBrief({ cover: { pid: 183, team: "10" }, headline: "One idea", call: words, rows: [line("Why")], graph: { title: "Bane on threes", sub: shotSub("2026-12-26"), shots: JSON.parse(fs.readFileSync("scripts/fixtures/shot-maps-dec26.json", "utf8"))[0].map }, also: [line("Also")], trade: null, quietFrom: null, sources: [{ show: "A Show", date: "2026-12-20" }] as any, asOf: "2026-12-22" }, "2026-12-23")}`, { css: BRIEF_CSS + lionCss({ pid: 183, team: "10" }) + STRIP_CSS + SHOT_CSS }),
   };

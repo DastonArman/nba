@@ -133,6 +133,8 @@ export const page = (title: string, inner: string, extra: { script?: string; css
 };
 
 /** A page with nothing on it (no such page, no games that night): the words say what to do next, and Lion is asleep under them. */
+/** Where to go from a page with nothing on it: rows to tap, never links inside the sentence. */
+export const goRows = (...rows: [href: string, label: string][]) => `<p class="me">${rows.map(([h, l]) => `<a class="er" href="${h}">${l}</a>`).join("")}</p>`;
 export const emptyPage = (title: string, inner: string, status = 404) => page(title, inner + lionAsleep(), { css: LION_CSS, status });
 
 export const loginPage = (err = "", open = false, face: { html: string; script: string; css: string } | null = null) =>

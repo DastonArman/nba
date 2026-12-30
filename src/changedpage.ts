@@ -5,7 +5,7 @@ import type { Env } from "./ingest";
 import { playerHref } from "./links";
 import { heroColors, poster, standing } from "./playerart";
 import { day, typo } from "./posterpage";
-import { back, emptyPage, nav, page } from "./ui";
+import { back, emptyPage, goRows, nav, page } from "./ui";
 
 export const TITLE = "Most changed";
 const NAME: Record<Tracked, string> = { pts: "Points", load: "Off. load", made: "Shots created" }, UNIT: Record<Tracked, string> = { pts: "", load: "%", made: "" };
@@ -26,5 +26,5 @@ export function renderChanged(d: Changed): string {
 }
 export const changedHtml = (d: Changed): Response => page(TITLE, `${nav("stats")}${back("/stats", "Stats")}${renderChanged(d)}`, { css: STORY_PAGE_CSS, script: CHANGE_JS, about: "Who scores more, does less or runs the offense now" });
 export async function changedPage(env: Env, now = new Date()): Promise<Response> {
-  const d = await readChanged(env, now); return d ? changedHtml(d) : emptyPage(TITLE, `${nav("stats")}<h1>${TITLE}</h1><p class="sub">Not enough games yet to compare with last season. See <a href="/stats">Stats</a> for how the league stands.</p>`);
+  const d = await readChanged(env, now); return d ? changedHtml(d) : emptyPage(TITLE, `${nav("stats")}<h1>${TITLE}</h1><p class="sub">Not enough games yet to compare with last season.</p>${goRows(["/stats", "Stats"])}`);
 }

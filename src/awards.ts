@@ -22,7 +22,7 @@ import { teamNick } from "./rows";
 import { SEED, SEED_SEASON } from "./awardseed";
 import { fair, implied } from "./titleodds";
 import { RACE_JS, TOUCH_CSS } from "./touch";
-import { back, emptyPage, esc, nav, page } from "./ui";
+import { back, emptyPage, esc, nav, page, goRows } from "./ui";
 
 /** In the order of the page. `is`: how ESPN's list names it. */
 const AWARDS: { key: string; name: string; is: RegExp }[] = [
@@ -157,7 +157,7 @@ export function awardHtml(a: Awards, r: Race): Response {
 }
 export async function awardPage(env: Env, key: string, now = new Date()): Promise<Response> {
   const a = await readAwards(env, now), r = a?.races.find((x) => x.key === key.toUpperCase());
-  return a && r ? awardHtml(a, r) : emptyPage("Not found", `${nav("stats")}<h1>No odds for this award</h1><p class="sub">See who leads <a href="/stats/awards">the others</a>.</p>`);
+  return a && r ? awardHtml(a, r) : emptyPage("Not found", `${nav("stats")}<h1>No odds for this award</h1>${goRows(["/stats/awards", "All awards"])}`);
 }
 /** The day under a finger is said in the line over the graph and on a tag, so there is room for the tag between them. Nothing glides: two names that trade places slid through each other, and a line that glided behind the finger disagreed with the numbers for a moment (his recordings, Dec 29 2026). */
 const RACE_CSS = `.awd{margin-bottom:32px}.ac .held>circle,.ac .held>.e,.ac .held>.h,.ac .solo>circle,.ac .solo>.e,.ac .solo>.h{visibility:hidden}.ac .solo>path{stroke:#dfe3e9;stroke-width:2}.ac .v{font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}.ac text.tg{fill:#fff;font-weight:600}.ac .cur{stroke:#0c1220}`;

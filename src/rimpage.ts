@@ -11,7 +11,7 @@ import { readRim, RIM_KEYS, type Rim, type RimKey, type RimMan } from "./rim";
 import { teamNick } from "./rows";
 import { shortNames } from "./shortnames";
 import { nameTap, RIM_NAMES } from "./statnames";
-import { back, emptyPage, nav, page } from "./ui";
+import { back, emptyPage, goRows, nav, page } from "./ui";
 
 const TITLE = "Rim defense";
 /** The two headings over the columns, each column's name, and the line over the list once it is sorted by it. */
@@ -36,7 +36,7 @@ export function rimList(d: Rim, nickOf: (team: string) => string): string {
 export const rimHtml = (d: Rim, nickOf: (team: string) => string): Response => page(TITLE, `${nav("stats")}${back("/stats", "Stats")}${rimList(d, nickOf)}`, { css: RIM_CSS, script: RIM_JS, about: "Which centers protect the basket, and how" });
 export async function rimPage(env: Env, now = new Date()): Promise<Response> {
   const [d, t] = await Promise.all([readRim(env, now), env.STATS_DB?.prepare("SELECT espn_id id, name FROM teams").all<{ id: string; name: string }>()]), by = new Map(t?.results.map((x) => [String(x.id), teamNick(x.name)]));
-  return d ? rimHtml(d, (id) => by.get(id) ?? "") : emptyPage(TITLE, `${nav("stats")}<h1>${TITLE}</h1><p class="sub">Not enough games yet to rank the centers. See <a href="/stats">Stats</a> for how the league stands.</p>`);
+  return d ? rimHtml(d, (id) => by.get(id) ?? "") : emptyPage(TITLE, `${nav("stats")}<h1>${TITLE}</h1><p class="sub">Not enough games yet to rank the centers.</p>${goRows(["/stats", "Stats"])}`);
 }
 
 /** On a center's own page: what it comes to in one sentence, then the four parts, each with its real number and his place. Nothing for anyone who isn't ranked. */

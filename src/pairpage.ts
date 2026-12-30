@@ -14,7 +14,7 @@ import { caught } from "./log";
 import { nick } from "./rows";
 import { shortNames } from "./shortnames";
 import { MARKS_V, placeAmong, type Cuts } from "../stats/src/seasonmarks";
-import { back, emptyPage, nav, page, tapNote } from "./ui";
+import { back, emptyPage, goRows, nav, page, tapNote } from "./ui";
 
 const ROWS: [Stat, string][] = [["pts", "Points"], ["fga", "Shots"], ["fta", "FTA"], ["ast", "Assists"]];
 const mins = (n: number) => (n < 100 ? Math.round(n) : Math.round(n / 10) * 10).toLocaleString("en-US");
@@ -78,5 +78,5 @@ export const pairHtml = (p: Pair, team: string, abbr: string, season: string, th
 export async function pairPage(env: Env, x: string, y: string, now = new Date()): Promise<Response> {
   const d = await readPairs(env, now), p = d && findPair(d, x, y), [t, c] = p ? await Promise.all([env.STATS_DB!.prepare("SELECT abbr, name FROM teams WHERE espn_id = ?").bind(p.team).first<{ abbr: string; name: string }>(),
     env.STATS_DB!.prepare("SELECT data FROM season_marks WHERE player_id = 0 AND season = ? AND made_from LIKE ?").bind(d.season, `${MARKS_V}/%`).first<{ data: string }>().catch(caught("pair page standings"))]) : [null, null];
-  return d && p && t ? pairHtml(p, nick({ short: t.name.replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, "") }), t.abbr, d.season, d.through, c ? JSON.parse(c.data) : {}) : emptyPage("Not found", `${nav("none")}<h1>No numbers for these two</h1><p class="sub">They need more minutes together and apart. Pick a team in <a href="/stats">Stats</a>.</p>`);
+  return d && p && t ? pairHtml(p, nick({ short: t.name.replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, "") }), t.abbr, d.season, d.through, c ? JSON.parse(c.data) : {}) : emptyPage("Not found", `${nav("none")}<h1>No numbers for these two</h1><p class="sub">They need more minutes together and apart.</p>${goRows(["/stats", "Stats"])}`);
 }

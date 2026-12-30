@@ -12,9 +12,9 @@ import { appsOf, disconnect, type App } from "./oauth";
 import { block, erase, everyone, friendsPages, letIn, linkPath, makeLink, openLinks, personById, questionsOf, SEATS, stopLink, waiting, type Friend, type Link, type Person } from "./people";
 import { bodyOf, FACE_JS, faceAccount, faceAsk, faceCheck, faceName, faceSite, facesOf, proven, type Passkey } from "./passkey";
 import { WIDE_CSS } from "./signin";
-import { back, emptyPage, esc, nav, page } from "./ui";
+import { back, emptyPage, esc, goRows, nav, page } from "./ui";
 
-const CSS = `${WIDE_CSS}.acl{margin-top:22px}.acl+.acl{margin-top:36px}.er>span:first-child{flex:none}.er .v{margin-left:auto;margin-right:10px;padding-left:12px;color:var(--mut)}.er .v.n{color:var(--fg);font-weight:600}.er.pl:after{display:none}.acl>.er:last-of-type,.rows>:last-child{border-bottom:1px solid var(--line)}
+const CSS = `${WIDE_CSS}.acl{margin-top:22px}.acl+.acl{margin-top:36px}.er>span:first-child{flex:none}.er .v{margin-left:auto;margin-right:10px;padding-left:12px;color:var(--mut)}.er .v.n{color:var(--fg);font-weight:600}.er.pl:after{display:none}.er.dl{color:var(--warn)}.acl>.er:last-of-type,.rows>:last-child{border-bottom:1px solid var(--line)}
 .rw{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:8px 0;border-top:1px solid var(--line);font-size:16px;text-decoration:none}.rw>span{min-width:0}.rw b{font-weight:600}.rw small{display:block;font-size:14px;color:var(--mut);margin-top:1px}.rw [data-send]{width:92px;padding:0}.rw form,.rw .bs{display:flex;gap:8px;flex:none;margin:0}a.rw:after{content:"";flex:none;width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:5px}a.rw:active{opacity:.55}
 .sb{min-height:44px;padding:0 18px}.sb.lt{background:var(--pale);color:var(--fg)}.sb:active{opacity:.6}.rows{margin:22px 0 10px}
 .st{display:flex;align-items:center;justify-content:space-between;margin:18px 0 10px}.st button{width:56px;height:56px;border-radius:28px;padding:0;background:var(--pale);color:var(--fg);font-size:28px;font-weight:400;line-height:1}.st span{text-align:center;font-size:16px;color:var(--mut)}.st b{display:block;font-size:44px;line-height:1;letter-spacing:-.04em;color:var(--fg)}
@@ -53,7 +53,7 @@ const BACK_JS = `when(document,"click",e=>{if(e.target.closest?.("#sheet [data-s
 // ---- the pages ----
 export const accountHtml = (name: string, o: { /** null = no Friends row */ friends: string | null; alerts: boolean; places: number; /** Face ID: what this device calls it, and how many are set up. Null = can't be had here */ face?: { name: string; n: number } | null; /** Google: when it was linked and last used, "none" = not linked. Left out = can't be had here */ google?: Linked | "none"; /** Whether there still is a password */ pw?: boolean; /** Deanna, on Daston's page */ other?: string }) => show(name, "/", `<div class="acl">${o.friends === null ? "" : row("/account/friends", "Friends", o.friends, true)}${o.alerts ? row("/account/alerts", "Alerts on this phone", "", false, "alv") : ""}</div><div class="acl">${o.google ? row("/account/google", "Google", o.google === "none" ? "Not connected" : "Connected") : ""}${o.face ? row("/account/face", big(o.face.name), o.face.n ? "On" : "Off") : ""}${o.pw === false ? "" : row("/account/password", "Password")}${row("/account/devices", "Where you’re signed in", plural(o.places, "device"))}${OUT}</div>${o.google ? backCards(o.google, o.other ?? "someone else") : ""}`,
   { script: `${o.alerts ? `window.pushManager?.getSubscription().then(s=>{document.getElementById("alv").textContent=s?"On":"Off"}).catch(()=>{});` : ""}${o.google ? BACK_JS : ""}` });
-export const friendAccountHtml = (name: string, asked: number) => show(name, "/", `<div class="acl">${row("/history", "Your questions", String(asked))}${row("/privacy", "Privacy")}${OUT}</div><div class="acl">${sheet(`<button type="button" class="er pl" data-sheet aria-haspopup="dialog">Delete account</button>`, `<h3>Delete your account?</h3><p>Your marks and questions are erased. Backup copies are gone within 6 months.</p>${post("/account/delete", {}, `<button class="wd">Delete account</button>`)}${shut("Keep it")}`)}</div>`, { script: SHUT_JS });
+export const friendAccountHtml = (name: string, asked: number) => show(name, "/", `<div class="acl">${row("/history", "Your questions", String(asked))}${row("/privacy", "Privacy")}${OUT}</div><div class="acl">${sheet(`<button type="button" class="er pl dl" data-sheet aria-haspopup="dialog">Delete account</button>`, `<h3>Delete your account?</h3><p>Your marks and questions are erased. Backup copies are gone within 6 months.</p>${post("/account/delete", {}, `<button class="wd">Delete account</button>`)}${shut("Keep it")}`)}</div>`, { script: SHUT_JS });
 
 const rw = (name: string, sub: string, right: string) => `<div class="rw"><span><b>${esc(name)}</b><small>${esc(sub)}</small></span>${right}</div>`;
 const tail = (id: string) => id.replace(/^v:f:/, "");
@@ -111,7 +111,7 @@ for(const d of document.querySelectorAll("[data-drop]"))d.addEventListener("clic
 
 // ---- the routes ----
 const to = (path: string, cookies: string[] = []) => new Response(null, { status: 303, headers: [["location", path], ...cookies.map((c): [string, string] => ["set-cookie", c])] });
-const NOT = () => emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1><p class="sub">Go to <a href="/account">your account</a>.</p>`);
+const NOT = () => emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>${goRows(["/account", "Your account"])}`);
 const formOf = async (req: Request) => new Map([...((await req.formData().catch(() => null)) ?? [])].map(([k, v]) => [k, String(v)]));
 
 /** Daston's and Deanna's. Only Daston sees friends and may set the other password. Null = not an account page. */

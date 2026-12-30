@@ -30,7 +30,7 @@ import { readable } from "./gameline";
 import { nick } from "./rows";
 import { shortNames } from "./shortnames";
 import { todaysStars } from "./stars";
-import { emptyPage, esc, nav, page } from "./ui";
+import { emptyPage, esc, goRows, nav, page } from "./ui";
 import { teamMarksOf, type TeamKey, type TeamMarks } from "../stats/src/seasonmarks";
 import { placeAmongTeams, teamNumbers, type Counts, type TeamNums } from "../stats/src/teamnums";
 
@@ -114,5 +114,5 @@ const CSS = `.gt .mrow{padding:10px 0;font-weight:600}.gt td .rowgo{padding:0}.h
 export const teamHtml = (v: TeamView): Response => page(v.nick, `${nav("none")}${renderTeam(v)}`, { css: STRIP_CSS + TREND_CSS + POSTER_CSS + HURT_CARD_CSS + COST_CSS + OVER_CSS + NAME_CSS + STRIP_PAIR_CSS + CSS + clockCss(v.id), script: POSTER_JS + OVER_JS });
 export async function teamPage(env: Env, abbr: string, now = new Date(), visitor = false): Promise<Response> {
   const v = await teamView(env, abbr.toUpperCase(), now); if (v) v.hurt = hurtTap((await hurtOn(env, [v.id]).catch(caught("team page injuries"))) ?? [], now, visitor);
-  return v ? teamHtml(v) : emptyPage("Not found", `${nav("none")}<h1>There’s no such team</h1><p class="sub">Pick one in <a href="/stats">Stats</a>.</p>`);
+  return v ? teamHtml(v) : emptyPage("Not found", `${nav("none")}<h1>There’s no such team</h1>${goRows(["/stats", "Stats"])}`);
 }

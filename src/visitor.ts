@@ -38,7 +38,7 @@ import { callback, googleReady, inviteCode, inviteCookie, inviteOf, SITE, standI
 import { tapRoute } from "./live";
 import { accountsMode, linkId, linkState, personById, type Person } from "./people";
 import { cornered, insideApp, invited, signInPage, privacyPage, withSignIn, type Out } from "./signin";
-import { build, emptyPage, loginPage, nav } from "./ui";
+import { build, emptyPage, goRows, loginPage, nav } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
 const COOKIE = "nbav", KEEP_S = 180 * 86400, HUMAN_S = 86400;
@@ -239,5 +239,5 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
     if (runs.length) return asVisitor(questionPage(runs, { ...(await chatBudget(env, "visitor")), deeper_ok: false, ...(g.on && !p ? { follow: false } : {}) }, me.name));
   }
   if (path.startsWith("/api/")) return new Response("not found", { status: 404 });
-  return asVisitor(emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1><p class="sub">Or you need to <a href="/login">sign in</a> to see it. Try <a href="/">tonight’s games</a>.</p>`));
+  return asVisitor(emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1><p class="sub">Or you need to sign in to see it.</p>${goRows(["/login", "Sign in"], ["/", "Tonight’s games"])}`));
 }
