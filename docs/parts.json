@@ -100,7 +100,12 @@
    {
     "day": "2026-12-28",
     "words": "Do we not have access to control the top bar like a full immersive app?",
-    "about": "the white strip behind the clock sliced the heading: its edge now fades, on every page."
+    "about": "the white strip behind the clock sliced the heading: its edge faded from then to Dec 30."
+   },
+   {
+    "day": "2026-12-30",
+    "words": "I don't really like how the top part fades like this on scroll. Feels weird imo",
+    "about": "the fade under the clock: now a clean edge with the bottom bar's thin line"
    },
    {
     "day": "2026-12-28",
