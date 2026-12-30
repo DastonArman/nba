@@ -933,8 +933,8 @@
    "files": ["src/mcp.ts", "src/oauth.ts", "src/connect.ts", "src/kbusage.ts"],
    "pages": ["/mcp", "/oauth/register"],
    "tests": ["scripts/oauth-test.mjs", "scripts/connect-test.ts"],
-   "checked": "2026-12-29",
-   "proof": "Dec 29: connecting an app while signed out asks for the person's own password, not a shared one, and a new connection sends an email; attacked on a local copy. Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too. Dec 30: new connections can be made by Cloudflare's own OAuth library (switch oauth_lib, off until tried with the real Claude app); every wrong turn and cutting an app off mid-renewal are tested, on a local copy too."
+   "checked": "2026-12-30",
+   "proof": "Dec 29: connecting an app while signed out asks for the person's own password, not a shared one, and a new connection sends an email; attacked on a local copy. Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too. Dec 30: connections are made by Cloudflare's own OAuth library, tried with the real Claude app on his iPhone, renewed by itself after an hour, and our own code for it is gone; every wrong turn and cutting an app off mid-renewal are tested, on a local copy too."
   },
   {
    "id": "answer-checks",

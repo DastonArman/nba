@@ -59,11 +59,11 @@ const episode = (id: number, status: string) => {
 
   // at the door: a few wrong passwords are people, twenty in an hour are not; a newly connected app is told once
   const door = async (h = 0) => (await runWatch(env, T + h * H)).alerts.filter((a) => /^(guessing|connected)/.test(a.key));
-  ok(!(await door()).length, "no sign-in tables yet: quiet"); db.exec("CREATE TABLE auth_tries (id INTEGER PRIMARY KEY, at INTEGER, who TEXT, net TEXT, ok INTEGER); CREATE TABLE oauth_people (family TEXT PRIMARY KEY, who TEXT)");
+  ok(!(await door()).length, "no sign-in tables yet: quiet"); db.exec("CREATE TABLE auth_tries (id INTEGER PRIMARY KEY, at INTEGER, who TEXT, net TEXT, ok INTEGER); CREATE TABLE apps (ref TEXT PRIMARY KEY, who TEXT, began INTEGER)");
   const guess = (k: number) => { for (let i = 0; i < k; i++) db.prepare("INSERT INTO auth_tries (at, who, net, ok) VALUES (?, 'daston', ?, 0)").run(T - 60, "n" + (i % 3)); };
   guess(12); ok(!(await door()).length, "twelve wrong passwords: quiet"); guess(10); ok((await door())[0]?.key === "guessing", "twenty-two: alarm"); ok(!(await door(2)).length, "over two hours later: quiet again");
-  db.exec("DELETE FROM auth_tries"); db.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, expires_at, used) VALUES ('abcdef0123456789', 'c', 'r', 'x', ?, 1)").run(T + 500); ok(!(await door()).length, "a renewed old connection says nothing");
-  db.exec("INSERT INTO oauth_people VALUES ('abcdef0123456789', 'daston')"); { const a = await door(); ok(a.length === 1 && a[0].key === "connected:abcdef012345" && /Daston's sign-in/.test(a[0].msg), "a new connection is told", a); }
+  db.exec("DELETE FROM auth_tries"); db.prepare("INSERT INTO apps VALUES ('0123456789abcdef', 'daston', ?), ('fedcba9876543210', 'daston', NULL)").run(T - 9 * H); ok(!(await door()).length, "an older connection, and one never used, say nothing");
+  db.prepare("INSERT INTO apps VALUES ('abcdef0123456789', 'daston', ?)").run(T - 60); { const a = await door(); ok(a.length === 1 && a[0].key === "connected:abcdef012345" && /Daston's sign-in/.test(a[0].msg), "a new connection is told", a); }
   // the daily monitor's alert: shown while it is true, gone at the next check after the fix, and never a reason to restart reading by itself
   const quote = async () => (await runWatch(env)).alerts.filter((x) => /wrong-speaker/.test(x.msg)).length, setting = (k: string) => (db.prepare("SELECT value FROM jobs_settings WHERE key = ?").get(k) as any)?.value;
   db.exec("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) VALUES (1, 12, 0)");

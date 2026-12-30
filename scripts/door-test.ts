@@ -2,6 +2,7 @@
 import { CSP, crossSite, MACHINE, seal, tooFast, wrongDoor } from "../src/door";
 import { accountHtml } from "../src/account";
 import { oauthRoutes } from "../src/oauth";
+import { fakeKv } from "./stubs/kv";
 import { emptyPage, loginPage, nav, page } from "../src/ui";
 let bad = 0, n = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { bad++; console.error("FAIL", m, got); } };
 console.warn = () => undefined;
@@ -40,7 +41,7 @@ async function main() {
   ok(!seal(new Response("", { headers: { "content-type": "text/javascript" } }), new URL(S + "/sw.js"), null).headers.has("content-security-policy"), "the no-signal worker keeps its own rules");
   ok(!seal(new Response(""), new URL("http://localhost/"), null).headers.has("strict-transport-security"), "not on a local copy");
   // connecting an app ends at Claude's address, so that one page has no rule about where its form may go
-  { const first = async () => ({ client_name: "<b>x", redirect_uris: '["https://claude.ai/api/mcp/auth_callback"]' }), db = { batch: async () => [], prepare: () => ({ first, bind: () => ({ first }) }) }, q = new URLSearchParams({ client_id: "c", redirect_uri: "https://claude.ai/api/mcp/auth_callback", code_challenge: "a".repeat(43) });
-    const r = (await oauthRoutes(new Request(`${S}/oauth/authorize?${q}`), { DB: db, SESSION_SECRET: "s" } as any))!, c = r.headers.get("content-security-policy")!, t = await r.text(); ok(!c.includes("form-action") && c.includes("frame-ancestors 'none'") && t.includes("&lt;b&gt;x") && t.includes('name="user"') && !seal(new Response("", { headers: { "content-type": "text/html" } }), new URL(`${S}/oauth/authorize`), null).headers.has("cross-origin-opener-policy"), "the page that connects an app", c); }
+  { const { OAUTH_KV } = fakeKv(), CB = "https://claude.ai/api/mcp/auth_callback", first = async () => ({ x: 1 }), db = { batch: async () => [], prepare: () => ({ first, bind: () => ({ first }) }) }, q = new URLSearchParams({ client_id: "some-app-1", redirect_uri: CB, code_challenge: "a".repeat(43) });
+    await OAUTH_KV.put("client:some-app-1", JSON.stringify({ clientId: "some-app-1", clientName: "<b>x", redirectUris: [CB], grantTypes: ["authorization_code"], responseTypes: ["code"], tokenEndpointAuthMethod: "none", authMethodExplicit: true })); const r = (await oauthRoutes(new Request(`${S}/oauth/authorize?${q}`), { DB: db, OAUTH_KV, SESSION_SECRET: "s" } as any))!, c = r.headers.get("content-security-policy")!, t = await r.text(); ok(!c.includes("form-action") && c.includes("frame-ancestors 'none'") && t.includes("&lt;b&gt;x") && t.includes('name="user"') && !seal(new Response("", { headers: { "content-type": "text/html" } }), new URL(`${S}/oauth/authorize`), null).headers.has("cross-origin-opener-policy"), "the page that connects an app", c); }
 }
 main().then(() => { console.log(bad ? `${bad} of ${n} failed` : `door: ${n} checks passed`); process.exit(bad ? 1 : 0); }, (e) => { console.error(e); process.exit(1); });

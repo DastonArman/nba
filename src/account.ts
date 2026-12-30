@@ -9,7 +9,7 @@ import { googleReady, start } from "./google";
 import { linkOf } from "./homelink";
 import type { Env } from "./ingest";
 import { linkForm, NOPASS_JS, offForm } from "./nopass";
-import { appsOf, disconnect, type App } from "./oauth";
+import { appsOf, disconnect, type App } from "./connect";
 import { block, erase, everyone, friendsPages, letIn, linkPath, makeLink, openLinks, personById, questionsOf, SEATS, stopLink, waiting, type Friend, type Link, type Person } from "./people";
 import { bodyOf, FACE_JS, faceAccount, faceAsk, faceCheck, faceName, faceSite, facesOf, proven, type Passkey } from "./passkey";
 import { WIDE_CSS } from "./signin";

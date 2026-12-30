@@ -1,19 +1,14 @@
 /** Connecting an app (Claude, the widget) with Cloudflare's own library, `@cloudflare/workers-oauth-provider`, in place of the part of src/oauth.ts we wrote ourselves (Daston, Dec 30 2026: "I want to use cloudflare if we can since it's secure and Deanna recommended").
  *  Theirs: registering an app, checking its request, the one-time code, PKCE, every token and its renewal, all kept in Cloudflare KV (`OAUTH_KV`), tokens and codes only as hashes.
  *  Ours, because the library leaves it to the site: who may be connected at all (`redirectAllowed`), the page that asks and the proof on it (src/oauth.ts), and the list of connected apps, table `apps`. A token counts only while its row there does: KV can take a minute to forget something everywhere, and cutting an app off has to work at once, also for one that is renewing itself at that moment.
- *  Switch: `jobs_settings` `oauth_lib` = `on`. It only decides who makes NEW connections; one made either way goes on working, told apart by its token (the library's hold a ":"). */
+ *  Our own code for this, and the connections it had made, went on Dec 30 2026. */
 import type { AuthRequest, OAuthAuthorizationServer } from "@cloudflare/workers-oauth-provider";
 import { randomToken, sha256Hex, still, userById, type Proof } from "./auth";
 import type { Env } from "./ingest";
 import { once } from "./once";
-import { getSetting } from "./jobs";
 
 export const SCOPE = "library:read";
 const HOUR = 3600, MONTH = 30 * 86400, now = () => Math.floor(Date.now() / 1000);
-/** Whether new connections are made by the library. */
-export const libraryOn = async (env: Env) => !!env.OAUTH_KV && (await getSetting(env, "oauth_lib")) === "on";
-export const isTheirs = (token: string) => token.includes(":");
-
 /** One row per app someone allowed. `began` = the first time it came in, `used` = the last hour it did, `ended` = cut off for good. */
 export const appsTable = (env: Pick<Env, "DB">) => once(env.DB, "apps", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS apps (ref TEXT PRIMARY KEY, who TEXT NOT NULL, client TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, began INTEGER, used INTEGER, ended INTEGER NOT NULL DEFAULT 0)").run());
 
@@ -39,6 +34,7 @@ async function server(origin: string, allowed: Allowed): Promise<OAuthAuthorizat
 
 /** What the library answers by itself: its description, registering, tokens. */
 export async function theirs(req: Request, env: Env, ctx: ExecutionContext | undefined, allowed: Allowed): Promise<Response> {
+  if (!env.OAUTH_KV) return Response.json({ error: "temporarily_unavailable" }, { status: 503, headers: { "cache-control": "no-store" } });
   const url = new URL(req.url);
   // an app that leaves out how it signs in means "none" here: we have never given out secrets, and the standard's default is one
   if (url.pathname === "/oauth/register") { const b = (await req.json().catch(() => null)) as Record<string, unknown> | null; req = new Request(req.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b && typeof b === "object" && !Array.isArray(b) ? { ...b, token_endpoint_auth_method: b.token_endpoint_auth_method ?? "none", client_name: String(b.client_name ?? "MCP client").slice(0, 80) } : {}) }); }
@@ -48,19 +44,12 @@ export async function theirs(req: Request, env: Env, ctx: ExecutionContext | und
   return new Response(JSON.stringify({ ...((await r.json()) as object), token_endpoint_auth_methods_supported: ["none"] }), { status: r.status, headers: h });
 }
 
-/** An app that registered with our own code keeps its id, so connecting it again just works. Goes when that code does. */
-async function adopt(env: Env, id: string): Promise<boolean> {
-  const c = await env.DB.prepare("SELECT client_name, redirect_uris, created_at FROM oauth_clients WHERE client_id = ?").bind(id).first<{ client_name: string | null; redirect_uris: string; created_at: number }>().catch((e) => { if (/no such table/.test(String(e))) return null; throw e; });
-  if (!c) return false;
-  await env.OAUTH_KV!.put(`client:${id}`, JSON.stringify({ clientId: id, redirectUris: JSON.parse(c.redirect_uris), clientName: c.client_name ?? "MCP client", grantTypes: ["authorization_code", "refresh_token"], responseTypes: ["code"], registrationDate: c.created_at, tokenEndpointAuthMethod: "none", authMethodExplicit: true }));
-  return true;
-}
-
 /** An app's request to be connected, checked by the library from the fields of the page alone. */
 export async function askOf(env: Env, p: URLSearchParams, origin: string, allowed: Allowed): Promise<{ request: AuthRequest; name: string } | { err: string }> {
+  if (!env.OAUTH_KV) return { err: "Connecting apps is switched off right now." };
   const s = await server(origin, allowed), api = s.getOAuthApi(env), id = p.get("client_id") ?? "";
   if (!/^[\w-]{8,64}$/.test(id)) return { err: "Unknown client." };
-  const client = (await api.lookupClient(id)) ?? ((await adopt(env, id)) ? await api.lookupClient(id) : null); if (!client) return { err: "Unknown client." };
+  const client = await api.lookupClient(id); if (!client) return { err: "Unknown client." };
   try {
     const request = await api.parseAuthRequest(new Request(`${origin}/oauth/authorize?${p}`));
     return allowed(request.redirectUri) ? { request, name: client.clientName ?? "MCP client" } : { err: "Redirect address does not match the registered one." };
@@ -90,10 +79,25 @@ export async function ownerOfTheirs(env: Env, token: string, origin: string, all
   return { who: row.who };
 }
 
-/** The library's half of `appsOf` and `disconnect` in src/oauth.ts. */
-export async function theirApps(env: Env, who: string): Promise<{ ref: string; name: string; at: number; used: number }[]> {
-  await appsTable(env); return (await env.DB.prepare("SELECT substr(ref, 1, 16) ref, name, at, used FROM apps WHERE who = ? AND ended = 0 AND used > ? ORDER BY at DESC LIMIT 50").bind(who, now() - MONTH).all<{ ref: string; name: string; at: number; used: number }>()).results;
+/** The apps one person connected and can still use the library, newest first. `ref` names one of them to `disconnect`; `at` is when it was connected, `used` the last hour it came in. */
+export interface App { ref: string; name: string; at: number; used: number }
+export async function appsOf(env: Env, who: string): Promise<App[]> {
+  await appsTable(env); return (await env.DB.prepare("SELECT substr(ref, 1, 16) ref, name, at, used FROM apps WHERE who = ? AND ended = 0 AND used > ? ORDER BY at DESC LIMIT 50").bind(who, now() - MONTH).all<App>()).results;
 }
-export async function endTheirs(env: Env, who: string, ref: string): Promise<boolean> {
+/** Cuts off one app this person connected, by its `ref`. False = it isn't theirs, or is off already. */
+export async function disconnect(env: Env, who: string, ref: string): Promise<boolean> {
+  if (!/^[0-9a-f]{16}$/.test(ref)) return false;
   await appsTable(env); return (await env.DB.prepare("UPDATE apps SET ended = 1 WHERE ended = 0 AND who = ? AND substr(ref, 1, 16) = ?").bind(who, ref).run()).meta.changes > 0;
+}
+
+/** A key for half an hour that opens the library to read and nothing else, belonging to nobody: for our own tests with real questions (src/kbmodelreplay.ts). Only its hash is saved. */
+const TEST_KEY = "rp_", testKeys = (env: Pick<Env, "DB">) => once(env.DB, "test_keys", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS test_keys (hash TEXT PRIMARY KEY, until INTEGER NOT NULL)").run());
+export async function testKey(env: Env): Promise<{ token: string; end: () => Promise<void> }> {
+  await testKeys(env); const token = TEST_KEY + randomToken(), hash = await sha256Hex(token);
+  await env.DB.batch([env.DB.prepare("DELETE FROM test_keys WHERE until < ?").bind(now()), env.DB.prepare("INSERT INTO test_keys (hash, until) VALUES (?, ?)").bind(hash, now() + HOUR / 2)]);
+  return { token, end: async () => { await env.DB.prepare("DELETE FROM test_keys WHERE hash = ?").bind(hash).run(); } };
+}
+export async function testKeyOk(env: Env, token: string): Promise<boolean> {
+  if (!token.startsWith(TEST_KEY) || token.length > 300) return false;
+  await testKeys(env); return !!(await env.DB.prepare("SELECT 1 x FROM test_keys WHERE hash = ? AND until > ?").bind(await sha256Hex(token), now()).first());
 }
