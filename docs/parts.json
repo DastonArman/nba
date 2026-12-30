@@ -533,8 +533,8 @@
   "misses": [
    "A4: fixed in the test and right in the one real answer so far; one is a small sample"
   ],
-  "next": "Read a few more real Quick answers, above all ones about news. Then cut the wait: the pick took up to 7 s of it in the test (1 s in the real one).",
-  "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "reading passages before picking them"}],
+  "next": "Read a few more real Quick answers, above all ones about news. See whether they come in near 15 s now, and how often the pick runs into its 4 s limit (a warning in the log).",
+  "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "reading passages before picking them"}, {"day": "2026-12-30", "words": "Yes, skip the extra search (card)", "about": "Quick took 28 s: one round of searches, and at most 4 s for the pick. Not timed on a real question yet"}],
   "files": [
    "src/answer*.ts",
    "src/chat.ts"
