@@ -10,12 +10,12 @@
 import type { Env } from "./ingest";
 import { leagueOf } from "./briefdata";
 import { hurtIs, onlyTraded } from "./hurt";
-import { availOf, laterOf, manCost, seasonFor, type Avail, type Q } from "./livepack";
+import { availOf, doneFor, laterOf, manCost, seasonFor, type Avail, type Q } from "./livepack";
 import { caught } from "./log";
 import { knownMen, lastNights, missedSince, rateTeams, seasonGames, SHRINK, stopped, worth, worthEnds } from "./teamrating";
 export { stopped };
 
-export interface Absent { /** players.player_id, for his picture; missing on lists saved before Dec 29 2026 */ pid?: number; name: string; /** ESPN still has him on this team (abbr): his trade is reported and not made yet, so he is out until it is */ from?: string; avail: Avail; /** on a night after today, when it differs (`laterOf`) */ later?: Avail; worth: number; missed: number; /** points taken off; 0 = listed, but expected to play */ cost: number; /** the injury in two or three words (src/hurt.ts) */ what?: string }
+export interface Absent { /** players.player_id, for his picture; missing on lists saved before Dec 29 2026 */ pid?: number; name: string; /** ESPN still has him on this team (abbr): his trade is reported and not made yet, so he is out until it is */ from?: string; avail: Avail; /** on a night after today, when it differs (`laterOf`) */ later?: Avail; /** out for the season (`doneFor`) */ gone?: true; worth: number; missed: number; /** points taken off; 0 = listed, but expected to play */ cost: number; /** the injury in two or three words (src/hurt.ts) */ what?: string }
 /** off + def = now and fullOff + fullDef = full, higher is better at both ends; missing when the season numbers couldn't be read. */
 export interface TeamNow { abbr: string; full: number; now: number; off?: number; def?: number; fullOff?: number; fullDef?: number; men: Absent[] }
 export interface TeamsNow { /** the injury report it was made from (reportOf) */ sig?: string; v: number; at: string; season: string; teams: TeamNow[] }
@@ -42,7 +42,7 @@ export async function buildNow(qs: Q, qk: Q, { season, prev }: { season: string;
       if (!(r.status || r.from) || !w) continue;
       const avail: Avail = r.from ? "out" : availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed), later: Avail = r.from ? (hurtIs(r.c, r.lc).replace(/^trade(?: pending)?$/, "") ? "out" : "probable") : laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), missed); // a healthy man in a trade plays within days
       if (w) no += wo * (manCost({ avail, worth: w, played: 1 }) / w);
-      men.push({ pid: r.pid, name: r.name, ...(r.from ? { from: abbr.get(r.from) } : {}), avail, ...(later !== avail ? { later } : {}), worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })), what: hurtIs(r.c, r.lc) || (r.from || onlyTraded(r.c, r.lc) ? "just traded" : "") });
+      men.push({ pid: r.pid, name: r.name, ...(r.from ? { from: abbr.get(r.from) } : {}), avail, ...(later !== avail ? { later } : {}), ...(!r.from && doneFor(String(r.c ?? ""), String(r.lc ?? "")) ? { gone: true as const } : {}), worth: r2(w), missed, cost: r2(manCost({ avail, worth: w, played: 1 })), what: hurtIs(r.c, r.lc) || (r.from || onlyTraded(r.c, r.lc) ? "just traded" : "") });
     }
     const F = r2(t.healthy), N = r2(t.healthy - men.reduce((s, m) => s + m.cost, 0));
     return { abbr: abbr.get(id)!, full: F, now: N, ...(P && avg ? { off: r2(fo - no), def: r2(N - r2(fo - no)), fullOff: r2(fo), fullDef: r2(F - r2(fo)) } : {}), men: men.sort((a, b) => b.worth - a.worth) };

@@ -180,7 +180,7 @@
   },
   {
    "id": "week-ahead",
-   "name": "The days on top of home: the week ahead, last night, and a calendar for older nights",
+   "name": "The days on top of home: the week ahead, last night, and a calendar for every other night of the season",
    "kind": "page",
    "state": "not checked",
    "checked": "2026-12-29",
@@ -205,10 +205,10 @@
      "day": "2026-12-30",
      "words": "I kinda like slide back, but I also don't want people scrolling beyond like 1 night ago (last nights games) in this, and if they want to they should use the date picker. I wanna enforce a simple ish UI at the top to not get too crazy since 98% of people want just today's games",
      "about": "how far the row of days goes back"
-    }
+    }, {"day": "2026-12-30", "words": "Why not bring in full regular season schedule? We already know it easily no?", "about": "the calendar stopped seven days ahead; now it reaches the last night of the regular season"}
    ],
-   "proof": "Dec 29: the real week of Dec 29 to Jan 4 drawn by the real code at 390 and 320 px (balls on Tue, Thu, Sat, Sun). Every day and ball tapped twice in a browser: the row of days never moves, a day shows at once, a tap follows to the ball under its day. The line for a night worth keeping free (85 points) was tried on 66 past nights: about 3 of 7 with that day's injuries, 6 of 7 with everyone healthy, so at most the best 4 nights get a ball. Dec 30: last night and the calendar tried in Chromium at 390 and 320 px (slide, tap, tap again, an older night, back to today, no signal), and nothing moves under a tap.",
-   "estimates": [
+   "proof": "Dec 29: the real week of Dec 29 to Jan 4 drawn by the real code at 390 and 320 px (balls on Tue, Thu, Sat, Sun). Every day and ball tapped twice in a browser: the row of days never moves, a day shows at once, a tap follows to the ball under its day. The line for a night worth keeping free (85 points) was tried on 66 past nights: about 3 of 7 with that day's injuries, 6 of 7 with everyone healthy, so at most the best 4 nights get a ball. Dec 30: last night and the calendar tried in Chromium at 390 and 320 px (slide, tap, tap again, an older night, back to today, no signal), and nothing moves under a tap. The rest of the season: tried on a made-up schedule to April 11 (fill, All-Star break, taps, a visitor) and in Chromium at 390 and 320 px.",
+   "estimates": [{"what": "On a night more than a week away, whoever is out today gets a question mark and costs his team half; everyone else counts as healthy", "since": "2026-12-30"}, 
     {
      "what": "How good a night's best game must be (85 points) and the limit of 4 nights in 7 are set by hand",
      "since": "2026-12-29"

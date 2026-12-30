@@ -122,6 +122,8 @@ export function laterOf(avail: Avail, short: string, long: string, missed: numbe
   if (avail !== "out" || /\bnext (?:chance|opportunity)\b/i.test(t)) return "questionable";
   return missed < 5 && /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day's (?:game|matchup|contest|meeting|tilt)\b/.test(short) ? "questionable" : "out";
 }
+/** Hurt for the rest of the season, by ESPN's note: the one thing known about a night weeks away. */
+export const doneFor = (short: string, long: string) => /(?<!not )(?<!avoid )season-ending|\b(?:rest|remainder) of the (?:[\w-]+ )?(?:season|campaign)\b|\bout for the (?:season|year)\b|\bmiss the (?:entire|whole) (?:[\w-]+ )?(?:season|campaign)\b/i.test(`${short} ${long}`);
 export const lastName = (n: string) => { const p = n.replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/, "").split(" "); return p.length > 1 ? p.slice(1).join(" ") : n; };
 const plays = (v: V) => fga(v) + 0.44 * (v.FTA ?? 0) + (v.Turnovers ?? 0);
 const threes = (v: V) => ({ a: v.FG3A ?? 0, p: v.FG3A ? (100 * (v.FG3M ?? 0)) / v.FG3A : 0 });

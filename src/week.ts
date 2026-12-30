@@ -10,7 +10,7 @@ import { lit } from "./gamelist";
 import { lionMark } from "./lion";
 import { nightOf, type GameRow } from "./live";
 import { paperOf } from "./livepack";
-import { weekGames } from "./nextgame";
+import { laterNights, seasonNight, weekGames } from "./nextgame";
 import { isOurs, pickGames, todaysPicks, type Outlook, type Pick, type Today } from "./picks";
 import { todaysStars, type Star } from "./stars";
 import { learnedNow, tapsFrom, type Learned } from "./taps";
@@ -21,7 +21,7 @@ import { esc } from "./ui";
 const dashed = (night: string) => `${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}`, ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
 export const KEEP = 85, MOST = 4, SHOWN = 7;
 /** What the row of days needs: small, because home reads it every 20 seconds. `big` = games worth keeping the night free for. */
-export interface Strip { at: string; nights: { night: string; ids: string[]; big: string[] }[]; /** Nights with a finished game saved, newest first: what the calendar opens */ past?: string[] }
+export interface Strip { at: string; nights: { night: string; ids: string[]; big: string[] }[]; /** Nights with a finished game saved, newest first: what the calendar opens */ past?: string[]; /** nights with games to come, to the end of the season, the week's own included */ next?: string[] }
 /** The nights after today, ready to draw. */
 export interface Ahead { at: string; report: string | null; stars: Record<string, Star[]>; nights: { night: string; games: GameRow[]; picks: [string, Pick][] }[] }
 const STRIP = "week:strip", AHEAD = "week:ahead", OLD = 3 * 3600_000;
@@ -53,8 +53,9 @@ export async function weekTick(env: Env, now = new Date()): Promise<boolean> {
     return { night, games, picks: pickGames(games, later, look, learned) };
   }));
   const past = (await env.DB.prepare("SELECT DISTINCT night FROM game_reports WHERE status = 'ok' AND night < ? ORDER BY night DESC LIMIT 300").bind(dashed(week.nights[i0].night)).all<{ night: string }>().catch((e) => { console.warn("past nights:", e); return { results: [] as { night: string }[] }; })).results.map((x) => x.night.replace(/-/g, ""));
+  const last = nights.at(-1)!.night, next = [...nights.slice(1).filter((n) => n.games.length).map((n) => n.night), ...(await laterNights(env, last).catch((e) => { console.warn("the rest of the season:", e); return [] as string[]; }))];
   const big = bigGames(nights.slice(0, SHOWN)), at = now.toISOString();
-  const strip: Strip = { at, past, nights: nights.map((n) => ({ night: n.night, ids: n.games.map((g) => g.id), big: n.games.filter((g) => big.has(g.id)).map((g) => g.id) })) }, ahead: Ahead = { at, report: stars.report, stars: later, nights: nights.map((n) => ({ ...n, picks: [...n.picks] })) };
+  const strip: Strip = { at, past, next, nights: nights.map((n) => ({ night: n.night, ids: n.games.map((g) => g.id), big: n.games.filter((g) => big.has(g.id)).map((g) => g.id) })) }, ahead: Ahead = { at, report: stars.report, stars: later, nights: nights.map((n) => ({ ...n, picks: [...n.picks] })) };
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?), (?, ?)").bind(STRIP, JSON.stringify(strip), AHEAD, JSON.stringify(ahead)).run();
   return true;
 }
@@ -68,11 +69,26 @@ export async function readWeek(env: Env, now: Date, owner: string): Promise<Week
   const [strip, taps] = await Promise.all([read<Strip>(env, STRIP, now), tapsFrom(env, nightOf(now), owner)]); return strip && { strip, taps };
 }
 export const readAhead = (env: Env, now = new Date()) => read<Ahead>(env, AHEAD, now);
+/**
+ * A night after the saved week, worked out when it is opened: the same list, rated the same way. Weeks ahead an injury report says little, so whoever is out today is a question mark, only a man done for the season is out, and nobody else is marked.
+ * Records are today's, from the week's own games: a night this far away is read once a day.
+ */
+export async function farAhead(env: Env, a: Ahead, night: string, now = new Date()): Promise<Ahead | null> {
+  if (night <= a.nights.at(-1)!.night) return null;
+  const [n, stars, teams] = await Promise.all([seasonNight(env, night), todaysStars(env, now), readNow(env, now)]); if (!n?.games.length) return null;
+  const record = new Map(a.nights.flatMap((x) => x.games.flatMap((g) => [g.home, g.away].map((t) => [t.id, t.record] as const)))), games = n.games.map((g) => ({ ...g, home: { ...g.home, record: record.get(g.home.id) ?? g.home.record }, away: { ...g.away, record: record.get(g.away.id) ?? g.away.record } }));
+  const far = starsFar(stars?.teams ?? {}), men: TeamsNow | null = teams && { ...teams, teams: teams.teams.map((t) => ({ ...t, men: t.men.map((m) => ({ ...m, later: m.gone ? "out" as const : (m.later ?? m.avail) === "out" ? "questionable" as const : "probable" as const })) })) };
+  const look = new Map(games.flatMap((g) => { const o = outlookAhead(g, men, n.eve); return o ? [[g.id, o] as const] : []; })), picks = pickGames(games, far, look, await learnedNow(env, games.map((g) => g.id), nightOf(now)));
+  return { at: now.toISOString(), report: stars?.report ?? null, stars: far, nights: [{ night, games, picks: [...picks] }] };
+}
+export const starsFar = (teams: Record<string, Star[]>): Record<string, Star[]> => Object.fromEntries(Object.entries(teams).map(([t, l]) => [t, l.map(({ later, ...s }) => ({ ...s, playing: s.gone ? "out" as const : (later ?? s.playing) === "out" ? "maybe" as const : "playing" as const }))]));
 /** One later night as the list wants it. */
 export function aheadOf(a: Ahead, w: Week, night: string): { games: GameRow[]; today: Today } | null {
   const n = a.nights.find((x) => x.night === night); if (!n) return null;
   return { games: n.games, today: { picks: new Map(n.picks), stars: a.stars, report: a.report, taps: w.taps, margins: new Map(), big: bigOf(w), ahead: true } };
 }
+/** Whether a night has its own place in the row of days. */
+export const inRow = (w: Week, from: string, night: string) => w.strip.nights.filter((n) => n.night >= from).slice(0, SHOWN).some((n) => n.night === night);
 export const bigOf = (w: Week) => new Set(w.strip.nights.flatMap((n) => n.big));
 
 const at12 = (night: string) => new Date(`${dashed(night)}T12:00:00Z`);
@@ -95,8 +111,8 @@ export function weekStrip(w: Week | null, from: string, on: string, who: string 
     return `<button type="button" data-day="${n.night}"${here(n.night)}${free ? ' class="k"' : ""}${n.night === from ? " data-now" : ""}>${words(n.night)}<i>${lionMark}<span class="vh">Worth keeping free</span></i></button>`; }).join("")}</div>`;
 }
 const CAL = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/></svg>`;
-/** The calendar beside the name of the site: any night of the season in two taps. Its card is drawn when it is opened (CAL_JS), from the nights it carries and the row of days. */
-export const calButton = (w: Week | null, from: string) => `<button type="button" class="rb" data-cal="${pastNights(w, from).join()}" data-sheet aria-haspopup="dialog" aria-label="Pick a date">${CAL}</button><template></template>`;
+/** The calendar beside the name of the site: any night of the season, gone by or to come, in two taps. Its card is drawn when it is opened (CAL_JS), from the nights it carries and the row of days. */
+export const calButton = (w: Week | null, from: string) => `<button type="button" class="rb" data-cal="${[...pastNights(w, from), ...(w?.strip.next ?? []).filter((n) => n > from)].join()}" data-sheet aria-haspopup="dialog" aria-label="Pick a date">${CAL}</button><template></template>`;
 /** Inside LIST_JS: `L` = #live. */
 export const CAL_JS = `const calendar=past=>{const by=new Map([...past.split(",").filter(Boolean).map(d=>[d,null]),...[...L.querySelectorAll(".ds button")].map(b=>[b.dataset.day,b])]),k=[...by.keys()].sort(),cur=day(),end=+k.at(-1).slice(0,6);let h='<h3 class="vh">Pick a date</h3><div class="cw" aria-hidden="true">'+[..."SMTWTFS"].map(x=>"<span>"+x+"</span>").join("")+"</div>";
 for(let y=+k[0].slice(0,4),m=+k[0].slice(4,6);y*100+m<=end;m===12?(y++,m=1):m++){const first=new Date(y,m-1,1);h+="<h4>"+first.toLocaleDateString("en-US",{month:"long",year:"numeric"})+'</h4><div class="cm">'+"<s></s>".repeat(first.getDay());for(let i=1,n=new Date(y,m,0).getDate();i<=n;i++){const d=String((y*100+m)*100+i),b=by.get(d);h+='<button type="button" data-day="'+d+'"'+(by.has(d)?"":" disabled")+(b?.dataset.now===undefined?"":' class="td"')+(d===cur?' aria-current="true"':"")+' aria-label="'+first.toLocaleDateString("en-US",{month:"long"})+" "+i+'">'+i+"</button>"}h+="</div>"}return h};`;
