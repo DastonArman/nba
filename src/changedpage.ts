@@ -9,8 +9,8 @@ import { PAIR, TS } from "./statnames";
 import { back, emptyPage, goRows, nav, page } from "./ui";
 
 export const TITLE = "Most changed";
-const NAME: Record<Tracked, string> = { pts: "Points", ts: TS, load: "Off. load", made: "Shots created" }, UNIT: Record<Tracked, string> = { pts: "", ts: "%", load: "%", made: "" };
-const MEANS: Record<Tracked, string> = { pts: PAIR.pts[1], ts: "Short for true shooting: how well he shoots, threes and free throws counted.", load: "Share of the offense that runs through him: shots, set-ups and turnovers.", made: "Good shots he gets for teammates in a full game, about 36 minutes. An estimate." };
+const NAME: Record<Tracked, string> = { pts: "Points", ts: TS, load: PAIR.load[0], made: "Shots created" }, UNIT: Record<Tracked, string> = { pts: "", ts: "%", load: "%", made: "" };
+const MEANS: Record<Tracked, string> = { pts: PAIR.pts[1], ts: "Short for true shooting: how well he shoots, threes and free throws counted.", load: PAIR.load[1], made: "Good shots he gets for teammates in a full game, about 36 minutes. An estimate." };
 const face = (pid: number, team: string, size: number) => `<span class="fc">${poster({ pid, team }, size, true, true)}</span>`, then = (s: Shift) => `last season${s.from ? ` with the ${s.from}` : ""}`;
 /** What the number under a title means, whole. */
 export const under = (s: Shift): string => (s.stat === "load" ? `Part of ${s.now}% of his team’s plays when he’s on the floor, ${s.was}% ${then(s)}` : s.stat === "pts" ? `${s.now} points per 75 possessions, ${s.was} ${then(s)}` : `Creates about ${s.now} shots for teammates per 75 possessions, ${s.was} ${then(s)}`);

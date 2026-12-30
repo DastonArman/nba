@@ -9,15 +9,15 @@ import { PAIR } from "./statnames";
 import type { Env } from "./ingest";
 import { changeTable, CHANGE_JS, STORY_PAGE_CSS, TINTED, type ChangeTable } from "./changetable";
 import { pairHref, playerHref } from "./links";
-import type { Stat } from "./pairs";
-import { readStories, type Stories, type Story } from "./pairstories";
+import { readStories, TABLED, type Stories, type Story, type Tabled, type Told } from "./pairstories";
 import { heroColors, poster, standing } from "./playerart";
 import { day, typo } from "./posterpage";
 import { back, emptyPage, goRows, nav, page } from "./ui";
 
-const TABS: [Stat, string][] = [["pts", "Points"], ["fga", "Shots"], ["fta", "FTA"], ["ast", "Assists"]];
-const RATE: Record<Stat, (n: number) => string> = { pts: (n) => `Scores at a rate of ${n} points a game`, ast: (n) => `Passes at a rate of ${n} assists a game`, fga: (n) => `Shoots at a rate of ${n} shots a game`, fta: (n) => `Gets to the line at a rate of ${n} free throws a game` };
-const NOUN: Record<Stat, string> = { pts: "points a game", ast: "assists a game", fga: "shots a game", fta: "free throws a game" };
+/** The stats this list has: one saved before Off. load came has no line for it. */
+const tabsOf = (d: Stories): Tabled[] => TABLED.filter((k) => d.all[k]?.length);
+const RATE: Record<Told, (n: number) => string> = { pts: (n) => `Scores at a rate of ${n} points a game`, ast: (n) => `Passes at a rate of ${n} assists a game`, fga: (n) => `Shoots at a rate of ${n} shots a game`, fta: (n) => `Gets to the line at a rate of ${n} free throws a game` };
+const NOUN: Record<Told, string> = { pts: "points a game", ast: "assists a game", fga: "shots a game", fta: "free throws a game" };
 /** What the number under a title means, whole. */
 export const under = (s: Story): string => (s.stat === "threes" ? `Threes are ${s.with}% of their shots with him on the floor, ${s.without}% without him` : `${RATE[s.stat](s.without)} without ${s.b!.short} on the floor, ${s.with} with him`);
 const hrefOf = (s: Story) => (s.b ? pairHref(s.a.espn, s.b.espn) : `${playerHref(s.a.espn)}#shots`), face = (pid: number, team: string, size: number) => `<span class="fc">${poster({ pid, team }, size, true, true)}</span>`;
@@ -32,9 +32,9 @@ const row = (s: Story) => `<a class="sr" href="${hrefOf(s)}">${face(s.a.pid, s.t
 const ORDERS = [["Highest with the teammate first", "Lowest with the teammate first"], ["Highest without the teammate first", "Lowest without the teammate first"], ["Biggest change first, up or down", "Biggest rise first", "Biggest drop first"]];
 /** The teammate under a name is his short name ("without Luka"): two full names fold to three lines at phone width. */
 const shorts = (names: string[]) => { const short = shortNames(names); return names.map((n) => `without ${short.get(n) ?? n}`); };
-const tableOf = (d: Stories): ChangeTable => ({ tabs: TABS.filter(([k]) => d.all[k].length).map(([k, name]) => ({ name, means: PAIR[k][1], lines: d.all[k] })), heads: ["With", "Without"], orders: ORDERS, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: shorts(d.men.map((m) => m[2])), join: d.men.map((m) => m[0]) });
+const tableOf = (d: Stories): ChangeTable => ({ tabs: tabsOf(d).map((k) => ({ name: PAIR[k][0], unit: k === "load" ? "%" : "", means: PAIR[k][1], lines: d.all[k] })), heads: ["With", "Without"], orders: ORDERS, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: shorts(d.men.map((m) => m[2])), join: d.men.map((m) => m[0]) });
 export function renderWith(d: Stories): string {
-  const [first, ...rest] = d.stories, tabs = TABS.filter(([k]) => d.all[k].length);
+  const [first, ...rest] = d.stories, tabs = tabsOf(d);
   return `<h1>With and without</h1><p class="sub">Who changes most when a key teammate sits. Last season and this one, through ${day(d.through)}.</p>${first ? lead(first) + rest.map(row).join("") : ""}
 ${tabs.length ? `<h2 class="t2">Every change</h2><p class="sub">Each team’s four top scorers. ${d.all.pts[0]?.length > 5 ? `${TINTED} ` : ""}Gray changes could be luck.</p>${changeTable(tableOf(d))}` : ""}`;
 }
