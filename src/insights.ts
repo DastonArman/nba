@@ -9,18 +9,32 @@
  * rebounds, threes taken, free throws, load, shots he makes himself, steals and blocks. For 3P% it is 1 in 2, for FG% at the rim and other twos about 6 in 10: so shooting well or badly is said only when BOTH seasons say it.
  * A change since last season needs `REAL` in src/changed.ts, a change without a teammate `isReal` in src/pairs.ts. Never a hot or cold stretch: a verdict on ten games failed its test (Dec 29 2026).
  */
-import type { TwoYears } from "./changed";
 import { REAL } from "./changed";
-import { isReal, type Beside, type Help } from "./pairs";
-import type { RimMan } from "./rim";
-import { rateOf, type MarkKey, type SeasonMarks, type TeamKey, type TeamMarks } from "../stats/src/seasonmarks";
+import type { Env } from "./ingest";
+import { seasonOf } from "./live";
+import { isReal, matesOf, readPairs, seasonBefore, shotsAround, type Beside, type Help } from "./pairs";
+import { readRim, type RimMan } from "./rim";
+import { teamNick } from "./rows";
+import { shortNames } from "./shortnames";
+import { esc } from "./ui";
+import { MARKS_V, rateOf, type MarkKey, type SeasonMarks, type TeamKey, type TeamMarks } from "../stats/src/seasonmarks";
 
-export interface Insight { /** which rule */ key: string; family: string; good: boolean; /** how much it matters, to choose by */ w: number; title: string; under: string; href?: string }
-export interface Him { pid: number; espn: string; name: string; pos: string; age: number | null; now: SeasonMarks; was: SeasonMarks | null; /** last season's team when he has moved since */ from: string; /** shares of his own shots, 0 to 100 */ mix: { rim: number; three: number } | null; mates: Beside[]; help: Help | null; rim: { man: RimMan; of: number } | null; short: (name: string) => string }
+export interface Insight { /** which rule */ key: string; family: string; good: boolean; /** how much it matters, to choose by */ w: number; title: string; under: string }
+export interface Him { pid: number; pos: string; age: number | null; now: SeasonMarks; was: SeasonMarks | null; /** last season's team when he has moved since */ from: string; /** shares of his own shots, 0 to 100 */ mix: { rim: number; three: number } | null; mates: Beside[]; help: Help | null; rim: { man: RimMan } | null; short: (name: string) => string }
 
 const r0 = Math.round, WORDS = ["Nobody", "Only one player", "Only two players", "Only three players", "Only four players", "Only five players"];
 /** The league this season, to count who does as much. */
 export interface League { men: { pid: number; pos: string; m: SeasonMarks }[] }
+/** The line over his three places: what he is, from those very places, so the two can't disagree. */
+export function headline(m: Pick<SeasonMarks, "epm" | "regular">, age: number | null): { title: string; good: boolean } | null {
+  const E = m.epm; if (!m.regular || !E) return null;
+  const n = E.tot.place, o = E.off.place, d = E.def.place, of = E.of, now = age != null && age <= 21 ? ` at ${age}` : age != null && age >= 36 ? `, still, at ${age}` : "", good = (title: string) => ({ title, good: true });
+  const among = (x: string) => good(`One of the ${x} best players in the league${now}`);
+  if (n === 1) return good(`The best player in the league${now}`); if (n <= 25) return among(n <= 5 ? "five" : n <= 10 ? "ten" : "25");
+  if (o <= 50 && d > (of * 2) / 3) return good("Helps on offense, gives some back on defense"); if (d <= 40 && o > of / 2) return good("He’s on the floor for his defense"); if (o <= 60 && d <= 60) return good("Good at both ends");
+  if (n <= 75) return among(n <= 50 ? "50" : "75"); if (n > of - 40) return { title: age != null && age <= 21 ? `Still learning at ${age}` : "A rough season so far", good: false };
+  return good(d - o >= 60 ? "Helps more on offense than on defense" : o - d >= 60 ? "Helps more on defense than on offense" : "About average at both ends");
+}
 export function playerInsights(h: Him, L: League): Insight[] {
   const m = h.now; if (!m.regular || !m.epm) return [];
   const p = (k: MarkKey) => m.s[k]?.[1] ?? null, hi = (k: MarkKey, x: number) => (p(k) ?? -1) >= x, lo = (k: MarkKey, x: number) => (p(k) ?? 101) <= x, was = (k: MarkKey) => h.was?.regular ? h.was.s[k]?.[1] ?? null : null, v = (k: MarkKey) => m.s[k]![0], rate = (k: MarkKey) => rateOf(k, m.s[k]!)!;
@@ -28,20 +42,9 @@ export function playerInsights(h: Him, L: League): Insight[] {
   /** How many regulars are at least as good at all of these. */
   const asGood = (...ks: MarkKey[]) => L.men.filter((x) => x.pid !== h.pid && ks.every((k) => x.m.s[k]?.[1] != null && (k === "tov" ? (rateOf(k, x.m.s[k]!) ?? 999) <= rate(k) : (rateOf(k, x.m.s[k]!) ?? -1) >= rate(k)))).length;
   const few = (n: number, does: string, do_: string) => `${WORDS[n]} ${n === 1 ? does : n ? do_ : does}`;
-  const E = m.epm, of = E.of, third = of / 3, big = h.pos === "C" || (hi("blk", 85) && hi("dreb", 85)), guard = h.pos === "G", out: Insight[] = [], say = (key: string, family: string, good: boolean, w: number, title: string, under: string, href?: string) => out.push({ key, family, good, w, title, under, href });
-  const top = (n: number) => [5, 10, 25, 50].find((x) => n <= x);
+  const big = h.pos === "C" || (hi("blk", 85) && hi("dreb", 85)), guard = h.pos === "G", out: Insight[] = [], say = (key: string, family: string, good: boolean, w: number, title: string, under: string) => out.push({ key, family, good, w, title, under });
 
-  // 1. what he is: how good, and at which end
-  const t = top(E.tot.place), o = E.off.place, d = E.def.place, young = h.age != null && h.age <= 21, old = h.age != null && h.age >= 36, both = `#${o} on offense and #${d} on defense of ${of} regulars, by EPM`;
-  if (E.tot.place <= 25) say("elite", "level", true, 200, `${E.tot.place === 1 ? "The best player in the league" : `One of the ${t === 5 ? "five" : t === 10 ? "ten" : "25"} best players in the league`}${young ? ` at ${h.age}` : old ? `, still, at ${h.age}` : ""}`, o <= 40 && d <= 40 ? `Great at both ends: ${both}` : both);
-  else if (o <= 50 && d > of - third) say("offonly", "level", true, 190, "Helps on offense, gives some back on defense", both);
-  else if (d <= 40 && o > of / 2) say("defonly", "level", true, 190, "He’s on the floor for his defense", both);
-  else if (o <= 60 && d <= 60) say("twoway", "level", true, 190, "Good at both ends", both);
-  else if (E.tot.place <= 75) say("good", "level", true, 150, `One of the ${E.tot.place <= 50 ? 50 : 75} best players in the league${young ? ` at ${h.age}` : old ? `, still, at ${h.age}` : ""}`, both);
-  else if (E.tot.place > of - 40) say("rough", "level", false, 150, young ? `Still learning at ${h.age}` : "A rough season so far", `#${E.tot.place} of ${of} regulars by EPM: #${o} on offense, #${d} on defense`);
-
-  else { const gap = d - o; say("mid", "level", true, 40, gap >= 60 ? "Helps more on offense than on defense" : gap <= -60 ? "Helps more on defense than on offense" : "About average at both ends", both); }
-
+  const top = headline(m, h.age); if (top) say("level", "level", top.good, 200, top.title, "");
   // 2. his job on offense
   if (hi("load", 95)) say("engine", "role", true, 100 + p("load")! - 95, "The offense runs through him", `Part of ${r0(v("load"))}% of his team’s plays when he’s on the floor, #${place("load")} in the league`);
   else if (lo("load", 12) && !big) say("offball", "role", true, 55, "He rarely has the ball", `Part of ${r0(v("load"))}% of his team’s plays when he’s on the floor. A star is near 55%`);
@@ -106,19 +109,19 @@ export function choose(all: Insight[], most = 4): Insight[] {
   return got;
 }
 
-export interface Club { abbr: string; now: TeamMarks; was: TeamMarks | null; rank: { place: number; byRecord: number; moved: number | null; rating: number } | null; since: string | null; fast: { off: number; def: number } | null; half: { off: number; def: number } | null; /** league averages of the shares below */ avg: Partial<Record<TeamKey, number>> }
+export interface Club { now: TeamMarks; was: TeamMarks | null; rank: { place: number; byRecord: number; moved: number | null; off?: number | null; def?: number | null } | null; fast: { off: number; def: number } | null; half: { off: number; def: number } | null }
 const nth = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
 /** Places in a league of 30. Top or bottom third at least before anything is said; a year's change needs 10 places, because half of all teams move 5. */
 export function teamInsights(c: Club): Insight[] {
-  const m = c.now, out: Insight[] = [], at = (k: TeamKey) => m.s[k]?.[1] ?? 15, n = (k: TeamKey) => m.s[k]?.[0] ?? NaN, say = (key: string, family: string, good: boolean, w: number, title: string, under: string) => out.push({ key, family, good, w, title, under });
-  const o = at("off"), d = at("def"), r = c.rank, both = `${nth(o)} on offense, ${nth(d)} on defense`, low = (k: TeamKey) => at(k) >= 24, high = (k: TeamKey) => at(k) <= 6;
+  const m = c.now, out: Insight[] = [], /** the places printed on the page, where it prints them */ at = (k: TeamKey) => (k === "off" || k === "def" ? c.rank?.[k] : null) ?? m.s[k]?.[1] ?? 15, n = (k: TeamKey) => m.s[k]?.[0] ?? NaN, say = (key: string, family: string, good: boolean, w: number, title: string, under: string) => out.push({ key, family, good, w, title, under });
+  const o = at("off"), d = at("def"), r = c.rank, low = (k: TeamKey) => at(k) >= 24, high = (k: TeamKey) => at(k) <= 6;
   // what kind of team it is
-  if (o <= 8 && d <= 8) say("both", "level", true, 200, "Great at both ends", both);
-  else if (o >= 22 && d >= 22) say("neither", "level", false, 200, "Struggling at both ends", both);
-  else if (o <= 15 && d <= 15) say("good", "level", true, 200, "Good at both ends", both);
-  else if (o - d >= 8) say("def", "level", true, 200, d <= 10 && (r?.byRecord ?? 30) <= 15 ? "They win with defense" : "The defense is ahead of the offense", both);
-  else if (d - o >= 8) say("off", "level", true, 200, o <= 10 && (r?.byRecord ?? 30) <= 15 ? "They win with offense" : "The offense is ahead of the defense", both);
-  else say("even", "level", true, 200, o >= 19 && d >= 19 ? "Below average at both ends" : "Average at both ends", both);
+  if (o <= 8 && d <= 8) say("both", "level", true, 200, "Great at both ends", "");
+  else if (o >= 22 && d >= 22) say("neither", "level", false, 200, "Struggling at both ends", "");
+  else if (o <= 15 && d <= 15) say("good", "level", true, 200, "Good at both ends", "");
+  else if (o - d >= 8) say("def", "level", true, 200, d <= 10 && (r?.byRecord ?? 30) <= 15 ? "They win with defense" : "The defense is ahead of the offense", "");
+  else if (d - o >= 8) say("off", "level", true, 200, o <= 10 && (r?.byRecord ?? 30) <= 15 ? "They win with offense" : "The offense is ahead of the defense", "");
+  else say("even", "level", true, 200, o >= 19 && d >= 19 ? "Below average at both ends" : "Average at both ends", "");
   // is the record telling the truth
   if (r && Math.abs(r.place - r.byRecord) >= 5) { const worse = r.place > r.byRecord; say("record", "record", !worse, 120 + Math.abs(r.place - r.byRecord), worse ? "Not as good as their record" : "Better than their record", `${nth(r.byRecord)} by wins and losses, ${nth(r.place)} by how they’ve played`); }
   if (r?.moved != null && Math.abs(r.moved) >= 3) say("moved", "moved", r.moved > 0, 95 + 4 * Math.abs(r.moved), r.moved > 0 ? "Getting better" : "Slipping", `${r0(Math.abs(r.moved))} points a game ${r.moved > 0 ? "better" : "worse"} than four weeks ago`);
@@ -142,3 +145,39 @@ export function teamInsights(c: Club): Insight[] {
   const add = (f: (x: Insight) => boolean) => { const x = s.find((x) => !got.includes(x) && !got.some((g) => g.family === x.family) && f(x)); if (x && got.length < 4) got.push(x); };
   add((x) => ["record", "moved", "year"].includes(x.family)); add((x) => x.good); add((x) => !x.good); if (got.length < 4) add(() => true); return got;
 }
+
+const KEY = "insights:latest";
+/** Raise when a player's rule or its words change. */
+export const INSIGHTS_V = 1;
+export type Know = [title: string, under: string];
+/** Whole years, today. */
+export const yearsOld = (born: string | null | undefined, now: Date): number | null => { const t = Date.parse(born ?? ""); return Number.isFinite(t) ? Math.floor((now.getTime() - t) / 31557600_000) : null; };
+/** Cron: twice an hour, after the pairs and the rim, and only when a number behind the lines has changed or somebody has changed teams. The line over his places isn't saved: the page works it out from the places it prints. */
+export async function insightsTick(env: Env, now = new Date()): Promise<"" | "built"> {
+  const db = env.STATS_DB; if (!db || now.getUTCMinutes() % 30 !== 19) return ""; const season = seasonOf(now), before = seasonBefore(season);
+  const [from, had, P, pairs, rim] = await Promise.all([db.prepare("SELECT season, made_from f FROM season_marks WHERE season IN (?,?) AND player_id = 0 AND made_from LIKE ? ORDER BY season DESC").bind(season, before, `${MARKS_V}/%`).all<{ season: string; f: string }>(),
+    env.DB.prepare("SELECT json_extract(value,'$.sig') s FROM kb_report WHERE key = ?").bind(KEY).first<{ s: string }>(),
+    db.prepare("SELECT p.player_id pid, p.espn_id espn, p.name, p.position pos, p.birth_date born, p.team_espn_id team FROM players p WHERE p.active = 1 AND p.espn_id IS NOT NULL AND p.team_espn_id IS NOT NULL ORDER BY p.player_id").all<{ pid: number; espn: string; name: string; pos: string | null; born: string | null; team: string }>(), readPairs(env, now), readRim(env, now)]);
+  if (from.results[0]?.season !== season) return "";
+  const sig = `${INSIGHTS_V}:${from.results.map((r) => r.f).join(":")}:${pairs?.sig ?? ""}:${rim?.sig ?? ""}:${P.results.reduce((h, p) => (Math.imul(h, 31) + p.pid * 101 + +p.team) | 0, 7)}`; if (had?.s === sig) return "";
+  const [M, T, S] = await Promise.all([db.prepare("SELECT player_id pid, season, data FROM season_marks WHERE season IN (?,?) AND player_id > 0 AND json_extract(data,'$.regular') = 1").bind(season, before).all<{ pid: number; season: string; data: string }>(),
+    db.prepare("SELECT p.player_id pid, t.espn_id team, t.name club FROM player_teams p JOIN teams t ON t.team_id = p.team_id WHERE p.season = ? ORDER BY p.minutes").bind(before).all<{ pid: number; team: string; club: string }>(),
+    db.prepare("SELECT entity_id pid, COALESCE(json_extract(vals,'$.AtRimFGA'),0) rim, COALESCE(json_extract(vals,'$.FG3A'),0) three, COALESCE(json_extract(vals,'$.FG2A'),0) two FROM stat_latest WHERE source='pbpstats' AND dataset='totals' AND split='player' AND phase='regular' AND entity_kind='player' AND season = ?").bind(season).all<{ pid: number; rim: number; three: number; two: number }>()]);
+  const here = new Map<number, SeasonMarks>(), then = new Map<number, SeasonMarks>(); for (const r of M.results) (r.season === season ? here : then).set(r.pid, JSON.parse(r.data));
+  const old = new Map(T.results.map((r) => [r.pid, r])), shots = new Map(S.results.map((r) => [r.pid, r])), men = P.results.filter((p) => here.has(p.pid)), called = shortNames(P.results.map((p) => p.name)), L: League = { men: men.map((p) => ({ pid: p.pid, pos: p.pos ?? "", m: here.get(p.pid)! })) };
+  if (!men.length) return "";
+  const lines = Object.fromEntries(men.map((p) => { const o = old.get(p.pid), x = shots.get(p.pid), n = x ? x.two + x.three : 0, r = rim?.men.find((y) => y.espn === String(p.espn)), team = String(p.team), espn = String(p.espn);
+    const got = playerInsights({ pid: p.pid, pos: p.pos ?? "", age: yearsOld(p.born, now), now: here.get(p.pid)!, was: then.get(p.pid) ?? null, from: o && String(o.team) !== team ? teamNick(o.club) : "", mix: x && n ? { rim: (100 * x.rim) / n, three: (100 * x.three) / n } : null, mates: pairs ? matesOf(pairs, espn, team) : [], help: pairs ? shotsAround(pairs, espn, team) : null, rim: r ? { man: r } : null, short: (name) => called.get(name) ?? name }, L);
+    return [espn, { team, l: got.filter((i) => i.family !== "level").map((i): Know => [i.title, i.under]) }]; }));
+  await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ v: INSIGHTS_V, sig, season, men: lines })).run(); return "built";
+}
+/** One man's lines; none while he has just changed teams, until the next run. */
+export async function readLines(env: Env, espn: string, team: string | null, now = new Date()): Promise<Know[]> {
+  const r = await env.DB.prepare("SELECT json_extract(value,'$.v') v, json_extract(value,'$.season') season, json_extract(value, '$.men.\"' || ?2 || '\"') m FROM kb_report WHERE key = ?1").bind(KEY, espn).first<{ v: number; season: string; m: string | null }>(), m = r?.m && r.v === INSIGHTS_V && r.season === seasonOf(now) ? (JSON.parse(r.m) as { team: string; l: Know[] }) : null;
+  return m && m.team === team ? m.l : [];
+}
+
+/** His pick "1. Headline over the ranks", Dec 30 2026: the line stands over the three places, the others come under them. */
+export const overPlaces = (title: string): string => (title ? `<h2 class="ih">${esc(title)}</h2>` : "");
+export const linesHtml = (l: Know[]): string => (l.length ? `<ul class="in">${l.map(([t, u]) => `<li><b>${esc(t)}</b><span>${esc(u)}</span></li>`).join("")}</ul>` : "");
+export const LINES_CSS = `.ih{font-size:22px;font-weight:800;line-height:1.2;letter-spacing:-.02em;margin:22px 0 14px;text-wrap:balance}.in{list-style:none;margin:22px 0;padding:0}.in li{border-top:1px solid var(--line);padding:12px 0}.in li:last-child{border-bottom:1px solid var(--line)}.in b{display:block;font-size:18px;line-height:1.25;font-weight:700}.in span{display:block;font-size:14px;line-height:1.4;color:var(--mut);margin-top:3px}`;
