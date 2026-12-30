@@ -375,6 +375,12 @@ const tests = {
     await p.mouse.click(200, up.top - 60); await p.waitForTimeout(110); const mid = await card(); ok(mid.open && mid.top > up.top + 10, "it slides away when closed", JSON.stringify([up, mid])); await p.waitForTimeout(350); ok(!(await card()).open, "and is closed after");
     await p.locator("[data-sheet]").first().click(); await p.waitForTimeout(450); ok(Math.abs((await card()).top - up.top) < 2, "and opens again in the same place"); await p.keyboard.press("Escape"); await p.waitForTimeout(400); ok(!(await card()).open, "Escape closes it"); await t.done();
   },
+  async "asking something else before the answer is there"() {
+    const t = await visit("/ask"), { p } = t, held = () => p.evaluate(() => localStorage.getItem("nbaRun")), ask = async (q) => { await p.fill("#q", q); await p.click("#go"); await soon(held); }, empty = async () => await soon(async () => !(await p.locator(".card").count()) && await p.isVisible("#q"));
+    await ask("Who is the best sophomore?"); await t.tab("Games"); await t.at("/"); await t.p.goto(BASE + "/ask"); ok(await soon(async () => (await p.locator(".card .q").allTextContents()).join() === "Who is the best sophomore?"), "opening Ask again shows the question still being answered"); await p.evaluate(() => { window.same = true; });
+    await p.click("#again a"); ok(await empty() && !(await held()), "one tap gives an empty box"); await p.waitForTimeout(200); ok(await empty(), "and it stays empty");
+    await ask("Who is the best rookie?"); await p.click("#again a"); ok(await empty() && !(await held()), "also straight after sending"); await p.click('.me a[href="/history"]'); await t.at("/history"); ok(await t.same(), "Past questions is one tap away"); await t.done();
+  },
   async "waiting for an answer moves nothing"() {
     const t = await visit("/ask"), { p } = t; let w, res; script = (a, b) => { w = a; res = b; }; await p.fill("#q", "Why did the rockets lose today"); await p.click("#go"); for (let i = 0; i < 60 && !w; i++) await p.waitForTimeout(50);
     const at = (s) => p.locator(s).first().evaluate((e) => Math.round(e.getBoundingClientRect().top)), tops = [], look = async () => { await p.waitForTimeout(60); tops.push(await at("#again")); }; await look();
