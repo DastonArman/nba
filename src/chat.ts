@@ -327,7 +327,7 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
     quick = false; o.send({ t: "status", d: "A ranking: reading more of the library" });
     const p2 = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env), newsLines(o.newest.news)); p2.usd += pl.usd; pl = p2;
   }
-  Object.assign(pl.plan, await extrasOn(env, "", o.question), quick ? { quick: true } : {}, o.follow?.keep.length ? { keep: o.follow.keep } : {});
+  Object.assign(pl.plan, await extrasOn(env, "", o.question), quick ? { quick: true, once: true } : {}, o.follow?.keep.length ? { keep: o.follow.keep } : {});
   const fresh = await freshOf(env, o.question, pl.plan, o.newest.news, undefined, o.newest.reading).then((f) => f ?? (o.typed !== o.question ? freshOf(env, o.typed, pl.plan, o.newest.news, undefined, o.newest.reading) : null)).catch((e) => { console.warn("fresh news not matched", String(e).slice(0, 200)); return null; }); if (fresh) pl.plan = freshPlan(pl.plan, fresh);
   o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
   const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");

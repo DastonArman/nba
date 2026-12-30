@@ -62,6 +62,9 @@ export async function moreSearches(env: Env, question: string, plan: Plan, found
   } catch (e) { console.warn("second round of searches failed", String(e).slice(0, 200)); return { queries: [], usd: 0 }; }
 }
 
+/** Whether more searches are written once the first results are read: Deep only. Not `plan.quick`, which Deep can carry too (chat_quick: the fast ranking). */
+export const searchesAgain = (plan: Plan, question: string) => !!plan.reach && !plan.once && !!question;
+
 export async function researchFor(env: Env, plan: Plan, question = "", rerank?: string): Promise<AnswerPack> {
   const q = (db: D1Database) => async (sql: string, binds: unknown[] = []) => (await db.prepare(sql).bind(...binds).all<any>()).results;
   plan = { ...plan, change: !!plan.change && comparesPast(question), offcourt: !!plan.offcourt && asksBroadly(plan, question) };
@@ -69,7 +72,7 @@ export async function researchFor(env: Env, plan: Plan, question = "", rerank?: 
   const pack = await within(RESEARCH_MS, buildAnswerPack(plan, {
     qk: q(env.DB), qs: env.STATS_DB ? q(env.STATS_DB) : null, visible: await visibleCond(env, "i"),
     stats: (a) => queryStats(env, a),
-    more: plan.reach && question ? (found) => moreSearches(env, question, plan, found) : undefined,
+    more: searchesAgain(plan, question) ? (found) => moreSearches(env, question, plan, found) : undefined,
     search: async (query, o) => { const me = `s${++nth}`, r = (await within(SEARCH_MS, getEvidence(env, { query, since: o.since, speaker: o.speaker, limit: 10, ...(plan.reach ? { per_show: 3 } : {}), ...(rerank ? { rerank_variant: rerank } : o.strong && !plan.quick ? {} : { rerank_variant: "bge" }) }, false, SEARCH_MS))) as any; for (const k of ["total", "rerank", "entity_work"]) if (r.timings_ms?.[k] != null) waits[`${me}_${k}`] = r.timings_ms[k]; return r.hits.map((h: any) => ({ seg: h.segment_id, quote: String(h.text).replace(/^…\s*/, "").slice(0, 80) })); },
   }));
   Object.assign(pack.ms, waits);

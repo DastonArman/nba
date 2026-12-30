@@ -34,10 +34,10 @@
      "about": "going live: two switches on the Account page, both off until tapped"
     }
    ],
-   "proof": "Live since Dec 29 2026; jobs_settings alerts = off stops all of it. Replayed over all 478 games to Dec 27 2026, looking once a minute: about 7 a week, 3 on the busiest night, 24 quiet nights of 65. Encryption matches the example in RFC 8291. Never yet received on a real iPhone.",
+   "proof": "Live since Dec 29 2026; jobs_settings alerts = off stops all of it. Replayed over all 478 games to Dec 27 2026, looking once a minute: about 7 a week, 3 on the busiest night, 24 quiet nights of 65. Encryption matches the example in RFC 8291. First game alert Dec 29 (Heat 97, Mavs 102, the Heat back from 28 down): accepted by Apple, and an iPhone opened that game 7 seconds later.",
    "estimates": [{"what": "The counts: which games were marked before Dec 27 2026 is a stand-in, the top third of a night by records", "since": "2026-12-29"}],
    "pages": ["/api/alerts"],
-   "next": "The first real alert on his iPhone: turning a switch on sends one at once. One open report (WebKit 319865) has Apple accepting alerts and never showing them. After two weeks, count what rang and how many he opened.",
+   "next": "One open report (WebKit 319865) has Apple accepting alerts and never showing them. After two weeks, count what rang and how many he opened.",
    "files": [
     "src/alerts.ts",
     "src/push.ts"
@@ -64,7 +64,7 @@
      "about": "after the test copy was handed to him to try on his iPhone in airplane mode"
     }
    ],
-   "proof": "In Chromium at 390 px, with the real worker and the site cut off: Home, News and a game opened before come up with the time, home as its last 20-second update left it; yesterday's says so; the line goes and nothing jumps when the signal is back; a site that doesn't answer gives way after 4 seconds; a new version shows on the next opening; signing in or out forgets every page; a sign-in page is never kept; the off switch empties the phone. The same runs in Safari's engine on every pull request; there a request that was never answered kept the old worker for good, off switch included, until the wait was limited to 15 seconds (Dec 29). He tried the test copy on his iPhone (Dec 29) and said it worked. No alert was turned on there, so alerts beside a worker are not yet seen: they share one subscription (webkit.org).",
+   "proof": "In Chromium at 390 px, with the real worker and the site cut off: Home, News and a game opened before come up with the time, home as its last 20-second update left it; yesterday's says so; the line goes and nothing jumps when the signal is back; a site that doesn't answer gives way after 4 seconds; a new version shows on the next opening; signing in or out forgets every page; a sign-in page is never kept; the off switch empties the phone. The same runs in Safari's engine on every pull request; there a request that was never answered kept the old worker for good, off switch included, until the wait was limited to 15 seconds (Dec 29). He tried the test copy on his iPhone (Dec 29) and said it worked. Alerts carried on beside the worker: on Dec 29 one was accepted by Apple for the phone set up before it, and an iPhone opened that game 7 seconds later.",
    "estimates": [
     {
      "what": "4 seconds before the saved page is shown: set by hand, from the slowest 1% of openings taking 1.8 seconds",
@@ -75,7 +75,7 @@
     "/sw.js",
     "/offline"
    ],
-   "next": "See that a game alert still arrives on his iPhone (alert_phones, alerts_sent). Then compare how long opening takes with before (0.42 seconds in the middle, Dec 22 to 29).",
+   "next": "Nothing known. Phones since: largest paint 0.13 seconds in the middle and 0.43 at the 75th percentile, against 0.40 and 0.68 the week before.",
    "files": [
     "src/offline.ts"
    ],
@@ -533,8 +533,8 @@
   "misses": [
    "A4: fixed in the test and right in the one real answer so far; one is a small sample"
   ],
-  "next": "Read a few more real Quick answers, above all ones about news. Then cut the wait: the pick took up to 7 s of it in the test (1 s in the real one).",
-  "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "reading passages before picking them"}],
+  "next": "Read a few more real Quick answers, above all ones about news. See whether they come in near 15 s now, and how often the pick runs into its 4 s limit (a warning in the log).",
+  "daston": [{"day": "2026-12-27", "words": "Switch it on (card)", "about": "reading passages before picking them"}, {"day": "2026-12-30", "words": "Yes, skip the extra search (card)", "about": "Quick took 28 s: one round of searches, and at most 4 s for the pick. Not timed on a real question yet"}],
   "files": [
    "src/answer*.ts",
    "src/chat.ts"
