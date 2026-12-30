@@ -54,8 +54,8 @@ export async function endSession(req: Request, env: Secrets, spent = 0): Promise
 }
 /** "iPhone" or "Mac", for the list of places someone is signed in. Only this word is kept: never an address, a place or the browser's full name. */
 export const deviceOf = (req: Request) => { const u = req.headers.get("user-agent") ?? ""; return ["iPhone", "iPad", "Android", "Mac", "Windows"].find((d) => u.includes(d)) ?? null; };
-/** What someone showed to prove who they are: the password's hash, a Face ID key, their linked Google account (`since` = when that trip to Google began), a one-time code, or a cookie from before Dec 29 2026 (`cookie` = its date). */
-export type Proof = { hash: string } | { key: string } | { google: string; since: number } | { code: string } | { cookie: number };
+/** What someone showed to prove who they are: the password's hash, a Face ID key, their linked Google account (`since` = when that trip to Google began), Cloudflare Access (`access` = when its note was made), a one-time code, or a cookie from before Dec 29 2026 (`cookie` = its date). */
+export type Proof = { hash: string } | { key: string } | { google: string; since: number } | { access: number } | { code: string } | { cookie: number };
 /** The same proof as a condition inside the statement that saves something, so what ended a moment ago counts for nothing. `who` is that person's place in the statement, `at` the first free one. */
 export function still(p: Proof | undefined, who: string, at: number): { sql: string; args: (string | number)[] } {
   if (!p) return { sql: "1", args: [] };
@@ -63,6 +63,7 @@ export function still(p: Proof | undefined, who: string, at: number): { sql: str
   if ("key" in p) return { sql: `EXISTS (SELECT 1 FROM passkeys WHERE who = ${who} AND id = ?${at})`, args: [p.key] };
   if ("cookie" in p) return { sql: `NOT EXISTS (SELECT 1 FROM chat_users WHERE id = ${who} AND updated_at > ?${at})`, args: [p.cookie] };
   if ("code" in p) return { sql: `EXISTS (SELECT 1 FROM home_codes WHERE who = ${who} AND id = ?${at} AND used = 1)`, args: [p.code] };
+  if ("access" in p) return { sql: `NOT EXISTS (SELECT 1 FROM chat_users WHERE id = ${who} AND updated_at >= ?${at})`, args: [p.access] };
   // a "sign out everywhere" while they were at Google ends that trip too
   return { sql: `EXISTS (SELECT 1 FROM home_links WHERE who = ${who} AND sub_hash = ?${at}) AND NOT EXISTS (SELECT 1 FROM chat_users WHERE id = ${who} AND updated_at >= ?${at + 1})`, args: [p.google, p.since] };
 }
