@@ -28,7 +28,7 @@ export const boards = (t: TeamLine, o: TeamLine) => (t.oreb + o.dreb ? (100 * t.
 const cell = (html: string, on = false) => `<td${on ? ' class="up"' : ""}>${html}</td>`, line = (a: string, name: string, h: string, cls = "") => `<tr${cls}>${a}<th scope="row">${name}</th>${h}</tr>`;
 const draw = (rows: string[]) => (rows.length ? `<table class="s3">${rows.join("")}</table>` : "");
 /** Two players a team, or a dash. */
-const men = (l: PlayerLine[], by: "pts" | "pf", least: number) => cell(l.filter((p) => p[by] >= least).sort((a, b) => b[by] - a[by] || b.min - a.min).slice(0, 2).map((p) => `<span${`${p.name} ${p[by]}`.length > 13 ? ' class="lg"' : ""}>${esc(p.name)} <b>${p[by]}</b></span>`).join("") || "–");
+const men = (l: PlayerLine[], by: "pts" | "pf", least: number) => cell(l.filter((p) => p[by] >= least).sort((a, b) => b[by] - a[by] || b.min - a.min).slice(0, 2).map((p) => `<span${((n) => (n > 16 ? ' class="xl"' : n > 13 ? ' class="lg"' : ""))(`${p.name} ${p[by]}`.length)}>${esc(p.name)} <b>${p[by]}</b></span>`).join("") || "–");
 
 /** A stat's card, with what a team usually gets. */
 export const usually = (n: Named, norms: Norms | null, k: NormKey, unit = ""): Named => { const u = usual(norms, k); return u === null ? n : [n[0], `${n[1]} In a usual NBA game this season: ${u}${unit}.`]; };
@@ -42,9 +42,11 @@ export function gameSheet(g: LiveGame, names: { rim: Named; rest: Named; twos: N
     if (a.rim && h.rim && a.rest && h.rest) { made(names.rim, "rim", 2); made(names.rest, "rest", 2); } else made(names.twos, "twos", 2);
     made(names.three, "three", 3); made(names.ft, "ft", 1); num(names.to, "to", a.to, h.to, { less: true }); num(names.orb, "orb", a.orb, h.orb, { unit: "%" });
   }
-  const side = (s: S) => g.players.filter((p) => p.side === s);
-  if (g.players.length) rows.push(line(men(side("away"), "pts", 1), "Top scorers", men(side("home"), "pts", 1), ' class="nm"'), line(men(side("away"), "pf", 2), "Most fouls", men(side("home"), "pf", 2), ' class="nm"'));
-  return rows.length ? `${g.teams ? normKey(norms, g, `<p class="cap">Points from each kind of shot</p>`) : ""}${draw(rows)}` : "";
+  const side = (s: S) => g.players.filter((p) => p.side === s), names2: string[] = [];
+  if (g.players.length) names2.push(line(men(side("away"), "pts", 1), "Top scorers", men(side("home"), "pts", 1), ' class="nm"'), line(men(side("away"), "pf", 2), "Most fouls", men(side("home"), "pf", 2), ' class="nm"'));
+  // "Alexander-Walker 18" ran into the edge of the page (Hawks, Dec 29 2026): these two rows then get a narrower middle, at the same height
+  const long = /class="xl"/.test(names2.join(""));
+  return rows.length + names2.length ? `${g.teams ? normKey(norms, g, `<p class="cap">Points from each kind of shot</p>`) : ""}${long ? draw(rows) + draw(names2).replace('class="s3"', 'class="s3 wd"') : draw([...rows, ...names2])}` : "";
 }
 
 export const PLACES = ["off", "def", "ts", "ftr", "tov", "oreb"] as const;

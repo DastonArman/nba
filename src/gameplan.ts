@@ -88,7 +88,7 @@ export function answerOf(a: Ask, g: G): Answer {
   const me = g.teams[a.side], it = g.teams[other(a.side)];
   if (a.k === "tp+") { const v = me.tpa, u = a.usual ?? 0; return f < 0.5 ? { ...soon, text: `${v} tried so far` } : { word: usual(v, u, 4), soft: false, text: `${v} tried, ${than(u)}` }; }
   // the team the question opens with comes first, so the numbers read in its order
-  const c = COUNT[a.k.slice(0, 2)], x = c.of(me), y = c.of(it), d = (x - y) * (LESS.has(a.k) ? -1 : 1), [first, then] = a.k === "ft-" || a.k === "or-" ? [y, x] : [x, y], text = `${first} to ${many(then, c.unit)}`;
+  const c = COUNT[a.k.slice(0, 2)], x = c.of(me), y = c.of(it), d = (x - y) * (LESS.has(a.k) ? -1 : 1), [first, then] = a.k === "ft-" || a.k === "or-" ? [y, x] : [x, y], text = `${first} to ${then} ${c.unit}s`;
   return f < 0.25 ? { ...soon, text } : { word: Math.abs(d) <= c.even ? "About the same" : say(d >= c.gap, d > 0).replace("Not yet", "Not so far"), soft: false, text };
 }
 
@@ -101,7 +101,7 @@ export function planHtml(asks: Ask[] | null | undefined, g: G, out: { name: stri
     const q = esc(questionOf(a, g, called)); if (pre) return `<div><b>${q}</b><p>${esc(becauseOf(a, g, called))}</p></div>`;
     const r = answerOf(a, g); return `<div class="qa"><p>${q}</p><div${r.soft ? ' class="so"' : ""}><strong>${r.word}</strong>${r.text ? `<small>${esc(r.text)}</small>` : ""}</div></div>`; }).join("")}</section>`;
 }
-export const PLAN_CSS = `.gp h2{margin:28px 0 4px}.gp>div{border-top:1px solid var(--line);padding:13px 0}.gp h2+div{border-top:0;padding-top:4px}.gp p{margin:0;color:var(--body);line-height:1.42}.gp b{font-weight:600;line-height:1.35}.gp .qa{display:grid;grid-template-columns:minmax(0,1fr) 146px;gap:14px;padding:12px 0}.qa p{font-size:16px}.qa>div{text-align:right}.qa strong{display:block;font-size:16px;font-weight:700;line-height:1.42}.qa .so strong{color:var(--mut);font-weight:600}.qa small{display:block;font-size:14px;line-height:1.35;color:var(--mut)}@media(max-width:350px){.gp .qa{grid-template-columns:minmax(0,1fr) 132px;gap:12px}}`;
+export const PLAN_CSS = `.gp h2{margin:28px 0 4px}.gp>div{border-top:1px solid var(--line);padding:13px 0}.gp h2+div{border-top:0;padding-top:4px}.gp p{margin:0;color:var(--body);line-height:1.42}.gp b{font-weight:600;line-height:1.35}.gp .qa{display:grid;grid-template-columns:minmax(0,1fr) 146px;gap:14px;padding:12px 0}.qa p{font-size:16px}.qa>div{text-align:right}.qa strong{display:block;font-size:16px;font-weight:700;line-height:1.42}.qa .so strong{color:var(--mut);font-weight:600}.qa small{display:block;text-wrap:balance;font-size:14px;line-height:1.35;color:var(--mut)}@media(max-width:350px){.gp .qa{grid-template-columns:minmax(0,1fr) 132px;gap:12px}}`;
 
 /** The questions saved for a game, or none. */
 export async function readPlan(db: D1Database, id: string): Promise<Ask[] | null> {

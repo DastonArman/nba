@@ -43,6 +43,7 @@ ok(at({ k: "tp+", side: "home", r: [4, 24], usual: 44.2 }, g("post", 4, "0.0", {
 const sat = g("in", 3, "6:00", { [C]: 12 }); ok(at(jerome, sat) === "Not yet: Cam Spencer hasn’t played", at(jerome, sat));
 ok(answerOf({ k: "ft-", side: "away", r: [1, 30] }, g("post", 4, "0.0", {}, { fta: [17, 33] })).text === "33 to 17 free throws", "the team the question opens with comes first");
 { const x = g("in", 3, "2:00", { [R]: 32 }, { to: [9, 15] }), h = planHtml(plan, x); ok(/What we asked before tip/.test(h) && (h.match(/class="qa"/g) ?? []).length === 3 && !/class="qa"/.test(planHtml(plan, pre)), "once a game starts each question has its answer beside it, under one heading; before tip it keeps its reason"); }
+ok(answerOf(to, g("in", 1, "5:00", {}, { to: [0, 1] })).text === "0 to 1 turnovers", "two numbers side by side are always plural");
 // ---- the news overtakes a question ----
 const O = (name: string, avail = "out") => ({ name, avail });
 ok(!/Reaves/.test(planHtml(plan, pre, [O("Luka Doncic"), O("Austin Reaves"), O("Ty Jerome")])) && !/Luka/.test(planHtml(plan, pre, [O("Luka Doncic", "probable"), O("Ty Jerome")])) && /Two questions tonight/.test(planHtml(plan, pre, [O("Ty Jerome")])), "a question goes when its man is out, or the missing man is back");
