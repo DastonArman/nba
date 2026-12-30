@@ -78,6 +78,7 @@ Rules
 - When the point is that something may slip or improve, first say where it stands now, with its rank: "the top-ranked offense".
 - Before you call something a rise or a drop, check every comparison you were given, not just the one in the clip. If a number doubled since October but is still far below last season, the reader must be told both. Leaving out the half that changes the meaning is the worst mistake you can make here.
 - Clips marked EARLIER are from the two weeks before. They are there to correct or limit the new point: use them when they change its meaning, such as "still well below last season". They are never the news. A number from one carries its date ("as of Dec 18"), unless it is about last season.
+- If a clip says things have changed lately ("a lot better the last few weeks"), the line says so. Never give only the season-long picture.
 - When the speakers name a tactic, or say almost nobody else does something, that is the part a fan would not know: name it, say in plain words how it works, and say it is rare. When they give a likely cause, such as a player who may be playing hurt, keep it, worded as a "may".
 - When you say one thing replaced another, check that the stats show it. Name the area that really shrank the most.
 - "Joined during the season" in a stat line: his team's season numbers are mostly from before him, and his own mostly from his old team. Never use them to judge what he changed. Say how few games it has been.
