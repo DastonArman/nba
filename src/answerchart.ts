@@ -12,6 +12,7 @@ import { seasonOf } from "./live";
 import { ASKS_GAME } from "./gamenotes";
 import { nick } from "./rows";
 import { PER } from "../stats/src/seasonmarks";
+import type { People } from "./statspage";
 import { TOUCH_CSS } from "./touch";
 import { placeIn, placeOf, teamNumbers, type Counts, type TeamNums } from "../stats/src/teamnums";
 
@@ -27,8 +28,8 @@ const asOf = async (qs: Qs, source: string, dataset: string): Promise<string | n
 
 const OFF = /\b(offen[cs]e|offensive|scoring)\b/i, DEF = /\b(defen[cs]e|defensive(?:ly)?|defend(?:ers?|ing)?|stops)\b/i, THREE = /\b(three|threes|3s|3-?pt|three-point|3-?point|from deep)\b/i, SHOTS = /\b(guard(?:ed|ing)?|shot (?:diet|mix|selection|chart|profile)|shots? come from|where (?:does|do|is|has) .{2,40} (?:shoot|shooting|shot|score|scoring)(?: from| best)?)\b/i;
 
-/** A ranking of one group: the league-wide list would put other players under it (guards under "best big men defenders", in the sealed test). */
-const GROUP = /\b(bigs?|big m[ae]n|centers?|forwards?|wings?|guards?|point guards?|rookies?|bench|sixth m[ae]n|shooters?|passers?|playmakers?|rebounders?|young|under \d+|(?:east|west)(?:ern)?)\b/i;
+/** Lists of the best at one thing, which one number for the whole player says little about. */
+const ONE_SKILL = /\b(shoot(?:ers?|ing)|scor(?:ers?|ing)|pass(?:ers?|ing)|playmak(?:ers?|ing)|rebound(?:ers?|ing)|rim protect(?:ors?|ion)|shot block(?:ers?|ing)|clutch|handles?|dunk(?:ers?|s)?|finish(?:ers?|ing)|screen(?:ers?)?|contracts?|value)\b/i;
 
 /** He asks how things have changed this season. */
 const CHANGED = /\b(trend\w*|lately|recent(?:ly)?|slump\w*|streak\w*|turn(?:ed|ing)? (?:it |things |their season |his season )?around|improv\w*|declin\w*|regress\w*|fall(?:en|ing)? (?:off|apart)|fell (?:off|apart)|collaps\w*|chang(?:e|ed|ing)|(?:getting|gotten|got|become|been) (?:any |much |a lot )?(?:better|worse)|struggl\w*|wrong with|heat(?:ed|ing) up|cool(?:ed|ing) off|over the (?:course of the )?season|as the season|month (?:by|to) month|still (?:good|bad|elite)|anymore|hot|cold)\b/i;
@@ -48,8 +49,7 @@ export async function chartFor(question: string, plan: Plan, subjects: string[],
   if (players.length) return null;
   if (teams.length && (plan.rank_pool === "players" && plan.kind === "rank" || RANKS_PLAYERS.test(question))) return null; // "top 5 players on the Bulls": where the team ranks says nothing about them
   if (teams.length) return (qk && teams.length === 1 && CHANGED.test(question) && !LOOKS_BACK.test(question) ? await teamTrend(question, teams[0], qs, qk, now) : null) ?? teamChart(question, teams, qs, qk);
-  if (THREE.test(question)) return leagueThrees(qs);
-  if ((plan.kind === "rank" || plan.kind === "catchup") && plan.rank_pool === "players" && plan.rank_by !== "worst" && /\b(best|top)\b/i.test(question) && !DEF.test(question) && !GROUP.test(question)) return bestPlayers(qs);
+  if (THREE.test(question) && plan.kind !== "rank") return leagueThrees(qs); // under a list of the best shooters, the league by season says nothing about them
   return null;
 }
 
@@ -155,9 +155,25 @@ async function teamChart(question: string, teams: string[], qs: Qs, qk: Qs | nul
   return { form: "cols", title: `${mine[0].name} ${what}: ${ordinal(pts.indexOf(mine[0]) + 1)} of ${pts.length}`, sub: `${label}, this season through ${niceDate(at)}. ${def ? "Lower" : "Higher"} is better.`, pts, unit: "", dec: 0, source: "PBPStats", as_of: at, color: qk ? await teamColor(qk, String(rows.find((r) => r.name === teams[0])?.espn_id ?? "")) : null };
 }
 
-async function bestPlayers(qs: Qs): Promise<Chart | null> {
-  const rows = await qs("SELECT p.name, json_extract(l.vals,'$.tot') v FROM stat_latest l JOIN players p ON p.player_id=l.entity_id WHERE l.source='dunksandthrees' AND l.dataset='epm' AND l.entity_kind='player' AND l.season=(SELECT MAX(season) FROM stat_latest WHERE source='dunksandthrees') AND json_extract(l.vals,'$.p_mp_48')>=20 ORDER BY v DESC LIMIT 12");
-  return rows.length < 8 ? null : { form: "rows", title: "EPM leaders: points added per 100 possessions", pts: rows.map((r) => ({ x: r.name, y: n(r.v), hi: true })), unit: "", dec: 1, note: "EPM is one way to rate players. It is not the ranking above.", source: "Dunks & Threes", as_of: await asOf(qs, "dunksandthrees", "epm") };
+/** The players a numbered list in an answer ranks, in its order. null when a line isn't one player: then it isn't a ranking of players. */
+export function rankedIn(answer: string, names: string[]): string[] | null {
+  const heads = [...answer.matchAll(/^\s*(?:#+\s*)?(?:\*\*)?\d{1,2}[.)]\s*(?:\*\*)?([^:\n]{3,80})/gm)].map((m) => ` ${fold(m[1]).replace(/[^a-z0-9]+/g, " ")} `), known = names.map((n) => [n, ` ${fold(n).replace(/[^a-z0-9]+/g, " ").trim()} `] as const), out: string[] = [];
+  if ((answer.match(/^\s*(?:#+\s*)?(?:\*\*)?1[.)]\s/gm) ?? []).length > 1) return null; // two lists (now, and in the future) are two different questions
+  for (const h of heads) { const who = known.filter(([, k]) => h.includes(k)); if (who.length !== 1) return null; if (!out.includes(who[0][0])) out.push(who[0][0]); }
+  return out;
+}
+/**
+ * Under a ranking of players: EPM for exactly the players the answer ranks, so it can only be picked once the answer is written. It used to be the league's twelve best whatever was asked:
+ * "Who is best sophomore" got Wembanyama, Curry and one sophomore (Dec 29 2026). The numbers are those of Best players on the Stats tab (`readPeople`), regular minutes included: Kawhi Leonard stood eighth after 52 minutes.
+ * One player without the minutes is named under the chart; with more, or fewer than three to compare, there is none.
+ */
+export function rankedChart(question: string, plan: Plan, answer: string, people: Pick<People, "players" | "best" | "asOf"> | null): Chart | null {
+  if (!people || plan.kind !== "rank" || !["players", "rookies"].includes(plan.rank_pool ?? "") || plan.rank_by === "worst" || plan.days > 0 || LOOKS_BACK.test(question)) return null; // EPM is this season's, so it says nothing about two weeks or a career
+  if ([DEF, OFF, THREE, ONE_SKILL].some((r) => r.test(question))) return null;
+  const who = rankedIn(answer, people.players.map((p) => p[1])); if (!who || who.length > 12) return null;
+  const has = new Map(people.best.map((b) => [b.name, b.epm[0]])), none = who.filter((w) => !has.has(w)), pts = who.filter((w) => has.has(w)).map((w) => ({ x: w, y: has.get(w)!, hi: true })).sort((a, b) => b.y - a.y);
+  if (pts.length < 3 || none.length > 1) return null;
+  return { form: "rows", title: "Their EPM: points added per 100 possessions", pts, unit: "", dec: 1, note: `${none.length ? `${none[0]} has played too few minutes this season. ` : ""}EPM is one way to rate players, so its order can differ from the answer's.`, source: "Dunks & Threes", as_of: people.asOf };
 }
 const ordinal = (i: number) => `${i}${i % 100 > 10 && i % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][i % 10] ?? "th"}`;
 
@@ -175,6 +191,7 @@ const niceDate = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleD
 const house = (title: string, sub: string, t: Trend, foot: string) => `<figure class="ch hc"><figcaption>${esc(title)}</figcaption><p class="chs">${esc(sub)}</p>${trendChart(t, true)}${foot ? `<div class="chn">${esc(foot)}</div>` : ""}</figure>`;
 /** Plain SVG. Colors come from the page: --acc for the subject, --mut for everything else. */
 export function chartSvg(c: Chart): string {
+  if (/^EPM leaders:/.test(c.title)) return ""; // answers saved before Dec 30 2026: the league's best, whoever the answer was about
   const through = niceDate(c.as_of), credit = `${c.source}${through && c.form === "line" ? `, through ${through}` : ""}.`;
   if (c.shots) return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${shotNote(c.sub ?? "")}</p>${shotChart(c.shots)}<div class="chn">${esc(credit)}</div></figure>`;
   if (c.places) return `<figure class="ch hc"><figcaption>${esc(c.title)}</figcaption><p class="chs">${esc(c.sub ?? "")}</p><table class="vs${c.places.teams.length > 2 ? " v3" : ""}"><tr><td></td>${c.places.teams.map((t) => `<th scope="col">${esc(t)}</th>`).join("")}</tr>${c.places.rows.map((r) => `<tr><th scope="row">${esc(r.what)}</th>${r.places.map((p) => `<td>${placeMark(p, c.places!.of)}</td>`).join("")}</tr>`).join("")}</table><div class="chn">${esc(credit)}</div></figure>`;

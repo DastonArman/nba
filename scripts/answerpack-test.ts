@@ -7,7 +7,7 @@ import { alsoSays, askWords, quickPick, askLine, withRest, keepPicked, pickAndWr
 import { GROUPED } from "../src/answertheme";
 // Offline tests for the pack answers: planning cleanup, research SQL on a small real SQLite database, and the quote check.
 import { coverage, queryPositions } from "../src/kbtools";
-import { chartFor, chartNote, chartSvg } from "../src/answerchart";
+import { chartFor, chartNote, chartSvg, rankedChart, rankedIn } from "../src/answerchart";
 import { causes, sortsNoise, staleOf, tally } from "../src/answercover";
 import { noLabels, stamp } from "../src/answerstamp";
 import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen, quoted } from "../src/answercheck";
@@ -16,7 +16,7 @@ import { DatabaseSync } from "node:sqlite";
 import { comparesPast, teamFor, cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
 import { markFilter, readMarks, switchOn } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
-import { BEHIND, DIRECT, MOVED, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, seasonStart, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
+import { epm, BEHIND, DIRECT, MOVED, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, seasonStart, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { heardAs } from "../src/answernames";
 import { hurtIn, injuryExtras } from "../src/injuries";
 import { ageOn, factLine, factNotes, LOTTERY, plainRanks } from "../src/answerfacts";
@@ -248,8 +248,21 @@ const main = async () => {
   c = await ch("Is three-point shooting down?", "other", []); ok(c?.pts.length === 3 && c.unit === "%", "league threes", c);
   ok((await ch("Why did the rockets lose today", "why", ["Houston Rockets"])) === null && (await ch("How did Jokic play last night?", "checkin", ["Nikola Jokic"])) === null && (await ch("Why do the Rockets win so many games this season?", "why", ["Houston Rockets"])) !== null, "a question about one game gets no season chart");
   ok((await ch("Did he say Jokic is washed?", "didhe", ["Nikola Jokic"])) === null && (await ch("What injuries matter?", "catchup", [])) === null && (await ch("x y z", "checkin", ["Nobody Here"])) === null, "no chart when none helps");
-  { const twelve = async (x: string) => /dunksandthrees/.test(x) && /FROM stat_latest/.test(x) ? Array.from({ length: 12 }, (_, i) => ({ name: `P${i}`, v: 12 - i })) : [], rk = (q: string) => chartFor(q, { ...pl("rank"), rank_pool: "players", rank_by: "best" } as any, [], twelve);
-    ok((await rk("Who are the best players this season?"))?.pts.length === 12 && (await rk("Best big men defenders this season?")) === null && (await rk("Top 5 rookies?")) === null && (await rk("Best defenders right now?")) === null, "the league-wide list never sits under a ranking of one group"); }
+  { // under a ranking: EPM for the players the answer ranks, or nothing. "Who is best sophomore" once showed the league's twelve best (Dec 29 2026)
+    const B: [string, number][] = [["Victor Wembanyama", 11.7], ["Luka Dončić", 8.8], ["Cooper Flagg", 5.9], ["Cedric Coward", 3], ["Dylan Harper", 2.8], ["VJ Edgecombe", 1.1]];
+    const people = { asOf: "2026-12-29", best: B.map(([name, v]) => ({ name, epm: [v, 0, 0] })), players: [...B.map((b) => b[0]), "Kawhi Leonard", "Ron Harper Jr.", "Jaylen Brown"].map((n, i) => [String(i), n, "X"]) } as any;
+    const list = (names: string[]) => `**A verdict.**\n\n${names.map((x, i) => `${i + 1}. **${x}**: he beat Victor Wembanyama once.`).join("\n\n")}`, soph = ["Cooper Flagg", "Cedric Coward", "Dylan Harper", "VJ Edgecombe"];
+    const rk = (q: string, names: string[], o = {}) => rankedChart(q, { ...pl("rank"), rank_pool: "players", rank_by: "best", days: 0, ...o } as any, list(names), people), x = rk("Who is best sophomore", soph);
+    ok(x?.pts.map((p) => p.x).join() === soph.join() && x.pts[0].y === 5.9 && x.as_of === "2026-12-29", "the graph holds the four sophomores the answer ranks and nobody else", x);
+    ok(/Cedric Coward/.test(chartSvg(x!)) && !/Wembanyama/.test(chartSvg(x!)) && !/above/.test(x!.note!), "drawn, and its words are true above the answer too (a shared page)", x!.note);
+    ok(rk("Best players this season?", ["Luka Doncic", "Victor Wembanyama", "Cooper Flagg"])?.pts.map((p) => p.x).join() === "Victor Wembanyama,Luka Dončić,Cooper Flagg", "an accent doesn't lose a player, and the bars go by EPM");
+    const k = rk("Best players this season?", ["Kawhi Leonard", ...soph]); ok(k?.pts.length === 4 && /^Kawhi Leonard has played too few minutes/.test(k.note!), "a man without the minutes is named, with no bar", k);
+    ok(rk("Best players?", ["Kawhi Leonard", "Jaylen Brown", ...soph]) === null && rk("Best players?", soph.slice(0, 2)) === null && rk("Best duos?", ["Flagg and Kyrie Irving", ...soph]) === null && rk("Best duos?", ["Cooper Flagg and Dylan Harper", "VJ Edgecombe", "Cedric Coward"]) === null, "two men missing, only two to compare, or a line that isn't one player: no graph");
+    ok(rankedIn(`${list(soph.slice(0, 2))}\n\nLater:\n\n${list(soph.slice(2))}`, soph) === null, "two lists in one answer aren't one ranking");
+    for (const [q, o] of [["Best big men defenders this season?", {}], ["Best shooters?", {}], ["Best passers in the league?", {}], ["Best players over the last 2 weeks?", { days: 14 }], ["Best sophomores of all time?", {}], ["Worst starters?", { rank_by: "worst" }], ["Best offenses?", { rank_pool: "teams" }]] as const) ok(rk(q, soph, o) === null, `EPM doesn't answer it: ${q}`);
+    for (const q of ["Who are the best players this season?", "Best three-point shooters?"]) ok((await chartFor(q, { ...pl("rank"), rank_pool: "players", rank_by: "best" } as any, [], fake)) === null, `nothing is picked before the answer is written: ${q}`);
+    ok(chartSvg({ form: "rows", title: "EPM leaders: points added per 100 possessions", pts: [{ x: "Victor Wembanyama", y: 11.7, hi: true }], unit: "", dec: 1, source: "Dunks & Threes", as_of: null }) === "", "an answer saved with the old list stops showing it");
+    const e = await epm({ qs: async (x: string) => (/dataset = 'totals'/.test(x) ? [...Array.from({ length: 6 }, (_, i) => ({ pid: i, min: 900, gp: 32 })), { pid: 9, min: 52, gp: 2 }] : [{ pid: 9, name: "Kawhi Leonard", v: 6.7 }, { pid: 1, name: "Cooper Flagg", v: 5.9 }]) }); ok(e.map((r) => r.name).join() === "Cooper Flagg", "the writer's list of the best needs regular minutes too", e); }
   { // this season, game by game: 20 games, better threes and points late, one team that falls from first to last on defense
     const day = (i: number) => new Date(Date.UTC(2026, 9, 21 + i * 2)).toISOString().slice(0, 10), box = (o = {}) => ({ fga: 90, fta: 20, to: 12, oreb: 10, tpm: 12, tpa: 36, ...o }), late = (i: number) => i >= 10;
     const rows = Array.from({ length: 20 }, (_, i) => Array.from({ length: 15 }, (_, k) => ({ night: day(i), home: k ? `T${2 * k}` : "HOU", away: `T${2 * k + 1}`, hs: 110, aws: k ? 110 + (k % 7) : late(i) ? 140 : 90, t: JSON.stringify({ home: box(), away: box() }), hc: k ? "#111111" : "#ce0e2d", ac: "#222222" }))).flat();
