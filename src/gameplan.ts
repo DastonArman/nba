@@ -7,6 +7,7 @@
  *  - a scorer against his own average: 17 to 20% at 18 minutes, 13 to 14% at halftime, 7 to 8% after three quarters. So nothing before halftime.
  *  - one team against the other (3 turnovers, 6 free throws or 3 offensive rebounds apart): 10 to 14% at 18 minutes, 7 to 14% at halftime, 3 to 4% after three quarters. So nothing in the first quarter.
  */
+import { besideUsual } from "./livewhy";
 import { elapsedFrac, type LiveGame, type TeamLine } from "./live";
 import { nick } from "./rows";
 import { shortNames } from "./shortnames";
@@ -77,12 +78,12 @@ export function answerOf(a: Ask, g: G): Answer {
   const say = (yes: boolean, some: boolean): string => (yes ? (done ? "Yes" : "Yes, so far") : some ? "Only a little" : done || f > 0.9 ? "No" : "Not yet"), soon = { word: "Too soon", soft: true };
   /** against what is usual: 15% more (at least `least`) by the end is a yes; not a whole point ahead is a no, so the word agrees with the number under it */
   const usual = (v: number, u: number, least: number) => say(v + u * (1 - f) >= u + Math.max(0.15 * u, least), R(v) > R(u * f));
-  const than = (u: number) => (done ? `average ${R(u)}` : `usually ${R(u * f)} by now`);
+  const than = (u: number) => (done ? `average ${R(u)}` : besideUsual(u, f, false));
   if (a.k === "men") {
     const ps = a.men.map((m) => g.players.find((p) => p.id === m.id)), sat = a.men.filter((_, i) => !ps[i]?.min), two = a.men.length > 1, v = ps.reduce((t, p) => t + (p?.pts ?? 0), 0), u = a.men.reduce((t, m) => t + m.avg, 0);
     if (sat.length && (done || f >= 0.5)) return { word: done ? "No" : "Not yet", soft: false, text: sat.length < 2 && two ? `${allNames([a]).get(sat[0].name)} ${done ? "didn’t play" : "hasn’t played"}` : two ? (done ? "Neither played" : "Neither has played") : done ? "Didn’t play" : "Hasn’t played" };
     if (f < 0.5) return { ...soon, text: `${many(v, "point")} so far` };
-    return { word: usual(v, u, 3), soft: false, text: `${many(v, "point")}, ${done && !two ? `averages ${R(u)}` : than(u)}` };
+    return { word: usual(v, u, 3), soft: false, text: `${many(v, "point")}, ${done && !two ? besideUsual(u, f, true) : than(u)}` };
   }
   if (!g.teams) return { ...soon, text: "" };
   const me = g.teams[a.side], it = g.teams[other(a.side)];
