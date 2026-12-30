@@ -5,7 +5,7 @@ import { ensureChat, runTool } from "../src/chat";
 import { backTo, callback, readNote, standIn, start } from "../src/google";
 import { renderBoard } from "../src/live";
 import { block, cleanName, enter, erase, sweepGone, everyone, letIn, linkId, linkPath, linkState, makeLink, MOST_WAITING, openLinks, peopleTables, personById, stopLink } from "../src/people";
-import { insideApp, invited, withSignIn } from "../src/signin";
+import { CARDS, insideApp, invited, privacyPage, signInPage, withSignIn } from "../src/signin";
 import { nav, page } from "../src/ui";
 import { visitorCookie, visitorRoutes } from "../src/visitor";
 import { saveTap, tapsOn } from "../src/taps";
@@ -143,6 +143,7 @@ async function main() {
   ok(askersLine(["Sam Lee"]) === "Sam wants to join" && askersLine(["A", "B"]) === "2 want to join" && askersLine([]) === "" && askedWords({ asked: 0, week: 0 }) === "No questions yet" && askedWords({ asked: 3, week: 1 }) === "1 question this week", "the words count people right");
   { const t = Date.parse("2026-12-29T06:30:00Z") / 1000; ok(dayWord(t, t + 3600) === "today" && dayWord(t - 86400, t) === "yesterday" && dayWord(t, Date.parse("2026-12-29T15:00:00Z") / 1000) === "yesterday", "a day ends at 6 AM"); }
   { const h = await friendHtml({ id: "v:f:x", name: "<img src=x>", state: "in", at: now }, [{ question: "<script>1</script>", at: now }]).text() + await friendsHtml([], []).text(); ok(!h.includes("<img src=x>") && !h.includes("<script>1"), "names and questions are plain words"); }
+  { const h = await signInPage().text(), all = h + await signInPage({ pw: true, err: "Too many tries. Wait 15 minutes." }).text() + await privacyPage().text() + JSON.stringify(CARDS); ok(h.indexOf("Continue with Google</button>") < h.indexOf('<a class="wd lt" href="/">Continue without an account</a>') && h.includes("You only need an account to mark games and ask questions.") && !/look(ing)? around/i.test(all), "the way past sign-in says what it is"); }
   console.warn = quiet; ok(!loud.length, "nothing rang the alarm", loud); console.log(`accounts: ${n - fails}/${n} ok`); process.exit(fails ? 1 : 0);
 }
 main().catch((e) => { console.log("FAIL", e); process.exit(1); });
