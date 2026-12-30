@@ -46,7 +46,7 @@ export function gameSheet(g: LiveGame, names: { rim: Named; rest: Named; twos: N
   if (g.players.length) names2.push(line(men(side("away"), "pts", 1), "Top scorers", men(side("home"), "pts", 1), ' class="nm"'), line(men(side("away"), "pf", 2), "Most fouls", men(side("home"), "pf", 2), ' class="nm"'));
   // "Alexander-Walker 18" ran into the edge of the page (Hawks, Dec 29 2026): these two rows then get a narrower middle, at the same height
   const long = /class="xl"/.test(names2.join(""));
-  return rows.length + names2.length ? `${g.teams ? normKey(norms, g, `<p class="cap">Points from each kind of shot</p>`) : ""}${long ? draw(rows) + draw(names2).replace('class="s3"', 'class="s3 wd"') : draw([...rows, ...names2])}` : "";
+  return rows.length + names2.length ? `${g.teams ? normKey(norms, g, `<p class="cap">Points from each kind of shot</p>`) : ""}${long ? draw(rows) + draw(names2).replace('class="s3"', 'class="s3 nmid"') : draw([...rows, ...names2])}` : "";
 }
 
 export const PLACES = ["off", "def", "ts", "ftr", "tov", "oreb"] as const;
