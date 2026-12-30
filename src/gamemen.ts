@@ -13,7 +13,8 @@ import { played } from "./norms";
 import { poster } from "./playerart";
 import { inksOf } from "./rows";
 import { worth } from "./teamrating";
-import { esc } from "./ui";
+import { BOX } from "./statnames";
+import { esc, opens } from "./ui";
 
 /** What the page knows about each man in a game, by ESPN id: `pid` for his picture, his points a game this season and how many games, and `w`, the points a night he adds. */
 export type GameMen = Record<string, { pid: number; avg: number; gp: number; w: number }>;
@@ -55,7 +56,7 @@ export function sideBySide(g: LiveGame, men: GameMen): string {
 function boxScore(g: LiveGame): string {
   return (["away", "home"] as const).map((s) => {
     const rows = g.players.filter((p) => p.side === s).sort((a, b) => b.min - a.min);
-    return `<div class="lab" style="margin-top:18px">${esc(g[s].name)}</div><div class="pbx"><div class="pbn">${rows.map((p) => `<a href="${playerHref(p.id)}">${esc(p.name)}</a>`).join("")}</div><div class="pbs" tabindex="0" role="region" aria-label="${esc(g[s].name)} box score, slides sideways"><table class="full"><tr><td></td><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG</th><th>3P</th><th>TO</th><th>Fouls</th><th>+/-</th></tr>${rows.map((p) =>
+    return `<div class="lab" style="margin-top:18px">${esc(g[s].name)}</div><div class="pbx"><div class="pbn">${rows.map((p) => `<a href="${playerHref(p.id)}">${esc(p.name)}</a>`).join("")}</div><div class="pbs" tabindex="0" role="region" aria-label="${esc(g[s].name)} box score, slides sideways"><table class="full" data-cols><tr><td></td>${Object.values(BOX).map((x) => `<th scope="col">${opens("bh", esc(x[0]), esc(x[0]), `<p>${esc(x[1])}</p>`)}</th>`).join("")}</tr>${rows.map((p) =>
       `<tr><th scope="row"><span>${esc(p.name)}</span></th><td>${p.min}</td><td class="b">${p.pts}</td><td>${p.reb}</td><td>${p.ast}</td><td>${p.fgm}-${p.fga}</td><td>${p.tpm}-${p.tpa}</td><td>${p.to}</td><td>${p.pf}</td><td>${p.pm > 0 ? "+" : ""}${p.pm}</td></tr>`).join("")}</table></div></div>`;
   }).join("");
 }
