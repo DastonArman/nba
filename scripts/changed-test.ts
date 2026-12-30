@@ -18,7 +18,7 @@ const t0 = (h: string) => /id="ws"[\s\S]*?<\/div>/.exec(h)![0].match(/<button/g)
 
 (async () => {
   const r = changedOf(men, rates), titles = r.stories.map((s) => s.title);
-  ok(titles.join("|") === "Scottie Barnes scores like a star now|Cooper Flagg runs the offense now|Jaylen Brown has a smaller role|Bones Hyland became a scorer|Alperen Sengun sets up more teammates|Joel Embiid scores a lot less", "six stories, six men", titles);
+  ok(titles.join("|") === "Scottie Barnes scores like a star now|Cooper Flagg runs a lot more of the offense|Jaylen Brown has a smaller role|Bones Hyland scores a lot more|Alperen Sengun sets up more teammates|Joel Embiid scores a lot less", "six stories, six men", titles);
   ok(r.stories[0].was === 20 && r.stories[0].now === 30 && r.stories[0].place === 6, "Barnes: 20 to 30, sixth in the league", r.stories[0]);
   ok(under(r.stories[2]) === "Part of 38% of his team’s plays when he’s on the floor, 55% last season with the Celtics" && under(r.stories[3]) === "26 points per 75 possessions, 18 last season", "the line under a title says what the number is, and an old team", [under(r.stories[2]), under(r.stories[3])]);
   ok(r.all.pts.length === men.length && r.all.pts.every(([i, a, b, s]) => (s === 1) === isShift(men[i], "pts") && a === Math.round(men[i].was.pts[0]) && b === Math.round(men[i].now.pts[0])), "the table has everyone, gray below the luck line");
@@ -27,6 +27,11 @@ const t0 = (h: string) => /id="ws"[\s\S]*?<\/div>/.exec(h)![0].match(/<button/g)
     const flagg = men.find((m) => m.name === "Cooper Flagg")!, i = men.indexOf(flagg), at = r.all.ts!.find((x) => x[0] === i)!; ok(at[1] === 55 && at[2] === 61 && at[3] === 1, "Flagg: 55% to 61%, more than luck", at);
     ok(!isShift({ ...flagg, tries: [500, 150] }, "ts") && !isShift({ ...flagg, tries: [0, 0] }, "ts") && isShift({ ...flagg, tries: [500, 150] }, "pts"), "the same change on few shots could be luck");
     ok(r.stories.every((x) => (x.stat as string) !== "ts") && t0(renderChanged({ v: 1, sig: "", season: "2026-27", through: "", ...r, all: { ...r.all, ts: undefined } })) === 3 && t0(renderChanged({ v: 2, sig: "", season: "2026-27", through: "", ...r })) === 4, "no story from it, and a list saved before it was here still shows its three");
+  }
+  { // a title fits where he started: Hyland was already a scorer (62nd of 100 last season), Flagg already ran a lot (85th)
+    const alone = (name: string, k: "pts" | "load", p: number) => changedOf(men.filter((m) => m.name === name).map((m) => ({ ...m, now: { ...m.was, [k]: m.now[k] }, was: { ...m.was, [k]: [m.was[k][0], p] } })), []).stories[0]?.title;
+    ok(alone("Cooper Flagg", "load", 60) === "Cooper Flagg runs the offense now" && alone("Cooper Flagg", "load", 85) === "Cooper Flagg runs a lot more of the offense", "he runs the offense now only from an ordinary share");
+    ok(alone("Scottie Barnes", "pts", 72) === "Scottie Barnes scores like a star now" && alone("Scottie Barnes", "pts", 85) === "Scottie Barnes scores a lot more" && [20, 62, 90].every((p) => alone("Bones Hyland", "pts", p) === "Bones Hyland scores a lot more"), "nobody turns into what he already was");
   }
   ok(!changedOf(men.map((m) => ({ ...m, now: m.was })), []).stories.length && !changedOf([], []).stories.length, "nobody changed: no stories");
 
