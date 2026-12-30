@@ -5,12 +5,14 @@ import { bodyOf, FACE_JS, faceAsk, faceCheck, faceName, faceOffered } from "./pa
 import { esc, page } from "./ui";
 import { NAME } from "./appicon";
 import { tall, WEL_CSS, WIDE_CSS } from "./signin";
+import { allow, askOf, endTheirs, isTheirs, libraryOn, ownerOfTheirs, SCOPE, theirApps, theirs } from "./connect";
+import type { AuthRequest } from "@cloudflare/workers-oauth-provider";
 
-/** OAuth 2.1 authorization server for the MCP endpoint: DCR (RFC 7591), PKCE S256 only, refresh rotation.
+/** The page that asks before an app is connected, and our own authorization server from before Dec 30 2026. With `oauth_lib` on, new connections are made by Cloudflare's library (src/connect.ts) and what is here below the page only keeps older ones going until they are connected again; then it goes.
+ *  OAuth 2.1 authorization server for the MCP endpoint: DCR (RFC 7591), PKCE S256 only, refresh rotation.
  *  Adding another client later (Gemini) means adding its callback to ALLOWED_REDIRECTS; nothing else changes. */
 export const ALLOWED_REDIRECTS = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"];
 const ACCESS_TTL = 3600, REFRESH_TTL = 30 * 86400, CODE_TTL = 600, MAX_CLIENTS = 200;
-const SCOPE = "library:read";
 
 export function redirectAllowed(uri: string): boolean {
   if (ALLOWED_REDIRECTS.includes(uri)) return true;
@@ -69,8 +71,15 @@ async function register(req: Request, env: Env): Promise<Response> {
 
 interface AuthReq { client_id: string; redirect_uri: string; code_challenge: string; state: string; resource: string }
 
-async function validateAuth(env: Env, p: URLSearchParams | FormData, origin: string): Promise<{ ok: AuthReq; name: string } | { err: string }> {
+/** `lib` = the same request as Cloudflare's library read it, when it makes the connection. */
+async function validateAuth(env: Env, p: URLSearchParams | FormData, origin: string): Promise<{ ok: AuthReq; name: string; lib?: { request: AuthRequest; name: string } } | { err: string }> {
   const g = (k: string) => String(p.get(k) ?? "");
+  if (await libraryOn(env)) {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(g("code_challenge")) || (g("code_challenge_method") && g("code_challenge_method") !== "S256")) return { err: "A valid PKCE S256 code_challenge is required." };
+    const ok: AuthReq = { client_id: g("client_id"), redirect_uri: g("redirect_uri"), code_challenge: g("code_challenge"), state: g("state"), resource: g("resource") };
+    const lib = await askOf(env, new URLSearchParams(Object.entries({ ...ok, response_type: g("response_type") || "code", code_challenge_method: "S256" }).filter(([, x]) => x)), origin, redirectAllowed);
+    return "err" in lib ? lib : { ok, name: lib.name, lib };
+  }
   const client = await env.DB.prepare("SELECT client_name, redirect_uris FROM oauth_clients WHERE client_id = ?").bind(g("client_id")).first<{ client_name: string; redirect_uris: string }>();
   if (!client) return { err: "Unknown client." };
   const uris = JSON.parse(client.redirect_uris) as string[];
@@ -131,6 +140,7 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
     proof = { hash: r.hash };
   }
   const person = userById(uid)!, so = still(proof, "?7", 8);
+  if (v.lib) { const to = await allow(env, v.lib, uid, proof, origin, redirectAllowed); return to ? new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store" } }) : consentPage(req, env, v.ok, v.name, "That didn’t work. Try again.", person.name); }
   const code = randomToken();
   await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who, at) VALUES (?,?,?)").bind(await sha256Hex(code), person.id, Math.floor(Date.now() / 1000)).run();
   const saved = await env.DB.prepare(`INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE ${so.sql}`)
@@ -150,13 +160,15 @@ async function face(req: Request, env: Env, url: URL): Promise<Response> {
 export interface App { ref: string; name: string; at: number; used: number }
 export async function appsOf(env: Env, who: string): Promise<App[]> {
   await ensurePeople(env);
-  return (await env.DB.prepare(`SELECT substr(p.family, 1, 16) ref, COALESCE(c.client_name, 'App') name, COALESCE(p.at, MIN(t.expires_at) - ?1) at, MAX(t.expires_at) - ?1 used
+  const old = (await env.DB.prepare(`SELECT substr(p.family, 1, 16) ref, COALESCE(c.client_name, 'App') name, COALESCE(p.at, MIN(t.expires_at) - ?1) at, MAX(t.expires_at) - ?1 used
     FROM oauth_people p JOIN oauth_tokens t ON t.family = p.family AND t.kind = 'refresh' LEFT JOIN oauth_clients c ON c.client_id = t.client_id
     WHERE p.who = ?2 GROUP BY p.family HAVING MAX(CASE WHEN t.revoked = 0 THEN t.expires_at ELSE 0 END) > ?3 ORDER BY at DESC LIMIT 50`).bind(REFRESH_TTL, who, Math.floor(Date.now() / 1000)).all<App>()).results;
+  return [...(await theirApps(env, who)), ...old].sort((a, b) => b.at - a.at);
 }
 /** Cuts off one app this person connected, by its `ref`. False = it isn't theirs, or is off already. */
 export async function disconnect(env: Env, who: string, ref: string): Promise<boolean> {
   if (!/^[0-9a-f]{16}$/.test(ref)) return false;
+  if (await endTheirs(env, who, ref)) return true;
   await ensurePeople(env); return (await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE revoked = 0 AND family IN (SELECT family FROM oauth_people WHERE who = ? AND substr(family, 1, 16) = ?)").bind(who, ref).run()).meta.changes > 0;
 }
 
@@ -204,16 +216,20 @@ async function token(req: Request, env: Env, origin: string): Promise<Response> 
 }
 
 /** Returns a Response for OAuth and discovery routes, or null when the path is not ours. */
-export async function oauthRoutes(req: Request, env: Env): Promise<Response | null> {
+export async function oauthRoutes(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response | null> {
   const url = new URL(req.url), p = url.pathname, origin = url.origin;
   if (req.method === "OPTIONS" && (p.startsWith("/.well-known/") || p.startsWith("/oauth/") || p === "/mcp")) return new Response(null, { status: 204, headers: CORS });
   if (p === "/.well-known/oauth-protected-resource" || p === "/.well-known/oauth-protected-resource/mcp") return json(metadata(origin), 200, { "cache-control": "public, max-age=300" });
+  if (p === "/.well-known/oauth-authorization-server" && req.method === "GET" && (await libraryOn(env))) return theirs(req, env, ctx, redirectAllowed);
   if (p === "/.well-known/oauth-authorization-server" || p === "/.well-known/oauth-authorization-server/mcp" || p === "/.well-known/openid-configuration")
     return json(asMetadata(origin), 200, { "cache-control": "public, max-age=300" });
-  if (p === "/oauth/register" && req.method === "POST") return register(req, env);
+  if (p === "/oauth/register" && req.method === "POST") return (await libraryOn(env)) ? theirs(req, env, ctx, redirectAllowed) : register(req, env);
   if (p === "/oauth/face" && req.method === "POST") return face(req, env, url);
   if (p === "/oauth/authorize" && (req.method === "GET" || req.method === "POST")) return authorize(req, env, origin);
-  if (p === "/oauth/token" && req.method === "POST") return token(req, env, origin);
+  if (p === "/oauth/token" && req.method === "POST") {
+    const f = env.OAUTH_KV ? await req.clone().formData().catch(() => null) : null; // each side renews its own, whatever the switch says
+    return f && ["code", "refresh_token", "token"].some((k) => isTheirs(String(f.get(k) ?? ""))) ? theirs(req, env, ctx, redirectAllowed) : token(req, env, origin);
+  }
   return null;
 }
 
@@ -221,6 +237,7 @@ export async function oauthRoutes(req: Request, env: Env): Promise<Response | nu
 export async function ownerOf(req: Request, env: Env): Promise<{ who: string | null } | null> {
   const t = (req.headers.get("authorization") ?? "").match(/^Bearer (\S+)$/i)?.[1];
   if (!t) return null;
+  if (isTheirs(t)) return ownerOfTheirs(env, t, new URL(req.url).origin, redirectAllowed);
   await ensurePeople(env);
   const row = await env.DB.prepare("SELECT t.expires_at, t.revoked, p.who FROM oauth_tokens t LEFT JOIN oauth_people p ON p.family = t.family WHERE t.token_hash = ? AND t.kind = 'access'").bind(await sha256Hex(t)).first<{ expires_at: number; revoked: number; who: string | null }>();
   return row && !row.revoked && row.expires_at > Math.floor(Date.now() / 1000) ? { who: row.who && userById(row.who) ? row.who : null } : null;

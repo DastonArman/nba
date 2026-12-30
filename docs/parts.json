@@ -930,11 +930,11 @@
    "kind": "answer",
    "state": "not checked",
    "next": "Ask it three real questions and read the answers. Evidence searches take 5 seconds on average, 14 at worst: find what is slow.",
-   "files": ["src/mcp.ts", "src/oauth.ts", "src/kbusage.ts"],
+   "files": ["src/mcp.ts", "src/oauth.ts", "src/connect.ts", "src/kbusage.ts"],
    "pages": ["/mcp", "/oauth/register"],
-   "tests": ["scripts/oauth-test.mjs"],
+   "tests": ["scripts/oauth-test.mjs", "scripts/connect-test.ts"],
    "checked": "2026-12-29",
-   "proof": "Dec 29: connecting an app while signed out asks for the person's own password, not a shared one, and a new connection sends an email; attacked on a local copy. Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too."
+   "proof": "Dec 29: connecting an app while signed out asks for the person's own password, not a shared one, and a new connection sends an email; attacked on a local copy. Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too. Dec 30: new connections can be made by Cloudflare's own OAuth library (switch oauth_lib, off until tried with the real Claude app); every wrong turn and cutting an app off mid-renewal are tested, on a local copy too."
   },
   {
    "id": "answer-checks",
@@ -1461,7 +1461,8 @@
    ],
    "files": [
     "src/rim.ts",
-    "src/rimpage.ts"
+    "src/rimpage.ts",
+    "src/rimstories.ts"
    ],
    "tests": [
     "scripts/rim-test.ts"
@@ -1480,6 +1481,11 @@
      "day": "2026-12-29",
      "words": "The league table titles aren’t clear tho, need to be updated, and make sure matches styling in other stats pages",
      "about": "on the league list; he then picked the headings Opponents at the rim and His own"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "Rim defense seems primed for adding stories at the top like the other stat pages Deanna liked",
+     "about": "six stories by rule over the list, src/rimstories.ts"
     }
    ]
   },

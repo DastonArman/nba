@@ -2,6 +2,7 @@
 DELETE FROM chat_users;
 DELETE FROM auth_tries;
 DELETE FROM login_attempts;
+DROP TABLE IF EXISTS apps;
 DELETE FROM oauth_tokens;
 DELETE FROM oauth_codes;
 DELETE FROM oauth_clients;
