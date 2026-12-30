@@ -240,7 +240,7 @@ export const placeMark = (n: number, of = 30): string => { const p = placeP(n, o
 export const valueMark = (text: string, n: number, of: number): string => shareMark(text, Math.round((100 * (of - n)) / Math.max(1, of - 1)));
 /** The same, on the color of a percentile. */
 export const shareMark = (text: string, p: number): string => `<em${behind(p)}>${text}</em>`;
-/** A number that is on a color only when it is among the best or the worst fifth, and plain otherwise: a game's numbers (`judged` in src/norms.ts), where most of a page is normal and should look it. */
+/** A number that is on a color only when it is among the best or the worst fifth, and plain otherwise: a game's numbers (`standing` in src/norms.ts), where most of a page is normal and should look it. */
 export const edgeMark = (text: string, p: number | null): string => (p === null || (p >= 20 && p < 80) ? text : `<em class="cx"${behind(p)}>${text}</em>`);
 export const EDGE_CSS = ".cx{display:inline-block;box-sizing:border-box;min-width:46px;text-align:center;border-radius:7px;padding:3px 7px;font-size:18px;font-style:normal;font-weight:700;line-height:1;letter-spacing:0}";
 export const MARK_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.pl{color:var(--fg);display:inline-block;box-sizing:border-box;flex:none;min-width:44px;text-align:center;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:0}.rd .pl{font-size:22px;padding:12px 8px;min-width:64px;border-radius:10px}`;

@@ -28,13 +28,14 @@ import { lastNight, nightResults, nightTitle, reasonRows, storyLast, storyNames,
 import { chanceOf, chanceRow, readMargin } from "./winchance";
 import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
-import { TEAM, TS, type Named } from "./statnames";
 import { EDGE_CSS } from "./charts";
-import { boards, gameNumbers, placeSheet, seasonPlaces, usually } from "./gamesheet";
-import { gameFaces, reasonList, type GameFaces } from "./gamereasons";
+import { placeSheet, seasonPlaces } from "./gamesheet";
+import { teamsTab, TEAMS_CSS } from "./gameteams";
+import { gameMen, MEN_CSS, MEN_JS, playersTab, type GameMen } from "./gamemen";
+import { reasonList } from "./gamereasons";
 import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
-import { judged, NORM_CSS, normKey, readNorms, type NormKey, type Norms } from "./norms";
-import { BREAKS_CSS, howOf, howTitle, KINDS, matchup, MEANING, NAMES, readBreaks, techNote, type GameHow, type SeasonBreaks } from "./breaks";
+import { readNorms, type Norms } from "./norms";
+import { BREAKS_CSS, howOf, matchup, readBreaks, type GameHow, type SeasonBreaks } from "./breaks";
 import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
 import { hurtOn } from "./hurtlist";
 import { comingUp, injuryNote, nightHead, onNow, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
@@ -363,7 +364,7 @@ export function trimQuote(t: string, max = 260): string {
   return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")) + " …";
 }
 /* ---------- rendering ---------- */
-export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}${SHEET_CSS}${EDGE_CSS}${NORM_CSS}
+export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}${SHEET_CSS}${EDGE_CSS}${TEAMS_CSS}${MEN_CSS}
 ${LION_CSS}
 ${MOTION_CSS}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top>span,.top>a{color:var(--mut);font-size:16px;white-space:nowrap}
@@ -384,19 +385,16 @@ ${MOTION_CSS}
 .wpb .tn{position:absolute;right:8px;transform:translateY(-50%);font-size:14px;line-height:12px;color:var(--mut)}.wpb .an,.wpb .tn{transition:opacity .15s}.wpb.on .an,.wpb.on .tn{opacity:0}
 .cur{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fg);box-shadow:0 0 0 1px #fff;display:none;pointer-events:none}.on .cur{display:block}.cv+.cv .cur span{display:none}.cur span{position:absolute;top:4px;left:0;background:var(--fg);color:#fff;font-size:14px;font-weight:600;line-height:20px;padding:3px 8px;border-radius:6px;white-space:nowrap}
 .qt4{position:relative;height:22px;font-size:14px;line-height:22px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
-.tc table{table-layout:fixed;font-size:16px}.tc col.n{width:74px}.tc tr{display:table-row}.tc td,.tc th{display:table-cell;padding:3px 0;border:0;border-top:1px solid var(--line);vertical-align:middle}.tc tr.g th,.tc tr.g td{border:0;padding:14px 0 4px;font-size:14px;font-weight:400;color:var(--mut)}.tc tr.g th+th{text-align:center}.tc tr.g+tr th,.tc tr.g+tr td{border-top:0}.tc tr.g th:first-child{color:var(--fg);font-size:16px;font-weight:600}
-.tc td{text-align:center;color:var(--mut);font-variant-numeric:tabular-nums}.tc td span{display:block;padding:6px 0;font-size:18px;line-height:1.25}.tc td small{display:block;font-size:14px;font-weight:400;line-height:1.2}.tc td.up{color:var(--fg);font-weight:700}.tc .pt th{padding-left:16px}.tc .pt th button{color:var(--mut)}
-.tc th button{all:unset;display:flex;align-items:center;width:100%;min-height:44px;color:var(--fg);font-size:16px;line-height:1.25;cursor:pointer}.tc th button:focus-visible{outline:3px solid #2f6bff}.hint{color:var(--mut);font-size:16px;margin:-4px 0 0}
 .lab{font-size:16px;font-weight:600;margin-bottom:4px}
 .pl{display:flex;align-items:center;gap:10px;text-decoration:none;padding:10px 0;border-top:1px solid var(--line)}.pl:first-child{border-top:0}.pl>span{flex:1;min-width:0;line-height:1.3}.pl>span b{font-weight:600}.pl small{display:block;color:var(--mut);font-size:16px}.pl strong{font-size:28px;letter-spacing:-.03em;line-height:1}.pl strong small{display:inline;font-size:16px;font-weight:500;letter-spacing:0;margin-left:4px}
-.ls,.full{white-space:nowrap}.ls td,.ls th{padding:6px;text-align:center}.ls td:first-child,.ls th:first-child,.full td:first-child,.full th:first-child{text-align:left}.full td,.full th{box-sizing:border-box;height:44px;padding:0 7px;font-size:16px;text-align:right;font-variant-numeric:tabular-nums}.full tr:first-child>*{height:32px;font-size:14px;border:0}.full td.b{font-weight:700}
+.full{white-space:nowrap}.full td:first-child,.full th:first-child{text-align:left}.full td,.full th{box-sizing:border-box;height:44px;padding:0 7px;font-size:16px;text-align:right;font-variant-numeric:tabular-nums}.full tr:first-child>*{height:32px;font-size:14px;border:0}.full td.b{font-weight:700}
 /* the names stand beside the part that slides, never on top of it (his words on the season table: "Fix the UI scrolling overlapping issues") */
 .pbx{display:flex}.pbn{flex:none;max-width:44%;padding-top:32px;margin-right:6px}.pbn a{display:flex;align-items:center;box-sizing:border-box;height:44px;border-top:1px solid var(--line);font-size:16px;line-height:1.15;font-weight:600;color:var(--fg);text-decoration:none}.pbs{flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-mask:linear-gradient(270deg,transparent,#000 22px);mask:linear-gradient(270deg,transparent,#000 22px)}.pbs::-webkit-scrollbar{display:none}.pbs table{width:auto;min-width:100%}.pbs td:last-child,.pbs tr:first-child th:last-child{padding-right:24px}.pbs tr>:first-child{padding:0;width:0;max-width:0}.pbs th span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .err{background:var(--pale);border-radius:14px;padding:14px 16px;margin-top:12px}
 details.more{border-top:1px solid var(--line)}details.more:last-of-type{border-bottom:1px solid var(--line)}details.more>summary{cursor:pointer;font-weight:600;font-size:18px;min-height:56px;list-style:none;display:flex;align-items:center;justify-content:space-between}.gm>.gc~details.more:first-of-type{margin-top:28px}
 details.more>summary::-webkit-details-marker{display:none}details.more>summary:after{content:"";width:9px;height:9px;border:solid var(--mut);border-width:0 2.2px 2.2px 0;transform:rotate(45deg);margin:-5px 5px 0 0;transition:transform .2s}details.more[open]>summary:after{transform:rotate(225deg);margin-top:5px}
 details.more>.inner{padding:0 0 18px}
-@media(max-width:350px){.tm{font-size:14px;gap:5px}.tm .t{display:none}.sr strong{font-size:28px}.vd{font-size:28px}.tc col.n{width:64px}.lk{gap:8px;padding:4px 0;font-size:14px}}
+@media(max-width:350px){.tm{font-size:14px;gap:5px}.tm .t{display:none}.sr strong{font-size:28px}.vd{font-size:28px}.lk{gap:8px;padding:4px 0;font-size:14px}}
 `;
 
 const ago = (ms: number) => `<span class="ago" data-at="${ms}">just now</span>`;
@@ -474,51 +472,6 @@ export function gameChart(g: LiveGame, bands: { from: number; to: number }[] = [
   return `<div class="gc"${drag}>${m}${w}</div>`;
 }
 
-/** Where points come from, in his words (Dec 29 2026). `Twos` stands for the first three when ESPN gives no spots. */
-const SPOTS = { rim: "Rim", paint: "Non-Rim Paint 2s", mid: "Non-Paint 2s", three: "Threes", ft: "Free Throws" };
-/** The same stat is called what the team page calls it (src/statnames.ts). `REST` = the two kinds of twos away from the rim, together. */
-const ORB = TEAM.oreb[0], REST = "Non-rim 2s";
-/** One sentence on every stat in the table, shown in the slide-up card. */
-const MEANS: Record<string, string> = {
-  [SPOTS.rim]: "Points from layups, dunks and shots right by the basket.", [SPOTS.paint]: "Points from two-pointers inside the painted lane, but not right at the basket.", [SPOTS.mid]: "Points from two-pointers outside the painted lane, like mid-range jumpers.", Twos: "Points from every shot inside the three-point line.",
-  [NAMES.half]: MEANING.half, [NAMES.fast]: MEANING.fast, [NAMES.put]: MEANING.put,
-  [SPOTS.three]: "Points from shots behind the three-point line.", [SPOTS.ft]: "Points from the foul line, one for each make.", [TS]: "True shooting. What a team makes of its shots, with threes and free throws counted.",
-  [ORB]: "How often a team got its own miss back.", [REST]: "Points from every other two-pointer, inside the painted lane and outside it.", Rebounds: "Missed shots a team grabbed, at either end.", Assists: "Passes that led straight to a made basket.", Turnovers: "Times a team lost the ball without getting a shot up. Fewer is better.", "Steals + blocks": "Times a team took the ball away or swatted a shot.",
-  "Points off turnovers": "Points a team scored after the other team lost the ball.", "Second-chance points": "Points scored after a team got its own miss back.", Fouls: "Fouls called on a team. Fewer is better.",
-};
-/** One row of a two-team table: the better number is bold, and one that is unusual for an NBA game sits on a color (src/norms.ts). */
-function rowOf(g: LiveGame, norms: Norms | null) {
-  const { away: a, home: h } = g.teams!, ink = inksOf(g);
-  return (name: string, k: NormKey, f: (t: TeamLine, o: TeamLine) => number, o: { less?: boolean; pct?: boolean; /** one of the parts of the row above it */ part?: boolean; shots?: (t: TeamLine) => { m: number; a: number }; under?: (t: TeamLine) => string } = {}) => {
-    const x = f(a, h), y = f(h, a), t = (v: number) => `${Math.round(v)}${o.pct ? "%" : ""}`, d = t(x) === t(y) ? 0 : (x - y) * (o.less ? -1 : 1);
-    const td = (v: number, on: boolean, s: Side, q = o.shots?.(s === g.away ? a : h)) => `<td${on ? ' class="up"' : ""}><span>${judged(norms, g, k, v, t(v))}${q ? `<small>${q.m} of ${q.a}</small>` : o.under ? `<small>${o.under(s === g.away ? a : h)}</small>` : ""}</span></td>`;
-    const big = (v: number, s: Side) => `<div><b>${t(v)}</b><span>${teamDot(s === g.home ? ink.home : ink.away)}${esc(nick(s))}</span></div>`;
-    return `<tr${o.part ? ' class="pt"' : ""}><th scope="row">${opens("", name, name, `<div class="sv">${big(x, g.away)}${big(y, g.home)}</div><p>${usually([name, MEANS[name] ?? ""], norms, k, o.pct ? "%" : "")[1]}</p>`)}</th>${td(x, d > 0, g.away)}${td(y, d < 0, g.home)}</tr>`;
-  };
-}
-/** How each team scored (src/breaks.ts), in the look of the table under it. What each usually scores that way shows once the game is over: beside half a game's points it would mislead. */
-export function howTable(g: LiveGame, season: SeasonBreaks | null = null, norms: Norms | null = null): string {
-  if (!g.how || !g.teams) return "";
-  const row = rowOf(g, norms), us = (t: TeamLine) => (t === g.teams!.away ? "away" : "home"), hd = (t: Side) => `<th scope="col">${esc(nick(t))}</th>`, usual = g.state === "post" ? { away: season?.teams[g.away.abbr]?.usual, home: season?.teams[g.home.abbr]?.usual } : null;
-  return `<div class="sec">${esc(howTitle(g))}</div><div class="why tc hw"><table><colgroup><col><col class="n"><col class="n"></colgroup><tr class="g"><th scope="col">Points from</th>${hd(g.away)}${hd(g.home)}</tr>${KINDS.map((k) => row(NAMES[k], k, (t) => g.how![us(t)][k].pts, usual?.away && usual.home ? { under: (t) => `usually ${Math.round(usual[us(t)]![k])}` } : {})).join("")}</table></div><p class="src">A fast break is a chance taken within eight seconds of a steal or a defensive rebound.${esc(techNote(g))}</p>`;
-}
-/** Both teams side by side: where the points came from (adds up to the score), then the team stats. The better number is bold, and one that is unusual
- *  for an NBA game sits on a color from halftime on (his pick "Color the unusual ones", Dec 29 2026; it replaced shading the bigger edge in the team's color). */
-export function teamTable(g: LiveGame, norms: Norms | null = null): string {
-  if (!g.teams) return "";
-  const { away: a, home: h } = g.teams, row = rowOf(g, norms);
-  const made = (name: string, k: "rim" | "rest" | "twos" | "paint" | "mid" | "three" | "ft", worth: number, shots: (t: TeamLine) => { m: number; a: number }, part = false) => row(name, k, (t) => worth * shots(t).m, { shots, part });
-  const spot = (k: "rim" | "paint" | "mid") => (t: TeamLine) => g.points![t === a ? "away" : "home"][k];
-  const points = (g.points ? made(SPOTS.rim, "rim", 2, spot("rim")) + made(REST, "rest", 2, (t) => gameNumbers(g, t === a ? "away" : "home").rest!) + made(SPOTS.paint, "paint", 2, spot("paint"), true) + made(SPOTS.mid, "mid", 2, spot("mid"), true) : made("Twos", "twos", 2, (t) => ({ m: t.fgm - t.tpm, a: t.fga - t.tpa })))
-    + made(SPOTS.three, "three", 3, (t) => ({ m: t.tpm, a: t.tpa })) + made(SPOTS.ft, "ft", 1, (t) => ({ m: t.ftm, a: t.fta }));
-  const stats = row(TS, "ts", (t) => { const n = t.fga + 0.44 * t.fta; return n ? (50 * (2 * t.fgm + t.tpm + t.ftm)) / n : 0; }, { pct: true })
-    + row(ORB, "orb", boards, { pct: true })
-    + row("Rebounds", "reb", (t) => t.oreb + t.dreb) + row("Assists", "ast", (t) => t.ast) + row("Turnovers", "to", (t) => t.to, { less: true }) + row("Steals + blocks", "stk", (t) => t.stl + t.blk)
-    + row("Points off turnovers", "offTo", (t) => t.offTo) + (g.second ? row("Second-chance points", "second", (t) => g.second![t === a ? "away" : "home"]) : "") + row("Fouls", "pf", (t) => t.pf, { less: true });
-  const hd = (t: Side) => `<th scope="col">${esc(nick(t))}</th>`;
-  return `<div class="sec">Team comparison</div>${normKey(norms, g, "", "hint")}<p class="hint">Tap a stat for what it means.</p><div class="why tc"><table><colgroup><col><col class="n"><col class="n"></colgroup><tr class="g"><th scope="col">Points from</th>${hd(g.away)}${hd(g.home)}</tr>${points}<tr class="g"><th scope="col">Team stats</th><td></td><td></td></tr>${stats}</table></div>`;
-}
-
 const KIND: Record<string, string> = { run: "Run", swing: "Swing", scoring: "Scoring", hot: "Shooting", cold: "Shooting", fouls: "Fouls" };
 /** One why-row: kind tag on the left, the call (red) under it only when the rule actually makes one. */
 export function whyRow(m: Moment): string {
@@ -533,17 +486,6 @@ function secondary(p: PlayerLine): string {
 }
 export function top3(players: PlayerLine[], s: "home" | "away"): PlayerLine[] {
   return players.filter((p) => p.side === s).sort((a, b) => b.pts - a.pts || b.min - a.min).slice(0, 3);
-}
-
-function fullBox(g: LiveGame): string {
-  const t = (s: "home" | "away") => {
-    const rows = g.players.filter((p) => p.side === s).sort((a, b) => b.min - a.min);
-    return `<div class="lab" style="margin-top:18px">${esc(g[s].name)}</div><div class="pbx"><div class="pbn">${rows.map((p) => `<a href="${playerHref(p.id)}">${esc(p.name)}</a>`).join("")}</div><div class="pbs" tabindex="0" role="region" aria-label="${esc(g[s].name)} box score, slides sideways"><table class="full"><tr><td></td><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG</th><th>3P</th><th>TO</th><th>Fouls</th><th>+/-</th></tr>${rows.map((p) =>
-      `<tr><th scope="row"><span>${esc(p.name)}</span></th><td>${p.min}</td><td class="b">${p.pts}</td><td>${p.reb}</td><td>${p.ast}</td><td>${p.fgm}-${p.fga}</td><td>${p.tpm}-${p.tpa}</td><td>${p.to}</td><td>${p.pf}</td><td>${p.pm > 0 ? "+" : ""}${p.pm}</td></tr>`).join("")}</table></div></div>`;
-  };
-  const n = Math.max(g.lines.home.length, g.lines.away.length);
-  const ls = n ? `<div class="scroll"><table class="ls"><tr><th></th>${Array.from({ length: n }, (_, i) => `<th>${periodName(i + 1)}</th>`).join("")}<th>T</th></tr>${(["away", "home"] as const).map((s) => `<tr><td>${esc(g[s].abbr)}</td>${g.lines[s].map((v) => `<td>${esc(v)}</td>`).join("")}<td><b>${g[s].score}</b></td></tr>`).join("")}</table></div>` : "";
-  return g.players.length ? `<div class="sec">Box score</div>${ls}${t("away")}${t("home")}` : "";
 }
 
 /** The luck-adjusted score, right under the real one so the two read together. */
@@ -565,7 +507,7 @@ const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `
 /** Before tip: the read and the season, cut up for the three tabs. `head` is plain text. */
 export interface Before { head: string; /** the line over the headline: each team's chance to win */ over?: string; sheet: string; game: string; teams: string; players: string }
 /** The refreshable part of a game page: the score and three tabs (src/gamesheet.ts), each thing always in the same tab and in the same order. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null, /** the pictures beside the reasons */ faces: GameFaces = {}): string {
+export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null, /** what the page knows about each player: his picture, his usual, how much he adds */ men: GameMen = {}): string {
   if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<a class="tm" href="${teamHref(g[s].abbr)}">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></a>` : s === "away" ? `<a class="tm" href="${teamHref(g.away.abbr)}">${teamDot(ink.away)}${esc(nick(g.away))}</a><strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong>` : `<strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong><a class="tm" href="${teamHref(g.home.abbr)}">${esc(nick(g.home))}${teamDot(ink.home)}</a>`;
@@ -574,12 +516,12 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
   else {
     const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null), st = g.state === "post" ? story : null;
     // the written explanation takes the place of the automatic reasons, which it was written from
-    const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${reasonList(w, g, faces, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
+    const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${reasonList(w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
     part = {
       game: `${headSpace(head, luckRow(g), whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${why}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
-      teams: teamTable(g, norms) + howTable(g, season, norms),
-      players: (st ? storyPlayers(st, g) : "") + fullBox(g) + rotationChart(g),
+      teams: teamsTab(g, norms, season),
+      players: playersTab(g, men, rotationChart(g), st ? storyPlayers(st, g) : ""),
     };
   }
   // one line, only what changes how a number is read: how fresh it is, and whose the win chance is
@@ -607,6 +549,7 @@ el.addEventListener("pointerdown",e=>{const box=e.target.closest(".wpb"),g=box&&
 el.addEventListener("pointermove",e=>{if(held)say(e)});const drop=()=>{if(!held)return;held.all.forEach(x=>{if(x.out){x.out.textContent=x.was;x.out.style.minHeight=""}x.box.classList.remove("on")});held=null};el.addEventListener("pointerup",drop);el.addEventListener("pointercancel",drop);
 ${ROT_JS}
 ${TABS_JS}
+${MEN_JS}
 const mine=document.querySelector('meta[name=build]')?.content;let busy=false,seen=0,touched=0;const t0=Date.now();
 // games change places as they go, so home is never redrawn under a moving or resting thumb: it waits a moment
 if(el.dataset.keep!==undefined){const hand=()=>{touched=Date.now()};when(window,"scroll",hand);when(document,"pointerdown",hand)}
@@ -703,10 +646,10 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   // Asked for together, because every wait for the database is time the tapped page isn't there.
   const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
   const asks = readPlan(env.DB, id).catch(caught("game plan"));
-  const faces = (g: LiveGame) => gameFaces(env, g).catch((e) => { console.warn("faces on a game page:", e); return {}; });
+  const men = (g: LiveGame) => gameMen(env, g, done?.season ?? seasonOf(now)).catch((e) => { console.warn("players on a game page:", e); return {}; });
   const norms = readNorms(env, done?.season ?? seasonOf(now)).catch(caught("game norms"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
-  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null, await faces(done)) }; }
+  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null, await men(done)) }; }
   const absent = readNow(env, now).catch(caught("game page absences")); const pairs = readPairs(env, now).catch(caught("game page pairs"));
   if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
   try {
@@ -725,7 +668,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
       const [places, margin, out] = await Promise.all([seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), readMargin(env.DB, id).catch(caught("chance to win")), p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
       return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", over: chanceRow(chanceOf(margin, g)), sheet: placeSheet(g, places ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + note + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
-    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note, (await norms) ?? null, await faces(g)) };
+    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note, (await norms) ?? null, await men(g)) };
   } catch (e) { return { html: errBox(e) }; }
 }
 

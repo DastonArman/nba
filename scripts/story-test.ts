@@ -53,7 +53,7 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   ok(got.length === 1 && got[0].segs[0].item === 2, "only talk about both teams is used");
   // page
   const story = finish(good, [], notes, r)!, html = renderGame(r, "", story);
-  ok(/How it was won/.test(html) && /Who made the difference/.test(html) && html.indexOf("Utah Jazz</h3>") < html.indexOf("New York Knicks</h3>") && /Team comparison/.test(html) && /opacity="\.09"/.test(html), "the page holds every part, winner first");
+  ok(/How it was won/.test(html) && /Who made the difference/.test(html) && html.indexOf("Utah Jazz</h3>") < html.indexOf("New York Knicks</h3>") && /class="gaps"/.test(html) && /opacity="\.09"/.test(html), "the page holds every part, winner first");
   ok(!/Why Utah won/.test(html) && /Why Utah won/.test(renderGame(r)), "without an explanation the page keeps its automatic reasons");
   ok(renderGame(r) === renderGame(r, "", null), "nothing else changes");
   const evil = copy(story); evil.verdict = "<img src=x>"; evil.reasons[0].text = "<script>1</script>"; ok(!/<img src=x|<script>1/.test(renderGame(r, "", evil)), "words are escaped");

@@ -4,7 +4,9 @@ import { gunzipSync } from "node:zlib";
 import { buildReport } from "../src/gamereport";
 import { gameNumbers, placeSheet, seasonPlaces } from "../src/gamesheet";
 import { headSpace, TABS } from "../src/gametabs";
+import { farFrom, lineup, type GameMen } from "../src/gamemen";
 import { parseSummary, renderGame, type LiveGame } from "../src/live";
+import { leanOf } from "../src/norms";
 import { topLines } from "../src/livewhy";
 import { poster } from "../src/playerart";
 import { teamNumbers } from "../stats/src/teamnums";
@@ -19,7 +21,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
 (async () => {
   for (const [what, g] of [["over", done], ["live", live], ["just started", { ...live, period: 1, luck: null, why: null, wp: [], moments: [], players: live.players.map((p) => ({ ...p, pts: 0, pf: 0 })) } as LiveGame]] as const) {
     const h = renderGame(g); ok(!table(h) && !/>Top scorers<|>Most fouls</.test(h.replace(part(h, "players"), "")), `${what}: once a game starts the stats table is off the Game tab`);
-    ok(part(h, "game").includes('class="gc') && part(h, "teams").includes("Team comparison") && part(h, "players").includes(">Box score<") && !part(h, "game").includes(">Box score<"), `${what}: each part is under its own tab`);
+    ok(part(h, "game").includes('class="gc') && part(h, "teams").includes('class="gaps"') && part(h, "players").includes(">Box score<") && !part(h, "game").includes(">Box score<"), `${what}: each part is under its own tab`);
     ok((h.match(/class="gt"/g) ?? []).length === 3 && (h.match(/data-tab-to=/g) ?? []).length === 3 && h.indexOf('class="tb"') < h.indexOf('data-p="game"'), `${what}: three tabs, under the score`);
     ok(h.indexOf('class="hl"') > 0 && h.indexOf('class="hl"') < h.indexOf('class="gc'), `${what}: the space for the headline is there even with nothing to say`);
   }
@@ -40,11 +42,11 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   // each reason opens with what happened, its own team's numbers under it; never the old label
   for (const r of live.why!.rows) ok(r.say && r.num && r.unit && r.under && !/\d/.test(r.say) && !/undefined|NaN/.test(r.say + r.num + r.under) && text(renderGame(live)).includes(`${r.say} ${r.under}`.replace(/'/g, "’")), `opens with what happened: ${r.say}`);
   // one shape for every row: a picture, what happened, its number with what it counts (his words: "You have to say what a number is")
-  { const faces = { "5037871": 467 }, HARPER = poster({ pid: 467, team: live.away.id }, 40, true, true), rows = [...part(renderGame(live, "", null, "", null, "", null, faces), "game").matchAll(/class="hr rr"[^]*?<\/button>/g)].map((m) => m[0]);
+  { const faces = { "5037871": { pid: 467, avg: 19, gp: 27, w: 3 } }, HARPER = poster({ pid: 467, team: live.away.id }, 40, true, true), rows = [...part(renderGame(live, "", null, "", null, "", null, faces), "game").matchAll(/class="hr rr"[^]*?<\/button>/g)].map((m) => m[0]);
     ok(rows.length === live.why!.rows.length && rows.every((x) => /<img|<svg/.test(x) && /<strong>.+?<small>[a-z][^<]+<\/small><\/strong>/.test(x)), "every reason has its picture, its number and what it counts", rows.map((x) => x.replace(/<svg.*?<\/svg>/gs, "")));
     ok(rows.filter((x) => x.includes(HARPER)).length === 1 && /Harper/.test(rows.find((x) => x.includes(HARPER))!), "a reason about a player shows his face"); }
   // the two kinds of twos away from the rim sit under their total, which is the Game tab's row
-  { const h = part(renderGame(live), "teams"), t = text(h); ok(h.indexOf(">Non-rim 2s<") > 0 && h.indexOf(">Non-rim 2s<") < h.indexOf(">Non-Rim Paint 2s<") && h.split('<tr class="pt">').length === 3, "non-rim 2s with its two kinds under it"); const x = gameNumbers(live, "away").rest!; ok(t.includes(`Non-rim 2s ${2 * x.m} ${x.m} of ${x.a}`), "the same number on both tabs", t.slice(0, 400)); }
+  { const h = part(renderGame(live), "teams"), t = text(h); ok(h.indexOf(">Non-rim 2s<") > 0 && h.indexOf(">Non-rim 2s<") < h.indexOf(">In the paint<") && h.split('class="tgap sub"').length === 3, "non-rim 2s with its two kinds under it"); const x = gameNumbers(live, "away").rest!; ok(new RegExp(`Non-rim 2s ${2 * x.m} pts \\d+ pts ${x.m} of ${x.a} made`).test(t), "its number is the report's", t.slice(0, 400)); }
   // longer headlines get smaller letters, never more room
   ok(headSpace("Short", "").includes('class="vd"') && headSpace("x".repeat(80), "").includes('"vd l1"') && headSpace("x".repeat(100), "").includes('"vd l1 l2"') && headSpace("<b>", "").includes("&lt;b&gt;"), "headline sizes, and words are escaped");
   // before tip
@@ -59,5 +61,20 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   ok(placeSheet(pre, null, null) === "" && names(placeSheet(pre, P, null)).length === 6 && names(placeSheet(pre, null, league)).join() === "Out", "whatever is missing is left out");
   { const h = part(renderGame(live), "players"), at = h.indexOf('class="rot'), cls = (x: string) => new Set([...x.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(" "))), a = cls(h.slice(0, at)), b = cls(h.slice(at));
     ok(at > 0 && ![...a].some((c) => /^p?b[nxs]$/.test(c) && b.has(c)), "the box score's look never reaches the rows of Who played when (it hid a bench player's bars on Dec 29)"); }
+  // the Teams tab: the same rows in the same order from the first minute, each with its bar, and a dot in a team's color only for a clear gap from halftime on
+  { const rows = (g: LiveGame) => [...part(renderGame(g), "teams").matchAll(/class="tgap[^"]*"[^>]*><b>(.*?)<\/b>/g)].map((m) => m[1]), first = { ...live, period: 1, clock: "9:00" } as LiveGame, tm = (g: LiveGame) => part(renderGame(g), "teams");
+    ok(rows(live).length === 18 && rows(live).join() === rows(first).join() && rows(live).join() === rows(done).join(), "teams: the same rows in the same places all game", rows(live)); ok(!/<i style="left/.test(tm(first)) && tm(first).split('class="tbar"').length === 19, "no dot in the first six minutes, but the bar is there");
+    ok((tm({ ...live, period: 2, clock: "2:00" } as LiveGame).match(/<i style="left[^"]*background/g) ?? []).length === 0 && (tm(live).match(/<i style="left[^"]*background/g) ?? []).length === (tm(live).match(/class="n[^"]* up"/g) ?? []).length, "a color only from halftime on, and always with a bold number");
+    const at = (k: "rim" | "to" | "orb", a: number, h: number, p = 4, c = "0:00") => leanOf({ state: "in", period: p, clock: c } as LiveGame, k, a, h)!;
+    ok(at("rim", 30, 30).at === 0.5 && at("rim", 20, 50).at === 1 && at("rim", 50, 20).at === 0 && at("to", 20, 10).at > 0.9, "even in the middle, held at the ends, fewer turnovers leans to the team with fewer"); ok(at("rim", 40, 24).clear === "away" && at("rim", 40, 26).clear === null && at("rim", 30, 16, 2, "0.0").clear === "away" && at("rim", 30, 16, 2, "1:00").clear === null, "16 at the rim is clear, 14 is not, and by halftime 14 is");
+    ok(/Points by quarter/.test(tm(live)) && !/>Points by quarter/.test(part(renderGame(live), "players")), "the quarters are here, once"); }
+  // the Players tab: starters, then bench, by what a man usually adds, in an order the game never changes
+  { const men = JSON.parse(fs.readFileSync("scripts/fixtures/gamemen-dec30.json", "utf8")) as GameMen, pg = (g: LiveGame, m = men) => part(renderGame(g, "", null, "", null, "", null, m), "players"), L = lineup(live, men, "away"), hot = { ...live, players: live.players.map((p, i) => ({ ...p, pts: i })) } as LiveGame;
+    ok(L.start?.length === 5 && L.start[0].name === "Wembanyama" || L.start?.[0].name === "Wemby", "the most important starter is first", L.start?.map((p) => p.name)); ok(L.start!.length + L.rest.length === live.players.filter((p) => p.side === "away").length, "everyone is there once");
+    ok(lineup(hot, men, "away").start!.map((p) => p.id).join() === L.start!.map((p) => p.id).join(), "points never change the order"); ok(lineup({ ...live, rot: null }, men, "home").start === null && !/>Starters</.test(pg({ ...live, rot: null })), "no starters named when the plays can't say who they were");
+    const h = pg(live); ok((h.match(/aria-label="in the game"/g) ?? []).length === 10 && !/in the game/.test(pg(done)), "ten men are marked during a game, nobody after it", (h.match(/aria-label="in the game"/g) ?? []).length);
+    ok([...h.matchAll(/<strong[^>]*>(.*?)<\/strong>/g)].every((m) => /^\d+ pts$/.test(m[1])), "every number of points says pts"); ok((h.match(/data-men-to=/g) ?? []).length === 3 && (h.match(/class="mv"/g) ?? []).length === 3, "three views behind the switch");
+    const p = live.players[0], as = (pts: number, avg: number, period = 4) => farFrom({ ...live, period, why: null, clock: "3:00" } as LiveGame, { [p.id]: { pid: 1, avg, gp: 30, w: 1 } }, { ...p, pts }); ok(as(36, 23) === 1 && as(10, 28) === -1 && as(0, 8) === 0 && as(22, 24) === 0 && as(30, 23, 1) === 0, "far above, far below, a bench man without points is neither, and nothing before halftime", [as(36, 23), as(10, 28), as(0, 8), as(22, 24), as(30, 23, 1)]);
+    ok(!/undefined|NaN/.test(pg(live, {}) + h) && /<svg/.test(pg(live, {})), "nothing known about anyone: jerseys and no holes"); }
   console.log(`${n - fails} of ${n} passed`); process.exit(fails ? 1 : 0);
 })();
