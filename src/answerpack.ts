@@ -19,6 +19,7 @@ import { cleanShow, cleanSpeaker, sourceLink, saidSummary } from "./kbnames";
 import type { Chart } from "./answerchart";
 import { dealMatch, dealTalk, EVENT, freshNote, type Side } from "./freshnews";
 import { FROM_WEB, isOff, OFF_FTS, OFFCOURT, offRules, pickOff } from "./offcourt";
+import { regularMinutes } from "../stats/src/seasonmarks";
 
 export type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 export interface Passage { seg: number; item: number; idx: number; speaker: string | null; show: string | null; episode: string | null; date: string; link: string | null; text: string; before: string | null; tier: number; rated: string; why: string; probably: boolean; relayed: string | null; score: number; gist?: string; short?: string; early?: boolean }
@@ -469,7 +470,16 @@ async function passagesFor(d: Deps, wants: Want[], R: Ratings, plan: Plan, since
   return out;
 }
 
-const epm = async (d: Deps): Promise<any[]> => (d.qs ? await d.qs("SELECT p.name, t.abbr, json_extract(l.vals,'$.tot') v FROM stat_latest l JOIN players p ON p.player_id = l.entity_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees') AND json_extract(l.vals,'$.p_mp_48') >= 20 ORDER BY v DESC LIMIT 25") : []);
+/** The league's best by EPM with regular minutes, the same rule as Best players on the Stats tab: the source also rates a man who has played 52 (Leonard stood eighth, Dec 29 2026). */
+export const epm = async (d: Pick<Deps, "qs">): Promise<any[]> => {
+  if (!d.qs) return [];
+  const [rows, played] = await Promise.all([
+    d.qs("SELECT l.entity_id pid, p.name, t.abbr, json_extract(l.vals,'$.tot') v FROM stat_latest l JOIN players p ON p.player_id = l.entity_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees') AND json_extract(l.vals,'$.p_mp_48') >= 20 ORDER BY v DESC LIMIT 60"),
+    d.qs("SELECT entity_id pid, json_extract(vals,'$.Minutes') min, json_extract(vals,'$.GamesPlayed') gp FROM stat_latest WHERE source = 'pbpstats' AND dataset = 'totals' AND phase = 'regular' AND split = 'player' AND entity_kind = 'player' AND season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees')"),
+  ]);
+  const floor = regularMinutes(played.map((r) => Number(r.gp) || 0)), min = new Map(played.map((r) => [r.pid, Number(r.min) || 0]));
+  return rows.filter((r) => !played.length || (min.get(r.pid) ?? 0) >= floor).slice(0, 25);
+};
 const ROTATION_HURT = `SELECT p.name, t.abbr, i.status, i.short_comment c, i.reported_at ra, substr(i.last_seen,1,10) d FROM injury_latest i JOIN players p ON p.player_id = i.player_id LEFT JOIN teams t ON t.espn_id = p.team_espn_id
   JOIN stat_latest l ON l.entity_id = p.player_id AND l.source = 'dunksandthrees' AND l.dataset = 'epm' AND l.entity_kind = 'player' AND l.season = (SELECT MAX(season) FROM stat_latest WHERE source = 'dunksandthrees')
   WHERE json_extract(l.vals,'$.p_mp_48') >= 18 ORDER BY json_extract(l.vals,'$.tot') DESC LIMIT 60`;
