@@ -11,7 +11,9 @@ import { ART } from "./playerart.data";
 
 /** Raise it when a picture changes, then run the script: phones keep each one for a year. The files are in public/f and Cloudflare serves them itself, without this Worker and without a login: they say nothing about who is looking. */
 const ART_V = 2;
-export const artPath = (pid: number, big = false) => `/f/player-${pid}${big ? "-big" : ""}-${ART_V}.webp`;
+/** One man drawn again on his own: his player_id and a number no earlier picture of his had. Raise ART_V instead when the whole set changes. */
+const REDRAWN: Record<number, number> = { 62: 3 };
+export const artPath = (pid: number, big = false) => `/f/player-${pid}${big ? "-big" : ""}-${REDRAWN[pid] ?? ART_V}.webp`;
 
 /** [behind him, his jersey] by ESPN team id. Picked by eye from each team's own colors: light enough behind black hair, and the two far enough apart. No white jersey: on a white page it eats the bottom of the circle. */
 export const POSTER_COLORS: Record<string, [back: string, jersey: string]> = {
