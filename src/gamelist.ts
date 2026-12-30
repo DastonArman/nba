@@ -51,7 +51,7 @@ function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null
   if (!who) return ours ? { cls: " lit vm", attrs: "", html: `<span class="tap">${VISITOR_BALL}</span>` } : { cls: "", attrs: "", html: "" };
   const taps = today?.taps.get(g.id) ?? {}, last = newest(taps), other = newest({ ...taps, [who]: 0 }), on = lit(ours, taps, who); // data-v: this person's tap, 0 once the other one has tapped after it; data-x: what is left if theirs is taken back
   return { cls: ` vt${on ? " lit" : ""}${g.state === "post" ? " fin" : ""}`, html: `<span class="tap"><button type="button" data-tap aria-pressed="${on}" aria-label="${esc(`${nick(g.away)} vs ${nick(g.home)}`)}: worth watching"${on ? ' class="hit"' : ""}><i>${lionMark}</i><em></em></button></span>`,
-    attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${last?.[0] === who ? last[1] : 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}" data-b="${today?.big?.has(g.id) ? 1 : 0}"` };
+    attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${last?.[0] === who ? last[1] : 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}"` };
 }
 /** One team of a game that hasn't started, with its stars beside it. */
 export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "", tap?: HurtTap) => `<span class="pt"><span class="w">${teamDot(inksOf(g)[s])}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars, tap)}</span></span>`;
@@ -148,7 +148,7 @@ ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);b
 .none{margin:18px 0 0;font-size:16px;color:var(--body)}`;
 
 /** The taps. A tap moves its game to its group at once, and a second one in the same spot takes that back. The list replaces itself every 20 seconds, so all of it is put back after each refresh. When the list moves on to the next day on a page left open, last night under it is read again. Only where a game ends up is sent, a moment after the last tap. */
-export const LIST_JS = `{${COMEBACK_JS}const D=document.getElementById("days"),S=D.querySelector(".last"),L=document.getElementById("live"),mine={},wait={},was={},cells={},nights={};let failed=false;
+export const LIST_JS = `{${COMEBACK_JS}const D=document.getElementById("days"),S=D.querySelector(".last"),L=document.getElementById("live"),mine={},wait={},was={},nights={};let failed=false;
 // times are New York's: say so only on a phone that is somewhere else
 D.classList.toggle("far",(d=>d.toLocaleString("en-US")!==d.toLocaleString("en-US",{timeZone:"America/New_York"}))(new Date()));
 // orange or not without this person's own tap (the other one's, then our pick), and with it: the same rule as lit() above
@@ -161,8 +161,6 @@ const show=m=>{const ahead=!!L.querySelector("[data-ahead]"),nt=L.firstElementCh
 const all=D.querySelectorAll(".vt");all.forEach(r=>{const p=mine[r.dataset.g];if(p&&p.till>Date.now())r.dataset.v=p.v;const {v,x,me,by,g}=r.dataset,on=lit(r),b=r.querySelector("[data-tap]");
 // one that was orange during this visit stays, so the same spot can be tapped again on a finished game
 if(on)was[g]=1;r.classList.toggle("lit",on);b.setAttribute("aria-pressed",String(on));b.classList.toggle("hit",on);b.classList.toggle("was",!!was[g]);b.lastElementChild.textContent=!on?"":v==="1"?me:v==="0"&&x==="1"?by:""});sort(m);
-// the ball under this day, and under others tapped a moment ago that the server may not know yet
-const ds=[...L.querySelectorAll(".ds button")],cur=ds.find(b=>b.hasAttribute("aria-current")),rows=[...all];if(cur&&rows.length){const on=rows.some(({dataset:{v,x,b}})=>v!=="0"?v==="1":x!=="0"?x==="1":b==="1"),till=Math.max(...rows.map(r=>mine[r.dataset.g]?.till||0));if(till>Date.now())cells[cur.dataset.day]={on,till:Math.min(till,Date.now()+3e4)};else delete cells[cur.dataset.day];cur.classList.toggle("k",on)}ds.forEach(b=>{const c=cells[b.dataset.day];if(c&&c.till>Date.now())b.classList.toggle("k",c.on)});
 const y=document.getElementById("yp");if(y)y.textContent=failed?"Couldn’t save that tap. Try again.":""};
 ${CAL_JS}
 const post=(g,o)=>fetch("/api/taps",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:g,tap:mine[g].v}),...o});
@@ -178,7 +176,7 @@ const b=e.target.closest("[data-day]");if(b&&b!==L)pick(b.dataset.day)/* the row
 // a day tapped on the calendar: the card goes, the page is at its top and the row of days slides to it
 when(document,"click",e=>{const b=e.target.closest?.("#sheet .cm button");if(!b)return;document.querySelector("#sheet .grab").click();pick(b.dataset.day);scrollTo(0,0);see(true)});
 // where the row of days stands: at rest today comes first, with half of last night beside it. It stays where the thumb left it when the page renews itself, and when someone comes back to it
-let sx=null;const see=slide=>{const s=L.querySelector(".ds");if(!s||!s.offsetWidth)return;s.classList.add("go");const n=s.querySelector("[data-now]"),w=n.offsetWidth;if(slide){sx=s.querySelector(".p[aria-current]")?0:n.offsetLeft-w/2;s.scrollTo({left:sx,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"})}else s.scrollLeft=sx??n.offsetLeft-w/2};
+let sx=null;const see=slide=>{const s=L.querySelector(".ds");if(!s||!s.offsetWidth)return;s.classList.add("go");const n=s.querySelector("[data-now]"),w=innerWidth>350?39:n.offsetWidth/2/* the word night */;if(slide){sx=s.querySelector(".p[aria-current]")?0:n.offsetLeft-w;s.scrollTo({left:sx,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"})}else s.scrollLeft=sx??n.offsetLeft-w};
 L.addEventListener("scroll",e=>{if(e.target.matches?.(".ds.go")&&e.target.isConnected)sx=e.target.scrollLeft},true);when(window,"pageshow",()=>see());when(window,"resize",()=>{sx=null;see()});
 // opening the tab again is about tonight; going back to it finds the night that was left
 const home=()=>{const n=L.querySelector(".ds [data-now]");if(n&&L.dataset.day){pick(n.dataset.day);see(true)}};L.closest("main").addEventListener("opened",home);
