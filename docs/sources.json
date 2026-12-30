@@ -284,7 +284,7 @@
   {
    "id": "talkbasket",
    "name": "TalkBasket",
-   "gives": "What coaches and players said after games",
+   "gives": "What coaches and players said after games, and what players said away from them",
    "hosts": [
     "www.talkbasket.net"
    ],

@@ -26,6 +26,8 @@ ok(rq[1].speaker === "Ziaire Williams" && rq[1].role === "player" && rq[1].team 
 ok(rq[2].speaker === null, "an unnamed speaker stays unnamed, never guessed");
 ok(matchGame(ps[1], ["The Lakers lost badly."], games) === null, "no final score printed = no match");
 ok(matchGame({ ...ps[1], title: "Curry" }, ["The Warriors fell 114-109 to the Los Angeles Clippers"], [...games, G("9", LAL, HOU, 114, 109)])?.event_id === "3", "same score twice in a night: 'Los Angeles' alone does not pick the Lakers");
+const kd = { ...ps[0], title: "Kevin Durant responds to former teammate", tags: ["NBA", "Kevin Durant", "Houston Rockets"] }, kq = extractQuotes(kd, ["Kevin Durant answered on Thursday.", "“I never needed anyone to like how I play,” Durant said.", "“He should move on from it already,” Iman Shumpert said."], null, new Map([["kevin durant", "10"]]));
+ok(kq.length === 2 && kq[0].speaker === "Kevin Durant" && kq[0].role === "player" && kq[0].team === null && kq[1].role === null, "words said away from a game: the player is known, no team is made up, someone off the rosters is not a player");
 const lue = { ...ps[0], title: "Tyronn Lue praises Clippers", tags: ["NBA", "Los Angeles Clippers", "Tyronn Lue"] };
 ok(extractQuotes(lue, ["Coach Lue spoke after the 114-109 win over the Warriors.", "“Without a point guard it got really stagnant,” Lue said."], games[2], players)[0].team === "LAC", "'Los Angeles Clippers' and ESPN's 'LA Clippers' are the same team");
 ok(uncheckedNumbers("went 6-for-18 and 4-for-21, 10-for-30 as a team", [{ team: "a", vals: { FGM: 6, FGA: 18 } }, { team: "a", vals: { FGM: 4, FGA: 12 } }] as any).join() === "4-for-21", "a shooting line the box score lacks is marked");
@@ -35,6 +37,11 @@ for (const t of [PHI, HOU, LAL, DEN]) db.raw.prepare("INSERT INTO teams(espn_id,
 for (const g of games.slice(0, 2)) db.raw.prepare("INSERT INTO game_plays(event_id,tip_utc,home_espn_id,away_espn_id,home_score,away_score,status,tries,fetched_at) VALUES(?,?,?,?,?,?,'ok',1,'x')").run(g.event_id, g.tip, g.home.espn_id, g.away.espn_id, g.home_score, g.away_score);
 let asked: string[] = []; const get = async (u: string) => { asked.push(u); if (u === FEED) return feed; if (u.includes("nurse")) return nurse; throw new Error(u + " -> HTTP 503"); };
 const run = () => fillQuotes({ DB: db }, get, 25, "2026-12-24T12:00:00.000Z", 0);
+const off = `<rss><channel>${item("Jamal Murray answers a critic", "9-murray", ["NBA", "Jamal Murray", "Denver Nuggets"])}</channel></rss>`;
+db.raw.prepare("INSERT INTO players(player_id,name,name_norm,team_espn_id,active,updated_at) VALUES(1,'Jamal Murray','jamal murray','7',1,'x')").run();
+await fillQuotes({ DB: db }, async (u) => u === FEED ? off : page("Jamal Murray was asked about it on a podcast.", "“I heard what he said and I did not like it,” Murray said."), 25, "2026-12-24T12:00:00.000Z", 0);
+const kept = db.raw.prepare("SELECT status, event_id, quotes FROM game_quotes WHERE url LIKE '%9-murray'").get() as any;
+ok(kept?.status === "no_game" && kept.event_id === null && JSON.parse(kept.quotes)[0].speaker === "Jamal Murray", "a player's words away from a game are kept, tied to no game");
 const r1 = await run(); ok(r1.opened === 2 && r1.saved === 1 && r1.failed.length === 1 && (await readQuotes(db, "1")).length === 2, "saves quotes for a game and records the failed page");
 asked = []; await run(); ok(!asked.some(u => u.includes("nurse")) && asked.some(u => u.includes("redick")), "never re-opens a saved post, does retry a failed one");
 await run(); asked = []; await run(); ok(asked.length === 1, "stops retrying after 3 tries");

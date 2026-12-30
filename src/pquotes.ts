@@ -1,6 +1,6 @@
 /**
  * "What players said" on the News page: 1 to 5 quotes from the past day, or none on a dull one (Daston, Dec 27 2026: "id be oka with 1-5 player quotes a day based on what is interesting").
- * The quotes are ones the site already saves: postgame (game_quotes in the stats database, stats/src/quotes.ts) and inside the Hoops Rumors and Front Office Sports articles.
+ * The quotes are ones the site already saves: postgame and away from games (game_quotes in the stats database, stats/src/quotes.ts) and inside the Hoops Rumors and Front Office Sports articles.
  * A model picks and says what each one is about. The code then takes the words from the saved text itself, so a quote can't be reworded, and checks who said it and every number and name around it.
  * A quote is short, belongs to a player on a roster, and links to the article it came from, so a visitor sees it too.
  */
@@ -69,7 +69,7 @@ export async function gather(env: Env, from: Date, to: Date, stories: string[], 
   const S = env.STATS_DB; if (!S) throw new Error("no stats database");
   // posts are read a few times a day, so what counts is when we got them: a post that comes in after this morning's run is there tomorrow
   const [posts, names, arts] = await Promise.all([
-    S.prepare("SELECT url, title, source, event_id, quotes FROM game_quotes WHERE status = 'ok' AND published >= ? AND fetched_at >= ? AND fetched_at < ? ORDER BY published").bind(new Date(+from - DAY_MS).toISOString(), from.toISOString(), to.toISOString()).all<Post>(),
+    S.prepare("SELECT url, title, source, event_id, quotes FROM game_quotes WHERE quotes IS NOT NULL AND published >= ? AND fetched_at >= ? AND fetched_at < ? ORDER BY published").bind(new Date(+from - DAY_MS).toISOString(), from.toISOString(), to.toISOString()).all<Post>(),
     S.prepare("SELECT p.name, t.name team FROM players p LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.active = 1 AND p.team_espn_id IS NOT NULL").all<{ name: string; team: string | null }>(),
     env.DB.prepare("SELECT i.title, i.body, i.url, o.name source FROM items i JOIN sources o ON o.id = i.source_id WHERE o.name IN ('Hoops Rumors', 'Front Office Sports') AND i.published_at >= ? AND i.published_at < ? AND i.body IS NOT NULL ORDER BY i.published_at").bind(from.toISOString(), to.toISOString()).all<{ title: string; body: string; url: string | null; source: string }>()]);
   const players = new Map(names.results.map((p) => [normName(p.name), p.name])), ids = [...new Set(posts.results.map((p) => p.event_id).filter(Boolean))];
