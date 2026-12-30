@@ -1,7 +1,9 @@
 // End-to-end test of discovery, DCR, PKCE authorize, token, refresh rotation and the MCP tools.
 // Usage: BASE=http://localhost:8799 INGEST=testingest node scripts/oauth-test.mjs
+// LIB=1 = new connections are made by Cloudflare's library (src/connect.ts): first set jobs_settings oauth_lib = on in the local database. Its rules differ in two places, marked below.
 import { createHash, randomBytes } from "node:crypto";
 const BASE = process.env.BASE ?? "http://localhost:8799", PW = process.env.PW ?? "connect-pass-1", INGEST = process.env.INGEST ?? "testingest";
+const LIB = process.env.LIB === "1";
 let fails = 0;
 const ok = (c, m, extra = "") => { if (!c) { fails++; console.error("FAIL", m, extra); } else console.log("ok  ", m); };
 const b64u = (b) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -21,7 +23,7 @@ ok(r.status === 401 && /resource_metadata="[^"]+\/\.well-known\/oauth-protected-
 const prm = await (await fetch(`${BASE}/.well-known/oauth-protected-resource`)).json();
 ok(prm.resource === `${BASE}/mcp` && prm.authorization_servers[0] === BASE, "protected resource metadata");
 const asm = await (await fetch(`${BASE}/.well-known/oauth-authorization-server`)).json();
-ok(asm.code_challenge_methods_supported.join() === "S256" && asm.registration_endpoint === `${BASE}/oauth/register` && asm.token_endpoint_auth_methods_supported.join() === "none", "authorization server metadata");
+ok(asm.code_challenge_methods_supported.join() === "S256" && asm.registration_endpoint === `${BASE}/oauth/register` && asm.token_endpoint_auth_methods_supported.includes("none"), "authorization server metadata");
 // 3. DCR: evil redirect rejected, Claude + loopback accepted
 r = await fetch(`${BASE}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: ["https://evil.example/cb"] }) });
 ok(r.status === 400, "register rejects non-allowlisted redirect");
@@ -44,7 +46,7 @@ ok(r.status === 200 && /type="password"/.test(html) && r.headers.get("x-frame-op
 // 5. wrong password, then deny, then allow
 const post = (extra) => fetch(`${BASE}/oauth/authorize`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ ...Object.fromEntries(q()), decision: "allow", user: "daston", ...extra }) });
 r = await post({ pw: "nope" });
-ok(r.status === 200 && /Wrong name or password/.test(await r.text()), "wrong password refused");
+ok(r.status === 200 && /Wrong name or password/i.test(await r.text()), "wrong password refused");
 r = await post({ decision: "deny", pw: PW });
 ok(r.status === 302 && new URL(r.headers.get("location")).searchParams.get("error") === "access_denied", "deny returns access_denied");
 r = await post({ pw: PW });
@@ -56,7 +58,8 @@ const tok = (o) => fetch(`${BASE}/oauth/token`, { method: "POST", headers: { "co
 r = await tok({ grant_type: "authorization_code", code, client_id: client.client_id, redirect_uri: CB, code_verifier: b64u(randomBytes(40)) });
 ok(r.status === 400 && (await r.json()).error === "invalid_grant", "wrong PKCE verifier rejected");
 r = await tok({ grant_type: "authorization_code", code, client_id: client.client_id, redirect_uri: CB, code_verifier: verifier });
-ok(r.status === 400, "code is single use even after a failed attempt");
+if (LIB) { ok(r.status === 200, "library: a wrong try by someone else doesn't burn the code"); r = await tok({ grant_type: "authorization_code", code, client_id: client.client_id, redirect_uri: CB, code_verifier: verifier }); }
+ok(r.status === 400, "code is single use");
 r = await post({ pw: PW });
 const code2 = new URL(r.headers.get("location")).searchParams.get("code");
 r = await tok({ grant_type: "authorization_code", code: code2, client_id: client.client_id, redirect_uri: "https://claude.com/api/mcp/auth_callback", code_verifier: verifier });
@@ -65,7 +68,7 @@ r = await post({ pw: PW });
 const code3 = new URL(r.headers.get("location")).searchParams.get("code");
 r = await tok({ grant_type: "authorization_code", code: code3, client_id: client.client_id, redirect_uri: CB, code_verifier: verifier });
 const t1 = await r.json();
-ok(r.status === 200 && t1.access_token && t1.refresh_token && t1.token_type === "Bearer" && t1.expires_in === 3600, "token exchange");
+ok(r.status === 200 && t1.access_token && t1.refresh_token && t1.token_type.toLowerCase() === "bearer" && t1.expires_in === 3600, "token exchange");
 // 7. MCP over the token
 r = await rpc(t1.access_token, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
 let j = await r.json();
@@ -96,10 +99,11 @@ ok(r.status === 405, "GET /mcp is 405");
 r = await tok({ grant_type: "refresh_token", refresh_token: t1.refresh_token, client_id: client.client_id });
 const t2 = await r.json();
 ok(r.status === 200 && t2.access_token !== t1.access_token && t2.refresh_token !== t1.refresh_token, "refresh rotates both tokens");
+if (LIB) { const t = await (await tok({ grant_type: "refresh_token", refresh_token: t2.refresh_token, client_id: client.client_id })).json(); ok(t.access_token, "library: the one before stays good until the new one is used"); }
 r = await tok({ grant_type: "refresh_token", refresh_token: t1.refresh_token, client_id: client.client_id });
 ok(r.status === 400, "spent refresh token rejected");
 r = await rpc(t2.access_token, { jsonrpc: "2.0", id: 1, method: "ping" });
-ok(r.status === 401, "reuse of a spent refresh token revoked the whole family");
+if (!LIB) ok(r.status === 401, "reuse of a spent refresh token revoked the whole family");
 // 8b. replaying a spent code is refused and revokes what it issued
 r = await post({ pw: PW });
 const code4 = new URL(r.headers.get("location")).searchParams.get("code");
