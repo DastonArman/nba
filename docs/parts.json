@@ -1204,10 +1204,10 @@
     }
    ],
    "proof": "Until Dec 30 the 30 rosters were read once a day, at 5:30 AM ET. Now every run of the stats job reads them, hourly from 7 AM to midnight ET. Checked Dec 30 against 482 finished games: nobody has played for another team since his line here last changed. That check now runs every day (rosterProblems in src/synccheck.ts), with an alarm when no roster has been read for 14 hours. Teams by season are read again a day after any roster change, so a man traded twice in a week keeps his games in between.",
-   "next": "The hours between a trade being reported and ESPN moving the players: we show the old team until then.",
+   "next": "A trade ESPN has reported counts in team strength at once (src/reported.ts), but a roster on a page shows the old team until ESPN moves the players, and a deal with notes from only one side waits for ESPN too.",
    "alarm": "sync:latest",
-   "files": ["stats/src/registry.ts", "stats/src/teamhist.ts", "stats/src/espn.ts"],
-   "tests": ["scripts/sync-test.ts"]
+   "files": ["stats/src/registry.ts", "stats/src/teamhist.ts", "stats/src/espn.ts", "src/reported.ts"],
+   "tests": ["scripts/sync-test.ts", "scripts/reported-test.ts"]
   },
   {
    "id": "plays",

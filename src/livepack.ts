@@ -262,10 +262,11 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       if (Math.abs(extra) >= 3.5) items.push({ id: `R-${g[s].abbr}`, side: s, kind: "luck", chip: "Record", call: extra > 0 ? "likely to fade" : "likely to improve", text: `${g[s].abbr}'s ${g[s].record} record is about ${whole(Math.abs(extra))} wins ${extra > 0 ? "better" : "worse"} than its point margin normally produces. That usually comes from close games, which even out. The margin is the better guide to how good the team is.` }); }
   }
   // ---- on paper: team ratings + home court + rest + what the absences take away. A label, never a predicted score. ----
-  const rated = await teamRatings(qs, qk, season), R = { away: rated.teams.get(g.away.espn_id), home: rated.teams.get(g.home.espn_id) };
+  const rated = await teamRatings(qs, qk, season, undefined, now), R = { away: rated.teams.get(g.away.espn_id), home: rated.teams.get(g.home.espn_id) };
   if (opts.paperOnly && !(N.away && N.home && R.away && R.home)) return done([]); // nothing played yet: no margin
   if (N.away && N.home && R.away && R.home) {
     const men = (s: S): PaperMan[] => [...R[s]!.regulars].flatMap(([pid, w]): PaperMan[] => {
+      const go = rated.moving?.get(pid); if (go) return [{ name: go.name, avail: "out", worth: w, played: 0 }]; // his trade is reported, not made
       const p = pls.find((x) => x.pid === pid); return p?.avail ? [{ name: p.name, avail: p.avail, worth: w, played: Math.min(1, (p.v.GamesPlayed ?? 0) / N[s]!.games) }] : [];
     });
     const sideOf = (s: S): PaperSide => ({ rating: R[s]!.healthy, b2b: b2b(s), men: men(s) });
