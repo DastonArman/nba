@@ -11,7 +11,7 @@ import { picVersion, shareColors } from "./sharepic";
 import { standing } from "./playerart";
 import { topColor } from "./app";
 import { NAME, iconPath } from "./appicon";
-import { back, esc, ICON, nav, page, typo } from "./ui";
+import { back, esc, ICON, nav, page, topLine, typo } from "./ui";
 import { chartSvg, CHART_CSS } from "./answerchart";
 import { CHART_JS } from "./touch";
 import { FIND_BOX_CSS, findBox, FIND_JS } from "./listfind";
@@ -227,7 +227,7 @@ resumeRun(box,after);if(box.children.length&&!q.value)busy(true);
 if(typeof signIn==="undefined"&&!q.value&&!box.children.length)try{const h=JSON.parse(localStorage.getItem("nbaAsk")||"null");localStorage.removeItem("nbaAsk");if(h&&h.q){q.value=String(h.q).slice(0,500);const m=mb.find(b=>b.dataset.m===h.mode);if(m)m.click();paint();if(Date.now()-h.at<9e5)form.requestSubmit()}}catch(e){}`;
   const shut = !!budget.closed || !budget.haiku_ok;
   return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new"${fr ? ` class="fr"` : ""}>
-<form id="f"><label for="q">Ask anything</label><div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" autocomplete="off"></textarea></div><div id="fin"></div>
+<form id="f">${topLine(`<label for="q">Ask anything</label>`)}<div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" autocomplete="off"></textarea></div><div id="fin"></div>
 <div class="ctl">${modes ? `<div id="modes" class="sg" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button></div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
 ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : fr ? "" : askTaps(start)}${fr ? friendList(done) : ""}${pastList(past)}
 <p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a class="er" href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS + (fr ? FRIEND_CSS : "") });

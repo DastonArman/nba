@@ -34,7 +34,7 @@ import { RANK_CSS, RANK_JS, rankLists } from "./ranklists";
 import { shortName, shortNames } from "./shortnames";
 import { readNow, type TeamsNow } from "./teamsnow";
 import { readTitleOdds, type TitleOdds } from "./titleodds";
-import { back, emptyPage, esc, goRows, ICON, nav, opens, page, tapNote } from "./ui";
+import { back, emptyPage, esc, goRows, ICON, nav, opens, page, tapNote, topLine } from "./ui";
 
 const KEY = "stats:people", PEOPLE_V = 3, HOUR = 3600_000;
 /**
@@ -222,7 +222,7 @@ export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = n
     ...(p?.players ?? []).map(([espn, name, abbr]) => { const t = teamOf(abbr), short = shortName(name); return [plainKey(short === name ? name : `${name} ${short}`), name, t.name, t.color, playerHref(espn)] as [string, string, string, string, string]; })];
   const big = main("teams", ranked.length ? "All 30, offense and defense" : "Starts after ten games each", smallMap(d)) + main("players", p?.best.length ? "In order of EPM" : "Fills in by itself soon", p?.best.length ? faces(p.best.slice(0, 3)) : "");
   const small = stories.map((s) => tile(s.href, s.title, faces([{ pid: s.pid, team: s.team }, { pid: s.without, team: s.team }]))).join("") + (awards ? tile(viewHref("awards"), VIEWS.awards, TROPHY) : "") + more.map((t) => tile(t.href, t.title, t.picture)).join("");
-  return page("Stats", `${nav("stats")}<h1>Stats</h1>${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
+  return page("Stats", `${nav("stats")}${topLine("<h1>Stats</h1>")}${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
 export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim)]); };

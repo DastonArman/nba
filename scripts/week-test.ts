@@ -6,7 +6,7 @@ import { laterOf } from "../src/livepack";
 import { nextTick } from "../src/nextgame";
 import { pickGames } from "../src/picks";
 import { learnedNow, saveTap, tapsOn } from "../src/taps";
-import { bigGames, KEEP, MOST, outlookAhead, starsLater, weekTick } from "../src/week";
+import { bigGames, KEEP, MOST, outlookAhead, pastNights, starsLater, weekStrip, weekTick } from "../src/week";
 let bad = 0, n = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { bad++; console.error("FAIL", m, got); } };
 const F = JSON.parse(readFileSync("scripts/fixtures/week-dec29.json", "utf8")), noon = new Date("2026-12-29T17:06:00Z"), later = (min: number) => new Date(+noon + min * 60_000);
 
@@ -42,7 +42,7 @@ const main = async () => {
   ok(outlookAhead(wed, null, eve) === null && pickGames([wed], starsLater(F.stars), new Map()).size === 1, "no strengths saved: rated from the records");
 
   /* ---- a later night's list ---- */
-  const d30 = await see("daston", "20261230"); ok(/data-night="20261230" data-ahead/.test(d30) && strip(d30).find((x) => x.on)?.day === "1230" && /Wednesday, Dec 30/.test(d30), "a day shows its own games under the same row of days");
+  const d30 = await see("daston", "20261230"); ok(/data-night="20261230" data-ahead/.test(d30) && strip(d30).find((x) => x.on)?.day === "1230" && /Wednesday, December 30/.test(d30), "a day shows its own games under the same row of days");
   ok(!/href="\/game\//.test(d30) && (d30.match(/class="gx"/g) ?? []).length === F.nights[1].games.length && /<i>Steph\?<\/i>/.test(d30) && !/margin/i.test(d30), "its games have no page yet, and a man who may play has a question mark");
   ok(/<s>Steph<u> out/.test(JSON.stringify(await weekBoards(env, "daston", net, noon))) === false && !/data-ahead/.test(home), "tonight is not a later night");
   ok(!/data-ahead/.test(await see("daston", "20270301")) && !/data-ahead/.test(await see("daston", "1 OR 1")) && !/data-ahead/.test(await see("daston", "20261229")), "a day we don't have gives tonight");
@@ -73,6 +73,13 @@ const main = async () => {
   const no = await tapGame(env, "daston", "401999999", 1, net, noon); ok("error" in no && no.status === 404, "a made-up game is refused", no);
   const seen = (v: number) => ({ night: "20270101", tips: new Map([["z", "2027-01-02T00:00Z"]]), seen: [{ id: "z", parts: { good: v, close: 0, stars: 0, follow: 0, tv: 0 }, late: false, pick: false }] }), kept = () => JSON.parse((w.db.prepare("SELECT games FROM tap_nights WHERE night='20270101'").get() as any).games)[0].parts.good;
   await saveTap(env, "daston", "z", 1, seen(1), noon); await saveTap(env, "daston", "z", 1, seen(2), new Date("2027-01-01T15:00Z")); await saveTap(env, "daston", "z", 1, seen(3), new Date("2027-01-01T20:00Z")); ok(kept() === 2, "the picks learn from the night as it looked that day, not days ahead", kept());
+
+  /* ---- nights gone by: the last one in the row, the rest on the calendar ---- */
+  { const n = (night: string, ids = ["1"]) => ({ night, ids, big: [] }), w = (past?: string[], first = "20261230") => ({ taps: new Map(), strip: { at: "", past, nights: [n(first), n("20261231"), n("20270101")] } }) as any, all = ["20261228", "20261227", "20261130", "20261110", "20261020", "20260614"];
+    ok(pastNights(w(all), "20261230").join() === "20261020,20261110,20261130,20261227,20261228", "last season isn't on the calendar", pastNights(w(all), "20261230"));
+    const h = weekStrip(w(all), "20261230", "20261230", null); ok((h.match(/class="p"/g) ?? []).length === 1 && /data-day="20261228" class="p"/.test(h) && />Today</.test(h) && />Jan 1</.test(h), "the row holds one night gone by, the last with games", h.slice(0, 200));
+    ok(!/aria-current/.test(weekStrip(w(all), "20261230", "20261130", null)), "an older night is no day of the row");
+    ok(pastNights(w(["20261228"], "20261229"), "20261230").join() === "20261228,20261229", "just after 6 AM last night counts already"); ok(!/class="p"/.test(weekStrip(w(), "20261230", "20261230", null)), "saved before there was a past: the row as it was"); }
 
   /* ---- when something is missing ---- */
   const bare = world(); ok(!/class="ds"/.test(await boardFragment(bare.env, "daston", null, net, noon)), "nothing worked out yet: home as before"); ok(JSON.stringify(await weekBoards(bare.env, null, net, noon)) === "{}", "and no later nights");

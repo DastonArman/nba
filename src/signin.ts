@@ -7,7 +7,7 @@ import { iconPath, NAME } from "./appicon";
 import { TOO_MANY, USERS, type UserId } from "./auth";
 import { PERSON_JS } from "./chatui";
 import { FACE_JS, type Face } from "./passkey";
-import { back, CORNER, esc, nav, page } from "./ui";
+import { back, CORNER, esc, ME, nav, page } from "./ui";
 
 /** Google's own mark, in its own colors: their rules for this button ask for it. */
 export const G = `<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.400 38 47 32 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-7.900-6.200a24 24 0 0 0 0 21.600l7.900-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.200C6.500 42.600 14.600 48 24 48z"/></svg>`;
@@ -20,9 +20,9 @@ export const WIDE_CSS = `[id^=sg-]{display:none}.wd{box-sizing:border-box;displa
 .lk{display:block;width:100%;min-height:48px;margin-top:4px;background:none;color:var(--mut);font-size:16px;font-weight:400;line-height:48px;padding:0;text-align:center;text-decoration:none}main .fine,#sheet .fine{text-wrap:balance;font-size:14px;line-height:20px;min-height:20px;color:var(--mut);text-align:center;margin:14px 0 0;max-width:none}main .fine.bad,#sheet .fine.bad{color:var(--warn)}@media(max-width:350px){main .fine.stat,#sheet .fine.stat{min-height:40px}}`;
 export const WEL_CSS = `main:has(.wel){padding-bottom:calc(20px + env(safe-area-inset-bottom))}.wel{display:flex;flex-direction:column;min-height:calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}.wel h1{font-size:36px;line-height:1.12;margin:26px 0 10px}.wel p:not(.fine){font-size:18px;color:var(--body);margin:0}.wel .dn{margin-top:auto;padding-top:28px}.lg{width:132px;height:132px;border-radius:30px;margin-top:min(92px,10vh);display:block}.wel .pick{margin:0 0 12px}.wel p.bad:not(.fine){color:var(--warn);font-size:16px;margin-top:12px}@media(max-height:620px){.lg{width:88px;height:88px;border-radius:20px;margin-top:4vh}.wel h1{margin-top:18px}}`;
 
-export const CORNER_CSS = `.cin{flex:none;height:40px;line-height:40px;padding:0 18px;border-radius:20px;background:var(--fg);color:#fff;font-size:16px;font-weight:600;text-decoration:none;white-space:nowrap}.cin:active{opacity:.6}.top>.cin{color:#fff}#name .cin{pointer-events:auto}.cinr{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.cinr h1,#f .cinr label{margin:0}#f .cinr{flex:none;margin:-8px 0 4px}`;
-/** Puts it beside a page's heading, in a whole page or in the part of home that renews itself. A page with no such heading stays as it was. */
-export const cornered = (html: string): string => html.replace(/(<div class="top"><h1>[^<]*<\/h1>)(?:<span>[^<]*<\/span>)?(?=<\/div>)/, (_, h) => h + CORNER).replace(/<h1>(?:News|Stats)<\/h1>|<label for="q">[^<]*<\/label>/, (h) => `<div class="cinr">${h}${CORNER}</div>`);
+const CORNER_AT = ME.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The corner of a page for someone who isn't signed in: Sign in where the way to the account would be. `waiting` = asked to join and not let in yet: nothing, because both would lead nowhere. Works on a whole page and on the part of home that renews itself. A date beside it gives way: both don't fit a small phone. */
+export const cornered = (html: string, waiting = false): string => html.replace(new RegExp(`<span>[^<]*</span>(?=${CORNER_AT})`), "").replaceAll(ME, waiting ? "" : CORNER);
 /** A phone that has used Face ID here is asked for it first (kept by FACE_JS in src/passkey.ts). */
 const FACED = `const faced=()=>{try{return localStorage.getItem("nbaFace")==="1"}catch(x){return false}};`;
 
@@ -84,7 +84,7 @@ export async function withCards(res: Response, cards: [id: string, title: string
   return new Response((o.change?.(body) ?? body).replace("</style></head>", () => `${WIDE_CSS}${o.css ?? ""}</style></head>`).replace("</main>", () => `${all}</main>`), res);
 }
 /** A visitor's page with the cards that ask for an account. */
-export const withSignIn = (res: Response, waiting: boolean, out: Out | null = null): Promise<Response> => withCards(res, Object.entries(CARDS).map(([k, [t, c]]) => [`sg-${k}`, t, c]), { js: signJs(waiting, out), css: CORNER_CSS, change: waiting ? undefined : cornered });
+export const withSignIn = (res: Response, waiting: boolean, out: Out | null = null): Promise<Response> => withCards(res, Object.entries(CARDS).map(([k, [t, c]]) => [`sg-${k}`, t, c]), { js: signJs(waiting, out), change: (h) => cornered(h, waiting) });
 /** The page an invite opens: home with a card on it, at home's own address, so the invite isn't left in the address bar or in the next link someone copies. `keep` = the invite's address stays: inside another app, "open in browser" opens what the address says. */
 export async function invited(res: Response, card: "invited" | "full" | "ended", keep = ""): Promise<Response> {
   const html = await res.text(), nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1] ?? "";

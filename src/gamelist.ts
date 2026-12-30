@@ -17,6 +17,7 @@ import type { Star } from "./stars";
 import { lionHead, lionMark, type Pose } from "./lion";
 import { inksOf, nick } from "./rows";
 import { esc, opens, teamDot } from "./ui";
+import { CAL_JS } from "./week";
 import { tvChips } from "./watch";
 
 const NY = "America/New_York";
@@ -164,16 +165,28 @@ if(on)was[g]=1;r.classList.toggle("lit",on);b.setAttribute("aria-pressed",String
 // the ball under this day, and under others tapped a moment ago that the server may not know yet
 const ds=[...L.querySelectorAll(".ds button")],cur=ds.find(b=>b.hasAttribute("aria-current")),rows=[...all];if(cur&&rows.length){const on=rows.some(({dataset:{v,x,b}})=>v!=="0"?v==="1":x!=="0"?x==="1":b==="1"),till=Math.max(...rows.map(r=>mine[r.dataset.g]?.till||0));if(till>Date.now())cells[cur.dataset.day]={on,till:Math.min(till,Date.now()+3e4)};else delete cells[cur.dataset.day];cur.classList.toggle("k",on)}ds.forEach(b=>{const c=cells[b.dataset.day];if(c&&c.till>Date.now())b.classList.toggle("k",c.on)});
 const nh=D.querySelector(".nh");if(nh){const n=w.length,N=all.length;nh.querySelectorAll("[data-h]").forEach(h=>{h.hidden=(h.dataset.h==="1")!==n>0});if(n)nh.querySelector('[data-h="1"] h2').textContent=n<N?n+" of "+N+" worth watching":n===1?"Worth watching":"All worth watching"}
-const y=document.getElementById("yp");if(!y)return;const say=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;y.append(e);const m=()=>e.classList.toggle("more",e.scrollWidth-e.clientWidth-e.scrollLeft>2);m();e.onscroll=m};y.textContent="";
+const y=document.getElementById("yp");if(!y)return;if(L.querySelector("[data-past]")){y.textContent="";return}const say=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;y.append(e);const m=()=>e.classList.toggle("more",e.scrollWidth-e.clientWidth-e.scrollLeft>2);m();e.onscroll=m};y.textContent="";
 if(failed)return say("span","Couldn’t save that tap. Try again.");if(!w.length)return say("span","Tap a ball to mark a game to watch.");
 say("b","Watching: "+w.map(x=>x.n+" "+x.t).join(", "));};
+${CAL_JS}
 const post=(g,o)=>fetch("/api/taps",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:g,tap:mine[g].v}),...o});
 const send=async(g,was)=>{const v=mine[g].v;try{const r=await post(g);if(r.status===401){location.href="/";return}if(!r.ok)throw 0;if(mine[g].v===v)mine[g].till=Date.now()+3e4}catch(e){if(mine[g].v!==v)return;mine[g]={v:was,till:Date.now()+3e4};failed=true;show()}};
 D.addEventListener("click",e=>{const b=e.target.closest("[data-tap]");if(!b)return;const r=b.closest(".vt"),g=r.dataset.g,v=+r.dataset.v,to=!lit(r),n=rest(r.dataset)===to?0:to?1:-1,was=wait[g]?wait[g].was:v;failed=false;mine[g]={v:n,till:Infinity};if(!L.dataset.keep.includes(g)&&L.querySelector(".ongame")&&!r.matches(".fin"))L.dataset.keep+=(L.dataset.keep?",":"")+g+":"+((r.matches(".ongame:not(.pre)")?2:0)+(r.matches(".wa")?1:0));if(wait[g])clearTimeout(wait[g].id);wait[g]={was,id:setTimeout(()=>{delete wait[g];if(mine[g].v===was)mine[g].till=0;else send(g,was)},900)};show();if(to)motion.bounce(b.querySelector(".mb"))});
 // a tap on a day: that night's list, already here since the page loaded, then the newest from the server. The row of days itself is never redrawn, so the same thumb can go on to the next one
-const pick=d=>{const ds=L.querySelector(".ds"),cur=ds?.querySelector("[aria-current]"),to=ds?.querySelector('[data-day="'+d+'"]');if(!to||to===cur)return;nights[cur.dataset.day]=L.innerHTML;cur.removeAttribute("aria-current");to.setAttribute("aria-current","true");L.dataset.day=to===ds.firstElementChild?"":d;failed=false;if(nights[d]){L.innerHTML=nights[d];L.querySelector(".ds")?.replaceWith(ds)}L.dispatchEvent(new Event("day"))};
-D.addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(b&&b!==L)pick(b.dataset.day)});
-const more=()=>fetch("/api/live/week",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(j=>{Object.assign(nights,j)}).catch(()=>{});if(L.querySelector(".ds"))more();
+const day=()=>L.dataset.day||L.querySelector(".ds [data-now]")?.dataset.day||"";
+const pick=d=>{const ds=L.querySelector(".ds"),was=day(),to=ds?.querySelector('[data-day="'+d+'"]');if(!ds||d===was||!to&&d>was&&!L.dataset.day)return;nights[was]=L.innerHTML;ds.querySelector("[aria-current]")?.removeAttribute("aria-current");to?.setAttribute("aria-current","true");L.dataset.day=to?.dataset.now===undefined?d:"";failed=false;if(nights[d]){L.innerHTML=nights[d];L.querySelector(".ds")?.replaceWith(ds)}else if(!to||to.matches(".p")){const f=L.firstElementChild,l=[...f.children],h=document.createElement("div");l.slice(l.indexOf(ds)+1).forEach(x=>x.remove());f.dataset.ahead=f.dataset.past="";f.dataset.night=d;delete f.dataset.begun;h.className="hd dl";h.innerHTML="<h2></h2>";h.firstElementChild.textContent=new Date(d.slice(0,4),d.slice(4,6)-1,+d.slice(6)).toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"});f.append(h)/* the results are on their way */}L.dispatchEvent(new Event("day"))};
+D.addEventListener("click",e=>{const c=e.target.closest("[data-cal]");if(c){c.nextElementSibling.innerHTML=calendar(c.dataset.cal);requestAnimationFrame(()=>{const s=document.getElementById("sheet"),m=s.querySelector(".cm [aria-current]")?.closest(".cm").previousElementSibling;if(m)s.scrollTop=m.offsetTop-s.querySelector(".cw").offsetHeight-32})}
+const b=e.target.closest("[data-day]");if(b&&b!==L){pick(b.dataset.day);if(!b.closest(".ds"))see(true)/* a tap in the row itself moves nothing */}});
+// a day tapped on the calendar: the card goes, the page is at its top and the row of days slides to it
+when(document,"click",e=>{const b=e.target.closest?.("#sheet .cm button");if(!b)return;document.querySelector("#sheet .grab").click();pick(b.dataset.day);scrollTo(0,0);see(true)});
+// where the row of days stands: at rest today comes first, with half of last night beside it. It stays where the thumb left it when the page renews itself, and when someone comes back to it
+let sx=null;const see=slide=>{const s=L.querySelector(".ds");if(!s||!s.offsetWidth)return;s.classList.add("go");const n=s.querySelector("[data-now]"),w=n.offsetWidth;if(slide){sx=s.querySelector(".p[aria-current]")?0:n.offsetLeft-w/2;s.scrollTo({left:sx,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"})}else s.scrollLeft=sx??n.offsetLeft-w/2};
+L.addEventListener("scroll",e=>{if(e.target.matches?.(".ds.go")&&e.target.isConnected)sx=e.target.scrollLeft},true);when(window,"pageshow",()=>see());when(window,"resize",()=>{sx=null;see()});
+// opening the tab again is about tonight; going back to it finds the night that was left
+const home=()=>{const n=L.querySelector(".ds [data-now]");if(n&&L.dataset.day){pick(n.dataset.day);see(true)}};L.closest("main").addEventListener("opened",home);
+const more=()=>fetch("/api/live/week",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(j=>{Object.assign(nights,j)}).catch(()=>{});
+// last night is the one most looked at: here before it is asked for
+const eve=()=>{const d=L.querySelector(".ds .p")?.dataset.day;if(d)fetch("/api/live/board?day="+d,{cache:"no-store"}).then(r=>r.ok?r.text():"").then(h=>{if(h.includes("data-past"))nights[d]=h}).catch(()=>{})};if(L.querySelector(".ds")){more();eve()}
 // back with an account: the ball that asked for it is marked as theirs, once its row is on the page (it may be on a later day)
 if(D.querySelector("[data-tap]")||L.querySelector(".ds"))try{const h=JSON.parse(localStorage.getItem("nbaBall")||"null");if(h&&h.g&&typeof signIn==="undefined"){localStorage.removeItem("nbaBall");if(Date.now()-h.at<9e5){const end=Date.now()+8e3,mark=()=>{const r=D.querySelector('.vt[data-g="'+h.g+'"]');if(!r){if(Date.now()<end)setTimeout(mark,200);return}if(r.dataset.v==="0"){mine[h.g]={v:1,till:Infinity};send(h.g,0);show();motion.bounce(r.querySelector(".mb"))}};if(h.day)pick(h.day);mark()}}}catch(e){}
 when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}L.dataset.keep=""});
@@ -181,5 +194,5 @@ when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(min
 let up=0;const settle=()=>{clearTimeout(up);if(scrollY>40||!L.dataset.keep)return;const l=L.dataset.keep.split(","),far=k=>{const r=L.querySelector('.vt[data-g="'+k.split(":")[0]+'"]');return!r||r.getBoundingClientRect().top>innerHeight},busy=k=>{const g=k.split(":")[0];return!!wait[g]||mine[g]?.till===Infinity},go=l.filter(k=>far(k)&&!busy(k));
 if(l.some(k=>far(k)&&busy(k)))up=setTimeout(settle,500);if(go.length){L.dataset.keep=l.filter(k=>!go.includes(k)).join(",");L.dispatchEvent(new Event("day"))}};when(window,"scroll",()=>{clearTimeout(up);if(L.dataset.keep)up=setTimeout(settle,500)});
 // back after a while: home is about tonight again
-let left=0;when(document,"visibilitychange",()=>{if(document.hidden){L.dataset.keep="";left=Date.now()}else if(L.dataset.day&&left&&Date.now()-left>18e5){const f=L.querySelector(".ds button");if(f)pick(f.dataset.day)}});
-new MutationObserver(()=>{show();back.fit()}).observe(L,{childList:true});show();back.fit()}`;
+let left=0;when(document,"visibilitychange",()=>{if(document.hidden){L.dataset.keep="";left=Date.now()}else if(L.dataset.day&&left&&Date.now()-left>18e5)home()});
+new MutationObserver(()=>{see();show();back.fit()}).observe(L,{childList:true});see();show();back.fit()}`;

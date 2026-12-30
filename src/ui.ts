@@ -64,6 +64,8 @@ details.srcs{margin-top:16px;font-size:16px}details.srcs summary,.bd summary,det
 #sheet h3{font-size:22px;font-weight:700;margin:0 0 14px}#sheet p{font-size:18px;color:var(--body);margin:0 0 12px;max-width:38ch}.sv{display:flex;gap:36px;margin-bottom:14px}.sv b{display:block;font-size:44px;line-height:1;letter-spacing:-.04em}.sv b small{font-size:22px;letter-spacing:-.02em}.sv span{display:flex;align-items:center;gap:6px;margin-top:6px}
 @media(min-width:700px){#sheet{margin:auto;border-radius:20px}}
 @media(prefers-reduced-motion:reduce){*,*::before,::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important;transition:none!important}}
+.cin{flex:none;height:40px;line-height:40px;padding:0 18px;border-radius:20px;background:var(--fg);color:#fff;font-size:16px;font-weight:600;text-decoration:none;white-space:nowrap}.cin:active{opacity:.6}.cinr{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.cinr h1,#f .cinr label{margin:0}#f .cinr{flex:none;margin:-4px 0 4px}
+.rb{flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:var(--pale);color:var(--fg);position:relative;text-decoration:none}.rb:active{opacity:.6}
 ${APP_CSS}`;
 
 const icon = (d: string, w = 24, sw = 2.2) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -80,6 +82,10 @@ export const nav = (on: "games" | "news" | "stats" | "ask" | "none") => {
 
 /** "Sign in" in the top corner (his pick, Dec 30 2026, after "just finding the sign in button was weird"): on Games, News, Stats, Ask and the welcome, for someone signed out. On Games it stands where the date was, which the row of days shows anyway. The same tap everywhere: the card, or the Face ID page on a phone that has used Face ID here (`faced` in src/signin.ts, which puts it on the pages). Without a script it is a plain link. */
 export const CORNER = `<a class="cin" href="/login">Sign in</a>`;
+/** The way to the Account page, for someone signed in: a person in a round button, in the same corner of the same four pages (Daston, Dec 30 2026, on the row at the bottom of home: "I also need better settings page entry point that is more clear"). Pages always draw this one; for someone signed out src/signin.ts puts `CORNER` in its place. */
+export const ME = `<a class="rb me1" href="/account" aria-label="Account">${icon('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6"/>', 22, 2)}</a>`;
+/** A main page's heading with the corner beside it. */
+export const topLine = (heading: string) => `<div class="cinr">${heading}${ME}</div>`;
 /** The slide-up card, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. A tap elsewhere in a `data-row` opens the card of the name in that row, and a tap on a number in a `data-cols` table the one of its heading, so the numbers open too and not only the names (his ask, Dec 30 2026: "Deanna was def trying to tap all numbers and elements"). */
 const SHEET = `{const s=document.getElementById("sheet"),body=s.lastElementChild;let y=null,bye=0;
 // it slides away first and closes after: an iPhone takes a closed dialog off the screen at once, whatever the styles say

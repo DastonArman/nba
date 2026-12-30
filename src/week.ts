@@ -18,9 +18,10 @@ import { HOME } from "./teamrating";
 import { readNow, type TeamsNow } from "./teamsnow";
 import { esc } from "./ui";
 
+const dashed = (night: string) => `${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}`, ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
 export const KEEP = 85, MOST = 4, SHOWN = 7;
 /** What the row of days needs: small, because home reads it every 20 seconds. `big` = games worth keeping the night free for. */
-export interface Strip { at: string; nights: { night: string; ids: string[]; big: string[] }[] }
+export interface Strip { at: string; nights: { night: string; ids: string[]; big: string[] }[]; /** Nights with a finished game saved, newest first: what the calendar opens */ past?: string[] }
 /** The nights after today, ready to draw. */
 export interface Ahead { at: string; report: string | null; stars: Record<string, Star[]>; nights: { night: string; games: GameRow[]; picks: [string, Pick][] }[] }
 const STRIP = "week:strip", AHEAD = "week:ahead", OLD = 3 * 3600_000;
@@ -51,8 +52,9 @@ export async function weekTick(env: Env, now = new Date()): Promise<boolean> {
     const eve = new Set(week.nights[i0 + i - 1].games.flatMap((g) => [g.home.id, g.away.id])), look = new Map(games.flatMap((g) => { const o = outlookAhead(g, teams, eve); return o ? [[g.id, o] as const] : []; }));
     return { night, games, picks: pickGames(games, later, look, learned) };
   }));
+  const past = (await env.DB.prepare("SELECT DISTINCT night FROM game_reports WHERE status = 'ok' AND night < ? ORDER BY night DESC LIMIT 300").bind(dashed(week.nights[i0].night)).all<{ night: string }>().catch((e) => { console.warn("past nights:", e); return { results: [] as { night: string }[] }; })).results.map((x) => x.night.replace(/-/g, ""));
   const big = bigGames(nights.slice(0, SHOWN)), at = now.toISOString();
-  const strip: Strip = { at, nights: nights.map((n) => ({ night: n.night, ids: n.games.map((g) => g.id), big: n.games.filter((g) => big.has(g.id)).map((g) => g.id) })) }, ahead: Ahead = { at, report: stars.report, stars: later, nights: nights.map((n) => ({ ...n, picks: [...n.picks] })) };
+  const strip: Strip = { at, past, nights: nights.map((n) => ({ night: n.night, ids: n.games.map((g) => g.id), big: n.games.filter((g) => big.has(g.id)).map((g) => g.id) })) }, ahead: Ahead = { at, report: stars.report, stars: later, nights: nights.map((n) => ({ ...n, picks: [...n.picks] })) };
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?), (?, ?)").bind(STRIP, JSON.stringify(strip), AHEAD, JSON.stringify(ahead)).run();
   return true;
 }
@@ -73,11 +75,32 @@ export function aheadOf(a: Ahead, w: Week, night: string): { games: GameRow[]; t
 }
 export const bigOf = (w: Week) => new Set(w.strip.nights.flatMap((n) => n.big));
 
-const day = (night: string, o: Intl.DateTimeFormatOptions) => new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`).toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
-/** Seven days from the night home is about. `on` = the one shown. LIST_JS (src/gamelist.ts) redraws the ball under it at once after a tap. */
+const at12 = (night: string) => new Date(`${dashed(night)}T12:00:00Z`);
+const day = (night: string, o: Intl.DateTimeFormatOptions) => at12(night).toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
+/** The nights gone by this season with games, oldest first, up to the one before `from`. A month without any (the summer) ends the list. */
+export function pastNights(w: Week | null, from: string): string[] {
+  const had = [...new Set([...(w?.strip.past ?? []), ...(w?.strip.nights ?? []).filter((n) => n.ids.length).map((n) => n.night)])].filter((n) => n < from).sort().reverse(), out: string[] = []; // just after 6 AM last night is still among the nights ahead
+  for (const n of had) { if (+at12(out.at(-1) ?? from) - +at12(n) > 30 * 86400_000) break; out.push(n); }
+  return out.reverse();
+}
+/**
+ * The row of days: today and the six after it, and one night before them, the last one with games. Older nights are only on the calendar (Daston, Dec 30 2026: "I also don't want people scrolling beyond like 1 night ago", "I wanna enforce a simple ish UI at the top", "98% of people want just today's games").
+ * It rests with half of that night showing, so it is plain that it slides; LIST_JS (src/gamelist.ts) puts it there, and until it has run that night is left out. `from` = the night home is about, `on` = the one shown, which an older night isn't in the row. LIST_JS also redraws the ball under a day at once after a tap.
+ */
 export function weekStrip(w: Week | null, from: string, on: string, who: string | null): string {
   const l = w?.strip.nights.filter((n) => n.night >= from).slice(0, SHOWN) ?? []; if (l.length < 2 || l[0].night !== from) return "";
-  return `<div class="ds" role="group" aria-label="The week ahead">${l.map((n) => { const big = new Set(n.big), free = n.ids.some((id) => lit(big.has(id), w!.taps.get(id), who));
-    return `<button type="button" data-day="${n.night}"${n.night === on ? ' aria-current="true"' : ""}${free ? ' class="k"' : ""}><span aria-hidden="true">${esc(day(n.night, { weekday: "short" }))}</span><b aria-hidden="true">${esc(day(n.night, { day: "numeric" }))}</b><span class="vh">${esc(day(n.night, { weekday: "long", month: "long", day: "numeric" }))}</span><i>${lionMark}<span class="vh">Worth keeping free</span></i></button>`; }).join("")}</div>`;
+  const words = (n: string) => `<span aria-hidden="true">${n === from ? "Today" : esc(day(n, { weekday: "short" }))}</span><b aria-hidden="true">${esc(day(n, n.endsWith("01") ? { month: "short", day: "numeric" } : { day: "numeric" }))}</b><span class="vh">${esc(day(n, { weekday: "long", month: "long", day: "numeric" }))}</span>`, here = (n: string) => (n === on ? ' aria-current="true"' : "");
+  const eve = pastNights(w, from).at(-1), before = eve ? `<button type="button" data-day="${eve}"${here(eve)} class="p">${words(eve)}</button>` : "";
+  return `<div class="ds" role="group" aria-label="Days">${before}${l.map((n) => { const big = new Set(n.big), free = n.ids.some((id) => lit(big.has(id), w!.taps.get(id), who));
+    return `<button type="button" data-day="${n.night}"${here(n.night)}${free ? ' class="k"' : ""}${n.night === from ? " data-now" : ""}>${words(n.night)}<i>${lionMark}<span class="vh">Worth keeping free</span></i></button>`; }).join("")}</div>`;
 }
-export const WEEK_CSS = `.ds{display:grid;grid-template-columns:repeat(7,1fr);margin:2px -8px 0}.ds button{position:relative;min-height:72px;padding:6px 0 4px;background:none;color:var(--mut);border-radius:14px;display:grid;justify-items:center;align-content:start;gap:0;font-size:14px;line-height:1.35;font-weight:500}.ds b{font-size:18px;line-height:1.3;color:var(--fg);font-weight:600}.ds i{height:20px;display:grid;place-items:center;visibility:hidden}.ds .k i{visibility:visible}.ds svg{width:16px;height:16px}.ds [aria-current]{background:var(--pale);color:var(--fg)}.ds [aria-current] b{font-weight:800}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}#live:has([data-ahead])~.last{display:none}`;
+const CAL = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/></svg>`;
+/** The calendar beside the name of the site: any night of the season in two taps. Its card is drawn when it is opened (CAL_JS), from the nights it carries and the row of days. */
+export const calButton = (w: Week | null, from: string) => `<button type="button" class="rb" data-cal="${pastNights(w, from).join()}" data-sheet aria-haspopup="dialog" aria-label="Pick a date">${CAL}</button><template></template>`;
+/** Inside LIST_JS: `L` = #live. */
+export const CAL_JS = `const calendar=past=>{const by=new Map([...past.split(",").filter(Boolean).map(d=>[d,null]),...[...L.querySelectorAll(".ds button")].map(b=>[b.dataset.day,b])]),k=[...by.keys()].sort(),cur=day(),end=+k.at(-1).slice(0,6);let h='<h3 class="vh">Pick a date</h3><div class="cw" aria-hidden="true">'+[..."SMTWTFS"].map(x=>"<span>"+x+"</span>").join("")+"</div>";
+for(let y=+k[0].slice(0,4),m=+k[0].slice(4,6);y*100+m<=end;m===12?(y++,m=1):m++){const first=new Date(y,m-1,1);h+="<h4>"+first.toLocaleDateString("en-US",{month:"long",year:"numeric"})+'</h4><div class="cm">'+"<s></s>".repeat(first.getDay());for(let i=1,n=new Date(y,m,0).getDate();i<=n;i++){const d=String((y*100+m)*100+i),b=by.get(d);h+='<button type="button" data-day="'+d+'"'+(by.has(d)?"":" disabled")+(b?.dataset.now===undefined?"":' class="td"')+(d===cur?' aria-current="true"':"")+' aria-label="'+first.toLocaleDateString("en-US",{month:"long"})+" "+i+'">'+i+"</button>"}h+="</div>"}return h};`;
+export const WEEK_CSS = `.ds{position:relative;display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin:2px -18px 0;padding-left:6.667%}.ds::-webkit-scrollbar{display:none}.ds.go{padding-left:0}.ds:not(.go) .p{display:none}.ds button{flex:0 0 13.3333%;min-width:0;position:relative;min-height:72px;padding:6px 0 4px;background:none;color:var(--mut);border-radius:14px;display:grid;justify-items:center;align-content:start;gap:0;font-size:14px;line-height:1.35;font-weight:500}.ds b{font-size:18px;line-height:1.3;color:var(--fg);font-weight:600;white-space:nowrap}.ds i{height:20px;display:grid;place-items:center;visibility:hidden}.ds .k i{visibility:visible}.ds svg{width:16px;height:16px}.ds [aria-current]{background:var(--pale);color:var(--fg)}.ds [aria-current] b{font-weight:800}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}#live:has([data-ahead])~.last{display:none}@media(max-width:350px){.ds b{font-size:16px;line-height:1.46}}
+.tb{display:flex;gap:8px}#name .tb{pointer-events:auto}#days[data-ask] .me1:after{content:"";position:absolute;right:1px;top:1px;width:11px;height:11px;border-radius:50%;background:var(--fg);border:2px solid var(--bg);box-sizing:content-box}
+.dl{margin-top:14px;min-height:44px}.dl h2{margin:0}.dl button{flex:none;min-height:44px;padding:0 0 0 12px;background:none;color:var(--fg);font-size:16px;font-weight:600}
+#sheet:has(.cw) .grab{position:sticky;top:-10px;z-index:1;background:var(--bg)}.cw,.cm{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}.cw{position:sticky;top:20px;z-index:1;background:var(--bg);font-size:14px;color:var(--mut);padding-bottom:6px;border-bottom:1px solid var(--line)}#sheet h4{font-size:18px;font-weight:700;margin:18px 0 4px 12px}.cm button{height:44px;min-height:0;padding:0;border-radius:0;background:none;color:var(--fg);font-size:18px;font-weight:500}.cm button:disabled{opacity:1;color:#a9b1bd;font-weight:400}.cm .td{font-weight:800}.cm [aria-current]{color:#fff;font-weight:700;background:radial-gradient(circle,var(--fg) 20px,transparent 20.5px)}`;
