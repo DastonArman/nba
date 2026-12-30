@@ -197,7 +197,7 @@ Every part has a row in `docs/parts.json`: how good it is, what was looked at, w
 - `scripts/visitor-test.ts` and `scripts/stranger-test.mjs` (local, against `wrangler dev`): what a stranger can reach, copy or spend. Run the second one after changing a route, sign-in or chat.
 - `scripts/accounts-test.ts`: only people Daston lets in, a link can't be stretched, Google's answer checked in full, a friend opens nothing private. `scripts/friends-check.mjs` walks the whole way in a real browser against a local copy: run it after changing sign-in, `src/signin.ts` or `src/account.ts`.
 - `scripts/homelink-test.ts`: linking a Google account, a Face ID check used for something else, signing out everywhere halfway through anything, stopping a password, the one-time code.
-- `scripts/passkey-test.ts`: every false answer a phone or a stranger could send to Face ID sign-in. `scripts/passkey-check.mjs` does it in Chromium against a local copy.
+- `scripts/passkey-test.ts`: every false answer a phone or a stranger could send to Face ID sign-in. `scripts/passkey-check.mjs` and `scripts/homelink-check.mjs` do it in Chromium against a local copy.
 - `scripts/door-test.ts`: what is refused at the door, and the headers on every kind of answer. `scripts/security-test.mjs` and `scripts/oauth-test.mjs` attack a local copy (setup is in each file): run them after changing sign-in, sessions or the connector.
 - `src/synccheck.ts`: the same idea every day on real games. Problems reach the watchdog's alerts; the full list is in `kb_report` key `sync:latest`.
 
