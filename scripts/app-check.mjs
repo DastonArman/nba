@@ -266,12 +266,12 @@ const tests = {
   async "home during games, and the two graphs on a game's page"() {
     const home = P["/"]; P["/"] = file("homelive");
     try {
-      const t = await visit(), { p } = t, keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), b = p.locator('.wl .lit [data-tap]').first(), id = await b.evaluate((x) => x.closest("[data-g]").dataset.g);
+      const t = await visit(), { p } = t, keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), b = p.locator('.pre.wa.lit [data-tap]').first(), id = await b.evaluate((x) => x.closest("[data-g]").dataset.g);
       ok(await keep() === "", "nothing is held in place before a tap"); await b.click(); ok(await keep() === `${id}:1`, "a tapped game is held in its group while the page is open", await keep());
-      const on = p.locator('.ongame.wa:not(.fin) [data-tap]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
+      const on = p.locator('.ongame.wa:not(.fin,.pre) [data-tap]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
       await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await keep() === "", "and sorted again on the next visit", await keep());
       { // marked far down, then back at the top to look for it (his recording, Dec 29 2026): it is sorted again then, and not before
-        const low = p.locator('.ongame:not(.wa,.fin) [data-tap]').last(), lid = await low.evaluate((x) => x.closest("[data-g]").dataset.g); await low.evaluate((x) => x.scrollIntoView({ block: "center" })); await low.click(); await p.waitForTimeout(1600); ok(await keep() === `${lid}:2`, "a game marked down the page stays put while it is on the screen", await keep());
+        const low = p.locator('.ongame:not(.wa,.fin,.pre) [data-tap]').last(), lid = await low.evaluate((x) => x.closest("[data-g]").dataset.g); await low.evaluate((x) => x.scrollIntoView({ block: "center" })); await low.click(); await p.waitForTimeout(1600); ok(await keep() === `${lid}:2`, "a game marked down the page stays put while it is on the screen", await keep());
         hits = []; await p.evaluate(() => scrollTo(0, 0)); ok(await soon(async () => await keep() === "" && hits.includes("/api/live/board")), "back at the top it is sorted again, at once", `${await keep()} ${hits.join()}`); }
       await p.evaluate(() => { const l = document.getElementById("live"); l.firstElementChild.dataset.mark = 1; dispatchEvent(new Event("scroll")); dispatchEvent(new Event("online")); }); await p.waitForTimeout(600); ok(await p.evaluate(() => !!document.querySelector("#live [data-mark]")), "an update waits while a thumb is moving the page");
       await p.waitForFunction(() => !document.querySelector("#live [data-mark]"), null, { timeout: 4000 }); ok(true, "and comes right after");

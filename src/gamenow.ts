@@ -11,23 +11,26 @@ import { nick } from "./rows";
 import { routAt, surpriseOf } from "./surprise";
 
 type G = Pick<LiveGame, "state" | "home" | "away">; type S = "home" | "away";
-export interface Now { /** what stands out, or "" */ text: string; /** null: no margin was saved, so nothing can be called expected or not */ odd: boolean | null; /** how much a live game asks for a look: 2 = close at the end, 1 = an upset or a comeback still in reach */ hot: 0 | 1 | 2 }
+export interface Now { /** what stands out, or "" */ text: string; /** the same beside a clock and above the score, so it repeats neither: "Upset so far", "Close", or "" */ tag: string; /** null: no margin was saved, so nothing can be called expected or not */ odd: boolean | null; /** how much a live game asks for a look: 2 = close at the end, 1 = an upset or a comeback still in reach */ hot: 0 | 1 | 2 }
 
 const FAVORITE = 3, /** points: to earn a call, and to keep it */ UPSET = [5, 1], SHORT = [20, 16], LATE = [5, 8], GONE = [18, 12], GONE_LATE = [12, 8], COMEBACK = 18, HOLE = 15;
 const FULL = 2880, QUARTER = 0.25, END = 0.875;
 const an = (n: number) => (n === 8 || n === 11 || n === 18 || (n >= 80 && n < 90) ? "an" : "a");
 
+/** "Upset so far: Nets by 10" without the part the score already says. */
+const brief = (text: string) => text.replace(/: .*/, "");
 /** `margin` = home minus away as saved before tip; `diff` = the lead over time, home minus away; `without` = the winner's biggest names who didn't play. */
 export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | null, without: string[] = []): Now {
   const m = g.home.score - g.away.score, A = Math.abs(m), lead: S = m >= 0 ? "home" : "away", N = nick(g[lead]), T = nick(g[lead === "home" ? "away" : "home"]);
   const far = (what: string) => `${routAt(margin!, m).favored ? `Much bigger ${what} than expected` : "Should have been close"}: ${N} by ${A}`; // says why it is a surprise, not only that it is
   if (g.state === "post") {
-    if (margin === null) return { text: "", odd: null, hot: 0 };
-    const s = surpriseOf(margin, g), up = /pset/.test(s.tag);
-    return { text: !s.big ? "" : up ? `${s.tag}: ${N} won${without.length ? ` without ${without.join(" and ")}` : ""}` : s.tag === "Blowout" ? far("win") : `Closer than expected: ${N} by ${A}`, odd: s.big, hot: 0 };
+    if (margin === null) return { text: "", tag: "", odd: null, hot: 0 };
+    const s = surpriseOf(margin, g), up = /pset/.test(s.tag), less = without.length ? ` without ${without.join(" and ")}` : "";
+    const text = !s.big ? "" : up ? `${s.tag}: ${N} won${less}` : s.tag === "Blowout" ? far("win") : `Closer than expected: ${N} by ${A}`;
+    return { text, tag: up && s.big ? s.tag + less : brief(text), odd: s.big, hot: 0 };
   }
   const last = diff.at(-1)?.x ?? 0, e = margin ?? 0, fav = margin === null || Math.round(Math.abs(e)) < FAVORITE ? 0 : Math.sign(e);
-  if (diff.length < 2) return { text: "", odd: margin === null ? null : false, hot: 0 }; // just started, or no plays from ESPN
+  if (diff.length < 2) return { text: "", tag: "", odd: margin === null ? null : false, hot: 0 }; // just started, or no plays from ESPN
   let up = false, rout = false, short = false, late = false, gone = false, back = 0, hi = 0, lo = 0, i = 0;
   const step = (x: number, y: number) => { const t = Math.min(1, x / FULL), a = Math.abs(y), keep = (on: boolean, [earn, stay]: number[], v: number) => v >= (on ? stay : earn);
     up = t >= QUARTER && !!fav && y * fav < 0 && keep(up, UPSET, -fav * (y + e * (1 - t)));
@@ -42,7 +45,9 @@ export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | n
   const t = Math.min(1, last / FULL), hole = Math.max(0, m > 0 ? -lo : hi), most = m > 0 ? hi : -lo, half = t >= 0.5;
   const text = !m ? (t >= END ? "Tied late" : "Tied") : back ? `${N} came back from ${hole} down` : late ? `Close late: ${N} by ${A}` : up ? `Upset so far: ${N} by ${A}` : rout ? far("lead") : short ? `Closer than expected: ${N} by ${A}`
     : most >= HOLE && A <= 7 ? `${T} cut ${an(most)} ${most}-point hole to ${A}` : gone || A >= 15 ? (half ? `${N} running away with it` : `${N} off to a huge start`) : A <= 5 ? `Close: ${N} by ${A}` : `${N} by ${A}`;
-  return { text, odd: margin === null ? null : up || rout || short || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0 };
+  // a hole says where the game was, a lead or a quiet score nothing the score doesn't; close is news only once there is a game to be close
+  const tag = back || up || rout || short || late || (t >= END && !m) ? brief(text) : text.includes("-point hole") ? `${T} were down ${most}` : half && A <= 5 ? "Close" : "";
+  return { text, tag, odd: margin === null ? null : up || rout || short || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0 };
 }
 
 /** What a row needs to be placed. `want` = `lit` in src/gamelist.ts: what was tapped, or our pick when nobody has. `held` = tapped during this visit while it was on: true stays under Watch, false stays out of it. */
@@ -61,4 +66,13 @@ export function groupsOf<T extends Pick<LiveGame, "id" | "state" | "start">>(all
   const offers = on.filter((x) => !mine.includes(x) && x.held !== false && !x.no && !x.dark && (x.now?.hot === 2 || (x.now?.hot === 1 && x.score >= WORTH))).sort((a, b) => b.now!.hot - a.now!.hot || b.score - a.score).slice(0, OFFERS);
   const live = on.filter((x) => mine.includes(x) || offers.includes(x)), left = [...on.filter((x) => !live.includes(x)), ...l.filter((x) => x.g.state === "post")], is = (v: boolean | null) => left.filter((x) => (x.now?.odd ?? null) === v);
   return { live, later: pre.filter((x) => x.want), odd: is(true), usual: is(false), rest: is(null), also: pre.filter((x) => !x.want) };
+}
+/**
+ * The games nobody asked for, as home lists them under Watch (Daston's pick "2. Watch, then also on now", Dec 29 2026): on now, with a close 4th quarter first and then the unexpected; and finished, the unexpected first.
+ * They used to be split over the page by unexpected and expected, so a game on now could sit below one that was over.
+ */
+export function alsoOf<T extends Pick<LiveGame, "id" | "state" | "start" | "home" | "away" | "detail">>(s: Groups<T>): { now: Placed<T>[]; done: Placed<T>[] } {
+  const l = [...s.odd, ...s.usual, ...s.rest], first = ({ g, now }: Placed<T>) => (g.state === "in" && /4th|OT/.test(g.detail) && Math.abs(g.home.score - g.away.score) <= 5 ? 0 : now?.odd ? 1 : 2);
+  const of = (state: LiveGame["state"]) => l.filter((x) => x.g.state === state).sort((a, b) => first(a) - first(b)); // a stable sort: tip order inside each
+  return { now: of("in"), done: of("post") };
 }
