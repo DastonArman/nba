@@ -1789,11 +1789,14 @@
     {"day": "2026-12-29", "words": "2. One dot between the teams (card)", "about": "the Teams tab, over both teams on one bar (recommended) and a bar for each team"},
     {"day": "2026-12-29", "words": "Something about all the text size formatting and look of all things from title on down just isn't fully vibing. It's close but I feel like we need to test some slight iterations to get it to feel more cohesive overall", "about": "the finished Game tab with faces"},
     {"day": "2026-12-29", "words": "All four together (recommended) (card)", "about": "one text size for each job, matching graphs, graphs inside the margin, even gaps"},
-    {"day": "2026-12-29", "words": "The title should be a way to convey the main trends in the game, and shooting luck is one component of that sure, but really it's better to say things like better rim finishing or midrange shot making or just hitting more 3s", "about": "the headline: it now names which shots"}
+    {"day": "2026-12-29", "words": "The title should be a way to convey the main trends in the game, and shooting luck is one component of that sure, but really it's better to say things like better rim finishing or midrange shot making or just hitting more 3s", "about": "the headline: it now names which shots"},
+    {"day": "2026-12-29", "words": "I do feel it's better to show this as structured info somewhere as a way to help the brain anchor results more on the fundamentals than just night to night shot making", "about": "the shooting luck-adjusted score"},
+    {"day": "2026-12-29", "words": "1. Under 'Why X leads' (recommended) (card)", "about": "fundamentals and shot making as two boxes over the reasons, in place of the two gray scores at the top"}
    ],
    "files": [
     "src/gamesheet.ts",
     "src/gamereasons.ts",
+    "src/leadsplit.ts",
     "src/gametabs.ts",
     "src/gameteams.ts",
     "src/gamemen.ts",

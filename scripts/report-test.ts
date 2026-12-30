@@ -12,6 +12,7 @@ import { gameFragment, parseBoxLines, parseSummary, renderGame, shotBase } from 
 import { parsePlays as statPlays } from "../stats/src/plays";
 import { judge, night as dayOf, ratingsOn, readTries } from "../stats/src/shotskill";
 import { LEAGUE } from "../stats/src/shotleague";
+import { splitOf } from "../src/leadsplit";
 import { bigFact, boxFrom, ftEdge, luckRange, luckTake, luckText, luckVerdict, parsePlays, topLines } from "../src/livewhy";
 
 let fails = 0, n = 0;
@@ -79,7 +80,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     const l = r.luck!, real = { home: r.home.score, away: r.away.score }, o = { home: "Knicks", away: "Jazz" }, html = renderGame(r), says = (h: number, a: number) => luckVerdict({ home: h, away: a }, { home: 91, away: 93 }, o);
     ok(Math.abs(l.home - l.away - (real.home - real.away - r.why!.parts.threes - r.why!.parts.ftmake)) <= 1.01, `the shooting luck-adjusted score matches the margin split (${luckText(l, o)})`);
     ok(l.breaks.length === r.period - 1 && l.breaks.every((b) => b.real.home > 0 && Math.abs(b.luck.home - b.real.home) < 25), "it is there at each break too");
-    ok(html.split("Shooting luck-adjusted<i").length === 2 && html.includes(`<b>${l.away}</b><span>Shooting luck-adjusted`) && html.includes(`</i></span><b>${l.home}</b></button>`) && html.includes(`Shooting luck-adjusted score: ${luckText(l, { home: "NY", away: "UTAH" })}.`) && gameText(r).includes(luckText(l, o)), "the page, its reasons and the writers' notes give the same one");
+    ok(html.split(`class="sp"`).length === 2 && html.includes(`<b>Score on fundamentals alone</b></p><div class="sv"><div><b>${l.away}</b>`) && splitOf(r)!.fundamentals + splitOf(r)!.making === real.home - real.away && !html.includes(`class="lk"`) && html.includes(`Shooting luck-adjusted score: ${luckText(l, { home: "NY", away: "UTAH" })}.`) && gameText(r).includes(luckText(l, o)), "the page, its reasons and the writers' notes give the same one");
     ok(!/Usual for these shooters: |would be normal|[Nn]ormal shooting/.test(html + gameText(r)), "no reason counts the shots that should have gone in");
     ok(/close to even: Knicks 104, Spurs 102/.test(luckVerdict({ home: 104, away: 102 }, { home: 91, away: 93 }, { home: "Knicks", away: "Spurs" })) && /Both teams shot cold, the Knicks more so/.test(says(104, 102)) && /Knicks probably win/.test(says(104, 95)) && /Jazz still win, and by more/.test(says(91, 101)) && /Neither team/.test(says(92, 95)), "the words fit the numbers");
     const N = { home: "Dallas", away: "Phoenix" }, take = (h: number, a: number, rh: number, ra: number, live = true) => luckTake({ home: h, away: a }, { home: rh, away: ra }, N, live);
@@ -91,7 +92,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     const ratings = ratingsOn(null, "2026-27", 20800), known: any = [{ k: "ratings", data: JSON.stringify(ratings) }], x = copy(inputs); x.base.shots = { known, final: null };
     const g = buildReport(x, 0), l = g.luck!, html = renderGame(g), short = `Shooting luck-adjusted score: ${luckText(l, { home: "NY", away: "UTAH" })}.`;
     ok(l.sd! > 1.5 && l.sd! < 5 && (l.home !== r.luck!.home || l.away !== r.luck!.away), `the model gives its own score and a spread (${JSON.stringify([l.away, l.home, l.sd])})`);
-    ok(html.includes(`<b>${l.away}</b><span>Shooting luck-adjusted`) && JSON.stringify(g.why!.rows).includes(short) && gameText(g).includes(luckText(l, { home: "Knicks", away: "Jazz" })) && /can't see how open/.test(html + gameText(g)) && !/ignores defense|doesn't account for defense/.test(html + gameText(g)), "the page, its reasons and the notes give the model's score, with the right limits");
+    ok(html.includes(`<div class="sv"><div><b>${l.away}</b>`) && JSON.stringify(g.why!.rows).includes(short) && gameText(g).includes(luckText(l, { home: "Knicks", away: "Jazz" })) && /can't see how open/.test(html + gameText(g)) && !/ignores defense|doesn't account for defense/.test(html + gameText(g)), "the page, its reasons and the notes give the model's score, with the right limits");
     const hs = g.home.score, as = g.away.score, plays = x.espn.plays, at = { home: g.home.id, away: g.away.id, season: "2026-27", day: dayOf(new Date(tip).toISOString()) };
     const own = copy(x.espn); own.plays[own.plays.length - 1].homeScore = hs; own.plays[own.plays.length - 1].awayScore = as; const j = judge({ beliefs: new Map(), ratings }, readTries(statPlays(own, ID).game, LEAGUE), at, { home: hs, away: as });
     ok(Math.round(j.home) === l.home && Math.round(j.away) === l.away, "the site and the stats job read the same shots and get the same score");
@@ -159,7 +160,7 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
   const t4 = await reportTick(a.env, new Date(night.getTime() + 9 * 3600_000), fetcher); ok(t4?.saved.length === 0, "then the game is settled");
   { // the off switch: every reader loses the estimate at once, and gets it back
     a.kb.exec("CREATE TABLE IF NOT EXISTS jobs_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT OR REPLACE INTO jobs_settings VALUES ('luck_score','off')"); const x = (await readReport(a.env, ID))!, [y] = await findReports(a.env, { teams: ["NY"] });
-    ok(!/luck-adjusted|for shooting luck/i.test(renderGame(x) + gameText(x) + gameText(y)) && !reportProblems(x).length && x.why!.rows.length === s3.why!.rows.length, "off hides the estimate everywhere"); a.kb.exec("DELETE FROM jobs_settings WHERE key = 'luck_score'"); ok(/account for defense/.test(renderGame((await readReport(a.env, ID))!)), "on again, and the page says how rough it is"); }
+    ok(!/luck-adjusted|for shooting luck|class="sp"/i.test(renderGame(x) + gameText(x) + gameText(y)) && !reportProblems(x).length && x.why!.rows.length === s3.why!.rows.length, "off hides the estimate everywhere"); a.kb.exec("DELETE FROM jobs_settings WHERE key = 'luck_score'"); ok(/account for defense/.test(renderGame((await readReport(a.env, ID))!)), "on again, and the page says how rough it is"); }
   a.kb.exec("UPDATE game_reports SET v = 0, facts = '{}' WHERE status = 'ok'"); const t5 = await reportTick(a.env, new Date(night.getTime() + 30 * 3600_000), quiet);
   ok(t5?.reworked.join() === ID && JSON.stringify((await readReport(a.env, ID))!.why) === JSON.stringify(s1.why), "a new version reworks saved games with no fetch");
   ok((await reportTick(a.env, new Date(night.getTime() + 61_000), fetcher)) === null, "runs every 5 minutes, not every minute");

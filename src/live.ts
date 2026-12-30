@@ -31,6 +31,7 @@ import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { EDGE_CSS } from "./charts";
 import { placeSheet, seasonPlaces } from "./gamesheet";
 import { teamsTab, TEAMS_CSS } from "./gameteams";
+import { SPLIT_CSS, withSplit } from "./leadsplit";
 import { gameMen, MEN_CSS, MEN_JS, playersTab, type GameMen } from "./gamemen";
 import { reasonList } from "./gamereasons";
 import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
@@ -50,7 +51,7 @@ import { aheadOf, bigOf, readAhead, readWeek, weekStrip, WEEK_CSS, type Ahead, t
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
 import { rotationChart, rotationOf, ROT_CSS, ROT_JS, type Rotation } from "./rotation";
-import { bigFact, boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
+import { bigFact, boxFrom, luckScore, matchBox, topLines, parsePlays, who, whyNow, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -364,7 +365,7 @@ export function trimQuote(t: string, max = 260): string {
   return (end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")) + " …";
 }
 /* ---------- rendering ---------- */
-export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}${SHEET_CSS}${EDGE_CSS}${TEAMS_CSS}${MEN_CSS}
+export const LIVE_CSS = `${ROWS_CSS}${ROT_CSS}${BREAKS_CSS}${SHEET_CSS}${EDGE_CSS}${TEAMS_CSS}${MEN_CSS}${SPLIT_CSS}
 ${LION_CSS}
 ${MOTION_CSS}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.top h1{margin:0}.top>span,.top>a{color:var(--mut);font-size:16px;white-space:nowrap}
@@ -489,8 +490,6 @@ export function top3(players: PlayerLine[], s: "home" | "away"): PlayerLine[] {
 }
 
 /** The luck-adjusted score, right under the real one so the two read together. */
-const luckRow = (g: LiveGame) => { if (!g.luck) return ""; const l = g.luck, ink = inksOf(g), big = (s: "home" | "away") => `<div><b>${l[s]}</b><span>${teamDot(ink[s])}${esc(nick(g[s]))}</span></div>`;
-  return opens("lk", `<b>${l.away}</b><span>Shooting luck-adjusted<i aria-hidden="true">i</i></span><b>${l.home}</b>`, "Shooting luck-adjusted score", `<div class="sv">${big("away")}${big("home")}</div><p>${esc(luckTake(l, { home: g.home.score, away: g.away.score }, { home: who(g.home).n, away: who(g.away).n }, g.state === "in"))}</p><p>${esc(luckNote(l))}</p>`); };
 /** What the page says first after the score, in a space that never changes size, and what goes with it further down: the other side's case. A written verdict's first sentence is the headline. */
 function headline(g: LiveGame, story: GameStory | null): { head: string; under: string } {
   if (story) { const m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(story.verdict); return { head: m ? m[1] : story.verdict, under: m ? `<p class="dk">${esc(m[2])}</p>` : "" }; }
@@ -519,7 +518,7 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
     const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${reasonList(w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
     part = {
-      game: `${headSpace(head, luckRow(g), whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${why}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
+      game: `${headSpace(head, "", whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${withSplit(g, why)}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
       teams: teamsTab(g, norms, season),
       players: playersTab(g, men, rotationChart(g), st ? storyPlayers(st, g) : ""),
     };
