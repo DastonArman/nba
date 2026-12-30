@@ -68,6 +68,11 @@ entrypoint = "Copies"
 binding = "ASR"
 bucket_name = "nba-kb-asr"
 
+# Connected apps' codes and tokens, written only by Cloudflare's OAuth library (src/connect.ts)
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "7ae09818b77247e4a61b0c3a810c5709"
+
 # Workers AI: free gpt-oss fallback for chat. Whisper stays off until WHISPER_MAX_USD is set.
 [ai]
 binding = "AI"
@@ -115,6 +120,10 @@ database_id = "ecf07b07-953e-4a10-ad4f-bbe223bff290"
 binding = "STATS_DB"
 database_name = "nba-stats-preview"
 database_id = "4a001076-3670-4a8b-9e2a-ad7596128dea"
+
+[[previews.kv_namespaces]]
+binding = "OAUTH_KV"
+id = "10c25b5999274386b1bb6744b865e003"
 
 [[previews.r2_buckets]]
 binding = "ASR"

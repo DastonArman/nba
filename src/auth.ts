@@ -228,7 +228,7 @@ export async function endEverything(env: Db, uid: string): Promise<void> {
   if (!userById(uid)) throw new Error("unknown user");
   await ensureUsers(env); await env.DB.prepare("INSERT INTO chat_users (id, salt, hash, updated_at) VALUES (?1,'',?2,?3) ON CONFLICT (id) DO UPDATE SET updated_at = MAX(updated_at, excluded.updated_at)").bind(uid, STOPPED, now()).run();
   await endPasskeys(env, uid); await endAll(env, "home", uid);
-  for (const q of ["UPDATE oauth_tokens SET revoked = 1 WHERE family IN (SELECT family FROM oauth_people WHERE who = ?)", "DELETE FROM oauth_codes WHERE code_hash IN (SELECT family FROM oauth_people WHERE who = ?)"])
+  for (const q of ["UPDATE apps SET ended = 1 WHERE who = ?", "UPDATE oauth_tokens SET revoked = 1 WHERE family IN (SELECT family FROM oauth_people WHERE who = ?)", "DELETE FROM oauth_codes WHERE code_hash IN (SELECT family FROM oauth_people WHERE who = ?)"])
     await env.DB.prepare(q).bind(uid).run().catch((e) => { if (!/no such table/.test(String(e))) throw e; });
 }
 /** What stands in place of a password's hash once it is stopped: no password can ever give it. The row itself must stay: its `updated_at` is what ends old sign-ins. */

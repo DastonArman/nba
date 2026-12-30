@@ -120,7 +120,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
 
     if (crossSite(req, url)) return url.pathname === "/logout" ? new Response(null, { status: 302, headers: { location: "/" } }) : new Response("forbidden", { status: 403 });
     if (url.pathname === "/oauth/register") { const wait = await tooFast(env, "CONNECT", await network(req, env.SESSION_SECRET)); if (wait) return wait; }
-    const oa = await oauthRoutes(req, env);
+    const oa = await oauthRoutes(req, env, ctx);
     if (oa) return oa;
     if (url.pathname === "/mcp") return mcpRoute(req, env);
 
