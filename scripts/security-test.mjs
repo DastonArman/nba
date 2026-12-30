@@ -12,7 +12,7 @@ const form = (path, body, ip, headers = {}) => fetch(BASE + path, { method: "POS
 const cookieOf = (r) => r.headers.getSetCookie().pop()?.split(";")[0] ?? "";
 const login = async (user, pw, ip) => { const r = await form("/login", { user, pw }, ip); return r.status === 302 ? cookieOf(r) : null; };
 const setPw = (user, password) => fetch(`${BASE}/api/chat/password`, { method: "POST", headers: { authorization: `Bearer ${INGEST}`, "content-type": "application/json" }, body: JSON.stringify({ user, password }) });
-const signedIn = async (cookie) => !(await (await fetch(`${BASE}/account`, { headers: { cookie } })).text()).includes('action="/login"');
+const signedIn = async (cookie) => (await (await fetch(`${BASE}/account`, { headers: { cookie } })).text()).includes("/account/devices");
 await setPw("daston", "first-pass-1"); await setPw("deanna", "deanna-pass-1");
 sql("DELETE FROM auth_tries");
 
