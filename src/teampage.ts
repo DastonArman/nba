@@ -12,6 +12,7 @@ import { placeMark, placeP, STRIP_CSS, TREND_CSS } from "./charts";
 import { boxGames, paceOf, teamGames, type BoxGame, type TeamGame } from "./gamelog";
 import { breakRows, readBreaks, type SeasonBreaks } from "./breaks";
 import type { Env } from "./ingest";
+import { LINES_CSS, linesHtml, overPlaces, teamInsights } from "./insights";
 import { seasonOf } from "./live";
 import { availOf } from "./livepack";
 import { caught } from "./log";
@@ -20,7 +21,7 @@ import { playerHref } from "./links";
 import { gamePicker, OVER_CSS, OVER_JS, seasonTable, type GameStat } from "./overtime";
 import { bestSkill } from "./playerpage";
 import { pairStrip, STRIP_PAIR_CSS } from "./pairpage";
-import { mainPair, readPairs, type Pair } from "./pairs";
+import { mainPair, readPairs, seasonBefore, type Pair } from "./pairs";
 import { shortHurt } from "./hurt";
 import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
 import { hurtOn } from "./hurtlist";
@@ -115,11 +116,12 @@ export function renderTeam(v: TeamView): string {
   const c = heroColors(v.id), faces = v.stars.filter((s) => hasPoster(s.pid)).slice(0, 4), size = DRAWN[faces.length as 1 | 2 | 3 | 4], r = v.rank, m = v.seasons.find((s) => s.y === v.season)?.m;
   const art = faces.length ? `<div class="trio" style="grid-template-columns:repeat(${faces.length},minmax(0,1fr));background:linear-gradient(transparent ${size}px,#fff ${size}px)">${faces.map((m) => `<a href="${playerHref(m.espn)}">${standing(m.pid, c.jersey, size, !!m.status?.out)}<b>${typo(m.short)}</b><span>${esc(said1(m))}</span></a>`).join("")}</div>` : "";
   const next = v.next ? (v.next.href ? `<a href="${v.next.href}">${typo(v.next.text)}</a>` : typo(v.next.text)) : "", men = v.men.filter((m) => m.played >= Math.min(3, v.games.length) && m.played).slice(0, 10);
+  const before = v.seasons[v.seasons.length - 2], know = m ? teamInsights({ now: m, was: before?.y === seasonBefore(v.season) ? before.m : null, rank: r, fast: v.breaks?.teams[v.abbr]?.fast ?? null, half: v.breaks?.teams[v.abbr]?.half ?? null }) : [];
   const said = (k: keyof typeof PLACES, place: number, key?: "off" | "def"): [string, string] => { const x = key && m?.s[key]; return [PLACES[k][0], statCard(PLACES[k][1], { val: `#${place}`, unit: "of 30 teams", scale: x && x[1] === place ? lineOf(key, x[0], place, v.others, `${v.nick} ${x[0].toFixed(0)}`, (n) => n.toFixed(0)) : null, more: k === "overall" ? `#1 is the best. By wins and losses alone they are #${r!.byRecord}.` : "#1 is the best." })]; };
   const places = r ? three([[r.place, "overall", `#${r.byRecord} by record`, said("overall", r.place)], ...(r.off && r.def ? ([[r.off, "offense", "of 30", said("offense", r.off, "off")], [r.def, "defense", "of 30", said("defense", r.def, "def")]] as Parameters<typeof three>[0]) : [])], 30) : "";
   const table = seasonTable({ names: STATS.map((s) => TEAM[s[0]]), kinds: ["Place", "Number"], small: MARKED, seasons: [...v.seasons].reverse().map((s) => ({ y: s.y, gp: s.m.gp, cells: STATS.map(([k, , pct]) => { const x = s.m.s[k]; return x ? { mark: placeMark(x[1], s.m.of), val: val(x[0], pct), p: placeP(x[1], s.m.of) } : null; }) })) });
   return `${top({ team: v.id, title: [v.nick], name: v.nick, right: v.record, under: `${esc(v.record)}${next ? `<br>${next}` : ""}`, art, cls: "tm", href: "/stats" })}
-${places || m ? TAP_LINE : ""}${places}${costBox(v.absent ?? null, v.abbr, v.id, v.hurt)}${m ? skillsHtml(m, breakRows(v.breaks, v.abbr), v) : ""}
+${places && overPlaces(know[0]?.title ?? "")}${places || m ? TAP_LINE : ""}${places}${linesHtml(know.slice(1).map((i) => [i.title, i.under]))}${costBox(v.absent ?? null, v.abbr, v.id, v.hurt)}${m ? skillsHtml(m, breakRows(v.breaks, v.abbr), v) : ""}
 ${men.length ? `<table class="gt men" data-cols><tr><th scope="col"><h2>Who plays</h2></th><th scope="col" class="n">${headTap(EACH_NIGHT.min)}</th><th scope="col" class="n">${headTap(EACH_NIGHT.pts)}</th></tr>${men.map((m) => { const word = m.status ? `<em>${m.status.word}${m.part && m.status.word !== "Out last game" ? `, ${esc(shortHurt(m.part))}` : ""}</em>` : "", tap = word && v.hurt ? v.hurt(m.pid, word) : word, inside = `${typo(m.name)}${word && ` ${tap}`}${m.best ? `<small>Best stat: ${esc(m.best)}</small>` : ""}`;
   return `<tr><td>${tap !== word ? `<div class="hasgo mrow"><a class="rowgo" href="${playerHref(m.espn)}" aria-label="${typo(m.name)}"></a>${inside}</div>` : `<a href="${playerHref(m.espn)}">${inside}</a>`}</td><td class="n">${w0(m.min)}</td><td class="n">${w0(m.pts)}</td></tr>`; }).join("")}</table>` : ""}${pairStrip(v.pair ?? null, v.nick)}${table}${gamePicker(teamGameStats(v, c.back), v.games)}`;
 }
