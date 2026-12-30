@@ -938,7 +938,7 @@
   },
   {
    "id": "phone-reports",
-   "name": "What breaks or is slow on a phone, reported to the alarm emails",
+   "name": "What breaks or is slow on a phone, reported to the morning check",
    "kind": "safety",
    "state": "meets",
    "checked": "2026-12-29",
@@ -1240,7 +1240,7 @@
    "bar": 1,
    "proof": "The test copies of the site were built from a real backup on Dec 26. Its tests, which damage and restore a database, pass today. On Dec 29 the backup failed all morning: two new tables made WITHOUT ROWID could not be read, and the first one stopped all three databases. Such tables are now read by their key, one bad table no longer stops the rest, and three failed tries send an email with the table's name.",
    "next": "Restore one on a schedule, every 60 days, not only when someone thinks of it.",
-   "alarm": "guard emails him",
+   "alarm": "guard lists it for the morning check, and emails him if it lasts 3 days",
    "files": ["guard/src/backup.ts", "guard/src/dump.ts", "guard/src/restore.ts", "guard/src/index.ts"]
   },
   {
@@ -1250,7 +1250,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Latest run Dec 27, 07:00 UTC: 1 alert, a real one. It missed the stuck question. Dec 28: 17 episodes with a transcript were held back from the library (a voice without a confirmed name, or under 8 turns) while the report said 0 waiting; the report now counts them as held_back, with no alarm. Dec 29: four wrong-speaker quotes fixed at 9 AM ET were still reported at 6:30 PM; an open alert of the daily monitor is now checked again every half hour.",
+   "proof": "Latest run Dec 27, 07:00 UTC: 1 alert, a real one. It missed the stuck question. Dec 28: 17 episodes with a transcript were held back from the library (a voice without a confirmed name, or under 8 turns) while the report said 0 waiting; the report now counts them as held_back, with no alarm. Dec 29: four wrong-speaker quotes fixed at 9 AM ET were still reported at 6:30 PM; an open alert of the daily monitor is now checked again every half hour. Dec 29, his words: \"Can I get less emails about the site btw? Most I archive immediately\". Of the 12 emails in the 5 days before, the new rule would have sent 1 (Face ID set up); the rest go to the 9:10 AM check.",
    "next": "Add stuck questions to what it watches.",
    "files": ["guard/src/watch.ts", "src/kbwatch.ts", "src/synccheck.ts", "src/log.ts"],
    "tests": ["scripts/watchdog-test.ts"]
