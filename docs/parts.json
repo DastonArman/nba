@@ -314,7 +314,11 @@
    "state": "meets",
    "checked": "2026-12-28",
    "bar": 1,
-   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments. Dec 28: during a game, points off turnovers in the reasons now come from the box score like the table's, with a test.",
+   "proof": "Read on 2 finals and 3 live moments. One number disagreed with the table beside it; fixed. Dec 27: the numbers in the reasons no longer wait three game minutes, so the note \"Score and stats are newer\" is gone. Replayed on 13 games, the headline changes 451 times instead of 389 over 1,258 moments. Dec 28: during a game, points off turnovers in the reasons now come from the box score like the table's, with a test. Dec 29: Flagg had 31 of Dallas's 92 and the headline never named him, while threes made 13 of 24 against 11 of 24 were a reason; both rules changed and read on 90 games at seven moments each. The leader's headline now names a player in 19% of games after three quarters and 28% of finals.",
+ "daston": [
+  { "day": "2026-12-29", "words": "Why wasn't Flagg mentioned here as a key reason?", "about": "the headline, Heat at Mavs" },
+  { "day": "2026-12-29", "words": "Are you kidding me...", "about": "\"The Mavs are hot from three\", 13 of 24 against 11 of 24" }
+ ],
    "estimates": [{"what": "What counts as \"usual\" for a player early in the season rests on few games", "since": "2026-12-23", "ends": "Blend with last season"}],
    "next": "Read the reasons during one real game with many turnovers.",
    "files": ["src/livewhy.ts"],
