@@ -12,7 +12,7 @@ import type { Stat } from "./pairs";
 import { readStories, type Stories, type Story } from "./pairstories";
 import { heroColors, poster, standing } from "./playerart";
 import { day, typo } from "./posterpage";
-import { back, emptyPage, nav, page } from "./ui";
+import { back, emptyPage, goRows, nav, page } from "./ui";
 
 const TABS: [Stat, string][] = [["pts", "Points"], ["fga", "Shots"], ["fta", "FTA"], ["ast", "Assists"]];
 const RATE: Record<Stat, (n: number) => string> = { pts: (n) => `Scores at a rate of ${n} points a game`, ast: (n) => `Passes at a rate of ${n} assists a game`, fga: (n) => `Shoots at a rate of ${n} shots a game`, fta: (n) => `Gets to the line at a rate of ${n} free throws a game` };
@@ -39,5 +39,5 @@ ${tabs.length ? `<h2 class="t2">Every change</h2><p class="sub">Each team’s fo
 }
 export const withHtml = (d: Stories): Response => page("With and without", `${nav("stats")}${back("/stats", "Stats")}${renderWith(d)}`, { css: STORY_PAGE_CSS, script: CHANGE_JS, about: "Who changes most when a key teammate sits" });
 export async function withPage(env: Env, now = new Date()): Promise<Response> {
-  const d = await readStories(env, now); return d && (d.stories.length || d.all.pts.length) ? withHtml(d) : emptyPage("With and without", `${nav("stats")}<h1>With and without</h1><p class="sub">Not enough games yet to say who changes without a teammate. See <a href="/stats">Stats</a> for how the league stands.</p>`);
+  const d = await readStories(env, now); return d && (d.stories.length || d.all.pts.length) ? withHtml(d) : emptyPage("With and without", `${nav("stats")}<h1>With and without</h1><p class="sub">Not enough games yet to say who changes without a teammate.</p>${goRows(["/stats", "Stats"])}`);
 }

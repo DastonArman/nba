@@ -5,7 +5,7 @@
 import type { Env } from "./ingest";
 import { cleanSpeaker, sourceLink } from "./kbnames";
 import { plain } from "./bigstories";
-import { emptyPage, esc, fmtDate, nav, page } from "./ui";
+import { back, emptyPage, esc, fmtDate, goRows, nav, page } from "./ui";
 
 export interface Turn { id: number; start_s: number | null; speaker: string | null; probably: number; text: string }
 export interface Topic { title: string; start_seg: number }
@@ -38,19 +38,20 @@ export function renderItem(it: Item, all: Turn[], topics: Topic[]): string {
     return `${head}<div class="turn" id="s${t.id}">${say}${paras(t.text).map((p) => `<p>${esc(p)}</p>`).join("")}</div>`;
   }).join("") || paras(it.body).map((p) => `<p>${esc(p)}</p>`).join("");
   const by = [it.author && it.author !== it.source ? it.author : "", it.source, fmtDate(it.published_at)].filter(Boolean).map((x) => esc(x)).join(" · ");
-  return `${nav("none")}<h1>${esc(title)}</h1><p class="meta">${by}</p>${link ? `<p><a class="btn ghost" target="_blank" rel="noopener" href="${esc(link)}">${talk ? "Open the show" : "Open the original"}</a></p>` : ""}
+  return `${nav("none")}${back("/", "Games")}<h1>${esc(title)}</h1><p class="meta">${by}</p>${link ? `<p><a class="btn ghost" target="_blank" rel="noopener" href="${esc(link)}">${talk ? "Open the show" : "Open the original"}</a></p>` : ""}
 ${parts.length > 1 ? `<nav class="toc" aria-label="Topics">${parts.map((t, i) => `<a href="#t${i}"><span>${esc(t.title)}</span><i>${when(t.start_seg)}</i></a>`).join("")}</nav>` : ""}<div class="read">${body}</div>
-${parts.length > 1 ? `<a class="up" href="#" aria-label="Back to the topics">Topics</a>` : ""}`;
+${parts.length > 1 ? `<div class="upw"><a class="up" href="#" aria-label="Back to the topics">Topics</a></div>` : ""}`;
 }
 export const ITEM_CSS = `.toc{margin:18px 0 0;border-top:1px solid var(--line)}.toc a{display:flex;justify-content:space-between;gap:14px;align-items:center;min-height:48px;padding:8px 0;border-bottom:1px solid var(--line);text-decoration:none;font-weight:600}.toc i{font-style:normal;font-weight:400;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
 .read{margin-top:26px}.read h2,.turn{scroll-margin-top:calc(16px + env(safe-area-inset-top))}.read h3 span{font-weight:400;font-size:14px;color:var(--mut);margin-left:4px}.read p{font-size:18px;line-height:1.5;color:#262f3e;margin:0 0 12px}.turn:target{background:var(--pale);margin:0 -10px;padding:2px 10px;border-radius:12px}
-.up{position:fixed;right:18px;bottom:calc(var(--dock) + 12px + env(safe-area-inset-bottom));min-height:44px;padding:11px 18px;border-radius:22px;background:var(--fg);color:#fff;font-weight:600;font-size:16px;text-decoration:none}`;
+/* the words fade out under the button, so it never sits on a line being read */
+.upw{position:fixed;left:0;right:0;bottom:calc(var(--dock) + env(safe-area-inset-bottom));display:flex;justify-content:flex-end;padding:28px 18px 12px;background:linear-gradient(rgba(255,255,255,0),#fff 70%);pointer-events:none}.up{pointer-events:auto;min-height:44px;padding:11px 18px;border-radius:22px;background:var(--fg);color:#fff;font-weight:600;font-size:16px;text-decoration:none}.read{padding-bottom:64px}`;
 
 export async function itemPage(env: Env, id: number): Promise<Response> {
   const [it, turns, topics] = await Promise.all([
     env.DB.prepare("SELECT i.title, i.author, i.url, i.published_at, i.body, s.name source FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?").bind(id).first<Item>(),
     env.DB.prepare("SELECT id, start_s, speaker, probably, text FROM segments WHERE item_id = ? AND kind != 'ad' ORDER BY idx").bind(id).all<Turn>(),
     env.DB.prepare("SELECT title, start_seg FROM topic_blocks WHERE item_id = ? ORDER BY idx").bind(id).all<Topic>()]);
-  if (!it) return emptyPage("Not found", `${nav("none")}<h1>There’s no such episode or article</h1><p class="sub">Try <a href="/">tonight’s games</a> or <a href="/ask">ask a question</a>.</p>`);
+  if (!it) return emptyPage("Not found", `${nav("none")}<h1>There’s no such episode or article</h1>${goRows(["/", "Tonight’s games"], ["/ask", "Ask a question"])}`);
   return page(plain(it.title), renderItem(it, turns.results, topics.results), { css: ITEM_CSS });
 }

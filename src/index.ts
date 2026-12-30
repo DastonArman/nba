@@ -91,7 +91,7 @@ import { starsTick } from "./stars";
 import { askFacts, askTick } from "./askstart";
 import { SEEN, welcomeTick } from "./welcome";
 import { friendTick } from "./friendfill";
-import { build, emptyPage, loginPage, nav } from "./ui";
+import { build, emptyPage, goRows, loginPage, nav } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
@@ -331,7 +331,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const qm = url.pathname.match(/^\/q\/(\d+)$/);
     if (qm) {
       const runs = await runsOf(env, Number(qm[1]), user.id);
-      if (!runs.length) return emptyPage("Not found", `${nav("ask")}<h1>There’s no such question</h1><p class="sub">Look in <a href="/history">past questions</a> or <a href="/ask">ask a new one</a>.</p>`);
+      if (!runs.length) return emptyPage("Not found", `${nav("ask")}<h1>There’s no such question</h1>${goRows(["/history", "Past questions"], ["/ask", "Ask a new one"])}`);
       return questionPage(runs, await chatBudget(env), user.name);
     }
     const account = await accountRoutes(req, env, url, user); if (account) return account;
@@ -390,7 +390,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       return askPage(user, budget, modes === "1", start, past);
     }
     if (req.method !== "GET" || url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
-    return emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1><p class="sub">Try <a href="/">tonight’s games</a> or <a href="/ask">ask a question</a>.</p>`);
+    return emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>${goRows(["/", "Tonight’s games"], ["/ask", "Ask a question"])}`);
 }
 async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(whisperStep(env as WhisperEnv).catch(caught("cron whisperStep")));

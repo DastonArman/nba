@@ -24,7 +24,7 @@ import { hasPoster, heroColors, standing } from "./playerart";
 import { nick } from "./rows";
 import { shortName } from "./shortnames";
 import { shortHurt } from "./hurt";
-import { emptyPage, esc, nav, page, tapNote } from "./ui";
+import { emptyPage, esc, goRows, nav, page, tapNote } from "./ui";
 import { isCount, MARKS_V, rateOf, stretchMark, type Cuts, type Mark, type MarkKey, type SeasonMarks, type Stretch } from "../stats/src/seasonmarks";
 import { CHART_JS } from "./touch";
 import type { ShotMap } from "../stats/src/shotmap";
@@ -129,5 +129,5 @@ ${n || m ? `${places}${lists}` : `<p>He hasn’t played this season.</p>`}${v.sh
 export const playerHtml = (v: PlayerView): Response => page(v.name, `${nav("none")}${renderPlayer(v)}`, { css: STRIP_CSS + SHOT_CSS + TREND_CSS + POSTER_CSS + HURT_CARD_CSS + OVER_CSS + NAME_CSS + MATES_CSS + SHOTS_CSS + RIM_LINES_CSS + ".big{margin-top:32px}.hero.one p span{display:block}.hu{margin-bottom:8px}.pg{font-size:16px}.rw{line-height:1.12}.rw b{display:inline-block;min-width:46px;margin-right:4px;text-align:right;font-size:36px;font-weight:800;letter-spacing:-.03em}" + clockCss(v.team?.id ?? null), script: `${POSTER_JS}${OVER_JS}${v.shots?.map.spots ? `${CHART_JS}touchCharts(document)` : ""}` });
 export async function playerPage(env: Env, espnId: string, now = new Date(), visitor = false): Promise<Response> {
   const v = await playerView(env, espnId, now); if (v?.status && v.team) v.hurt = hurtTap((await hurtOn(env, [v.team.id]).catch(caught("player page injury"))) ?? [], now, visitor);
-  return v ? playerHtml(v) : emptyPage("Not found", `${nav("none")}<h1>We don’t know this player</h1><p class="sub">Find him on his team’s page, or type his name in <a href="/stats">Stats</a>.</p>`);
+  return v ? playerHtml(v) : emptyPage("Not found", `${nav("none")}<h1>We don’t know this player</h1><p class="sub">Find him on his team’s page, or type his name in Stats.</p>${goRows(["/stats", "Stats"])}`);
 }

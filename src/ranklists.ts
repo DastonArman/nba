@@ -14,7 +14,7 @@ import { day, tiedStretch, type Rankings } from "./rankings";
 import { shortNames } from "./shortnames";
 import type { TeamsNow } from "./teamsnow";
 import type { TitleOdds } from "./titleodds";
-import { esc } from "./ui";
+import { esc, tapNote } from "./ui";
 
 interface Spot { place: number; text: string }
 export interface List { key: "far" | "now" | "full" | "title"; name: string; /** over its column when all four show */ short: string; say: string; /** what its number is called */ unit: string; at: Map<string, Spot>; /** each team's places on offense and defense in this list; none for the title */ ends?: { off: Map<string, number>; def: Map<string, number> } }
@@ -58,7 +58,7 @@ export function rankLists(d: Rankings & { behind: boolean }, now: TeamsNow | nul
 ${many ? `<div class="sg rs" id="rs" role="group" aria-label="Which ranking">${L.map((l, i) => `<button type="button" aria-pressed="${!i}"><span>${l.key === "now" ? l.short : l.name}</span></button>`).join("")}<button type="button" aria-pressed="false"><span>All</span></button></div>` : ""}
 <div class="rh l0" id="rh"><p aria-live="polite">${each((l) => esc(l.say))}<span class="va">Every list, side by side.</span></p></div>
 <table class="rl l0${L.map((l, i) => (l.ends ? "" : ` x${i}`)).join("")}" id="rl" data-k="${kinds}" data-on="far"><thead><tr><th class="p"><span class="vh">Place</span></th><th class="n">Team</th><th class="u">${each((l) => l.unit)}</th><th class="s">Off.</th><th class="s">Def.</th>${many ? L.map((l) => `<th class="c">${l.short}</th>`).join("") : ""}</tr></thead><tbody>${rows}</tbody></table>
-<p class="sub ft">Points are a game, against an average team. Blowout minutes are left out.${tied ? ` So far, #${tied.from} to #${tied.to} are close: their order is a rough guess.` : ""}</p>`;
+<div class="ft">${tapNote("Points a game, against an average team", "How teams are ranked", `Blowout minutes are left out.${tied ? ` So far, #${tied.from} to #${tied.to} are close: their order is a rough guess.` : ""}`)}</div>`;
 }
 
 export const RANK_CSS = `.rs button{flex:1}.rs button span{padding:7px 2px}.rh{display:flex;align-items:center;min-height:44px}.rh p{flex:1;min-width:0;display:grid;align-items:center;margin:0;color:var(--mut);font-size:16px;line-height:1.3}
