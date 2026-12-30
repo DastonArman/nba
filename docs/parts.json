@@ -1461,7 +1461,8 @@
    ],
    "files": [
     "src/rim.ts",
-    "src/rimpage.ts"
+    "src/rimpage.ts",
+    "src/rimstories.ts"
    ],
    "tests": [
     "scripts/rim-test.ts"
@@ -1480,6 +1481,11 @@
      "day": "2026-12-29",
      "words": "The league table titles aren’t clear tho, need to be updated, and make sure matches styling in other stats pages",
      "about": "on the league list; he then picked the headings Opponents at the rim and His own"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "Rim defense seems primed for adding stories at the top like the other stat pages Deanna liked",
+     "about": "six stories by rule over the list, src/rimstories.ts"
     }
    ]
   },

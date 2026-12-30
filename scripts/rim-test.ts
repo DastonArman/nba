@@ -5,6 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { FONT_PATH, fontFile } from "../src/font";
 import { playerHtml } from "../src/playerpage";
 import { himIn, rimHtml, rimLines, rimPage } from "../src/rimpage";
+import { rimStories } from "../src/rimstories";
 import { readRim, rimMen, rimOf, rimTick, RIM_V, type Rim, type RimGame, type RimRow, type Who } from "../src/rim";
 import { rimTile, statsHtml } from "../src/statspage";
 import { pack, playsOf, type GamePlays } from "../stats/src/plays";
@@ -46,6 +47,11 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   ok(men.length === 37 && men.slice(0, 5).map((m) => m.name).join() === "Victor Wembanyama,Neemias Queta,Rudy Gobert,Donovan Clingan,Walker Kessler", "who protects it best", men.slice(0, 6).map((m) => m.name));
   const NICK: Record<string, string> = { 2: "Celtics", 16: "Wolves", 24: "Spurs" }, html = await rimHtml(d, (t) => NICK[t] ?? "Team").text(), t = text(html), body = html.slice(html.indexOf('id="rl"'));
   ok(body.match(/<li /g)?.length === 37 && t.includes("Opponents at the rim His own Points Shots FG% Blocks Fouls") && t.includes("Wemby Spurs #1 #2 #5 #1 #13") && t.includes("through Dec 28") && !/undefined|NaN|null/.test(t), "the list: two headings, five titles, and his places in that order", t.slice(0, 500));
+  const told = rimStories(men), at_ = (x: string) => told.find((q) => q.lesson === x)!, big = (m: typeof men[0], k: "pts" | "att" | "fg") => m.on[k] - m.off[k]; // the stories on top
+  ok(told.map((q) => q.lesson).join() === "best,away,miss,foul,fool,more" && new Set(told.map((q) => q.man.espn)).size === told.length, "six lessons, nobody twice", told.map((q) => [q.title, q.under]));
+  ok(at_("best").man.place.pts === 1 && at_("miss").man.place.fg <= 5 && at_("foul").man.place.foul === 1 && big(at_("away").man, "att") <= -2 && big(at_("miss").man, "fg") <= -4 && big(at_("more").man, "att") >= 2, "each story agrees with the list under it and is bigger than luck");
+  ok(told.every((q) => t.includes(q.title.replaceAll("'", "’")) && t.includes(q.under.replaceAll("'", "’")) || q.lesson === "best") && t.indexOf("shuts down the rim") < t.indexOf("Every center") && !/because of/i.test(t), "the stories stand over the list");
+  const even = men.map((m) => ({ ...m, off: { ...m.on }, foul: 1, place: { ...m.place, foul: 2 } })); ok(rimStories(even).every((q) => q.lesson === "fool") && rimStories([]).length === 0, "no story out of nothing", rimStories(even).map((q) => q.title));
   const his = text(rimLines(himIn(d, "5104157"))), gob = text(rimLines(himIn(d, "3032976"))); ok(/#1 Opponents score \d+ fewer points at the rim with him on the floor/.test(his) && his.includes("Rim shots blocked") && gob.includes("among 37 centers") && rimLines(himIn(d, "1")) === "" && rimLines(himIn(null, "1")) === "", "his own page, and nothing for a man who isn't ranked", his);
   const worse = men.find((m) => m.on.pts - m.off.pts > 1)!; ok(!worse || /more points? at the rim/.test(rimLines(himIn(d, worse.espn))), "said straight when it is worse with him"); ok((await rimPage(env, new Date("2027-11-20T15:00:00Z"))).status === 404 && (await statsHtml(null, null, null, [], rimTile(d)).text()).includes('href="/stats/rim"') && !rimTile(null).length && rimTile(d)[0].picture.includes("player-476"), "its tile, and a page that says so when there is nothing yet");
 
