@@ -37,7 +37,7 @@ import { faceButton } from "./passkey";
 import { callback, googleReady, inviteCode, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
 import { accountsMode, linkId, linkState, personById, type Person } from "./people";
-import { insideApp, invited, signInPage, privacyPage, withSignIn, type Out } from "./signin";
+import { cornered, insideApp, invited, signInPage, privacyPage, withSignIn, type Out } from "./signin";
 import { build, emptyPage, loginPage, nav } from "./ui";
 
 const HOSTS = ["dastonarman.com", "www.dastonarman.com"];
@@ -192,8 +192,9 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
 
   const live = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), visitor: true };
   const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
-  if (path === "/api/live/board") return frag(await boardFragment(env, who, who && url.searchParams.get("keep"), fetch, new Date(), url.searchParams.get("day")));
-  if (path === "/api/live/week") return Response.json(await weekBoards(env, who), { headers: { "cache-control": "no-store" } });
+  const corner = g.on && !g.person ? cornered : (h: string) => h; // the parts of home that renew themselves keep the button
+  if (path === "/api/live/board") return frag(corner(await boardFragment(env, who, who && url.searchParams.get("keep"), fetch, new Date(), url.searchParams.get("day"))));
+  if (path === "/api/live/week") return Response.json(Object.fromEntries(Object.entries(await weekBoards(env, who)).map(([k, h]) => [k, corner(h)])), { headers: { "cache-control": "no-store" } });
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true, await faceButton(req, env, url));
   if (path === "/privacy") return asVisitor(privacyPage());
@@ -203,7 +204,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
     if (!hello) return asVisitor(home);
     const id = g.on ? await inviteOf(req, env) : null; // came by an invite and hasn't closed it, or Google didn't finish
     const join = !!id && (await linkState(env, id)) === "ok";
-    return withWelcome(await asVisitor(home), hello, join);
+    return withWelcome(await asVisitor(home), hello, join, g.on);
   }
   if (path === "/ask") {
     const [budget, closed, modes, start, past, done] = await Promise.all([chatBudget(env, "visitor"), closedWhy(env), getSetting(env, "chat_modes"), askFacts(env), v || p ? recentQuestions(env, me.id, "", 4e9, 12) : [], friendAnswers(env)]);

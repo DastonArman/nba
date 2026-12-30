@@ -150,13 +150,14 @@ export const faceName = (req: Request) => { const d = deviceOf(req); return d ==
  */
 export const FACE_JS = `const face=(()=>{const P=window.PublicKeyCredential,C=navigator.credentials,off=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0)),to=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
 const post=async(u,d)=>{const r=await fetch(u,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(d)}),j=await r.json().catch(()=>({}));if(!r.ok&&!j.error)j.error="Something went wrong. Try again.";return j};
+const kept=()=>{try{localStorage.setItem("nbaFace","1")}catch(e){}}; // from now on Sign in on this device leads to it (src/signin.ts)
 const forget=(rpId,id)=>P.signalUnknownCredential?.({rpId,credentialId:id})?.catch?.(()=>{}),SIGNAL="Couldn’t reach the site. Check your signal.";
 const run=async f=>{try{return await f()}catch(e){return e instanceof TypeError?SIGNAL:e.name==="NotAllowedError"||e.name==="AbortError"?null:e.name==="InvalidStateError"?"This one is set up already.":"That didn’t work. Try again."}};
 return{can:!!(P&&C&&P.prototype&&"AuthenticatorAttestationResponse"in window&&AuthenticatorAttestationResponse.prototype.getPublicKey),
 in:()=>run(async()=>{const s=await post("/login/face/start",{});if(s.error)return s.error;const c=await C.get({publicKey:{challenge:off(s.challenge),rpId:s.rpId,userVerification:"required",timeout:12e4}}),r=c.response;
-const j=await post("/login/face",{id:c.id,client:to(r.clientDataJSON),auth:to(r.authenticatorData),sig:to(r.signature),user:r.userHandle?new TextDecoder().decode(r.userHandle):""});if(j.gone)forget(s.rpId,c.id);return j.error||""}),
+const j=await post("/login/face",{id:c.id,client:to(r.clientDataJSON),auth:to(r.authenticatorData),sig:to(r.signature),user:r.userHandle?new TextDecoder().decode(r.userHandle):""});if(j.gone)forget(s.rpId,c.id);if(!j.error)kept();return j.error||""}),
 add:now=>run(async()=>{const s=await post("/account/face/start",{now});if(s.error)return s.error;const c=await C.create({publicKey:{challenge:off(s.challenge),rp:{id:s.rpId,name:"Lion’s NBA"},user:{id:new TextEncoder().encode(s.user),name:s.name,displayName:s.name},pubKeyCredParams:[{type:"public-key",alg:-7}],authenticatorSelection:{residentKey:"required",requireResidentKey:true,userVerification:"required"},attestation:"none",timeout:12e4,excludeCredentials:s.have.map(id=>({type:"public-key",id:off(id)}))}}),r=c.response;
-const j=await post("/account/face/add",{id:c.id,client:to(r.clientDataJSON),auth:to(r.getAuthenticatorData()),key:to(r.getPublicKey())});if(j.error)forget(s.rpId,c.id);return j.error||""}),
+const j=await post("/account/face/add",{id:c.id,client:to(r.clientDataJSON),auth:to(r.getAuthenticatorData()),key:to(r.getPublicKey())});if(j.error)forget(s.rpId,c.id);else kept();return j.error||""}),
 drop:ref=>run(async()=>(await post("/account/face/remove",{ref})).error||"")}})();`;
 
 export interface Face { html: string; script: string; css: string }

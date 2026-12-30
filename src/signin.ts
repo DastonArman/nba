@@ -7,7 +7,7 @@ import { iconPath, NAME } from "./appicon";
 import { TOO_MANY, USERS } from "./auth";
 import { PERSON_JS } from "./chatui";
 import type { Face } from "./passkey";
-import { back, esc, nav, page } from "./ui";
+import { back, CORNER, esc, nav, page } from "./ui";
 
 /** Google's own mark, in its own colors: their rules for this button ask for it. */
 const G = `<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.400 38 47 32 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-7.900-6.200a24 24 0 0 0 0 21.600l7.900-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-7.900 6.200C6.500 42.600 14.600 48 24 48z"/></svg>`;
@@ -20,10 +20,17 @@ export const WIDE_CSS = `[id^=sg-]{display:none}.wd{box-sizing:border-box;displa
 .lk{display:block;width:100%;min-height:48px;margin-top:4px;background:none;color:var(--mut);font-size:16px;font-weight:400;line-height:48px;padding:0;text-align:center;text-decoration:none}main .fine,#sheet .fine{text-wrap:balance;font-size:14px;line-height:20px;min-height:20px;color:var(--mut);text-align:center;margin:14px 0 0;max-width:none}main .fine.bad,#sheet .fine.bad{color:var(--warn)}@media(max-width:350px){main .fine.stat,#sheet .fine.stat{min-height:40px}}`;
 const WEL_CSS = `main:has(.wel){padding-bottom:calc(20px + env(safe-area-inset-bottom))}.wel{display:flex;flex-direction:column;min-height:calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}.wel h1{font-size:36px;line-height:1.12;margin:26px 0 10px}.wel p:not(.fine){font-size:18px;color:var(--body);margin:0}.wel .dn{margin-top:auto;padding-top:28px}.lg{width:132px;height:132px;border-radius:30px;margin-top:min(92px,10vh);display:block}.wel .pick{margin:0 0 12px}.wel p.bad:not(.fine){color:var(--warn);font-size:16px;margin-top:12px}`;
 
+export const CORNER_CSS = `.cin{flex:none;height:40px;line-height:40px;padding:0 18px;border-radius:20px;background:var(--fg);color:#fff;font-size:16px;font-weight:600;text-decoration:none;white-space:nowrap}.cin:active{opacity:.6}.top>.cin{color:#fff}#name .cin{pointer-events:auto}.cinr{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;margin-bottom:6px}.cinr h1,#f .cinr label{margin:0}#f .cinr{flex:none;margin:-8px 0 4px}`;
+/** Puts it beside a page's heading, in a whole page or in the part of home that renews itself. A page with no such heading stays as it was. */
+export const cornered = (html: string): string => html.replace(/(<div class="top"><h1>[^<]*<\/h1>)(?:<span>[^<]*<\/span>)?(?=<\/div>)/, (_, h) => h + CORNER).replace(/<h1>(?:News|Stats)<\/h1>|<label for="q">[^<]*<\/label>/, (h) => `<div class="cinr">${h}${CORNER}</div>`);
+/** A phone that has used Face ID here is asked for it first (kept by FACE_JS in src/passkey.ts). */
+const FACED = `const faced=()=>{try{return localStorage.getItem("nbaFace")==="1"}catch(x){return false}};`;
+
 const LOOK = `<button type="button" class="wd" data-shut>Look around</button>`, ANYWAY = `<p>Sign in anyway, and Daston can let you in.</p>`;
 const CARDS: Record<string, [title: string, card: string]> = {
   ball: ["Sign in to mark games", `<p>Your marks stay on every phone you use.</p>${googleButton("ball")}`],
   ask: ["Sign in to get your answer", `<p>Your question is saved. The answer starts as soon as you’re in.</p>${googleButton("ask")}`],
+  page: [`Sign in to ${NAME}`, `<p>Mark games to watch and ask anything about the NBA.</p>${googleButton("page")}<a class="lk" href="/login?pw=1">Use a password</a>`],
   invited: ["Daston invited you", `<p>Mark games to watch and ask anything about the NBA.</p>${googleButton("invited", true)}`],
   full: ["This invite is used up", ANYWAY + googleButton("invited", true)],
   ended: ["This invite has ended", ANYWAY + googleButton("invited", true)],
@@ -51,6 +58,7 @@ const signJs = (waiting: boolean, out: Out | null = null) => `const signIn=(()=>
 const show=(k,bad)=>{const w=k==="invited"&&document.getElementById("wel");if(w&&!w.hidden&&!bad)return; // the welcome has its own Sign in, which opens this card (src/welcome.ts)
 const b=document.getElementById("sg-"+(WAIT&&k!=="gone"&&k!=="busy"?"wait":k));if(b)b.click();if(bad)say(FAIL,1)};let busy=0,early=null;
 when(document,"click",e=>{if(e.target.id?.startsWith("sg-"))setTimeout(warm)}); // whoever opened the card
+${FACED}when(document,"click",e=>{if(!e.target.closest?.("a.cin"))return;e.preventDefault();if(faced()){location.href="/login?pw=1";return}document.getElementById(e.target.closest("#wel[data-join]")?"sg-invited":"sg-page").click()});
 const go=o=>fetch("/auth/google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)});
 // the person check runs while the card is being read, so the tap goes straight to Google. It is quiet: if it can't finish, the tap itself tries again and says so
 const warm=()=>{const b=[...document.querySelectorAll("[data-google]")].find(b=>b.offsetParent);if(!b||early||busy)return;const f=b.parentNode.querySelector(".fine"),d=document.createElement("div");d.innerHTML='<i class="stat" hidden></i>';if(f)f.after(d);
@@ -72,7 +80,7 @@ export async function withSignIn(res: Response, waiting: boolean, out: Out | nul
   const html = await res.text(), nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1]; if (!nonce || !html.includes('<div class="nav">')) return new Response(html, res);
   const cards = Object.entries(CARDS).map(([k, [t, c]]) => `<button type="button" id="sg-${k}" data-sheet hidden></button><template><h3>${t}</h3>${c}</template>`).join(""), open = `<script data-page nonce="${nonce}">app.run(({when,every,redo})=>{`, js = signJs(waiting, out), at = html.lastIndexOf(open);
   const body = at < 0 ? html.replace(/<\/body><\/html>$/, () => `${open}${js}\n})</script></body></html>`) : html.slice(0, at + open.length) + js + html.slice(at + open.length);
-  return new Response(body.replace("</style></head>", () => `${WIDE_CSS}</style></head>`).replace("</main>", () => `${cards}</main>`), res);
+  return new Response((waiting ? body : cornered(body)).replace("</style></head>", () => `${WIDE_CSS}${CORNER_CSS}</style></head>`).replace("</main>", () => `${cards}</main>`), res);
 }
 /** The page an invite opens: home with a card on it, at home's own address, so the invite isn't left in the address bar or in the next link someone copies. `keep` = the invite's address stays: inside another app, "open in browser" opens what the address says. */
 export async function invited(res: Response, card: "invited" | "full" | "ended", keep = ""): Promise<Response> {
@@ -86,8 +94,8 @@ const SHIM = "const when=(t,e,f)=>t.addEventListener(e,f);", top = (h1: string, 
 export function signInPage(o: { pw?: boolean; err?: string; who?: string; out?: Out | null; /** Face ID, for those who set it up (src/passkey.ts) */ face?: Face | null } = {}): Response {
   const css = WIDE_CSS + WEL_CSS, link = NAME;
   if (o.err === TOO_MANY) return page("Sign in", `${top("Too many tries", "<p>Wait 15 minutes, then try again.</p>")}<a class="wd" href="/">Look around</a></div></div>`, { css, link, status: 429 });
-  if (!o.pw) return page("Sign in", `${top(`Sign in to ${NAME}`)}${googleButton("page")}<a class="lk" href="/login?pw=1">Use a password</a><a class="lk" href="/privacy">Privacy</a></div></div>`, { css, link, script: `${SHIM}${signJs(false, o.out)}` });
-  return page("Sign in", `${top(`Sign in to ${NAME}`)}${o.face?.html ?? ""}<form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}"${(o.who ? o.who === u.id : !i) ? " checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password"${o.face ? "" : " autofocus"} required>${o.err ? `<p class="bad" role="alert">${esc(o.err)}</p>` : ""}<button class="wd">Sign in</button></form><a class="lk" href="/login">Continue with Google</a></div></div>`, { css, link, script: o.face?.script });
+  if (!o.pw) return page("Sign in", `${top(`Sign in to ${NAME}`)}${googleButton("page")}<a class="lk" href="/">Look around</a><a class="lk" href="/login?pw=1">Use a password</a><a class="lk" href="/privacy">Privacy</a></div></div>`, { css, link, script: `${SHIM}${signJs(false, o.out)}{${FACED}if(!location.hash&&faced())location.replace("/login?pw=1")}` });
+  return page("Sign in", `${top(`Sign in to ${NAME}`)}${o.face?.html ?? ""}<form method="post" action="/login"><div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}"${(o.who ? o.who === u.id : !i) ? " checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password"${o.face ? "" : " autofocus"} required>${o.err ? `<p class="bad" role="alert">${esc(o.err)}</p>` : ""}<button class="wd">Sign in</button></form><a class="lk" href="/login#google">Continue with Google</a></div></div>`, { css, link, script: o.face?.script });
 }
 
 /** What we keep about a friend, in plain words. Google's sign-in needs a page like this that opens for everyone (read Dec 29 2026), so it doesn't wait for the accounts switch. Every line is checked against the code: change it when what we keep changes. No contact address, because that is Daston's to give. */
