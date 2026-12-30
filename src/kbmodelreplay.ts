@@ -1,7 +1,7 @@
 import type { Env } from "./ingest";
 import { anthropicUrl, paidFetch } from "./spend";
 import { getSetting, takeLease } from "./jobs";
-import { sha256Hex } from "./auth";
+import { testKey } from "./connect";
 import { MODELS, MCP_BETA, REPLAY_PREFIX, costOf, ensureReplay, reserveEval, settleEval } from "./kbreplay";
 
 /** Model replay: Anthropic Messages API + MCP connector against the LIVE library server, one request per question (the connector runs the tool loop server-side).
@@ -22,12 +22,6 @@ export function parseResponse(j: any): { answer: string; trace: { tool: string; 
   }
   const answer = content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
   return { answer, trace, in_tok: j?.usage?.input_tokens ?? 0, out_tok: j?.usage?.output_tokens ?? 0, stop: j?.stop_reason ?? null };
-}
-
-async function mintToken(env: Env): Promise<{ token: string; hash: string }> {
-  const raw = crypto.getRandomValues(new Uint8Array(24)), token = "rp_" + [...raw].map((b) => b.toString(16).padStart(2, "0")).join(""), hash = await sha256Hex(token);
-  await env.DB.prepare("INSERT INTO oauth_tokens (token_hash, kind, client_id, family, expires_at) VALUES (?,?,?,?,?)").bind(hash, "access", "replay", "replay", Math.floor(Date.now() / 1000) + 1800).run();
-  return { token, hash };
 }
 
 async function callMessages(env: Env, body: unknown, signal: AbortSignal): Promise<any> {
@@ -96,9 +90,9 @@ async function replayStep(env: Env, run: any): Promise<void> {
   const done = new Set((await env.DB.prepare("SELECT qid FROM replay_items WHERE run_id = ?").bind(run.id).all<{ qid: string }>()).results.map((r) => r.qid));
   const todo = qs.filter((q) => !done.has(q.qid));
   if (!todo.length) { await env.DB.prepare("UPDATE replay_runs SET status = 'ran' WHERE id = ? AND status = 'running'").bind(run.id).run(); return; }
-  const { token, hash } = await mintToken(env);
+  const { token, end } = await testKey(env);
   try { await Promise.all(todo.slice(0, 2).map((q) => runQuestion(env, run, q, token))); }
-  finally { await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE token_hash = ?").bind(hash).run(); }
+  finally { await end(); }
 }
 
 /** Real questions from the last 7 days of log_answer (distinct, newest first, max 10, never replay rows) become the 'real' set. */

@@ -159,14 +159,9 @@
    "kind": "page",
    "state": "not checked",
    "bar": 1,
-   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}, {"day": "2026-12-29", "words": "How can we improve our coverage of photos? I hate missing photos", "about": "best five tonight, three of five without a face"}, {"day": "2026-12-29", "words": "1. Team jersey (card)", "about": "what stands in until a player is drawn, over initials, a blank figure and an empty spot"}, {"day": "2026-12-28", "words": "I want to eventually improve our photos of people and expand beyond 65. These deserve a whole in depth process and re generation to improve, maybe multiple mocks. Not something to just one shot", "about": "a second set, and more players"}, {"day": "2026-12-28", "words": "All 3 of those new looks for posters were shit and worse thsn what we have now", "about": "portrait, cut paper and ink looks: the live look stays, only richer"}, {"day": "2026-12-29", "words": "Yes, all 65 live (card)", "about": "the second set, seen beside the first"}, {"day": "2026-12-29", "words": "All 90 from the best fives (card)", "about": "who to draw next, in the same style"},
-   {
-    "day": "2026-12-30",
-    "words": "Re do the image of konknueppel btw Deanna said it was bad",
-    "about": "one drawing: jaw too square, brown eyes instead of pale blue, too old"
-   }],
-   "proof": "All 65 redrawn Dec 29 from each man's current ESPN photo and compared with it by eye, then looked at large, as a small circle and on the player and team pages. A fresh AI reader, not told which was live, picked the new one for 60, the old for 2 and tied 3; Duren, Embiid and Trae were redrawn after that and not judged again. 86 more on Dec 29: players who made a night's best five this season, compared with their photos the same way; a fresh AI reader looked at all of them for faults in the drawing, and the leftover white between braids it found was fixed. 291 more on Dec 29: everyone else with 100 minutes this season or out hurt, each compared with his ESPN photo by eye and drawn again where the hair, beard or skin was off, then all looked at after cutting in their team's colors. Chaz Lanier's hair is still looser than in his photo.",
-   "next": "`faces:missing` (src/facegaps.ts) says who is new: anyone who reaches 100 minutes, makes a best five or is out hurt. Look at them on a real phone.",
+   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}, {"day": "2026-12-29", "words": "How can we improve our coverage of photos? I hate missing photos", "about": "best five tonight, three of five without a face"}, {"day": "2026-12-29", "words": "1. Team jersey (card)", "about": "what stands in until a player is drawn, over initials, a blank figure and an empty spot"}, {"day": "2026-12-28", "words": "I want to eventually improve our photos of people and expand beyond 65. These deserve a whole in depth process and re generation to improve, maybe multiple mocks. Not something to just one shot", "about": "a second set, and more players"}, {"day": "2026-12-28", "words": "All 3 of those new looks for posters were shit and worse thsn what we have now", "about": "portrait, cut paper and ink looks: the live look stays, only richer"}, {"day": "2026-12-29", "words": "Yes, all 65 live (card)", "about": "the second set, seen beside the first"}, {"day": "2026-12-29", "words": "All 90 from the best fives (card)", "about": "who to draw next, in the same style"}, {"day": "2026-12-30", "words": "Can we try to find low quality player photos and fix them automatically?", "about": "33 redrawn, and a weekly check"}, {"day": "2026-12-30", "words": "Re do the image of konknueppel btw Deanna said it was bad", "about": "one drawing: jaw too square, brown eyes instead of pale blue, too old"}, {"day": "2026-12-30", "words": "1. Slight turn (card)", "about": "his new drawing, over facing us and three-quarter"}],
+   "proof": "All 65 redrawn Dec 29 from each man's current ESPN photo and compared with it by eye, then looked at large, as a small circle and on the player and team pages. A fresh AI reader, not told which was live, picked the new one for 60, the old for 2 and tied 3; Duren, Embiid and Trae were redrawn after that and not judged again. 86 more on Dec 29: players who made a night's best five this season, compared with their photos the same way; a fresh AI reader looked at all of them for faults in the drawing, and the leftover white between braids it found was fixed. 291 more on Dec 29: everyone else with 100 minutes this season or out hurt, each compared with his ESPN photo by eye and drawn again where the hair, beard or skin was off, then all looked at after cutting in their team's colors. Dec 30: all 442 looked at again beside their current photos; 33 did not look like the man (hair, beard, headband, skin or face shape) and were drawn again and compared once more, Lanier and Pritchard among them.",
+   "next": "Once a week the men with a new ESPN photo, and new men, are looked at and drawn again where it misses (steps in the project files, player-art/round2/WEEKLY.md; needs his Mac with Chrome open). `faces:missing` (src/facegaps.ts) says who is new: anyone who reaches 100 minutes, makes a best five or is out hurt. Look at them on a real phone.",
    "files": ["src/playerart.ts", "src/playerart.data.ts", "src/facegaps.ts"],
    "tests": ["scripts/playerart-test.ts"]
   },
@@ -489,11 +484,11 @@
    "name": "Daily brief",
    "kind": "answer",
    "state": "meets",
-   "checked": "2026-12-29",
+   "checked": "2026-12-30",
    "bar": 1,
-   "proof": "Dec 25 and 26 at 390 px: easy to read in a minute, the chart is clear. Dec 27 and 28 read line by line against their clips and stats: every number right, two lines misled on each day. Dec 29 (first with numbers beside the rows) read the same way: both numbers right but badly printed (\"32.6\" over \"% allowed\", \"2 of 30\"), fixed the same morning; it also never named the peel switch, the tactic the lead was about.",
+   "proof": "Dec 25 and 26 at 390 px: easy to read in a minute, the chart is clear. Dec 27 and 28 read line by line against their clips and stats: every number right, two lines misled on each day. Dec 29 (first with numbers beside the rows) read the same way: both numbers right but badly printed (\"32.6\" over \"% allowed\", \"2 of 30\"), fixed the same morning; it also never named the peel switch, the tactic the lead was about. Dec 30: all four rows carried a number, all right; one line called the Hornets stagnant when its own clip said they had been a lot better lately.",
    "daston": [{"day": "2026-12-28", "words": "Right on News, no extra tap (card)", "about": "where the brief is read"}],
-   "next": "Dec 30: do more of the rows carry a number (2 of 4 on Dec 29), and does the lead name the tactic its clips are about? Read the first brief with the Dec 28 fix: the Houston and Miami lines swapped what the speakers argued for opponents' three-point luck, and the lead never said Houston's offense ranks first.",
+   "next": "Read one brief around Jan 6 with the Dec 28 to 30 rules: the speakers' point kept, the tactic named, a recent change said beside the season picture.",
    "files": ["src/brief.ts", "src/briefcheck.ts", "src/briefdata.ts", "src/writers.ts"],
    "pages": ["/brief"],
    "tests": ["scripts/brief-test.ts"]
@@ -503,11 +498,11 @@
    "name": "Off-court brief",
    "kind": "answer",
    "state": "below",
-   "checked": "2026-12-29",
+   "checked": "2026-12-30",
    "bar": 1,
-   "proof": "Dec 27: trial briefs from five real December days, read against their reports. The numbers checked were right; early drafts led with a rumor and leaned on unrelated ranks, since fixed. Page and box looked at with real text at 390 px, no overlaps at 320 or 390. Live since Dec 27; the first real one, Dec 29 (DeRozan), read against its articles: every fact right.",
+   "proof": "Dec 27: trial briefs from five real December days, read against their reports. The numbers checked were right; early drafts led with a rumor and leaned on unrelated ranks, since fixed. Page and box looked at with real text at 390 px, no overlaps at 320 or 390. Live since Dec 27; the first real one, Dec 29 (DeRozan), read against its articles: every fact right. Dec 30 (Davis to Golden State): every fact right, but it said Green may stay in Washington when the reports expect him to be moved again, and left out the main risk.",
    "misses": ["A2: It can still pass over a report's sharpest point: the first Bucks drafts left out that other teams' picks are their way to improve"],
-   "next": "Dec 29 left out the game that set the news off; the writer is now told to keep it. Read the next one for that. Dec 28 was a true quiet day: no big story, no box, no cost.",
+   "next": "Read the next trade it writes up: does it lean the way the reports lean, and name the main risk?",
    "files": ["src/briefoff.ts"],
    "pages": ["/brief/off"],
    "tests": ["scripts/briefoff-test.ts"],
@@ -938,8 +933,8 @@
    "files": ["src/mcp.ts", "src/oauth.ts", "src/connect.ts", "src/kbusage.ts"],
    "pages": ["/mcp", "/oauth/register"],
    "tests": ["scripts/oauth-test.mjs", "scripts/connect-test.ts"],
-   "checked": "2026-12-29",
-   "proof": "Dec 29: connecting an app while signed out asks for the person's own password, not a shared one, and a new connection sends an email; attacked on a local copy. Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too. Dec 30: new connections can be made by Cloudflare's own OAuth library (switch oauth_lib, off until tried with the real Claude app); every wrong turn and cutting an app off mid-renewal are tested, on a local copy too."
+   "checked": "2026-12-30",
+   "proof": "Dec 29: connecting an app while signed out asks for the person's own password, not a shared one, and a new connection sends an email; attacked on a local copy. Read every failed call in its log (from Dec 16) and the last 20 that came back empty. Looking up an episode by its full title failed twice (the database refuses a pattern over 50 characters), and a team's past season came back empty though five are saved. Both fixed, with tests. The same limit broke searching past questions on the site for a long question; fixed too. Dec 30: connections are made by Cloudflare's own OAuth library, tried with the real Claude app on his iPhone, renewed by itself after an hour, and our own code for it is gone; every wrong turn and cutting an app off mid-renewal are tested, on a local copy too."
   },
   {
    "id": "answer-checks",
@@ -1049,7 +1044,7 @@
     {
      "what": "On no page. Team strength built from EPM and expected minutes, saved before tip beside today's margin. The .7 weight and the other settings were chosen with a stand-in for EPM, because no past EPM is stored. Games before Dec 10 2026 use the first EPM saved, so the team terms know a little too much about October and November",
      "since": "2026-12-29",
-     "ends": "At 300 games with a line and a result, about Jan 20 2027"
+     "ends": "At 300 games with a line and a result, about Feb 8 2027 at seven games a night"
     }
    ],
    "next": "Read kb_report trial:players-first at 300 games, once, by the rule at the top of the file. Then a card to Daston with the distance from the line and the miss on final margins",
@@ -1063,7 +1058,7 @@
    "bar": 1,
    "checked": "2026-12-29",
    "daston": [{"day": "2026-12-29", "words": "Test beside it first (card)", "about": "build it on EPM, run it unseen beside today's number for about 300 games, judged by distance from the closing line, then show him"}],
-   "proof": "Dec 29: run on the real database, 478 games in about a second. On the 12 games of Dec 27, given the men who really played, it picked the same favorite as today's margin in 11, 2 points apart on average."
+   "proof": "Dec 29: run on the real database, 478 games in about a second. On the 12 games of Dec 27, given the men who really played, it picked the same favorite as today's margin in 11, 2 points apart on average. Dec 30: all 9 games of the first full night were saved before tip and have a closing line, 11 games counted in all."
   },
   {
    "id": "award-odds",
@@ -1578,11 +1573,26 @@
      "day": "2026-12-29",
      "words": "1 + 3 + I want the offensive and defensive components as their own individual stats to select and not overlaid on the overall DARKO number",
      "about": "the career chart: a Career / This season switch, age along the bottom, one line at a time"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "can we do more explaining of what metrics and numbers mean if she taps on them (things like wtf Off EPM means or what all the awards are)",
+     "about": "from Deanna, trying the site on his phone; then picked \"1. One line on top\" as the only sign that numbers can be tapped, over plain words under the hard names (recommended)"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "This part weird we put so often on pages",
+     "about": "the line that said what a percentile is, on every player's page: the card says it now"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "Deanna was def trying to tap all numbers and elements so it's good to make most things interactable or explainable on tap",
+     "about": "the whole site"
     }, {"day": "2026-12-30", "words": "do more interpretation and insights straight up", "about": "Deanna's wish for both pages; then picked \"1. Headline over the ranks\" (recommended)"}, {"day": "2026-12-30", "words": "Move this part a bit further down imo", "about": "the injury box on a team's page, now under the lines"}],
-   "proof": "Drawn from the real Mavs and Pistons games at 390 and 320 px: nothing cut off or overlapping, the season table looked at part way through a slide and at both ends, and no tap changes the page's height. The lists on top and the season table read the same saved percentiles (tested). Since Dec 29 the season table shows the rate a percentile ranks (per 75 possessions), and a test fails if a higher number has a lower percentile. Dec 29 (polish review): the injury line under his name is a word or two (shortHurt), so it can't run over his drawing as it did live on Stephen Curry's page; the gray paragraphs under the places, the shot chart, his teammates' shots and the season table are one line with an i that opens the rest (tapNote in src/ui.ts), 129 to 180 px shorter; All N seasons is a pill, not an underlined word.",
+   "proof": "Drawn from the real Mavs and Pistons games at 390 and 320 px: nothing cut off or overlapping, the season table looked at part way through a slide and at both ends, and no tap changes the page's height. The lists on top and the season table read the same saved percentiles (tested). Since Dec 29 the season table shows the rate a percentile ranks (per 75 possessions), and a test fails if a higher number has a lower percentile. Dec 29 (polish review): the injury line under his name is a word or two (shortHurt), so it can't run over his drawing as it did live on Stephen Curry's page; the gray paragraphs under the places, the shot chart, his teammates' shots and the season table are one line with an i that opens the rest (tapNote in src/ui.ts), 129 to 180 px shorter; All N seasons is a pill, not an underlined word. Dec 30: every number opens a card (src/statcard.ts), the whole row and not only its name; the lines about percentiles, places and possessions are off the pages and in the cards. Looked at 390 and 320 px.",
    "estimates": [{"what": "Which lines a player or team gets is by rules we wrote and tried on all 256 regulars and 30 teams; the order between them is our judgment", "since": "2026-12-30", "ends": "Stays; fix each line he finds wrong or dull"}, {"what": "A season's age on the career chart is his age on February 1st, so for part of the year it is one off from today's", "since": "2026-12-29", "ends": "Stays"}, {"what": "Regular minutes are 12.5 for each game a team has played, and good starts at the 60th percentile, not good below the 40th", "since": "2026-12-29", "ends": "Stays unless he wants another line"}, {"what": "A last-10 percentile uses his season's pace, because a box score has no possessions", "since": "2026-12-29", "ends": "Stays"}, {"what": "Shots created, and the passing in offensive load, come from box scores by Ben Taylor's formula, not from tracked passes", "since": "2026-12-29", "ends": "Stays: tracked passes aren't free"}],
    "next": "The experts' summary (about Jan 3). Past team seasons fill in the night after this goes live: check they are there. Look at both pages on a real iPhone. Try sliding on the last chart there too. The career chart has the table's own columns now; This season keeps assists and rebounds, since a box score alone gives no offensive load a game: ask him if he wants one. Past DARKO seasons: the first 12 players came in Dec 29 2026 and three of them matched darko.app exactly; everyone else follows within about a day, so check the count and the notes in darko_past.",
-   "files": ["src/playerpage.ts", "src/teampage.ts", "src/insights.ts", "src/posterpage.ts", "src/expertsay.ts", "src/nextgame.ts", "src/links.ts", "src/overtime.ts", "src/statnames.ts", "stats/src/darkopast.ts", "stats/src/seasonmarks.ts"],
+   "files": ["src/playerpage.ts", "src/teampage.ts", "src/insights.ts", "src/posterpage.ts", "src/expertsay.ts", "src/nextgame.ts", "src/links.ts", "src/overtime.ts", "src/statnames.ts", "src/statcard.ts", "stats/src/darkopast.ts", "stats/src/seasonmarks.ts"],
    "pages": ["/player", "/team"],
    "tests": ["scripts/pages-test.ts", "scripts/insights-test.ts", "stats/scripts/test-marks.ts"]
   },
@@ -1694,7 +1704,7 @@
    "kind": "page",
    "state": "not checked",
    "checked": "2026-12-29",
-   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap.",
+   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap. Dec 30, drawn at 390 and 320 px with that night's real numbers: Points is now Adj. net rating with a tap that explains it, and the overall place stands beside offense and defense.",
    "misses": [],
    "bar": 1,
    "estimates": [{"what": "A rating is good to about 2 points either way. The page calls a run of teams close when no neighbor is 0.8 points ahead, a cutoff set by eye on Dec 26", "since": "2026-12-27", "ends": "A cutoff worked out from the ratings' own error"}, {"what": "Players are ordered by one number, EPM, which is an estimate itself; only players with regular minutes (12.5 a team game, the same rule and places as on a player's own page) are listed", "since": "2026-12-29", "ends": "Never: he wants this table (\"just looking at EPM, offense and defense for players, that's a very, very valuable look for me\", Dec 28)"}],

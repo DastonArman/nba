@@ -10,13 +10,15 @@ import { pairHref, playerHref } from "./links";
 import { findPair, readPairs, type Beside, type Half, type Help, type Pair, type Stat } from "./pairs";
 import { poster } from "./playerart";
 import { day, typo } from "./posterpage";
+import { HEAD_CSS, headTap, NAME_CSS, nameTap, PAIR, PLACES, TAP_LINE } from "./statnames";
 import { caught } from "./log";
 import { nick } from "./rows";
 import { shortNames } from "./shortnames";
 import { MARKS_V, placeAmong, type Cuts } from "../stats/src/seasonmarks";
 import { back, emptyPage, goRows, nav, page, tapNote } from "./ui";
 
-const ROWS: [Stat, string][] = [["pts", "Points"], ["fga", "Shots"], ["fta", "FTA"], ["ast", "Assists"]];
+const ROWS: Stat[] = ["pts", "fga", "fta", "ast"];
+const RANK = "<p>Where the team would rank out of 30 if it always played the way it did in those minutes.</p><p>Our estimate.</p>";
 const mins = (n: number) => (n < 100 ? Math.round(n) : Math.round(n / 10) * 10).toLocaleString("en-US");
 const names = (p: Pair): [string, string] => { const s = shortNames([p.a.name, p.b.name]); return [s.get(p.a.name) ?? p.a.name, s.get(p.b.name) ?? p.b.name]; };
 /** "Last season and this one", said for the seasons both men were on the team. */
@@ -42,7 +44,7 @@ export function matesTable(l: Beside[]): string {
  */
 export function shotsTable(h: Help | null, season: string): string {
   if (!h) return ""; const face = poster({ pid: h.pid, team: h.team }, 40, true, true);
-  return `<section class="ts" id="shots"><h2>His teammates’ shots</h2>${tapNote("Share of their shots from each spot", "His teammates’ shots", `${spanOf(h.seasons, season)}. The same teammates both times. Orange is better than other top scorers’ teammates get, blue is worse.`)}<table><thead><tr><td></td><th scope="col" class="x"><span class="fc">${face}</span>With him</th><th scope="col"><span class="fc off">${face}</span>Without</th></tr></thead><tbody>${["Rim", "Other twos", "Threes"].map((spot, i) => `<tr><th scope="row">${spot}</th><td>${shareMark(`${h.on[i]}%`, h.pct.on[i])}</td><td>${shareMark(`${h.off[i]}%`, h.pct.off[i])}</td></tr>`).join("")}</tbody></table></section>`;
+  return `<section class="ts" id="shots" data-row><h2>His teammates’ shots</h2>${tapNote("Share of their shots from each spot", "His teammates’ shots", `${spanOf(h.seasons, season)}. The same teammates both times. Orange is better than other top scorers’ teammates get, blue is worse.`)}<table><thead><tr><td></td><th scope="col" class="x"><span class="fc">${face}</span>With him</th><th scope="col"><span class="fc off">${face}</span>Without</th></tr></thead><tbody>${["Rim", "Other twos", "Threes"].map((spot, i) => `<tr><th scope="row">${spot}</th><td>${shareMark(`${h.on[i]}%`, h.pct.on[i])}</td><td>${shareMark(`${h.off[i]}%`, h.pct.off[i])}</td></tr>`).join("")}</tbody></table></section>`;
 }
 /** On a game's page before tip, under a team's missing men: the teammate whose scoring changes most without one of them. */
 export function stepLine(x: Beside | null): string {
@@ -61,15 +63,15 @@ export function renderPair(p: Pair, team: string, season: string, through: strin
   const num = (k: Stat, x: number) => { const at = JUDGED.has(k) ? placeAmong(cuts, k as "pts" | "fta" | "ast", x) : null; return at === null ? String(Math.round(x)) : numMark(String(Math.round(x)), at); };
   const [a, b] = names(p), men: [Half, string, Half, string][] = [[p.a, a, p.b, b], [p.b, b, p.a, a]], face = (h: Half, size: number, off = false) => `<span${off ? ' class="off"' : ""}>${poster({ pid: h.pid, team: p.team }, size, true, true)}</span>`;
   const said = ["Both on", `Only ${a}`, `Only ${b}`, "Neither"], first = p.seasons.length < 2 && p.seasons[0] !== season ? "Last season" : `${spanOf(p.seasons, season)}, through ${day(through)}`;
-  return `<h1>${typo(a)} and ${typo(b)}</h1><p class="pc">${first}. Per 75 possessions, about 36 minutes.${cuts.pts ? " Orange is high for the league, blue is low." : ""}</p>
+  return `<h1>${typo(a)} and ${typo(b)}</h1><p class="pc">${first}. Per 75 possessions, about 36 minutes.${cuts.pts ? " Orange is high for the league, blue is low." : ""}</p>${TAP_LINE}
 <table class="pt"><thead><tr><td></td>${men.map(([m, n]) => `<th colspan="2" scope="colgroup"><a href="${playerHref(m.espn)}">${face(m, 64)}<b>${typo(n)}</b></a></th>`).join("")}</tr>
 <tr class="sb"><td></td>${men.map(([, , o, n]) => `<th scope="col">${face(o, 36)}With<i class="vh"> ${typo(n)}</i></th><th scope="col" class="x">${face(o, 36, true)}Without<i class="vh"> ${typo(n)}</i></th>`).join("")}</tr></thead>
-<tbody>${ROWS.map(([k, n]) => `<tr><th scope="row">${n}</th>${men.map(([m]) => `<td>${num(k, m.on[k])}</td><td class="x">${num(k, m.off[k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
-<h2 id="rank">Where the ${typo(team)} would rank</h2><table class="pr" aria-labelledby="rank"><thead><tr><th scope="col">On the floor</th><th scope="col">Overall</th><th scope="col">Offense</th><th scope="col">Defense</th></tr></thead>
+<tbody>${ROWS.map((k) => `<tr data-row><th scope="row">${nameTap(PAIR[k])}</th>${men.map(([m]) => `<td>${num(k, m.on[k])}</td><td class="x">${num(k, m.off[k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
+<h2 id="rank">Where the ${typo(team)} would rank</h2><table class="pr" aria-labelledby="rank" data-cols><thead><tr><th scope="col">On the floor</th>${(["overall", "offense", "defense"] as const).map((k) => `<th scope="col">${headTap(PLACES[k], RANK)}</th>`).join("")}</tr></thead>
 <tbody>${p.cells.map((c, i) => `<tr><th scope="row"><span class="fs" role="img" aria-label="${typo(said[i])}">${face(p.a, 40, i > 1)}${face(p.b, 40, i % 2 === 1)}</span><small>${mins(c.min)} min</small></th>${c.place ? c.place.map((n) => `<td>${placeMark(n)}</td>`).join("") : '<td colspan="3" class="few">Too few minutes</td>'}</tr>`).join("")}</tbody></table>
 <p class="pc end">Ranks are our estimate, out of 30 teams.</p>`;
 }
-const CSS = `${MARK_CSS}.pc{font-size:14px;color:var(--mut);margin:0 0 18px;line-height:1.4}.pc.end{margin:12px 0 0}.pt,.pr{border-collapse:collapse;width:100%;table-layout:fixed;margin:0;font-size:16px;font-variant-numeric:tabular-nums}.pt th,.pr th,.pt td,.pr td{border:0;padding:0;font-weight:400;color:var(--fg)}.pt td,.pr td{text-align:center;font-size:18px}.pt th,.pr th{text-align:left;font-size:16px}
+const CSS = `${MARK_CSS}${NAME_CSS}${HEAD_CSS}.pr .hb{width:100%}.pc{font-size:14px;color:var(--mut);margin:0 0 18px;line-height:1.4}.pc.end{margin:12px 0 0}.pt,.pr{border-collapse:collapse;width:100%;table-layout:fixed;margin:0;font-size:16px;font-variant-numeric:tabular-nums}.pt th,.pr th,.pt td,.pr td{border:0;padding:0;font-weight:400;color:var(--fg)}.pt td,.pr td{text-align:center;font-size:18px}.pt th,.pr th{text-align:left;font-size:16px}
 .pt tbody tr,.pr tbody tr{height:44px;border-top:1px solid var(--line)}.pt tbody tr:last-child,.pr tbody tr:last-child{border-bottom:1px solid var(--line)}.pt thead th,.pr thead th{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;vertical-align:bottom;padding-bottom:8px}.pt thead a{display:block;color:var(--fg);text-decoration:none;padding-top:4px}.pt thead a:active{opacity:.6}.pt thead b{display:block;font-size:18px;font-weight:700;margin-top:6px}.pt thead a span{display:flex;justify-content:center}
 .pt td,.pt .sb th{width:58px}.pt thead td{width:auto}.pt .sb{border-top:1px solid var(--line)}.pt .sb th{padding-top:8px}.pt .sb span{display:flex;justify-content:center;margin-bottom:4px}.pt .x{background:#f1f3f7}.pt .sb .x{color:var(--fg);font-weight:600}.pt td.x{font-size:22px;font-weight:700}.pt .pl{font-size:18px}main .off{opacity:.36;filter:grayscale(1)}
 #rank{font-size:18px;margin:28px 0 10px}.pr thead th{width:70px}.pr thead th:first-child{width:auto;text-align:left}.pr tbody th{padding:8px 0 6px}.pr small{display:block;font-size:14px;color:var(--mut);margin-top:2px}.pr td.few{font-size:14px;color:var(--mut)}.fs{display:flex;gap:6px}.fs span{display:flex}

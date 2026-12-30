@@ -16,6 +16,7 @@ import type { GameReport } from "./gamereport";
 import { getSetting } from "./jobs";
 import { sourceLink } from "./kbnames";
 import { seasonOf } from "./live";
+import { episodeLink } from "./livepack";
 import { caught } from "./log";
 import { drawPic, gamePic, playerFact, type Pic } from "./newspic";
 import { linesFor, textOf, writeLines, type Line, type Told } from "./newslines";
@@ -47,7 +48,7 @@ const DRAWN = 8;
 const SMALL_NEWS = 25;
 
 export interface Article { id: number; title: string; body: string; url: string | null; at: string; source: string }
-export interface NewsRow { id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null; /** one line under the headline: a record without him, minutes that fell */ fact?: string | null; /** the source's headline, when a newer injury report took its place (`overtake`) */ was?: string; kind?: Kind; /** the written headline and why it matters; without them the source's headline stands */ head?: string; why?: string }
+export interface NewsRow { /** its source is an episode, not an article */ ep?: boolean; id: number; title: string; what: string; court: "on" | "off"; rumor: boolean; at: string; size: number; rank: number; team: string | null; game: string | null; link: string | null; source: string | null; experts: string[]; /** the full names of the players in it, for the names fans use */ people?: string[]; pic?: Pic | null; /** one line under the headline: a record without him, minutes that fell */ fact?: string | null; /** the source's headline, when a newer injury report took its place (`overtake`) */ was?: string; kind?: Kind; /** the written headline and why it matters; without them the source's headline stands */ head?: string; why?: string }
 
 /** Words that keep their capital even when an article never writes them mid-sentence. */
 const PROPER = /^(january|february|march|april|june|july|august|september|october|november|december|(mon|tues|wednes|thurs|fri|satur|sun)day|christmas|thanksgiving|all-star|east|west|eastern|western|american|european|olympics?|achilles|all-nba|i)$/i, PLACES = /\b(golden state|new york|new orleans|san antonio|san francisco|los angeles|las vegas|oklahoma city)\b/gi;
@@ -129,8 +130,8 @@ export function overtake(r: NewsRow, kind: string, n: Note | undefined): void {
   if (!said) return;
   Object.assign(r, { was: r.title, title: said[0].toUpperCase() + said.slice(1), what: plain(n.lc ?? ""), at: new Date(n.ra).toISOString(), link: null, source: "ESPN’s injury report" });
 }
-/** An off-court story links to the report the show or newsletter was talking about; without one, to the episode. */
-export const offLink = (link: string | null, r: Pick<NewsRow, "link" | "source">): Pick<NewsRow, "link" | "source"> => (link ? { link, source: new URL(link).hostname.replace(/^www\./, "") } : { link: r.link, source: r.source });
+/** An off-court story links to the report the show or newsletter was talking about; without one, to the episode, never to a show's homepage (Dec 30 2026: the first one opened a sports site's front page). */
+export const offLink = (link: string | null, r: Pick<NewsRow, "link" | "source">): Pick<NewsRow, "link" | "source" | "ep"> => (link ? { link, source: new URL(link).hostname.replace(/^www\./, "") } : { link: episodeLink(r.link, null), source: r.source, ep: true });
 async function newsData(env: Env, now: Date, old: News | null): Promise<News & { told: Told[]; off: Map<number, OffLine> }> {
   const stories = await bigStories(env, new Date(+now - 10 * DAY), now, 0), ids = [...new Set(stories.flatMap((s) => s.itemIds))], keys = [...new Set(stories.flatMap((s) => s.names))];
   const [items, people, teams, last, quotes, drawn, off] = await Promise.all([
@@ -215,12 +216,12 @@ const when = (at: string) => new Date(at).toLocaleString("en-US", { weekday: "lo
 /** The line of numbers as a sentence: a record needs its team, because it follows our own words. */
 const factOf = (r: NewsRow) => (r.fact ? typo(/^\d/.test(r.fact) && r.team ? `The ${r.team} are ${r.fact.replace(", ", " and ")}.` : `${r.fact}.`) : "");
 /** What a story opens. */
-const articleOf = (r: NewsRow) => (r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">Read the article</a>` : "");
+const articleOf = (r: NewsRow) => (r.link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.link)}">${r.ep ? "Open the episode" : "Read the article"}</a>` : "");
 /** A story that was updated carries the day in front of each piece ("December 29, Lillard is available"). The card says when at the end, once. */
 const undated = (s: string) => s.replace(/(^|[.!?]["”]?\s+)(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, (?=["“]?[A-Z])/g, "$1");
 function cardOf(r: NewsRow, visitor: boolean): string {
   const link = articleOf(r);
-  return `${r.why ? `<p>${whyOf(r)}</p>` : ""}${r.what && !visitor ? `<p>${typo(undated(r.what))}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}<p class="src">${when(r.at)}${r.link || r.was ? `, from ${esc(r.source)}` : ""}</p><div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.head ?? r.title}`)}">Ask about it</a></div>`;
+  return `${r.why ? `<p>${whyOf(r)}</p>` : ""}${r.what && !visitor ? `<p>${typo(undated(r.what))}${/[.!?]["”]?$/.test(r.what) ? "" : "."}</p>` : ""}${r.experts.length ? `<p>Talked about on the shows by ${typo(list(r.experts.slice(0, 4)))}.</p>` : ""}<p class="src">${when(r.at)}${r.link || r.was || r.ep ? `, from ${esc(r.source)}` : ""}</p><div class="na">${link}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`What's the story here: ${r.head ?? r.title}`)}">Ask about it</a></div>`;
 }
 /** One story, a row of the list. */
 const rumorOf = (r: NewsRow) => (r.rumor && !r.head ? `<span class="nm">Rumor</span>` : "");

@@ -79,7 +79,7 @@ const edge = (p: number, v: number): ShotMap => ({ areas: [0, 1, 2, 3].map(() =>
 const put = (svg: string) => [...svg.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)"((?: [a-z-]+="[^"]*")*)>([^<]*)</g)].map(([, x, y, o, s]) => { const c = /class="([^"]*)"/.exec(o)?.[1] ?? "", a = /text-anchor="(\w+)"/.exec(o)?.[1], z = c && c !== "p" && !/\bs\b/.test(c) ? 15 : 14, w = textWidth(s, z, c === "p" ? 700 : c === "h" ? 600 : 400), l = a === "end" ? +x - w : a === "middle" ? +x - w / 2 : +x; return { s, c, l, r: l + w, t: +y - z * 0.75, b: +y + z * 0.22 }; });
 /** The same players' maps with every spot in them, as the stats job saves them since Dec 29 2026. */
 const SPOTS = JSON.parse(fs.readFileSync("scripts/fixtures/shot-spots-dec29.json", "utf8")) as { name: string; map: ShotMap }[];
-const tables = (m: ShotMap) => shotChart(m).split('<div class="ls sh">')[1].split("<svg").slice(1);
+const tables = (m: ShotMap) => shotChart(m).split('<div class="ls sh" data-row>')[1].split("<svg").slice(1);
 for (const { name, map } of [...P, { name: "lowest", map: edge(0, 0.55) }, { name: "highest", map: edge(100, 1.99) }, { name: "middle", map: edge(50, 1) }]) tables(map).forEach((svg, i) => {
   const W = STRIP_WIDTHS[i], L = put(svg), where = `${name} at ${W}`;
   if (/NaN|undefined|Infinity/.test(svg)) off.add(`${where}: not a number`);
@@ -103,7 +103,7 @@ ok(/Rim: 61% of his shots \(93rd percentile\), 1\.50 points per shot \(89th perc
   ok(/^20\d\d-\d\d$/.test(told(gia).rows[0][0]), "by season: the season in full");
   for (const p of SPOTS) { const big = new Map(p.map.hex.split("|").flatMap((r) => r.split(":")[1].split(" ").map((c) => [`${r.split(":")[0]},${parseInt(c)}`, +/\.(\d+)/.exec(c)![1]]))), all = p.map.spots!.split("|").flatMap((r) => r.split(":")[1].split(" ").map((c) => [`${r.split(":")[0]},${parseInt(c)}`, +c.split(".")[1]] as const));
     ok(all.filter(([, n]) => n > 1).every(([k, n]) => big.get(k) === n) && all.filter(([, n]) => n > 1).length === big.size, `${p.name}: what a finger counts is what is drawn`); }
-  ok(!/data-s/.test(shotChart(gm)), "a map saved before the spots were kept is drawn as before"); }
+  ok(!/data-s=/.test(shotChart(gm)), "a map saved before the spots were kept is drawn as before"); }
 
 (async () => {
   const arg = (k: string) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : null), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`;
