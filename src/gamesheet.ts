@@ -8,7 +8,7 @@ import { placeMark } from "./charts";
 import type { Env } from "./ingest";
 import { SMALL } from "./injurycost";
 import type { LiveGame, PlayerLine, TeamLine } from "./live";
-import { judged, normKey, usual, type NormKey, type Norms } from "./norms";
+import { usual, type NormKey, type Norms } from "./norms";
 import { shortNames } from "./shortnames";
 import { TEAM, nameTap, type Named } from "./statnames";
 import type { TeamsNow } from "./teamsnow";

@@ -489,6 +489,8 @@ export const usualBy = (avg: number, share: number) => avg * Math.min(1, share);
 export const besideUsual = (avg: number, share: number, done: boolean, unit = "") => (done ? `averages ${Math.round(avg)}${unit}` : `usually ${Math.round(usualBy(avg, share))}${unit} by now`);
 /** Far above his usual: the reasons can't leave him out, unless he needed more shots than points. 8 points by the end of a game, about 6 at the half. */
 export const farAbove = (pts: number, avg: number, share: number) => pts >= 12 + 8 * Math.max(0, (Math.min(1, share) - 0.25) / 0.75) && pts - usualBy(avg, share) >= 8 * Math.sqrt(Math.min(1, share));
+/** The same gap the other way, for a man who usually has at least 12 by now: for anyone else a quiet night is ordinary. */
+export const farBelow = (pts: number, avg: number, share: number) => usualBy(avg, share) >= 12 && usualBy(avg, share) - pts >= 8 * Math.sqrt(Math.min(1, share));
 /** Points that put a player in the headline by themselves, on good shooting: 24 by the half, 28 after three quarters, 32 by the end. */
 const CARRY = (share: number) => 16 + 16 * share;
 /**

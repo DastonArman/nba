@@ -2,7 +2,7 @@
 import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
-import { BREAKS_CSS, breaksTick, breakRows, chancesOf, HOW_V, howOf, howTitle, matchup, readBreaks, seasonBreaks, type GameHow, type SeasonBreaks } from "../src/breaks";
+import { BREAKS_CSS, breaksTick, breakRows, chancesOf, HOW_V, howOf, matchup, readBreaks, seasonBreaks, type GameHow, type SeasonBreaks } from "../src/breaks";
 import { FONT_PATH, fontFile } from "../src/font";
 import { gameText } from "../src/gamenotes";
 import { buildReport, REPORT_DDL, REPORT_V } from "../src/gamereport";
@@ -48,11 +48,9 @@ const text = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "").rep
 
   // the page
   const NORMS = JSON.parse(fs.readFileSync("scripts/fixtures/norms-dec28.json", "utf8")), html = renderGame(done, "", null, "", SB, "", NORMS), seen = text(html);
-  for (const [k, w] of [["half", "Half court"], ["fast", "Fast breaks"], ["put", "Putbacks"]] as const) ok(seen.includes(`${w} ${h.away[k].pts} usually ${Math.round(SB.teams[done.away.abbr].usual[k])} ${h.home[k].pts} usually ${Math.round(SB.teams[done.home.abbr].usual[k])}`), `${w}: both teams, and what they usually score`, seen.slice(seen.indexOf("Half court"), seen.indexOf("Half court") + 200));
-  ok(!/Fast-break points/.test(html), "ESPN's own fast-break row is gone"); ok(html.indexOf(">Putbacks<") > html.indexOf("Team comparison") && html.indexOf(">Putbacks<") < html.indexOf('data-p="players"'), "on the Teams tab, under the comparison");
+  for (const [k, w] of [["half", "Half court"], ["fast", "Fast breaks"], ["put", "Putbacks"]] as const) ok(seen.includes(`${w} ${h.away[k].pts} pts ${h.home[k].pts} pts usually ${Math.round(SB.teams[done.away.abbr].usual[k])} pts usually ${Math.round(SB.teams[done.home.abbr].usual[k])} pts`), `${w}: both teams, and what they usually score`, seen.slice(seen.indexOf("Half court"), seen.indexOf("Half court") + 200));
+  ok(!/Fast-break points/.test(html), "ESPN's own fast-break row is gone"); ok(html.indexOf(">Putbacks<") > html.indexOf('data-p="teams"') && html.indexOf(">Putbacks<") < html.indexOf('data-p="players"'), "on the Teams tab");
   ok(!renderGame({ ...done, state: "in", period: 3, clock: "6:00" } as typeof done, "", null, "", SB).includes("usually"), "no season average beside half a game"); ok(!renderGame({ ...done, how: null }).includes("Putbacks") && !renderGame({ ...done, how: undefined } as any).includes("Putbacks"), "a game saved before the split still has a page");
-  const mk = (a: number, b: number, H: number, A: number): any => ({ ...done, home: { ...done.home, score: H }, away: { ...done.away, score: A }, how: { ...h, home: { ...h.home, half: { pts: a, n: 1 }, fast: { pts: 10, n: 1 }, put: { pts: 4, n: 1 } }, away: { ...h.away, half: { pts: a, n: 1 }, fast: { pts: b, n: 1 }, put: { pts: 4, n: 1 } } } });
-  ok(howTitle(mk(80, 30, 94, 114)) === "Jazz won fast breaks, 30 to 10" && howTitle(mk(80, 14, 94, 98)) === "How they scored" && howTitle(mk(80, 30, 100, 100)) === "How they scored", "the title is a fact, and only a clear one", howTitle(mk(80, 30, 94, 114)));
 
   // the season, from the reports
   const abbrs = Object.keys(SB.teams), fake = (i: number, k: number): GameHow["home"] => ({ half: { pts: 90 + i, n: 90 }, fast: { pts: 30 - i + k * 0, n: 14 }, put: { pts: 5, n: 4 }, tech: 0 });

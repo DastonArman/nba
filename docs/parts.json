@@ -1747,7 +1747,7 @@
    "bar": 1,
    "checked": "2026-12-29",
    "proof": "Two real games (Spurs at Knicks live, Jazz at Knicks final) and two before tip, every tab, at 390 and 320 px in Chromium: the table starts at the same height in all of them, no text overlaps, no tap moves the page, and a tab, its place and a held thumb survive the page's own updates. The longest of 26 written verdicts fits the headline's space. Not seen on a real iPhone or during a real game. Dec 29: the colors for unusual numbers looked at on the same two games at 390 and 320 px; a colored number finished on that side of normal 9 times in 10 from halftime on (464 games), so nothing is colored before. Dec 29, the lead first: the live headline read on 1,245 real moments of the Dec 21 and 22 games; Game and Players tabs looked at in Chromium at 390 and 320 px, live and final. The reasons' opening sentences read on 431 real moments of the same games. Dec 29, tonight's three 7 PM games (Bulls at Hawks, Magic at Hornets, Clippers at Pacers) redrawn from their saved plays at 7 minutes, after the 1st, at halftime, with 4 minutes left and final: the longest name ran to the edge of the page, fixed; nothing else broke. Dec 29, the reasons with faces: the same three games and Heat at Mavs drawn from saved plays at 5 minutes, after the 1st, at halftime, after the 3rd, with 4 minutes left and final, at 390 and 320 px; Flagg opens Dallas's reasons from the 1st quarter on, and a threes row for the team that made fewer of them was wrong and is fixed.",
-   "next": "Watch it through a real game on his phone: is the lead first right, and is anything he looks for often on the wrong tab? When a game ends the table drops about 30 px, because the graph gets its title back.",
+   "next": "Teams and Players rebuilt Dec 29 (looked at in Chromium at 390 and 320 px, live and final, all three views; not on a phone or a real live game). The spread for all twos together (`twos` in `GAP`), used only when a game has no split of them, is worked out and not measured. Watch it through a real game on his phone: is the lead first right, and is anything he looks for often on the wrong tab? When a game ends the table drops about 30 px, because the graph gets its title back.",
    "daston": [
     {
      "day": "2026-12-29",
@@ -1781,12 +1781,19 @@
     {"day": "2026-12-29", "words": "Yes, one headline (card)", "about": "the headline and the lead graph's title joined into one sentence"},
     {"day": "2026-12-29", "words": "I like the main team page as the synthesized info and then other tabs for when you want more intentional look at some thin", "about": "what the Game tab is for, against Teams and Players"},
     {"day": "2026-12-29", "words": "1. Faces (recommended) (card)", "about": "the reasons with a face or jersey right under the graphs, the stats table off the Game tab"},
-    {"day": "2026-12-29", "words": "But don't just say \"9\" when you mean 9 points or 9pts or whatever. You have to say what a number is haha", "about": "every number on a game's page"}
+    {"day": "2026-12-29", "words": "But don't just say \"9\" when you mean 9 points or 9pts or whatever. You have to say what a number is haha", "about": "every number on a game's page"},
+    {"day": "2026-12-29", "words": "I'd rather sort players by importance starters and then bench and then maybe just light mark who is in the game at that moment but not that focused", "about": "the Players tab: side by side, with a switch"},
+    {"day": "2026-12-29", "words": "1. With faces (card)", "about": "the Players tab, over points that meet in the middle and two small tables"},
+    {"day": "2026-12-29", "words": "I like the dot, I don't like headings, and I want to iterate more off of that. Kinda sloppy rn", "about": "the Teams tab, second round"},
+    {"day": "2026-12-29", "words": "I want it more clear what bar is for what metric, I want to bound the edges more so it's clear how \"extreme\" a value is", "about": "the Teams tab, third round"},
+    {"day": "2026-12-29", "words": "2. One dot between the teams (card)", "about": "the Teams tab, over both teams on one bar (recommended) and a bar for each team"}
    ],
    "files": [
     "src/gamesheet.ts",
     "src/gamereasons.ts",
     "src/gametabs.ts",
+    "src/gameteams.ts",
+    "src/gamemen.ts",
     "src/norms.ts"
    ],
    "pages": [

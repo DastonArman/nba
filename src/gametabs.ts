@@ -29,6 +29,6 @@ button.hr:after{content:"";flex:none;width:8px;height:8px;border:solid var(--mut
 @media(max-width:350px){.hl{min-height:148px}.hl .vd{font-size:22px}.hl .vd.l1{font-size:18px;line-height:1.22}.hl .vd.l2{font-size:18px;line-height:1.2}.hl .vd.l3{font-size:16px;line-height:1.18}.s3 .nm td{font-size:14px}.nmid .nm td{padding:3px 0}.nmid .nm td span{line-height:17px}.s3 .nm .xl{white-space:normal;text-wrap:balance;margin:0}}`;
 
 /** Inside POLL's block, after \`el\`. A tab always opens at its top, so the same thing is always under the same thumb. The ask box is on the Game tab: the Ask button in the bottom bar (\`jump\` in src/app.ts) opens that tab first, and going back returns to the one before. */
-export const TABS_JS = `const tabNow=()=>el.dataset.part||"game",tabs=()=>el.querySelectorAll("[data-tab-to]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tabTo===tabNow()));let tabWas="game";
+export const TABS_JS = `const tabNow=()=>el.dataset.part||"game",press=(k,now)=>el.querySelectorAll("[data-"+k+"-to]").forEach(b=>b.setAttribute("aria-pressed",b.dataset[k+"To"]===now)),tabs=()=>{press("tab",tabNow());press("men",el.dataset.men||"men")};let tabWas="game";
 el.addEventListener("click",e=>{const b=e.target.closest("[data-tab-to]");if(!b)return;el.dataset.part=b.dataset.tabTo;tabs();scrollTo(0,0)});
 el.addEventListener("reach",()=>{tabWas=tabNow();el.dataset.part="game";tabs()});el.addEventListener("leave",()=>{el.dataset.part=tabWas;tabs()});`;

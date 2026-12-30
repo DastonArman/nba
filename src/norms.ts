@@ -9,7 +9,6 @@
  * and 9 in 10 at halftime. Measure again before moving `FROM`.
  */
 import type { Kind } from "./breaks";
-import { edgeMark, KEY_COLORS } from "./charts";
 import type { Env } from "./ingest";
 import type { GameReport } from "./gamereport";
 import type { LiveGame, TeamLine } from "./live";
@@ -59,11 +58,23 @@ export function standing(n: Norms | null, g: Pick<LiveGame, "state" | "period" |
   for (const [v, times] of c) { all += times; if (v < q - 0.5) below += times; else if (v <= q + 0.5) same += times; }
   const p = (100 * (below + same / 2)) / all; return LOW.has(k) ? 100 - p : p;
 }
-/** A number as a page shows it: on a color when it is unusual, plain when it isn't. */
-export const judged = (n: Norms | null, g: LiveGame, k: NormKey, x: number, text: string): string => edgeMark(text, standing(n, g, k, x));
-/** The line that says what the colors mean, or `before` while there are none. */
-export const normKey = (n: Norms | null, g: LiveGame, before = "", cls = "cap"): string => (n && played(g) >= FROM - 1e-9 ? `<p class="${cls} nk"><i style="background:${KEY_COLORS.good}"></i><u>unusually </u>good <i style="background:${KEY_COLORS.bad}"></i><u>unusually </u>bad for an NBA game</p>` : before);
-export const NORM_CSS = `.nk.nk{font-size:14px}.hint+.hint{margin-top:2px}.nk i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 5px 0 0;vertical-align:-1px}.nk i+u+i,.nk i~i{margin-left:8px}.nk u{text-decoration:none}.nk{white-space:nowrap}@media(max-width:350px){.nk u{display:none}}`;
+/**
+ * How far apart two teams usually end a game in each stat: the spread (SD) of home minus away, measured on 470 regular-season games of 2026-27 that ended in regulation (Dec 30 2026; the whole study is nba-kb/game-tabs/logic/gaps.md
+ * in the project files). Measured on the gap itself, because the two teams of a game move together in fouls, free throws and shots at the rim. It hardly changes over a season, so it is written here; measure again each fall.
+ * `twos` alone is not measured: it is the rim and the rest put together, and shows only when ESPN sends no spots.
+ */
+export const GAP: Record<NormKey, number> = { rim: 11.8, rest: 9.9, paint: 6.9, mid: 6.3, twos: 15.4, three: 15.9, ft: 7.6, half: 15.1, fast: 9.6, put: 4.6, to: 5.0, offTo: 8.8, orb: 10.7, second: 8.5, ts: 8.6, reb: 9.3, ast: 7.0, stk: 5.1, pf: 5.0 };
+const /** a gap about 1 game in 20 has: the end of a bar */ END = 1.96, /** the biggest fifth of all gaps */ CLEAR = 1.28, /** under six minutes a gap says nothing yet */ SOON = 0.125;
+/**
+ * The gap between two teams in one stat, against that gap in every game this season at the same point of a game. `at` is where a dot sits: 0 = the visitor far better, 0.5 = even, 1 = home far better.
+ * `clear` names the team when the gap is in the biggest fifth, from halftime on. Null in the first six minutes. The gap grows with the root of the share played (after 1, 2 and 3 quarters it was 0.44 to 0.51, 0.67 to 0.73 and 0.83 to 0.91 of the final one).
+ * An early gap in the biggest fifth ends on the same side about 7 times in 10 after six minutes, 8 after a quarter, 9 at halftime: so it leans early and takes a color late.
+ */
+export function leanOf(g: Pick<LiveGame, "state" | "period" | "clock">, k: NormKey, away: number, home: number): { at: number; clear: S | null } | null {
+  const f = played(g); if (f < SOON) return null;
+  const z = ((home - away) * (LOW.has(k) ? -1 : 1)) / (GAP[k] * (SHARE.has(k) ? 1 / Math.sqrt(Math.min(1, f)) : Math.sqrt(f)));
+  return { at: 0.5 + Math.max(-1, Math.min(1, z / END)) / 2, clear: f >= FROM - 1e-9 && Math.abs(z) >= CLEAR ? (z > 0 ? "home" : "away") : null };
+}
 
 const saved = async (env: Env): Promise<Norms | null> => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(); return r ? JSON.parse(r.value) : null; };
 /** Cron, every ten minutes: counts the season again when a game has been saved. */

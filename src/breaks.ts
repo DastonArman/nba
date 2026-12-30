@@ -117,12 +117,6 @@ export const MEANING: Record<Kind, string> = {
   fast: "Points from a chance taken within eight seconds of a steal or a defensive rebound, before the defense got set.",
   put: "Points scored within three seconds of a team getting its own miss back.",
 };
-/** What the part is called: the kind where the leader's edge was biggest, when it was clear, otherwise just what the table holds. A fact, never the reason for the result: that is the headline's job. */
-export function howTitle(g: LiveGame): string {
-  const h = g.how!, d = g.home.score - g.away.score, top = d > 0 ? "home" : "away", low = d > 0 ? "away" : "home", first = d ? [...KINDS].sort((a, b) => h[top][b].pts - h[low][b].pts - (h[top][a].pts - h[low][a].pts))[0] : "half";
-  const x = h[top][first].pts, y = h[low][first].pts; if (!d || x - y < 8) return "How they scored";
-  return `${nick(g[top])} ${g.state === "in" ? "lead" : "won"} ${{ half: "the half court", fast: "fast breaks", put: "putbacks" }[first]}, ${x} to ${y}`;
-}
 /** The points the rows don't hold, so a reader who adds them up gets the score. */
 export function techNote(g: LiveGame): string {
   const says = (["away", "home"] as const).flatMap((s) => (g.how![s].tech ? [`${g.how![s].tech} for the ${nick(g[s])}`] : []));
@@ -139,5 +133,5 @@ export function matchup(g: Pick<LiveGame, "home" | "away">, b: SeasonBreaks | nu
   return `${part("away", "home")}${part("home", "away")}<p class="src">#1 is the best of 30 teams. A fast break is a chance taken within eight seconds of a steal or a defensive rebound. Games through ${day}.</p>`;
 }
 /** `.pl` is also a row of a player on this page, so the mark is set back to itself here. */
-export const BREAKS_CSS = `.tc.hw table col.n{width:92px}.hw small{white-space:nowrap}.mu{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16px}.mu tr{display:table-row}.mu th,.mu td{display:table-cell;border:0;border-top:1px solid var(--line);height:46px;padding:0;font-size:16px;font-weight:400;color:var(--fg);text-align:left;vertical-align:middle}.mu tr:first-child>*{border:0;height:auto;padding:0 4px 8px;font-size:14px;line-height:1.25;color:var(--mut);vertical-align:bottom}.mu tr>:not(:first-child){text-align:center;width:33%}
+export const BREAKS_CSS = `.mu{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16px}.mu tr{display:table-row}.mu th,.mu td{display:table-cell;border:0;border-top:1px solid var(--line);height:46px;padding:0;font-size:16px;font-weight:400;color:var(--fg);text-align:left;vertical-align:middle}.mu tr:first-child>*{border:0;height:auto;padding:0 4px 8px;font-size:14px;line-height:1.25;color:var(--mut);vertical-align:bottom}.mu tr>:not(:first-child){text-align:center;width:33%}
 .mu .pl{display:inline-block;box-sizing:border-box;min-width:44px;border:0;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}`;
