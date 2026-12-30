@@ -36,7 +36,7 @@ const q=x=>el.querySelector(x),qa=x=>[...el.querySelectorAll(x)];
 this.p={all:q(".la"),body:qa(".lbd"),face:q(".lfc"),fur:q(".lfur"),ln:q(".lln"),tl:qa(".lt"),tip:q(".ltp"),ball:q(".lbl"),eye:q(".ley"),hp:q(".lhp"),arm:q(".larm"),fc:q(".lfp"),lid:q(".lld"),heart:q(".lhr"),f:qa(".lf"),dv:q(".ldv"),dv2:q(".ldv2"),z:qa(".lzz"),touch:q(".ltc")};
 this.back=this.m.ears.reduce((d,e)=>d.replace(e[0],e[1]),this.nap?this.c.face:this.c.shape);this.napLine=this.nap?this.p.ln.getAttribute("d").split("C")[0]:"";
 if(this.p.touch)this.touch()}
-draw(){const s=this.s,p=this.p,c=this.c,m=this.m,nap=this.nap,b=nap?.06:.012,sy=s.sy*(nap?1:1+b*s.breath),ox=s.ox||m.foot;
+draw(){if(root.querySelector(".fly"))return;/* she holds still while a game is carried to its group (motion.carry). Redrawing her used to repaint the whole page each time, so she also has a layer of her own (will-change in LION_CSS) */const s=this.s,p=this.p,c=this.c,m=this.m,nap=this.nap,b=nap?.06:.012,sy=s.sy*(nap?1:1+b*s.breath),ox=s.ox||m.foot;
 p.all.setAttribute("transform","translate("+ox+" 0) skewX("+s.k+") scale("+s.sx+" "+sy+") translate("+-ox+" 0)");
 if(p.dv2)p.dv2.setAttribute("opacity",Math.abs(s.sx-1)>.004?1:0);
 const td=mix(mix(c.tail,m.flick,s.tail),m.up,s.up);p.tl.forEach(t=>t.setAttribute("d",td));

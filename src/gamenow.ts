@@ -50,8 +50,8 @@ export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | n
   return { text, tag, odd: margin === null ? null : up || rout || short || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0 };
 }
 
-/** What a row needs to be placed. `want` = `lit` in src/gamelist.ts: what was tapped, or our pick when nobody has. `held` = tapped during this visit while it was on: true stays under Watch, false stays out of it. */
-export interface Placed<T> { g: T; now: Now | null; want: boolean; held?: boolean; /** a yes someone tapped: it stays until it is over */ yes: boolean; no: boolean; /** can't be watched in New York */ dark: boolean; /** how good a game it is to watch, from src/picks.ts */ score: number }
+/** What a row needs to be placed. `want` = `lit` in src/gamelist.ts: what was tapped, or our pick when nobody has. */
+export interface Placed<T> { g: T; now: Now | null; want: boolean; /** a yes someone tapped: it stays until it is over */ yes: boolean; no: boolean; /** can't be watched in New York */ dark: boolean; /** how good a game it is to watch, from src/picks.ts */ score: number }
 export interface Groups<T> { live: Placed<T>[]; later: Placed<T>[]; odd: Placed<T>[]; usual: Placed<T>[]; /** no saved margin to judge by */ rest: Placed<T>[]; also: Placed<T>[] }
 /** A game nobody asked for is offered only if it is worth it by itself; one close at the end always is. At most this many at once. */
 const WORTH = 35, OFFERS = 2;
@@ -62,8 +62,8 @@ const WORTH = 35, OFFERS = 2;
  */
 export function groupsOf<T extends Pick<LiveGame, "id" | "state" | "start">>(all: Placed<T>[]): Groups<T> {
   const l = [...all].sort((a, b) => a.g.start.localeCompare(b.g.start) || a.g.id.localeCompare(b.g.id)), on = l.filter((x) => x.g.state === "in"), pre = l.filter((x) => x.g.state === "pre");
-  const mine = on.filter((x) => x.held ?? (x.yes || (x.want && !x.dark)));
-  const offers = on.filter((x) => !mine.includes(x) && x.held !== false && !x.no && !x.dark && (x.now?.hot === 2 || (x.now?.hot === 1 && x.score >= WORTH))).sort((a, b) => b.now!.hot - a.now!.hot || b.score - a.score).slice(0, OFFERS);
+  const mine = on.filter((x) => x.yes || (x.want && !x.dark));
+  const offers = on.filter((x) => !mine.includes(x) && !x.no && !x.dark && (x.now?.hot === 2 || (x.now?.hot === 1 && x.score >= WORTH))).sort((a, b) => b.now!.hot - a.now!.hot || b.score - a.score).slice(0, OFFERS);
   const live = on.filter((x) => mine.includes(x) || offers.includes(x)), left = [...on.filter((x) => !live.includes(x)), ...l.filter((x) => x.g.state === "post")], is = (v: boolean | null) => left.filter((x) => (x.now?.odd ?? null) === v);
   return { live, later: pre.filter((x) => x.want), odd: is(true), usual: is(false), rest: is(null), also: pre.filter((x) => !x.want) };
 }
@@ -71,8 +71,9 @@ export function groupsOf<T extends Pick<LiveGame, "id" | "state" | "start">>(all
  * The games nobody asked for, as home lists them under Watch (Daston's pick "2. Watch, then also on now", Dec 29 2026): on now, with a close 4th quarter first and then the unexpected; and finished, the unexpected first.
  * They used to be split over the page by unexpected and expected, so a game on now could sit below one that was over.
  */
+export const firstOf = ({ g, now }: Pick<Placed<Pick<LiveGame, "state" | "home" | "away" | "detail">>, "g" | "now">) => (g.state === "in" && /4th|OT/.test(g.detail) && Math.abs(g.home.score - g.away.score) <= 5 ? 0 : now?.odd ? 1 : 2);
 export function alsoOf<T extends Pick<LiveGame, "id" | "state" | "start" | "home" | "away" | "detail">>(s: Groups<T>): { now: Placed<T>[]; done: Placed<T>[] } {
-  const l = [...s.odd, ...s.usual, ...s.rest], first = ({ g, now }: Placed<T>) => (g.state === "in" && /4th|OT/.test(g.detail) && Math.abs(g.home.score - g.away.score) <= 5 ? 0 : now?.odd ? 1 : 2);
-  const of = (state: LiveGame["state"]) => l.filter((x) => x.g.state === state).sort((a, b) => first(a) - first(b)); // a stable sort: tip order inside each
+  const l = [...s.odd, ...s.usual, ...s.rest];
+  const of = (state: LiveGame["state"]) => l.filter((x) => x.g.state === state).sort((a, b) => firstOf(a) - firstOf(b)); // a stable sort: tip order inside each
   return { now: of("in"), done: of("post") };
 }

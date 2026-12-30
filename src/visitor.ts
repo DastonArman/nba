@@ -196,7 +196,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const live = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), visitor: true };
   const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
   const corner = p ? (h: string) => h : (h: string) => cornered(h, !!g.person); // the parts of home that renew themselves keep the button
-  if (path === "/api/live/board") return frag(corner(await boardFragment(env, who, who && url.searchParams.get("keep"), fetch, new Date(), url.searchParams.get("day"))));
+  if (path === "/api/live/board") return frag(corner(await boardFragment(env, who, fetch, new Date(), url.searchParams.get("day"))));
   if (path === "/api/live/week") return Response.json(Object.fromEntries(Object.entries(await weekBoards(env, who)).map(([k, h]) => [k, corner(h)])), { headers: { "cache-control": "no-store" } });
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true, await faceButton(req, env, url));

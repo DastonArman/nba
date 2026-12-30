@@ -4,7 +4,7 @@
  *   node scripts/tap-check.mjs page.html [more.html | http://localhost:8787/games ...]
  *   node scripts/tap-check.mjs --self   proves it still catches a list that jumps, a button that grows and a bar that covers the button (scripts/fixtures/tap-shift.html)
  * Each control is tapped twice on the same point, once mid-screen and once as low on the screen as it can be tapped, where a bar that appears would cover it.
- * An on/off button: nothing on the page may move, and the second tap must undo the first. A "show more" or a switch between views changes what is below it, so there only the control
+ * An on/off button: nothing on the page may move, and the second tap must undo the first. The ball of a game on home carries its game to another group (his pick, Dec 30 2026), so there only the second tap counts: right after, in the same spot, it must put everything back where it was. A "show more" or a switch between views changes what is below it, so there only the control
  * and what is above it must stay. A button that does one thing and goes away ("Go deeper") has nothing to undo. Skipped: the "12s ago" clock, links, disabled buttons, buttons that send a form, and ones that open the slide-up card, which covers the page on purpose.
  */
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ import { launch, open as visit } from "./browser.mjs";
 const setup = () => {
   const label = (e) => (e.getAttribute("aria-label") || e.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40) || e.outerHTML.slice(0, 40);
   const list = () => [...document.querySelectorAll("button,summary,[role=button]")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.disabled && !e.closest("dialog,[role=dialog]") && !e.matches("[aria-haspopup=dialog]") && !(e.type === "submit" && e.form));
-  const kind = (e) => (e.matches("summary") || e.hasAttribute("aria-expanded") ? "more" : e.hasAttribute("aria-pressed") && [...e.parentElement.querySelectorAll(":scope>[aria-pressed]")].some((x) => x.getAttribute("aria-pressed") === "true") ? "switch" : e.hasAttribute("aria-pressed") ? "toggle" : "switch");
+  const kind = (e) => (e.closest("[data-on]") && e.matches("[data-tap]") ? "carry" : e.matches("summary") || e.hasAttribute("aria-expanded") ? "more" : e.hasAttribute("aria-pressed") && [...e.parentElement.querySelectorAll(":scope>[aria-pressed]")].some((x) => x.getAttribute("aria-pressed") === "true") ? "switch" : e.hasAttribute("aria-pressed") ? "toggle" : "switch");
   const state = (e) => (e.matches("summary") ? String(e.parentElement.open) : e.getAttribute("aria-expanded") ?? e.getAttribute("aria-pressed") ?? "");
   const where = () => { const m = new Map(); for (const e of document.body.querySelectorAll("*")) { if ((e.closest("svg,script,style") && !e.matches("svg")) || e.closest(".ago")) continue; const r = e.getBoundingClientRect(); if (r.width && r.height) m.set(e, { x: r.x, y: r.y, w: r.width, h: r.height }); } return m; };
   let before; window.__tap = {
@@ -53,8 +53,8 @@ const jobs = [320, 390].flatMap((width) => pages.map((p) => [width, p])), check 
     const c = await page.evaluate((i) => __tap.info(i), i); if (!c) continue; if (!(await page.evaluate(([i, low]) => __tap.place(i, low), [i, low]))) continue; await page.waitForTimeout(50); // a bar that answers the scroll is there before the tap, so it is not the tap that moved it
     const at = await page.evaluate(([i, low]) => __tap.place(i, low), [i, low]); if (!at) continue;
     const say = (what) => { const k = `${p.split("/").pop()}: ${c.kind} "${c.label}": ${what}`; found.set(k, (found.get(k) ?? new Set()).add(`${width}${low ? " low" : ""}`)); };
-    taps++; await page.mouse.click(at.x, at.y); await page.waitForTimeout(60); let bad = await page.evaluate(([a, p]) => __tap.moved(a, p), [c.kind === "toggle", at]); bad.forEach(say);
-    if (c.kind !== "switch") { await page.mouse.click(at.x, at.y); await page.waitForTimeout(60); const s = await page.evaluate(() => __tap.state()); if (s !== c.state) { say("a second tap in the same spot does not undo it"); bad = ["x"]; } else (await page.evaluate(([a, p]) => __tap.moved(a, p), [c.kind === "toggle", at])).forEach((x) => say(`after undoing, ${x}`)); }
+    taps++; await page.mouse.click(at.x, at.y); await page.waitForTimeout(60); let bad = c.kind === "carry" ? [] : await page.evaluate(([a, p]) => __tap.moved(a, p), [c.kind === "toggle", at]); bad.forEach(say);
+    if (c.kind !== "switch") { await page.mouse.click(at.x, at.y); await page.waitForTimeout(60); const s = await page.evaluate(() => __tap.state()); if (s !== c.state) { say("a second tap in the same spot does not undo it"); bad = ["x"]; } else (await page.evaluate(([a, p]) => __tap.moved(a, p), [c.kind !== "more", at])).forEach((x) => say(`after undoing, ${x}`)); }
     if (bad.length || c.kind === "switch" || page.url() !== url) await open();
   }
   await page.close();

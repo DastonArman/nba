@@ -31,7 +31,7 @@ const main = async () => {
 
   /* ---- which nights ---- */
   const w = world(), { env } = w; ok(!(await weekTick(env, later(1))) && await weekTick(env, noon), "every ten minutes");
-  const see = (who: string | null, night: string | null = null) => boardFragment(env, who, null, net, noon, night), home = await see("daston"), s = strip(home);
+  const see = (who: string | null, night: string | null = null) => boardFragment(env, who, net, noon, night), home = await see("daston"), s = strip(home);
   ok(s.length === 7 && s[0].day === "1229" && s[0].on && s.filter((x) => x.on).length === 1 && s[6].day === "0104", "seven days, starting with today", s);
   const free = s.filter((x) => x.ball).map((x) => x.day); ok(free.length >= 1 && free.length <= MOST && free.includes("1231") && !free.includes("0104"), "some nights have a ball, never most of a week", free); console.log("nights to keep free:", free.join(" "));
   const g = (id: string, score: number) => ({ g: { id, tv: ["ESPN"], home: { id: "1" }, away: { id: "2" } } as any, p: [id, { score, pick: true }] as any }), N = (...l: any[]) => ({ games: l.map((x) => x.g), picks: new Map(l.map((x) => x.p)) as any });
@@ -65,10 +65,10 @@ const main = async () => {
     ok(pressed(await see(sam), tonight) !== was && pressed(await later(sam), small) && balls(await see(sam)).split(",").includes("0104"), "a friend's own marks are still there when the page opens again, on every night");
     ok([await see("daston"), await later("daston")].map(rows).join() === ours, "and change nothing on theirs"); for (const [w, id] of [["daston", tonight], ["deanna", small], [sam, tonight], [sam, small]]) await tapGame(env, w, id, 0, net, noon); }
   { // one list for the two of them (Daston, Dec 29 2026: "How can I make it shared and live between us"): each one's tap is on the other's next refresh, with the name, and never on a visitor's
-    const day = F.nights.find((n: any) => n.games.some((g: any) => g.id === small)).night, row = async (who: string | null) => (await boardFragment(env, who, null, net, noon, day)).match(new RegExp(`data-g="${small}"[^>]*`))?.[0] ?? "";
-    const before = await boardFragment(env, null, null, net, noon, day); await tapGame(env, "deanna", small, 1, net, noon);
+    const day = F.nights.find((n: any) => n.games.some((g: any) => g.id === small)).night, row = async (who: string | null) => (await boardFragment(env, who, net, noon, day)).match(new RegExp(`data-g="${small}"[^>]*`))?.[0] ?? "";
+    const before = await boardFragment(env, null, net, noon, day); await tapGame(env, "deanna", small, 1, net, noon);
     ok(/data-v="0" data-me="Daston" data-x="1" data-by="Deanna"/.test(await row("daston")), "what Deanna marks, Daston sees", await row("daston")); await tapGame(env, "deanna", small, 0, net, noon); await tapGame(env, "daston", small, 1, net, noon);
-    ok(/data-v="0" data-me="Deanna" data-x="1" data-by="Daston"/.test(await row("deanna")), "what Daston marks, Deanna sees", await row("deanna")); ok(await boardFragment(env, null, null, net, noon, day) === before, "a visitor's list doesn't change"); await tapGame(env, "daston", small, 0, net, noon);
+    ok(/data-v="0" data-me="Deanna" data-x="1" data-by="Daston"/.test(await row("deanna")), "what Daston marks, Deanna sees", await row("deanna")); ok(await boardFragment(env, null, net, noon, day) === before, "a visitor's list doesn't change"); await tapGame(env, "daston", small, 0, net, noon);
     ok(/data-x="0" data-by=""/.test(await row("deanna")), "taken back for one, gone for the other"); }
   const no = await tapGame(env, "daston", "401999999", 1, net, noon); ok("error" in no && no.status === 404, "a made-up game is refused", no);
   const seen = (v: number) => ({ night: "20270101", tips: new Map([["z", "2027-01-02T00:00Z"]]), seen: [{ id: "z", parts: { good: v, close: 0, stars: 0, follow: 0, tv: 0 }, late: false, pick: false }] }), kept = () => JSON.parse((w.db.prepare("SELECT games FROM tap_nights WHERE night='20270101'").get() as any).games)[0].parts.good;
@@ -82,17 +82,17 @@ const main = async () => {
     ok(pastNights(w(["20261228"], "20261229"), "20261230").join() === "20261228,20261229", "just after 6 AM last night counts already"); ok(!/class="p"/.test(weekStrip(w(), "20261230", "20261230", null)), "saved before there was a past: the row as it was"); }
 
   /* ---- when something is missing ---- */
-  const bare = world(); ok(!/class="ds"/.test(await boardFragment(bare.env, "daston", null, net, noon)), "nothing worked out yet: home as before"); ok(JSON.stringify(await weekBoards(bare.env, null, net, noon)) === "{}", "and no later nights");
-  ok(!/class="ds"/.test(await boardFragment(env, "daston", null, net, later(60 * 5))), "an old week is not shown"); bare.db.exec("DELETE FROM kb_report WHERE key='stars:now'"); ok(!(await weekTick(bare.env, noon)), "no star list, no week");
-  const off = world(); off.put("games:week", { at: noon.toISOString(), nights: F.nights.map((x: any, i: number) => (i === 1 ? { ...x, games: [] } : x)) }); await weekTick(off.env, noon); const e = await boardFragment(off.env, "daston", null, net, noon, "20261230"); ok(/No games/.test(e) && strip(e).length === 7 && !strip(e)[1].ball, "a night without games says so");
+  const bare = world(); ok(!/class="ds"/.test(await boardFragment(bare.env, "daston", net, noon)), "nothing worked out yet: home as before"); ok(JSON.stringify(await weekBoards(bare.env, null, net, noon)) === "{}", "and no later nights");
+  ok(!/class="ds"/.test(await boardFragment(env, "daston", net, later(60 * 5))), "an old week is not shown"); bare.db.exec("DELETE FROM kb_report WHERE key='stars:now'"); ok(!(await weekTick(bare.env, noon)), "no star list, no week");
+  const off = world(); off.put("games:week", { at: noon.toISOString(), nights: F.nights.map((x: any, i: number) => (i === 1 ? { ...x, games: [] } : x)) }); await weekTick(off.env, noon); const e = await boardFragment(off.env, "daston", net, noon, "20261230"); ok(/No games/.test(e) && strip(e).length === 7 && !strip(e)[1].ball, "a night without games says so");
   const t = world(); let asked = 0; await nextTick(t.env, new Date("2026-12-29T23:21:00Z"), (async (u: any) => (asked++, net(u))) as any); const got = JSON.parse((t.db.prepare("SELECT value FROM kb_report WHERE key='games:week'").get() as any).value); ok(asked === 8 && got.nights.length === 8 && got.nights[0].games.length === 9 && got.nights[1].games.some((x: any) => x.tv.length), "the week comes from the same eight reads as each team's next game", asked);
   /* ---- the last game is over, 1:36 AM: still tonight, tomorrow a tap away ---- */
   { const o = world(), late = new Date("2026-12-30T06:36:00Z"), end = (async (u: any) => { const d = /dates=(\d+)/.exec(String(u))?.[1]; return Response.json({ events: (F.nights.find((x: any) => x.night === d)?.games ?? []).map((x: any) => ev(x, d === "20261229" ? "post" : "pre")) }); }) as typeof fetch;
     o.put("games:week", { at: late.toISOString(), nights: F.nights }); o.put("stars:now", { at: late.toISOString(), report: late.toISOString(), teams: F.stars }); o.put("teams:now", { v: 2, at: late.toISOString(), season: "2026-27", teams: F.teams }); await weekTick(o.env, late);
-    const h = await boardFragment(o.env, "daston", null, end, late), t = await boardFragment(o.env, "daston", null, end, late, "20261230"), all = await weekBoards(o.env, "daston", end, late);
+    const h = await boardFragment(o.env, "daston", end, late), t = await boardFragment(o.env, "daston", end, late, "20261230"), all = await weekBoards(o.env, "daston", end, late);
     ok(/data-night="20261229"/.test(h) && strip(h)[0].day === "1229" && strip(h)[0].on && strip(h)[1].day === "1230", "home and its row of days stay on tonight", strip(h));
     ok(/data-ahead/.test(t) && (t.match(/href="\/game\//g) ?? []).length === F.nights[1].games.length && !/href="\/game\//.test(all["20261231"]), "tomorrow's games open their pages, the day after's don't");
-    const day = new Date("2026-12-30T11:06:00Z"); o.put("stars:now", { at: day.toISOString(), report: day.toISOString(), teams: F.stars }); o.put("teams:now", { v: 2, at: day.toISOString(), season: "2026-27", teams: F.teams }); await weekTick(o.env, day); const m = await boardFragment(o.env, "daston", null, end, day); ok(/data-night="20261230"/.test(m) && !/data-ahead/.test(m) && strip(m)[0].day === "1230", "at 6 AM it moves on", strip(m)); }
+    const day = new Date("2026-12-30T11:06:00Z"); o.put("stars:now", { at: day.toISOString(), report: day.toISOString(), teams: F.stars }); o.put("teams:now", { v: 2, at: day.toISOString(), season: "2026-27", teams: F.teams }); await weekTick(o.env, day); const m = await boardFragment(o.env, "daston", end, day); ok(/data-night="20261230"/.test(m) && !/data-ahead/.test(m) && strip(m)[0].day === "1230", "at 6 AM it moves on", strip(m)); }
   console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
 };
 main();

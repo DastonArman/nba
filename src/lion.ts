@@ -104,6 +104,6 @@ export const lionBall = (left: string, top: string) => `<svg class="lb" style="l
 export const lionMark = `<svg class="mb" viewBox="-54 -54 108 108" width="27" height="27" fill="none" aria-hidden="true">${ballAt(0, 0, 0)}</svg>`;
 
 export const LION_CSS = `.lh{position:relative;height:60px;margin-top:22px}.lh h2.gh{position:absolute;left:0;bottom:12px;margin:0;min-height:0;line-height:1.5}.lion{position:absolute;right:0;bottom:0;overflow:visible;pointer-events:none}.lh:before,.lz:before,.lz:after{content:"";position:absolute;bottom:calc(var(--fl) - .95px);height:1.9px;background:${INK}}.lh:before{left:0;right:var(--cw);transform-origin:left}.lh.draw:before{transform:scaleX(0)}.lh.draw.go:before{transform:none;transition:transform .33s ease-in}
-.lh,.lz{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.lion{touch-action:manipulation;-webkit-tap-highlight-color:transparent}.lion text{font-family:inherit}.lion .ltc.on{pointer-events:all;cursor:pointer}
+.lh,.lz{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.lion{will-change:transform;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.lion text{font-family:inherit}.lion .ltc.on{pointer-events:all;cursor:pointer}
 .lz{position:relative;height:190px;margin:12px 0 0}.lz .lion{right:auto;left:50%;transform:translateX(-50%)}.lz:before,.lz:after{width:calc(50% - var(--cw)/2 + 18px)}.lz:before{left:-18px}.lz:after{right:-18px}
 .lb{position:absolute;width:17px;height:17px;margin:-8.5px}`;
