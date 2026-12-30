@@ -373,7 +373,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const gm = url.pathname.match(/^\/game\/(\d{6,12})$/);
     if (gm) return gamePage(env, gm[1], liveOpts);
     const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
-    if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.id, url.searchParams.get("keep"), fetch, new Date(), url.searchParams.get("day")));
+    if (url.pathname === "/api/live/board") return frag(await boardFragment(env, user.id, fetch, new Date(), url.searchParams.get("day")));
     if (url.pathname === "/api/live/week") return Response.json(await weekBoards(env, user.id), { headers: { "cache-control": "no-store" } });
     const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
     if (lg) { ctx.waitUntil(sawGame(env, user.id, lg[1]).catch(caught("alerts: game open"))); return frag(await gameFragment(env, lg[1], liveOpts)); }

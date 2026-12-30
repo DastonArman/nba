@@ -191,8 +191,9 @@ const tests = {
       await again(); await p.waitForTimeout(150); ok(!await busy(), `${how}nothing moves when nothing changed`);
       // a tap on an empty ball, and the one that takes it back
       const b = p.locator("#live [data-tap][aria-pressed=false]").first(), g = await b.evaluate((e) => e.closest(".vt").dataset.g), same = p.locator(`#live [data-g="${g}"] [data-tap]`), was = await spots();
-      await b.click(); ok(!!await busy() === motion, `${how}the ball ${motion ? "pops" : "just turns orange"}`); ok(was === await spots(), `${how}and nothing else moves`); ok(await soon(async () => !await busy() && !await p.locator(".spark").count()), `${how}once`); await p.waitForTimeout(400); ok(!await busy(), `${how}and it stays over`);
-      await same.click(); ok(!await busy() && await same.getAttribute("aria-pressed") === "false", `${how}the same spot takes it back, quietly`);
+      const quiet = async () => !await busy() && !await p.locator(".spark,.fly").count(), under = () => p.evaluate((g) => document.querySelector(`#live [data-g="${g}"]`).matches(".wa"), g);
+      await b.click(); ok(!!await busy() === motion, `${how}the game ${motion ? "is carried to Watch" : "is under Watch, with nothing moving"}`); ok(await under() && await soon(quiet), `${how}once, and nothing is left behind`); await p.waitForTimeout(400); ok(!await busy(), `${how}and it stays over`);
+      await same.click(); ok(await same.getAttribute("aria-pressed") === "false" && await soon(quiet) && was === await spots(), `${how}a second tap puts everything back where it was`);
       // a basket
       await p.waitForTimeout(1600); const id = await p.evaluate(() => { const s = document.querySelector('#live .ongame:has(a[href="/game/401900101"]) strong:not(.lo)'), id = /\d+$/.exec(document.querySelector("#live .ongame .rowgo").href)[0]; s.textContent = "103"; return id; });
       const top = p.locator('#live .ongame:has(a[href="/game/401900101"]) strong:not(.lo)'), place = await top.boundingBox(), rolled = () => p.evaluate(() => window.rolled);
@@ -242,7 +243,7 @@ const tests = {
     await p.reload(); ok(await t.at("/ask"), "a reload stays on the page"); await p.goBack(); ok(await t.at("/news") && await p.isVisible(".fl"), "back still works after a reload"); await t.done();
   },
   async "a game and back to the same place"() {
-    const t = await visit(), { p } = t; await p.evaluate(() => scrollTo(0, 300)); const y = await t.y(), g = p.locator('main a[href^="/game/"]').nth(6), href = await g.getAttribute("href");
+    const t = await visit(), { p } = t; const g = p.locator('main a[href^="/game/"]').nth(6); await g.evaluate((e) => e.scrollIntoView({ block: "center" })); const y = await t.y(), href = await g.getAttribute("href");
     hits = []; await g.dispatchEvent("pointerdown"); await p.waitForTimeout(100); ok(!hits.some((h) => h.startsWith("/game/")), "touching a game while scrolling opens nothing");
     await g.click(); ok(await t.at(href) && await t.same() && await t.y() === 0, "a game opens at its top without a reload"); ok(hits.filter((h) => h === href).length === 1, "and is asked for once");
     await p.click("main .back"); ok(await t.at("/") && Math.abs(await t.y() - y) < 60 && await t.same(), "its back arrow returns to the same spot", `${await t.y()} not ${y}`);
@@ -274,16 +275,24 @@ const tests = {
     await p.locator(".slim .back").click(); await p.waitForFunction(() => location.pathname === "/player/5041939"); await p.waitForTimeout(300); ok(await t.same() && (await bar()).startsWith("hidden"), "the arrow in the bar goes back to him", await bar());
     await t.tab("News"); await t.at("/news"); await p.waitForTimeout(300); ok(await bar() === "" && await clock() !== blue, "no name bar and no team color left on the next page", await clock()); await t.done();
   },
+  /** A tap on a ball carries the game to its group, at once and also when an update from the server doesn't know about it yet (his pick "2. Set down", Dec 30 2026). */
+  async "marking games in the morning"() {
+    const t = await visit(), { p } = t, S = () => p.evaluate(() => { const l = [...document.querySelectorAll("#live [data-g]")], k = l.map((r) => +(r.matches(".lit") ? r.dataset.on : r.dataset.off)); return { lit: l.filter((r) => r.matches(".lit")).map((r) => r.dataset.g), all: l.map((r) => r.dataset.g).join(), right: k.every((x, i) => !i || k[i - 1] < x) && l.every((r) => r.matches(".wa") === r.matches(".lit")), heads: [...document.querySelectorAll("#live [data-head]")].map((h) => `${h.textContent}${l.filter((r) => h.compareDocumentPosition(r) & 4).length}`).join(), cats: document.querySelectorAll("#live .lh").length, y: scrollY }; });
+    const settled = () => p.waitForFunction(() => !document.querySelector("#live .fly,#live .spark") && document.getAnimations().every((a) => a.id !== "carry")), was = await S(), tap = (g) => p.evaluate((g) => document.querySelector(`#live [data-g="${g}"] [data-tap]`).click(), g);
+    ok(was.right && was.lit.length && was.heads.startsWith("Worth watching"), "the good games come first", JSON.stringify(was)); ok(!await p.isVisible("#yp"), "no bar over the tabs");
+    const off = was.lit[0], on = was.all.split(",").at(-1); await tap(off); await tap(on); let s = await S(); ok(s.right && !s.lit.includes(off) && s.lit.includes(on) && s.y === was.y, "one off and one on: both are in their group at once, and the page doesn't scroll", JSON.stringify(s));
+    hits = []; await p.evaluate(() => { document.querySelector("#live > *").dataset.mark = 1; dispatchEvent(new Event("online")); }); await p.waitForFunction(() => !document.querySelector("#live [data-mark]"), null, { timeout: 5000 }); const s2 = await S(); ok(s2.all === s.all && s2.right && s2.heads === s.heads, "an update that doesn't know yet leaves them there", JSON.stringify(s2));
+    await tap(on); await tap(off); await settled(); s = await S(); ok(s.all === was.all && s.heads === was.heads, "tapped back, the page is as it was", JSON.stringify(s));
+    for (const g of was.lit) await tap(g); s = await S(); ok(s.heads.startsWith("Nothing big today") && !s.heads.includes("Also") && s.cats === 1 && s.right, "with the last one off she sleeps over the whole list", s.heads); for (const g of was.all.split(",")) await tap(g); s = await S(); ok(s.lit.length === s.all.split(",").length && !s.heads.includes("Also") && s.cats === 1 && s.right, "all of them on, one tap after the other: one group", s.heads);
+    await settled(); ok(await p.evaluate(() => !document.querySelector("#live .spark,.fly")), "and nothing is left behind"); await t.done();
+  },
   async "home during games, and the two graphs on a game's page"() {
     const home = P["/"]; P["/"] = file("homelive");
     try {
-      const t = await visit(), { p } = t, keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), b = p.locator('.pre.wa.lit [data-tap]').first(), id = await b.evaluate((x) => x.closest("[data-g]").dataset.g);
-      ok(await keep() === "", "nothing is held in place before a tap"); await b.click(); ok(await keep() === `${id}:1`, "a tapped game is held in its group while the page is open", await keep());
-      const on = p.locator('.ongame.wa:not(.fin,.pre) [data-tap]').first(), oid = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await on.click(); ok(await keep() === `${id}:1,${oid}:3`, "and so is one already being played", await keep());
-      await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await keep() === "", "and sorted again on the next visit", await keep());
-      { // marked far down, then back at the top to look for it (his recording, Dec 29 2026): it is sorted again then, and not before
-        const low = p.locator('.ongame:not(.wa,.fin,.pre) [data-tap]').last(), lid = await low.evaluate((x) => x.closest("[data-g]").dataset.g); await low.evaluate((x) => x.scrollIntoView({ block: "center" })); await low.click(); await p.waitForTimeout(1600); ok(await keep() === `${lid}:2`, "a game marked down the page stays put while it is on the screen", await keep());
-        hits = []; await p.evaluate(() => scrollTo(0, 0)); ok(await soon(async () => await keep() === "" && hits.includes("/api/live/board")), "back at the top it is sorted again, at once", `${await keep()} ${hits.join()}`); }
+      const t = await visit(), { p } = t, wa = (g) => p.evaluate((g) => document.querySelector(`[data-g="${g}"]`).matches(".wa"), g), first = (q) => p.locator(q).first().evaluate((x) => x.dataset.g), tap = (g) => p.locator(`[data-g="${g}"] [data-tap]`).click(), right = () => p.evaluate(() => { const k = [...document.querySelectorAll("#live [data-on]")].map((r) => +(r.matches(".lit") ? r.dataset.on : r.dataset.off)); return k.every((x, i) => !i || k[i - 1] < x); });
+      const later = await first(".pre.wa.lit"), low = await p.locator(".ongame:not(.wa,.fin,.pre)").last().evaluate((x) => x.dataset.g); await tap(later); ok(!await wa(later) && await right(), "a game turned off leaves Watch at once");
+      await p.waitForTimeout(800); await tap(low); ok(await wa(low) && await right(), "a game on now, marked far down the page, is under Watch at once: he scrolled up to look for it and it wasn't there (his recording, Dec 29 2026)");
+      await p.waitForTimeout(1600); hits = []; await p.evaluate(() => scrollTo(0, 0));
       await p.evaluate(() => { const l = document.getElementById("live"); l.firstElementChild.dataset.mark = 1; dispatchEvent(new Event("scroll")); dispatchEvent(new Event("online")); }); await p.waitForTimeout(600); ok(await p.evaluate(() => !!document.querySelector("#live [data-mark]")), "an update waits while a thumb is moving the page");
       await p.waitForFunction(() => !document.querySelector("#live [data-mark]"), null, { timeout: 4000 }); ok(true, "and comes right after");
       await p.locator('main a[href^="/game/"]').last().evaluate((a) => a.click()); await p.waitForFunction(() => location.pathname.startsWith("/game/")); await p.waitForTimeout(150);
