@@ -143,6 +143,8 @@ export const LIST_CSS = `#live:has([data-begun])~.last{display:none}.lnh{font-si
 ${MARK_CSS}${DUO_CSS}.tap button{min-height:0;background:none;color:var(--mut);border-radius:12px}
 .fin .tap button:not(.hit,.was){visibility:hidden}
 .yp{box-sizing:border-box;height:46px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;position:sticky;bottom:calc(var(--dock) + env(safe-area-inset-bottom));z-index:4;margin:0 -18px;padding:0 18px;background:#fff;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--mut)}.yp>*{white-space:nowrap;overflow-x:auto;scrollbar-width:none}.yp>.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}.yp b{color:var(--fg);font-weight:600}
+/* every heading sits on the line Watch has, with or without Lion (Daston, Dec 29 2026: "I don't like lack of horizontal line separating visually like the main Lion one for Watch") */
+#days h2.gh:not(.lh>*,.bf>*){min-height:0;margin:30px 0 8px;padding-bottom:3px;line-height:1.5;border-bottom:1.9px solid var(--fg)}
 .ongame{position:relative;border-top:1px solid var(--line)}.gh+.ongame,.lh+.ongame{border-top:0}.ongame .tap{position:absolute;right:0;top:14px}.wc{padding:10px 0 11px}
 .tl{display:block;margin-bottom:3px;font-size:14px;line-height:1.4;color:var(--mut)}.tl :is(b,time,em){font-style:normal;font-weight:600;color:var(--fg);margin-right:4px}:is(.vt,.vm) .tl{padding-right:52px}:is(.vt,.vm) .wc .pt{padding-right:44px}
 @media(min-width:351px){.ongame .duo .pt{grid-template-columns:126px minmax(0,1fr);gap:10px}}
