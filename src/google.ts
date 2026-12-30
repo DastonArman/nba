@@ -11,6 +11,7 @@ import { beginLink, finishLink, homeSignIn } from "./homelink";
 import type { Env } from "./ingest";
 import { once } from "./once";
 import { accountsOn, enter, linkId } from "./people";
+import { readSigned, unB64 } from "./signed";
 import { esc, page } from "./ui";
 
 export type GEnv = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
@@ -37,7 +38,6 @@ const table = (env: Env) => once(env.DB, "signin_starts", () => env.DB.batch([
 /** Only a place on this site: a path, never another address. */
 export const backTo = (s: unknown) => { const p = String(s ?? ""); return /^\/(?![/\\])[\w\-./]{0,80}$/.test(p) && !/^\/(?:auth|login|logout|join|oauth|api)\b/.test(p) ? p : "/"; };
 const b64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 /** One press of the button, or with `link` one of the two of them linking their own account after proving it's them: where to send the browser, and the cookie that ties the way back to it. Null = too many from this network. */
 export async function start(req: Request, env: GEnv, url: URL, o: { back?: unknown; kind?: unknown }, link?: { who: string; proof: Proof }): Promise<{ to: string; cookie: string } | null> {
@@ -53,13 +53,7 @@ export async function start(req: Request, env: GEnv, url: URL, o: { back?: unkno
 
 /** Google's note of who this is, checked in full. Throws on anything that isn't right. */
 export async function readNote(note: string, want: { aud: string; nonce: string }, fetcher: typeof fetch = fetch, t = now()): Promise<{ sub: string; name: string }> {
-  const [h, p, s, more] = note.split("."); if (!s || more !== undefined) throw new Error("not a signed note");
-  const text = (x: string) => JSON.parse(new TextDecoder().decode(bytes(x))), head = text(h) as { alg?: string; kid?: string }, c = text(p) as Record<string, unknown>;
-  if (head.alg !== "RS256" || !head.kid) throw new Error("signed in a way Google doesn't use");
-  const r = await fetcher(KEYS, { signal: AbortSignal.timeout(10_000) }); if (!r.ok) throw new Error(`Google's keys: ${r.status}`);
-  const jwk = ((await r.json()) as { keys?: (JsonWebKey & { kid?: string })[] }).keys?.find((k) => k.kid === head.kid && k.kty === "RSA"); if (!jwk) throw new Error("signed with a key that isn't Google's");
-  const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e }, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-  if (!(await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, bytes(s), new TextEncoder().encode(`${h}.${p}`)))) throw new Error("the signature is wrong");
+  const c = await readSigned(note, KEYS, fetcher);
   if (!ISSUERS.includes(String(c.iss))) throw new Error("not from Google");
   if (c.aud !== want.aud || (c.azp !== undefined && c.azp !== want.aud)) throw new Error("meant for another site");
   if (!(Number(c.exp) > t - 60) || !(Number(c.iat) < t + 300)) throw new Error("too old, or from the future");
@@ -79,7 +73,7 @@ export async function callback(req: Request, env: GEnv, url: URL, fetcher: typeo
   if (!safeEqual(url.searchParams.get("state") ?? "", s.state) || !code || code.length > 2048) return failed;
   let who: { sub: string; name: string };
   try {
-    if (standIn(env, url)) who = JSON.parse(new TextDecoder().decode(bytes(code)));
+    if (standIn(env, url)) who = JSON.parse(new TextDecoder().decode(unB64(code)));
     else {
       const r = await fetcher(TOKEN, { method: "POST", signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID!, client_secret: env.GOOGLE_CLIENT_SECRET!, redirect_uri: url.origin + CALLBACK, grant_type: "authorization_code", code_verifier: s.verifier }) });
       const j = (await r.json().catch(() => ({}))) as { id_token?: string; error?: string };
