@@ -16,17 +16,19 @@ import { FLOOR_V, floorOf, packFloor, unpackFloor, type Stretch } from "./floor"
 import { seasonOf } from "./live";
 import { once } from "./once";
 import { unpack } from "../stats/src/plays";
+import { loadOf } from "../stats/src/seasonmarks";
 
 const KEY = "pairs:latest", STATE = "pairs:state";
 /** Raise when what is saved changes. */
-export const PAIRS_V = 3;
+export const PAIRS_V = 4;
 const PER_RUN = 40, STARS = 4, MIN_GAMES = 12;
 /** Possessions in the smaller half before a player's numbers count, and in a case before a team's place does. */
 export const ENOUGH = 400, TEAM_ENOUGH = 600;
 /** The same for his teammates' shots, and how far a share of 100 shots must move after the pull to be shown: it then had the same sign in another half of games 79% of the time (fable-check.md). */
 const HELP_ENOUGH = 600, HELP_REAL = 1.5;
 
-export const LINE = ["pts", "fga", "fta", "ast"] as const;
+/** All per 75 possessions but `load`, his offensive load (`loadOf` in stats/src/seasonmarks.ts), a share in percent. */
+export const LINE = ["pts", "load", "fga", "fta", "ast"] as const;
 export type Stat = (typeof LINE)[number];
 export type Per75 = Record<Stat, number>;
 
@@ -74,7 +76,8 @@ export function stay(spans: Spans, season: string, espn: string, team: string): 
 }
 const zero = () => ({ sec: 0, n: 0, pts: 0, dn: 0, dpts: 0 }), add = (t: ReturnType<typeof zero>, r: Stretch) => { t.sec += r.sec; t.n += r.n; t.pts += r.pts; t.dn += r.dn; t.dpts += r.dpts; };
 const ptsOf = (d: number[]) => 3 * d[1] + 2 * (d[3] + d[5]) + d[7];
-const per75 = (d: number[], n: number): Per75 => { const x = 75 / Math.max(1, n); return { pts: ptsOf(d) * x, fga: (d[0] + d[2] + d[4]) * x, fta: d[6] * x, ast: d[10] * x }; };
+/** `tp`: his 3P% with and without the other man together. Load counts how much of a threat his three is, and how many go in on one side is luck. */
+const per75 = (d: number[], n: number, tp: number): Per75 => { const x = 75 / Math.max(1, n); return { load: loadOf({ OffPoss: Math.max(1, n), Points: ptsOf(d), Assists: d[10], Turnovers: d[8], FTA: d[6], FG2A: d[2] + d[4], FG3A: d[0], FG3M: tp * d[0] }), pts: ptsOf(d) * x, fga: (d[0] + d[2] + d[4]) * x, fta: d[6] * x, ast: d[10] * x }; };
 /** What a team usually does with both, one or neither of two stars on the floor, against its own average (points per 100), and how hard its own number is pulled to that. For its top two scorers, then for any other two. */
 const OFFSET = { top: { off: [2.1, -0.4, -0.4, -3.6], def: [0.4, 0.2, 0.2, -1.3], kd: 4000 }, other: { off: [1.5, 0, 0, -2.2], def: [0.4, 0.1, 0.1, -0.8], kd: 5000 } }, KO = 2500;
 
@@ -95,7 +98,7 @@ export function pairOf(A: Man, B: Man, top: boolean, games: TeamGameRow[], spans
       [i, j].forEach((at, k) => { if (at < 0) return; const x = did[k][(k ? i : j) >= 0 ? 0 : 1]; x.n += r.n; r.did[at].forEach((v, q) => { x.d[q] += v; }); });
     }
   }
-  const lines = did.map((h) => h.map((x) => per75(x.d, x.n))), small = did.map((h) => Math.min(h[0].n, h[1].n));
+  const lines = did.map((h) => { const threes = h[0].d[0] + h[1].d[0], tp = threes ? (h[0].d[1] + h[1].d[1]) / threes : 0; return h.map((x) => per75(x.d, x.n, tp)); }), small = did.map((h) => Math.min(h[0].n, h[1].n));
   if (Math.min(...small) < ENOUGH) return null;
   const half = (m: Man, k: 0 | 1): Half => ({ espn: m.espn, pid: m.pid, name: m.name, on: lines[k][0], off: lines[k][1], n: small[k] });
   const sum = zero(); for (const c of cells) for (const q of ["sec", "n", "pts", "dn", "dpts"] as const) sum[q] += c[q];
@@ -190,8 +193,8 @@ export interface Beside { me: Half; mate: Half; pair: Pair }
 export const matesOf = (d: Pairs, espn: string, team: string): Beside[] => d.pairs.flatMap((pair) => (pair.team !== team ? [] : pair.a.espn === espn ? [{ me: pair.a, mate: pair.b, pair }] : pair.b.espn === espn ? [{ me: pair.b, mate: pair.a, pair }] : []));
 /** Where his teammates shoot from with and without him, when it changes more than luck. */
 export const shotsAround = (d: Pairs, espn: string, team: string): Help | null => d.help?.find((h) => h.espn === espn && h.team === team) ?? null;
-/** For each number: how hard a change is pulled toward what is usual (possessions, then the usual change for a man at his level), and how big it must still be to trust. Smaller is too often luck: at 3 points it had the same sign in another half of games 82% of the time (fable-check.md). */
-const PULL: Record<Stat, [k: number, base: number, each: number, real: number]> = { pts: [800, -2.3, 0.21, 3], fga: [600, -2.5, 0.26, 2], fta: [1000, 0.3, 0.11, 1.5], ast: [1000, -0.5, 0.17, 1] };
+/** For each number: how hard a change is pulled toward what is usual (possessions, then the usual change for a man at his level), and how big it must still be to trust. Smaller is too often luck: at 3 points it had the same sign in another half of games 82% of the time (fable-check.md). Load, measured Dec 30 2026 on 634 men and teammates over two seasons: past 5 it went the same way in the other half of games 95% of the time, past 3 only 86%. */
+const PULL: Record<Stat, [k: number, base: number, each: number, real: number]> = { pts: [800, -2.3, 0.21, 3], load: [300, 3.4, 0, 5], fga: [600, -2.5, 0.26, 2], fta: [1000, 0.3, 0.11, 1.5], ast: [1000, -0.5, 0.17, 1] };
 /** How much he changes without the other man, pulled toward what is usual for someone like him, more when the minutes are few. */
 export const changeOf = (h: Half, s: Stat): number => { const [K, base, each] = PULL[s], usual = base + each * h.on[s], k = h.n / (h.n + K); return usual + k * (h.off[s] - h.on[s] - usual); };
 /** The change as a page shows it, from the two whole numbers beside it. */

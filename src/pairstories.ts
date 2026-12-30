@@ -11,27 +11,32 @@
 import { stepOf } from "./charts";
 import type { Env } from "./ingest";
 import { seasonOf } from "./live";
-import { changeOf, isReal, LINE, readPairs, shownChange, type Half, type Pairs, type Stat } from "./pairs";
+import { changeOf, isReal, readPairs, shownChange, type Half, type Pairs, type Stat } from "./pairs";
 import { shortNames } from "./shortnames";
 import { MARKS_V, placeAmong, type Cuts } from "../stats/src/seasonmarks";
 
 const KEY = "pairs:stories";
 /** Raise when a rule or what is saved changes. */
-export const STORIES_V = 2;
+export const STORIES_V = 3;
 /** Among the league's best, and a real scorer. */
 const BEST = 10, SCORER = 30;
 
+/** What a story may be about. */
+export type Told = Exclude<Stat, "load">;
 export type Lesson = "star" | "passer" | "less" | "help" | "room";
 export interface Who { espn: string; pid: number; name: string; short: string }
-export interface Story { lesson: Lesson; team: string; a: Who; /** the teammate; null when it is about all of them */ b: Who | null; title: string; stat: Stat | "threes"; with: number; without: number; /** his place among the regulars without the teammate */ place: number | null }
+export interface Story { lesson: Lesson; team: string; a: Who; /** the teammate; null when it is about all of them */ b: Who | null; title: string; stat: Told | "threes"; with: number; without: number; /** his place among the regulars without the teammate */ place: number | null }
 /** One line of the table: him and his teammate as places in `men`, whole numbers as the page shows them, 1 when the change is bigger than luck, and the color step of each number among this season's regulars. */
 export type Change = [me: number, mate: number, on: number, off: number, sure: 0 | 1, son?: number, soff?: number];
-/** Where more is better, so a number may sit on a color. Shots stay plain: taking more of them is neither good nor bad (his pick for the page of two teammates, Dec 29 2026). */
-export const JUDGED = new Set<Stat>(["pts", "fta", "ast"]);
+/** The table's stats, in order (his pick "1. Off. load for Shots", Dec 30 2026, after "Should we be looking at more stats here? TS% too or nah?"). Of 14 tested on odd and even games, load is the one that says most: it counts shots, set-ups and turnovers together. TS%, turnover rate and offensive rebounds with and without a teammate are luck: never add them. */
+export const TABLED = ["pts", "load", "fta", "ast"] as const;
+export type Tabled = (typeof TABLED)[number];
+/** Where more is better or a bigger role, so a number may sit on a color. Shots stay plain: taking more of them is neither good nor bad (his pick for the page of two teammates, Dec 29 2026). */
+export const JUDGED = new Set<Stat>(TABLED);
 /** A rate's percentile among this season's regulars, null where it isn't judged: the one answer for every table of teammates. */
-export const standsAt = (cuts: Cuts, k: Stat, x: number): number | null => (JUDGED.has(k) ? placeAmong(cuts, k as "pts" | "fta" | "ast", x) : null);
+export const standsAt = (cuts: Cuts, k: Stat, x: number): number | null => (JUDGED.has(k) ? placeAmong(cuts, k as Tabled, x) : null);
 export type TableMan = [espn: string, pid: number, name: string, team: string];
-export interface Stories { v: number; sig: string; season: string; through: string; stories: Story[]; men: TableMan[]; all: Record<Stat, Change[]> }
+export interface Stories { v: number; sig: string; season: string; through: string; stories: Story[]; men: TableMan[]; /** a list saved before a stat was added lacks it */ all: Record<Tabled, Change[]> }
 export interface Rate { pid: number; pts: number; ast: number }
 
 interface Side { me: Half; mate: Half; team: string }
@@ -42,7 +47,7 @@ export function storiesOf(d: Pairs, rates: Rate[], cuts: Cuts = {}): Pick<Storie
   /** Where a rate would stand among the other regulars, 1 = most. Null before there are regulars. */
   const place = (pid: number, k: "pts" | "ast", x: number) => (rates.length ? 1 + rates.filter((r) => r.pid !== pid && r[k] > x).length : null), top = (h: Half, k: "pts" | "ast", x: number, n: number) => (place(h.pid, k, x) ?? 999) <= n;
   const out: Story[] = [], led = new Set<string>();
-  const tell = (lesson: Lesson, stat: Stat, title: (a: string, b: string) => string, fits: (s: Side) => boolean, size: (s: Side) => number) => {
+  const tell = (lesson: Lesson, stat: Told, title: (a: string, b: string) => string, fits: (s: Side) => boolean, size: (s: Side) => number) => {
     const s = sides.filter((x) => !led.has(x.me.espn) && isReal(x.me, stat) && fits(x)).sort((x, y) => size(y) - size(x))[0]; if (!s) return;
     const n = shortNames([s.me.name, s.mate.name]), a = n.get(s.me.name)!, b = n.get(s.mate.name)!; led.add(s.me.espn);
     out.push({ lesson, team: s.team, a: who(s.me, a), b: who(s.mate, b), title: title(a, b), stat, with: Math.round(s.me.on[stat]), without: Math.round(s.me.off[stat]), place: stat === "pts" || stat === "ast" ? place(s.me.pid, stat, s.me.off[stat]) : null });
@@ -59,7 +64,7 @@ export function storiesOf(d: Pairs, rates: Rate[], cuts: Cuts = {}): Pick<Storie
   // a real scorer who hands over the biggest part of his shots
   tell("room", "fga", (a, b) => `${a} gives up shots to play with ${b}`, (s) => changeOf(s.me, "fga") > 0 && top(s.me, "pts", s.me.off.pts, SCORER), (s) => changeOf(s.me, "fga") / s.me.off.fga);
   const at = new Map<string, number>(), men: TableMan[] = []; for (const { me, team } of sides) if (!at.has(me.espn)) { at.set(me.espn, men.length); men.push([me.espn, me.pid, me.name, team]); }
-  const all = Object.fromEntries(LINE.map((k) => [k, [...sides].sort((x, y) => Math.abs(shownChange(y.me, k)) - Math.abs(shownChange(x.me, k)) || Math.abs(changeOf(y.me, k)) - Math.abs(changeOf(x.me, k)))
+  const all = Object.fromEntries(TABLED.map((k) => [k, [...sides].sort((x, y) => Math.abs(shownChange(y.me, k)) - Math.abs(shownChange(x.me, k)) || Math.abs(changeOf(y.me, k)) - Math.abs(changeOf(x.me, k)))
     .map((s): Change => { const a = standsAt(cuts, k, s.me.on[k]), b = standsAt(cuts, k, s.me.off[k]); return [at.get(s.me.espn)!, at.get(s.mate.espn)!, Math.round(s.me.on[k]), Math.round(s.me.off[k]), isReal(s.me, k) ? 1 : 0, ...(a === null || b === null ? [] : [stepOf(a), stepOf(b)])] as Change; })])) as Stories["all"];
   return { stories: out, men, all };
 }
