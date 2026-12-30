@@ -160,12 +160,13 @@ export async function disconnect(env: Env, who: string, ref: string): Promise<bo
   await ensurePeople(env); return (await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE revoked = 0 AND family IN (SELECT family FROM oauth_people WHERE who = ? AND substr(family, 1, 16) = ?)").bind(who, ref).run()).meta.changes > 0;
 }
 
-async function issue(env: Env, client_id: string, family: string): Promise<Record<string, unknown>> {
+/** New tokens, only while `from` (the code or the refresh token they are swapped for, `on` = that it still counts) is there in the same step: cutting an app off at that very moment ends the new ones too. Null = it was. */
+async function issue(env: Env, client_id: string, family: string, from: string, on: "code" | "refresh"): Promise<Record<string, unknown> | null> {
   const access = randomToken(), refresh = randomToken(), now = Math.floor(Date.now() / 1000);
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO oauth_tokens (token_hash, kind, client_id, family, expires_at) VALUES (?,?,?,?,?)").bind(await sha256Hex(access), "access", client_id, family, now + ACCESS_TTL),
-    env.DB.prepare("INSERT INTO oauth_tokens (token_hash, kind, client_id, family, expires_at) VALUES (?,?,?,?,?)").bind(await sha256Hex(refresh), "refresh", client_id, family, now + REFRESH_TTL),
-  ]);
+  const live = on === "code" ? "EXISTS (SELECT 1 FROM oauth_codes WHERE code_hash = ?6 AND used = 1)" : "EXISTS (SELECT 1 FROM oauth_tokens WHERE token_hash = ?6 AND kind = 'refresh' AND revoked = 0)";
+  const put = async (t: string, kind: string, ttl: number) => env.DB.prepare(`INSERT INTO oauth_tokens (token_hash, kind, client_id, family, expires_at) SELECT ?1,?2,?3,?4,?5 WHERE ${live}`).bind(await sha256Hex(t), kind, client_id, family, now + ttl, from);
+  const [made] = await env.DB.batch([await put(access, "access", ACCESS_TTL), await put(refresh, "refresh", REFRESH_TTL), ...(on === "refresh" ? [env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE token_hash = ?").bind(from)] : [])]);
+  if (!made.meta.changes) return null;
   return { access_token: access, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh, scope: SCOPE };
 }
 
@@ -179,14 +180,14 @@ async function token(req: Request, env: Env, origin: string): Promise<Response> 
     const row = await env.DB.prepare("UPDATE oauth_codes SET used = 1 WHERE code_hash = ? AND used = 0 RETURNING client_id, redirect_uri, code_challenge, resource, expires_at").bind(ch).first<{ client_id: string; redirect_uri: string; code_challenge: string; resource: string | null; expires_at: number }>();
     if (!row) {
       // a replayed code means someone else may hold tokens from it: revoke that family
-      await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE family = ?").bind(ch).run();
+      await env.DB.batch([env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE family = ?").bind(ch), env.DB.prepare("DELETE FROM oauth_codes WHERE code_hash = ?").bind(ch)]);
       return oerr("invalid_grant", "code is invalid, expired or already used");
     }
     if (row.expires_at < now || row.client_id !== g("client_id") || row.redirect_uri !== g("redirect_uri") || !(await pkceOk(g("code_verifier"), row.code_challenge)))
       return oerr("invalid_grant", "code, client, redirect or PKCE verifier mismatch");
     if (row.resource && g("resource") && row.resource !== g("resource")) return oerr("invalid_target", "resource mismatch");
     void prune(env).catch(() => {});
-    return json(await issue(env, row.client_id, ch));
+    const t = await issue(env, row.client_id, ch, ch, "code"); return t ? json(t) : oerr("invalid_grant", "code is invalid, expired or already used");
   }
   if (g("grant_type") === "refresh_token") {
     const h = await sha256Hex(g("refresh_token"));
@@ -196,9 +197,7 @@ async function token(req: Request, env: Env, origin: string): Promise<Response> 
       await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE family = ?").bind(row.family).run(); // reuse detected
       return oerr("invalid_grant", "refresh token expired or already used");
     }
-    const won = await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE token_hash = ? AND revoked = 0").bind(h).run();
-    if (!won.meta.changes) return oerr("invalid_grant", "refresh token already used");
-    return json(await issue(env, row.client_id, row.family));
+    const t = await issue(env, row.client_id, row.family, h, "refresh"); return t ? json(t) : oerr("invalid_grant", "refresh token already used");
   }
   void origin;
   return oerr("unsupported_grant_type", "authorization_code or refresh_token");

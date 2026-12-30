@@ -170,6 +170,7 @@ export async function faceAccount(req: Request, env: Env, url: URL, me: { id: st
   const live = "EXISTS (SELECT 1 FROM face_starts WHERE id = ?8)", offered = s.about ? " AND EXISTS (SELECT 1 FROM face_offers o JOIN sessions x ON x.id = o.id WHERE o.id = ?9 AND o.until > ?7)" : "";
   const [r] = await env.DB.batch([env.DB.prepare(`INSERT INTO passkeys (id, ref, who, spki, count, device, made_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT COUNT(*) FROM passkeys WHERE who = ?3) < ${MOST} AND ${live}${offered} ON CONFLICT (id) DO NOTHING`)
     .bind(d.id, randomToken(12), me.id satisfies string as UserId, d.key, a.count, deviceOf(req), now(), s.id, ...(s.about ? [s.about] : [])), // the start is gone when the person was signed out everywhere meanwhile (`endPasskeys`): then nothing may be added
+    env.DB.prepare("DELETE FROM link_starts WHERE who = ?1 AND EXISTS (SELECT 1 FROM passkeys WHERE who = ?1)").bind(me.id), // from the first key on, a password can't finish linking a Google account
     ...(s.about ? [env.DB.prepare("DELETE FROM face_offers WHERE id = ?").bind(s.about)] : [])]); // one key for one trip to Google
   return r.meta.changes ? reply({ ok: true }, 200, [clear]) : no("This one is set up already.");
 }

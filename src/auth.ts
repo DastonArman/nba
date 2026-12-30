@@ -54,13 +54,14 @@ export async function endSession(req: Request, env: Secrets, spent = 0): Promise
 }
 /** "iPhone" or "Mac", for the list of places someone is signed in. Only this word is kept: never an address, a place or the browser's full name. */
 export const deviceOf = (req: Request) => { const u = req.headers.get("user-agent") ?? ""; return ["iPhone", "iPad", "Android", "Mac", "Windows"].find((d) => u.includes(d)) ?? null; };
-/** What someone showed to prove who they are: the password's hash, a Face ID key, their linked Google account (`since` = when that trip to Google began), or a one-time code. */
-export type Proof = { hash: string } | { key: string } | { google: string; since: number } | { code: string };
+/** What someone showed to prove who they are: the password's hash, a Face ID key, their linked Google account (`since` = when that trip to Google began), a one-time code, or a cookie from before Dec 29 2026 (`cookie` = its date). */
+export type Proof = { hash: string } | { key: string } | { google: string; since: number } | { code: string } | { cookie: number };
 /** The same proof as a condition inside the statement that saves something, so what ended a moment ago counts for nothing. `who` is that person's place in the statement, `at` the first free one. */
 export function still(p: Proof | undefined, who: string, at: number): { sql: string; args: (string | number)[] } {
   if (!p) return { sql: "1", args: [] };
   if ("hash" in p) return { sql: `EXISTS (SELECT 1 FROM chat_users WHERE id = ${who} AND hash = ?${at})`, args: [p.hash] };
   if ("key" in p) return { sql: `EXISTS (SELECT 1 FROM passkeys WHERE who = ${who} AND id = ?${at})`, args: [p.key] };
+  if ("cookie" in p) return { sql: `NOT EXISTS (SELECT 1 FROM chat_users WHERE id = ${who} AND updated_at > ?${at})`, args: [p.cookie] };
   if ("code" in p) return { sql: `EXISTS (SELECT 1 FROM home_codes WHERE who = ${who} AND id = ?${at} AND used = 1)`, args: [p.code] };
   // a "sign out everywhere" while they were at Google ends that trip too
   return { sql: `EXISTS (SELECT 1 FROM home_links WHERE who = ${who} AND sub_hash = ?${at}) AND NOT EXISTS (SELECT 1 FROM chat_users WHERE id = ${who} AND updated_at >= ?${at + 1})`, args: [p.google, p.since] };
@@ -152,7 +153,7 @@ export async function renewed(req: Request, env: Secrets): Promise<string[]> {
   const s = (await session(req, env, "home")) ?? (await session(req, env, "friend"));
   if (!s || now() - s.seen < RENEW_AFTER) return [];
   if (s.kind === "home") await knownHere(req, env, s.who);
-  if (!s.token) return startSession(req, env, "home", s.who);
+  if (!s.token) { const c = await oldCookie(req, env); return (c && (await startSession(req, env, "home", s.who, { cookie: c.since }))) ?? []; }
   const r = await env.DB.prepare("UPDATE sessions SET seen_at = ?1, expires_at = ?2 WHERE id = ?3").bind(now(), now() + MAX_AGE, await sha256Hex(s.token)).run();
   return r.meta.changes ? [cookie(COOKIES[s.kind], s.token, MAX_AGE)] : [];
 }
@@ -226,7 +227,7 @@ export async function endEverything(env: Db, uid: string): Promise<void> {
   if (!userById(uid)) throw new Error("unknown user");
   await ensureUsers(env); await env.DB.prepare("INSERT INTO chat_users (id, salt, hash, updated_at) VALUES (?1,'',?2,?3) ON CONFLICT (id) DO UPDATE SET updated_at = MAX(updated_at, excluded.updated_at)").bind(uid, STOPPED, now()).run();
   await endPasskeys(env, uid); await endAll(env, "home", uid);
-  for (const q of ["UPDATE oauth_tokens SET revoked = 1 WHERE family IN (SELECT family FROM oauth_people WHERE who = ?)", "DELETE FROM oauth_codes WHERE used = 0 AND code_hash IN (SELECT family FROM oauth_people WHERE who = ?)"])
+  for (const q of ["UPDATE oauth_tokens SET revoked = 1 WHERE family IN (SELECT family FROM oauth_people WHERE who = ?)", "DELETE FROM oauth_codes WHERE code_hash IN (SELECT family FROM oauth_people WHERE who = ?)"])
     await env.DB.prepare(q).bind(uid).run().catch((e) => { if (!/no such table/.test(String(e))) throw e; });
 }
 /** What stands in place of a password's hash once it is stopped: no password can ever give it. The row itself must stay: its `updated_at` is what ends old sign-ins. */
@@ -235,18 +236,23 @@ const STOPPED = "stopped";
 export const passwordOn = async (env: Db, uid: string) => { await ensureUsers(env); return !!(await env.DB.prepare("SELECT 1 x FROM chat_users WHERE id = ? AND hash != ?").bind(uid, STOPPED).first()); };
 /** The ones of the two who still have a password: a sign-in page offers one only to them. */
 export const withPassword = async (env: Db) => { const on = await Promise.all(USERS.map((u) => passwordOn(env, u.id))); return USERS.filter((_, i) => on[i]); };
-/** Ends one person's password for good, only when they can come in without it: a linked Google account that has signed them in, and `key`, the Face ID they just used. Their sign-ins and keys stay. False = not yet. */
+/** Ends one person's password for good, only when they can come in without it: a linked Google account that has signed them in, and `key`, the Face ID they just used. Their sign-ins and keys stay; whatever the password had begun does not. False = not yet. */
 export async function stopPassword(env: Db, uid: string, key: string): Promise<boolean> {
   await passkeyTables(env); await ensureUsers(env);
-  return (await env.DB.prepare("UPDATE chat_users SET salt = '', hash = ?2 WHERE id = ?1 AND hash != ?2 AND EXISTS (SELECT 1 FROM passkeys WHERE who = ?1 AND id = ?3) AND EXISTS (SELECT 1 FROM home_links WHERE who = ?1 AND used_at IS NOT NULL)").bind(uid, STOPPED, key).run()).meta.changes > 0;
+  const [r] = await env.DB.batch([env.DB.prepare("UPDATE chat_users SET salt = '', hash = ?2 WHERE id = ?1 AND hash != ?2 AND EXISTS (SELECT 1 FROM passkeys WHERE who = ?1 AND id = ?3) AND EXISTS (SELECT 1 FROM home_links WHERE who = ?1 AND used_at IS NOT NULL)").bind(uid, STOPPED, key),
+    ...HALFWAY.map((q) => env.DB.prepare(`${q} AND EXISTS (SELECT 1 FROM chat_users WHERE id = ?1 AND hash = ?2)`).bind(uid, STOPPED))]);
+  return r.meta.changes > 0;
 }
-export async function setPassword(env: Db, uid: string, pw: string): Promise<void> {
+/** False = this person's password was stopped, and a new one is refused in the statement that would save it. `again` is for test copies only. */
+export async function setPassword(env: Db, uid: string, pw: string, again = false): Promise<boolean> {
   if (!userById(uid)) throw new Error("unknown user");
   if (pw.length < 8 || pw.length > 200) throw new Error("password must be 8-200 characters");
   await ensureUsers(env);
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  await env.DB.prepare("INSERT OR REPLACE INTO chat_users (id, salt, hash, updated_at) VALUES (?,?,?,?)").bind(uid, salt, await pbkdf2(pw, salt), now()).run();
+  const r = await env.DB.prepare(`INSERT INTO chat_users (id, salt, hash, updated_at) VALUES (?1,?2,?3,?4) ON CONFLICT (id) DO UPDATE SET salt = excluded.salt, hash = excluded.hash, updated_at = excluded.updated_at WHERE ?5 = 1 OR chat_users.hash != '${STOPPED}'`).bind(uid, salt, await pbkdf2(pw, salt), now(), again ? 1 : 0).run();
+  if (!r.meta.changes) return false;
   await endEverything(env, uid); // whoever else had got in is out, a Face ID key they added included
+  return true;
 }
 /** Checks one sign-in, on the sign-in page and where an app is connected. */
 export async function checkLogin(env: Secrets, req: Request, uid: string, pw: string): Promise<{ ok: true; hash: string } | { ok: false; reason: string }> {

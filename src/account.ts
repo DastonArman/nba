@@ -147,7 +147,7 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
     if (pw.length < 8) return say(false, SHORT); if (pw.length > 200) return say(false, LONG);
     const mine = await checkLogin(env, req, me.id, f.get("now") ?? ""); // an unlocked phone is not enough to take the account over
     if (!mine.ok) return say(false, mine.reason === TOO_MANY ? TOO_MANY : WRONG);
-    const had = target.id === me.id && (await facesOf(env, me.id)).length > 0; await setPassword(env, target.id, pw);
+    const had = target.id === me.id && (await facesOf(env, me.id)).length > 0; if (!(await setPassword(env, target.id, pw))) return new Response("forbidden", { status: 403 }); // stopped that very moment
     // a new password ends that person's older sign-ins, so whoever changed their own gets a fresh one here
     return target.id === me.id ? say(true, had ? SAVED_FACE : SAVED, await startSession(req, env, "home", me.id)) : say(true, `Saved. ${target.name} signs in with the new one.`);
   }

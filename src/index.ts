@@ -284,7 +284,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       if (url.pathname === "/api/chat/password") {
         if (env.TEST_COPY !== "1") return new Response("forbidden", { status: 403 }); // test copies only: this key sits in several scripts, and may not open anyone's account
         const d = (await req.json().catch(() => null)) as { user?: string; password?: string } | null;
-        try { await setPassword(env, String(d?.user), String(d?.password)); return Response.json({ ok: true }); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
+        try { await setPassword(env, String(d?.user), String(d?.password), true); return Response.json({ ok: true }); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
       }
       await ensureChat(env);
       const since = Number(url.searchParams.get("since")) || 0, lim = Math.min(Number(url.searchParams.get("limit")) || 50, 200);

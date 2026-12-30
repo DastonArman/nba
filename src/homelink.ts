@@ -21,8 +21,8 @@ export async function linkOf(env: Env, who: string): Promise<{ made: number; use
 
 /** Writes down that this trip to Google (`start` is its id in `signin_starts`) is `who` linking their account. False = the proof ended meanwhile. */
 export async function beginLink(env: Env, start: string, who: string, proof: Proof): Promise<boolean> {
-  await passkeyTables(env); const so = still(proof, "?2", 4), t = now();
-  const [r] = await env.DB.batch([env.DB.prepare(`INSERT INTO link_starts (id, who, at) SELECT ?1, ?2, ?3 WHERE ${so.sql}`).bind(start, who, t, ...so.args), env.DB.prepare("DELETE FROM link_starts WHERE at < ?").bind(t - 3600)]);
+  await passkeyTables(env); const so = still(proof, "?2", 4), t = now(), first = "hash" in proof ? " AND NOT EXISTS (SELECT 1 FROM passkeys WHERE who = ?2)" : ""; // the password only while there is no Face ID
+  const [r] = await env.DB.batch([env.DB.prepare(`INSERT INTO link_starts (id, who, at) SELECT ?1, ?2, ?3 WHERE ${so.sql}${first}`).bind(start, who, t, ...so.args), env.DB.prepare("DELETE FROM link_starts WHERE at < ?").bind(t - 3600)]);
   return r.meta.changes > 0;
 }
 /** Back from Google. ok = linked (in place of the one before); friend = that Google account has a friend's account here; taken = it is the other one's; again = anything else. */
