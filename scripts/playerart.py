@@ -4,7 +4,9 @@
 
 The folder is kept in the project files (nba-kb/player-art/round2): players.json is the whole set, [[player_id, key, name, team]], and big/KEY.jpg is one drawing about 840 pixels wide: a head on flat light blue
 in a flat green jersey with a darker green trim. The blue and the greens come out clear and the jersey and its trim are kept as paths, so the page draws them in the colors of the team he is on today
-and a trade needs no new drawing (the team in players.json is only for previews). Raise ART_V in src/playerart.ts first when a picture that is live changes: the files carry that number.
+and a trade needs no new drawing (the team in players.json is only for previews). A picture that is live and changes needs a new number in src/playerart.ts first, because the files carry it: REDRAWN for one man, ART_V for the whole set.
+
+    python3 scripts/playerart.py <folder> 62     only these player_ids; everyone else's pictures and paths stay as they are
 """
 import glob, json, os, re, sys
 from multiprocessing import Pool
@@ -14,7 +16,8 @@ from scipy import ndimage as nd
 from skimage.measure import approximate_polygon, find_contours
 
 SRC, OUT = sys.argv[1].rstrip("/") + "/", "public/f"
-V = re.search(r"ART_V = (\d+)", open("src/playerart.ts").read())[1]
+TS = open("src/playerart.ts").read(); V = re.search(r"ART_V = (\d+)", TS)[1]
+REDRAWN = dict(re.findall(r"(\d+): (\d+)", re.search(r"REDRAWN[^=]*= \{(.*?)\}", TS)[1])); ver = lambda pid: REDRAWN.get(str(pid), V)
 SMALL, LARGE = 288, 720  # as saved: 96 px on a phone with 3 dots a pixel, and 240 px
 LIGHT = {"jokic", "flagg", "luka", "kessler", "franz", "lauri", "clingan", "sengun", "chet", "grayson", "huerter", "jaku", "gillespie", "spencer", "svi", "sabonis", "buzelis", "wolf", "scheierman", "podz", "merrill", "laravia", "braun", "larsson", "drobinson", "poeltl", "hartenstein", "stirtz", "hauser", "kalkbrenner", "ajgreen", "wade", "kornet", "kennard", "mamu", "strus", "hugo", "dick", "mowagner", "kolek", "huff", "bogdan", "bradensmith", "landale", "gnelson", "filipowski", "mcconnell", "nurkic", "dix", "steinbach", "carlson", "jakobig", "matkovic", "potter", "post", "topic", "zcollins", "rsheppard", "knueppel", "divincenzo", "porzingis", "krejci", "veesaar", "saunders", "penda", "barnhizer"}  # brown or fair hair: a gap in it is less dark
 PALE = {"huerter", "spencer"}  # sky inside the hair drawn nearly white
@@ -86,16 +89,20 @@ def cut(job):
     c = [np.asarray(Image.fromarray(soft[..., i].astype(np.float32)).resize((S, S), Image.LANCZOS)) for i in range(4)]; al = c[3].clip(0, 255)
     him = Image.fromarray(np.dstack([np.where(al > 2, c[i] * 255 / np.maximum(al, 1), 0) for i in range(3)] + [al]).clip(0, 255).astype(np.uint8), "RGBA")
     for px, tag in ((SMALL, ""), (LARGE, "-big")):
-        him.resize((px, px), Image.LANCZOS).save(f"{OUT}/player-{pid}{tag}-{V}.webp", "WEBP", quality=82, alpha_quality=80, method=6)
+        him.resize((px, px), Image.LANCZOS).save(f"{OUT}/player-{pid}{tag}-{ver(pid)}.webp", "WEBP", quality=82, alpha_quality=80, method=6)
     return pid, name, path(shape), path(trim)
 
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    with Pool() as pool: made = sorted(pool.map(cut, [(p, k, n) for p, k, n, _ in json.load(open(SRC + "players.json"))]))
+    only = set(map(int, sys.argv[2:])); DATA = "src/playerart.data.ts"
+    with Pool() as pool: made = pool.map(cut, [(p, k, n) for p, k, n, _ in json.load(open(SRC + "players.json")) if not only or p in only])
+    rows = {int(m[1]): m[0] for m in re.finditer(r"^  (\d+): \[.*$", open(DATA).read(), re.M)} if only else {}
+    rows.update({pid: f'  {pid}: ["{a}", "{b}"], // {name}' for pid, name, a, b in made})
     for f in glob.glob(OUT + "/player-*.webp"):
-        if not f.endswith(f"-{V}.webp"): os.remove(f)  # an older version of the same pictures
-    open("src/playerart.data.ts", "w").write("/** Made by scripts/playerart.py, never by hand: each player's jersey and its darker trim as paths (a 100 by 100 square). The key is his player_id; his pictures are public/f/player-ID-*.webp. */\n"
-        "export const ART: Record<number, [jersey: string, trim: string]> = {\n" + "\n".join(f'  {pid}: ["{a}", "{b}"], // {name}' for pid, name, a, b in made) + "\n};\n")
+        m = re.search(r"player-(\d+)(?:-big)?-(\d+)\.webp$", f)
+        if m[2] != ver(m[1]): os.remove(f)  # an older version of the same picture
+    open(DATA, "w").write("/** Made by scripts/playerart.py, never by hand: each player's jersey and its darker trim as paths (a 100 by 100 square). The key is his player_id; his pictures are public/f/player-ID-*.webp. */\n"
+        "export const ART: Record<number, [jersey: string, trim: string]> = {\n" + "\n".join(rows[k] for k in sorted(rows)) + "\n};\n")
     for tag in ("", "-big"):
-        z = [os.path.getsize(f"{OUT}/player-{m[0]}{tag}-{V}.webp") for m in made]; print(len(made), tag or "small", sum(z) // 1024, "KB, largest", max(z) // 1024)
+        z = [os.path.getsize(f"{OUT}/player-{m[0]}{tag}-{ver(m[0])}.webp") for m in made]; print(len(made), tag or "small", sum(z) // 1024, "KB, largest", max(z) // 1024)
