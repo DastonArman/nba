@@ -25,6 +25,10 @@ import { playerHref, teamHref } from "./links";
 import { seasonOf } from "./live";
 import { poster } from "./playerart";
 import { SORTED, METRIC } from "./statnames";
+import { STORY_PAGE_CSS } from "./changetable";
+import { yearsOld } from "./insights";
+import { caught } from "./log";
+import { bestStories, playerStories, TOLD_V, type BestStory } from "./playerstories";
 import { day, readRankings, type RankedTeam } from "./rankings";
 import { RANK_CSS, RANK_JS, rankLists } from "./ranklists";
 import { shortName, shortNames } from "./shortnames";
@@ -41,27 +45,30 @@ export const TOP = 25;
 
 type Three = [all: number, off: number, def: number];
 export interface Best { pid: number; espn: string; name: string; abbr: string; team: string; /** points he adds per 100 possessions (EPM, Dunks & Threes): overall, offense, defense */ epm: Three; /** his places among everyone with the minutes, the same as on his own page */ place: Three }
-export interface People { v: number; at: string; season: string; /** the day the points-added numbers are from */ asOf: string | null; teams: [abbr: string, name: string][]; players: [espn: string, name: string, abbr: string][]; best: Best[]; /** how many players had the minutes */ of: number }
+export interface People { v: number; at: string; season: string; /** the day the points-added numbers are from */ asOf: string | null; teams: [abbr: string, name: string][]; players: [espn: string, name: string, abbr: string][]; best: Best[]; /** how many players had the minutes */ of: number; /** the stories over the list (src/playerstories.ts), and the version of their rules */ told?: { v: number; list: BestStory[] } }
 
 export async function buildPeople(env: Env, now: Date): Promise<People> {
   const season = seasonOf(now), all = async (sql: string, ...b: unknown[]) => (await env.STATS_DB!.prepare(sql).bind(...b).all<any>()).results;
-  const [teams, players, vals, snap] = await Promise.all([
+  const [teams, players, vals, snap, marks] = await Promise.all([
     all("SELECT espn_id id, abbr, name FROM teams"),
-    all("SELECT player_id pid, name, espn_id espn, team_espn_id team FROM players WHERE active = 1 AND team_espn_id IS NOT NULL AND espn_id IS NOT NULL ORDER BY name"),
+    all("SELECT player_id pid, name, espn_id espn, team_espn_id team, birth_date born FROM players WHERE active = 1 AND team_espn_id IS NOT NULL AND espn_id IS NOT NULL ORDER BY name"),
     all("SELECT entity_id pid, source, json_extract(vals,'$.tot') tot, json_extract(vals,'$.off') off, json_extract(vals,'$.def') def, json_extract(vals,'$.Minutes') min, json_extract(vals,'$.GamesPlayed') gp FROM stat_latest WHERE entity_kind = 'player' AND season = ? AND phase = 'regular' AND ((source = 'dunksandthrees' AND dataset = 'epm') OR (source = 'pbpstats' AND dataset = 'totals' AND split = 'player'))", season),
     all("SELECT MAX(source_as_of) a FROM snapshots WHERE source = 'dunksandthrees' AND dataset = 'epm' AND season = ? AND status = 'ok'", season),
+    all("SELECT m.player_id pid, json_extract(m.data,'$.s.pts[0]') pts, json_extract(m.data,'$.s.pts[1]') pct, NOT EXISTS (SELECT 1 FROM season_marks b WHERE b.player_id = m.player_id AND b.season < m.season) rookie FROM season_marks m WHERE m.season = ? AND m.player_id > 0", season).catch((e) => { caught("best players stories")(e); return []; }),
   ]);
   const abbr = new Map(teams.map((t) => [String(t.id), t.abbr as string])), epm = new Map<number, Three>(), min = new Map<number, number>(), played: number[] = [];
   for (const v of vals) if (v.source === "pbpstats") { min.set(v.pid, Number(v.min) || 0); if (Number(v.gp) > 0) played.push(Number(v.gp)); } else if ([v.tot, v.off, v.def].every((x) => typeof x === "number" && Number.isFinite(x))) epm.set(v.pid, [v.tot, v.off, v.def]);
   const on = players.filter((p) => abbr.has(String(p.team))), floor = regularMinutes(played), can = new Set([...epm.keys()].filter((id) => played.length > 0 && (min.get(id) ?? 0) >= floor)), every = [...can].map((id) => epm.get(id)!);
   const best = on.filter((p) => can.has(p.pid)).sort((a, b) => epm.get(b.pid)![0] - epm.get(a.pid)![0]).map((p) => ({ pid: p.pid as number, espn: String(p.espn), name: p.name as string, abbr: abbr.get(String(p.team))!, team: String(p.team), epm: epm.get(p.pid)!.map((x) => Math.round(x * 10) / 10) as Three, place: epm.get(p.pid)!.map((x, i) => 1 + every.filter((e) => e[i] > x).length) as Three }));
-  return { v: PEOPLE_V, at: now.toISOString(), season, asOf: snap[0]?.a?.slice(0, 10) ?? null, teams: teams.map((t) => [t.abbr, t.name] as [string, string]).sort((a, b) => a[1].localeCompare(b[1])), players: on.map((p) => [String(p.espn), p.name, abbr.get(String(p.team))!] as [string, string, string]), best, of: can.size };
+  const born = new Map(on.map((p) => [p.pid, p.born])), mark = new Map(marks.map((m) => [m.pid, m]));
+  const told = playerStories(best.map((b) => { const m = mark.get(b.pid); return { ...b, age: yearsOld(born.get(b.pid), now), pts: m?.pts ?? null, pct: m?.pct ?? null, rookie: !!m?.rookie }; }), can.size);
+  return { told: { v: TOLD_V, list: told }, v: PEOPLE_V, at: now.toISOString(), season, asOf: snap[0]?.a?.slice(0, 10) ?? null, teams: teams.map((t) => [t.abbr, t.name] as [string, string]).sort((a, b) => a[1].localeCompare(b[1])), players: on.map((p) => [String(p.espn), p.name, abbr.get(String(p.team))!] as [string, string, string]), best, of: can.size };
 }
 const savedPeople = async (env: Env): Promise<People | null> => { const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(); const p = r ? (JSON.parse(r.value) as People) : null; return p && p.v >= 2 ? p : null; };
 /** Cron: once an hour, and at once when nothing is saved yet. A trade or a signing is on the page within the hour. */
 export async function peopleTick(env: Env, now = new Date()): Promise<boolean> {
   if (now.getUTCMinutes() % 10 !== 3 || !env.STATS_DB) return false;
-  const old = await savedPeople(env); if (old?.v === PEOPLE_V && old.season === seasonOf(now) && +now - Date.parse(old.at) < HOUR - 60_000) return false;
+  const old = await savedPeople(env); if (old?.v === PEOPLE_V && old.told?.v === TOLD_V && old.season === seasonOf(now) && +now - Date.parse(old.at) < HOUR - 60_000) return false;
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify(await buildPeople(env, now))).run();
   return true;
 }
@@ -133,7 +140,8 @@ function playersPart(p: People | null, teamOf: (abbr: string) => { name: string;
   const row = (b: Best) => { const t = teamOf(b.abbr), nick = short.get(b.name) ?? b.name; return `<li data-o="${b.place}" data-t="${esc(b.abbr)}" data-k="${keyOf(b.name, b.abbr)}"><a href="${playerHref(b.espn)}"><i class="rk">${b.place[0]}</i>${poster({ pid: b.pid, team: b.team }, 36, true, true)}<span><b>${esc(nick)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span>${b.epm.map((v, i) => valueMark(signed(v), b.place[i], p.of)).join("")}</a></li>`; };
   // someone typed who isn't in the list: he is on a roster but hasn't played enough. He gets a line that says so and opens his page, instead of "nobody"
   const ranked = new Set(p.best.map((b) => b.espn)), rest = p.players.filter(([espn]) => !ranked.has(espn)).map(([espn, name, abbr]) => { const t = teamOf(abbr); return `<li data-t="${esc(abbr)}" data-k="${keyOf(name, abbr)}"><a href="${playerHref(espn)}"><i class="rk"></i><span><b>${esc(name)}</b><small>${dotOf(t.color)}${esc(t.name)}</small></span><small class="few">Too few minutes</small></a></li>`; }).join("");
-  return `${findBar(p.teams.map(([abbr]) => ({ abbr, ...teamOf(abbr) })))}<p class="sub bh">${opens("mw", "EPM", METRIC.epm[0], `<p>${esc(METRIC.epm[1])}</p><p>${esc(METRIC.oepm[0])} counts only offense, ${esc(METRIC.depm[0])} only defense.</p><p>Orange is high among players with regular minutes, blue is low.</p>`)} from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}</p>
+  const told = bestStories(p.told?.list ?? []);
+  return `${told && `<p class="sub">So far this season. Players with regular minutes.</p>${told}<h2 class="t2">Every player</h2>`}${findBar(p.teams.map(([abbr]) => ({ abbr, ...teamOf(abbr) })))}<p class="sub bh">${opens("mw", "EPM", METRIC.epm[0], `<p>${esc(METRIC.epm[1])}</p><p>${esc(METRIC.oepm[0])} counts only offense, ${esc(METRIC.depm[0])} only defense.</p><p>Orange is high among players with regular minutes, blue is low.</p>`)} from <a href="https://dunksandthrees.com/epm">Dunks &amp; Threes</a>${p.asOf ? `, ${day(p.asOf)}` : ""}</p>
 <div class="bs" id="bs" role="group" aria-label="Sort by">${(["epm", "oepm", "depm"] as const).map((k, i) => `<button type="button" aria-pressed="${!i}" data-w="${esc(SORTED[k])}">${METRIC[k][0]}</button>`).join("")}</div><p class="bw" id="bw" aria-live="polite">${esc(SORTED.epm)}</p>
 <ol class="bps" id="bp">${p.best.slice(0, TOP).map(row).join("")}</ol><template id="bt">${p.best.slice(TOP).map(row).join("")}</template><template id="bn">${rest}</template><p id="bz" aria-live="polite" hidden>Nobody by that name. Try a last name.</p><i id="be"></i>`;
 }
@@ -159,7 +167,7 @@ ${MARK_CSS}
 ${MAP_CSS}${RANK_CSS}`;
 
 /** A list of three is as tall as a list of 255 to the page, so nothing jumps while someone types. */
-const PLAYERS_CSS = `.bps{min-height:100vh}.bps:empty{display:none}#bz{color:var(--mut);margin:0;padding:14px 0 100vh;border-top:1px solid var(--line)}#bz[hidden]{display:none}.few{white-space:nowrap}.bps a{padding:5px 0;box-sizing:border-box}`;
+const PLAYERS_CSS = `main .sub.bh{margin:0 0 6px}.bps{min-height:100vh}.bps:empty{display:none}#bz{color:var(--mut);margin:0;padding:14px 0 100vh;border-top:1px solid var(--line)}#bz[hidden]{display:none}.few{white-space:nowrap}.bps a{padding:5px 0;box-sizing:border-box}`;
 
 /** Every listener is on something the page owns, so leaving the page ends it (src/app.ts). A tap moves nothing: the switch, the box and the line over the map all keep their place. */
 const findJs = (find: [key: string, name: string, under: string, color: string, href: string][]) => `{const F=${JSON.stringify(find)},$=i=>document.getElementById(i),q=$("fq"),r=$("fr"),b=$("sb");
@@ -222,7 +230,7 @@ export const statsPage = async (env: Env, now = new Date()): Promise<Response> =
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
 export const teamsHtml = (d: Ranked, now: TeamsNow | null = null, odds: TitleOdds | null = null): Response => { const t = teamsPart(d, now, odds); return view("teams", t.html, VIEW_CSS, mapJs(t.reads) + RANK_JS, "The whole league in order, and at both ends"); };
-export const playersHtml = (d: Ranked, p: People | null): Response => view("players", playersPart(p, teamsOf(d, p)), VIEW_CSS + LIST_FIND_CSS + PLAYERS_CSS, PLAYERS_JS, "Everyone with regular minutes, on offense and on defense");
+export const playersHtml = (d: Ranked, p: People | null): Response => view("players", playersPart(p, teamsOf(d, p)), VIEW_CSS + (p?.told?.list.length ? STORY_PAGE_CSS : "") + LIST_FIND_CSS + PLAYERS_CSS, PLAYERS_JS, "Everyone with regular minutes, on offense and on defense");
 export const awardsHtml = (a: Awards | null): Response => (a ? view("awards", awardList(a), AWARD_CSS, "", "Who is favored for each award") : emptyPage("Awards", `${nav("stats")}<h1>No award odds yet</h1><p class="sub">They come back with the season.</p>${goRows(["/stats", "Stats"])}`));
 export async function viewPage(env: Env, v: string, now = new Date()): Promise<Response> {
   if (v === "teams") { const [d, men, odds] = await Promise.all([readRankings(env, now), readNow(env, now), readTitleOdds(env, now)]); return teamsHtml(d, men, odds); }
