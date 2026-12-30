@@ -235,6 +235,28 @@
    "without": "Little changes."
   },
   {
+   "id": "basketnews",
+   "name": "BasketNews",
+   "gives": "Feuds, quotes and other talk around the league, for Ask",
+   "hosts": [
+    "basketnews.com"
+   ],
+   "rows": [
+    "basketnews-rss"
+   ],
+   "kept": "library: items and passages by items.source_id",
+   "money": "ask",
+   "terms": [
+    {
+     "says": "No terms of use on the site; its footer says all rights reserved. It offers the feed itself, and robots.txt allows it",
+     "url": "https://basketnews.com/info/basketnews-privacy-policy.html",
+     "read": "2026-12-30"
+    }
+   ],
+   "instead": "Ask, or cut.",
+   "without": "Ask misses some player feuds."
+  },
+  {
    "id": "bluesky",
    "name": "Bluesky",
    "gives": "Posts by reporters, and injury notes (In Street Clothes)",
