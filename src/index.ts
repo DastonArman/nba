@@ -14,7 +14,7 @@ import { linkTick } from "./kblinks";
 import { namesTick } from "./namelist";
 import { itemPage } from "./transcript";
 import { usageDigestTick } from "./kbusage";
-import { checkLogin, endSession, hasPassword, network, renewed, safeEqual, sessionUser, setPassword, startSession, whoMark } from "./auth";
+import { checkLogin, endSession, network, renewed, safeEqual, sessionUser, setPassword, startSession, whoMark } from "./auth";
 import { crossSite, seal, tooFast, wrongDoor } from "./door";
 import { calibrateTick, tasteTick } from "./answerrun";
 import { briefPage, briefTick } from "./brief";
@@ -93,6 +93,8 @@ import { FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
+import { CALLBACK, callback, standIn, standInPage } from "./google";
+import { codePage } from "./homelink";
 import { tapRoute, boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick } from "./live";
 
 export default {
@@ -279,8 +281,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
       if (!env.INGEST_TOKEN || !safeEqual(tok, env.INGEST_TOKEN)) return new Response("unauthorized", { status: 401 });
       if (url.pathname === "/api/chat/password") {
+        if (env.TEST_COPY !== "1") return new Response("forbidden", { status: 403 }); // test copies only: this key sits in several scripts, and may not open anyone's account
         const d = (await req.json().catch(() => null)) as { user?: string; password?: string } | null;
-        if (env.TEST_COPY !== "1" && (await hasPassword(env, String(d?.user)))) return new Response("forbidden", { status: 403 }); // this key sits in several scripts: it may set a first password, never replace one
         try { await setPassword(env, String(d?.user), String(d?.password)); return Response.json({ ok: true }); } catch (e) { return Response.json({ error: String(e) }, { status: 400 }); }
       }
       await ensureChat(env);
@@ -291,6 +293,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === FONT_PATH) return fontFile();
     const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? (await offlineFile(env, url.pathname)) : null; if (af) return af;
     if (url.pathname.startsWith("/login/face")) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await faceLogin(req, env, url)); if (r) return r; }
+    if (url.pathname === "/login/code") { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await codePage(req, env)); if (r) return r; }
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
@@ -329,6 +332,8 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       return questionPage(runs, await chatBudget(env), user.name);
     }
     const account = await accountRoutes(req, env, url, user); if (account) return account;
+    if (req.method === "GET" && url.pathname === CALLBACK) return callback(req, env, url); // back from linking their own Google account
+    if (req.method === "GET" && url.pathname === "/auth/stand-in" && standIn(env, url)) return standInPage(url);
     if (url.pathname === "/privacy") return privacyPage();
     if (url.pathname.startsWith("/join/")) return new Response(null, { status: 302, headers: { location: "/" } });
     if (url.pathname === "/api/alerts") return alertRoute(req, env, user.id);

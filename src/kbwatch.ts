@@ -245,7 +245,7 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
 }
 
 const GUESSES = 20; // wrong passwords in an hour. The two of them together mistype a few; each network is stopped after 8
-/** Someone at the door: password guessing, and an app newly connected to the library (once per connection, so it is noticed when it wasn't them). */
+/** Someone at the door: password guessing, a new Face ID key, a Google account newly linked, a one-time code used, and an app newly connected to the library (once per connection, so it is noticed when it wasn't them). */
 async function doorAlerts(env: Env, t: number): Promise<Alert[]> {
   const out: Alert[] = [], none = (e: unknown) => { if (/no such table/.test(String(e))) return { results: [] }; throw e; };
   const g = (await env.DB.prepare("SELECT COUNT(*) n, COUNT(DISTINCT net) nets FROM auth_tries WHERE ok = 0 AND at > ?").bind(t - H).all<{ n: number; nets: number }>().catch(none)).results[0];
@@ -254,6 +254,11 @@ async function doorAlerts(env: Env, t: number): Promise<Alert[]> {
   for (const x of c) out.push({ key: `connected:${x.code_hash.slice(0, 12)}`, msg: `An app was just connected to the NBA library with ${x.who === "deanna" ? "Deanna" : "Daston"}'s sign-in. If that was one of you, all is well. If not, change that password now.`, fix: "To cut it off: UPDATE oauth_tokens SET revoked = 1 WHERE family starts with the code in this alert's key." });
   const k = (await env.DB.prepare("SELECT ref, who, device FROM passkeys WHERE made_at > ?").bind(t - H).all<{ ref: string; who: string; device: string | null }>().catch(none)).results;
   for (const x of k) out.push({ key: `face:${x.ref}`, msg: `Face ID sign-in was just set up on ${x.device ? `an ${x.device}`.replace("an Mac", "a Mac").replace("an Windows", "a Windows computer") : "a new device"} for ${x.who === "deanna" ? "Deanna" : "Daston"}. If that was one of you, all is well. If not, change that password now: it removes every key and signs everyone out of that account.`, fix: "By hand: DELETE FROM passkeys WHERE who = '...'; DELETE FROM sessions WHERE who = '...'." });
+  const named = (who: string) => (who === "deanna" ? "Deanna" : "Daston");
+  const g2 = (await env.DB.prepare("SELECT who, made_at FROM home_links WHERE made_at > ?").bind(t - H).all<{ who: string; made_at: number }>().catch(none)).results;
+  for (const x of g2) out.push({ key: `google:${x.who}:${x.made_at}`, msg: `A Google account was just linked to ${named(x.who)}'s sign-in: it can now open that account. If that was one of you, all is well. If not, link your own again on the Account page, then sign out everywhere.`, fix: "By hand: DELETE FROM home_links WHERE who = that person, then their rows in sessions and passkeys (docs/security.md, If something goes wrong)." });
+  const o = (await env.DB.prepare("SELECT id, who FROM home_codes WHERE used = 1 AND used_at > ?").bind(t - H).all<{ id: string; who: string }>().catch(none)).results;
+  for (const x of o) out.push({ key: `code:${x.id.slice(0, 12)}`, critical: true, msg: `Someone just signed in as ${named(x.who)} with a one-time code. Those are made by hand and only when everything else is lost. If you didn't make one, someone can write to the database: change the Cloudflare password now.`, fix: "docs/security.md, If something goes wrong." });
   return out;
 }
 

@@ -10,7 +10,7 @@
  * - Opening a link uses nothing up: phones open every texted link to draw its picture. A place is taken only when someone has signed in, in one statement that counts the places taken, so 20 at once on a link for 3 lets in 3.
  * - A place stays taken when someone is removed or deletes their account, so an old link never opens again by itself.
  */
-import { endAll, hmac, randomToken, safeEqual } from "./auth";
+import { endAll, hmac, passkeyTables, randomToken, safeEqual } from "./auth";
 import type { Env } from "./ingest";
 import { getSetting } from "./jobs";
 import { once } from "./once";
@@ -71,10 +71,14 @@ export const stopLink = async (env: Env, id: string) => { await peopleTables(env
 /** Room on link ?1 at time ?2, as part of the statement that takes the place. */
 const ROOM = `EXISTS (SELECT 1 FROM invites i WHERE i.id = ?1 AND i.cancelled_at IS NULL AND i.expires_at > ?2 AND ${TAKEN} < i.seats)`;
 const byIdentity = (env: Env, provider: string, sub: string) => env.DB.prepare("SELECT p.id, p.name, p.state, p.created_at at FROM identities d JOIN people p ON p.id = d.person_id WHERE d.provider = ? AND d.sub_hash = ?").bind(provider, sub).first<Person>();
+/** Google's id for someone, as it is kept: a keyed hash. */
+export const subHash = (env: Pick<Env, "SESSION_SECRET">, provider: string, sub: string) => hmac(env.SESSION_SECRET, `identity:${provider}:${sub}`);
+/** Not a Google account that opens Daston's or Deanna's: checked in the statement that makes a friend. */
+const NOT_HOME = (hash: string) => `NOT EXISTS (SELECT 1 FROM home_links WHERE sub_hash = ${hash})`;
 /** Whoever just proved who they are: known, let in by the link, put on the waiting list, or null when that list is full or there is none (`queue` false, while it is only being tried). A known person needs no link. */
 export async function enter(env: Env, who: { provider: string; sub: string; name: string }, link: string | null, t = now(), queue = true): Promise<Person | null> {
-  await peopleTables(env); await forget(env, t);
-  const sub = await hmac(env.SESSION_SECRET, `identity:${who.provider}:${who.sub}`), name = cleanName(who.name);
+  await Promise.all([peopleTables(env), passkeyTables(env)]); await forget(env, t);
+  const sub = await subHash(env, who.provider, who.sub), name = cleanName(who.name);
   for (let i = 0; i < 2; i++) {
     const had = await byIdentity(env, who.provider, sub);
     if (had) {
@@ -84,9 +88,9 @@ export async function enter(env: Env, who: { provider: string; sub: string; name
     }
     const id = `v:f:${randomToken(12)}`, own = "INSERT INTO identities (provider, sub_hash, person_id) SELECT ?1, ?2, id FROM people WHERE id = ?3";
     try { // the person and their identity are saved together or not at all: the same person signing in twice at once is one person, and the second one finds the first
-      if (link) await env.DB.batch([env.DB.prepare(`INSERT INTO people (id, name, state, invite_id, created_at) SELECT ?3, ?4, 'in', ?1, ?2 WHERE ${ROOM}`).bind(link, t, id, name), env.DB.prepare(own).bind(who.provider, sub, id)]);
+      if (link) await env.DB.batch([env.DB.prepare(`INSERT INTO people (id, name, state, invite_id, created_at) SELECT ?3, ?4, 'in', ?1, ?2 WHERE ${ROOM} AND ${NOT_HOME("?5")}`).bind(link, t, id, name, sub), env.DB.prepare(own).bind(who.provider, sub, id)]);
       let p = await personById(env, id); if (p || !queue) return p;
-      await env.DB.batch([env.DB.prepare(`INSERT INTO people (id, name, state, created_at) SELECT ?1, ?2, 'waiting', ?3 WHERE (SELECT COUNT(*) FROM people WHERE state = 'waiting') < ${MOST_WAITING}`).bind(id, name, t), env.DB.prepare(own).bind(who.provider, sub, id)]);
+      await env.DB.batch([env.DB.prepare(`INSERT INTO people (id, name, state, created_at) SELECT ?1, ?2, 'waiting', ?3 WHERE (SELECT COUNT(*) FROM people WHERE state = 'waiting') < ${MOST_WAITING} AND ${NOT_HOME("?4")}`).bind(id, name, t, sub), env.DB.prepare(own).bind(who.provider, sub, id)]);
       p = await personById(env, id); return p;
     } catch (e) { if (i || !/UNIQUE/i.test(String(e))) throw e; }
   }
