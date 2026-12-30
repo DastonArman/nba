@@ -42,6 +42,7 @@ import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, inges
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
 import { recordFact, expireClaims, type FactIn } from "./claims";
+import { accessDoor, adminOk, DOOR, wayOut } from "./access";
 import { adminPage } from "./admin";
 import { partsPage } from "./partslist";
 import { offlineFile } from "./offline";
@@ -297,6 +298,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? (await offlineFile(env, url.pathname)) : null; if (af) return af;
     if (url.pathname.startsWith("/login/face")) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await faceLogin(req, env, url)); if (r) return r; }
     if (url.pathname === "/login/code") { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await codePage(req, env)); if (r) return r; }
+    if (url.pathname === DOOR) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await accessDoor(req, env, url)); if (r) return r; }
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
@@ -305,7 +307,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       const [open, ways] = await Promise.all([visitorsOpen(env, url), signInWays(req, env, url)]);
       return open && (await accountsOn(env)) ? signInPage({ pw: true, err, who: uid, ...ways }) : loginPage(err, open, ways.face);
     }
-    if (url.pathname === "/logout") return new Response(null, { status: 302, headers: [["location", "/login"], ...set([...(await endSession(req, env)), SEEN])] }); // the way back in is right there, and the welcome is for someone new
+    if (url.pathname === "/logout") { const out = wayOut(req, env); return new Response(null, { status: 302, headers: [["location", out.to], ...set([...(await endSession(req, env)), ...out.cookies, SEEN])] }); } // the way back in is right there, and the welcome is for someone new
 
     if (url.pathname.startsWith("/s/")) { // the one page that opens without a login: a single shared answer (src/share.ts)
       const pic = url.pathname.endsWith(".png"), r = await sharedRun(env, pic ? url.pathname.slice(0, -4) : url.pathname);
@@ -375,7 +377,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const lg = url.pathname.match(/^\/api\/live\/game\/(\d{6,12})$/);
     if (lg) { ctx.waitUntil(sawGame(env, user.id, lg[1]).catch(caught("alerts: game open"))); return frag(await gameFragment(env, lg[1], liveOpts)); }
     if (url.pathname === "/login") return new Response(null, { status: 302, headers: { location: "/" } });
-    if (url.pathname.startsWith("/admin") && user.id === "daston") {
+    if (url.pathname.startsWith("/admin") && user.id === "daston" && (await adminOk(req, env))) {
       if (url.pathname === "/admin") return adminPage(env);
       if (url.pathname === "/admin/parts") return partsPage();
       if (url.pathname === "/admin/visitors" && req.method === "POST") { // the pause button: visitors' questions stop at once, pages stay open
