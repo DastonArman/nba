@@ -2,7 +2,7 @@
  * Signing in through Cloudflare Access (Daston, Dec 30 2026: "I want to use cloudflare if we can since it's secure and Deanna recommended"). Cloudflare asks who someone is, with Google or a passkey, and lets only the people on its own list reach
  * `/login/cf`. What arrives here is its signed note, checked again in full, because a note is only worth what its signature is. Then it is a sign-in like any other (`startSession`): our cookie, our list of devices, our "sign out everywhere".
  *
- * - `ACCESS_TEAM` and `ACCESS_AUD` (wrangler.toml, neither is a secret) say whose note counts and that it is for this door. Without both, or with the switch `jobs_settings` `access` off, the door doesn't exist. `try` = the row on Daston's and Deanna's Account pages only.
+ * - `ACCESS_TEAM` and `ACCESS_AUD` (wrangler.toml, neither is a secret) say whose note counts and that it is for this door. Without both, or with the switch `jobs_settings` `access` off, the door doesn't exist. `try` = only a row on Daston's Account page leads here.
  * - Who a note's email is: `jobs_settings` `access_people`, a list from the SHA-256 of an email to one of the two. Never an email in the repo or the database. Anyone else is refused here, even if Cloudflare's own list were opened to everyone by mistake.
  * - A note counts for 5 minutes, and not at all if that person signed out everywhere after it was made.
  * - `/admin` asks for a note of its own once `ACCESS_ADMIN_AUD` is set, beside the sign-in here: `adminOk`.

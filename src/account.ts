@@ -121,7 +121,7 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
   if (!posting && req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
   if (path === "/account" && !posting) {
     const [on, panel, places, keys, pw, google, cf] = await Promise.all([boss ? friendsPages(env) : false, alertPanel(env), signIns(req, env, "home", me.id), faceSite(env, url) ? facesOf(env, me.id) : null, passwordOn(env, me.id), googleReady(env, url) ? linkOf(env, me.id).then((l) => l ?? ("none" as const)) : undefined, accessMode(env)]), n = on ? (await waiting(env)).length : 0;
-    return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length), face: keys && { name: faceName(req), n: keys.length }, pw, google, other: USERS.find((u) => u.id !== me.id)?.name, cf: cf === "try" });
+    return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length), face: keys && { name: faceName(req), n: keys.length }, pw, google, other: USERS.find((u) => u.id !== me.id)?.name, cf: cf === "try" && boss });
   }
   if (path === "/account/alerts" && !posting) { const a = await alertPanel(env); return a ? show("Alerts on this phone", "/account", a.html, { css: ALERT_CSS, script: a.script }) : NOT(); }
   if (path.startsWith("/account/face")) { if (posting) return (await faceAccount(req, env, url, me)) ?? NOT(); if (path !== "/account/face" || !faceSite(env, url)) return NOT(); const [keys, pw, offer] = await Promise.all([facesOf(env, me.id), passwordOn(env, me.id), offerOf(req, env, me.id)]); return faceHtml(faceName(req), me.id, keys, offer ? "nothing" : pw ? "password" : "google"); }
