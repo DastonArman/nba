@@ -2,6 +2,7 @@
  * The one list of NBA stories (tables stories, story_items, story_names) and the one rule for how big a story is.
  * No model runs here. The kind of story and who it is about set the size: on the first morning only 0 to 3 of our other sources have covered even the biggest ones (counted on December 2026 stories), so coverage comes too late.
  * Filled from Hoops Rumors, Front Office Sports (lawsuits, shoe deals), and from our own game reports for big performances and blowouts. For a post, it reads the headline of a single-story post, and the first sentence of a roundup: Nike dropping Kevin Durant was only ever the top of a "Rockets Notes".
+ * Off-court stories from shows and newsletters are added by src/offnews.ts, marked `first_reporter` = 'shows': a new article never joins or rewrites one, because signing a man says nothing about his baby.
  */
 import type { Changed, Env } from "./ingest";
 import { personKey, ratingsFrom } from "./answerpack";
@@ -141,7 +142,7 @@ async function weights(env: Env, ix: NameIndex, now: Date): Promise<(key: string
   return (key) => best.get(ids.get(key) ?? -1) ?? 0;
 }
 async function save(env: Env, f: Found): Promise<void> {
-  const all = (await env.DB.prepare("SELECT s.id, s.kind, s.title, s.what, s.size, s.happened, s.updated_at updated, (SELECT json_group_array(who) FROM story_names WHERE story_id = s.id AND main = 0) also, (SELECT json_group_array(who) FROM (SELECT who FROM story_names WHERE story_id = s.id AND main = 1 ORDER BY rowid)) main FROM stories s WHERE s.standing <> 'talk' AND s.updated_at >= ? ORDER BY s.updated_at DESC")
+  const all = (await env.DB.prepare("SELECT s.id, s.kind, s.title, s.what, s.size, s.happened, s.updated_at updated, (SELECT json_group_array(who) FROM story_names WHERE story_id = s.id AND main = 0) also, (SELECT json_group_array(who) FROM (SELECT who FROM story_names WHERE story_id = s.id AND main = 1 ORDER BY rowid)) main FROM stories s WHERE s.standing <> 'talk' AND s.first_reporter IS NULL AND s.updated_at >= ? ORDER BY s.updated_at DESC")
     .bind(new Date(Date.parse(f.at) - DAYS).toISOString()).all<any>()).results.filter((s) => sameStory({ ...s, main: JSON.parse(s.main), also: JSON.parse(s.also) }, f));
   const near = all.filter((s) => settles(s, f)).sort((a, b) => b.size - a.size)[0] ?? all[0]; // the end of a story goes to the biggest one it ends, anything else to the newest
   let id: number;

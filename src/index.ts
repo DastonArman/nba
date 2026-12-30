@@ -6,6 +6,7 @@ import { fosTick } from "./kbfos";
 import { coverTick } from "./dailylion";
 import { newsPage, partOf, newsTick, savedNews } from "./news";
 import { hurtPage, hurtTick } from "./hurtlist";
+import { offNewsTick } from "./offnews";
 import { quotesTick } from "./pquotes";
 import { ytTick } from "./ytwatch";
 import { checkTick, checkAnswers } from "./kbanswercheck";
@@ -440,6 +441,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(gameStoriesTick(env).catch(caught("cron gameStoriesTick")));
     ctx.waitUntil(hurtTick(env).catch(caught("cron hurtTick")));
     ctx.waitUntil(newsTick(env).catch(caught("cron newsTick")));
+    ctx.waitUntil(offNewsTick(env).catch(caught("cron offNewsTick")));
     ctx.waitUntil(coverTick(env).catch(caught("cron coverTick")));
     ctx.waitUntil(askTick(env).catch(caught("cron askTick")));
     ctx.waitUntil(welcomeTick(env).catch(caught("cron welcomeTick")));
