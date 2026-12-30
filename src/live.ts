@@ -534,7 +534,7 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
  * `full` holds the games that have more to show than a score. `today` = picks, stars, taps and saved margins; null when they couldn't be read, and the list then shows teams and times only. `best` = the night's best performances so far, last on the page so that nothing under a thumb moves when it changes. `strip` = the seven days on top (src/week.ts). A later night (`today.ahead`) is the same list, with nothing to open yet.
  */
 /** The heading of home on any day: the name, then the calendar and the way to the account. The date stands there only when there is no row of days to say it. */
-const boardTop = (cal: string, date: string) => `<div class="top"><h1>${NAME}</h1><div class="tb">${cal || `<span>${esc(date)}</span>`}${ME}</div></div>`;
+const boardTop = (cal: string, date: string) => `<div class="top"><h1>${NAME}</h1><div class="corner">${cal || `<span>${esc(date)}</span>`}${ME}</div></div>`;
 export function renderBoard(games: GameRow[], night: string, fetchedAt: number, today: Today | null = null, full: Map<string, LiveGame> = new Map(), who: string | null = null, keep: string | null = null, best = "", strip = "", cal = ""): string {
   const day = new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`);
   const top = boardTop(cal, day.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }));
@@ -570,7 +570,7 @@ every(tick,20000);every(ages,5000);ages();motion.pull(el.closest("main"),${JSON.
 /** A game's page: the live updates, and the ask box. */
 export const GAME_JS = `${POLL}{const el=document.getElementById("live");${TAIL_JS}${PERSON_JS}${ASK_BOX_JS}}`;
 
-const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>${NAME}</h1><div class="tb">${ME}</div></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
+const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>${NAME}</h1><div class="corner">${ME}</div></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
 
 const etHour = (d: Date) => +new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(d);
 const nextDay = (ymd: string) => { const d = new Date(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10).replace(/-/g, ""); };
