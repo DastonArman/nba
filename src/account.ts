@@ -3,11 +3,14 @@
  * Every change is a POST and asks who is signed in, never the form. Nothing here is reachable without a sign-in: src/index.ts sends the two of them, src/visitor.ts a friend.
  */
 import { ALERT_CSS, alertPanel } from "./alerts";
-import { checkLogin, endOne, endOthers, endSession, setPassword, signIns, startSession, TOO_MANY, USERS, userById, type SignIn } from "./auth";
+import { checkLogin, endEverything, endOne, endOthers, endSession, offerOf, passwordOn, setPassword, signIns, startSession, stopPassword, TOO_MANY, USERS, userById, type SignIn } from "./auth";
+import { googleReady, start } from "./google";
+import { linkOf } from "./homelink";
 import type { Env } from "./ingest";
+import { linkForm, NOPASS_JS, offForm } from "./nopass";
 import { appsOf, disconnect, type App } from "./oauth";
 import { block, erase, everyone, friendsPages, letIn, linkPath, makeLink, openLinks, personById, questionsOf, SEATS, stopLink, waiting, type Friend, type Link, type Person } from "./people";
-import { FACE_JS, faceAccount, faceName, faceSite, facesOf, type Passkey } from "./passkey";
+import { bodyOf, FACE_JS, faceAccount, faceAsk, faceCheck, faceName, faceSite, facesOf, proven, type Passkey } from "./passkey";
 import { WIDE_CSS } from "./signin";
 import { back, emptyPage, esc, nav, page } from "./ui";
 
@@ -36,9 +39,20 @@ export const askedWords = (f: Pick<Friend, "asked" | "week">) => (f.week ? `${pl
 export const askersLine = (names: string[]) => (!names.length ? "" : names.length === 1 ? `${names[0].split(" ")[0]} wants to join` : `${names.length} want to join`);
 export const askers = async (env: Env) => ((await friendsPages(env)) ? askersLine(await waiting(env)) : "");
 
+/** When someone's Google account was linked, and last used to sign in. */
+export interface Linked { made: number; used: number | null }
+/** What stands after the "#" when someone comes back from Google (src/google.ts), each as a card. */
+const backCards = (g: Linked | "none", other: string) => { const again = `<a class="wd" href="/account/google">Try again</a>`, no = shut("Close"); return Object.entries({
+  ok: g !== "none" && g.used ? ["Google is connected", `<p>Sign in with that account from now on.</p><button type="button" class="wd" data-shut>OK</button>`] : ["Google is connected", `<p>Try it once: sign out, then come back in with Google.</p><a class="wd" href="/logout">Sign out and try it</a>${shut("Later")}`],
+  friend: ["That one is a friend’s account", `<p>Pick another Google account. To use this one, sign out, sign in with it, delete that account on its Account page, then try again here.</p><a class="wd" href="/account/google">Pick another</a>${no}`],
+  taken: [`That one is ${esc(other)}’s`, `<p>It already signs ${esc(other)} in. Pick your own Google account.</p><a class="wd" href="/account/google">Pick another</a>${no}`],
+  again: ["Google wasn’t connected", `<p>Nothing was changed.</p>${again}${no}`],
+}).map(([k, [t, c]]) => `<button type="button" id="gb-${k}" data-sheet hidden style="display:none"></button><template><h3>${t}</h3>${c}</template>`).join(""); };
+const BACK_JS = `when(document,"click",e=>{if(e.target.closest?.("#sheet [data-shut]"))document.querySelector("#sheet .grab").click()});{const h=/^#google-(ok|friend|taken|again)$/.exec(location.hash);if(h){history.replaceState(history.state,"",location.pathname);document.getElementById("gb-"+h[1]).click()}}`;
+
 // ---- the pages ----
-export const accountHtml = (name: string, o: { /** null = no Friends row */ friends: string | null; alerts: boolean; places: number; /** Face ID: what this device calls it, and how many are set up. Null = can't be had here */ face?: { name: string; n: number } | null }) => show(name, "/", `<div class="acl">${o.friends === null ? "" : row("/account/friends", "Friends", o.friends, true)}${o.alerts ? row("/account/alerts", "Alerts on this phone", "", false, "alv") : ""}</div><div class="acl">${o.face ? row("/account/face", big(o.face.name), o.face.n ? "On" : "Off") : ""}${row("/account/password", "Password")}${row("/account/devices", "Where you’re signed in", plural(o.places, "device"))}${OUT}</div>`,
-  o.alerts ? { script: `window.pushManager?.getSubscription().then(s=>{document.getElementById("alv").textContent=s?"On":"Off"}).catch(()=>{});` } : {});
+export const accountHtml = (name: string, o: { /** null = no Friends row */ friends: string | null; alerts: boolean; places: number; /** Face ID: what this device calls it, and how many are set up. Null = can't be had here */ face?: { name: string; n: number } | null; /** Google: when it was linked and last used, "none" = not linked. Left out = can't be had here */ google?: Linked | "none"; /** Whether there still is a password */ pw?: boolean; /** Deanna, on Daston's page */ other?: string }) => show(name, "/", `<div class="acl">${o.friends === null ? "" : row("/account/friends", "Friends", o.friends, true)}${o.alerts ? row("/account/alerts", "Alerts on this phone", "", false, "alv") : ""}</div><div class="acl">${o.google ? row("/account/google", "Google", o.google === "none" ? "Not connected" : "Connected") : ""}${o.face ? row("/account/face", big(o.face.name), o.face.n ? "On" : "Off") : ""}${o.pw === false ? "" : row("/account/password", "Password")}${row("/account/devices", "Where you’re signed in", plural(o.places, "device"))}${OUT}</div>${o.google ? backCards(o.google, o.other ?? "someone else") : ""}`,
+  { script: `${o.alerts ? `window.pushManager?.getSubscription().then(s=>{document.getElementById("alv").textContent=s?"On":"Off"}).catch(()=>{});` : ""}${o.google ? BACK_JS : ""}` });
 export const friendAccountHtml = (name: string, asked: number) => show(name, "/", `<div class="acl">${row("/history", "Your questions", String(asked))}${row("/privacy", "Privacy")}${OUT}</div><div class="acl">${sheet(`<button type="button" class="er pl" data-sheet aria-haspopup="dialog">Delete account</button>`, `<h3>Delete your account?</h3><p>Your marks and questions are erased. Backup copies are gone within 6 months.</p>${post("/account/delete", {}, `<button class="wd">Delete account</button>`)}${shut("Keep it")}`)}</div>`, { script: SHUT_JS });
 
 const rw = (name: string, sub: string, right: string) => `<div class="rw"><span><b>${esc(name)}</b><small>${esc(sub)}</small></span>${right}</div>`;
@@ -62,31 +76,37 @@ if(made)return;made=1;t.disabled=true;s.classList.remove("bad");try{const r=awai
 export const friendHtml = (p: Person, asked: { question: string; at: number }[], now = Date.now() / 1000) => { const first = esc(p.name.split(" ")[0]); return show(p.name, "/account/friends", `<p class="sub">Joined ${ny(p.at, { month: "short", day: "numeric" })}</p><h2>Questions</h2>${asked.length ? `<div class="rows" style="margin-top:0">${asked.map((q) => `<div class="qq">${esc(q.question)}<small>${dayWord(q.at, now).replace(/^./, (c) => c.toUpperCase())}, ${ny(q.at, { hour: "numeric", minute: "2-digit" })}</small></div>`).join("")}</div>` : `<p class="sub">None yet.</p>`}
 ${sheet(`<button type="button" class="wd lt" data-sheet aria-haspopup="dialog" style="margin-top:28px">Remove ${first}</button>`, `<h3>Remove ${first}?</h3><p>${first} is signed out right away, and an old link won’t work again.</p>${post(`/account/friends/${tail(p.id)}`, { do: "block" }, `<button class="wd">Remove</button>`)}${shut("Keep")}`)}`, { script: SHUT_JS }); };
 
-export function devicesHtml(places: SignIn[], apps: App[]): Response {
+/** Which Google account opens this one. `keys` = Face ID is set up, `pw` = there still is a password. */
+export function googleHtml(g: Linked | null, keys: boolean, pw: boolean): Response {
+  const form = keys || pw ? linkForm(keys, g ? "Use another account" : undefined) : `<p class="sub">To use another one, <a href="/account/face">set up Face ID</a> first.</p>`;
+  return show("Google", "/account", `${g ? `<div class="rows">${rw("Connected", g.used ? `Last used ${dayWord(g.used)}` : `Since ${dayWord(g.made)}, not used yet`, "")}</div><p class="sub">Whoever can open that Google account can sign in here as you.</p>` : `<p class="big">Sign in with your Google account, with nothing to remember.</p>`}${form}`, { script: `${FACE_JS}${NOPASS_JS}` });
+}
+
+export function devicesHtml(places: SignIn[], apps: App[], /** How they come back in after signing out everywhere */ ways = "your password"): Response {
   const others = places.filter((p) => !p.here).length;
   const list = places.map((p) => rw(p.device ?? "Another device", p.here ? "This one" : `Last used ${dayWord(p.seen)}`, p.here ? "" : post("/account/devices", { ref: p.ref }, `<button class="sb lt">Sign out</button>`))).join("");
-  return show("Where you’re signed in", "/account", `<div class="rows">${list}</div>${others > 1 ? post("/account/devices", { others: "1" }, `<button class="wd lt">Sign out everywhere else</button>`) : ""}${apps.length ? `<h2>Connected apps</h2><div class="rows" style="margin-top:0">${apps.map((a) => rw(`“${a.name}”`, `Connected ${dayWord(a.at)}, last used ${dayWord(a.used)}`, post("/account/devices", { app: a.ref }, `<button class="sb lt">Disconnect</button>`))).join("")}</div>` : ""}`);
+  return show("Where you’re signed in", "/account", `<div class="rows">${list}</div>${others > 1 ? post("/account/devices", { others: "1" }, `<button class="wd lt">Sign out everywhere else</button>`) : ""}${apps.length ? `<h2>Connected apps</h2><div class="rows" style="margin-top:0">${apps.map((a) => rw(`“${a.name}”`, `Connected ${dayWord(a.at)}, last used ${dayWord(a.used)}`, post("/account/devices", { app: a.ref }, `<button class="sb lt">Disconnect</button>`))).join("")}</div>` : ""}${sheet(`<button type="button" class="lk" data-sheet aria-haspopup="dialog" style="margin-top:18px">Sign out everywhere</button>`, `<h3>Sign out everywhere?</h3><p>Every phone and app is signed out, this one too, and Face ID is turned off. You come back in with ${ways}.</p>${ways.includes("Google") ? "<p>If someone else got into your Google account, take that back first.</p>" : ""}${post("/account/everywhere", {}, `<button class="wd">Sign out everywhere</button>`)}${shut("Cancel")}`)}`, { script: SHUT_JS });
 }
 
 export const SAVED = "Saved. Every other phone and connected app was signed out. This one stays.", SAVED_FACE = "Saved. Everything else was signed out, and Face ID needs setting up again.", WRONG = "That’s not the password you use now. Nothing was changed.", SHORT = "Use 8 characters or more.", LONG = "Use 200 characters or fewer.";
 /** The answer stands under the boxes and what was typed stays in them, so a mistake in one box doesn't cost the other. Without a script the form still works, and the answer is `msg`. */
-export function passwordHtml(me: string, target: { id: string; name: string }, other: { id: string; name: string } | null, msg: { ok: boolean; text: string } | null = null): Response {
+export function passwordHtml(me: string, target: { id: string; name: string }, other: { id: string; name: string } | null, msg: { ok: boolean; text: string } | null = null, /** Google and Face ID both work, so it can go */ canStop = false): Response {
   const own = me === target.id, note = own ? "Saving signs you out everywhere else." : `Saving signs ${target.name} out everywhere.`;
   const script = `{const f=document.querySelector(".pf"),s=f.querySelector(".fine"),b=f.querySelector("button"),say=(t,bad)=>{s.textContent=t;s.classList.toggle("bad",bad)};f.addEventListener("submit",async e=>{e.preventDefault();if(b.disabled)return;const n=f.elements.pw.value.length;if(n<8)return say(${JSON.stringify(SHORT)},true);b.disabled=true;
 try{const r=await fetch(f.action,{method:"POST",headers:{accept:"application/json"},body:new URLSearchParams(new FormData(f))}),j=await r.json();say(j.text,!j.ok);if(j.ok){f.elements.now.value=f.elements.pw.value="";document.activeElement?.blur()}}catch(x){say("Couldn’t reach the site. Check your signal.",true)}b.disabled=false})}`;
   return show(own ? "Password" : `${target.name}’s password`, own ? "/account" : "/account/password", `<form class="pf" method="post" action="/account/password" novalidate><input type="hidden" name="for" value="${esc(target.id)}"><input type="text" name="username" autocomplete="username" value="${esc(own ? me : target.id)}" hidden>
 <input type="password" name="now" placeholder="${own ? "Password you use now" : "Your own password"}" aria-label="${own ? "Password you use now" : "Your own password"}" required autocomplete="current-password"><input type="password" name="pw" placeholder="New password, 8+ characters" aria-label="New password, 8 characters or more" required autocomplete="new-password">
-<button class="wd" style="margin-top:18px">Save</button><p class="fine${msg && !msg.ok ? " bad" : ""}" role="status">${esc(msg?.text ?? note)}</p></form>${other ? `<div class="acl">${row(`/account/password?for=${other.id}`, `Set ${other.name}’s password`)}</div>` : ""}`, { script });
+<button class="wd" style="margin-top:18px">Save</button><p class="fine${msg && !msg.ok ? " bad" : ""}" role="status">${esc(msg?.text ?? note)}</p></form>${other ? `<div class="acl">${row(`/account/password?for=${other.id}`, `Set ${other.name}’s password`)}</div>` : ""}${canStop ? `<h2>You don’t need it any more</h2><p class="sub">Google and Face ID both work.</p>${offForm.replace('class="wd"', 'class="wd lt"')}` : ""}`, { script: script + (canStop ? `${FACE_JS}${NOPASS_JS}` : "") });
 }
 
 const big = (s: string) => (s === "a passkey" ? "Passkey" : s);
 /** Face ID for the person signed in: set it up on this device, and every device that has it. The checks are in src/passkey.ts. */
-export function faceHtml(name: string, me: string, keys: Passkey[]): Response {
+export function faceHtml(name: string, me: string, keys: Passkey[], /** What setting one up asks for: the password, nothing right after signing in with Google, or that sign-in */ asks: "password" | "nothing" | "google" = "password"): Response {
   const list = keys.map((k) => rw(k.device ?? "Another device", k.used ? `Last used ${dayWord(k.used)}` : `Added ${dayWord(k.made)}`, `<button type="button" class="sb lt" data-drop="${esc(k.ref)}">Remove</button>`)).join("");
-  const script = `${FACE_JS}{const f=document.querySelector(".pf"),s=f.querySelector(".fine"),b=f.querySelector("button"),say=(t,bad)=>{s.textContent=t;s.classList.toggle("bad",!!bad)};if(!face.can){b.disabled=true;say("This browser can’t do it. Try Safari.",1)}
-f.addEventListener("submit",async e=>{e.preventDefault();if(b.disabled)return;if(!f.elements.now.value)return say("Type your password first.",1);b.disabled=true;say("");const t=await face.add(f.elements.now.value);if(t===""){location.reload();return}say(t||"",!!t);b.disabled=false});
+  const script = `${FACE_JS}{const f=document.querySelector(".pf");if(f){const s=f.querySelector(".fine"),b=f.querySelector("button"),n=f.elements.now,say=(t,bad)=>{s.textContent=t;s.classList.toggle("bad",!!bad)};if(!face.can){b.disabled=true;say("This browser can’t do it. Try Safari.",1)}
+f.addEventListener("submit",async e=>{e.preventDefault();if(b.disabled)return;if(n&&!n.value)return say("Type your password first.",1);b.disabled=true;say("");const t=await face.add(n?.value);if(t===""){location.reload();return}say(t||"",!!t);b.disabled=false})}
 for(const d of document.querySelectorAll("[data-drop]"))d.addEventListener("click",async()=>{d.disabled=true;const t=await face.drop(d.dataset.drop);if(t){const l=document.getElementById("dr");l.textContent=t;l.classList.add("bad");d.disabled=false}else location.reload()})}`;
-  return show(big(name), "/account", `<p class="sub">Sign in without typing your password.</p>${list ? `<div class="rows">${list}</div><details class="add"><summary class="wd lt">Set up ${name} here too</summary>` : ""}<form class="pf" novalidate><input type="text" name="username" autocomplete="username" value="${esc(me)}" hidden><input type="password" name="now" placeholder="Your password" aria-label="Your password" required autocomplete="current-password"><button class="wd" style="margin-top:18px">Set up ${name}</button><p class="fine" role="status"></p></form>${list ? "</details>" : ""}<p class="fine" id="dr" role="status"></p>`, { script, css: ".add>summary{list-style:none;cursor:pointer}.add>summary::-webkit-details-marker{display:none}" });
+  return show(big(name), "/account", `<p class="sub">The quickest way to sign in.</p>${list ? `<div class="rows">${list}</div>` : ""}${asks === "google" ? `<p class="sub">To set it up ${list ? "on another device" : "here"}, sign ${list ? "in there" : "out and in again"} with Google. It asks you right after.</p>${list ? "" : `<a class="wd" href="/logout">Sign out</a>`}` : `${list ? `<details class="add"><summary class="wd lt">Set up ${name} here too</summary>` : ""}<form class="pf" method="post" action="/account/face" novalidate>${asks === "nothing" ? "" : `<input type="text" name="username" autocomplete="username" value="${esc(me)}" hidden><input type="password" name="now" placeholder="Your password" aria-label="Your password" required autocomplete="current-password">`}<button class="wd" style="margin-top:18px">Set up ${name}</button><p class="fine" role="status"></p></form>${list ? "</details>" : ""}`}<p class="fine" id="dr" role="status"></p>`, { script, css: ".add>summary{list-style:none;cursor:pointer}.add>summary::-webkit-details-marker{display:none}" });
 }
 
 // ---- the routes ----
@@ -99,26 +119,40 @@ export async function accountRoutes(req: Request, env: Env, url: URL, me: { id: 
   const path = url.pathname, posting = req.method === "POST", boss = me.id === "daston"; if (!/^\/account(\/|$)/.test(path)) return null;
   if (!posting && req.method !== "GET" && req.method !== "HEAD") return new Response("not found", { status: 404 });
   if (path === "/account" && !posting) {
-    const [on, panel, places, keys] = await Promise.all([boss ? friendsPages(env) : false, alertPanel(env), signIns(req, env, "home", me.id), faceSite(env, url) ? facesOf(env, me.id) : null]), n = on ? (await waiting(env)).length : 0;
-    return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length), face: keys && { name: faceName(req), n: keys.length } });
+    const [on, panel, places, keys, pw, google] = await Promise.all([boss ? friendsPages(env) : false, alertPanel(env), signIns(req, env, "home", me.id), faceSite(env, url) ? facesOf(env, me.id) : null, passwordOn(env, me.id), googleReady(env, url) ? linkOf(env, me.id).then((l) => l ?? ("none" as const)) : undefined]), n = on ? (await waiting(env)).length : 0;
+    return accountHtml(me.name, { friends: on ? (n ? `${n} waiting` : "") : null, alerts: !!panel, places: Math.max(1, places.length), face: keys && { name: faceName(req), n: keys.length }, pw, google, other: USERS.find((u) => u.id !== me.id)?.name });
   }
   if (path === "/account/alerts" && !posting) { const a = await alertPanel(env); return a ? show("Alerts on this phone", "/account", a.html, { css: ALERT_CSS, script: a.script }) : NOT(); }
-  if (path.startsWith("/account/face")) { if (posting) return (await faceAccount(req, env, url, me)) ?? NOT(); return path === "/account/face" && faceSite(env, url) ? faceHtml(faceName(req), me.id, await facesOf(env, me.id)) : NOT(); }
+  if (path.startsWith("/account/face")) { if (posting) return (await faceAccount(req, env, url, me)) ?? NOT(); if (path !== "/account/face" || !faceSite(env, url)) return NOT(); const [keys, pw, offer] = await Promise.all([facesOf(env, me.id), passwordOn(env, me.id), offerOf(req, env, me.id)]); return faceHtml(faceName(req), me.id, keys, offer ? "nothing" : pw ? "password" : "google"); }
+  // Proof for one thing, then the thing: `about` is what the Face ID is asked for, and it opens nothing else
+  if (path === "/account/check" && posting) { const about = (await bodyOf(req)).about; return about === "add" || about === "link" || about === "nopw" ? faceAsk(req, env, url, me.id, about) : new Response("bad request", { status: 400 }); }
+  if (path === "/account/google" && !posting) { if (!googleReady(env, url)) return NOT(); const [l, keys, pw] = await Promise.all([linkOf(env, me.id), facesOf(env, me.id), passwordOn(env, me.id)]); return googleHtml(l, keys.length > 0, pw); }
+  if (path === "/account/google" && posting) {
+    if (!googleReady(env, url)) return NOT();
+    const d = await bodyOf(req), keys = await facesOf(env, me.id), no = (error: string, status = 403) => Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
+    if (keys.length && !d.face) return no("Use Face ID for this."); // whoever knows only the password can't tie their own Google account to this one
+    const p = await proven(req, env, url, me.id, d, "link"); if ("error" in p) return no(p.error);
+    const s = await start(req, env, url, { back: "/account" }, { who: me.id, proof: p.proof }); if (!s) return no("Too many tries. Wait 10 minutes.", 429);
+    return Response.json({ to: s.to }, { headers: [["cache-control", "no-store"], ["set-cookie", s.cookie]] });
+  }
+  if (path === "/account/password/stop" && posting) { const p = await faceCheck(req, env, url, (await bodyOf(req)).face, me.id, "nopw"), ok = !!p && (await stopPassword(env, me.id, p.proof.key)); return Response.json(ok ? { ok } : { error: "Not yet. Sign in once with Google and once with Face ID first." }, { status: ok ? 200 : 403, headers: { "cache-control": "no-store" } }); }
+  if (path === "/account/everywhere" && posting) { const cookies = await endSession(req, env); await endEverything(env, me.id); return to("/login", cookies); } // asks for no proof: whoever does it only ends things
   if (path === "/account/password") {
-    const other = boss ? USERS.find((u) => u.id !== me.id) ?? null : null;
-    if (!posting) { const t = url.searchParams.get("for") === other?.id && other ? other : me; return passwordHtml(me.id, t, t === me ? other : null); }
+    const [mineOn, theirs, l, keys] = await Promise.all([passwordOn(env, me.id), boss ? passwordOn(env, USERS.find((u) => u.id !== me.id)!.id) : false, linkOf(env, me.id), facesOf(env, me.id)]), other = theirs ? USERS.find((u) => u.id !== me.id) ?? null : null; if (!mineOn && !posting) return NOT();
+    if (!posting) { const t = url.searchParams.get("for") === other?.id && other ? other : me; return passwordHtml(me.id, t, t === me ? other : null, null, t === me && !!l?.used && keys.length > 0); }
     const f = await formOf(req), target = userById(f.get("for") ?? ""), pw = f.get("pw") ?? "", json = (req.headers.get("accept") ?? "").includes("application/json");
     if (!target || (target.id !== me.id && !boss)) return new Response("forbidden", { status: 403 });
+    if (!(await passwordOn(env, target.id))) return new Response("forbidden", { status: 403 }); // stopped for good: a new one would be a way in nobody needs
     const say = (ok: boolean, text: string, cookies: string[] = []) => { const r = json ? Response.json({ ok, text }, { status: ok ? 200 : 400, headers: { "cache-control": "no-store" } }) : passwordHtml(me.id, target, target.id === me.id ? other : null, { ok, text }); for (const c of cookies) r.headers.append("set-cookie", c); return r; };
     if (pw.length < 8) return say(false, SHORT); if (pw.length > 200) return say(false, LONG);
     const mine = await checkLogin(env, req, me.id, f.get("now") ?? ""); // an unlocked phone is not enough to take the account over
     if (!mine.ok) return say(false, mine.reason === TOO_MANY ? TOO_MANY : WRONG);
-    const had = target.id === me.id && (await facesOf(env, me.id)).length > 0; await setPassword(env, target.id, pw);
+    const had = target.id === me.id && (await facesOf(env, me.id)).length > 0; if (!(await setPassword(env, target.id, pw))) return new Response("forbidden", { status: 403 }); // stopped that very moment
     // a new password ends that person's older sign-ins, so whoever changed their own gets a fresh one here
     return target.id === me.id ? say(true, had ? SAVED_FACE : SAVED, await startSession(req, env, "home", me.id)) : say(true, `Saved. ${target.name} signs in with the new one.`);
   }
   if (path === "/account/devices") {
-    if (!posting) { const [places, apps] = await Promise.all([signIns(req, env, "home", me.id), appsOf(env, me.id)]); return devicesHtml(places, apps); }
+    if (!posting) { const [places, apps, l, pw] = await Promise.all([signIns(req, env, "home", me.id), appsOf(env, me.id), linkOf(env, me.id), passwordOn(env, me.id)]); return devicesHtml(places, apps, [l && "Google", pw && "your password"].filter(Boolean).join(" or ") || "a one-time code"); }
     const f = await formOf(req); if (f.has("others")) await endOthers(req, env, "home", me.id); else if (f.has("app")) await disconnect(env, me.id, f.get("app")!); else if (f.has("ref")) await endOne(env, "home", me.id, f.get("ref")!);
     return to("/account/devices");
   }

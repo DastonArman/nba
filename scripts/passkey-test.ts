@@ -1,26 +1,19 @@
 /** Face ID sign-in, without a phone: a made-up authenticator that signs as a real one does, and every way of lying about it. Run: npm run test:passkey */
-import { createHash, createSign, generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
+import { createSign, randomBytes } from "node:crypto";
 import { accountRoutes } from "../src/account";
 import { checkLogin, friendOf, sessionUser, setPassword, startSession } from "../src/auth";
 import { FACE_JS, faceAccount, faceButton, faceLogin, faceName, faceSite, facesOf, rawSig } from "../src/passkey";
+import { b64, made, newKey, sha, signed, type Key, type Lie } from "./fixtures/fake-key";
 import { spendDb } from "./fixtures/spend-db";
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", m, x); } };
 const warned: string[] = []; console.warn = (...a) => void warned.push(a.join(" "));
 const S = "https://dastonarman.com", env: any = { DB: spendDb(), SESSION_SECRET: "s1" }, PW = "daston-pass-1", all = async (q: string) => (await env.DB.prepare(q).all()).results as any[];
-const sha = (b: string | Buffer) => createHash("sha256").update(b).digest(), b64 = (b: Buffer | string) => Buffer.from(b).toString("base64url"), num = (v: number, size: number) => { const b = Buffer.alloc(size); b.writeUIntBE(v, 0, size); return b; };
 let calls = 0; // a network of its own for each call, or the limit would refuse the lies before they are looked at
 type Jar = Record<string, string>;
 const send = async (path: string, body: unknown, jar: Jar, o: { host?: string; ip?: string; type?: string; me?: { id: string; name: string } } = {}) => {
   const r = new Request((o.host ?? S) + path, { method: "POST", headers: { "content-type": o.type ?? "application/json", cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join("; "), "cf-connecting-ip": o.ip ?? `10.0.${++calls >> 8}.${calls & 255}`, "user-agent": "iPhone" }, body: typeof body === "string" ? body : JSON.stringify(body) }), url = new URL(r.url);
   const out = (o.me ? await faceAccount(r, env, url, o.me) : await faceLogin(r, env, url)) as Response, j: any = await out.json(); for (const c of out.headers.getSetCookie()) { const [k, v] = c.split(";")[0].split(/=(.*)/s); if (/Max-Age=0/.test(c)) delete jar[k]; else jar[k] = v; } return { s: out.status, j, out };
 };
-interface Key { id: Buffer; pub: Buffer; priv: KeyObject; user: string; count: number }
-interface Lie { rp?: string; origin?: string; type?: string; challenge?: string; flags?: number; extra?: object; idIn?: Buffer }
-const auth = (k: Key, l: Lie, flags: number, tail = Buffer.alloc(0)) => Buffer.concat([sha(l.rp ?? "dastonarman.com"), num(l.flags ?? flags, 1), num(k.count, 4), tail]);
-const client = (type: string, challenge: string, l: Lie) => Buffer.from(JSON.stringify({ type: l.type ?? type, challenge: l.challenge ?? challenge, origin: l.origin ?? S, crossOrigin: false, ...l.extra }));
-const newKey = (user = "", curve = "P-256"): Key => { const p = generateKeyPairSync("ec", { namedCurve: curve }); return { id: randomBytes(20), pub: p.publicKey.export({ type: "spki", format: "der" }), priv: p.privateKey, user, count: 0 }; };
-const made = (k: Key, challenge: string, l: Lie = {}) => ({ id: b64(k.id), key: b64(k.pub), client: b64(client("webauthn.create", challenge, l)), auth: b64(auth(k, l, 0x5d, Buffer.concat([Buffer.alloc(16), num(k.id.length, 2), l.idIn ?? k.id, Buffer.from("a0", "hex")]))) });
-const signed = (k: Key, challenge: string, l: Lie = {}) => { const a = auth(k, l, 0x1d), c = client("webauthn.get", challenge, l); return { id: b64(k.id), client: b64(c), auth: b64(a), sig: b64(createSign("SHA256").update(Buffer.concat([a, sha(c)])).sign(k.priv)), user: k.user }; };
 const D = { id: "daston", name: "Daston" }, W = { id: "deanna", name: "Deanna" };
 const setUp = async (me = D, pw = PW, l: Lie = {}, k = newKey()) => { const jar: Jar = {}, s = await send("/account/face/start", { now: pw }, jar, { me }); k.user = s.j.user; const r = await send("/account/face/add", made(k, s.j.challenge, l), jar, { me }); return { k, r, jar, s }; };
 const signIn = async (k: Key, l: Lie = {}, o: { host?: string; ip?: string; edit?: (d: any) => void } = {}) => { const jar: Jar = {}, s = await send("/login/face/start", {}, jar, o); if (!s.j.challenge) throw new Error("no try was begun"); const d = signed(k, s.j.challenge, l); o.edit?.(d); const r = await send("/login/face", d, jar, o); return { ...r, jar, sent: d }; };
@@ -51,10 +44,10 @@ async function main() {
   const stranger = await signIn(newKey()); ok(stranger.s === 403 && stranger.j.gone === true && !(await who(stranger.jar)), "a key we never saw opens nothing, and the phone is told to forget it");
   { const jar: Jar = {}, s = await send("/login/face/start", {}, jar), d = signed(a.k, s.j.challenge), two = await Promise.all([0, 1, 2, 3].map(() => send("/login/face", d, { ...jar }))); ok(two.filter((r) => r.s === 200).length === 1, "one answer sent four times at once signs in once", two.map((r) => r.s)); ok((await send("/login/face", d, { ...jar })).s === 403, "and never again"); }
   { const jar: Jar = {}, s = await send("/login/face/start", {}, jar), d = signed(a.k, s.j.challenge); ok((await send("/login/face", d, {})).s === 403 && (await send("/login/face", d, { "__Host-face": "A".repeat(43) })).s === 403, "an answer from another browser than the one that asked is refused"); }
-  { const jar: Jar = {}, s = await send("/login/face/start", {}, jar), d = signed(a.k, s.j.challenge); await env.DB.prepare("UPDATE passkey_starts SET at = at - 301").run(); ok((await send("/login/face", d, jar)).s === 403, "after 5 minutes it is too late"); }
+  { const jar: Jar = {}, s = await send("/login/face/start", {}, jar), d = signed(a.k, s.j.challenge); await env.DB.prepare("UPDATE face_starts SET at = at - 301").run(); ok((await send("/login/face", d, jar)).s === 403, "after 5 minutes it is too late"); }
   { const jar: Jar = {}, s = await send("/account/face/start", { now: PW }, jar, { me: D }); ok((await send("/login/face", signed(a.k, s.j.challenge), jar)).s === 403, "a try to add can't be used to sign in"); }
   ok((await send("/login/face", JSON.stringify({}), {}, { type: "text/plain" })).s === 403, "only our own page's kind of post is read");
-  ok(!JSON.stringify(await all("SELECT id FROM passkey_starts")).includes(good.sent.id), "nothing useful is kept of a try");
+  ok(!JSON.stringify(await all("SELECT id FROM face_starts")).includes(good.sent.id), "nothing useful is kept of a try");
   const w = await setUp(W, "deanna-pass-1"), dee = await signIn(w.k); ok((await who(dee.jar)) === "deanna", "Deanna's key signs Deanna in"); a.k.user = ""; ok((await who((await signIn(a.k)).jar)) === "daston", "a phone that doesn't say whose key it is still works: our row decides"); a.k.user = a.s.j.user;
 
   // ---- counters, addresses, floods ----
@@ -87,9 +80,9 @@ async function main() {
   { const k = newKey(); k.id = Buffer.concat([k.id.subarray(0, 19), Buffer.from([0])]); await setUp(D, pw, {}, k); const jar: Jar = {}, s = await send("/account/face/start", { now: "deanna-pass-1" }, jar, { me: W }), d = made(k, s.j.challenge), odd = d.id.slice(0, -1) + "B"; ok(Buffer.from(odd, "base64url").equals(k.id) && odd !== d.id && (await send("/account/face/add", { ...d, id: odd }, jar, { me: W })).s === 400, "a key can't be filed twice by spelling its name another way"); }
 
   // ---- a flood from everywhere ----
-  { await env.DB.prepare("DELETE FROM passkey_starts").run(); const hit = await Promise.all(Array.from({ length: 700 }, (_, i) => send("/login/face/start", {}, {}, { ip: `172.16.${i >> 8}.${i & 255}` }))); ok(hit.filter((r) => r.s === 200).length === 300 && (await all("SELECT COUNT(*) n FROM passkey_starts"))[0].n === 300, "300 tries in all from places that never signed in, however many there are");
+  { await env.DB.prepare("DELETE FROM face_starts").run(); const hit = await Promise.all(Array.from({ length: 700 }, (_, i) => send("/login/face/start", {}, {}, { ip: `172.16.${i >> 8}.${i & 255}` }))); ok(hit.filter((r) => r.s === 200).length === 300 && (await all("SELECT COUNT(*) n FROM face_starts"))[0].n === 300, "300 tries in all from places that never signed in, however many there are");
     const r = new Request(`${S}/login`, { headers: { "cf-connecting-ip": "192.0.2.7" } }); await checkLogin(env, r, "daston", pw); ok((await send("/login/face/start", {}, {}, { ip: "192.0.2.7" })).s === 200, "a place one of the two signed in from before still gets one"); ok((await setUp(D, pw)).r.s === 200, "and setting it up still works");
-    ok(!/SCAN passkey_starts/.test(JSON.stringify(await all("EXPLAIN QUERY PLAN DELETE FROM passkey_starts WHERE at < 5"))), "clearing old tries never reads the whole table"); await env.DB.prepare("DELETE FROM passkey_starts").run(); }
+    ok(!/SCAN face_starts/.test(JSON.stringify(await all("EXPLAIN QUERY PLAN DELETE FROM face_starts WHERE at < 5"))), "clearing old tries never reads the whole table"); await env.DB.prepare("DELETE FROM face_starts").run(); }
   { const jar: Jar = {}, big = "x".repeat(30_000); await send("/login/face/start", {}, jar); ok((await send("/login/face", { id: big }, jar)).s === 403 && (await send("/account/face/start", { now: { toString: 1 } }, {}, { me: D })).s === 403, "a huge or odd body is refused, not an error"); }
   { for (let i = 0; i < 25; i++) await startSession(new Request(S), env, "friend", "v:f:many"); ok((await all("SELECT COUNT(*) n FROM sessions WHERE who = 'v:f:many'"))[0].n === 20, "a friend's newest 20 sign-ins are kept"); }
 

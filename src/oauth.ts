@@ -1,7 +1,10 @@
-import { USERS, checkLogin, randomToken, safeEqual, sessionUser, sha256Hex, userById } from "./auth";
+import { USERS, checkLogin, passwordOn, randomToken, safeEqual, sessionUser, sha256Hex, still, userById, type Proof } from "./auth";
 import type { Env } from "./ingest";
 import { once } from "./once";
+import { bodyOf, FACE_JS, faceAsk, faceCheck, faceName, faceOffered } from "./passkey";
 import { esc, page } from "./ui";
+import { NAME } from "./appicon";
+import { tall, WEL_CSS, WIDE_CSS } from "./signin";
 
 /** OAuth 2.1 authorization server for the MCP endpoint: DCR (RFC 7591), PKCE S256 only, refresh rotation.
  *  Adding another client later (Gemini) means adding its callback to ALLOWED_REDIRECTS; nothing else changes. */
@@ -80,15 +83,22 @@ async function validateAuth(env: Env, p: URLSearchParams | FormData, origin: str
   return { ok: { client_id: g("client_id"), redirect_uri: g("redirect_uri"), code_challenge: g("code_challenge"), state: g("state"), resource }, name: client.client_name };
 }
 
-/** Who a connection belongs to: whoever gave their password when they pressed Allow. One from before Dec 29 2026 belongs to nobody and stays read only. */
+/** Who a connection belongs to: whoever proved it was them when they pressed Allow. One from before Dec 29 2026 belongs to nobody and stays read only. */
 const ensurePeople = (env: Env) => once(env.DB, "oauth_people", () => env.DB.prepare("CREATE TABLE IF NOT EXISTS oauth_people (family TEXT PRIMARY KEY, who TEXT NOT NULL)").run().then(() => env.DB.prepare("ALTER TABLE oauth_people ADD COLUMN at INTEGER").run()).catch((e) => { if (!/duplicate column/.test(String(e))) throw e; }));
 
-function consentPage(a: AuthReq, name: string, err = "", person = ""): Response {
+/** What the Face ID on this page is for: this app, this address, this one request. An answer made for one opens no other. */
+const askFor = async (a: AuthReq) => `app:${await sha256Hex(JSON.stringify([a.client_id, a.redirect_uri, a.code_challenge, a.resource]))}`;
+
+async function consentPage(req: Request, env: Env, a: AuthReq, name: string, err = "", person = ""): Promise<Response> {
+  const [face, ...pw] = await Promise.all([faceOffered(env, new URL(req.url)), ...USERS.map((u) => passwordOn(env, u.id))]), who = USERS.filter((_, i) => pw[i]), it = faceName(req), first = who.find((u) => u.name === person) ?? who[0];
   const hid = Object.entries({ ...a, response_type: "code", code_challenge_method: "S256" }).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("");
-  const r = page("Connect", `<h1>Connect to your NBA library</h1><p class="sub">“${esc(name)}” is asking for read access to your NBA library (search and source status). It can also mark today’s games as worth watching, in your name. It cannot change anything else.</p>
-<form method="post" action="/oauth/authorize" class="s" style="flex-direction:column;align-items:stretch">${hid}
-<div class="pick">${USERS.map((u, i) => `<label><input type="radio" name="user" value="${u.id}" ${u.name === (person || USERS[0].name) ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" autocomplete="current-password" autofocus required>
-<div style="display:flex;gap:8px"><button name="decision" value="allow">Allow</button><button name="decision" value="deny" formnovalidate style="background:transparent;color:inherit;border:1px solid var(--line)">Deny</button></div></form>${err ? `<p class="warn">${esc(err)}</p>` : ""}`);
+  const back = new URL(a.redirect_uri).host;
+  const r = page("Connect", tall(`Let ${esc(name)} use ${NAME}?`, `<p>It can search the library and stats, and mark games in your name. It can’t change anything else.</p>`, `<form method="post" action="/oauth/authorize">${hid}
+${face ? `<input type="hidden" name="face"><button type="button" class="wd" id="fa" hidden>Allow with ${it}</button>` : ""}
+${who.length ? `<div id="pw"><div class="pick">${who.map((u) => `<label><input type="radio" name="user" value="${u.id}" ${u === first ? "checked" : ""}><span>${u.name}</span></label>`).join("")}</div><input type="password" name="pw" placeholder="Password" aria-label="Password" autocomplete="current-password"${face ? "" : " autofocus"} required><button class="wd" name="decision" value="allow">Allow</button></div>` : ""}
+<button class="wd lt" name="decision" value="deny" formnovalidate>Don’t allow</button>${face && who.length ? `<button type="button" class="lk" id="up" hidden>Use a password</button>` : ""}<p class="fine${err ? " bad" : ""}" id="fas" role="status">${esc(err || (face || who.length ? `You’ll go back to ${back}.` : "Set up Face ID on your Account page first."))}</p></form>`),
+    { css: WIDE_CSS + WEL_CSS, script: face ? `${FACE_JS}{const b=document.getElementById("fa"),s=document.getElementById("fas"),f=b.form,pw=document.getElementById("pw"),up=document.getElementById("up"),turn=on=>{b.hidden=!on;if(pw)pw.hidden=on;if(up)up.hidden=!on};if(face.can)turn(${!err || !who.length});else if(!pw){s.textContent="This browser can’t do it. Try Safari.";s.classList.add("bad")}up?.addEventListener("click",()=>{turn(false);f.elements.pw.focus()});
+b.addEventListener("click",async()=>{b.disabled=true;s.classList.remove("bad");s.textContent="";const a=await face.prove(Object.fromEntries([...new FormData(f)].filter(([k])=>k!=="pw"&&k!=="user"&&k!=="face")),"/oauth/face");if(a&&typeof a==="object"){f.elements.face.value=JSON.stringify(a);const d=document.createElement("input");d.type="hidden";d.name="decision";d.value="allow";f.append(d);f.submit();return}s.textContent=a||"";s.classList.toggle("bad",!!a);b.disabled=false})}` : undefined });
   r.headers.set("content-security-policy", r.headers.get("content-security-policy")!.replace(" form-action 'self';", "")); // Allow ends at Claude's address, and may pass through others of theirs on the way
   return r;
 }
@@ -98,7 +108,7 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
   if (req.method === "GET") {
     const v = await validateAuth(env, url.searchParams, origin);
     if ("err" in v) return page("Cannot connect", `<h1>Cannot connect</h1><p class="warn">${esc(v.err)}</p>`);
-    const u = await sessionUser(req, env); return consentPage(v.ok, v.name, "", u?.name);
+    const u = await sessionUser(req, env); return consentPage(req, env, v.ok, v.name, "", u?.name);
   }
   const form = await req.formData().catch(() => null); if (!form) return new Response("bad request", { status: 400 });
   const v = await validateAuth(env, form, origin);
@@ -111,15 +121,29 @@ async function authorize(req: Request, env: Env, origin: string): Promise<Respon
     return new Response(null, { status: 302, headers: { location: u.toString(), "cache-control": "no-store" } });
   };
   if (form.get("decision") !== "allow") return back({ error: "access_denied" });
-  // always the password, signed in or not: anyone can register an app called "Claude" and send a link, and one tap must not be enough
-  const uid = String(form.get("user") ?? ""), r = await checkLogin(env, req, uid, String(form.get("pw") ?? "")), person = userById(uid);
-  if (!r.ok) return consentPage(v.ok, v.name, r.reason, person?.name);
+  // always proof, signed in or not: anyone can register an app called "Claude" and send a link, and one tap must not be enough
+  const shown = String(form.get("face") ?? ""); let uid: string, proof: Proof;
+  if (shown) {
+    const k = await faceCheck(req, env, url, shown.length < 20_000 ? jsonOr(shown) : null, null, await askFor(v.ok)); if (!k) return consentPage(req, env, v.ok, v.name, "That didn’t work. Try again.");
+    uid = k.who; proof = k.proof;
+  } else {
+    uid = String(form.get("user") ?? ""); const r = await checkLogin(env, req, uid, String(form.get("pw") ?? "")); if (!r.ok) return consentPage(req, env, v.ok, v.name, r.reason, userById(uid)?.name);
+    proof = { hash: r.hash };
+  }
+  const person = userById(uid)!, so = still(proof, "?7", 8);
   const code = randomToken();
-  if (person) { await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who, at) VALUES (?,?,?)").bind(await sha256Hex(code), person.id, Math.floor(Date.now() / 1000)).run(); }
-  const saved = await env.DB.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM chat_users WHERE id = ? AND hash = ?)")
-    .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL, uid, r.hash).run();
-  if (!saved.meta.changes) return consentPage(v.ok, v.name, "Wrong name or password.", person?.name); // the password was changed that very moment
+  await ensurePeople(env); await env.DB.prepare("INSERT INTO oauth_people (family, who, at) VALUES (?,?,?)").bind(await sha256Hex(code), person.id, Math.floor(Date.now() / 1000)).run();
+  const saved = await env.DB.prepare(`INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, expires_at) SELECT ?1,?2,?3,?4,?5,?6 WHERE ${so.sql}`)
+    .bind(await sha256Hex(code), v.ok.client_id, v.ok.redirect_uri, v.ok.code_challenge, v.ok.resource || null, Math.floor(Date.now() / 1000) + CODE_TTL, uid, ...so.args).run();
+  if (!saved.meta.changes) return consentPage(req, env, v.ok, v.name, "That didn’t work. Try again.", person.name); // the password or key ended that very moment
   return back({ code });
+}
+
+const jsonOr = (s: string): unknown => { try { return JSON.parse(s); } catch { return null; } };
+/** Begins the Face ID check on the page above. */
+async function face(req: Request, env: Env, url: URL): Promise<Response> {
+  const d = await bodyOf(req), p = new URLSearchParams(Object.entries(d).filter((x): x is [string, string] => typeof x[1] === "string")), v = await validateAuth(env, p, url.origin);
+  return "err" in v ? Response.json({ error: v.err }, { status: 400, headers: { "cache-control": "no-store" } }) : faceAsk(req, env, url, null, await askFor(v.ok));
 }
 
 /** The apps one person connected and can still use the library, newest first. `at` is the day it was connected, `used` the last day it renewed itself. */
@@ -136,12 +160,13 @@ export async function disconnect(env: Env, who: string, ref: string): Promise<bo
   await ensurePeople(env); return (await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE revoked = 0 AND family IN (SELECT family FROM oauth_people WHERE who = ? AND substr(family, 1, 16) = ?)").bind(who, ref).run()).meta.changes > 0;
 }
 
-async function issue(env: Env, client_id: string, family: string): Promise<Record<string, unknown>> {
+/** New tokens, only while `from` (the code or the refresh token they are swapped for, `on` = that it still counts) is there in the same step: cutting an app off at that very moment ends the new ones too. Null = it was. */
+async function issue(env: Env, client_id: string, family: string, from: string, on: "code" | "refresh"): Promise<Record<string, unknown> | null> {
   const access = randomToken(), refresh = randomToken(), now = Math.floor(Date.now() / 1000);
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO oauth_tokens (token_hash, kind, client_id, family, expires_at) VALUES (?,?,?,?,?)").bind(await sha256Hex(access), "access", client_id, family, now + ACCESS_TTL),
-    env.DB.prepare("INSERT INTO oauth_tokens (token_hash, kind, client_id, family, expires_at) VALUES (?,?,?,?,?)").bind(await sha256Hex(refresh), "refresh", client_id, family, now + REFRESH_TTL),
-  ]);
+  const live = on === "code" ? "EXISTS (SELECT 1 FROM oauth_codes WHERE code_hash = ?6 AND used = 1)" : "EXISTS (SELECT 1 FROM oauth_tokens WHERE token_hash = ?6 AND kind = 'refresh' AND revoked = 0)";
+  const put = async (t: string, kind: string, ttl: number) => env.DB.prepare(`INSERT INTO oauth_tokens (token_hash, kind, client_id, family, expires_at) SELECT ?1,?2,?3,?4,?5 WHERE ${live}`).bind(await sha256Hex(t), kind, client_id, family, now + ttl, from);
+  const [made] = await env.DB.batch([await put(access, "access", ACCESS_TTL), await put(refresh, "refresh", REFRESH_TTL), ...(on === "refresh" ? [env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE token_hash = ?").bind(from)] : [])]);
+  if (!made.meta.changes) return null;
   return { access_token: access, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh, scope: SCOPE };
 }
 
@@ -155,14 +180,14 @@ async function token(req: Request, env: Env, origin: string): Promise<Response> 
     const row = await env.DB.prepare("UPDATE oauth_codes SET used = 1 WHERE code_hash = ? AND used = 0 RETURNING client_id, redirect_uri, code_challenge, resource, expires_at").bind(ch).first<{ client_id: string; redirect_uri: string; code_challenge: string; resource: string | null; expires_at: number }>();
     if (!row) {
       // a replayed code means someone else may hold tokens from it: revoke that family
-      await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE family = ?").bind(ch).run();
+      await env.DB.batch([env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE family = ?").bind(ch), env.DB.prepare("DELETE FROM oauth_codes WHERE code_hash = ?").bind(ch)]);
       return oerr("invalid_grant", "code is invalid, expired or already used");
     }
     if (row.expires_at < now || row.client_id !== g("client_id") || row.redirect_uri !== g("redirect_uri") || !(await pkceOk(g("code_verifier"), row.code_challenge)))
       return oerr("invalid_grant", "code, client, redirect or PKCE verifier mismatch");
     if (row.resource && g("resource") && row.resource !== g("resource")) return oerr("invalid_target", "resource mismatch");
     void prune(env).catch(() => {});
-    return json(await issue(env, row.client_id, ch));
+    const t = await issue(env, row.client_id, ch, ch, "code"); return t ? json(t) : oerr("invalid_grant", "code is invalid, expired or already used");
   }
   if (g("grant_type") === "refresh_token") {
     const h = await sha256Hex(g("refresh_token"));
@@ -172,9 +197,7 @@ async function token(req: Request, env: Env, origin: string): Promise<Response> 
       await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE family = ?").bind(row.family).run(); // reuse detected
       return oerr("invalid_grant", "refresh token expired or already used");
     }
-    const won = await env.DB.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE token_hash = ? AND revoked = 0").bind(h).run();
-    if (!won.meta.changes) return oerr("invalid_grant", "refresh token already used");
-    return json(await issue(env, row.client_id, row.family));
+    const t = await issue(env, row.client_id, row.family, h, "refresh"); return t ? json(t) : oerr("invalid_grant", "refresh token already used");
   }
   void origin;
   return oerr("unsupported_grant_type", "authorization_code or refresh_token");
@@ -188,6 +211,7 @@ export async function oauthRoutes(req: Request, env: Env): Promise<Response | nu
   if (p === "/.well-known/oauth-authorization-server" || p === "/.well-known/oauth-authorization-server/mcp" || p === "/.well-known/openid-configuration")
     return json(asMetadata(origin), 200, { "cache-control": "public, max-age=300" });
   if (p === "/oauth/register" && req.method === "POST") return register(req, env);
+  if (p === "/oauth/face" && req.method === "POST") return face(req, env, url);
   if (p === "/oauth/authorize" && (req.method === "GET" || req.method === "POST")) return authorize(req, env, origin);
   if (p === "/oauth/token" && req.method === "POST") return token(req, env, origin);
   return null;

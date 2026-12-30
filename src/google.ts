@@ -1,12 +1,13 @@
 /**
- * Signing in with Google, for friends only. It never opens Daston's or Deanna's account.
+ * Signing in with Google: for friends, and for Daston and Deanna once one of them has linked their own Google account (src/homelink.ts). Which of the two it is comes from our own rows, looked up before anything else: a linked account never becomes a friend's.
  *
  * The way there and back: a press on "Continue with Google" is a POST that writes down one start (`signin_starts`), kept by a cookie only this browser has. Google sends the person back with a code; it counts only with
  * that cookie, the start's own `state`, inside 10 minutes and once. The code is swapped for Google's signed note of who this is (PKCE: only whoever started can swap it), and the note is checked: signature, who it is
  * from, that it is for this site, its age, and the start's `nonce`. We ask for a name and nothing else: no email, no access to anything in the Google account, and Google's own keys are thrown away.
  * A private test copy has a stand-in Google (`/auth/stand-in`), which exists nowhere else: `standIn` needs TEST_COPY and a host that isn't the site's.
  */
-import { endSession, network, randomToken, safeEqual, sha256Hex, startSession } from "./auth";
+import { endSession, network, randomToken, safeEqual, sha256Hex, startSession, type Proof } from "./auth";
+import { beginLink, finishLink, homeSignIn } from "./homelink";
 import type { Env } from "./ingest";
 import { once } from "./once";
 import { accountsOn, enter, linkId } from "./people";
@@ -25,7 +26,7 @@ export const standIn = (env: Env, url: URL) => env.TEST_COPY === "1" && url.host
 export const googleReady = (env: GEnv, url: URL) => standIn(env, url) || !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 const cookieIn = (req: Request, name: string, shape: string) => (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${name}=(${shape})(?:;|$)`))?.[1] ?? null;
 const cookie = (name: string, value: string, age: number) => `${name}=${value}; Max-Age=${age}; Path=/; HttpOnly; Secure; SameSite=Lax`;
-/** The link someone opened, kept on their phone so they can look around first and still come in by it. */
+/** The link someone opened, kept on their phone so they can see the site first and still come in by it. */
 export const inviteCookie = (code: string) => cookie(INVITE, code, 7 * 86400);
 export const inviteCode = (req: Request) => cookieIn(req, INVITE, "[\\w-]{43}");
 export const inviteOf = async (req: Request, env: Env) => { const c = inviteCode(req); return c ? linkId(env.SESSION_SECRET, c) : null; };
@@ -38,13 +39,13 @@ export const backTo = (s: unknown) => { const p = String(s ?? ""); return /^\/(?
 const b64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
-/** One press of the button: where to send the browser, and the cookie that ties the way back to it. Null = too many from this network. */
-export async function start(req: Request, env: GEnv, url: URL, o: { back?: unknown; kind?: unknown }): Promise<{ to: string; cookie: string } | null> {
+/** One press of the button, or with `link` one of the two of them linking their own account after proving it's them: where to send the browser, and the cookie that ties the way back to it. Null = too many from this network. */
+export async function start(req: Request, env: GEnv, url: URL, o: { back?: unknown; kind?: unknown }, link?: { who: string; proof: Proof }): Promise<{ to: string; cookie: string } | null> {
   await table(env); const id = randomToken(), state = randomToken(), nonce = randomToken(), verifier = randomToken(), t = now(), net = await network(req, env.SESSION_SECRET);
-  const kind = FROM.includes(o.kind as From) ? (o.kind as From) : "page";
+  const kind = link ? "link" : FROM.includes(o.kind as From) ? (o.kind as From) : "page";
   const r = await env.DB.prepare(`INSERT INTO signin_starts (id, state, nonce, verifier, back, kind, net, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE (SELECT COUNT(*) FROM signin_starts WHERE net = ?7 AND at > ?8 - ${START_S}) < ${PER_NET}`)
     .bind(await sha256Hex(id), state, nonce, verifier, backTo(o.back), kind, net, t).run();
-  if (!r.meta.changes) return null;
+  if (!r.meta.changes || (link && !(await beginLink(env, await sha256Hex(id), link.who, link.proof)))) return null;
   await env.DB.prepare("DELETE FROM signin_starts WHERE at < ?").bind(t - 3600).run();
   const q = new URLSearchParams({ client_id: standIn(env, url) ? "stand-in" : env.GOOGLE_CLIENT_ID!, redirect_uri: url.origin + CALLBACK, response_type: "code", scope: "openid profile", state, nonce, code_challenge: b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))), code_challenge_method: "S256", prompt: "select_account" });
   return { to: `${standIn(env, url) ? "/auth/stand-in" : "https://accounts.google.com/o/oauth2/v2/auth"}?${q}`, cookie: cookie(COOKIE, id, START_S) };
@@ -72,9 +73,9 @@ const go = (to: string, cookies: string[]) => new Response(null, { status: 302, 
 export async function callback(req: Request, env: GEnv, url: URL, fetcher: typeof fetch = fetch): Promise<Response> {
   const id = cookieIn(req, COOKIE, "[\\w-]{43}"), clear = cookie(COOKIE, "", 0); await table(env);
   // used up here, whatever happens next: a code or a state can't be tried twice
-  const s = id && (await env.DB.prepare("UPDATE signin_starts SET used = 1 WHERE id = ? AND used = 0 AND at > ? RETURNING state, nonce, verifier, back, kind").bind(await sha256Hex(id), now() - START_S).first<{ state: string; nonce: string; verifier: string; back: string; kind: From }>());
+  const s = id && (await env.DB.prepare("UPDATE signin_starts SET used = 1 WHERE id = ? AND used = 0 AND at > ? RETURNING id, state, nonce, verifier, back, kind, at").bind(await sha256Hex(id), now() - START_S).first<{ id: string; state: string; nonce: string; verifier: string; back: string; kind: From | "link"; at: number }>());
   if (!s) return go("/login#fail-page", [clear]);
-  const failed = go(s.kind === "page" ? "/login#fail-page" : `${s.kind === "invited" ? "/" : s.back}#fail-${s.kind}`, [clear]), code = url.searchParams.get("code") ?? "";
+  const failed = go(s.kind === "link" ? "/account#google-again" : s.kind === "page" ? "/login#fail-page" : `${s.kind === "invited" ? "/" : s.back}#fail-${s.kind}`, [clear]), code = url.searchParams.get("code") ?? "";
   if (!safeEqual(url.searchParams.get("state") ?? "", s.state) || !code || code.length > 2048) return failed;
   let who: { sub: string; name: string };
   try {
@@ -87,6 +88,9 @@ export async function callback(req: Request, env: GEnv, url: URL, fetcher: typeo
       who = await readNote(j.id_token, { aud: env.GOOGLE_CLIENT_ID!, nonce: s.nonce }, fetcher);
     }
   } catch (e) { console.warn("friend sign-in not finished:", e); return failed; }
+  const pretend = standIn(env, url);
+  if (s.kind === "link") { const r = await finishLink(req, env, s.id, who.sub, pretend); return go(`/account#google-${r.how}`, [clear, ...r.cookies]); }
+  const home = await homeSignIn(req, env, who.sub, s.at, pretend); if (home) return go(home.cookies ? s.back : "/login#fail-page", [clear, ...(home.cookies ?? [])]);
   const on = await accountsOn(env), p = await enter(env, { provider: "google", ...who }, await inviteOf(req, env), now(), on);
   if (!p) return go(on ? "/#busy" : "/", [clear]);
   if (p.state === "blocked" || p.state === "gone") return go("/#gone", [clear, ...(await endSession(req, env))]);
