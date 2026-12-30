@@ -7,9 +7,26 @@ import { queryTeam } from "../stats/src/teamquery";
 import { leagueOf } from "./briefdata";
 import { findReports, REPORT_V, type GameReport } from "./gamereport";
 import { gameText } from "./gamenotes";
+import type { Ask } from "./gameplan";
+import { elapsedFrac, type LiveGame } from "./live";
+import { besideUsual, farAbove } from "./livewhy";
+
+/**
+ * One game page's parts about the same player agree, live or finished: his points in the reasons and the headline are the box score's, and a man far above his usual
+ * is never left out of the reasons (Flagg's 34, usually 22 by now, stood in the pregame answers and nowhere in "Why Dallas leads", Dec 29 2026). `avg` = points a game by player id.
+ */
+export function nightProblems(g: LiveGame, avg: Map<string, number>): string[] {
+  if (!g.why || g.state === "pre") return []; const out: string[] = [], share = g.state === "post" ? 1 : elapsedFrac(g.period, g.clock), named = (n: string) => g.why!.rows.some((r) => r.fact.startsWith(`${n} `));
+  const box = (n: string) => g.players.filter((p) => p.name === n);
+  const same = (n: string, pts: number, where: string) => { const l = box(n); if (l.length && !l.some((p) => p.pts === pts)) out.push(`${n} has ${pts} points in ${where} and ${l[0].pts} in the box score`); };
+  for (const r of g.why.rows) { const m = /^(.+?) (\d+) pts/.exec(r.fact); if (m) same(m[1], +m[2], "the reasons"); }
+  for (const e of [...g.why.edges.home, ...g.why.edges.away]) { const m = /^(.+)'s (\d+) points$/.exec(e); if (!m) continue; same(m[1], +m[2], "the headline"); if (!named(m[1])) out.push(`${m[1]} is in the headline and not in the reasons`); }
+  for (const p of g.players) { const u = avg.get(p.id); if (u !== undefined && p.min >= 8 && farAbove(p.pts, u, share) && p.pts >= p.fga + 0.44 * p.fta && !named(p.name)) out.push(`${p.name} has ${p.pts} points, ${besideUsual(u, share, g.state === "post")}, and the reasons leave him out`); }
+  return out;
+}
 
 /** What must hold inside one report: every way it states a fact gives the same number. */
-export function reportProblems(r: GameReport): string[] {
+export function reportProblems(r: GameReport, /** the averages saved with the questions before tip */ avg = new Map<string, number>()): string[] {
   const out: string[] = [], name = `${r.away.abbr} at ${r.home.abbr} ${r.night}`, bad = (s: string) => out.push(`${name}: ${s}`);
   if (!r.teams || !r.points || !r.why) { bad("the report is missing its comparison or its reasons"); return out; }
   for (const s of ["home", "away"] as const) {
@@ -23,6 +40,7 @@ export function reportProblems(r: GameReport): string[] {
   if (r.luck && r.luck.sd === undefined && Math.abs(r.luck.home - r.luck.away - (m - r.why.parts.threes - r.why.parts.ftmake)) > 1.01) bad("the shooting luck-adjusted score doesn't match the margin split");
   const to = r.why.rows.find((x) => x.key === "to" && /points off turnovers/i.test(x.sub)); // the row under the headline and the comparison table once said 28 and 26
   if (to && !(["home", "away"] as const).every((s) => to.sub.includes(`${r[s].abbr} ${r.teams![s].offTo}`))) bad(`points off turnovers are ${r.away.abbr} ${r.teams.away.offTo}, ${r.home.abbr} ${r.teams.home.offTo} in the comparison, but the reasons say: ${to.sub}`);
+  for (const x of nightProblems(r, avg)) bad(x);
   if (!gameText(r).includes(`${Math.max(r.home.score, r.away.score)}, `)) bad("the words don't carry the final score");
   return out;
 }
@@ -49,7 +67,8 @@ export async function syncCheck(env: Env, now = new Date()): Promise<SyncResult>
     const t = r.teams, name = `${r.away.abbr} at ${r.home.abbr} ${r.night}`;
     for (const [what, here, there] of [["points", r.home.score + r.away.score, b.pts], ["threes", t.home.tpm + t.away.tpm, b.tpm], ["free throws", t.home.ftm + t.away.ftm, b.ftm]] as const) if (here !== there) problems.push(`${name}: ${what} are ${here} in the report and ${there} in the stats database`);
   }
-  for (const r of reports.values()) problems.push(...reportProblems(r));
+  const asked = new Map((await env.DB.prepare("SELECT event_id id, json_extract(facts, '$.asks') asks FROM pregame_estimates WHERE event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...reports.keys()])).all<{ id: string; asks: string | null }>().catch((e) => { console.warn("the averages before tip:", e); return { results: [] }; })).results.map((x) => [x.id, new Map((JSON.parse(x.asks ?? "[]") as Ask[]).flatMap((a) => (a.k === "men" ? a.men.map((m) => [m.id, m.avg] as [string, number]) : [])))]));
+  for (const r of reports.values()) problems.push(...reportProblems(r, asked.get(r.id)));
   // rosters: read lately, and nobody has since played for another team than the one we have him on
   const read = (await db.prepare("SELECT MAX(fetched_at) at FROM snapshots WHERE source='espn' AND dataset='rosters' AND status='ok'").first<{ at: string | null }>())?.at;
   if (!read || now.getTime() - Date.parse(read) > 14 * 3600_000) problems.push(`the rosters were last read from ESPN ${read ?? "never"}`);

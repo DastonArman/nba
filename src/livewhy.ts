@@ -25,7 +25,7 @@ export interface WhyBase { players: Map<string, PlayerBase>; teams: Map<string, 
 export const LEAGUE_DEFAULT: LeagueBase = { three: 0.36, rim: 0.66, mid: 0.43, ft: 0.78 };
 
 type F = "threes" | "twos" | "mix" | "oreb" | "to" | "ftall";
-export interface WhyRow { side: HA; tag: string; /** what happened, in a sentence: the row on the page opens with it (his pick "Yes, say what happened", Dec 29 2026) */ say?: string; /** the numbers behind it, smaller under it: its own team first */ nums?: string; /** both teams' numbers in one line, for the slide-up card, chat and the writers */ fact: string; sub: string; call?: string; pts: number; key: string; f?: F; /** a big game by one player: how far past the bar he is (1 = just there) */ big?: number }
+export interface WhyRow { /** a man far above his usual (`farAbove`) */ far?: boolean; side: HA; tag: string; /** what happened, in a sentence: the row on the page opens with it (his pick "Yes, say what happened", Dec 29 2026) */ say?: string; /** the numbers behind it, smaller under it: its own team first */ nums?: string; /** both teams' numbers in one line, for the slide-up card, chat and the writers */ fact: string; sub: string; call?: string; pts: number; key: string; f?: F; /** a big game by one player: how far past the bar he is (1 = just there) */ big?: number }
 export interface SwingLabel { x: number; text: string; side: HA }
 /** `side` = who the lead belongs to (null = tied). `mid` goes after "leads by 5"; `took` replaces "leads by" when the lead is minutes old. */
 export interface Moved { side: HA | null; mid: string; took?: "took" | "retook" }
@@ -246,7 +246,7 @@ const pc = (x: number) => Math.round(100 * x);
 const ORDQ = (p: number) => (p <= 4 ? `${["1st", "2nd", "3rd", "4th"][p - 1]} quarter` : `start of ${pn(p)}`);
 const pn = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? "OT" : `${p - 4}OT`);
 
-export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score (finals only); see matchBox */ counted?: Ev[]; /** points off turnovers from the box score, so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; /** the shot model's luck-adjusted score right now, when it is on */ luck?: LuckScore; base: WhyBase }
+export interface WhyInput { state: "in" | "post"; period: number; clock: string; home: WhySide; away: WhySide; names: Map<string, string>; wp: { id: string; p: number }[]; evs: Ev[]; /** the plays with shot counts matched to the box score ; see matchBox */ counted?: Ev[]; /** points off turnovers from the box score, so the reasons say what the comparison table says; the play list counts them a little differently */ offTo?: Record<HA, number>; /** the shot model's luck-adjusted score right now, when it is on */ luck?: LuckScore; base: WhyBase }
 
 /* ---------- runs ---------- */
 interface Run { side: HA; a: number; b: number; i: number; j: number }
@@ -401,17 +401,19 @@ export function explain(g: WhyInput): Why | null {
      (Daston, Dec 29 2026, on Flagg's 31 in three quarters: "Why wasn't Flagg mentioned here as a key reason?"): `CARRY` points, also on good shooting. */
   const mins = minutes(evs, now), now1 = Math.min(1, frac), carry = CARRY(now1), next = (id: string, s: HA) => Math.max(0, ...[...box.players].filter(([i, p]) => i !== id && p.side === s).map(([, p]) => p.pts));
   const head: { id: string; side: HA; pts: number }[] = []; // who the headline can name, one a team
+  const must = new Set<string>(); // far above their usual: each has a row
   for (const [id, p] of box.players) {
     const b = base.players.get(id), min = mins.get(id) ?? 0; if (!b || b.gp < 5 || frac < 0.2 || min < 8 || b.mpg < 5) continue;
     const usualPts = (b.ppg * min) / b.mpg, extra = p.pts - usualPts, grow = Math.sqrt(min / 36), bar = 7 * grow, carries = p.pts >= carry - (3 * p.pts >= g[p.side].score ? 4 : 0) && p.pts > next(id, p.side); // a third of his team's points counts a little sooner: 29 of 79 is carrying them
-    if (!carries && extra < bar || p.pts < 12 + 8 * Math.max(0, (now1 - 0.25) / 0.75)) continue; // at least 12 in Q1, 15 by the half, 20 by the end
+    const far = farAbove(p.pts, b.ppg, now1);
+    if ((!carries && !far && extra < bar) || p.pts < 12 + 8 * Math.max(0, (now1 - 0.25) / 0.75)) continue; // at least 12 in Q1, 15 by the half, 20 by the end
     const fg = { m: p.three.m + p.rim.m + p.mid.m, a: p.three.a + p.rim.a + p.mid.a };
-    const tries = fg.a + 0.44 * p.ft.a; if (carries ? p.pts < tries : p.pts - 1.14 * tries < 3 * grow) continue; // a man with a third of the points only has to be near average, at a point a try; // 1.14 = league points per scoring try; lots of points on lots of misses isn't why a team is ahead
-    const sub = `${p.pts >= b.ppg ? `Season average ${Math.round(b.ppg)}` : `He usually has about ${Math.round(usualPts)} in this many minutes`}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
+    const tries = fg.a + 0.44 * p.ft.a; if (carries || far ? p.pts < tries : p.pts - 1.14 * tries < 3 * grow) continue; // the biggest nights only have to be near average, a point a try. 1.14 = league points per scoring try; lots of points on lots of misses isn't why a team is ahead
+    const above = extra >= bar || far, sub = `He averages ${Math.round(b.ppg)}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
     const ex = rows.find((r) => r.key === `p3:${id}`);
-    const lead1 = carries || (extra >= 1.5 * bar && p.pts >= carry - 4), pts = Math.max(extra * 0.6, p.pts - 1.14 * (fg.a + 0.44 * p.ft.a)); if (lead1) head.push({ id, side: p.side, pts: p.pts });
-    if (ex && !byTeam) { ex.pts = Math.max(ex.pts, pts); ex.big = Math.max(0.1, extra / bar); if (!ex.call) ex.sub = sub; continue; }
-    push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts, big: Math.max(0.1, extra / bar), say: extra >= bar ? `${nm(id)} ${t2("is having", "had")} a big game` : `${nm(id)} ${t2("is carrying", "carried")} the scoring`, nums: `${p.pts} points on ${of(fg)} shooting.${extra >= bar || next(id, p.side) > 0.67 * p.pts ? "" : ` Nobody else on the ${nick(g[p.side])} ${t2("has", "had")} more than ${next(id, p.side)}.`}`, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
+    const lead1 = carries || (extra >= 1.5 * bar && p.pts >= carry - 4); if (far) must.add(id); const pts = Math.max(extra * 0.6, p.pts - 1.14 * (fg.a + 0.44 * p.ft.a)); if (lead1) head.push({ id, side: p.side, pts: p.pts });
+    if (ex && !byTeam) { ex.pts = Math.max(ex.pts, pts); ex.big = Math.max(0.1, extra / bar); ex.far = far; if (!ex.call) ex.sub = sub; continue; }
+    push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts, big: Math.max(0.1, extra / bar), far, say: above ? `${nm(id)} ${t2("is having", "had")} a big game` : `${nm(id)} ${t2("is carrying", "carried")} the scoring`, nums: Math.round(p.pts) >= Math.round(usualBy(b.ppg, now1)) + 3 ? `${p.pts} points, ${besideUsual(b.ppg, now1, !live)}.` : `${p.pts} points on ${of(fg)} shooting.${next(id, p.side) > 0.67 * p.pts ? "" : ` Nobody else on the ${nick(g[p.side])} ${t2("has", "had")} more than ${next(id, p.side)}.`}`, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
   }
 
   /* fouls that change who can play: rotation regulars only */
@@ -443,6 +445,7 @@ export function explain(g: WhyInput): Why | null {
   const add = (r: WhyRow | undefined, must = false) => { if (!r || pick.includes(r) || pick.length >= 5) return; const c = n.get(kind(r)) ?? 0; if (!must && c >= (r.tag === "Scoring" ? 1 : 2)) return; n.set(kind(r), c + 1); pick.push(r); };
   head.sort((a, b) => b.pts - a.pts); const stars = (["home", "away"] as const).flatMap((s) => head.find((h) => h.side === s) ?? []), starRow = (h: { id: string }) => rows.find((r) => r.big && r.key.split(":")[1] === h.id), opens = new Set(stars.map(starRow));
   for (const h of stars) add(starRow(h), true); // whoever the headline names has a row
+  for (const id of must) add(starRow({ id }), true);
   for (const c of V.cites) { const x = bySize.find((r) => teamRow(r) && r.f === c.f && r.side === c.side); if (x) named.add(x); add(x, true); }
   const star = rows.filter((r) => r.big).sort((a, b) => b.big! - a.big!)[0]; add(star, !stars.length || head.some((h) => starRow(h) === star)); // the biggest individual game always gets a row, unless it is a small one beside a star's
   const ahead: HA = margin >= 0 ? "home" : "away", more = (s: HA) => cand.find((r) => r.side === s && r.tag !== "Fouls" && !pick.includes(r));
@@ -480,6 +483,11 @@ export function explain(g: WhyInput): Why | null {
 
 /** Points between two teams' shooting as anyone can see it, on as many tries as they had on average; 0 when `a` shot no better. */
 export const seenGap = (a: ShotBase, b: ShotBase, worth: number) => (a.a && b.a ? Math.max(0, worth * (a.m / a.a - b.m / b.a) * ((a.a + b.a) / 2)) : 0);
+/** A player's usual points by this point of a game, `share` of it played: the one number every part of the page measures his night against (Daston, Dec 29 2026: "all elements ... aware of each other and in sync, not in isolation ever"). */
+export const usualBy = (avg: number, share: number) => avg * Math.min(1, share);
+export const besideUsual = (avg: number, share: number, done: boolean) => (done ? `averages ${Math.round(avg)}` : `usually ${Math.round(usualBy(avg, share))} by now`);
+/** Far above his usual: the reasons can't leave him out, unless he needed more shots than points. 8 points by the end of a game, about 6 at the half. */
+export const farAbove = (pts: number, avg: number, share: number) => pts >= 12 + 8 * Math.max(0, (Math.min(1, share) - 0.25) / 0.75) && pts - usualBy(avg, share) >= 8 * Math.sqrt(Math.min(1, share));
 /** Points that put a player in the headline by themselves, on good shooting: 24 by the half, 28 after three quarters, 32 by the end. */
 const CARRY = (share: number) => 16 + 16 * share;
 /**
@@ -649,6 +657,8 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   const verdict = at.verdict.replace(/\bby \d+/, `by ${Math.abs(cur)}`).replace(/\bwith \d+:\d\d left/, `with ${g.clock} left`); // the lead and the clock are always the live ones; only the reasons wait
   // so are the numbers: which reasons are shown waits, what each one says doesn't. A reason that no longer holds is gone, and if the headline rests on it the whole read is done again
   const current = new Map(full.rows.map((r) => [`${r.side} ${r.key}`, r])), rows = at.rows.flatMap((r) => current.get(`${r.side} ${r.key}`) ?? []);
+  const names = (l: Record<HA, string[]>) => [...l.home, ...l.away].flatMap((t) => /^(.+)'s \d+ points$/.exec(t)?.[1] ?? []).join(); if (names(at.edges) !== names(full.edges)) return fresh; // a player's big night never waits
+  for (const r of full.rows) if (r.far && !rows.some((x) => x.side === r.side && x.key === r.key)) { const i = rows.findIndex((x) => x.side === r.side); if (i < 0 && r.side !== (cur > 0 ? "home" : "away")) rows.push(r); else rows.splice(Math.max(0, i), 0, r); }
   if (!rows.length || at.cites.some((c) => !rows.some((r) => r.f === c.f && r.side === c.side))) return fresh;
   // a monster game's points are a number too: the headline and the verdict carry the ones in the rows, not the ones at the last read
   const STAR = /^(.+)'s \d+ points$/, star = (who: string) => [...full.edges.home, ...full.edges.away].find((t) => STAR.exec(t)?.[1] === who), nowPts = (l: string[]) => l.flatMap((t) => { const m = STAR.exec(t); return m ? star(m[1]) ?? [] : t; });

@@ -6,7 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V, saveReport, without } from "../src/gamereport";
 import { decidedAt } from "../src/decided";
 import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
-import { reportProblems, rosterProblems, syncCheck } from "../src/synccheck";
+import { nightProblems, reportProblems, rosterProblems, syncCheck } from "../src/synccheck";
 import { gameFragment, parseBoxLines, parseSummary, renderGame, shotBase } from "../src/live";
 import { parsePlays as statPlays } from "../stats/src/plays";
 import { judge, night as dayOf, ratingsOn, readTries } from "../stats/src/shotskill";
@@ -215,6 +215,12 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
     ok(says(at([[0, 0], [100, 4], [2840, -1], [2855, 1], [2880, 1]], 0.4, undefined, 4, 116)) === "Dallas took the lead with 25 seconds left and won by 1" && says(at([[0, 3], [3179.5, -1], [3179.6, 1]], 0.4, undefined, 5, 116)) === "Dallas took the lead in the last second in overtime and won by 1", "a lead taken in the last minute");
     ok(says(at([[0, 0], [30, 3], [2880, 8]], 0.4, [man("Luka", 30, 12, 11)])) === "Luka had a 30-point triple-double as Dallas won by 8" && says(at([[0, 0], [30, 3], [2880, 8]], 0.4)) === null && says(at([[0, 0], [2880, -2]], 0.01)) === null && bigFact({ ...g, state: "in" }) === null, "a triple-double; nothing for a normal game, a play list that ends wrong, or a game still on"); }
   ok(!reportProblems(saved).length, `the nightly check is happy with it (${reportProblems(saved)})`);
+  { // a player's night is one set of facts for the whole page (Flagg's 34, Dec 29 2026)
+    const men = saved.players.filter((p) => p.pts >= 20 && p.pts >= p.fga + 0.44 * p.fta), avg = new Map(inputs.base.players.map(([i, p]: any) => [i, p.ppg] as [string, number]));
+    ok(!nightProblems(saved, avg).length, `no part of the page disagrees about a player (${nightProblems(saved, avg)})`);
+    const x = copy(saved), out = men.find((p) => x.why!.rows.some((w) => w.fact.startsWith(`${p.name} `)))!; x.why!.rows = x.why!.rows.filter((w) => !w.fact.startsWith(`${out.name} `));
+    ok(nightProblems(x, new Map([[out.id, out.pts - 10]])).some((p) => /reasons leave him out/.test(p)), "the check catches a big night the reasons leave out");
+    const y = copy(saved); y.players.find((p) => p.id === out.id)!.pts += 2; ok(/in the box score/.test(nightProblems(y, avg).join()), "and a number two parts disagree on"); }
   { const x = copy(saved); x.points!.away.three = { m: 16, a: 45 }; const p = reportProblems(x).join("; "); ok(/16 of 45 in the reasons and 17 of 46/.test(p) && /add up to 124, final 127/.test(p), "the nightly check catches the mismatch that started this"); }
   { // points off turnovers: Suns at Mavericks, Dec 26 2026, said 28 under the headline and 26 in the table
     const x = copy(saved), row = (h: number, a: number) => ({ side: "home" as const, tag: "Turnovers", key: "to", f: "to" as const, pts: 3, fact: "", sub: `Points off turnovers: ${x.home.abbr} ${h}, ${x.away.abbr} ${a}.` }), t = x.teams!;
