@@ -16,13 +16,13 @@ import { MARKS_V } from "../stats/src/seasonmarks";
 
 const KEY = "changed:latest";
 /** Raise when a rule or what is saved changes. */
-export const CHANGED_V = 2;
+export const CHANGED_V = 3;
 export const TRACKED = ["pts", "ts", "load", "made"] as const;
 export type Tracked = (typeof TRACKED)[number];
 export const REAL: Record<Exclude<Tracked, "ts">, number> = { pts: 4, load: 4, made: 2 };
 /** What luck alone typically does to a TS% change, from his tries to score in each season (shots plus 0.44 x free throws). */
 const tsLuck = ([a, b]: [number, number]) => 56 * Math.sqrt(1 / Math.max(a, 1) + 1 / Math.max(b, 1));
-const GAMES = 15;
+const GAMES = 15, NEW = 80;
 
 /** One man's season: the number and its percentile among that season's regulars. */
 export type Year = Record<Tracked, [n: number, p: number]>;
@@ -38,15 +38,15 @@ export const isShift = (m: TwoYears, k: Tracked): boolean => Math.abs(by(m, k)) 
 /** `rates`: every regular's points per 75 this season, for a place in the league; also men who weren't regulars last season. */
 export function changedOf(men: TwoYears[], rates: { pid: number; pts: number }[]): Pick<Changed, "stories" | "men" | "all"> {
   const out: Shift[] = [], led = new Set<string>();
-  const tell = (stat: Shift["stat"], up: boolean, title: (name: string) => string, fits: (was: number, now: number) => boolean) => {
+  const tell = (stat: Shift["stat"], up: boolean, title: (name: string, was: number) => string, fits: (was: number, now: number) => boolean) => {
     const m = men.filter((x) => !led.has(x.espn) && isShift(x, stat) && by(x, stat) > 0 === up && fits(x.was[stat][1], x.now[stat][1])).sort((a, b) => (up ? by(b, stat) - by(a, stat) : by(a, stat) - by(b, stat)))[0]; if (!m) return;
-    led.add(m.espn); out.push({ espn: m.espn, pid: m.pid, name: m.name, team: m.team, from: m.from, title: title(m.name), stat, was: Math.round(m.was[stat][0]), now: Math.round(m.now[stat][0]), place: stat === "pts" && rates.length ? 1 + rates.filter((r) => r.pid !== m.pid && r.pts > m.now.pts[0]).length : null });
+    led.add(m.espn); out.push({ espn: m.espn, pid: m.pid, name: m.name, team: m.team, from: m.from, title: title(m.name, m.was[stat][1]), stat, was: Math.round(m.was[stat][0]), now: Math.round(m.now[stat][0]), place: stat === "pts" && rates.length ? 1 + rates.filter((r) => r.pid !== m.pid && r.pts > m.now.pts[0]).length : null });
   };
-  // into the top few percent, from outside the top tenth
-  tell("pts", true, (a) => `${a} scores like a star now`, (was, now) => now >= 96 && was < 90);
-  tell("load", true, (a) => `${a} runs the offense now`, (was, now) => now >= 95 && was < 90);
+  // A title says what he is now only when he wasn't close to it last season (`NEW`, out of 100). Anyone else does more or less of it, which is true wherever he started (Daston, Dec 30 2026: "became a scorer is weird for bones hyland since he already was a scorer and just started scoring even MORE").
+  tell("pts", true, (a) => `${a} scores like a star now`, (was, now) => now >= 96 && was < NEW);
+  tell("load", true, (a, was) => (was < NEW ? `${a} runs the offense now` : `${a} runs a lot more of the offense`), (was, now) => now >= 95 && was < 90);
   tell("load", false, (a) => `${a} has a smaller role`, (was) => was >= 80);
-  tell("pts", true, (a) => `${a} became a scorer`, (was, now) => now >= 75 && was < 75);
+  tell("pts", true, (a) => `${a} scores a lot more`, (_, now) => now >= 75);
   tell("made", true, (a) => `${a} sets up more teammates`, (_, now) => now >= 75);
   tell("pts", false, (a) => `${a} scores a lot less`, (was) => was >= 80);
   const all = Object.fromEntries(TRACKED.map((k) => [k, men.map((m, i) => ({ m, i })).sort((a, b) => Math.abs(shown(b.m, k)) - Math.abs(shown(a.m, k)) || Math.abs(by(b.m, k)) - Math.abs(by(a.m, k))).map(({ m, i }) => [i, Math.round(m.was[k][0]), Math.round(m.now[k][0]), isShift(m, k) ? 1 : 0])])) as Changed["all"];
@@ -74,7 +74,7 @@ export async function changedTick(env: Env, now = new Date()): Promise<"" | "bui
   if (!men.length) return "";
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ v: CHANGED_V, sig, season, through: from.results[0].d ? new Date(Date.parse(from.results[0].d.slice(0, 10)) - 86400_000).toISOString().slice(0, 10) : "", ...changedOf(men, [...here.values()].map((r) => ({ pid: r.pid, pts: r.pts }))) } satisfies Changed)).run(); return "built";
 }
-/** A list saved before TS% was added still shows, without it, until the next save. */
+/** An older list still shows until the next save: its words, and no TS% if it was saved before that was here. */
 export async function readChanged(env: Env, now = new Date()): Promise<Changed | null> {
-  const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), d: Changed | null = r ? JSON.parse(r.value) : null; return d && (d.v === CHANGED_V || d.v === 1) && d.season === seasonOf(now) ? d : null;
+  const r = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(KEY).first<{ value: string }>(), d: Changed | null = r ? JSON.parse(r.value) : null; return d && d.v <= CHANGED_V && d.season === seasonOf(now) ? d : null;
 }
