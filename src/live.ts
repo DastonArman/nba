@@ -30,7 +30,8 @@ import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { TEAM, TS, type Named } from "./statnames";
 import { EDGE_CSS } from "./charts";
-import { boards, gameNumbers, gameSheet, placeSheet, seasonPlaces, usually } from "./gamesheet";
+import { boards, gameNumbers, placeSheet, seasonPlaces, usually } from "./gamesheet";
+import { gameFaces, reasonList, type GameFaces } from "./gamereasons";
 import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
 import { judged, NORM_CSS, normKey, readNorms, type NormKey, type Norms } from "./norms";
 import { BREAKS_CSS, howOf, howTitle, KINDS, matchup, MEANING, NAMES, readBreaks, techNote, type GameHow, type SeasonBreaks } from "./breaks";
@@ -48,7 +49,7 @@ import { aheadOf, bigOf, readAhead, readWeek, weekStrip, WEEK_CSS, type Ahead, t
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
 import { rotationChart, rotationOf, ROT_CSS, ROT_JS, type Rotation } from "./rotation";
-import { bigFact, boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
+import { bigFact, boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -553,18 +554,18 @@ function headline(g: LiveGame, story: GameStory | null): { head: string; under: 
   if (story) { const m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(story.verdict); return { head: m ? m[1] : story.verdict, under: m ? `<p class="dk">${esc(m[2])}</p>` : "" }; }
   const w = g.why; if (!w) return { head: "", under: "" }; if (!w.edges) return { head: w.verdict, under: "" }; // a report saved before edges, until it is reworked
   const t = topLines(g, w.edges, bigFact(g), w.moved), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph already says who the model favors
-  const said = new Set(w.rows.map((r) => w.heads[r.side])); // the rows under that heading already make the case
+  const said = new Set(w.rows.map((r) => w.heads[r.side])); if (w.rows.some((r) => ahead(g, r.side))) said.add("Thanks to"); // the rows under that heading already make the case
   return { head: t.head, under: `${t.under.filter((x) => !said.has(x.label)).map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${note ? `<p class="nt">${esc(note)}</p>` : ""}` };
 }
 
 const shortDay = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const ahead = (g: LiveGame, s: "home" | "away") => g[s].score > g[s === "home" ? "away" : "home"].score;
 /** A hyphenated word in a headline stays on one line. */
 const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `<span class="nb">${x}</span>`);
 /** Before tip: the read and the season, cut up for the three tabs. `head` is plain text. */
 export interface Before { head: string; /** the line over the headline: each team's chance to win */ over?: string; sheet: string; game: string; teams: string; players: string }
-const NAMED = Object.fromEntries((Object.entries({ rim: SPOTS.rim, rest: REST, twos: "Twos", three: SPOTS.three, ft: SPOTS.ft, to: "Turnovers", orb: ORB })).map(([k, n]) => [k, [n, MEANS[n]]])) as unknown as Record<"rim" | "rest" | "twos" | "three" | "ft" | "to" | "orb", Named>;
 /** The refreshable part of a game page: the score and three tabs (src/gamesheet.ts), each thing always in the same tab and in the same order. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null): string {
+export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null, /** the pictures beside the reasons */ faces: GameFaces = {}): string {
   if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<a class="tm" href="${teamHref(g[s].abbr)}">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></a>` : s === "away" ? `<a class="tm" href="${teamHref(g.away.abbr)}">${teamDot(ink.away)}${esc(nick(g.away))}</a><strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong>` : `<strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong><a class="tm" href="${teamHref(g.home.abbr)}">${esc(nick(g.home))}${teamDot(ink.home)}</a>`;
@@ -573,10 +574,10 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
   else {
     const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null), st = g.state === "post" ? story : null;
     // the written explanation takes the place of the automatic reasons, which it was written from
-    const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${whyTable(w.rows, w.heads) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
+    const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${reasonList(w, g, faces, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
     part = {
-      game: `${headSpace(head, luckRow(g), whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${gameSheet(g, NAMED, norms)}${why}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
+      game: `${headSpace(head, luckRow(g), whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${why}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
       teams: teamTable(g, norms) + howTable(g, season, norms),
       players: (st ? storyPlayers(st, g) : "") + fullBox(g) + rotationChart(g),
     };
@@ -702,9 +703,10 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   // Asked for together, because every wait for the database is time the tapped page isn't there.
   const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
   const asks = readPlan(env.DB, id).catch(caught("game plan"));
+  const faces = (g: LiveGame) => gameFaces(env, g).catch((e) => { console.warn("faces on a game page:", e); return {}; });
   const norms = readNorms(env, done?.season ?? seasonOf(now)).catch(caught("game norms"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
-  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null) }; }
+  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null, await faces(done)) }; }
   const absent = readNow(env, now).catch(caught("game page absences")); const pairs = readPairs(env, now).catch(caught("game page pairs"));
   if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
   try {
@@ -723,7 +725,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
       const [places, margin, out] = await Promise.all([seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), readMargin(env.DB, id).catch(caught("chance to win")), p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
       return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", over: chanceRow(chanceOf(margin, g)), sheet: placeSheet(g, places ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + note + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
-    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note, (await norms) ?? null) };
+    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note, (await norms) ?? null, await faces(g)) };
   } catch (e) { return { html: errBox(e) }; }
 }
 

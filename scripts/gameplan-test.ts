@@ -42,7 +42,7 @@ ok(less("to+", g("post", 4, "0.0", {}, { to: [9, 15] })) === "Yes" && less("ft-"
 ok(at({ k: "tp+", side: "home", r: [4, 24], usual: 44.2 }, g("post", 4, "0.0", {}, { tpa: [30, 51] })) === "Yes: 51 tried, average 44", "threes");
 const sat = g("in", 3, "6:00", { [C]: 12 }); ok(at(jerome, sat) === "Not yet: Cam Spencer hasn’t played", at(jerome, sat));
 ok(answerOf({ k: "ft-", side: "away", r: [1, 30] }, g("post", 4, "0.0", {}, { fta: [17, 33] })).text === "33 to 17 free throws", "the team the question opens with comes first");
-{ const x = g("in", 3, "2:00", { [R]: 32 }, { to: [9, 15] }), h = planHtml(plan, x); ok(/What we asked before tip/.test(h) && (h.match(/class="qa"/g) ?? []).length === 3 && !/class="qa"/.test(planHtml(plan, pre)), "once a game starts each question has its answer beside it, under one heading; before tip it keeps its reason"); }
+{ const x = g("in", 3, "2:00", { [R]: 32 }, { to: [9, 15] }), h = planHtml(plan, x); ok(/^<button[^>]*class="hr fold"[^>]*>What we asked before tip<\/button><template>/.test(h) && (h.match(/class="qa"/g) ?? []).length === 3 && !/class="qa"/.test(planHtml(plan, pre)), "once a game starts each question has its answer beside it, behind one row; before tip it keeps its reason"); }
 ok(answerOf(to, g("in", 1, "5:00", {}, { to: [0, 1] })).text === "0 to 1 turnovers", "two numbers side by side are always plural");
 // ---- the news overtakes a question ----
 const O = (name: string, avail = "out") => ({ name, avail });
@@ -51,7 +51,7 @@ ok(planHtml(null, pre) === "" && planHtml([], pre) === "", "no questions, no par
 // ---- on a real page: once, below the reasons, and the points to watch leave the read ----
 const J = JSON.parse(zlib.gunzipSync(fs.readFileSync("scripts/fixtures/live-401909097.json.gz")).toString()), real = parseSummary(J.g, new Map());
 const asks: Ask[] = [{ k: "to-", side: "away", r: [24, 4] }], html = renderGame(real, "", null, "", null, planHtml(asks, real));
-ok((html.match(/class="gp"/g) ?? []).length === 1 && html.indexOf('class="gp"') > html.indexOf('class="hr"') && html.indexOf('class="hr"') > 0 && html.indexOf('class="gp"') < html.indexOf('data-p="teams"'), "on the page once, below the reasons and above the team tables");
+ok((html.match(/class="gp"/g) ?? []).length === 1 && html.indexOf('class="gp"') > html.indexOf('class="hr rr"') && html.indexOf('class="hr rr"') > 0 && html.indexOf('class="gp"') < html.indexOf('data-p="teams"'), "on the page once, below the reasons and above the team tables");
 const read: any = { v: 3, verdict: "V", rec: {}, season: [], out: [], watch: [{ chip: "Turnovers", call: null, lead: "LEAD", text: "T" }], players: [], takes: [], regulars: [], at: "2026-12-25T12:00:00Z", model: "h" };
 ok(/LEAD/.test(renderRead(read, real)) && !/LEAD/.test(renderRead(read, real, false, undefined, planHtml(asks, { ...real, state: "pre" }))), "the questions take the place of the points to watch");
 console.log(`${n - fails}/${n} game plan checks passed`); if (fails) process.exit(1);
