@@ -48,7 +48,7 @@ import { TAIL_JS } from "./lionlive";
 import { saveTap, tapsOn } from "./taps";
 import { ownerOf } from "./house";
 import { getSetting } from "./jobs";
-import { aheadOf, bigOf, calButton, farAhead, inRow, pastNights, readAhead, readWeek, weekStrip, WEEK_CSS, type Ahead, type Week } from "./week";
+import { aheadOf, calButton, farAhead, inRow, pastNights, readAhead, readWeek, weekStrip, WEEK_CSS, type Ahead, type Week } from "./week";
 import { nightWith } from "./nextgame";
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
@@ -584,11 +584,11 @@ export async function fullGames(env: Env, games: GameRow[], fetcher: typeof fetc
 /** Who among these games' teams is hurt, ready to open his card. The page does without when the list can't be read. */
 const tapsFor = async (env: Env, games: { home: { id: string }; away: { id: string } }[], now: Date, visitor: boolean) => hurtTap((await hurtOn(env, [...new Set(games.flatMap((g) => [String(g.home.id), String(g.away.id)]))]).catch((e) => { console.warn("injury cards:", e); return []; })), now, visitor);
 /** A later night, as saved. One that is not in the row of days says its date and has the way back, as a night gone by does. Null when it is the night home is about, over, or not known. `done` = tonight's games are all over: tomorrow's then open their pages. */
-export const aheadBoard = (a: Ahead, w: Week, night: string, from: string, who: string | null, done: boolean, hurt?: HurtTap): string | null => { const n = night > from ? aheadOf(a, w, night) : null, strip = n && weekStrip(w, from, night, who); return n && strip ? renderBoard(n.games, night, Date.parse(a.at), { ...n.today, hurt, opens: done && night === nextDay(from) }, new Map(), who, "", strip + (inRow(w, from, night) ? "" : `<div class="hd dl">${dayHead(night, from)}</div>`), calButton(w, from)) : null; };
+export const aheadBoard = (a: Ahead, w: Week, night: string, from: string, who: string | null, done: boolean, hurt?: HurtTap): string | null => { const n = night > from ? aheadOf(a, w, night) : null, strip = n && weekStrip(w, from, night); return n && strip ? renderBoard(n.games, night, Date.parse(a.at), { ...n.today, hurt, opens: done && night === nextDay(from) }, new Map(), who, "", strip + (inRow(w, from, night) ? "" : `<div class="hd dl">${dayHead(night, from)}</div>`), calButton(w, from)) : null; };
 const longDay = (night: string) => new Date(`${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" }), dayHead = (night: string, from: string) => `<h2>${esc(longDay(night))}</h2><button type="button" data-day="${from}">Back to today</button>`;
 /** A night gone by, in place under the row of days: its results, as on its own page (/games/2026-12-28). Null when it isn't one we have. */
 export async function pastBoard(env: Env, week: Week | null, night: string, from: string, who: string | null): Promise<string | null> {
-  const strip = pastNights(week, from).includes(night) && weekStrip(week, from, night, who); if (!strip) return null;
+  const strip = pastNights(week, from).includes(night) && weekStrip(week, from, night); if (!strip) return null;
   const iso = `${night.slice(0, 4)}-${night.slice(4, 6)}-${night.slice(6)}`, d = longDay(night), head = dayHead(night, from);
   const l = await nightResults(env, iso, false, head, who);
   return `<div data-state="post" data-night="${night}" data-ahead data-past>${boardTop(strip && calButton(week, from), d)}${strip}${l ? l.replace('class="hd"', 'class="hd dl"') : `<div class="hd dl">${head}</div><p class="sub">No finished games saved for this night.</p>`}</div>`;
@@ -615,8 +615,7 @@ export async function boardFragment(env: Env, who: string | null = null, fetcher
     const [{ games, day }, week] = await Promise.all([slateNow(fetcher, now), weekOf(env, now, who)]);
     const begun = games.some((g) => g.state !== "pre"), [today, hurt, full, before] = await Promise.all([todaysPicks(env, games, now, marksOf(who)).catch((e) => { console.warn("picks for the list:", e); return null; }), tapsFor(env, games, now, !who), fullGames(env, games, fetcher, now), begun ? earlier(env, day, now).catch((e) => { console.warn("best performances tonight:", e); return null; }) : null]);
     if (today) today.hurt = hurt;
-    if (today && week) today.big = bigOf(week);
-    return renderBoard(games, day, now.getTime(), today, full, who, before ? bestTonight([...full.values()], before, now, games.every((g) => g.state === "post")) : "", weekStrip(week, day, day, who), week ? calButton(week, day) : "");
+    return renderBoard(games, day, now.getTime(), today, full, who, before ? bestTonight([...full.values()], before, now, games.every((g) => g.state === "post")) : "", weekStrip(week, day, day), week ? calButton(week, day) : "");
   } catch (e) { return errBox(e); }
 }
 
