@@ -95,25 +95,26 @@ export function placeAll(games: GameRow[], today: Today | null, full: Full, who:
   const place = (g: GameRow): Placed<GameRow> => { const k = kept.get(g.id), p = today?.picks.get(g.id), dark = tvChips(g).cantWatch, t = said(today?.taps.get(g.id), who), yes = t === 1, win = g.home.score > g.away.score ? "home" : "away";
     const without = g.state === "post" ? starsIn(g, win, today, full).filter((m) => m.playing === "out" && m.power >= 4).slice(0, 2).map((m) => m.short) : [];
     return { g, now: g.state === "pre" ? null : nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null, without), held: g.state === "in" && k !== undefined && k > 1 ? k === 3 : undefined, want: g.state === "pre" && k !== undefined && k < 2 ? k === 1 : t ? yes : isOurs(g, today?.picks, games.length), yes, no: t === -1, dark, score: p?.score ?? 0 }; };
-  // a game on now that nobody tapped has an orange ball exactly while it is under Watch: a close finish lights it, a blowout puts it out
+  // a game on now that nobody tapped has an orange ball exactly while it is under Watch: a close finish lights it
   const s = groupsOf(games.map(place));
   // orange with nobody's tap: once someone has tapped, what our pick alone would say, so taking a tap back doesn't leave a ball that goes out by itself later
-  const sure = (g: GameRow) => { return g.state === "in" && (said(today?.taps.get(g.id), who) ? isOurs(g, today?.picks, games.length) && !nowOf(g, full.get(g.id)?.why?.diff ?? [], today?.margins.get(g.id) ?? null).gone : s.live.some((x) => x.g === g)); };
+  const sure = (g: GameRow) => g.state === "in" && (said(today?.taps.get(g.id), who) ? isOurs(g, today?.picks, games.length) : s.live.some((x) => x.g === g));
   return { s, sure };
 }
 /**
  * Home once a game has started (Daston, Dec 28 2026, "Scores and stars", over the same thing in sentences): what to watch now and later, what is unexpected, then the rest as plain scores.
  * It has to work for someone who never tapped a game, so our picks stand in. What is said about a game, and its group, come from src/gamenow.ts. No graphs here: they are on each game's page.
  * A visitor's groups come from our picks alone: where Daston and Deanna tapped must not show through which games sit under Watch.
- * `keep` = games tapped during this visit ("id:1,id:0", or 3 and 2 for a game already on): each stays in the group it was tapped in (1 and 3 = under Watch) until the page is opened again, so the next refresh doesn't move it from under a thumb.
+ * `keep` = games tapped during this visit ("id:1,id:0", or 3 and 2 for a game already on): each stays in the group it was tapped in (1 and 3 = under Watch), so the next refresh doesn't move it from under a thumb.
+ * It moves once the page is opened again, or once the reader is back at the top with that row out of sight below (LIST_JS): he marked Spurs-Grizzlies, scrolled up to look for it and it wasn't there (Dec 29 2026).
  */
 export function onNow(games: GameRow[], today: Today | null, full: Full, who: string | null, keep: string | null = null): string {
   const { s, sure } = placeAll(games, today, full, who, keep);
   const head = (t: string, pose?: Pose) => (pose ? lionHead(t, pose) : `<h2 class="gh">${t}</h2>`), over = games.every((g) => g.state === "post");
-  const row = (g: GameRow, link: string, odd: boolean, watch: boolean) => { const t = ball(g, sure(g), today, who); return `<div class="ongame${watch ? " wa" : ""}${t.cls}"${t.attrs}${odd ? ' data-odd="1"' : ""}>${link}${t.html}</div>`; };
+  const row = (g: GameRow, link: string, watch: boolean) => { const t = ball(g, sure(g), today, who); return `<div class="ongame${watch ? " wa" : ""}${t.cls}"${t.attrs}>${link}${t.html}</div>`; };
   // every game that has started looks the same, whatever its group: score, stars beside it, clock underneath (his pick "Beside the score", Dec 29 2026)
   const card = (watch: boolean, words: boolean) => ({ g, now, dark }: Placed<GameRow>) => { const tv = tvChips(g), where = g.state === "post" ? "" : dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "", say = words && now?.text;
-    return row(g, `<div class="wc hasgo${say ? " wt" : ""}">${go(g)}${say ? `<b class="wh">${esc(say)}</b>` : ""}${bothTeams(g, (t) => starsIn(g, t, today, full), today?.hurt)}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></div>`, !!now?.odd, watch); };
+    return row(g, `<div class="wc hasgo${say ? " wt" : ""}">${go(g)}${say ? `<b class="wh">${esc(say)}</b>` : ""}${bothTeams(g, (t) => starsIn(g, t, today, full), today?.hurt)}<span class="wm"><b>${esc(clockOf(g))}</b>${where ? ` ${esc(where)}` : ""}</span></div>`, watch); };
   const later = (l: Placed<GameRow>[]) => comingUp(l.map((x) => x.g), today, who, false, games.length), group = (t: string, l: Placed<GameRow>[], words: boolean, pose?: Pose) => (l.length ? head(t, pose) + l.map(card(false, words)).join("") : "");
   const calm = !s.odd.length && s.usual.length && !s.live.some((x) => x.now?.odd) ? `<p class="none">Nothing unexpected${over ? "" : " so far"}.</p>` : "";
   return `${s.live.length || s.later.length ? head("Watch", "watch") + s.live.map(card(true, true)).join("") + (s.later.length ? `<div class="wl">${later(s.later)}</div>` : "") : ""}${group("Unexpected", s.odd, true, "sniff")}${calm}${group(over ? "Went as expected" : "Going as expected", s.usual, false, "nap")}${group(s.usual.length || s.odd.length || s.live.length ? "Other games" : over ? "Finished" : "Started", s.rest, false)}${s.also.length ? head("Also later") + later(s.also) : ""}`;
@@ -167,6 +168,9 @@ const more=()=>fetch("/api/live/week",{cache:"no-store"}).then(r=>r.ok?r.json():
 // back with an account: the ball that asked for it is marked as theirs, once its row is on the page (it may be on a later day)
 if(D.querySelector("[data-tap]")||L.querySelector(".ds"))try{const h=JSON.parse(localStorage.getItem("nbaBall")||"null");if(h&&h.g&&typeof signIn==="undefined"){localStorage.removeItem("nbaBall");if(Date.now()-h.at<9e5){const end=Date.now()+8e3,mark=()=>{const r=D.querySelector('.vt[data-g="'+h.g+'"]');if(!r){if(Date.now()<end)setTimeout(mark,200);return}if(r.dataset.v==="0"){mine[h.g]={v:1,till:Infinity};send(h.g,0);show();motion.bounce(r.querySelector(".mb"))}};if(h.day)pick(h.day);mark()}}}catch(e){}
 when(window,"pagehide",()=>{for(const g in wait){clearTimeout(wait[g].id);if(mine[g].v!==wait[g].was)post(g,{keepalive:true}).catch(()=>{});mine[g].till=Date.now()+3e4;delete wait[g]}L.dataset.keep=""});
+// back at the top, with a marked game out of sight below: it goes where it belongs now. Nothing on the screen but the Watch group changes, and only once the tap is saved
+let up=0;const settle=()=>{clearTimeout(up);if(scrollY>40||!L.dataset.keep)return;const l=L.dataset.keep.split(","),far=k=>{const r=L.querySelector('.vt[data-g="'+k.split(":")[0]+'"]');return!r||r.getBoundingClientRect().top>innerHeight},busy=k=>{const g=k.split(":")[0];return!!wait[g]||mine[g]?.till===Infinity},go=l.filter(k=>far(k)&&!busy(k));
+if(l.some(k=>far(k)&&busy(k)))up=setTimeout(settle,500);if(go.length){L.dataset.keep=l.filter(k=>!go.includes(k)).join(",");L.dispatchEvent(new Event("day"))}};when(window,"scroll",()=>{clearTimeout(up);if(L.dataset.keep)up=setTimeout(settle,500)});
 // back after a while: home is about tonight again
 let left=0;when(document,"visibilitychange",()=>{if(document.hidden){L.dataset.keep="";left=Date.now()}else if(L.dataset.day&&left&&Date.now()-left>18e5){const f=L.querySelector(".ds button");if(f)pick(f.dataset.day)}});
 new MutationObserver(()=>{show();back.fit()}).observe(L,{childList:true});show();back.fit()}`;
