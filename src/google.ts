@@ -26,7 +26,7 @@ export const standIn = (env: Env, url: URL) => env.TEST_COPY === "1" && url.host
 export const googleReady = (env: GEnv, url: URL) => standIn(env, url) || !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 const cookieIn = (req: Request, name: string, shape: string) => (req.headers.get("cookie") ?? "").match(new RegExp(`(?:^|; )${name}=(${shape})(?:;|$)`))?.[1] ?? null;
 const cookie = (name: string, value: string, age: number) => `${name}=${value}; Max-Age=${age}; Path=/; HttpOnly; Secure; SameSite=Lax`;
-/** The link someone opened, kept on their phone so they can look around first and still come in by it. */
+/** The link someone opened, kept on their phone so they can see the site first and still come in by it. */
 export const inviteCookie = (code: string) => cookie(INVITE, code, 7 * 86400);
 export const inviteCode = (req: Request) => cookieIn(req, INVITE, "[\\w-]{43}");
 export const inviteOf = async (req: Request, env: Env) => { const c = inviteCode(req); return c ? linkId(env.SESSION_SECRET, c) : null; };
