@@ -219,7 +219,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     ok(shown > 5 && !bad.length, `a run is never named over the part still to be played ${bad[0] ?? ""}`); }
   { const late = parseSummary({ ...J, winprobability: [...J.winprobability, { playId: J.plays[2].id, homeWinPercentage: 0.03 }] }, new Map(), 1), pct = (h: string) => h.match(/class="ct">([^<]*\d+%[^<]*)/)?.[1];
     ok(pct(renderGame(late)) === pct(html) && late.why!.verdict === w.verdict, "a late ESPN correction for an old play doesn't become the current win chance"); }
-  ok(!renderGame({ ...gj, wp: [] }).includes('class="sg"') && (renderGame({ ...gj, wp: [] }).match(/class="cv"/g) ?? []).length === 1 && renderGame({ ...gj, wp: [] }).includes("Rockets ahead</span>"), "no win chance from ESPN: margin alone");
+  ok(!renderGame({ ...gj, wp: [] }).includes('class="sg"') && (renderGame({ ...gj, wp: [] }).match(/class="cv"/g) ?? []).length === 1 && renderGame({ ...gj, wp: [] }).includes(">Rockets</span>"), "no win chance from ESPN: margin alone");
   { const spots = [...html.matchAll(/<rect width="300" height="([\d.]+)"\/>|class="an sd" style="left:[\d.]+%;top:([\d.]+)px;color:[^"]*">(\w+)/g)], bad: string[] = []; let mid = 0, n = 0;
     let H = 0; for (const m of spots) { if (m[1]) { mid = +m[1]; H = H ? 104 : 170; continue; } n++; if (m[3] !== "Rockets" ? +m[2] + 16 > mid : +m[2] < mid || +m[2] + 16 > H) bad.push(m[0]); }
     ok(n === 4 && !bad.length, `team names sit in their own half of both charts ${bad[0] ?? ""}`); }
