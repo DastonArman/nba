@@ -5,6 +5,7 @@
  * A tap on With, Without or Change sorts, a second tap turns it around. It opens on the biggest change either way, "so even if someone has a big drop, they also might show up there".
  */
 import { shortNames } from "./shortnames";
+import { PAIR } from "./statnames";
 import type { Env } from "./ingest";
 import { changeTable, CHANGE_JS, STORY_PAGE_CSS, type ChangeTable } from "./changetable";
 import { pairHref, playerHref } from "./links";
@@ -31,11 +32,11 @@ const row = (s: Story) => `<a class="sr" href="${hrefOf(s)}">${face(s.a.pid, s.t
 const ORDERS = [["Highest with the teammate first", "Lowest with the teammate first"], ["Highest without the teammate first", "Lowest without the teammate first"], ["Biggest change first, up or down", "Biggest rise first", "Biggest drop first"]];
 /** The teammate under a name is his short name ("without Luka"): two full names fold to three lines at phone width. */
 const shorts = (names: string[]) => { const short = shortNames(names); return names.map((n) => `without ${short.get(n) ?? n}`); };
-const tableOf = (d: Stories): ChangeTable => ({ tabs: TABS.filter(([k]) => d.all[k].length).map(([k, name]) => ({ name, lines: d.all[k] })), heads: ["With", "Without"], orders: ORDERS, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: shorts(d.men.map((m) => m[2])), join: d.men.map((m) => m[0]) });
+const tableOf = (d: Stories): ChangeTable => ({ tabs: TABS.filter(([k]) => d.all[k].length).map(([k, name]) => ({ name, means: PAIR[k][1], lines: d.all[k] })), heads: ["With", "Without"], orders: ORDERS, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: shorts(d.men.map((m) => m[2])), join: d.men.map((m) => m[0]) });
 export function renderWith(d: Stories): string {
   const [first, ...rest] = d.stories, tabs = TABS.filter(([k]) => d.all[k].length);
   return `<h1>With and without</h1><p class="sub">Who changes most when a key teammate sits. Last season and this one, through ${day(d.through)}.</p>${first ? lead(first) + rest.map(row).join("") : ""}
-${tabs.length ? `<h2 class="t2">Every change</h2><p class="sub">Each team’s four top scorers. Rates for a full game, about 36 minutes. Gray changes could be luck.</p>${changeTable(tableOf(d))}` : ""}`;
+${tabs.length ? `<h2 class="t2">Every change</h2><p class="sub">Each team’s four top scorers. Gray changes could be luck.</p>${changeTable(tableOf(d))}` : ""}`;
 }
 export const withHtml = (d: Stories): Response => page("With and without", `${nav("stats")}${back("/stats", "Stats")}${renderWith(d)}`, { css: STORY_PAGE_CSS, script: CHANGE_JS, about: "Who changes most when a key teammate sits" });
 export async function withPage(env: Env, now = new Date()): Promise<Response> {

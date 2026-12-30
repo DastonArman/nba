@@ -54,7 +54,7 @@ export interface RimHim { man: RimMan; of: number }
 export const himIn = (d: Rim | null, espn: string): RimHim | null => { const man = d?.men.find((m) => m.espn === espn); return man ? { man, of: d!.men.length } : null; };
 const r0 = Math.round;
 export function rimLines(x: RimHim | null): string {
-  if (!x) return ""; const m = x.man, by = r0(m.off.pts) - r0(m.on.pts), line = (k: RimKey, real: string) => `<div class="rmi"><span>${nameTap(RIM_NAMES[k])}<small>${real}</small></span>${placeMark(m.place[k], x.of)}</div>`;
+  if (!x) return ""; const m = x.man, by = r0(m.off.pts) - r0(m.on.pts), line = (k: RimKey, real: string) => `<div class="rmi" data-row><span>${nameTap(RIM_NAMES[k])}<small>${real}</small></span>${placeMark(m.place[k], x.of)}</div>`;
   const say = by ? `Opponents score ${Math.abs(by)} ${by > 0 ? "fewer" : "more"} point${Math.abs(by) === 1 ? "" : "s"} at the rim with him on the floor` : "Opponents score as much at the rim with him as without him";
   return `<h2 class="big">${TITLE}</h2><div class="rmd">${placeMark(m.place.pts, x.of)}<div><b>${say}</b><small>Per 100 possessions: ${r0(m.on.pts)} with him, ${r0(m.off.pts)} without him.</small></div></div>${line("att", `${r0(m.on.att)} per 100 possessions, ${r0(m.off.att)} without him`)}${line("fg", `${r0(m.on.fg)}%, ${r0(m.off.fg)}% without him`)}${line("blk", `He blocks ${r0(m.blk)}% of them`)}${line("foul", `${m.foul.toFixed(1)} per 75 possessions`)}<p class="note"><a href="/stats/rim">Ranks among ${x.of} centers</a>, last season and this one. How good his backup is counts too, except in blocks and fouls.</p>`;
 }

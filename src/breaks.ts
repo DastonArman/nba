@@ -123,7 +123,7 @@ export function techNote(g: LiveGame): string {
   return says.length ? ` Technical free throws aren’t counted: ${says.join(", ")}.` : "";
 }
 /** Two rows of places for a team's table of both ends (src/teampage.ts). */
-export const breakRows = (b: SeasonBreaks | null, abbr: string): string => { const t = b?.teams[abbr]; return t ? (["half", "fast"] as const).map((k) => `<tr><th scope="row">${nameTap([NAMES[k], MEANING[k]])}</th><td>${placeMark(t[k].off)}</td><td>${placeMark(t[k].def)}</td></tr>`).join("") : ""; };
+export const breakRows = (b: SeasonBreaks | null, abbr: string): string => { const t = b?.teams[abbr]; return t ? (["half", "fast"] as const).map((k) => `<tr data-row><th scope="row">${nameTap([NAMES[k], MEANING[k]])}</th><td>${placeMark(t[k].off)}</td><td>${placeMark(t[k].def)}</td></tr>`).join("") : ""; };
 /** Before tip: each team's scoring against the other's defense, in places. */
 export function matchup(g: Pick<LiveGame, "home" | "away">, b: SeasonBreaks | null): string {
   if (!b?.teams[g.home.abbr] || !b.teams[g.away.abbr]) return "";

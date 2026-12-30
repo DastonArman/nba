@@ -41,7 +41,7 @@ export async function seasonPlaces(env: Env, season: string): Promise<Map<string
 const IN_DOUBT: Record<string, string> = { doubtful: "doubtful", questionable: "questionable", unclear: "no word yet" };
 /** Before tip. The last row is who is missing, the men who matter most first; what each one costs is on the Players tab. */
 export function placeSheet(g: Pick<LiveGame, "home" | "away">, p: Map<string, Places> | null, now: TeamsNow | null): string {
-  const a = p?.get(g.away.abbr), h = p?.get(g.home.abbr), rows = a && h ? PLACES.map((k) => line(cell(placeMark(a[k])), nameTap(TEAM[k]), cell(placeMark(h[k])))) : [];
+  const a = p?.get(g.away.abbr), h = p?.get(g.home.abbr), rows = a && h ? PLACES.map((k) => line(cell(placeMark(a[k])), nameTap(TEAM[k]), cell(placeMark(h[k])), " data-row")) : [];
   const t = (["away", "home"] as const).map((s) => now?.teams.find((x) => x.abbr === g[s].abbr));
   if (t[0] && t[1]) { const said = shortNames(t.flatMap((x) => x!.men.map((m) => m.name))); const who = (x: (typeof t)[number]) => { const l = x!.men.filter((m) => m.cost >= SMALL), more = l.length - 3; return cell(l.slice(0, 3).map((m) => `<span>${esc(said.get(m.name) ?? m.name)}${IN_DOUBT[m.avail] ? `<small>${IN_DOUBT[m.avail]}</small>` : ""}</span>`).join("") + (more > 0 ? `<small>and ${more} more</small>` : "") || "–"); }; rows.push(line(who(t[0]), "Out", who(t[1]), ' class="nm"')); }
   return rows.length ? `${a && h ? `<p class="cap">Places out of 30, this season</p>` : ""}${draw(rows)}` : "";
