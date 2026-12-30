@@ -1,18 +1,19 @@
 /** The iPhone widget's two tools: they say what home says, a tap lands as home's would, and only a connection made by a signed-in person can save one. Run: npm run test:gamewidget */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { setPassword, sha256Hex, startSession } from "../src/auth";
+import { setPassword, startSession } from "../src/auth";
+import { appsOf, disconnect, testKey } from "../src/connect";
 import { clockOf } from "../src/gamelist";
 import { mark, tonight } from "../src/gamewidget";
 import { mcpRoute } from "../src/mcp";
-import { appsOf, disconnect, oauthRoutes } from "../src/oauth";
+import { oauthRoutes } from "../src/oauth";
 import { tapsOn } from "../src/taps";
+import { fakeKv } from "./stubs/kv";
 let bad = 0, n = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { bad++; console.error("FAIL", m, got); } };
 
 const db = new DatabaseSync(":memory:"), st = (sql: string, b: any[] = []): any => ({ bind: (...x: any[]) => st(sql, x), run: async () => { const r = db.prepare(sql).run(...b); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; }, all: async () => ({ results: db.prepare(sql).all(...b) }), first: async () => db.prepare(sql).get(...b) ?? null });
-db.exec(readFileSync("migrations/0003_oauth.sql", "utf8")); db.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT)");
-const env = { SESSION_SECRET: "s", DB: { prepare: (s: string) => st(s), batch: async (xs: any[]) => { const o = []; for (const x of xs) o.push(await x.run()); return o; } } } as any;
+db.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT)");
+const env = { SESSION_SECRET: "s", OAUTH_KV: fakeKv().OAUTH_KV, DB: { prepare: (s: string) => st(s), batch: async (xs: any[]) => { const o = []; for (const x of xs) o.push(await x.run()); return o; } } } as any;
 
 const noon = new Date("2026-12-28T17:00:00Z"), T = (id: string, short: string, record: string, score = "0") => ({ homeAway: "", score, records: [{ type: "total", summary: record }], team: { id, abbreviation: short.slice(0, 3).toUpperCase(), displayName: short, shortDisplayName: short, color: "1d428a", alternateColor: "c8102e" } });
 const ev = (id: string, date: string, away: any, home: any, state = "pre", detail = "") => ({ id, date, competitions: [{ status: { type: { state, shortDetail: detail } }, competitors: [{ ...home, homeAway: "home" }, { ...away, homeAway: "away" }], broadcasts: [] }] });
@@ -49,7 +50,8 @@ const main = async () => {
   const q = { response_type: "code", client_id: cid, redirect_uri: CB, code_challenge: ch, code_challenge_method: "S256", state: "s" }, cookie = (await startSession(new Request(B), env, "home", "deanna")).pop()!.split(";")[0];
   const connect = async (o: Record<string, string>, c = "") => { const code = new URL((await go("/oauth/authorize", form({ ...q, decision: "allow", ...o }, c))).headers.get("location")!).searchParams.get("code")!; return (await (await go("/oauth/token", form({ grant_type: "authorization_code", code, client_id: cid, redirect_uri: CB, code_verifier: v }))).json()) as { access_token: string; refresh_token: string }; };
   const rpc = async (t: string, method: string, params = {}) => (await (await mcpRoute(new Request(`${B}/mcp`, { method: "POST", headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }), env)).json()) as any, tools = async (t: string) => (await rpc(t, "tools/list")).result.tools.map((x: any) => x.name) as string[];
-  await setPassword(env, "daston", "daston-pass-1"); await setPassword(env, "deanna", "deanna-pass-1"); const hers = { user: "deanna", pw: "deanna-pass-1" }, mine = await connect(hers, cookie), typed = await connect({ user: "daston", pw: "daston-pass-1" }), lib = await connect(hers, cookie); env.DB.prepare("DELETE FROM oauth_people WHERE family IN (SELECT family FROM oauth_tokens WHERE token_hash = ?)").bind(await sha256Hex(lib.access_token)).run(); // as every connection from before Dec 29 2026
+  const rpcStatus = async (t: string) => (await mcpRoute(new Request(`${B}/mcp`, { method: "POST", headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) }), env)).status;
+  await setPassword(env, "daston", "daston-pass-1"); await setPassword(env, "deanna", "deanna-pass-1"); const hers = { user: "deanna", pw: "deanna-pass-1" }, typed = await connect({ user: "daston", pw: "daston-pass-1" }), mine = await connect(hers, cookie), lib = { access_token: (await testKey(env)).token }; // a connection that belongs to nobody: only our own tests of the library have one
   ok((await tools(typed.access_token)).includes("mark_game"), "connected by signing in right there: can mark");
   ok((await tools(mine.access_token)).includes("mark_game"), "connected while signed in: can mark"); { const l = await tools(lib.access_token); ok(l.includes("tonight_games") && !l.includes("mark_game"), "a connection that belongs to nobody: reads only", l); }
   { const r = await rpc(lib.access_token, "tools/call", { name: "mark_game", arguments: { id, on: true } }); ok(r.result.isError && /connect it again/.test(r.result.content[0].text), "and is refused when it asks anyway", r); }
@@ -58,8 +60,8 @@ const main = async () => {
   ok((await go("/oauth/authorize", form({ ...q, decision: "allow" }, signed))).status === 200, "one tap by someone signed in connects nothing");
   { const dee = await appsOf(env, "deanna"), das = await appsOf(env, "daston"); ok(dee.length === 1 && das.length === 1 && Math.abs(dee[0].at - Date.now() / 1000) < 60 && dee[0].used >= dee[0].at - 5, "each sees the apps they connected, with the day", { dee, das });
     ok(!(await disconnect(env, "deanna", das[0].ref)) && !(await disconnect(env, "daston", "%")) && (await tools(typed.access_token)).includes("mark_game"), "nobody can cut off someone else's app");
-    const extra = await connect({ user: "daston", pw: "daston-pass-1" }), two = await appsOf(env, "daston"); const ref = two.find((a) => a.ref !== das[0].ref)!.ref; ok(two.length === 2 && (await disconnect(env, "daston", ref)) && (await appsOf(env, "daston")).length === 1 && (await go("/oauth/token", form({ grant_type: "refresh_token", refresh_token: extra.refresh_token, client_id: cid }))).status === 400, "a disconnected app is off the list and can't renew itself"); }
-  await setPassword(env, "deanna", "another-pass-2"); ok(!!(await env.DB.prepare("SELECT revoked FROM oauth_tokens WHERE token_hash = ?").bind(await sha256Hex(next.access_token)).first<{ revoked: number }>())?.revoked && !(await env.DB.prepare("SELECT revoked FROM oauth_tokens WHERE token_hash = ?").bind(await sha256Hex(typed.access_token)).first<{ revoked: number }>())?.revoked, "a new password cuts off the apps that person connected, and nobody else's");
+    const extra = await connect({ user: "daston", pw: "daston-pass-1" }), two = await appsOf(env, "daston"); ok(two.length === 0, "connecting the same app again waits for its first visit", two); await tools(extra.access_token); const ref = (await appsOf(env, "daston"))[0].ref; ok(ref !== das[0].ref && (await disconnect(env, "daston", ref)) && !(await appsOf(env, "daston")).length && (await rpcStatus(extra.access_token)) === 401, "a disconnected app is off the list and out at once"); }
+  const his = await connect({ user: "daston", pw: "daston-pass-1" }); await setPassword(env, "deanna", "another-pass-2"); ok((await rpcStatus(next.access_token)) === 401 && (await rpcStatus(his.access_token)) === 200, "a new password cuts off the apps that person connected, and nobody else's");
   console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);
 };
 main();

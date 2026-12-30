@@ -2,7 +2,7 @@
  * Tonight's games for the iPhone widget (Daston, Dec 29 2026: "every game that night at a glance", and the ball "there", "so don't have to open the app every time for that").
  * The widget runs in the Claude app and reaches the site only through his NBA Library connector, because a widget may hold no key: `tonight_games` reads, `mark_game` saves one tap.
  * Nothing is worked out here. Groups, words, stars and the ball are home's (`placeAll`, `lit`), so the widget and home can't disagree.
- * Whose marks: the person who was signed in to the site when the connector was connected (`ownerOf` in src/oauth.ts). A connection without one reads what a visitor sees and can't mark.
+ * Whose marks: the person who proved it was them when the connector was connected (`ownerOf` in src/oauth.ts). A connection without one (only our own tests have it) reads what a visitor sees and can't mark.
  */
 import { clockOf, lit, placeAll, starsIn, tipShort } from "./gamelist";
 import type { Placed } from "./gamenow";
