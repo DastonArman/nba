@@ -423,11 +423,11 @@ export function chatStream(env: Env, ctx: ExecutionContext, user: { id: string; 
 
 // ---------- reads for pages ----------
 export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null; /** Written the Deep way. */ deep?: number }
-/** `who`: Daston or Deanna for the questions of the house, anyone else for only their own (src/house.ts). `q` is looked for with instr: the database refuses a LIKE pattern over 50 characters, so searching for a whole past question failed. */
+/** `who`: Daston or Deanna for the questions of the house, anyone else for only their own (src/house.ts). `q` is looked for with instr: the database refuses a LIKE pattern over 50 characters, so searching for a whole past question failed. One still being answered is in the list from the moment it is sent (his recording, Dec 29 2026: "No questions yet" while his was being written); its page picks up the live answer. */
 export async function recentQuestions(env: Env, who: string, q: string, before: number, limit = 30) {
   await ensureChat(env);
   return (await env.DB.prepare(`SELECT c.id, c.qid, c.user_id, c.question, c.at, c.model, c.status, substr(c.answer_plain,1,160) snip FROM chat_runs c
-    WHERE c.id = c.qid AND c.status != 'running' AND c.question NOT LIKE '[selftest]%' AND ${isVisitor(who) ? "c.user_id = ?" : `(${homeSql("c.user_id")} OR 0 = length(?))`} AND instr(lower(c.question), lower(?)) > 0 AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(who, q, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
+    WHERE c.id = c.qid AND c.question NOT LIKE '[selftest]%' AND ${isVisitor(who) ? "c.user_id = ?" : `(${homeSql("c.user_id")} OR 0 = length(?))`} AND instr(lower(c.question), lower(?)) > 0 AND c.at < ? ORDER BY c.at DESC LIMIT ?`).bind(who, q, before, limit).all<{ id: number; qid: number; user_id: string; question: string; at: number; model: string; status: string; snip: string | null }>()).results;
 }
 export async function runsOf(env: Env, qid: number, who: string): Promise<RunRow[]> {
   await ensureChat(env);

@@ -143,10 +143,12 @@ async function attach(rid,v){
   fails++;if(fails>8){v.err("Lost the connection. Look in Past questions in a minute.");return}
   v.step("Reconnecting");await sleep(Math.min(500*fails,4000))}
  }finally{document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake)}}
+// lets go of the question Ask would open on, unless it has become a newer one's place: two can be on their way at once
+const letGo=(rid,key="nbaRun")=>{try{const j=JSON.parse(localStorage.getItem(key)||"null");if(j&&(!rid||j.rid===rid))localStorage.removeItem(key)}catch(e){}};
 function resumeRun(box,after){try{const j=JSON.parse(localStorage.getItem("nbaRun")||"null");
  if(!j||Date.now()-j.at>900000){localStorage.removeItem("nbaRun");return}
- const c=card({question:j.q,model:"",who:j.who});box.prepend(c);const v=view(c,ev=>{localStorage.removeItem("nbaRun");if(after)after(c,ev)});
- attach(j.rid,v).finally(()=>{if(v.done)localStorage.removeItem("nbaRun")})}catch(e){}}
+ const c=card({question:j.q,model:"",who:j.who});box.prepend(c);const v=view(c,ev=>{letGo(j.rid);if(after)after(c,ev)});
+ attach(j.rid,v).finally(()=>{if(v.done)letGo(j.rid)})}catch(e){}}
 ${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
  d._payload=payload;d._onDone=onDone;d._t="";d._S={};$(".acts",d).innerHTML="";cht(d,"");const stat=$(".stat",d);stat.classList.remove("warn");
  const rid=crypto.randomUUID();payload=Object.assign({},payload,{rid});
@@ -159,8 +161,8 @@ ${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
  if((res.headers.get("content-type")||"").includes("json")){ // Durable Object transport
   // a reply has its own key: Ask restores nbaRun as a question, and a reply makes no sense without its conversation
   const key=payload.qid?"nbaReply":"nbaRun";
-  try{localStorage.setItem(key,JSON.stringify({rid,qid:payload.qid,q:payload.question||d._q,who:$(".by",d).textContent,at:Date.now()}))}catch(e){}
-  await attach(rid,v);if(v.done&&(payload.qid||!d._done))localStorage.removeItem(key);return}
+  if(!d._off)try{localStorage.setItem(key,JSON.stringify({rid,qid:payload.qid,q:payload.question||d._q,who:$(".by",d).textContent,at:Date.now()}))}catch(e){}
+  await attach(rid,v);if(v.done&&(payload.qid||!d._done))letGo(rid,key);return}
  // old single-stream transport (chat_transport not "do"): same events, plus fetching the saved answer if the stream drops
  if(!res.body)return v.err("Something went wrong.");
  let id=0,rec=null;
@@ -219,8 +221,8 @@ form.onsubmit=e=>{e.preventDefault();const text=q.value.replace(/\s+/g," ").trim
  const c=card({question:text,model:"",who:${JSON.stringify(user.name)}});box.prepend(c);
  ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;if(c._done)q.value="";else busy(false);paint()})};
 ${ASK_JS}const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(history.state,"","/ask");if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);paint();q.focus()};fromHash();when(window,"hashchange",fromHash);
-// a finished answer stays saved in case the page closes on it, so asking something else has to let go of it
-again.firstElementChild.addEventListener("click",()=>{if(!btn.disabled)try{localStorage.removeItem("nbaRun")}catch(e){}});
+// one tap gives an empty box, finished or not (his recording, Dec 29 2026: the first tap only brought the same wait back, the second lost it). An answer still being written goes on by itself and is under Past questions
+again.firstElementChild.addEventListener("click",()=>{for(const c of box.querySelectorAll(".card"))c._off=1;letGo()});
 resumeRun(box,after);if(box.children.length&&!q.value)busy(true);replyNote(box);
 // back with an account: the question that asked for it is answered at once, or only filled in when that was a while ago (someone who had to be let in first)
 if(typeof signIn==="undefined"&&!q.value&&!box.children.length)try{const h=JSON.parse(localStorage.getItem("nbaAsk")||"null");localStorage.removeItem("nbaAsk");if(h&&h.q){q.value=String(h.q).slice(0,500);const m=mb.find(b=>b.dataset.m===h.mode);if(m)m.click();paint();if(Date.now()-h.at<9e5)form.requestSubmit()}}catch(e){}`;
@@ -243,7 +245,7 @@ export const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").
 export function historyPage(rows: { qid: number; user_id: string; question: string; at: number; model: string; snip: string | null; status: string }[], q: string, next: number | null, sub = "Everything either of you has asked.") {
   return page("Past questions", `${nav("ask")}${back("/ask", "Ask")}<div class="top"><h1>Past questions</h1><a href="/account">Account</a></div><p class="sub">${sub}</p>
 <form class="s" method="get" action="/history"><input type="text" name="q" value="${esc(q)}" placeholder="Search questions"><button>Search</button></form>
-<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta">${isVisitor(r.user_id) ? "" : `<span class="tag">${esc(whoName(r.user_id))}</span> `}${when(r.at)}${r.status === "error" ? " · failed" : ""}</div></a>`).join("") : `<p class="sub">${q ? `Nothing matches “${esc(q)}”.` : `No questions yet. <a href="/ask">Ask the first one.</a>`}</p>`}</div>
+<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta">${isVisitor(r.user_id) ? "" : `<span class="tag">${esc(whoName(r.user_id))}</span> `}${when(r.at)}${r.status === "error" ? " · failed" : r.status === "running" ? " · being answered now" : ""}</div></a>`).join("") : `<p class="sub">${q ? `Nothing matches “${esc(q)}”.` : `No questions yet. <a href="/ask">Ask the first one.</a>`}</p>`}</div>
 ${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q)}&` : ""}before=${next}">Older</a></p>` : ""}`, { css: TOP_CSS });
 }
 

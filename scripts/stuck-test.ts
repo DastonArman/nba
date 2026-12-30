@@ -1,5 +1,6 @@
 /** A question that dies must never stay "running", and a busy library must not kill it (run 68, Dec 26 2026). Run: npm run test:stuck */
 import { closeStuck, ensureChat, recentQuestions, runChat, runStatus } from "../src/chat";
+import { historyPage } from "../src/chatui";
 import { fuseSegments, titleWords } from "../src/kbtools";
 import { steadyDb } from "../src/steady";
 import { spendDb } from "./fixtures/spend-db";
@@ -25,6 +26,7 @@ async function main() {
   const add = (id: number, ago: number, status = "running") => env.DB.prepare("INSERT INTO chat_runs (id, qid, user_id, question, model, at, status, usd) VALUES (?, ?, 'daston', 'q', 'm', ?, ?, 0.03)").bind(id, id, now - ago, status).run();
   await add(1, 32000); await add(2, 60); await add(3, 32000, "ok");
   loud = []; ok((await closeStuck(env)) === 1 && loud.length === 1, "one dead question closed, with an alarm in the log", loud);
+  { const l = await recentQuestions(env, "daston", "", 4e9), html = await historyPage(l, "", null).text(); ok(l.some((r) => r.status === "running") && html.includes("being answered now") && !html.includes("No questions yet"), "a question is under Past questions while it is being answered"); }
   const rows = (await env.DB.prepare("SELECT id, status FROM chat_runs ORDER BY id").all()).results.map((r: any) => r.status).join(); ok(rows === "error,running,ok", "a question still being answered and a finished one are left alone", rows);
   { // the live database refuses a LIKE pattern over 50 characters: searching past questions for a whole question failed (Dec 29 2026). This one doesn't, so the statement itself is checked
     const e: any = { DB: env.DB }, seen: string[] = [], whole = "Is Dolan cheap? Why did they let Mitchell Robinson go in the summer?";
