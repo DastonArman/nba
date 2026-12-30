@@ -587,7 +587,7 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
 }
 
 /**
- * The Games page. Before the first tip it is the list in time order (`comingUp`); once a game has started, what to watch, what is unexpected and the rest (`onNow`), both in src/gamelist.ts.
+ * The Games page. Before the first tip it is the list in time order (`comingUp`); once a game has started, what to watch, what else is on, what is later and what is finished (`onNow`), both in src/gamelist.ts.
  * `full` holds the games that have more to show than a score. `today` = picks, stars, taps and saved margins; null when they couldn't be read, and the list then shows teams and times only. `best` = the night's best performances so far, last on the page so that nothing under a thumb moves when it changes. `strip` = the seven days on top (src/week.ts). A later night (`today.ahead`) is the same list, with nothing to open yet.
  */
 export function renderBoard(games: GameRow[], night: string, fetchedAt: number, today: Today | null = null, full: Map<string, LiveGame> = new Map(), who: string | null = null, keep: string | null = null, best = "", strip = ""): string {

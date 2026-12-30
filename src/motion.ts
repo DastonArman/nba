@@ -1,7 +1,7 @@
 /**
  * The site's small animations (Daston, Dec 28 2026: "simple delightful and not annoying (Instagram like)"; of seven on a try-it page, "1/2/3/4 are all nice"): the ball pops on a tap, a score rolls to its new number, and a graph draws its newest part with her ball at the end of it.
  * Pull to refresh is his pick "A small ball" (over a line and a few words), after a first one with Lion standing up was too much: "a different version... that is less noisy". Keep it to the one ball.
- * The fourth was a ring around the ball of a game that had turned into a surprise. It is gone: "I really don't understand the extra circle around the basketball UI element. I don't get it and don't like it" (Dec 29 2026). The heading Unexpected says it. Nothing goes around the ball again.
+ * The fourth was a ring around the ball of a game that had turned into a surprise. It is gone: "I really don't understand the extra circle around the basketball UI element. I don't get it and don't like it" (Dec 29 2026). The words beside the clock say it. Nothing goes around the ball again.
  * Rules for each one, and for any new one: it answers a tap or marks a real change, it runs once, it never delays a tap, it never moves anything else on the page, and it is off for someone who has Reduce Motion on. Page slides are in src/app.ts, and how Lion herself moves is not here.
  * Pages refresh by swapping their HTML (`put` in src/live.ts), so `before` reads what is showing and `after` moves from that to what is new. Nothing here knows a score or a game: it only compares two drawings.
  */
