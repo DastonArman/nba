@@ -130,6 +130,13 @@ for (let i = 0; i < 6; i++) {
   ok(noBox.healthy === noBox.asPlayed, "ratings: a score with no box score yet calls nobody absent");
   const sold = rateTeams([...Array(6).keys()].map((i) => gm(day(i), "A", "B", 0)).concat([{ ...gm(day(9), "C", "D", 0), mins: { home: new Map([[A0, 30]]), away: new Map() } }]), val);
   ok(!sold.teams.get("A")!.regulars.has(A0), "ratings: a traded player is no longer missed by his old team");
+  // a trade (Daston, Dec 30 2026): A's star, worth 6, goes to B after 16 even games; both teams count today's men at once, and nothing changes when he first plays
+  const evens = [...Array(16).keys()].flatMap((i) => [gm(day(i), i % 2 ? "A" : "B", i % 2 ? "B" : "A", i % 2 ? 2 : -2), gm(day(i), i % 2 ? "C" : "D", i % 2 ? "D" : "C", i % 2 ? 2 : -2)]), men0 = (o: Record<number, string> = {}) => new Map(["A", "B", "C", "D"].flatMap((t) => [...five(t.charCodeAt(0) * 100).keys()].map((p) => [p, o[p] ?? t] as [number, string])).filter(([, t]) => t));
+  const T0 = rateTeams(evens, val, { on: men0() }).teams, T1 = rateTeams(evens, val, { on: men0({ [A0]: "B" }) }).teams, cutT = rateTeams(evens, val, { on: men0({ [A0]: "" }) }).teams, h = (T: typeof T0, t: string) => T.get(t)!.healthy;
+  ok(Math.abs(h(T1, "B") - h(T0, "B") - 6) < 1e-6 && Math.abs(h(T1, "A") - h(T0, "A") + 6) < 1e-6 && Math.abs(h(T1, "C") - h(T0, "C")) < 1e-6 && T1.get("B")!.regulars.get(A0) === 6 && T1.get("A")!.left.get(A0) === 6 && T1.get("B")!.asPlayed === T0.get("B")!.asPlayed, "ratings: a trade moves his whole worth from one team to the other the same day; what they have done so far stays");
+  ok(Math.abs(h(cutT, "A") - h(cutT, "C") - (h(T0, "A") - h(T0, "C")) + 6) < 1e-6 && Math.abs([...cutT.values()].reduce((s, t) => s + t.healthy, 0)) < 1e-6, "ratings: a man waived comes off his team, and the ratings still add up to zero");
+  const played1 = { ...gm(day(16), "B", "D", 2 + 6), mins: { home: new Map([...five("B".charCodeAt(0) * 100), [A0, 30] as [number, number]]), away: five("D".charCodeAt(0) * 100) } }, T2 = rateTeams([...evens, played1], val, { on: men0({ [A0]: "B" }) }).teams;
+  ok(Math.abs(h(T2, "B") - h(T1, "B")) < 0.15 && Math.abs(h(T2, "A") - h(T1, "A")) < 0.15, "ratings: his first game for the new team, as good as he should make it, moves neither");
   // a star back from a long absence (Fable's check, Dec 29 2026): his team's number must not fall the night he plays his fifth game
   const know = { was: new Set([A0]), back: new Map([["A", new Map([[A0, 30]])]]) };
   const backIn = (k: number) => rateTeams([...Array(20 + k).keys()].map((i) => gm(day(i), i % 2 ? "A" : "B", i % 2 ? "B" : "A", i < 20 ? 0 : i % 2 ? 6 : -6, i < 20 ? A0 : 0)), val, k < 5 ? know : { was: know.was }).teams;
@@ -142,7 +149,7 @@ for (let i = 0; i < 6; i++) {
   ok(e20 > e0 + 2, "ratings: a game decided early counts at the margin when it was decided");
   const cut = async () => (await buildPack(qOf(env.STATS_DB), qOf(env.DB), pg, now, { paperOnly: true })).paper!, whole0 = await cut();
   stats.exec("UPDATE players SET team_espn_id=NULL WHERE player_id=2"); const waived = await cut(); stats.exec("UPDATE players SET team_espn_id='10' WHERE player_id=2");
-  ok(whole0.lost.home === 0 && waived.lost.home > 2 && waived.sides.home.men[0].gone === true, "a regular who left the roster comes off the team's rating");
+  ok(whole0.lost.home === 0 && waived.lost.home === 0 && !waived.sides.home.men.length, "a man who left the roster is not one of tonight's absences: his worth comes out of the rating itself (the trade tests above)");
   const box = (id: string, tip: string | null, d: string) => { // Houston wins by 5, with the tip saved or not
     const sid = Number(stats.prepare("INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES ('espn','boxscore','2026-27','regular-season',?,?,'x','u',2,'ok') RETURNING snapshot_id").get(id, d)!.snapshot_id);
     for (const [pid, pts, pm] of [[1, 10, 25], [4, 5, -25]]) stats.prepare("INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,vals,row_hash) VALUES (?,'player',?,?,'h')").run(sid, pid, JSON.stringify({ PTS: pts, "+/-": pm }));
@@ -163,7 +170,7 @@ for (let i = 0; i < 6; i++) {
   const saved = () => kb.prepare("SELECT * FROM pregame_estimates WHERE event_id='900'").get() as any;
   const tipT = "2026-12-20T23:00:00Z", at = (h: string) => new Date(`2026-12-20T${h}:00Z`);
   await pregameTick(env, at("16:04"), board("pre", tipT)); const s1 = saved();
-  ok(s1.home === "HOU" && s1.first_margin === s1.margin && Math.abs(s1.margin - pack.paper!.margin) < 0.01 && JSON.parse(s1.facts).rating.home > 0 && s1.v === 4, "a game today is saved with its ingredients");
+  ok(s1.home === "HOU" && s1.first_margin === s1.margin && Math.abs(s1.margin - pack.paper!.margin) < 0.01 && JSON.parse(s1.facts).rating.home > 0 && s1.v === 5, "a game today is saved with its ingredients");
   stats.exec("INSERT INTO injury_latest(player_id,status,reported_at,short_comment,row_hash,first_seen,last_seen) VALUES (2,'Out','2026-12-20T17:00:00Z','Durant (knee) is out for Sunday''s game.','h','x','x')");
   await pregameTick(env, at("16:14"), board("pre", tipT)); ok(saved().saved_at === s1.saved_at, "not redone every ten minutes hours before tip");
   await pregameTick(env, at("22:54"), board("pre", tipT)); const s2 = saved();

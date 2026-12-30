@@ -24,12 +24,12 @@ export interface OutRow { side: S; name: string; avail: Avail; what: string; reg
 export interface Pack { items: PackItem[]; out: OutRow[]; people: string[]; /** The expected margin behind [PAPER]. Never shown; src/pregame.ts saves it before tip. */ paper: Paper | null; /** Tonight's questions (src/gameplan.ts), saved with it. */ asks?: Ask[]; stats_as_of: string | null; players_as_of: string | null; regulars: { side: S; name: string }[]; season: string; prev: string; league_ts: number | null; built_for: string }
 
 /** A regular who may miss tonight. `worth` = points a night he adds (src/teamrating.ts). `played` = share of the team's games he was in: the season numbers already miss him for the rest. */
-export interface PaperMan { name?: string; avail: Avail; worth: number; played: number; /** no longer on the roster: the rating still counts him, so he comes off */ gone?: true }
+export interface PaperMan { name?: string; avail: Avail; worth: number; played: number }
 /** `rating` = points better than an average team with every regular in. */
 export interface PaperSide { rating: number; b2b: boolean; men: PaperMan[] }
 export interface Paper { v: number; /** home minus away */ margin: number; home_edge: number; lost: Record<S, number>; sides: Record<S, PaperSide> }
-/** Raise when the formula changes, so saved estimates from two formulas are never mixed. 1 = season net rating (until Dec 2026); 2 = schedule-adjusted rating, absences taken off in past games too; 3 = the same, blowout minutes left out of the rating; 4 = a man back from a long absence counts from the start (`rateTeams`). */
-export const PAPER_V = 4;
+/** Raise when the formula changes, so saved estimates from two formulas are never mixed. 1 = season net rating (until Dec 2026); 2 = schedule-adjusted rating, absences taken off in past games too; 3 = the same, blowout minutes left out of the rating; 4 = a man back from a long absence counts from the start (`rateTeams`); 5 = today's roster: a man who came in a trade counts at once, one who left doesn't. */
+export const PAPER_V = 5;
 /** Points a night the team loses without him tonight: half when nobody knows yet, nothing when he is likely to play. */
 export const manCost = (p: PaperMan) => p.worth * (p.avail === "out" || p.avail === "doubtful" ? 1 : p.avail === "probable" ? 0 : 0.5);
 /** Expected margin: team ratings, home court, rest, and what the absences take away. Tested on four seasons: a typical miss of 14.1 points. */
@@ -88,6 +88,9 @@ export function recentGames(rows: { split: string; d: string; tip?: string | nul
   }
   return out.sort((x, y) => y.date.localeCompare(x.date));
 }
+/** The last date each man played, for whatever team, and how many of a team's games came after it: a man who came in a trade yesterday hasn't missed his new team's last ten. */
+export const lastDates = (rows: { d: string; pid: number }[]) => { const out = new Map<number, string>(); for (const r of rows) if (r.d > (out.get(r.pid) ?? "")) out.set(r.pid, r.d); return out; };
+export const missedLately = (games: Pick<Recent, "date">[], last: string | undefined) => (last ? games.filter((g) => g.date > last).length : games.length);
 /** Players now on this team who were still playing for someone else inside the stored window, and players who left it. Season team numbers mostly describe the roster before the move. */
 export function rosterMoves(rows: { split: string; d: string; pid: number; team: string | null; vals: string }[], team: string, games: Recent[]): { joined: number[]; left: number[] } {
   const size = new Map<string, number>(), biggest = new Map<string, number>(), per = new Map<string, Map<string, number>>();
@@ -181,7 +184,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   const box = await qs(`SELECT s.split, s.source_as_of d, g.tip_utc tip, r.entity_id pid, p.team_espn_id team, r.vals FROM snapshots s LEFT JOIN game_plays g ON g.event_id = s.split JOIN stat_rows r ON r.snapshot_id = s.snapshot_id JOIN players p ON p.player_id = r.entity_id
     WHERE s.source='espn' AND s.dataset='boxscore' AND s.status='ok' AND s.source_as_of >= ? AND s.source_as_of <= ? AND s.snapshot_id IN (SELECT r2.snapshot_id FROM stat_rows r2 JOIN players p2 ON p2.player_id = r2.entity_id WHERE p2.team_espn_id IN (?, ?))`, [ago(21), today, g.away.espn_id, g.home.espn_id]);
   const games = { away: recentGames(box, g.away.espn_id), home: recentGames(box, g.home.espn_id) };
-  const moves = { away: rosterMoves(box, g.away.espn_id, games.away), home: rosterMoves(box, g.home.espn_id, games.home) };
+  const lastPlayed = lastDates(box), moves = { away: rosterMoves(box, g.away.espn_id, games.away), home: rosterMoves(box, g.home.espn_id, games.home) };
   const goneIds = [...moves.away.left, ...moves.home.left], goneNames = goneIds.length ? new Map((await qs("SELECT player_id, name FROM players WHERE player_id IN (SELECT value FROM json_each(?))", [JSON.stringify(goneIds)])).map((r) => [r.player_id as number, r.name as string])) : new Map<number, string>();
   // the box score's date is the UTC date of tip: right for a night game (it carries today's date), a day early for an afternoon one, so the saved tip time decides when there is one
   const yesterday = dayBefore(today), b2b = (s: S) => { const last = games[s][0]; return !!last && (last.tip ? etDay(new Date(last.tip)) === yesterday : last.date === today); };
@@ -210,18 +213,18 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
       people.push(r.name);
       const v: V = r.vals ? JSON.parse(r.vals) : {}, pv: V | null = r.prev ? JSON.parse(r.prev) : null, gp = v.GamesPlayed ?? 0, mpg = gp ? v.Minutes / gp : 0, pmpg = pv?.GamesPlayed ? pv.Minutes / pv.GamesPlayed : 0;
       const epm = r.epm ? JSON.parse(r.epm).tot : null, dpm = r.dpm ? JSON.parse(r.dpm).dpm : null;
-      const missed = games[s].findIndex((x) => x.mins.has(r.player_id)), missedN = missed < 0 ? games[s].length : missed;
+      const missedN = missedLately(games[s], lastPlayed.get(r.player_id)), isNew = lastPlayed.has(r.player_id) && !games[s].some((x) => x.mins.has(r.player_id));
       const avail = r.status ? availOf(String(r.status), String(r.short_comment ?? ""), now, r.reported_at, missedN) : null;
       pls.push({ pid: r.player_id, espn: String(r.espn_id ?? ""), name: r.name, side: s, v, pv, epm, dpm, avail, why: [], score: 0 });
       if (!avail) continue;
       const regular = (gp >= 3 && mpg >= 18) || (gp < 3 && pmpg >= 24), what = hurtIs(r.short_comment, r.long_comment) || (onlyTraded(r.short_comment, r.long_comment) ? "just traded" : "");
       const share = teamGp ? gp / teamGp : 0, stale = r.reported_at && Date.parse(r.reported_at) < now.getTime() - 14 * 86400_000;
       const note = injuryLine(r.short_comment, now, r.reported_at) + (stale ? ` [an old report: give its date if you use it]` : "");
-      const effect = !gp ? "has not played this season, so the team's numbers never included him" : share < 0.4 ? `played only ${gp} of the team's ${teamGp} games, so the season numbers already show the team mostly without him, and tonight is nothing new`
+      const effect = isNew ? "just joined this team and has not played for it yet, so the team numbers above never included him" : !gp ? "has not played this season, so the team's numbers never included him" : share < 0.4 ? `played only ${gp} of the team's ${teamGp} games, so the season numbers already show the team mostly without him, and tonight is nothing new`
         : `played ${gp} of ${teamGp} games${missedN ? `, missed the last ${missedN}` : ""}${avail === "out" && missedN <= 5 ? ". The team numbers above were mostly built with him" : ""}`;
       const perGame = (x: any, k: string) => { const y: V = x.vals ? JSON.parse(x.vals) : {}; return y.GamesPlayed >= 3 ? (y[k] ?? 0) / y.GamesPlayed : 0; };
-      const gives = gp >= 3 ? ([["Points", "scorer", "points"], ["Rebounds", "rebounder", "rebounds"], ["Assists", "passer", "assists"], ["FG3M", "three-point shooter", "threes made"], ["Blocks", "shot blocker", "blocks"]] as const).map(([k, role, unit]) => ({ k: 1 + rows.filter((x) => perGame(x, k) > perGame(r, k)).length, role, unit, n: whole(perGame(r, k)) })).filter((x) => x.k <= (x.unit === "blocks" ? 1 : 2) && x.n >= 1).slice(0, 3).map((x) => `${x.k === 1 ? "top" : "second"} ${x.role} (${x.n} ${x.unit} a game)`) : [];
-      const absentGames = games[s].filter((x) => !x.mins.has(r.player_id)).slice(0, 8), n0 = absentGames.length;
+      const gives = gp >= 3 && !isNew ? ([["Points", "scorer", "points"], ["Rebounds", "rebounder", "rebounds"], ["Assists", "passer", "assists"], ["FG3M", "three-point shooter", "threes made"], ["Blocks", "shot blocker", "blocks"]] as const).map(([k, role, unit]) => ({ k: 1 + rows.filter((x) => perGame(x, k) > perGame(r, k)).length, role, unit, n: whole(perGame(r, k)) })).filter((x) => x.k <= (x.unit === "blocks" ? 1 : 2) && x.n >= 1).slice(0, 3).map((x) => `${x.k === 1 ? "top" : "second"} ${x.role} (${x.n} ${x.unit} a game)`) : [];
+      const absentGames = isNew ? [] : games[s].filter((x) => !x.mins.has(r.player_id)).slice(0, 8), n0 = absentGames.length;
       const more = n0 >= 2 && gp >= 3 ? rows.filter((x) => x.player_id !== r.player_id).map((x) => { const in0 = absentGames.filter((y) => y.mins.has(x.player_id)); return { name: x.name as string, n: in0.length, up: in0.length ? in0.reduce((t, y) => t + (y.mins.get(x.player_id)!.PTS ?? 0), 0) / in0.length - perGame(x, "Points") : 0, to: in0.length ? in0.reduce((t, y) => t + (y.mins.get(x.player_id)!.PTS ?? 0), 0) / in0.length : 0 }; }).filter((x) => x.n >= Math.max(2, n0 / 2) && x.up >= 3).sort((x, y) => y.up - x.up).slice(0, 2) : [];
       const wn = absentGames.filter((x) => x.margin > 0).length, without = n0 >= 2 && share >= 0.4 ? ` In the ${n0} most recent games without him the team went ${wn}-${n0 - wn}${more.length ? `, and the extra scoring came from ${more.map((x) => `${x.name} (averaged ${whole(x.to)} in those games, ${whole(x.to - x.up)} for the season)`).join(" and ")}` : ""} (small sample).` : "";
       const row: OutRow = { side: s, name: r.name, avail, what, regular, reported: r.reported_at ? mon(etDay(new Date(r.reported_at))) : null, since: !gp || share < 0.4 ? "long" : "new" };
@@ -263,8 +266,7 @@ export async function buildPack(qs: Q, qk: Q, g: { away: PackSide; home: PackSid
   if (opts.paperOnly && !(N.away && N.home && R.away && R.home)) return done([]); // nothing played yet: no margin
   if (N.away && N.home && R.away && R.home) {
     const men = (s: S): PaperMan[] => [...R[s]!.regulars].flatMap(([pid, w]): PaperMan[] => {
-      const p = pls.find((x) => x.pid === pid); if (!p || p.side !== s) return [{ avail: "out", worth: w, played: 0, gone: true }];
-      return p.avail ? [{ name: p.name, avail: p.avail, worth: w, played: Math.min(1, (p.v.GamesPlayed ?? 0) / N[s]!.games) }] : [];
+      const p = pls.find((x) => x.pid === pid); return p?.avail ? [{ name: p.name, avail: p.avail, worth: w, played: Math.min(1, (p.v.GamesPlayed ?? 0) / N[s]!.games) }] : [];
     });
     const sideOf = (s: S): PaperSide => ({ rating: R[s]!.healthy, b2b: b2b(s), men: men(s) });
     onPaper = paperOf(sideOf("away"), sideOf("home"), rated.home);

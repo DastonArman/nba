@@ -6,7 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { buildReport, findReports, readReport, reportTick, REPORT_DDL, REPORT_V, saveReport, without } from "../src/gamereport";
 import { decidedAt } from "../src/decided";
 import { ASKS_GAME, gameInClips, gameLine, gameNote, gameText, nightAsked } from "../src/gamenotes";
-import { reportProblems, syncCheck } from "../src/synccheck";
+import { reportProblems, rosterProblems, syncCheck } from "../src/synccheck";
 import { gameFragment, parseBoxLines, parseSummary, renderGame, shotBase } from "../src/live";
 import { parsePlays as statPlays } from "../stats/src/plays";
 import { judge, night as dayOf, ratingsOn, readTries } from "../stats/src/shotskill";
@@ -231,9 +231,16 @@ const quiet = (async () => { throw new Error("no network allowed here"); }) as u
       c.stats.prepare("INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,sample,vals,row_hash) VALUES (9001,'player',1,30,?,'h')").run(JSON.stringify({ PTS: pts, "3PTM": three.home.tpm + three.away.tpm, FTM: three.home.ftm + three.away.ftm })); };
     c.stats.exec("INSERT INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) SELECT source,dataset,season,phase,'opponent',entity_kind,entity_id,vals,row_hash,snapshot_id FROM stat_latest WHERE entity_kind = 'team'; UPDATE stat_latest SET vals = json_set(vals, '$.OffPoss', 2600, '$.DefPoss', 2600, '$.Points', 2900, '$.OpponentPoints', 2900, '$.FG2M', 600, '$.FG2A', 1200, '$.OffRebounds', 300, '$.DefRebounds', 900) WHERE entity_kind = 'team'");
     c.stats.exec("INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES ('pbpstats','team_totals','2026-27','regular','team','2026-12-24','x','u',30,'ok')");
-    const noon = new Date("2026-12-24T17:00:00Z"); add(241); const good = await syncCheck(c.env, noon); ok(good.games === 1 && good.teams.length === 3 && !good.problems.length, `a clean day is clean (${JSON.stringify(good)})`);
+    const read = (at: string) => c.stats.exec(`DELETE FROM snapshots WHERE dataset='rosters'; INSERT INTO snapshots(source,dataset,source_as_of,fetched_at,url,row_count,status) VALUES ('espn','rosters','x','${at}','u',530,'ok')`);
+    const noon = new Date("2026-12-24T17:00:00Z"); add(241); read("2026-12-24T01:00:00Z"); ok((await syncCheck(c.env, noon)).problems.some((p) => /rosters were last read/.test(p)), "rosters nobody has read for 14 hours are a problem"); read("2026-12-24T16:00:00Z"); const good = await syncCheck(c.env, noon); ok(good.games === 1 && good.teams.length === 3 && !good.problems.length, `a clean day is clean (${JSON.stringify(good)})`);
     add(239); ok(/points are 241 in the report and 239 in the stats database/.test((await syncCheck(c.env, noon)).problems.join()), "a box score that disagrees is reported");
     add(241); c.kb.exec(`DELETE FROM game_reports WHERE event_id = '${ID}'`); ok(/no saved report/.test((await syncCheck(c.env, noon)).problems.join()), "a finished game nobody saved is reported");
+  }
+  { // a roster that is wrong: he has played for another team since his line here last changed
+    const g = (night: string, side: "home" | "away") => ({ night, home: { abbr: "NO" }, away: { abbr: "BKN" }, players: [{ id: "1", side, min: 30 }, { id: "2", side: "home", min: 0 }] }) as any, man = (espn: string, abbr: string | null, changed: string) => [{ espn, name: "Trey Murphy", abbr, changed }];
+    const L = [g("2026-12-12", "away"), g("2026-12-08", "home")];
+    ok(rosterProblems(L, man("1", "NO", "2026-12-09T15:00:00Z")).join() === "Trey Murphy played for BKN on 2026-12-12, but our roster has him on NO" && rosterProblems(L, man("1", null, "2026-12-09T15:00:00Z")).length === 1, "a man who played for his new team and still stands on the old one is a problem");
+    ok(!rosterProblems(L, man("1", "BKN", "2026-12-11T10:30:00Z")).length && !rosterProblems(L, man("1", "OKC", "2026-12-13T10:30:00Z")).length && !rosterProblems(L, man("2", "OKC", "2026-12-01T00:00:00Z")).length, "his latest game counts, a later trade is fine, and a man who didn't play says nothing");
   }
   console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);
 })();

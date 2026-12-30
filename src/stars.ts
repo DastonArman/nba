@@ -9,7 +9,7 @@
  */
 import { shortName } from "./shortnames";
 import type { Env } from "./ingest";
-import { availOf, laterOf, recentGames, seasonFor, type Avail, type Q } from "./livepack";
+import { availOf, lastDates, laterOf, missedLately, recentGames, seasonFor, type Avail, type Q } from "./livepack";
 import { nightOf, type LiveGame } from "./live";
 import { normBare } from "../stats/src/links";
 import { worth } from "./teamrating";
@@ -74,13 +74,13 @@ export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
   const per = (j: string | null) => { const v = j ? JSON.parse(j) : {}, g = v.GamesPlayed ?? 0; return { g, p: g ? (v.Points ?? 0) / g : 0, m: g ? (v.Minutes ?? 0) / g : 0 }; };
   const epm = new Map<number, number>(), dpm = new Map<number, number>(); for (const r of rates) { const v = JSON.parse(r.vals); if (r.source === "darko") dpm.set(r.pid, v.dpm); else epm.set(r.pid, v.tot); }
   const teams: Record<string, (Star & { rank: number })[]> = {}, most = new Map<string, number>(), games = new Map<string, ReturnType<typeof recentGames>>();
-  const played = (t: string) => games.get(t) ?? games.set(t, recentGames(box as any, t)).get(t)!;
+  const lastPlayed = lastDates(box as any), played = (t: string) => games.get(t) ?? games.set(t, recentGames(box as any, t)).get(t)!;
   for (const r of rows) most.set(String(r.team), Math.max(most.get(String(r.team)) ?? 1, per(r.v).g));
   for (const r of rows) {
     const v = per(r.v), pv = per(r.pv), f: StarFacts = { name_norm: r.name_norm, epm: epm.get(r.pid) ?? null, dpm: dpm.get(r.pid) ?? null, games: v.g, ppg: v.p, mpg: v.m, prevGames: pv.g, prevPpg: pv.p, prevMpg: pv.m, share: v.g / most.get(String(r.team))! };
     if (!isStar(f)) continue;
     let avail: Avail | null = null, later: Avail | null = null;
-    if (r.status) { const gs = played(String(r.team)), i = gs.findIndex((x) => x.mins.has(r.pid)); avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, i < 0 ? gs.length : i); later = laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), i < 0 ? gs.length : i); }
+    if (r.status) { const missed = missedLately(played(String(r.team)), lastPlayed.get(r.pid)); avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed); later = laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), missed); }
     (teams[String(r.team)] ??= []).push({ pid: r.pid, name: r.name, short: shortName(r.name), power: starPower(f).power, rank: starPower(f).rank, followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail), ...(playingOf(later) !== playingOf(avail) ? { later: playingOf(later) } : {}) });
   }
   return { at: now.toISOString(), report: seen[0]?.t ?? null, teams: Object.fromEntries(Object.entries(teams).map(([t, all]) => [t, topStars(all).map(({ rank, ...s }) => s)])) };

@@ -79,10 +79,10 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   { // a man traded from A to B, in the games his two teams played before the trade: he played for A (code review, Dec 28 2026)
     ok(sideOn(["2", "1", "2"], "1", "2", "home") === "home" && sideOn(["2", "1", "2"], "1", "2") === "away" && sideOn(["2"], "1", "2", "home") === "away" && sideOn(["9"], "1", "2") === null, "the saved box score decides only when both teams are his");
     const ids = [...Array(8).keys()].map((i) => `g${i}`), night = (i: number) => `2026-11-${String(i + 1).padStart(2, "0")}`;
-    const qs = async (sql: string) => /dataset='boxscore'/.test(sql) ? ids.flatMap((id) => [{ id, pid: 7, eid: "e7", team: "2", m: 30 }, { id, pid: 8, eid: "e8", team: "2", m: 30 }]) : /FROM teams/.test(sql) ? [{ id: "1", abbr: "A" }, { id: "2", abbr: "B" }] : /player_teams/.test(sql) ? [{ pid: 7, team: "1" }, { pid: 7, team: "2" }] : [{ pid: 7, source: "darko", vals: '{"dpm":3}' }, { pid: 8, source: "darko", vals: '{"dpm":3}' }];
+    const qs = async (sql: string) => /dataset='boxscore'/.test(sql) ? ids.flatMap((id) => [{ id, pid: 7, eid: "e7", team: "2", m: 30 }, { id, pid: 8, eid: "e8", team: "2", m: 30 }]) : /LEFT JOIN injury_latest/.test(sql) ? [7, 8].map((pid) => ({ pid, team: "2" })) : /FROM teams/.test(sql) ? [{ id: "1", abbr: "A" }, { id: "2", abbr: "B" }] : /player_teams/.test(sql) ? [{ pid: 7, team: "1" }, { pid: 7, team: "2" }] : [{ pid: 7, source: "darko", vals: '{"dpm":3}' }, { pid: 8, source: "darko", vals: '{"dpm":3}' }];
     const qk = async (sql: string) => /json_each/.test(sql) ? ids.map((id) => ({ id, pl: JSON.stringify([{ id: "e7", side: "home" }, { id: "e8", side: "away" }]) })) : ids.map((id, i) => ({ id, night: night(i), home: "A", away: "B", hs: 110, aws: 100, early: null }));
     const r = await teamRatings(qs as any, qk as any, "2026-27");
-    ok(r.teams.get("1")!.regulars.has(7) && !r.teams.get("2")!.regulars.has(7) && r.teams.get("2")!.regulars.has(8), "a traded player's minutes in a game between his two teams go to the team he was on");
+    const [a, b] = ["1", "2"].map((t) => r.teams.get(t)!); ok(a.left.has(7) && !b.left.size && !a.regulars.size && b.regulars.has(7) && b.regulars.has(8) && b.after.get(7) === "", "a traded player's minutes in a game between his two teams go to the team he was on, and today he counts for the new one");
   }
   const w = world(29), now = new Date(Date.parse(w.last + "T12:07:00Z") + 86400_000);
   ok((await rankTick(w.env, new Date(+now + 60_000))) === false, "only every ten minutes");

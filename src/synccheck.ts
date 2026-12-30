@@ -27,6 +27,13 @@ export function reportProblems(r: GameReport): string[] {
   return out;
 }
 
+/** A roster the site has wrong: a man played for a team after his line here was last changed, and we have him on another one or on none. A box score beats a roster. */
+export function rosterProblems(reports: Pick<GameReport, "night" | "home" | "away" | "players">[], men: { espn: string; name: string; abbr: string | null; changed: string }[]): string[] {
+  const last = new Map<string, { night: string; abbr: string }>();
+  for (const r of reports) for (const p of r.players ?? []) if (p.min > 0 && r.night >= (last.get(p.id)?.night ?? "")) last.set(p.id, { night: r.night, abbr: r[p.side].abbr });
+  return men.flatMap((m) => { const g = last.get(m.espn); return g && g.abbr !== m.abbr && m.changed.slice(0, 10) < g.night ? [`${m.name} played for ${g.abbr} on ${g.night}, but our roster has him ${m.abbr ? `on ${m.abbr}` : "on no team"}`] : []; });
+}
+
 export interface SyncResult { at: string; games: number; teams: string[]; problems: string[] }
 export async function syncCheck(env: Env, now = new Date()): Promise<SyncResult> {
   const db = env.STATS_DB; if (!db) throw new Error("stats database is not connected");
@@ -43,6 +50,10 @@ export async function syncCheck(env: Env, now = new Date()): Promise<SyncResult>
     for (const [what, here, there] of [["points", r.home.score + r.away.score, b.pts], ["threes", t.home.tpm + t.away.tpm, b.tpm], ["free throws", t.home.ftm + t.away.ftm, b.ftm]] as const) if (here !== there) problems.push(`${name}: ${what} are ${here} in the report and ${there} in the stats database`);
   }
   for (const r of reports.values()) problems.push(...reportProblems(r));
+  // rosters: read lately, and nobody has since played for another team than the one we have him on
+  const read = (await db.prepare("SELECT MAX(fetched_at) at FROM snapshots WHERE source='espn' AND dataset='rosters' AND status='ok'").first<{ at: string | null }>())?.at;
+  if (!read || now.getTime() - Date.parse(read) > 14 * 3600_000) problems.push(`the rosters were last read from ESPN ${read ?? "never"}`);
+  problems.push(...rosterProblems([...reports.values()], (await db.prepare("SELECT p.espn_id espn, p.name, t.abbr, p.updated_at changed FROM players p LEFT JOIN teams t ON t.espn_id = p.team_espn_id WHERE p.espn_id IS NOT NULL").all<{ espn: string; name: string; abbr: string | null; changed: string }>()).results));
   // the shot model's score of a finished game is the stats job's, on every page
   const judged = (await db.prepare("SELECT event_id id, home, away FROM shot_luck WHERE event_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...reports.values()].filter((r) => r.luck?.sd !== undefined).map((r) => r.id))).all<{ id: string; home: number; away: number }>()).results;
   for (const s of judged) { const r = reports.get(s.id)!, l = r.luck!; if (Math.max(Math.abs(l.home - s.home), Math.abs(l.away - s.away)) > 1.5) problems.push(`${r.away.abbr} at ${r.home.abbr} ${r.night}: the shooting luck-adjusted score is ${l.away}-${l.home} on the page and ${s.away.toFixed(1)}-${s.home.toFixed(1)} in the shot model`); }

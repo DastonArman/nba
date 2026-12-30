@@ -1,8 +1,8 @@
 /** Data freshness per source, read from the snapshot log. One row per feed: when we last fetched it OK, what date the data runs through, whether the latest try failed.
- *  Thresholds are the feed's own cadence plus slack (daily feeds 30 h, injuries 14 h because nothing is fetched 5 AM-11 AM ET). Never repaired by guessing: a stale feed says so. */
+ *  Thresholds are the feed's own cadence plus slack (daily feeds 30 h, injuries and rosters 14 h, though both are read hourly from 7 AM to midnight ET). Never repaired by guessing: a stale feed says so. */
 export interface Feed { id: string; label: string; source: string; dataset: string; split?: string; maxAgeH: number; maxLagDays?: number }
 export const FEEDS: Feed[] = [
-  { id: "espn_rosters", label: "ESPN rosters/teams", source: "espn", dataset: "rosters", maxAgeH: 30 },
+  { id: "espn_rosters", label: "ESPN rosters/teams", source: "espn", dataset: "rosters", maxAgeH: 14 },
   { id: "espn_injuries", label: "ESPN injuries", source: "espn", dataset: "injuries", maxAgeH: 14 },
   { id: "espn_boxscore", label: "ESPN final box scores", source: "espn", dataset: "boxscore", maxAgeH: 40 },
   { id: "pbp_players", label: "PBPStats player totals", source: "pbpstats", dataset: "totals", split: "player", maxAgeH: 30 },
