@@ -6,6 +6,7 @@ import type { Env } from "./ingest";
 import { enqueue, type Handler } from "./jobs";
 import { missingEstimates } from "./pregame";
 import { syncCheck, type SyncResult } from "./synccheck";
+import { runMonitors } from "./kbmonitor";
 import { ELIGIBLE_SQL, INTAKE_DDL, notOnboarded } from "./kbintake";
 
 /**
@@ -199,7 +200,9 @@ export async function runWatch(env: WatchEnv, t = now()): Promise<{ at: string; 
 
   // 8. kill switch, daily monitors' own alerts
   if ((await getS(env, "kill")) === "1") alerts.push({ key: "kill_on", msg: "The spend kill switch is on: no paid job runs", fix: "If it was not on purpose: POST /api/jobs/control {\"kill\":false}." });
-  const mon = await getR<{ at: string; alerts: string[] }>(env, "mon:latest");
+  // an open one is looked at again each time: on Dec 29 2026 four quotes fixed at 9 AM were still reported as broken at 6:30 PM, against a spending cap raised since
+  let mon = await getR<{ at: string; alerts: string[] }>(env, "mon:latest");
+  if (mon?.alerts.length) try { await runMonitors(env, true); mon = await getR(env, "mon:latest"); } catch (e) { console.warn("daily monitor not checked again", String(e).slice(0, 200)); }
   if (mon && t - Date.parse(mon.at) / 1000 < 26 * H) for (const a of mon.alerts) alerts.push({ key: "mon:" + a.replace(/[0-9.]+/g, "#").slice(0, 80), msg: "Daily monitor: " + a, fix: "See kb_report mon:latest checks." });
 
   // 9. do features that show the same fact agree? once a day after the overnight stats refresh, then every run until it is clean

@@ -6,12 +6,13 @@ import { pauseIntake } from "./kbwatch";
 /**
  * Daily monitors (locked plan, Stage 1 on). Read-only checks over D1 that write one report row (kb_report mon:<date>, mon:latest);
  * a write-integrity or hidden-show break also pauses intake (the plan's "halt intake"). No model calls, $0.
- * Runs at 13:00 UTC (8 AM ET) every day by re-enqueueing itself. Alerts are listed in the report's `alerts` array.
+ * Runs at 13:00 UTC (8 AM ET) every day by re-enqueueing itself. While it has an open alert the watchdog runs it again (`again`), so a problem
+ * that was fixed at 9 AM is not still reported at night; mon:<date> keeps what the morning found. Alerts are listed in the report's `alerts` array.
  */
 const NEW_PATH_TRANCHE = 7; // Stage 0 tranche 7 and everything from tranche 10 on were extracted by the current pipeline
 const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 
-export async function runMonitors(env: Env): Promise<{ date: string; alerts: string[]; checks: Record<string, unknown> }> {
+export async function runMonitors(env: Env, again = false): Promise<{ date: string; alerts: string[]; checks: Record<string, unknown> }> {
   const one = async <T = any>(sql: string, ...b: unknown[]) => (await env.DB.prepare(sql).bind(...b).first<T>()) as T;
   const t = Math.floor(Date.now() / 1000), checks: Record<string, unknown> = {}, alerts: string[] = [];
   const done = "SELECT item_id FROM kb_done_items WHERE tranche = ?1 OR tranche >= 10";
@@ -75,7 +76,7 @@ export async function runMonitors(env: Env): Promise<{ date: string; alerts: str
   if (w.quote_less || w.cross_episode_quotes || w.wrong_speaker_quotes || leak.n) await pauseIntake(env, `integrity: monitors ${day(t)} found ${w.quote_less} quote-less, ${w.cross_episode_quotes} cross-episode, ${w.wrong_speaker_quotes} wrong-speaker, ${leak.n} hidden-show live`);
   const rep = { date: day(t), at: new Date(t * 1000).toISOString(), alerts, checks };
   await env.DB.batch([
-    env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind("mon:" + day(t), JSON.stringify(rep)),
+    ...(again ? [] : [env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind("mon:" + day(t), JSON.stringify(rep))]),
     env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('mon:latest', ?)").bind(JSON.stringify(rep)),
   ]);
   return rep;

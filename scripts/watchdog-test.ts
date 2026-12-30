@@ -1,6 +1,7 @@
 /** The watchdog's "episodes waiting" alarm (src/kbwatch.ts) on a database made from the real migrations, with the clock moved by hand. Run: npm run test:watchdog */
 import { DatabaseSync } from "node:sqlite";
 import * as fs from "fs";
+import { runMonitors } from "../src/kbmonitor";
 import { recordHeartbeat, runWatch } from "../src/kbwatch";
 
 let fails = 0, n = 0;
@@ -63,5 +64,18 @@ const episode = (id: number, status: string) => {
   guess(12); ok(!(await door()).length, "twelve wrong passwords: quiet"); guess(10); ok((await door())[0]?.key === "guessing", "twenty-two: alarm"); ok(!(await door(2)).length, "over two hours later: quiet again");
   db.exec("DELETE FROM auth_tries"); db.prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, expires_at, used) VALUES ('abcdef0123456789', 'c', 'r', 'x', ?, 1)").run(T + 500); ok(!(await door()).length, "a renewed old connection says nothing");
   db.exec("INSERT INTO oauth_people VALUES ('abcdef0123456789', 'daston')"); { const a = await door(); ok(a.length === 1 && a[0].key === "connected:abcdef012345" && /Daston's sign-in/.test(a[0].msg), "a new connection is told", a); }
+  // the daily monitor's alert: shown while it is true, gone at the next check after the fix, and never a reason to restart reading by itself
+  const quote = async () => (await runWatch(env)).alerts.filter((x) => /wrong-speaker/.test(x.msg)).length, setting = (k: string) => (db.prepare("SELECT value FROM jobs_settings WHERE key = ?").get(k) as any)?.value;
+  db.exec("INSERT OR IGNORE INTO kb_done_items (item_id, tranche, done_at) VALUES (1, 12, 0)");
+  const seg = (db.prepare("SELECT id FROM segments WHERE item_id = 1 AND speaker = 'A' LIMIT 1").get() as any).id;
+  db.exec("PRAGMA foreign_keys = OFF; CREATE TABLE IF NOT EXISTS kb_embedded (vec_id TEXT PRIMARY KEY)"); // the take's topic block doesn't matter here
+  const pos = Number(db.prepare("INSERT INTO positions (item_id, block_id, speaker, holder_kind, facet, kind, speech_act, stance, conviction, centrality, word_count, summary, said_at, attribution, prompt_version) VALUES (1, 1, 'Someone Else', 'speaker', 'defense', 'evaluation', 'genuine', 'neutral', 'firm', 'segment', 6, 'A take about rim protection', '2026-12-10', 'verified', 't')").run().lastInsertRowid);
+  db.prepare("INSERT INTO position_quotes (position_id, segment_id, quote, role) VALUES (?, ?, 'a turn about rim protection', 'thesis')").run(pos, seg);
+  const morning = await runMonitors(env); ok((morning.checks.write as any).wrong_speaker_quotes === 1 && setting("intake_paused") === "1", "a quote under the wrong speaker is found and stops new reading", morning);
+  ok((await quote()) >= 1, "still wrong: still reported");
+  db.prepare("UPDATE positions SET speaker = 'A' WHERE id = ?").run(pos);
+  const after = await runWatch(env); ok(!after.alerts.some((x) => x.key.startsWith("mon:write")), "put right: the next check no longer reports it", after.alerts);
+  ok(setting("intake_paused") === "1", "and reading stays stopped until someone starts it");
+  ok(/1 wrong-speaker/.test((db.prepare("SELECT value FROM kb_report WHERE key = ?").get("mon:" + morning.date) as any).value), "the morning's own report is kept");
   console.log(fails ? `${fails} of ${n} FAILED` : `${n} watchdog checks passed`); process.exit(fails ? 1 : 0);
 })();
