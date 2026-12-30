@@ -62,6 +62,10 @@ await sleep(500);
 // a second device attaches while the run is still going
 const b = await feed(rid, 2);
 ok(b.evs[0].t === "snap" && b.evs[0].text.startsWith("Piece 1") , "second device sees the text so far", b.evs[0].text);
+// the bar on other pages (src/askwait.ts) asks only how it is going, and only whoever asked may know
+const state = async (h = H, id = rid) => { const r = await fetch(`${BASE}/api/chat/events?state=1&rid=${id}`, { headers: h }); return { status: r.status, j: r.status === 200 ? await r.json() : null }; };
+const s1 = await state(); ok(s1.j?.status === "running" && s1.j.qid > 0 && s1.j.id === s1.j.qid && !("text" in s1.j), "it says a question is still being answered, and where", JSON.stringify(s1));
+ok((await state({})).status !== 200 && (await state(H, crypto.randomUUID())).status === 404, "nobody else is told, and an unknown one is not found");
 // double tap with the same id: no second run
 const again = await (await post(rid)).json(); ok(again.existing === true, "same request id again does not start a second run");
 // reattach and read to the end
@@ -73,6 +77,7 @@ ok(calls === 1, "one model call in total", String(calls));
 const row = sql("SELECT status, rid, answer FROM chat_runs WHERE rid = '" + rid + "'")[0];
 ok(row?.status === "ok" && row.answer.replace(/⟦\d+⟧/g, "").trim() === PIECES.join("").trim(), "history row saved with the full answer and the request id", JSON.stringify(row).slice(0, 120));
 const d = await feed(rid); ok(d.evs[0].t === "snap" && d.evs[0].final?.t === "done", "attaching after the end gets the finished snapshot at once");
+const s2 = await state(); ok(s2.j?.status === "done" && s2.j.qid === s1.j.qid, "and then that it is ready", JSON.stringify(s2));
 const run = await (await fetch(`${BASE}/api/chat/run/${fin.id}`, { headers: H })).json(); ok(run.status === "done" && run.answer.length > 50, "PR 110 fallback route still returns the saved answer");
 // switch off = old stream
 sql("INSERT OR REPLACE INTO jobs_settings (key,value) VALUES ('chat_transport','stream')");

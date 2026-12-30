@@ -144,10 +144,10 @@ async function attach(rid,v){
   v.step("Reconnecting");await sleep(Math.min(500*fails,4000))}
  }finally{document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake)}}
 // lets go of the question Ask would open on, unless it has become a newer one's place: two can be on their way at once
-const letGo=(rid,key="nbaRun")=>{try{const j=JSON.parse(localStorage.getItem(key)||"null");if(j&&(!rid||j.rid===rid))localStorage.removeItem(key)}catch(e){}};
+const letGo=rid=>{try{const j=JSON.parse(localStorage.getItem("nbaRun")||"null");if(j&&(!rid||j.rid===rid))localStorage.removeItem("nbaRun")}catch(e){}};
 function resumeRun(box,after){try{const j=JSON.parse(localStorage.getItem("nbaRun")||"null");
  if(!j||Date.now()-j.at>900000){localStorage.removeItem("nbaRun");return}
- const c=card({question:j.q,model:"",who:j.who});box.prepend(c);const v=view(c,ev=>{letGo(j.rid);if(after)after(c,ev)});
+ const c=card({question:j.q,model:"",who:j.who});c.dataset.rid=j.rid;box.prepend(c);const v=view(c,ev=>{letGo(j.rid);if(after)after(c,ev)});
  attach(j.rid,v).finally(()=>{if(v.done)letGo(j.rid)})}catch(e){}}
 ${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
  d._payload=payload;d._onDone=onDone;d._t="";d._S={};$(".acts",d).innerHTML="";cht(d,"");const stat=$(".stat",d);stat.classList.remove("warn");
@@ -159,10 +159,10 @@ ${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
   if(j.check&&!payload.checked){v.step("Checking that you're a person");v.stop();if(await person(j.check,d))return ask(Object.assign({},d._payload,{checked:1}),d,onDone)}
   return v.err(j.error||"Something went wrong.")}
  if((res.headers.get("content-type")||"").includes("json")){ // Durable Object transport
-  // a reply has its own key: Ask restores nbaRun as a question, and a reply makes no sense without its conversation
-  const key=payload.qid?"nbaReply":"nbaRun";
-  if(!d._off)try{localStorage.setItem(key,JSON.stringify({rid,qid:payload.qid,q:payload.question||d._q,who:$(".by",d).textContent,at:Date.now()}))}catch(e){}
-  await attach(rid,v);if(v.done&&(payload.qid||!d._done))letGo(rid,key);return}
+  // Ask opens on nbaRun; a reply makes no sense there without its conversation. Either is in the bar on every other page (src/askwait.ts)
+  d.dataset.rid=rid;app.wait(rid,payload.qid,payload.question||d._q);
+  if(!d._off&&!payload.qid)try{localStorage.setItem("nbaRun",JSON.stringify({rid,q:payload.question||d._q,who:$(".by",d).textContent,at:Date.now()}))}catch(e){}
+  await attach(rid,v);if(v.done&&!d._done)letGo(rid);return}
  // old single-stream transport (chat_transport not "do"): same events, plus fetching the saved answer if the stream drops
  if(!res.body)return v.err("Something went wrong.");
  let id=0,rec=null;
@@ -189,9 +189,6 @@ ${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
 function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("button");b.className="ghost";b.textContent="Go deeper";b.setAttribute("data-deeper","1");
  b.onclick=()=>{b.remove();const c=card({question:d._q,label:"Go deeper",model:"",who:$(".by",d).textContent});box.insertBefore(c,$(".reply",box));ask({question:d._q,deeper:true,qid},c)};
  $(".acts",d).appendChild(b)}
-// On Ask, when a reply was still being answered as its page closed: one line that leads back to the conversation. Shown once.
-function replyNote(box){try{const j=JSON.parse(localStorage.getItem("nbaReply")||"null");localStorage.removeItem("nbaReply");
- if(!j||!j.qid||Date.now()-j.at>900000)return;const p=document.createElement("p"),a=document.createElement("a");p.className="sub";a.href="/q/"+j.qid;a.textContent="See the answer to “"+j.q+"”";p.appendChild(a);box.prepend(p)}catch(e){}}
 // Replies: a question and everything after it sit in one .conv (one box on the page), with one reply field at its end.
 // Enter starts a new line in both question boxes: only the button sends.
 function convOf(c){let g=c.parentNode;if(!g.classList.contains("conv")){g=document.createElement("div");g.className="conv";c.replaceWith(g);g.appendChild(c)}return g}
@@ -223,7 +220,7 @@ form.onsubmit=e=>{e.preventDefault();const text=q.value.replace(/\s+/g," ").trim
 ${ASK_JS}const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(history.state,"","/ask");if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);paint();q.focus()};fromHash();when(window,"hashchange",fromHash);
 // one tap gives an empty box, finished or not (his recording, Dec 29 2026: the first tap only brought the same wait back, the second lost it). An answer still being written goes on by itself and is under Past questions
 again.firstElementChild.addEventListener("click",()=>{for(const c of box.querySelectorAll(".card"))c._off=1;letGo()});
-resumeRun(box,after);if(box.children.length&&!q.value)busy(true);replyNote(box);
+resumeRun(box,after);if(box.children.length&&!q.value)busy(true);
 // back with an account: the question that asked for it is answered at once, or only filled in when that was a while ago (someone who had to be let in first)
 if(typeof signIn==="undefined"&&!q.value&&!box.children.length)try{const h=JSON.parse(localStorage.getItem("nbaAsk")||"null");localStorage.removeItem("nbaAsk");if(h&&h.q){q.value=String(h.q).slice(0,500);const m=mb.find(b=>b.dataset.m===h.mode);if(m)m.click();paint();if(Date.now()-h.at<9e5)form.requestSubmit()}}catch(e){}`;
   const shut = !!budget.closed || !budget.haiku_ok;
@@ -258,7 +255,8 @@ export function questionPage(runs: RunRow[], budget: { deeper_ok: boolean; haiku
   const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), deeper: !!r.deeper, who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: sourcesOf(r), chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "" }));
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
-RUNS.forEach((r,i)=>{if(i&&r.deeper)r.label="Go deeper";box.appendChild(card(r))});
+RUNS.forEach((r,i)=>{if(i&&r.deeper)r.label="Go deeper";const c=card(r);if(r.rid)c.dataset.rid=r.rid;box.appendChild(c)});
+if(location.hash){const c=box.children[RUNS.findIndex(r=>"#r"+r.id===location.hash)];if(c)c.scrollIntoView()} // the bar led to a follow-up (src/askwait.ts)
 RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,redo))}});
 const haiku=box.firstChild;if(haiku&&!RUNS.some(r=>r.deeper))deeperBtn(haiku,${first.qid},box,${budget.deeper_ok && !first.deep});
 if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.deeper_ok}&&!ev.deep)};replyBox(box,${first.qid},${JSON.stringify(who)},done)}`;

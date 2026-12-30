@@ -45,7 +45,7 @@ export async function answerRoutes(req: Request, env: Env, url: URL, user: Asker
   if (url.pathname === "/api/chat/events") {
     const rid = url.searchParams.get("rid") ?? "";
     if (!isRid(rid) || !env.CHAT_RUN) return new Response("bad request", { status: 400 });
-    return env.CHAT_RUN.get(env.CHAT_RUN.idFromName(rid)).fetch(`https://run/events?owner=${encodeURIComponent(ownerOf(user.id))}`);
+    return env.CHAT_RUN.get(env.CHAT_RUN.idFromName(rid)).fetch(`https://run/events?owner=${encodeURIComponent(ownerOf(user.id))}${url.searchParams.get("state") === "1" ? "&state=1" : ""}`);
   }
   const rm = url.pathname.match(/^\/api\/chat\/run\/(\d{1,12})$/);
   if (rm) { const r = await runStatus(env, Number(rm[1])); return r && sameOwner(r.user_id, user.id) ? Response.json(runJson(r), { headers: noStore }) : missing(); }
