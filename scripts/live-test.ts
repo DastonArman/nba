@@ -6,7 +6,7 @@ import { tvChips } from "../src/watch";
 import { LIST_JS, lit } from "../src/gamelist";
 import { lion } from "../src/lion";
 import type { Today } from "../src/picks";
-import { minutes, parsePlays, boxFrom, decompose, tail, who, LEAGUE_DEFAULT } from "../src/livewhy";
+import { minutes, parsePlays, boxFrom, decompose, tail, who, threesSeen, topLines, LEAGUE_DEFAULT } from "../src/livewhy";
 
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string) => { n++; if (!c) { fails++; console.log("FAIL", msg); } };
@@ -173,6 +173,14 @@ const ZERO = { fgm: 1, fga: 2, tpm: 0, tpa: 1, ftm: 0, fta: 1, oreb: 1, dreb: 1,
     ok(t3.length === 1 && t3[0].key === "threes" && t3[0].call === "likely to even out" && new RegExp(`${gj.players.find((p) => p.id === "2")!.name.split(" ").pop()} \\d of \\d`).test(t3[0].sub), `one row about threes, with the hot shooter inside it (${t3.map((r) => `${r.key}: ${r.sub} ${r.call}`)})`); }
   { const s = gj.second!, h = renderGame({ ...gj, teams: { home: { ...ZERO }, away: { ...ZERO } } });
     ok(s.home === bx.second.home && s.away === bx.second.away && h.indexOf(">Points off turnovers<") < h.indexOf(">Second-chance points<") && h.includes("Second-chance points<") && !renderGame({ ...gj, second: null, teams: { home: { ...ZERO }, away: { ...ZERO } } }).includes("Second-chance points<"), `second-chance points sit with the other ways to score (${s.away}, ${s.home})`); }
+  { // Heat at Mavs, Dec 29 2026: 13 of 24 against 11 of 24 was called a reason for an 18-point lead, and Flagg's 31 wasn't
+    const S = (m: number, a: number) => ({ m, a }), t = (hm: number, ha: number, am: number, aa: number, v: number, margin: number, x: number, y: number) => threesSeen(v, margin, (s) => (s === "home" ? S(hm, ha) : S(am, aa)), (s) => (s === "home" ? x : y));
+    ok(t(13, 24, 11, 24, 8, 18, 14, 6).pts === 0 && Math.round(t(13, 24, 11, 24, 8, 6, 14, 6).pts) === 6 && t(13, 24, 11, 24, 8, 6, 14, 6).alike, "both teams hot from three: no reason for a big lead, but it can be one for a small lead");
+    ok(t(13, 24, 6, 24, 20, 18, 14, -6).pts === 20 && !t(13, 24, 6, 24, 20, 18, 14, -6).alike, "one team hot and the other cold is a reason"); ok(t(9, 30, 10, 30, 6, 8, -1, -7).pts === 0, "never a reason for the team that shot worse");
+    const K: any = mk([...seq, ["Jump Shot", "10", 3, "10:40", true, 3, "2"]]); K.header.competitions[0].competitors = [team("10", "HOU", "Houston Rockets", "Rockets", "ce1141", true, K.H(), "18-8"), team("29", "MEM", "Memphis Grizzlies", "Grizzlies", "5d76a9", false, K.A(), "11-16")];
+    const usual = (ppg: number) => parseSummary(K, new Map(), 1, { players: new Map([["2", { gp: 30, ppg, mpg: 34, three: S(200, 400), rim: S(50, 80), mid: S(50, 100), ft: S(50, 60) }]]), teams: new Map(), league: LEAGUE_DEFAULT } as any), him = gj.players.find((p) => p.id === "2")!.name.split(" ").pop(), top = (x: typeof gj) => topLines(x, x.why!.edges, null, x.why!.moved).head;
+    for (const ppg of [33, 12]) { const x = usual(ppg), r = x.why!.rows[0]; ok(new RegExp(`thanks to ${him}'s \\d\\d points`).test(top(x)) && r.key.endsWith(":2") && r.side === "home", `a player carrying his team opens the reasons, ${ppg} a game (${top(x)} / ${r.say} ${r.nums})`); }
+  }
   ok(w.cites.every((c) => w.rows.some((r) => r.f === c.f && r.side === c.side && !r.key.includes(":"))), "every reason in the verdict has its own row about both teams");
   { const s = w.rows.filter((r) => r.tag !== "Fouls").map((r) => r.side); ok(s.join() === [...s].sort((a, b) => +(a !== "home") - +(b !== "home")).join() && w.heads.home === "Why Houston leads", `rows: the leader's reasons first (${s})`); }
   { const st = (o: Record<string, string>) => Object.entries({ "fieldGoalsMade-fieldGoalsAttempted": "26-76", "threePointFieldGoalsMade-threePointFieldGoalsAttempted": "10-36", "freeThrowsMade-freeThrowsAttempted": "17-22", offensiveRebounds: "10", defensiveRebounds: "30", totalTurnovers: "13", turnoverPoints: "15", ...o }).map(([name, displayValue]) => ({ name, displayValue }));

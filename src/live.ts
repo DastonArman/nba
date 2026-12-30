@@ -434,15 +434,15 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
   const sides = side(g.away, 1, mid - 1, 1, M ? " ahead" : "") + side(g.home, mid + 1, H - 1, H - 17, M ? " ahead" : "");
   const nums = tens.filter((v) => yOf(v) > 10 && !(M && Math.abs(yOf(v) - xy[xy.length - 1][1]) < 17 && xy[xy.length - 1][0] > 0.9 * W) && !put.some(([a, b, h]) => a - h < 8 && yOf(v) - 11 < b + 13 && yOf(v) > b)); // a gridline number never sits under a team name
   const played = g.state === "in" ? Math.max(35, (100 * xy[xy.length - 1][0]) / W) : 100; // a run is never named over the part of a game still to be played, once there is room for the words
-  const labels = ln && !second ? [...w!.labels].sort((a, b) => a.x - b.x).map((l) => {
+  const runs: number[] = [], labels = ln && !second ? w!.labels.map((l) => { // the bigger run first, and never two on top of each other: stacked, nobody could tell which part of the line each one meant (Heat at Mavs, Dec 29 2026)
     const c = Math.min(82, Math.max(18, (100 * l.x) / end)), at = seen[Math.min(99, Math.floor((100 * l.x) / end))], y0 = Number.isFinite(at[0]) ? (at[0] + at[1]) / 2 : mid; let best = { x: c, top: 0, n: Infinity };
     for (const x of [c, c - 8, c + 8, c - 16, c + 16, c - 24, c + 24]) for (let top = 0; top <= H - 16; top += 3) {
       if (x < 17 || x > 83) continue;
       const n = seen.filter(([a, b], k) => Math.abs(k - x) < 16 && b > top - 1 && a < top + 17).length + (put.some(([a, b, h]) => Math.abs(a - x) < h + 16.5 && Math.abs(b - top) < 19) ? 1e4 : 0) + (mid > top && mid < top + 13 ? 2 : 0) + (x + 16 > played ? 40 : 0) + Math.abs(x - c) / 20 + Math.abs(top + 6 - y0) / 30;
       if (n < best.n) best = { x, top, n };
     }
-    if (best.x + 16 > played) return ""; // no room yet: the reasons under the graphs still name the run
-    put.push([best.x, best.top, 16.5]);
+    if (best.x + 16 > played || runs.some((x) => Math.abs(x - best.x) < 20)) return ""; // no room yet: the reasons under the graphs still name the run
+    runs.push(best.x); put.push([best.x, best.top, 16.5]);
     return `<span class="an" style="left:${best.x.toFixed(1)}%;top:${best.top}px">${esc(l.text)}</span>`; }).join("") : "";
   const { lead, p } = wpNow(g), title = M ? w!.title : wpTitle(g);
   const k = `${M ? "m" : "w"}${esc(g.id)}`, hl = (y: number, o: number) => `<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}" stroke="var(--fg)" stroke-opacity="${o}" stroke-width="1" vector-effect="non-scaling-stroke"/>`, tail = xy[xy.length - 1];
