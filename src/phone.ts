@@ -1,5 +1,5 @@
 /**
- * What goes wrong on a phone, where no server sees it: a script error, and a page that is slow to open (his pick "All four", Dec 29 2026: "phone errors reach the alarm emails").
+ * What goes wrong on a phone, where no server sees it: a script error, and a page that is slow to open (his pick "All four", Dec 29 2026: "phone errors reach the alarm emails"; since that evening they go on Claude's morning list instead, because he asked for fewer emails).
  *
  * Errors: PHONE_JS is the first script on every page, so it also hears an error in the scripts after it. The report is logged with console.error, which the guard mails (guard/src/watch.ts): one of
  * Daston's or Deanna's the first time it happens, the same one again after a week at the earliest. Anyone can post here, so a stranger's report never puts its own words in an alarm: one fixed sentence, details in the logs.

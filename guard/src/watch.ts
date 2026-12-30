@@ -1,17 +1,25 @@
 import { days, failingKey, getJson, putJson, DATABASES, type Env, type Failing } from "./backup";
 import { sha } from "./dump";
 
-/** The alarm. It runs outside the site, so it still works when the site does not. It mails once when something new breaks, and reminds every 3 days while it lasts.
+/** The alarm. It runs outside the site, so it still works when the site does not. Few emails, on purpose (Daston, Dec 29 2026: "Can I get less emails about the site btw? Most I archive immediately").
+ *  At once: only what is urgent or a matter of who got in (URGENT). Everything else goes into kb_report guard:latest, which Claude reads and fixes every morning at 9:10 ET, and is mailed only when it is still broken after 3 days.
  *  Three sources: errors the Workers log (tail), the site's own checks (kb_report watch:latest), and what only an outsider can see: the site is down, its schedule stopped, a backup is late. */
-const REPEAT_MS = 3 * 864e5, SEEN_MS = 7 * 864e5, H = 3600e3, SITE = "https://dastonarman.com/";
-/** Uncaught errors are mailed at once. An error the code caught and logged is mailed the third time in a day: one-off network blips are not news. */
-/** A backup is tried every 10 minutes: three failures in one morning are mailed, with the reason, hours before it counts as late. */
+const WAIT_MS = 3 * 864e5, REPEAT_MS = 7 * 864e5, SEEN_MS = 7 * 864e5, H = 3600e3, SITE = "https://dastonarman.com/";
+const URGENT = /^(site_down|db_down|schedule_stopped|morning_silent|watch:(guessing$|connected:|face:))/;
+/** Never mailed: a budget running low stops by itself, and raising one is a card. */
+const NEVER = /^watch:(spend_|mon:spend )/;
+/** News about a sign-in, not something that gets fixed. */
+const NOTICE = /^watch:(connected|face):/;
+const SEEN = "guard:seen";   // the morning check writes { at } here after reading guard:latest
+/** An uncaught error is listed at once. One the code caught and logged is listed the third time in a day: one-off network blips are not news. Errors are never mailed. */
+/** A backup is tried every 10 minutes: three failures in one morning are a problem, with the reason, hours before it counts as late. */
 const TRIES = 3;
 const TIMES = { crash: 1, logged: 3 };
-/** A script error on Daston's or Deanna's phone (src/phone.ts): always a bug of ours, so it is mailed the first time. */
+/** A script error on Daston's or Deanna's phone (src/phone.ts): always a bug of ours, so it is listed the first time. */
 const PHONE = /^On a phone, /;
 export interface Problem { key: string; text: string; detail?: string }
-interface State { open: Record<string, { sent: number; text: string }>; errors: Record<string, number>; siteBad: number; weekly: string }
+interface Listed { at: number; text: string; detail?: string }
+interface State { open: Record<string, { since?: number; sent: number; text: string }>; errors: Record<string, number>; list?: Listed[]; siteBad: number }
 
 const plain = (v: unknown) => typeof v === "string" ? v : JSON.stringify(v) ?? "";
 /** The same failure with other numbers or ids in it is the same failure. */
@@ -58,6 +66,9 @@ export async function problems(env: Env, st: State, t: number, get: typeof fetch
     const w = JSON.parse((await env.KB.prepare("SELECT value FROM kb_report WHERE key = 'watch:latest'").first<{ value: string }>())?.value ?? "null") as { at: string; alerts: { key: string; msg: string; fix: string }[] } | null;
     const h = w ? (t - Date.parse(w.at)) / H : Infinity;
     if (h > 1.75) out.push({ key: "schedule_stopped", text: `The site's background work has stopped: its last self-check was ${w ? `${Math.round(h)} hours` : "never"} ago. New episodes and scores may not be coming in.` });
+    const seen = JSON.parse((await env.KB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(SEEN).first<{ value: string }>())?.value ?? "null") as { at: string } | null;
+    const quiet = seen ? t - Date.parse(seen.at) : Infinity;
+    if (!(quiet < WAIT_MS)) out.push({ key: "morning_silent", text: `Claude's morning check of the site has not run ${seen && quiet < Infinity ? `for ${Math.round(quiet / 864e5)} days` : "yet"}, so smaller problems may be going unseen.` });
     for (const a of w?.alerts ?? []) out.push({ key: `watch:${a.key}`, text: a.msg, detail: a.fix });
   } catch (e) { out.push({ key: "db_down", text: "The site's database could not be read.", detail: String(e).slice(0, 300) }); }
   for (const n of Object.keys(DATABASES)) {
@@ -70,30 +81,32 @@ export async function problems(env: Env, st: State, t: number, get: typeof fetch
 }
 
 export async function watchTick(env: Env, t = Date.now(), get: typeof fetch = fetch): Promise<string | null> {
-  const b = env.BACKUPS, st = (await getJson<State>(b, "state/alerts.json"))?.v ?? { open: {}, errors: {}, siteBad: 0, weekly: "" };
+  const b = env.BACKUPS, st = (await getJson<State>(b, "state/alerts.json"))?.v ?? { open: {}, errors: {}, siteBad: 0 };
   const now = await problems(env, st, t, get), errors = await newErrors(env, st, t);
-  const due = [...now.filter((p) => t - (st.open[p.key]?.sent ?? 0) >= REPEAT_MS), ...errors];
-  const fixed = Object.entries(st.open).filter(([k]) => !now.some((p) => p.key === k)).map(([k, v]) => { delete st.open[k]; return v.text; });
+  const fixed: string[] = [];
+  for (const [k, v] of Object.entries(st.open)) if (!now.some((p) => p.key === k)) { delete st.open[k]; if (v.sent && !NOTICE.test(k)) fixed.push(v.text); }
+  for (const p of now) { const o = st.open[p.key]; st.open[p.key] = { since: o?.since ?? o?.sent ?? t, sent: o?.sent ?? 0, text: p.text }; }
   for (const [k, at] of Object.entries(st.errors)) if (t - at > SEEN_MS) delete st.errors[k];
-  // Monday 9 AM ET: one line even when all is well, because a silent alarm and a broken alarm look the same
-  const d = new Date(t), week = d.toISOString().slice(0, 10), weekly = d.getUTCDay() === 1 && d.getUTCHours() >= 14 && st.weekly !== week;
+  for (const p of errors) st.errors[p.key.slice(6)] = t;
+  st.list = [...(st.list ?? []).filter((e) => t - e.at < SEEN_MS), ...errors.map((p) => ({ at: t, text: p.text, detail: p.detail }))].slice(-50);
+  const iso = (x: number) => new Date(x).toISOString();
+  await env.KB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES ('guard:latest', ?)").bind(JSON.stringify({ at: iso(t),
+    open: now.map((p) => ({ ...p, since: iso(st.open[p.key].since!), mailed: st.open[p.key].sent > 0 })), errors: st.list.map((e) => ({ ...e, at: iso(e.at) })) })).run()
+    .catch((e) => console.warn("list for the morning check not saved:", String(e).slice(0, 200)));   // a database that is down is mailed as db_down
+
+  const due = now.filter((p) => { const o = st.open[p.key]; return !NEVER.test(p.key) && (URGENT.test(p.key) || t - o.since! >= WAIT_MS) && t - o.sent >= REPEAT_MS; });
   let subject: string | null = null;
-  if (due.length) subject = due.length === 1 ? `NBA site: ${due[0].text}`.slice(0, 110) : `NBA site: ${due.length} new problems`;
-  else if (weekly) subject = Object.keys(st.open).length ? `NBA site: ${Object.keys(st.open).length} still open` : "NBA site: all well this week";
-  if (subject) {
-    const last = (await Promise.all(Object.keys(DATABASES).map(async (n) => (await days(b, n)).pop() ?? "never"))).sort()[0];
+  if (due.length) {
+    subject = due.length === 1 ? `NBA site: ${due[0].text}`.slice(0, 110) : `NBA site: ${due.length} problems`;
     const text = [
-      ...due.map((p) => `- ${p.text}`),
-      ...(weekly && !due.length ? [...Object.values(st.open).map((p) => `- Still open: ${p.text}`), `- Last full backup: ${last}`] : []),
+      ...due.map((p) => `- ${p.text}${URGENT.test(p.key) ? "" : ` Broken since ${iso(st.open[p.key].since!).slice(0, 10)}.`}`),
       ...(fixed.length ? ["", "Fixed since the last email:", ...fixed.map((f) => `- ${f}`)] : []),
-      ...(due.length ? ["", "What to do: tell Claude in the NBA project \"look at the alert email\".", "", "Details for Claude:", ...due.map((p) => `${p.key}: ${p.detail ?? "no more detail"}`)] : []),
+      "", "What to do: tell Claude in the NBA project \"look at the alert email\".", "", "Details for Claude:", ...due.map((p) => `${p.key}: ${p.detail ?? "no more detail"}`),
     ].join("\n");
     // sent first, remembered after: a failed send is tried again in 10 minutes
     if (env.EMAIL && env.ALERT_TO) await env.EMAIL.send({ from: { email: "guard@alerts.dastonarman.com", name: "NBA site" }, to: env.ALERT_TO, subject, text });
     else console.warn("no email set up:", subject);
-    for (const p of now) if (due.includes(p)) st.open[p.key] = { sent: t, text: p.text };
-    for (const p of errors) st.errors[p.key.slice(6)] = t;
-    if (weekly) st.weekly = week;
+    for (const p of due) st.open[p.key].sent = t;
   }
   await putJson(b, "state/alerts.json", st);
   return subject;
