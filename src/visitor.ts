@@ -136,11 +136,11 @@ async function trying(req: Request, env: VEnv, url: URL): Promise<boolean> {
   return !!id && (await linkState(env, id)) === "ok";
 }
 const NEEDS_ACCOUNT = "Sign in to ask a question.", WAITING = "You can ask once Daston lets you in.";
-/** A visitor's menu ends in Sign in, a friend's in Account. Without an account, the page also holds the cards that ask for one. */
+/** The corner of a visitor's page is Sign in, a friend's leads to the account. Without an account, the page also holds the cards that ask for one. */
 async function forGuest(res: Response, g: Guest): Promise<Response> {
   if (!(res.headers.get("content-type") ?? "").includes("text/html")) return res;
-  if (g.person?.state === "in") return new Response((await res.text()).replace(/(<a href="\/account"[^>]*>)Account[^<]*<\/a>/, "$1Account</a>"), res);
-  return g.on ? withSignIn(await signedOut(res), !!g.person, g.out) : signedOut(res);
+  if (g.person?.state === "in") return res;
+  return g.on ? withSignIn(res, !!g.person, g.out) : signedOut(res);
 }
 /** Today's posters, or null: home must open whatever happens to them. */
 const welcomeOr = (env: Env) => readWelcome(env).catch((e) => { console.warn("the welcome:", e); return null; });
@@ -172,7 +172,7 @@ async function signInRoutes(req: Request, env: GEnv, ctx: ExecutionContext, url:
 
 async function signedOut(res: Response): Promise<Response> {
   if (!(res.headers.get("content-type") ?? "").includes("text/html")) return res;
-  return new Response((await res.text()).replace(/<a href="\/account"([^>]*)>Account[^<]*<\/a>/, `<a href="/login"$1>Sign in</a>`), res);
+  return new Response(cornered(await res.text()), res);
 }
 
 export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionContext, url: URL): Promise<Response> {
@@ -195,7 +195,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
 
   const live = { waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), budgetOk: () => readsOk(env), visitor: true };
   const frag = (html: string) => new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-build": build.id } });
-  const corner = g.on && !g.person ? cornered : (h: string) => h; // the parts of home that renew themselves keep the button
+  const corner = p ? (h: string) => h : (h: string) => cornered(h, !!g.person); // the parts of home that renew themselves keep the button
   if (path === "/api/live/board") return frag(corner(await boardFragment(env, who, who && url.searchParams.get("keep"), fetch, new Date(), url.searchParams.get("day"))));
   if (path === "/api/live/week") return Response.json(Object.fromEntries(Object.entries(await weekBoards(env, who)).map(([k, h]) => [k, corner(h)])), { headers: { "cache-control": "no-store" } });
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));

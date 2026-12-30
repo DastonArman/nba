@@ -11,7 +11,7 @@ import { alertPanel } from "../src/alerts";
 import { startFrom } from "../src/askstart";
 import { askFixture } from "./ask-fixture";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
-import { GAME_JS, homeHtml, LIVE_CSS, nightPage, parseSummary, renderBoard, renderGame, type Before, type GameRow } from "../src/live";
+import { GAME_JS, homeHtml, LIVE_CSS, nightPage, parseSummary, pastBoard, renderBoard, renderGame, type Before, type GameRow } from "../src/live";
 import { ASK_BOX_CSS, askBox, factsOf } from "../src/gameask";
 import { COST_CSS, costRows } from "../src/injurycost";
 import { STEP_CSS, stepLine } from "../src/pairpage";
@@ -34,7 +34,7 @@ import { invited, withSignIn } from "../src/signin";
 import { postersOf, withWelcome } from "../src/welcome";
 import { askPoster } from "../src/friendask";
 import { doneFixture, welcomeFixture } from "./welcome-fixture";
-import { weekStrip, type Week } from "../src/week";
+import { calButton, weekStrip, type Week } from "../src/week";
 import { SHOT_CSS, shotSub, STRIP_CSS } from "../src/charts";
 
 const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true });
@@ -49,8 +49,9 @@ const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i %
 
 // the row of days on home, and the list under each later one
 const NIGHTS = ["20261227", "20261228", "20261229", "20261230", "20261231", "20270101", "20270102"], idOf = (id: string, i: number) => (i ? id.replace("4019000", `40190${30 + i}`) : id);
-const week: Week = { taps: today.taps, strip: { at: at(0), nights: NIGHTS.map((night, i) => ({ night, ids: i === 4 ? [] : games.map((g) => idOf(g.id, i)), big: i % 3 ? [] : [idOf(games[0].id, i)] })) } }, days = (on: string) => weekStrip(week, NIGHTS[0], on, "daston"); (today as any).big = new Set(week.strip.nights.flatMap((n) => n.big));
-const aheadDay = (i: number) => renderBoard(i === 4 ? [] : games.map((g) => ({ ...g, id: idOf(g.id, i) })), NIGHTS[i], Date.now(), { ...today, picks: new Map([...today.picks].map(([id, p]) => [idOf(id, i), p])), ahead: true }, new Map(), "daston", null, "", days(NIGHTS[i]));
+const PAST = Array.from({ length: 68 }, (_, i) => new Date(Date.UTC(2026, 11, 26 - i, 12)).toISOString().slice(0, 10).replace(/-/g, "")).filter((n) => !["20261224", "20261209", "20261126", "20261103"].includes(n)); // every night but the four without games
+const week: Week = { taps: today.taps, strip: { at: at(0), nights: NIGHTS.map((night, i) => ({ night, ids: i === 4 ? [] : games.map((g) => idOf(g.id, i)), big: i % 3 ? [] : [idOf(games[0].id, i)] })), past: PAST } }, days = (on: string) => weekStrip(week, NIGHTS[0], on, "daston"), cal = calButton(week, NIGHTS[0]); (today as any).big = new Set(week.strip.nights.flatMap((n) => n.big));
+const aheadDay = (i: number) => renderBoard(i === 4 ? [] : games.map((g) => ({ ...g, id: idOf(g.id, i) })), NIGHTS[i], Date.now(), { ...today, picks: new Map([...today.picks].map(([id, p]) => [idOf(id, i), p])), ahead: true }, new Map(), "daston", null, "", days(NIGHTS[i]), cal);
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), done = buildReport(inputs, Date.now()), live = { ...done, state: "in", detail: "Q4 4:00" } as typeof done;
 const xmas = parseSummary(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/live-401909097.json.gz")).toString()).g, new Map()); // Spurs at Knicks, 3:46 left
 const words = "They give up the third fewest shots at the rim and rebound almost everything, which is why the first six minutes matter so much.";
@@ -71,8 +72,8 @@ const duos = JSON.parse(fs.readFileSync("scripts/fixtures/pairs-dec28.json", "ut
 // two games before tip, with what the missing players cost: the league as it was on Dec 28 2026
 const league = JSON.parse(fs.readFileSync("scripts/fixtures/teams-now-dec28.json", "utf8")); for (const t of league.teams) for (const m of t.men) m.what = whatHurts(m.c);
 const normsNow = JSON.parse(fs.readFileSync("scripts/fixtures/norms-dec28.json", "utf8")); let places: Map<string, Places> | null = null; const breaksNow = JSON.parse(fs.readFileSync("scripts/fixtures/breaks-dec27.json", "utf8")), totals = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/pages-dec27.json.gz")).toString()).tt.map((t: any) => ({ abbr: t.a, split: t.s, vals: JSON.stringify(t.v) }));
-const before = (a: [string, string, string], h: [string, string, string]) => { const t = ([abbr, short, color]: string[]) => ({ ...done.home, id: abbr, abbr, name: short, short, color, alt: undefined, score: 0, record: "" }), g = { ...done, state: "pre", detail: "", start: "2026-12-29T02:00Z", away: t(a), home: t(h), players: [], moments: [], wp: [], teams: null, points: null, second: null, how: null, luck: null, why: null, rot: null, lines: { away: [], home: [] } } as any;
-  return game(g, ((r) => ({ head: r.verdict, over: chanceRow(chanceOf(7.54, { home: { record: "15-16" }, away: { record: "16-16" } })), sheet: placeSheet(g, places, league), game: (g.away.abbr === "GS" ? planHtml(PLAN.pre, g) : r.watch) + r.foot, teams: matchup(g, breaksNow), players: r.out + r.players }))(readParts({ ...read, season: [] }, g, false, (out) => costRows(league, { away: { id: TEAM_ID[a[0]], abbr: a[0], name: a[1] }, home: { id: TEAM_ID[h[0]], abbr: h[0], name: h[1] } }, out, (abbr, men) => stepLine(stepsUp(duos, TEAM_ID[abbr], men.map((m) => ({ name: m.name, out: m.avail === "out" || m.avail === "doubtful" })))), tapHurt), a[0] === "GS")!)); };
+const before = (a: [string, string, string], h: [string, string, string], /** no read yet: it is being written, or there won't be one */ unread?: "wait" | "none") => { const t = ([abbr, short, color]: string[]) => ({ ...done.home, id: abbr, abbr, name: short, short, color, alt: undefined, score: 0, record: "" }), g = { ...done, state: "pre", detail: "", start: "2026-12-29T02:00Z", away: t(a), home: t(h), players: [], moments: [], wp: [], teams: null, points: null, second: null, how: null, luck: null, why: null, rot: null, lines: { away: [], home: [] } } as any;
+  return game(g, ((r) => ({ head: unread ? "" : r.verdict, wait: unread === "wait", over: chanceRow(chanceOf(7.54, { home: { record: "15-16" }, away: { record: "16-16" } })), sheet: placeSheet(g, places, league), game: unread ? "" : (g.away.abbr === "GS" ? planHtml(PLAN.pre, g) : r.watch) + r.foot, teams: matchup(g, breaksNow), players: r.out + r.players }))(readParts({ ...read, season: [] }, g, false, (out) => costRows(league, { away: { id: TEAM_ID[a[0]], abbr: a[0], name: a[1] }, home: { id: TEAM_ID[h[0]], abbr: h[0], name: h[1] } }, out, (abbr, men) => stepLine(stepsUp(duos, TEAM_ID[abbr], men.map((m) => ({ name: m.name, out: m.avail === "out" || m.avail === "doubtful" })))), tapHurt), a[0] === "GS")!)); };
 const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, court: "", used: [] }) as any;
 
 (async () => {
@@ -96,14 +97,14 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   db.exec("INSERT INTO jobs_settings VALUES ('alerts','on')");
   fs.mkdirSync(`${process.argv[2]}/f`, { recursive: true }); fs.writeFileSync(`${process.argv[2]}${iconPath(180)}`, Buffer.from(await appFile(iconPath(180))!.arrayBuffer())); // the logo on the sign-in page
   const pages: Record<string, Response> = {
-    ...(await accountPages(async () => homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, null, "", days(NIGHTS[0])), last, "2026-12-27"), () => askPage({ id: "v:new", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture())), await alertPanel(env))),
+    ...(await accountPages(async () => homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, null, "", days(NIGHTS[0]), cal), last, "2026-12-27"), () => askPage({ id: "v:new", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture())), await alertPanel(env))),
     lastnight: await nightPage(env, "2026-12-26", false, "daston"),
-    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best, days(NIGHTS[0])), last, "2026-12-27"),
+    homelive: await homeHtml(renderBoard(board, "20261227", Date.now(), night, new Map(on.map((g) => [g.row.id, g.full])), "daston", null, best, days(NIGHTS[0]), cal), last, "2026-12-27"),
     // 1:30 AM, the last game is over: still tonight
-    homelate: await homeHtml(renderBoard(over.map((g) => g.row), "20261227", Date.now(), night, new Map(over.map((g) => [g.row.id, g.full])), "daston", null, final, days(NIGHTS[0])), last, "2026-12-27"),
+    homelate: await homeHtml(renderBoard(over.map((g) => g.row), "20261227", Date.now(), night, new Map(over.map((g) => [g.row.id, g.full])), "daston", null, final, days(NIGHTS[0]), cal), last, "2026-12-27"),
     homeoff: await homeHtml(renderBoard([], "20261224", Date.now()), last, "2026-12-24"),
-    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston", null, "", days(NIGHTS[0])), last, "2026-12-27"), homevisitor: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, null, "", days(NIGHTS[0])), last, "2026-12-27"), homeday: await homeHtml(aheadDay(2), last, "2026-12-27"), homequiet: await homeHtml(aheadDay(4), last, "2026-12-27"),
-    pre: before(["GS", "Warriors", "#c48a10"], ["PHX", "Suns", "#29127a"]), predoubt: before(["MEM", "Grizzlies", "#5d76a9"], ["SA", "Spurs", "#0c1220"]), prenone: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"]),
+    home: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), "daston", null, "", days(NIGHTS[0]), cal), last, "2026-12-27"), homevisitor: await homeHtml(renderBoard(games, "20261227", Date.now(), today, new Map(), null, null, "", days(NIGHTS[0]), cal), last, "2026-12-27"), homeday: await homeHtml(aheadDay(2), last, "2026-12-27"), homequiet: await homeHtml(aheadDay(4), last, "2026-12-27"), homepast: await homeHtml((await pastBoard(env, week, "20261226", NIGHTS[0], "daston"))!, last, "2026-12-27", "Sam wants to join"), homeolder: await homeHtml((await pastBoard(env, week, "20261121", NIGHTS[0], "daston"))!, last, "2026-12-27"),
+    pre: before(["GS", "Warriors", "#c48a10"], ["PHX", "Suns", "#29127a"]), predoubt: before(["MEM", "Grizzlies", "#5d76a9"], ["SA", "Spurs", "#0c1220"]), prenone: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"]), prewait: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"], "wait"), preunread: before(["BOS", "Celtics", "#008348"], ["MIN", "Wolves", "#266092"], "none"),
     finished: game(done, renderRead(read, done), "", planHtml(PLAN.jazz, done)), live: game(live, renderRead(read, done), askBox(factsOf(inputs.espn, live, new Map())), planHtml(PLAN.jazz, live)), christmas: game(xmas, "", "", planHtml(PLAN.spurs, xmas)),
     gone: emptyPage("Not found", `${nav("none")}<h1>There’s no page here</h1>${goRows(["/", "Tonight’s games"], ["/ask", "Ask a question"])}`),
     ask: askPage({ id: "daston", name: "Daston", team: "" }, budget, true, startFrom(askFixture()), [{ qid: 3, question: "Why did the rockets lose today" }, { qid: 2, question: "why did the rockets lose today?" }, { qid: 1, question: "how have the rockets changed this season?" }]), answer: questionPage([run], budget, "Daston"), history: historyPage([{ qid: 1, user_id: "daston", question: "Who are the best three-point shooters off the dribble this season, and who is open the most?", at: 1798300000, model: "terra", status: "ok", snip: "**Curry, by a distance.** Shows agree on him first.\n\n1. **Stephen Curry** makes more of them than anyone\n2. The next name is much closer to the pack, and Coope" }, { qid: 2, user_id: "deanna", question: "Why did the Rockets lose?", at: 1798290000, model: "terra", status: "ok", snip: "They missed open threes." }, { qid: 3, user_id: "daston", question: "Is Flagg an All-Star?", at: 1798280000, model: "terra", status: "running", snip: null }], "", null),

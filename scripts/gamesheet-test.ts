@@ -3,7 +3,7 @@ import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { buildReport } from "../src/gamereport";
 import { gameNumbers, placeSheet, seasonPlaces } from "../src/gamesheet";
-import { headSpace, TABS } from "../src/gametabs";
+import { headSpace, noHead, TABS } from "../src/gametabs";
 import { farFrom, lineup, type GameMen } from "../src/gamemen";
 import { parseSummary, renderGame, type LiveGame } from "../src/live";
 import { leanOf } from "../src/norms";
@@ -59,6 +59,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   // the two kinds of twos away from the rim sit under their total, which is the Game tab's row
   { const h = part(renderGame(live), "teams"), t = text(h); ok(h.indexOf(">Non-rim 2s<") > 0 && h.indexOf(">Non-rim 2s<") < h.indexOf(">In the paint<") && h.split('class="tgap sub"').length === 3, "non-rim 2s with its two kinds under it"); const x = gameNumbers(live, "away").rest!; ok(new RegExp(`Non-rim 2s ${2 * x.m} pts \\d+ pts ${x.m} of ${x.a} made`).test(t), "its number is the report's", t.slice(0, 400)); }
   // longer headlines get smaller letters, never more room
+  ok(noHead("<i>62%</i>", "") === '<div class="hl no"><i>62%</i></div>' && noHead("", "") === "" && /class="hl o".*Writing/.test(noHead("<i>62%</i>", "Writing")), "before tip with no headline: no hole under the chance to win, and a headline on its way says so in its own place");
   ok(headSpace("Short", "").includes('class="vd"') && headSpace("x".repeat(80), "").includes('"vd l1"') && headSpace("x".repeat(100), "").includes('"vd l1 l2"') && headSpace("<b>", "").includes("&lt;b&gt;"), "headline sizes, and words are escaped");
   // before tip
   const tt = zip("pages-dec27").tt, db = (l: any[]) => ({ STATS_DB: { prepare: () => ({ bind: () => ({ all: async () => ({ results: l.map((t) => ({ abbr: t.a, split: t.s, vals: JSON.stringify(t.v) })) }) }) }) } }) as any;

@@ -33,7 +33,8 @@ export async function getText(url: string) {
   return r.text();
 }
 export async function getJson(url: string) {
-  const r = await fetchRetry(url, { headers: { "user-agent": UA, accept: "application/json" } });
+  // about every other morning from Dec 11 to 30 2026 PBPStats sent the same totals as the day before, which looks like a copy kept for a day on the way: ask for a fresh one (`missing` in src/daily.ts catches it when that isn't enough)
+  const r = await fetchRetry(url, { headers: { "user-agent": UA, accept: "application/json" }, ...(url.includes("pbpstats.com") ? { cache: "no-store" as const } : {}) });
   if (!r.ok) throw new Error(`${url} -> HTTP ${r.status}`);
   return r.json();
 }

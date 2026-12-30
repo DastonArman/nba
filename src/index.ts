@@ -100,7 +100,7 @@ import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
 import { CALLBACK, callback, callbackCf, standIn, standInPage } from "./google";
 import { codePage } from "./homelink";
-import { tapRoute, boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick } from "./live";
+import { tapRoute, boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick, readyReadTick } from "./live";
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -425,6 +425,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(alertTick(env).catch(caught("cron alertTick")));
     ctx.waitUntil(starsTick(env).catch(caught("cron starsTick")));
     ctx.waitUntil(storyTick(env).catch(caught("cron storyTick")));
+    ctx.waitUntil(readyReadTick(env, () => readsOk(env)).catch(caught("cron readyReadTick")));
     ctx.waitUntil(queuedReadTick(env, () => readsOk(env)).catch(caught("cron queuedReadTick")));
     ctx.waitUntil(keepReadsFresh(env, () => readsOk(env)).catch(caught("cron keepReadsFresh")));
     ctx.waitUntil(liveReadTick(env, () => readsOk(env)).catch(caught("cron liveReadTick")));

@@ -4,7 +4,7 @@ import { firstOf, frontQuote, frontStories, type FrontStory } from "../src/newsf
 import { artPath, heroColors } from "../src/playerart";
 import * as fs from "fs";
 import { judge, sizeOf, type BigStory } from "../src/bigstories";
-import { ago, calm, freshAt, lead, facesFor, newsHtml, newsRows, overtake, PARTS, renderFront, renderPart, wordsOn, type Article, type Part } from "../src/news";
+import { ago, calm, cameBack, freshAt, lead, facesFor, newsHtml, newsRows, overtake, PARTS, renderFront, renderPart, wordsOn, type Article, type Part } from "../src/news";
 import { drawPic, gamePic, playerFact } from "../src/newspic";
 import { teamNights, type TeamNight } from "../src/gamelog";
 import { hurtShort } from "../src/hurt";
@@ -93,6 +93,14 @@ ok(!playerFact({ kind: "injury", title: "x" }, 1, "x", demar.slice(0, 7)) && !pl
   ok(a.title === "Curry has been diagnosed with a right knee bone bruise and is considered day-to-day" && a.at === "2026-12-29T00:40:00.000Z" && a.link === null && a.was?.includes("MRI"), "a newer injury report takes the old headline's place", a.title);
   ok(!b.was && !c.was && e.title === "Lillard is questionable to play in Tuesday's game against the Nets", "an older report changes nothing, nor does one man's report on a story about several", e.title);
 }
+{ // the morning of Dec 30 2026: both had played the night before, and the page still said they might
+  const T = (s: string): TeamNight[] => s.split(" ").map((x) => { const [d, min] = x.split(":"); return { night: `2026-12-${d}`, m: 1, min: min ? +min : null }; }), g = { night: "2026-12-29", start: "2026-12-30T00:00Z", saved: 1798620302, side: "home" as const, min: 18, pts: 2, hs: 112, aws: 111, home: "Hawks", away: "Bulls" };
+  const mc = { title: "Hawks' McCollum on track to return Tuesday", people: ["CJ McCollum"] }, a = cameBack(mc, "other", g, T("20:30 23: 26: 29:18"));
+  ok(a?.head === "CJ McCollum returned Tuesday with 2 points in 18 minutes" && a.why === "He had missed 2 games in a row. The Hawks beat the Bulls 112-111." && a.at === "2026-12-30T03:30:00.000Z", "a story that he may be back gives way to the game he came back in", a);
+  const lost = cameBack({ title: "Damian Lillard to return on Tuesday", people: ["Damian Lillard"] }, "injury", { ...g, side: "away", pts: 1 }, T("26: 29:26")); ok(lost?.head.endsWith("with 1 point in 18 minutes") && lost.why === "He had missed one game. The Bulls lost to the Hawks 112-111.", "one of something, and the loser's side", lost);
+  ok(!cameBack(mc, "other", g, T("26:30 29:18")) && !cameBack({ ...mc, people: ["CJ McCollum", "Jalen Johnson"] }, "injury", g, T("26: 29:18")) && !cameBack({ title: "Rich Paul says LeBron wouldn't return to Lakers", people: ["LeBron James"] }, "other", g, T("26: 29:18")) && !cameBack({ title: "Nuggets waive DeMar DeRozan", people: ["DeMar DeRozan"] }, "signing", g, T("26: 29:18")),
+    "nothing for a man who missed no game, a story about several, a return to a team, or a story that isn't about his health");
+}
 const side = (short: string, color: string) => ({ short, color }) as any, game = (d: number[][], team: string) => gamePic({ home: side("Mavericks", "#0064b1"), away: side("Suns", "#29127a"), why: { diff: d.map(([x, y]) => ({ x, y })) } as any }, team), G = [[0, 0], [900, 5], [2032, -14], [2880, 8]];
 const line = game(G, "Mavs"), lost = game(G, "Suns"), easy = game([[0, 0], [900, 12], [2880, 20]], "Mavs");
 ok(drawPic(line!, "b").includes("down <b>14</b>, won by <b>8</b>") && drawPic(lost!, "b").includes("up <b>14</b>, lost by <b>8</b>") && />won by <b>20</.test(drawPic(easy!, "b")) && !game([[0, 0]], "Mavs"), "a game shows its line, and the comeback when there was one");
@@ -105,7 +113,7 @@ ok(seats.length === 3 && seats[0].includes(artPath(183)) && seats[0].includes(he
 ok(seats.every((x) => x.includes('class="mc"') && /<a [^>]*href="https:/.test(x)) && seats[0].includes("<q>What else am I gonna wear? I’m KD, I’mma wear KDs.</q>") && seats[0].includes("<b>Kevin Durant</b>"), "his words as he said them, his mics, his name, and the article a tap away");
 const brief = { lion: { day: "2026-12-27", head: "One idea.", cover: { pid: 183, team: "10" } }, big: { id: null, at: +now - 3600_000, href: "/brief/off/2026-12-27", head: "The big one", why: "Why it matters" } }, front = renderFront(d, now, brief), order = (h: string, l: string[]) => l.every((x, i) => h.includes(x) && (!i || h.indexOf(l[i - 1]) < h.indexOf(x)));
 ok(order(front, ['href="/brief/2026-12-27"', "One idea<", 'href="/news/happened"', "The big one", 'href="/news/said"', "I’m KD"]) && !/Off the court|Smaller/.test(front) && !/[^/]brief\b/i.test(front) && !front.includes("article/kd"), "the front: The Daily Lion, what happened, a quote, always in that order, each leading to its own page");
-ok(renderFront(d, now).startsWith("<h1>News</h1>") && !renderFront(d, now).includes("/brief/") && renderFront({ ...d, rows: [], quotes: [] }, now).includes("No NBA stories"), "a section with nothing in it has no tile, and no stories says so");
+ok(renderFront(d, now).includes("<h1>News</h1>") && !renderFront(d, now).includes("/brief/") && renderFront({ ...d, rows: [], quotes: [] }, now).includes("No NBA stories"), "a section with nothing in it has no tile, and no stories says so");
 ok(!/<a[^>]*>(?:(?!<\/a>)[\s\S])*<(?:a|button)\b/.test(front), "a tile is one link, with nothing else to tap inside");
 { // how much a tile holds follows the news (his words, Dec 29 2026)
   const s = (size: number, hours: number): FrontStory => ({ head: `${size}`, why: "", art: () => "", size, at: +now - hours * 3600_000 }), f = (l: FrontStory[]) => frontStories(l, now).map((x) => `${x.head}${x.big ? "!" : ""}`).join();

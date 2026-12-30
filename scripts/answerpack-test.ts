@@ -14,7 +14,7 @@ import { checkDraft, evidenceFor, noCase, oldNumbers, partsOf, refuse, reopen, q
 import { injuryFull, injuryLine, lastGames, lastSeasonNote, nextGame, nowNote, parseStandings } from "../src/answernow";
 import { DatabaseSync } from "node:sqlite";
 import { comparesPast, teamFor, cleanPlan, planFallback, teamsIn, peopleIn } from "../src/answerplan";
-import { markFilter, readMarks, switchOn } from "../src/answerrun";
+import { markFilter, readMarks, searchesAgain, switchOn } from "../src/answerrun";
 import { fixNames, unmarkedRuns } from "../src/answerguard";
 import { epm, BEHIND, DIRECT, MOVED, forms, skillOf, hurtLately, teamTable, replyNews, injuryNews, inShort, passageBlock, pickBriefs, buildAnswerPack, changedMinds, viewsOverTime, packHeader, passageTitle, personKey, ratingsFrom, resolveSubject, seasonStart, sound, stretches, tierOf, type AnswerPack } from "../src/answerpack";
 import { heardAs } from "../src/answernames";
@@ -472,7 +472,11 @@ const main = async () => {
       ok(w.pack.passages.length === 8 && w.pack.passages.some((p) => p.seg === 7) && w.usd > 0.003 && read.includes("Choose 6 to 8 passages") && !/Choose 20/.test(read), "Quick picks by reading and keeps to its size", w.pack.passages.map((p) => p.seg));
       ok(shown.includes("edict from James Dolan") && !shown.includes("Also says"), "the writer sees that part in the speaker's own words", shown.slice(0, 300));
       const old = await pickAndWrite(e(good), pool, asked, "today", null, {}, undefined, reader, { take: 8 }), down = await pickAndWrite(e(good), pool, asked, "today", null, {}, undefined, (async () => { throw new Error("busy"); }) as any, { take: 8, read: true });
-      ok(!old.pack.passages.some((p) => p.seg === 7) && down.pack.passages.length === 8 && down.pack.passages.map((p) => p.seg).join() === old.pack.passages.map((p) => p.seg).join(), "switched off, or with the reader down, the best-scored passages are used"); ok(quickPick(14).includes("Choose 12 to 14"), "size in words"); } }
+      ok(!old.pack.passages.some((p) => p.seg === 7) && down.pack.passages.length === 8 && down.pack.passages.map((p) => p.seg).join() === old.pack.passages.map((p) => p.seg).join(), "switched off, or with the reader down, the best-scored passages are used"); ok(quickPick(14).includes("Choose 12 to 14"), "size in words");
+      // Dec 30 2026: a Quick answer waited 8 s for a pick that never came, and searched twice
+      const t0 = Date.now(), stuck = await pickAndWrite(e(good), pool, asked, "today", null, {}, undefined, (() => new Promise(() => undefined)) as any, { take: 8, read: true }), took = Date.now() - t0;
+      ok(took < 5000 && stuck.pack.passages.map((p) => p.seg).join() === old.pack.passages.map((p) => p.seg).join(), "a pick that stalls costs Quick 4 seconds at most", took);
+      ok(searchesAgain({ ...plan, reach: true, quick: true }, asked) && !searchesAgain({ ...plan, reach: true, quick: true, once: true }, asked) && !searchesAgain(plan, asked), "Deep searches again after the first results, Quick never does"); } }
   // one answer runs up to eight searches: nothing it throws away is looked up, and nothing is read twice (Dec 29 2026)
 { const sql: string[] = [], ran: string[] = [], money = spendDb(), DB: any = { prepare: (q: string) => { if (/spend/.test(q)) return (money as any).prepare(q); sql.push(q); const st: any = { bind: () => st, all: async () => ({ results: /GROUP BY speaker/.test(q) ? [{ speaker: "Nate Duncan" }] : [] }), first: async () => null, run: async () => ({}) }; return st; }, batch: async (l: any[]) => (money as any).batch(l) };
   const none = { query: async () => ({ matches: [] }) }, env: any = { DB, VEC: none, VECW: none, AI: { run: async (m: string) => { ran.push(m); return { data: [[1, 2]] }; } } }, count = (re: RegExp) => sql.filter((q) => re.test(q)).length;
