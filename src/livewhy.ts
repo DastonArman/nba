@@ -439,8 +439,11 @@ export function explain(g: WhyInput): Why | null {
   }
 
   /* pick: every reason the verdict names gets its own team line, then each side's best case, then the biggest left */
-  const zone = (z: Zone) => 2 * (box.teams.home[z].m - expZ("home", z) - box.teams.away[z].m + expZ("away", z)), rimLed = zone("rim") / (parts.twos || 1) >= 0.7;
-  const V = verdict(g, { ...parts, threes: Math.sign(parts.threes) * t3.pts, twos }, margin, frac, left, over, wpNow, W, resid3.map((x) => ({ side: x.p.side, d: x.d })), (f, s) => rows.some((r) => teamRow(r) && r.f === f && r.side === s), rimLed, { home: box.teams.home.three.m / (box.teams.home.three.a || 1), away: box.teams.away.three.m / (box.teams.away.three.a || 1) });
+  const zone = (z: Zone) => 2 * (box.teams.home[z].m - expZ("home", z) - box.teams.away[z].m + expZ("away", z));
+  // which twos, in the words of the row under it: "really it's better to say things like better rim finishing or midrange shot making" (his words, Dec 29 2026)
+  const TWOS: Record<string, string> = { rim: "finishing at the rim", mid: "mid-range shooting", twos: "two-point shooting" }, share2 = zone("rim") / (parts.twos || 1);
+  const twosBy = Object.fromEntries((["home", "away"] as const).map((s) => [s, TWOS[rows.filter((r) => teamRow(r) && r.f === "twos" && r.side === s).sort((a, b) => b.pts - a.pts)[0]?.key ?? (share2 >= 0.7 ? "rim" : share2 <= 0.3 ? "mid" : "twos")]])) as Record<HA, string>;
+  const V = verdict(g, { ...parts, threes: Math.sign(parts.threes) * t3.pts, twos }, margin, frac, left, over, wpNow, W, resid3.map((x) => ({ side: x.p.side, d: x.d })), (f, s) => rows.some((r) => teamRow(r) && r.f === f && r.side === s), twosBy, { home: box.teams.home.three.m / (box.teams.home.three.a || 1), away: box.teams.away.three.m / (box.teams.away.three.a || 1) });
   const min = floor, size = (r: WhyRow) => weigh(r.f, r.pts), bySize = [...rows].sort((a, b) => size(b) - size(a)), cand = bySize.filter((r) => r.pts >= min), pick: WhyRow[] = [], n = new Map<string, number>();
   const kind = (r: WhyRow) => (r.tag === "Threes" ? "Shooting" : r.tag), named = new Set<WhyRow>();
   const add = (r: WhyRow | undefined, must = false) => { if (!r || pick.includes(r) || pick.length >= 5) return; const c = n.get(kind(r)) ?? 0; if (!must && c >= (r.tag === "Scoring" ? 1 : 2)) return; n.set(kind(r), c + 1); pick.push(r); };
@@ -476,7 +479,6 @@ export function explain(g: WhyInput): Why | null {
   const top = [...stars].sort((a, b) => b.pts - a.pts)[0], text = top ? `${V.text} ${nm(top.id)} ${live ? "has" : "had"} ${top.pts} for ${W[top.side].n}.` : V.text;
   const edges: Record<HA, string[]> = { home: [], away: [] };
   for (const c of V.cites) { const o = other(c.side), t = c.f === "mix" ? mixEdge(W[o].n, rows.find((r) => r.tag === "Shot selection" && r.side === c.side)?.fact) : c.f === "ftall" ? ftEdge(box.teams[c.side].ft, box.teams[o].ft, (c.side === "home" ? 1 : -1) * (parts.ft - parts.ftmake)) : c.text; if (!edges[c.side].includes(t)) edges[c.side].push(t); }
-  for (const s of ["home", "away"] as const) { const two = V.cites.filter((c) => c.side === s).slice(0, 2).map((c) => c.f).sort().join(); if (two === "threes,twos") edges[s].splice(0, 2, "Better shooting inside and out"); }
   for (const h of stars) edges[h.side].unshift(`${nm(h.id)}'s ${h.pts} points`); // first: the headline has room for two reasons, and he was the one it left out
   const none = !edges.home.length && !edges.away.length, note = [/^Too early/.test(V.text) ? "It's too early to say why." : / all but over\./.test(V.text) ? "It's all but over." : /the whole gap/.test(V.text) ? `Threes ${live ? "are" : "were"} the whole difference.` : none ? (Math.abs(margin) <= 3 ? "Neither team has a real edge anywhere." : "No single big reason.") : "", V.text.match(/ESPN's model[^.]*\./)?.[0] ?? ""].filter(Boolean).join(" ");
   return { verdict: text, edges, note, heads, cites: V.cites.map(({ f, side }) => ({ f, side })), rows: pick, ...lineTitle(g, evs, sc, W), line, diff, parts, margin };
@@ -518,7 +520,7 @@ export function ftEdge(us: ShotBase, them: ShotBase, trips: number): string {
 }
 const EDGE: Record<Exclude<F, "threes" | "twos">, string> = { mix: "Better shot selection", oreb: "More offensive rebounds", to: "Fewer turnovers", ftall: "More made free throws" };
 const FACT: F[] = ["threes", "twos", "mix", "oreb", "to", "ftall"];
-function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac: number, left: number, over: boolean, wp: number | null, W: Record<HA, { n: string; pl: boolean }>, r3: { side: HA; d: number }[], hasRow: (f: F, s: HA) => boolean, rimLed: boolean, p3: Record<HA, number>): { text: string; cites: Cite[] } {
+function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac: number, left: number, over: boolean, wp: number | null, W: Record<HA, { n: string; pl: boolean }>, r3: { side: HA; d: number }[], hasRow: (f: F, s: HA) => boolean, twosBy: Record<HA, string>, p3: Record<HA, number>): { text: string; cites: Cite[] } {
   const cites: Cite[] = [];
   const live = g.state === "in", L: HA = margin >= 0 ? "home" : "away", T = other(L), m = Math.abs(margin), sg = L === "home" ? 1 : -1;
   const p: Record<F, number> = { threes: raw.threes * sg, twos: raw.twos * sg, mix: raw.mix * sg, oreb: raw.oreb * sg, to: raw.to * sg, ftall: (raw.ft + raw.ftmake) * sg };
@@ -529,14 +531,14 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
     if (f === "threes") { // both teams hot, or both cold: naming one side's shooting would contradict the row under it
       const hot = res(s) >= -res(o); if ((hot ? res(o) >= 2 : res(s) <= -2) && p3[s] > p3[o]) return say("better three-point shooting");
       return hot ? say("hot threes", "Hot three-point shooting") : say(`${poss(W[o])} cold threes`, `${cap(W[o].n)} going cold from three`); }
-    if (f === "twos") return say(rimLed ? "better finishing at the rim" : "better shooting inside the arc");
+    if (f === "twos") return say(`better ${twosBy[s]}`);
     if (f === "mix") return say("better shot selection", EDGE.mix);
     if (f === "oreb") return say("the offensive glass", EDGE.oreb);
     if (f === "to") return say(`${poss(W[o])} turnovers`, EDGE.to);
     return say("free throws", EDGE.ftall);
   };
   const rank = (sign: 1 | -1, floor: number) => FACT.map((f) => ({ f, v: p[f] * sign })).filter((x) => x.v >= floor).sort((a, b) => weigh(b.f, b.v) - weigh(a.f, a.v));
-  const list = (xs: { f: F }[], s: HA) => { const y = xs.slice(0, 2).map((x) => phrase(x.f, s)); return xs.slice(0, 2).map((x) => x.f).sort().join() === "threes,twos" ? "better shooting inside and out" : y.join(" and "); };
+  const list = (xs: { f: F }[], s: HA) => { const y = xs.slice(0, 2).map((x) => phrase(x.f, s)); return y.join(" and "); };
   const out = (text: string) => ({ text, cites });
   const l = W[L], t = W[T], lp = wp == null ? null : L === "home" ? wp : 1 - wp;
   const model = !live || lp == null || frac > 0.9 ? "" : lp <= 0.45 && m >= 3 ? ` ESPN's model still favors ${t.n}.` : m <= 5 && Math.max(lp, 1 - lp) >= 0.78 && frac < 0.75 ? ` ESPN's model strongly favors ${lp > 0.5 ? l.n : t.n}.` : "";
@@ -571,7 +573,7 @@ function verdict(g: WhyInput, raw: Record<string, number>, margin: number, frac:
  */
 export function topLines(g: { state: string; home: WhySide; away: WhySide }, edges: Record<HA, string[]>, /** a finished game's biggest fact, from `bigFact`: it takes the headline and the reasons move under it */ fact: BigFact | null = null, /** how the lead got here (his pick "Yes, one headline", Dec 29 2026: one sentence, where the graph's title used to say the lead a second time) */ moved: Moved | null = null): { head: string; under: { label: string; text: string }[] } {
   const m = g.home.score - g.away.score, live = g.state === "in", L: HA = m > 0 ? "home" : "away", n = Math.abs(m), low = (x: string) => (EDGE_WORDS.test(x) ? x[0].toLowerCase() + x.slice(1) : x);
-  const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), list = (s: HA) => said(s).slice(0, 2).map(low).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
+  const said = (s: HA) => edges[s].filter((x) => !fact?.star || x !== `${fact.star.name}'s ${fact.star.pts} points`), last = (x: string) => +/ (going cold|settling) /.test(x), list = (s: HA) => said(s).slice(0, 2).sort((a, b) => last(a) - last(b)).map(low).join(" and "), line = (s: HA, label: string) => (said(s).length ? [{ label, text: cap(list(s)) }] : []);
   if (!m) return { head: `Tied game${live && moved?.side === null ? ` ${moved.mid}` : ""}`, under: (["away", "home"] as const).flatMap((s) => line(s, `What's working for ${who(g[s]).n}`)) };
   const l = who(g[L]), t = who(g[other(L)]).n, them = line(other(L), n <= 8 ? `${live ? "Keeping" : "Kept"} ${t} close` : `What${live ? "'s working" : " worked"} for ${t}`);
   if (fact && !live) return { head: fact.text, under: [...line(L, "Thanks to"), ...them] };

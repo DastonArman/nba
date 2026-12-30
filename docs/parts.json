@@ -1788,7 +1788,8 @@
     {"day": "2026-12-29", "words": "I want it more clear what bar is for what metric, I want to bound the edges more so it's clear how \"extreme\" a value is", "about": "the Teams tab, third round"},
     {"day": "2026-12-29", "words": "2. One dot between the teams (card)", "about": "the Teams tab, over both teams on one bar (recommended) and a bar for each team"},
     {"day": "2026-12-29", "words": "Something about all the text size formatting and look of all things from title on down just isn't fully vibing. It's close but I feel like we need to test some slight iterations to get it to feel more cohesive overall", "about": "the finished Game tab with faces"},
-    {"day": "2026-12-29", "words": "All four together (recommended) (card)", "about": "one text size for each job, matching graphs, graphs inside the margin, even gaps"}
+    {"day": "2026-12-29", "words": "All four together (recommended) (card)", "about": "one text size for each job, matching graphs, graphs inside the margin, even gaps"},
+    {"day": "2026-12-29", "words": "The title should be a way to convey the main trends in the game, and shooting luck is one component of that sure, but really it's better to say things like better rim finishing or midrange shot making or just hitting more 3s", "about": "the headline: it now names which shots"}
    ],
    "files": [
     "src/gamesheet.ts",
