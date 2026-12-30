@@ -59,9 +59,12 @@ export async function teamView(env: Env, abbr: string, now = new Date()): Promis
   if (!T[0]) return null;
   const games = box.get(abbr)!, short = String(T[0].name).replace(/^.* (?=Trail Blazers$)|^.* (?!Blazers)/, ""), called = shortNames(roster.map((r) => r.name)), rank = ranks?.teams.find((t) => t.abbr === abbr) ?? null;
   const best = new Map((theirs ?? []).map((r) => [r.pid, bestSkill(JSON.parse(r.data))]));
+  const gone = new Map((absent?.teams.find((t) => t.abbr === abbr)?.men ?? []).flatMap((m) => (m.pid == null ? [] : [[m.pid, m.missed] as [number, number]])));
   const men: Man[] = roster.map((r) => {
-    const L = games.flatMap((g) => { const l = g.lines.get(r.espn); return l ? [l] : []; }), missed = [...games].reverse().findIndex((g) => g.lines.has(r.espn));
-    return { espn: r.espn, pid: r.pid, name: r.name, short: called.get(r.name) ?? r.name, played: L.length, missed: missed < 0 ? games.length : missed, min: L.length ? avg(L.map((l) => l.min)) : 0, pts: L.length ? avg(L.map((l) => l.pts)) : 0, status: r.status ? statusOf(availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed < 0 ? games.length : missed), missed < 0 ? games.length : missed) : null, part: part(r.c), best: best.get(r.pid) ?? "" };
+    const L = games.flatMap((g) => { const l = g.lines.get(r.espn); return l ? [l] : []; }), own = [...games].reverse().findIndex((g) => g.lines.has(r.espn));
+    // a man who just arrived has no game here: his games missed are the right-now read's, counted from his last game for any team, as on home and his own page
+    const missed = gone.get(r.pid) ?? (own < 0 ? games.length : own);
+    return { espn: r.espn, pid: r.pid, name: r.name, short: called.get(r.name) ?? r.name, played: L.length, missed: missed, min: L.length ? avg(L.map((l) => l.min)) : 0, pts: L.length ? avg(L.map((l) => l.pts)) : 0, status: r.status ? statusOf(availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed), missed) : null, part: part(r.c), best: best.get(r.pid) ?? "" };
   }).sort((a, b) => b.min - a.min);
   // this season from the totals themselves, never a saved copy, so the page can't disagree with the rest of the site on the same day
   const own = new Map<string, Counts>(), opp = new Map<string, Counts>(); for (const r of totals ?? []) (r.split === "team" ? own : opp).set(r.abbr, JSON.parse(r.vals));
