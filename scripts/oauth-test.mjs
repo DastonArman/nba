@@ -23,7 +23,7 @@ ok(r.status === 401 && /resource_metadata="[^"]+\/\.well-known\/oauth-protected-
 const prm = await (await fetch(`${BASE}/.well-known/oauth-protected-resource`)).json();
 ok(prm.resource === `${BASE}/mcp` && prm.authorization_servers[0] === BASE, "protected resource metadata");
 const asm = await (await fetch(`${BASE}/.well-known/oauth-authorization-server`)).json();
-ok(asm.code_challenge_methods_supported.join() === "S256" && asm.registration_endpoint === `${BASE}/oauth/register` && asm.token_endpoint_auth_methods_supported.includes("none"), "authorization server metadata");
+ok(asm.code_challenge_methods_supported.join() === "S256" && asm.registration_endpoint === `${BASE}/oauth/register` && asm.token_endpoint_auth_methods_supported.join() === "none", "authorization server metadata");
 // 3. DCR: evil redirect rejected, Claude + loopback accepted
 r = await fetch(`${BASE}/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: ["https://evil.example/cb"] }) });
 ok(r.status === 400, "register rejects non-allowlisted redirect");

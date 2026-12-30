@@ -1095,12 +1095,18 @@
      "words": "Daily, through your Mac (card)",
      "about": "the source, over weekly articles"
     },
-    {"day": "2026-12-29", "words": "when I put my finger on it, I want like to see like, oh, change over time and like stuff change", "about": "the graphs; then picked \"3. Slide, plus tap a player\""}
-   ],
+    {"day": "2026-12-29", "words": "when I put my finger on it, I want like to see like, oh, change over time and like stuff change", "about": "the graphs; then picked \"3. Slide, plus tap a player\""},
+   {
+    "day": "2026-12-30",
+    "words": "re organize the awards page UI a bit to be better and less a big table of text",
+    "about": "the list, from Deanna's comments; then picked \"2 Posters\" (card)"
+   }
+  ],
    "next": "ESPN's list had no Defensive Player or Clutch Player odds on Dec 29: see whether they come back. The slide on his iPhone (his recording, Dec 29) showed names on top of each other and a line starting off the graph: fixed and tested on every frame. Look at it on his phone again.",
    "alarm": "Watchdog key award_odds_late: two days without odds from the Mac",
    "files": [
     "src/awards.ts",
+    "src/awardsay.ts",
     "src/awardseed.ts",
     "src/touch.ts"
    ],
