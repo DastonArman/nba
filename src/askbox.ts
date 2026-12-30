@@ -7,6 +7,13 @@ import type { AskName, AskStart } from "./askstart";
 import { topColor } from "./app";
 import { esc } from "./ui";
 
+/** How long an answer usually takes, in seconds: on the two buttons, and over the question while it is answered (src/chatui.ts). His own Quick ones of Dec 2026 took 16 to 32 seconds, Deep ones about 34 in the middle; the buttons said 15 seconds and 1 minute. */
+export const USUAL = { quick: 20, deep: 35 };
+/** The gray top of Ask, the same under the box and under a question that was sent, so sending one doesn't move it. */
+const TOP = "margin:calc(-16px - env(safe-area-inset-top)) -18px 0;padding:calc(20px + env(safe-area-inset-top)) 18px 8px;background:var(--pale);border-radius:0 0 28px 28px", WIDE = "border-radius:28px;margin-top:0;padding-top:22px";
+/** How large a question is written, by its length. */
+export const SIZE_JS = `const sizeOf=x=>(x.length>110?22:x.length>44?28:36)+"px";`;
+
 export const SEND = `<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`;
 
 /** Names to tap: tonight's games as pairs, then the players in them, then last night's. */
@@ -16,6 +23,8 @@ export function askTaps(s: AskStart | null): string {
   const wall = (l: string[], small = false) => (l.length ? `<div class="wall${small ? " w2" : ""}">${l.map((n) => b(n, small)).join("")}</div>` : ""), group = (title: string, inner: string) => (inner ? `<h2>${esc(title)}</h2>${inner}` : "");
   return `<div id="taps">${group(s.day, s.games.map(([x, y]) => `<div class="gm">${b(x)}${b(y)}</div>`).join("") + wall(s.stars, true))}${group(s.lastDay, wall(s.last) + wall(s.lastStars, true))}</div>`;
 }
+/** The question asked last, first under the box (his pick, Dec 30 2026: the Ask tab always opens the empty box, and this is the way back). The script puts a newer one from this phone in it. */
+export const lastRow = (p?: { qid: number; question: string; at?: number }) => `<a id="last" data-at="${p?.at ?? 0}" href="/q/${p?.qid ?? 0}"${p ? "" : " hidden"}><small>Your last question</small><b>${esc(p?.question ?? "")}</b></a>`;
 /** The last three different questions asked, each a tap from its saved answer. */
 export function pastList(past: { qid: number; question: string }[]): string {
   const seen = new Set<string>(), l = past.filter((p) => { const k = p.question.toLowerCase().replace(/[^\p{L}\d]+/gu, " ").trim(); return !seen.has(k) && seen.add(k); }).slice(0, 3);
@@ -34,7 +43,7 @@ const whoIs=x=>{const t=clean(x),w=t.trim().split(" "),open=!/\\s$/.test(t);for(
  const own=hit.find(n=>clean(n.n).trim()===a)||hit.find(n=>clean(n.n).split(" ").some(k=>k===a||part&&k.startsWith(a)));if(own)return own;if(a.length>3)return hit[0]}return null};
 const about=n=>[...(n.q||[]),...AS.every[n.p?"man":"team"].map(t=>t.replaceAll("{n}",n.n))];
 // pk = the suggestion that filled the box: the list stays as it was, so a second tap on it puts back what was there
-const paint=()=>{const x=q.value;if(pk&&pk.q!==x)pk=null;if(!pk)offer(x);form.style.setProperty("--fs",(x.length>110?22:x.length>44?28:36)+"px");btn.classList.toggle("on",x.trim().length>2);
+const paint=()=>{const x=q.value;if(pk&&pk.q!==x)pk=null;if(!pk)offer(x);form.style.setProperty("--fs",sizeOf(x));btn.classList.toggle("on",x.trim().length>2);
  fin.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(!!pk&&b.dataset.q===pk.q)));document.querySelectorAll("#taps [data-n]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.n===sel)))};
 const offer=x=>{const n=sel?NM.find(m=>m.n===sel):whoIs(x),low=x.toLowerCase(),f=clean(x).trim().split(" ")[0],L=x.length;let l=n&&x.length<90?about(n):[];if(l.includes(x))l=[];
  const end=!sel&&L>2?(l.concat(AS.ex).find(t=>t.toLowerCase().replace(/’/g,"'").startsWith(low.replace(/’/g,"'"))&&t.length>L)||""):"";if(!sel)l.sort((a,b)=>(b===end)-(a===end)||clean(b).startsWith(f+" ")-clean(a).startsWith(f+" "));if(end&&!l.includes(end))l=[end,...l];
@@ -50,8 +59,7 @@ if(!still)every(()=>{if(q.value||fresh.hidden)return;const t=AS.ex[ei];if(ec<t.l
 paint();
 `;
 
-export const TYPE_CSS = `${topColor("var(--pale)", "body:has(#new:not([hidden])) ")}
-#f{--fs:36px;position:sticky;z-index:2;top:0;display:flex;flex-direction:column;height:max(336px,calc(53svh - 8px));max-height:560px;margin:calc(-16px - env(safe-area-inset-top)) -18px 0;padding:calc(20px + env(safe-area-inset-top)) 18px 8px;background:var(--pale);border-radius:0 0 28px 28px;cursor:text}
+export const TYPE_CSS = `#f{--fs:36px;position:sticky;z-index:2;top:0;display:flex;flex-direction:column;height:max(336px,calc(53svh - 8px));max-height:560px;${TOP};cursor:text}
 #f label{flex:none;font-size:22px;font-weight:700;letter-spacing:-.02em;margin-bottom:8px}.tx{position:relative;flex:none;height:120px}
 #q,#gh{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;resize:none;font:700 var(--fs)/1.18 Wix,system-ui,sans-serif;letter-spacing:-.03em;white-space:pre-wrap;overflow-wrap:break-word}#q{overflow-y:auto;scrollbar-width:none}#q:focus{outline:0}#gh{color:#737e8f;overflow:hidden;pointer-events:none}
 #fin{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}#fin button{flex:none;width:100%;min-height:46px;padding:8px 0;border-radius:0;border-top:1px solid #d3d9e2;background:none;color:var(--mut);font-size:18px;font-weight:600;line-height:1.3;letter-spacing:-.01em;text-align:left;overflow:hidden;text-overflow:ellipsis}#fin b,#fin [aria-pressed=true]{color:var(--fg)}
@@ -60,4 +68,8 @@ export const TYPE_CSS = `${topColor("var(--pale)", "body:has(#new:not([hidden]))
 #taps button,#past a{scroll-margin:max(350px,56svh) 0 80px}#new h2{font-size:16px;font-weight:400;letter-spacing:0;color:var(--mut);margin:20px 0 0}.wall{margin:4px 0}.gm{display:flex;border-bottom:1px solid var(--line)}.gm button{flex:1}
 #taps button{min-height:44px;padding:2px 15px 2px 0;border-radius:0;background:none;font-size:28px;font-weight:800;line-height:1.2;letter-spacing:-.04em;text-align:left}#taps .s{font-size:22px;letter-spacing:-.025em}#taps [aria-pressed=true]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px}
 #past{margin-top:26px}#past a{display:block;padding:12px 0;border-bottom:1px solid var(--line);font-size:18px;line-height:1.3;color:var(--body);text-decoration:none}#new>.sub{margin:22px 0 0}
-@media(max-height:480px){#f{position:relative}}@media(max-width:350px){#modes small{display:none}#taps button{font-size:28px}#taps .s{font-size:18px}}@media(min-width:677px){#f{border-radius:28px;margin-top:0;padding-top:22px}body:has(#new:not([hidden])) #clock{background:var(--bg)}}`;
+@media(max-height:480px){#f{position:relative}}@media(max-width:350px){#modes small{display:none}#taps button{font-size:28px}#taps .s{font-size:18px}}@media(min-width:677px){#f{${WIDE}}}
+#last{display:block;padding:16px 0 14px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}#last small{display:block;font-size:14px;color:var(--mut)}#last b{display:block;font-size:18px;line-height:1.3;font-weight:600}`;
+/** A question that was sent, at the top of its page: where and how it was typed. */
+export const ASKED_CSS = `${topColor("#eef1f5")}.card:first-child>.qh{${TOP};padding-bottom:20px}.card:first-child>.qh .q{font:700 var(--fs,28px)/1.18 Wix,system-ui,sans-serif;white-space:pre-wrap;text-wrap:wrap;margin:0}.qh .who{font-size:16px;gap:0 7px;white-space:nowrap}.qh .who b{color:var(--fg);font-weight:600}.qh .kd:empty{display:none}.qh .at{overflow:hidden;text-overflow:ellipsis}.qh .tag{font-size:inherit}.card:first-child>.qh .who{height:44px;margin:-4px 0 4px}.qh .back{flex:none;margin:0 -4px 0 -12px}.qh~.ans{margin-top:18px}
+@media(min-width:677px){#clock{background:var(--bg)}.card:first-child>.qh{${WIDE}}}`;
