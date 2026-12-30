@@ -36,7 +36,7 @@ const ny = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t * 1000).toLo
 export const dayWord = (t: number, now = Date.now() / 1000) => (dayOf(t) >= dayOf(now) ? "today" : dayOf(t) === dayOf(now - 86400) ? "yesterday" : ny(t, { month: "short", day: "numeric" }));
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const askedWords = (f: Pick<Friend, "asked" | "week">) => (f.week ? `${plural(f.week, "question")} this week` : f.asked ? "No questions this week" : "No questions yet");
-/** "Sam wants to join", for the Account row on Daston's home and Account pages. "" when nobody is waiting. */
+/** "Sam wants to join", kept with the dot on Daston's account button on home. "" when nobody is waiting. */
 export const askersLine = (names: string[]) => (!names.length ? "" : names.length === 1 ? `${names[0].split(" ")[0]} wants to join` : `${names.length} want to join`);
 export const askers = async (env: Env) => ((await friendsPages(env)) ? askersLine(await waiting(env)) : "");
 
