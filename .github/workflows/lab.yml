@@ -3,7 +3,7 @@ on: { pull_request: { types: [opened, synchronize] } }
 permissions: { contents: read }
 jobs:
   lab:
-    strategy: { fail-fast: false, matrix: { pre: ["", "1"], n: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { pre: [""], n: [1, 2, 3, 4] } }
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container: mcr.microsoft.com/playwright:v1.63.0-noble

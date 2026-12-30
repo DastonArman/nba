@@ -24,7 +24,7 @@ const lab = (w) => { let x = `const SIG=Math.random().toString(36).slice(2,6),no
   x = x.replace('const nav=r.mode==="navigate";', 'const nav=r.mode==="navigate";note("fetch "+r.mode+" "+p+" accept="+r.headers.get("accept"));').replace("const old=keep?await saved(p).catch(()=>null):null;", 'const old=keep?await saved(p).catch(x=>{note("saved threw "+x);return null}):null;note("old "+p+" "+!!old);net.then(()=>note("net ok "+p),x=>note("net bad "+p+" "+x+" aborted="+e.request.signal.aborted));').replace("if(old)return old;const o=", 'if(old){note("gives old "+p);return old}const o=');
   if (process.env.NOPRE) x = x.replace("self.registration.navigationPreload?.enable()", "self.registration.navigationPreload?.disable()"); return x; };
 const server = createServer((req, res) => { note(`SITE ${req.method} ${req.url} ${down ? "down" : hang ? "hang" : ""} ${req.headers["service-worker-navigation-preload"] ? "PRELOAD" : ""}`);
-  const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy(); if (hang) return;
+  const u = new URL(req.url, "http://x"), path = u.pathname; hits.push(path + u.search); if (down) return req.socket.destroy(); if (hang) return; res.setHeader("connection", "close");
   const send = (body, type = "text/html", more = {}) => { res.writeHead(200, { "content-type": type, ...(type === "text/html" ? { "x-who": whose, ...rules(dir, String(body)) } : {}), ...more }); res.end(body); };
   if (path === "/api/live/week") return noweek ? (res.writeHead(500), res.end()) : send(JSON.stringify(WEEK), "application/json");
   if (path === "/sw.js" && worker) return send(lab(readFileSync(`${dir}/${worker}`, "utf8")), "text/javascript", { "cache-control": "no-cache" });
