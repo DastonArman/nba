@@ -474,6 +474,10 @@ const tests = {
     down = false; await online(); await gone(); await p.waitForTimeout(100); const now = await at(); ok(await t.same() && was[0] === now[0] && Math.abs(was[1] - now[1]) < 2, "when the signal is back News is new again and nothing jumped", JSON.stringify([was, now]));
     down = true; await p.goto(BASE + "/"); ok(await line() !== "", "home again without"); down = false; await online(); await gone(); ok(true, "and its line goes too"); await t.done();
   },
+  async "the signal comes back while a try hangs"() {
+    const t = await visit("/"), { p } = t; await p.waitForTimeout(300); hang = true; const n = hits.length; await p.evaluate(() => { window.dispatchEvent(new Event("online")); }); await soon(() => hits.length > n); hang = false; extra = '<i id="back"></i>'; await p.evaluate(() => { window.dispatchEvent(new Event("online")); });
+    await p.waitForSelector("#back", { state: "attached", timeout: 4000 }); ok(true, "the scores are asked for again at once"); await t.done();
+  },
   async "signal lost while reading"() {
     const t = await visit("/", { worker: "sw.js" }), { p } = t, again = () => p.evaluate(() => { window.dispatchEvent(new Event("online")); }), line = () => p.evaluate(() => document.getElementById("nosig")?.textContent ?? ""), top = () => p.evaluate(() => Math.round(document.querySelector("#live").getBoundingClientRect().top)); await kept(p); await p.waitForTimeout(300);
     down = true; await again(); await p.waitForTimeout(400); ok(await line() === "", "one missed update says nothing"); await p.evaluate(() => scrollTo(0, 300)); await p.waitForTimeout(100); const a = await top(); await again(); await p.waitForSelector("#nosig", { state: "attached" }); await p.waitForTimeout(100); ok(/Scores as of \d/.test(await line()) && Math.abs(await top() - a) < 2, "two do, and what is being read stays put", [a, await top()]);
