@@ -20,7 +20,7 @@ import { readChanged, type Changed } from "./changed";
 import { readRim, type Rim } from "./rim";
 import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
-import { findBar, FIND_BOX_CSS, LIST_FIND_CSS, LIST_FIND_JS, plainKey } from "./listfind";
+import { findBar, findBox, FIND_BOX_CSS, FIND_JS, LIST_FIND_CSS, LIST_FIND_JS, plainKey } from "./listfind";
 import { playerHref, teamHref } from "./links";
 import { seasonOf } from "./live";
 import { poster } from "./playerart";
@@ -154,7 +154,7 @@ ${MARK_CSS}
 .hr{display:flex;align-items:baseline;gap:10px;margin:28px 0 6px}.hr h2{margin:0}.hr span{color:var(--mut);font-size:16px}
 .ft{font-size:14px;margin-top:16px}.bh{font-size:14px;margin:0 0 6px}
 .bps a:active{opacity:.55}.bps{list-style:none;margin:0;padding:0}.bps li{border-top:1px solid var(--line)}.bps a{display:flex;align-items:center;gap:10px;min-height:58px;text-decoration:none}.bps span{flex:1;min-width:0}.bps span b{font-size:18px;font-weight:600;display:block;line-height:1.25}.bps small{display:flex;align-items:center;font-size:14px;color:var(--mut)}.bps small .td{width:9px;height:9px;margin-right:6px}.bps em{font-style:normal;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
-.bps a{gap:7px}.rk{font-style:normal;flex:none;width:30px;color:var(--mut);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.bps a>em{flex:none;width:46px;box-sizing:border-box;padding:6px 0;border-radius:7px;text-align:center;font-size:16px;font-weight:700;line-height:1.1}.bps a>em+em{margin-left:-3px}
+.bps a{gap:7px}.rk{font-style:normal;flex:none;min-width:30px;white-space:nowrap;letter-spacing:-.03em;color:var(--mut);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.bps a>em{flex:none;width:46px;box-sizing:border-box;padding:6px 0;border-radius:7px;text-align:center;font-size:16px;font-weight:700;line-height:1.1}.bps a>em+em{margin-left:-3px}
 .bs{display:flex;justify-content:flex-end}.mw{all:unset;cursor:pointer;color:var(--fg);font-weight:600;padding:12px 6px 12px 0;margin:-12px -6px -12px 0}.mw:active{opacity:.55}.mw:focus-visible{outline:2px solid var(--fg)}.bs button{all:unset;box-sizing:border-box;width:50px;height:44px;line-height:1.2;text-align:center;font-size:14px;color:var(--mut);cursor:pointer;touch-action:manipulation}.bs button:first-child{width:58px}.bs{margin-right:-2px}.bs button[aria-pressed=true]{color:var(--fg);font-weight:700}.bs button:focus-visible{outline:2px solid var(--fg)}@media(max-width:359px){.bps svg{display:none}}#be{display:block;height:1px}.bh a{color:inherit}
 ${MAP_CSS}${RANK_CSS}`;
 
@@ -166,7 +166,7 @@ const findJs = (find: [key: string, name: string, under: string, color: string, 
 const E=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const look=()=>{const t=q.value.trim().toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f.'’]/g,"");r.hidden=!t;b.hidden=!!t;if(!t)return;const m=[];for(const f of F)if((" "+f[0]).includes(" "+t)){m.push(f);if(m.length>7)break}
 r.innerHTML=m.length?m.map(f=>'<a href="'+f[4]+'"><i class="td" style="background:'+f[3]+'"></i>'+E(f[1])+"<small>"+E(f[2])+"</small></a>").join(""):"<p>Nobody by that name. Try a last name.</p>"};
-q.addEventListener("input",look);if(q.value)look();}`;
+${FIND_JS}box(q,look)}`;
 /** The list, its order and what is asked for. The numbers beside the names stay each man's place in the league, however few lines are left. */
 const PLAYERS_JS = `{const $=i=>document.getElementById(i);const bp=$("bp");if(bp){const A=[...bp.children,...$("bt").content.children],N=[...$("bn").content.children],be=$("be"),bz=$("bz"),bs=[...$("bs").children];let L=A,O=A,n=bp.children.length;const io=new IntersectionObserver(e=>{if(!e.at(-1).isIntersecting||n>=L.length)return;bp.append(...L.slice(n,n+${TOP}));n+=${TOP};io.unobserve(be);io.observe(be)},{rootMargin:"0px 0px 1600px"});io.observe(be);
 const redraw=()=>{L=O.filter(narrow);if(typed)L.push(...N.filter(narrow));bz.hidden=!!L.length;bz.textContent=team?"Nobody by that name on this team. Try all teams.":"Nobody by that name. Try a last name.";n=${TOP};bp.replaceChildren(...L.slice(0,n));io.unobserve(be);io.observe(be)};
@@ -214,7 +214,7 @@ export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = n
     ...(p?.players ?? []).map(([espn, name, abbr]) => { const t = teamOf(abbr), short = shortName(name); return [plainKey(short === name ? name : `${name} ${short}`), name, t.name, t.color, playerHref(espn)] as [string, string, string, string, string]; })];
   const big = main("teams", ranked.length ? "All 30, offense and defense" : "Starts after ten games each", smallMap(d)) + main("players", p?.best.length ? "In order of EPM" : "Fills in by itself soon", p?.best.length ? faces(p.best.slice(0, 3)) : "");
   const small = stories.map((s) => tile(s.href, s.title, faces([{ pid: s.pid, team: s.team }, { pid: s.without, team: s.team }]))).join("") + (awards ? tile(viewHref("awards"), VIEWS.awards, TROPHY) : "") + more.map((t) => tile(t.href, t.title, t.picture)).join("");
-  return page("Stats", `${nav("stats")}<h1>Stats</h1><label class="fd">${ICON.find}<input type="search" id="fq" placeholder="Player or team" aria-label="Find a player or team" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label><div class="fr" id="fr" hidden></div>
+  return page("Stats", `${nav("stats")}<h1>Stats</h1>${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
 export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim)]); };

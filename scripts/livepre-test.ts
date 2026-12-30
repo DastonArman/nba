@@ -322,7 +322,7 @@ for (let i = 0; i < 6; i++) {
     ok(!withOut("out").includes("His own line.") && withOut("questionable").includes("His own line."), "a man listed out has no line of his own on the page; one in doubt keeps his");
   }
   ok(html.includes("&lt;b&gt;Best&lt;/b&gt;") && html.includes("Who’s out") && html.includes("Sources (1)") && html.includes("Everything Houston does"), "render escapes, shows who's out and sources");
-  ok(html.includes("Team numbers stop at Dec 17"), "render says when the numbers are behind");
+  ok(html.includes("Team and player numbers stop at Dec 17."), "render says when the numbers are behind");
   { // Dec 27 2026, his words: "just update the info, dont just print the same info and add a new disclaimer". News comes in, the read changes, and no line says it is old
     const t = new Date("2026-12-20T00:02:00Z"), id = "450", say = (o: any = {}) => ({ ...good, ...o }), sideG = { ...g, id, state: "pre" }, load = async () => sideG as any;
     const hurt = (pid: number, status: string, note: string) => stats.prepare("INSERT OR REPLACE INTO injury_latest(player_id,status,reported_at,short_comment,long_comment,row_hash,first_seen,last_seen) VALUES (?,?,?,?,'',?,'x','x')").run(pid, status, "2026-12-19T20:00Z", note, `${status}|${note}`);

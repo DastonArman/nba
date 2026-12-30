@@ -14,6 +14,7 @@ import { NAME, iconPath } from "./appicon";
 import { back, esc, ICON, nav, page, typo } from "./ui";
 import { chartSvg, CHART_CSS } from "./answerchart";
 import { CHART_JS } from "./touch";
+import { FIND_BOX_CSS, findBox, FIND_JS } from "./listfind";
 import { TAIL_CSS, TAIL_JS } from "./lionlive";
 
 /** The chart is saved as numbers with the run, and drawn again here. */
@@ -96,7 +97,8 @@ function view(d,onDone,t0){
  const put=()=>{const on=d._t?$(".ans",d):$(".q",d);if(stat.previousElementSibling!==on){on.after(stat);if(tl)stat.after(tl.el)}};d.classList.add("run");
  // her tail waits with you until the answer is finished, smaller once words are landing so it never covers them (src/lionlive.ts)
  const drop=()=>{if(tl){tl.drop();tl=null}};
- const show=()=>{if(done)return;if(d._t&&tl)tl.el.classList.add("sm");const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(d._payload&&d._payload.mode==="quick"?(s<25?" (usually about 15s)":" (still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
+ let quick=d._payload?d._payload.mode==="quick":undefined; // reopened, it is known once the first event says so
+ const show=()=>{if(done)return;if(d._t&&tl)tl.el.classList.add("sm");const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(quick===undefined?"":quick?(s<25?" (usually about 15s)":" (still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
  const tick=setInterval(show,1000);show();
  const nug=(L)=>{if(!L||!L.length||!d._nug)return;const N=d._nug,was=N.L;N.L=L;if(was)return;let i=0;const say=()=>{N.el.textContent="Found so far: "+N.L[i%N.L.length];i++};say();N.t=setInterval(say,3000)};
  const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug=null}};
@@ -105,7 +107,7 @@ function view(d,onDone,t0){
  const v={get done(){return done},step:s=>{step=s;show()},stop,
   err(m){stop();stat.textContent=m;stat.classList.add("warn")},
   ev(e){if(done)return;
-   if(e.t==="snap"){d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);cht(d,e.chart||"");step=e.step||step;if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
+   if(e.t==="snap"){if(e.quick!==undefined)quick=e.quick;d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);cht(d,e.chart||"");step=e.step||step;if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
     if(e.run){$(".tag",d).textContent=e.run.model;$(".by",d).textContent=e.run.who;if(e.run.model==="Sonnet")$(".tag",d).classList.add("d2")}
     if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);d.paint();show();if(e.final)v.ev(e.final)}
    else if(e.t==="start"){d._run=e;$(".tag",d).textContent=e.model;$(".by",d).textContent=e.who}
@@ -230,20 +232,21 @@ if(typeof signIn==="undefined"&&!q.value&&!box.children.length)try{const h=JSON.
 ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : fr ? "" : askTaps(start)}${fr ? friendList(done) : ""}${pastList(past)}
 <p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a class="er" href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS + (fr ? FRIEND_CSS : "") });
 }
-const ASKBOX_CSS = `.nug{color:var(--mut);font-size:16px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}${TAIL_CSS}.run .stat{white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:66px}
+const ASKBOX_CSS = `.nug{margin-top:10px;color:var(--mut);font-size:16px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}${TAIL_CSS}.run .stat{padding-right:64px;white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:76px}
 .reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}.reply button{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center}
 .conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:22px}.acts .shr{margin-right:-14px}`;
 const ASK_CSS = `#out>.conv{margin:14px 0}#again{margin:26px 0 0}[hidden]{display:none!important}
 ${ASKBOX_CSS}${TYPE_CSS}`;
 
-const TOP_CSS = `.top{display:flex;justify-content:space-between;align-items:center;min-height:44px}.top h1{margin:0}.top a{display:inline-block;padding:11px 0;color:var(--mut)}`;
 /** Snippets are cut from the markdown answer: drop the markup so "**" and "- " never show. */
 export const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/(^|\s)[-•]\s+/g, "$1").replace(/\s+/g, " ").trim();
+/** The start of an answer, for a list: no list numbers, and never half a word. */
+export const taste = (md: string): string => { const s = plain(md.replace(/^\s*\d+[.)](?:\s+|$)/gm, "")); if (s.length <= 100 && /[.!?]["”)]?$/.test(s)) return s; const cut = s.slice(0, 100), end = cut.search(/[.!?]["”)]?(?= [^.!?]*$)/); return end > 40 ? cut.slice(0, end + 1) : `${cut.replace(/[\s,;:]*\S*$/, "")}…`; };
 export function historyPage(rows: { qid: number; user_id: string; question: string; at: number; model: string; snip: string | null; status: string }[], q: string, next: number | null, sub = "Everything either of you has asked.") {
-  return page("Past questions", `${nav("ask")}${back("/ask", "Ask")}<div class="top"><h1>Past questions</h1><a href="/account">Account</a></div><p class="sub">${sub}</p>
-<form class="s" method="get" action="/history"><input type="text" name="q" value="${esc(q)}" placeholder="Search questions"><button>Search</button></form>
-<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(plain(r.snip))}…</div>` : ""}<div class="meta">${isVisitor(r.user_id) ? "" : `<span class="tag">${esc(whoName(r.user_id))}</span> `}${when(r.at)}${r.status === "error" ? " · failed" : r.status === "running" ? " · being answered now" : ""}</div></a>`).join("") : `<p class="sub">${q ? `Nothing matches “${esc(q)}”.` : `No questions yet. <a href="/ask">Ask the first one.</a>`}</p>`}</div>
-${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q)}&` : ""}before=${next}">Older</a></p>` : ""}`, { css: TOP_CSS });
+  return page("Past questions", `${nav("ask")}${back("/ask", "Ask")}<h1>Past questions</h1><p class="sub">${sub}</p>
+<form id="hs" method="get" action="/history">${findBox("hq", "Search questions", "Search your questions", ` name="q" value="${esc(q)}"`)}</form>
+<div class="hist">${rows.length ? rows.map((r) => `<a href="/q/${r.qid}"><div class="t">${esc(r.question)}</div>${r.snip ? `<div class="snip">${esc(taste(r.snip))}</div>` : ""}<div class="meta">${isVisitor(r.user_id) ? "" : `<span class="tag">${esc(whoName(r.user_id))}</span> `}${when(r.at)}${r.status === "error" ? " · failed" : r.status === "running" ? " · being answered now" : ""}</div></a>`).join("") : `<p class="sub">${q ? `Nothing matches “${esc(q)}”.` : `No questions yet. <a href="/ask">Ask the first one.</a>`}</p>`}</div>
+${next ? `<p><a class="btn ghost" href="/history?${q ? `q=${encodeURIComponent(q)}&` : ""}before=${next}">Older</a></p>` : ""}`, { css: `${FIND_BOX_CSS}#hs{margin:14px 0 4px}`, script: `{${FIND_JS}const f=document.getElementById("hs"),q=f.elements.q,was=q.value;let shown=was;box(q,()=>{if(!q.value&&shown){shown="";f.requestSubmit()}})}` });
 }
 
 export function runJson(r: RunRow) {
@@ -252,15 +255,15 @@ export function runJson(r: RunRow) {
 
 export function questionPage(runs: RunRow[], budget: { deeper_ok: boolean; haiku_ok?: boolean; follow?: boolean }, who = "") {
   const first = runs[0];
-  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), deeper: !!r.deeper, who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: sourcesOf(r), chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "" }));
+  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), deeper: !!r.deeper, who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: sourcesOf(r), chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "", ago: Math.max(0, Math.round(Date.now() / 1000) - r.at) }));
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
 RUNS.forEach((r,i)=>{if(i&&r.deeper)r.label="Go deeper";const c=card(r);if(r.rid)c.dataset.rid=r.rid;box.appendChild(c)});
 if(location.hash){const c=box.children[RUNS.findIndex(r=>"#r"+r.id===location.hash)];if(c)c.scrollIntoView()} // the bar led to a follow-up (src/askwait.ts)
-RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,redo))}});
+RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,redo,Date.now()-r.ago*1000))}});
 const haiku=box.firstChild;if(haiku&&!RUNS.some(r=>r.deeper))deeperBtn(haiku,${first.qid},box,${budget.deeper_ok && !first.deep});
 if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.deeper_ok}&&!ev.deep)};replyBox(box,${first.qid},${JSON.stringify(who)},done)}`;
-  return page(first.question, `${nav("ask")}${back("/history", "Past questions")}<div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
+  return page(first.question, `${nav("ask")}${back("/history", "Back").replace("<a ", "<a data-any ")}<div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
 }
 
 /** A shared answer's top: the question, the short answer and the player on his team's color, with what the experts said, or the chart, on a white card. */

@@ -18,6 +18,7 @@ import { seasonOf } from "./live";
 import { once } from "./once";
 import { POSTER_COLORS, poster } from "./playerart";
 import { shortNames } from "./shortnames";
+import { teamNick } from "./rows";
 import { SEED, SEED_SEASON } from "./awardseed";
 import { fair, implied } from "./titleodds";
 import { RACE_JS, TOUCH_CSS } from "./touch";
@@ -75,7 +76,7 @@ export async function buildAwards(env: Env, now: Date): Promise<Awards> {
     env.STATS_DB!.prepare("SELECT player_id pid, espn_id id, name, team_espn_id team FROM players WHERE espn_id IS NOT NULL").all<{ pid: number; id: string; name: string; team: string | null }>(),
     env.STATS_DB!.prepare("SELECT espn_id id, name, team_espn_id team FROM coaches ORDER BY last_seen").all<{ id: string; name: string; team: string }>(), // the last team seen wins
     env.STATS_DB!.prepare("SELECT espn_id id, name FROM teams").all<{ id: string; name: string }>()]);
-  const nick = new Map(teams.results.map((t) => [String(t.id), /Trail Blazers$/.test(t.name) ? "Trail Blazers" : t.name.split(" ").pop()!]));
+  const nick = new Map(teams.results.map((t) => [String(t.id), teamNick(t.name)]));
   const player = new Map(players.results.map((p) => [String(p.id), p])), coach = new Map(coaches.results.map((c) => [String(c.id), { pid: null, ...c }]));
   const races = AWARDS.flatMap(({ key }): Race[] => {
     const by = new Map<string, Map<string, number>>(); if (season === SEED_SEASON) for (const s of SEED) if (s.award === key) by.set(s.day, chances(Object.fromEntries(s.odds.split(" ").map((x) => x.split(":"))), s.whole));
@@ -158,8 +159,8 @@ export async function awardPage(env: Env, key: string, now = new Date()): Promis
   const a = await readAwards(env, now), r = a?.races.find((x) => x.key === key.toUpperCase());
   return a && r ? awardHtml(a, r) : emptyPage("Not found", `${nav("stats")}<h1>No odds for this award</h1><p class="sub">See who leads <a href="/stats/awards">the others</a>.</p>`);
 }
-/** The day under a finger is said in the line over the graph and on a tag, so there is room for the tag between them. The names never glide: two that trade places slid through each other (his recording, Dec 29 2026). */
-const RACE_CSS = `.awd{margin-bottom:32px}.ac .held>circle,.ac .held>.e,.ac .held>.h,.ac .solo>circle,.ac .solo>.e,.ac .solo>.h{visibility:hidden}.ac .hl.go>:not(.e){transition:transform .13s ease-out,opacity .13s}.ac .solo>path{stroke:#dfe3e9;stroke-width:2}.ac .v{font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}.ac text.tg{fill:#fff;font-weight:600}.ac .cur{stroke:#0c1220}@media(prefers-reduced-motion:reduce){.ac .hl.go>*{transition:none}}`;
+/** The day under a finger is said in the line over the graph and on a tag, so there is room for the tag between them. Nothing glides: two names that trade places slid through each other, and a line that glided behind the finger disagreed with the numbers for a moment (his recordings, Dec 29 2026). */
+const RACE_CSS = `.awd{margin-bottom:32px}.ac .held>circle,.ac .held>.e,.ac .held>.h,.ac .solo>circle,.ac .solo>.e,.ac .solo>.h{visibility:hidden}.ac .solo>path{stroke:#dfe3e9;stroke-width:2}.ac .v{font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}.ac text.tg{fill:#fff;font-weight:600}.ac .cur{stroke:#0c1220}`;
 export const AWARD_CSS = `.awd{color:var(--mut);margin:0 0 12px}.a1,.aw{list-style:none;margin:0;padding:0}.a1 li,.aw li{border-top:1px solid var(--line)}.a1 a{display:flex;gap:12px;align-items:center;min-height:84px;padding:10px 0;box-sizing:border-box;text-decoration:none}.a1 a:active,.aw a:active{opacity:.55}
 .wh{flex:1;min-width:0}.wh b{display:block;font-size:18px;font-weight:600;line-height:1.3}.wh small,.nw small{display:block;font-size:14px;color:var(--mut);line-height:1.35}.wh u{text-decoration:none;white-space:nowrap}.nw{text-align:right;flex:none}.nw em{font-style:normal;font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 .ac{container-type:inline-size;max-width:560px}.ac svg{display:none;width:100%;overflow:visible}.ac text{font:400 14px Wix,system-ui,sans-serif;font-variant-numeric:tabular-nums;fill:#5b6472}.ac .h{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}.ac .e{font-weight:700}.ac line{stroke:#e3e7ec}.ac path{fill:none;stroke-linejoin:round;stroke-linecap:round}.ac circle{stroke:#fff;stroke-width:1.5}

@@ -7,7 +7,7 @@ import { heroColors, poster, standing } from "./playerart";
 import { day, typo } from "./posterpage";
 import { back, emptyPage, nav, page } from "./ui";
 
-export const TITLE = "Changed most since last season";
+export const TITLE = "Most changed";
 const NAME: Record<Tracked, string> = { pts: "Points", load: "Off. load", made: "Shots created" }, UNIT: Record<Tracked, string> = { pts: "", load: "%", made: "" };
 const face = (pid: number, team: string, size: number) => `<span class="fc">${poster({ pid, team }, size, true, true)}</span>`, then = (s: Shift) => `last season${s.from ? ` with the ${s.from}` : ""}`;
 /** What the number under a title means, whole. */
@@ -21,7 +21,7 @@ const row = (s: Shift) => `<a class="sr" href="${playerHref(s.espn)}">${face(s.p
 export function renderChanged(d: Changed): string {
   const [first, ...rest] = d.stories, orders = [["Highest last season first", "Lowest last season first"], ["Highest this season first", "Lowest this season first"], ["Biggest change first, up or down", "Biggest rise first", "Biggest drop first"]];
   const table = changeTable({ tabs: TRACKED.map((k) => ({ name: NAME[k], unit: UNIT[k], lines: d.all[k].map(([i, a, b, sure]) => [i, i, a, b, sure]) })), heads: ["Before", "Now"], orders, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: d.men.map((m) => (m[5] ? `${m[4]}, was ${m[5]}` : m[4])) });
-  return `<h1>${TITLE}</h1><p class="sub">Players with regular minutes in both seasons${d.through ? `, through ${day(d.through)}` : ""}.</p>${first ? lead(first) + rest.map(row).join("") : ""}
+  return `<h1>${TITLE}</h1><p class="sub">Since last season. Players with regular minutes in both${d.through ? `, through ${day(d.through)}` : ""}.</p>${first ? lead(first) + rest.map(row).join("") : ""}
 <h2 class="t2">Every change</h2><p class="sub">Points and shots created are per 75 possessions, about a star’s full night. Offensive load is the share of plays he runs. Gray changes could be luck.</p>${table}`;
 }
 export const changedHtml = (d: Changed): Response => page(TITLE, `${nav("stats")}${back("/stats", "Stats")}${renderChanged(d)}`, { css: STORY_PAGE_CSS, script: CHANGE_JS, about: "Who scores more, does less or runs the offense now" });
