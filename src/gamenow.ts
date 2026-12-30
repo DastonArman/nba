@@ -11,7 +11,7 @@ import { nick } from "./rows";
 import { routAt, surpriseOf } from "./surprise";
 
 type G = Pick<LiveGame, "state" | "home" | "away">; type S = "home" | "away";
-export interface Now { /** what stands out, or "" */ text: string; /** null: no margin was saved, so nothing can be called expected or not */ odd: boolean | null; /** how much a live game asks for a look: 2 = close at the end, 1 = an upset or a comeback still in reach */ hot: 0 | 1 | 2; /** a live game that looks decided */ gone: boolean }
+export interface Now { /** what stands out, or "" */ text: string; /** null: no margin was saved, so nothing can be called expected or not */ odd: boolean | null; /** how much a live game asks for a look: 2 = close at the end, 1 = an upset or a comeback still in reach */ hot: 0 | 1 | 2 }
 
 const FAVORITE = 3, /** points: to earn a call, and to keep it */ UPSET = [5, 1], SHORT = [20, 16], LATE = [5, 8], GONE = [18, 12], GONE_LATE = [12, 8], COMEBACK = 18, HOLE = 15;
 const FULL = 2880, QUARTER = 0.25, END = 0.875;
@@ -22,12 +22,12 @@ export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | n
   const m = g.home.score - g.away.score, A = Math.abs(m), lead: S = m >= 0 ? "home" : "away", N = nick(g[lead]), T = nick(g[lead === "home" ? "away" : "home"]);
   const far = (what: string) => `${routAt(margin!, m).favored ? `Much bigger ${what} than expected` : "Should have been close"}: ${N} by ${A}`; // says why it is a surprise, not only that it is
   if (g.state === "post") {
-    if (margin === null) return { text: "", odd: null, hot: 0, gone: true };
+    if (margin === null) return { text: "", odd: null, hot: 0 };
     const s = surpriseOf(margin, g), up = /pset/.test(s.tag);
-    return { text: !s.big ? "" : up ? `${s.tag}: ${N} won${without.length ? ` without ${without.join(" and ")}` : ""}` : s.tag === "Blowout" ? far("win") : `Closer than expected: ${N} by ${A}`, odd: s.big, hot: 0, gone: true };
+    return { text: !s.big ? "" : up ? `${s.tag}: ${N} won${without.length ? ` without ${without.join(" and ")}` : ""}` : s.tag === "Blowout" ? far("win") : `Closer than expected: ${N} by ${A}`, odd: s.big, hot: 0 };
   }
   const last = diff.at(-1)?.x ?? 0, e = margin ?? 0, fav = margin === null || Math.round(Math.abs(e)) < FAVORITE ? 0 : Math.sign(e);
-  if (diff.length < 2) return { text: "", odd: margin === null ? null : false, hot: 0, gone: false }; // just started, or no plays from ESPN
+  if (diff.length < 2) return { text: "", odd: margin === null ? null : false, hot: 0 }; // just started, or no plays from ESPN
   let up = false, rout = false, short = false, late = false, gone = false, back = 0, hi = 0, lo = 0, i = 0;
   const step = (x: number, y: number) => { const t = Math.min(1, x / FULL), a = Math.abs(y), keep = (on: boolean, [earn, stay]: number[], v: number) => v >= (on ? stay : earn);
     up = t >= QUARTER && !!fav && y * fav < 0 && keep(up, UPSET, -fav * (y + e * (1 - t)));
@@ -42,7 +42,7 @@ export function nowOf(g: G, diff: { x: number; y: number }[], margin: number | n
   const t = Math.min(1, last / FULL), hole = Math.max(0, m > 0 ? -lo : hi), most = m > 0 ? hi : -lo, half = t >= 0.5;
   const text = !m ? (t >= END ? "Tied late" : "Tied") : back ? `${N} came back from ${hole} down` : late ? `Close late: ${N} by ${A}` : up ? `Upset so far: ${N} by ${A}` : rout ? far("lead") : short ? `Closer than expected: ${N} by ${A}`
     : most >= HOLE && A <= 7 ? `${T} cut ${an(most)} ${most}-point hole to ${A}` : gone || A >= 15 ? (half ? `${N} running away with it` : `${N} off to a huge start`) : A <= 5 ? `Close: ${N} by ${A}` : `${N} by ${A}`;
-  return { text, odd: margin === null ? null : up || rout || short || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0, gone };
+  return { text, odd: margin === null ? null : up || rout || short || !!back, hot: late || (t >= END && !m) ? 2 : (up || back) && !gone ? 1 : 0 };
 }
 
 /** What a row needs to be placed. `want` = `lit` in src/gamelist.ts: what was tapped, or our pick when nobody has. `held` = tapped during this visit while it was on: true stays under Watch, false stays out of it. */
@@ -50,10 +50,14 @@ export interface Placed<T> { g: T; now: Now | null; want: boolean; held?: boolea
 export interface Groups<T> { live: Placed<T>[]; later: Placed<T>[]; odd: Placed<T>[]; usual: Placed<T>[]; /** no saved margin to judge by */ rest: Placed<T>[]; also: Placed<T>[] }
 /** A game nobody asked for is offered only if it is worth it by itself; one close at the end always is. At most this many at once. */
 const WORTH = 35, OFFERS = 2;
-/** What to watch, what is unexpected, and the rest: every game in exactly one group. In each, games on now come before finished ones, in tip order. */
+/**
+ * What to watch, what is unexpected, and the rest: every game in exactly one group. In each, games on now come before finished ones, in tip order.
+ * Our pick stays under Watch until it is over, a blowout too. It used to leave at an 18-point lead, and on Dec 29 2026 that took both of our picks that were on (Spurs-Grizzlies, Heat-Mavs) down among the rest
+ * minutes before Daston opened the page, scrolled for exactly those two and marked them by hand: "Why weren't the active games that I wanted to watch at the top already".
+ */
 export function groupsOf<T extends Pick<LiveGame, "id" | "state" | "start">>(all: Placed<T>[]): Groups<T> {
   const l = [...all].sort((a, b) => a.g.start.localeCompare(b.g.start) || a.g.id.localeCompare(b.g.id)), on = l.filter((x) => x.g.state === "in"), pre = l.filter((x) => x.g.state === "pre");
-  const mine = on.filter((x) => x.held ?? (x.yes || (x.want && !x.dark && !x.now?.gone)));
+  const mine = on.filter((x) => x.held ?? (x.yes || (x.want && !x.dark)));
   const offers = on.filter((x) => !mine.includes(x) && x.held !== false && !x.no && !x.dark && (x.now?.hot === 2 || (x.now?.hot === 1 && x.score >= WORTH))).sort((a, b) => b.now!.hot - a.now!.hot || b.score - a.score).slice(0, OFFERS);
   const live = on.filter((x) => mine.includes(x) || offers.includes(x)), left = [...on.filter((x) => !live.includes(x)), ...l.filter((x) => x.g.state === "post")], is = (v: boolean | null) => left.filter((x) => (x.now?.odd ?? null) === v);
   return { live, later: pre.filter((x) => x.want), odd: is(true), usual: is(false), rest: is(null), also: pre.filter((x) => !x.want) };
