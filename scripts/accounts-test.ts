@@ -110,6 +110,10 @@ async function main() {
     ok((await go(env, "/account/delete", j, { method: "POST" })).status === 303 && (await personById(env, id))?.name === "" && !(await friendOf(req("/", j), env)), "which erases them and signs them out"); }
   { const w = (await enter(env, { provider: "google", sub: "race", name: "Race" }, null))!; await block(env, w.id); await erase(env, w.id); ok((await enter(env, { provider: "google", sub: "race", name: "Race" }, await makeLink(env, "daston", 1)))?.state === "blocked", "taking a request back in the moment of being removed doesn't open the way back in"); }
   let threw = false; await erase(env, "daston").catch(() => { threw = true; }); ok(threw, "one of the two can't be erased this way");
+  // ---- Sign in in the top corner ----
+  { const n = async (p: string, j: Record<string, string> = {}) => ((await (await go(env, p, j)).text()).match(/class="cin"/g) ?? []).length, w = { ...v1 }, f = { ...v1 }; await signIn(w, "Corner Waits");
+    const at = await Promise.all(["/", "/news", "/stats", "/ask", "/api/live/board"].map((p) => n(p, { ...v1, seen: "1" }))); ok(at.join() === "1,1,1,1,1", "someone signed out finds Sign in once on each main page, and it stays when home renews itself", at);
+    ok(!(await n("/", w)) && !(await n("/api/live/board", w)) && !(await n("/privacy", f)), "someone who has signed in doesn't, nor does a page with a back arrow"); }
   // ---- the switch ----
   await env.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'accounts'").run(); ok((await go(env, path, v1)).status === 404 && (await (await go(env, "/login", v1)).text()).includes('name="pw"') && (await go(env, "/auth/google", v1, { method: "POST", body: "{}" })).status === 404, "switched off: no links, no Google, the old sign-in page"); ok((await chat(v1, "203.0.113.77")).status !== 403, "and asking is open again");
 

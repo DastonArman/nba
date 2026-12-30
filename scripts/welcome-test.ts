@@ -4,7 +4,7 @@ import { askPage } from "../src/chatui";
 import { askPoster, friendAnswers, type FriendAnswer } from "../src/friendask";
 import { experts, faceFor, friendTick, nextAsk, talkAsks, noteOf, readShort, type Man } from "../src/friendfill";
 import { ratingsFrom } from "../src/answerpack";
-import { nav, page } from "../src/ui";
+import { CORNER, nav, page } from "../src/ui";
 import { FEWEST, postersOf, readWelcome, sawWelcome, welcomeHtml, withWelcome, WELCOME_JS } from "../src/welcome";
 import { doneFixture, welcomeFixture } from "./welcome-fixture";
 let n = 0, bad = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
@@ -37,7 +37,8 @@ const by = (f = welcomeFixture()) => { const l = postersOf(f); return { l, get: 
   const home = () => page("Games", `${nav("games")}<p>home</p>`, { script: "let a=1;" }), h = await (await withWelcome(home(), posters)).text(), plain = await home().text();
   ok(h.includes(WELCOME_JS) && h.indexOf('id="wel"') < h.indexOf("</main>") && (h.match(/<script/g) ?? []).length === (plain.match(/<script/g) ?? []).length && h.includes("let a=1;"), "it joins the page's own script, so the page's rules stay as they are");
 
-  { const j = welcomeHtml(posters, true); ok(j.includes("Daston invited you to") && j.includes("data-si>Sign in<") && j.includes("data-in>") && !welcomeHtml(posters).includes("data-join"), "an invite brings his name and a small Sign in"); }
+  { const j = welcomeHtml(posters, true); ok(j.includes("Daston invited you to") && j.includes(CORNER) && j.includes("data-in>") && !welcomeHtml(posters).includes("data-join"), "an invite brings his name and a small Sign in");
+    ok(!welcomeHtml(posters).includes(CORNER) && welcomeHtml(posters, false, true).includes(CORNER) && !welcomeHtml(posters, false, true).includes("data-join"), "once friends have accounts, the plain welcome has it too"); }
   /* ---- finished answers on Ask ---- */
   const a = (run: number, day: string): FriendAnswer => ({ run, day, q: `Q${run}?`, a: "A", takes: [{ name: "A Host", says: "x" }], note: "", pid: null, team: "10" }); set("chat_share", "public"); set("ask_friends", "on"); put("ask:friends", [a(1, "2026-12-10"), a(2, "2026-12-27"), a(3, "2026-12-29")]);
   const l = await friendAnswers(env, now); ok(l.map((x) => x.run).join() === "3,2" && l.every((x) => /^\/s\/\d+-[0-9a-f]{32}$/.test(x.href)), "newest first, a week at most, each with its public link", l);

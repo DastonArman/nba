@@ -86,7 +86,7 @@ import { bestTick } from "./bestfive";
 import { faceTick } from "./facegaps";
 import { starsTick } from "./stars";
 import { askFacts, askTick } from "./askstart";
-import { welcomeTick } from "./welcome";
+import { SEEN, welcomeTick } from "./welcome";
 import { friendTick } from "./friendfill";
 import { build, emptyPage, loginPage, nav } from "./ui";
 import { FONT_PATH, fontFile } from "./font";
@@ -299,7 +299,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
       const open = await visitorsOpen(env, url), face = await faceButton(req, env, url);
       return open && (await accountsOn(env)) ? signInPage({ pw: true, err, who: uid, face }) : loginPage(err, open, face);
     }
-    if (url.pathname === "/logout") return new Response(null, { status: 302, headers: [["location", "/"], ...set(await endSession(req, env))] });
+    if (url.pathname === "/logout") return new Response(null, { status: 302, headers: [["location", "/login"], ...set([...(await endSession(req, env)), SEEN])] }); // the way back in is right there, and the welcome is for someone new
 
     if (url.pathname.startsWith("/s/")) { // the one page that opens without a login: a single shared answer (src/share.ts)
       const pic = url.pathname.endsWith(".png"), r = await sharedRun(env, pic ? url.pathname.slice(0, -4) : url.pathname);

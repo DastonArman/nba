@@ -77,6 +77,8 @@ export const nav = (on: "games" | "news" | "stats" | "ask" | "none") => {
   return `<div class="nav"><nav class="tabs" aria-label="Pages">${tab("/", on === "games", ICON.games, "Games")}${tab("/news", on === "news", ICON.news, "News")}${tab("/stats", on === "stats", ICON.stats, "Stats")}${tab("/ask", on === "ask", ICON.ans, "Ask")}</nav></div>`;
 };
 
+/** "Sign in" in the top corner (his pick, Dec 30 2026, after "just finding the sign in button was weird"): on Games, News, Stats, Ask and the welcome, for someone signed out. On Games it stands where the date was, which the row of days shows anyway. The same tap everywhere: the card, or the Face ID page on a phone that has used Face ID here (`faced` in src/signin.ts, which puts it on the pages). Without a script it is a plain link. */
+export const CORNER = `<a class="cin" href="/login">Sign in</a>`;
 /** The slide-up card, one per page, outside anything that refreshes itself. Any button with data-sheet opens the <template> right after it. */
 const SHEET = `{const s=document.getElementById("sheet"),body=s.lastElementChild;let y=null,bye=0;
 // it slides away first and closes after: an iPhone takes a closed dialog off the screen at once, whatever the styles say
