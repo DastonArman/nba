@@ -40,7 +40,7 @@ const main = async () => {
 
   // ---- what an app reads first ----
   { const m = (await (await go("/.well-known/oauth-authorization-server")).json()) as any, p = (await (await go("/.well-known/oauth-protected-resource")).json()) as any;
-    ok(m.issuer === B && m.authorization_endpoint === `${B}/oauth/authorize` && m.token_endpoint === `${B}/oauth/token` && m.registration_endpoint === `${B}/oauth/register` && m.code_challenge_methods_supported.join() === "S256", "the same addresses as before", m); ok(p.resource === `${B}/mcp` && p.authorization_servers[0] === B, "and the same library"); }
+    ok(m.issuer === B && m.authorization_endpoint === `${B}/oauth/authorize` && m.token_endpoint === `${B}/oauth/token` && m.registration_endpoint === `${B}/oauth/register` && m.code_challenge_methods_supported.join() === "S256" && m.token_endpoint_auth_methods_supported.join() === "none", "the same addresses as before", m); ok(p.resource === `${B}/mcp` && p.authorization_servers[0] === B, "and the same library"); }
 
   // ---- registering ----
   for (const u of [["https://evil.example/cb"], [CB, "https://evil.example/cb"], ["https://claude.ai.evil.example/api/mcp/auth_callback"], ["http://10.0.0.1/cb"], ["javascript:alert(1)"], [], [CB, CB, CB, CB, CB, CB]]) ok((await reg({ redirect_uris: u })).s === 400, "an app may only send people to Claude or their own computer", u);

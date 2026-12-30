@@ -42,7 +42,10 @@ export async function theirs(req: Request, env: Env, ctx: ExecutionContext | und
   const url = new URL(req.url);
   // an app that leaves out how it signs in means "none" here: we have never given out secrets, and the standard's default is one
   if (url.pathname === "/oauth/register") { const b = (await req.json().catch(() => null)) as Record<string, unknown> | null; req = new Request(req.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b && typeof b === "object" && !Array.isArray(b) ? { ...b, token_endpoint_auth_method: b.token_endpoint_auth_method ?? "none", client_name: String(b.client_name ?? "MCP client").slice(0, 80) } : {}) }); }
-  return (await server(url.origin, allowed)).fetch(req, env, ctx ?? ({ waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext));
+  const r = await (await server(url.origin, allowed)).fetch(req, env, ctx ?? ({ waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext));
+  if (!url.pathname.startsWith("/.well-known/") || !r.ok) return r;
+  const h = new Headers(r.headers); h.delete("content-length"); // the library also offers secrets, which registering here refuses: an app that picked one from the list would be turned away
+  return new Response(JSON.stringify({ ...((await r.json()) as object), token_endpoint_auth_methods_supported: ["none"] }), { status: r.status, headers: h });
 }
 
 /** An app that registered with our own code keeps its id, so connecting it again just works. Goes when that code does. */
