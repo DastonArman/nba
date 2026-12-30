@@ -58,9 +58,9 @@ export function matchGame(p: Post, paras: string[], games: Game[]): Game | null 
 
 const SAID = "(?:said|says|added|explained|admitted|continued|noted|told|joked|stated)";
 const STOP = new Set(["he", "she", "they", "the"]);
-/** Pull quotes out with who said them. A name must come from the post's own tags or text; "he said" carries on from the last speaker. No name found = speaker null. */
-export function extractQuotes(p: Post, paras: string[], g: Game, playerTeam: Map<string, string>): Quote[] {
-  const teams = [g.home, g.away], all = paras.join(" ");
+/** Pull quotes out with who said them. Without a game (a player answering a former team, say) no one is given a team from it. A name must come from the post's own tags or text; "he said" carries on from the last speaker. No name found = speaker null. */
+export function extractQuotes(p: Post, paras: string[], g: Game | null, playerTeam: Map<string, string>): Quote[] {
+  const teams = g ? [g.home, g.away] : [], all = paras.join(" ");
   const people = p.tags.filter(t => /\s/.test(t) && !teams.some(x => isTeam(t, x)) && all.includes(t.split(" ").pop()!));
   const caps = [...(p.title + ". " + all).matchAll(/\b([A-Z][\w’'.-]+(?: [A-Z][\w’'.-]+)+)/g)].map(m => m[1].replace(/[’']s$/, "").replace(/[.]$/, ""));
   const full = (last: string) => {
@@ -129,7 +129,9 @@ export async function fillQuotes(env: { DB: D1Database }, getText: (u: string) =
       if (out.opened++) await new Promise(r => setTimeout(r, gapMs));
       const paras = paragraphs(await getText(p.url)), g = matchGame(p, paras, games);
       event = g?.event_id ?? null;
-      if (!g) status = "no_game";
+      if (!g) { // not about one game: its players' words are kept for News (Durant answering former Cavaliers, Dec 24 2026, was read and thrown away), and nothing that reads quotes by game sees them
+        status = "no_game"; quotes = extractQuotes(p, paras, null, playerTeam).filter((q) => q.role === "player"); if (!quotes.length) quotes = null;
+      }
       else {
         quotes = extractQuotes(p, paras, g, playerTeam);
         const box = (await db.prepare(`SELECT p.team_espn_id team, r.vals FROM stat_rows r JOIN players p ON p.player_id=r.entity_id
