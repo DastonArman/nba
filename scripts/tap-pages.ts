@@ -64,7 +64,9 @@ const PLAN: Record<string, Ask[]> = {
   jazz: [{ k: "men", side: "away", men: [{ id: "4873138", name: "Ace Bailey", avg: 14.7, went: 18.7 }], lead: false, out: { name: "Darryn Peterson", avg: 15.6 }, n: 3 }, { k: "or-", side: "away", r: [25, 4] }, { k: "to+", side: "home", r: [7, 28] }],
   spurs: [{ k: "to+", side: "away", r: [3, 26] }],
 };
-const game = (g: typeof done, pre: Before | string = "", box = "", plan = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre, null, box, null, plan, normsNow)}</div>`, { css: LIVE_CSS + READ_CSS + HURT_CARD_CSS + COST_CSS + STEP_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
+/** player_id by ESPN id for the two games, read from the stats database Dec 30 2026. */
+const FACES: Record<string, number> = {"6440":468,"6578":460,"6585":347,"2528426":344,"3062679":348,"3064560":471,"3102530":507,"3133602":506,"3134916":472,"3136195":354,"3147657":342,"3934672":343,"3934719":341,"4065663":508,"4066336":505,"4277869":340,"4277919":496,"4277961":504,"4395630":475,"4397077":502,"4432174":511,"4432808":355,"4433225":350,"4433627":500,"4592479":464,"4683730":339,"4683766":498,"4684793":499,"4713010":470,"4845367":463,"4873138":495,"4897943":349,"5037871":467,"5061568":462,"5104157":476,"5105809":474,"5105839":510,"5107968":466,"5211983":345};
+const game = (g: typeof done, pre: Before | string = "", box = "", plan = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre, null, box, null, plan, normsNow, FACES)}</div>`, { css: LIVE_CSS + READ_CSS + HURT_CARD_CSS + COST_CSS + STEP_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 const duos = JSON.parse(fs.readFileSync("scripts/fixtures/pairs-dec28.json", "utf8")), TEAM_ID: Record<string, string> = { SA: "24", MEM: "29", GS: "9", PHX: "21", BOS: "2", MIN: "16" };
 // two games before tip, with what the missing players cost: the league as it was on Dec 28 2026
 const league = JSON.parse(fs.readFileSync("scripts/fixtures/teams-now-dec28.json", "utf8")); for (const t of league.teams) for (const m of t.men) m.what = whatHurts(m.c);

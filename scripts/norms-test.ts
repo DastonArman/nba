@@ -26,7 +26,7 @@ const plain = (h: string) => h.replace(/<template>.*?<\/template>/gs, ""), color
   // on the page
   const h = renderGame(live, "", null, "", null, "", N), early = renderGame({ ...live, period: 2, clock: "3:00" }, "", null, "", null, "", N), none = renderGame(live);
   ok(colored(h) > 4 && !colored(early) && !colored(none), "colors from halftime on, and none when the season isn't known", [colored(h), colored(early), colored(none)]);
-  ok(/>unusually <\/u>good/.test(h) && !/unusually/.test(early) && early.includes("Points from each kind of shot") && !/unusually/.test(none), "the line that says what the colors mean is there only with them");
+  ok(/>unusually <\/u>good/.test(h) && !/unusually/.test(early) && !/unusually/.test(none), "the line that says what the colors mean is there only with them");
   const rows = (x: string) => [...plain(x).matchAll(/<th scope="row">(.*?)<\/th>/gs)].map((m) => m[1].replace(/<[^>]+>/g, "")).join(), bold = (x: string) => (x.match(/<td class="up">/g) ?? []).length; ok(rows(h) === rows(none) && bold(h) === bold(none), "rows keep their places and the better team stays bold");
   ok(/In a usual NBA game this season: 36\./.test(h) && /In a usual NBA game this season: 27%\./.test(h) && !/usual NBA game/.test(none), "a tap on a stat says what is usual"); ok(!/NaN|undefined|null/.test(h + renderGame(done, "", null, "", null, "", N)), "no holes");
   ok(!/undefined|NaN/.test(renderGame({ ...live, points: null, second: null, how: null }, "", null, "", null, "", N)), "a game without spots still has a page");

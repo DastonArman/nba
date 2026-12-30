@@ -12,7 +12,6 @@
  */
 import type { ModelBase } from "./luckmodel";
 import { nick } from "./rows";
-import { esc, opens, typo } from "./ui";
 
 export type HA = "home" | "away";
 export interface WhySide { id: string; abbr: string; name: string; short: string; score: number }
@@ -25,7 +24,7 @@ export interface WhyBase { players: Map<string, PlayerBase>; teams: Map<string, 
 export const LEAGUE_DEFAULT: LeagueBase = { three: 0.36, rim: 0.66, mid: 0.43, ft: 0.78 };
 
 type F = "threes" | "twos" | "mix" | "oreb" | "to" | "ftall";
-export interface WhyRow { /** a man far above his usual (`farAbove`) */ far?: boolean; side: HA; tag: string; /** what happened, in a sentence: the row on the page opens with it (his pick "Yes, say what happened", Dec 29 2026) */ say?: string; /** the numbers behind it, smaller under it: its own team first */ nums?: string; /** both teams' numbers in one line, for the slide-up card, chat and the writers */ fact: string; sub: string; call?: string; pts: number; key: string; f?: F; /** a big game by one player: how far past the bar he is (1 = just there) */ big?: number }
+export interface WhyRow { /** a man far above his usual (`farAbove`) */ far?: boolean; side: HA; tag: string; /** what happened, in a sentence: the row on the page opens with it (his pick "Yes, say what happened", Dec 29 2026) */ say?: string; /** the one number behind it, on the right, and what it counts, always printed with it (his words, Dec 29 2026: "You have to say what a number is") */ num?: string; unit?: string; /** the gray line under what happened: the other team's number, or his usual */ under?: string; /** whose number it is, when it is a team's: the jersey beside the row */ of?: HA; /** the stat whose color it takes when it is unusual for an NBA game (src/norms.ts), and whether the row says it is good */ norm?: { k: "three" | "rim" | "rest" | "twos" | "ft" | "to" | "orb"; good: boolean }; /** both teams' numbers in one line, for the slide-up card, chat and the writers */ fact: string; sub: string; call?: string; pts: number; key: string; f?: F; /** a big game by one player: how far past the bar he is (1 = just there) */ big?: number }
 export interface SwingLabel { x: number; text: string; side: HA }
 /** `side` = who the lead belongs to (null = tied). `mid` goes after "leads by 5"; `took` replaces "leads by" when the lead is minutes old. */
 export interface Moved { side: HA | null; mid: string; took?: "took" | "retook" }
@@ -313,13 +312,15 @@ export function explain(g: WhyInput): Why | null {
     const c = pc(s.m / s.a), r = rate(base, id, "three");
     return `${c}% on ${s.a} threes this season${r >= 0.4 ? ", so less of a fluke for him" : s.a < 80 ? ", a small sample" : ""}.`;
   };
-  /** What the rows on the page say. A team is its nickname here, as on every table, and always takes a plural verb. */
-  const T = { home: `The ${nick(g.home)}`, away: `The ${nick(g.away)}` }, t2 = (now: string, then: string) => (live ? now : then), of = (x: ShotBase) => `${x.m} of ${x.a}`;
+  /** What the rows on the page say. A team is its nickname here, as on every table, without "the" (one line beside a face and a number), and always takes a plural verb. */
+  const T = { home: nick(g.home), away: nick(g.away) }, t2 = (now: string, then: string) => (live ? now : then), of = (x: ShotBase) => `${x.m} of ${x.a}`;
   /** Shots that explain a lead: the team furthest from what its shooters usually make is the one to name, and the words follow how far. `hs` and `ho` are points above usual for the team it helps and for the other one. */
-  const shots = (s: HA, hs: number, ho: number, A: ShotBase, B: ShotBase, w: { hot: string; cold: string; worst?: string; what: string }) => {
+  /** What a shooting number counts, under it, and the same in a sentence. */
+  const ON = { three: { unit: "threes", at: "from three" }, rim: { unit: "at the rim", at: "at the rim" }, rest: { unit: "mid-range", at: "from mid-range" }, twos: { unit: "twos", at: "on twos" }, ft: { unit: "free throws", at: "at the line" } };
+  const shots = (s: HA, hs: number, ho: number, A: ShotBase, B: ShotBase, w: { hot: string; cold: string; worst?: string; what: string }, k: keyof typeof ON) => {
     const o = other(s), good = hs >= -ho, x = good ? s : o, big = Math.abs(good ? hs : ho) >= 4, [a, b] = good ? [A, B] : [B, A];
     const say = big ? `${T[x]} ${good ? w.hot : w.worst && a.a >= 8 && a.m / a.a < 0.25 ? w.worst : w.cold}` : `${T[x]}${/s$/.test(T[x]) ? "'" : "'s"} ${w.what} ${good ? t2("are falling", "were falling") : t2("aren't falling", "weren't falling")}`;
-    return { say, nums: `${of(a)}. ${T[other(x)]} ${t2("are", "went")} ${of(b)}.` };
+    return { say, num: of(a), unit: ON[k].unit, under: `${T[other(x)]} ${t2("are", "went")} ${of(b)} ${ON[k].at}`, of: x, norm: { k, good } };
   };
   const N = { home: W.home.n.replace(/^the /, ""), away: W.away.n.replace(/^the /, "") };
   const expZ = (s: HA, z: Zone) => [...box.players].reduce((n, [id, p]) => (p.side === s ? n + p[z].a * rate(base, id, z) : n), 0);
@@ -327,13 +328,13 @@ export function explain(g: WhyInput): Why | null {
   // threes, one shooter at a time
   for (const s of ["home", "away"] as HA[]) for (const x of resid3.filter((x) => x.p.side === s && Math.abs(x.d) >= (frac < 0.3 ? 3 : 4) && (x.d > 0 ? x.p.three.m >= 3 : x.p.three.a >= 5)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2)) {
     const { m, a } = x.p.three, hot = x.d > 0;
-    push({ side: hot ? s : other(s), tag: "Shooting", f: "threes", key: `p3:${x.id}`, pts: Math.abs(x.d), say: hot ? `${nm(x.id)} ${t2("is", "was")} hot from three` : `${nm(x.id)} ${t2("can't", "couldn't")} hit a three`, nums: `${m} of ${a} from three${hot ? `, ${x.p.pts} points` : ""}.`, fact: `${nm(x.id)} ${hot ? `${x.p.pts} pts, ` : ""}${m} of ${a} from three.`, sub: line3(x.id), call: callFor(x.id) });
+    push({ side: hot ? s : other(s), tag: "Shooting", f: "threes", key: `p3:${x.id}`, pts: Math.abs(x.d), say: hot ? `${nm(x.id)} ${t2("is", "was")} hot from three` : `${nm(x.id)} ${t2("can't", "couldn't")} hit a three`, num: `${m} of ${a}`, unit: "threes", under: `${x.p.pts} points`, fact: `${nm(x.id)} ${hot ? `${x.p.pts} pts, ` : ""}${m} of ${a} from three.`, sub: line3(x.id), call: callFor(x.id) });
   }
   // a high-volume scorer missing everything: his whole night, not just the threes
   for (const [id, p] of box.players) {
     const m = p.three.m + p.rim.m + p.mid.m, a = p.three.a + p.rim.a + p.mid.a, d = residAll(id, p); if (a < 10 || d > -7) continue;
     const ex = rows.findIndex((r) => r.key === `p3:${id}`), was = ex >= 0 ? rows[ex].call : undefined, call = was === "warmed up late" ? undefined : was, d3 = 3 * (p.three.m - p.three.a * rate(base, id, "three")); if (ex >= 0) rows.splice(ex, 1);
-    push({ side: other(p.side), tag: "Shooting", f: d3 < d / 2 ? "threes" : "twos", key: `cold:${id}`, pts: -d, say: `${nm(id)} ${t2("can't", "couldn't")} find his shot`, nums: `${m} of ${a} from the floor.`, fact: `${nm(id)} ${m} of ${a} from the floor.`, sub: p.ft.m >= 8 ? `${p.ft.m} of ${p.ft.a} at the line is how he has ${p.pts}.` : `That cost ${W[p.side].n} about ${Math.round(-d)} points compared with ${poss({ n: nm(id) })} usual shooting.`, call });
+    push({ side: other(p.side), tag: "Shooting", f: d3 < d / 2 ? "threes" : "twos", key: `cold:${id}`, pts: -d, say: `${nm(id)} ${t2("can't", "couldn't")} find his shot`, num: `${m} of ${a}`, unit: "shooting", under: `${p.pts} points${(base.players.get(id)?.gp ?? 0) >= 5 ? `, ${besideUsual(base.players.get(id)!.ppg, Math.min(1, frac), !live)}` : ""}`, fact: `${nm(id)} ${m} of ${a} from the floor.`, sub: p.ft.m >= 8 ? `${p.ft.m} of ${p.ft.a} at the line is how he has ${p.pts}.` : `That cost ${W[p.side].n} about ${Math.round(-d)} points compared with ${poss({ n: nm(id) })} usual shooting.`, call });
   }
   // threes, both teams side by side: always a candidate, because a headline that credits the threes must show them
   const luck = luckLine(g);
@@ -341,7 +342,7 @@ export function explain(g: WhyInput): Why | null {
   const share = (s: HA, ...zs: Zone[]) => { const of = (x: HA) => zs.reduce((n, z) => ({ m: n.m + box.teams[x][z].m, a: n.a + box.teams[x][z].a }), { m: 0, a: 0 }), A = of(s), B = of(other(s)); if (!A.a || !B.a) return ""; return `${pc(A.m / A.a)}% against ${pc(B.m / B.a)}%. About ${pc(zs.reduce((n, z) => n + expZ("home", z) + expZ("away", z), 0) / (A.a + B.a))}% is usual for these shooters.`; };
   const t3 = threesSeen(parts.threes, margin, (s) => box.teams[s].three, (s) => 3 * (box.teams[s].three.m - expZ(s, "three")));
   { const v = parts.threes, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s].three, B = box.teams[o].three;
-    if (t3.pts >= 2 && A.a + B.a >= 3) push({ side: s, tag: "Threes", f: "threes", key: "threes", pts: t3.pts, ...(t3.alike && !(B.a >= 8 && B.m / B.a < 0.25) ? { say: `${T[s]} ${t2("are shooting", "shot")} better from three`, nums: `${of(A)}. ${T[o]} ${t2("are", "went")} ${of(B)}.` } : shots(s, 3 * (A.m - expZ(s, "three")), 3 * (B.m - expZ(o, "three")), A, B, { hot: t2("are hot from three", "were hot from three"), cold: t2("are cold from three", "were cold from three"), worst: t2("can't hit a three", "couldn't hit a three"), what: "threes" })), fact: `${N[s]} ${A.m} of ${A.a} from three, ${N[o]} ${B.m} of ${B.a}.`, sub: luck, call: callable && !t3.alike && t3.pts >= 4 ? "likely to even out" : undefined }); }
+    if (t3.pts >= 2 && A.a + B.a >= 3) push({ side: s, tag: "Threes", f: "threes", key: "threes", pts: t3.pts, ...(t3.alike && !(B.a >= 8 && B.m / B.a < 0.25) ? { say: `${T[s]} ${t2("are shooting", "shot")} better from three`, num: of(A), unit: "threes", under: `${T[o]} ${t2("are", "went")} ${of(B)} from three`, of: s, norm: { k: "three" as const, good: true } } : shots(s, 3 * (A.m - expZ(s, "three")), 3 * (B.m - expZ(o, "three")), A, B, { hot: t2("are hot from three", "were hot from three"), cold: t2("are cold from three", "were cold from three"), worst: t2("can't hit a three", "couldn't hit a three"), what: "threes" }, "three")), fact: `${N[s]} ${A.m} of ${A.a} from three, ${N[o]} ${B.m} of ${B.a}.`, sub: luck, call: callable && !t3.alike && t3.pts >= 4 ? "likely to even out" : undefined }); }
   /* one row about threes: when the teams' line is there, the shooters go inside it instead of getting rows of their own (his ask). A player's big
      game keeps its row, which is about all his points. */
   const byTeam = rows.find((r) => r.key === "threes"), folded: WhyRow[] = [];
@@ -354,31 +355,31 @@ export function explain(g: WhyInput): Why | null {
   for (const z of ["rim", "mid"] as const) {
     const dh = 2 * (box.teams.home[z].m - expZ("home", z)), da = 2 * (box.teams.away[z].m - expZ("away", z)), v = dh - da, s: HA = v > 0 ? "home" : "away", o = other(s), A = box.teams[s][z], B = box.teams[o][z];
     const size = Math.min(Math.abs(v) * 0.95, seenGap(A, B, 2)); if (size < 2.85 || A.a + B.a < 6) continue;
-    push({ side: s, tag: z === "rim" ? "Finishing" : "Shooting", f: "twos", key: z, pts: size, ...shots(s, s === "home" ? dh : da, s === "home" ? da : dh, A, B, z === "rim" ? { hot: t2("score at the rim", "scored at the rim"), cold: t2("keep missing at the rim", "kept missing at the rim"), what: "shots at the rim" } : { hot: t2("make their mid-range shots", "made their mid-range shots"), cold: t2("keep missing from mid-range", "kept missing from mid-range"), what: "mid-range shots" }), fact: `${N[s]} ${A.m} of ${A.a} ${z === "rim" ? "at the rim" : "from mid-range"}, ${N[o]} ${B.m} of ${B.a}.`, sub: share(s, z) });
+    push({ side: s, tag: z === "rim" ? "Finishing" : "Shooting", f: "twos", key: z, pts: size, ...shots(s, s === "home" ? dh : da, s === "home" ? da : dh, A, B, z === "rim" ? { hot: t2("score at the rim", "scored at the rim"), cold: t2("keep missing at the rim", "kept missing at the rim"), what: "shots at the rim" } : { hot: t2("hit from mid-range", "hit from mid-range"), cold: t2("keep missing from mid-range", "kept missing from mid-range"), what: "mid-range shots" }, z === "rim" ? "rim" : "rest"), fact: `${N[s]} ${A.m} of ${A.a} ${z === "rim" ? "at the rim" : "from mid-range"}, ${N[o]} ${B.m} of ${B.a}.`, sub: share(s, z) });
   }
 
   const twoOf = (x: HA): ShotBase => { const t = box.teams[x]; return { m: t.rim.m + t.mid.m, a: t.rim.a + t.mid.a }; }, up2: HA = parts.twos > 0 ? "home" : "away", twos = Math.sign(parts.twos) * Math.min(Math.abs(parts.twos), seenGap(twoOf(up2), twoOf(other(up2)), 2)); // like the threes, never more than a fan can see
   { // a small edge at the rim plus a small one from mid-range: show the twos as one line
     const v = twos, s: HA = v > 0 ? "home" : "away", o = other(s), two = (x: HA) => of(twoOf(x)), above2 = (x: HA) => 2 * (twoOf(x).m - expZ(x, "rim") - expZ(x, "mid"));
     if (Math.abs(v) >= 3 && !rows.some((r) => teamRow(r) && r.f === "twos" && r.side === s && r.pts >= 3)) for (let i = rows.length; i--; ) if (rows[i].key === "rim" || rows[i].key === "mid") rows.splice(i, 1);
-    if (Math.abs(v) >= 3 && !rows.some((r) => teamRow(r) && r.f === "twos" && r.side === s)) push({ side: s, tag: "Shooting", f: "twos", key: "twos", pts: Math.abs(v), ...shots(s, above2(s), above2(o), twoOf(s), twoOf(o), { hot: t2("make their twos", "made their twos"), cold: t2("keep missing their twos", "kept missing their twos"), what: "twos" }), fact: `${N[s]} ${two(s)} on twos, ${N[o]} ${two(o)}.`, sub: share(s, "rim", "mid") });
+    if (Math.abs(v) >= 3 && !rows.some((r) => teamRow(r) && r.f === "twos" && r.side === s)) push({ side: s, tag: "Shooting", f: "twos", key: "twos", pts: Math.abs(v), ...shots(s, above2(s), above2(o), twoOf(s), twoOf(o), { hot: t2("make their twos", "made their twos"), cold: t2("keep missing their twos", "kept missing their twos"), what: "twos" }, "twos"), fact: `${N[s]} ${two(s)} on twos, ${N[o]} ${two(o)}.`, sub: share(s, "rim", "mid") });
   }
 
   /* turnovers, offensive glass, free throws, shot mix */
-  const team = (k: "to" | "oreb" | "ft" | "mix", mk: (s: HA, o: HA) => Pick<WhyRow, "say" | "nums" | "fact" | "sub" | "tag"> | null) => { const v = parts[k]; const s: HA = v > 0 ? "home" : "away", r = mk(s, other(s)); if (r) push({ side: s, key: k, f: k === "ft" ? "ftall" : k, pts: Math.abs(v), ...r }); };
+  const team = (k: "to" | "oreb" | "ft" | "mix", mk: (s: HA, o: HA) => Pick<WhyRow, "say" | "num" | "under" | "of" | "norm" | "fact" | "sub" | "tag"> | null) => { const v = parts[k]; const s: HA = v > 0 ? "home" : "away", r = mk(s, other(s)); if (r) push({ side: s, key: k, f: k === "ft" ? "ftall" : k, pts: Math.abs(v), ...r }); };
   /** Only when it backs the row up: "8 of 9 at the line, usually about 13" argues against its own row. */
   const vsUsual = (s: HA, k: "to" | "fta", n: number) => { const u = usual(s, k); return u == null || n - u < Math.max(1.5, 0.15 * u) ? "" : ` ${cap(W[s].n)} usually ${has(W[s], "has", "have")} about ${Math.round(u)} ${byNow}.`; };
   // the count favors one side but the points don't: say both instead of letting them contradict
   const points = (s: HA, o: HA, x: Record<HA, number>, what: string) => { const t = `${g[s].abbr} ${x[s]}, ${g[o].abbr} ${x[o]}`; return x[s] < x[o] ? `But ${what} say otherwise: ${t}.` : `${cap(what)}: ${t}.`; };
   team("to", (s, o) => { const a = box.teams[o].to, b = box.teams[s].to; if (a - b < 2) return null;
-    return { tag: "Turnovers", say: `${T[o]} ${a - b >= 5 ? t2("keep turning it over", "kept turning it over") : t2("turn it over more", "turned it over more")}`, nums: `${a} turnovers. ${T[s]} ${t2("have", "had")} ${b}.`, fact: `${N[o]} ${a} turnovers, ${N[s]} ${b}.`, sub: `${points(s, o, g.offTo ?? box.offTo, "points off turnovers")}${vsUsual(o, "to", a)}` }; });
+    return { tag: "Turnovers", say: `${T[o]} ${a - b >= 5 ? t2("keep turning it over", "kept turning it over") : t2("turn it over more", "turned it over more")}`, num: String(a), unit: "turnovers", under: `${T[s]} ${t2("have", "had")} ${b} turnover${b === 1 ? "" : "s"}`, of: o, norm: { k: "to", good: false }, fact: `${N[o]} ${a} turnovers, ${N[s]} ${b}.`, sub: `${points(s, o, g.offTo ?? box.offTo, "points off turnovers")}${vsUsual(o, "to", a)}` }; });
   team("oreb", (s, o) => { const a = box.teams[s].oreb, b = box.teams[o].oreb; if (a - b < 2) return null;
-    return { tag: "Rebounding", say: `${T[s]} ${t2("win", "won")} the offensive glass`, nums: `${a} offensive rebounds. ${T[o]} ${t2("have", "had")} ${b}.`, fact: `${N[s]} ${a} offensive rebounds, ${N[o]} ${b}.`, sub: `${points(s, o, box.second, "second-chance points")}` }; });
+    return { tag: "Rebounding", say: `${T[s]} ${t2("win", "won")} the offensive glass`, num: String(a), unit: "off. rebounds", under: `${T[o]} ${t2("have", "had")} ${b} off. rebound${b === 1 ? "" : "s"}`, of: s, norm: { k: "orb", good: true }, fact: `${N[s]} ${a} offensive rebounds, ${N[o]} ${b}.`, sub: `${points(s, o, box.second, "second-chance points")}` }; });
   /** Free throws in the same two cases the headline knows (`ftEdge`): they got there more, or one team made more of them. */
   const lineSay = (s: HA, a: ShotBase, b: ShotBase, trips: number) => {
     const o = other(s), miss = b.a > 0 && b.m / b.a < 0.65 && b.a - b.m >= 3, how = ftEdge(a, b, trips), x = /trips/.test(how) || !miss ? s : o, [p, q] = x === s ? [a, b] : [b, a];
     const say = /trips/.test(how) ? t2("get more free throws", "got more free throws") : miss ? t2("keep missing free throws", "kept missing free throws") : t2("make more of their free throws", "made more of their free throws");
-    return { say: `${T[x]} ${say}`, nums: `${of(p)}. ${T[other(x)]} ${t2("are", "went")} ${of(q)}.` };
+    return { say: `${T[x]} ${say}`, num: of(p), unit: "free throws", under: `${T[other(x)]} ${t2("are", "went")} ${of(q)} at the line`, of: x, norm: { k: "ft" as const, good: x === s } };
   };
   { // free throws: trips and makes together, since that is how anyone reads the line
     const v = parts.ft + parts.ftmake, s: HA = v > 0 ? "home" : "away", o = other(s), a = box.teams[s].ft, b = box.teams[o].ft;
@@ -389,10 +390,10 @@ export function explain(g: WhyInput): Why | null {
   team("mix", (s, o) => { const x = box.teams[s], y = box.teams[o], d3 = x.three.a - y.three.a, dr = x.rim.a - y.rim.a, dm = y.mid.a - x.mid.a;
     if (Math.max(dm, d3, dr) < 3) return null;
     const more = [dr >= 3 ? `at the rim (${x.rim.a} to ${y.rim.a})` : "", d3 >= 3 ? `from three (${x.three.a} to ${y.three.a})` : ""].filter(Boolean).join(" and ");
-    const mid = { say: `${T[o]} ${t2("settle", "settled")} for mid-range shots`, nums: `${y.mid.a} of them. ${T[s]} ${t2("have taken", "took")} ${x.mid.a}.` };
+    const mid = { say: `${T[o]} ${t2("settle", "settled")} for mid-range shots`, num: String(y.mid.a), unit: "mid-range", under: `${T[s]} ${t2("have taken", "took")} ${x.mid.a} mid-range shots`, of: o };
     if (dm >= Math.max(d3, dr, 4)) return { tag: "Shot selection", ...mid, fact: `${N[o]} ${y.mid.a} mid-range shots, ${N[s]} ${x.mid.a}.`, sub: more ? `${cap(W[s].n)} ${has(W[s], live ? "has" : "had", live ? "have" : "had")} more tries ${more}.` : "" };
     const by = dr >= d3 ? `${N[s]} ${x.rim.a} shots at the rim, ${N[o]} ${y.rim.a}.` : `${N[s]} ${x.three.a} threes taken, ${N[o]} ${y.three.a}.`;
-    const more2 = Math.max(d3, dr) < 3 ? mid : dr >= d3 ? { say: `${T[s]} ${t2("get", "got")} to the rim more`, nums: `${x.rim.a} shots there. ${T[o]} ${t2("have", "had")} ${y.rim.a}.` } : { say: `${T[s]} ${t2("take", "took")} more threes`, nums: `${x.three.a} tries. ${T[o]} ${t2("have", "had")} ${y.three.a}.` };
+    const more2 = Math.max(d3, dr) < 3 ? mid : dr >= d3 ? { say: `${T[s]} ${t2("get", "got")} to the rim more`, num: String(x.rim.a), unit: "rim shots", under: `${T[o]} ${t2("have", "had")} ${y.rim.a} shots there`, of: s } : { say: `${T[s]} ${t2("take", "took")} more threes`, num: String(x.three.a), unit: "threes taken", under: `${T[o]} ${t2("have taken", "took")} ${y.three.a} threes`, of: s };
     return { tag: "Shot selection", ...more2, fact: by, sub: dm >= 3 ? `${cap(W[o].n)} ${has(W[o], live ? "has" : "had", live ? "have" : "had")} more from mid-range (${y.mid.a} to ${x.mid.a}).` : "" }; });
 
   /* a big game by one player: well past his usual scoring for the minutes he has played, on good shooting. Minutes, not game time, because
@@ -412,15 +413,15 @@ export function explain(g: WhyInput): Why | null {
     const above = extra >= bar || far, sub = `He averages ${Math.round(b.ppg)}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
     const ex = rows.find((r) => r.key === `p3:${id}`);
     const lead1 = carries || (extra >= 1.5 * bar && p.pts >= carry - 4); if (far) must.add(id); const pts = Math.max(extra * 0.6, p.pts - 1.14 * (fg.a + 0.44 * p.ft.a)); if (lead1) head.push({ id, side: p.side, pts: p.pts });
-    if (ex && !byTeam) { ex.pts = Math.max(ex.pts, pts); ex.big = Math.max(0.1, extra / bar); ex.far = far; if (!ex.call) ex.sub = sub; continue; }
-    push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts, big: Math.max(0.1, extra / bar), far, say: above ? `${nm(id)} ${t2("is having", "had")} a big game` : `${nm(id)} ${t2("is carrying", "carried")} the scoring`, nums: Math.round(p.pts) >= Math.round(usualBy(b.ppg, now1)) + 3 ? `${p.pts} points, ${besideUsual(b.ppg, now1, !live)}.` : `${p.pts} points on ${of(fg)} shooting.${next(id, p.side) > 0.67 * p.pts ? "" : ` Nobody else on the ${nick(g[p.side])} ${t2("has", "had")} more than ${next(id, p.side)}.`}`, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
+    if (ex && !byTeam) { ex.pts = Math.max(ex.pts, pts); ex.big = Math.max(0.1, extra / bar); ex.far = far; if (!ex.call) ex.sub = sub; if (far) { ex.say = `${nm(id)} ${t2("is", "was")} hot`; ex.under = `${cap(besideUsual(b.ppg, now1, !live, " points"))}, ${ex.num} from three`; ex.num = String(p.pts); ex.unit = "points"; } continue; }
+    push({ side: p.side, key: `sc:${id}`, tag: "Scoring", pts, big: Math.max(0.1, extra / bar), far, say: above ? `${nm(id)}'s big game` : `${nm(id)} ${t2("is carrying", "carried")} the scoring`, num: String(p.pts), unit: "points", under: Math.round(p.pts) >= Math.round(usualBy(b.ppg, now1)) + 3 ? cap(besideUsual(b.ppg, now1, !live, " points")) : next(id, p.side) > 0.67 * p.pts ? `${of(fg)} shooting` : `Nobody else ${t2("has", "had")} more than ${next(id, p.side)} points`, fact: `${nm(id)} ${p.pts} pts on ${fg.m} of ${fg.a} shooting.`, sub });
   }
 
   /* fouls that change who can play: rotation regulars only */
   if (live && !over) for (const [id, p] of box.players) {
     const b = base.players.get(id), lim = g.period <= 1 ? 2 : g.period === 2 ? 3 : g.period === 3 ? 4 : 5;
     if (!b || b.mpg < 26 || p.pf < lim || (g.period === 1 && p.pf < 3 && left < 2200)) continue;
-    push({ side: other(p.side), key: `pf:${id}`, tag: "Fouls", pts: p.pf >= 5 ? 5 : 3 + b.ppg / 15, say: `${nm(id)} ${p.pf >= 6 ? "has fouled out" : "is in foul trouble"}`, nums: `${p.pf} fouls${p.pf === 5 ? ", one more and he's out" : ""}.`, fact: `${nm(id)} ${has({ pl: false }, "has", "have")} ${p.pf} fouls.`, sub: p.pf >= 6 ? "He's out of the game." : p.pf === 5 ? `One more and he's out, with ${mmss(left)} left.` : `He averages ${Math.round(b.mpg)} minutes.` });
+    push({ side: other(p.side), key: `pf:${id}`, tag: "Fouls", pts: p.pf >= 5 ? 5 : 3 + b.ppg / 15, say: `${nm(id)} ${p.pf >= 6 ? "has fouled out" : "is in foul trouble"}`, num: String(p.pf), unit: "fouls", under: p.pf >= 6 ? `Averages ${Math.round(b.mpg)} minutes` : p.pf === 5 ? "One more and he's out" : `Averages ${Math.round(b.mpg)} minutes`, fact: `${nm(id)} ${has({ pl: false }, "has", "have")} ${p.pf} fouls.`, sub: p.pf >= 6 ? "He's out of the game." : p.pf === 5 ? `One more and he's out, with ${mmss(left)} left.` : `He averages ${Math.round(b.mpg)} minutes.` });
   }
 
   /* momentum: the last few minutes live, the stretch that decided it after the final */
@@ -432,7 +433,7 @@ export function explain(g: WhyInput): Why | null {
     const lead = (x: number) => (x > 0 ? `up ${x}` : x < 0 ? `down ${-x}` : "tied");
     const fresh = live && now - en.t <= 100, won = (margin > 0) === (s === "home");
     if (live ? fresh : won || run.a - run.b >= 14) push({ side: s, key: "run", tag: live ? "Run" : "Swing", pts: live ? 4 + (run.a - run.b) / 2 : 3 + (run.a - run.b) / 3,
-      say: live ? `${T[s]} are on a run` : `${T[s]} made a run`, nums: `${run.a}-${run.b} ${live ? `since ${st.period === g.period ? "" : pn(st.period) + " "}${pre && pre.period === st.period ? pre.clock : "the start of the quarter"}` : (en.period !== st.period ? `from ${pn(st.period)} into ${pn(en.period)}` : `in ${pn(st.period)}`)}.`,
+      say: live ? `${T[s]} are on a run` : `${T[s]} made a run`, num: `${run.a}–${run.b}`, unit: "run", under: live ? `Since ${st.period === g.period ? "" : pn(st.period) + " "}${pre && pre.period === st.period ? pre.clock : "the start of the quarter"}` : en.period !== st.period ? `From ${pn(st.period)} into ${pn(en.period)}` : `In ${pn(st.period)}`, of: s,
       fact: `${N[s]} ${run.a}-${run.b} ${live ? `since ${st.period === g.period ? "" : pn(st.period) + " "}${pre && pre.period === st.period ? pre.clock : "the start of the quarter"}` : `run in ${pn(st.period)}${en.period !== st.period ? ` into ${pn(en.period)}` : ""}`}.`,
       sub: `From ${lead(was)} to ${lead(is)}.${runWho(run)}` });
   }
@@ -485,7 +486,7 @@ export function explain(g: WhyInput): Why | null {
 export const seenGap = (a: ShotBase, b: ShotBase, worth: number) => (a.a && b.a ? Math.max(0, worth * (a.m / a.a - b.m / b.a) * ((a.a + b.a) / 2)) : 0);
 /** A player's usual points by this point of a game, `share` of it played: the one number every part of the page measures his night against (Daston, Dec 29 2026: "all elements ... aware of each other and in sync, not in isolation ever"). */
 export const usualBy = (avg: number, share: number) => avg * Math.min(1, share);
-export const besideUsual = (avg: number, share: number, done: boolean) => (done ? `averages ${Math.round(avg)}` : `usually ${Math.round(usualBy(avg, share))} by now`);
+export const besideUsual = (avg: number, share: number, done: boolean, unit = "") => (done ? `averages ${Math.round(avg)}${unit}` : `usually ${Math.round(usualBy(avg, share))}${unit} by now`);
 /** Far above his usual: the reasons can't leave him out, unless he needed more shots than points. 8 points by the end of a game, about 6 at the half. */
 export const farAbove = (pts: number, avg: number, share: number) => pts >= 12 + 8 * Math.max(0, (Math.min(1, share) - 0.25) / 0.75) && pts - usualBy(avg, share) >= 8 * Math.sqrt(Math.min(1, share));
 /** Points that put a player in the headline by themselves, on good shooting: 24 by the half, 28 after three quarters, 32 by the end. */
@@ -493,12 +494,12 @@ const CARRY = (share: number) => 16 + 16 * share;
 /**
  * What the threes are worth as a reason. The math compares each team with its own shooters' usual rates; a fan compares the two teams, so a reason is never bigger than the gap
  * he can see. When both teams are hot (or both cold) their threes are alike, and that gap has to be a real share of the lead: 13 of 24 against 11 of 24 is not why a team is up
- * 18 (Heat at Mavs, Dec 29 2026; his words: "Are you kidding me...").
+ * 18 (Heat at Mavs, Dec 29 2026; his words: "Are you kidding me..."). Nor is it when the team that shot better made no more of them: 16 of 30 against 17 of 37, the same game's final.
  */
 export function threesSeen(v: number, margin: number, three: (s: HA) => ShotBase, above: (s: HA) => number): { pts: number; alike: boolean } {
   const s: HA = v > 0 ? "home" : "away", o = other(s), A = three(s), B = three(o); if (!A.a || !B.a) return { pts: Math.abs(v), alike: false }; // one team hasn't tried any
   const seen = seenGap(A, B, 3), x = above(s), y = above(o), alike = (x >= 2 && y >= 2) || (x <= -2 && y <= -2), leads = (margin > 0) === (s === "home");
-  return { pts: !seen || (alike && (seen < 4.5 || (leads && seen < Math.min(12, 0.4 * Math.abs(margin))))) ? 0 : Math.min(Math.abs(v), seen), alike };
+  return { pts: !seen || (alike && (A.m <= B.m || seen < 4.5 || (leads && seen < Math.min(12, 0.4 * Math.abs(margin))))) ? 0 : Math.min(Math.abs(v), seen), alike };
 }
 
 /* ---------- verdict ---------- */
@@ -666,12 +667,3 @@ export function whyNow(g: WhyInput): (Why & { asOf: string | null }) | null {
   return { ...full, verdict: said, edges: { home: nowPts(at.edges.home), away: nowPts(at.edges.away) }, note: at.note, rows, cites: at.cites, parts: at.parts, margin: at.margin, asOf: now - cut < 1 ? null : brk ? (period === 2 ? "read at the half" : `read at the end of ${pn(period)}`) : `read at ${clock} ${pn(period)}` };
 }
 
-/** The rows, split by which way they push: why the leader leads, then why it's close. Fouls push neither way yet. */
-export function whyTable(rows: WhyRow[], heads: Record<HA, string>): string {
-  let was = "";
-  return rows.map((r) => {
-    const h = r.tag === "Fouls" ? "Foul trouble" : heads[r.side], top = h === was ? "" : `<div class="sec">${esc(h)}</div>`; was = h;
-    const call = r.call ? `<em>${esc(r.call)}</em>` : "", say = r.say || r.fact, words = `<span><b>${typo(say)}</b>${r.nums || call ? `<small>${r.nums ? typo(r.nums) : ""}${call}</small>` : ""}</span>`;
-    return `${top}${opens("hr", words, `${typo(say)}${call}`, `<p>${r.say ? `<b>${esc(r.fact)}</b> ` : ""}${esc(r.sub)}</p>`)}`;
-  }).join("");
-}

@@ -30,7 +30,8 @@ import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { TEAM, TS, type Named } from "./statnames";
 import { EDGE_CSS } from "./charts";
-import { boards, gameNumbers, gameSheet, placeSheet, seasonPlaces, usually } from "./gamesheet";
+import { boards, gameNumbers, placeSheet, seasonPlaces, usually } from "./gamesheet";
+import { gameFaces, reasonList, type GameFaces } from "./gamereasons";
 import { headSpace, SHEET_CSS, tabBar, tabPart, TABS_JS } from "./gametabs";
 import { judged, NORM_CSS, normKey, readNorms, type NormKey, type Norms } from "./norms";
 import { BREAKS_CSS, howOf, howTitle, KINDS, matchup, MEANING, NAMES, readBreaks, techNote, type GameHow, type SeasonBreaks } from "./breaks";
@@ -48,7 +49,7 @@ import { aheadOf, bigOf, readAhead, readWeek, weekStrip, WEEK_CSS, type Ahead, t
 import { finalLuck, modelGame, SHOT_MODEL, shotBeliefs } from "./luckmodel";
 import { luckSwitch } from "./luckswitch";
 import { rotationChart, rotationOf, ROT_CSS, ROT_JS, type Rotation } from "./rotation";
-import { bigFact, boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, whyTable, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
+import { bigFact, boxFrom, luckScore, luckNote, luckTake, matchBox, topLines, parsePlays, who, whyNow, sources, LEAGUE_DEFAULT, type LuckScore, type Sources, type Why, type PlayerBase, type WhyBase, type TeamBase } from "./livewhy";
 
 export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
 const TTL_MS = 15_000; // two viewers polling every 20s still mean at most one ESPN fetch per 15s per isolate
@@ -371,16 +372,16 @@ ${MOTION_CSS}
 .whys{margin:0;padding:0;list-style:none}.whys li{padding:10px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.4;color:var(--body)}.whys li:first-child{border:0;padding-top:0}.whys b{display:block;color:var(--fg);font-weight:600}
 .sc{position:sticky;top:env(safe-area-inset-top);z-index:4;background:#fff;display:flex;align-items:center;margin:-16px -18px 0;padding:6px 18px 6px 6px;min-height:62px}.sc .back{margin:0;flex:none}.sr{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px}.tm{display:flex;align-items:center;gap:7px;min-height:44px;font-weight:600;font-size:16px;white-space:nowrap;text-decoration:none}.tm:active,a.pl:active{opacity:.55}.tm small{color:var(--mut);font-weight:400;font-size:14px}.sr strong{font-size:36px;font-weight:700;letter-spacing:-.045em;line-height:1.1}.clk{font-size:14px;line-height:1.25;color:var(--mut);text-align:center;min-width:36px}.sr.tight{gap:4px}.tight .tm{font-size:14px;gap:5px;letter-spacing:-.01em}.tight strong{font-size:28px}@media(max-width:350px){.tight .tm{font-size:14px;gap:3px}.tight strong{font-size:22px}.tight .clk{min-width:0;font-size:14px}}.clk b{display:block;font-weight:500;white-space:nowrap}
 .pre0 .tm{display:block;line-height:1.3}.pre0 .tm small{display:block}.pre0 .tm:last-child{text-align:right}.pre0 .clk b{color:var(--fg);font-size:18px;font-weight:600}
-.lk{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 6px;padding:4px 12px;min-height:44px;background:none;color:var(--mut);font-weight:400;font-size:16px;border-radius:12px}.lk b{font-size:18px;font-weight:600;letter-spacing:-.02em}.lk i{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:6px;border:1.3px solid;border-radius:50%;font-size:14px;line-height:1;font-weight:600;font-style:normal}
+.lk{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 6px;padding:4px 12px;min-height:44px;background:none;color:var(--mut);font-weight:400;font-size:14px;border-radius:12px}.lk b{font-weight:600}.lk i{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:6px;border:1.3px solid;border-radius:50%;font-size:14px;line-height:1;font-weight:600;font-style:normal}
 .sec{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:32px 0 8px}
 .nb{white-space:nowrap}.wh0{margin-top:22px}.vb{margin:24px 0 0}.vd{font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.03em;margin:0;text-wrap:pretty}.vb .dk{font-size:18px;line-height:1.42;color:var(--body);margin:9px 0 0}.vb .dk b{color:var(--fg);font-weight:600}.vb .nt{font-size:16px;color:var(--mut);margin:9px 0 0}
 .why table{font-size:16px}.why tr{display:block;border-top:1px solid var(--line);padding:13px 0}.why td{display:block;padding:0;border:0;line-height:1.42;color:var(--body)}.why td b{color:var(--fg);font-weight:600}.why td.k{color:var(--mut);font-size:14px;margin-bottom:2px}.why td.k:empty{display:none}.why td.k em{font-style:normal;background:var(--pale);color:var(--fg);font-weight:600;padding:1px 6px;border-radius:4px;margin-left:7px;white-space:nowrap}
 .why tr.g{border:0;padding:18px 0 4px}.why tr.g:first-child{padding-top:4px}.why tr.g th{padding:0;border:0;font-size:18px;font-weight:700;color:var(--fg)}.why tr.g+tr{border-top:0;padding-top:6px}.why td.none{color:var(--mut)}
-.gc{margin:0 -18px}.gc.soon{min-height:337px;display:grid;place-items:center;text-align:center;color:var(--mut);font-size:16px}@media(max-width:350px){.gc .ct{font-size:16px}}
-.cv+.cv{margin-top:12px}
-.ct{font-size:16px;font-weight:600;line-height:1.3;margin:0 18px 8px;min-height:21px;font-variant-numeric:tabular-nums}
-.wpb{position:relative;background:var(--pale);touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;}.wp{display:block;width:100%}.wpb .an{position:absolute;transform:translateX(-50%);font-size:14px;font-weight:600;line-height:16px;white-space:nowrap}.wpb .sd{transform:none;padding-left:18px;font-size:14px}
-.wpb .tn{position:absolute;right:4px;transform:translateY(-50%);font-size:14px;line-height:12px;color:var(--mut)}.wpb .an,.wpb .tn{transition:opacity .15s}.wpb.on .an,.wpb.on .tn{opacity:0}
+.gc{margin:0}.gc.soon{min-height:355px;border-radius:12px;display:grid;place-items:center;text-align:center;color:var(--mut);font-size:16px}@media(max-width:350px){.gc .ct{font-size:16px}}
+.cv+.cv{margin-top:26px}
+.ct{font-size:18px;font-weight:700;letter-spacing:-.015em;line-height:1.3;margin:0 0 10px;min-height:23px;font-variant-numeric:tabular-nums}
+.wpb,.wp{border-radius:12px}.wpb{position:relative;background:var(--pale);touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;}.wp{display:block;width:100%}.wpb .an{position:absolute;transform:translateX(-50%);font-size:14px;font-weight:500;color:var(--mut);line-height:16px;white-space:nowrap}.wpb .sd{transform:none;padding-left:12px;font-weight:600}
+.wpb .tn{position:absolute;right:8px;transform:translateY(-50%);font-size:14px;line-height:12px;color:var(--mut)}.wpb .an,.wpb .tn{transition:opacity .15s}.wpb.on .an,.wpb.on .tn{opacity:0}
 .cur{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fg);box-shadow:0 0 0 1px #fff;display:none;pointer-events:none}.on .cur{display:block}.cv+.cv .cur span{display:none}.cur span{position:absolute;top:4px;left:0;background:var(--fg);color:#fff;font-size:14px;font-weight:600;line-height:20px;padding:3px 8px;border-radius:6px;white-space:nowrap}
 .qt4{position:relative;height:22px;font-size:14px;line-height:22px;color:var(--mut)}.qt4 span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
 .tc table{table-layout:fixed;font-size:16px}.tc col.n{width:74px}.tc tr{display:table-row}.tc td,.tc th{display:table-cell;padding:3px 0;border:0;border-top:1px solid var(--line);vertical-align:middle}.tc tr.g th,.tc tr.g td{border:0;padding:14px 0 4px;font-size:14px;font-weight:400;color:var(--mut)}.tc tr.g th+th{text-align:center}.tc tr.g+tr th,.tc tr.g+tr td{border-top:0}.tc tr.g th:first-child{color:var(--fg);font-size:16px;font-weight:600}
@@ -422,16 +423,16 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
   const put: [number, number, number][] = [], seen = Array.from({ length: 100 }, () => [Infinity, -Infinity]);
   for (let i = 1; i < xy.length; i++) for (let k = Math.floor(xy[i - 1][0] / 3); k <= Math.min(99, Math.floor(xy[i][0] / 3)); k++) { seen[k][0] = Math.min(seen[k][0], xy[i - 1][1], xy[i][1]); seen[k][1] = Math.max(seen[k][1], xy[i - 1][1], xy[i][1]); }
   // each team's label sits inside its own half: the outer left corner, or the nearest spot there that is clear of the line
-  const side = (t: LiveGame["home"], a: number, b: number, edge: number, text: string) => {
-    let best = { x: 0, top: 0, n: Infinity };
+  const side = (t: LiveGame["home"], a: number, b: number, edge: number) => {
+    const wide = Math.ceil(5 + 2.3 * nick(t).length); let best = { x: 0, top: 0, n: Infinity };
     for (let x = 0; x <= 75; x += 5) for (let top = a; top <= Math.max(a, b - 16); top += 1) {
-      const n = seen.slice(x, x + 26).filter(([p, q]) => q > top - 1 && p < top + 17).length * 10 + x / 5 + Math.abs(top - edge) / 6 + (x < 8 && tens.some((v) => yOf(v) > 10 && yOf(v) - 11 < top + 13 && yOf(v) > top) ? 1.5 : 0);
+      const n = seen.slice(x, x + wide).filter(([p, q]) => q > top - 1 && p < top + 17).length * 10 + x / 5 + Math.abs(top - edge) / 6 + (x < 8 && tens.some((v) => yOf(v) > 10 && yOf(v) - 11 < top + 13 && yOf(v) > top) ? 1.5 : 0);
       if (n < best.n) best = { x, top, n };
     }
-    put.push([best.x + 14, best.top, 14]);
-    return `<span class="an sd" style="left:${best.x}%;top:${best.top.toFixed(1)}px;color:${t === g.home ? ink.home : ink.away}">${esc(nick(t))}${text}</span>`;
+    put.push([best.x + wide / 2, best.top, wide / 2]);
+    return `<span class="an sd" style="left:${best.x}%;top:${best.top.toFixed(1)}px;color:${t === g.home ? ink.home : ink.away}">${esc(nick(t))}</span>`;
   };
-  const sides = side(g.away, 1, mid - 1, 1, M ? " ahead" : "") + side(g.home, mid + 1, H - 1, H - 17, M ? " ahead" : "");
+  const sides = side(g.away, 1, mid - 1, 1) + side(g.home, mid + 1, H - 1, H - 17);
   const nums = tens.filter((v) => yOf(v) > 10 && !(M && Math.abs(yOf(v) - xy[xy.length - 1][1]) < 17 && xy[xy.length - 1][0] > 0.9 * W) && !put.some(([a, b, h]) => a - h < 8 && yOf(v) - 11 < b + 13 && yOf(v) > b)); // a gridline number never sits under a team name
   const played = g.state === "in" ? Math.max(35, (100 * xy[xy.length - 1][0]) / W) : 100; // a run is never named over the part of a game still to be played, once there is room for the words
   const runs: number[] = [], labels = ln && !second ? w!.labels.map((l) => { // the bigger run first, and never two on top of each other: stacked, nobody could tell which part of the line each one meant (Heat at Mavs, Dec 29 2026)
@@ -449,7 +450,7 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
   const half = (w: "u" | "d", col: string) => `<g clip-path="url(#${k}${w})"><polygon points="${area}" fill="${col}" opacity=".12"/><polyline fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${pts}"/></g>`;
   return `<div class="cv">${M && g.state === "in" && w!.edges ? "" : `<p class="ct">${esc(title)}</p>`}<div class="wpb"><svg class="wp" style="height:${H}px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${M ? `Score margin over time, now ${g.home.score === g.away.score ? "tied" : `${esc((g.home.score > g.away.score ? g.home : g.away).abbr)} by ${Math.abs(g.home.score - g.away.score)}`}` : `Win chance: ${esc(lead.abbr)} ${p}%`}">
 <defs><clipPath id="${k}u"><rect width="${W}" height="${mid.toFixed(1)}"/></clipPath><clipPath id="${k}d"><rect y="${mid.toFixed(1)}" width="${W}" height="${(H - mid).toFixed(1)}"/></clipPath></defs>${ln ? bands.map((b) => `<rect x="${((b.from / end) * W).toFixed(1)}" width="${(((b.to - b.from) / end) * W).toFixed(1)}" y="0" height="${H}" fill="var(--fg)" opacity=".09"/>`).join("") : ""}
-${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), 0.08)).join("")}${hl(mid, 0.25)}${half("u", ink.away)}${half("d", ink.home)}</svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}${M ? lionBall(((100 * tail[0]) / W).toFixed(2), tail[1].toFixed(1)) : g.state === "in" ? `<i class="now" style="left:${((100 * tail[0]) / W).toFixed(2)}%;top:${tail[1].toFixed(1)}px;background:${tail[1] < mid ? ink.away : ink.home}"></i>` : ""}<div class="cur"><span></span></div></div>
+${breaks.map((b) => `<line x1="${(b.x * W).toFixed(1)}" x2="${(b.x * W).toFixed(1)}" y1="0" y2="${H}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join("")}${tens.map((v) => hl(yOf(v), 0.08)).join("")}${hl(mid, 0.25)}${half("u", ink.away)}${half("d", ink.home)}</svg>${nums.map((v) => `<span class="tn" style="top:${yOf(v).toFixed(1)}px">${Math.abs(v)}</span>`).join("")}${sides}${labels}${M || g.state === "in" ? lionBall(((100 * tail[0]) / W).toFixed(2), tail[1].toFixed(1)) : ""}<div class="cur"><span></span></div></div>
 ${qs.length && !second ? `<div class="qt4">${qs.map((t, i) => `<span style="left:${((100 * (t + (i < 4 ? 360 : 150))) / end).toFixed(1)}%">${i < 4 ? ["1st", "2nd", "3rd", "4th"][i] : i === 4 ? "OT" : `${i - 3}OT`}</span>`).join("")}</div>` : ""}</div>`;
 }
 /** Win chances in game order. ESPN appends late corrections to its own list, so that list's last entry can be a quarter old. */
@@ -553,18 +554,18 @@ function headline(g: LiveGame, story: GameStory | null): { head: string; under: 
   if (story) { const m = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(story.verdict); return { head: m ? m[1] : story.verdict, under: m ? `<p class="dk">${esc(m[2])}</p>` : "" }; }
   const w = g.why; if (!w) return { head: "", under: "" }; if (!w.edges) return { head: w.verdict, under: "" }; // a report saved before edges, until it is reworked
   const t = topLines(g, w.edges, bigFact(g), w.moved), note = g.wp.length > 1 ? w.note.replace(/\s*ESPN's model[^.]*\./, "") : w.note; // the win chance graph already says who the model favors
-  const said = new Set(w.rows.map((r) => w.heads[r.side])); // the rows under that heading already make the case
+  const said = new Set(w.rows.map((r) => w.heads[r.side])); if (w.rows.some((r) => ahead(g, r.side))) said.add("Thanks to"); // the rows under that heading already make the case
   return { head: t.head, under: `${t.under.filter((x) => !said.has(x.label)).map((x) => `<p class="dk"><b>${esc(x.label)}:</b> ${esc(x.text)}</p>`).join("")}${note ? `<p class="nt">${esc(note)}</p>` : ""}` };
 }
 
 const shortDay = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const ahead = (g: LiveGame, s: "home" | "away") => g[s].score > g[s === "home" ? "away" : "home"].score;
 /** A hyphenated word in a headline stays on one line. */
 const whole = (html: string) => html.replace(/[\w’]+(?:-[\w’]+)+/g, (x) => `<span class="nb">${x}</span>`);
 /** Before tip: the read and the season, cut up for the three tabs. `head` is plain text. */
 export interface Before { head: string; /** the line over the headline: each team's chance to win */ over?: string; sheet: string; game: string; teams: string; players: string }
-const NAMED = Object.fromEntries((Object.entries({ rim: SPOTS.rim, rest: REST, twos: "Twos", three: SPOTS.three, ft: SPOTS.ft, to: "Turnovers", orb: ORB })).map(([k, n]) => [k, [n, MEANS[n]]])) as unknown as Record<"rim" | "rest" | "twos" | "three" | "ft" | "to" | "orb", Named>;
 /** The refreshable part of a game page: the score and three tabs (src/gamesheet.ts), each thing always in the same tab and in the same order. data-state lets the page stop polling after the final. */
-export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null): string {
+export function renderGame(g: LiveGame, /** before tip, its three parts; after, the read as it was, for a card */ pre: Before | string = "", story: GameStory | null = null, /** the ask box, always the last thing on the page */ box = "", /** what each team usually scores in the half court and on the break */ season: SeasonBreaks | null = null, /** tonight's questions and their answers so far (src/gameplan.ts) */ plan = "", /** what is normal in a game this season */ norms: Norms | null = null, /** the pictures beside the reasons */ faces: GameFaces = {}): string {
   if (story) story = storyNames(story, g);
   const status = g.state === "in" ? `<b>${clockSecs(g.clock) > 0 || g.period > 4 ? `${esc(ORD(g.period))}</b><b>${esc(g.clock)}` : g.period === 2 ? "Half" : `End</b><b>${esc(ORD(g.period))}`}</b>` : g.state === "post" ? `<b>${esc(g.detail || "Final")}</b>` : `<b>${esc(tipET(g.start))}</b>${esc(tvChips(g).chips.join(" · "))}`;
   const ink = inksOf(g), pre0 = g.state === "pre", ahead = (s: "home" | "away") => g[s].score >= g[s === "home" ? "away" : "home"].score, team = (s: "home" | "away") => pre0 ? `<a class="tm" href="${teamHref(g[s].abbr)}">${teamDot(ink[s])} ${esc(nick(g[s]))}<small>${esc(g[s].record)}</small></a>` : s === "away" ? `<a class="tm" href="${teamHref(g.away.abbr)}">${teamDot(ink.away)}${esc(nick(g.away))}</a><strong${ahead("away") ? "" : ' class="lo"'}>${g.away.score}</strong>` : `<strong${ahead("home") ? "" : ' class="lo"'}>${g.home.score}</strong><a class="tm" href="${teamHref(g.home.abbr)}">${esc(nick(g.home))}${teamDot(ink.home)}</a>`;
@@ -573,10 +574,10 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
   else {
     const w = g.why, { head, under } = headline(g, g.state === "post" ? story : null), st = g.state === "post" ? story : null;
     // the written explanation takes the place of the automatic reasons, which it was written from
-    const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${whyTable(w.rows, w.heads) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
+    const why = st ? `<div class="sec">How it was won</div>${under}${reasonRows(st)}` : w ? `${reasonList(w, g, faces, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
     part = {
-      game: `${headSpace(head, luckRow(g), whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${gameSheet(g, NAMED, norms)}${why}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
+      game: `${headSpace(head, luckRow(g), whole)}${gameChart(g, st?.shade?.bands)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${why}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
       teams: teamTable(g, norms) + howTable(g, season, norms),
       players: (st ? storyPlayers(st, g) : "") + fullBox(g) + rotationChart(g),
     };
@@ -702,9 +703,10 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   // Asked for together, because every wait for the database is time the tapped page isn't there.
   const read = storedRead(env, id).catch(() => null), story = readStory(env, id, opts.peek).catch(() => null), done = await readReport(env, id).catch(() => null);
   const asks = readPlan(env.DB, id).catch(caught("game plan"));
+  const faces = (g: LiveGame) => gameFaces(env, g).catch((e) => { console.warn("faces on a game page:", e); return {}; });
   const norms = readNorms(env, done?.season ?? seasonOf(now)).catch(caught("game norms"));
   const breaks = readBreaks(env, done?.season ?? seasonOf(now)).catch(caught("season breaks"));
-  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null) }; }
+  if (done) { const st = await read, plan = planHtml(await asks, done); return { g: done, html: renderGame(done, st?.status === "ok" && st.read ? renderRead(st.read, done, opts.visitor, undefined, !!plan) : "", await story, "", (await breaks) ?? null, plan, (await norms) ?? null, await faces(done)) }; }
   const absent = readNow(env, now).catch(caught("game page absences")); const pairs = readPairs(env, now).catch(caught("game page pairs"));
   if (!(await onBoard(id, opts.fetcher ?? fetch, now))) return { html: NOT_TONIGHT };
   try {
@@ -723,7 +725,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
       const [places, margin, out] = await Promise.all([seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), readMargin(env.DB, id).catch(caught("chance to win")), p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
       return { g, html: renderGame(g, { head: m ? m[1] : p?.verdict ?? "", over: chanceRow(chanceOf(margin, g)), sheet: placeSheet(g, places ?? null, teams ?? null), game: (m ? `<p class="dk">${esc(m[2])}</p>` : "") + plan + (p?.watch ?? "") + note + (p?.foot ?? ""), teams: (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
-    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note, (await norms) ?? null) };
+    return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + note, (await norms) ?? null, await faces(g)) };
   } catch (e) { return { html: errBox(e) }; }
 }
 

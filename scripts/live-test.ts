@@ -71,7 +71,7 @@ const pre = parseSummary(summary("pre"), base);
 const ph = renderGame(pre, `<details class="more pre" open><summary>Pregame read</summary>x</details>`);
 ok(pre.players.length === 0 && !("injuries" in pre), "before tip: no players, and ESPN's bare Out label is not passed on (it can mean last night's game)");
 ok(ph.includes("Pregame read") && !ph.includes("Injury report"), "before tip the page is the pregame read, with no second injury list under it");
-{ const r = renderGame(g, "PRE"); ok(r.indexOf('class="gc"') > 0 && r.indexOf('class="gc"') < r.indexOf('class="s3"') && r.indexOf('class="s3"') < r.indexOf('class="why"') && r.indexOf("PRE") > r.indexOf('class="why"') && r.indexOf("PRE") < r.indexOf('data-p="teams"') && r.indexOf(">Box score<") > r.indexOf('data-p="players"'), "order: the lead, the table, why, the pregame read in a card; the box score under Players"); }
+{ const r = renderGame(g, "PRE"); ok(r.indexOf('class="gc"') > 0 && r.indexOf('class="gc"') < r.indexOf('class="why"') && r.indexOf("PRE") > r.indexOf('class="why"') && r.indexOf("PRE") < r.indexOf('data-p="teams"') && r.indexOf(">Box score<") > r.indexOf('data-p="players"'), "order: the lead, why, the pregame read in a card; the box score under Players"); }
 { const sd = (id: string, abbr: string) => ({ id, abbr, name: abbr, short: abbr, score: 50, record: "", color: "#000" });
   const pl = [{ id: "p", name: "A. B", side: "home" as const, min: 20, pts: 15, reb: 0, ast: 0, to: 0, pf: 0, fgm: 5, fga: 8, tpm: 5, tpa: 6, pm: 0 },
     { id: "q", name: "C. D", side: "away" as const, min: 20, pts: 4, reb: 0, ast: 0, to: 0, pf: 0, fgm: 2, fga: 10, tpm: 0, tpa: 3, pm: 0 }];
@@ -176,10 +176,10 @@ const ZERO = { fgm: 1, fga: 2, tpm: 0, tpa: 1, ftm: 0, fta: 1, oreb: 1, dreb: 1,
   { // Heat at Mavs, Dec 29 2026: 13 of 24 against 11 of 24 was called a reason for an 18-point lead, and Flagg's 31 wasn't
     const S = (m: number, a: number) => ({ m, a }), t = (hm: number, ha: number, am: number, aa: number, v: number, margin: number, x: number, y: number) => threesSeen(v, margin, (s) => (s === "home" ? S(hm, ha) : S(am, aa)), (s) => (s === "home" ? x : y));
     ok(t(13, 24, 11, 24, 8, 18, 14, 6).pts === 0 && Math.round(t(13, 24, 11, 24, 8, 6, 14, 6).pts) === 6 && t(13, 24, 11, 24, 8, 6, 14, 6).alike, "both teams hot from three: no reason for a big lead, but it can be one for a small lead");
-    ok(t(13, 24, 6, 24, 20, 18, 14, -6).pts === 20 && !t(13, 24, 6, 24, 20, 18, 14, -6).alike, "one team hot and the other cold is a reason"); ok(t(9, 30, 10, 30, 6, 8, -1, -7).pts === 0, "never a reason for the team that shot worse");
+    ok(t(13, 24, 6, 24, 20, 18, 14, -6).pts === 20 && !t(13, 24, 6, 24, 20, 18, 14, -6).alike, "one team hot and the other cold is a reason"); ok(t(9, 30, 10, 30, 6, 8, -1, -7).pts === 0, "never a reason for the team that shot worse"); ok(t(16, 30, 17, 37, 9, 16, 5, 4).pts === 0, "nor for a team that made no more of them, when both were hot");
     const K: any = mk([...seq, ["Jump Shot", "10", 3, "10:40", true, 3, "2"]]); K.header.competitions[0].competitors = [team("10", "HOU", "Houston Rockets", "Rockets", "ce1141", true, K.H(), "18-8"), team("29", "MEM", "Memphis Grizzlies", "Grizzlies", "5d76a9", false, K.A(), "11-16")];
     const usual = (ppg: number) => parseSummary(K, new Map(), 1, { players: new Map([["2", { gp: 30, ppg, mpg: 34, three: S(200, 400), rim: S(50, 80), mid: S(50, 100), ft: S(50, 60) }]]), teams: new Map(), league: LEAGUE_DEFAULT } as any), him = gj.players.find((p) => p.id === "2")!.name.split(" ").pop(), top = (x: typeof gj) => topLines(x, x.why!.edges, null, x.why!.moved).head;
-    for (const ppg of [33, 12]) { const x = usual(ppg), r = x.why!.rows[0]; ok(new RegExp(`thanks to ${him}'s \\d\\d points`).test(top(x)) && r.key.endsWith(":2") && r.side === "home", `a player carrying his team opens the reasons, ${ppg} a game (${top(x)} / ${r.say} ${r.nums})`); }
+    for (const ppg of [33, 12]) { const x = usual(ppg), r = x.why!.rows[0]; ok(new RegExp(`thanks to ${him}'s \\d\\d points`).test(top(x)) && r.key.endsWith(":2") && r.side === "home", `a player carrying his team opens the reasons, ${ppg} a game (${top(x)} / ${r.say} ${r.num} ${r.unit})`); }
   }
   ok(w.cites.every((c) => w.rows.some((r) => r.f === c.f && r.side === c.side && !r.key.includes(":"))), "every reason in the verdict has its own row about both teams");
   { const s = w.rows.filter((r) => r.tag !== "Fouls").map((r) => r.side); ok(s.join() === [...s].sort((a, b) => +(a !== "home") - +(b !== "home")).join() && w.heads.home === "Why Houston leads", `rows: the leader's reasons first (${s})`); }
@@ -194,10 +194,10 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     ok(!/background:/.test(T.slice(T.indexOf("Team comparison"), T.indexOf("</table>")).replace(/<template>.*?<\/template>/gs, "")), "no color when what is normal isn't known, and never a team's color on a number");
     ok(/>Threes<.*?30<small>10 of 36<\/small>.*?15<small>5 of 27<\/small>/.test(h) && />Free Throws<.*?17 of 22.*?5 of 7/.test(h) && !/>Assists<[^]*?<\/tr>/.exec(h)![0].includes("<small>"), "shot counts under the shooting rows only");
     ok(row("Points off turnovers") === "*19 15", "points off turnovers are credited to the team that scored them");
-    ok(h.indexOf('class="vd') < h.indexOf('class="gc"') && h.indexOf('class="gc"') < h.indexOf('class="s3"') && h.indexOf('class="s3"') < h.indexOf('data-p="teams"') && h.indexOf('data-p="teams"') < h.indexOf("Team comparison") && !renderGame(gj).includes("Team comparison"), "the full comparison is on the Teams tab, and is absent when ESPN sends no team stats"); }
+    ok(h.indexOf('class="vd') < h.indexOf('class="gc"') && h.indexOf('class="gc"') < h.indexOf('class="hr rr"') && h.indexOf('class="hr rr"') < h.indexOf('data-p="teams"') && h.indexOf('data-p="teams"') < h.indexOf("Team comparison") && !renderGame(gj).includes("Team comparison"), "the full comparison is on the Teams tab, and is absent when ESPN sends no team stats"); }
   ok(w.verdict.startsWith("Houston") && !/undefined|NaN/.test(JSON.stringify(w)), w.verdict);
   const html = renderGame(gj);
-  ok(html.includes('class="vd') && html.includes("<em>likely to even out</em>") && html.includes('class="ct"') && html.indexOf('class="vd') < html.indexOf('class="hr"'), "page: verdict, tagged rows, titled win line");
+  ok(html.includes('class="vd') && /<small>[^<]*Likely to even out<\/small>/.test(html) && html.includes('class="ct"') && html.indexOf('class="vd') < html.indexOf('class="hr rr"'), "page: verdict, tagged rows, titled win line");
   { // replay every scoring play: the verdict may reuse an older read's reasons, but never an older lead or leader
     const wrong: string[] = [], st = J.header.competitions[0].status, was = { ...st }, cs = J.header.competitions[0].competitors, end = [J.H(), J.A()];
     for (const p of J.plays.filter((p: any) => p.scoringPlay)) {
@@ -219,7 +219,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
     ok(shown > 5 && !bad.length, `a run is never named over the part still to be played ${bad[0] ?? ""}`); }
   { const late = parseSummary({ ...J, winprobability: [...J.winprobability, { playId: J.plays[2].id, homeWinPercentage: 0.03 }] }, new Map(), 1), pct = (h: string) => h.match(/class="ct">([^<]*\d+%[^<]*)/)?.[1];
     ok(pct(renderGame(late)) === pct(html) && late.why!.verdict === w.verdict, "a late ESPN correction for an old play doesn't become the current win chance"); }
-  ok(!renderGame({ ...gj, wp: [] }).includes('class="sg"') && (renderGame({ ...gj, wp: [] }).match(/class="cv"/g) ?? []).length === 1 && renderGame({ ...gj, wp: [] }).includes("Rockets ahead</span>"), "no win chance from ESPN: margin alone");
+  ok(!renderGame({ ...gj, wp: [] }).includes('class="sg"') && (renderGame({ ...gj, wp: [] }).match(/class="cv"/g) ?? []).length === 1 && renderGame({ ...gj, wp: [] }).includes(">Rockets</span>"), "no win chance from ESPN: margin alone");
   { const spots = [...html.matchAll(/<rect width="300" height="([\d.]+)"\/>|class="an sd" style="left:[\d.]+%;top:([\d.]+)px;color:[^"]*">(\w+)/g)], bad: string[] = []; let mid = 0, n = 0;
     let H = 0; for (const m of spots) { if (m[1]) { mid = +m[1]; H = H ? 104 : 170; continue; } n++; if (m[3] !== "Rockets" ? +m[2] + 16 > mid : +m[2] < mid || +m[2] + 16 > H) bad.push(m[0]); }
     ok(n === 4 && !bad.length, `team names sit in their own half of both charts ${bad[0] ?? ""}`); }
