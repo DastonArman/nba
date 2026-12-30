@@ -652,10 +652,12 @@
    "name": "Quotes shown while an answer is written",
    "kind": "page",
    "state": "not checked",
-   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Dec 29: read 126 lines the rules would pick from two weeks of shows, and many were a host opening the show, a sentence given up halfway or the end of an earlier one. Those are now left out (tests from the real ones) and most of the lines picked after it read well alone, with 7 to 28 left for each of eight players and teams. Not yet watched on a phone.",
-   "next": "Watch one question from start to finish on a phone.",
+   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Dec 29: read 126 lines the rules would pick from two weeks of shows, and many were a host opening the show, a sentence given up halfway or the end of an earlier one. Those are now left out (tests from the real ones) and most of the lines picked after it read well alone, with 7 to 28 left for each of eight players and teams. Not yet watched on a phone. Dec 30, his recording gone through frame by frame. Fixed and tested in a browser: an answer that lands in one piece (the backup writer) landed under the quote, jammed against it; \"Reconnecting\" flashed on every return from another app; opened again it said \"Thinking\" and started the quotes over; Go deeper was offered before there was an answer; Sources put quotation marks around our own words, named a site twice and said Listen on an article; the bar stood over its own page while that slid in, and came up late on the next page; the follow-up arrow looked ready while the box was empty.",
+   "next": "A new look for the whole wait, his pick from mocks: Quick or Deep is never named, the step is cut off, the times are too hopeful, and a question looks different on /ask and /q. The page also scrolls about 21 px on his iPhone with nothing under it; cause not found.",
    "files": ["src/nuggets.ts", "src/chatui.ts"],
-   "tests": ["scripts/nuggets-test.ts"]
+   "tests": ["scripts/nuggets-test.ts", "scripts/app-check.mjs"],
+   "checked": "2026-12-30",
+   "daston": [{"day": "2026-12-30", "words": "The formatting of our in progress question page is kinda shit imo. Let's mock our ways to make way better and clearer showing progress. There also isn't even info saying if this was a quick or deep question I picked, which I forgot", "about": "the page while an answer is written"}, {"day": "2026-12-30", "words": "This whole flow had a dozen pain points of frustration and lack of polish, deep investigate", "about": "his 75 second recording of asking, leaving and coming back"}]
   },
   {
    "id": "chat-run",
