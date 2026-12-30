@@ -19,6 +19,7 @@ import { seasonOf } from "./live";
 import { caught } from "./log";
 import { drawPic, gamePic, playerFact, type Pic } from "./newspic";
 import { linesFor, textOf, writeLines, type Line, type Told } from "./newslines";
+import { offLines, type OffLine } from "./offnews";
 import { hurtShort } from "./hurt";
 import { HURT_CARD_CSS, hurtTap } from "./hurtcard";
 import { countHurt, hurtOn } from "./hurtlist";
@@ -128,17 +129,21 @@ export function overtake(r: NewsRow, kind: string, n: Note | undefined): void {
   if (!said) return;
   Object.assign(r, { was: r.title, title: said[0].toUpperCase() + said.slice(1), what: plain(n.lc ?? ""), at: new Date(n.ra).toISOString(), link: null, source: "ESPN’s injury report" });
 }
-async function newsData(env: Env, now: Date, old: News | null): Promise<News & { told: Told[] }> {
+/** An off-court story links to the report the show or newsletter was talking about; without one, to the episode. */
+export const offLink = (link: string | null, r: Pick<NewsRow, "link" | "source">): Pick<NewsRow, "link" | "source"> => (link ? { link, source: new URL(link).hostname.replace(/^www\./, "") } : { link: r.link, source: r.source });
+async function newsData(env: Env, now: Date, old: News | null): Promise<News & { told: Told[]; off: Map<number, OffLine> }> {
   const stories = await bigStories(env, new Date(+now - 10 * DAY), now, 0), ids = [...new Set(stories.flatMap((s) => s.itemIds))], keys = [...new Set(stories.flatMap((s) => s.names))];
-  const [items, people, teams, last, quotes, drawn] = await Promise.all([
+  const [items, people, teams, last, quotes, drawn, off] = await Promise.all([
     env.DB.prepare("SELECT i.id, i.title, substr(i.body, 1, 2600) body, i.url, i.published_at at, o.name source FROM items i JOIN sources o ON o.id = i.source_id WHERE i.id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<Article>(),
     env.DB.prepare("SELECT key, name, kind, coalesce(team, key) team, proof, stats_id pid FROM names WHERE key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).all<Known>(),
     teamTags(env, now),
     env.DB.prepare("SELECT value FROM kb_report WHERE key = 'hoops:last'").first<{ value: string }>(),
     todaysQuotes(env, now).catch(caught("news quotes")),
-    getSetting(env, "stories_report")]);
+    getSetting(env, "stories_report"),
+    offLines(env, stories.map((s) => s.id)).then((x) => x, (e) => (caught("news off-court lines")(e), new Map<number, OffLine>()))]);
   const names = new Map(people.results.map((p) => [p.key, p])), by = new Map(stories.map((s) => [s.id, s]));
   const rows = newsRows(stories, new Map(items.results.map((i) => [i.id, i])), (ks) => ks.map((k) => teams.get(names.get(k)?.team ?? "")?.nick).find(Boolean) ?? null, now, (k) => { const n = names.get(k); return n && { name: n.name, person: n.kind === "person" }; });
+  for (const r of rows) { const l = off.get(r.id); if (l) Object.assign(r, offLink(l.link, r)); }
   // these change only when another game is saved, so the last ones are kept until then: working one out reads every report of the season
   const same = !!old && !!drawn && old.drawn === drawn, had = new Map((same ? old.rows : []).filter((r) => r.fact !== undefined).map((r) => [`${r.id}|${r.was ?? r.title}`, { pic: r.pic?.k === "face" ? null : r.pic, fact: r.fact }]));
   for (const r of rows.slice(0, DRAWN)) { const k = `${r.id}|${r.title}`; const x = had.get(k) ?? (await picFor(env, r, by.get(r.id)!, names, teams, now).catch(caught("news drawing"))) ?? {}; r.pic = x.pic ?? null; r.fact = x.fact ?? null; }
@@ -167,9 +172,9 @@ async function newsData(env: Env, now: Date, old: News | null): Promise<News & {
     const t = await env.STATS_DB.prepare("SELECT player_id pid, team_espn_id team, name_norm n FROM players WHERE active = 1 AND name_norm IN (SELECT value FROM json_each(?))").bind(JSON.stringify(said.map((q) => normName(q.who)))).all<{ pid: number; team: string | null; n: string }>().catch(caught("news quote posters"));
     for (const q of said) { const m = t?.results.filter((x) => x.n === normName(q.who)) ?? []; if (m.length === 1) q.face = { pid: m[0].pid, team: m[0].team }; }
   }
-  const told = rows.map((r): Told => { const own = by.get(r.id)!.itemIds.map((i) => items.results.find((x) => x.id === i)!).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), one = r.kind === "injury" && r.people?.length === 1 ? notes.find((x) => x.pid === pidOf(r)) : undefined;
+  const told = rows.filter((r) => !off.has(r.id)).map((r): Told => { const own = by.get(r.id)!.itemIds.map((i) => items.results.find((x) => x.id === i)!).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)), one = r.kind === "injury" && r.people?.length === 1 ? notes.find((x) => x.pid === pidOf(r)) : undefined;
     return { id: r.id, sig: `2|${r.title}|${r.game ? r.what : ""}`, title: r.title, rumor: r.rumor, text: textOf(own, one ? `${one.c ?? ""} ${one.lc ?? ""}` : null) || r.what }; });
-  return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: said, drawn: drawn ?? undefined, hurt, all: await countHurt(env).catch(caught("news hurt count")) ?? undefined, lead: old?.lead, told };
+  return { rows, checked: last ? JSON.parse(last.value).at : null, quotes: said, drawn: drawn ?? undefined, hurt, all: await countHurt(env).catch(caught("news hurt count")) ?? undefined, lead: old?.lead, told, off };
 }
 /** Puts the written lines on the rows. A story that only repeats another one on the page is left out, when they are about the same player or team. */
 export function wordsOn(d: News, lines: Map<number, Line>): News {
@@ -183,11 +188,12 @@ const SAVED = "news:page", EVERY = 5 * 60; // seconds
 export async function newsTick(env: Env, now = new Date()): Promise<boolean> {
   const at = Math.floor(+now / 1000), row = await env.DB.prepare("SELECT value FROM kb_report WHERE key = ?").bind(SAVED).first<{ value: string }>(), old = row ? (JSON.parse(row.value) as News & { at: number }) : null;
   if (old && at - old.at < EVERY - 20) return false;
-  const { told, ...d } = await newsData(env, now, old), save = async (lines: Map<number, Line>, lead?: number) => env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(SAVED, JSON.stringify({ at, ...wordsOn({ ...d, lead: lead ?? d.lead }, lines) })).run();
+  const { told, off, ...d } = await newsData(env, now, old), save = async (lines: Map<number, Line>, lead?: number) => env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(SAVED, JSON.stringify({ at, ...wordsOn({ ...d, lead: lead ?? d.lead }, lines) })).run();
   const has = await linesFor(env, told).catch(caught("news lines read")) ?? { lines: new Map<number, Line>(), missing: [] };
+  for (const [id, l] of off) has.lines.set(id, l); // written already, with the story
   await save(has.lines); // first with what there is: writing takes a while, and the next tick must see that this one ran
   const got = has.missing.length ? await writeLines(env, told.filter((t) => has.missing.includes(t.id)), d.rows.filter((r) => has.lines.has(r.id)).map((r) => ({ id: r.id, head: has.lines.get(r.id)!.head })), now).catch(caught("news lines")) : null;
-  if (got) await save((await linesFor(env, told)).lines, got.lead ?? undefined);
+  if (got) await save(new Map([...(await linesFor(env, told)).lines, ...off]), got.lead ?? undefined);
   return true;
 }
 /** What was saved. Never works it out here: before the first save the page says it has no stories. */
