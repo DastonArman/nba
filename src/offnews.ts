@@ -111,7 +111,7 @@ export function heard(people: string[], said: string, ix: NameIndex): string[] {
 export function readOff(j: any, parts: Part[], ix?: NameIndex): { stories: OffStory[]; notes: string[] } {
   const stories: OffStory[] = [], notes: string[] = [];
   for (const x of Array.isArray(j?.stories) ? j.stories : []) {
-    const used = parts.filter((p) => Array.isArray(x?.used) && x.used.includes(p.id)), head = str(x?.head).replace(/\.$/, ""), why = str(x?.why), people = (Array.isArray(x?.people) ? x.people : []).map(str).filter(Boolean).slice(0, 4) as string[], said = used.map((p) => p.text).join(" "), from = `${said} ${ix ? heard(people, said, ix).join(" ") : ""}`, drop = (s: string) => notes.push(`"${head.slice(0, 80)}": ${s}`);
+    const used = parts.filter((p) => Array.isArray(x?.used) && x.used.includes(p.id)), head = str(x?.head).replace(/\.$/, ""), why = str(x?.why).replace(/([^.!?"”])$/, "$1."), people = (Array.isArray(x?.people) ? x.people : []).map(str).filter(Boolean).slice(0, 4) as string[], said = used.map((p) => p.text).join(" "), from = `${said} ${ix ? heard(people, said, ix).join(" ") : ""}`, drop = (s: string) => notes.push(`"${head.slice(0, 80)}": ${s}`);
     if (!used.some((p) => p.own)) { drop("no show or newsletter behind it"); continue; }
     const bad = head ? wrong(head, from, 16) : "no headline", poor = why ? wrong(why, from, 46) : null;
     if (bad) { drop(bad); continue; } if (poor) drop(`why: ${poor}`);
