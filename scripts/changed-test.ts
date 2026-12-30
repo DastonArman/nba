@@ -2,6 +2,7 @@
 import * as fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { changedOf, changedTick, CHANGED_V, isShift, readChanged, type Changed, type TwoYears } from "../src/changed";
+import { stepOf } from "../src/charts";
 import { changedHtml, changedPage, renderChanged, under } from "../src/changedpage";
 import { FONT_PATH, fontFile } from "../src/font";
 import { teamNick } from "../src/rows";
@@ -38,6 +39,11 @@ const t0 = (h: string) => /id="ws"[\s\S]*?<\/div>/.exec(h)![0].match(/<button/g)
   const d: Changed = { v: CHANGED_V, sig: "", season: "2026-27", through: "2026-12-28", ...r }, h = renderChanged(d), t = text(h);
   ok(t.includes("Only 5 players in the league score at a higher rate.") && t.includes("through Dec 28") && t.includes("76ers, was Celtics") && !/undefined|NaN|null/.test(t) && !h.includes("De'"), "the page", t.slice(0, 900));
   ok(h.includes('href="/player/4433134"') && (h.match(/class="tr"/g) ?? []).length === 25 && h.includes('"u":["","%","%",""]'), "names open their pages; the rest of the list comes while scrolling");
+
+  // his pick "1. Color both numbers", Dec 30 2026
+  const from = (i: number) => men.find((m) => m.espn === r.men[i][0])!, row = r.all.pts[0], first = /<a class="tr".*?<\/a>/s.exec(h)?.[0] ?? "";
+  ok((["pts", "ts", "load", "made"] as const).every((s) => r.all[s]!.every(([i, , , , a, b]) => a === stepOf(from(i).was[s][1]) && b === stepOf(from(i).now[s][1]))) && first.includes(`<u class="tn${row[4]}">${row[1]}</u>`) && first.includes(`<u class="tn${row[5]}">${row[2]}</u>`) && t.includes("Orange is high for the league, blue is low. Gray changes could be luck."), "both numbers sit on the color of their own season", first);
+  { const old = renderChanged({ ...d, v: 3, all: Object.fromEntries(Object.entries(r.all).map(([s, l]) => [s, l!.map((x) => x.slice(0, 4))])) as any }); ok(!/class="tn/.test(old) && !text(old).includes("Orange is high") && text(old).includes("Gray changes could be luck."), "a list saved before the colors still shows, plain"); }
 
   // the cron, on a copy of both databases
   const s = new DatabaseSync(":memory:"), k = new DatabaseSync(":memory:"); for (const m of fs.readdirSync("stats/migrations").sort()) s.exec(fs.readFileSync("stats/migrations/" + m, "utf8")); k.exec("CREATE TABLE kb_report (key TEXT PRIMARY KEY, value TEXT)");

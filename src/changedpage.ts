@@ -1,6 +1,6 @@
 /** Who changed most since last season (/stats/changed): the lead story on his team's color, five short ones, then every change (his pick "1. Stories first", Dec 29 2026). It has With and without's shape on purpose; the rules and numbers are src/changed.ts. */
 import { TRACKED, readChanged, type Changed, type Shift, type Tracked } from "./changed";
-import { changeTable, CHANGE_JS, STORY_PAGE_CSS } from "./changetable";
+import { changeTable, CHANGE_JS, STORY_PAGE_CSS, TINTED } from "./changetable";
 import type { Env } from "./ingest";
 import { playerHref } from "./links";
 import { heroColors, poster, standing } from "./playerart";
@@ -22,9 +22,9 @@ function lead(s: Shift): string {
 const row = (s: Shift) => `<a class="sr" href="${playerHref(s.espn)}">${face(s.pid, s.team, 56)}<span><b>${typo(s.title)}</b><small>${typo(under(s))}</small></span></a>`;
 export function renderChanged(d: Changed): string {
   const [first, ...rest] = d.stories, orders = [["Highest last season first", "Lowest last season first"], ["Highest this season first", "Lowest this season first"], ["Biggest change first, up or down", "Biggest rise first", "Biggest drop first"]];
-  const table = changeTable({ tabs: TRACKED.filter((k) => d.all[k]).map((k) => ({ name: NAME[k], means: MEANS[k], unit: UNIT[k], lines: d.all[k]!.map(([i, a, b, sure]) => [i, i, a, b, sure]) })), heads: ["Before", "Now"], orders, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: d.men.map((m) => (m[5] ? `${m[4]}, was ${m[5]}` : m[4])) });
+  const table = changeTable({ tabs: TRACKED.filter((k) => d.all[k]).map((k) => ({ name: NAME[k], means: MEANS[k], unit: UNIT[k], lines: d.all[k]!.map(([i, ...x]) => [i, i, ...x]) })), heads: ["Before", "Now"], orders, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: d.men.map((m) => (m[5] ? `${m[4]}, was ${m[5]}` : m[4])) });
   return `<h1>${TITLE}</h1><p class="sub">Since last season. Players with regular minutes in both${d.through ? `, through ${day(d.through)}` : ""}.</p>${first ? lead(first) + rest.map(row).join("") : ""}
-<h2 class="t2">Every change</h2><p class="sub">Gray changes could be luck.</p>${table}`;
+<h2 class="t2">Every change</h2><p class="sub">${d.all.pts[0]?.length > 4 ? `${TINTED} ` : ""}Gray changes could be luck.</p>${table}`;
 }
 export const changedHtml = (d: Changed): Response => page(TITLE, `${nav("stats")}${back("/stats", "Stats")}${renderChanged(d)}`, { css: STORY_PAGE_CSS, script: CHANGE_JS, about: "Who scores more, does less or runs the offense now" });
 export async function changedPage(env: Env, now = new Date()): Promise<Response> {

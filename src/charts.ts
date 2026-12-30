@@ -222,7 +222,11 @@ export const percentColor = (p: number) => HEAT[Math.max(0, Math.min(4, Math.flo
  */
 const BEHIND = ["#8db9e4", "#d6e6f5", "", "#fde0c8", "#f5a469"];
 export const KEY_COLORS = { good: BEHIND[4], bad: BEHIND[0] };
-const behind = (p: number) => { const c = BEHIND[Math.max(0, Math.min(4, Math.floor(p / 20)))]; return c ? ` style="background:${c};color:#0c1220"` : ""; };
+/** Which of the five steps a percentile is on, lowest first; 2 is the plain middle. For a long table whose rows a script draws (src/changetable.ts): the number carries the step as a class, `tint`, and TINT_CSS colors it. */
+export const stepOf = (p: number): number => Math.max(0, Math.min(4, Math.floor(p / 20)));
+export const tint = (step: number | null | undefined): string => (step == null ? "" : ` class="tn${step}"`);
+export const TINT_CSS = BEHIND.map((c, i) => (c ? `.tn${i}{background:${c};color:#0c1220}` : "")).join("");
+const behind = (p: number) => { const c = BEHIND[stepOf(p)]; return c ? ` style="background:${c};color:#0c1220"` : ""; };
 /**
  * Three kinds of number, three looks, everywhere (Daston, Dec 29 2026: "How can we be more clear when someone sees a number it is a percentile or absolute value?").
  * A percentile is always "97th" on its color (his pick over "Top 3%" and a circle). A place is always "#8" on its color (`placeMark`). A real number is plain ink with its unit,
