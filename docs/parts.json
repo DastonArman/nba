@@ -838,7 +838,7 @@
   },
   {
    "id": "posts",
-   "name": "Newsletters, Hoops Rumors, Front Office Sports and Bluesky",
+   "name": "Newsletters, Hoops Rumors, Front Office Sports, BasketNews and Bluesky",
    "kind": "data",
    "state": "meets",
    "checked": "2026-12-27",
@@ -846,7 +846,7 @@
    "proof": "Newest item per source on the admin page, Dec 27.",
    "next": "Check that a writer who posts rarely isn't mistaken for a broken feed: several show \"no new item\".",
    "alarm": "each feed reports its own failure",
-   "files": ["src/kbhoops.ts", "src/kbfos.ts", "src/kbbsky.ts", "src/kbtext.ts"]
+   "files": ["src/kbhoops.ts", "src/kbfos.ts", "src/kbbn.ts", "src/kbbsky.ts", "src/kbtext.ts"]
   },
   {
   "id": "speakers",

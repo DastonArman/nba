@@ -25,7 +25,7 @@ export const STALE_H = 30;          // no episode ingested / extracted for this 
 export const PAUSE_ALERT_H = 24;    // a pause older than this without an expiry = alert
 export const MAC_SILENT_H = 26;     // no Mac daily heartbeat for this long = alert
 export const FEED_STALE_H = 24;      // a polled text feed failing for this long = alert (they run every 3-6 h)
-const FEEDS = [["hoops", "Hoops Rumors"], ["fos", "Front Office Sports"], ["isc", "In Street Clothes"], ["bsky", "The Bluesky accounts"]] as const;
+const FEEDS = [["hoops", "Hoops Rumors"], ["fos", "Front Office Sports"], ["bn", "BasketNews"], ["isc", "In Street Clothes"], ["bsky", "The Bluesky accounts"]] as const;
 const CHAINS = ["kb_intake", "kb_embed", "kb_passages", "kb_judge", "kb_monitor"] as const;
 
 export interface Alert { key: string; msg: string; fix: string; critical?: boolean }

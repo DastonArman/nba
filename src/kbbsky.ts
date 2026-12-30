@@ -1,3 +1,4 @@
+import { BN_EVERY_S } from "./kbbn";
 import { HOOPS_EVERY_S } from "./kbhoops";
 import { ingestItems, type Env, type InItem } from "./ingest";
 
@@ -12,9 +13,9 @@ const EVERY_S = 6 * 3600;
 const RETRY_S = 15 * 60;
 
 /** A feed poll failed: record why (the watchdog alerts when a feed has not worked for a day) and try again in 15 minutes, not every minute. */
-export async function feedFailed(env: Env, feed: "isc" | "hoops" | "fos" | "bsky", e: unknown, nowS = Math.floor(Date.now() / 1000)): Promise<void> {
+export async function feedFailed(env: Env, feed: "isc" | "hoops" | "fos" | "bn" | "bsky", e: unknown, nowS = Math.floor(Date.now() / 1000)): Promise<void> {
   console.warn(`feed ${feed} did not load:`, e); // retried in 15 minutes; the watchdog alerts after a day
-  const every = feed === "hoops" ? HOOPS_EVERY_S : feed === "fos" ? 3 * 3600 : EVERY_S;
+  const every = feed === "hoops" ? HOOPS_EVERY_S : feed === "fos" ? 3 * 3600 : feed === "bn" ? BN_EVERY_S : EVERY_S;
   await env.DB.batch([
     env.DB.prepare("INSERT OR REPLACE INTO jobs_settings (key, value) VALUES (?, ?)").bind(`${feed}_last`, String(nowS - every + RETRY_S)),
     env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(`${feed}:error`, JSON.stringify({ at: nowS, error: String((e as Error)?.message ?? e).slice(0, 300) })),
