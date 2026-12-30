@@ -472,6 +472,19 @@ const tests = {
       const w = await visit("/"), r = w.p; await r.evaluate(() => { const s = document.querySelector(".wsc"); s.scrollTop = s.scrollHeight; }); await r.waitForTimeout(200); await r.reload(); ok(await r.evaluate(() => document.getElementById("wel").hidden), "reaching the last one counts as seen"); await w.done();
     } finally { P["/"] = was; }
   },
+  async "back from another app, the page is where it was"() {
+    const was = P["/"]; try {
+      for (const [path, name, html] of [["/", "the welcome", "welcomeinvited"], ["/", "home", "home"], ["/news", "News"], ["/game/1", "a game"]]) {
+        P["/"] = file(html ?? "home"); const t = await visit(path), { p } = t, away = (h) => p.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, h), y = () => p.evaluate(() => { const w = document.getElementById("wel"); return Math.round(w && !w.hidden ? document.querySelector(".wsc").scrollTop : scrollY); }); await p.waitForTimeout(400);
+        for (const [far, first] of [[0, true], [330, true], [330, false]]) { // `first` = told it is away before the size changes, or only after
+          if (far) { await p.mouse.move(195, 400); await p.mouse.wheel(0, far); await p.waitForTimeout(700); } const from = await y(), ends = [];
+          for (const [width, height] of [[844, 300], [390, 2000], [1, 1]]) { if (first) await away(true); await p.setViewportSize({ width, height }); await p.waitForTimeout(80); if (!first) await away(true); await p.setViewportSize({ width: 390, height: 740 }); await p.waitForTimeout(80); await away(false); await p.waitForTimeout(250); ends.push(await y()); }
+          ok((far === 0 || from > 100) && ends.every((e) => Math.abs(e - from) < 4), `${name} from ${from}${first ? "" : ", size first"}`, ends.join());
+        }
+        const a = await y(); await p.mouse.move(195, 400); await p.mouse.wheel(0, -a); await p.waitForTimeout(800); ok(await y() < a - 60, `${name}: and it scrolls freely after`, `${a} to ${await y()}`); await t.done();
+      }
+    } finally { P["/"] = was; }
+  },
   async "signing in brings you back"() {
     const was = P["/"]; P["/"] = file("guesthome"); try {
       const t = await visit("/"), { p } = t, link = await p.evaluate(() => [...document.querySelectorAll(".vm")].at(-1).querySelector('a[href^="/game/"]').getAttribute("href")), id = link.split("/")[2]; taps = []; starts = [];
