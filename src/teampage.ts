@@ -80,7 +80,7 @@ export function bestAndWorst(m: TeamMarks): { best: [Skill, number][]; worst: [S
   return { best: r.filter(([, p]) => p <= BEST).slice(0, EACH), worst: r.filter(([, p]) => p >= WORST).reverse().slice(0, EACH) };
 }
 function skillsHtml(m: TeamMarks, breaks: string): string {
-  const { best, worst } = bestAndWorst(m), of = m.of, at = (k: TeamKey) => (m.s[k] ? placeMark(m.s[k]![1], of) : "–"), row = ([k, p]: [Skill, number]): [string, string] => [nameTap(TEAM[k], `${w0(m.s[k]![0])}%`), placeMark(p, of)];
+  const { best, worst } = bestAndWorst(m), of = m.of, at = (k: TeamKey) => (m.s[k] ? placeMark(m.s[k]![1], of) : "–"), row = ([k, p]: [Skill, number]): [string, string] => [nameTap(TEAM[k], `${w0(m.s[k]![0])}%, #${p} of ${of}`), placeMark(p, of)];
   return `${twoLists([HEADS[0], best.map(row)], [HEADS[1], worst.map(row)])}
 <table class="mx"><tr><td></td><th scope="col">Offense</th><th scope="col">Defense</th></tr>${breaks}${ENDS.map(([n, means, o, d], i) => `<tr${breaks && !i ? ' class="cut"' : ""}><th scope="row">${nameTap([n, means])}</th><td>${at(o)}</td><td>${at(d)}</td></tr>`).join("")}</table><p class="note">#1 is the best of ${of} teams. Tap a stat to see what it is.</p>`;
 }

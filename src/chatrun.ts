@@ -72,7 +72,7 @@ export class ChatRun extends DurableObject<Env> {
     }, 5000);
   }
 
-  private view() { const s = this.snap!; return { rid: s.rid, status: s.status, text: s.text, step: s.step, srcs: Object.values(s.srcs), chart: s.chart, nuggets: s.nuggets ?? [], run: s.run, t0: s.t0, now: Date.now(), final: s.final }; }
+  private view() { const s = this.snap!; return { rid: s.rid, status: s.status, text: s.text, step: s.step, srcs: Object.values(s.srcs), chart: s.chart, nuggets: s.nuggets ?? [], run: s.run, quick: s.ask.mode === "quick", t0: s.t0, now: Date.now(), final: s.final }; }
 
   private broadcast(line: string) {
     const bytes = this.enc.encode(line);

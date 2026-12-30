@@ -19,7 +19,7 @@ const RATE: Record<Stat, (n: number) => string> = { pts: (n) => `Scores at a rat
 const NOUN: Record<Stat, string> = { pts: "points a game", ast: "assists a game", fga: "shots a game", fta: "free throws a game" };
 /** What the number under a title means, whole. */
 export const under = (s: Story): string => (s.stat === "threes" ? `Threes are ${s.with}% of their shots with him on the floor, ${s.without}% without him` : `${RATE[s.stat](s.without)} without ${s.b!.short} on the floor, ${s.with} with him`);
-const hrefOf = (s: Story) => (s.b ? pairHref(s.a.espn, s.b.espn) : playerHref(s.a.espn)), face = (pid: number, team: string, size: number) => `<span class="fc">${poster({ pid, team }, size, true, true)}</span>`;
+const hrefOf = (s: Story) => (s.b ? pairHref(s.a.espn, s.b.espn) : `${playerHref(s.a.espn)}#shots`), face = (pid: number, team: string, size: number) => `<span class="fc">${poster({ pid, team }, size, true, true)}</span>`;
 
 function lead(s: Story): string {
   const c = heroColors(s.team), him = standing(s.a.pid, c.jersey, 190), k = s.stat, b = s.b?.short;
