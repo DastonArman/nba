@@ -65,7 +65,7 @@ const LOOKS_BACK = /^(speaking|after|although|though|returning|when|while|within
 const NEW_INJURY = /\b(will miss|(is|be|are) out (for|at least|indefinitely)|season-ending|torn|ruptured)\b/i;
 /** The reporter of a story is not who it is about. */
 const credit = (s: string) => s.replace(/^[^,]*?\b(reports?|reported|writes|wrote)\b[^,]*? that /, "").replace(/,? \b(according to|per|reports|writes|tweets|tells)\b (?=[A-Z]|the |multiple |league |a ).*$/, "");
-const NOT_NEWS = /landing spots?|\bmonitoring\b|(trade|buyout) candidates|potential destinations|glossary|live chat|^more notes|players who|^hoops rumors|community shootaround|poll:/i;
+const NOT_NEWS = /landing spots?|\bmonitoring\b|(trade|buyout) candidates|potential destinations|glossary|live chat|^more (notes|on)\b|players who|^hoops rumors|community shootaround|poll:/i;
 export function sentences(s: string): string[] { return plain(s).split(/(?<!\b(?:Jr|Sr|St|No|Dr|Mr|vs|[A-Z]))[.!?]"? (?=[A-Z"'])/); }
 export function headline(title: string, body: string): { text: string; roundup: boolean } | null {
   const t = plain(title); if (NOT_NEWS.test(t)) return null;
@@ -111,6 +111,8 @@ export function sameStory(a: { kind: string; title: string; what: string | null;
   if (f.kind === "expansion" && a.kind === "expansion") return true;
   const g = (k: string) => (k === "injury" || k === "ruling" || k === "trade" || k === "extension" || k === "game" ? k : "rest");
   if (g(a.kind) !== g(f.kind) || SUIT.test(a.title) !== SUIT.test(f.title)) return false;
+  // one trade told from its other side ("Warriors Trade Draymond Green"): the first player named differs, but each telling names him and the same two teams
+  if (f.kind === "trade" && a.main[0] !== f.main[0]) { const all = [...a.main, ...a.also], told = (who: string, s: string) => ` ${nameNorm(plain(s))} `.includes(` ${who} `); return (all.includes(f.main[0]) || told(f.main[0], `${a.title}. ${a.what ?? ""}`) || told(a.main[0], `${f.title}. ${f.what}`)) && f.also.filter((k) => all.includes(k)).length > 1; }
   if (a.main[0] !== f.main[0]) return a.kind === "ruling" && (a.also.includes(f.main[0]) || f.also.includes(a.main[0])) && topic(f.title, "").some((w) => topic(a.title, [...a.main, ...a.also].join(" ")).includes(w));
   if (a.kind !== "other" || f.kind !== "other") return true;
   const who = f.main[0], has = (title: string, all: string) => { const w = new Set(topic(all, who)); return topic(title, who).some((x) => w.has(x)); };

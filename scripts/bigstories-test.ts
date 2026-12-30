@@ -5,8 +5,9 @@ import * as fs from "fs";
 import { gunzipSync } from "node:zlib";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
 import type { PlayerLine } from "../src/live";
-import { BIG, bigStories, bigStoriesTick, featsIn, gameStoriesTick, judge, storyFrom, weightOf, type Weight } from "../src/bigstories";
+import { BIG, bigStories, bigStoriesTick, featsIn, gameStoriesTick, judge, sameStory, storyFrom, weightOf, type Weight } from "../src/bigstories";
 import { buildIndex, nameNorm, type NameRow } from "../src/names";
+import { bnItems, wanted } from "../src/kbbn";
 import { isNba } from "../src/kbfos";
 import { parseFeed } from "../src/kbhoops";
 
@@ -71,6 +72,20 @@ for (const [t, b] of [["Northwestern Has Money, Momentum, and CFP Ambitions", "N
 const xml = (n: number) => `<item><title>Lakers Sued &#038; More</title><link>https://frontofficesports.com/article/x/</link><guid isPermaLink="false">https://frontofficesports.com/?p=${n}</guid><pubDate>Thu, 24 Dec 2026 17:36:06 +0000</pubDate><description>One line.</description><content:encoded><![CDATA[<p>${"Charter is suing the team. ".repeat(n)}</p><p>Subscribe to our newsletter.</p>]]></content:encoded></item>`;
 const fed = parseFeed(xml(40) + xml(2), { source: "Front Office Sports", id: "fos", via: "fos-rss", minBody: 600 });
 ok(fed.items.length === 1 && fed.skippedTeasers === 1 && fed.items[0].external_id === "fos:https://frontofficesports.com/?p=40" && fed.items[0].source === "Front Office Sports" && fed.items[0].body.startsWith("Charter is suing"), "the whole article is read, a newsletter plug doesn't drop it, and a stub is skipped", fed);
+
+// BasketNews: real headlines, Dec 21 to 29 2026 (names swapped for ones in this test's list); the sentences are ours.
+const talk = (title: string, body = "He said it on a podcast. The NBA star answered.") => wanted({ title, body }, ixTeams);
+for (const t of ["Kevin Durant blasted by former LeBron James teammate amid Cavs-Warriors debate", "LeBron James gets honest about Luka Doncic, Lakers ahead of Christmas game", "Bucks fire general manager after Gary Trent Jr. NBA punishment", "Stephen Curry mocked by Celtics legend after Warriors trade"]) ok(talk(t), `BasketNews, kept: ${t}`);
+for (const t of ["EuroLeague Injury Report (updated daily)", "NBA Trade Deadline 2026-27: Tracker and rumors", "Knicks in serious trade talks for Pelicans center, potential package revealed", "Miami Heat express trade interest in $40M forward, per NBA insider", "Crvena Zvezda send former NBA forward to EuroLeague rival", "Inside Virtus' success: How Bologna chases playoffs despite lower budget?", "Lakers reveal Luka Doncic final status vs Grizzlies", "Luka Doncic injury report: Lakers announce big status update vs. Rockets", "New Zalgiris head coach confirms transfer plans"]) ok(!talk(t), `BasketNews, left out: ${t}`);
+const bn = bnItems(`<item><title>Durant answers</title><description><![CDATA[<p>${"He answered them all. ".repeat(30)}</p>]]></description><pubDate>Mon, 28 Dec 2026 15:51:40 +0000</pubDate><link>https://basketnews.com/news-1-a.html#utm_medium=rss</link><guid>https://basketnews.com/news-1-a.html#utm_medium=rss&amp;utm_content=news</guid></item>`).items;
+ok(bn.length === 1 && bn[0].url === "https://basketnews.com/news-1-a.html" && bn[0].external_id === "bn:https://basketnews.com/news-1-a.html" && bn[0].body.startsWith("He answered"), "an article is saved under its plain address", bn);
+
+// Dec 29 2026: one trade was saved as three stories.
+{ const as = (f: any) => ({ ...f, updated: f.at }), first = read("Lakers To Trade Joel Embiid To Warriors", "The Warriors and Lakers have reached an agreement on a trade that will send Joel Embiid to Golden State. Forward Zach LaVine will head to Los Angeles in the deal.")!;
+  const same = (title: string, body: string) => { const f = read(title, body); return !!f && sameStory(as(first), f); };
+  ok(!read("More On AD Blockbuster: Green, Reactions, Grades", "Speaking to reporters after Sunday's win, Stephen Curry vowed to fix his play."), "more on a story is not a new story");
+  ok(same("Lakers Ship Joel Embiid to Warriors for Package Involving Zach LaVine", "Golden State is acquiring Embiid.") && same("Warriors Trade Zach LaVine To Lakers For Joel Embiid", "It is done.") && same("Warriors Trade Zach LaVine To Lakers", "It is done."), "one trade told three ways is one story");
+  ok(!same("Warriors Trade Stephen Curry To Jazz", "The Warriors, who acquired Joel Embiid on Tuesday, have traded Stephen Curry to Utah.") && !same("Knicks Trade Jalen Brunson To Kings", "It is done."), "a second trade by the same team is its own story"); }
 
 /* ---------- saved in the real tables ---------- */
 function d1(db: DatabaseSync): any {
