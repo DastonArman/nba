@@ -1,0 +1,25 @@
+/** Trades ESPN has reported and not made yet (src/reported.ts), on its real notes. Add each note it reads wrong. Run: npm run test:reported */
+import { reportedMoves, type Man, type TeamName, type TradeNote } from "../src/reported";
+import { stopped } from "../src/teamrating";
+let fails = 0, n = 0;
+const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
+const T: TeamName[] = ["9|Golden State Warriors", "27|Washington Wizards", "12|LA Clippers", "13|Los Angeles Lakers", "22|Portland Trail Blazers", "7|Denver Nuggets", "18|New York Knicks"].map((x) => ({ id: x.split("|")[0], name: x.split("|")[1] }));
+const GREEN = "Green was traded to the Wizards on Tuesday as part of a deal that sends Anthony Davis to the Warriors, per Shams Charania of ESPN.", MOODY = "Moody was traded by the Warriors to Washington as part of the deal for Anthony Davis, per Brett Siegel of ClutchPoints.com.";
+const KP = "Porzingis (illness) was traded to the Wizards as part of Washington's deal with the Warriors centered around Anthony Davis, per Josh Robbins of The Athletic.", AD = "Davis (trade pending) will not play in Wednesday's game against the Rockets, Anthony Slater of ESPN.com reports.";
+const at = "2026-12-29T18:30Z", now = new Date("2026-12-30T01:00:00Z"), men = (c: Record<number, string | null> = {}, team: Record<number, string> = {}): Man[] => ([[1, "Draymond Green", "9", GREEN], [2, "Moses Moody", "9", MOODY], [3, "Kristaps Porziņģis", "9", KP], [4, "Anthony Davis", "27", AD], [5, "Stephen Curry", "9", null], [6, "Alex Sarr", "27", null]] as const).map(([pid, name, t, note]) => ({ pid, name, team: team[pid] ?? t, c: pid in c ? c[pid] : note }));
+const notes: TradeNote[] = [{ pid: 1, c: GREEN, ra: at }, { pid: 2, c: MOODY, ra: at }, { pid: 3, c: KP, ra: at }, { pid: 4, c: AD, ra: at }], go = (ns = notes, m = men(), t = now) => [...reportedMoves(ns, m, T, t)].map(([pid, x]) => `${pid}:${x.from}>${x.to}`).sort().join(" ");
+const DEAL = "1:9>27 2:9>27 3:9>27 4:27>9";
+ok(go() === DEAL, "the Davis trade, all four men", go());
+ok(go(notes, men({ 1: "Green (trade pending) won't play Wednesday." })) === DEAL, "a newer note still speaks of the trade", go(notes, men({ 1: "Green (trade pending) won't play Wednesday." })));
+ok(go(notes, men({}, { 1: "27", 2: "27", 3: "27", 4: "9" })) === "", "ESPN has moved them: nothing left to do");
+ok(go(notes, men({ 1: null, 2: null, 3: null, 4: null })) === "", "no note speaks of it any more");
+ok(go(notes, men({ 4: "The trade sending Davis to the Warriors was voided after his physical." })) === "", "a deal that is off", go(notes, men({ 4: "The trade sending Davis to the Warriors was voided after his physical." })));
+ok(go(notes, men(), new Date("2027-01-04T01:00:00Z")) === "", "five days old");
+ok(go([notes[1], notes[2]]) === "", "only one end can be read: it waits for ESPN", go([notes[1], notes[2]]));
+const one = (c: string, name = "Draymond Green") => go([{ pid: 1, c, ra: at }, { pid: 4, c: "Davis was traded to the Warriors on Tuesday.", ra: at }], men({ 1: c, 4: "Davis was traded to the Warriors on Tuesday." }).map((m) => (m.pid === 1 ? { ...m, name } : m)));
+ok(one("Green was traded to Washington on Tuesday.") === "1:9>27 4:27>9", "a city names a team", one("Green was traded to Washington on Tuesday."));
+for (const c of ["Green could be traded to the Wizards before the deadline.", "Green wants to be traded to the Wizards.", "Green (trade pending) won't play Wednesday against the Wizards.", "Green (knee) was sent to the Wizards' doctors.", "Green was traded to Los Angeles on Tuesday.", "Green was nearly traded to the Wizards."]) ok(one(c) === "", c, one(c));
+const three = go([{ pid: 1, c: "Green was traded to the Trail Blazers in a deal that sends Anthony Davis and Alex Sarr to the Warriors.", ra: at }, { pid: 7, c: "Grant was traded to the Wizards on Tuesday.", ra: at }], [...men({ 1: "Green was traded to the Trail Blazers in a deal that sends Anthony Davis and Alex Sarr to the Warriors." }), { pid: 7, name: "Jerami Grant", team: "22", c: "Grant was traded to the Wizards on Tuesday." }]);
+ok(three === "1:9>22 4:27>9 6:27>9 7:22>27", "three teams", three);
+ok(stopped(KP, "Porzingis stepped away from basketball earlier this year to prioritize his health.") && !stopped(KP) && !stopped("Curry (knee) is out.", "He once stepped away from basketball."), "a trade in the short note doesn't hide that he has stopped playing");
+console.log(`${n - fails} of ${n} passed`); process.exit(fails ? 1 : 0);

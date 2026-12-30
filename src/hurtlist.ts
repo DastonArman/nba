@@ -56,7 +56,7 @@ export async function hurtTick(env: Env, now = new Date()): Promise<boolean> {
   if (!env.STATS_DB) return false;
   const [old, teams] = await Promise.all([savedHurt(env), readNow(env, now)]), at = +now / 1000;
   if (old && at - old.at < EVERY && !(teams && Date.parse(teams.at) / 1000 > old.at)) return false;
-  const d = await buildHurt(qOf(env.STATS_DB), qOf(env.DB), new Map((teams?.teams ?? []).flatMap((t) => t.men.map((m) => [`${m.name}|${t.abbr}`, m.worth] as const))), now); if (!d.men.length) return false; // a report read badly; nobody hurt never happens
+  const d = await buildHurt(qOf(env.STATS_DB), qOf(env.DB), new Map((teams?.teams ?? []).flatMap((t) => t.men.map((m) => [`${m.name}|${m.from ?? t.abbr}`, m.worth] as const))), now); if (!d.men.length) return false; // a report read badly; nobody hurt never happens
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify(d)).run();
   return true;
 }
