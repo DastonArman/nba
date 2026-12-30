@@ -1,7 +1,7 @@
 /** Asking during a game (src/gameask.ts): one real live game, San Antonio at New York on Dec 25 2026 with 3:46 left. No network, no model. Run: npm run test:gameask */
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { answerHtml, answerOf, askBox, checkAnswer, factsOf, gameAskRoute, numberAnswer, tapsFor, whenOf } from "../src/gameask";
+import { answerHtml, answerOf, askBox, checkAnswer, factsOf, gameAskRoute, numberAnswer, whenOf } from "../src/gameask";
 import { loadGame, renderGame, seasonLines } from "../src/live";
 
 let n = 0, bad = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { bad++; console.log("FAIL", m, x); } };
@@ -19,9 +19,8 @@ const comp = snap.g.header.competitions[0], fetcher = (async (u: string) => new 
   ok((f.text.match(/His minutes on the floor/g) ?? []).length === g.players.length, "the score with each player agrees with ESPN's plus-minus for all 19");
   { const kat = line("KAT"); ok(/His minutes on the floor: the Knicks won them 64–63\. All the minutes without him: the Spurs won them 16–10\./.test(kat), "and says who won them", kat); }
   ok(checkAnswer({ answer: "The Spurs won his minutes 63–16.", points: [] }, f, "KAT?").a === null, "two real numbers can't be put together as a score");
-  ok(!/undefined|NaN|<[a-z]/.test(f.text), "no holes in the facts"); ok(f.ask.length === 3 && new Set(f.ask).size === 3, "three questions to tap", f.ask);
+  ok(!/undefined|NaN|<[a-z]/.test(f.text), "no holes in the facts"); ok(!/data-q=|class="sug"/.test(askBox(f)), "no ready-made questions under the box");
 
-  { const kat = f.people.find((p) => p.name === "KAT")!, asks = (clock: string) => tapsFor({ ...g, clock }, [{ ...kat, ppg: 21, pf: 5, now: false, sat: 60 }], () => 0, 0); ok(asks("3:46").includes("Why is KAT on the bench?") && !asks("0.0").some((q) => /bench/.test(q)), "nobody is asked about on the bench at halftime", asks("0.0")); }
 
   const who = (q: string) => numberAnswer(q, f, snap.g);
   for (const q of ["Who is number 24?", "who's #24", "whos 24 on the spurs", "Who is the guy wearing 24"]) ok(who(q)?.head === "Devin Vassell of the Spurs.", q, who(q));
