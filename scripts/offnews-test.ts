@@ -24,9 +24,13 @@ ok(parts.map((p) => p.item).join() === "1,1,2,3,4" && parts.map((p) => p.id).joi
 ok(parts.find((p) => p.item === 4)?.own === false && parts.filter((p) => p.own).length === 4, "a Hoops Rumors note is marked as one");
 ok(offParts(Array.from({ length: 200 }, (_, i) => row(i, "A show", `Owner number ${i} was controversial. ${"He talked and talked about it for a while. ".repeat(20)}`)), []).reduce((a, p) => a + p.text.length, 0) < 26_000, "a busy day stays inside the room");
 
-const list: [string, "person" | "team", string | null][] = [["Portland Trail Blazers", "team", null], ["Indiana Pacers", "team", null], ["Miami Heat", "team", null], ["Bam Adebayo", "person", "miami heat"], ["Tom Dundon", "person", null]];
-const names = list.map(([name, kind, team]): NameRow => ({ key: nameNorm(name), name, kind, active: 1, team })), ix = buildIndex(names, [{ spelling: "blazers", key: "portland trail blazers" }, { spelling: "pacers", key: "indiana pacers" }], []);
+const list: [string, "person" | "team", string | null][] = [["Portland Trail Blazers", "team", null], ["Indiana Pacers", "team", null], ["Miami Heat", "team", null], ["Bam Adebayo", "person", "miami heat"], ["Tom Dundon", "person", null], ["A'ja Wilson", "person", null]];
+const names = list.map(([name, kind, team]): NameRow => ({ key: nameNorm(name), name, kind, active: name === "A'ja Wilson" ? 0 : 1, team })), ix = buildIndex(names, [{ spelling: "blazers", key: "portland trail blazers" }, { spelling: "pacers", key: "indiana pacers" }], []);
 ok(heard(["Bam Adebayo", "Tom Dundon"], "congratulations to BAM out of bio", ix).join() === "Bam Adebayo", "a name half heard is spelled right, one nobody said is not let in");
+{ // Dec 23 2026: the biggest story of the day was found and then dropped, because she isn't on an NBA roster
+  const said = parts.find((p) => p.item === 3)!, r = readOff({ stories: [{ used: [said.id], head: "Bam Adebayo and A’ja Wilson are celebrating big news", why: "", people: ["Bam Adebayo", "A’ja Wilson"], link: "" }] }, parts, ix);
+  ok(r.stories.length === 1, "a WNBA star a transcript misspelled is let in", r.notes);
+}
 const good = { used: ["P1", "P5"], head: "Pacers owner told Blazers owner Tom Dundon to sell the team", why: "Dundon had complained he didn't feel safe walking at night. Herb Simon, 92, shot back that he should sell it.", people: ["Tom Dundon", "Herb Simon"], link: WEEK };
 const read = (...stories: any[]) => readOff({ stories }, parts, ix);
 { const r = read(good); ok(r.stories.length === 1 && r.stories[0].link === WEEK && r.stories[0].shows === 1 && r.stories[0].items.join() === "1,4" && r.stories[0].why, "a true story passes with its link", r); }

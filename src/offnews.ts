@@ -74,12 +74,13 @@ What earns a place: something that happened or was reported in the last few days
 - owners and league business fans react to: how an owner treats his team's city, two owners at odds;
 - a feud, an apology, a star or his agent saying why he left, a report on trouble inside a team;
 - big moments in a player's life that he made public, such as a baby or an engagement, or a kind act;
-- an honor for someone fans love.
+- an honor for someone fans love, a halftime act or a broadcaster too.
+Two different shows bringing up the same thing is a strong sign it belongs.
 
 What stays out
 - Anything the page already has, in any form, and anything about trades, trade ideas, contracts, cap, injuries, coaching, tactics, awards races, ratings or how someone plays.
 - An old story a show only looks back on. The passage must show it is new.
-- A host's opinion, joke, hypothetical or personal story. A guess about someone's private life. A rumor nobody reported.
+- A host's opinion, joke, hypothetical or personal story. A guess about someone's private life. A rumor nobody reported. Something bad about a person that one host mentions in passing, with no report named and no other show saying it.
 - Plugs, sponsors, events of the show itself, college and other sports, unless an NBA figure is at the center.
 
 For each:
@@ -102,7 +103,9 @@ const letters = (s: string) => nameNorm(s).replace(/[^a-z0-9]/g, "");
 /** The right spelling of someone a transcript got half right ("Asia Wilson", "Trailblazers"): a confirmed name whose first or last part was really said. Anyone else stays a name nobody said. */
 export function heard(people: string[], said: string, ix: NameIndex): string[] {
   const words = new Set(nameNorm(said).split(/[^a-z0-9]+/)), run = letters(said);
-  return people.filter((p) => namesIn(p, ix).length && nameNorm(p).split(" ").some((w) => w.length > 2 && (words.has(w) || words.has(`${w}s`))) || (namesIn(p, ix).length && run.includes(letters(p))));
+  // anyone on the list, a WNBA player or an owner too: `namesIn` knows only today's NBA
+  const known = (p: string) => namesIn(p, ix).length > 0 || (ix.byNorm.get(nameNorm(p)) ?? []).some((x) => x.kind === "person");
+  return people.filter((p) => known(p) && (nameNorm(p).split(" ").some((w) => w.length > 2 && (words.has(w) || words.has(`${w}s`))) || run.includes(letters(p))));
 }
 /** The answer, checked: the words against what it cites, the link against the same passages. */
 export function readOff(j: any, parts: Part[], ix?: NameIndex): { stories: OffStory[]; notes: string[] } {
