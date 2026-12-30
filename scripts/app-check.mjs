@@ -149,7 +149,7 @@ const tests = {
     for (const path of ["/player/5041939", "/team/det"]) {
       const t = await visit(path, { icon: true, motion: true }), { p } = t; await p.waitForTimeout(300);
       await p.evaluate(() => { window.tops = new Set(); const color = getComputedStyle(document.getElementById("clock")).backgroundColor, f = () => { const e = document.elementFromPoint(195, 4), s = getComputedStyle(e); tops.add(e.id === "clock" && s.opacity === "1" && s.visibility === "visible" && s.backgroundColor === color ? "strip" : e.className || e.tagName); requestAnimationFrame(f); }; f(); });
-      for (const y of [700, 0, 700, 30, 0]) { await p.evaluate((y) => scrollTo(0, y), y); await p.waitForTimeout(260); if (y === 700) ok(await p.evaluate(() => { const b = document.querySelector(".slim b").getBoundingClientRect(); return b.top >= document.getElementById("clock").getBoundingClientRect().bottom - 1 && getComputedStyle(document.getElementById("clock"), ":after").opacity === "0"; }), `${path}: and it doesn't touch the name in the bar`); }
+      for (const y of [700, 0, 700, 30, 0]) { await p.evaluate((y) => scrollTo(0, y), y); await p.waitForTimeout(260); if (y === 700) ok(await p.evaluate(() => { const b = document.querySelector(".slim b").getBoundingClientRect(); return b.top >= document.getElementById("clock").getBoundingClientRect().bottom - 1 && getComputedStyle(document.getElementById("clock"), ":after").display === "none"; }), `${path}: and it doesn't touch the name in the bar`); }
       const seen = await p.evaluate(() => [...tops].join()); ok(seen === "strip", `${path}: always the strip`, seen); await p.context().close();
     }
   },
