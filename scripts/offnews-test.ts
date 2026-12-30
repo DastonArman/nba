@@ -41,7 +41,7 @@ ok(read({ ...good, link: "https://example.com/made-up" }).stories[0].link === nu
 ok(readOff({ stories: [{ ...good, link: "https://duncdon.supportingcast.fm/listen/x" }] }, [{ ...parts[0], text: `${parts[0].text} https://duncdon.supportingcast.fm/listen/x` }, parts[4]], ix).stories[0].link === null, "his private feed never gets on the page");
 ok(read(good, good, good).stories.length === 2 && readOff({}, parts, ix).stories.length === 0, "two at most, and none is fine");
 ok(offSize({ shows: 1 }) > 25 && offSize({ shows: 9 }) < 60, "over a signing, under the front page");
-ok(offLink(WEEK, { link: null, source: "Dunc'd On Prime" }).source === "wweek.com" && offLink(null, { link: "https://a.b", source: "A show" }).source === "A show", "the link goes to the report, or to the show");
+ok(offLink(WEEK, { link: null, source: "Dunc'd On Prime" }).source === "wweek.com" && offLink(null, { link: "https://a.b/ep/1", source: "A show" }).link === "https://a.b/ep/1" && offLink(null, { link: "https://www.barstoolsports.com", source: "A show" }).link === null, "the link goes to the report or the episode, never to a homepage");
 { const s: any = { id: 1, title: good.head, what: good.why, size: 48, standing: "reported", kind: "other", court: "off", names: [], itemIds: [1], firstAt: "2026-12-24T11:40:00Z", updatedAt: "", eventId: null, happened: true, experts: [] };
   const r = newsRows([s], new Map([[1, { id: 1, title: "Herb Simon-Tom Dundon tiff, Rich Paul explains GTJ scandal", body: MAIL, url: null, at: "2026-12-24T03:16:00Z", source: "Dunc'd On Prime" }]]), () => null, new Date("2026-12-24T12:00:00Z"));
   ok(r.length === 1 && r[0].title === good.head && r[0].link === null, "it stands in the list with its own headline", r); }

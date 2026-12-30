@@ -81,6 +81,7 @@ What stays out
 - Anything the page already has, in any form, and anything about trades, trade ideas, contracts, cap, injuries, coaching, tactics, awards races, ratings or how someone plays.
 - An old story a show only looks back on. The passage must show it is new.
 - A host's opinion, joke, hypothetical or personal story. A guess about someone's private life. A rumor nobody reported. Something bad about a person that one host mentions in passing, with no report named and no other show saying it.
+- Anything one show only names in a sentence while it talks about something else, unless another passage says it too.
 - Plugs, sponsors, events of the show itself, college and other sports, unless an NBA figure is at the center.
 
 For each:
