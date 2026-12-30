@@ -15,6 +15,7 @@ import { shortNames } from "./shortnames";
 import type { TeamsNow } from "./teamsnow";
 import type { TitleOdds } from "./titleodds";
 import { esc, tapNote } from "./ui";
+import { HEAD_CSS, headTap, TEAM, type Named } from "./statnames";
 
 interface Spot { place: number; text: string }
 export interface List { key: "far" | "now" | "full" | "title"; name: string; /** over its column when all four show */ short: string; say: string; /** what its number is called */ unit: string; at: Map<string, Spot>; /** each team's places on offense and defense in this list; none for the title */ ends?: { off: Map<string, number>; def: Map<string, number> } }
@@ -23,6 +24,9 @@ const whole = (v: number) => { const r = Math.round(v); return r > 0 ? `+${r}` :
 /** Places from the value itself, so equal teams share one. */
 const placesOf = (rows: { abbr: string; v: number }[], text: (v: number) => string): Map<string, Spot> => new Map(rows.map((r) => [r.abbr, { place: 1 + rows.filter((x) => x.v > r.v).length, text: text(r.v) }]));
 
+/** What the numbers under a heading mean, opened by a tap on it or on any number under it. */
+const POINTS: Named = ["Points", "How many points better or worse they are than an average team in a game. +5 means they would beat an average team by about 5."], CHANCE: Named = ["Chance", "Their chance to win the title, from what US sportsbooks pay. Betting odds, not our view."];
+const PLACE = "<p>Their place among the 30 teams. #1 is the best.</p>";
 /** The lists that have all of the ranked teams in them. The first is always there. */
 export function listsOf(d: Rankings, now: TeamsNow | null, odds: TitleOdds | null): List[] {
   const has = (abbrs: string[]) => { const s = new Set(abbrs); return d.teams.every((t) => s.has(t.abbr)); }, L: List[] = [{ key: "far", name: "So far", short: "So far", say: `All season, through ${day(d.through)}.`, unit: "Points", at: new Map(d.teams.map((t) => [t.abbr, { place: t.place, text: whole(t.rating) }])), ends: d.teams.every((t) => t.off !== null && t.def !== null) ? { off: new Map(d.teams.map((t) => [t.abbr, t.off!])), def: new Map(d.teams.map((t) => [t.abbr, t.def!])) } : undefined }];
@@ -57,11 +61,11 @@ export function rankLists(d: Rankings & { behind: boolean }, now: TeamsNow | nul
   return `<div class="hr"><h2>All 30</h2></div>${d.behind ? `<p class="warn">The latest games aren’t counted yet, so this is out of date.</p>` : ""}
 ${many ? `<div class="sg rs" id="rs" role="group" aria-label="Which ranking">${L.map((l, i) => `<button type="button" aria-pressed="${!i}"><span>${l.key === "now" ? l.short : l.name}</span></button>`).join("")}<button type="button" aria-pressed="false"><span>All</span></button></div>` : ""}
 <div class="rh l0" id="rh"><p aria-live="polite">${each((l) => esc(l.say))}<span class="va">Every list, side by side.</span></p></div>
-<table class="rl l0${L.map((l, i) => (l.ends ? "" : ` x${i}`)).join("")}" id="rl" data-k="${kinds}" data-on="far"><thead><tr><th class="p"><span class="vh">Place</span></th><th class="n">Team</th><th class="u">${each((l) => l.unit)}</th><th class="s">Off.</th><th class="s">Def.</th>${many ? L.map((l) => `<th class="c">${l.short}</th>`).join("") : ""}</tr></thead><tbody>${rows}</tbody></table>
+<table class="rl l0${L.map((l, i) => (l.ends ? "" : ` x${i}`)).join("")}" id="rl" data-cols data-k="${kinds}" data-on="far"><thead><tr><th class="p"><span class="vh">${headTap(["Place", ""], PLACE)}</span></th><th class="n">Team</th><th class="u">${each((l) => headTap(l.unit === "Chance" ? CHANCE : POINTS))}</th><th class="s">${headTap(["Off.", ""], `<p>Their place on offense. ${TEAM.off[1]}</p>`)}</th><th class="s">${headTap(["Def.", ""], `<p>Their place on defense. ${TEAM.def[1]}</p>`)}</th>${many ? L.map((l) => `<th class="c">${headTap([l.short, ""], `<p>${esc(l.say)}</p>${PLACE}`)}</th>`).join("") : ""}</tr></thead><tbody>${rows}</tbody></table>
 <div class="ft">${tapNote("Points a game, against an average team", "How teams are ranked", `Blowout minutes are left out.${tied ? ` So far, #${tied.from} to #${tied.to} are close: their order is a rough guess.` : ""}`)}</div>`;
 }
 
-export const RANK_CSS = `.rs button{flex:1}.rs button span{padding:7px 2px}.rh{display:flex;align-items:center;min-height:44px}.rh p{flex:1;min-width:0;display:grid;align-items:center;margin:0;color:var(--mut);font-size:16px;line-height:1.3}
+export const RANK_CSS = `${HEAD_CSS}.rl .hb{min-height:44px;margin:-6px 0}.rl .u .hb,.rl .s .hb,.rl .c .hb{min-width:0;width:100%}.rs button{flex:1}.rs button span{padding:7px 2px}.rh{display:flex;align-items:center;min-height:44px}.rh p{flex:1;min-width:0;display:grid;align-items:center;margin:0;color:var(--mut);font-size:16px;line-height:1.3}
 .rl{table-layout:fixed;width:100%}.rl th{font-size:14px;padding:6px 0;height:34px;box-sizing:border-box;text-align:center}.rl th.n{text-align:left}.rl td{padding:0;height:52px;vertical-align:middle;text-align:center}.rl .p{width:54px;text-align:left}.rl .n{text-align:left}.rl .u{width:54px}.rl .s{width:52px}.rl .c{width:54px}.rl td.u{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 .rl td a{display:flex;flex-direction:column;justify-content:center;min-height:52px;text-decoration:none}.rl td a:active{opacity:.55}.rl td a b{display:flex;align-items:center;font-size:18px;font-weight:600;line-height:1.2;white-space:nowrap}.rl small{display:none;margin-left:19px;font-size:14px;line-height:1.25;color:var(--mut);white-space:nowrap}
 .rh .v,.rh .va{display:block;grid-area:1/1;visibility:hidden}.rl .v,.rl .c{display:none}${[0, 1, 2, 3].map((i) => `.rl.l${i} .v${i}`).join()}{display:inline}${[0, 1, 2, 3].map((i) => `.rh.l${i} .v${i}`).join()},.rh.all .va{visibility:visible}.rl[data-on=now] .on,.rl[data-on=full] .of{display:block}/* the names run on under the numbers, so the numbers stand level with the team */.rl:is([data-on=now],[data-on=full]) :is(td.u,td.s){vertical-align:top;padding-top:3px}.rl:is([data-on=now],[data-on=full]) td.u{padding-top:5px;line-height:22px}${[0, 1, 2, 3].map((i) => `.rl.x${i}.l${i} .s`).join()}{display:none}

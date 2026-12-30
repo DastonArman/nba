@@ -27,7 +27,7 @@
  *
  * Say the stat, the season and the last day counted, and which way is better in the line above the chart: the caller writes it.
  */
-import { esc, tapNote } from "./ui";
+import { esc, opens, tapNote } from "./ui";
 import { readable } from "./gameline";
 import type { ShotMap } from "../stats/src/shotmap";
 
@@ -292,7 +292,9 @@ export function shotTitle(name: string, m: ShotMap, about: ShotAbout = {}): stri
   const up = b.p >= 50, share = up ? b.p : 100 - b.p, who = share > 98 ? "almost every player" : `${share}% of players`, where = ["at the rim", "on short twos", "on long twos", "on threes"][b.i];
   return b.k === "pps" ? `${name} ${where}: ${up ? "more" : "fewer"} points per shot than ${who}` : `${name} takes a ${up ? "bigger" : "smaller"} share of his shots ${where} than ${who}`;
 }
-export const shotChart = (m: ShotMap): string => `<div class="sw"${m.spots ? ` data-s="${esc(m.spots)}"` : ""}>${court(m.hex)}<div class="ls sh">${STRIP_WIDTHS.map((w) => shotRows(m, w)).join("")}</div></div>`;
+/** What the table under the court means, opened by a tap anywhere on it (`data-row`, src/ui.ts). */
+const SHOT_ROWS_TAP = `<span hidden>${opens("", "", "Where he shoots from", "<p>Share of shots: how many of his shots he takes from there.</p><p>Pts per shot: points he scores each time he shoots from there, free throws included.</p><p>The bold number is his percentile among all players: 95th is higher than 95% of them.</p>")}</span>`;
+export const shotChart = (m: ShotMap): string => `<div class="sw"${m.spots ? ` data-s="${esc(m.spots)}"` : ""}>${court(m.hex)}<div class="ls sh" data-row>${STRIP_WIDTHS.map((w) => shotRows(m, w)).join("")}${SHOT_ROWS_TAP}</div></div>`;
 
 /** Goes after STRIP_CSS, which picks the table that fits. */
 export const SHOT_CSS = `.sw{max-width:560px}.sc{display:block;width:100%;max-width:420px;margin:0 auto;overflow:visible}.sc path{fill:none;stroke:#c3c9d2;stroke-width:1.5;vector-effect:non-scaling-stroke}.sc .hx{stroke:none}${HEAT.map((c) => `.sc .hx[fill="${c}"]{fill:${c}}`).join("")}.sc .rim{stroke:#0c1220;stroke-width:2}.ls.sh{margin:10px 0 0}.sh text.h{font-size:16px;font-weight:600;fill:var(--fg)}.sh text.a{font-size:16px;fill:var(--fg)}.sh text.a.s{font-size:14px}.sh text.v{font-size:16px;fill:var(--body)}.sh text.p{font-weight:700;fill:var(--fg)}.sh .ru{stroke:#e8eaee}.sh .tk{stroke:#dfe3e9;stroke-width:4;stroke-linecap:round}.sh .md{stroke:#8a94a3;stroke-width:1.5}.sh circle{stroke:#fff;stroke-width:1.5}`;
