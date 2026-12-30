@@ -276,7 +276,7 @@ export function parseSummary(j: any, base: Map<string, Baseline>, fetchedAt = Da
   const names = new Map<string, string>(), called = namesOf(j);
   for (const t of j?.boxscore?.players ?? []) for (const a of t.statistics?.[0]?.athletes ?? []) if (a.athlete?.id) names.set(String(a.athlete.id), called.get(fullOf(a.athlete))!);
   const evs = state === "pre" ? [] : parsePlays(j, home.id), le = evs[evs.length - 1];
-  const counted = state === "post" && evs.length && players.some((p) => p.fga > 0) ? matchBox(evs, players).evs : evs;
+  const matched = evs.length && players.some((p) => p.fga > 0) ? matchBox(evs, players) : null, counted = matched && (state === "post" || matched.off <= 8) ? matched.evs : evs; // during a game a box score far from the plays is stuck, not right
   // the plays can trail the score box by a basket, so a live read always takes the score the page shows: it once said "Tied" beside 105-102
   const teams = state === "pre" ? null : parseTeamLines(j, home.id), offTo = teams && teams.home.offTo + teams.away.offTo > 0 ? { home: teams.home.offTo, away: teams.away.offTo } : undefined;
   const now = { home: home.score, away: away.score }, sb = whyBase.shots, model = sb?.known && le ? modelGame(j, sb.known, { home: home.id, away: away.id, season: seasonOf(new Date(comp.date)), tip: String(comp.date) }) : null;
