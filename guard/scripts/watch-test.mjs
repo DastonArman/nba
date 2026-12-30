@@ -41,6 +41,8 @@ for (const [key, msg] of [["google:daston:1", "A Google account was just linked 
 await site([{ key: "guessing", msg: "Someone is guessing passwords", fix: "x" }]); m = await tick(); ok("so is password guessing, and the sign-in isn't called fixed", m.length === 1 && !/Fixed since/.test(m[0].text), JSON.stringify(m));
 const money = [{ key: "spend_auto", msg: "Spending stop", fix: "x" }, { key: "mon:spend # is over", msg: "Daily monitor: spend 38 is over", fix: "x" }];
 await site(money); await tick(); t += 4 * D; await site(money); await backup(dayOf(t)); ok("a budget running low is never mailed", (await tick()).length === 0);
+await site([{ key: "ai_credit_low", msg: "The credit runs out in about 3 days", fix: "x" }]); ok("credit running low waits for the morning check", (await tick()).length === 0);
+await site([{ key: "ai_credit_out", msg: "The prepaid Cloudflare AI credit is used up", fix: "x" }]); m = await tick(); ok("credit used up is mailed at once", m.length === 1 && /used up/.test(m[0].text), JSON.stringify(m)); ok("and once", (await tick()).length === 0);
 await site(); await tick();
 ok("one bad answer from the site is not an alarm", (await tick({ site: 503 })).length === 0);
 m = await tick({ site: 503 }); ok("two in a row is, at once", /not answering/.test(m[0]?.subject)); await tick();

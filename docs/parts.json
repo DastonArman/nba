@@ -1280,10 +1280,10 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "40 questions at once against a 3 cent limit: 6 ran, 34 refused (Dec 27, project notes). Its 162 tests rerun today. Dec 29: December's limit for automatic work raised to $90 with his OK; January's stays $30.",
+   "proof": "40 questions at once against a 3 cent limit: 6 ran, 34 refused (Dec 27, project notes). Its 162 tests rerun today. Dec 29: December's limit for automatic work raised to $90 with his OK; January's stays $30. Dec 30: the prepaid credit for GPT-6.1 Terra ran out at 6:50 AM and no alarm rang; now a refusal is mailed at once and a warning comes about four days before (src/credit.ts). What is left is an estimate: test copies spend from it too, and Cloudflare's own balance runs hours behind.",
    "next": "Try it again whenever a new paid call is added.",
    "alarm": "the admin page and the watchdog",
-   "files": ["src/spend.ts"],
+   "files": ["src/spend.ts", "src/credit.ts"],
    "tests": ["scripts/spend-test.ts"]
   },
   {
