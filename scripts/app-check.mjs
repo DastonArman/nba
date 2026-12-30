@@ -88,6 +88,15 @@ const finger = async (width) => {
 };
 
 const tests = {
+  /** Watched on every frame, with motion on: names on an award graph slid through each other between two days, and the first touch drew the line at the page's left edge (his recording, Dec 29 2026). */
+  async "an award graph under a finger, frame by frame"() {
+    for (const width of [390, 320]) {
+      const t = await visit("/award/mvp", { motion: true }), { p } = t; await p.setViewportSize({ width, height: 740 }); const b = await p.locator(".ac svg:visible").evaluate((e) => { e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+      await p.evaluate(() => { window.seen = { n: 0, over: [], far: [] }; const look = () => { const g = document.querySelector(".hl"); if (g) { window.seen.n++; const s = g.closest("svg"), left = Math.min(...[...s.querySelectorAll(":scope>path")].map((e) => e.getBoundingClientRect().left)), line = g.querySelector(".cur").getBoundingClientRect(); if (line.x + line.width / 2 < left - 3) window.seen.far.push(Math.round(left - line.x)); const T = [...g.querySelectorAll("text.e")].filter((e) => +getComputedStyle(e).opacity > .05).map((e) => [e.textContent, e.getBoundingClientRect().y]); for (const [i, x] of T.entries()) for (const y of T.slice(i + 1)) if (Math.abs(x[1] - y[1]) < 14) window.seen.over.push(`${x[0]} on ${y[0]}`); } requestAnimationFrame(look); }; look(); });
+      const y = b.y + b.height / 2; await p.mouse.move(b.x + b.width * .3, y); await p.mouse.down(); await p.waitForTimeout(400); for (const way of [1, -1, 1]) for (let i = 0; i <= 24; i++) { await p.mouse.move(b.x + b.width * (way > 0 ? .1 + i * .03 : .82 - i * .03), y); await p.waitForTimeout(25); } await p.waitForTimeout(200); await p.mouse.up();
+      const { n, over, far } = await p.evaluate(() => window.seen); ok(n > 40, `at ${width}: the frames were seen`, n); ok(!over.length, `at ${width}: no name is ever on another`, `${over.length} times: ${[...new Set(over)].slice(0, 4).join("; ")}`); ok(!far.length, `at ${width}: the line starts under the finger`, far.join()); await t.done();
+    }
+  },
   /** Every page has the same bar at the bottom: a page's own rule for its rows once drew a second line over the tab you are on (Deanna, Dec 29 2026). */
   async "the bar is the same everywhere"() {
     const bar = (path) => visit(path).then(async (t) => { const s = await t.p.evaluate(() => [...document.querySelectorAll(".nav, .tabs, .tabs a")].map((e) => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [c.borderWidth, c.position, c.padding, c.backgroundColor, c.boxShadow, r.x, r.y, r.width, r.height].join(" "); })); await t.done(); return s; });
@@ -390,6 +399,16 @@ const tests = {
   async "a finger on a graph"() { await finger(390); },
   async "a finger on a graph, small phone"() { await finger(320); },
   /** The house charts where they stand alone (CHART_JS in src/touch.ts): slide, let go, tap, tap again. */
+  /** Under the basket half the ring was off the court and said "3 shots, too few to judge", and its words were under the bar with his name (his recording, Dec 29 2026). */
+  async "the ring on a shot chart stays on the court"() {
+    for (const width of [390, 320]) {
+      const t = await visit("/player/5041939", { motion: true }), { p } = t; await p.setViewportSize({ width, height: 740 }); const at = () => p.evaluate(() => { const b = (q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }; return { court: b(".sc"), ring: b(".hl .ri"), tag: b(".stg"), bar: b(".slim.on"), said: document.querySelector(".stg")?.innerText }; });
+      await p.evaluate(() => { const r = document.querySelector(".sc").getBoundingClientRect(); scrollTo(0, scrollY + r.top + r.height * .55 - 90); }); await p.waitForTimeout(350); const { court: c, bar } = await at(); ok(!!bar, `at ${width}: the bar with his name is there`);
+      await p.mouse.move((c.l + c.r) / 2 + 9, c.b - 3); await p.mouse.down(); const out = [], under = []; let first = "";
+      for (const [x, y] of [[(c.l + c.r) / 2, c.b - 2], [c.l + 2, c.b - 2], [c.r - 2, c.b - 2], [(c.l + c.r) / 2, bar.b + 30]]) { await p.mouse.move(x, y); await p.waitForTimeout(60); const s = await at(); first ||= s.said; if (s.ring.l < s.court.l - 1 || s.ring.r > s.court.r + 1 || s.ring.b > s.court.b + 1 || s.ring.t < s.court.t - 1) out.push(JSON.stringify(s.ring)); if (s.tag.t < s.bar.b) under.push(s.tag.t); }
+      await p.mouse.up(); ok(!out.length, `at ${width}: the whole ring is on the court`, out.join()); ok(!under.length, `at ${width}: its words are never under the bar`, under.join()); ok(parseInt(first) > 50, `at ${width}: under the basket it reads his shots at the rim`, first); await t.done();
+    }
+  },
   async "a finger on the house charts"() {
     for (const [path, sel, read, good] of [["/charts", ".ls:not(.tr):not(.sh) svg", ".ls-n", /^[A-Z\d][\w ]+ [\d.−]+%?$/], ["/charts", ".tr:not([data-one]) svg", ".hl text.tg", /^[A-Z][a-z]{2} \d+: [\d−+]+%?$/], ["/charts", ".tr[data-one] svg", ".hl text.tg", /^20\d\d-\d\d(, league [\d.]+%?)?$/], ["/player/5041939", ".sc", ".stg", /shots?.*(points each.*league’s \d\.\d\d|too few to judge|from here)$/], ["/q/1", ".sc", ".stg", /shots?.*(points each.*league’s \d\.\d\d|too few to judge|from here)$/]]) for (const width of [390, 320]) {
       const t = await visit(path), { p } = t, name = `${path} ${sel} at ${width}`; await p.setViewportSize({ width, height: 740 }); await p.waitForSelector(sel, { state: "attached" }); const e = p.locator(`${sel}:visible`).first(); await e.evaluate((x) => x.scrollIntoView({ block: "center" })); await p.waitForTimeout(80);

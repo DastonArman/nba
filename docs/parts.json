@@ -432,7 +432,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "All 14 team stats for all 30 teams at 320, 360, 390, 430, 560, 700 and 1100 px: no overlapping or cut-off label. Eight cases looked at by eye at 390 px, and tapping a dot moves nothing. A finger on these dots, on the lines over time and on the shot chart is tried in the browser at 390 and 320 px (Dec 29), not yet on an iPhone.",
+   "proof": "All 14 team stats for all 30 teams at 320, 360, 390, 430, 560, 700 and 1100 px: no overlapping or cut-off label. Eight cases looked at by eye at 390 px, and tapping a dot moves nothing. A finger on these dots, on the lines over time and on the shot chart is tried in the browser at 390 and 320 px (Dec 29). On his iPhone (his recording, Dec 29) the shot ring left the court and its words went under the bar: fixed, and both are tested.",
    "estimates": [{"what": "An outlier is a team more than 1.5 standard deviations from average, a cutoff set by eye", "since": "2026-12-27", "ends": "Stays unless it names too many or too few teams"}],
    "next": "First live brief with it (Dec 28, Houston first in offense) checked: numbers and title right. Then the next charts, one at a time from mocks: two teams compared.",
    "files": ["src/charts.ts"],
@@ -693,7 +693,7 @@
    "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs", "scripts/security-test.mjs", "scripts/passkey-test.ts", "scripts/passkey-check.mjs"],
    "checked": "2026-12-29",
    "bar": 1,
-   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit. Dec 29, later: Account is one short list, each row a page of its own (his pick \"Build the rest as drawn\"). Every page drawn at 390 and 320 px and looked at; a password change, the list of sign-ins and a sign-out tried in Chromium on a local copy. Face ID sign-in: 94 tests of false answers, races and floods, an outside attack that found no way in,, and set-up, sign-in, another face, a new password and an old key walked in Chromium with its pretend authenticator."
+   "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit. Dec 29, later: Account is one short list, each row a page of its own (his pick \"Build the rest as drawn\"). Every page drawn at 390 and 320 px and looked at; a password change, the list of sign-ins and a sign-out tried in Chromium on a local copy. Face ID sign-in: 94 tests of false answers, races and floods, an outside attack that found no way in, and set-up, sign-in, another face, a new password and an old key walked in Chromium with its pretend authenticator. Dec 30: from his own recording (a friend's account in Chrome on his iPhone): sign-in, a ball on and off, and signing out worked; on this short page the bottom bar stood about 85 points too high once Chrome hid its toolbars, because the page was shorter than the full screen. A page with the bar is now at least as tall as the full screen (src/ui.ts). Drawn in Chromium only; look at it again on his phone."
   },
   {
    "id": "friends",
@@ -1082,7 +1082,7 @@
     },
     {"day": "2026-12-29", "words": "when I put my finger on it, I want like to see like, oh, change over time and like stuff change", "about": "the graphs; then picked \"3. Slide, plus tap a player\""}
    ],
-   "next": "ESPN's list had no Defensive Player or Clutch Player odds on Dec 29: see whether they come back. Try the slide and the tap on a real iPhone.",
+   "next": "ESPN's list had no Defensive Player or Clutch Player odds on Dec 29: see whether they come back. The slide on his iPhone (his recording, Dec 29) showed names on top of each other and a line starting off the graph: fixed and tested on every frame. Look at it on his phone again.",
    "alarm": "Watchdog key award_odds_late: two days without odds from the Mac",
    "files": [
     "src/awards.ts",
@@ -1249,7 +1249,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "Latest run Dec 27, 07:00 UTC: 1 alert, a real one. It missed the stuck question. Dec 28: 17 episodes with a transcript were held back from the library (a voice without a confirmed name, or under 8 turns) while the report said 0 waiting; the report now counts them as held_back, with no alarm.",
+   "proof": "Latest run Dec 27, 07:00 UTC: 1 alert, a real one. It missed the stuck question. Dec 28: 17 episodes with a transcript were held back from the library (a voice without a confirmed name, or under 8 turns) while the report said 0 waiting; the report now counts them as held_back, with no alarm. Dec 29: four wrong-speaker quotes fixed at 9 AM ET were still reported at 6:30 PM; an open alert of the daily monitor is now checked again every half hour.",
    "next": "Add stuck questions to what it watches.",
    "files": ["guard/src/watch.ts", "src/kbwatch.ts", "src/synccheck.ts", "src/log.ts"],
    "tests": ["scripts/watchdog-test.ts"]
