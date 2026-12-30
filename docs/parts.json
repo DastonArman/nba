@@ -634,15 +634,16 @@
   },
   {
    "id": "history",
-   "name": "Past questions",
+   "name": "Past questions, and the bar that leads back to a question you left",
+   "daston": [{"day": "2026-12-29", "words": "2. A bar on every page (card)", "about": "where a question left while it is answered waits, over a row at the top of Ask"}],
    "kind": "page",
    "state": "meets",
    "checked": "2026-12-30",
    "bar": 1,
-   "proof": "Live page and two saved answers at 390 px. Found and fixed: every answer was tagged HAIKU though another model writes them. Dec 29, his screen recording as a friend: a question left out until its answer was finished, so the page said No questions yet, and Ask something else took two taps, the second of which lost the question. Now it is listed from the moment it is sent and opens the live answer, and one tap gives an empty box (tested in a browser).",
+   "proof": "Live page and two saved answers at 390 px. Found and fixed: every answer was tagged HAIKU though another model writes them. Dec 29, his screen recording as a friend: a question left out until its answer was finished, so the page said No questions yet, and Ask something else took two taps, the second of which lost the question. Now it is listed from the moment it is sent and opens the live answer, and one tap gives an empty box (tested in a browser). The bar (Dec 29) was tried in Chromium at 390 and 320 px from page to page: on every page but the question's own, one line for a long question, the end of a page readable above it, gone once the answer is opened. Not yet on a phone.",
    "next": "Shorten long questions to two lines; one takes 9 lines on a phone.",
-   "tests": ["scripts/stuck-test.ts"],
-   "files": ["src/chatui.ts"],
+   "tests": ["scripts/stuck-test.ts", "scripts/app-check.mjs"],
+   "files": ["src/chatui.ts", "src/askwait.ts"],
    "pages": ["/history", "/q"]
   },
   {

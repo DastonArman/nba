@@ -42,15 +42,17 @@ export class ChatRun extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(Date.now());
       return Response.json({ ok: true, existing: false });
     }
-    if (url.pathname === "/events") return this.events(url.searchParams.get("owner"));
+    if (url.pathname === "/events") return this.events(url.searchParams.get("owner"), url.searchParams.has("state"));
     return new Response("not found", { status: 404 });
   }
 
-  private async events(owner: string | null): Promise<Response> {
+  /** `state`: only how it is going, for the bar on other pages (src/askwait.ts). */
+  private async events(owner: string | null, state = false): Promise<Response> {
     const s = await this.load();
     if (!s || ownerOf(s.user.id) !== owner) return new Response("unknown run", { status: 404 });
     // a run whose executor died (restart, kill) must say so quickly instead of showing "writing" forever
     if (s.status === "running" && !this.running && Date.now() - s.beat > STALE_MS) await this.finish({ t: "error", code: "interrupted", d: INTERRUPTED });
+    if (state) return Response.json({ status: this.snap!.status, id: this.snap!.run?.id, qid: this.snap!.final?.qid ?? this.snap!.run?.qid }, { headers: { "cache-control": "no-store" } });
     this.watch();
     const { readable, writable } = new TransformStream<Uint8Array>(), w = writable.getWriter();
     w.write(this.enc.encode(`data: ${JSON.stringify({ t: "snap", ...this.view() })}\n\n`)).catch(() => undefined);

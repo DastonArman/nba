@@ -11,6 +11,7 @@
  *   redo()                             loads this page again, now or when it is next opened.
  * Listeners on the page's own elements are fine. scripts/app-test.ts fails on a page script that breaks this.
  */
+import { WAIT_CSS, WAIT_JS } from "./askwait";
 import { LION_CSS, lionAsleep } from "./lion";
 
 /** Pages this can swap in. The rest (sign in, admin, shared answers) load normally. */
@@ -37,7 +38,8 @@ export const APP_CSS = `main:focus{outline:0}#nosig{margin:0 -18px 14px;padding:
 ::view-transition{pointer-events:none}[data-go]::view-transition-group(nav){animation:none}
 [data-go]::view-transition-old(root),[data-go]::view-transition-new(root){mix-blend-mode:normal;animation:.4s cubic-bezier(.32,.72,0,1) both}
 [data-go=in]::view-transition-old(root){animation-name:off-l}[data-go=in]::view-transition-new(root){animation-name:on-r}[data-go=out]::view-transition-old(root){animation-name:off-r;z-index:1}[data-go=out]::view-transition-new(root){animation-name:on-l}
-@keyframes on-r{from{transform:translateX(100%)}}@keyframes off-l{to{transform:translateX(-30%);filter:brightness(.88)}}@keyframes on-l{from{transform:translateX(-30%);filter:brightness(.88)}}@keyframes off-r{to{transform:translateX(100%)}}`;
+@keyframes on-r{from{transform:translateX(100%)}}@keyframes off-l{to{transform:translateX(-30%);filter:brightness(.88)}}@keyframes on-l{from{transform:translateX(-30%);filter:brightness(.88)}}@keyframes off-r{to{transform:translateX(100%)}}
+${WAIT_CSS}`;
 
 /** `timed(url, ms)` keeps how long a page took to open; the times are sent together when the app is put away (src/phone.ts). */
 const TIMES_JS = `const times=[],timed=(u,ms)=>{if(ms<2e4&&times.length<40)times.push([u.split("?")[0],Math.round(ms)])},sendTimes=()=>{if(times.length)navigator.sendBeacon?.("/api/phone",JSON.stringify({times:times.splice(0)}))};`;
@@ -57,6 +59,7 @@ const drop=v=>{v.hooks.forEach(h=>h.t.removeEventListener(h.type,h.g));v.timers.
 const fire=(v,type)=>v.hooks.forEach(h=>{if(h.t===window&&h.type===type)h.fn(new Event(type))});
 const run=fn=>{const v=cur;fn({when:(t,type,fn)=>{const g=e=>{if(v===cur)fn(e)};t.addEventListener(type,g);v.hooks.push({t,type,fn,g})},every:(fn,ms)=>v.timers.push(setInterval(()=>{if(v===cur)fn()},ms)),redo:()=>{if(v===cur)go(v.url,{how:"replace",fresh:true,y:scrollY,quiet:true});else drop(v)}})};
 const ui=(()=>{const l=D.createElement("div");l.id="load";D.body.append(l);const o=D.createElement("div");o.id="oops";o.hidden=true;o.setAttribute("role","status");D.body.append(o);return{on:x=>l.classList.toggle("on",x),oops:t=>{o.textContent=t;o.hidden=false;clearTimeout(o.t);o.t=setTimeout(()=>{o.hidden=true},4000)}}})();
+${WAIT_JS}
 const get=(u,signal)=>fetch(u,{cache:"no-store",signal,headers:{accept:"text/html"}}).then(async r=>({ok:r.ok&&!r.redirected&&(r.headers.get("content-type")||"").includes("html"),saved:+r.headers.get("x-saved"),nonce:(/'nonce-([^']+)/.exec(r.headers.get("content-security-policy"))||[])[1],html:await r.text()}));
 // going back, the browser scrolls the page still showing to where the next one was. This undoes it before anything is drawn
 const hold=()=>{const y=scrollY;requestAnimationFrame(()=>scrollTo(0,y))};
@@ -68,7 +71,7 @@ if(o.how==="push")H.pushState({k,prev:cur.url},"",u);else if(o.how==="replace")H
 const swap=()=>{K.style.background="";const old=cur;if(old!==v){fire(old,"pagehide");old.left=Date.now();old.y=scrollY;D.getElementById("sheet")?.close();old.main.replaceWith(v.main);old.css.replaceWith(v.css);if(o.how!=="push")old.keys.delete(k)}
 v.keys.add(k);cur=v;const i=kept.indexOf(v);if(i>=0)kept.splice(i,1);kept.push(v);if(o.fresh&&old!==v&&old.url===v.url)drop(old);while(kept.length>8)drop(kept[0]);
 D.title=v.title;mark(v.on);lost=null;scrollTo(0,o.y??v.y);if(!o.quiet){v.main.tabIndex=-1;v.main.focus({preventScroll:true})}
-if(v.code!==null){const s=D.createElement("script");s.nonce=nonce;s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow");if(o.tap)requestAnimationFrame(()=>{if(o.away===away&&!D.getElementById("nosig"))timed(v.url,performance.now()-o.tap)})};
+if(v.code!==null){const s=D.createElement("script");s.nonce=nonce;s.textContent=v.code;v.code=null;D.body.append(s);s.remove()}else fire(v,"pageshow");wait.turn();if(o.tap)requestAnimationFrame(()=>{if(o.away===away&&!D.getElementById("nosig"))timed(v.url,performance.now()-o.tap)})};
 const calm=!o.dir||!D.startViewTransition||matchMedia("(prefers-reduced-motion:reduce)").matches;if(calm)return swap();
 const slide=()=>{D.documentElement.dataset.go=o.dir;if(o.how==="pop")hold();const t=D.startViewTransition(swap);t.ready.catch(()=>{});t.finished.catch(()=>{}).finally(()=>{if(D.documentElement.go===t)delete D.documentElement.dataset.go});D.documentElement.go=t};
 if(!K.offsetHeight)return slide();const was=shade();K.style.background=topOf(v);if(shade()===was)return slide();if(o.how==="pop")hold();const w=setTimeout(()=>{due=null;slide()},100);due=()=>{clearTimeout(w);due=null;swap()}};
@@ -118,4 +121,4 @@ const keep=()=>{try{sessionStorage.setItem("y:"+(H.state&&H.state.k),String(Math
 D.addEventListener("visibilitychange",()=>{if(D.hidden){hid=Date.now();away++;keep();sendTimes();return}if(hid&&Date.now()-hid>6e5&&/^\\/(news|brief(\\/off)?)?$/.test(cur.url)&&!D.querySelector("dialog[open]"))go(cur.url,{how:"replace",fresh:true,quiet:true,y:scrollY});hid=0});
 /** true while a kept page holds words someone typed or an answer being written: a reload would lose them */
 const busy=()=>kept.some(v=>[...v.main.querySelectorAll("textarea,#box input,#box .one")].some(t=>t.value||t.className==="one")||[...v.main.querySelectorAll(".stat:not(.warn)")].some(s=>s.textContent));
-return{run,busy,line}})();`;
+return{run,busy,line,wait:wait.add}})();`;
