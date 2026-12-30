@@ -5,6 +5,8 @@
  * on 2,144 games of 2023-24 and 2024-25 that predicted later games no better and no worse (squared error -0.2 +/- 0.6). Allowing for who was out did help (-7.2 +/- 2.3). Who counts as out, and from when: the comment on `rateTeams`.
  * No Worker bindings on purpose, like livepack.ts.
  */
+import { DEAL } from "./hurt";
+
 type Q = (sql: string, binds?: unknown[]) => Promise<any[]>;
 
 /** shrink = games of an average team mixed into each rating. home = where home court starts, held by homeWeight games. tired = a second night in a row. */
@@ -100,8 +102,9 @@ export function rateTeams(played: RatedGame[], value: (pid: number, mpg: number)
   return { home: X[n][1], teams: new Map(teams.map((t, i) => { const men = who.get(t)!, old = left.get(t)!; return [t, { games: count[i], asPlayed: X[i][0], healthy: X[i][1], regulars: pick(men, (x) => x.w), left: pick(old, (x) => x.w), mpg: new Map([...pick(old, (x) => x.mpg), ...pick(men, (x) => x.mpg)]), after: pick(men, (x) => x.after) }]; })) };
 }
 
-/** ESPN's note says he has stopped playing. He is still on the roster and listed as out (Porzingis, Nov 6 2026), but he isn't part of the team at full strength. */
-export const stopped = (note: string) => /\b(?:step(?:s|ped|ping)? away from (?:basketball|the (?:game|sport|NBA))|(?:announced|announces|announcing) his retirement|(?:has|is) retir(?:ed|ing))\b/i.test(note);
+/** ESPN's note says he has stopped playing. When a trade has taken the place of that in the short note, the longer one still says it (Porzingis, Dec 29 2026). He is still on the roster and listed as out (Porzingis, Nov 6 2026), but he isn't part of the team at full strength. */
+const QUIT = /\b(?:step(?:s|ped|ping)? away from (?:basketball|the (?:game|sport|NBA))|(?:announced|announces|announcing) his retirement|(?:has|is) retir(?:ed|ing))\b/i;
+export const stopped = (note: string, longer?: string | null) => QUIT.test(note) || (DEAL.test(note) && QUIT.test(longer ?? ""));
 /** Last season's games and minutes that make a man a regular while this season has hardly seen him. */
 const LAST_GAMES = 20, LAST_MIN = 12;
 /** The last night each man played, for whatever team. */
@@ -115,7 +118,7 @@ export async function knownMen(qs: Q, games: RatedGame[], prev: string): Promise
   const nights = new Map<string, RatedGame[]>(); for (const g of [...games].sort((a, b) => b.night.localeCompare(a.night))) for (const s of ["home", "away"] as const) (nights.get(g[s]) ?? nights.set(g[s], []).get(g[s])!).push(g);
   const was = new Set<number>(), back = new Map<string, Map<number, number>>(), on = new Map<number, string>(), last = lastNights(games);
   for (const r of roster) {
-    const quit = stopped(String(r.c ?? "")); if (!quit) on.set(r.pid, String(r.team));
+    const quit = stopped(String(r.c ?? ""), r.lc); if (!quit) on.set(r.pid, String(r.team));
     if (!(r.lg >= LAST_GAMES && r.lm / r.lg >= LAST_MIN)) continue; was.add(r.pid);
     const t = String(r.team), since = last.get(r.pid);
     if (!quit && (r.status || (since && missedSince(nights.get(t) ?? [], since) < MIN_GAMES))) (back.get(t) ?? back.set(t, new Map()).get(t)!).set(r.pid, r.lm / r.lg);
