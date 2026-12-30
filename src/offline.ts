@@ -44,7 +44,7 @@ const load=async(e,p,nav,keep)=>{const who=owner;let kept=null;const net=(async(
 const old=keep?await saved(p).catch(()=>null):null;try{return await soon(net,old?${WAIT}:${GIVE_UP})}catch(x){if(e.request.signal.aborted)throw x;if(old)return old;const o=nav&&await caches.match(OFF);if(o)return o;throw x}};
 const file=async r=>{const c=await caches.open(STUFF),had=await c.match(r.url);if(had)return had;const n=await fetch(r);if(n.status===200)await c.put(r.url,n.clone()).catch(()=>{});return n};
 self.addEventListener("fetch",e=>{const r=e.request,u=new URL(r.url);if(u.origin!==location.origin)return;const p=u.pathname==="/games"?"/":u.pathname;
-if(p==="/logout"||p==="/login/cf"||r.method==="POST"&&(p==="/login"||p==="/login/face"||p==="/login/code"||p==="/account/password"||p==="/account/everywhere")){owner++;e.waitUntil(caches.delete(PAGES));return}
+if(p==="/logout"||p==="/login/cf"||p==="/login/google"||r.method==="POST"&&(p==="/login"||p==="/login/face"||p==="/login/code"||p==="/account/password"||p==="/account/everywhere")){owner++;e.waitUntil(caches.delete(PAGES));return}
 if(r.method!=="GET"||r.headers.has("range"))return;if(p.startsWith("/f/"))return e.respondWith(file(r));
 const m=/^\\/api\\/live\\/(?:board|game\\/(\\d+))$/.exec(p);if(m){if(u.searchParams.has("day")||u.searchParams.has("story"))return;const who=owner,net=fetch(r);e.waitUntil(soon(net.then(n=>storePart(m[1]?"/game/"+m[1]:"/",n.clone(),who)),${GIVE_UP}).catch(()=>{}));return e.respondWith(net)}
 const nav=r.mode==="navigate";if(nav?INSIDE.test(p)||p==="/account":INSIDE.test(p)&&r.headers.get("accept")==="text/html")e.respondWith(load(e,p,nav,SAVE.test(p)&&!u.search))});

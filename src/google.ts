@@ -4,8 +4,10 @@
  * The way there and back: a press on "Continue with Google" is a POST that writes down one start (`signin_starts`), kept by a cookie only this browser has. Google sends the person back with a code; it counts only with
  * that cookie, the start's own `state`, inside 10 minutes and once. The code is swapped for Google's signed note of who this is (PKCE: only whoever started can swap it), and the note is checked: signature, who it is
  * from, that it is for this site, its age, and the start's `nonce`. We ask for a name and nothing else: no email, no access to anything in the Google account, and Google's own keys are thrown away.
+ * With the switch `access_google` on, Cloudflare Access does the part between us and Google (src/access.ts): the same press writes down the same start, the person comes back to `/login/google` instead (`callbackCf`), and `arrive` decides who comes in either way.
  * A private test copy has a stand-in Google (`/auth/stand-in`), which exists nowhere else: `standIn` needs TEST_COPY and a host that isn't the site's.
  */
+import { accessMode, DOOR, FRIENDS, googleMode, mark, readGoogle, whose } from "./access";
 import { endSession, network, randomToken, safeEqual, sha256Hex, startSession, type Proof } from "./auth";
 import { beginLink, finishLink, homeSignIn } from "./homelink";
 import type { Env } from "./ingest";
@@ -47,6 +49,8 @@ export async function start(req: Request, env: GEnv, url: URL, o: { back?: unkno
     .bind(await sha256Hex(id), state, nonce, verifier, backTo(o.back), kind, net, t).run();
   if (!r.meta.changes || (link && !(await beginLink(env, await sha256Hex(id), link.who, link.proof)))) return null;
   await env.DB.prepare("DELETE FROM signin_starts WHERE at < ?").bind(t - 3600).run();
+  const cf = link || standIn(env, url) ? "off" : await googleMode(env);
+  if (cf === "on" || (cf === "try" && inviteCode(req))) return { to: `https://${SITE}${FRIENDS}`, cookie: cookie(COOKIE, id, START_S) };
   const q = new URLSearchParams({ client_id: standIn(env, url) ? "stand-in" : env.GOOGLE_CLIENT_ID!, redirect_uri: url.origin + CALLBACK, response_type: "code", scope: "openid profile", state, nonce, code_challenge: b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))), code_challenge_method: "S256", prompt: "select_account" });
   return { to: `${standIn(env, url) ? "/auth/stand-in" : "https://accounts.google.com/o/oauth2/v2/auth"}?${q}`, cookie: cookie(COOKIE, id, START_S) };
 }
@@ -63,14 +67,20 @@ export async function readNote(note: string, want: { aud: string; nonce: string 
 }
 
 const go = (to: string, cookies: string[]) => new Response(null, { status: 302, headers: [["location", to], ["cache-control", "no-store"], ["referrer-policy", "no-referrer"], ...cookies.map((c): [string, string] => ["set-cookie", c])] });
-/** Back from Google. The words shown for each ending are in src/signin.ts, picked by what stands after the "#". */
+interface Begun { id: string; state: string; nonce: string; verifier: string; back: string; kind: From | "link"; at: number }
+/** The sign-in this browser began, used up here, whatever happens next: a code, a state or a note can't be tried twice. */
+async function begun(req: Request, env: Env): Promise<Begun | null> {
+  const id = cookieIn(req, COOKIE, "[\\w-]{43}"); await table(env);
+  return id ? env.DB.prepare("UPDATE signin_starts SET used = 1 WHERE id = ? AND used = 0 AND at > ? RETURNING id, state, nonce, verifier, back, kind, at").bind(await sha256Hex(id), now() - START_S).first<Begun>() : null;
+}
+const CLEAR = cookie(COOKIE, "", 0);
+/** Where a sign-in that didn't work leads. The words shown for each ending are in src/signin.ts, picked by what stands after the "#". */
+const failed = (s: Begun) => go(s.kind === "link" ? "/account#google-again" : s.kind === "page" ? "/login#fail-page" : `${s.kind === "invited" ? "/" : s.back}#fail-${s.kind}`, [CLEAR]);
+/** Back from Google. */
 export async function callback(req: Request, env: GEnv, url: URL, fetcher: typeof fetch = fetch): Promise<Response> {
-  const id = cookieIn(req, COOKIE, "[\\w-]{43}"), clear = cookie(COOKIE, "", 0); await table(env);
-  // used up here, whatever happens next: a code or a state can't be tried twice
-  const s = id && (await env.DB.prepare("UPDATE signin_starts SET used = 1 WHERE id = ? AND used = 0 AND at > ? RETURNING id, state, nonce, verifier, back, kind, at").bind(await sha256Hex(id), now() - START_S).first<{ id: string; state: string; nonce: string; verifier: string; back: string; kind: From | "link"; at: number }>());
-  if (!s) return go("/login#fail-page", [clear]);
-  const failed = go(s.kind === "link" ? "/account#google-again" : s.kind === "page" ? "/login#fail-page" : `${s.kind === "invited" ? "/" : s.back}#fail-${s.kind}`, [clear]), code = url.searchParams.get("code") ?? "";
-  if (!safeEqual(url.searchParams.get("state") ?? "", s.state) || !code || code.length > 2048) return failed;
+  const s = await begun(req, env); if (!s) return go("/login#fail-page", [CLEAR]);
+  const code = url.searchParams.get("code") ?? "";
+  if (!safeEqual(url.searchParams.get("state") ?? "", s.state) || !code || code.length > 2048) return failed(s);
   let who: { sub: string; name: string };
   try {
     if (standIn(env, url)) who = JSON.parse(new TextDecoder().decode(unB64(code)));
@@ -81,14 +91,29 @@ export async function callback(req: Request, env: GEnv, url: URL, fetcher: typeo
       if (!r.ok || !j.id_token) throw new Error(`Google's answer: ${r.status} ${j.error ?? ""}`);
       who = await readNote(j.id_token, { aud: env.GOOGLE_CLIENT_ID!, nonce: s.nonce }, fetcher);
     }
-  } catch (e) { console.warn("friend sign-in not finished:", e); return failed; }
+  } catch (e) { console.warn("friend sign-in not finished:", e); return failed(s); }
   const pretend = standIn(env, url);
-  if (s.kind === "link") { const r = await finishLink(req, env, s.id, who.sub, pretend); return go(`/account#google-${r.how}`, [clear, ...r.cookies]); }
-  const home = await homeSignIn(req, env, who.sub, s.at, pretend); if (home) return go(home.cookies ? s.back : "/login#fail-page", [clear, ...(home.cookies ?? [])]);
+  if (s.kind === "link") { const r = await finishLink(req, env, s.id, who.sub, pretend); return go(`/account#google-${r.how}`, [CLEAR, ...r.cookies]); }
+  return arrive(req, env, s, who, pretend);
+}
+/** `/login/google`: back from Google by way of Cloudflare. Only for a sign-in this browser began here, after our check that it's a person. Null = the door doesn't exist. */
+export async function callbackCf(req: Request, env: GEnv, url: URL, fetcher: typeof fetch = fetch): Promise<Response | null> {
+  if (url.pathname !== FRIENDS || (req.method !== "GET" && req.method !== "HEAD") || (await googleMode(env)) === "off") return null;
+  if (req.method === "HEAD") return go("/login", []); // looking isn't signing in
+  const s = await begun(req, env); if (!s) return go("/login#fail-page", [CLEAR]); if (s.kind === "link") return failed(s);
+  try {
+    const who = await readGoogle(req, env, fetcher);
+    if ((await whose(env, who.email)) && (await accessMode(env)) !== "off") return go(`${DOOR}?back=${encodeURIComponent(s.back)}`, [CLEAR]); // Daston or Deanna: their own door checks its own list
+    return await arrive(req, env, s, who, false, [mark("1", 86400 * 180)]);
+  } catch (e) { console.warn("sign-in through Cloudflare not finished:", e); return failed(s); }
+}
+/** Someone Google vouches for: Daston or Deanna by their link, a friend, or someone who now waits. */
+async function arrive(req: Request, env: GEnv, s: Begun, who: { sub: string; name: string }, pretend: boolean, more: string[] = []): Promise<Response> {
+  const home = await homeSignIn(req, env, who.sub, s.at, pretend); if (home) return go(home.cookies ? s.back : "/login#fail-page", [CLEAR, ...more, ...(home.cookies ?? [])]);
   const on = await accountsOn(env), p = await enter(env, { provider: "google", ...who }, await inviteOf(req, env), now(), on);
-  if (!p) return go(on ? "/#busy" : "/", [clear]);
-  if (p.state === "blocked" || p.state === "gone") return go("/#gone", [clear, ...(await endSession(req, env))]);
-  const cookies = [clear, ...(p.state === "in" ? [cookie(INVITE, "", 0)] : []), ...(await startSession(req, env, "friend", p.id))];
+  if (!p) return go(on ? "/#busy" : "/", [CLEAR, ...more]);
+  if (p.state === "blocked" || p.state === "gone") return go("/#gone", [CLEAR, ...more, ...(await endSession(req, env))]);
+  const cookies = [CLEAR, ...more, ...(p.state === "in" ? [cookie(INVITE, "", 0)] : []), ...(await startSession(req, env, "friend", p.id))];
   return go(p.state === "waiting" ? `${s.back}#wait` : s.back, cookies);
 }
 

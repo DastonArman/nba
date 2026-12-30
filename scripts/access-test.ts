@@ -1,8 +1,14 @@
 /** Signing in through Cloudflare Access: whose note counts, for which door, how old, and what stays shut. Run: npm run test:access */
 import { createHash } from "node:crypto";
-import { accessDoor, accessMode, adminOk, DOOR, wayOut } from "../src/access";
+import { accessDoor, accessMode, adminOk, DOOR, FRIENDS, googleMode, wayOut } from "../src/access";
 import { accountRoutes } from "../src/account";
 import { endEverything, offerOf, sessionUser, setPassword } from "../src/auth";
+import { callbackCf, inviteCookie, start } from "../src/google";
+import { linkOf } from "../src/homelink";
+import { everyone, linkPath, makeLink, block } from "../src/people";
+import { stepOf } from "../src/nopass";
+import { friendOf } from "../src/auth";
+import { privacyPage } from "../src/signin";
 import { spendDb } from "./fixtures/spend-db";
 let fails = 0, n = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { fails++; console.log("FAIL", m, x); } };
 const logs: string[] = []; console.warn = (...a) => void logs.push(a.join(" ")); console.error = (...a) => void logs.push(a.join(" "));
@@ -55,6 +61,28 @@ async function main() {
   // ---- /admin ----
   { const e = await fresh(); ok(await adminOk(req("/admin"), e, net), "before its own check is set up, /admin asks only for the sign-in here"); e.ACCESS_ADMIN_AUD = ADMIN; const at = (note?: string) => adminOk(req("/admin", note), e, net);
     ok(await at(await sign(good({ aud: [ADMIN], iat: now() - 3600 }))), "with it, Daston's note for that page opens it"); ok(!(await at()) && !(await at(await sign(good()))) && !(await at(await sign(good({ aud: [ADMIN], email: "two@example.com" })))), "no note, the sign-in's note or Deanna's don't"); e.ACCESS_ADMIN_AUD = ""; ok(!(await at(await sign(good({ aud: [""] })))), "set up wrong, it stays closed"); }
+
+  // ---- the Google button, by way of Cloudflare ----
+  { const GA = "c".repeat(64), open = async (more: object = {}, how = "on") => { const e = await fresh({ ACCESS_GOOGLE_AUD: GA, GOOGLE_CLIENT_ID: "me", GOOGLE_CLIENT_SECRET: "sh", ...more }); await e.DB.prepare("INSERT INTO jobs_settings VALUES ('access_google', ?), ('accounts','on')").bind(how).run(); return e; };
+    const press = async (e: any, j: Jar = {}, o: object = { back: "/ask", kind: "ask" }) => { const r = req("/auth/google", undefined, j, "POST"), s = (await start(r, e, new URL(r.url), o))!; const [k, v] = s.cookie.split(";")[0].split(/=(.*)/s); j[k] = v; return { to: s.to, j }; };
+    const me = (more: object = {}) => ({ id: "111111111111111111111", name: "Sam Lee", email: "sam@example.com", idp: { id: "x", type: "google" }, ...more }), gnote = (more: object = {}) => sign(good({ aud: [GA], email: "sam@example.com", ...more }));
+    const back = async (e: any, j: Jar, note?: string, who: unknown = me(), method = "GET", status = 200) => { let told: any = null; const f = (async (u: string, o: any) => { if (String(u).endsWith("/certs")) return Response.json(jwks); told = { u: String(u), cookie: o?.headers?.cookie, redirect: o?.redirect }; return Response.json(who, { status }); }) as any; const r = req(FRIENDS, note, j, method), out = await callbackCf(r, e, new URL(r.url), f); if (out) keep(j, out); const at = req("/", undefined, j); return { out, told, to: out?.headers.get("location") ?? null, home: (await sessionUser(at, e))?.id ?? null, friend: await friendOf(at, e) }; };
+    const e = await open(), p = await press(e); ok(p.to === `${S}${FRIENDS}` && /^[\w-]{43}$/.test(p.j["__Host-start"]), "the button leads to Cloudflare's door, and the start is written down as before", p.to);
+    const note = await gnote(), a = await back(e, p.j, note); ok(a.friend?.startsWith("v:f:") && !a.home && a.to === "/ask#wait" && p.j["__Host-cf"] === "1", "someone new with a Google account waits, back where they were", a); ok(a.told.u === `${TEAM}/cdn-cgi/access/get-identity` && a.told.cookie === `CF_Authorization=${note}` && a.told.redirect === "manual", "who it is comes from our team's own address and nowhere else", a.told);
+    ok(!JSON.stringify([(await e.DB.prepare("SELECT * FROM identities").all()).results, (await e.DB.prepare("SELECT * FROM people").all()).results]).match(/sam@|1111111/), "neither the email nor Google's id is saved"); ok((await back(e, { ...p.j }, note)).to === "/login#fail-page", "the same note opens nothing without a new press of the button");
+    const id = (await makeLink(e, "daston", 1))!, code = (await linkPath("s1", id)).slice(6), inv: Jar = {}; { const [k, v] = inviteCookie(code).split(";")[0].split(/=(.*)/s); inv[k] = v; } await press(e, inv, { kind: "invited" }); const b = await back(e, inv, await gnote()); ok(b.to === "/" && b.friend === a.friend && (await everyone(e))[0].state === "in" && !inv["__Host-invite"], "with an invite the same person is let in", b);
+    { const j: Jar = {}, r = req("/auth/google", undefined, j, "POST"), old = { ...e, ACCESS_GOOGLE_AUD: undefined }; ok((await start(r, old, new URL(r.url), {}))!.to.startsWith("https://accounts.google.com/"), "without the door the button goes straight to Google, as before"); }
+    const none = async (what: string, note: string | undefined, who?: unknown, status = 200) => { const j = (await press(e)).j, r = await back(e, j, note, who === undefined ? me() : who, "GET", status); ok(!j["__Host-friend"] && !r.home && r.to === "/ask#fail-ask", `${what}: nobody comes in`, r); };
+    await none("no note", undefined); await none("a note for the other door", await sign(good({ email: "sam@example.com" }))); await none("a note signed by someone else", await sign(good({ aud: [GA], email: "sam@example.com" }), undefined, evil.privateKey)); await none("an old note", await gnote({ iat: now() - 600, exp: now() + 9000 })); await none("another person's identity", await gnote(), me({ email: "else@example.com" })); await none("no Google id", await gnote(), me({ id: undefined })); await none("an id that isn't Google's", await gnote(), me({ id: "abc-def" })); await none("a passkey or another way in", await gnote(), me({ idp: { type: "passkeys" } })); await none("Cloudflare not answering", await gnote(), {}, 500); await none("an empty answer", await gnote(), null);
+    ok((await back(e, {}, await gnote())).to === "/login#fail-page" && (await everyone(e)).length === 1, "going to the door by itself, without pressing the button here, makes no account");
+    { const j = (await press(e)).j, r = await back(e, j, await gnote({ email: "One@example.com" }), me({ email: "one@example.com" })); ok(r.to === `${DOOR}?back=%2Fask` && !r.home && !r.friend, "Daston's email opens nothing here: it leads to his own door", r); ok((await come(e, await sign(good()), `${DOOR}?back=/ask`, j)).who === "daston", "which signs him in"); }
+    { const j = (await press(e)).j; ok((await back(e, j, await gnote(), me(), "HEAD")).to === "/login" && (await back(e, j, await gnote(), me(), "POST")).out === null && (await back(e, j, await gnote())).friend === a.friend, "looking uses nothing up, posting finds nothing"); }
+    await block(e, a.friend!); { const j = (await press(e)).j, r = await back(e, j, await gnote()); ok(r.to === "/#gone" && !r.friend, "someone removed stays out", r); }
+    for (const [what, x] of [["off", await open({}, "off")], ["no door", await open({ ACCESS_GOOGLE_AUD: undefined })], ["no team", await open({ ACCESS_TEAM: undefined })]] as [string, any][]) ok((await googleMode(x)) === "off" && (await back(x, {}, await gnote())).out === null && (await press(x)).to.startsWith("https://accounts.google.com/"), `${what}: straight to Google, and no door`);
+    { const x = await open({}, "try"); ok((await press(x)).to.startsWith("https://accounts.google.com/") && (await press(x, { "__Host-invite": code })).to === `${S}${FRIENDS}`, "while it is tried, only a browser with an invite goes this way"); }
+    { const x = await open(); ok((await linkOf(x, "deanna")) === null && !(await stepOf(req("/"), x, new URL(S), "deanna"))?.step, "nobody is asked to link a Google account any more"); await x.DB.prepare("UPDATE jobs_settings SET value = 'off' WHERE key = 'access_google'").run(); ok((await stepOf(req("/"), x, new URL(S), "deanna"))?.step === "link", "switched off, the card is back"); }
+    ok(/Cloudflare runs the sign-in/.test(await privacyPage(true).text()) && /don’t ask for your email/.test(await privacyPage().text()), "the privacy page says who keeps the email, from the day it's true"); }
+  ok(!logs.join("\n").match(/@example|eyJ/), "still no email and no note in the logs");
 
   // ---- signing out ----
   ok(wayOut(req("/logout", undefined, jar), env).to === `${TEAM}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(`${S}/login`)}` && wayOut(req("/logout", undefined, jar), env).cookies[0].includes("Max-Age=0"), "a browser that came in through Cloudflare signs out there too");

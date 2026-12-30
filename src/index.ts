@@ -42,7 +42,7 @@ import { Env, InItem, InMessage, InSegItem, MAX_SEGMENTS_PER_CALL, ingest, inges
 import { WhisperEnv, claim, complete, scan, status as whisperStatus, step as whisperStep } from "./whisper";
 import { searchClaims, searchSegments } from "./contract";
 import { recordFact, expireClaims, type FactIn } from "./claims";
-import { accessDoor, adminOk, DOOR, wayOut } from "./access";
+import { accessDoor, adminOk, DOOR, FRIENDS, googleMode, wayOut } from "./access";
 import { adminPage } from "./admin";
 import { partsPage } from "./partslist";
 import { offlineFile } from "./offline";
@@ -97,7 +97,7 @@ import { FONT_PATH, fontFile } from "./font";
 import { appFile } from "./appicon";
 import { reportTick } from "./gamereport";
 import { storyTick } from "./gamestory";
-import { CALLBACK, callback, standIn, standInPage } from "./google";
+import { CALLBACK, callback, callbackCf, standIn, standInPage } from "./google";
 import { codePage } from "./homelink";
 import { tapRoute, boardFragment, weekBoards, gameFragment, gamePage, gamesPage, nightPage, keepReadsFresh, liveReadTick, queuedReadTick } from "./live";
 
@@ -298,7 +298,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const af = req.method === "GET" || req.method === "HEAD" ? appFile(url.pathname) ?? (await offlineFile(env, url.pathname)) : null; if (af) return af;
     if (url.pathname.startsWith("/login/face")) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await faceLogin(req, env, url)); if (r) return r; }
     if (url.pathname === "/login/code") { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await codePage(req, env)); if (r) return r; }
-    if (url.pathname === DOOR) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await accessDoor(req, env, url)); if (r) return r; }
+    if (url.pathname === DOOR || url.pathname === FRIENDS) { const wait = await tooFast(env, "STRANGERS", await network(req, env.SESSION_SECRET)), r = wait ?? (await accessDoor(req, env, url)) ?? (await callbackCf(req, env, url)); if (r) return r; }
     if (url.pathname === "/login" && req.method === "POST") {
       const f = await req.formData().catch(() => null); if (!f) return new Response("bad request", { status: 400 }); // a bot posting something that isn't a form
       const uid = String(f.get("user") ?? ""), pw = String(f.get("pw") ?? "");
@@ -339,7 +339,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const account = await accountRoutes(req, env, url, user); if (account) return account;
     if (req.method === "GET" && url.pathname === CALLBACK) return callback(req, env, url); // back from linking their own Google account
     if (req.method === "GET" && url.pathname === "/auth/stand-in" && standIn(env, url)) return standInPage(url);
-    if (url.pathname === "/privacy") return privacyPage();
+    if (url.pathname === "/privacy") return privacyPage((await googleMode(env)) === "on");
     if (url.pathname.startsWith("/join/")) return new Response(null, { status: 302, headers: { location: "/" } });
     if (url.pathname === "/api/alerts") return alertRoute(req, env, user.id);
     const m = url.pathname.match(/^\/item\/(\d+)$/);

@@ -34,6 +34,7 @@ import { readWelcome, sawWelcome, withWelcome } from "./welcome";
 import { friendRoutes } from "./account";
 import { friendOf, withPassword } from "./auth";
 import { faceButton } from "./passkey";
+import { googleMode } from "./access";
 import { callback, googleReady, inviteCode, inviteCookie, inviteOf, SITE, standIn, standInPage, start, type GEnv } from "./google";
 import { tapRoute } from "./live";
 import { accountsMode, linkId, linkState, personById, type Person } from "./people";
@@ -199,7 +200,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/api/live/week") return Response.json(Object.fromEntries(Object.entries(await weekBoards(env, who)).map(([k, h]) => [k, corner(h)])), { headers: { "cache-control": "no-store" } });
   const lg = path.match(/^\/api\/live\/game\/(\d{6,12})$/); if (lg) return frag(await gameFragment(env, lg[1], live));
   if (path === "/login") return loginPage("", true, await faceButton(req, env, url));
-  if (path === "/privacy") return asVisitor(privacyPage());
+  if (path === "/privacy") return asVisitor(privacyPage((await googleMode(env)) === "on"));
   if (path === "/" || path === "/games") {
     // a friend's first time here opens on the welcome (src/welcome.ts); a link to one game or answer never does
     const [home, hello] = await Promise.all([gamesPage(env, who), path === "/" && !g.person && !sawWelcome(req) ? welcomeOr(env) : null]);

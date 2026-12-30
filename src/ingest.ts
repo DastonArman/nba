@@ -21,7 +21,7 @@ export interface Env {
   CHAT_RUN?: DurableObjectNamespace; // one object per chat question: runs it, keeps it, streams it (src/chatrun.ts)
   ASSETS?: Fetcher; // the files in public/, read from inside the Worker (src/sharedraw.ts)
   STRANGERS?: RateLimit; CONNECT?: RateLimit; // counters at the door (src/door.ts)
-  ACCESS_TEAM?: string; ACCESS_AUD?: string; ACCESS_ADMIN_AUD?: string; // Cloudflare Access: whose note counts, and for which door (src/access.ts)
+  ACCESS_TEAM?: string; ACCESS_AUD?: string; ACCESS_GOOGLE_AUD?: string; ACCESS_ADMIN_AUD?: string; // Cloudflare Access: whose note counts, and for which door (src/access.ts)
   COPIES: { list(): Promise<{ key: string; size: number }[]>; file(key: string): Promise<ReadableStream | null> }; // read-only view of the backups (guard/src/index.ts)
   ASR?: R2Bucket; // raw ASR word JSON and labeler output (F5)
 }
