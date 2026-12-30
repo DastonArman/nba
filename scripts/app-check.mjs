@@ -486,6 +486,17 @@ const tests = {
       await t.done();
     }
   },
+  /** Rows went gray under a thumb that was only scrolling (his recordings, Dec 29 and 30 2026). */
+  async "a scroll never presses a row"() {
+    const t = await visit("/news"), { p } = t, cdp = await p.context().newCDPSession(p), T = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }), a = p.locator("main a:not(.back):visible").first();
+    const look = () => a.evaluate((e) => +getComputedStyle(e).opacity), b = await a.boundingBox(), x = b.x + 60, y = b.y + 20, was = await t.y();
+    // a page made by hand has no touch press in every engine, so the finger's row is held down with the browser's own switch
+    const { root } = await cdp.send("DOM.getDocument"); await cdp.send("CSS.enable"); const css = await a.evaluate((e) => { e.id ||= "pressme"; return `#${CSS.escape(e.id)}`; }), { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: css }); await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["active"] });
+    await p.waitForTimeout(200); ok(await look() < 0.7, "a resting thumb presses the row", await look());
+    await T("touchStart", x, y); await T("touchMove", x, y - 20); await p.waitForTimeout(40); ok(await look() === 1, "once it moves the row looks as it did", await look());
+    for (let i = 3; i < 9; i++) await T("touchMove", x, y - i * 10); await T("touchEnd"); await p.waitForTimeout(60); ok(await look() === 1, "and stays so while the phone still holds it pressed", await look());
+    await p.waitForTimeout(400); await T("touchStart", x, 300); await p.waitForTimeout(200); ok(await look() < 0.7, "the next touch can press again", await look()); await T("touchEnd"); await t.done();
+  },
   async "no signal"() {
     const t = await visit(), { p } = t; down = true; await t.tab("News"); await p.waitForSelector("#oops:not([hidden])"); ok(await t.at("/") && await t.on() === "Games" && await t.same(), "it says so and stays where you were"); down = false; await t.tab("News"); ok(await t.at("/news") && await t.same(), "the next tap works");
     await p.reload(); await p.evaluate(() => { window.same = true; }); down = true; await p.goBack(); await p.waitForSelector("main button"); ok((await p.textContent("main")).includes("Couldn’t load this page"), "going back without a signal says so"); down = false; await p.click("main button"); await p.waitForSelector("#live"); ok(await t.same(), "and Try again loads it"); await t.done();

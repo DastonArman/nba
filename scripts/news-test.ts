@@ -4,7 +4,7 @@ import { firstOf, frontQuote, frontStories, type FrontStory } from "../src/newsf
 import { artPath, heroColors } from "../src/playerart";
 import * as fs from "fs";
 import { judge, sizeOf, type BigStory } from "../src/bigstories";
-import { ago, calm, freshAt, lead, facesFor, newsHtml, newsRows, overtake, PARTS, renderFront, renderPart, wordsOn, type Article, type Part } from "../src/news";
+import { ago, calm, cameBack, freshAt, lead, facesFor, newsHtml, newsRows, overtake, PARTS, renderFront, renderPart, wordsOn, type Article, type Part } from "../src/news";
 import { drawPic, gamePic, playerFact } from "../src/newspic";
 import { teamNights, type TeamNight } from "../src/gamelog";
 import { hurtShort } from "../src/hurt";
@@ -92,6 +92,14 @@ ok(!playerFact({ kind: "injury", title: "x" }, 1, "x", demar.slice(0, 7)) && !pl
   const a = mk(), b = mk(), c = mk(["Stephen Curry", "Moses Moody"]), e = mk(); overtake(a, "injury", note); overtake(b, "injury", { ...note, ra: "2026-12-28T10:00Z" }); overtake(c, "injury", note); overtake(e, "injury", { ...note, c: "Lillard (calf) is questionable to play in Tuesday's game against the Nets, per Chris Haynes of Amazon." });
   ok(a.title === "Curry has been diagnosed with a right knee bone bruise and is considered day-to-day" && a.at === "2026-12-29T00:40:00.000Z" && a.link === null && a.was?.includes("MRI"), "a newer injury report takes the old headline's place", a.title);
   ok(!b.was && !c.was && e.title === "Lillard is questionable to play in Tuesday's game against the Nets", "an older report changes nothing, nor does one man's report on a story about several", e.title);
+}
+{ // the morning of Dec 30 2026: both had played the night before, and the page still said they might
+  const T = (s: string): TeamNight[] => s.split(" ").map((x) => { const [d, min] = x.split(":"); return { night: `2026-12-${d}`, m: 1, min: min ? +min : null }; }), g = { night: "2026-12-29", start: "2026-12-30T00:00Z", saved: 1798620302, side: "home" as const, min: 18, pts: 2, hs: 112, aws: 111, home: "Hawks", away: "Bulls" };
+  const mc = { title: "Hawks' McCollum on track to return Tuesday", people: ["CJ McCollum"] }, a = cameBack(mc, "other", g, T("20:30 23: 26: 29:18"));
+  ok(a?.head === "CJ McCollum returned Tuesday with 2 points in 18 minutes" && a.why === "He had missed 2 games in a row. The Hawks beat the Bulls 112-111." && a.at === "2026-12-30T03:30:00.000Z", "a story that he may be back gives way to the game he came back in", a);
+  const lost = cameBack({ title: "Damian Lillard to return on Tuesday", people: ["Damian Lillard"] }, "injury", { ...g, side: "away", pts: 1 }, T("26: 29:26")); ok(lost?.head.endsWith("with 1 point in 18 minutes") && lost.why === "He had missed one game. The Bulls lost to the Hawks 112-111.", "one of something, and the loser's side", lost);
+  ok(!cameBack(mc, "other", g, T("26:30 29:18")) && !cameBack({ ...mc, people: ["CJ McCollum", "Jalen Johnson"] }, "injury", g, T("26: 29:18")) && !cameBack({ title: "Rich Paul says LeBron wouldn't return to Lakers", people: ["LeBron James"] }, "other", g, T("26: 29:18")) && !cameBack({ title: "Nuggets waive DeMar DeRozan", people: ["DeMar DeRozan"] }, "signing", g, T("26: 29:18")),
+    "nothing for a man who missed no game, a story about several, a return to a team, or a story that isn't about his health");
 }
 const side = (short: string, color: string) => ({ short, color }) as any, game = (d: number[][], team: string) => gamePic({ home: side("Mavericks", "#0064b1"), away: side("Suns", "#29127a"), why: { diff: d.map(([x, y]) => ({ x, y })) } as any }, team), G = [[0, 0], [900, 5], [2032, -14], [2880, 8]];
 const line = game(G, "Mavs"), lost = game(G, "Suns"), easy = game([[0, 0], [900, 12], [2880, 20]], "Mavs");

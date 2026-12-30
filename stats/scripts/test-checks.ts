@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { makeDb } from "./d1shim";
 import { fetchRetry, retry } from "../src/retry";
-import { catchUp, windowStart, jobState, MAX_ATTEMPTS } from "../src/daily";
+import { catchUp, missing, windowStart, jobState, MAX_ATTEMPTS } from "../src/daily";
 import { fillBoxDays, nextDay, daysBetween } from "../src/boxscore";
 import { crossCheckMinutes, tol } from "../src/check";
 import { freshness } from "../src/freshness";
@@ -108,6 +108,23 @@ const f2 = (id: string) => fr2.feeds.find(x => x.id === id)!;
 ok(f2("darko").status === "stale" && fr2.stale.some(s => /DARKO/.test(s)) && fr2.minutes_check !== null, "freshness: 3 days after the last fetch the feed is stale and listed; minutes check summary included");
 snap("darko", "dpm", "rejected", "2026-12-26T10:31:00Z", "all");
 ok((await freshness(db, new Date("2026-12-26T12:00:00Z"))).feeds.find(x => x.id === "darko")!.status === "failing", "freshness: stale and last try failed => failing");
+
+// ---- an answer without last night's games (Dec 30 2026) ----
+{
+  db.raw.exec("DELETE FROM stat_latest; DELETE FROM stat_rows; DELETE FROM snapshots");
+  const put = (source: string, dataset: string, split: string, at: string, phase = "regular") => Number(db.raw.prepare("INSERT INTO snapshots(source,dataset,season,phase,split,source_as_of,fetched_at,url,row_count,status) VALUES(?,?,?,?,?,?,?,'u',30,'ok')").run(source, dataset, season, phase, split, at.slice(0, 10), at).lastInsertRowid);
+  const now = new Date("2026-12-30T12:00:00Z"), teams = c("SELECT GROUP_CONCAT(team_id) t FROM teams").t.split(",").map(Number), latest = (ds: string, kind: string, id: number, snapId: number) => db.raw.prepare("INSERT OR REPLACE INTO stat_latest(source,dataset,season,phase,split,entity_kind,entity_id,vals,row_hash,snapshot_id) VALUES('pbpstats',?,?,'regular',?,?,?,'{}','h',?)").run(ds, season, kind, kind, id, snapId);
+  const oldT = put("pbpstats", "team_totals", "team", "2026-12-29T10:32:00Z"), oldP = put("pbpstats", "totals", "player", "2026-12-29T10:30:00Z");
+  teams.forEach((t: number) => latest("team_totals", "team", t, oldT)); names.forEach((n) => latest("totals", "player", pid(n), oldP));
+  const box = put("espn", "boxscore", "G9", "2026-12-30T05:00:00Z", "regular-season"); names.forEach((n) => db.raw.prepare("INSERT INTO stat_rows(snapshot_id,entity_kind,entity_id,sample,vals,row_hash) VALUES(?,'player',?,30,'{}','h')").run(box, pid(n)));
+  ok(await missing(env.DB, "team", season, now) === 0, "missing games: a game that ended after we last asked is not late yet");
+  put("pbpstats", "totals", "player", "2026-12-30T10:30:00Z"); const newT = put("pbpstats", "team_totals", "team", "2026-12-30T10:32:00Z");
+  ok(await missing(env.DB, "team", season, now) === 2 && await missing(env.DB, "player", season, now) === 2, "missing games: asked after the game, same numbers as before it: both teams are behind");
+  const asked: string[] = [], gone = async (u: string) => { asked.push(u); throw new Error("HTTP 502"); };
+  const o: any = await catchUp(env, gone, gone as any, now); ok(o.pbp_teams?.ok === false && o.pbp_players?.ok === false && asked.some((u) => u.includes("Type=Team")), "missing games: the next run asks PBPStats again, though it already answered today");
+  teams.forEach((t: number) => latest("team_totals", "team", t, newT)); ok(await missing(env.DB, "team", season, now) === 0 && ((await catchUp(env, gone, gone as any, now)) as any).pbp_teams === "ok already", "missing games: once the numbers have changed it stops");
+  for (let i = 0; i < MAX_ATTEMPTS; i++) put("pbpstats", "totals", "player", "2026-12-30T11:0" + i + ":00Z"); ok(((await catchUp(env, gone, gone as any, now)) as any).pbp_players === "ok already", "missing games: never asked more than " + MAX_ATTEMPTS + " times a day (the Cup final never counts in season totals)");
+}
 
 // ---- entity links ----
 const P = (id: number, name: string) => ({ player_id: id, name });
