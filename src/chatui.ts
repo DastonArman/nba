@@ -64,8 +64,10 @@ function md(text,S){
   else{end();if(l)out.push("<p>"+inl(l)+"</p>")}}
  end();return out.join("")}
 const clock=l=>{const m=String(l||"").match(/[?&]t=(\d+)/);if(!m)return"";const x=+m[1],h=Math.floor(x/3600),mi=Math.floor(x%3600/60),se=x%60;return (h?h+":"+String(mi).padStart(2,"0"):mi)+":"+String(se).padStart(2,"0")};
+// A story found on the web is our own summary, never a quote, and only a podcast is listened to (his recording, Dec 30 2026: "NBC Sports · NBC Sports", quotation marks around our words, "Listen" on an article)
+const saidIn=q=>/^Found on the web\. /.test(q)?'<p class="wb">'+E(q.replace(/^Found on the web\. /,""))+'</p>':'<blockquote>“'+E(q)+'”</blockquote>';
 function srcList(S){const a=Object.values(S).sort((x,y)=>x.n-y.n);if(!a.length)return"";
- return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b> · '+E(s.show||"")+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?'<blockquote>“'+E(s.quote)+'”</blockquote>':'')+(s.link?'<a class="open" target="_blank" rel="noopener" href="'+E(s.link)+'">Listen'+(clock(s.link)?' at '+clock(s.link):'')+'</a>':'')+'</li>').join("")+'</ul></details>'}
+ return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b>'+(s.show&&s.show!==s.speaker?' · '+E(s.show):'')+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?saidIn(s.quote):'')+(s.link?'<a class="open" target="_blank" rel="noopener" href="'+E(s.link)+'">'+(clock(s.link)?'Listen at '+clock(s.link):'Open')+'</a>':'')+'</li>').join("")+'</ul></details>'}
 ${CHART_JS}
 const cht=(d,h)=>{const c=$(".cht",d);if(c._h===h)return;c._h=h;c.innerHTML=h;touchCharts(c)};
 function card(r){const d=document.createElement("div");d.className="card";
@@ -98,24 +100,27 @@ function view(d,onDone,t0){
  // her tail waits with you until the answer is finished, smaller once words are landing so it never covers them (src/lionlive.ts)
  const drop=()=>{if(tl){tl.drop();tl=null}};
  let quick=d._payload?d._payload.mode==="quick":undefined; // reopened, it is known once the first event says so
+ // Opened again it starts on what it last said here, not on "Thinking" until the first event is back
+ const KEPT="nbaStep";if(!d._payload)try{const k=JSON.parse(sessionStorage.getItem(KEPT)||"null");if(k&&k.rid===d.dataset.rid){step=k.step;quick=k.quick}}catch(e){}
+ const keep=()=>{if(d.dataset.rid)try{sessionStorage.setItem(KEPT,JSON.stringify({rid:d.dataset.rid,step,quick}))}catch(e){}};
  const show=()=>{if(done)return;if(d._t&&tl)tl.el.classList.add("sm");const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(quick===undefined?"":quick?(s<25?" (usually about 15s)":" (still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
  const tick=setInterval(show,1000);show();
- const nug=(L)=>{if(!L||!L.length||!d._nug)return;const N=d._nug,was=N.L;N.L=L;if(was)return;let i=0;const say=()=>{N.el.textContent="Found so far: "+N.L[i%N.L.length];i++};say();N.t=setInterval(say,3000)};
+ const nug=(L)=>{if(!L||!L.length||!d._nug)return;const N=d._nug,was=N.L;N.L=L;if(was)return;/* the clock picks the line, so coming back carries on instead of starting over */const say=()=>{N.el.textContent="Found so far: "+N.L[Math.floor(Math.max(0,Date.now()-t0)/3000)%N.L.length]};say();N.t=setInterval(say,3000)};
  const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug=null}};
  const stop=()=>{done=true;drop();clearInterval(tick);nugOff();d.classList.remove("run")};
  if(!d._t){const el=document.createElement("div");el.className="nug";el.setAttribute("aria-live","off");stat.after(el);d._nug={el,L:null,t:0};tl=lionTail(stat,60)}
  const v={get done(){return done},step:s=>{step=s;show()},stop,
   err(m){stop();stat.textContent=m;stat.classList.add("warn")},
   ev(e){if(done)return;
-   if(e.t==="snap"){if(e.quick!==undefined)quick=e.quick;d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);cht(d,e.chart||"");step=e.step||step;if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
+   if(e.t==="snap"){if(e.quick!==undefined)quick=e.quick;d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);cht(d,e.chart||"");step=e.step||step;if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
     if(e.run){$(".tag",d).textContent=e.run.model;$(".by",d).textContent=e.run.who;if(e.run.model==="Sonnet")$(".tag",d).classList.add("d2")}
-    if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);d.paint();show();if(e.final)v.ev(e.final)}
+    d.paint();show();keep();if(e.final)v.ev(e.final)}
    else if(e.t==="start"){d._run=e;$(".tag",d).textContent=e.model;$(".by",d).textContent=e.who}
-   else if(e.t==="status")step=e.d;
+   else if(e.t==="status"){step=e.d;show();keep()}
    else if(e.t==="nuggets")nug(e.d);
    else if(e.t==="src")d._S[e.s.n]=e.s;
    else if(e.t==="text"){nugOff();const first=!d._t;d._t+=e.d;step="Writing";if(first)show();if(!paint)paint=requestAnimationFrame(()=>{paint=0;d.paint()})}
-   else if(e.t==="fix"){d._t=e.d;d.paint()}
+   else if(e.t==="fix"){nugOff();d._t=e.d;d.paint();show()} // the whole answer at once: it takes the place of the wait, as the first words do
    else if(e.t==="chart")cht(d,e.d);
    else if(e.t==="error"){v.err(e.d);if(e.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove());if(e.code==="interrupted")retryBtn(d)}
    else if(e.t==="done"){stop();stat.textContent="";d.paint();$(".srcw",d).innerHTML=srcList(d._S);d._done=e;if(onDone)onDone(e)}}};
@@ -143,6 +148,7 @@ async function attach(rid,v){
   clearTimeout(timer);
   if(v.done)return;
   fails++;if(fails>8){v.err("Lost the connection. Look in Past questions in a minute.");return}
+  if(fails===1)continue; // coming back from another app: the next try is there before anyone could read "Reconnecting"
   v.step("Reconnecting");await sleep(Math.min(500*fails,4000))}
  }finally{document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake)}}
 // lets go of the question Ask would open on, unless it has become a newer one's place: two can be on their way at once
@@ -233,7 +239,7 @@ ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is us
 <p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a class="er" href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS + (fr ? FRIEND_CSS : "") });
 }
 const ASKBOX_CSS = `.nug{margin-top:10px;color:var(--mut);font-size:16px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}${TAIL_CSS}.run .stat{padding-right:64px;white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:76px}
-.reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}.reply button{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center}
+.reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:has(textarea:placeholder-shown) button{background:#c3cad5}details.srcs .wb{margin:4px 0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}.reply button{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center}
 .conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:22px}.acts .shr{margin-right:-14px}`;
 const ASK_CSS = `#out>.conv{margin:14px 0}#again{margin:26px 0 0}[hidden]{display:none!important}
 ${ASKBOX_CSS}${TYPE_CSS}`;
@@ -261,7 +267,7 @@ const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
 RUNS.forEach((r,i)=>{if(i&&r.deeper)r.label="Go deeper";const c=card(r);if(r.rid)c.dataset.rid=r.rid;box.appendChild(c)});
 if(location.hash){const c=box.children[RUNS.findIndex(r=>"#r"+r.id===location.hash)];if(c)c.scrollIntoView()} // the bar led to a follow-up (src/askwait.ts)
 RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,redo,Date.now()-r.ago*1000))}});
-const haiku=box.firstChild;if(haiku&&!RUNS.some(r=>r.deeper))deeperBtn(haiku,${first.qid},box,${budget.deeper_ok && !first.deep});
+const haiku=box.firstChild;if(haiku&&RUNS[0].done&&!RUNS.some(r=>r.deeper))deeperBtn(haiku,${first.qid},box,${budget.deeper_ok && !first.deep});
 if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.deeper_ok}&&!ev.deep)};replyBox(box,${first.qid},${JSON.stringify(who)},done)}`;
   return page(first.question, `${nav("ask")}${back("/history", "Back").replace("<a ", "<a data-any ")}<div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
 }
