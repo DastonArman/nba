@@ -84,6 +84,7 @@ import { withPage } from "./withpage";
 import { rimTick } from "./rim";
 import { rimPage } from "./rimpage";
 import { changedTick } from "./changed";
+import { insightsTick } from "./insights";
 import { changedPage } from "./changedpage";
 import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
@@ -417,6 +418,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(pairsTick(env).then(() => storiesTick(env)).catch(caught("cron pairsTick")));
     ctx.waitUntil(rimTick(env).catch(caught("cron rimTick")));
     ctx.waitUntil(changedTick(env).catch(caught("cron changedTick")));
+    ctx.waitUntil(insightsTick(env).catch(caught("cron insightsTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
     ctx.waitUntil(weekTick(env).catch(caught("cron weekTick")));
     ctx.waitUntil(sweepGone(env).catch(caught("cron sweepGone")));
