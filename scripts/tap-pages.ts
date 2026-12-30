@@ -11,7 +11,7 @@ import { alertPanel } from "../src/alerts";
 import { startFrom } from "../src/askstart";
 import { askFixture } from "./ask-fixture";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
-import { GAME_JS, homeHtml, LIVE_CSS, nightPage, parseSummary, pastBoard, renderBoard, renderGame, type Before, type GameRow } from "../src/live";
+import { aheadBoard, GAME_JS, homeHtml, LIVE_CSS, nightPage, parseSummary, pastBoard, renderBoard, renderGame, type Before, type GameRow } from "../src/live";
 import { ASK_BOX_CSS, askBox, factsOf } from "../src/gameask";
 import { COST_CSS, costRows } from "../src/injurycost";
 import { STEP_CSS, stepLine } from "../src/pairpage";
@@ -34,7 +34,7 @@ import { invited, withSignIn } from "../src/signin";
 import { postersOf, withWelcome } from "../src/welcome";
 import { askPoster } from "../src/friendask";
 import { doneFixture, welcomeFixture } from "./welcome-fixture";
-import { calButton, weekStrip, type Week } from "../src/week";
+import { calButton, starsFar, weekStrip, type Week } from "../src/week";
 import { SHOT_CSS, shotSub, STRIP_CSS } from "../src/charts";
 
 const dir = process.argv[2]; fs.mkdirSync(dir, { recursive: true });
@@ -50,7 +50,8 @@ const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i %
 // the row of days on home, and the list under each later one
 const NIGHTS = ["20261227", "20261228", "20261229", "20261230", "20261231", "20270101", "20270102"], idOf = (id: string, i: number) => (i ? id.replace("4019000", `40190${30 + i}`) : id);
 const PAST = Array.from({ length: 68 }, (_, i) => new Date(Date.UTC(2026, 11, 26 - i, 12)).toISOString().slice(0, 10).replace(/-/g, "")).filter((n) => !["20261224", "20261209", "20261126", "20261103"].includes(n)); // every night but the four without games
-const week: Week = { taps: today.taps, strip: { at: at(0), nights: NIGHTS.map((night, i) => ({ night, ids: i === 4 ? [] : games.map((g) => idOf(g.id, i)), big: i % 3 ? [] : [idOf(games[0].id, i)] })), past: PAST } }, days = (on: string) => weekStrip(week, NIGHTS[0], on, "daston"), cal = calButton(week, NIGHTS[0]); (today as any).big = new Set(week.strip.nights.flatMap((n) => n.big));
+const NEXT = Array.from({ length: 105 }, (_, i) => new Date(Date.UTC(2026, 11, 28 + i, 12)).toISOString().slice(0, 10).replace(/-/g, "")).filter((n) => n !== "20261231" && !(n > "20270211" && n < "20270218")); // to April 11, without the All-Star break
+const week: Week = { taps: today.taps, strip: { at: at(0), nights: NIGHTS.map((night, i) => ({ night, ids: i === 4 ? [] : games.map((g) => idOf(g.id, i)), big: i % 3 ? [] : [idOf(games[0].id, i)] })), past: PAST, next: NEXT } }, days = (on: string) => weekStrip(week, NIGHTS[0], on, "daston"), cal = calButton(week, NIGHTS[0]); (today as any).big = new Set(week.strip.nights.flatMap((n) => n.big));
 const aheadDay = (i: number) => renderBoard(i === 4 ? [] : games.map((g) => ({ ...g, id: idOf(g.id, i) })), NIGHTS[i], Date.now(), { ...today, picks: new Map([...today.picks].map(([id, p]) => [idOf(id, i), p])), ahead: true }, new Map(), "daston", "", days(NIGHTS[i]), cal);
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), done = buildReport(inputs, Date.now()), live = { ...done, state: "in", detail: "Q4 4:00" } as typeof done;
 const xmas = parseSummary(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/live-401909097.json.gz")).toString()).g, new Map()); // Spurs at Knicks, 3:46 left
@@ -115,6 +116,8 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   { const f = { ...welcomeFixture(), ask: askPoster(doneFixture()) }; pages.askfriend = askPage({ id: "v:x", name: "You", team: "" }, { ...budget, deeper_ok: false }, true, startFrom(askFixture()), [], doneFixture()); const guest = () => homeHtml(renderBoard(f.games, "20261229", +f.now, f.today!), "", "2026-12-29"); pages.welcomeinvited = await invited(await withWelcome(await withSignIn(await guest(), false), postersOf(f), true), "invited"); pages.welcome = await withWelcome(await withSignIn(await guest(), false), postersOf(f), false, true); }
   // the page a texted answer opens: with experts, with a chart instead, and one that has no short version yet
   { const x = JSON.parse(fs.readFileSync("scripts/fixtures/shared-dec29.json", "utf8")); Object.assign(pages, { shared: sharedPage(x.davis.run, true, x.davis.card), sharedchart: sharedPage(x.rockets.run, true, x.rockets.card), sharedplain: sharedPage({ ...x.davis.run, question: "who won the trade and what should the warriors do next with their bench, because i keep hearing different things about it" }) }); }
+  // a night in March, opened from the calendar
+  { const gs = games.map((g) => ({ ...g, id: idOf(g.id, 9) })); pages.homefar = await homeHtml(aheadBoard({ at: new Date().toISOString(), report: today.report, stars: starsFar(today.stars), nights: [{ night: "20270310", games: gs, picks: [...today.picks].map(([id, p]) => [idOf(id, 9), p]) }] }, week, "20270310", NIGHTS[0], "daston", false, tapHurt)!, last, "2026-12-27"); }
   fs.writeFileSync(`${dir}/week.json`, JSON.stringify(Object.fromEntries(NIGHTS.slice(1).map((n, i) => [n, aheadDay(i + 1)]))));
   for (const [k, r] of Object.entries(pages)) fs.writeFileSync(`${dir}/${k}.html`, (await r.text()).replaceAll(FONT_PATH, font));
 })();

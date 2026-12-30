@@ -13,7 +13,7 @@
    "rows": [
     "espn"
    ],
-   "kept": "stats database: players, teams, coaches, injury_latest, injury_history, box_days, past_days, game_plays, stat_rows and stat_latest with source 'espn'. Worked out from it: shot_*, game_reports, floor_*, season award odds, saved pages in kb_report",
+   "kept": "stats database: players, teams, coaches, injury_latest, injury_history, box_days, past_days, game_plays, stat_rows and stat_latest with source 'espn'. Worked out from it: shot_*, game_reports, season_games, floor_*, season award odds, saved pages in kb_report",
    "money": "replace",
    "terms": [
     {

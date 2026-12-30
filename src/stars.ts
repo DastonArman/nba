@@ -9,7 +9,7 @@
  */
 import { shortName } from "./shortnames";
 import type { Env } from "./ingest";
-import { availOf, lastDates, laterOf, missedLately, recentGames, seasonFor, type Avail, type Q } from "./livepack";
+import { availOf, lastDates, doneFor, laterOf, missedLately, recentGames, seasonFor, type Avail, type Q } from "./livepack";
 import { nightOf, type LiveGame } from "./live";
 import { normBare } from "../stats/src/links";
 import { worth } from "./teamrating";
@@ -36,7 +36,7 @@ export const NAMED = new Set(["cedric coward", "ty jerome", "zach edey", "lauri 
 /** What the page says about a star. A player ESPN calls probable, or says nothing about, is playing; "maybe" also covers a note about a game that is over. */
 export type Playing = "playing" | "maybe" | "doubtful" | "out";
 export const playingOf = (a: Avail | null): Playing => (a === null || a === "probable" ? "playing" : a === "out" || a === "doubtful" ? a : "maybe");
-export interface Star { pid: number; name: string; short: string; /** how big a star, see starPower */ power: number; followed: boolean; playing: Playing; /** on a night after today, when it differs (`laterOf`) */ later?: Playing }
+export interface Star { pid: number; name: string; short: string; /** how big a star, see starPower */ power: number; followed: boolean; playing: Playing; /** on a night after today, when it differs (`laterOf`) */ later?: Playing; /** out for the season (`doneFor`) */ gone?: true }
 export interface Stars { at: string; /** when ESPN's injury report was last read */ report: string | null; teams: Record<string, Star[]> }
 
 /** `mpg` and `ppg` are this season's, the prev ones last season's. `share` = the part of his team's games he has played, 0 to 1. */
@@ -81,7 +81,7 @@ export async function findStars(qs: Q, now = new Date()): Promise<Stars> {
     if (!isStar(f)) continue;
     let avail: Avail | null = null, later: Avail | null = null;
     if (r.status) { const missed = missedLately(played(String(r.team)), lastPlayed.get(r.pid)); avail = availOf(String(r.status), String(r.c ?? ""), now, r.ra, missed); later = laterOf(avail, String(r.c ?? ""), String(r.lc ?? ""), missed); }
-    (teams[String(r.team)] ??= []).push({ pid: r.pid, name: r.name, short: shortName(r.name), power: starPower(f).power, rank: starPower(f).rank, followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail), ...(playingOf(later) !== playingOf(avail) ? { later: playingOf(later) } : {}) });
+    (teams[String(r.team)] ??= []).push({ pid: r.pid, name: r.name, short: shortName(r.name), power: starPower(f).power, rank: starPower(f).rank, followed: FOLLOWED.has(r.name_norm), playing: playingOf(avail), ...(playingOf(later) !== playingOf(avail) ? { later: playingOf(later) } : {}), ...(r.status && doneFor(String(r.c ?? ""), String(r.lc ?? "")) ? { gone: true as const } : {}) });
   }
   return { at: now.toISOString(), report: seen[0]?.t ?? null, teams: Object.fromEntries(Object.entries(teams).map(([t, all]) => [t, topStars(all).map(({ rank, ...s }) => s)])) };
 }
