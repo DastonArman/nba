@@ -103,7 +103,7 @@ const bh = renderBoard(rows, "20261219", Date.parse("2026-12-19T20:00:00Z"), tod
 { const all = rows.map((r) => ({ ...r, state: "pre" as const }));
   const early = renderBoard(all, "20261219", 0, today, new Map(), "daston"), two = early.split('<div class="pg').slice(1).map((m) => { const r = rows.find((x) => x.id === m.match(/data-g="(\d+)"/)![1])!, t = [...m.split('class="tap"')[0].matchAll(/<b>([^<]+)<\/b>/g)].map((x) => x[1]); return t.length === 2 && t[1] === nick(r.home) && t[0] === nick(r.away); });
   ok(two.length === rows.length && two.every(Boolean), `the home team is on the bottom (${two})`); }
-ok(bh.includes("<h1>Lion’s NBA</h1><span>Saturday, Dec 19") && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
+ok(/<h1>Lion’s NBA<\/h1><div class="corner"><span>Sat, Dec 19/.test(bh) && !/Must watch|Skip|Best tonight/.test(bh), "no ranked groups");
 { const at = (id: string) => bh.indexOf(`href="/game/${id}"`), h = (t: string) => bh.indexOf(`<h2 class="gh">${t}</h2>`); ok(h("Watch") < at("2") && at("2") < h("On now") && h("On now") < at("3") && at("3") < h("Also later") && h("Also later") < at("4") && at("4") < h("Finished") && h("Finished") < at("1"), "once a game is on: what to watch, what else is on, what else is later, what is finished"); }
 ok(bh.includes('<s>Luka<u> out</u></s>, <i>Reaves?</i>') && bh.includes("<span>Steph</span>"), "stars: out is crossed out, unsure has a ?, in the order given");
 ok(bh.includes("<em>Should be &lt;close&gt;</em>") && !bh.includes("Our pick") && !bh.includes("Steph and Luka") && !bh.includes("Not shown"), "a reason only on our pick, never a second label for it, never repeating the names in the row, and it can't hold code");
@@ -256,7 +256,7 @@ const P = t.points!, sum = (q: typeof P.home) => 2 * (q.rim.m + q.paint.m + q.mi
   const finals = { events: [sb.events[0]] }, next = { events: [sb.events[1]] };
   const roll = (async (u: string) => new Response(JSON.stringify(String(u).includes("20261220") ? next : finals))) as unknown as typeof fetch;
   const rb = await boardFragment({} as any, null, null, roll, new Date("2026-12-20T05:45:00Z"));
-  ok(rb.includes('href="/game/1"') && rb.includes("<h1>Lion’s NBA</h1><span>Saturday, Dec 19<") && !rb.includes('href="/game/2"'), "after midnight with every game over, home is still tonight");
+  ok(rb.includes('href="/game/1"') && rb.includes(`<h1>Lion’s NBA</h1><div class="corner"><span>Sat, Dec 19<`) && !rb.includes('href="/game/2"'), "after midnight with every game over, home is still tonight");
   const at = async (t: string) => /data-night="(\d+)"/.exec(await boardFragment({} as any, null, null, roll, new Date(t)))![1];
   ok((await at("2026-12-20T03:30:00Z")) === "20261219" && (await at("2026-12-20T10:59:00Z")) === "20261219" && (await at("2026-12-20T11:01:00Z")) === "20261220", "the day turns at 6 AM in New York, not at midnight and not at the last buzzer");
   const bad = (async () => new Response("no", { status: 503 })) as unknown as typeof fetch;

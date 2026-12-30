@@ -180,7 +180,7 @@
   },
   {
    "id": "week-ahead",
-   "name": "The week ahead: seven days on top of home, a ball under the nights to keep free",
+   "name": "The days on top of home: the week ahead, last night, and a calendar for older nights",
    "kind": "page",
    "state": "not checked",
    "checked": "2026-12-29",
@@ -195,9 +195,19 @@
      "day": "2026-12-29",
      "words": "2 Days on top (card)",
      "about": "where it lives, over under tonight's games and its own page; as recommended"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "These 2 ui elements are sloppy. I need better historical date picker",
+     "about": "the Earlier links at the bottom of Games; now last night in the row and a calendar"
+    },
+    {
+     "day": "2026-12-30",
+     "words": "I kinda like slide back, but I also don't want people scrolling beyond like 1 night ago (last nights games) in this, and if they want to they should use the date picker. I wanna enforce a simple ish UI at the top to not get too crazy since 98% of people want just today's games",
+     "about": "how far the row of days goes back"
     }
    ],
-   "proof": "Dec 29: the real week of Dec 29 to Jan 4 drawn by the real code at 390 and 320 px (balls on Tue, Thu, Sat, Sun). Every day and ball tapped twice in a browser: the row of days never moves, a day shows at once, a tap follows to the ball under its day. The line for a night worth keeping free (85 points) was tried on 66 past nights: about 3 of 7 with that day's injuries, 6 of 7 with everyone healthy, so at most the best 4 nights get a ball.",
+   "proof": "Dec 29: the real week of Dec 29 to Jan 4 drawn by the real code at 390 and 320 px (balls on Tue, Thu, Sat, Sun). Every day and ball tapped twice in a browser: the row of days never moves, a day shows at once, a tap follows to the ball under its day. The line for a night worth keeping free (85 points) was tried on 66 past nights: about 3 of 7 with that day's injuries, 6 of 7 with everyone healthy, so at most the best 4 nights get a ball. Dec 30: last night and the calendar tried in Chromium at 390 and 320 px (slide, tap, tap again, an older night, back to today, no signal), and nothing moves under a tap.",
    "estimates": [
     {
      "what": "How good a night's best game must be (85 points) and the limit of 4 nights in 7 are set by hand",
@@ -705,6 +715,7 @@
    "files": ["src/auth.ts", "src/account.ts", "src/passkey.ts", "src/homelink.ts", "src/access.ts", "src/signed.ts", "src/nopass.ts", "src/ui.ts"],
    "pages": ["/login", "/logout", "/account"],
    "tests": ["scripts/accounts-test.ts", "scripts/friends-check.mjs", "scripts/security-test.mjs", "scripts/passkey-test.ts", "scripts/homelink-test.ts", "scripts/access-test.ts", "scripts/passkey-check.mjs", "scripts/nopass-check.mjs"],
+   "daston": [{"day": "2026-12-30", "words": "I also need better settings page entry point that is more clear", "about": "the Account and alerts row at the bottom of Games; now a person in the top corner of the four main pages (his pick)"}],
    "checked": "2026-12-29",
    "bar": 1,
    "proof": "Dec 29: a sign-in is now a row on the server, so signing out or a new password really ends it, a copied cookie included; attacked on a local copy. Changing a password asks for the one in use (his pick, Dec 29 2026). Drawn at 390 and 320 px: sign in with the two names, a wrong password, and the account page. Clear, nothing cut off, buttons a thumb can hit. Dec 29, later: Account is one short list, each row a page of its own (his pick \"Build the rest as drawn\"). Every page drawn at 390 and 320 px and looked at; a password change, the list of sign-ins and a sign-out tried in Chromium on a local copy. Face ID sign-in: 94 tests of false answers, races and floods, an outside attack that found no way in, and set-up, sign-in, another face, a new password and an old key walked in Chromium with its pretend authenticator. Dec 30: from his own recording (a friend's account in Chrome on his iPhone): sign-in, a ball on and off, and signing out worked; on this short page the bottom bar stood about 85 points too high once Chrome hid its toolbars, because the page was shorter than the full screen. A page with the bar is now at least as tall as the full screen (src/ui.ts). Drawn in Chromium only; look at it again on his phone. Dec 30: signing in without a password (src/homelink.ts, src/nopass.ts), every screen drawn at 390 and 320 px and both people walked through it in Chromium on a local copy: linking Google, Face ID checks for one thing, signing out everywhere, a one-time code; 70 tests. Dec 30: Delete account is red. Dec 30: a door through Cloudflare Access is built and switched off (src/access.ts): 55 tests of false notes, and refusals tried on a local copy; never tried with the real Cloudflare yet."

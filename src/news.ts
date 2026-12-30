@@ -34,7 +34,7 @@ import { firstOf, FRONT_CSS, newsFront, type FrontStory } from "./newsfront";
 import { nick } from "./rows";
 import { readNow } from "./teamsnow";
 import { inShort, shortName } from "./shortnames";
-import { back, esc, nav, opens, page, typo } from "./ui";
+import { back, esc, nav, opens, page, topLine, typo } from "./ui";
 
 const DAY = 86400_000;
 /**
@@ -285,7 +285,7 @@ const lateNote = (d: News, now: Date) => (d.checked === null || +now / 1000 - d.
 export function renderFront(d: News, now: Date, brief: Partial<BriefNews> = {}): string {
   const { rows, extra } = storiesOf(d, now, brief), of = (r: NewsRow): FrontStory => ({ head: `${rumorOf(r)}${headOf(r)}`, why: r.why ? typo(firstOf(inShort(r.why, r.people ?? []))) : "", art: (n) => (!r.pic ? "" : r.pic.k === "face" ? poster(r.pic, n, true, true) : drawPic(r.pic, `n${r.id}`)), size: r.size, at: Date.parse(r.at) });
   const list = rows.map(of); if (extra) list.splice(1, 0, { head: typo(extra.head), why: typo(firstOf(extra.why)), art: () => "", size: TOP, at: extra.at });
-  return `<h1>News</h1>${lateNote(d, now)}${newsFront({ lion: brief.lion ?? null, missed: brief.missed ?? "", stories: list, hurt: d.hurt ?? [], quotes: d.quotes ?? [] }, now)}`;
+  return `${topLine("<h1>News</h1>")}${lateNote(d, now)}${newsFront({ lion: brief.lion ?? null, missed: brief.missed ?? "", stories: list, hurt: d.hurt ?? [], quotes: d.quotes ?? [] }, now)}`;
 }
 /** The sections with a page of their own under /news/. */
 export const PARTS = { happened: "What happened", hurt: "Who’s hurt", said: "What players said" } as const;

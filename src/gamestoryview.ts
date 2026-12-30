@@ -68,12 +68,12 @@ export async function nightResults(env: Env, night: string, peek = false, head =
   return `${open}${top}${top ? best : ""}${low ? over("Went as expected", "nap") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${top ? "" : best}`;
 }
 const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-/** Under tonight's games until the first tip: the last finished night, and the way to earlier ones. Nothing until the explanations are live. */
+/** Under tonight's games until the first tip: the last finished night. Earlier ones are in the row of days on top (src/week.ts). Nothing until the explanations are live. */
 export async function lastNight(env: Env, before: string, peek = false, who: string | null = null): Promise<string> {
   const m = await storyMode(env); if (m === "off" || (m === "preview" && !peek)) return "";
-  const nights = (await env.DB.prepare("SELECT DISTINCT night FROM game_reports WHERE status = 'ok' AND night < ? ORDER BY night DESC LIMIT 8").bind(before).all<{ night: string }>().catch(() => ({ results: [] as { night: string }[] }))).results.map((x) => x.night); if (!nights.length) return "";
-  const q = peek ? "?story=1" : "", was = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10); // the last finished night can be days ago
-  return `${await nightResults(env, nights[0], peek, `<h2 class="lnh">${nights[0] === was ? "Last night" : longDay(nights[0])}</h2>`, who, true)}${nights.length > 1 ? `<p class="en">Earlier: ${nights.slice(1).map((n) => `<a href="/games/${n}${q}">${day(n)}</a>`).join("")}</p>` : ""}`;
+  const nights = (await env.DB.prepare("SELECT DISTINCT night FROM game_reports WHERE status = 'ok' AND night < ? ORDER BY night DESC LIMIT 1").bind(before).all<{ night: string }>().catch(() => ({ results: [] as { night: string }[] }))).results.map((x) => x.night); if (!nights.length) return "";
+  const was = new Date(Date.parse(`${before}T12:00:00Z`) - 86400_000).toISOString().slice(0, 10); // the last finished night can be days ago
+  return `${await nightResults(env, nights[0], peek, `<h2 class="lnh">${nights[0] === was ? "Last night" : longDay(nights[0])}</h2>`, who, true)}`;
 }
 export const nightTitle = longDay;
 
@@ -86,5 +86,4 @@ export const STORY_CSS = `
 .two{display:grid;gap:22px}.two h3{display:flex;align-items:center;gap:9px;margin:4px 0 0;font-size:18px}
 .hb p{margin:12px 0 0;color:var(--mut);font-size:14px}.hb ul{list-style:none;margin:0;padding:0}.hb li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:8px 0}.hb li+li{border-top:1px solid var(--line)}.hb b{font-weight:600}.hb strong{font-size:22px;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}.hb small{font-size:16px;font-weight:500;letter-spacing:0}.hb li span{grid-column:1/3;font-size:16px;line-height:1.38;color:var(--body)}
 .so{margin:0;padding-left:18px;font-size:16px}.so li{margin:6px 0}
-.en{color:var(--mut);margin:14px 0 0}.en a{display:inline-block;padding:11px 8px;color:var(--fg)}
 @media(min-width:560px){.two{grid-template-columns:1fr 1fr;gap:18px 32px}}`;
