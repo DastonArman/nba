@@ -1781,7 +1781,9 @@
     {"day": "2026-12-29", "words": "Yes, one headline (card)", "about": "the headline and the lead graph's title joined into one sentence"},
     {"day": "2026-12-29", "words": "I like the main team page as the synthesized info and then other tabs for when you want more intentional look at some thin", "about": "what the Game tab is for, against Teams and Players"},
     {"day": "2026-12-29", "words": "1. Faces (recommended) (card)", "about": "the reasons with a face or jersey right under the graphs, the stats table off the Game tab"},
-    {"day": "2026-12-29", "words": "But don't just say \"9\" when you mean 9 points or 9pts or whatever. You have to say what a number is haha", "about": "every number on a game's page"}
+    {"day": "2026-12-29", "words": "But don't just say \"9\" when you mean 9 points or 9pts or whatever. You have to say what a number is haha", "about": "every number on a game's page"},
+    {"day": "2026-12-29", "words": "Something about all the text size formatting and look of all things from title on down just isn't fully vibing. It's close but I feel like we need to test some slight iterations to get it to feel more cohesive overall", "about": "the finished Game tab with faces"},
+    {"day": "2026-12-29", "words": "All four together (recommended) (card)", "about": "one text size for each job, matching graphs, graphs inside the margin, even gaps"}
    ],
    "files": [
     "src/gamesheet.ts",
