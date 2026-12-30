@@ -5,7 +5,7 @@
  * No October comparison in the list ("I don't need to show Oct comparison as default on main view", Dec 29 2026). The verdicts and sentences are src/awardsay.ts.
  *
  * The chances are US betting odds with the book's cut taken out, the same way as the title odds (`fair` in src/titleodds.ts). Not our own prediction.
- * ESPN prints DraftKings' price for everyone in all seven races but refuses this site, so his Mac reads it once a day and sends it here (scripts/mac-ops/award_odds.py, his pick "Daily, through your Mac"). $0.
+ * ESPN prints DraftKings' price for everyone in all seven races but refuses this site, so his Mac reads it once a day (again later only while an award is missing) and sends it here (scripts/mac-ops/award_odds.py, his pick "Daily, through your Mac"). $0.
  * The Odds API, our source for the title, has no awards. Kalshi and Polymarket don't allow their prices to be shown.
  * Days before the daily read are the ones somebody printed (src/awardseed.ts).
  *
