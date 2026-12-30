@@ -43,7 +43,7 @@ const main = async () => {
 
   /* ---- a later night's list ---- */
   const d30 = await see("daston", "20261230"); ok(/data-night="20261230" data-ahead/.test(d30) && strip(d30).find((x) => x.on)?.day === "1230" && /Wednesday, Dec 30/.test(d30), "a day shows its own games under the same row of days");
-  ok(!/href="\/game\//.test(d30) && (d30.match(/class="gx"/g) ?? []).length === F.nights[1].games.length && /<i>Steph\?<\/i>/.test(d30) && !/margin/i.test(d30), "its games have no page yet, and a man who may play has a question mark");
+  ok(!/href="\/game\//.test(d30) && (d30.match(/class="ongame pre/g) ?? []).length === F.nights[1].games.length && /<i>Steph\?<\/i>/.test(d30) && !/margin/i.test(d30), "its games have no page yet, and a man who may play has a question mark");
   ok(/<s>Steph<u> out/.test(JSON.stringify(await weekBoards(env, "daston", net, noon))) === false && !/data-ahead/.test(home), "tonight is not a later night");
   ok(!/data-ahead/.test(await see("daston", "20270301")) && !/data-ahead/.test(await see("daston", "1 OR 1")) && !/data-ahead/.test(await see("daston", "20261229")), "a day we don't have gives tonight");
   const boards = await weekBoards(env, "daston", net, noon); ok(Object.keys(boards).join() === "20261230,20261231,20270101,20270102,20270103,20270104" && boards["20261230"] === d30, "every later night at once, the same as one by one", Object.keys(boards));

@@ -274,6 +274,14 @@ const tests = {
     await p.locator(".slim .back").click(); await p.waitForFunction(() => location.pathname === "/player/5041939"); await p.waitForTimeout(300); ok(await t.same() && (await bar()).startsWith("hidden"), "the arrow in the bar goes back to him", await bar());
     await t.tab("News"); await t.at("/news"); await p.waitForTimeout(300); ok(await bar() === "" && await clock() !== blue, "no name bar and no team color left on the next page", await clock()); await t.done();
   },
+  /** Before the first tip a tap changes the ball and moves nothing: the game changes groups the next time Games is opened. */
+  async "marking games in the morning"() {
+    const t = await visit(), { p } = t, L = () => p.evaluate(() => JSON.stringify([...document.querySelectorAll("#live [data-g]")].map((r) => [r.dataset.g, Math.round(r.getBoundingClientRect().top + scrollY)]))), keep = () => p.evaluate(() => document.getElementById("live").dataset.keep), was = await L();
+    ok(await p.evaluate(() => { const l = [...document.querySelectorAll("#live [data-g]")].map((r) => r.matches(".wa")); return l[0] && !l.at(-1) && l.lastIndexOf(true) < l.indexOf(false); }), "the good games come first"); ok(!await p.isVisible("#yp"), "no bar over the tabs");
+    const off = p.locator(".wa.lit [data-tap]").first(), on = p.locator(".ongame:not(.wa) [data-tap]").first(), a = await off.evaluate((x) => x.closest("[data-g]").dataset.g), b = await on.evaluate((x) => x.closest("[data-g]").dataset.g); await off.click(); await on.click();
+    ok(await L() === was && await p.evaluate(([a, b]) => { const lit = (g) => document.querySelector(`[data-g="${g}"]`).matches(".lit"); return !lit(a) && lit(b); }, [a, b]), "one off and one on: both balls change and no game moves"); ok(await keep() === `${a}:1,${b}:0`, "both are held where they are", await keep());
+    hits = []; await p.evaluate(() => dispatchEvent(new Event("online"))); ok(await soon(async () => hits.some((h) => h.includes(`keep=${a}:1,${b}:0`))), "an update asks for them there too", hits.join()); await t.tab("News"); await t.at("/news"); await t.tab("Games"); await t.at("/"); await p.waitForTimeout(100); ok(await keep() === "", "and they are sorted on the next visit"); await t.done();
+  },
   async "home during games, and the two graphs on a game's page"() {
     const home = P["/"]; P["/"] = file("homelive");
     try {
