@@ -195,6 +195,7 @@ export default {
   async scheduled(e: ScheduledController, env: Env) {
     const safe = async (f: () => Promise<unknown>) => { try { await f(); } catch (err) { console.error("stats job failed:", err); } };
     if (e.cron === LATE_NEWS) return safe(() => runInjuries(env, getJson));
+    if (e.cron !== "30 10 * * *") await safe(() => runEspn(env)); // every run reads the 30 rosters, so a trade is on the site within the hour, not the next morning (Daston, Dec 30 2026: "rosters are always up to date")
     if (e.cron === "30 10 * * *") {
       await safe(() => runEspn(env)); await safe(() => runBoxscores(env, getJson, etDate(-1)));
       await safe(() => fillPlays(env, getJson)); await safe(() => fillQuotes(env, getText)); // 5:30 AM ET: most postgame quotes are up by now

@@ -22,6 +22,8 @@ r = await runPlayerTeams({ DB: db }, get({ 3: team(4) }), { season: "2011-12" })
 const now = new Date("2026-12-26T12:00:00Z"), n = await nextSeasons(db, now, 4); ok(n.join() === "2026-27,2024-25,2023-24,2022-23", "this season first, then the newest one missing");
 asked = 0; await fillPlayerTeams({ DB: db }, get(), 2, 0, now); ok(asked === 60 && !(await nextSeasons(db, now, 99)).includes("2026-27"), "a season costs 30 requests and is not asked again");
 ok((await nextSeasons(db, new Date("2027-01-04T12:00:00Z"), 1))[0] === "2026-27", "this season is refreshed after a week");
+{ const two = new Date("2026-12-28T12:00:00Z"), has = async (at: string) => { db.raw.prepare("UPDATE players SET updated_at=?").run(at); return (await nextSeasons(db, two, 99)).includes("2026-27"); };
+  ok(!(await has("2026-12-20T00:00:00Z")) && (await has("2026-12-27T00:00:00Z")), "and a day after a roster changed, so a man traded twice in a week keeps his games in between"); }
 for (let i = 0; i < 3; i++) await runPlayerTeams({ DB: db }, get({ 3: team(4) }), { season: "2022-23" }, now.toISOString()); ok(!(await nextSeasons(db, now, 99)).includes("2022-23"), "three failures in a day: wait for tomorrow");
 
 ok(parseCoach({ coach: [{ id: "2529241", firstName: "Jamahl", lastName: "Mosley", experience: 5 }] })?.name === "Jamahl Mosley" && parseCoach({ coach: [] }) === null && parseCoach({}) === null, "head coach from the team page, or nobody");

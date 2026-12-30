@@ -29,12 +29,13 @@ export async function runPlayerTeams(env: { DB: D1Database }, getJson: J, o: { s
   } catch (e: any) { await note("rejected", 0, String(e.message).slice(0, 300)); return { ok: false, season: o.season, error: String(e.message) }; }
 }
 
-/** What to fetch next: this season once a week, then past seasons not saved yet, newest first. A season that failed 3 times today waits for tomorrow. */
+/** What to fetch next: this season once a week, and a day after a roster changes (a man traded twice in a week would lose his games for the team in the middle), then past seasons not saved yet, newest first. A season that failed 3 times today waits for tomorrow. */
 export async function nextSeasons(db: D1Database, now: Date, max: number): Promise<string[]> {
   const cur = currentSeason(now), day = (n: number) => new Date(now.getTime() - n * 86400_000).toISOString();
   const ok = new Map((await db.prepare("SELECT season, MAX(fetched_at) at FROM snapshots WHERE dataset='player_teams' AND status='ok' GROUP BY season").all<{ season: string; at: string }>()).results.map((r) => [r.season, r.at]));
   const bad = new Map((await db.prepare("SELECT season, COUNT(*) n FROM snapshots WHERE dataset='player_teams' AND status='rejected' AND fetched_at>=? GROUP BY season").bind(day(1)).all<{ season: string; n: number }>()).results.map((r) => [r.season, r.n]));
-  const past = seasonRange(FIRST_SEASON, cur).reverse().filter((s) => (s === cur ? now.getUTCMonth() !== 9 && (ok.get(s) ?? "") < day(7) : !ok.has(s)));
+  const moved = (await db.prepare("SELECT MAX(updated_at) at FROM players WHERE active=1").first<{ at: string | null }>())?.at ?? "", due = (at: string) => at < day(7) || (at < day(1) && moved > at);
+  const past = seasonRange(FIRST_SEASON, cur).reverse().filter((s) => (s === cur ? now.getUTCMonth() !== 9 && due(ok.get(s) ?? "") : !ok.has(s)));
   return past.filter((s) => (bad.get(s) ?? 0) < 3).slice(0, max);
 }
 export async function fillPlayerTeams(env: { DB: D1Database }, getJson: J, max = 4, gapMs = 1500, now = new Date()) {
