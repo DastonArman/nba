@@ -2,7 +2,7 @@
 // phone's connection, and keeps a snapshot of the answer so any device can attach, drop, and attach again.
 // Events are the same ones runChat already sends: start, status, text, fix, src, chart, nuggets (only while chat_modes = 1), done, error.
 import { DurableObject } from "cloudflare:workers";
-import { runChat, type AskIn } from "./chat";
+import { kindOf, runChat, type AskIn } from "./chat";
 import type { Env } from "./ingest";
 import { caught } from "./log";
 import { ownerOf } from "./house";
@@ -11,6 +11,7 @@ import { steadyDb } from "./steady";
 type Ev = Record<string, any>;
 interface Snap {
   rid: string; status: "running" | "done" | "error"; text: string; step: string; srcs: Record<number, Ev>; chart: string; run: Ev | null; nuggets?: string[];
+  /** Which of the four steps it is on, what the question is about, and whether it takes longer than it was asked to (a ranking): src/chatui.ts draws them. */ n?: number; about?: string; long?: boolean; say?: string;
   t0: number; beat: number; attempted: boolean; final: Ev | null; user: { id: string; name: string; team: string }; ask: AskIn;
 }
 const PING_MS = 10_000, STALE_MS = 30_000, FLUSH_MS = 400, KEEP_MS = 24 * 3600_000;
@@ -72,7 +73,7 @@ export class ChatRun extends DurableObject<Env> {
     }, 5000);
   }
 
-  private view() { const s = this.snap!; return { rid: s.rid, status: s.status, text: s.text, step: s.step, srcs: Object.values(s.srcs), chart: s.chart, nuggets: s.nuggets ?? [], run: s.run, quick: s.ask.mode === "quick", t0: s.t0, now: Date.now(), final: s.final }; }
+  private view() { const s = this.snap!; return { rid: s.rid, status: s.status, text: s.text, step: s.step, srcs: Object.values(s.srcs), chart: s.chart, nuggets: s.nuggets ?? [], run: s.run, quick: s.ask.mode === "quick", mode: kindOf(s.ask), n: s.n, about: s.about, long: s.long, say: s.say, t0: s.t0, now: Date.now(), final: s.final }; }
 
   private broadcast(line: string) {
     const bytes = this.enc.encode(line);
@@ -84,7 +85,7 @@ export class ChatRun extends DurableObject<Env> {
     const s = this.snap!;
     if (s.final) return;
     if (ev.t === "start") { s.run = ev; this.env.DB.prepare("UPDATE chat_runs SET rid = ? WHERE id = ?").bind(s.rid, Number(ev.id)).run().catch(caught("chat run link")); }
-    else if (ev.t === "status") s.step = String(ev.d);
+    else if (ev.t === "status") { s.step = String(ev.d); if (ev.n !== undefined) s.n = Number(ev.n); if (ev.about) s.about = String(ev.about); if (ev.long) s.long = true; s.say = ev.say ? String(ev.say) : undefined; }
     else if (ev.t === "src") s.srcs[ev.s.n] = ev.s;
     else if (ev.t === "text") s.text += String(ev.d);
     else if (ev.t === "fix") s.text = String(ev.d);

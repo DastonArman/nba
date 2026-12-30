@@ -1,5 +1,5 @@
 import { enough, FRIEND_CSS, friendList, type FriendRow } from "./friendask";
-import { ASK_JS, askTaps, pastList, SEND, TYPE_CSS } from "./askbox";
+import { ASK_JS, ASKED_CSS, askTaps, lastRow, pastList, SEND, SIZE_JS, TYPE_CSS, USUAL } from "./askbox";
 import { EVERYONE, PLAIN, type AskStart } from "./askstart";
 import { USERS } from "./auth";
 import { isVisitor } from "./house";
@@ -24,6 +24,8 @@ const whoName = (id: string) => (USERS.find((u) => u.id === id)?.name ?? "You");
 /** Sources as shown to whoever asked: visitors get show, speaker and date, never the quote or the link. */
 const sourcesOf = (r: RunRow) => (r.sources ? JSON.parse(r.sources).map(cleanSrc) : []).map((s: object) => (isVisitor(r.user_id) ? bareSource(s) : s));
 const when = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+/** The time of an answer over its question: only the time on the day it was asked. */
+const clockOf = (t: number) => { const day = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "America/New_York" }); return day(new Date(t * 1000)) === day(new Date()) ? new Date(t * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) : when(t); };
 /** Go deeper answers saved before Dec 27 2026 were written by Sonnet and keep their tag. */
 const modelName = (m: string) => (m.includes("sonnet") ? "Sonnet" : "");
 
@@ -39,6 +41,7 @@ async function person(key,d){
 
 /** Client script: renders marked answers (⟦n⟧ = source chips), streams /api/chat, handles Go deeper. Plain DOM, no libraries. */
 const JS = String.raw`
+${SIZE_JS}
 const $=(s,r=document)=>r.querySelector(s);
 const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -70,10 +73,14 @@ function srcList(S){const a=Object.values(S).sort((x,y)=>x.n-y.n);if(!a.length)r
  return '<details class="srcs"><summary>Sources ('+a.length+')</summary><ul>'+a.map(s=>'<li><b>'+E(s.speaker||"Unknown")+'</b>'+(s.show&&s.show!==s.speaker?' · '+E(s.show):'')+' · '+E(short(s.date))+(s.episode?' · '+E(s.episode):'')+(s.quote?saidIn(s.quote):'')+(s.link?'<a class="open" target="_blank" rel="noopener" href="'+E(s.link)+'">'+(clock(s.link)?'Listen at '+clock(s.link):'Open')+'</a>':'')+'</li>').join("")+'</ul></details>'}
 ${CHART_JS}
 const cht=(d,h)=>{const c=$(".cht",d);if(c._h===h)return;c._h=h;c.innerHTML=h;touchCharts(c)};
+// Quick or Deep is said over the question from the moment it is sent (his words, Dec 30 2026: "There also isn't even info saying if this was a quick or deep question I picked, which I forgot")
+const KIND={quick:"Quick answer",deep:"Deep answer"},setKind=(d,m)=>{if(!d._kind&&KIND[m])$(".kd",d).textContent=KIND[m]};
+// r.kind: what stands there when it isn't Quick or Deep. r.back: where the arrow leads, for the question a page is about
 function card(r){const d=document.createElement("div");d.className="card";
- d.innerHTML='<div class="who"><span class="tag"></span><span class="by"></span><span class="at"></span></div><div class="q"></div><div class="stat"></div><div class="ans"></div><div class="cht"></div><div class="srcw"></div><div class="acts"></div>';
- d._q=r.question||"";$(".q",d).textContent=r.label||d._q;$(".tag",d).textContent=r.model||"";if(r.model==="Sonnet")$(".tag",d).classList.add("d2");
- $(".by",d).textContent=r.who||"";$(".at",d).textContent=r.when||"";d._S={};d._t=r.answer||"";
+ d.innerHTML='<div class="qh"><div class="who">'+(r.back||"")+'<b class="kd"></b><span class="tag"></span><span class="at"></span></div><div class="q"></div></div><div class="stat"></div><div class="ans"></div><div class="cht"></div><div class="srcw"></div><div class="acts"></div>';
+ d._q=r.question||"";d.style.setProperty("--fs",sizeOf(d._q));$(".q",d).textContent=r.label||d._q;$(".tag",d).textContent=r.model||"";if(r.model==="Sonnet")$(".tag",d).classList.add("d2");
+ d._who=r.who||"";d._kind=r.kind||"";$(".kd",d).textContent=d._kind;setKind(d,r.mode);
+ $(".at",d).textContent=[r.who,r.when].filter(Boolean).join(", ");d._S={};d._t=r.answer||"";
  d._sources=function(l){(l||[]).forEach(s=>d._S[s.n]=s)};d._sources(r.sources);
  d.paint=()=>{$(".ans",d).innerHTML=md(d._t,d._S)};d.paint();if(r.sources&&r.sources.length)$(".srcw",d).innerHTML=srcList(d._S);
  if(r.chart)cht(d,r.chart);if(r.error)$(".stat",d).textContent=r.error;
@@ -93,39 +100,51 @@ async function shareBtn(d,id){
  $(d.matches(".conv .card~.card")?".acts":".who",d).appendChild(b)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // One view of a running answer. Both ways of receiving events (the Durable Object feed and the old single stream) feed it.
+// The wait is a checklist, every step on the page from the start (his pick "1. Checklist", Dec 30 2026). Its rows never change height, so nothing moves; the first words take its place.
+const STEPS=[["Reading your question","Read your question"],["Searching shows and stats","Searched shows and stats"],["Picking the best parts","Picked the best parts"],["Writing your answer","Wrote your answer"]];
+const TICK='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l5 5 9-11"/></svg>';
+const clockNow=()=>new Date().toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"});
 function view(d,onDone,t0){
- const stat=$(".stat",d);let step="Thinking",done=false,paint=0,tl=null;t0=t0||Date.now();
- // While it waits, the status is always two lines with room for what was found under it. Once words arrive it moves below them. So nothing above or below jumps.
- const put=()=>{const on=d._t?$(".ans",d):$(".q",d);if(stat.previousElementSibling!==on){on.after(stat);if(tl)stat.after(tl.el)}};d.classList.add("run");
- // her tail waits with you until the answer is finished, smaller once words are landing so it never covers them (src/lionlive.ts)
+ const stat=$(".stat",d),at=$(".at",d);let n=0,about="",say="",long=false,mode,done=false,paint=0,tl=null,on=null,rows=null;t0=t0||Date.now();d.classList.add("run");stat.classList.remove("warn");
+ if(d._payload)mode=d._payload.deeper?"deep":d._payload.mode||"";
+ // Opened again it starts on the step it last showed here, until the first event is back
+ const KEPT="nbaStep";if(!d._payload)try{const k=JSON.parse(sessionStorage.getItem(KEPT)||"null");if(k&&k.rid===d.dataset.rid)({n,about,long,mode}=k)}catch(e){}
+ const keep=()=>{if(d.dataset.rid)try{sessionStorage.setItem(KEPT,JSON.stringify({rid:d.dataset.rid,n,about,long,mode}))}catch(e){}};
+ // her tail stands on the step it is on and waits with you until the answer is finished (src/lionlive.ts)
  const drop=()=>{if(tl){tl.drop();tl=null}};
- let quick=d._payload?d._payload.mode==="quick":undefined; // reopened, it is known once the first event says so
- // Opened again it starts on what it last said here, not on "Thinking" until the first event is back
- const KEPT="nbaStep";if(!d._payload)try{const k=JSON.parse(sessionStorage.getItem(KEPT)||"null");if(k&&k.rid===d.dataset.rid){step=k.step;quick=k.quick}}catch(e){}
- const keep=()=>{if(d.dataset.rid)try{sessionStorage.setItem(KEPT,JSON.stringify({rid:d.dataset.rid,step,quick}))}catch(e){}};
- const show=()=>{if(done)return;if(d._t&&tl)tl.el.classList.add("sm");const s=Math.max(0,Math.round((Date.now()-t0)/1000));put();stat.textContent=d._t?step+" · "+s+"s":step+"\n"+s+"s"+(quick===undefined?"":quick?(s<25?" (usually about 15s)":" (still going)"):s<45?" (usually 30–60s)":s<100?" (a deep one — still going)":"")};
+ const list=()=>{stat.innerHTML='<ol class="steps">'+STEPS.map(()=>'<li><p><i>'+TICK+'</i><span></span></p></li>').join("")+'</ol>';rows=[...stat.querySelectorAll("li")]};
+ const show=()=>{if(done)return;
+  if(d._t){if(rows){rows=null;if(tl)tl.el.remove();on=null;stat.innerHTML='<p class="mini">Writing your answer</p>';$(".ans",d).after(stat);tl=lionTail(stat.firstChild,44)}}
+  else{if(!rows){tl=on=null;stat.innerHTML="";$(".qh",d).after(stat);list()}
+   rows.forEach((li,i)=>{const c=i<n?"ok":i===n?"now":"",t=i<n?i===0&&about||STEPS[i][1]:i===n&&say||STEPS[i][0],s=$("span",li);if(li.className!==c){li.className=c;i===n?li.setAttribute("aria-current","step"):li.removeAttribute("aria-current")}if(s.textContent!==t)s.textContent=t});
+   const p=rows[n].firstChild;if(!tl){tl=lionTail(p,60);on=p}else if(on!==p){const from=on.getBoundingClientRect().top-p.getBoundingClientRect().top;on.classList.remove("ltl");p.classList.add("ltl");p.after(tl.el);on=p;if(!matchMedia("(prefers-reduced-motion:reduce)").matches)tl.el.animate([{transform:"translateY("+from+"px)"},{transform:"none"}],{duration:450,easing:"cubic-bezier(.32,.72,0,1)"})}}
+  setKind(d,mode);const s=(Date.now()-t0)/1000,u=mode==="quick"&&!long?${USUAL.quick}:${USUAL.deep},w=mode===undefined?"":s>u*2?"taking longer than usual":"usually "+u+" sec";if(at.textContent!==w)at.textContent=w};
  const tick=setInterval(show,1000);show();
- const nug=(L)=>{if(!L||!L.length||!d._nug)return;const N=d._nug,was=N.L;N.L=L;if(was)return;/* the clock picks the line, so coming back carries on instead of starting over */const say=()=>{N.el.textContent="Found so far: "+N.L[Math.floor(Math.max(0,Date.now()-t0)/3000)%N.L.length]};say();N.t=setInterval(say,3000)};
- const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug=null}};
- const stop=()=>{done=true;drop();clearInterval(tick);nugOff();d.classList.remove("run")};
- if(!d._t){const el=document.createElement("div");el.className="nug";el.setAttribute("aria-live","off");stat.after(el);d._nug={el,L:null,t:0};tl=lionTail(stat,60)}
- const v={get done(){return done},step:s=>{step=s;show()},stop,
-  err(m){stop();stat.textContent=m;stat.classList.add("warn")},
+ // “What was said.” Name, Dec 1: the words large, who said it small under them. The clock picks the line, so coming back carries on instead of starting over
+ const nug=(L)=>{if(!L||!L.length||!d._nug)return;const N=d._nug,was=N.L;N.L=L;if(was)return;const next=()=>{const t=N.L[Math.floor(Math.max(0,Date.now()-t0)/3000)%N.L.length],m=t.match(/^(“.*”) ([^”]+)$/),p=document.createElement("p"),b=document.createElement("small");if(N.t0===t)return;N.t0=t;p.textContent=m?m[1]:t;b.textContent=m?m[2]:"";p.append(b);N.el.replaceChildren(p)};next();N.t=setInterval(next,1000)};
+ const nugOff=()=>{if(d._nug){clearInterval(d._nug.t);d._nug.el.remove();d._nug.lv.remove();d._nug=null}};
+ const stop=()=>{done=true;drop();clearInterval(tick);nugOff();d.classList.remove("run")};d._stop=stop;
+ if(!d._t){const el=document.createElement("div"),lv=document.createElement("p");el.className="nug";el.setAttribute("aria-live","off");lv.className="lv";lv.textContent="You can leave. Your answer will be waiting.";stat.after(el,lv);d._nug={el,lv,L:null,t:0}}
+ const step=e=>{if(e.about)about=e.about;if(e.long)long=true;if(e.n!==undefined)n=Math.min(3,Math.max(0,e.n));say=e.say||""};
+ const v={get done(){return done},say:s=>{say=s;show()},stop,
+  err(m){stop();stat.textContent=m;stat.classList.add("warn");at.textContent=""},
   ev(e){if(done)return;
-   if(e.t==="snap"){if(e.quick!==undefined)quick=e.quick;d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);cht(d,e.chart||"");step=e.step||step;if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
-    if(e.run){$(".tag",d).textContent=e.run.model;$(".by",d).textContent=e.run.who;if(e.run.model==="Sonnet")$(".tag",d).classList.add("d2")}
+   if(e.t==="snap"){if(e.mode!==undefined)mode=e.mode;else if(e.quick!==undefined)mode=e.quick?"quick":"";d._t=e.text||"";if(d._t)nugOff();d._S={};(e.srcs||[]).forEach(s=>d._S[s.n]=s);cht(d,e.chart||"");step(e);if(e.t0&&e.now)t0=Date.now()-(e.now-e.t0);if(e.nuggets&&e.nuggets.length&&!e.text)nug(e.nuggets);
+    if(e.run)$(".tag",d).textContent=e.run.model;
     d.paint();show();keep();if(e.final)v.ev(e.final)}
-   else if(e.t==="start"){d._run=e;$(".tag",d).textContent=e.model;$(".by",d).textContent=e.who}
-   else if(e.t==="status"){step=e.d;show();keep()}
+   else if(e.t==="start"){d._run=e;$(".tag",d).textContent=e.model}
+   else if(e.t==="status"){step(e);show();keep()}
    else if(e.t==="nuggets")nug(e.d);
    else if(e.t==="src")d._S[e.s.n]=e.s;
-   else if(e.t==="text"){nugOff();const first=!d._t;d._t+=e.d;step="Writing";if(first)show();if(!paint)paint=requestAnimationFrame(()=>{paint=0;d.paint()})}
-   else if(e.t==="fix"){nugOff();d._t=e.d;d.paint();show()} // the whole answer at once: it takes the place of the wait, as the first words do
+   else if(e.t==="text"){nugOff();const first=!d._t;d._t+=e.d;if(first){d.paint();show()}else if(!paint)paint=requestAnimationFrame(()=>{paint=0;d.paint()})}
+   else if(e.t==="fix"){if(e.d)nugOff();d._t=e.d;d.paint();show()} // the whole answer at once: it takes the place of the wait, as the first words do
    else if(e.t==="chart")cht(d,e.d);
-   else if(e.t==="error"){v.err(e.d);if(e.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove());if(e.code==="interrupted")retryBtn(d)}
-   else if(e.t==="done"){stop();stat.textContent="";d.paint();$(".srcw",d).innerHTML=srcList(d._S);d._done=e;if(onDone)onDone(e)}}};
+   else if(e.t==="error"){v.err(e.d);if(e.code==="cap")document.querySelectorAll("[data-deeper]").forEach(b=>b.remove());else if(d._payload)retryBtn(d)}
+   else if(e.t==="done"){stop();stat.textContent="";at.textContent=clockNow();d.paint();$(".srcw",d).innerHTML=srcList(d._S);d._done=e;
+    if(e.qid===e.id&&!d._who)try{localStorage.setItem("nbaLast",JSON.stringify({qid:e.qid,q:d._q,at:Math.floor(Date.now()/1000)}))}catch(x){} // the first row under the empty box
+    if(onDone)onDone(e)}}};
  return v}
-function retryBtn(d){const b=document.createElement("button");b.className="ghost";b.textContent="Retry";b.onclick=()=>{b.remove();$(".stat",d).classList.remove("warn");ask(d._payload,d,d._onDone)};$(".acts",d).appendChild(b)}
+function retryBtn(d){const b=document.createElement("button");b.className="ghost";b.textContent="Try again";b.onclick=()=>{b.remove();ask(d._payload,d,d._onDone)};$(".acts",d).appendChild(b)}
 // Attach to a question's Durable Object and keep re-attaching until it ends. Every attach starts with a snapshot, so a dropped
 // connection, a reload or a second phone all end up in the same place.
 async function attach(rid,v){
@@ -141,7 +160,7 @@ async function attach(rid,v){
    if(!res.ok||!res.body)throw 0;
    const rd=res.body.getReader(),dec=new TextDecoder();let buf="";
    const arm=()=>{clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),25000)};arm();
-   for(;;){const {value,done}=await rd.read();if(done)break;arm();fails=0;buf+=dec.decode(value,{stream:true});let i;
+   for(;;){const {value,done}=await rd.read();if(done)break;if(v.done){ctrl.abort();return}arm();fails=0;buf+=dec.decode(value,{stream:true});let i;
     while((i=buf.indexOf("\n\n"))>=0){const ch=buf.slice(0,i);buf=buf.slice(i+2);const ln=ch.split("\n").find(x=>x.startsWith("data:"));if(!ln)continue;
      let e;try{e=JSON.parse(ln.slice(5))}catch{continue}v.ev(e)}}
   }catch(e){}
@@ -149,38 +168,38 @@ async function attach(rid,v){
   if(v.done)return;
   fails++;if(fails>8){v.err("Lost the connection. Look in Past questions in a minute.");return}
   if(fails===1)continue; // coming back from another app: the next try is there before anyone could read "Reconnecting"
-  v.step("Reconnecting");await sleep(Math.min(500*fails,4000))}
+  v.say("Reconnecting");await sleep(Math.min(500*fails,4000))}
  }finally{document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake)}}
 // lets go of the question Ask would open on, unless it has become a newer one's place: two can be on their way at once
 const letGo=rid=>{try{const j=JSON.parse(localStorage.getItem("nbaRun")||"null");if(j&&(!rid||j.rid===rid))localStorage.removeItem("nbaRun")}catch(e){}};
-function resumeRun(box,after){try{const j=JSON.parse(localStorage.getItem("nbaRun")||"null");
+function resumeRun(box,after,back){try{const j=JSON.parse(localStorage.getItem("nbaRun")||"null");
  if(!j||Date.now()-j.at>900000){localStorage.removeItem("nbaRun");return}
- const c=card({question:j.q,model:"",who:j.who});c.dataset.rid=j.rid;box.prepend(c);const v=view(c,ev=>{letGo(j.rid);if(after)after(c,ev)});
+ const c=card({question:j.q,back});c.dataset.rid=j.rid;box.prepend(c);const v=view(c,ev=>{letGo(j.rid);if(after)after(c,ev)});
  attach(j.rid,v).finally(()=>{if(v.done)letGo(j.rid)})}catch(e){}}
 ${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
- d._payload=payload;d._onDone=onDone;d._t="";d._S={};$(".acts",d).innerHTML="";cht(d,"");const stat=$(".stat",d);stat.classList.remove("warn");
+ d._payload=payload;d._onDone=onDone;d._t="";d._S={};$(".acts",d).innerHTML="";cht(d,"");
  const rid=crypto.randomUUID();payload=Object.assign({},payload,{rid});
  const v=view(d,onDone);
  let res;try{res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)})}catch(e){v.err("Couldn't reach the site. Check your signal.");retryBtn(d);return}
  if(res.status===401){location.href="/";return}
  if(!res.ok){let j={};try{j=await res.json()}catch(e){}
-  if(j.check&&!payload.checked){v.step("Checking that you're a person");v.stop();if(await person(j.check,d))return ask(Object.assign({},d._payload,{checked:1}),d,onDone)}
+  if(j.check&&!payload.checked){v.say("Checking that you're a person");v.stop();if(await person(j.check,d))return ask(Object.assign({},d._payload,{checked:1}),d,onDone)}
   return v.err(j.error||"Something went wrong.")}
  if((res.headers.get("content-type")||"").includes("json")){ // Durable Object transport
   // Ask opens on nbaRun; a reply makes no sense there without its conversation. Either is in the bar on every other page (src/askwait.ts)
   d.dataset.rid=rid;app.wait(rid,payload.qid,payload.question||d._q);
-  if(!d._off&&!payload.qid)try{localStorage.setItem("nbaRun",JSON.stringify({rid,q:payload.question||d._q,who:$(".by",d).textContent,at:Date.now()}))}catch(e){}
+  if(!d._off&&!payload.qid)try{localStorage.setItem("nbaRun",JSON.stringify({rid,q:payload.question||d._q,at:Date.now()}))}catch(e){}
   await attach(rid,v);if(v.done&&!d._done)letGo(rid);return}
  // old single-stream transport (chat_transport not "do"): same events, plus fetching the saved answer if the stream drops
  if(!res.body)return v.err("Something went wrong.");
  let id=0,rec=null;
- const recover=()=>{if(v.done||!id||rec)return rec;v.step("Reconnecting");
+ const recover=()=>{if(v.done||!id||rec)return rec;v.say("Reconnecting");
   rec=(async()=>{for(let n=0;n<90&&!v.done;n++){
    try{const r=await fetch("/api/chat/run/"+id,{cache:"no-store"});if(r.status===401){location.href="/";return}
     if(r.ok){const j=await r.json();
      if(j.status==="done"){d._t=j.answer;d._S={};j.sources.forEach(s=>d._S[s.n]=s);if(j.chart)cht(d,j.chart);v.ev({t:"done",id,qid:payload.qid||id,recovered:true});return}
      if(j.status==="error"){v.err(j.error||"Couldn't answer that just now.");return}
-     v.step("Still working")}}catch(e){}
+     v.say("Still working")}}catch(e){}
    await sleep(2000)}
    if(!v.done)v.err("Taking longer than usual. Look in Past questions.")})().finally(()=>{rec=null});return rec};
  const vis=()=>{if(document.visibilityState==="visible"&&!v.done&&id)recover()};
@@ -195,54 +214,66 @@ ${TAIL_JS}${PERSON_JS}async function ask(payload,d,onDone){
   if(!v.done&&id)await recover();else if(!v.done)v.err("Connection lost. Ask again.")}
  finally{document.removeEventListener("visibilitychange",vis);window.removeEventListener("online",vis);v.stop()}}
 function deeperBtn(d,qid,box,ok){if(!ok)return;const b=document.createElement("button");b.className="ghost";b.textContent="Go deeper";b.setAttribute("data-deeper","1");
- b.onclick=()=>{b.remove();const c=card({question:d._q,label:"Go deeper",model:"",who:$(".by",d).textContent});box.insertBefore(c,$(".reply",box));ask({question:d._q,deeper:true,qid},c)};
+ b.onclick=()=>{b.remove();const c=card({question:d._q,label:"Go deeper",mode:"deep"});box.insertBefore(c,$(".reply",box));ask({question:d._q,deeper:true,qid},c)};
  $(".acts",d).appendChild(b)}
 // Replies: a question and everything after it sit in one .conv (one box on the page), with one reply field at its end.
 // Enter starts a new line in both question boxes: only the button sends.
 function convOf(c){let g=c.parentNode;if(!g.classList.contains("conv")){g=document.createElement("div");g.className="conv";c.replaceWith(g);g.appendChild(c)}return g}
-function replyBox(conv,qid,who,done){let f=$(".reply",conv);if(!f){f=document.createElement("form");f.className="askbox reply";
+function replyBox(conv,qid,done){let f=$(".reply",conv);if(!f){f=document.createElement("form");f.className="askbox reply";
   f.innerHTML='<textarea rows="1" maxlength="500" aria-label="Reply to this answer" placeholder="Ask a follow-up"></textarea><button aria-label="Send">'+${JSON.stringify(SEND)}+'</button>';
   const t=$("textarea",f),b=$("button",f);
   t.addEventListener("input",()=>{t.style.height="auto";t.style.height=Math.min(t.scrollHeight,160)+"px"});
   f.onsubmit=e=>{e.preventDefault();const text=t.value.replace(/\s+/g," ").trim();if(b.disabled||text.length<3)return;b.disabled=true;t.value="";t.style.height="auto";t.blur();
-   const c=card({question:text,model:"",who});conv.insertBefore(c,f);c.scrollIntoView({behavior:"smooth",block:"start"});
+   const c=card({question:text,kind:"Follow-up"});conv.insertBefore(c,f);c.scrollIntoView({behavior:"smooth",block:"start"});
    ask({question:text,qid},c,ev=>{if(done)done(c,ev)}).finally(()=>{b.disabled=false;if(!c._done&&!t.value)t.value=text})}}
  conv.appendChild(f)}
 `;
 
-export function askPage(user: { id: string; name: string; team: string }, budget: { deeper_ok: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, modes = false, start: AskStart | null = null, past: { qid: number; question: string }[] = [], /** finished answers, for a friend with no account */ done: FriendRow[] = []) {
+export function askPage(user: { id: string; name: string; team: string }, budget: { deeper_ok: boolean; haiku_ok: boolean; follow?: boolean; /** why asking is closed, in words */ closed?: string }, modes = false, start: AskStart | null = null, past: { qid: number; question: string; user_id?: string; status?: string; at?: number }[] = [], /** finished answers, for a friend with no account */ done: FriendRow[] = []) {
   const fr = enough(done); if (fr) modes = false;
   const script = JS + "const MODES=" + (modes ? "true" : "false") + ",AS=" + JSON.stringify({ names: start?.names ?? [], ex: start?.ex ?? PLAIN, every: EVERYONE }).replace(/</g, "\\u003c") + ";" + String.raw`
-const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go"),fresh=$("#new"),again=$("#again");
+const form=$("#f"),box=$("#out"),q=$("#q"),btn=$("#go"),fresh=$("#new"),main=$("main"),BACK=${JSON.stringify(back("/ask", "Ask something else"))};
 // one thing at a time: the question box steps aside for its answer, and comes back if there is none
-const busy=on=>{fresh.hidden=on;again.hidden=!on};
+const busy=on=>{fresh.hidden=on};
 let mode="quick";try{mode=localStorage.getItem("nbaMode")==="deep"?"deep":"quick"}catch(e){}
 const mb=[...document.querySelectorAll("#modes button")];if(!mb.some(b=>b.dataset.m===mode))mode="quick";const showMode=()=>mb.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mode)));mb.forEach(b=>b.onclick=()=>{mode=b.dataset.m;try{localStorage.setItem("nbaMode",mode)}catch(e){}showMode()});showMode();
 const deeperOk=${budget.deeper_ok},replies=${!!budget.follow && budget.haiku_ok};
-const after=(c,ev)=>{shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk&&!ev.deep);if(replies)replyBox(g,ev.qid,${JSON.stringify(user.name)},after);if(replies&&c.previousElementSibling)return;const a=document.createElement("a");a.className="btn ghost";a.href="/q/"+ev.qid;a.textContent="Open";$(".acts",c).appendChild(a)};
+const after=(c,ev)=>{if(c._off)return;shareBtn(c,ev.id);const g=replies?convOf(c):box;deeperBtn(c,replies?ev.id:ev.qid,g,deeperOk&&!ev.deep);if(replies)replyBox(g,ev.qid,after)};
 form.onsubmit=e=>{e.preventDefault();const text=q.value.replace(/\s+/g," ").trim();if(text.length<3||btn.disabled)return;
  // no account yet: the question is kept on the phone and the card asks for one (src/signin.ts)
- if(typeof signIn!=="undefined"){try{localStorage.setItem("nbaAsk",JSON.stringify({q:text,mode,at:Date.now()}))}catch(e){}q.blur();return signIn("ask")}btn.disabled=true;q.blur();busy(true);scrollTo(0,0);
- const c=card({question:text,model:"",who:${JSON.stringify(user.name)}});box.prepend(c);
- ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false;if(c._done)q.value="";else busy(false);paint()})};
-${ASK_JS}const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(history.state,"","/ask");if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);paint();q.focus()};fromHash();when(window,"hashchange",fromHash);
-// one tap gives an empty box, finished or not (his recording, Dec 29 2026: the first tap only brought the same wait back, the second lost it). An answer still being written goes on by itself and is under Past questions
-again.firstElementChild.addEventListener("click",()=>{for(const c of box.querySelectorAll(".card"))c._off=1;letGo()});
-resumeRun(box,after);if(box.children.length&&!q.value)busy(true);
+ if(typeof signIn!=="undefined"){try{localStorage.setItem("nbaAsk",JSON.stringify({q:text,mode,at:Date.now()}))}catch(e){}q.blur();return signIn("ask")}btn.disabled=true;q.blur();const tall=form.offsetHeight;busy(true);scrollTo(0,0);
+ const c=card({question:text,back:BACK});box.replaceChildren(c);
+ // the gray box closes up around the question, which stays where it was typed
+ if(!still){const h=$(".qh",c);h.animate([{height:tall+"px"},{height:h.offsetHeight+"px"}],{duration:450,easing:"cubic-bezier(.32,.72,0,1)"})}
+ ask(MODES?{question:text,mode}:{question:text},c,ev=>after(c,ev)).finally(()=>{btn.disabled=false});q.value="";paint()};
+${ASK_JS}
+// The question asked last is the first row under the box: from this phone when that is newer than what the server knew. Not while the bar over the tabs leads to one (src/askwait.ts)
+const lastQ=()=>{const a=$("#last");let l=null,w=null;try{l=JSON.parse(localStorage.getItem("nbaLast")||"null");w=JSON.parse(localStorage.getItem("nbaWait")||"null")}catch(e){}
+ if(l&&l.qid&&l.at>+a.dataset.at){a.dataset.at=l.at;a.href="/q/"+l.qid;$("b",a).textContent=l.q}a.hidden=!+a.dataset.at||!!(w&&w.length);
+ const p=$("#past");if(p){const L=[...p.querySelectorAll("a")];L.forEach(x=>{x.hidden=!a.hidden&&x.href===a.href});p.hidden=L.every(x=>x.hidden)}};
+// Ask always opens on the empty box (his pick, Dec 30 2026), at once: from another tab, from a tap on Ask while a question shows, and from the arrow. One still being answered goes on by itself, in the bar. A question that failed is back in the box
+const clear=()=>{if(!fresh.hidden)return false;const c=$(".card",box),bad=c&&!c._done&&c.querySelector(".stat.warn")?c._q:"";app.turn();/* an answer that was read here is done with, one still being written isn't */for(const x of box.querySelectorAll(".card")){x._off=1;if(x._stop&&!x._done)x._stop()}letGo();box.replaceChildren();busy(false);btn.disabled=false;q.value=bad;paint();app.turn();lastQ();scrollTo(0,0);return true};
+main.addEventListener("opened",()=>{if(!clear())lastQ()});main.addEventListener("again",e=>{if(clear())e.preventDefault()});box.addEventListener("click",e=>{if(e.target.closest(".back")){e.preventDefault();clear()}});
+const fromHash=()=>{const h=location.hash;if(!h.startsWith("#ask"))return;history.replaceState(history.state,"","/ask");clear();if(h.startsWith("#ask="))try{q.value=decodeURIComponent(h.slice(5)).slice(0,500)}catch(e){}busy(false);paint();q.focus()};fromHash();when(window,"hashchange",fromHash);
+// a reload, or the phone dropping the page, comes back to the question that was showing
+if(document.readyState==="loading")resumeRun(box,after,BACK);if(box.children.length&&!q.value)busy(true);lastQ();
 // back with an account: the question that asked for it is answered at once, or only filled in when that was a while ago (someone who had to be let in first)
 if(typeof signIn==="undefined"&&!q.value&&!box.children.length)try{const h=JSON.parse(localStorage.getItem("nbaAsk")||"null");localStorage.removeItem("nbaAsk");if(h&&h.q){q.value=String(h.q).slice(0,500);const m=mb.find(b=>b.dataset.m===h.mode);if(m)m.click();paint();if(Date.now()-h.at<9e5)form.requestSubmit()}}catch(e){}`;
   const shut = !!budget.closed || !budget.haiku_ok;
-  return page("Ask", `${nav("ask")}<div id="out"></div><p id="again" hidden><a class="btn ghost" href="/ask">Ask something else</a></p><div id="new"${fr ? ` class="fr"` : ""}>
+  return page("Ask", `${nav("ask")}<div id="out"></div><div id="new"${fr ? ` class="fr"` : ""}>
 <form id="f">${topLine(`<label for="q">Ask anything</label>`)}<div class="tx"><div id="gh" aria-hidden="true"></div><textarea id="q" maxlength="500" autocomplete="off"></textarea></div><div id="fin"></div>
-<div class="ctl">${modes ? `<div id="modes" class="sg" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, 15 sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, 1 min</small></span></button></div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>
+<div class="ctl">${modes ? `<div id="modes" class="sg" role="group" aria-label="How deep"><button type="button" data-m="quick" aria-pressed="true"><span>Quick<small>, ${USUAL.quick} sec</small></span></button><button type="button" data-m="deep" aria-pressed="false"><span>Deep<small>, ${USUAL.deep} sec</small></span></button></div>` : ""}<button id="go" aria-label="Ask"${shut ? " disabled" : ""}>${SEND}</button></div></form>${lastRow(past.find((p) => (p.user_id ?? user.id) === user.id && (p.status ?? "ok") === "ok"))}
 ${shut ? `<p class="warn">${esc(budget.closed || "The budget for questions is used up for now.")}</p>` : fr ? "" : askTaps(start)}${fr ? friendList(done) : ""}${pastList(past)}
-<p class="sub">Answers come from NBA podcasts, newsletters and stats.</p></div><p class="me"><a class="er" href="/history">Past questions</a></p>`, { script, css: ASK_CSS + CHART_CSS + (fr ? FRIEND_CSS : "") });
+<p class="sub">Answers come from NBA podcasts, newsletters and stats.</p><p class="me"><a class="er" href="/history">Past questions</a></p></div>`, { script, css: ASK_CSS + CHART_CSS + (fr ? FRIEND_CSS : "") });
 }
-const ASKBOX_CSS = `.nug{margin-top:10px;color:var(--mut);font-size:16px;min-height:44px;line-height:22px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}${TAIL_CSS}.run .stat{padding-right:64px;white-space:pre;overflow:hidden;text-overflow:ellipsis;line-height:22px}.run .ans:not(:empty){min-height:76px}
+const ASKBOX_CSS = `${TAIL_CSS}.run .stat{color:inherit}.run .ltw span{right:12px}.steps{margin:6px 0 0;padding:0;list-style:none}.steps p{display:flex;align-items:center;gap:12px;height:58px;margin:0;border-bottom:1px solid var(--line);font-size:16px;line-height:1.25;color:#6d7686}.steps i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #cdd3dc;display:grid;place-items:center}.steps i svg{display:block;opacity:0}.steps p span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.steps .ok p{color:var(--fg)}.steps .ok i{background:var(--fg);border-color:var(--fg)}.steps .ok i svg{opacity:1}.steps .now p{color:var(--fg);font-size:18px;font-weight:700;padding-right:64px;border-color:var(--fg)}.steps .now i{border-color:var(--fg)}.steps .now i svg{display:none}.steps .now i:after{content:"";width:8px;height:8px;border-radius:50%;background:var(--fg);animation:beat 1.2s infinite}@keyframes beat{50%{opacity:.25}}@media(max-width:350px){.steps .now p{font-size:16px;padding-right:44px}}
+.mini{display:flex;align-items:center;height:44px;margin:0;border-bottom:1px solid var(--fg);color:var(--mut)}.nug{margin-top:16px;min-height:68px}.nug p{margin:0;color:var(--body);line-height:1.4;animation:nug .3s}.nug small{display:block;margin-top:3px;font-size:14px;color:var(--mut)}@keyframes nug{from{opacity:0}}.lv{margin:auto 0 0;padding:12px 0 0;font-size:14px;color:var(--mut)}
+.card:first-child.run{display:flex;flex-direction:column;min-height:calc(100svh - var(--dock) - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}.run .ans:not(:empty){min-height:76px}
 .reply{display:flex;align-items:flex-end;gap:6px;margin-top:22px;background:var(--pale);border-radius:26px;padding:4px}.reply textarea{border:0;background:none;min-height:44px;resize:none;padding:10px 8px 10px 16px;overflow-y:auto}.reply textarea:focus{outline:0}.reply:has(textarea:placeholder-shown) button{background:#c3cad5}details.srcs .wb{margin:4px 0}.reply:focus-within{box-shadow:0 0 0 2px var(--fg)}.reply button{flex:none;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:grid;place-items:center}
-.conv .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .at:empty{display:none}.conv .card~.card .q{font-size:22px}.acts .shr{margin-right:-14px}`;
-const ASK_CSS = `#out>.conv{margin:14px 0}#again{margin:26px 0 0}[hidden]{display:none!important}
-${ASKBOX_CSS}${TYPE_CSS}`;
+.conv .card,#out .card{margin:0}.conv .card~.card{margin-top:34px;padding-top:24px;border-top:1px solid var(--line)}.conv .card~.card .q{font-size:22px}.acts .shr{margin-right:-14px}`;
+const ASK_CSS = `[hidden]{display:none!important}
+${ASKED_CSS}${ASKBOX_CSS}${TYPE_CSS}`;
 
 /** Snippets are cut from the markdown answer: drop the markup so "**" and "- " never show. */
 export const plain = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/(^|\s)[-•]\s+/g, "$1").replace(/\s+/g, " ").trim();
@@ -261,15 +292,16 @@ export function runJson(r: RunRow) {
 
 export function questionPage(runs: RunRow[], budget: { deeper_ok: boolean; haiku_ok?: boolean; follow?: boolean }, who = "") {
   const first = runs[0];
-  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), deeper: !!r.deeper, who: whoName(r.user_id), when: when(r.at), answer: r.answer ?? "", sources: sourcesOf(r), chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "", ago: Math.max(0, Math.round(Date.now() / 1000) - r.at) }));
+  const data = runs.map((r) => ({ id: r.id, question: r.question, model: modelName(r.model), deeper: !!r.deeper, mode: r.deeper ? "deep" : r.mode || (r.deep && r.status === "ok" ? "deep" : ""), who: whoName(r.user_id) === who || isVisitor(r.user_id) ? "" : whoName(r.user_id), when: clockOf(r.at), answer: r.answer ?? "", sources: sourcesOf(r), chart: chartOf(r.chart), error: r.status === "error" ? friendlyError(r.error) : r.status === "running" && !r.rid ? "Still running or interrupted." : "", running: r.status === "running" && !!r.rid, done: r.status === "ok", rid: r.rid ?? "", ago: Math.max(0, Math.round(Date.now() / 1000) - r.at) }));
   const script = JS + `
 const RUNS=${JSON.stringify(data).replace(/</g, "\\u003c")},box=$("#runs");
-RUNS.forEach((r,i)=>{if(i&&r.deeper)r.label="Go deeper";const c=card(r);if(r.rid)c.dataset.rid=r.rid;box.appendChild(c)});
+RUNS.forEach((r,i)=>{if(i){if(r.deeper)r.label="Go deeper";else r.kind="Follow-up"}else r.back=${JSON.stringify(back("/history", "Back").replace("<a ", "<a data-any "))};const c=card(r);if(r.rid)c.dataset.rid=r.rid;box.appendChild(c)});
 if(location.hash){const c=box.children[RUNS.findIndex(r=>"#r"+r.id===location.hash)];if(c)c.scrollIntoView()} // the bar led to a follow-up (src/askwait.ts)
-RUNS.forEach((r,i)=>{if(r.done)shareBtn(box.children[i],r.id);if(r.running){const c=box.children[i];attach(r.rid,view(c,redo,Date.now()-r.ago*1000))}});
+const after=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.deeper_ok}&&!ev.deep);reply()},reply=()=>{if(${!!budget.follow && !!budget.haiku_ok}&&!box.querySelector(".run"))replyBox(box,${first.qid},after)};
+RUNS.forEach((r,i)=>{const c=box.children[i];if(r.done)shareBtn(c,r.id);if(r.running)attach(r.rid,view(c,ev=>after(c,ev),Date.now()-r.ago*1000))});
 const haiku=box.firstChild;if(haiku&&RUNS[0].done&&!RUNS.some(r=>r.deeper))deeperBtn(haiku,${first.qid},box,${budget.deeper_ok && !first.deep});
-if(${!!budget.follow && !!budget.haiku_ok}&&!RUNS.some(r=>r.running)){const done=(c,ev)=>{shareBtn(c,ev.id);deeperBtn(c,ev.id,box,${budget.deeper_ok}&&!ev.deep)};replyBox(box,${first.qid},${JSON.stringify(who)},done)}`;
-  return page(first.question, `${nav("ask")}${back("/history", "Back").replace("<a ", "<a data-any ")}<div id="runs" class="conv"></div>`, { script, css: CHART_CSS + ASKBOX_CSS });
+reply()`;
+  return page(first.question, `${nav("ask")}<div id="runs" class="conv"></div>`, { script, css: ASKED_CSS + CHART_CSS + ASKBOX_CSS });
 }
 
 /** A shared answer's top: the question, the short answer and the player on his team's color, with what the experts said, or the chart, on a white card. */

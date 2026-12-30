@@ -22,6 +22,7 @@ import { cleanShow, cleanSpeaker, cleanSrc } from "./kbnames";
 import { deepOn, switchOn, extrasOn, wideOn, checkOn, factCheck, judgeFor, markFilter, metricsOf, packMessage, planQuestion, readMarks, researchFor, sourcesFor, today, turnTexts, webFor, type PackSource } from "./answerrun";
 import { packSystem } from "./answerstyle";
 import { aboutWords, nuggetsOf } from "./nuggets";
+import { teamNick } from "./rows";
 import { QUICK_READ_STYLE, QUICK_STYLE } from "./answerstyle";
 import { pickAndWrite, DEEP_SLOW_MS, SLOW_MS, TERRA_EST, withBackup, writerOf } from "./answerwriter";
 import { chartSvg, rankedChart } from "./answerchart";
@@ -249,9 +250,9 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
   let packed: { text: string; srcs: PackSource[] } | null = null;
   try {
     // a reply: what was said before it, and the reply as a question that stands on its own (answerfollow.ts)
-    const tn = Date.now(), [talk, newest] = await Promise.all([a.qid ? talkOf(env.DB, qid, id, question) : [], newsNow(env, question)]), news = newest.news; let follow: Follow | null = null; st.trace.push({ step: "news", ms: Date.now() - tn, late: !!newest.reading, newest: news[0]?.title ?? null });
+    const tn = Date.now(), [talk, newest] = await Promise.all([a.qid ? talkOf(env.DB, qid, id, question) : [], newsNow(env, question)]), news = newest.news; let follow: Follow | null = null; st.trace.push({ step: "news", mode: kindOf(a), ms: Date.now() - tn, late: !!newest.reading, newest: news[0]?.title ?? null });
     if (talk.length) {
-      send({ t: "status", d: "Reading the conversation" });
+      send({ t: "status", d: "Reading the conversation", n: 0 });
       const tf = Date.now(), f = await fullQuestion(env, talk, question, undefined, undefined, newsLines(news)); asked = f.question; usd = f.usd;
       follow = { note: followNote(talk, question), keep: f.about ? talk[talk.length - 1].segs.slice(0, 10) : [] };
       st.trace.push({ step: "follow", ms: Date.now() - tf, asked, about: f.about, turns: talk.length, fallback: f.fallback, usd: f.usd });
@@ -288,7 +289,7 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
       if (r.stop !== "tool_use") { if (r.stop === "max_tokens") err = "Answer was cut off."; break; }
       messages.push({ role: "assistant", content: r.content.filter((b) => !(b.type === "text" && !b.text)) });
       const results: any[] = [], uses = r.content.filter((x) => x.type === "tool_use");
-      for (const b of uses) send({ t: "status", d: statusLine(b.name, b.input) });
+      for (const b of uses) send({ t: "status", d: statusLine(b.name, b.input), n: 1 });
       // independent tool calls from one model turn run together; results are folded in order so source numbers stay stable
       const outs = await Promise.all(uses.map(async (b) => { const tt = Date.now(); try { return { out: await runTool(env, b.name, b.input ?? {}, question, !visitor), ms: Date.now() - tt } as any; } catch (e) { return { e, ms: Date.now() - tt } as any; } }));
       for (let i = 0; i < uses.length; i++) {
@@ -316,29 +317,37 @@ export async function runChat(env: Env, user: { id: UserId | `v:${string}` | (st
 /** 'pack' = fixed research steps, then one written answer, then the quote check. Anything else = the tool loop above. One setting switches back. */
 export const chatMode = async (env: Env): Promise<"pack" | "tools"> => ((await getSetting(env, "chat_mode")) === "pack" ? "pack" : "tools");
 
+/** Which way a question was asked, for the line over it. "" = the choice wasn't offered (a friend's box, a follow-up). */
+export const kindOf = (a: Pick<AskIn, "mode" | "deeper">): "quick" | "deep" | "" => (a.deeper ? "deep" : a.mode ?? "");
+/** What the question was read as being about, for the first step of the wait (src/chatui.ts): "About Alperen Sengun and the Warriors". Three names at most, as many as fit on two lines of a small phone, and none that is still spelled the way it was typed. */
+export function aboutLine(p: { players: string[]; teams: string[]; people: string[] }): string {
+  const l = [...p.players, ...p.people, ...p.teams.map((t) => `the ${teamNick(t)}`)].filter((n) => /^the |^\p{Lu}.* /u.test(n)).slice(0, 3);
+  while (l.join(", ").length > 52 && l.length > 1) l.pop();
+  return l.length ? `About ${l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]}` : "";
+}
 interface Follow { note: string; keep: number[] }
 async function runPack(env: Env, o: { question: string; /** the words as they were typed: a rewrite drops a pasted report */ typed: string; newest: Newest; follow?: Follow | null; lens: string | null; model: string; modes?: boolean; quick?: boolean; guard?: ReturnType<typeof visitorGuard> | null; send: Send; trace: any[]; tot: { in: number; out: number; cr: number; cw: number }; onReason: (d: string) => void }): Promise<{ text: string; srcs: PackSource[]; extraUsd: number; err: string | null }> {
   let t = Date.now(); const lap = () => { const x = Date.now() - t; t = Date.now(); return x; };
-  o.send({ t: "status", d: "Working out what to look up" });
+  o.send({ t: "status", d: "Working out what to look up", n: 0 });
   let quick = !!o.quick; const readQuick = quick && (await switchOn(env, "chat_quick_read", o.question)); // Quick plans like Deep (each part of the question, owners and coaches by name) but still searches the short way
   let pl = await planQuestion(env, o.question, o.lens, readQuick || (!quick && (await deepOn(env))), !quick && (await wideOn(env)), newsLines(o.newest.news));
   if (readQuick && pl.plan.kind !== "rank") pl.plan.deep = false;
   if (quick && pl.plan.kind === "rank") { // a ranked list needs more than 8 passages, and Quick made up lines for slots it had no evidence for: it goes the Deep way
-    quick = false; o.send({ t: "status", d: "A ranking: reading more of the library" });
+    quick = false; o.send({ t: "status", d: "A ranking: reading more of the library", n: 0, long: true });
     const p2 = await planQuestion(env, o.question, o.lens, await deepOn(env), await wideOn(env), newsLines(o.newest.news)); p2.usd += pl.usd; pl = p2;
   }
   Object.assign(pl.plan, await extrasOn(env, "", o.question), quick ? { quick: true, once: true } : {}, o.follow?.keep.length ? { keep: o.follow.keep } : {});
   const fresh = await freshOf(env, o.question, pl.plan, o.newest.news, undefined, o.newest.reading).then((f) => f ?? (o.typed !== o.question ? freshOf(env, o.typed, pl.plan, o.newest.news, undefined, o.newest.reading) : null)).catch((e) => { console.warn("fresh news not matched", String(e).slice(0, 200)); return null; }); if (fresh) pl.plan = freshPlan(pl.plan, fresh);
   o.trace.push({ step: "plan", ms: lap(), plan: pl.plan, fallback: pl.fallback });
   const who = [...pl.plan.players, ...(pl.plan.staff ?? []), ...pl.plan.teams, ...pl.plan.people].slice(0, 3).join(", ");
-  o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library" });
+  o.send({ t: "status", d: who ? `Going through everything on ${who}` : "Going through the library", n: 1, about: aboutLine(pl.plan) });
   const [found, web] = await Promise.all([researchFor(env, pl.plan, o.question), webFor(env, pl.plan, o.question)]);
   let pack = found; if (web?.passages.length) { pack.passages.push(...web.passages); pack.plan.offcourt = true; } if (web) { pl.usd += web.usd; o.trace.push({ step: "web", ms: web.ms, usd: web.usd, found: web.found, stories: web.passages.map((p) => [p.speaker, p.link, p.text]), videosSeen: web.seen, ...(web.error ? { error: web.error } : {}) }); }
   if (o.follow) pack.talk = o.follow.note;
   o.trace.push({ step: "research", ms: lap(), timings: pack.ms, chars: pack.chars, dropped: pack.dropped, subjects: pack.subjects, segs: pack.passages.map((p) => [p.seg, p.why, p.tier]), ...(pack.more ? { more: pack.more } : {}) }); pl.usd += pack.more?.usd ?? 0;
   if (!pack.passages.length && !pack.notes.length) return { text: "I couldn't find anything on that in the shows you follow.", srcs: [], extraUsd: pl.usd, err: null };
   if (o.modes) { const lines = nuggetsOf(pack.passages, 6, aboutWords(pack.subjects)); if (lines.length) o.send({ t: "nuggets", d: lines }); }
-  o.send({ t: "status", d: `Reading ${pack.passages.length} passages` });
+  o.send({ t: "status", d: `Reading ${pack.passages.length} passages`, n: 2 });
   type Draft = { by: "terra" | "haiku"; pack: typeof pack; st: ReturnType<typeof stamp>; seen: string; err: string | null };
   let extraUsd = pl.usd;
   const full = pack; if (o.guard) o.guard.passages([...full.passages.map((p) => p.text), ...(await turnTexts(env, full)).values()]); // the whole turn, because the writer may be shown more of it than the pack holds
@@ -349,7 +358,7 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
     let out = markFilter(show);
     const live = streaming ? { text: (d: string) => out.push(d), restart: () => { out = markFilter(show); if (sentAny && !over) { sentAny = false; o.send({ t: "fix", d: "" }); } } } : undefined;
     const less = !fastRead && !!pl.plan.deep && (await getSetting(env, "chat_effort_deep")) === "low"; // how much Terra thinks before a Deep answer: medium unless he picks low (waiting on his card, Dec 29 2026)
-    const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? (readQuick ? QUICK_READ_STYLE : QUICK_STYLE) : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer" }); }, undefined, { live, ...(fastRead ? { effort: "low", read: readQuick, take: Math.min(30, Math.max(4, Number(await getSetting(env, "chat_quick_take")) || 8)) } : less ? { effort: "low" } : {}) });
+    const w = await pickAndWrite(env, full, o.question, today(), o.lens, fastRead ? (readQuick ? QUICK_READ_STYLE : QUICK_STYLE) : {}, (s) => { if (s === "write") began(); o.send({ t: "status", d: s === "pick" ? "Choosing the best evidence" : "Writing the answer", n: s === "pick" ? 2 : 3 }); }, undefined, { live, ...(fastRead ? { effort: "low", read: readQuick, take: Math.min(30, Math.max(4, Number(await getSetting(env, "chat_quick_take")) || 8)) } : less ? { effort: "low" } : {}) });
     if (live) out.end();
     extraUsd += w.usd;
     o.trace.push({ step: "write", writer: "terra", ...(less ? { effort: "low" } : {}), ms: w.pickMs + w.writeMs, pick_ms: w.pickMs, tries: w.tries, in_tok: w.inTok, out_tok: w.outTok, usd: w.usd, ...(live ? { first_ms: first } : {}), picked: w.pack.passages.filter((p) => !p.gist).map((p) => p.seg), lines: w.pack.passages.filter((p) => p.gist).length });
@@ -365,7 +374,7 @@ async function runPack(env: Env, o: { question: string; /** the words as they we
     live.end(); const wrote = Date.now() - t0;
     o.tot.in += r.usage.in; o.tot.out += r.usage.out; o.tot.cr += r.usage.cr; o.tot.cw += r.usage.cw;
     o.trace.push({ step: "write", writer: "haiku", effort, ms: wrote, out_tok: r.usage.out, stop: r.stop });
-    if (checking && !quiet) o.send({ t: "status", d: "Checking every line against the sources" });
+    if (checking && !quiet) o.send({ t: "status", d: "Checking every line against the sources", n: 3, say: "Checking every line" });
     const second = checking && r.stop === "end_turn" ? await factCheck(env, marked, full, o.question) : null; extraUsd += second?.usd ?? 0;
     if (second) o.trace.push({ step: "factcheck", ms: Date.now() - t0 - wrote, usd: second.usd, failed: second.failed, log: second.log });
     const err = r.stop === "refusal" ? "The model declined this question." : r.stop === "max_tokens" ? "Answer was cut off." : null;
@@ -424,7 +433,7 @@ export function chatStream(env: Env, ctx: ExecutionContext, user: { id: string; 
 }
 
 // ---------- reads for pages ----------
-export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null; /** Written the Deep way. */ deep?: number }
+export interface RunRow { id: number; qid: number; user_id: string; team: string | null; question: string; model: string; deeper: number; at: number; status: string; answer: string | null; sources: string | null; usd: number; error: string | null; chart?: string | null; rid?: string | null; /** Written the Deep way. */ deep?: number; /** How it was asked: `kindOf`. */ mode?: string | null }
 /** `who`: Daston or Deanna for the questions of the house, anyone else for only their own (src/house.ts). `q` is looked for with instr: the database refuses a LIKE pattern over 50 characters, so searching for a whole past question failed. One still being answered is in the list from the moment it is sent (his recording, Dec 29 2026: "No questions yet" while his was being written); its page picks up the live answer. */
 export async function recentQuestions(env: Env, who: string, q: string, before: number, limit = 30) {
   await ensureChat(env);
@@ -433,7 +442,7 @@ export async function recentQuestions(env: Env, who: string, q: string, before: 
 }
 export async function runsOf(env: Env, qid: number, who: string): Promise<RunRow[]> {
   await ensureChat(env);
-  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart, CASE WHEN json_valid(trace) THEN EXISTS (SELECT 1 FROM json_each(trace) WHERE json_extract(value,'$.plan.deep') = 1) ELSE 0 END deep FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results.filter((r) => ownerOf(r.user_id) === ownerOf(who));
+  return (await env.DB.prepare("SELECT id, qid, user_id, team, question, model, deeper, at, status, answer, sources, usd, error, rid, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.chart') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'chart') END chart, CASE WHEN json_valid(trace) THEN EXISTS (SELECT 1 FROM json_each(trace) WHERE json_extract(value,'$.plan.deep') = 1) ELSE 0 END deep, CASE WHEN json_valid(trace) THEN (SELECT json_extract(value,'$.mode') FROM json_each(trace) WHERE json_extract(value,'$.step') = 'news') END mode FROM chat_runs WHERE qid = ? ORDER BY id").bind(qid).all<RunRow>()).results.filter((r) => ownerOf(r.user_id) === ownerOf(who));
 }
 export async function traceOf(env: Env, id: number) {
   await ensureChat(env);
