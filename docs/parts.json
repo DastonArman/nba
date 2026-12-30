@@ -432,7 +432,7 @@
    "state": "meets",
    "checked": "2026-12-27",
    "bar": 1,
-   "proof": "All 14 team stats for all 30 teams at 320, 360, 390, 430, 560, 700 and 1100 px: no overlapping or cut-off label. Eight cases looked at by eye at 390 px, and tapping a dot moves nothing. A finger on these dots, on the lines over time and on the shot chart is tried in the browser at 390 and 320 px (Dec 29), not yet on an iPhone.",
+   "proof": "All 14 team stats for all 30 teams at 320, 360, 390, 430, 560, 700 and 1100 px: no overlapping or cut-off label. Eight cases looked at by eye at 390 px, and tapping a dot moves nothing. A finger on these dots, on the lines over time and on the shot chart is tried in the browser at 390 and 320 px (Dec 29). On his iPhone (his recording, Dec 29) the shot ring left the court and its words went under the bar: fixed, and both are tested.",
    "estimates": [{"what": "An outlier is a team more than 1.5 standard deviations from average, a cutoff set by eye", "since": "2026-12-27", "ends": "Stays unless it names too many or too few teams"}],
    "next": "First live brief with it (Dec 28, Houston first in offense) checked: numbers and title right. Then the next charts, one at a time from mocks: two teams compared.",
    "files": ["src/charts.ts"],
@@ -1082,7 +1082,7 @@
     },
     {"day": "2026-12-29", "words": "when I put my finger on it, I want like to see like, oh, change over time and like stuff change", "about": "the graphs; then picked \"3. Slide, plus tap a player\""}
    ],
-   "next": "ESPN's list had no Defensive Player or Clutch Player odds on Dec 29: see whether they come back. Try the slide and the tap on a real iPhone.",
+   "next": "ESPN's list had no Defensive Player or Clutch Player odds on Dec 29: see whether they come back. The slide on his iPhone (his recording, Dec 29) showed names on top of each other and a line starting off the graph: fixed and tested on every frame. Look at it on his phone again.",
    "alarm": "Watchdog key award_odds_late: two days without odds from the Mac",
    "files": [
     "src/awards.ts",
