@@ -57,7 +57,7 @@ export function floorOf(evs: Ev[], sideOf: Map<string, HA>): Floor {
 
 /* ---------- the facts ---------- */
 interface Person extends PlayerLine { no: string; /** season points and minutes a game */ ppg: number; mpg: number; three: string; now: boolean; /** seconds on the bench in a row, 0 when on the floor */ sat: number }
-export interface GameFacts { g: LiveGame; people: Person[]; text: string; when: string; /** 1 to 3 questions worth a tap right now */ ask: string[]; names: string[] }
+export interface GameFacts { g: LiveGame; people: Person[]; text: string; when: string; names: string[] }
 /** Who won a stretch, in words: a bare pair of scores was read the wrong way round. */
 const won = (g: LiveGame, s: Score) => { const w: HA = s.home >= s.away ? "home" : "away"; return s.home === s.away ? `even, ${s.home}–${s.away}` : `the ${nick(g[w])} won them ${s[w]}–${s[other(w)]}`; };
 /** "4th, 3:46 left, Spurs 79–74" */
@@ -117,21 +117,7 @@ export function factsOf(j: any, g: LiveGame, season: ReturnType<typeof seasonLin
   for (const s of SIDES) { const q = evs.filter((e) => e.side === s && e.period === g.period), sh = q.filter((e) => e.k === "three" || e.k === "rim" || e.k === "mid"), l = evs.filter((e) => e.side === s && e.made && (e.k === "three" || e.k === "rim" || e.k === "mid")).at(-1); if (sh.length) L.push(`${n(s)} this quarter: ${sh.filter((e) => e.made).length} of ${sh.length} shooting, ${q.filter((e) => e.k === "to").length} turnovers.${l ? ` Last made shot: ${nm(l.who)}, a ${share(l)} with ${at(l.t, l.period)}.` : ""}`); }
   const fulls = new Map(ath.map((a: any) => [String(a.athlete?.id), String(a.athlete?.displayName ?? "")])), raw = (j?.plays ?? []).slice(-24).map((p: any) => `${p.clock?.displayValue ?? ""} ${String(p.text ?? "").replace(/\s+/g, " ")}`);
   if (raw.length) L.push(`Last plays, newest last (time left in the quarter): ${raw.join(" | ")}`);
-  return { g, people, text: L.join("\n"), when: whenOf(g), ask: tapsFor(g, people, m, end), names: [...fulls.values()].filter(Boolean) as string[] };
-}
-
-/** The questions a fan would ask now, by rule: free, and each one has its answer in the facts. */
-export function tapsFor(g: LiveGame, people: Person[], margin: (t: number) => number, end: number): string[] {
-  const out: string[] = [], key = people.filter((p) => p.ppg >= 14 || p.mpg >= 29).sort((a, b) => b.ppg - a.ppg), used = new Set<string>(), live = g.state === "in", n = (s: HA) => nick(g[s]);
-  const add = (q: string, id = "") => { if (out.length < 3 && !(id && used.has(id)) && !out.includes(q)) { out.push(q); if (id) used.add(id); } };
-  const between = /^0*:?0+(\.0+)?$/.test(g.clock), sat = live && !between /* at a break everyone sits */ ? key.filter((p) => !p.now && (p.pf >= Math.min(5, g.period + 1) || p.sat >= 420)).sort((a, b) => b.pf - a.pf)[0] : undefined; if (sat) add(`Why is ${sat.name} on the bench?`, sat.id);
-  const now = g.home.score - g.away.score, moved = end > 480 ? now - margin(end - 480) : 0;
-  if (Math.abs(moved) >= 8) { const s: HA = moved > 0 ? "home" : "away", ahead = (s === "home" ? now : -now) > 0; add(ahead ? `How did the ${n(s)} take over?` : `How did the ${n(s)} get back in it?`); }
-  const cold = key.filter((p) => p.fga >= 7 && p.fgm / p.fga <= 0.25).sort((a, b) => a.fgm / a.fga - b.fgm / b.fga)[0]; if (cold) add(`What’s wrong with ${cold.name}?`, cold.id);
-  const hot = [...people].filter((p) => p.pts >= Math.max(12, p.ppg + 8)).sort((a, b) => b.pts - b.ppg - (a.pts - a.ppg))[0]; if (hot) add(`How is ${hot.name} doing it?`, hot.id);
-  if (live && now && Math.abs(now) <= 20) add(`Can the ${n(now > 0 ? "away" : "home")} still win?`);
-  for (const s of now > 0 ? (["away", "home"] as const) : (["home", "away"] as const)) add(`Who’s helping the ${n(s)} most?`);
-  return out;
+  return { g, people, text: L.join("\n"), when: whenOf(g), names: [...fulls.values()].filter(Boolean) as string[] };
 }
 
 /* ---------- the answer ---------- */
@@ -217,24 +203,22 @@ export async function answerOf(f: GameFacts, j: any, q: string, ask: AskModel): 
 /* ---------- the page ---------- */
 const score1 = (s: string) => esc(s).replace(/(\d+)–(\d+)/g, '<span class="nb">$1–$2</span>');
 export const answerHtml = (q: string, when: string, a: Answer, g: LiveGame) => `<p class="aq">${esc(q)}<br>${score1(when)}</p><p class="ab">${score1(a.head)}</p>${a.points.length ? `<ul class="al">${a.points.map((p) => `<li>${score1(p)}</li>`).join("")}</ul>` : ""}<a class="btn ghost" href="/ask#ask=${encodeURIComponent(`${q} (${nick(g.away)} at ${nick(g.home)}, today)`)}">Look beyond this game</a>`;
-export const askBox = (f: GameFacts) => `<section id="box" data-tab="/ask" data-id="${esc(f.g.id)}"><div class="bh"><h2>Ask about this game</h2><a class="btn ghost" href="/ask">Any topic</a></div><form class="askf"><input type="text" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Your question" placeholder="Who is number ${esc(f.people.filter((p) => p.now && p.no).sort((a, b) => a.ppg - b.ppg)[0]?.no ?? "24")}?"><button aria-label="Ask">${SEND}</button></form><div class="sug">${f.ask.map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div><div id="talk" aria-live="polite"></div></section>`;
+export const askBox = (f: GameFacts) => `<section id="box" data-tab="/ask" data-id="${esc(f.g.id)}"><div class="bh"><h2>Ask about this game</h2><a class="btn ghost" href="/ask">Any topic</a></div><form class="askf"><input type="text" maxlength="200" autocomplete="off" enterkeyhint="send" aria-label="Your question" placeholder="Who is number ${esc(f.people.filter((p) => p.now && p.no).sort((a, b) => a.ppg - b.ppg)[0]?.no ?? "24")}?"><button aria-label="Ask">${SEND}</button></form><div id="talk" aria-live="polite"></div></section>`;
 export const ASK_BOX_CSS = `${TAIL_CSS}#box{box-sizing:border-box;margin-top:28px;border-top:1px solid var(--line);padding-top:14px;scroll-margin-top:calc(var(--bar) + env(safe-area-inset-top))}#talk{min-height:44px}#box.room{min-height:calc(100dvh - var(--bar) - var(--dock) - env(safe-area-inset-top) - env(safe-area-inset-bottom))}.bh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;min-height:44px}.bh h2{margin:0}.bh .btn{font-size:16px;padding:10px 14px}
 .askf{display:flex;gap:8px;background:var(--pale);border-radius:26px;padding:4px}.askf input[type=text]{flex:1;min-width:0;border:0;background:none;padding:10px 8px 10px 16px;min-height:44px;font-size:18px}.askf input:focus-visible{outline:0}.askf:focus-within{box-shadow:0 0 0 2px var(--fg)}.askf button{flex:none;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center}
-.sug{margin-top:6px}.sug button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:6px 0;border-top:1px solid var(--line);font-size:18px;font-weight:600;line-height:1.3;cursor:pointer;touch-action:manipulation}.sug button:first-child{border-top:0}.sug button:focus-visible{outline:3px solid #2f6bff}.sug button:after{content:"";flex:none;width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:4px}
 .one{border-top:1px solid var(--line);padding:14px 0 4px}.aq{font-size:16px;line-height:1.35;color:var(--mut);margin:0 0 6px}.ab{font-size:22px;font-weight:700;line-height:1.24;letter-spacing:-.02em;margin:0 0 10px;text-wrap:pretty}.al{margin:0 0 12px;padding-left:20px;font-size:18px;line-height:1.45;color:var(--body)}.al li{margin:6px 0}.one .btn{font-size:16px;padding:11px 16px}
 .old{border-top:1px solid var(--line);margin-top:12px}.old+.old{margin-top:0}.old summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:16px;cursor:pointer;list-style:none}.old summary:after{content:"";flex:none;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 5px 0 0}.old[open] summary:after{transform:rotate(225deg);margin-top:4px}
-@media(max-width:350px){.bh h2{font-size:18px}.sug button{font-size:16px}}`;
-/** `.room` (a screen of space under the questions) is there while someone is asking: from the Ask tab (`jump` in src/app.ts) or the first question, until the box is out of sight with no answer in it. `#talk` always keeps just enough to show, above the bottom bar, that an answer has started.
- * Runs inside the page's script after \`el\` (#live). \`PERSON\` from chatui.ts must come first. Answers open under the questions, so what was tapped stays put; a second tap on the same question closes it. */
+@media(max-width:350px){.bh h2{font-size:18px}}`;
+/** `.room` (a screen of space under the box) is there while someone is asking: from the Ask tab (`jump` in src/app.ts) or the first question, until the box is out of sight with no answer in it. `#talk` always keeps just enough to show, above the bottom bar, that an answer has started.
+ * Runs inside the page's script after \`el\` (#live). \`PERSON\` from chatui.ts must come first. There are no ready-made questions under the box (Daston, Dec 29 2026: "I don't need these on game pages"). */
 export const ASK_BOX_JS = `const KEPT="nbaAskGame";const talk=()=>el.querySelector("#talk"),mk=(t,c,x)=>{const n=document.createElement(t);if(c)n.className=c;if(x)n.textContent=x;return n};
 when(window,"scroll",()=>{const b=el.querySelector("#box.room");if(b&&b.getBoundingClientRect().top>innerHeight&&!talk().firstChild)b.classList.remove("room")});
-const say=async(q,tapped)=>{if(typeof signIn!=="undefined"){try{localStorage.setItem(KEPT,JSON.stringify({id:el.querySelector("#box").dataset.id,q,at:Date.now()}))}catch(e){}return signIn("ask")}el.querySelector("#box").classList.add("room");const T=talk(),cur=T.querySelector(".one");if(cur){if(cur.dataset.wait)return;if(tapped&&cur.dataset.q===q){cur.remove();return}const d=mk("details","old");d.append(mk("summary","",cur.dataset.q),...cur.childNodes);if(d.querySelector(".ab"))cur.replaceWith(d);else cur.remove()}
+const say=async q=>{if(typeof signIn!=="undefined"){try{localStorage.setItem(KEPT,JSON.stringify({id:el.querySelector("#box").dataset.id,q,at:Date.now()}))}catch(e){}return signIn("ask")}el.querySelector("#box").classList.add("room");const T=talk(),cur=T.querySelector(".one");if(cur){if(cur.dataset.wait)return;const d=mk("details","old");d.append(mk("summary","",cur.dataset.q),...cur.childNodes);if(d.querySelector(".ab"))cur.replaceWith(d);else cur.remove()}
 const o=mk("div","one"),st=mk("p","stat","Looking at the game");o.dataset.q=q;o.dataset.wait="1";o.append(mk("p","aq",q),st);T.prepend(o);const tl=lionTail(st,40);const slow=setTimeout(()=>{st.textContent="Still looking"},8000);
 const send=()=>fetch("/api/live/ask",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:el.querySelector("#box").dataset.id,q})});let msg="Couldn’t reach the site. Check your signal.";
 try{let r=await send(),j=await r.json().catch(()=>({}));if(j.check&&await person(j.check,o)){r=await send();j=await r.json().catch(()=>({}))}if(r.status===401){location.href="/";return}if(r.ok&&j.html){o.innerHTML=j.html;msg=""}else msg=j.error||"Something went wrong. Try again."}catch(e){}
 clearTimeout(slow);tl.drop();delete o.dataset.wait;if(msg){st.textContent=msg;st.classList.add("warn");if(!st.isConnected)o.append(st)}};
 el.addEventListener("submit",e=>{if(!e.target.matches(".askf"))return;e.preventDefault();const i=e.target.querySelector("input"),q=i.value.trim();if(q.length<3||talk().querySelector("[data-wait]"))return;i.value="";document.activeElement.blur();say(q)});
-el.addEventListener("click",e=>{const b=e.target.closest(".sug button");if(b)say(b.dataset.q,true)});
 // back with an account: the question that asked for it (src/signin.ts)
 if(typeof signIn==="undefined"&&el.querySelector("#box"))try{const h=JSON.parse(localStorage.getItem(KEPT)||"null");if(h&&h.id===el.querySelector("#box").dataset.id){localStorage.removeItem(KEPT);if(Date.now()-h.at<9e5){el.querySelector("#box").scrollIntoView();say(h.q)}}}catch(e){}
 `;

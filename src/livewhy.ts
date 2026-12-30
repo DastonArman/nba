@@ -406,7 +406,7 @@ export function explain(g: WhyInput): Why | null {
     const usualPts = (b.ppg * min) / b.mpg, extra = p.pts - usualPts, grow = Math.sqrt(min / 36), bar = 7 * grow, carries = p.pts >= carry - (3 * p.pts >= g[p.side].score ? 4 : 0) && p.pts > next(id, p.side); // a third of his team's points counts a little sooner: 29 of 79 is carrying them
     if (!carries && extra < bar || p.pts < 12 + 8 * Math.max(0, (now1 - 0.25) / 0.75)) continue; // at least 12 in Q1, 15 by the half, 20 by the end
     const fg = { m: p.three.m + p.rim.m + p.mid.m, a: p.three.a + p.rim.a + p.mid.a };
-    if (p.pts - 1.14 * (fg.a + 0.44 * p.ft.a) < 3 * grow) continue; // 1.14 = league points per scoring try; lots of points on lots of misses isn't why a team is ahead
+    const tries = fg.a + 0.44 * p.ft.a; if (carries ? p.pts < tries : p.pts - 1.14 * tries < 3 * grow) continue; // a man with a third of the points only has to be near average, at a point a try; // 1.14 = league points per scoring try; lots of points on lots of misses isn't why a team is ahead
     const sub = `${p.pts >= b.ppg ? `Season average ${Math.round(b.ppg)}` : `He usually has about ${Math.round(usualPts)} in this many minutes`}.${p.ft.a >= 6 ? ` ${p.ft.m} of ${p.ft.a} at the line.` : p.rim.m >= 5 ? ` ${p.rim.m} makes at the rim.` : ""}`;
     const ex = rows.find((r) => r.key === `p3:${id}`);
     const lead1 = carries || (extra >= 1.5 * bar && p.pts >= carry - 4), pts = Math.max(extra * 0.6, p.pts - 1.14 * (fg.a + 0.44 * p.ft.a)); if (lead1) head.push({ id, side: p.side, pts: p.pts });
