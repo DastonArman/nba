@@ -120,6 +120,7 @@ ok((await freshness(db, new Date("2026-12-26T12:00:00Z"))).feeds.find(x => x.id 
   ok(await missing(env.DB, "team", season, now) === 0, "missing games: a game that ended after we last asked is not late yet");
   put("pbpstats", "totals", "player", "2026-12-30T10:30:00Z"); const newT = put("pbpstats", "team_totals", "team", "2026-12-30T10:32:00Z");
   ok(await missing(env.DB, "team", season, now) === 2 && await missing(env.DB, "player", season, now) === 2, "missing games: asked after the game, same numbers as before it: both teams are behind");
+  put("espn", "rosters", "all", "2026-12-30T11:00:00Z"); // read already, or the real rosters would be fetched here and move these made-up players
   const asked: string[] = [], gone = async (u: string) => { asked.push(u); throw new Error("HTTP 502"); };
   const o: any = await catchUp(env, gone, gone as any, now); ok(o.pbp_teams?.ok === false && o.pbp_players?.ok === false && asked.some((u) => u.includes("Type=Team")), "missing games: the next run asks PBPStats again, though it already answered today");
   teams.forEach((t: number) => latest("team_totals", "team", t, newT)); ok(await missing(env.DB, "team", season, now) === 0 && ((await catchUp(env, gone, gone as any, now)) as any).pbp_teams === "ok already", "missing games: once the numbers have changed it stops");
