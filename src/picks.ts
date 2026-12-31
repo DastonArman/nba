@@ -31,8 +31,9 @@ export function outlookFromRecords(g: Teams): Outlook {
 }
 type Teams = Pick0<GameRow, "home" | "away">; type Pick0<T, K extends keyof T> = { [P in K]: T[P] };
 
-/** How good a team is to watch tonight: halfway between the team it is and the team it has tonight, since a good team missing someone is still a good team. */
-const level = (t: Outlook["home"]) => (t.full + t.tonight) / 2;
+/** How good a team is to watch tonight. A good team missing someone is still a good team, so the first points lost count half; past `ONE_MAN`, about what one star is worth, each counts in full. */
+const ONE_MAN = 4;
+const level = (t: Outlook["home"]) => { const lost = Math.max(0, t.full - t.tonight); return t.full - Math.min(lost, ONE_MAN) / 2 - Math.max(0, lost - ONE_MAN); };
 export function rateGame(g: Pick0<GameRow, "home" | "away" | "tv">, o: Outlook, stars: Record<string, Star[]>): Omit<Pick, "pick"> {
   const a = level(o.away), h = level(o.home), men = [...(stars[g.away.id] ?? []), ...(stars[g.home.id] ?? [])];
   const good = clamp(25 + 2 * (a + h) + 1.5 * Math.min(a, h, 0), 0, 45); // a bad team drags a game down more than a good one lifts it

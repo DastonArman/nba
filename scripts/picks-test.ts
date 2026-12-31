@@ -32,6 +32,10 @@ ok([...picks.values()].every((p) => p.reason.length <= 46), "every reason fits a
 const out = pickGames(games, { ...stars, ...S({ GS: [star("Steph", 6.3, "out", true)] }) }, look);
 ok(out.get("MINGS")!.score < picks.get("MINGS")!.score - 10 && !/Steph and/.test(out.get("MINGS")!.reason), "Steph ruled out: the game drops and stops being sold on him");
 const rec = outlookFromRecords({ home: side("DET", "18-13"), away: side("SAC", "4-25") }); ok(rec.margin > 8 && outlookFromRecords({ home: side("DET", ""), away: side("SAC", "0-0") }).margin === 2, "no saved margin: records stand in, and an empty record is average");
+{ // Rockets at Warriors, Dec 30 2026, as saved at 8 PM: KD, VanVleet, Steph, AD and Butler out. "Should be close" between two teams taken apart kept it a pick, second of six
+  const g = { ...game("HOU", "GS", undefined, "2026-12-31T03:00Z") }, gone = S({ HOU: [star("KD", 5.5, "out"), star("Sengun", 4.3, "maybe"), star("VanVleet", 3, "out")], GS: [star("Steph", 6.4, "out", true), star("AD", 3.8, "out"), star("Butler", 3.1, "out")] }), all = S({ HOU: [star("KD", 5.5), star("Sengun", 4.3), star("VanVleet", 3)], GS: [star("Steph", 6.4, "playing", true), star("AD", 3.8), star("Butler", 3.1)] });
+  const as = (lostA: number, lostH: number, margin: number, st: Record<string, Star[]>) => rateGame(g, { margin, away: { full: 4.9, tonight: 4.9 - lostA }, home: { full: 4, tonight: 4 - lostH } }, st).score;
+  ok(as(9.8, 12.5, -0.6, gone) < 40, `both teams without their stars: not worth watching, however close (${as(9.8, 12.5, -0.6, gone)})`); ok(as(0, 0, 1, all) > 80, "the same game with everyone in is"); ok(as(4, 0, 4, all) > as(0, 0, 1, all) - 15, "one man missing costs a good team little"); }
 ok(pickGames([games[0]], stars, look).get("OKCHOU")!.pick === false, "one game needs no pick");
 
 /* ---- who is a star ---- */
