@@ -2,7 +2,7 @@
  * The prepaid Cloudflare credit that GPT-6.1 Terra runs on: is it gone, and how long will it last? (Dec 30 2026: it ran out at 6:50 AM and no alarm rang,
  * because every feature falls back or tries again by itself.) Watched from src/kbwatch.ts, noted by aiOf in src/spend.ts, the one place every such call passes.
  *
- * The site has no key that may read the balance, and Cloudflare's own balance runs hours behind (it said $1.09 while calls were refused at $0.01). So the credit is
+ * The site has no key that may read the balance (ai-gateway/billing/credit-balance, in CENTS: 1.09 there is one cent). So the credit is
  * worked out: what was there, less what spend_days says went since. A refusal names the real balance and puts the count right. A top-up is told by hand:
  *   kb_report `credit:bought` = {"at": <seconds>, "usd": <credit bought, without the 5% fee>}
  * Nothing here buys credit, and nothing may: that is Daston's to do (auto-reload stays off, his rule).
