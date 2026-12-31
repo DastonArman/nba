@@ -83,3 +83,11 @@ export async function boxGames(qk: Q, season: string, teams: string[]): Promise<
 
 /** Possessions a game for `teamGames`, from the season counts behind `teamNumbers`. */
 export const paceOf = (v: { OffPoss?: number; DefPoss?: number; GamesPlayed?: number }) => (v.OffPoss && v.DefPoss && v.GamesPlayed ? (v.OffPoss + v.DefPoss) / 2 / v.GamesPlayed : undefined);
+
+/** Averages a game before a night and from it on, for everyone who has played on both sides of it, by ESPN id. */
+export interface Half { gp: number; min: number; pts: number; fga: number; ast: number }
+export interface Window { now: Half; was: Half }
+export async function windowsOf(qk: Q, season: string, since: string): Promise<Map<string, Window>> {
+  const K = ["min", "pts", "fga", "ast"] as const, rows = await qk(`SELECT json_extract(p.value,'$.id') id, g.night >= ?2 late, COUNT(*) gp, ${K.map((k) => `AVG(json_extract(p.value,'$.${k}')) ${k}`).join(", ")} FROM game_reports g, json_each(g.facts,'$.players') p WHERE ${FINISHED} AND json_extract(p.value,'$.min') > 0 GROUP BY 1, 2`, [season, since]), out = new Map<string, Window>();
+  const half = (r: any): Half => ({ gp: r.gp, min: r.min, pts: r.pts, fga: r.fga, ast: r.ast }), late = new Map(rows.filter((r) => r.late).map((r) => [String(r.id), r])); for (const r of rows) if (!r.late && late.has(String(r.id))) out.set(String(r.id), { now: half(late.get(String(r.id))), was: half(r) }); return out;
+}
