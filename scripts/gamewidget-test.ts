@@ -3,9 +3,12 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { setPassword, startSession } from "../src/auth";
 import { appsOf, disconnect, testKey } from "../src/connect";
-import { clockOf } from "../src/gamelist";
+import { clockOf, gameGroups } from "../src/gamelist";
 import { mark, tonight } from "../src/gamewidget";
+import { fullGames, slateNow } from "../src/live";
 import { mcpRoute } from "../src/mcp";
+import { todaysPicks } from "../src/picks";
+import { SIDE, faceSvg, pack } from "../src/widgetface";
 import { oauthRoutes } from "../src/oauth";
 import { tapsOn } from "../src/taps";
 import { fakeKv } from "./stubs/kv";
@@ -42,6 +45,33 @@ const main = async () => {
   await mark(env, "deanna", { id, on: true }, net, new Date(+noon + 6e4)); ok((await on("daston")).includes(id) && (await on("deanna")).includes(id), "and the next one after it"); await mark(env, "deanna", { id, on: false }, net, new Date(+noon + 12e4)); ok(!(await on("daston")).includes(id), "off again for both");
   const no = async (who: string | null, x: Record<string, unknown>) => mark(env, who, x, net, noon).then(() => "", (e) => String(e));
   ok(/connect it again/.test(await no(null, { id, on: true })), "nobody can't mark"); ok(/today's list/.test(await no("daston", { id: "401910999", on: true })) && /required/.test(await no("daston", { id: "1 OR 1", on: true })) && /required/.test(await no("daston", { id, on: "yes" })), "only a game on the list, and only on or off");
+
+  /* ---- a change on home reaches the widget ---- */
+  // Home's list is read back as text: every heading, row and word on it has to be in the widget's answer. A new kind of thing on home's row fails here, so it can't be forgotten: add it to `WidgetGame`, and to the widget if it needs a place
+  const text = (h: string) => h.replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  const fresh = (t: Date) => db.prepare("UPDATE kb_report SET value = json_set(value, '$.at', ?, '$.report', ?) WHERE key = 'stars:now'").run(t.toISOString(), t.toISOString());
+  const same = async (what: string, evs: any[], now: Date) => { fresh(now);
+    const f = (async (u: any) => String(u).includes("/scoreboard") ? Response.json({ events: evs }) : new Response("no", { status: 404 })) as typeof fetch, { games } = await slateNow(f, now), today = await todaysPicks(env, games, now, "home"), full = await fullGames(env, games, f, now);
+    const html = gameGroups(games, today, full, "daston").replace(/<template[\s\S]*$/, ""), w = await tonight(env, "daston", f, now), rows = html.split('<div class="ongame').slice(1), ids = rows.map((r) => /href="\/game\/(\d+)"/.exec(r)![1]);
+    ok(ids.join() === w.sections.flatMap((x) => x.ids).join() && ids.length === evs.length, `${what}: the same games in the same order`, [ids, w.sections]);
+    const heads = [...html.matchAll(/<h2 class="gh"[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]), mine = w.sections.map((x) => x.title), k = /data-line/.test(html) ? 1 : 0; ok(mine.every((t) => t) && heads.length === mine.length && heads.slice(k).join() === mine.slice(k).join(), `${what}: the same headings`, [heads, mine]);
+    rows.forEach((r, i) => { const g = w.games.find((x) => x.id === ids[i])!, rec = games.find((x) => x.id === g.id)!, line = text(/<span class="tl">([\s\S]*?)<span class="duo">/.exec(r)![1]);
+      ok(line === [g.state === "pre" ? g.tip : g.clock, g.note, g.tv].filter(Boolean).join(" "), `${what}: the line over ${g.away.name} at ${g.home.name}`, line);
+      let left = text(r.replace(/<h2[\s\S]*$/, "").replace(/<span class="tl">[\s\S]*?<span class="duo">/, "").replace(/<span class="ln">[\s\S]*?<\/span>/, "")); const take = (x: string) => { ok(left.includes(x), `${what}: ${x} is on home`, left); left = left.replace(x, ""); };
+      for (const t of [g.away, g.home]) { take(t.name); if (t.score !== null) take(String(t.score)); for (const m of t.stars) take(m.name + ({ playing: "", out: " out", doubtful: " doubtful" }[m.status] ?? " in doubt")); ok(r.includes(`class="t" style="background:${t.color}"`), `${what}: ${t.name} has home's color`, t.color); }
+      for (const x of [rec.away.record, rec.home.record]) left = left.replace(x, ""); // left out on the widget on purpose: no room for a team's record
+      ok(!/[a-z0-9]/i.test(left.replace(/^[^>]*>/, "").replace(/\b(Daston|Deanna)\b/g, "")), `${what}: nothing on home's row that the widget doesn't get`, left); });
+    return w; };
+  await same("the morning", events.map((e, i) => (i < 3 ? e : ev(e.id, "2026-12-29T02:00Z", T("20", "76ers", "10-20"), T("12", "Clippers", "6-25")))), noon);
+  const live = await same("games on", [ev("401910210", "2026-12-29T03:30Z", T("16", "Timberwolves", "21-12", "31"), T("7", "Nuggets", "20-12", "22"), "in", "4:10 - 2nd"), ...events.slice(1)], new Date(+noon + 36e5)); ok(live.sections.at(-1)!.title === "Finished", "and the finished ones come last", live.sections);
+  await same("the night is over", events.map((e, i) => ev(e.id, e.date, T(["16", "3", "5", "20"][i], ["Timberwolves", "Pelicans", "Cavaliers", "76ers"][i], "1-1", "100"), T(["7", "28", "2", "12"][i], ["Nuggets", "Raptors", "Celtics", "Clippers"][i], "1-1", "90"), "post", "Final")), new Date(+noon + 72e5));
+
+  /* ---- faces ---- */
+  { let drawn = 0; const later = new Date(+noon + 108e5); fresh(later); const px = async () => { drawn++; const o = new Uint8Array(SIDE * SIDE * 4); for (let i = 0; i < SIDE * SIDE; i++) o.set(i < 60 ? [222, 180, 70, 255] : [i % 251, (i * 7) % 253, (i * 13) % 241, 255], i * 4); return o; };
+    await mark(env, "daston", { id: "401910210", on: true }, net, later); const t = await tonight(env, "daston", net, later, px), f = Object.values(t.faces!), first = drawn; ok(!("faces" in (await tonight(env, "daston", net, later))), "faces only when the widget asks");
+    ok(f.length && f.every((x) => /^([0-9a-f]{6}){2,40}\|[0-9a-zA-Z]+$/.test(x) && x.split("|")[1].length === SIDE * SIDE && x.startsWith("deb446") && x.split("|")[1][0] === "0"), "a face is its colors and one letter a point, his team's color first", f[0]?.slice(0, 60));
+    await tonight(env, "daston", net, later, px); ok(drawn === first && first > 0, "each is drawn once", [first, drawn]); ok(!Object.keys((await tonight(env, "daston", net, later, async () => { throw new Error("x"); })).faces!).some((k) => !t.faces![k]), "a drawing that fails breaks nothing");
+    ok(/^<svg [^>]*><rect[^>]*fill="#[0-9a-f]{6}"/.test(faceSvg({ pid: 1, team: "16" })) && pack(new Uint8Array(SIDE * SIDE * 4)).startsWith("000000000000|0"), "the team's color to the corners, and a plain square works"); }
 
   /* ---- whose connection ---- */
   const B = "https://x.test", CB = "https://claude.ai/api/mcp/auth_callback", v = "v".repeat(43), ch = createHash("sha256").update(v).digest("base64url"), form = (o: Record<string, string>, cookie = "") => ({ method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...(cookie ? { cookie } : {}) }, body: new URLSearchParams(o) });
