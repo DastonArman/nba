@@ -16,7 +16,7 @@ import { queryTeam, onOff, ratings, factors } from "../src/teamquery";
 import { DERIVED, SOURCE_METRICS, seedTiers } from "../src/derive";
 
 let fails = 0; const ok = (c: boolean, m: string) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
-const db = makeDb(readFileSync("migrations/0001_init.sql", "utf8"));
+const db = makeDb(readFileSync("migrations/0001_init.sql", "utf8") + readFileSync("migrations/0015_height_and_home.sql", "utf8"));
 const env: any = { DB: db };
 
 // SYNTHETIC shape fixtures (ids/names are placeholders, not real rosters); real payloads get captured from the live probe.

@@ -12,8 +12,8 @@ import type { Env } from "./ingest";
 export type Pot = "home" | "visitor" | "auto";
 /** Dollars. Days and months are New York time. A setting can only lower a limit: `limit_<pot>_day` or `limit_<pot>_month` in jobs_settings. */
 export interface Limit { day: number; month: number }
-/** auto: $90 in December 2026 (raised from $70 on Dec 29, his words: "I'm ok relaxing that"), about $30 from January. */
-export const LIMITS = (month: string): Record<Pot, Limit> => ({ home: { day: 10, month: 30 }, visitor: { day: 5, month: 15 }, auto: { day: 12, month: month <= "2026-12" ? 90 : 30 } });
+/** auto: $90 in December 2026 (raised from $70 on Dec 29, his words: "I'm ok relaxing that"), $45 from January (raised from $30 on Dec 31, his card "Raise to $45"). */
+export const LIMITS = (month: string): Record<Pot, Limit> => ({ home: { day: 10, month: 30 }, visitor: { day: 5, month: 15 }, auto: { day: 12, month: month <= "2026-12" ? 90 : 45 } });
 /** A test copy of the site has its own database, so it gets its own small pots. */
 const COPY_LIMITS: Record<Pot, Limit> = { home: { day: 1, month: 2 }, visitor: { day: 1, month: 2 }, auto: { day: 1, month: 2 } };
 
