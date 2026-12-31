@@ -6,6 +6,7 @@ He asked, Dec 31 2026: "Can you be finding these sorts of things yourself withou
 2. **Look close.** Photograph the page at 390 px and twice the size, look at it whole and then in pieces about half a screen tall, with the questions below in mind.
 3. **Point at the spot.** Each finding says where it is, what a first-time friend would take wrong, and the fix. Look at that spot again before writing it down. Nothing wrong is a fine answer: don't invent problems, and white space is not one.
 4. **Use someone who didn't make it, before every mock, picture or card he gets.** A fresh reader gets only the pictures and the question "what is wrong here?", never "which is best?" and never the maker's reasons. Tried Dec 31 2026 on the five pictures he had just complained about, his words left out: each of four fresh readers found four of his five complaints (the fifth, the cramped "End" line, none did; the ruler does). The page before tip had passed a reader who was asked to compare.
+   Which model reads matters little: the same night Fable and Opus each looked at 83 pictures and found about the same number of real flaws, half of them the same, so two readers find more than one better one.
 
 ## The questions, each from something he had to point out
 
@@ -17,6 +18,7 @@ He asked, Dec 31 2026: "Can you be finding these sorts of things yourself withou
 **Does what you see match what it says?**
 - Is the bigger, bolder, longer or more colored thing really the more important one? Does an area's size match the number written on it?
 - Do two parts of the page say different things, or the same thing twice?
+- Does the same team or person go by two names on one page (San Antonio and Spurs)?
 - Is something listed as normal that a fan would call news, or the other way round?
 
 **Can a friend read it cold?**
