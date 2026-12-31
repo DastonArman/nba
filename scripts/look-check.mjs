@@ -20,6 +20,7 @@ const find = () => {
   const box = (n, end) => { const g = document.createRange(), t = n.textContent, a = t.search(/\S/), z = t.trimEnd().length; g.setStart(n, end ? z - 1 : a); g.setEnd(n, end ? z : a + 1); return g.getBoundingClientRect(); };
   for (let i = 1; i < bits.length; i++) {
     const a = bits[i - 1], b = bits[i], A = S(a.e), B = S(b.e); if (a.b !== b.b && a.b.parentElement !== b.b.parentElement) continue; if (a.e === b.e || (a.e.closest("button") && b.e.closest("button"))) continue; // headings that sort stand over columns
+    if (/^\s*#?[\d.%]+\s*$/.test(a.t) && /^\s*#?[\d.%]+\s*$/.test(b.t)) continue; // two columns of numbers
     const p = box(a.n, true), q = box(b.n, false), size = parseFloat(A.fontSize), gap = q.left - p.right; const word = size * 0.36, nested = a.e.contains(b.e) || b.e.contains(a.e); if (Math.abs(p.bottom - q.bottom) > 2 || gap < (nested ? word : 1) || gap >= size * 0.75) continue;
     if (A.fontSize === B.fontSize && A.fontWeight === B.fontWeight && A.color === B.color && !/[.,:;·•|/(+–-]\s*$/.test(a.t) && !/^\s*[.,:;·•|/)–-]/.test(b.t) && ![A, B].some((x) => x.backgroundColor !== "rgba(0, 0, 0, 0)")) say("two facts run together", `${a.t.trim()}][${b.t.trim()}`);
   }
@@ -53,7 +54,7 @@ const find = () => {
   // 5. how it is typed. Other people's own words are left as they wrote them
   const OK = /^(EPM|DARKO|ESPN|EST|NBA|WNBA|NCAA|MVP|DPOY|ABC|NBC|TNT|MSG|USA|SNY|OPOY|USC|UCLA|LSU|UNLV|HTML|JSON|ROOKIE|IOS|YES|FAQ)s?$/;
   for (const { e, t } of bits) {
-    if (e.closest(QUOTED)) continue; if (/\w'\w|\w'\s|\s'\w|"/.test(t)) say("straight quote mark", t); if (/\s[–—-]\s|—/.test(t)) say("a dash", t); if (/\bundefined\b|\bNaN\b|\[object|\bnull\b|\d{4}-\d\d-\d\d|\d\.\d{4}/.test(t)) say("raw data", t);
+    if (e.closest(QUOTED)) continue; if (/\w'\w|\w'\s|\s'\w|"/.test(t.replace(/\b[A-Z][a-z]*'[A-Z]/g, ""))) say("straight quote mark", t); if (/\s[–—-]\s|—/.test(t)) say("a dash", t); if (/\bundefined\b|\bNaN\b|\[object|\bnull\b|\d{4}-\d\d-\d\d|\d\.\d{4}/.test(t)) say("raw data", t);
     const big = (t.match(/\b[A-Z]{4,}\b/g) ?? []).filter((w) => !OK.test(w)); if (big.length || (S(e).textTransform === "uppercase" && /[a-z]{4}/i.test(t))) say("all capitals", t);
   }
   // 6. gray too light to read, and a picture that didn't come
@@ -65,7 +66,7 @@ const find = () => {
 
 /** The pages of the real site worth measuring: the fixed ones, two finished games, and the teams and players a visitor meets first. */
 async function livePages() {
-  const c = await browser.newContext({ viewport: { width: 390, height: 844 } }); await c.addCookies([{ name: "seen", value: "1", url: SITE }]); const p = await c.newPage(), hrefs = async (path, css) => { const r = await p.goto(SITE + path); if (!r?.ok()) throw new Error(`${path} answered ${r?.status()}`); return p.evaluate((q) => [...new Set([...document.querySelectorAll(q)].map((a) => a.getAttribute("href")))], css); };
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 } }); await c.addCookies([{ name: "seen", value: "1", url: SITE }]); const p = await c.newPage(), hrefs = async (path, css) => { await p.waitForTimeout(2000); const r = await p.goto(SITE + path); if (!r?.ok()) throw new Error(`${path} answered ${r?.status()}`); return p.evaluate((q) => [...new Set([...document.querySelectorAll(q)].map((a) => a.getAttribute("href")))], css); };
   await hrefs("/", "a"); const over = await p.evaluate(() => [...document.querySelectorAll(".ongame")].filter((e) => /^\s*Final/.test(e.innerText)).map((e) => e.querySelector('a[href^="/game/"]')?.getAttribute("href")).filter(Boolean));
   const men = await hrefs("/stats/players", 'a[href^="/player/"]'), teams = await hrefs("/stats/teams", 'a[href^="/team/"]'); await c.close();
   const l = ["/", "/news", "/news/happened", "/news/hurt", "/news/said", "/hurt", "/brief", "/stats", "/stats/teams", "/stats/players", "/stats/with", "/stats/changed", "/stats/rim", "/stats/awards", "/ask", ...over.slice(0, 2), ...men.slice(0, 4), ...teams.filter((_, i) => i % 8 === 0)];
@@ -78,10 +79,11 @@ const WAITING = [
 const args = process.argv.slice(2), self = args[0] === "--self", pages = self ? [fileURLToPath(new URL("fixtures/look.html", import.meta.url))] : args;
 if (!pages.length && args[0] !== "--live") { console.log("Give it a page."); process.exit(2); }
 const live = args[0] === "--live", SITE = "https://dastonarman.com";
-const browser = await launch(), WIDTHS = self ? [390] : [390, 375], left = [], cookies = live ? [{ name: "seen", value: "1", url: SITE }] : [], next = (live ? await livePages() : pages).flatMap((p) => WIDTHS.map((w) => [p, w]));
-await Promise.all([0, 1, 2, 3].map(async () => {
+const browser = await launch(), WIDTHS = self || live ? [390] : [390, 375], left = [], cookies = live ? [{ name: "seen", value: "1", url: SITE }] : [], next = (live ? await livePages() : pages).flatMap((p) => WIDTHS.map((w) => [p, w]));
+// the real site bans a visitor who opens too much at once (Dec 31 2026: this check was one), so there one page at a time, a few seconds apart
+await Promise.all((live ? [0] : [0, 1, 2, 3]).map(async () => {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 } }); if (live) await c.addCookies(cookies); const page = await c.newPage();
-  for (let j; (j = next.shift()); ) { const [p, width] = j; await page.setViewportSize({ width, height: 844 }); await open(page, /^https?:/.test(p) ? p : pathToFileURL(p).href); for (const h of await page.evaluate(find)) left.push({ page: live ? p.slice(SITE.length) || "/" : p.split("/").pop(), width, h }); }
+  for (let j; (j = next.shift()); ) { const [p, width] = j; await page.setViewportSize({ width, height: 844 }); if (live) await page.waitForTimeout(4000); const answer = await open(page, /^https?:/.test(p) ? p : pathToFileURL(p).href); if (live && !answer?.ok()) { console.log(`NOT CHECKED: ${p.slice(SITE.length)} answered ${answer?.status()}`); continue; } for (const h of await page.evaluate(find)) left.push({ page: live ? p.slice(SITE.length) || "/" : p.split("/").pop(), width, h }); }
 }));
 await browser.close();
 const by = new Map(), waits = WAITING.map(() => 0); for (const x of left) { const wait = self ? -1 : WAITING.findIndex(([p, k]) => p.test(x.page) && k.test(x.h)); if (wait >= 0) { waits[wait]++; continue; } const k = `${x.page}: ${x.h}`; by.set(k, [...(by.get(k) ?? []), x.width]); }
