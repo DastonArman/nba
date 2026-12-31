@@ -31,7 +31,7 @@ import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
 import { EDGE_CSS } from "./charts";
 import { placeSheet, seasonPlaces } from "./gamesheet";
-import { BEFORE_CSS, beforeTip, pidsFor, readTired } from "./gamebefore";
+import { BEFORE_CSS, beforeTip, menFor, pidsFor, readTired } from "./gamebefore";
 import { todaysStars } from "./stars";
 import { readPeople } from "./statspage";
 import { teamsTab, TEAMS_CSS } from "./gameteams";
@@ -692,8 +692,8 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
     } else if (st?.status === "failed" && g.state !== "post") note = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
     if (before) {
       const p = has ? readParts(has, g, opts.visitor, costs, !!plan, hurt) : null;
-      const [seats, margin, b2b, stars, people, pids, out] = await Promise.all([places, saved, tired, stars0, people0, faces, p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
-      const game = beforeTip(g, { margin: margin ?? null, b2b: b2b ?? null, asks: (await asks) ?? null, pids: pids ?? {}, stars: stars?.teams ?? null, best: people?.best ?? [], now: teams ?? null, tap: hurt, said: /^.+?[.!?](?=\s+[A-Z]|$)/s.exec(p?.verdict ?? "")?.[0] }, `${p?.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${plan}${p?.watch ?? ""}${p?.foot ?? ""}`);
+      const [seats, margin, b2b, stars, people, pids, both, out] = await Promise.all([places, saved, tired, stars0, people0, faces, menFor(env, [g.away.id, g.home.id], seasonOf(now)).catch(caught("game page men")), p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
+      const game = beforeTip(g, { margin: margin ?? null, b2b: b2b ?? null, asks: (await asks) ?? null, pids: pids ?? {}, stars: stars?.teams ?? null, best: people?.best ?? [], now: teams ?? null, men: both ?? null, tap: hurt, said: /^.+?[.!?](?=\s+[A-Z]|$)/s.exec(p?.verdict ?? "")?.[0] }, `${p?.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${plan}${p?.watch ?? ""}${p?.foot ?? ""}`);
       return { g, html: renderGame(g, { game, teams: placeSheet(g, seats ?? null) + (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
     return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + (note === WRITING ? `<div class="src">${WRITING}</div>` : note), (await norms) ?? null, await men(g), (await looked)?.get(id)?.margin) };
