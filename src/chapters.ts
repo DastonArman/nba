@@ -21,7 +21,7 @@ import { knownMen, seasonGames, worth } from "./teamrating";
 
 const KEY = "chapters:latest";
 /** Raise when a rule, a word or what is saved changes. */
-export const CHAPTERS_V = 1;
+export const CHAPTERS_V = 2;
 const OUT = 6, RUN = 7, LEAST = 4, REST = 6, BIG = 1.5, /** his part of a deal that is worth a face */ FACE = 0.3, COURT = 2;
 
 /** One finished game. `men`: ESPN id, side, minutes, points. `d` = the margin when it was decided, `luck` = without shooting luck; home minus away, both. */
@@ -136,7 +136,7 @@ const level = (place: number) => (place <= 5 ? "like a top 5 team" : place <= 10
 const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}` : l[0] ?? "");
 
 /** What came after a streak, from the record alone: "since the seven game winning streak" said nothing about the games in it (his recording, Dec 31 2026). */
-const since = (won: boolean, pct: number, now: boolean) => (won ? (pct >= 0.6 ? (now ? "Still winning" : "Kept winning") : pct >= 0.45 ? "Up and down" : "Cooled off") : pct <= 0.35 ? (now ? "Still losing" : "Kept losing") : pct >= 0.5 ? "Winning again" : "Winning more");
+const since = (won: boolean, pct: number, now: boolean) => (won ? (pct >= 0.6 ? (now ? "Still winning" : "Kept winning") : pct >= 0.45 ? "Up and down" : "Losing more") : pct <= 0.35 ? (now ? "Still losing" : "Kept losing") : pct >= 0.5 ? "Winning again" : "Winning more");
 
 /** One team's season, told. */
 export function tell(d: Input, team: { id: string; abbr: string; name: string }, all: Map<string, G[]>, where: Where, swing: number | null): TeamSeason | null {
