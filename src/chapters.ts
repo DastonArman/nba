@@ -222,7 +222,8 @@ export async function chaptersTick(env: Env, now = new Date()): Promise<"" | "bu
   await env.DB.prepare("INSERT OR REPLACE INTO kb_report (key, value) VALUES (?, ?)").bind(KEY, JSON.stringify({ v: CHAPTERS_V, sig, season, through: done[0].night, stars: kept, ...chaptersOf(input) } satisfies Chapters)).run(); return "built";
 }
 const read = async <T>(env: Env, path: string, now: Date): Promise<{ through: string; x: T } | null> => {
-  const r = await env.DB.prepare("SELECT json_extract(value,'$.season') season, json_extract(value,'$.v') v, json_extract(value,'$.through') through, json_extract(value, ?2) x FROM kb_report WHERE key = ?1").bind(KEY, path).first<{ season: string; v: number; through: string; x: string | null }>();
+  const get = () => env.DB.prepare("SELECT json_extract(value,'$.season') season, json_extract(value,'$.v') v, json_extract(value,'$.through') through, json_extract(value, ?2) x FROM kb_report WHERE key = ?1").bind(KEY, path).first<{ season: string; v: number; through: string; x: string | null }>();
+  let r = await get(); if (!r && env.TEST_COPY === "1" && (await chaptersTick(env, new Date(Math.floor(+now / 3600_000) * 3600_000 + 23 * 60_000)))) r = await get(); // no cron runs in a test copy (docs/test-copies.md)
   return r?.x && r.season === seasonOf(now) && r.v <= CHAPTERS_V ? { through: r.through, x: JSON.parse(r.x) } : null;
 };
 export const readSeason = async (env: Env, abbr: string, now = new Date()): Promise<TeamSeason | null> => (/^[A-Z]{2,4}$/.test(abbr) ? (await read<TeamSeason>(env, `$.teams.${abbr}`, now))?.x ?? null : null);
