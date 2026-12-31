@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const { build } = createRequire(import.meta.url)("esbuild");
 
 const root = fileURLToPath(new URL("..", import.meta.url)), D = process.argv[2] ?? "/tmp/tap-pages";
-const MAKERS = [["tap-pages", D], ["news-test", "--html", `${D}/news.html`], ["hurtlist-test", "--html", `${D}/hurt.html`], ["rankings-test", "--html", `${D}/stats.html`], ["awards-test", "--html", D], ["charts-test", "--html", `${D}/charts.html`], ["pages-test", "--html", D], ["transcript-test", "--html", D], ["breaks-test", "--html", D], ["changed-test", "--html", D], ["rim-test", "--html", D], ["offline-print", D]];
+const MAKERS = [["tap-pages", D], ["news-test", "--html", `${D}/news.html`], ["hurtlist-test", "--html", `${D}/hurt.html`], ["rankings-test", "--html", `${D}/stats.html`], ["awards-test", "--html", D], ["charts-test", "--html", `${D}/charts.html`], ["pages-test", "--html", D], ["transcript-test", "--html", D], ["breaks-test", "--html", D], ["changed-test", "--html", D], ["rim-test", "--html", D], ["young-test", "--html", D], ["offline-print", D]];
 const still = `if(process.env.DRAW_NOW){const R=Date,N=+process.env.DRAW_NOW;globalThis.Date=class extends R{constructor(...a){a.length?super(...a):super(N)}static now(){return N}}}`;
 
 rmSync(D, { recursive: true, force: true }); mkdirSync(D, { recursive: true });

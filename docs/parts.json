@@ -1704,6 +1704,38 @@
    ]
   },
   {
+   "id": "young",
+   "name": "Next stars",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/next"
+   ],
+   "files": [
+    "src/young.ts",
+    "src/youngpage.ts"
+   ],
+   "tests": [
+    "scripts/young-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 31: rises and drops ran on every real game through Dec 30; what luck does was measured on 64 young regulars. The prompt was tried on real takes for 45 men with Claude in the model's place: 44 passed the check. Drawn at 390 and 320 px; two fresh readers on the mocks.",
+   "estimates": [
+    {
+     "what": "The order is ours: 0.7 experts' ceiling as a model reads it, 0.3 EPM for his age. The weights were chosen, not tested.",
+     "since": "2026-12-31"
+    }
+   ],
+   "next": "Read the first words GPT-6.1 Terra writes beside the takes they came from, and what the week cost.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "Although I also wanna include rookies even if they over 23 like Yaxel haha",
+     "about": "the card on older rookies"
+    }
+   ]
+  },
+  {
    "id": "changed",
    "name": "Changed most since last season",
    "kind": "page",

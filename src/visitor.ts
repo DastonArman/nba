@@ -28,6 +28,7 @@ import { pairPage } from "./pairpage";
 import { withPage } from "./withpage";
 import { rimPage } from "./rimpage";
 import { changedPage } from "./changedpage";
+import { youngPage } from "./youngpage";
 import { teamPage } from "./teampage";
 import { friendAnswers } from "./friendask";
 import { readWelcome, sawWelcome, withWelcome } from "./welcome";
@@ -226,6 +227,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   if (path === "/stats/with") return asVisitor(await withPage(env));
   if (path === "/stats/rim") return asVisitor(await rimPage(env));
   if (path === "/stats/changed") return asVisitor(await changedPage(env));
+  if (path === "/stats/next") return asVisitor(await youngPage(env));
   if (path === "/with") return Response.redirect(new URL("/stats/with", url).href, 302);
   if (path === "/news") return asVisitor(await newsPage(env, true));
   const np = partOf(path); if (np) return asVisitor(await newsPage(env, true, np));
