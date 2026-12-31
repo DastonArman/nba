@@ -1,17 +1,14 @@
 /**
- * The table a game's page opens with before tip: each team's places out of 30 this season, and who is out. Once a game starts it leaves: the lead and the reasons (src/gamereasons.ts) are the Game tab then, and the numbers are on
+ * Each team's places out of 30 this season, on top of the Teams tab before tip (src/gamebefore.ts opens the Game tab since Dec 30 2026). Once a game starts it leaves: the lead and the reasons (src/gamereasons.ts) are the Game tab then, and the numbers are on
  * Teams and Players (his pick "1. Faces", Dec 29 2026; his words: "I like the main team page as the synthesized info and then other tabs for when you want more intentional look"). The three tabs are his pick "3. Both", the same day.
- * PLACES NEVER MOVE: the headline has a fixed space, its text gets smaller before the space grows, and the rows never change order. Left is the visitor and right is home, like the score above.
+ * PLACES NEVER MOVE: once a game starts the headline has a fixed space, its text gets smaller before the space grows, and the rows never change order. Left is the visitor and right is home, like the score above.
  * Nothing here is worked out twice: what a team did in a game is `gameNumbers`, used by the comparison on the Teams tab and by the reasons, and places are `teamNumbers`'.
  */
 import { placeMark } from "./charts";
 import type { Env } from "./ingest";
-import { SMALL } from "./injurycost";
 import type { LiveGame, PlayerLine, TeamLine } from "./live";
 import { usual, type NormKey, type Norms } from "./norms";
-import { shortNames } from "./shortnames";
 import { TEAM, nameTap, type Named } from "./statnames";
-import type { TeamsNow } from "./teamsnow";
 import { esc } from "./ui";
 import { placeOf, teamNumbers, type Counts, type TeamNums } from "../stats/src/teamnums";
 
@@ -38,11 +35,8 @@ export async function seasonPlaces(env: Env, season: string): Promise<Map<string
   const N = new Map<string, TeamNums>([...own].flatMap(([k, v]) => (opp.has(k) ? [[k, teamNumbers(v, opp.get(k)!)] as const] : []))), all = [...N.values()];
   return N.size === 30 ? new Map([...N].map(([k, n]) => [k, Object.fromEntries(PLACES.map((p) => [p, placeOf(all, n, p)])) as Places])) : null;
 }
-const IN_DOUBT: Record<string, string> = { doubtful: "doubtful", questionable: "questionable", unclear: "no word yet" };
-/** Before tip. The last row is who is missing, the men who matter most first; what each one costs is on the Players tab. */
-export function placeSheet(g: Pick<LiveGame, "home" | "away">, p: Map<string, Places> | null, now: TeamsNow | null): string {
-  const a = p?.get(g.away.abbr), h = p?.get(g.home.abbr), rows = a && h ? PLACES.map((k) => line(cell(placeMark(a[k])), nameTap(TEAM[k]), cell(placeMark(h[k])), " data-row")) : [];
-  const t = (["away", "home"] as const).map((s) => now?.teams.find((x) => x.abbr === g[s].abbr));
-  if (t[0] && t[1]) { const said = shortNames(t.flatMap((x) => x!.men.map((m) => m.name))); const who = (x: (typeof t)[number]) => { const l = x!.men.filter((m) => m.cost >= SMALL), more = l.length - 3; return cell(l.slice(0, 3).map((m) => `<span>${esc(said.get(m.name) ?? m.name)}${IN_DOUBT[m.avail] ? `<small>${IN_DOUBT[m.avail]}</small>` : ""}</span>`).join("") + (more > 0 ? `<small>and ${more} more</small>` : "") || "–"); }; rows.push(line(who(t[0]), "Out", who(t[1]), ' class="nm"')); }
-  return rows.length ? `${a && h ? `<p class="cap">Places out of 30, this season</p>` : ""}${draw(rows)}` : "";
+/** Before tip, on top of the Teams tab. The places are the season's with everyone who played, and the caption says so: what tonight's men can do is on the Game tab (src/gamebefore.ts). */
+export function placeSheet(g: Pick<LiveGame, "home" | "away">, p: Map<string, Places> | null): string {
+  const a = p?.get(g.away.abbr), h = p?.get(g.home.abbr); if (!a || !h) return "";
+  return `<p class="cap">Places out of 30, whole season</p>${draw(PLACES.map((k) => line(cell(placeMark(a[k])), nameTap(TEAM[k]), cell(placeMark(h[k])), " data-row")))}`;
 }

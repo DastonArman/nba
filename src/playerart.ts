@@ -8,6 +8,7 @@
  */
 import { onWhite } from "./gameline";
 import { ART } from "./playerart.data";
+import { FACING } from "./playerfacing.data";
 
 /** Raise it when a picture changes, then run the script: phones keep each one for a year. The files are in public/f and Cloudflare serves them itself, without this Worker and without a login: they say nothing about who is looking. */
 const ART_V = 2;
@@ -60,3 +61,5 @@ export const cutout = (p: { pid: number | null | undefined }, jersey: string, si
 /** The same picture drawn large, with nothing behind it: it stands on the block of color. `gray`: he is hurt (his pick over a faded one). "" when he has none. */
 export const standing = (pid: number | null | undefined, jersey: string, size: number, gray = false): string =>
   hasPoster(pid) ? `<svg class="st${gray ? " hurt" : ""}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${drawn(pid!, jersey, true)}</svg>` : "";
+/** Which way his drawing looks. An empty jersey looks nowhere. */
+export const looks = (pid: number | null | undefined): "left" | "right" | null => (!hasPoster(pid) || !FACING[pid!] ? null : FACING[pid!] > 0 ? "right" : "left");

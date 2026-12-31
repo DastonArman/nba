@@ -93,10 +93,14 @@ export function answerOf(a: Ask, g: G): Answer {
   return f < 0.25 ? { ...soon, text } : { word: Math.abs(d) <= c.even ? "About the same" : say(d >= c.gap, d > 0).replace("Not yet", "Not so far"), soft: false, text };
 }
 
-/** The part of the game page. `out` = who is out on the newest list: a question the news has overtaken is left out. */
-export function planHtml(asks: Ask[] | null | undefined, g: G, out: { name: string; avail: string }[] = []): string {
+/** The questions the news hasn't overtaken: `out` = who is out on the newest list. */
+export function stillAsked(asks: Ask[] | null | undefined, out: { name: string; avail: string }[] = []): Ask[] {
   const gone = (n: string) => out.some((o) => o.name === n && (o.avail === "out" || o.avail === "doubtful"));
-  const live = (asks ?? []).filter((a) => a.k !== "men" || !out.length || (gone(a.out.name) && !a.men.some((m) => gone(m.name)))); if (!live.length) return "";
+  return (asks ?? []).filter((a) => a.k !== "men" || !out.length || (gone(a.out.name) && !a.men.some((m) => gone(m.name))));
+}
+/** The part of the game page: before tip in the full preview (src/gamebefore.ts), where the ones that are reasons say so in their rows; after it one row that opens. */
+export function planHtml(asks: Ask[] | null | undefined, g: G, out: { name: string; avail: string }[] = []): string {
+  const live = stillAsked(asks, out); if (!live.length) return "";
   const called = allNames(live), pre = g.state === "pre", n = live.length;
   // once a game starts the questions are one row that opens (his pick, Dec 29 2026): what turned out to matter is among the reasons already
   if (!pre) return opens("hr fold", "What we asked before tip", "What we asked before tip", `<section class="gp">${live.map((a) => { const r = answerOf(a, g); return `<div class="qa"><p>${esc(questionOf(a, g, called))}</p><div${r.soft ? ' class="so"' : ""}><strong>${r.word}</strong>${r.text ? `<small>${esc(r.text)}</small>` : ""}</div></div>`; }).join("")}</section>`);

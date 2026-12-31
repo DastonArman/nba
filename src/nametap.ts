@@ -38,6 +38,8 @@ const espnOf = (pid: number | null | undefined) => (pid == null ? undefined : li
 export const manPage = (pid: number | null | undefined, label: string): string => { const id = espnOf(pid); return id ? `<a class="toman" href="${playerHref(id)}">${label}</a>` : label; };
 /** His picture inside a button or a link: a tap on it opens his page, the rest of the row does what it did (`data-man`, src/app.ts and the card in src/ui.ts). A link can't sit in there, so give the card behind such a row a button to his page. */
 export const goFace = (pid: number | null | undefined, svg: string): string => { const id = espnOf(pid); return id ? svg.replace(/^<svg /, `<svg data-man="${playerHref(id)}" `) : svg; };
+/** One man for `pageButtons`, by player_id: a list of one, or of none when he has no page. */
+export const manOf = (pid: number | null | undefined): { id: string; name: string }[] => { const id = espnOf(pid); return id ? [{ id, name: list!.name.get(id)! }] : []; };
 /** The buttons to their pages at the end of a card, by ESPN id. */
 export const pageButtons = (men: { id: string; name: string }[]): string => (men.length ? `<div class="na">${men.map((m) => `<a class="btn ghost" href="${playerHref(m.id)}">${esc(m.name)}’s page</a>`).join("")}</div>` : "");
 
