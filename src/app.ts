@@ -36,7 +36,7 @@ export const CLOCK = `<div id="clock" aria-hidden="true"></div><div id="over" ar
 export const topColor = (color: string, when = "") => `${when}#clock,${when}#over{background:${color}}${when}#clock:after{display:none}@media(display-mode:standalone) and (max-width:640px){${when}#over{display:block}${when}main{background:var(--bg)}}@view-transition{navigation:none}`;
 /**
  * A row looks pressed only after a tenth of a second, or every scroll that starts on one blinks (his recording, Dec 29 2026). A slow scroll, or a thumb that rests first, still blinked
- * (his recording, Dec 30), so once the finger moves nothing looks pressed until the next touch (`.moving` on the page, set below). What was tapped stays pressed by `.going`.
+ * (his recording, Dec 30), so once the finger moves nothing looks pressed until the next touch (`.moving` on the page, set below). What was tapped stays pressed by `.going` until its page is there, a quarter of a second at most: see `go`.
  */
 export const APP_CSS = `main:focus{outline:0}#nosig{margin:0 -18px 14px;padding:10px 18px;background:var(--pale);font-size:16px}#nosig:has(+#live .gm){margin-bottom:0}#nosig+#live .gm>:is(.hdr,.sc){margin-top:0}.nav{view-transition-name:nav}.tabs a,.back{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tabs a:active,.back:active{opacity:.5}main a.going{opacity:.55}html.moving main :is(a,button,.hasgo):is(:active,:has(:active)):not(.going){opacity:1!important;transition:none!important}:is(main a:not(.back),main button):active{transition:opacity 0s .1s,background-color 0s .1s}
 #clock{position:fixed;z-index:3;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg)}@media(display-mode:standalone){#clock{height:calc(env(safe-area-inset-top) + 12px)}@supports(animation-timeline:scroll()){#clock:after{content:"";position:absolute;left:0;right:0;top:100%;height:1px;background:var(--line);pointer-events:none;animation:soft linear both;animation-timeline:scroll(root);animation-range:0 16px}}}@keyframes soft{from{opacity:0}}#over{display:none;position:fixed;z-index:-1;top:0;left:0;right:0;height:50vh}
@@ -92,9 +92,11 @@ if(o.quiet&&r.saved)return line(cur.main,r.saved);// still no signal: what is on
 if(o.still){while(n===seq&&(Date.now()-moved<1200||D.querySelector("dialog[open]")||cur.main.contains(D.activeElement)&&D.activeElement.matches("input,textarea")))await new Promise(k=>setTimeout(k,300));if(n!==seq)return;const l=cur.main.querySelector("#nosig");o.y=Math.max(0,scrollY-(l?l.offsetHeight+14:0))}
 if(!r.ok)return full();const d=new DOMParser().parseFromString(r.html,"text/html");if(!d.querySelector(".nav")||d.querySelector("meta[name=build]")?.content!==mine)return full();
 const v=built(d,u,r);
-// The phone keeps a picture of the page being left, for the swipe back, and takes it of what was last drawn: a row un-pressed in the same moment was still gray in it
-// (his recording, Dec 31 2026). So the row lets go first, the phone draws that, and then the page changes: a frame or two, 80 ms at most
-const g=o.how==="push"&&cur.main.querySelector(".going");if(g){g.classList.remove("going");await new Promise(k=>{requestAnimationFrame(()=>requestAnimationFrame(k));setTimeout(k,80)});if(n!==seq)return}
+// The phone keeps a picture of the page being left, for the swipe back, and takes it of what it last put on the screen. A row still pressed then, or let go
+// only a frame or two before, was gray in it for half a second after coming back (his recordings, Dec 31 2026). So a row lets go a quarter of a second after
+// the tap at the latest, when the line on top takes over (open, below), and a page never changes sooner than 70 ms after it let go: only a page that is there
+// within a third of a second of the tap waits, and no longer than that
+if(o.how==="push"&&o.tap){const g=cur.main.querySelector(".going");if(g)g.classList.remove("going");const left=(g?performance.now():o.tap+250)+70-performance.now();if(left>0){await new Promise(k=>setTimeout(k,left));if(n!==seq)return}}
 show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
 // No signal (src/offline.ts): the line over a page that is older than it looks, put there or, with no time, taken away. What is being read stays where it is
 let moved=0;const line=(m,at)=>{const l=m.querySelector("#nosig");if(!at===!l)return;const here=m===cur.main&&scrollY>0,k=l?l.nextElementSibling:m.firstElementChild,y=here?k.getBoundingClientRect().top:0;if(l)l.remove();else{const e=D.createElement("p");e.id="nosig";e.setAttribute("role","status");e.textContent=seenAt(cur.url,at);m.prepend(e)}
@@ -107,8 +109,8 @@ const tab=u=>kept.findLast(v=>v.url===u&&v!==cur&&KEEP[u]&&Date.now()-v.left<KEE
 const ahead=()=>{if(!D.hidden&&navigator.onLine!==false)for(const u of ${JSON.stringify(AHEAD)}){if(cur.url===u||tab(u)||ready[u]&&Date.now()<ready[u].till)continue;const p=get(u);p.catch(()=>{});ready[u]={till:Date.now()+KEEP[u]*6e4,p}}};if(bar)addEventListener("load",()=>setTimeout(ahead,1500));
 // going to a place: a tab comes back the way it was left, everything else is fetched
 const open=(href,dir,a)=>{const u=new URL(href,location.href),url=at(u);if(url===cur.url)return go(u,{how:"replace",fresh:true});const v=!u.hash&&tab(url);if(v){++seq;if(ctrl)ctrl.abort();ui.on(false);const old=Date.now()-v.left>KEEP[url]*6e4;show(v,{how:"push",dir});v.main.dispatchEvent(new Event("opened"));/* a search box empties: src/listfind.ts, and so does Ask: src/chatui.ts */wait.turn();if(old)go(url,{how:"replace",fresh:true,quiet:true,still:true});return}// what was tapped stays pressed until its page is there
-if(a)a.classList.add("going");// from the tap until the page is drawn; not counted when the app was put away in between, or when there was no signal
-go(u,{how:"push",dir,tap:performance.now(),away}).finally(()=>{if(a)setTimeout(()=>a.classList.remove("going"),300)})};
+if(a){a.classList.add("going");setTimeout(()=>a.classList.remove("going"),250)}// until its page is there, a quarter of a second at most: then the line on top says it is on its way; tap: not counted when the app was put away in between, or when there was no signal
+go(u,{how:"push",dir,tap:performance.now(),away})};
 const linkOf=e=>{const a=e.target.closest?.("a[href]");if(!a||a.target||a.hasAttribute("download")||a.origin!==location.origin||!INSIDE.test(a.pathname))return null;return a};
 const inBar=a=>a.closest(".nav")||a.classList.contains("back");
 // "auto", though the scrolling is done here: with "manual" an iPhone shows a white page under a swipe back whenever the two pages are scrolled differently (WebKit's ViewGestureControllerIOS drops its picture of the page)
