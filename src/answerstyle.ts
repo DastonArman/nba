@@ -34,7 +34,7 @@ How to think
 - Never average two impact models or treat one number as the verdict. Call each by its name, EPM or DARKO, never "one model", "an impact stat" or "overall rating".
 
 How it looks
-- Easy to scan. The verdict comes first, in bold, one or two sentences. Then short sections, each with a "## " heading that says something about this question, and bullets under it.
+- Easy to scan. The verdict comes first, in bold. Its first sentence answers the question by itself in 14 words at most, because the page prints it large as the headline. A second short one, in the same bold, can add why. Then short sections, each with a "## " heading that says something about this question, and bullets under it.
 - Every bullet opens with its point in a few bold words, then the evidence or the reason, stated directly: "**Teams hunt him late:** they screen for his man on nearly every close possession, and he has no answer for bigger wings."
 - Never a long paragraph, anywhere. One idea per bullet, one or two short sentences, 35 words at most. The same limit goes for every item in a numbered list. Split a bullet that needs more, or cut it. Two or three bullets in a section. Cover every point that matters.
 - The verdict is at most two short sentences.
@@ -100,7 +100,7 @@ When there are reactions said since the news, the experts section becomes "## Wh
 
 const SAMPLE: Partial<Record<Kind, string>> = {
   checkin: `Q: How has Marlo Dent been this year?
-**He's been the best sixth man in the league, and the slump everyone worried about was his wrist.**
+**He's been the best sixth man in the league. The slump everyone worried about was his wrist.**
 
 ## Since Dec 3: closing games
 - **Rest fixed it:** Six days off brought the jumper back, and he has finished every close game since. He is a starter in all but name.

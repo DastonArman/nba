@@ -17,7 +17,7 @@ import type { Env } from "./ingest";
 import type { LiveGame, TeamLine } from "./live";
 import { nick } from "./rows";
 import { nameTap } from "./statnames";
-import { esc } from "./ui";
+import { esc, tapNote } from "./ui";
 
 const BREAK_S = 8, PUTBACK_S = 3;
 export const KINDS = ["half", "fast", "put"] as const;
@@ -130,7 +130,7 @@ export function matchup(g: Pick<LiveGame, "home" | "away">, b: SeasonBreaks | nu
   const part = (a: "home" | "away", d: "home" | "away") => { const A = b.teams[g[a].abbr], D = b.teams[g[d].abbr], an = esc(nick(g[a])), dn = esc(nick(g[d]));
     return `<div class="sec">When the ${an} have the ball</div><table class="mu"><tr><td></td><th scope="col">${an} scoring</th><th scope="col">${dn} stopping it</th></tr>${(["half", "fast"] as const).map((k) => `<tr><th scope="row">${NAMES[k]}</th><td>${placeMark(A[k].off)}</td><td>${placeMark(D[k].def)}</td></tr>`).join("")}</table>`; };
   const day = new Date(`${b.through}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  return `${part("away", "home")}${part("home", "away")}<p class="src">#1 is the best of 30 teams. A fast break is a chance taken within eight seconds of a steal or a defensive rebound. Games through ${day}.</p>`;
+  return `${part("away", "home")}${part("home", "away")}${tapNote("#1 is the best of 30 teams", "How to read this", `A fast break is a chance taken within eight seconds of a steal or a defensive rebound. The places count this season’s games through ${day}.`)}`;
 }
 /** `.pl` is also a row of a player on this page, so the mark is set back to itself here. */
 export const BREAKS_CSS = `.mu{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16px}.mu tr{display:table-row}.mu th,.mu td{display:table-cell;border:0;border-top:1px solid var(--line);height:46px;padding:0;font-size:16px;font-weight:400;color:var(--fg);text-align:left;vertical-align:middle}.mu tr:first-child>*{border:0;height:auto;padding:0 4px 8px;font-size:14px;line-height:1.25;color:var(--mut);vertical-align:bottom}.mu tr>:not(:first-child){text-align:center;width:33%}

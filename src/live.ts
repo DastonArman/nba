@@ -569,7 +569,9 @@ const ages=()=>document.querySelectorAll(".ago").forEach(s=>{const d=Math.round(
 every(tick,20000);every(ages,5000);ages();motion.pull(el.closest("main"),${JSON.stringify(lionMark)},()=>{touched=0;return tick(true)});when(document,"visibilitychange",()=>{if(!document.hidden)tick(true)});when(window,"pageshow",()=>{ages();tick(true)});when(window,"online",()=>tick("online"));tick(true)}`;
 
 /** A game's page: the live updates, and the ask box. */
-export const GAME_JS = `${POLL}{const el=document.getElementById("live");${TAIL_JS}${PERSON_JS}${ASK_BOX_JS}}`;
+export const GAME_JS = `${POLL}{const el=document.getElementById("live");${TAIL_JS}${PERSON_JS}${ASK_BOX_JS}
+// while the pregame read is written her tail waits under the line that says so; a refresh finds it already up
+const wt=again=>{const p=el.querySelector(".vd.wt span");if(!p||p.classList.contains("ltl"))return;const t=lionTail(p,44);if(again)t.el.classList.add("up")};wt();new MutationObserver(()=>wt(true)).observe(el,{childList:true,subtree:true})}`;
 
 const errBox = (e: unknown) => `<div data-state="in"><div class="top"><h1>${NAME}</h1><div class="corner">${ME}</div></div><div class="err"><b>ESPN isn't answering.</b> This page tries again every 20 seconds by itself. (${esc(String((e as Error)?.message ?? e))})</div></div>`;
 
