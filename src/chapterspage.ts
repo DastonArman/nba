@@ -49,7 +49,7 @@ export function chapterBlock(s: TeamSeason | null | undefined): string {
 /** Groups by what is going on, best record since then first (his pick "1. By what's going on", Dec 31 2026, over the newest change first, after "easier to understand and not as choppy": an injury, a trade and a streak took turns row by row). */
 const GROUPS: [string, LeagueRow["kind"][]][] = [["Missing a star", ["out"]], ["A star is back", ["back"]], ["After a trade", ["trade"]], ["On a streak", ["run", "swing"]], ["After a streak", ["after"]], ["No injury or trade", ["start"]]];
 /** A name, a date and a nickname are never cut in two. */
-const whole = (s: string) => typo(s).replace(/(?<=[A-Z][a-z]+) (?=[A-Z][a-z])/g, "\u00a0").replace(/\b([A-Z][a-z]{2}) (\d+)\b/g, "$1\u00a0$2").replace(/\b\w+-\w+\b/g, "<nobr>$&</nobr>");
+const whole = (s: string) => typo(s).replace(/(?<=[A-Z][a-z]+)(?<!\bWith(?:out)?) (?=[A-Z][a-z])/g, "\u00a0").replace(/\b([A-Z][a-z]{2}) (\d+)\b/g, "$1\u00a0$2").replace(/\b\w+-\w+\b/g, "<nobr>$&</nobr>");
 const row = (t: LeagueRow) => `<a class="cr" href="${seasonHref(t.abbr)}"><span class="f${t.gray ? " g" : ""}">${poster({ pid: t.pid, team: t.id }, 48, true, true)}</span><span><b>${typo(t.nick)}</b><small>${whole(t.line)}</small></span><span class="r"><b>${t.w}-${t.l}</b><small>${t.was ? `${t.was} before` : "all season"}</small></span></a>`;
 export const renderLeague = (l: LeagueRow[]): string => `<h1>${CHAPTERS}</h1>${GROUPS.map(([h, k]) => { const x = l.filter((t) => k.includes(t.kind)); return x.length ? `<h2 class="sh">${h}</h2>${x.map(row).join("")}` : ""; }).join("")}`;
 
