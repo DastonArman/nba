@@ -20,6 +20,7 @@ Check a new screen, picture or sentence against this before showing it. Quotes a
 
 - Our own drawings: a calm cut-paper poster, head and shoulders, on his team's color (his pick, Dec 28 2026, over signature moves and comic faces). Large on his own page and his team's; a hurt player is drawn in gray.
 - A face must be recognizable and respectful. No logos, numbers, photos, grins or frowns.
+- On Stats every tile is a color poster with one man on it, the one its page opens with (his pick, Dec 31 2026). `starOf` in `src/statspage.ts`.
 - A number or a chart that says something goes first. A poster is for a story that has neither, each man once among the stories, and for whoever said a quote.
 - A quote is a small press conference: the words on a wall in his team's color, himself with three mics, his name on the table (his pick, Dec 29 2026). `src/pressquotes.ts`.
 - No poster yet: leave the space out, never a gray stand-in.

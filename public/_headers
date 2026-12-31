@@ -1,3 +1,6 @@
 # The number in the name changes with the picture (ART_V in src/playerart.ts), so a phone can keep it
 /f/player-*
   Cache-Control: public, max-age=31536000, immutable
+# The same for the painted things on the Stats tiles
+/f/cup-*
+  Cache-Control: public, max-age=31536000, immutable

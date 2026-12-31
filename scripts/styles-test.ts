@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import { paceOf } from "../src/gamelog";
 import { beforeTip, perGame, type Tonight } from "../src/gamebefore";
 import { teamInsights } from "../src/insights";
-import { rimTile, shotBars, statsHtml, stylesTile } from "../src/statspage";
+import { rimTile, statsHtml, stylesTile } from "../src/statspage";
 import { byKind, clashes, groupOf, kindOf, lineOf, playRows, stylesOf, weak } from "../src/styles";
 import { NAMED, SAID, withWhy } from "../src/stylewhy";
 import { howTheyPlay, stylesHtml, stylesPage } from "../src/stylespage";
@@ -57,7 +57,8 @@ const nick = (a: string) => a, meet = (a: string, b: string, said: string[] = []
   { const F = JSON.parse(fs.readFileSync("scripts/fixtures/before-dec30.json", "utf8")), C = "team|pid|name|gp|min|oreb|dreb|stl|fta|tpa|ast|off|def".split("|"), men = perGame(fs.readFileSync("scripts/fixtures/team-men-dec30.txt", "utf8").trim().split("\n").map((l) => Object.fromEntries(l.split("|").map((v, i) => [C[i], i === 2 ? v : +v])))), side = (a: string) => ({ ...F.teams.find((t: any) => t.abbr === a), color: "#000", score: 0, record: "16-16" });
     const draw = (a: string, h: string, styles: Tonight["styles"] = S) => { const x = F.games.find((q: any) => q.away === a && q.home === h); return beforeTip({ away: side(a), home: side(h), state: "pre", period: 0, clock: "", players: [], teams: null } as any, { margin: x.margin, b2b: x.b2b, asks: x.asks, pids: F.pids, stars: F.stars, best: F.best, now: F.now, men, styles }, "full"); }, h = draw("BOS", "CHI"), t = text(h);
     ok(/best chance|Why the Celtics should win[\s\S]*How the styles match up Bulls go to the rim far more 34% of the Bulls’ shots are there, 22% of the Celtics’ Full preview/.test(t), "one row under the reasons", t.slice(-400)); ok(!draw("BOS", "CHI", null).includes("styles match") && !draw("HOU", "LAL").includes("styles match"), "no heading over nothing"); }
-  const tab = await statsHtml(null, null, null, [], [...rimTile(null), ...stylesTile(S)]).text(); ok(tab.includes('class="tl" href="/stats/styles"') && (shotBars(S).match(/<rect/g) ?? []).length === 9 && stylesTile(null).length === 0, "its tile");
+  const tab = await statsHtml(null, null, null, [], [...rimTile(null), ...stylesTile(S)]).text(), men = [[476, "SA", 24], [163, "GS", 9], [233, "LAL", 13], [143, "CLE", 5], [360, "OKC", 25], [270, "MIA", 14]].map(([pid, abbr, team]) => ({ pid, abbr, team: String(team) })) as any;
+  ok(tab.includes('class="tl" href="/stats/styles"') && stylesTile(S, men)[0].picture.includes("player-360") && stylesTile(null).length === 0, "its tile: the best man after the first three, of a team with one clear style", stylesTile(S, men));
   const none = { prepare: () => ({ bind() { return this; }, all: async () => ({ results: [] }), first: async () => null }) }; const early = await stylesPage({ DB: none, STATS_DB: none } as any); ok(early.status === 404 && (await early.text()).includes("Starts after ten games each"), "before anyone has played enough");
   const w = process.argv.indexOf("--html"); if (w > 0) { fs.mkdirSync(process.argv[w + 1], { recursive: true }); fs.writeFileSync(`${process.argv[w + 1]}/styles.html`, page.replaceAll(FONT_PATH, `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`)); }
   console.log(`${n - bad}/${n} passed`); if (bad) process.exit(1);
