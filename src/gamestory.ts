@@ -23,7 +23,7 @@ import { costOf, readChat, WRITERS } from "./writers";
 import { queryTeam } from "../stats/src/teamquery";
 import { readQuotes } from "../stats/src/quotes";
 
-export const STORY_V = 3; // 2 = rows as at night (`side` on a reason), Dec 31 2026; 3 = after reading the first 15 real ones, the same morning: nicknames, the night's own faces, no luck score in the words
+export const STORY_V = 4; // 4 = after a fresh reader, the same day: what carries over is never a forecast, gray lines add something, plain words; 2 = rows as at night (`side` on a reason), Dec 31 2026; 3 = after reading the first 15 real ones, the same morning: nicknames, the night's own faces, no luck score in the words
 export const STORY_CAP_USD = 7; // a month, his limit (Dec 26 2026); about $5 expected
 const HOLD = 0.06, MAX_WRITES = 2, MAX_TRIES = 3, CLIP_CHARS = 10_000, MORE = 2500;
 export const STATS = ["points", "rebounds", "assists", "turnovers", "plus-minus", "shooting", "threes", "free throws"] as const;
@@ -195,14 +195,14 @@ How to write
 Give JSON:
 - verdict: one or two short sentences, 35 words at most. The real reason, not the score.
 - reasons: 3 to 6 rows, biggest first. At least 3 say why the winner won; 1 or 2 may say what worked for the team that lost, when it was close or it led by a lot. The page shows a row as a picture, head, line and one number, and opens text on a tap.
-  - helped: the team this reason helped.
+  - helped: the team this reason helped. A row that only says a team built a lead or came back explains nothing: say how, in the head.
   - head: what happened, 3 to 6 words and 34 characters at most, no number, no full stop. Name the team or the man first: "Clippers fell apart late", "Aldama opened the floor". It has to make sense to someone who reads nothing else on the page: not "Heat crowded transition lanes" but "Heat threw the ball away on the run". A verb, never a label like "Turnover battle". Whole English with its small words, not a newspaper's: "Hornets broke the game open", not "broke game open".
-  - line: one gray line under it with how it happened, 9 words and 52 characters at most, no full stop. Something new: never the head again, never the number beside it. "" when there is nothing to add.
+  - line: one gray line under it with how it happened, 9 words and 52 characters at most, no full stop. Something new: never the head in other words ("missed from deep", then "struggled from outside"), never the number beside it, and it has to fit that number: "finished inside" can't stand beside shots away from the rim. Words any fan knows, never coach talk like "matchup hunting" or "reset in the corner". Never the same phrase in two lines ("carried the scoring"). "" when there is nothing to add.
   - who: the one or two players in the picture, the ones who did it, both on the same team. When head names a player, only him. Never the same man alone in two rows.
   - of and stat: the one number that proves the head. of = a player or a team, stat = what to show for him or it. The page fills in the number, so pick only a stat whose number in the facts really proves it: a small number proves nothing, a full-game number doesn't prove "late", and a number of threes doesn't prove that a team sped up. When head names a player, the number is his, not his team's. Never the same number in two rows. stat "none" when no number does.
   - text: the evidence and how it worked, 2 to 4 short sentences, 60 words at most. used: ids of the clips it rests on, like ["Q1","C4"], or [].
 - players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, a different fact from that stat and from the reasons above. For a "hurt" player, both the stat and the detail must show the damage: missed shots, turnovers, fouls, what the other team did with them on the floor. Never a good number alone, like "9 assists": say what went wrong. The winner can have players who hurt, the loser players who helped.
-- last: 1 to 3 rows on what will carry over from this game and what won't, only about things your reasons already told. team: whose. head: 4 to 7 words, 38 characters at most, no number: "Clippers turnovers will be back", "Heat turnovers should ease". place: the season stat whose rank out of 30 shows it (a bad rank for a weakness that lasts, a good one for a slip that should ease), or "none". It has to be the stat your head is about, and when text gives a rank, that very rank. text: 45 words at most. used as above. The page already prints a line on shooting luck, so leave that out.
+- last: 1 to 3 rows on what this team is like all season, seen again or for once not seen in this game, only about things your reasons already told. team: whose. head: 4 to 7 words, 38 characters at most, no number: "Clippers turn it over all season", or, when this game was the exception, what they usually are: "Heat usually protect the ball". Never a forecast: nothing "should ease", "bounce back", "recover", "fade" or "be harder". Skip a stat where they are in the middle of the league. place: the season stat whose rank out of 30 shows it (a bad rank for a weakness that lasts, a good one for a strength), or "none". It has to be the stat your head is about, and when text gives a rank, that very rank. text: 45 words at most. used as above. The page already prints a line on shooting luck, so leave that out.
 
 The voice, with invented teams and people. Never reuse these facts:
 Weak head: "Three-point shooting". Strong head: "Dent pulled the center away". Its line: "Rowe had to follow him to the corner"
@@ -222,7 +222,7 @@ export function numberFor(of: string, stat: string, r: GameReport): Pick<Point, 
   if (p) switch (stat) {
     case "points": return many(p.pts, "point"); case "rebounds": return many(p.reb, "rebound"); case "assists": return many(p.ast, "assist"); case "turnovers": return many(p.to, "turnover");
     case "shooting": return made(p.fgm, p.fga, "shots"); case "threes": return made(p.tpm, p.tpa, "threes"); case "free throws": return made(p.ftm, p.fta, "free throws");
-    case "plus-minus": return p.pm ? { num: `${p.pm > 0 ? "+" : "\u2212"}${Math.abs(p.pm)} pts`, unit: `in his ${p.min} min` } : null; default: return null;
+    case "plus-minus": return p.pm ? { num: `${nick(r[p.side])} ${p.pm > 0 ? "+" : "\u2212"}${Math.abs(p.pm)}`, unit: `in his ${p.min} min` } : null; default: return null;
   }
   const s = (["home", "away"] as const).find((x) => nick(r[x]) === of), t = s && r.teams?.[s]; if (!s || !t) return null; const z = r.points?.[s], tag = (n: { num: string; unit: string } | null, k?: NonNullable<WhyRow["norm"]>["k"]) => n && { ...n, of: s, ...(k ? { norm: { k, good: true } } : {}) };
   const q = /^score of the (\d)/.exec(stat); if (q) { const a = r.lines?.[s]?.[+q[1] - 1], b = r.lines?.[other(s)]?.[+q[1] - 1]; return a && b ? { num: `${a}\u2011${b}`, unit: `${["1st", "2nd", "3rd", "4th"][+q[1] - 1]} quarter`, of: s } : null; }
@@ -255,6 +255,9 @@ export function lineTrouble(text: string, n: Pick<Notes, "text" | "facts">, r: G
 const words = (s: string) => s.trim().split(/\s+/).length;
 /** A sentence that counts how many shots should have gone in ("would normally make 10 threes"). */
 export const COUNTS_LUCK = /\b(?:would|should|usual(?:ly)?|normal(?:ly)?|expect(?:ed)?)\b[^.]*\b\d+ (?:threes|3s|shots|makes)\b|\b\d+ (?:threes|3s|shots|makes)\b[^.]*\b(?:usual(?:ly)?|normal(?:ly)?|expected)\b/i;
+/** What a team is all season, never what comes next (Daston: no forecast from makes and misses). */
+const FORECAST = /\b(?:should|may|might|bounce|recover|ease|fade|regress|harder|due)\b/i;
+const forecast = (s: string) => (FORECAST.test(s) ? [`a forecast: say what they usually are this season instead: "${s}"`] : []);
 const luckTrouble = (s: string) => (COUNTS_LUCK.test(s) ? [`never count how many shots should have gone in; say in words that shots fell or didn't: "${s}"`] : []);
 /** What is wrong with a draft, by place. */
 export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; why: string }[] {
@@ -265,7 +268,7 @@ export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; w
     say(`reasons.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text), ...long(x.head, 40)]); if (words(x.text) > 85) say(`reasons.${i}`, ["too long: 60 words at most"]); if (words(x.head) < 2) say(`reasons.${i}`, ["the head has to say what happened"]);
     say(`reasons.${i}.line`, [...lineTrouble(x.line, n, r), ...luckTrouble(x.line), ...long(x.line, 60)]); // a bad gray line goes alone, the row stays
   });
-  d.last.forEach((x, i) => say(`last.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text), ...long(x.head, 44)]));
+  d.last.forEach((x, i) => say(`last.${i}`, [...forecast(x.head), ...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text), ...long(x.head, 44)]));
   d.players.forEach((x, i) => { const p = r.players.find((q) => q.full === x.name); if (!p) say(`players.${i}`, [`${x.name} did not play`]); else say(`players.${i}`, [...lineTrouble(`${last(p.full)}: ${x.detail}`, n, r), ...(x.effect === "hurt" && x.detail.trim() && !WRONG.test(x.detail) ? [`${x.name} is listed as hurt, but the detail never says what went wrong`] : [])]); });
   return out;
 }
