@@ -84,6 +84,7 @@ import { storiesTick } from "./pairstories";
 import { withPage } from "./withpage";
 import { rimTick } from "./rim";
 import { rimPage } from "./rimpage";
+import { ideaPage, ideaTick } from "./weekidea";
 import { changedTick } from "./changed";
 import { insightsTick } from "./insights";
 import { changedPage } from "./changedpage";
@@ -368,6 +369,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     const pr = url.pathname.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return pairPage(env, pr[1], pr[2]);
     if (url.pathname === "/stats/with") return withPage(env);
     if (url.pathname === "/stats/rim") return rimPage(env);
+    const wk = url.pathname.match(/^\/idea(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (wk) return ideaPage(env, wk[1]);
     if (url.pathname === "/stats/changed") return changedPage(env);
     if (url.pathname === "/with") return Response.redirect(new URL("/stats/with", url).href, 302); // the address he was given before the page had its tile
     if (url.pathname === "/news") return newsPage(env, false);
@@ -426,6 +428,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(normsTick(env, seasonOf(new Date())).catch(caught("cron normsTick")));
     ctx.waitUntil(pairsTick(env).then(() => storiesTick(env)).catch(caught("cron pairsTick")));
     ctx.waitUntil(rimTick(env).catch(caught("cron rimTick")));
+    ctx.waitUntil(ideaTick(env).catch(caught("cron ideaTick")));
     ctx.waitUntil(changedTick(env).catch(caught("cron changedTick")));
     ctx.waitUntil(insightsTick(env).catch(caught("cron insightsTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
