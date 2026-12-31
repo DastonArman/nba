@@ -4,25 +4,24 @@ import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { buildReport, REPORT_DDL } from "../src/gamereport";
 import { gameText } from "../src/gamenotes";
-import { buildStory, draftTrouble, finish, flowLines, pickClips, playerLines, readStory, readyAt, shadeOf, STORY_CAP_USD, STORY_DDL, storySchema, storyTick, writeStory, type Draft, type Notes } from "../src/gamestory";
+import { buildStory, draftTrouble, finish, flowLines, pickClips, playerLines, readStory, readyAt, numberFor, STORY_CAP_USD, STORY_DDL, storySchema, storyTick, writeStory, type Draft, type DraftReason, type GameStory, type Notes } from "../src/gamestory";
 import { lastNight, nightResults, plainKey, rankWords } from "../src/gamestoryview";
 import { parsePlays, stints } from "../src/livewhy";
 import { gamePage, nightPage, renderGame } from "../src/live";
 
 let fails = 0, n = 0; const ok = (c: unknown, m: string) => { n++; if (!c) { fails++; console.log("FAIL", m); } };
 const inputs = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/game-401910178.json.gz")).toString()), r = buildReport(inputs, 0), base = new Map<string, any>(inputs.base.players);
-const st = stints(parsePlays(inputs.espn, r.home.id), 2880), shades: Notes["shades"] = new Map(); for (const p of r.players) { const s = shadeOf(r, p.id, st); if (s) shades.set(p.full, s); }
+const st = stints(parsePlays(inputs.espn, r.home.id), 2880);
 const clip = { id: "Q1", order: 0, who: "Will Hardy, coach", text: '"We wanted to attack the paint all night."', source: { name: "TalkBasket", date: "2026-12-24", url: null } };
-const facts = `${gameText(r)}\n\n${playerLines(r, base, shades)}\n\n${flowLines(r, inputs.espn, st)}`, notes: Notes = { shades, clips: [clip], chars: 40, facts, text: `${facts}\n\n[Q1] ${clip.who}: ${clip.text} They had 61 paint points.` };
-const good: Draft = { verdict: "New York fell apart when Towns sat, and Utah won the threes.", shade: "Karl-Anthony Towns",
-  reasons: [{ head: "New York stops scoring when Towns sits.", text: "Towns finished even in 38 minutes of a 13-point loss.", used: [] }, { head: "Markkanen won the shooting.", text: "Markkanen made 7 of 12 threes. Coach Hardy said \"We wanted to attack the paint all night.\"", used: ["Q1"] }],
-  players: [{ name: "Lauri Markkanen", effect: "helped", stat: "points", detail: "7 of 12 on threes" }, { name: "Jose Alvarado", effect: "hurt", stat: "plus-minus", detail: "In only 16 minutes" }], last: [{ head: "Mostly luck", text: "Markkanen making 7 of 12 will not last.", used: [] }] };
+const facts = `${gameText(r)}\n\n${playerLines(r, base)}\n\n${flowLines(r, inputs.espn, st)}`, notes: Notes = { places: { home: { tov: 26 }, away: { orb: 3 } }, asOf: "2026-12-23", clips: [clip], chars: 40, facts, text: `${facts}\n\n[Q1] ${clip.who}: ${clip.text} They had 61 paint points.` };
+const why = (head: string, text: string, o: Partial<DraftReason> = {}): DraftReason => ({ helped: "Jazz", head, line: "", who: ["Lauri Markkanen"], of: "Jazz", stat: "none", text, used: [], ...o });
+const good: Draft = { verdict: "New York fell apart when Towns sat, and Utah won the threes.",
+  reasons: [why("Knicks stalled without Towns", "Towns finished even in 38 minutes of a 13-point loss.", { who: ["Karl-Anthony Towns"], of: "Knicks", stat: "team turnovers" }), why("Markkanen won the shooting", "Markkanen made 7 of 12 threes. Coach Hardy said \"We wanted to attack the paint all night.\"", { of: "Lauri Markkanen", stat: "threes", line: "He never had to rush", used: ["Q1"] }), why("Jazz kept passing", "George had 17 assists.", { who: ["Keyonte George", "Lauri Markkanen"], stat: "team threes" })],
+  players: [{ name: "Lauri Markkanen", effect: "helped", stat: "points", detail: "7 of 12 on threes" }, { name: "Jose Alvarado", effect: "hurt", stat: "plus-minus", detail: "In only 16 minutes" }], last: [{ team: "Knicks", head: "Knicks turnovers will be back", place: "avoiding turnovers", text: "They lose the ball too often.", used: [] }] };
+/** Version 1, as the stories before Dec 31 2026 are saved. */
+const first: GameStory = { v: 1, verdict: good.verdict, reasons: good.reasons.map((x) => ({ head: `${x.head}.`, text: x.text })), players: [], last: [], shade: null, sources: [] };
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draft) => void) => { const d = copy(good); f(d); return draftTrouble(d, notes, r); };
 (async () => {
-  const t = shades.get("Karl-Anthony Towns"); ok(t && /on the bench\. New York Knicks lost those 10 minutes by 13\./.test(t.caption), `Towns' bench minutes: ${t?.caption}`);
-  ok(t && Math.abs(t.bands.reduce((s, b) => s + b.to - b.from, 0) / 60 - 10) < 1, "the shaded stretches add up to his bench minutes");
-  { const cam = r.players.find((p) => p.full === "Cam Thomas")!, wrong = new Map(st).set(cam.id, [...st.get(cam.id)!, [2400, 2880] as [number, number]]); // ESPN never logged the change that sent him in: his stretches now match the box score, and once ran 9 minutes long
-    ok(shades.has("Cam Thomas") && shadeOf(r, cam.id, wrong) === null, "a player whose stretches don't match his box score is never shaded"); }
   ok(/Karl-Anthony Towns: 38 minutes, 22 points .*Plus-minus 0; the other 10 minutes without him -13\./.test(notes.text), "his line says what happened without him");
   ok(!draftTrouble(good, notes, r).length, `a true draft passes: ${JSON.stringify(draftTrouble(good, notes, r))}`);
   ok(broke((d) => { d.reasons[0].text = "New York lost those minutes by 97."; }).length === 1, "an invented number is caught");
@@ -36,27 +35,37 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   ok(!broke((d) => { d.reasons[1].text = "The Knicks' defense never recovered."; d.players[0].detail = "Added 5 rebounds"; }).length, "a plural owner or a detail that opens with a verb is fine");
   ok(broke((d) => { d.reasons[1].text = "Utah had 61 paint points."; }).length === 1, "a number only heard in a clip is caught");
   ok(/First half shots\. UTAH: 8 of 20 on threes/.test(facts) && /Of Keyonte George's 17 assists, 7 were for threes/.test(facts) && /The bench scored 13 of 114\./.test(facts), "the notes say how each half was played, who set up what, and the bench");
-  { const d = copy(good); d.reasons.push({ head: "Bad.", text: "They made 99 stops.", used: [] }); const s = finish(d, draftTrouble(d, notes, r), notes, r)!; ok(s.reasons.length === 2, "a reason that fails is left out"); ok(s.players[0].key === "30 pts" && s.players[1].key === "-20", "player numbers come from the box score"); ok(s.sources.length === 1, "only used sources are listed"); }
+  { const d = copy(good); d.reasons.push(why("They stopped everything", "They made 99 stops.")); const s = finish(d, draftTrouble(d, notes, r), notes, r)!; ok(s.reasons.length === 3, "a reason that fails is left out"); ok(s.players[0].key === "30 pts" && s.players[1].key === "-20", "player numbers come from the box score"); ok(s.sources.length === 1, "only used sources are listed"); }
   { const hurt = (detail: string, stat = "assists") => { const d = copy(good); d.players[1] = { name: "Jose Alvarado", effect: "hurt", stat, detail }; const bad = draftTrouble(d, notes, r); return { bad: bad.some((b) => /what went wrong/.test(b.why)), p: finish(d, bad, notes, r)!.players[1] }; };
     const a = hurt("Set up teammates all night"), b = hurt("Set up teammates, but missed at the rim"); ok(a.bad && a.p.detail === "" && !b.bad && b.p.detail !== "", "a hurt line that reads like praise is left out"); ok(a.p.key === "-20" && hurt("Missed his shots", "shooting").p.key !== "-20", "a hurt player's big number shows the damage, not his assists"); }
   { const old = "New York's shooters would normally make 10 threes on those attempts."; ok(broke((d) => { d.last[0].text = old; }).some((b) => b.at === "last.0") && !broke((d) => { d.reasons[1].text = "Utah made more threes than usual."; }).length, "counting the shots that should have gone in is refused");
-    const s = finish(good, [], notes, r)!; s.last = [{ head: "Mostly luck", text: old }, { head: "Likely to last", text: "The Towns problem." }]; const html = renderGame(r, "", s); ok(!html.includes("would normally make") && /Shooting luck:<\/b> [^<]*Adjusted for shooting luck/.test(html) && html.includes("The Towns problem."), "a story written before this shows the score instead of the count"); }
+    const s = copy(first); s.last = [{ head: "Mostly luck", text: old }, { head: "Likely to last", text: "The Towns problem." }]; const html = renderGame(r, "", s); ok(!html.includes("would normally make") && /Shooting luck:<\/b> [^<]*Adjusted for shooting luck/.test(html) && html.includes("The Towns problem."), "a story written before this shows the score instead of the count"); }
   ok(finish(good, [{ at: "verdict" }], notes, r) === null, "no page without a verdict that passed");
   { let calls = 0; const w = await writeStory(r, notes, async () => { calls++; const d = copy(good); if (calls === 1) d.verdict = "Utah won by 55."; return { data: d, usd: 0.01 }; }); ok(calls === 2 && w.usd === 0.02 && w.notes.length === 1, "one repair, both calls counted"); }
-  { let calls = 0; const w = await writeStory(r, notes, async () => { calls++; const d = copy(good); d.reasons.push(copy(good.reasons[0]), { head: "Bad.", text: "They made 99 stops.", used: [] }); return { data: d, usd: 0.01 }; }); ok(calls === 1 && w.story.reasons.length === 3, "one bad line is left out without paying for a second call"); }
+  { let calls = 0; const w = await writeStory(r, notes, async () => { calls++; const d = copy(good); d.reasons.push(copy(good.reasons[0]), why("They stopped everything", "They made 99 stops.")); return { data: d, usd: 0.01 }; }); ok(calls === 1 && w.story.reasons.length === 4, "one bad line is left out without paying for a second call"); }
   { let calls = 0; await writeStory(r, notes, async () => { calls++; const d = copy(good); d.reasons.push(d.reasons[0]); return { data: d, usd: 0.01 }; }); ok(calls === 1, "no second call when nothing is wrong"); }
-  ok(JSON.stringify(storySchema(["A B"])).includes('"enum":["A B"]'), "only players in the game can be named");
+  ok(JSON.stringify(storySchema(["A B"], ["Jazz", "Knicks"])).includes('"enum":["A B"]'), "only players in the game can be named");
   // clips
   const seg = (item: number, idx: number, title: string, text: string) => ({ id: item * 100 + idx, item, idx, speaker: "X", text, show: "S", title, url: null, at: "2026-12-24T03:00", block: 0, probably: 0 });
   const real = "The Jazz went right at the Knicks. Markkanen and George kept finding shooters because Towns and Brunson could not get back, and Bailey closed it out for Utah over Bridges and Hart. ".repeat(8);
   const got = pickClips(r, [seg(1, 0, "Trade talk", "The Lakers want a center and the Celtics do not. ".repeat(30)), seg(2, 0, "Jazz beat Knicks", real), seg(3, 0, "Knicks money", "The Knicks and Brunson have a cap problem this summer that nobody can solve. ".repeat(20))], () => null);
   ok(got.length === 1 && got[0].segs[0].item === 2, "only talk about both teams is used");
   // page
-  const story = finish(good, [], notes, r)!, html = renderGame(r, "", story);
-  ok(/Why the Jazz won/.test(html) && html.includes("minutes of a 13-point loss") && /Who made the difference/.test(html) && html.indexOf("Utah Jazz</h3>") < html.indexOf("New York Knicks</h3>") && /class="gaps"/.test(html) && /opacity="\.09"/.test(html), "the page holds every part, winner first");
+  const story = finish(good, [], notes, r)!, html = renderGame(r, "read before tip", story, "", null, "questions");
+  ok(/Why the Jazz won/.test(html) && html.includes("minutes of a 13-point loss") && /Who made the difference/.test(html) && html.indexOf("Utah Jazz</h3>") < html.indexOf("New York Knicks</h3>"), "the page holds every part, winner first");
   ok(!html.includes("weren’t falling") && renderGame(r).includes("weren’t falling"), "without an explanation the page keeps its automatic reasons");
   ok(renderGame(r) === renderGame(r, "", null), "nothing else changes");
-  const evil = copy(story); evil.verdict = "<img src=x>"; evil.reasons[0].text = "<script>1</script>"; ok(!/<img src=x|<script>1/.test(renderGame(r, "", evil)), "words are escaped");
+  { const w = html.slice(html.indexOf("Why the Jazz won"), html.indexOf("What will carry over")), two = numberFor("Knicks", "team turnovers", r)!;
+    ok((w.match(/class="hr rr"/g) ?? []).length === 3 && w.includes(`${two.num}`) && /7 of 12[^/]*<small>threes/.test(w) && w.includes("<small>He never had to rush</small>") && !w.includes("Towns finished even in 38 minutes of a 13-point loss.</b>"), "the morning's reasons are the night's rows: what happened, one gray line, one number with what it counts");
+    ok(!html.includes("One night, or something real?") && />26(?:th)?<|#26</.test(html) && /avoiding turnovers<\/small>/.test(html) && /through Dec 23/.test(html) && !/Season numbers through/.test(html), "what will carry over has its place, and the day once");
+    ok((html.match(/What we said before tip<\/button>/g) ?? []).length === 1 && html.includes("questionsread before tip"), "what we asked and wrote before tip is one row");
+    ok(/One night, or something real\?|How it was won|Knicks stalled without Towns\./.test(renderGame(r, "", first)), "a story written before this still opens"); }
+  { const at = (f: (d: Draft) => void) => { const d = copy(good); f(d); return finish(d, draftTrouble(d, notes, r), notes, r)!; };
+    ok(at((d) => { d.reasons[1].line = "He had 97 of them"; }).reasons[1].line === "" , "a gray line with a made-up number goes alone, the row stays"); ok(at((d) => { d.reasons[1].line = "Made 7 of 12 from deep"; }).reasons[1].line === "", "the gray line never repeats the number beside it");
+    ok(at((d) => { d.reasons[1].head = "Markkanen won the whole shooting battle for the Jazz"; }).reasons.length === 2, "a head too long for its place is refused"); ok(at((d) => { d.reasons[2] = copy(d.reasons[1]); }).reasons[2].num === undefined, "a number is shown once");
+    ok(at((d) => { d.reasons[2].who = ["Lauri Markkanen", "Karl-Anthony Towns"]; }).reasons[2].men!.length === 1, "two men of two teams never share a picture"); ok(at((d) => { d.reasons[2].helped = "Knicks"; }).reasons[2].side === "home" && finish({ ...good, reasons: good.reasons.map((x) => ({ ...x, helped: "Knicks" })) }, [], notes, r) === null, "the winner's reasons come first, and a page needs two");
+    ok(numberFor("Jazz", "points", r) === null && numberFor("Lauri Markkanen", "team threes", r) === null && /^\d+\u2011\d+$/.test(numberFor("Jazz", "score of the 4th quarter", r)!.num!), "a stat of the wrong kind shows nothing"); }
+  const evil = copy(story); evil.verdict = "<img src=x>"; evil.reasons[0].text = "<script>1</script>"; evil.reasons[0].line = evil.last[0].head = "<script>1</script>"; ok(!/<img src=x|<script>1/.test(renderGame(r, "", evil)), "words are escaped");
   // storage
   const db = new DatabaseSync(":memory:"), stmt = (sql: string, a: any[] = []): any => ({ bind: (...b: any[]) => stmt(sql, b), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   const env = { DB: { prepare: (s: string) => stmt(s) } } as any; for (const q of [...REPORT_DDL, STORY_DDL, "CREATE TABLE jobs_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"]) db.exec(q);
@@ -80,6 +89,8 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
     ok(!/Who made the difference/.test(shut) && /Why the Jazz won/.test(shut) && /Who made the difference/.test(peek) && peek.includes(`/api/live/game/${r.id}?story=1`), "the real page shows it in preview only when asked, and keeps asking on refresh");
     ok(night.includes(`/game/${r.id}?story=1`) && /<b>Jazz<\/b><strong>127</.test(night) && /class="gl"/.test(night) && /Wed, Dec 23/.test(list) && (await lastNight(env, "2026-12-25")) === "", "the night's page and the list under tonight's games"); set("game_story", "on"); }
   await buildStory(env, r.id, now, { notes, ask: async () => { throw Object.assign(new Error("x"), { usd: 0.02 }); } }); ok(row().status === "ok" && row().story && Math.abs(row().usd - 0.033) < 1e-9, "a failed rewrite keeps the story and counts its cost");
+  { db.prepare("UPDATE game_stories SET story = ?, tries = 0, usd = 0").run(JSON.stringify(first)); let k = 0; const again = async () => { k++; return { data: good, usd: 0.01 }; }, at = new Date("2026-12-24T13:03:00Z");
+    const env2 = { ...env, STATS_DB: undefined } as any; await storyTick(env2, new Date("2026-12-28T13:03:00Z"), { ask: again }); ok(row().tries === 0 && JSON.parse(row().story).v === 1, "an old story from days ago stays as it is"); await storyTick(env2, at, { ask: again }).catch(() => null); ok(row().tries === 1 && JSON.parse(row().story).v === 1 && k === 0, "last night's is tried again in the new shape, and kept when that fails"); }
   db.prepare("UPDATE game_stories SET usd = ?").run(STORY_CAP_USD); let paid = 0; ok(!(await buildStory(env, r.id, now, { notes, ask: async () => { paid++; return { data: good, usd: 0.01 }; } })) && !paid, "the monthly cap stops every call");
   console.log(`${n - fails}/${n} passed`); if (fails) process.exit(1);
 })();

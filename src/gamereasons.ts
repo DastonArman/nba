@@ -18,7 +18,7 @@ import { played, standing, type Norms } from "./norms";
 import { duo, hasPoster, poster } from "./playerart";
 import { esc, opens, typo } from "./ui";
 
-function numberOf(r: WhyRow, g: LiveGame, norms: Norms | null): string {
+export function numberOf(r: Pick<WhyRow, "num" | "far" | "norm" | "of">, g: LiveGame, norms: Norms | null): string {
   const n = esc(r.num!); if (r.far) return edgeMark(n, played(g) >= 0.5 ? 100 : null);
   if (!r.norm || !r.of || !g.teams) return n;
   const x = gameNumbers(g, r.of)[r.norm.k], worth = { three: 3, ft: 1, rim: 2, rest: 2, twos: 2, to: 1, orb: 1 }[r.norm.k], v = x === null ? null : typeof x === "number" ? x : worth * x.m, p = v === null ? null : standing(norms, g, r.norm.k, v);

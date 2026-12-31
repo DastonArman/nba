@@ -25,7 +25,7 @@ import { readReport } from "./gamereport";
 import { readStory, type GameStory } from "./gamestory";
 import { BEST_CSS, bestTonight, earlier } from "./bestfive";
 import { STORIES_CSS, storiesMorning, storiesTonight, storyOf } from "./nightstories";
-import { lastNight, nightResults, nightTitle, reasonRows, storyLast, storyNames, storyPlayers, storySources, STORY_CSS } from "./gamestoryview";
+import { lastNight, nightResults, nightTitle, carryOver, storyRows, reasonRows, storyLast, storyNames, storyPlayers, storySources, STORY_CSS } from "./gamestoryview";
 import { readMargin } from "./winchance";
 import { tvChips } from "./watch";
 import { COMEBACK, COMEBACK_CSS } from "./comeback";
@@ -530,16 +530,17 @@ export function renderGame(g: LiveGame, /** before tip, its three parts; after, 
   else {
     const w = g.why, st = g.state === "post" ? story : null, end = finalOf(g, expected), said = headline(g, st, expected), head = said.head, under = end && st ? `<p class="dk">${esc(st.verdict)}</p>` : said.under;
     // the written explanation takes the place of the automatic reasons, which it was written from
-    const why = st ? `<div class="sec">${end && w ? esc(w.heads[g.home.score > g.away.score ? "home" : "away"]) : "How it was won"}</div>${under}${reasonRows(st)}` : w ? `${reasonList(w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
+    const rows = !!st?.reasons.some((x) => x.side), before = plan + (typeof pre === "string" ? pre : ""), over = g.state === "post"; // a story written before Dec 31 2026 has no rows
+    const why = st && rows ? storyRows(st, g, men, norms) : st ? `<div class="sec">${end && w ? esc(w.heads[g.home.score > g.away.score ? "home" : "away"]) : "How it was won"}</div>${under}${reasonRows(st)}` : w ? `${reasonList(w, g, men, norms) || `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><p class="none">Nothing is standing out yet.</p>`}${under}`
       : `<div class="sec">${g.state === "in" ? "What matters right now" : "What mattered"}</div><div class="why"><table>${g.moments.length ? g.moments.map(whyRow).join("") : `<tr><td class="none" colspan="2">Nothing unusual yet.</td></tr>`}</table></div>`;
     part = {
-      game: `${end ? finalPoster(end, g, men) : headSpace(head, whole)}${gameChart(g, st?.shade?.bands, end?.moments)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${end ? momentRows(end, g, men) : ""}${withSplit(g, why)}${plan}${st ? storyLast(st, g) : ""}${typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
+      game: `${end ? finalPoster(end, g, men) : headSpace(head, whole)}${gameChart(g, st?.shade?.bands ?? [], end?.moments)}${st?.shade ? `<p class="shc">${esc(st.shade.caption)}</p>` : ""}${end ? momentRows(end, g, men) : ""}${withSplit(g, why)}${over ? "" : plan}${st ? (rows ? carryOver(st) : storyLast(st, g)) : ""}${over ? (before ? opens("hr fold", "What we said before tip", "What we said before tip", before) : "") : typeof pre === "string" && pre ? opens("hr fold", "What we said before tip", "What we said before tip", pre) : ""}${st ? storySources(st) : ""}`,
       teams: teamsTab(g, norms, season),
       players: playersTab(g, men, rotationChart(g), st ? storyPlayers(st, g) : ""),
     };
   }
   // one line, only what changes how a number is read: how fresh it is, and whose the win chance is
-  const cite = `${g.state === "in" ? `Updated ${ago(g.fetchedAt)}. ` : ""}${g.baseAsOf ? `Season numbers through ${shortDay(g.baseAsOf)}. ` : ""}${g.wp.length > 1 && g.state !== "post" ? "Win chance is ESPN’s. " : ""}`;
+  const cite = `${g.state === "in" ? `Updated ${ago(g.fetchedAt)}. ` : ""}${g.baseAsOf && !(g.state === "post" && story?.asOf) ? `Season numbers through ${shortDay(g.baseAsOf)}. ` : ""}${g.wp.length > 1 && g.state !== "post" ? "Win chance is ESPN’s. " : ""}`;
   return `<div class="gm" data-state="${g.state}"><div class="hdr"><div class="sc${pre0 ? " pre0" : ""}">${back("/", "All games")}<div class="sr${`${nick(g.home)}${nick(g.away)}${g.home.score}${g.away.score}`.length > 18 || pre0 && `${nick(g.home)}${nick(g.away)}`.length > 13 ? " tight" : ""}">${team("away")}<div class="clk">${status}</div>${team("home")}</div></div>${tabBar()}</div>${tabPart("game", part.game)}${tabPart("teams", part.teams)}${tabPart("players", part.players)}<p class="src">${cite}</p><a class="er" href="https://www.espn.com/nba/game/_/gameId/${esc(g.id)}" rel="noopener">See it on ESPN</a>${box}</div>`;
 }
 
