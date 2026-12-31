@@ -6,7 +6,7 @@ import { whatHurts } from "../src/hurt";
 import { writeRead, buildRead, queuedReads, queueRead, storedRead, unwritten, renderRead, freshenTick, changedMen, whosOut, liveReadSpend, callHaiku } from "../src/livepre";
 import { gameFragment, queuedReadTick } from "../src/live";
 import { pregameTick, missingEstimates } from "../src/pregame";
-import { moreShots, edgeWords, checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, availOf, whyShooting, fixSpelling, episodeLink, recentGames, paperOf } from "../src/livepack";
+import { moreShots, edgeWords, checkRead, verdictProblem, reasonProblem, repairNote, mergeChecked, fillGaps, buildPack, packText, FORECAST, availOf, whyShooting, fixSpelling, episodeLink, recentGames, paperOf } from "../src/livepack";
 import { rateTeams, worth, type RatedGame } from "../src/teamrating";
 
 let fails = 0, n = 0;
@@ -236,7 +236,10 @@ for (let i = 0; i < 6; i++) {
   }
 
   // recorded, unedited Haiku-written replies for real games (Dec 23 2026)
-  for (const [k, x] of Object.entries(RECORDED)) {
+  for (const [k, was] of Object.entries(RECORDED)) {
+    // written before the rule against forecasts from makes (Dec 31 2026): five lines broke it, and nothing else is wrong with them
+    const broke = checkRead(was.reply, was.pack).dropped; ok(broke.length === ({ "HOU-PHI": 1, "TOR-MEM": 4 } as Record<string, number>)[k] || !broke.length, `recorded ${k}: only the lines that forecast are dropped (${broke.length})`);
+    const x = { ...was, reply: JSON.parse(JSON.stringify(was.reply).replace(/should (?:warm up|bounce back)/g, "are below his usual").replace("Hot threes (39%, up from 34%) should cool", "His threes are up (39%, up from 34%)").replace("unusually cold", "unusually poor")) };
     const c = checkRead(x.reply, x.pack);
     ok(c.verdict && c.season.length === 2 && c.watch.length >= 2 && c.players.length >= 3 && !repairNote(c, x.pack), `recorded ${k}: whole after the check (${c.dropped.map((d) => d.why).join("; ")})`);
     const ruined = checkRead({ ...x.reply, verdict: { text: "They win by 77.", refs: ["PAPER"] }, season: x.reply.season.slice(0, 1) }, x.pack), note = repairNote(ruined, x.pack) ?? "";
@@ -389,6 +392,10 @@ for (let i = 0; i < 6; i++) {
     const html2 = await gameFragment(env, id, { fetcher: fetcherFor(state, id), waitUntil: () => { queued++; }, budgetOk: async () => true });
     ok(queued === expect && !html2.includes("Start</button>") && (expect ? html2.includes("Writing the pregame read") : !html2.includes("pregame")), `${state}: queued ${queued}`);
   }
+  // Daston, Dec 31 2026: "I don't want to fall into hot hand fallacy". Add each line it gets wrong.
+  for (const t of ["He is hot from three.", "Their threes should cool off.", "likely to cool", "may warm up", "likely to warm up", "He is due.", "Overdue for a big night.", "That should drift back.", "Those threes will regress.", "He came back to earth.", "The shooting has gone cold.", "due to cool"]) ok(FORECAST.test(t), `a forecast from makes: ${t}`);
+  for (const t of ["He makes 40% from three, up from 35% last season.", "above his usual", "Out due to a sore knee.", "He gets back on defense.", "The offense fades without Curry.", "mostly luck", "Heat shooters take many threes.", "Hotter pace aside, they defend."]) ok(!FORECAST.test(t), `no forecast: ${t}`);
+  { const src = fs.readFileSync("src/livepack.ts", "utf8"); for (const m of src.matchAll(/(?:call: |level = )[^\n]*?(?=, text:|, side|;)/g)) ok(!FORECAST.test(m[0]), `a tag that forecasts: ${m[0].slice(0, 80)}`); }
   console.log(`${n - fails}/${n} passed`);
   if (fails) process.exit(1);
 })();

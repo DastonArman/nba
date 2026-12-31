@@ -445,9 +445,9 @@ const tests = {
     await ask("Who is number 24?"); await p.waitForFunction(() => document.querySelectorAll("#talk .old").length === 1 && document.querySelector("#talk .one .ab"));
     ok(asks.length === 2 && await p.locator(".old summary").textContent() === "How is Wemby doing it?", "the last answer folds away when another comes"); await p.click(".bh a"); ok(await t.at("/ask"), "Any topic opens the Ask page"); grow = ""; await t.done();
   },
-  async "a tapped game stays pressed until its page is there"() {
+  async "a tapped game looks pressed while its page is on the way, and has let go before the page changes"() {
     const t = await visit("/", { motion: true }), { p } = t; slow = 1200; const g = p.locator('main a[href^="/game/"]').first(), dim = () => g.evaluate((a) => +getComputedStyle(a.closest(".hasgo") ?? a).opacity);
-    await g.click(EDGE); await p.waitForTimeout(200); ok(await dim() < 0.7, "it looks tapped while its page is on the way", await dim()); await p.waitForFunction(() => location.pathname.startsWith("/game/"));
+    await g.click(EDGE); await p.waitForTimeout(200); ok(await dim() < 0.7, "it looks tapped while its page is on the way", await dim()); await p.waitForTimeout(200); ok(await dim() === 1, "it has let go well before a slow page changes: the phone's picture for a swipe back is of what was last drawn", await dim()); await p.waitForFunction(() => location.pathname.startsWith("/game/"));
     await p.waitForFunction(() => document.documentElement.go); await p.evaluate(() => document.documentElement.go.ready); const parts = await p.evaluate(() => [...new Set(document.getAnimations().map((a) => a.effect.pseudoElement?.match(/\((.*)\)/)?.[1]).filter(Boolean))].sort().join()); ok(parts === "nav,root" || parts === "root", "the graph slides with its page, not on its own", parts);
     slow = 0; await p.waitForTimeout(400); await p.click("main .back"); await t.at("/"); await p.waitForTimeout(400); ok(await dim() === 1, "and looks normal on the way back", await dim()); await t.done();
   },

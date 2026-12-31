@@ -34,6 +34,8 @@ He asked, Dec 31 2026: "Can you be finding these sorts of things yourself withou
 
 **Is the picture real?** Test data with a wrong team or face looks like a mistake to him. Say so beside the picture, or use a real night.
 
+**Does a friend see the same page?** Someone who isn't signed in gets the sign-in cards' styles on every page. Look at a visitor's version too (`playervisitor`, `teamvisitor`): on Dec 31 2026 only friends saw a player's seasons on a black block.
+
 ## When he still finds one
 
 Add it here as a question, or as a rule with a line in `scripts/fixtures/look.html` when it can be measured. Fix it everywhere, not only where he saw it.

@@ -3497,6 +3497,12 @@ Ben Taylor||item:1440|M
 Jackson Gatlin||item:1583|M
 Danny Leroux||item:1588|M
 Chuck Walter||item:1590|M
+Joe Vardon||item:217|M
+Eric Woodyard||item:245|M
+Owen Pence||item:667|M
+Myles Ehrlich||item:667|M
+Derek Rucker||item:243|M
+Luke Paul||item:243|Y
 Dan Favale||item:1589|M
 Matt Kolsky||item:1463|M
 Wes Goldberg||item:1464|M

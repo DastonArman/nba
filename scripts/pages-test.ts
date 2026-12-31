@@ -24,6 +24,7 @@ import { placeOf, teamNumbers } from "../stats/src/teamnums";
 import { MARKS_V } from "../stats/src/seasonmarks";
 import { ENDS, HEADS, PLAYER, TEAM, unsplit } from "../src/statnames";
 import { textWidth } from "../src/charts";
+import { withSignIn } from "../src/signin";
 import { visitorRoutes } from "../src/visitor";
 import { INSIDE } from "../src/app";
 
@@ -195,6 +196,7 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   // the way in
   ok(INSIDE.test("/player/5041939") && INSIDE.test("/team/dal") && !INSIDE.test("/player/x"), "opens without a reload");
   const go = async (p: string) => (await visitorRoutes(new Request("https://dastonarman.com" + p), w2.env, { waitUntil() {} } as any, new URL("https://dastonarman.com" + p))).status; ok((await go("/player/5041939")) === 200 && (await go("/team/det")) === 200 && (await go("/pair/3945274-4066457")) === 200, "a visitor may open all three");
+  { const page = await (await visitorRoutes(new Request("https://dastonarman.com/player/5041939"), w2.env, { waitUntil() {} } as any, new URL("https://dastonarman.com/player/5041939"))).text(), own = [...page.replace(/<(style|script|template)[\s\S]*?<\/\1>/g, "").matchAll(/class="([^"]*)"/g)].flatMap((x) => x[1].split(" ")); ok(own.includes("mins") && !own.some((c) => /^(?:wd|lk|fine)$/.test(c)), "a page's own parts never use the class names of the sign-in cards (his seasons stood gray on black for every friend)", own.filter((c) => /^(?:wd|lk|fine)$/.test(c))); }
 
   const at = process.argv.indexOf("--html");
   if (at > 0) {
@@ -204,7 +206,7 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
     w.k.prepare("INSERT INTO kb_report VALUES ('chapters:latest', ?)").run(fs.readFileSync("scripts/fixtures/chapters-two.json", "utf8"));
     for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); os.exec("UPDATE players SET birth_date = '1981-10-01' WHERE player_id = 143"); // a career of 27 seasons, for the look only
     const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
-    for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)], ["pair", await pairPage(v, "3945274", "4066457", now)], ["pairfew", await pairPage(v, "3032977", "4066261", now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, await pics(await r.text()));
+    for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)], ["pair", await pairPage(v, "3945274", "4066457", now)], ["pairfew", await pairPage(v, "3032977", "4066261", now)], ["playervisitor", await withSignIn(await playerPage(v, "5041939", now), false)], ["teamvisitor", await withSignIn(await teamPage(v, "DET", now), false)]] as const) { let h = await pics(await r.text()); if (f === "teamvisitor") { const was = h; h = h.replace("<b>Cade</b>", "<b>Bartholomew Cunningham</b>").replace(/<b class="pl"[^>]*>#\d+<\/b>(?=<small>Neither)/, '<b class="nn">–</b>'); if (h === was) throw new Error("the team page has no trio to lengthen"); } fs.writeFileSync(`${dir}/${f}.html`, h); } // one long name and one place nobody can know, so the line-up check sees both
   }
   ok(beside("Shai Gilgeous-Alexander", "31 points a game") === '<span class="lg">31 points</span>' && beside("Alex Caruso", "9 points a game") === "<span>9 points a game</span>", "a long name is never cut in the bar", beside("Shai Gilgeous-Alexander", "31 points a game"));
   console.log(fails ? `${fails} of ${n} failed` : `pages: ${n} checks passed`); process.exit(fails ? 1 : 0);
