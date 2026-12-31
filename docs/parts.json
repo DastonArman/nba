@@ -1943,6 +1943,56 @@
    ]
   },
   {
+   "id": "teamwhy",
+   "name": "Why a team is up or down: the poster on its page and the page it opens",
+   "kind": "page",
+   "state": "meets",
+   "pages": [
+    "/team/ABBR",
+    "/team/ABBR/why"
+   ],
+   "files": [
+    "src/teamwhy.ts",
+    "src/teamwhy.data.ts",
+    "src/teamwhypage.ts"
+   ],
+   "tests": [
+    "scripts/teamwhy-test.ts"
+   ],
+   "bar": 3,
+   "checked": "2026-12-31",
+   "proof": "Dec 31: all 30 teams checked by rule on every game through Dec 30: each place and record is filled in from the games, everyone named is on that team, each expert's words were read in the transcript before they were put in ours. All 30 posters and pages drawn at 390 px and read, then by a fresh reader.",
+   "estimates": [
+    {
+     "what": "The words for all 30 teams were written by hand from takes of December; nothing renews them yet, and each leaves by itself when its numbers stop being true, a man in it is traded, or the takes are 45 days old",
+     "since": "2026-12-31"
+    }
+   ],
+   "next": "A card in the week of Jan 4 with the monthly cost of renewing the words once a week, together with team styles and coach pages. Then the same for star players.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "2. A poster that opens its own page (card)",
+     "about": "where the why goes, over the page itself (recommended)"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "But I'm fine if it's flexible to show that extra info on that poster or not whenever it might make sense or not",
+     "about": "after picking \"2. The answer and its number\""
+    },
+    {
+     "day": "2026-12-31",
+     "words": "1. One poster, then rows (card)",
+     "about": "the page"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "the real stories that, you know, experts in me would actually say",
+     "about": "the bar for a reason: not what a quick search or a broadcast gives"
+    }
+   ]
+  },
+  {
    "id": "styles",
    "name": "How teams play: all 30 by kind, How they play on a team’s page, and how two styles match up before a game",
    "kind": "page",

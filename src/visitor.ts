@@ -35,7 +35,7 @@ import { ideaPage } from "./weekidea";
 import { bestPage } from "./bestpage";
 import { changedPage } from "./changedpage";
 import { youngPage } from "./youngpage";
-import { teamPage } from "./teampage";
+import { teamPage, whyPage } from "./teampage";
 import { friendAnswers } from "./friendask";
 import { readWelcome, sawWelcome, withWelcome } from "./welcome";
 import { friendRoutes } from "./account";
@@ -231,6 +231,7 @@ export async function visitorRoutes(req: Request, env: VEnv, ctx: ExecutionConte
   const pp = path.match(/^\/player\/(\d{1,12})$/); if (pp) return asVisitor(await playerPage(env, pp[1], undefined, true));
   const tp = path.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return asVisitor(await teamPage(env, tp[1], undefined, true));
   const ts = path.match(/^\/team\/([a-z]{2,4})\/season$/i); if (ts) return asVisitor(await seasonPage(env, ts[1]));
+  const ty = path.match(/^\/team\/([a-z]{2,4})\/why$/i); if (ty) return asVisitor(await whyPage(env, ty[1]));
   const pr = path.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return asVisitor(await pairPage(env, pr[1], pr[2]));
   if (path === "/stats/with") return asVisitor(await withPage(env));
   if (path === "/stats/chapters") return asVisitor(await chaptersPage(env));
