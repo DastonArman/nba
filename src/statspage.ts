@@ -34,7 +34,7 @@ import { day, readRankings, type RankedTeam } from "./rankings";
 import { RANK_CSS, RANK_JS, rankLists } from "./ranklists";
 import { shortName, shortNames } from "./shortnames";
 import { STYLES, readStyles } from "./stylespage";
-import type { Styles } from "./styles";
+import { kindOf, type Styles } from "./styles";
 import { readNow, type TeamsNow } from "./teamsnow";
 import { readTitleOdds, type TitleOdds } from "./titleodds";
 import { back, emptyPage, esc, goRows, ICON, nav, opens, page, tapNote, topLine } from "./ui";
@@ -206,12 +206,8 @@ export const starOf = (m: { pid: number; team: string }): Pick<Tile, "picture" |
 export const changedTile = (d: Changed | null): Tile[] => (d?.stories.length ? [{ title: "Most changed", href: "/stats/changed", ...starOf(d.stories[0]) }] : []);
 export const rimTile = (d: Rim | null): Tile[] => (d?.men.length ? [{ title: "Rim defense", href: "/stats/rim", ...starOf(d.men[0]) }] : []);
 
-/** Where three teams' shots come from, rim, midrange and threes: the one that lives at the rim, the one in the midrange and the one from three. */
-export function shotBars(s: Styles): string {
-  const L = s.league, color = ["#f0893c", "#c9d0da", "#8db9e4"], bar = (a: string, y: number) => { const h = s.teams[a]; let x = 0; return [h.rim.v, h.mid.v, h.threes.v].map((v, i) => { const w = 1.24 * v, r = `<rect x="${f1(x)}" y="${y}" width="${f1(w - 2)}" height="14" rx="3" fill="${color[i]}"/>`; x += w; return r; }).join(""); };
-  return `<svg width="124" height="62" viewBox="0 0 124 62" aria-hidden="true">${[L.rim, L.mid, L.threes].map((l, i) => bar(l.most[0], 4 + i * 20)).join("")}</svg>`;
-}
-export const stylesTile = (s: Styles | null, picture = s ? shotBars(s) : ""): Tile[] => (s ? [{ title: STYLES, href: "/stats/styles", picture }] : []);
+/** How teams play: the best player after the three on Best players whose team has one clear way to play (Shai and the one on one Thunder on Dec 31 2026, the man in the picture Daston said yes to). */
+export const stylesTile = (s: Styles | null, best: Best[] = []): Tile[] => { if (!s) return []; const m = best.slice(3).find((b) => s.teams[b.abbr] && kindOf(s.teams[b.abbr]).habit); return [{ title: STYLES, href: "/stats/styles", picture: "", ...(m && starOf(m)) }]; };
 
 type Ranked = Awaited<ReturnType<typeof readRankings>>;
 const teamsOf = (d: Ranked, p: People | null) => { const ranked = new Map((d?.teams ?? []).map((t) => [t.abbr, t])), full = new Map(p?.teams ?? []); return (abbr: string) => ({ name: ranked.get(abbr)?.name ?? nickOf(full.get(abbr) ?? abbr), color: ranked.has(abbr) ? readable(ranked.get(abbr)!.color) : "#9aa3b0" }); };
@@ -241,7 +237,7 @@ export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = n
   return page("Stats", `${nav("stats")}${topLine("<h1>Stats</h1>")}${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, how] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readStyles(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...stylesTile(how)]); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, how] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readStyles(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...stylesTile(how, p?.best)]); };
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
