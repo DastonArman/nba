@@ -2,14 +2,14 @@
  * A game's page before tip, Game tab. The job: in five seconds know who should win, why, and who is missing (his pick "3. Stars on top, reasons", Dec 30 2026, after "This view feels kinda sucky as well, not easy to interpret the key info imo").
  * A headline, one picture in the spot where the lead graph comes once the game starts (each team's chance, its color as wide as that chance, and its stars on it, looking at the other team, gray when out), then the reasons in the shape of the live page's (`reasonList`, src/gamereasons.ts).
  * Rules only, never a model, and nothing is worked out here that has a home: the chance is src/winchance.ts, stars src/stars.ts, who is missing and each team's strength tonight src/teamsnow.ts, the places src/injurycost.ts and
- * src/gamesheet.ts, tonight's questions src/gameplan.ts (each one that is a reason too says so in its card, so the answers after tip are about something the page said).
+ * src/gamesheet.ts, tonight's questions src/gameplan.ts (one that is a reason too is said once, as the reason, and its card says why).
  * A row's picture is the man it is about or, for a team's row, the one or two of that team's men who can play tonight and do the most of it (`behind`; never an empty jersey, his words, Dec 30 2026: "that generic image sucks to see imo"). Its card names them and says why them.
  * Offense and defense are for the men who can play tonight: over the season the Rockets were #1 on offense, on Dec 30 without Durant and VanVleet #25. So their labels say "tonight".
  */
 import type { Env } from "./ingest";
 import type { HurtTap } from "./hurtcard";
 import type { LiveGame } from "./live";
-import { becauseOf, questionOf, stillAsked, type Ask, type MenAsk, type TeamAsk } from "./gameplan";
+import { becauseOf, stillAsked, type Ask, type MenAsk, type TeamAsk } from "./gameplan";
 import { placeMark } from "./charts";
 import { shortHurt } from "./hurt";
 import { eitherWay, placesHurt, SMALL } from "./injurycost";
@@ -42,7 +42,7 @@ interface Man { pid: number; /** for his page */ espn?: string; name: string; pl
 export function facesOf(g: Pick<G, S>, s: S, t: Tonight): Man[] {
   const listed = t.now?.teams.find((x) => x.abbr === g[s].abbr)?.men ?? [], what = (pid: number, sure = true) => { const w = listed.find((m) => m.pid === pid)?.what ?? ""; return shortHurt(w, sure ? undefined : 0) || (/trade/.test(w) ? w : ""); }, stars = t.stars?.[g[s].id] ?? [];
   if (!t.stars) return []; // the list is missing or hours old: nobody is shown as playing
-  if (stars.length) return stars.map((m) => ({ pid: m.pid, espn: m.espn, name: m.name, playing: m.playing, what: m.playing === "playing" ? "" : what(m.pid, m.playing === "out"), star: true, power: m.power }));
+  if (stars.length) return stars.map((m) => ({ pid: m.pid, espn: m.espn, name: m.name, playing: m.playing, what: m.playing === "playing" ? "" : what(m.pid, m.playing === "out"), star: !m.fill, power: m.power }));
   return t.best.filter((m) => String(m.team) === g[s].id).slice(0, 2).map((m) => { const a = listed.find((x) => x.pid === m.pid), playing = playingOf(a?.avail ?? null); return { pid: m.pid, espn: m.espn, name: m.name, playing, what: playing === "playing" ? "" : what(m.pid, playing === "out"), star: false, power: 0 }; });
 }
 export function headOf(g: Pick<G, S>, t: Tonight): string {
@@ -148,7 +148,7 @@ export function reasonsOf(g: G, t: Tonight): Reason[] {
   if (t.b2b && t.b2b.away !== t.b2b.home) { const s: S = t.b2b.home ? "away" : "home"; out.push({ side: s, say: `${us(s)} are the rested team`, under: `${us(other(s))} played last night`, more: [`${us(other(s))} played last night and ${us(s)} didn’t. A second game in two nights costs a team about 1.5 points.`], w: 1.5, k: "rest" }); }
   const gone = SIDES.flatMap((s) => T[s]?.men ?? []); let i = 0;
   for (const a of stillAsked(t.asks, gone)) {
-    const more = [questionOf(a, g), becauseOf(a, g)];
+    const more = [becauseOf(a, g)]; // never the question too: the title says it already
     if (a.k !== "men") { const r = ROWS[a.k], s = r.flip ? other(a.side) : a.side, [me, it] = r.flip ? [a.r[1], a.r[0]] : a.r; out.push({ side: s, say: `${us(s)} ${r.say}`, under: `${us(other(s))} are #${it} ${r.bad}`, num: me, unit: r.unit, more, w: 4 - i++, k: a.k }); continue; }
     const m = a as MenAsk, called = shortNames([...m.men.map((x) => x.name), m.out.name]), n = m.men.map((x) => called.get(x.name)!), y = called.get(m.out.name)!, sum = (f: (x: MenAsk["men"][number]) => number) => Math.round(m.men.reduce((q, x) => q + f(x), 0)), avg = sum((x) => x.avg), went = m.n >= 2 && m.men.every((x) => x.went != null) ? sum((x) => x.went!) : null;
     if (went != null && went <= avg) continue; // no better without him is no reason; the question stays in the full preview
