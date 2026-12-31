@@ -18,10 +18,13 @@ export const twoLines = (l: Lines): string => `<span class="qq">${l.cap ? `<smal
 export const LINES_CSS = `.qq{display:block;font-variant-numeric:tabular-nums}.qq small{display:block;font-size:14px;line-height:1.3;margin-bottom:6px;text-wrap:balance}.qr{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px;border-top:1px solid color-mix(in srgb,currentColor 30%,transparent)}.qr:last-child{border-bottom:1px solid color-mix(in srgb,currentColor 30%,transparent)}.qr span{font-size:16px;line-height:1.2}.qr b{font-size:22px;font-weight:400;white-space:nowrap}.qr.on span,.qr.on b{font-weight:700}`;
 /** For a page with these stories, in place of `STORY_PAGE_CSS`. */
 export const TOP_CSS = `${STORY_PAGE_CSS}${LINES_CSS}.ld.nu{grid-template-columns:176px minmax(0,1fr);column-gap:12px}main h1+.ld{margin-top:16px}.nu .lh{text-wrap:balance}.lw{grid-column:1/-1;padding:8px 18px 0 0;font-size:16px;line-height:1.35;text-wrap:pretty}.nu .qq{padding:16px 0 20px}.nu .lp{justify-self:end;width:100%;max-width:190px}`;
-function lead(s: TopStory): string {
-  const c = heroColors(s.team), him = standing(s.pid, c.jersey, 190);
-  return `<a class="ld${him ? "" : " no"}${s.nums ? " nu" : ""}" href="${esc(s.href)}" style="background:${c.back};color:${c.ink}"><b class="lh">${whole(s.title)}</b>${s.nums ? `<span class="lw">${whole(s.note ?? s.under)}</span>${twoLines(s.nums)}` : `<span class="lt"><small>${whole(s.under)}</small></span>`}${him ? `<span class="lp">${him}</span>` : ""}</a>`;
+export interface Lead { href: string; pid: number; team: string; title: string; /** the sentence over the numbers, or alone */ say?: string; nums?: Lines }
+/** The large story on top of a page, the same on every page that opens with stories (his card "Yes, and match 5 more", Dec 31 2026). */
+export function leadStory(s: Lead): string {
+  const c = heroColors(s.team), him = standing(s.pid, c.jersey, 190), say = s.say ? whole(s.say) : "";
+  return `<a class="ld${him ? "" : " no"}${s.nums ? " nu" : ""}" href="${esc(s.href)}" style="background:${c.back};color:${c.ink}"><b class="lh">${whole(s.title)}</b>${s.nums ? `${say ? `<span class="lw">${say}</span>` : ""}${twoLines(s.nums)}` : `<span class="lt"><small>${say}</small></span>`}${him ? `<span class="lp">${him}</span>` : ""}</a>`;
 }
+const lead = (s: TopStory): string => leadStory({ ...s, say: s.nums ? s.note ?? s.under : s.under });
 const row = (s: TopStory): string => `<a class="sr" href="${esc(s.href)}"><span class="fc">${poster({ pid: s.pid, team: s.team }, 56, true, true)}</span><span><b>${whole(s.title)}</b><small>${whole(s.under)}</small></span></a>`;
 /** "" without a story. The page adds `TOP_CSS`. */
 export const topStories = (l: TopStory[]): string => (l.length ? lead(l[0]) + l.slice(1).map(row).join("") : "");

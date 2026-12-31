@@ -1046,7 +1046,7 @@
    "kind": "page",
    "state": "meets",
    "bar": 3,
-   "proof": "Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with the team that misses most and four more stories by rules (his pick \"1. Poster and faces\"), drawn on that day's real injury report; not yet live.",
+   "proof": "Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with the team that misses most and four more stories by rules (his pick \"1. Poster and faces\"), drawn on that day's real injury report; live the same day.",
    "checked": "2026-12-31",
    "estimates": [
     {
@@ -1657,7 +1657,7 @@
    ],
    "bar": 3,
    "checked": "2026-12-31",
-   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line. The note on top is one line with an i. On a player's page the table says which seasons it covers, since Butler's stood under 'He hasn't played this season'. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, the page of two teammates opens with a poster that says who changes (his picks \"2. A poster\", then \"3. The other one in gray\"), drawn on five real pairs at 390 and 320 px; not yet live.",
+   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line. The note on top is one line with an i. On a player's page the table says which seasons it covers, since Butler's stood under 'He hasn't played this season'. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, the page of two teammates opens with a poster that says who changes (his picks \"2. A poster\", then \"3. The other one in gray\"), drawn on five real pairs at 390 and 320 px; live the same day.",
    "estimates": [
     {
      "what": "Where the team would rank in each of the four cases is pulled toward what teams usually do with both, one or neither star on. Defense is the rougher end. The other numbers are counted, not estimated",
@@ -1769,7 +1769,7 @@
    ],
    "bar": 3,
    "checked": "2026-12-31",
-   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed. Dec 31, bug hunt: the Cup final was counted, so the Celtics' season said 25-8 and thirteen wins in a row where the standings, the rankings and home's news say 24-8 and twelve (Spurs 29-7 for 29-6); it is in no chapter now, and a test compares both records with the standings. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, the page of all thirty opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), read on six real days from Nov 20 to Dec 30; not yet live.",
+   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed. Dec 31, bug hunt: the Cup final was counted, so the Celtics' season said 25-8 and thirteen wins in a row where the standings, the rankings and home's news say 24-8 and twelve (Spurs 29-7 for 29-6); it is in no chapter now, and a test compares both records with the standings. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, the page of all thirty opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), read on six real days from Nov 20 to Dec 30; live the same day.",
    "estimates": [
     {
      "what": "A swing with no known reason can be luck: shuffled seasons give about 1.5 to 2 for the league, the real one gave 3.",
@@ -1825,7 +1825,7 @@
     "scripts/young-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 31: rises and drops ran on every real game through Dec 30; what luck does was measured on 64 young regulars. The prompt was tried on real takes for 45 men with Claude in the model's place: 44 passed the check. Drawn at 390 and 320 px; two fresh readers on the mocks.",
+   "proof": "Dec 31: rises and drops ran on every real game through Dec 30; what luck does was measured on 64 young regulars. The prompt was tried on real takes for 45 men with Claude in the model's place: 44 passed the check. Drawn at 390 and 320 px; two fresh readers on the mocks. Dec 31: the large story shows its numbers as two lines like the five newer pages (his card \"Yes, and match 5 more\"), drawn at 390 and 320 px on that day’s real numbers and read by a fresh reader.",
    "estimates": [
     {
      "what": "The order is ours: 0.7 experts' ceiling as a model reads it, 0.3 EPM for his age. The weights were chosen, not tested.",
@@ -1858,7 +1858,7 @@
     "scripts/changed-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the rules ran on real numbers for both seasons; the six stories and the first rows of each stat were read by eye. What luck alone does was measured on 268 players. Dec 30: TS% is a fourth choice over the table; its luck was measured on 240 players (56 / sqrt(tries)), and 20 of 197 changes are bigger than twice that. Drawn at 390 and 320 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain.",
+   "proof": "Dec 29: the rules ran on real numbers for both seasons; the six stories and the first rows of each stat were read by eye. What luck alone does was measured on 268 players. Dec 30: TS% is a fourth choice over the table; its luck was measured on 240 players (56 / sqrt(tries)), and 20 of 197 changes are bigger than twice that. Drawn at 390 and 320 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain. Dec 31: the large story shows its numbers as two lines like the five newer pages (his card \"Yes, and match 5 more\"), drawn at 390 and 320 px on that day’s real numbers and read by a fresh reader.",
    "estimates": [
     {
      "what": "Shots created is an estimate from box scores, by Ben Taylor's formula.",
@@ -1911,7 +1911,7 @@
    ],
    "bar": 3,
    "checked": "2026-12-31",
-   "proof": "Dec 31: on 493 games the habits repeat from odd to even games (.64 to .95 on offense, .61 to .80 on defense), 3P% does not (.09); how two styles differ says nothing about the winner. Every line for all 30 teams and all 435 pairs checked by rule; drawn at 390 px, the ruler finds nothing. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), each number beside the average team's; not yet live.",
+   "proof": "Dec 31: on 493 games the habits repeat from odd to even games (.64 to .95 on offense, .61 to .80 on defense), 3P% does not (.09); how two styles differ says nothing about the winner. Every line for all 30 teams and all 435 pairs checked by rule; drawn at 390 px, the ruler finds nothing. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), each number beside the average team's; live the same day.",
    "estimates": [
     {
      "what": "What experts say was read and put into words by hand (19 teams, takes since Nov 10); nothing checks it weekly yet",
@@ -1950,7 +1950,7 @@
     "scripts/rim-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count. Dec 30, drawn at 390 px: a two-line name has air above and below. The notes on the list and on a center's page are one line with an i, and All centers is a row.",
+   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count. Dec 30, drawn at 390 px: a two-line name has air above and below. The notes on the list and on a center's page are one line with an i, and All centers is a row. Dec 31: the large story shows its numbers as two lines like the five newer pages (his card \"Yes, and match 5 more\"), drawn at 390 and 320 px on that day’s real numbers and read by a fresh reader.",
    "estimates": [],
    "next": "Compare the saved list with the 37 centers of scripts/fixtures/rim-dec28.csv once every game has been read.",
    "daston": [
@@ -2087,7 +2087,7 @@
     "scripts/pairs-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the rules ran on all 138 real pairs and 256 regulars; the five stories and the table's first 30 rows were read by eye. Dec 29 (polish review): the gray line under a name says the teammate's short name (without Luka), because two full names folded to three lines at 390 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain. Dec 30: Off. load in place of Shots, luck bar measured on 634 men and teammates (95% go the same way in the other half of games). Dec 30: the note over the table is one line with an i.",
+   "proof": "Dec 29: the rules ran on all 138 real pairs and 256 regulars; the five stories and the table's first 30 rows were read by eye. Dec 29 (polish review): the gray line under a name says the teammate's short name (without Luka), because two full names folded to three lines at 390 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain. Dec 30: Off. load in place of Shots, luck bar measured on 634 men and teammates (95% go the same way in the other half of games). Dec 30: the note over the table is one line with an i. Dec 31: the large story shows its numbers as two lines like the five newer pages (his card \"Yes, and match 5 more\"), drawn at 390 and 320 px on that day’s real numbers and read by a fresh reader.",
    "estimates": [],
    "next": "Read the lead story after a week of games: does it still teach something, or has it stopped changing?",
    "daston": [
@@ -2289,7 +2289,7 @@
    "kind": "page",
    "state": "meets",
    "checked": "2026-12-31",
-   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap. Dec 30, drawn at 390 and 320 px with that night's real numbers: Points is now Adj. net rating with a tap that explains it, and the overall place stands beside offense and defense. Dec 30, Best players opens with four stories (his pick), drawn at 390 and 320 px with real players of Dec 29, nothing cut off. Dec 31, the tiles are color posters with one star each, drawn at 390 and 320 px with that night's real names, nothing cut off; not yet seen live. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), drawn at 390 px on that day's real numbers; not yet live.",
+   "proof": "The tiles (Dec 29) are drawn and checked at 390 and 320 px, not yet seen live. The four team rankings are live since Dec 28 (looked at on the live page). The players table is new and not yet seen live. Drawn from the real rankings through Dec 27 and about 220 real players at 390 and 320 px: nothing cut off, the map's letters cover no other letters or dots, 272 taps moved nothing, moving between pages keeps its place. Not yet looked at on the live site or a real phone. Dec 30, from his recording: the Stats box has a cross, keeps its words on the way back and is empty when the tab is opened; a place past 200 stays on one line. Dec 30, drawn at 390 px: the notes under the map, the lists and Best players are one line each, the rest on a tap. Dec 30, drawn at 390 and 320 px with that night's real numbers: Points is now Adj. net rating with a tap that explains it, and the overall place stands beside offense and defense. Dec 30, Best players opens with four stories (his pick), drawn at 390 and 320 px with real players of Dec 29, nothing cut off. Dec 31, the tiles are color posters with one star each, drawn at 390 and 320 px with that night's real names, nothing cut off; not yet seen live. Dec 31, held up against docs/standard.md: the first two screens drawn at 390 px and looked at by a thread that did not build it. Dec 31, opens with a poster and four stories by rules (his pick \"1. Poster and faces\"), drawn at 390 px on that day's real numbers; live the same day. Dec 31: the large story of Best players shows its numbers as two lines like the five newer pages (his card \"Yes, and match 5 more\"), drawn at 390 and 320 px on that day’s real numbers and read by a fresh reader.",
    "bar": 3,
    "estimates": [
     {

@@ -3,14 +3,14 @@
  * Stories on top, the same shape as With and without and Most changed, from src/rimstories.ts (Daston, Dec 30 2026: "Rim defense seems primed for adding stories at the top like the other stat pages Deanna liked"); the list is under them.
  * The columns are named under two headings, so each one says whose it is without a tap ("The league table titles aren't clear tho, need to be updated, and make sure matches styling in other stats pages", his words). The rows are Best players' (src/statspage.ts).
  */
+import { leadStory, TOP_CSS } from "./topstories";
 import { MARK_CSS, placeMark } from "./charts";
 import type { Env } from "./ingest";
 import { playerHref } from "./links";
-import { heroColors, poster, standing } from "./playerart";
+import { poster } from "./playerart";
 import { day, typo } from "./posterpage";
 import { readRim, RIM_KEYS, type Rim, type RimKey, type RimMan } from "./rim";
 import { rimStories, type RimStory } from "./rimstories";
-import { STORY_PAGE_CSS } from "./changetable";
 import { teamNick } from "./rows";
 import { shortNames } from "./shortnames";
 import { nameTap, RIM_NAMES } from "./statnames";
@@ -29,21 +29,20 @@ const SORTED: Record<RimKey, string> = {
 };
 const orderOf = (men: RimMan[], k: RimKey) => men.map((_, i) => i).sort((a, b) => men[a].place[k] - men[b].place[k] || men[a].place.pts - men[b].place.pts);
 
-function lead(s: RimStory, n: number): string {
-  const m = s.man, c = heroColors(m.team), him = standing(m.pid, c.jersey, 190), r = Math.round;
-  const more = `The biggest drop of ${n} centers.${m.place.blk === 1 ? ` He also blocks the most shots there, ${r(m.blk)}%.` : ""}`;
-  return `<a class="ld${him ? "" : " no"}" href="${playerHref(m.espn)}" style="background:${c.back};color:${c.ink}"><b class="lh">${typo(s.title)}</b><span class="lt"><span class="ln"><span><b class="bg">${r(m.on.pts)}</b><small>opponents’ points at the rim with him on the floor</small></span><span><b>${r(m.off.pts)}</b><small>without him</small></span></span><small>${more}</small></span>${him ? `<span class="lp">${him}</span>` : ""}</a>`;
+function lead(s: RimStory): string {
+  const m = s.man, r = Math.round;
+  return leadStory({ href: playerHref(m.espn), pid: m.pid, team: m.team, title: s.title, say: `No other center cuts opponents’ points there as much.${m.place.blk === 1 ? ` He also blocks ${r(m.blk)}% of their shots there, the most.` : ""}`, nums: { cap: "Opponents’ points at the rim per 100 possessions", rows: [["Without him", String(r(m.off.pts)), false], ["With him", String(r(m.on.pts)), true]] } });
 }
 const story = (s: RimStory) => `<a class="sr" href="${playerHref(s.man.espn)}"><span class="fc">${poster({ pid: s.man.pid, team: s.man.team }, 56, true, true)}</span><span><b>${typo(s.title)}</b><small>${typo(s.under)}</small></span></a>`;
 export function rimList(d: Rim, nickOf: (team: string) => string): string {
   const men = d.men, told = rimStories(men), short = shortNames(men.map((m) => m.name)), n = men.length;
   const row = (i: number) => { const m = men[i]; return `<li data-o="${RIM_KEYS.map((k) => m.place[k]).join()}"><a href="${playerHref(m.espn)}">${poster({ pid: m.pid, team: m.team }, 36, true, true)}<span><b>${typo(short.get(m.name) ?? m.name)}</b><small>${typo(nickOf(m.team))}</small></span>${RIM_KEYS.map((k) => placeMark(m.place[k], n)).join("")}</a></li>`; };
-  return `<h1>${TITLE}</h1>${tapNote(`Last season and this one, through ${day(d.through)}`, TITLE, "Which centers protect the basket, and how. Points and shots are per 100 possessions, about a full game.")}${told.map((s, i) => (i || s.lesson !== "best" ? story(s) : lead(s, n))).join("")}
+  return `<h1>${TITLE}</h1>${tapNote(`Last season and this one, through ${day(d.through)}`, TITLE, "Which centers protect the basket, and how. Points and shots are per 100 possessions, about a full game.")}${told.map((s, i) => (i || s.lesson !== "best" ? story(s) : lead(s))).join("")}
 <h2 class="t2">Every center</h2><p class="sub">Ranks among ${n} centers. #1 is the best defense.</p>
 <div class="rg">${GROUPS.map(([t, k]) => `<b style="--n:${k.length}">${t}</b>`).join("")}</div><div class="rs" id="rs" role="group" aria-label="Sort by">${RIM_KEYS.map((k, i) => `<button type="button" aria-pressed="${!i}" data-w="${SORTED[k]}">${HEAD[k]}</button>`).join("")}</div>
 <p class="rw" id="rw" aria-live="polite">${SORTED.pts}</p><ol class="rl" id="rl">${orderOf(men, "pts").map(row).join("")}</ol>`;
 }
-export const rimHtml = (d: Rim, nickOf: (team: string) => string): Response => page(TITLE, `${nav("stats")}${back("/stats", "Stats")}${rimList(d, nickOf)}`, { css: STORY_PAGE_CSS + RIM_CSS, script: RIM_JS, about: "Which centers protect the basket, and how" });
+export const rimHtml = (d: Rim, nickOf: (team: string) => string): Response => page(TITLE, `${nav("stats")}${back("/stats", "Stats")}${rimList(d, nickOf)}`, { css: TOP_CSS + RIM_CSS, script: RIM_JS, about: "Which centers protect the basket, and how" });
 export async function rimPage(env: Env, now = new Date()): Promise<Response> {
   const [d, t] = await Promise.all([readRim(env, now), env.STATS_DB?.prepare("SELECT espn_id id, name FROM teams").all<{ id: string; name: string }>()]), by = new Map(t?.results.map((x) => [String(x.id), teamNick(x.name)]));
   return d ? rimHtml(d, (id) => by.get(id) ?? "") : emptyPage(TITLE, `${nav("stats")}<h1>${TITLE}</h1><p class="sub">Not enough games yet to rank the centers.</p>${goRows(["/stats", "Stats"])}`);
