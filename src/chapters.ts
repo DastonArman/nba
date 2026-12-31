@@ -16,7 +16,7 @@ import { luckOff } from "./luckswitch";
 import { readRankings } from "./rankings";
 import { teamNick } from "./rows";
 import { shortName } from "./shortnames";
-import { todaysStars } from "./stars";
+import { OWN_KEY, todaysStars, type Own } from "./stars";
 import { knownMen, seasonGames, worth } from "./teamrating";
 
 const KEY = "chapters:latest";
@@ -213,8 +213,9 @@ export async function chaptersTick(env: Env, now = new Date()): Promise<"" | "bu
   const [rows, T, P, sg] = await Promise.all([qk("SELECT event_id id, night, home, away, home_score hs, away_score aws, json_extract(facts,'$.decided.full') d, json_extract(facts,'$.luck.home') - json_extract(facts,'$.luck.away') luck, (SELECT group_concat(json_extract(p.value,'$.id') || ':' || substr(json_extract(p.value,'$.side'),1,1) || ':' || json_extract(p.value,'$.min') || ':' || json_extract(p.value,'$.pts')) FROM json_each(facts,'$.players') p) men FROM game_reports WHERE status='ok' AND season=? AND phase='regular' ORDER BY night", [season]),
     qs("SELECT espn_id id, abbr, name FROM teams WHERE espn_id IS NOT NULL"), qs("SELECT player_id pid, espn_id espn, name FROM players WHERE espn_id IS NOT NULL"), seasonGames(qs, qk, season)]);
   const { roster, moving } = await knownMen(qs, sg.games, yearBefore(season), now), abbr = new Map(T.map((t) => [String(t.id), t.abbr as string])), espn = new Map(P.map((p) => [p.pid as number, String(p.espn)]));
-  // a star keeps his chapters when he is traded or falls off today's list
-  const kept: Record<string, StarNow[]> = same ? { ...old!.stars } : {}; for (const [id, l] of Object.entries(stars.teams)) { const t = abbr.get(id); if (!t) continue; const today = l.filter((s) => !s.fill && espn.has(s.pid)).map((s): StarNow => ({ espn: espn.get(s.pid)!, name: s.name, short: s.short, power: s.power })); kept[t] = [...today, ...(kept[t] ?? []).filter((s) => !today.some((x) => x.espn === s.espn))]; }
+  // a star keeps his chapters when he is traded or falls off today's list, but not when Daston left him out of his own (src/mystars.ts)
+  const own = new Map((await qk("SELECT key, value FROM kb_report WHERE key >= ? AND key < ?", [OWN_KEY, `${OWN_KEY}~`])).map((r) => [abbr.get(r.key.slice(OWN_KEY.length)), JSON.parse(r.value) as Own])), out = (t: string, e: string) => { const o = own.get(t), pid = P.find((p) => String(p.espn) === e)?.pid; return !!o && o.roster.includes(pid) && !o.pids.includes(pid); };
+  const kept: Record<string, StarNow[]> = same ? { ...old!.stars } : {}; for (const [id, l] of Object.entries(stars.teams)) { const t = abbr.get(id); if (!t) continue; const today = l.filter((s) => !s.fill && espn.has(s.pid)).map((s): StarNow => ({ espn: espn.get(s.pid)!, name: s.name, short: s.short, power: s.power })); kept[t] = [...today, ...(kept[t] ?? []).filter((s) => !today.some((x) => x.espn === s.espn) && !out(t, s.espn))]; }
   const input: Input = { games: rows.map((r) => ({ id: String(r.id), night: r.night, home: r.home, away: r.away, hs: r.hs, aws: r.aws, d: r.d, luck: r.luck, men: String(r.men ?? "").split(",").filter(Boolean).map((x) => { const [e, s, m, p] = x.split(":"); return [e, s as "h" | "a", +m || 0, +p || 0]; }) })), teams: T.map((t) => ({ id: String(t.id), abbr: t.abbr, name: t.name })), rating: new Map((ranks?.teams ?? []).map((t) => [t.abbr, t.rating])),
     men: new Map(P.map((p) => [String(p.espn), { pid: p.pid, name: p.name }])), worth: (pid, mpg) => worth(sg.epm.get(pid), sg.dpm.get(pid), mpg), stars: new Map(Object.entries(kept)), swings: same && old!.v === CHAPTERS_V ? old!.swings : {}, luck: !off,
     moves: [...moving].flatMap(([pid, m]) => (espn.has(pid) && abbr.has(m.from) && abbr.has(m.to) ? [{ espn: espn.get(pid)!, from: abbr.get(m.from)!, to: abbr.get(m.to)!, at: m.at }] : [])), on: new Map(roster.filter((r) => espn.has(r.pid) && abbr.has(String(r.team)) && !moving.has(r.pid)).map((r) => [espn.get(r.pid)!, abbr.get(String(r.team))!])), notes: new Map(roster.filter((r) => r.status && espn.has(r.pid)).map((r) => [espn.get(r.pid)!, { c: r.c ?? null, lc: r.lc ?? null, ra: r.ra ?? null, status: r.status }])) };

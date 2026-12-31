@@ -30,7 +30,7 @@ const whole = (h: string, names: string[] = []) => names.filter((n) => n.include
 export function reasonList(w: Why, g: LiveGame, men: GameMen = {}, norms: Norms | null = null): string {
   let was = ""; const alone = new Set(w.rows.flatMap((r) => (r.of ? [] : r.key.split(":")[1] ?? []))), pid = (id: string) => men[id]?.pid ?? null;
   return w.rows.map((r) => {
-    const h = r.tag === "Fouls" ? "Foul trouble" : w.heads[r.side], top = h === was ? "" : `<div class="sec">${esc(h)}</div>`; was = h;
+    const h = r.tag === "Fouls" ? "Foul trouble" : w.heads[r.side], top = h === was ? "" : `<div class="sec">${typo(h)}</div>`; was = h;
     const id = r.of ? "" : r.key.split(":")[1] ?? "", side = r.of ?? g.players.find((p) => p.id === id)?.side ?? r.side, say = typo(r.say || r.fact), call = r.call ? r.call[0].toUpperCase() + r.call.slice(1) : "", l = r.led, one = l?.one && (!l.two || (!alone.has(l.ids[0]) && hasPoster(pid(l.ids[0])))) ? l.one : undefined, two = one ? undefined : l?.two; if (one) alone.add(l!.ids[0]);
     const drawn = (one ? [l!.ids[0]] : two ? l!.ids : [id]).map(pid).filter((x) => hasPoster(x)); // a man without a drawing leaves the other one alone; the line names both
     const under = [one ?? two ?? r.under, call].filter(Boolean).join(". ");
