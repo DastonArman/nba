@@ -5,6 +5,7 @@
  * Nothing here runs on a schedule: opening a page is the only trigger.
  * Pure parsers/renderers are exported for scripts/live-test.ts.
  */
+import { readable } from "./gameline";
 import { NAME } from "./appicon";
 import { playerHref, teamHref } from "./links";
 import { shortNames } from "./shortnames";
@@ -446,7 +447,7 @@ function chartBox(g: LiveGame, view: "margin" | "wp", bands: { from: number; to:
       if (n < best.n) best = { x, top, n };
     }
     put.push([best.x + wide / 2, best.top, wide / 2]);
-    return `<span class="an sd" style="left:${best.x}%;top:${best.top.toFixed(1)}px;color:${t === g.home ? ink.home : ink.away}">${esc(nick(t))}</span>`;
+    return `<span class="an sd" style="left:${best.x}%;top:${best.top.toFixed(1)}px;color:${readable(t === g.home ? ink.home : ink.away, 5.2)}">${esc(nick(t))}</span>`; // a name is text on pale gray: a pale team's line color is too faint for it
   };
   const sides = side(g.away, 1, mid - 1, 1) + side(g.home, mid + 1, H - 1, H - 17);
   const nums = tens.filter((v) => !marks.length && yOf(v) > 10 && !(M && Math.abs(yOf(v) - xy[xy.length - 1][1]) < 17 && xy[xy.length - 1][0] > 0.9 * W) && !put.some(([a, b, h]) => a - h < 8 && yOf(v) - 11 < b + 13 && yOf(v) > b)); // a gridline number never sits under a team name
