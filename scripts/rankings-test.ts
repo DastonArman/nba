@@ -8,6 +8,7 @@ import { notesOf, placed, rankTick, readRankings, tiedStretch, type RankedTeam }
 import { awardsNow } from "./award-world";
 import { buildPeople, mapSpots, peopleTick, readPeople, playersHtml, smallMap, statsHtml, statsPage, teamsHtml, viewPage, changedTile, rimTile } from "../src/statspage";
 import { withSignIn } from "../src/signin";
+import { heroColors } from "../src/playerart";
 import { plainKey } from "../src/listfind";
 import { playerStories, TOLD_V, type Known } from "../src/playerstories";
 import { listsOf, missing, returning } from "../src/ranklists";
@@ -124,6 +125,7 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
   // the tab itself: two main tiles, then the rest, a name and one picture each
   ok(front.match(/class="tm"/g)?.length === 2 && front.indexOf("/stats/teams") < front.indexOf("/stats/players") && front.match(/<circle /g)!.length >= 30 && !front.includes("/stats/awards") && !/undefined|NaN|null/.test(front) && !front.includes("data-o="), "the tab opens on tiles: the main two first, no list, and no tile for a view with nothing in it");
   { const s = bare(await statsHtml(c, people, null, [{ title: "With & without", href: "/stats/with", pid: 244, without: 233, team: "13" }]).text()); ok(s.includes('class="tl" href="/stats/with"') && s.includes("With &amp; without") && s.includes("player-244") && s.includes("player-233"), "a new view is one more tile"); }
+  { const g = [...changedTile({ stories: [{ pid: 478, team: "28" }] } as any), ...rimTile({ men: [{ pid: 476, team: "24" }] } as any), { title: "Plain", href: "/stats/plain", picture: "<svg></svg>" }], s = bare(await statsHtml(c, people, { races: [] } as any, [], g).text()); ok(g[0].picture.includes("player-478") && g[1].picture.includes("player-476") && s.includes(`href="/stats/changed" style="background:${heroColors("28").back};color:${heroColors("28").ink}"`) && s.includes("/f/cup-1.webp") && fs.existsSync("public/f/cup-1.webp") && s.includes('class="tl" href="/stats/plain"><h2>'), "each tile is a poster in the color of the man its page opens with, and one without a man stays gray"); }
   ok(smallMap(null) === "" && smallMap({ ...c, behind: false, teams: c.teams.slice(1) }) === "", "the small map waits for all thirty teams");
   ok(seen.match(/<tr data-o="/g)?.length === 30 && seen.includes("through Dec") && !/undefined|NaN|null/.test(seen), "the page lists thirty teams");
   ok(seen.match(/<svg viewBox="[^"]*" role="img"/g)?.length === STRIP_WIDTHS.length && seen.match(/data-a="/g)?.length === 30 * STRIP_WIDTHS.length && seen.indexOf('id="mp"') < seen.indexOf("All 30"), "the map comes first, drawn for every width");
@@ -178,7 +180,7 @@ const team = (place: number, rating: number, more: Partial<RankedTeam> = {}): Ra
     const font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`, data = process.argv[f + 2] ? JSON.parse(fs.readFileSync(process.argv[f + 2], "utf8")) : c;
     // beside the tab itself, its views: teams.html and players.html in the same folder
     const file = process.argv[f + 1], who = process.argv[f + 3] ? JSON.parse(fs.readFileSync(process.argv[f + 3], "utf8")) : people, put = async (name: string, r: Response) => fs.writeFileSync(name, (await r.text()).replaceAll(FONT_PATH, font));
-    await put(file, statsHtml(data, who, await awardsNow(), [{ title: "With and without", href: "/stats/with", pid: 244, without: 233, team: "13" }], [...changedTile({ stories: [1] } as any), ...rimTile({ men: [{ pid: 476, team: "24" }] } as any)])); await put(file.replace(/[^/]+$/, "statsmore.html"), statsHtml(data, who, await awardsNow())); await put(file.replace(/[^/]+$/, "statsguest.html"), await withSignIn(statsHtml(data, who, await awardsNow()), false)); await put(file.replace(/[^/]+$/, "teams.html"), teamsHtml(data, ...made(data))); await put(file.replace(/[^/]+$/, "players.html"), playersHtml(data, { ...who, told: who.told?.list.length > 1 ? who.told : { v: TOLD_V, list: playerStories(REAL_MEN, 255) } }));
+    await put(file, statsHtml(data, who, await awardsNow(), [{ title: "With and without", href: "/stats/with", pid: 244, without: 233, team: "13" }], [...changedTile({ stories: [{ pid: 478, team: "28" }] } as any), ...rimTile({ men: [{ pid: 476, team: "24" }] } as any)])); await put(file.replace(/[^/]+$/, "statsmore.html"), statsHtml(data, who, await awardsNow())); await put(file.replace(/[^/]+$/, "statsguest.html"), await withSignIn(statsHtml(data, who, await awardsNow()), false)); await put(file.replace(/[^/]+$/, "teams.html"), teamsHtml(data, ...made(data))); await put(file.replace(/[^/]+$/, "players.html"), playersHtml(data, { ...who, told: who.told?.list.length > 1 ? who.told : { v: TOLD_V, list: playerStories(REAL_MEN, 255) } }));
   }
   console.log(fails ? `${fails} of ${n} failed` : `rankings: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();

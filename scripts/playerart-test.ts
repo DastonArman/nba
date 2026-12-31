@@ -33,9 +33,9 @@ const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v 
   const man = (pid: number, min: number, five = 0, out = 0) => ({ pid, espn: String(pid), name: "", team: "1", min, five, out });
   const g = gapsOf([man(94, 900, 5), man(-1, 120), man(-2, 700), man(-3, 90), man(-4, 10, 1), man(-5, 600, 2), man(-6, 0, 0, 1)], hasPoster);
   ok(g.missing.map((x) => x.pid).join() === "-5,-2,-4,-1,-6" && g.of === 6 && g.drawn === 1, "the list of missing faces: best fives and minutes first, a man out hurt all season too, nobody who has one, nobody who hardly plays", g);
-  // public/ is open to anyone: nothing but these pictures and the rule that lets a phone keep them
-  const open = (fs.readdirSync("public", { recursive: true }) as string[]).filter((f) => fs.statSync("public/" + f).isFile()).map((f) => "/" + f).sort(), want = [...ids.flatMap((id) => [artPath(id), artPath(id, true)]), "/_headers"].sort();
-  ok(open.join() === want.join(), "public/ holds the posters and nothing else", open.filter((f) => !want.includes(f)));
+  // public/ is open to anyone: nothing but these pictures, the cup on the Awards tile and the rule that lets a phone keep them
+  const open = (fs.readdirSync("public", { recursive: true }) as string[]).filter((f) => fs.statSync("public/" + f).isFile()).map((f) => "/" + f).sort(), want = [...ids.flatMap((id) => [artPath(id), artPath(id, true)]), "/f/cup-1.webp", "/_headers"].sort();
+  ok(open.join() === want.join(), "public/ holds the posters, the painted cup and nothing else", open.filter((f) => !want.includes(f)));
   ok(/\/f\/player-\*\n\s+Cache-Control: public, max-age=31536000, immutable/.test(fs.readFileSync("public/_headers", "utf8")), "a phone keeps a picture");
   console.log(fails ? `${fails} of ${n} failed` : `playerart: ${n} checks passed`); process.exit(fails ? 1 : 0);
 })();
