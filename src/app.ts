@@ -15,7 +15,7 @@ import { WAIT_CSS, WAIT_JS } from "./askwait";
 import { LION_CSS, lionAsleep } from "./lion";
 
 /** Pages this can swap in. The rest (sign in, admin, shared answers) load normally. */
-export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/(?:happened|hurt|said))?|hurt|idea(?:\/[\d-]+)?|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with|changed|rim|styles|next))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+|pair\/\d+-\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|stars|password|face|devices|friends(?:\/[\w-]{16})?))?)?$/;
+export const INSIDE = /^\/(?:games(?:\/[\d-]+)?|game\/\d+|news(?:\/(?:happened|hurt|said))?|hurt|idea(?:\/[\d-]+)?|brief(?:\/off)?(?:\/[\d-]+)?|stats(?:\/(?:teams|players|awards|with|changed|rim|chapters|styles|next))?|award\/\w{3,6}|player\/\d+|team\/[a-z]+(?:\/season)?|pair\/\d+-\d+|ask|history|q\/\d+|privacy|account(?:\/(?:alerts|stars|password|face|devices|friends(?:\/[\w-]{16})?))?)?$/;
 /** How long a kept page may stand in for its tab, in minutes. Home refreshes itself, the news is saved every five minutes, and Ask holds a question or an answer.
  * An older one, up to `OLD` times as long, still opens at once and is renewed behind it as soon as nothing is moving. A tab waited 1 to 1.5 s on a thin line before (his recording, Dec 29 2026: "navigating between screens smoothly"). Never Ask: that would be a new, empty page over what he typed. */
 const KEEP = { "/": 10, "/news": 5, "/ask": 30, "/stats": 30 }, OLD = 6;
@@ -74,7 +74,7 @@ const hold=()=>{const y=scrollY;requestAnimationFrame(()=>scrollTo(0,y))};
 const K=D.getElementById("clock"),shade=()=>getComputedStyle(K).backgroundColor,topOf=v=>(/(?:^|})\\s*#clock,#over\\{background:(#[0-9a-f]+)/i.exec(v.css.textContent)||[])[1]||"var(--bg)";let due=null;const flush=()=>{if(due)due()};
 // puts a page in place of the one showing. A page seen before comes back as it was left
 const show=(v,o)=>{flush();const u=new URL(o.to||v.url,location.href),k=o.key||(o.how==="replace"&&H.state&&H.state.k)||id();
-if(o.how==="push"){cur.main.querySelector(".going")?.classList.remove("going");/* the phone takes its picture for a swipe back here: without this the row was still gray in it */H.pushState({k,prev:cur.url},"",u)}else if(o.how==="replace")H.replaceState({...(o.quiet&&H.state),k,prev:H.state&&H.state.prev},"",u);
+if(o.how==="push"){cur.main.querySelector(".going")?.classList.remove("going");H.pushState({k,prev:cur.url},"",u)}else if(o.how==="replace")H.replaceState({...(o.quiet&&H.state),k,prev:H.state&&H.state.prev},"",u);
 const swap=()=>{K.style.background="";const old=cur;if(old!==v){fire(old,"pagehide");old.left=Date.now();old.y=scrollY;D.getElementById("sheet")?.close();old.main.replaceWith(v.main);old.css.replaceWith(v.css);if(o.how!=="push")old.keys.delete(k)}
 v.keys.add(k);cur=v;const i=kept.indexOf(v);if(i>=0)kept.splice(i,1);kept.push(v);if(o.fresh&&old!==v&&old.url===v.url)drop(old);while(kept.length>8)drop(kept[0]);
 D.title=v.title;mark(v.on);lost=null;const spotOf=o.how==="push"&&u.hash.length>1&&v.main.querySelector("#"+CSS.escape(u.hash.slice(1)));if(spotOf)spotOf.scrollIntoView();else scrollTo(0,o.y??v.y);if(!o.quiet){v.main.tabIndex=-1;v.main.focus({preventScroll:true})}
@@ -91,7 +91,11 @@ const d=new DOMParser().parseFromString(${JSON.stringify(NO_LOAD)},"text/html"),
 if(o.quiet&&r.saved)return line(cur.main,r.saved);// still no signal: what is on the page stays
 if(o.still){while(n===seq&&(Date.now()-moved<1200||D.querySelector("dialog[open]")||cur.main.contains(D.activeElement)&&D.activeElement.matches("input,textarea")))await new Promise(k=>setTimeout(k,300));if(n!==seq)return;const l=cur.main.querySelector("#nosig");o.y=Math.max(0,scrollY-(l?l.offsetHeight+14:0))}
 if(!r.ok)return full();const d=new DOMParser().parseFromString(r.html,"text/html");if(!d.querySelector(".nav")||d.querySelector("meta[name=build]")?.content!==mine)return full();
-const v=built(d,u,r);show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
+const v=built(d,u,r);
+// The phone keeps a picture of the page being left, for the swipe back, and takes it of what was last drawn: a row un-pressed in the same moment was still gray in it
+// (his recording, Dec 31 2026). So the row lets go first, the phone draws that, and then the page changes: a frame or two, 80 ms at most
+const g=o.how==="push"&&cur.main.querySelector(".going");if(g){g.classList.remove("going");await new Promise(k=>{requestAnimationFrame(()=>requestAnimationFrame(k));setTimeout(k,80)});if(n!==seq)return}
+show(v,{...o,to:u,fresh:o.fresh||cur.url===v.url})};
 // No signal (src/offline.ts): the line over a page that is older than it looks, put there or, with no time, taken away. What is being read stays where it is
 let moved=0;const line=(m,at)=>{const l=m.querySelector("#nosig");if(!at===!l)return;const here=m===cur.main&&scrollY>0,k=l?l.nextElementSibling:m.firstElementChild,y=here?k.getBoundingClientRect().top:0;if(l)l.remove();else{const e=D.createElement("p");e.id="nosig";e.setAttribute("role","status");e.textContent=seenAt(cur.url,at);m.prepend(e)}
 if(here)scrollBy(0,k.getBoundingClientRect().top-y);dispatchEvent(new Event("resize"))};

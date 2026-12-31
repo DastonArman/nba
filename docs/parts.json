@@ -140,7 +140,7 @@
     "words": "the transition when you scroll up and it transitions to the regular top look needs to be really smooth and not jumpy",
     "about": "the same bar: now a copy of the heading at the same size. His recording of Dec 28 (no words) showed it 15 px too low on his iPhone, the list and a second name showing through above it, and a white band when Ask was pulled down; both fixed, and app-check now copies his phone's clock height and that 15 px. His second recording that night (no words) showed white behind the clock for two seconds on a player's page as the name bar faded out: the strip now lies over that bar, and app-check watches what lies at the top on every frame. His third recording (no words) showed it hold while scrolling down, but white for half a second as a player's page opened: the strip now takes the next page's color before the slide; the iPhone itself not seen yet"
    }],
-   "proof": "Moved through every main page in Chromium at 390 px with saved test data: no reload, back returns to the same spot, a tap and an answer both survive leaving the page, and only the page showing keeps updating. On his iPhone (screenshot and recording, Dec 27): full screen, a clean top edge and bottom bar. The recording showed a white page under the swipe back when the two pages were scrolled differently, and a black start; both fixed from WebKit's code. A second recording showed the swipe back fixed, and a jump from Last night to Today when a new version of the site loaded: fixed, tested in Chromium. The black start is not yet seen fixed; since Dec 28 the start shows Lion on white. A third recording (Dec 28, 115 seconds, gone through frame by frame): after a tap a game took 0.4 to 0.5 seconds to start moving and its row looked untapped meanwhile, the graph was see-through during the slide, the luck score card vanished in one frame and let the page behind it scroll, a swipe back also dragged the graph, and buttons moved while an answer was on its way. Fixed and tested in Chromium, not yet seen on his iPhone. His screenshots of Dec 28 showed the iPhone's own blur over the first heading of Ask, News and the brief: WebKit's code can't see a :before, so the strip behind the clock is now a real element. Tested in Chromium with an iPhone's margins, not yet seen on his iPhone. Small animations (Dec 28): checked in Chromium that each runs once, moves nothing beside it, ends exactly as the server drew the page, and is off with Reduce Motion. Not yet seen on his iPhone. His six-minute recording of Dec 29 (watched whole): tabs waited 1 to 1.5 seconds, rows blinked when a scroll began on them, the card closed only by its small handle, and a stopped invite link came back with a swipe. Now the other tabs are fetched ahead, the pressed look waits a tenth of a second, the card is pulled down from anywhere at its top, and a change to a friend takes the page's place. Tested in Chromium, not yet seen on his iPhone. Dec 30, his recording: rows still went gray under a slow scroll, so a finger that moves clears the look until the next touch, and the picture an iPhone keeps for a swipe back no longer has a gray row. Tried with touches in Chromium, not yet on his phone.",
+   "proof": "Dec 31, his recording (stills only, at 0:24, 0:30 and 0:50): after a swipe back the tapped row was gray for about half a second, because the iPhone's picture of the old page was of the pressed row. Un-pressing in the same moment as the page change (Dec 30) was not enough, so the row now lets go a frame or two before the page changes. Not seen on an iPhone: a desktop browser keeps no such picture. Moved through every main page in Chromium at 390 px with saved test data: no reload, back returns to the same spot, a tap and an answer both survive leaving the page, and only the page showing keeps updating. On his iPhone (screenshot and recording, Dec 27): full screen, a clean top edge and bottom bar. The recording showed a white page under the swipe back when the two pages were scrolled differently, and a black start; both fixed from WebKit's code. A second recording showed the swipe back fixed, and a jump from Last night to Today when a new version of the site loaded: fixed, tested in Chromium. The black start is not yet seen fixed; since Dec 28 the start shows Lion on white. A third recording (Dec 28, 115 seconds, gone through frame by frame): after a tap a game took 0.4 to 0.5 seconds to start moving and its row looked untapped meanwhile, the graph was see-through during the slide, the luck score card vanished in one frame and let the page behind it scroll, a swipe back also dragged the graph, and buttons moved while an answer was on its way. Fixed and tested in Chromium, not yet seen on his iPhone. His screenshots of Dec 28 showed the iPhone's own blur over the first heading of Ask, News and the brief: WebKit's code can't see a :before, so the strip behind the clock is now a real element. Tested in Chromium with an iPhone's margins, not yet seen on his iPhone. Small animations (Dec 28): checked in Chromium that each runs once, moves nothing beside it, ends exactly as the server drew the page, and is off with Reduce Motion. Not yet seen on his iPhone. His six-minute recording of Dec 29 (watched whole): tabs waited 1 to 1.5 seconds, rows blinked when a scroll began on them, the card closed only by its small handle, and a stopped invite link came back with a swipe. Now the other tabs are fetched ahead, the pressed look waits a tenth of a second, the card is pulled down from anywhere at its top, and a change to a friend takes the page's place. Tested in Chromium, not yet seen on his iPhone. Dec 30, his recording: rows still went gray under a slow scroll, so a finger that moves clears the look until the next touch, and the picture an iPhone keeps for a swipe back no longer has a gray row. Tried with touches in Chromium, not yet on his phone.",
    "next": "See a fresh start on his iPhone after the icon is added again. Swiping back from an outside article shows white for a moment: that is the iPhone's own article viewer, outside this site.",
    "files": ["src/app.ts", "src/motion.ts", "src/comeback.ts", "src/appicon.ts", "src/once.ts"],
    "tests": ["scripts/app-test.ts", "scripts/app-check.mjs"]
@@ -183,15 +183,15 @@
   },
   {
    "id": "playerart",
-   "name": "Our own posters of the players and head coaches, in today's team colors",
+   "name": "Our own posters of the players, head coaches and voices from the shows",
    "kind": "page",
    "state": "not checked",
    "bar": 1,
-   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}, {"day": "2026-12-29", "words": "How can we improve our coverage of photos? I hate missing photos", "about": "best five tonight, three of five without a face"}, {"day": "2026-12-29", "words": "1. Team jersey (card)", "about": "what stands in until a player is drawn, over initials, a blank figure and an empty spot"}, {"day": "2026-12-28", "words": "I want to eventually improve our photos of people and expand beyond 65. These deserve a whole in depth process and re generation to improve, maybe multiple mocks. Not something to just one shot", "about": "a second set, and more players"}, {"day": "2026-12-28", "words": "All 3 of those new looks for posters were shit and worse thsn what we have now", "about": "portrait, cut paper and ink looks: the live look stays, only richer"}, {"day": "2026-12-29", "words": "Yes, all 65 live (card)", "about": "the second set, seen beside the first"}, {"day": "2026-12-29", "words": "All 90 from the best fives (card)", "about": "who to draw next, in the same style"}, {"day": "2026-12-30", "words": "Can we try to find low quality player photos and fix them automatically?", "about": "33 redrawn, and a weekly check"}, {"day": "2026-12-30", "words": "Re do the image of konknueppel btw Deanna said it was bad", "about": "one drawing: jaw too square, brown eyes instead of pale blue, too old"}, {"day": "2026-12-30", "words": "1. Slight turn (card)", "about": "his new drawing, over facing us and three-quarter"}, {"day": "2026-12-30", "words": "Is this bug", "about": "Rollins and Kuzma side by side on With and without: two men, nearly one drawing"}, {"day": "2026-12-31", "words": "I want to add coaches, any NBA figures like front office or owners and media and journalists and our podcast and video and article authors and more", "about": "who gets a picture, all in one style"}, {"day": "2026-12-31", "words": "1. Plain circle (card)", "about": "the shape, over a head that rises out of the circle; he also turned down Lion's stripes behind faces"}, {"day": "2026-12-31", "words": "1. Light blue (card)", "about": "behind people without a team"}],
-   "proof": "All 65 redrawn Dec 29 from each man's current ESPN photo and compared with it by eye, then looked at large, as a small circle and on the player and team pages. A fresh AI reader, not told which was live, picked the new one for 60, the old for 2 and tied 3; Duren, Embiid and Trae were redrawn after that and not judged again. 86 more on Dec 29: players who made a night's best five this season, compared with their photos the same way; a fresh AI reader looked at all of them for faults in the drawing, and the leftover white between braids it found was fixed. 291 more on Dec 29: everyone else with 100 minutes this season or out hurt, each compared with his ESPN photo by eye and drawn again where the hair, beard or skin was off, then all looked at after cutting in their team's colors. Dec 30: all 442 looked at again beside their current photos; 33 did not look like the man (hair, beard, headband, skin or face shape) and were drawn again and compared once more, Lanier and Pritchard among them. Dec 30, later: every pair of the 442 drawings was compared by code for near twins, the closest looked at by eye beside the photos, and 36 men drawn again (Rollins, Kuzma, Morant and Vassell among them) until each looked like his own photo. Some teammates who really do look alike still do, Ryan Dunn and Ighodaro for one. Dec 31: the 30 head coaches drawn in the same style, each compared with several current photos by eye, three drawn again, all looked at large on their team's color.",
+   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}, {"day": "2026-12-29", "words": "How can we improve our coverage of photos? I hate missing photos", "about": "best five tonight, three of five without a face"}, {"day": "2026-12-29", "words": "1. Team jersey (card)", "about": "what stands in until a player is drawn, over initials, a blank figure and an empty spot"}, {"day": "2026-12-28", "words": "I want to eventually improve our photos of people and expand beyond 65. These deserve a whole in depth process and re generation to improve, maybe multiple mocks. Not something to just one shot", "about": "a second set, and more players"}, {"day": "2026-12-28", "words": "All 3 of those new looks for posters were shit and worse thsn what we have now", "about": "portrait, cut paper and ink looks: the live look stays, only richer"}, {"day": "2026-12-29", "words": "Yes, all 65 live (card)", "about": "the second set, seen beside the first"}, {"day": "2026-12-29", "words": "All 90 from the best fives (card)", "about": "who to draw next, in the same style"}, {"day": "2026-12-30", "words": "Can we try to find low quality player photos and fix them automatically?", "about": "33 redrawn, and a weekly check"}, {"day": "2026-12-30", "words": "Re do the image of konknueppel btw Deanna said it was bad", "about": "one drawing: jaw too square, brown eyes instead of pale blue, too old"}, {"day": "2026-12-30", "words": "1. Slight turn (card)", "about": "his new drawing, over facing us and three-quarter"}, {"day": "2026-12-30", "words": "Is this bug", "about": "Rollins and Kuzma side by side on With and without: two men, nearly one drawing"}, {"day": "2026-12-31", "words": "I want to add coaches, any NBA figures like front office or owners and media and journalists and our podcast and video and article authors and more", "about": "who gets a picture, all in one style"}, {"day": "2026-12-31", "words": "1. Plain circle (card)", "about": "the shape, over a head that rises out of the circle; he also turned down Lion's stripes behind faces"}, {"day": "2026-12-31", "words": "1. Light blue (card)", "about": "behind people without a team"}, {"day": "2026-12-31", "words": "Both (card)", "about": "experts' faces in his own Ask answers and on the card of a shared one"}],
+   "proof": "All 65 redrawn Dec 29 from each man's current ESPN photo and compared with it by eye, then looked at large, as a small circle and on the player and team pages. A fresh AI reader, not told which was live, picked the new one for 60, the old for 2 and tied 3; Duren, Embiid and Trae were redrawn after that and not judged again. 86 more on Dec 29: players who made a night's best five this season, compared with their photos the same way; a fresh AI reader looked at all of them for faults in the drawing, and the leftover white between braids it found was fixed. 291 more on Dec 29: everyone else with 100 minutes this season or out hurt, each compared with his ESPN photo by eye and drawn again where the hair, beard or skin was off, then all looked at after cutting in their team's colors. Dec 30: all 442 looked at again beside their current photos; 33 did not look like the man (hair, beard, headband, skin or face shape) and were drawn again and compared once more, Lanier and Pritchard among them. Dec 30, later: every pair of the 442 drawings was compared by code for near twins, the closest looked at by eye beside the photos, and 36 men drawn again (Rollins, Kuzma, Morant and Vassell among them) until each looked like his own photo. Some teammates who really do look alike still do, Ryan Dunn and Ighodaro for one. Dec 31: the 30 head coaches drawn in the same style, each compared with several current photos by eye, three drawn again, all looked at large on their team's color. The same day 46 voices from the shows, each compared with current photos by eye; least sure: Dan Favale, only one small old photo found.",
    "next": "Once a week the men with a new ESPN photo, and new men, are looked at and drawn again where it misses (steps in the project files, player-art/round2/WEEKLY.md; needs his Mac with Chrome open). `faces:missing` (src/facegaps.ts) says who is new: anyone who reaches 100 minutes, makes a best five or is out hurt. Look at them on a real phone.",
-   "files": ["src/playerart.ts", "src/playerart.data.ts", "src/playerfacing.data.ts", "src/facegaps.ts"],
-   "tests": ["scripts/playerart-test.ts"]
+   "files": ["src/playerart.ts", "src/playerart.data.ts", "src/playerfacing.data.ts", "src/facegaps.ts", "src/voiceface.ts", "src/voiceface.data.ts"],
+   "tests": ["scripts/playerart-test.ts", "scripts/answertop-test.ts"]
   },
   {
    "id": "first-visit",
@@ -303,7 +303,7 @@
     },
     { "day": "2026-12-31", "words": "I just don't want the poster disconnected from how the postgame page reads or emphasizes", "about": "a tapped tile and that game's page now open with one story, checked on nine kinds of games, six of them real" }
    ],
-   "proof": "The rules ran on 32 real nights from Nov 28 to Dec 29: three stories on 12, two on 8, one on 6, none on 6. Drawn by the real code at 390 and 320 px in Chromium.",
+   "proof": "The rules ran on 32 real nights from Nov 28 to Dec 29: three stories on 12, two on 8, one on 6, none on 6. Drawn by the real code at 390 and 320 px in Chromium. Who stands for a team read on all 497 games: a man with less than half of his top scorer's points no longer does (Hawks at Nuggets, Dec 17), with a test.",
    "estimates": [
     {
      "what": "How big a story must be, and the order of the three, are set by hand",
@@ -335,7 +335,7 @@
     {"day": "2026-12-31", "words": "1. Same rows as at night (card)", "about": "the reasons the next morning"},
     {"day": "2026-12-31", "words": "2. Everything stays (card)", "about": "how much stays on the page: both teams' reasons, what will carry over, one row for before tip"}
    ],
-   "proof": "The rules read on 60 real finished games (Dec 21 to 29): two moments in 4 games, three in 18, four in 38, the poster's man has one in all of them. All 60 drawn by the real code at 390 and 320 px in Chromium: no two numbers cover each other or a team's name. About ten looked at. Not on an iPhone, not right after a real buzzer.",
+   "proof": "Seen on the real site in desktop Chrome, Dec 31 (Hawks at Nuggets, Rockets at Warriors). The rules read on 60 real finished games (Dec 21 to 29): two moments in 4 games, three in 18, four in 38, the poster's man has one in all of them. All 60 drawn by the real code at 390 and 320 px in Chromium: no two numbers cover each other or a team's name. About ten looked at. Not on an iPhone, not right after a real buzzer.",
    "estimates": [
     {"what": "How much each kind of moment counts, and who stands for a game without a story, are set by hand", "since": "2026-12-31"}
    ],
@@ -542,10 +542,10 @@
    "name": "Written explanation of a finished game",
    "kind": "answer",
    "state": "meets",
-   "checked": "2026-12-29",
+   "checked": "2026-12-31",
    "bar": 1,
-   "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners. Dec 29: read all 12 from Dec 27 in a row. Every split of a player's minutes adds up to the final margin (18 checked). What repeats: \"won Shamet's 23 minutes by 15 and lost the other 25 by 6\" and the like stood in the verdict or reasons of 10 of 12, three times in one; the writer is now told to use one. The four from Dec 28, read against their notes: one split each; scores, fast breaks and luck scores match. Fixed: a player's big number said again beside it (\"12 of 21\", \"12-of-21 shooting\"), and ranks written \"8 of 30\".",
-   "next": "Read the Dec 29 ones: what repeats now?",
+   "proof": "Read Spurs at Knicks in full; its player lines match the box score. Also read the five Christmas one-liners. Dec 29: read all 12 from Dec 27 in a row. Every split of a player's minutes adds up to the final margin (18 checked). What repeats: \"won Shamet's 23 minutes by 15 and lost the other 25 by 6\" and the like stood in the verdict or reasons of 10 of 12, three times in one; the writer is now told to use one. The four from Dec 28, read against their notes: one split each; scores, fast breaks and luck scores match. Fixed: a player's big number said again beside it (\"12 of 21\", \"12-of-21 shooting\"), and ranks written \"8 of 30\". Dec 31: read all 15 of the first ones written as rows (Dec 29 and 30). Splits, scores and the last minutes of Rockets at Warriors match the notes. Wrong: cities instead of nicknames in 9 of 15, the shooting luck score told again in the verdict or the text in 11, one man alone in three rows of a game (Reid, SGA), a place from another stat (Blazers), a man's head over his team's number (Williams), a quarter told from the loser's side. All fixed in code, with tests; both nights are written again. Read again: right names and faces, numbers that match the heads; a team was still \"its\" in 4 of 15, now \"their\" when a story is read, saved ones too. A fresh reader then found forecasts under \"What will carry over\", gray lines repeating their heads, coach talk, a +22 that read as points and a Sources row unlike the others: fixed, and both nights written once more.",
+   "next": "Turn story_rows on once he says yes; then watch the first new morning written with the last wording rules.",
    "files": ["src/gamestory.ts", "src/gamestoryview.ts"],
    "tests": ["scripts/story-test.ts"]
   },
@@ -1729,6 +1729,58 @@
    ]
   },
   {
+   "id": "chapters",
+   "name": "Each team's season in chapters",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/team/x/season",
+    "/stats/chapters"
+   ],
+   "files": [
+    "src/chapters.ts",
+    "src/chapterspage.ts"
+   ],
+   "tests": [
+    "scripts/chapters-test.ts"
+   ],
+   "bar": 1,
+   "proof": "Dec 31: the rules ran on all 492 games played through Dec 30 and every team's chapters were read by eye. Season pages of the Warriors, Pistons, Nuggets, Thunder and Bulls, the list of thirty, the block on the Pistons' page and the tile were drawn at 390 or 320 px and looked at, with the games opened. He tried a test copy on his phone, and what his recording showed was fixed.",
+   "estimates": [
+    {
+     "what": "A swing with no known reason can be luck: shuffled seasons give about 1.5 to 2 for the league, the real one gave 3.",
+     "since": "2026-12-31"
+    },
+    {
+     "what": "\"Like a top 5 team\" compares the points a game, with the opponent and the court taken out, to the other teams' season ratings.",
+     "since": "2026-12-31"
+    }
+   ],
+   "next": "See how often a new chapter opens over January, and whether one ever reads wrong on a day a star's status changes.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "Yes, start with mocks",
+     "about": "the card that proposed every team's season as a story in chapters"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "2. Also swings with no known reason",
+     "about": "the card on what opens a chapter, over the recommendation"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "2. Open under the poster",
+     "about": "the card on what a tap on a chapter does, over the recommendation"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "I do feel like we can improve still, especially ordering of that page into someone that is easier to understand and not as choppy",
+     "about": "the page of all 30 teams, after trying the test copy; he then picked groups by what is going on"
+    }
+   ]
+  },
+  {
    "id": "young",
    "name": "Next stars",
    "kind": "page",
@@ -1820,16 +1872,25 @@
    ],
    "files": [
     "src/styles.ts",
-    "src/stylespage.ts"
+    "src/stylespage.ts",
+    "src/stylewhy.ts"
    ],
    "tests": [
     "scripts/styles-test.ts"
    ],
    "bar": 1,
    "proof": "Dec 31: on 493 games the habits repeat from odd to even games (.64 to .95 on offense, .61 to .80 on defense), 3P% does not (.09); how two styles differ says nothing about the winner. Every line for all 30 teams and all 435 pairs checked by rule; drawn at 390 px, the ruler finds nothing.",
-   "estimates": [],
-   "next": "Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
-   "daston": []
+   "estimates": [
+    { "what": "What experts say was read and put into words by hand (19 teams, takes since Nov 10); nothing checks it weekly yet", "since": "2026-12-31" }
+   ],
+   "next": "From about Jan 3: a model reads new takes once a week and proposes new sentences (src/spend.ts, about $1 to $2 a month). Watch whether the kinds stay put week to week, and tell him when a team changes kind often.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "These team styles should be informed by experts as well, right?",
+     "about": "the pages were numbers only; then he picked two sentences on top, experts settling the weak teams, written by hand now and weekly from January"
+    }
+   ]
   },
   {
    "id": "rim",
@@ -2013,7 +2074,7 @@
      "words": "Deanna was def trying to tap all numbers and elements so it's good to make most things interactable or explainable on tap",
      "about": "the whole site"
     }, {"day": "2026-12-30", "words": "do more interpretation and insights straight up", "about": "Deanna's wish for both pages; then picked \"1. Headline over the ranks\" (recommended)"}, {"day": "2026-12-31", "words": "We should have some \"smart\" ranking of section in these pages", "about": "on Paul George, whose teammates' shots hardly change with him; Trends now stands above By season, and a part with nothing big to say goes under it"}, {"day": "2026-12-31", "words": "There should still be at least some Frey square over Def EPM in this case", "about": "Markkanen's #129 had no color beside two that had one: the middle fifth is a gray block in the three places"}, {"day": "2026-12-31", "words": "1. Say both sides", "about": "a tap on a card: the headline of a big scorer who ranks low"}, {"day": "2026-12-30", "words": "Move this part a bit further down imo", "about": "the injury box on a team's page, now under the lines"}],
-   "proof": "Drawn from the real Mavs and Pistons games at 390 and 320 px: nothing cut off or overlapping, the season table looked at part way through a slide and at both ends, and no tap changes the page's height. The lists on top and the season table read the same saved percentiles (tested). Since Dec 29 the season table shows the rate a percentile ranks (per 75 possessions), and a test fails if a higher number has a lower percentile. Dec 29 (polish review): the injury line under his name is a word or two (shortHurt), so it can't run over his drawing as it did live on Stephen Curry's page; the gray paragraphs under the places, the shot chart, his teammates' shots and the season table are one line with an i that opens the rest (tapNote in src/ui.ts), 129 to 180 px shorter; All N seasons is a pill, not an underlined word. Dec 30: every number opens a card (src/statcard.ts), the whole row and not only its name; the lines about percentiles, places and possessions are off the pages and in the cards. Looked at 390 and 320 px. Dec 31, drawn at 390 px: a man who is out has his injury on the second line of Who plays so rows are even, and the gray column of With and without starts at its heading.",
+   "proof": "Dec 31: the sentence on top read on eleven real pages with heights and hometowns filled in; it no longer suggests a man's first All-Star year was 2023, where our lists begin. Drawn from the real Mavs and Pistons games at 390 and 320 px: nothing cut off or overlapping, the season table looked at part way through a slide and at both ends, and no tap changes the page's height. The lists on top and the season table read the same saved percentiles (tested). Since Dec 29 the season table shows the rate a percentile ranks (per 75 possessions), and a test fails if a higher number has a lower percentile. Dec 29 (polish review): the injury line under his name is a word or two (shortHurt), so it can't run over his drawing as it did live on Stephen Curry's page; the gray paragraphs under the places, the shot chart, his teammates' shots and the season table are one line with an i that opens the rest (tapNote in src/ui.ts), 129 to 180 px shorter; All N seasons is a pill, not an underlined word. Dec 30: every number opens a card (src/statcard.ts), the whole row and not only its name; the lines about percentiles, places and possessions are off the pages and in the cards. Looked at 390 and 320 px. Dec 31, drawn at 390 px: a man who is out has his injury on the second line of Who plays so rows are even, and the gray column of With and without starts at its heading.",
    "estimates": [{"what": "Which lines a player or team gets is by rules we wrote and tried on all 256 regulars and 30 teams; the order between them is our judgment", "since": "2026-12-30", "ends": "Stays; fix each line he finds wrong or dull"}, {"what": "A season's age on the career chart is his age on February 1st, so for part of the year it is one off from today's", "since": "2026-12-29", "ends": "Stays"}, {"what": "Regular minutes are 12.5 for each game a team has played, and good starts at the 60th percentile, not good below the 40th", "since": "2026-12-29", "ends": "Stays unless he wants another line"}, {"what": "A last-10 percentile uses his season's pace, because a box score has no possessions", "since": "2026-12-29", "ends": "Stays"}, {"what": "Shots created, and the passing in offensive load, come from box scores by Ben Taylor's formula, not from tracked passes", "since": "2026-12-29", "ends": "Stays: tracked passes aren't free"}],
    "next": "The experts' summary (about Jan 3). Past team seasons fill in the night after this goes live: check they are there. Look at both pages on a real iPhone. Try sliding on the last chart there too. The career chart has the table's own columns now; This season keeps assists and rebounds, since a box score alone gives no offensive load a game: ask him if he wants one. Past DARKO seasons: the first 12 players came in Dec 29 2026 and three of them matched darko.app exactly; everyone else follows within about a day, so check the count and the notes in darko_past.",
    "files": ["src/playerpage.ts", "src/teampage.ts", "src/insights.ts", "src/whoishe.ts", "src/whoarethey.ts", "src/posterpage.ts", "src/expertsay.ts", "src/nextgame.ts", "src/links.ts", "src/overtime.ts", "src/statnames.ts", "src/statcard.ts", "stats/src/darkopast.ts", "stats/src/seasonmarks.ts"],

@@ -16,6 +16,7 @@ import { beside, part, statusOf } from "../src/posterpage";
 import { headline, INSIGHTS_V } from "../src/insights";
 import { pairPage } from "../src/pairpage";
 import { isReal, type Pairs } from "../src/pairs";
+import { POSTER_CSS } from "../src/posterpage";
 import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../src/teampage";
 import { placeMark, pctMark } from "../src/charts";
 import { placeOf, teamNumbers } from "../stats/src/teamnums";
@@ -158,6 +159,7 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
     ok(t1 > 0 && t1 < b1 && b1 < s1 && s2 > 0 && s2 < t2 && t2 < b2, "Trends over By season, and his teammates' shots on top only when they change a lot (George's 29, 21, 50 against 28, 25, 47 go last)", [s1, t1, b1, s2, t2, b2]); }
   const tg = teamGameStats(det, null), one = (await teamGames(qk, "2026-27", new Map(), "DET")).get("DET")!, every = (await teamGames(qk, "2026-27", new Map())).get("DET")!; ok(tg.length === 11 && tg.every((x) => x.trend.pts.length === det.games.length && /#\d+/.test(x.mark)) && one.length === every.length, "a team's last ten, placed among the other teams' seasons", tg.map((x) => [x.name, x.val]));
   ok(det.men.length > 9 && [...T.matchAll(/href="\/player\/(\d+)"/g)].every((m) => det.men.some((x) => x.espn === m[1])), "everyone named opens a page");
+  ok(!/\.hero p a[:{](?!not\(\.toman\))/.test(POSTER_CSS), "a man's name in the sentence on top opens his page without an arrow in the middle of the text");
   ok(/<span class="say">Built around Cade Cunningham, [^<]*now hurt\. A middle of the pack record so far\.<\/span>/.test(T) && /points\sa\sgame/.test(T), "who the team is stands on top, with no odds saved", T.match(/class="say">[^<]*/)?.[0]);
   ok(/4 players out or in doubt, led by Cade and Duren[\s\S]*NBA rank with everyone[\s\S]*NBA rank without them/.test(T) && T.indexOf('class="cb"') < T.indexOf("Strengths") && T.indexOf('class="cb"') > T.indexOf("by record"), "who is missing and what it does to their place, under the three places"); { const w = world(); w.k.exec("DELETE FROM kb_report WHERE key='teams:now'"); ok(!renderTeam((await teamView(w.env, "DET", now))!).includes('class="cb"'), "no fresh injury list: nothing is said"); }
   ok(T.indexOf('class="ih"') > 0 && T.indexOf('class="ih"') < T.indexOf('class="n3"') && T.indexOf('class="n3"') < T.indexOf('<ul class="in">') && T.indexOf('<ul class="in">') < T.indexOf('class="cb"'), "a team: the headline, its places, the lines, then who is out");
@@ -197,6 +199,7 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   if (at > 0) {
     const dir = process.argv[at + 1], w = world(), v = w.env, { env: old, s: os } = world(), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
     w.k.prepare("INSERT INTO kb_report VALUES ('hurt:all', ?)").run(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8"));
+    w.k.prepare("INSERT INTO kb_report VALUES ('chapters:latest', ?)").run(fs.readFileSync("scripts/fixtures/chapters-two.json", "utf8"));
     for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); os.exec("UPDATE players SET birth_date = '1981-10-01' WHERE player_id = 143"); // a career of 27 seasons, for the look only
     const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
     for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)], ["pair", await pairPage(v, "3945274", "4066457", now)], ["pairfew", await pairPage(v, "3032977", "4066261", now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, await pics(await r.text()));

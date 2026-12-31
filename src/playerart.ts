@@ -5,6 +5,7 @@
  * Since Dec 29 2026 these are the second set (his "Yes, all 65 live"): the same look, redrawn richer from each man's current photo.
  * No drawing yet: a small picture is his team's jersey, drawn here (his pick "Team jersey" over initials, a blank figure and an empty spot, Dec 29 2026, after "I hate missing photos"). Large ones (`standing`) and a News story's stay empty. Who still needs drawing is src/facegaps.ts. Never a league or team logo, a number, a grin or a frown: the same picture stands beside an injury.
  * Head coaches are drawn the same way (his ask, Dec 31 2026: "I want to add coaches, any NBA figures"), in a zip top in the team's color where a player has a jersey: `coachPid`.
+ * Voices from the shows too, in a dark sweater on light blue: src/voiceface.ts.
  * A new player: look at his current ESPN photo (never copy or trace one), draw him with the words in the project notes (player-art), then run scripts/playerart.py.
  */
 import { onWhite } from "./gameline";
@@ -17,7 +18,11 @@ const ART_V = 2;
 const REDRAWN: Record<number, number> = { 4: 3, 8: 3, 12: 3, 17: 3, 28: 3, 42: 3, 48: 3, 52: 3, 61: 3, 62: 3, 64: 3, 95: 3, 100: 3, 123: 3, 126: 3, 135: 3, 145: 3, 147: 3, 152: 3, 155: 3, 158: 3, 166: 3, 173: 3, 177: 3, 186: 3, 187: 3, 207: 3, 210: 3, 213: 3, 223: 3, 224: 3, 227: 3, 229: 3, 239: 3, 253: 3, 254: 3, 259: 3, 274: 3, 283: 3, 286: 3, 294: 3, 298: 3, 317: 3, 350: 3, 356: 3, 358: 3, 366: 3, 368: 3, 378: 3, 384: 3, 388: 3, 392: 3, 393: 3, 397: 3, 404: 3, 413: 3, 415: 3, 416: 3, 417: 3, 433: 3, 434: 3, 437: 3, 446: 3, 457: 3, 475: 3, 484: 3, 489: 3, 501: 3, 507: 3, 524: 3 };
 /** A head coach, by ESPN's coach id, as a number to pass wherever a player_id goes in this file. Below zero, so it is never a player's and never opens a player's page. */
 export const coachPid = (espn: string | number): number => -Number(espn);
-export const artPath = (pid: number, big = false) => `/f/player-${pid < 0 ? `c${-pid}` : pid}${big ? "-big" : ""}-${REDRAWN[pid] ?? ART_V}.webp`;
+/** A voice from the shows, by his place in src/voiceface.data.ts, in the same way. Only src/voiceface.ts asks: it knows who a name is. */
+const VOICE = 1e9;
+export const voicePid = (n: number): number => -(VOICE + n);
+const isVoice = (pid: number | null | undefined) => pid != null && pid < -VOICE;
+export const artPath = (pid: number, big = false) => `/f/player-${isVoice(pid) ? `v${-pid - VOICE}` : pid < 0 ? `c${-pid}` : pid}${big ? "-big" : ""}-${REDRAWN[pid] ?? ART_V}.webp`;
 
 /** [behind him, his jersey] by ESPN team id. Picked by eye from each team's own colors: light enough behind black hair, and the two far enough apart. No white jersey: on a white page it eats the bottom of the circle. */
 export const POSTER_COLORS: Record<string, [back: string, jersey: string]> = {
@@ -29,6 +34,8 @@ export const POSTER_COLORS: Record<string, [back: string, jersey: string]> = {
 };
 /** Someone without a team: no team's color. */
 const NO_TEAM: [string, string] = ["#dfe4ea", "#5b6472"];
+/** Behind a voice from the shows, and his sweater: he belongs to no team, whoever he talks about (Daston's pick "Light blue", Dec 31 2026). */
+const MEDIA: [string, string] = ["#bfe1f6", "#2f3a4d"];
 
 /** The jersey's trim: a darker shade of the jersey, or a lighter one when it is nearly black. */
 const trim = (jersey: string) => { const c = [1, 3, 5].map((i) => parseInt(jersey.slice(i, i + 2), 16)), dark = c[0] + c[1] + c[2] <= 120; return "#" + c.map((v) => (dark ? v + 34 : Math.round(v * 0.68)).toString(16).padStart(2, "0")).join(""); };
@@ -44,7 +51,7 @@ export const POSTERS = Object.keys(ART).length;
 export const hasPoster = (pid: number | null | undefined) => pid != null && Object.hasOwn(ART, pid);
 /** His picture, `size` pixels square, or his team's jersey until he is drawn. `round` cuts it to a circle. `close` moves in on the face, for a small picture that has to be recognized. A screen reader skips it: his name is always beside it. */
 export function poster(p: { pid: number | null | undefined; team: string | number | null | undefined }, size: number, round = true, close = false): string {
-  const him = hasPoster(p.pid), [back, jersey] = POSTER_COLORS[String(p.team ?? "")] ?? NO_TEAM;
+  const him = hasPoster(p.pid), [back, jersey] = isVoice(p.pid) ? MEDIA : POSTER_COLORS[String(p.team ?? "")] ?? NO_TEAM;
   return `<svg class="pl" viewBox="${close && him ? "5 2 90 90" : "0 0 100 100"}" width="${size}" height="${size}" style="background:${back};border-radius:${round ? "50%" : "0"};flex:none;min-width:0;padding:0;border-top:0" aria-hidden="true">${him ? drawn(p.pid!, jersey, false) : jerseyOnly(jersey)}</svg>`;
 }
 /** Two men in the spot one takes, neither in front of the other ("not one guy blocked", his words on the page before tip, Dec 30 2026): the first top left, the second bottom right. (his pick "1. Two faces", Dec 30 2026, for a team's reason nobody carried alone, after "that generic image sucks to see"). */

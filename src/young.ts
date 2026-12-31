@@ -27,6 +27,8 @@ import { costOf } from "./writers";
 const KEY = "young:latest", ORDER = "young:order";
 /** Raise when a rule or what is saved changes. */
 export const YOUNG_V = 1;
+/** Raise when what the writer is told changes: the order and words are then written again the same day, about three cents. */
+export const WORDS_V = 2;
 export const TOP = 25, FULL = 10, WINDOW = 28;
 const GAMES = 6, REAL = 4, MINUTES = 5.7, SHOTS = 4, ASSISTS = 2, A_LOT = 0.4, EXPERTS = 0.7, WEEK = 7, POOL = 60, TAKES = 12, FROM_ONE = 4, MAX_OUT = 12_000, WORST = costOf("terra", 20_000, MAX_OUT), TRIES = 2, KEEP = 35;
 
@@ -34,7 +36,7 @@ export interface Man { pid: number; espn: string; name: string; team: string; ni
 export type Stat = "min" | "fga" | "pts";
 export interface Move { pid: number; stat: Stat; now: number; was: number; /** points a game, the change that put him here */ pts: [now: number, was: number]; ast: [now: number, was: number] | null }
 export interface Words { /** a sentence or two, for the top ten */ text: string; /** a few words, for the rest */ short: string; /** who said it */ by: string[] }
-export interface Order { v: number; day: string; season: string; list: number[]; words: Record<string, Words>; /** the month the takes are from: "December" */ month: string; past: { day: string; list: number[] }[] }
+export interface Order { v: number; /** `WORDS_V` when written */ w?: number; day: string; season: string; list: number[]; words: Record<string, Words>; /** the month the takes are from: "December" */ month: string; past: { day: string; list: number[] }[] }
 export interface Young { v: number; sig: string; day: string; season: string; men: Man[]; up: Move[]; down: Move[]; /** the risers who have had the big spot, newest last */ led: number[]; list: number[]; words: Record<string, Words>; month: string; /** places about a month ago, for the ones who moved */ moved: Record<string, number> }
 
 /* ---------- who rises ---------- */
@@ -70,7 +72,7 @@ export const SYSTEM = `You help rank young NBA players by how good they will be 
 For each player give:
 - ceiling: how good these analysts think he can become, as one number on this scale: ${SCALE}. Use any whole number between. When an analyst says where he ranks among young players, that counts most. Weigh takes on his future over takes on one game. Judge only from the takes, never from your own memory. A rank in a take is among the players on that analyst's own list, which may hold veterans or only young players. null when no take says anything about how good he is or can be.
 - text: one or two short sentences, under 28 words together, on what they agree on and then the main worry if there is one. A fan should learn why he is ranked where he is.
-- short: the same in two to six words, starting with a capital, no period: "Already a top rim protector".
+- short: the same in two to six words, starting with a capital, no period, the way a friend would say it: "Already a top rim protector", "Elite defender who can't shoot", "Top shooter, not yet a creator", "Quick, smart, shaky jump shot", "Real scorer, poor defender", "Could be an elite defender". A comma stands between a good side and a bad one. Never a list of nouns run together ("Elite defense limited shooting") and never "with questions", "concerns", "limits" or "potential".
 - used: the ids of the one or two takes the text rests on, from two different analysts when you can.
 
 Rules for text and short
@@ -79,12 +81,17 @@ Rules for text and short
 - Plain words a casual fan knows. Whole sentences in text. "He" is fine, his own name isn't needed.
 - short has to make sense by itself to someone who has never heard of him: what he is good or bad at. Nothing that sounds like injury news ("shot in doubt").
 - Say what the weakness is: "His jump shot still needs work", not "his jump shot makes him a risk" or "he has weaknesses". Say "the second-best player on a good team", not "a second star" or "a number two".
+- An award or an All-NBA season he already has was last season: write "last season" with it.
 - A transcript can misspell a name; a take that is plainly about another man counts for nothing.
-- No dashes, no hype, no slang such as "bag", "motor" or "upside". Say "his twos" or "at the rim", never "inside the arc".
+- No dashes between words of a sentence. Words that need a hyphen keep it: All-Star, All-NBA, two-way, pull-up, three-point.
+- No hype, no slang such as "bag", "motor" or "upside". Say "his twos" or "at the rim", never "inside the arc".
 
 Answer with JSON only:
 {"players":[{"id":0,"ceiling":0,"text":"","short":"","used":[0]}]}`;
 export const promptFor = (men: Man[], takes: Take[]): string => men.map((m) => `## ${m.pid}: ${m.name}, ${m.age}, ${m.nick}${m.rookie ? ", rookie" : ""}\n${takes.filter((t) => t.pid === m.pid).map((t) => `[${t.id}] ${t.speaker}, ${t.day}: ${t.text}`).join("\n")}`).join("\n\n");
+const STIFF = /\b(questions?|concerns?|limits|potential|promise|uncertain)\b/i;
+/** "No dashes" makes a writer drop hyphens too: "All Star", "pull up shot". */
+export const hyphens = (s: string): string => s.replace(/\b(All) (Star|NBA|Defense|Defensive|Rookie)/g, "$1-$2").replace(/\b(two|three) (way|point)\b/gi, "$1-$2").replace(/\b(pull) (up) (?=(?:jump |three|two)?-?(?:shot|shoot|jumper|point))/gi, "$1-$2 ");
 const DASH = /[–—]|\s-\s/, count = (s: string) => s.split(/\s+/).filter(Boolean).length;
 /** Why words can't be used, or null. `others`: last names of players who aren't in what it read. */
 export function wrongWords(text: string, from: string, most: number, others: Set<string>): string | null {
@@ -97,8 +104,8 @@ export function readWords(j: any, men: Man[], takes: Take[], names: string[] = m
   for (const x of Array.isArray(j?.players) ? j.players : []) {
     const m = men.find((q) => q.pid === Number(x?.id)); if (!m) continue; const mine = takes.filter((t) => t.pid === m.pid), c = x.ceiling;
     if (typeof c === "number" && c >= 0 && c <= 100 && mine.length) ceiling.set(m.pid, c);
-    const used = mine.filter((t) => Array.isArray(x.used) && x.used.map(Number).includes(t.id)), text = str(x.text), short = str(x.short).replace(/\.$/, ""), from = `${m.name} ${m.nick}. ${mine.map((t) => t.text).join(" ")}`, src = fold(from), others = new Set(names.map((n) => fold(n).replace(/ (jr\.?|sr\.?|i{2,3}|iv)$/, "").split(" ").pop()!).filter((n) => n.length > 3 && !src.includes(n)));
-    const bad = !text || !short ? "no words" : !used.length ? "rests on no take" : wrongWords(text, from, 34, others) ?? wrongWords(short, from, 7, others); if (bad) { notes.push(`${m.name}: ${bad}`); continue; }
+    const used = mine.filter((t) => Array.isArray(x.used) && x.used.map(Number).includes(t.id)), text = hyphens(str(x.text)), short = hyphens(str(x.short)).replace(/\.$/, ""), from = `${m.name} ${m.nick}. ${mine.map((t) => t.text).join(" ")}`, src = fold(from), others = new Set(names.map((n) => fold(n).replace(/ (jr\.?|sr\.?|i{2,3}|iv)$/, "").split(" ").pop()!).filter((n) => n.length > 3 && !src.includes(n)));
+    const bad = !text || !short ? "no words" : !used.length ? "rests on no take" : wrongWords(text, from, 34, others) ?? wrongWords(short, from, 7, others) ?? (STIFF.test(short) ? `"${short}" is stiff` : null); if (bad) { notes.push(`${m.name}: ${bad}`); continue; }
     words.set(m.pid, { text: /[.!?]$/.test(text) ? text : `${text}.`, short, by: [...new Set(used.map((t) => t.speaker))].slice(0, 2) });
   }
   return { ceiling, words, notes };
@@ -130,7 +137,7 @@ export async function takesOn(env: Env, men: Man[], now: Date): Promise<Take[]> 
 /** Once a week, before the page wakes: the experts' words and the order. */
 async function weekly(env: Env, men: Man[], now: Date): Promise<Order | null> {
   const day = nightOf(now), had = await read<Order>(env, ORDER), fresh = had && had.v === YOUNG_V && had.season === seasonOf(now) ? had : null;
-  if (fresh && Date.parse(day) - Date.parse(fresh.day) < WEEK * DAY) return fresh;
+  if (fresh && fresh.w === WORDS_V && Date.parse(day) - Date.parse(fresh.day) < WEEK * DAY) return fresh;
   if (!aiOf(env) || (await getSetting(env, "young_words")) === "off") return fresh;
   const all = await takesOn(env, men, now), n = new Map<number, number>(); for (const t of all) n.set(t.pid, (n.get(t.pid) ?? 0) + 1);
   const who = men.filter((m) => (n.get(m.pid) ?? 0) >= 2).sort((a, b) => n.get(b.pid)! - n.get(a.pid)! || (b.epm ?? -9) - (a.epm ?? -9)).slice(0, POOL), ids = new Set(who.map((m) => m.pid)), takes = all.filter((t) => ids.has(t.pid)); if (who.length < TOP) return fresh;
@@ -144,7 +151,7 @@ async function weekly(env: Env, men: Man[], now: Date): Promise<Order | null> {
 /** The new order with what is kept of the old one: last week's words where this week's failed, and the older lists. */
 export function nextOrder(had: Order | null, x: { day: string; season: string; list: number[]; words: Map<number, Words> }): Order {
   const words = Object.fromEntries(x.list.flatMap((p) => { const w = x.words.get(p) ?? had?.words[p]; return w ? [[String(p), w]] : []; }));
-  return { v: YOUNG_V, day: x.day, season: x.season, list: x.list, words, month: new Date(`${x.day}T12:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" }), past: [...(had ? [...had.past, { day: had.day, list: had.list }] : [])].filter((p) => p.day >= dayBefore(x.day, KEEP + WEEK)) };
+  return { v: YOUNG_V, w: WORDS_V, day: x.day, season: x.season, list: x.list, words, month: new Date(`${x.day}T12:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" }), past: [...(had ? [...had.past, ...(had.day < x.day ? [{ day: had.day, list: had.list }] : [])] : [])].filter((p) => p.day >= dayBefore(x.day, KEEP + WEEK)) };
 }
 /** Where they stood about a month ago, only for the ones who have moved two places or more since. */
 export function movedOf(o: Order, day: string): Record<string, number> {
@@ -155,10 +162,10 @@ export function movedOf(o: Order, day: string): Record<string, number> {
 /** Cron: every morning from 6 AM in New York, and within ten minutes of anyone here changing teams. */
 export async function youngTick(env: Env, now = new Date()): Promise<"" | "built"> {
   if (!env.STATS_DB || now.getUTCMinutes() % 10 !== 6) return ""; const day = nightOf(now), season = seasonOf(now), [men, had] = await Promise.all([youngMen(env, now), read<Young>(env, KEY)]); if (!men.length) return "";
-  const sig = `${YOUNG_V}:${day}:${men.reduce((h, m) => (Math.imul(h, 31) + m.pid * 101 + +m.team) | 0, 7)}`; if (had?.sig === sig) return "";
+  const sig = `${YOUNG_V}.${WORDS_V}:${day}:${men.reduce((h, m) => (Math.imul(h, 31) + m.pid * 101 + +m.team) | 0, 7)}`; if (had?.sig === sig) return "";
   let order: Order | null; try { order = await weekly(env, men, now); } catch (e) { console.warn("next stars weekly:", String(e).slice(0, 300)); order = await read<Order>(env, ORDER); if (order && order.season !== season) order = null; }
   const { up, down } = risersOf(men, await windowsOf(async (q, b = []) => (await env.DB.prepare(q).bind(...b).all()).results as any[], season, dayBefore(day, WINDOW))), old = had?.season === season ? had.led : [], lead = had?.day === day && up.some((m) => m.pid === old[old.length - 1]) ? null : leadOf(up, old), led = lead === null ? old : [...old, lead].slice(-40);
   const on = new Set(men.map((m) => m.pid)), list = (order?.list ?? []).filter((p) => on.has(p)), here = new Set([...list, ...up.map((m) => m.pid), ...down.map((m) => m.pid)]);
   await save(env, KEY, { v: YOUNG_V, sig, day, season, men: men.filter((m) => here.has(m.pid)), up, down, led, list, words: order?.words ?? {}, month: order?.month ?? "", moved: order ? movedOf(order, day) : {} } satisfies Young); return "built";
 }
-export async function readYoung(env: Env, now = new Date()): Promise<Young | null> { const d = await read<Young>(env, KEY); return d && d.v === YOUNG_V && d.season === seasonOf(now) && (d.up.length || d.list.length) ? d : null; }
+export async function readYoung(env: Env, now = new Date()): Promise<Young | null> { const d = await read<Young>(env, KEY); return d && d.v === YOUNG_V && d.season === seasonOf(now) && (d.up.length || d.list.length) ? { ...d, words: Object.fromEntries(Object.entries(d.words).map(([p, w]) => [p, { ...w, text: hyphens(w.text), short: hyphens(w.short) }])) } : null; } // words kept from an older week get their hyphens too

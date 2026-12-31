@@ -23,7 +23,7 @@ import { costOf, readChat, WRITERS } from "./writers";
 import { queryTeam } from "../stats/src/teamquery";
 import { readQuotes } from "../stats/src/quotes";
 
-export const STORY_V = 2; // 2 = rows as at night (`side` on a reason), Dec 31 2026
+export const STORY_V = 4; // 4 = after a fresh reader, the same day: what carries over is never a forecast, gray lines add something, plain words; 2 = rows as at night (`side` on a reason), Dec 31 2026; 3 = after reading the first 15 real ones, the same morning: nicknames, the night's own faces, no luck score in the words
 export const STORY_CAP_USD = 7; // a month, his limit (Dec 26 2026); about $5 expected
 const HOLD = 0.06, MAX_WRITES = 2, MAX_TRIES = 3, CLIP_CHARS = 10_000, MORE = 2500;
 export const STATS = ["points", "rebounds", "assists", "turnovers", "plus-minus", "shooting", "threes", "free throws"] as const;
@@ -177,32 +177,32 @@ How to think
 - Coaching and strategy (matchups, coverages, lineups, adjustments) come only from the coaches' and analysts' words here. If nobody explained the strategy, explain the game from the plays and the numbers and say nothing about schemes. Never guess at one, and never say that something is missing.
 - Before you write, go through what the coaches, players and analysts said and list every real explanation of this game: a matchup, a coverage, a lineup choice, an adjustment, effort, a player who left hurt, where the shots came from. Each one the facts support belongs in the answer, joined with the number that shows it. Leaving out the best basketball explanation in the notes is the worst mistake you can make. Skip talk about trades, contracts, other games, and lines that explain nothing.
 - Join several sources in one point. Do not go through people one by one. When the analysts' view and the numbers disagree, say so in the point.
-- Separate what will last from luck. Three-point shooting far from the usual is mostly luck, and the notes give the shooting luck-adjusted score: don't call it luck when that score barely moves, and don't credit a hot or cold night as skill when it does. Never write that a team or player was hot, went cold or will cool off: say they hit or missed their shots, and what they usually make. Shot mix, role, and lineup problems that show up all season usually last.
+- Separate what will last from luck. Three-point shooting far from the usual is mostly luck, and the notes give the shooting luck-adjusted score to judge it by: don't call it luck when that score barely moves, and don't credit shooting far above or below the usual as skill when it does. Never write that a team or player was hot, went cold or will cool off: say they hit or missed their shots, and what they usually make. Shot mix, role, and lineup problems that show up all season usually last.
 - Free throws are worth a point only when they truly decided the game.
 - A team that won by a lot may simply be better or healthier. Say so when that is the reason.
 
 How to write
-- Plain, specific sentences, like a smart friend. Call a team by its nickname ("the Spurs"), never by its city: the rest of the page does. Whole numbers, one to three per point. Compare teams on season stats by rank out of 30, written "8th of 30".
+- Plain, specific sentences, like a smart friend. Call a team by its nickname ("the Spurs"), never by its city: the rest of the page does. A team is "they" and "their", never "it" or "its". Whole numbers, one to three per point. Compare teams on season stats by rank out of 30, written "8th of 30".
 - State it directly. Do not report who said what. Name a coach or player as the speaker only when their own words are the evidence, at most twice. Never name a show or an analyst.
 - Every number must be in the facts at the top, exactly, and belong to the player or team you give it to. A number that only a person said in a clip is not to be used: hosts misremember them. Do not work out new numbers. Write numbers as digits.
 - At most three numbers in a reason, and never a list of stats. Lead with what happened and why; the number comes after, as the proof.
 - Say plus-minus in words: "they won Dent's 22 minutes by 22 and lost the rest by 17", never "+22 with Dent and -17 without Dent", and never "coincided with". A big gap needs its cause: who was out there, what they did. One such split in the whole piece, for the player it says most about: every story leaned on them.
 - Use a number once. Do not repeat a fact from one section in another.
 - Words in quotation marks must be exact.
-- Never say how many threes or shots a team would normally make: the reader has to do the math. If shooting luck matters to a point, give the shooting luck-adjusted score, at the end or at that break, next to the real score.
-- No em dashes. No pronouns for a player unless the notes use one: repeat the last name.
+- Never say how many threes or shots a team would normally make: the reader has to do the math. Never write the shooting luck-adjusted score either, and never explain that estimate: the page has it in a box of its own. When luck made the margin, say that in words, once.
+- No em dashes. Say "he" and "his" once a player has been named. The same last name twice in one sentence reads badly, and so does "the Suns won Bridges' minutes" right after a sentence about Bridges: say "his minutes".
 
 Give JSON:
 - verdict: one or two short sentences, 35 words at most. The real reason, not the score.
 - reasons: 3 to 6 rows, biggest first. At least 3 say why the winner won; 1 or 2 may say what worked for the team that lost, when it was close or it led by a lot. The page shows a row as a picture, head, line and one number, and opens text on a tap.
-  - helped: the team this reason helped.
-  - head: what happened, 3 to 6 words and 34 characters at most, no number, no full stop. Name the team or the man first: "Clippers fell apart late", "Aldama opened the floor". A verb, never a label like "Turnover battle".
-  - line: one gray line under it with how it happened, 9 words and 52 characters at most, no full stop. Something new: never the head again, never the number beside it. "" when there is nothing to add.
-  - who: the one or two players in the picture, the ones who did it, both on the same team. When head names a player, only him.
-  - of and stat: the one number that proves the head. of = a player or a team, stat = what to show for him or it. The page fills in the number, so pick only a stat whose number in the facts really proves it: a small number proves nothing. Never the same number in two rows. stat "none" when no number does.
+  - helped: the team this reason helped. A row that only says a team built a lead or came back explains nothing: say how, in the head.
+  - head: what happened, 3 to 6 words and 34 characters at most, no number, no full stop. Name the team or the man first: "Clippers fell apart late", "Aldama opened the floor". It has to make sense to someone who reads nothing else on the page: not "Heat crowded transition lanes" but "Heat threw the ball away on the run". A verb, never a label like "Turnover battle". Whole English with its small words, not a newspaper's: "Hornets broke the game open", not "broke game open".
+  - line: one gray line under it with how it happened, 9 words and 52 characters at most, no full stop. Something new: never the head in other words ("missed from deep", then "struggled from outside"), never the number beside it, and it has to fit that number: "finished inside" can't stand beside shots away from the rim. Words any fan knows, never coach talk like "matchup hunting" or "reset in the corner". Never the same phrase in two lines ("carried the scoring"). "" when there is nothing to add.
+  - who: the one or two players in the picture, the ones who did it, both on the same team. When head names a player, only him. Never the same man alone in two rows.
+  - of and stat: the one number that proves the head. of = a player or a team, stat = what to show for him or it. The page fills in the number, so pick only a stat whose number in the facts really proves it: a small number proves nothing, a full-game number doesn't prove "late", and a number of threes doesn't prove that a team sped up. When head names a player, the number is his, not his team's; when it names two men or none, never one man's number. Never the same number in two rows. stat "none" when no number does.
   - text: the evidence and how it worked, 2 to 4 short sentences, 60 words at most. used: ids of the clips it rests on, like ["Q1","C4"], or [].
 - players: 2 to 4 per team, the ones who drove the result, as they are named in the notes. effect: "helped" or "hurt" their own team. stat: the one that shows it best. detail: what else matters, 12 words at most, a different fact from that stat and from the reasons above. For a "hurt" player, both the stat and the detail must show the damage: missed shots, turnovers, fouls, what the other team did with them on the floor. Never a good number alone, like "9 assists": say what went wrong. The winner can have players who hurt, the loser players who helped.
-- last: 1 to 3 rows on what will carry over from this game and what won't, only about things your reasons already told. team: whose. head: 4 to 7 words, 38 characters at most, no number: "Clippers turnovers will be back", "Heat turnovers should ease". place: the season stat whose rank out of 30 shows it (a bad rank for a weakness that lasts, a good one for a slip that should ease), or "none". text: 45 words at most. used as above. The page already prints a line on shooting luck, so leave that out.
+- last: 1 to 3 rows on what this team is like all season, seen again or for once not seen in this game, only about things your reasons already told. team: whose. head: 4 to 7 words, 38 characters at most, no number: "Clippers turn it over all season", or, when this game was the exception, what they usually are: "Heat usually protect the ball". Never a forecast: nothing "should ease", "bounce back", "recover", "fade" or "be harder". Skip a stat where they are in the middle of the league. place: the season stat whose rank out of 30 shows it (a bad rank for a weakness that lasts, a good one for a strength), or "none". It has to be the stat your head is about, and when text gives a rank, that very rank. text: 45 words at most. used as above. The page already prints a line on shooting luck, so leave that out.
 
 The voice, with invented teams and people. Never reuse these facts:
 Weak head: "Three-point shooting". Strong head: "Dent pulled the center away". Its line: "Rowe had to follow him to the corner"
@@ -213,7 +213,7 @@ const one = (l: readonly string[]) => ({ type: "string", enum: l });
 /** What a row's number can be. A man's comes from his line, a team's from the box score and the plays: the writer names it, code fills it in. */
 const TEAM_STATS = ["team threes", "team shots at the rim", "team 2s away from the rim", "team free throws", "team turnovers", "team offensive rebounds", "team points off turnovers", "team second-chance points", "team fast-break points", "score of the 1st quarter", "score of the 2nd quarter", "score of the 3rd quarter", "score of the 4th quarter"] as const;
 /** The season ranks a last row can show, and what the page prints under one. */
-export const PLACE: Record<string, [Metric, string]> = { offense: ["off", "offense"], defense: ["def", "defense"], "three-point percentage": ["threepct", "3P%"], "share of shots from three": ["threerate", "3PA rate"], "share of shots at the rim": ["rimrate", "shots at the rim"], "offensive rebounds": ["orb", "off. rebounds"], "defensive rebounds": ["drb", "def. rebounds"], "avoiding turnovers": ["tov", "avoiding turnovers"], "forcing turnovers": ["otov", "forcing turnovers"], "opponents' three-point percentage": ["opp3", "opponents’ 3P%"], "keeping teams from the rim": ["opprim", "keeping teams from the rim"] };
+export const PLACE: Record<string, [Metric, string]> = { offense: ["off", "offense"], defense: ["def", "defense"], "three-point percentage": ["threepct", "3P%"], "share of shots from three": ["threerate", "3PA rate"], "share of shots at the rim": ["rimrate", "shots at the rim"], "offensive rebounds": ["orb", "off. rebounds"], "defensive rebounds": ["drb", "def. rebounds"], "avoiding turnovers": ["tov", "avoiding turnovers"], "forcing turnovers": ["otov", "forcing turnovers"], "opponents' three-point percentage": ["opp3", "opponents’ 3P%"], "keeping teams from the rim": ["opprim", "keeping teams from the rim"], "opponents' makes at the rim": ["opprimpct", "opponents’ FG% at the rim"], "opponents' share of shots from three": ["opp3rate", "opponents’ 3PA rate"] };
 export const storySchema = (names: string[], teams: string[]) => obj({ verdict: str, reasons: list(obj({ helped: one(teams), head: str, line: str, who: list(one(names)), of: one([...names, ...teams]), stat: one([...STATS, ...TEAM_STATS, "none"]), text: str, used: list(str) })),
   players: list(obj({ name: { type: "string", enum: names }, effect: { type: "string", enum: ["helped", "hurt"] }, stat: { type: "string", enum: STATS }, detail: str })), last: list(obj({ team: one(teams), head: str, place: one([...Object.keys(PLACE), "none"]), text: str, used: list(str) })) });
 /** The number of a row, with what it counts. Null when that man or team has no such number, or it is zero. */
@@ -222,7 +222,7 @@ export function numberFor(of: string, stat: string, r: GameReport): Pick<Point, 
   if (p) switch (stat) {
     case "points": return many(p.pts, "point"); case "rebounds": return many(p.reb, "rebound"); case "assists": return many(p.ast, "assist"); case "turnovers": return many(p.to, "turnover");
     case "shooting": return made(p.fgm, p.fga, "shots"); case "threes": return made(p.tpm, p.tpa, "threes"); case "free throws": return made(p.ftm, p.fta, "free throws");
-    case "plus-minus": return p.pm ? { num: `${p.pm > 0 ? "+" : "\u2212"}${Math.abs(p.pm)} pts`, unit: `in his ${p.min} min` } : null; default: return null;
+    case "plus-minus": return p.pm ? { num: `${nick(r[p.side])} ${p.pm > 0 ? "+" : "\u2212"}${Math.abs(p.pm)}`, unit: `in his ${p.min} min` } : null; default: return null;
   }
   const s = (["home", "away"] as const).find((x) => nick(r[x]) === of), t = s && r.teams?.[s]; if (!s || !t) return null; const z = r.points?.[s], tag = (n: { num: string; unit: string } | null, k?: NonNullable<WhyRow["norm"]>["k"]) => n && { ...n, of: s, ...(k ? { norm: { k, good: true } } : {}) };
   const q = /^score of the (\d)/.exec(stat); if (q) { const a = r.lines?.[s]?.[+q[1] - 1], b = r.lines?.[other(s)]?.[+q[1] - 1]; return a && b ? { num: `${a}\u2011${b}`, unit: `${["1st", "2nd", "3rd", "4th"][+q[1] - 1]} quarter`, of: s } : null; }
@@ -255,7 +255,10 @@ export function lineTrouble(text: string, n: Pick<Notes, "text" | "facts">, r: G
 const words = (s: string) => s.trim().split(/\s+/).length;
 /** A sentence that counts how many shots should have gone in ("would normally make 10 threes"). */
 export const COUNTS_LUCK = /\b(?:would|should|usual(?:ly)?|normal(?:ly)?|expect(?:ed)?)\b[^.]*\b\d+ (?:threes|3s|shots|makes)\b|\b\d+ (?:threes|3s|shots|makes)\b[^.]*\b(?:usual(?:ly)?|normal(?:ly)?|expected)\b/i;
-const luckTrouble = (s: string) => (COUNTS_LUCK.test(s) ? [`never count how many shots should have gone in; give the shooting luck-adjusted score instead: "${s}"`] : []);
+/** What a team is all season, never what comes next (Daston: no forecast from makes and misses). */
+const FORECAST = /\b(?:should|may|might|bounce|recover|ease|fade|regress|harder|due)\b/i;
+const forecast = (s: string) => (FORECAST.test(s) ? [`a forecast: say what they usually are this season instead: "${s}"`] : []);
+const luckTrouble = (s: string) => (COUNTS_LUCK.test(s) ? [`never count how many shots should have gone in; say in words that shots fell or didn't: "${s}"`] : []);
 /** What is wrong with a draft, by place. */
 export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; why: string }[] {
   const out: { at: string; why: string }[] = [], say = (at: string, l: string[]) => l.forEach((why) => out.push({ at, why }));
@@ -265,10 +268,25 @@ export function draftTrouble(d: Draft, n: Notes, r: GameReport): { at: string; w
     say(`reasons.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text), ...long(x.head, 40)]); if (words(x.text) > 85) say(`reasons.${i}`, ["too long: 60 words at most"]); if (words(x.head) < 2) say(`reasons.${i}`, ["the head has to say what happened"]);
     say(`reasons.${i}.line`, [...lineTrouble(x.line, n, r), ...luckTrouble(x.line), ...long(x.line, 60)]); // a bad gray line goes alone, the row stays
   });
-  d.last.forEach((x, i) => say(`last.${i}`, [...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text), ...long(x.head, 44)]));
+  d.last.forEach((x, i) => say(`last.${i}`, [...forecast(x.head), ...lineTrouble(x.head, n, r), ...lineTrouble(x.text, n, r), ...luckTrouble(x.text), ...long(x.head, 44)]));
   d.players.forEach((x, i) => { const p = r.players.find((q) => q.full === x.name); if (!p) say(`players.${i}`, [`${x.name} did not play`]); else say(`players.${i}`, [...lineTrouble(`${last(p.full)}: ${x.detail}`, n, r), ...(x.effect === "hurt" && x.detail.trim() && !WRONG.test(x.detail) ? [`${x.name} is listed as hurt, but the detail never says what went wrong`] : [])]); });
   return out;
 }
+/** A team is its nickname on the page, never its city: "Boston found more" is "the Celtics found more". The prompt says so and the writer slips in half the games, so it is done here. */
+const PLURAL: Record<string, string> = { ranks: "rank", is: "are", was: "were", has: "have", takes: "take", gives: "give", needs: "need", relies: "rely", leans: "lean", allows: "allow", turns: "turn", makes: "make", shoots: "shoot", plays: "play", protects: "protect", struggles: "struggle", doesn: "don" };
+export function nicknames(text: string, r: Pick<GameReport, "home" | "away">): string {
+  const cities = (["home", "away"] as const).map((s) => { const n = nick(r[s]), words = r[s].name.split(" "), two = /Trail Blazers$/.test(r[s].name) ? 2 : 1; return { n, city: words.slice(0, -two).join(" "), own: words.slice(-two).join(" ") }; });
+  let t = text; if (cities[0].city === cities[1].city) return t;
+  for (const { n, city, own } of cities) t = t.replace(new RegExp(`(\\b[Tt]he )?(?<![\\p{L}-])${city}(?![\\p{L}-])(?: (${own}|${n})\\b)?(['’]s)?( [a-z]+)?`, "gu"), (_, the: string | undefined, full: string | undefined, has: string | undefined, next: string | undefined, at: number, whole: string) => {
+    const verb = next && !has && !full ? ` ${PLURAL[next.slice(1)] ?? next.slice(1)}` : next ?? "", art = the ?? (full ? "" : /(?:^|[.!?]["”]?\s+)$/.test(whole.slice(0, at)) ? "The " : "the ");
+    return `${art}${n}${has ? (n.endsWith("s") ? "'" : "'s") : ""}${verb}`; });
+  return t;
+}
+/** A nickname is "they": "the Rockets stalled, but its offense" is "but their offense". Words in quotation marks stay as they were said. Done when a story is read, so saved ones need no new writing. */
+export const theirs = (t: string) => t.split(/([“"][^”"]*[”"])/).map((x, i) => (i % 2 ? x : x.replace(/\b([Ii])ts\b/g, (_, c: string) => (c === "I" ? "Their" : "their")))).join("");
+/** The shooting luck-adjusted score stands in its own box (src/leadsplit.ts), so a sentence that gives it again, or explains that estimate, goes. Said in words, luck may stay. */
+const LUCK_SCORE = /shooting[ -](?:luck|adjusted|variance)|luck[ -]adjusted/i;
+export const noLuckScore = (text: string) => { const l = sentences(text), out = l.filter((s, i) => !(LUCK_SCORE.test(s) && /\d/.test(s)) && !(/\b(?:that|the|this) estimate\b/i.test(s) && l.slice(0, i + 1).some((x) => LUCK_SCORE.test(x)))); return (out.length ? out : l).join(" "); };
 const STAT: Record<string, (p: GameReport["players"][0]) => string> = { points: (p) => `${p.pts} pts`, rebounds: (p) => `${p.reb} reb`, assists: (p) => `${p.ast} ast`, turnovers: (p) => `${p.to} TO`, "plus-minus": (p) => signed(p.pm), shooting: (p) => `${p.fgm} of ${p.fga}`, threes: (p) => `${p.tpm} of ${p.tpa} 3s`, "free throws": (p) => `${p.ftm} of ${p.fta} FT` };
 const clean = (s: string) => s.replace(/\s*\[(?:[QCB]\d+(?:,\s*)?)+\]/g, "").replace(/\s*—\s*/g, ", ").replace(/\s+/g, " ").trim();
 /** Does a line under Hurt say what went wrong? "9 assists" alone reads like praise. */
@@ -281,17 +299,26 @@ export function finish(d: Draft, bad: { at: string }[], n: Notes, r: GameReport)
   const W: HA = r.home.score > r.away.score ? "home" : "away", sideOf = (t: string): HA => (t === nick(r.home) ? "home" : "away"), kept = d.reasons.flatMap((x, i) => (drop.has(`reasons.${i}`) ? [] : [{ ...x, line: drop.has(`reasons.${i}.line`) ? "" : x.line, side: sideOf(x.helped) }]));
   const reasons = [...kept.filter((x) => x.side === W).slice(0, 4), ...kept.filter((x) => x.side !== W).slice(0, 2)], lasts = d.last.filter((_, i) => !drop.has(`last.${i}`)).slice(0, 3); if (kept.filter((x) => x.side === W).length < 2) return null;
   const seen = new Set<string>(), players = d.players.flatMap((x, i): StoryPlayer[] => { const p = r.players.find((q) => q.full === x.name); if (!p || seen.has(p.id) || !STAT[x.stat]) return []; seen.add(p.id); const free = (k: string) => !new RegExp(`\\b${/\d+( of \d+)?/.exec(STAT[k](p))?.[0]}\\b`).test(x.detail.replace(/(\d)-of-(\d)/g, "$1 of $2")), hurt = x.effect === "hurt", key = [hurt ? hurtStat(x.stat, p) : x.stat, ...(hurt ? (p.pm < 0 ? ["plus-minus"] : ["turnovers"]) : p.pts >= 8 ? ["points"] : []), "shooting", ...(!hurt && p.pm > 0 ? ["plus-minus"] : [])].find(free) ?? x.stat; // the big number and the line under it never say the same thing
-    return [{ id: p.id, side: p.side, effect: hurt ? "hurt" : "helped", key: STAT[key](p), detail: drop.has(`players.${i}`) ? "" : clean(x.detail) }]; });
+    return [{ id: p.id, side: p.side, effect: hurt ? "hurt" : "helped", key: STAT[key](p), detail: drop.has(`players.${i}`) ? "" : nicknames(clean(x.detail), r) }]; });
   const used = new Set([...reasons, ...lasts].flatMap((x) => x.used)), src = new Map<string, StorySource>(); for (const c of n.clips) if (used.has(c.id)) src.set(`${c.source.name}|${c.source.date}|${c.source.url}`, c.source);
-  const bare = (t: string) => clean(t).replace(/[.\s]+$/, ""), shown = new Set<string>();
+  const say = (t: string) => nicknames(noLuckScore(clean(t)), r), shown = new Set<string>(), alone = new Set<string>();
+  const bare = (t: string) => { const x = clean(t), y = nicknames(x, r).replace(/[.\s]+$/, ""); return /^the /i.test(x) ? y : y.replace(/^The /, ""); }; // a head or gray line starts with the bare name: "Rockets turned mistakes into points"
+  const named = (t: string) => r.players.filter((p) => p.min > 0 && new RegExp(`(?<![\\p{L}-])${last(p.full).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}-])`, "u").test(t));
+  const HIS: Record<string, string> = { "team threes": "threes", "team free throws": "free throws", "team turnovers": "turnovers" }, most: Record<string, "to" | "reb" | "tpm" | "ftm"> = { "team turnovers": "to", "team offensive rebounds": "reb", "team threes": "tpm", "team free throws": "ftm" };
   const row = (x: DraftReason & { side: HA }): Point => {
-    let n = x.stat === "none" ? null : numberFor(x.of, x.stat, r); const key = n && `${x.of}|${n.num}|${n.unit}`; if (key && shown.has(key)) n = null; else if (key) shown.add(key);
-    const his = r.players.find((p) => p.full === x.of), names = [...new Set(his ? [his.full] : x.who)], men = names.flatMap((m) => r.players.find((p) => p.full === m) ?? []), line = bare(x.line);
-    if (!men.length) men.push([...r.players].filter((p) => p.side === x.side).sort((a, b) => b.pts - a.pts)[0]); // never an empty spot
-    return { head: bare(x.head), text: clean(x.text), side: x.side, line: n && new RegExp(`(?<!\\d)${n.num!.replace(/[+\u2212]| pts/g, "")}(?!\\d)`).test(line) ? "" : line, men: men.filter((p) => p.side === men[0].side).slice(0, 2).map((p) => p.id), ...(n ? { ...n, ...(n.norm ? { norm: { k: n.norm.k, good: n.of === x.side } } : {}) } : {}) };
+    const hero = named(x.head), quarter = /^score of/.test(x.stat), of = hero.length === 1 && HIS[x.stat] ? hero[0].full : quarter ? nick(r[x.side]) : x.of, stat = of === x.of || quarter ? x.stat : HIS[x.stat]; // a head about one man never carries his team's number, and a quarter is told from the side it helped
+    let n = stat === "none" ? null : numberFor(of, stat, r); const key = n && `${of}|${n.num}|${n.unit}`; if (key && shown.has(key)) n = null; else if (key) shown.add(key);
+    const line = bare(x.line), his = r.players.find((p) => p.full === of), told = hero.length ? hero : named(line), night = n?.of && r.why?.rows.find((q) => q.of === n!.of && q.num === n!.num)?.led;
+    // who is in the picture: the man the number is about, whoever the words name, the men of the night's own row (`ledBy`), then the writer's choice
+    let men = his ? [his] : told.length ? told : (night ? night.ids.slice(0, night.one && !alone.has(night.ids[0]) ? 1 : 2) : []).flatMap((id) => r.players.find((p) => p.id === id) ?? []);
+    if (!men.length) men = [...new Set(x.who)].flatMap((m) => r.players.find((p) => p.full === m) ?? []);
+    men = men.filter((p) => p.side === men[0].side).slice(0, 2);
+    if (!men.length || (men.length === 1 && !his && !told.length && alone.has(men[0].id))) { const s = n?.of ?? x.side, k = most[stat] ?? "pts"; men = r.players.filter((p) => p.side === s && p.min > 0 && !alone.has(p.id)).sort((a, b) => b[k] - a[k] || b.pts - a.pts).slice(0, 2); } // never an empty spot, and nobody alone twice
+    if (men.length === 1) alone.add(men[0].id);
+    return { head: bare(x.head), text: say(x.text), side: x.side, line: n && new RegExp(`(?<!\\d)${n.num!.replace(/[+\u2212]| pts/g, "")}(?!\\d)`).test(line) ? "" : line, men: men.map((p) => p.id), ...(n ? { ...n, ...(n.norm ? { norm: { k: n.norm.k, good: n.of === x.side } } : {}) } : {}) };
   };
-  const later = (x: DraftLast): Point => { const side = sideOf(x.team), p = PLACE[x.place], place = p && n.places?.[side]?.[p[0]]; return { head: bare(x.head), text: clean(x.text), side, ...(place ? { place, unit: p[1] } : {}) }; };
-  return { v: STORY_V, verdict: clean(d.verdict), reasons: reasons.map(row), players, last: lasts.map(later), ...(n.asOf ? { asOf: n.asOf } : {}), sources: [...src.values()] };
+  const later = (x: DraftLast): Point => { const side = sideOf(x.team), p = PLACE[x.place], rank = p && n.places?.[side]?.[p[0]], said = [...x.text.matchAll(/\b(\d+)(?:st|nd|rd|th)? of 30\b/g)].map((m) => +m[1]), place = rank && (!said.length || said.includes(rank)) ? rank : undefined; /* a place that isn't the one his words give is another stat's */ return { head: bare(x.head), text: say(x.text), side, ...(place ? { place, unit: p[1] } : {}) }; };
+  return { v: STORY_V, verdict: say(d.verdict), reasons: reasons.map(row), players, last: lasts.map(later), ...(n.asOf ? { asOf: n.asOf } : {}), sources: [...src.values()] };
 }
 
 type Ask = (system: string, user: string, schema: object) => Promise<{ data: Draft; usd: number }>;
@@ -324,7 +351,9 @@ export const storyMode = async (env: Env): Promise<"on" | "preview" | "off"> => 
 export async function readStory(env: Env, id: string, peek = false): Promise<GameStory | null> {
   const [m, r] = await Promise.all([storyMode(env), env.DB.prepare("SELECT story FROM game_stories WHERE event_id = ? AND story IS NOT NULL").bind(id).first<{ story: string }>().catch(() => null)]);
   if (m === "off" || (m === "preview" && !peek)) return null;
-  return r ? JSON.parse(r.story) : null;
+  if (!r) return null; const s = JSON.parse(r.story) as GameStory; if (s.v < 2) return s;
+  const t = <T extends Point>(x: T): T => ({ ...x, head: theirs(x.head), text: theirs(x.text), ...(x.line ? { line: theirs(x.line) } : {}) });
+  return { ...s, verdict: theirs(s.verdict), reasons: s.reasons.map(t), last: s.last.map(t), players: s.players.map((p) => ({ ...p, detail: theirs(p.detail) })) };
 }
 /** The explanation as a game's page shows it. Rows of version 2 are written every morning but stay hidden until someone has read real ones (`jobs_settings` `story_rows` = `on`): without them the page keeps the night's own rows. `peek` (?story=1) shows them anyway. */
 export async function pageStory(env: Env, id: string, peek = false): Promise<GameStory | null> {
