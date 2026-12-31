@@ -535,6 +535,11 @@ const tests = {
       await t.tab("Ask"); await p.waitForTimeout(500); ok(await p.evaluate(() => getComputedStyle(document.querySelector("#clock")).backgroundColor) === "rgb(238, 241, 245)", `${name} at ${width}: the empty box is gray again`); await t.done();
     }
   },
+  /** His ask (Dec 31 2026): a player's name in an answer opens his page, and coming back shows the answer again. */
+  async "a name in an answer"() {
+    P["/q/9"] = file("answerlong"); const t = await visit("/q/9"), { p } = t, him = p.locator(".ans a.toman").first(), to = await him.getAttribute("href"); ok(/^\/player\/\d+$/.test(to) && (await him.textContent()) === "Şengün", "his name is a link, as it was written", to);
+    await him.evaluate((a) => (a.href = "/player/5041939")); await him.click(); ok(await t.at("/player/5041939") && await t.same(), "a tap opens his page without loading anew"); await p.goBack(); ok(await t.at("/q/9") && await soon(() => p.isVisible(".ans a.toman")), "and back is the answer"); await t.done();
+  },
   /** "18. Back on scroll up": out of the way while reading, back on the way up, never on top of its own place at the end. */
   async "the follow-up box comes back on the way up"() {
     P["/q/9"] = file("answerlong"); const t = await visit("/q/9"), { p } = t, up = () => p.evaluate(() => { const f = document.querySelector(".reply"); return f.classList.contains("fl") && !f.classList.contains("off"); }), go = async (by, n = 6) => { for (let i = 0; i < n; i++) { await p.evaluate((d) => scrollBy(0, d), by); await p.waitForTimeout(25); } await p.waitForTimeout(300); }, tall = () => p.evaluate(() => document.documentElement.scrollHeight), was = await tall();

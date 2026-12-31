@@ -440,6 +440,7 @@ How to write
 - One person's opinion must not sound like a settled fact: "it looks like", "the case against it is".
 - Compare teams by where they rank among the 30. A fan can't tell whether forcing turnovers on 15% of plays is good; "28th at forcing turnovers" says it. So lead with the rank, and add the number itself only when its size is the point: a near tie, a huge gap, a change over time, or shooting luck. That is the usual way, not a law. Say what the rank is for, and if it is in the middle (11th to 20th) call it average, never a strength or a hole.
 - Copy numbers and ranks exactly as the evidence writes them ("29th", not "2nd-worst"). Do no arithmetic. Keep the unit: "33 free throws per 100 shots" is not a percent. One or two numbers a line.
+- Call a team by its nickname ("the Spurs"), never by its city.
 - Plain, everyday words. Say "shoots well" rather than stat names a fan would have to decode. "True shooting" is fine, and its percent is never "of its shots": free throws and threes are counted in.
 - Whole numbers. No hype, no filler, no em dashes, no words like "key", "crucial", "will look to", "on paper", "swing". Never think out loud or correct yourself in the text.
 - "refs" lists every id the line draws on, copied from the evidence. Not every team has every kind: use an [R-..] id only if you can see it there. A line whose facts are not in its refs gets deleted.

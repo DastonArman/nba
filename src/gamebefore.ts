@@ -3,7 +3,8 @@
  * A headline, one picture in the spot where the lead graph comes once the game starts (each team's chance, its color as wide as that chance, and its stars on it, looking at the other team, gray when out), then the reasons in the shape of the live page's (`reasonList`, src/gamereasons.ts).
  * Rules only, never a model, and nothing is worked out here that has a home: the chance is src/winchance.ts, stars src/stars.ts, who is missing and each team's strength tonight src/teamsnow.ts, the places src/injurycost.ts and
  * src/gamesheet.ts, tonight's questions src/gameplan.ts (each one that is a reason too says so in its card, so the answers after tip are about something the page said).
- * A row's picture is the team it helps, or the man it is about. Offense and defense are for the men who can play tonight: over the season the Rockets were #1 on offense, on Dec 30 without Durant and VanVleet #25. So their labels say "tonight".
+ * A row's picture is the man it is about or, for a team's row, the one or two of that team's men who can play tonight and do the most of it (`behind`; never an empty jersey, his words, Dec 30 2026: "that generic image sucks to see imo"). Its card names them and says why them.
+ * Offense and defense are for the men who can play tonight: over the season the Rockets were #1 on offense, on Dec 30 without Durant and VanVleet #25. So their labels say "tonight".
  */
 import type { Env } from "./ingest";
 import type { HurtTap } from "./hurtcard";
@@ -14,7 +15,7 @@ import { shortHurt } from "./hurt";
 import { eitherWay, placesHurt, SMALL } from "./injurycost";
 import { playerHref } from "./links";
 import { who } from "./livewhy";
-import { cutout, hasPoster, heroColors, looks, poster, standing } from "./playerart";
+import { cutout, duo, hasPoster, heroColors, looks, poster, standing } from "./playerart";
 import { nick } from "./rows";
 import { goFace, manOf, pageButtons } from "./nametap";
 import { shortNames } from "./shortnames";
@@ -28,7 +29,7 @@ type S = "away" | "home";
 const SIDES = ["away", "home"] as const, other = (s: S): S => (s === "home" ? "away" : "home");
 export interface Tonight {
   /** saved before tip, home minus away; never printed */ margin: number | null; /** each played last night */ b2b: Record<S, boolean> | null; asks: Ask[] | null; /** players.player_id by ESPN id, for the men in the questions */ pids: Record<string, number>;
-  /** by ESPN team id */ stars: Record<string, Star[]> | null; /** for a team without stars: its best by EPM */ best: Best[]; now: TeamsNow | null; tap?: HurtTap; /** the start of the written read, for the weeks before a chance is shown */ said?: string;
+  /** by ESPN team id */ stars: Record<string, Star[]> | null; /** for a team without stars: its best by EPM */ best: Best[]; now: TeamsNow | null; tap?: HurtTap; /** the start of the written read, for the weeks before a chance is shown */ said?: string; /** both teams' men by ESPN team id, for the faces beside a team's reason */ men?: Record<string, TeamMan[]> | null;
 }
 type G = Pick<LiveGame, "home" | "away" | "state" | "period" | "clock" | "players" | "teams">;
 
@@ -113,7 +114,7 @@ function also(g: Pick<G, S>, t: Tonight, men: Record<S, Man[]>, tap: HurtTap): s
 }
 
 /* ---------- the reasons ---------- */
-export interface Reason { /** whom it helps */ side: S; /** a man's picture, in his own team's colors, instead of the jersey of the team it helps */ man?: { pid: number | null; of: S }; say: string; under: string; /** a place out of 30, or a number as text */ num?: number | string; unit?: string; /** what a tap explains, plain text */ more: string[]; w: number; k: string }
+export interface Reason { /** whom it helps */ side: S; /** the men it is about, in their own team's colors; without them the row is about a team, `of` or the one it helps (`behind`) */ man?: { pids: (number | null)[]; of: S }; of?: S; say: string; under: string; /** a place out of 30, or a number as text */ num?: number | string; unit?: string; /** what a tap explains, plain text */ more: string[]; w: number; k: string }
 const EACH = 3, REST = 2, EVEN = 4;
 /** Points per 100 possessions between an offense and the defense it meets before one is said to beat the other: about 1 matchup in 7. */
 const GAP = 3.5;
@@ -136,11 +137,11 @@ export function reasonsOf(g: G, t: Tonight): Reason[] {
         if (mine - theirs >= GAP && me <= 14 && it >= 17) out.push({ side: s, say: `${us(s)} ${say}`, under: `${us(o)} are #${it} on ${meets}`, num: me, unit: `${word} tonight`, more: [`${us(s)} are #${me} on ${word} tonight. ${us(o)} are #${it} on ${meets}.`, TONIGHT], w: mine - theirs, k: word });
     }
     const p = { away: placesHurt(d, T.away!), home: placesHurt(d, T.home!) }, s: S = T.home!.now >= T.away!.now ? "home" : "away", o = other(s), hurt = p[o].hurt - p[o].full >= 6 && T[o]!.full - T[o]!.now - (T[s]!.full - T[s]!.now) >= 3;
-    if (p[o].hurt - p[s].hurt >= 3) out.push({ side: s, .../* "the better team" beside a blue #24 reads as a mistake: a favorite from the lower half is only facing a weaker one */ (p[s].hurt > 15 ? { say: `${us(o)} are the weaker team`, under: hurt ? `#${p[o].full} with everyone. ${us(s)} are #${p[s].hurt}` : `${us(s)} are #${p[s].hurt} tonight`, num: p[o].hurt } : { say: `${us(s)} are the better team`, under: hurt ? `${us(o)} are #${p[o].hurt} tonight, #${p[o].full} with everyone` : `${us(o)} are #${p[o].hurt} tonight`, num: p[s].hurt }), unit: "team tonight", more: [`${us(s)} are the #${p[s].hurt} team tonight and ${us(o)} #${p[o].hurt}. With everyone in they would be #${p[s].full} and #${p[o].full}.`, TONIGHT], w: hurt ? 6 : 0.5, k: "better" });
+    if (p[o].hurt - p[s].hurt >= 3) out.push({ side: s, .../* "the better team" beside a blue #24 reads as a mistake: a favorite from the lower half is only facing a weaker one */ (p[s].hurt > 15 ? { of: o, say: `${us(o)} are the weaker team`, under: hurt ? `#${p[o].full} with everyone. ${us(s)} are #${p[s].hurt}` : `${us(s)} are #${p[s].hurt} tonight`, num: p[o].hurt } : { say: `${us(s)} are the better team`, under: hurt ? `${us(o)} are #${p[o].hurt} tonight, #${p[o].full} with everyone` : `${us(o)} are #${p[o].hurt} tonight`, num: p[s].hurt }), unit: "team tonight", more: [`${us(s)} are the #${p[s].hurt} team tonight and ${us(o)} #${p[o].hurt}. With everyone in they would be #${p[s].full} and #${p[o].full}.`, TONIGHT], w: hurt ? 6 : 0.5, k: "better" });
     const doubt = SIDES.flatMap((x) => T[x]!.men.filter((m) => m.worth >= 2 && (m.avail === "questionable" || m.avail === "unclear")).map((m) => ({ x, m }))).sort((a, b) => b.m.worth - a.m.worth)[0];
     if (doubt && c) {
       const { x, m } = doubt, e = eitherWay(d, T[x]!, m), sign = x === "home" ? 1 : -1, plays = chanceOf(t.margin! + sign * m.cost, g)![x], sits = chanceOf(t.margin! - sign * (m.worth - m.cost), g)![x], fav = c[x] >= 50, n = shortNames([m.name]).get(m.name)!;
-      if (plays - sits >= 4) out.push({ side: fav ? other(x) : x, man: { pid: m.pid ?? null, of: x }, /* the picture says "may play", so an even game says what hangs on it, never the same fact the other way around */ say: Math.max(c.away, c.home) < SOME ? `Whether ${n} plays` : `${n} may ${fav ? "not play" : "play"}`, under: `${us(x)} are ${plays}% to win with him, ${sits}% without`, more: [`${m.name} is in doubt${m.what ? ` (${shortHurt(m.what, 40)})` : ""}. With him the ${us(x)} are ${plays}% to win and the #${e.plays} team tonight, without him ${sits}% and #${e.sits}.`, TONIGHT], w: m.worth + 2, k: "doubt" });
+      if (plays - sits >= 4) out.push({ side: fav ? other(x) : x, man: { pids: [m.pid ?? null], of: x }, /* the picture says "may play", so an even game says what hangs on it, never the same fact the other way around */ say: Math.max(c.away, c.home) < SOME ? `Whether ${n} plays` : `${n} may ${fav ? "not play" : "play"}`, under: `${us(x)} are ${plays}% to win with him, ${sits}% without`, more: [`${m.name} is in doubt${m.what ? ` (${shortHurt(m.what, 40)})` : ""}. With him the ${us(x)} are ${plays}% to win and the #${e.plays} team tonight, without him ${sits}% and #${e.sits}.`, TONIGHT], w: m.worth + 2, k: "doubt" });
     }
   }
   if (t.b2b && t.b2b.away !== t.b2b.home) { const s: S = t.b2b.home ? "away" : "home"; out.push({ side: s, say: `${us(s)} are the rested team`, under: `${us(other(s))} played last night`, more: [`${us(other(s))} played last night and ${us(s)} didn’t. A second game in two nights costs a team about 1.5 points.`], w: 1.5, k: "rest" }); }
@@ -151,7 +152,7 @@ export function reasonsOf(g: G, t: Tonight): Reason[] {
     const m = a as MenAsk, called = shortNames([...m.men.map((x) => x.name), m.out.name]), n = m.men.map((x) => called.get(x.name)!), y = called.get(m.out.name)!, sum = (f: (x: MenAsk["men"][number]) => number) => Math.round(m.men.reduce((q, x) => q + f(x), 0)), avg = sum((x) => x.avg), went = m.n >= 2 && m.men.every((x) => x.went != null) ? sum((x) => x.went!) : null;
     if (went != null && went <= avg) continue; // no better without him is no reason; the question stays in the full preview
     if (went == null && !m.lead) continue;
-    out.push({ side: a.side, man: { pid: t.pids[m.men[0].id] ?? null, of: a.side }, say: m.lead || n.length === 1 ? `${n[0]} ${m.lead ? "leads" : "steps up"} without ${y}` : `${n.join(" and ")} step up without ${y}`, under: went == null ? `${y}’s ${Math.round(m.out.avg)} pts a game are missing` : `${n.length > 1 ? "Together, in" : "In"} the ${m.n} games he missed. Usually ${avg}`, num: String(went ?? avg), unit: "pts a game", more, w: 3.2, k: "men" });
+    out.push({ side: a.side, man: { pids: (m.lead ? m.men.slice(0, 1) : m.men).map((x) => t.pids[x.id] ?? null), of: a.side }, say: m.lead || n.length === 1 ? `${n[0]} ${m.lead ? "leads" : "steps up"} without ${y}` : `${n.join(" and ")} step up without ${y}`, under: went == null ? `${y}’s ${Math.round(m.out.avg)} pts a game are missing` : `${n.length > 1 ? "Together, in" : "In"} the ${m.n} games he missed. Usually ${avg}`, num: String(went ?? avg), unit: "pts a game", more, w: 3.2, k: "men" });
   }
   return out.sort((a, b) => b.w - a.w);
 }
@@ -163,10 +164,50 @@ export function pick(g: G, t: Tonight): { head: string; rows: Reason[] }[] {
   return [{ head: `Why ${F.n} should win`, rows: trim(all.filter((r) => r.side === fav), EACH, 2) }, { head: `${own} best chance`, rows: trim(all.filter((r) => r.side === dog && r.k !== "better"), REST, 0) }].filter((x) => x.rows.length);
 }
 
+/* ---------- the faces beside a team's reason ---------- */
+/** A man's season per game, and his EPM at each end. */
+export interface TeamMan { pid: number; name: string; gp: number; min: number; oreb: number; dreb: number; stl: number; fta: number; tpa: number; ast: number; off: number | null; def: number | null }
+type Stat = "oreb" | "dreb" | "stl" | "fta" | "tpa" | "ast"; type End = "off" | "def" | "both";
+/** What a team's reason comes down to, and whose it is: a count of his, or his EPM over his minutes where no count says it (keeping a team off the line has none of its own). */
+const DOES: Record<string, Stat | End> = { "or+": "oreb", "or-": "dreb", "to+": "ast", "to-": "stl", "ft+": "fta", "ft-": "def", "tp+": "tpa", offense: "off", defense: "def", better: "both", rest: "both" };
+const COUNTS: Record<Stat, string> = { oreb: "offensive rebounds", dreb: "defensive rebounds", stl: "steals", fta: "free throw attempts", tpa: "three-point attempts", ast: "assists" }, BEST: Record<End, [of: string, by: string]> = { off: ["on offense", "Off. EPM"], def: ["on defense", "Def. EPM"], both: ["", "EPM"] };
+/** Like the live page (`ALONE` in src/livewhy.ts): with this share of the team's count he stands alone. */
+const ALONE = 0.3, /** games before a man's averages count */ GAMES = 5;
+const pairOf = (l: number[]) => [...l].sort((a, b) => a - b).join();
+/** Who stands beside a team's reason: only men who should play tonight, most of it first, and the line for its card that says why them. `was` = the pairs already on the page: the same two never stand side by side again, the next man takes the second one's place. */
+export function behind(r: Reason, g: Pick<G, S>, t: Tonight, was: Set<string> = new Set()): { pids: number[]; alone: boolean; why: string } | null {
+  const s = r.of ?? r.side, does = DOES[r.k], hurt = new Map(t.now?.teams.find((x) => x.abbr === g[s].abbr)?.men.map((m) => [m.pid, m.avail])), men = (t.men?.[g[s].id] ?? []).filter((m) => m.gp >= GAMES && hasPoster(m.pid) && playingOf(hurt.get(m.pid) ?? null) === "playing"); if (r.man || !does) return null;
+  const counted = does in COUNTS ? (does as Stat) : null, v = (m: TeamMan): number | null => (counted ? m[counted] : m.off == null || m.def == null ? null : ((does === "both" ? m.off + m.def : m[does as "off" | "def"]!) * m.min) / 48);
+  const l = men.map((m) => ({ m, v: v(m) })).filter((x): x is { m: TeamMan; v: number } => x.v != null && (counted ? x.v > 0 : true)).sort((a, b) => b.v - a.v || b.m.min - a.m.min), x = l[0]; if (!x) return null;
+  const y = l.slice(1, 4).find((q) => !was.has(pairOf([x.m.pid, q.m.pid]))) ?? l[1], next = y === l[1];
+  const alone = !y || (!!counted && x.v >= ALONE * l.reduce((n, q) => n + q.v, 0)), one = (q: { m: TeamMan; v: number }) => `${q.m.name} (${q.v.toFixed(1)})`;
+  const [of, by] = BEST[does as End] ?? [];
+  return { pids: [x, y].flatMap((q) => (q ? [q.m.pid] : [])), alone, why: counted ? `${next ? "Most" : "Among the most"} ${COUNTS[counted]} a game for the ${nick(g[s])}: ${one(x)}${y ? ` and ${one(y)}` : ""}.` : `Pictured: ${x.m.name}${y ? ` and ${y.m.name}, ${next ? "who add the most" : "two of the men who add the most"} ` : ", who adds the most "}${of ? `${of} ` : ""}for the ${nick(g[s])}, by ${by} and minutes.` };
+}
+
 /** The whole tab. `full` = the written preview, behind one row (HTML). */
 export function beforeTip(g: G, t: Tonight, full = ""): string {
-  const head = headOf(g, t), row = (r: Reason) => opens("hr rr", `${goFace(r.man?.pid, poster({ pid: r.man?.pid, team: g[r.man?.of ?? r.side].id }, 48, true, true))}<span><b>${typo(r.say)}</b><small>${typo(r.under)}</small></span>${r.num === undefined ? "" : `<strong>${typeof r.num === "number" ? placeMark(r.num) : esc(r.num)}<small>${esc(r.unit!)}</small></strong>`}`, typo(r.say), r.more.map((x) => `<p>${typo(x)}</p>`).join("") + pageButtons(manOf(r.man?.pid)));
-  return `${head ? `<p class="bhd">${typo(head)}</p>` : ""}${picture(g, t)}${pick(g, t).map((x) => `<div class="sec">${typo(x.head)}</div>${x.rows.map(row).join("")}`).join("")}${full ? opens("hr fold", "Full preview", "Full preview", full) : ""}`;
+  const head = headOf(g, t), groups = pick(g, t), shown = (r: Reason) => (r.man?.pids ?? []).filter((x): x is number => hasPoster(x)), was = new Set(groups.flatMap((x) => x.rows).map(shown).filter((l) => l.length === 1).flat()), pairs = new Set<string>();
+  // like the live page, nobody stands alone twice: at his second reason the next man joins him
+  const row = (r: Reason) => {
+    const b = behind(r, g, t, pairs), own = shown(r), pids = own.length ? own : b ? (b.alone && !was.has(b.pids[0]) ? b.pids.slice(0, 1) : b.pids) : [], team = g[r.man?.of ?? r.of ?? r.side].id; if (b && pids.length === 1) was.add(pids[0]); if (pids.length > 1) pairs.add(pairOf(pids));
+    return opens("hr rr", `${pids.length > 1 ? duo(pids[0], pids[1], team, goFace) : goFace(pids[0], poster({ pid: pids[0], team }, 48, true, true))}<span><b>${typo(r.say)}</b><small>${typo(r.under)}</small></span>${r.num === undefined ? "" : `<strong>${typeof r.num === "number" ? placeMark(r.num) : esc(r.num)}<small>${esc(r.unit!)}</small></strong>`}`, typo(r.say), [...r.more, ...(b ? [b.why] : [])].map((x) => `<p>${typo(x)}</p>`).join("") + pageButtons([...new Set([...pids, ...(r.man?.pids ?? [])])].flatMap(manOf)));
+  };
+  return `${head ? `<p class="bhd">${typo(head)}</p>` : ""}${picture(g, t)}${groups.map((x) => `<div class="sec">${typo(x.head)}</div>${x.rows.map(row).join("")}`).join("")}${full ? opens("hr fold", "Full preview", "Full preview", full) : ""}`;
+}
+/** Both teams' men with this season's averages, by ESPN team id. */
+export async function menFor(env: Env, teams: string[], season: string): Promise<Record<string, TeamMan[]>> {
+  if (!env.STATS_DB) return {};
+  const n = (k: string) => `json_extract(t.vals,'$.${k}')`, r = await env.STATS_DB.prepare(`SELECT p.team_espn_id team, p.player_id pid, p.name, ${n("GamesPlayed")} gp, ${n("Minutes")} min, ${n("OffRebounds")} oreb, ${n("DefRebounds")} dreb, ${n("Steals")} stl, ${n("FTA")} fta, ${n("FG3A")} tpa, ${n("Assists")} ast, json_extract(e.vals,'$.off') off, json_extract(e.vals,'$.def') def
+    FROM players p JOIN stat_latest t ON t.entity_id = p.player_id AND t.entity_kind = 'player' AND t.source = 'pbpstats' AND t.dataset = 'totals' AND t.season = ?2 AND t.phase = 'regular' AND t.split = 'player' LEFT JOIN stat_latest e ON e.entity_id = p.player_id AND e.entity_kind = 'player' AND e.source = 'dunksandthrees' AND e.dataset = 'epm' AND e.season = ?2
+    WHERE p.active = 1 AND p.team_espn_id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(teams), season).all<Record<string, any>>();
+  return perGame(r.results);
+}
+/** Season totals as they are saved, turned into averages. */
+export function perGame(rows: Record<string, any>[]): Record<string, TeamMan[]> {
+  const out: Record<string, TeamMan[]> = {};
+  for (const x of rows) { const gp = Number(x.gp) || 0, a = (k: string) => (gp ? (Number(x[k]) || 0) / gp : 0); (out[String(x.team)] ??= []).push({ pid: x.pid, name: x.name, gp, min: a("min"), oreb: a("oreb"), dreb: a("dreb"), stl: a("stl"), fta: a("fta"), tpa: a("tpa"), ast: a("ast"), off: x.off ?? null, def: x.def ?? null }); }
+  return out;
 }
 /** Who played last night, and the ids of the men in the questions. */
 export async function readTired(db: D1Database, id: string): Promise<Record<S, boolean> | null> {
@@ -178,7 +219,8 @@ export async function pidsFor(env: Env, asks: Ask[] | null | undefined): Promise
   return Object.fromEntries((await env.STATS_DB.prepare("SELECT espn_id e, player_id p FROM players WHERE espn_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all<{ e: string; p: number }>()).results.map((r) => [String(r.e), r.p]));
 }
 
+/** The reasons are set a hair tighter than the rest: at 390 px "Lakers are the better team" and "Rockets are #20 on defense" missed one line by 2 to 7 px. */
 export const BEFORE_CSS = `.bhd{font-size:22px;font-weight:700;line-height:1.24;letter-spacing:-.025em;margin:20px 0 0;text-wrap:balance}
 .bpo{margin:16px 0 0}.bpct{all:unset;box-sizing:border-box;width:100%;cursor:pointer;touch-action:manipulation;display:flex;justify-content:space-between;align-items:baseline;padding:0 0 8px;font-size:14px;font-weight:600;line-height:1}.bpct:active{opacity:.55}.bpct:focus-visible{outline:2px solid var(--fg)}.bman{position:absolute;bottom:0;z-index:2;transform:translateX(-50%);-webkit-tap-highlight-color:transparent}.bman:active+i{opacity:.7}.bpct b{margin-right:2px;font-size:36px;letter-spacing:-.04em}.bpic{--u:1;display:flex;height:calc(132px*var(--u));border-radius:16px;overflow:hidden}@media(max-width:374px){.bpic{--u:.9}}@media(max-width:359px){.bpic{--u:.8}}.bback{display:flex;flex-direction:column;box-sizing:border-box}.bback+.bback{border-left:3px solid var(--bg)}.brow{position:relative;flex:1;overflow:hidden}.brow+.brow{border-top:2px solid var(--bg)}.brow i{position:absolute;bottom:0;line-height:0;transform-origin:50% 100%;transform:translate(-50%,4%) scale(var(--u)) scaleX(var(--f))}.brow .gone{filter:grayscale(1)}
 .bnm{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 0}.bnm p{margin:0;font-size:16px;font-weight:600;line-height:1.4}.bnm p+p{text-align:right}.bn1{display:block;position:relative;padding:3px 0}.bn1 a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}.bn1 a:before{content:"";position:absolute;inset:0}.bn1 a:active{opacity:.55}.bn1 .ij:before{inset:-3px -8px}.bnm .x{text-decoration:line-through;color:var(--mut);font-weight:400}.bnm small{font-size:14px;font-weight:400;color:var(--mut)}.bal{margin:8px 0 0;font-size:14px;color:var(--mut);line-height:1.4}.bal+.bal{margin-top:2px}
-.gt .rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}`;
+.bnm~.rr>span>b{letter-spacing:-.022em}.bnm~.rr>span>small{letter-spacing:-.012em}.gt .rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}`;

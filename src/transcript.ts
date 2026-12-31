@@ -27,7 +27,7 @@ export function paras(text: string): string[] {
 
 export function renderItem(it: Item, all: Turn[], topics: Topic[]): string {
   const turns = all.filter((t) => cleanSpeaker(t.speaker) || t.text.split(" ").length > 3 || topics.some((x) => x.start_seg === t.id)); // "Um..." from nobody is noise
-  const title = plain(it.title), link = sourceLink(it.url), talk = turns.some((t) => t.start_s != null), seen = new Set(turns.map((t) => t.id));
+  const title = plain(it.title).replace(/'/g, "’"), link = sourceLink(it.url), talk = turns.some((t) => t.start_s != null), seen = new Set(turns.map((t) => t.id));
   const parts = topics.filter((t) => seen.has(t.start_seg) && !/^(?:whole|rest of the) episode/i.test(t.title)).filter((t, i, a) => a.findIndex((x) => x.start_seg === t.start_seg) === i), at = new Map(parts.map((t, i) => [t.start_seg, i]));
   const start = new Map(turns.map((t) => [t.id, t.start_s])), when = (id: number) => { const s = start.get(id); return s == null ? "" : clock(s); };
   let last: string | null = null;
@@ -53,5 +53,5 @@ export async function itemPage(env: Env, id: number): Promise<Response> {
     env.DB.prepare("SELECT id, start_s, speaker, probably, text FROM segments WHERE item_id = ? AND kind != 'ad' ORDER BY idx").bind(id).all<Turn>(),
     env.DB.prepare("SELECT title, start_seg FROM topic_blocks WHERE item_id = ? ORDER BY idx").bind(id).all<Topic>()]);
   if (!it) return emptyPage("Not found", `${nav("none")}<h1>There’s no such episode or article</h1>${goRows(["/", "Tonight’s games"], ["/ask", "Ask a question"])}`);
-  return page(plain(it.title), renderItem(it, turns.results, topics.results), { css: ITEM_CSS });
+  return page(plain(it.title).replace(/'/g, "’"), renderItem(it, turns.results, topics.results), { css: ITEM_CSS });
 }
