@@ -63,7 +63,7 @@ export function renderPair(p: Pair, team: string, season: string, through: strin
   const num = (k: Stat, x: number) => { const at = standsAt(cuts, k, x); return at === null ? String(Math.round(x)) : numMark(String(Math.round(x)), at); };
   const [a, b] = names(p), men: [Half, string, Half, string][] = [[p.a, a, p.b, b], [p.b, b, p.a, a]], face = (h: Half, size: number, off = false) => `<span${off ? ' class="off"' : ""}>${poster({ pid: h.pid, team: p.team }, size, true, true)}</span>`;
   const said = ["Both on", `Only ${a}`, `Only ${b}`, "Neither"], first = p.seasons.length < 2 && p.seasons[0] !== season ? "Last season" : `${spanOf(p.seasons, season)}, through ${day(through)}`;
-  return `<h1>${typo(a)} and ${typo(b)}</h1><p class="pc">${first}. Per 75 possessions, about 36 minutes.${cuts.pts ? " Orange is high for the league, blue is low." : ""}</p>${TAP_LINE}
+  return `<h1>${typo(a)} and ${typo(b)}</h1>${tapNote(first, "With and without", `Per 75 possessions, about 36 minutes.${cuts.pts ? " Orange is high for the league, blue is low." : ""}`)}${TAP_LINE}
 <table class="pt"><thead><tr><td></td>${men.map(([m, n]) => `<th colspan="2" scope="colgroup"><a href="${playerHref(m.espn)}">${face(m, 64)}<b>${typo(n)}</b></a></th>`).join("")}</tr>
 <tr class="sb"><td></td>${men.map(([, , o, n]) => `<th scope="col">${face(o, 36)}With<i class="vh"> ${typo(n)}</i></th><th scope="col" class="x">${face(o, 36, true)}Without<i class="vh"> ${typo(n)}</i></th>`).join("")}</tr></thead>
 <tbody>${ROWS.map((k) => `<tr data-row><th scope="row">${nameTap(PAIR[k])}</th>${men.map(([m]) => `<td>${num(k, m.on[k])}</td><td class="x">${num(k, m.off[k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
