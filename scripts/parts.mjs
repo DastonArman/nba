@@ -42,7 +42,7 @@ export function problems(rec, files = sources(), pages = routes(), has = (f) => 
       if (!Number.isInteger(p.bar) || p.bar < 1 || p.bar > rec.bar) bad("needs the version of the minimum it was checked against (bar)");
     }
     if ((p.state === "below") !== !!p.misses?.length) bad(p.state === "below" ? "says below, so misses must say which lines" : "has misses, so it is below");
-    for (const m of p.misses ?? []) if (!/^[EPADS]\d+: ./.test(m)) bad(`"${m}" must start with a line of the minimum, like "P1: "`);
+    for (const m of p.misses ?? []) if (!/^[A-Z]\d+: ./.test(m)) bad(`"${m}" must start with a line of docs/standard.md or docs/polish.md, like "B1: "`);
     if (p.state === "strong" && (!p.tests?.length || p.estimates?.length || !p.checkedBy)) bad("strong needs tests, no open estimate, and checkedBy (someone who didn't build it)");
     for (const t of p.tests ?? []) if (!has(t)) bad(`test ${t} doesn't exist`);
     for (const e of p.estimates ?? []) if (!e.what || !DAY.test(e.since ?? "")) bad("an estimate needs what and since");
