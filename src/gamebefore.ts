@@ -33,13 +33,13 @@ type G = Pick<LiveGame, "home" | "away" | "state" | "period" | "clock" | "player
 /* ---------- who should win ---------- */
 /** From this chance a team "should win", from the next it is a big favorite; under the first nobody is favored enough to say why. */
 const SOME = 56, CLEAR = 65, BIG = 80, COUNT = ["", "one", "two", "three", "four", "five", "six", "seven", "eight"];
-interface Man { pid: number; name: string; playing: Playing; what: string; star: boolean }
+interface Man { pid: number; name: string; playing: Playing; what: string; star: boolean; /** how big a star (`Star.power`), 0 when nobody rated him */ power: number }
 /** The men in the picture (beside "may play" only the part of the body fits): a team's stars, or its two best players when it has none. */
 export function facesOf(g: Pick<G, S>, s: S, t: Tonight): Man[] {
   const listed = t.now?.teams.find((x) => x.abbr === g[s].abbr)?.men ?? [], what = (pid: number, sure = true) => { const w = listed.find((m) => m.pid === pid)?.what ?? ""; return shortHurt(w, sure ? undefined : 0) || (/trade/.test(w) ? w : ""); }, stars = t.stars?.[g[s].id] ?? [];
   if (!t.stars) return []; // the list is missing or hours old: nobody is shown as playing
-  if (stars.length) return stars.map((m) => ({ pid: m.pid, name: m.name, playing: m.playing, what: m.playing === "playing" ? "" : what(m.pid, m.playing === "out"), star: true }));
-  return t.best.filter((m) => String(m.team) === g[s].id).slice(0, 2).map((m) => { const a = listed.find((x) => x.pid === m.pid), playing = playingOf(a?.avail ?? null); return { pid: m.pid, name: m.name, playing, what: playing === "playing" ? "" : what(m.pid, playing === "out"), star: false }; });
+  if (stars.length) return stars.map((m) => ({ pid: m.pid, name: m.name, playing: m.playing, what: m.playing === "playing" ? "" : what(m.pid, m.playing === "out"), star: true, power: m.power }));
+  return t.best.filter((m) => String(m.team) === g[s].id).slice(0, 2).map((m) => { const a = listed.find((x) => x.pid === m.pid), playing = playingOf(a?.avail ?? null); return { pid: m.pid, name: m.name, playing, what: playing === "playing" ? "" : what(m.pid, playing === "out"), star: false, power: 0 }; });
 }
 export function headOf(g: Pick<G, S>, t: Tonight): string {
   const c = chanceOf(t.margin, g); if (!c) return t.said ?? "";
@@ -53,17 +53,29 @@ export function headOf(g: Pick<G, S>, t: Tonight): string {
 
 /* ---------- the picture ---------- */
 const DOUBT: Record<Exclude<Playing, "playing" | "out">, string> = { maybe: "may play", doubtful: "doubtful" };
+/** A star with this much of the biggest one's power is his equal: Embiid and LeBron beside Maxey, Brunson beside Towns, nobody beside Tatum, Luka or Wemby. */
+const EQUAL = 2 / 3;
+/**
+ * Who stands where (his words, Dec 30 2026: "I don't like how always the primary star is ahead of the behind one, some teams should be more equal between the 2-3 players and not one guy blocked"). Equals are one size, side by side;
+ * a star without an equal is larger and, of three or four, second from the left with someone on each side. No face is ever behind another: the steps in `picture` are wider than a head.
+ */
+export function lineup(l: Man[]): { man: Man; big: boolean; size: number }[] {
+  const men = l.slice(0, 4), n = men.length, top = Math.max(0, ...men.map((m) => m.power)), is = (m: Man) => m.power >= EQUAL * top, bigs = men.filter(is), rest = men.filter((m) => !is(m)), alone = bigs.length === 1 && n > 1;
+  const order = alone && n > 2 ? [rest[0], bigs[0], ...rest.slice(1)] : [...bigs, ...rest], [one, equal, small] = n > 3 ? [100, 80, 74] : [112, n === 2 ? 106 : 98, 86];
+  return order.map((man) => ({ man, big: is(man), size: n === 1 || (alone && is(man)) ? one : is(man) ? equal : small }));
+}
 function picture(g: Pick<G, S>, t: Tonight): string {
   const men = { away: facesOf(g, "away", t), home: facesOf(g, "home", t) }, c = chanceOf(t.margin, g); if (!men.away.length && !men.home.length && !c) return "";
   const called = shortNames([...men.away, ...men.home].map((m) => m.name)), tap: HurtTap = t.tap ?? ((_, x) => x);
-  // the biggest star stands in the middle, in front; the names under the picture go in the order of the faces
-  const row = (l: Man[]) => (l.length < 3 ? l : [l[1], l[0], l[2], ...l.slice(3)]);
+  // the names under the picture go in the order of the faces
+  const row = (l: Man[]) => lineup(l).map((x) => x.man);
   const k = { away: heroColors(g.away.id), home: heroColors(g.home.id) }, share = c ? c.away : 50; // the colors meet exactly where the chances do (his ask, Dec 30 2026)
   // half the width a team's faces take, in px (times --u, smaller on the narrowest phones). They stand in the middle of their own color, or against their edge when it is narrower than they are; the other team then makes room, so the two never mix
-  const half = (s: S) => [56, 56, 72, 92][Math.min(3, men[s].length)];
+  // four faces against one or two have room to be larger
+  const roomy = (s: S) => men[s].length > 3 && men[other(s)].length < 3, half = (s: S) => (roomy(s) ? 104 : [56, 56, 68, 88, 88][Math.min(4, men[s].length)]);
   const faces = (s: S) => {
-    const l = row(men[s]).slice(0, 3), n = l.length, front = n === 3 ? 1 : 0, mine = half(s), side = s === "away" ? "left" : "right";
-    return `<span class="bfig" style="${side}:max(${mine}px*var(--u),min(${(s === "away" ? share : 100 - share) / 2}%,100% - ${mine + 2 * half(other(s))}px*var(--u)))">${(n ? l : [null]).map((m, j) => { const gone = m?.playing === "out", size = j === front ? 112 : 92; return `<i${gone ? ' class="gone"' : ""} style="z-index:${j === front ? 3 : 1};--j:${n === 3 ? j - 1 : n === 2 ? j - 0.5 : 0}">${hasPoster(m?.pid) ? standing(m!.pid, k[s].jersey, size, gone) : cutout({ pid: null }, k[s].jersey, size)}</i>`; }).join("")}</span>`;
+    const l = lineup(men[s]), n = l.length, more = roomy(s) ? 1.18 : 1, step = [0, 0, 60, 54, 43][n] * more, mine = half(s), side = s === "away" ? "left" : "right";
+    return `<span class="bfig" style="${side}:max(${mine}px*var(--u),min(${(s === "away" ? share : 100 - share) / 2}%,100% - ${mine + 2 * half(other(s))}px*var(--u)))">${(n ? l : [null]).map((x, j) => { const m = x?.man, gone = m?.playing === "out", size = Math.round((x?.size ?? 112) * more); return `<i${gone ? ' class="gone"' : ""} style="z-index:${x?.big ? 3 : 1};--x:${(j - (Math.max(1, n) - 1) / 2) * step}px">${hasPoster(m?.pid) ? standing(m!.pid, k[s].jersey, size, gone) : cutout({ pid: null }, k[s].jersey, size)}</i>`; }).join("")}</span>`;
   };
   const name = (m: Man) => { const w = m.playing === "playing" ? "" : m.playing === "out" ? m.what || "out" : [DOUBT[m.playing], m.what].filter(Boolean).join(", "), n = `<span${m.playing === "out" ? ' class="x"' : ""}>${esc(called.get(m.name)!)}</span>${w ? ` <small>${esc(w)}</small>` : ""}`; return `<span class="bn1">${w ? tap(m.pid, n) : n}</span>`; };
   // spans, because it stands in a button; the numbers stand over the colors, because a small chance leaves no room in its own
@@ -147,6 +159,6 @@ export async function pidsFor(env: Env, asks: Ask[] | null | undefined): Promise
 }
 
 export const BEFORE_CSS = `.bhd{font-size:22px;font-weight:700;line-height:1.24;letter-spacing:-.025em;margin:20px 0 0;text-wrap:balance}
-.bpo{all:unset;box-sizing:border-box;display:block;width:100%;margin:16px 0 0}button.bpo{cursor:pointer;touch-action:manipulation}button.bpo:active{opacity:.8}button.bpo:focus-visible{outline:2px solid var(--fg);border-radius:16px}.bpct{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font-size:14px;font-weight:600;line-height:1}.bpct b{margin-right:2px;font-size:36px;letter-spacing:-.04em}.bpic{--u:1;display:flex;height:132px;border-radius:16px;overflow:hidden;position:relative}.bback{display:block;height:100%;box-sizing:border-box}.bback+.bback{border-left:3px solid var(--bg)}.bfig{position:absolute;bottom:0;width:0;height:0;transform:scale(var(--u))}@media(max-width:359px){.bpic{--u:.8;height:108px}}.bfig i{position:absolute;bottom:-4px;left:0;transform:translateX(calc(-50% + var(--j)*46px));line-height:0}.bfig .gone{filter:grayscale(1)}
+.bpo{all:unset;box-sizing:border-box;display:block;width:100%;margin:16px 0 0}button.bpo{cursor:pointer;touch-action:manipulation}button.bpo:active{opacity:.8}button.bpo:focus-visible{outline:2px solid var(--fg);border-radius:16px}.bpct{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font-size:14px;font-weight:600;line-height:1}.bpct b{margin-right:2px;font-size:36px;letter-spacing:-.04em}.bpic{--u:1;display:flex;height:132px;border-radius:16px;overflow:hidden;position:relative}.bback{display:block;height:100%;box-sizing:border-box}.bback+.bback{border-left:3px solid var(--bg)}.bfig{position:absolute;bottom:0;width:0;height:0;transform:scale(var(--u))}@media(max-width:359px){.bpic{--u:.8;height:108px}}.bfig i{position:absolute;bottom:-4px;left:0;transform:translateX(calc(-50% + var(--x)));line-height:0}.bfig .gone{filter:grayscale(1)}
 .bnm{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 0}.bnm p{margin:0;font-size:16px;font-weight:600;line-height:1.4}.bnm p+p{text-align:right}.bn1{display:block}.bnm .x{text-decoration:line-through;color:var(--mut);font-weight:400}.bnm small{font-size:14px;font-weight:400;color:var(--mut)}.bal{margin:8px 0 0;font-size:14px;color:var(--mut);line-height:1.4}.bal+.bal{margin-top:2px}
 .gt .rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}`;

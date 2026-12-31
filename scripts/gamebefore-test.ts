@@ -1,6 +1,6 @@
 /** A game's page before tip (src/gamebefore.ts), on the 15 real games of Dec 29 and 30 2026 and on every pair of teams that night: the headline, the picture, and which reasons are given. No network. Run: npm run test:gamebefore */
 import * as fs from "fs";
-import { beforeTip, facesOf, headOf, pick, reasonsOf, type Tonight } from "../src/gamebefore";
+import { beforeTip, facesOf, headOf, lineup, pick, reasonsOf, type Tonight } from "../src/gamebefore";
 import { chanceOf } from "../src/winchance";
 let n = 0, bad = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { bad++; console.log("FAIL", m, got); } };
 const F = JSON.parse(fs.readFileSync("scripts/fixtures/before-dec30.json", "utf8")), side = (a: string) => ({ ...F.teams.find((t: any) => t.abbr === a), color: "#000", score: 0, record: "16-16" });
@@ -17,13 +17,19 @@ ok(head("NO", "DET") === "The Pistons should win, even with Cade out" && head("P
 ok(head("BOS", "CHI", { margin: null }) === "" && head("BOS", "CHI", { margin: null, said: "Boston should win." }) === "Boston should win.", "no chance yet: the written read's first sentence, or nothing");
 
 // ---- the picture ----
-{ const { g, t } = real("PHI", "SAC"), h = beforeTip(g, t), s = text(h); ok(/70% to win 30% to win/.test(s), "visitor left, home right", s); ok(/Embiid ankle Maxey LeBron back JB/.test(s), "names in the order of the faces, with what is wrong", s); ok(/Sabonis LaVine/.test(s) && !facesOf(g, "home", t)[0].star, "a team without stars shows its two best");
+{ const { g, t } = real("PHI", "SAC"), h = beforeTip(g, t), s = text(h); ok(/70% to win 30% to win/.test(s), "visitor left, home right", s); ok(/Maxey Embiid ankle LeBron back JB/.test(s), "names in the order of the faces, with what is wrong", s); ok(/Sabonis LaVine/.test(s) && !facesOf(g, "home", t)[0].star, "a team without stars shows its two best");
   ok((h.match(/class="gone"/g) ?? []).length === 2, "who is out is gray"); }
 { const { g, t } = real("HOU", "GS"), s = text(beforeTip(g, t)); ok(/Sengun may play, hand/.test(s) && /AD trade pending/.test(s) && /In doubt for the Rockets: Tari \(thigh\)\. Also out for the Warriors: Melton \(knee\)\./.test(s), "in doubt, traded, and the others who are missing", s); }
 { const { g, t } = real("BOS", "CHI", { stars: null }); ok(facesOf(g, "away", t).length === 0 && /81% to win/.test(text(beforeTip(g, t))), "an old star list: nobody is shown as playing, the chance stays"); }
 
 // his words, Dec 30 2026: "the % chance to win doesn't look represented in the size of the color background in the poster"
 { const wide = (a: string, h: string, more = {}) => { const { g, t } = real(a, h, more); return [...beforeTip(g, t).matchAll(/class="bback" style="width:(\d+)%/g)].map((m) => +m[1]).join(); }; ok(wide("BOS", "CHI") === "81,19" && wide("PHI", "SAC") === "70,30" && wide("BOS", "CHI", { margin: null }) === "50,50", "each color is as wide as the chance, halves when there is none", [wide("BOS", "CHI"), wide("PHI", "SAC")]); }
+
+// his words, Dec 30 2026: "some teams should be more equal between the 2-3 players and not one guy blocked"
+{ const stand = (a: string) => lineup(facesOf(game(a, "BOS"), "away", real("BOS", "CHI").t)).map((x) => `${x.man.name.split(" ").pop()}${x.big ? "" : "-"}`).join(" ");
+  const want: Record<string, string> = { BOS: "White- Tatum George-", PHI: "Maxey Embiid James Brown", HOU: "Durant Sengun VanVleet-", NY: "Towns Brunson Anunoby-", MIA: "Antetokounmpo Adebayo", MIN: "Edwards Ball-", SA: "Fox- Wembanyama Castle- Harper-", SAC: "Sabonis LaVine" };
+  for (const [t, w] of Object.entries(want)) ok(stand(t) === w, `who stands beside whom: ${t}`, stand(t));
+  for (const t of F.teams) { const l = lineup(facesOf(game(t.abbr, "BOS"), "away", real("BOS", "CHI").t)), step = [0, 0, 60, 54, 43][l.length]; for (let i = 1; i < l.length; i++) if ((l[i].size + l[i - 1].size) * 0.225 > step) ok(false, `no face behind another: ${t.abbr}`, l.map((x) => x.size)); } }
 
 // ---- the reasons ----
 ok(says("BOS", "CHI").join() === "Why Boston should win: Celtics should score plenty; Celtics should shut them down; Celtics should get second chances", "Celtics at Bulls", says("BOS", "CHI"));
