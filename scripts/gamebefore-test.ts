@@ -1,6 +1,7 @@
 /** A game's page before tip (src/gamebefore.ts), on the 15 real games of Dec 29 and 30 2026 and on every pair of teams that night: the headline, the picture, and which reasons are given. No network. Run: npm run test:gamebefore */
 import * as fs from "fs";
-import { beforeTip, facesOf, headOf, lineup, pick, reasonsOf, type Tonight } from "../src/gamebefore";
+import { beforeTip, facesOf, headOf, lineup, pick, place, reasonsOf, type Tonight } from "../src/gamebefore";
+import { looks } from "../src/playerart";
 import { chanceOf } from "../src/winchance";
 let n = 0, bad = 0; const ok = (c: unknown, m: string, got: unknown = "") => { n++; if (!c) { bad++; console.log("FAIL", m, got); } };
 const F = JSON.parse(fs.readFileSync("scripts/fixtures/before-dec30.json", "utf8")), side = (a: string) => ({ ...F.teams.find((t: any) => t.abbr === a), color: "#000", score: 0, record: "16-16" });
@@ -29,7 +30,16 @@ ok(head("BOS", "CHI", { margin: null }) === "" && head("BOS", "CHI", { margin: n
 { const stand = (a: string) => lineup(facesOf(game(a, "BOS"), "away", real("BOS", "CHI").t)).map((x) => `${x.man.name.split(" ").pop()}${x.big ? "" : "-"}`).join(" ");
   const want: Record<string, string> = { BOS: "White- Tatum George-", PHI: "Maxey Embiid James Brown", HOU: "Durant Sengun VanVleet-", NY: "Towns Brunson Anunoby-", MIA: "Antetokounmpo Adebayo", MIN: "Edwards Ball-", SA: "Fox- Wembanyama Castle- Harper-", SAC: "Sabonis LaVine" };
   for (const [t, w] of Object.entries(want)) ok(stand(t) === w, `who stands beside whom: ${t}`, stand(t));
-  for (const t of F.teams) { const l = lineup(facesOf(game(t.abbr, "BOS"), "away", real("BOS", "CHI").t)), step = [0, 0, 60, 54, 43][l.length]; for (let i = 1; i < l.length; i++) if ((l[i].size + l[i - 1].size) * 0.225 > step) ok(false, `no face behind another: ${t.abbr}`, l.map((x) => x.size)); } }
+}
+
+// his words, Dec 30 2026: "The way the players face; it's not clear on bulls Celtics poster who is on which team even" (picked: own color, stacked)
+{ const men = (a: string) => facesOf(game(a, "BOS"), "away", real("BOS", "CHI").t), rows = (a: string, pct: number) => place(men(a), 3.54 * pct).map((x) => x.row).join("");
+  for (const t of F.teams) for (let pct = 13; pct <= 87; pct++) { const wide = 3.54 * pct, l = place(men(t.abbr), wide);
+    if (l.length !== Math.max(1, men(t.abbr).length)) ok(false, `everyone is in the picture: ${t.abbr} at ${pct}%`, l.length);
+    for (const [i, x] of l.entries()) { const r = x.size * 0.29, y = l[i + 1]; if (men(t.abbr).length && (x.x - r < 0 || x.x + r > wide)) ok(false, `no head past the edge of his own color: ${t.abbr} at ${pct}%`, x); if (y && y.row === x.row && y.x - x.x < (x.size + y.size) * 0.29) ok(false, `no head behind another: ${t.abbr} at ${pct}%`, [x.size, y.size]); } }
+  ok(rows("CHI", 19) === "01" && rows("CHI", 31) === "00" && rows("PHI", 50) === "0000" && rows("PHI", 26) === "0011" && rows("GS", 26) === "001", "a narrow side stacks its stars", [rows("CHI", 19), rows("CHI", 31), rows("PHI", 50), rows("PHI", 26), rows("GS", 26)]);
+  // everyone in the picture ends up looking at the other team, and stands inside his own team's color
+  for (const x of F.games) { const { g, t } = real(x.away, x.home), h = beforeTip(g, t), [, a, b] = h.slice(h.indexOf('class="bpic"')).split('class="bback"'); for (const [part, s, want] of [[a, "away", "right"], [b.split('class="bnm"')[0], "home", "left"]] as const) { const got = [...part.matchAll(/--f:(-?1)".*?\/f\/player-(\d+)-/gs)].map((m) => ({ pid: +m[2], to: (looks(+m[2]) === "right") === (m[1] === "1") ? "right" : "left" })), ids = facesOf(g, s, t).map((m) => m.pid); ok(got.length > 0 && got.every((m) => m.to === want && ids.includes(m.pid)), `${s} looks at the other team on its own color: ${x.away} at ${x.home}`, got); } } }
 
 // ---- the reasons ----
 ok(says("BOS", "CHI").join() === "Why Boston should win: Celtics should score plenty; Celtics should shut them down; Celtics should get second chances", "Celtics at Bulls", says("BOS", "CHI"));
