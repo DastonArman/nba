@@ -50,10 +50,10 @@ const offer=x=>{const n=sel?NM.find(m=>m.n===sel):whoIs(x),low=x.toLowerCase(),f
  // no gray ending when it would carry the word being typed to the next line, away from what is typed
  gh.innerHTML="";if(!x)gh.textContent=AS.ex[ei].slice(0,still?999:ec);else if(end&&L<=44){const a=document.createElement("span");a.style.visibility="hidden";a.textContent=x;gh.append(a);const n0=a.getClientRects().length;gh.append(end.slice(L));if(a.getClientRects().length!==n0)gh.lastChild.remove()}
  fin.replaceChildren(...l.slice(0,Math.min(3,Math.floor(fin.clientHeight/46))).map(t=>{const b=document.createElement("button");b.type="button";b.dataset.q=t;const i=n?t.indexOf(n.n):-1;if(i<0)b.textContent=t;else{const s=document.createElement("b");s.textContent=n.n;b.append(t.slice(0,i),s,t.slice(i+n.n.length))}return b}))};
-q.addEventListener("input",()=>{sel="";paint()});
+q.addEventListener("input",()=>{land();sel="";paint()});
 $("#new").addEventListener("mousedown",e=>{if(e.target.closest("#fin,#taps,.ctl"))e.preventDefault()}); // a tap on a name or a suggestion leaves the keyboard as it was
-form.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)q.focus();else if(b.dataset.q){const t=b.dataset.q;if(pk&&pk.q===t){q.value=pk.was;pk=null}else{pk={q:t,was:pk?pk.was:q.value};q.value=t;gh.textContent=""}paint()}});
-$("#taps")?.addEventListener("click",e=>{const b=e.target.closest("[data-n]");if(!b)return;sel=sel===b.dataset.n?"":b.dataset.n;pk=null;q.value=sel;paint()});
+form.addEventListener("click",e=>{const b=e.target.closest("button");land();if(!b)q.focus();else if(b.dataset.q){const t=b.dataset.q;if(pk&&pk.q===t){q.value=pk.was;pk=null}else{pk={q:t,was:pk?pk.was:q.value};q.value=t;gh.textContent=""}paint()}});
+$("#taps")?.addEventListener("click",e=>{const b=e.target.closest("[data-n]");if(!b)return;sel=sel===b.dataset.n?"":b.dataset.n;pk=null;q.value=sel;paint();sel?flyName(b):land()});
 // the examples write themselves only while the box is empty
 if(!still)every(()=>{if(q.value||fresh.hidden)return;const t=AS.ex[ei];if(ec<t.length)ec++;else if(++ew>42){ew=ec=0;ei=(ei+1)%AS.ex.length}gh.textContent=AS.ex[ei].slice(0,ec)},55);
 paint();

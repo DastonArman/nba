@@ -2,9 +2,9 @@
 import { createServer } from "node:http";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
-const font = Buffer.from(/B64 = "([^"]+)"/.exec(readFileSync(new URL("../src/font.ts", import.meta.url), "utf8"))[1], "base64");
+const fontSrc = readFileSync(new URL("../src/font.ts", import.meta.url), "utf8"), font = Buffer.from(/B64 = "([^"]+)"/.exec(fontSrc)[1], "base64"), fontExt = Buffer.from(/EXT = "([^"]+)"/.exec(fontSrc)[1], "base64");
 /** Font, posters: what every page asks for under /f/. Null when there is no such file. */
-export const asset = (dir, path) => { const f = basename(path); return /^wix-.*\.woff2$/.test(f) ? { type: "font/woff2", body: font } : /\.(png|webp|avif|jpg)$/.test(f) && existsSync(`${dir}/f/${f}`) ? { type: `image/${f.split(".").pop()}`, body: readFileSync(`${dir}/f/${f}`) } : null; };
+export const asset = (dir, path) => { const f = basename(path); return /^wix-.*\.woff2$/.test(f) ? { type: "font/woff2", body: /x\.woff2$/.test(f) ? fontExt : font } : /\.(png|webp|avif|jpg)$/.test(f) && existsSync(`${dir}/f/${f}`) ? { type: `image/${f.split(".").pop()}`, body: readFileSync(`${dir}/f/${f}`) } : null; };
 /** The rules the live site sends with a page (`CSP` in src/door.ts), for the checks to run under. A page drawn before it had them gets none. */
 export const rules = (dir, html) => { const n = /<script[^>]* nonce="([^"]+)"/.exec(html)?.[1]; return n && existsSync(`${dir}/csp.txt`) ? { "content-security-policy": readFileSync(`${dir}/csp.txt`, "utf8").replace("NONCE", n) } : {}; };
 export const names = (dir) => readdirSync(dir).filter((f) => f.endsWith(".html")).sort();

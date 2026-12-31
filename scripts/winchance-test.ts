@@ -17,7 +17,7 @@ ok(chanceOf(null, T()) === null && chanceOf(undefined, T()) === null, "no margin
 // where it stands: on the picture before tip, gone when there is none and once the game is on
 const live = parseSummary(JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/live-401909097.json.gz")).toString()).g, new Map()), pre = { ...live, state: "pre", players: [], teams: null, why: null, luck: null, home: { ...live.home, record: "15-16" }, away: { ...live.away, record: "16-16" } } as LiveGame;
 const page = (margin: number | null) => renderGame(pre, { game: beforeTip(pre, { margin, b2b: null, asks: null, pids: {}, stars: null, best: [], now: null }), teams: "", players: "" });
-ok(/<b>65%<\/b>to win.*?<b>35%<\/b>to win/s.test(page(-5.21)), "visitor on the left, home on the right");
+ok(/<b>65%<\/b> to win.*?<b>35%<\/b> to win/s.test(page(-5.21)), "visitor on the left, home on the right");
 ok(!page(null).includes("to win") && !/<\/b>to win/.test(renderGame(live)), "gone when there is none, and once the game is on");
 ok(!/5\.2|margin/i.test(page(-5.21).replace(/<style.*?<\/style>|style="[^"]*"/gs, "")), "the expected margin is never printed");
 console.log(bad ? `${bad} of ${n} FAILED` : `${n}/${n} passed`); process.exit(bad ? 1 : 0);

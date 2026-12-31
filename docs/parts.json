@@ -692,12 +692,12 @@
    "name": "The wait while an answer is written",
    "kind": "page",
    "state": "not checked",
-   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Dec 29: read 126 lines the rules would pick from two weeks of shows, and many were a host opening the show, a sentence given up halfway or the end of an earlier one. Those are now left out (tests from the real ones) and most of the lines picked after it read well alone, with 7 to 28 left for each of eight players and teams. Not yet watched on a phone. Dec 30, his recording gone through frame by frame. Fixed and tested in a browser: an answer that lands in one piece (the backup writer) landed under the quote, jammed against it; \"Reconnecting\" flashed on every return from another app; opened again it said \"Thinking\" and started the quotes over; Go deeper was offered before there was an answer; Sources put quotation marks around our own words, named a site twice and said Listen on an article; the bar stood over its own page while that slid in, and came up late on the next page; the follow-up arrow looked ready while the box was empty. Dec 30, later, his two picks built: the checklist, and the Ask tab always on the empty box. Quick or Deep and its usual time stand over the question, which stays exactly where it was typed (tested at 390 and 320 px, three lengths); no step is cut off with the longest names; a question looks the same on /ask and on its own page; a tap on Ask loads nothing. Looked at in every state at 390 and 320 px.",
-   "next": "Watch a real question on his iPhone: whether the page still scrolls about 21 px with nothing under it (cause not found; gone in Chromium at 390 px), and whether 20 and 35 seconds hold.",
-   "files": ["src/nuggets.ts", "src/chatui.ts"],
+   "proof": "Code review Dec 28, from his recording of \"Why did the rockets lose today\": the line shown was small talk from a long turn (\"New Year's here now, All-Star be here before you know it\"). A line now has to name the player or team asked about; tested. Dec 29: read 126 lines the rules would pick from two weeks of shows, and many were a host opening the show, a sentence given up halfway or the end of an earlier one. Those are now left out (tests from the real ones) and most of the lines picked after it read well alone, with 7 to 28 left for each of eight players and teams. Not yet watched on a phone. Dec 30, his recording gone through frame by frame. Fixed and tested in a browser: an answer that lands in one piece (the backup writer) landed under the quote, jammed against it; \"Reconnecting\" flashed on every return from another app; opened again it said \"Thinking\" and started the quotes over; Go deeper was offered before there was an answer; Sources put quotation marks around our own words, named a site twice and said Listen on an article; the bar stood over its own page while that slid in, and came up late on the next page; the follow-up arrow looked ready while the box was empty. Dec 30, later, his two picks built: the checklist, and the Ask tab always on the empty box. Quick or Deep and its usual time stand over the question, which stays exactly where it was typed (tested at 390 and 320 px, three lengths); no step is cut off with the longest names; a question looks the same on /ask and on its own page; a tap on Ask loads nothing. Looked at in every state at 390 and 320 px. Dec 30, evening, his eight picks on moving mocks built (src/askmotion.ts): each moment filmed and looked at frame by frame at 390 and 320 px in Chromium. Words are on the page the moment they arrive and only fade (tested). Of his last 45 answers most opened with one bold sentence of 100 to 220 letters, too long for a headline, so the writer is now asked for 14 words at most: not yet tried on a real question.",
+   "next": "See on real questions whether the first sentence is short enough to be the headline, and still true. Feel the motion on his iPhone. Watch a real question on his iPhone: whether the page still scrolls about 21 px with nothing under it (cause not found; gone in Chromium at 390 px), and whether 20 and 35 seconds hold.",
+   "files": ["src/nuggets.ts", "src/chatui.ts", "src/askmotion.ts"],
    "tests": ["scripts/nuggets-test.ts", "scripts/app-check.mjs"],
    "checked": "2026-12-30",
-   "daston": [{"day": "2026-12-30", "words": "The formatting of our in progress question page is kinda shit imo. Let's mock our ways to make way better and clearer showing progress. There also isn't even info saying if this was a quick or deep question I picked, which I forgot", "about": "the page while an answer is written"}, {"day": "2026-12-30", "words": "This whole flow had a dozen pain points of frustration and lack of polish, deep investigate", "about": "his 75 second recording of asking, leaving and coming back"}]
+   "daston": [{"day": "2026-12-30", "words": "The formatting of our in progress question page is kinda shit imo. Let's mock our ways to make way better and clearer showing progress. There also isn't even info saying if this was a quick or deep question I picked, which I forgot", "about": "the page while an answer is written"}, {"day": "2026-12-30", "words": "This whole flow had a dozen pain points of frustration and lack of polish, deep investigate", "about": "his 75 second recording of asking, leaving and coming back"}, {"day": "2026-12-30", "words": "But don't go word by word too slowly, I hate when it's too slow or artificially slow", "about": "how an answer's words come in"}]
   },
   {
    "id": "chat-run",
@@ -1130,6 +1130,49 @@
    "proof": "Dec 29: run on the real database, 478 games in about a second. On the 12 games of Dec 27, given the men who really played, it picked the same favorite as today's margin in 11, 2 points apart on average. Dec 30: all 9 games of the first full night were saved before tip and have a closing line, 11 games counted in all."
   },
   {
+   "id": "award-teams",
+   "name": "All-NBA and All-Star chances",
+   "kind": "page",
+   "state": "not checked",
+   "checked": "2026-12-31",
+   "bar": 1,
+   "estimates": [
+    {
+     "what": "Every chance is our own estimate, from numbers, team wins and the chance of 65 games. On five past seasons at this date: said 64%, 64% came true (All-NBA); said 64%, 68% (All-Stars)",
+     "since": "2026-12-31",
+     "ends": "When the teams are named"
+    },
+    {
+     "what": "The first five in the fan vote get half of what they lack; tested neither better nor worse",
+     "since": "2026-12-31",
+     "ends": "All-Star starters named, late January"
+    }
+   ],
+   "daston": [
+    {
+     "day": "2026-12-30",
+     "words": "we are missing odds for all star and all nba teams first second and third (accounting for probability of being eligible for those awards in the end). Maybe we show odds of 1st, 2nd+ team, 3rd+ team (cumulative running total increasing, if you get what I mean)",
+     "about": "the ask"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "2 Teams, then table (card)",
+     "about": "the look, over one table and bars"
+    }
+   ],
+   "next": "Type in the second fan count (Jan 12) and the starters. No graph over time yet: days are not kept. Say what happens to the pages once the real teams are named.",
+   "alarm": "cron teamsTick in the error log",
+   "files": [
+    "src/awardteams.ts"
+   ],
+   "pages": [
+    "/award"
+   ],
+   "tests": [
+    "scripts/awardteams-test.ts"
+   ]
+  },
+  {
    "id": "award-odds",
    "name": "Season awards: who is favored and how it moved",
    "kind": "page",
@@ -1414,7 +1457,7 @@
     "scripts/pairs-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31).",
+   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line.",
    "estimates": [
     {
      "what": "Where the team would rank in each of the four cases is pulled toward what teams usually do with both, one or neither star on. Defense is the rougher end. The other numbers are counted, not estimated",
@@ -1563,7 +1606,7 @@
     "scripts/rim-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count.",
+   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count. Dec 30, drawn at 390 px: a two-line name has air above and below.",
    "estimates": [],
    "next": "Compare the saved list with the 37 centers of scripts/fixtures/rim-dec28.csv once every game has been read.",
    "daston": [
