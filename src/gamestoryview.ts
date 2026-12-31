@@ -61,11 +61,11 @@ export async function nightResults(env: Env, night: string, peek = false, head =
   const { big, quiet, rest } = bySurprise(l, new Map([...saved].map(([id, o]) => [id, o.margin]))), ranked = rest.length < l.length, mark = (r: GameReport) => marks(taps.get(r.id));
   const href = (r: GameReport) => `/game/${esc(r.id)}${peek ? "?story=1" : ""}`, why = (r: GameReport) => { const st = said.get(r.id); return (st && inShort(st.verdict, r.players.map((p) => p.full))) ?? r.why?.verdict ?? ""; }, ot = (r: GameReport) => (r.period > 4 ? "Overtime." : "");
   // stars beside the score, as in tonight's list, so a game looks the same all night and the next day
-  const duo = (g: GameReport) => bothTeams(g, (t) => then(g, t)), last = (g: GameReport) => { const x = `${ot(g) ? "<b>Overtime.</b> " : ""}${typo(firstSentence(why(g)))}`; return x && `<span class="y">${x}</span>`; };
+  const duo = (g: GameReport, line = false) => bothTeams(g, (t) => then(g, t), undefined, line), last = (g: GameReport) => { const x = `${ot(g) ? "<b>Overtime.</b> " : ""}${typo(firstSentence(why(g)))}`; return x && `<span class="y">${x}</span>`; };
   const row = (g: GameReport, inside: string, cls = "") => `<div class="nr1 hasgo${cls}"><a class="rowgo" href="${href(g)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a>${inside}</div>`; // the names on it open the players (src/nametap.ts)
-  const top = big.map(({ g, s }) => row(g, `<span class="sv1"><b>${s.tag}</b><span>${esc(surpriseWords(s, g))}</span>${mark(g)}</span>${duo(g)}${rowLine(g, 58)}${last(g)}`)).join("");
+  const top = big.map(({ g, s }) => row(g, `<span class="sv1"><b>${s.tag}</b><span>${esc(surpriseWords(s, g))}</span>${mark(g)}</span>${duo(g, true)}${rowLine(g, 58)}${last(g)}`)).join("");
   const low = quiet.map(({ g }) => row(g, `${duo(g)}${ot(g) ? `<span class="y">Overtime</span>` : ""}${mark(g)}`, " qr")).join("");
-  const plain = rest.map((r) => row(r, `${duo(r)}${rowLine(r, 58)}${last(r)}${mark(r)}`)).join("");
+  const plain = rest.map((r) => row(r, `${duo(r, true)}${rowLine(r, 58)}${last(r)}${mark(r)}`)).join("");
   const over = (t: string, pose: "sniff" | "nap") => (home || day ? `<h2 class="gh">${t}</h2>` : lionHead(t, pose));
   const first = day ? nightStories(l, new Map([...saved].map(([id, o]) => [id, o.margin])))[0] : undefined;
   if (day) return `${first ? heroHead(esc(first.short), "sniff") : ranked ? heroHead(`No surprises ${day}`, "nap") : heroHead(`${l.length === 1 ? "One game" : `${l.length} games`} ${day}`)}${top}${top ? best : ""}${low ? (top ? over("Went as expected", "nap") : "") + low : ""}${ranked && plain ? `<h2 class="gh qh">No estimate for these</h2>` : ""}${plain}${top ? "" : best}`;
@@ -86,7 +86,7 @@ export const STORY_CSS = `
 .hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.hd h1{margin:0}.hd span{color:var(--mut);font-size:14px;white-space:nowrap}.hd+.nr1,.lh+.nr1,.gh+.nr1{border-top:0}
 .nr1{display:block;position:relative;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.nr1 .gl{margin-top:9px}.nr1 .gl svg{border-radius:7px}.nr1 .y{display:block;margin-top:9px;font-size:16px;line-height:1.38;color:var(--body)}.nr1 .y b{color:var(--fg);font-weight:600}.nr1 .sv1{margin-bottom:9px}
 .sv1{display:grid;gap:1px;position:relative}.sv1>.mks{position:absolute;right:0;top:-2px}.sv1:has(.mks){padding-right:44px;min-height:52px;align-content:start}.sv1 b{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}
-.qh{margin-top:22px;color:var(--mut)}.nr1>.mks{position:absolute;right:0;top:9px}.nr1:has(>.mks) .pt{padding-right:52px}.nr1:has(>.mks){min-height:50px}.qr{padding:11px 0}.qr .y{margin-top:4px}
+.qh{margin-top:22px;color:var(--mut)}.nr1>.mks{position:absolute;right:0;top:9px}.nr1:has(>.mks) .pt{padding-right:44px}.nr1:has(>.mks){min-height:50px}.qr{padding:11px 0}.qr .y{margin-top:4px}
 .st ol,.st ul{margin:0;padding:0;list-style:none}.st li{padding:0 0 15px;font-size:18px;line-height:1.48;color:#262f3e}.st li b{color:var(--fg);font-weight:700}.shc{font-size:16px;color:var(--mut);margin:6px 0 0}
 .two{display:grid;gap:22px}.two h3{display:flex;align-items:center;gap:9px;margin:4px 0 0;font-size:18px}
 .hb p{margin:12px 0 0;color:var(--mut);font-size:14px}.hb ul{list-style:none;margin:0;padding:0}.hb li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:8px 0}.hb li+li{border-top:1px solid var(--line)}.hb b{font-weight:600}.hb strong{font-size:22px;letter-spacing:-.03em;line-height:1.2;white-space:nowrap}.hb small{font-size:16px;font-weight:500;letter-spacing:0}.hb li span{grid-column:1/3;font-size:16px;line-height:1.38;color:var(--body)}
