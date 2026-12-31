@@ -6,7 +6,7 @@ import { playerHref } from "./links";
 import { heroColors, poster, standing } from "./playerart";
 import { day, typo } from "./posterpage";
 import { PAIR, TS } from "./statnames";
-import { back, emptyPage, goRows, nav, page } from "./ui";
+import { back, emptyPage, goRows, nav, page, tapNote } from "./ui";
 
 export const TITLE = "Most changed";
 const NAME: Record<Tracked, string> = { pts: "Points", ts: TS, load: PAIR.load[0], made: "Shots created" }, UNIT: Record<Tracked, string> = { pts: "", ts: "%", load: "%", made: "" };
@@ -24,7 +24,7 @@ export function renderChanged(d: Changed): string {
   const [first, ...rest] = d.stories, orders = [["Highest last season first", "Lowest last season first"], ["Highest this season first", "Lowest this season first"], ["Biggest change first, up or down", "Biggest rise first", "Biggest drop first"]];
   const table = changeTable({ tabs: TRACKED.filter((k) => d.all[k]).map((k) => ({ name: NAME[k], means: MEANS[k], unit: UNIT[k], lines: d.all[k]!.map(([i, ...x]) => [i, i, ...x]) })), heads: ["Before", "Now"], orders, men: d.men.map(([espn, pid, name, team]) => ({ href: playerHref(espn), name, face: face(pid, team, 36) })), subs: d.men.map((m) => (m[5] ? `${m[4]}, was ${m[5]}` : m[4])) });
   return `<h1>${TITLE}</h1><p class="sub">Since last season. Players with regular minutes in both${d.through ? `, through ${day(d.through)}` : ""}.</p>${first ? lead(first) + rest.map(row).join("") : ""}
-<h2 class="t2">Every change</h2><p class="sub">${d.all.pts[0]?.length > 4 ? `${TINTED} ` : ""}Gray changes could be luck.</p>${table}`;
+<h2 class="t2">Every change</h2>${d.all.pts[0]?.length > 4 ? tapNote("Gray changes could be luck", "Every change", TINTED) : `<p class="sub">Gray changes could be luck.</p>`}${table}`;
 }
 export const changedHtml = (d: Changed): Response => page(TITLE, `${nav("stats")}${back("/stats", "Stats")}${renderChanged(d)}`, { css: STORY_PAGE_CSS, script: CHANGE_JS, about: "Who scores more, does less or runs the offense now" });
 export async function changedPage(env: Env, now = new Date()): Promise<Response> {
