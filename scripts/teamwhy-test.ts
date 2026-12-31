@@ -26,7 +26,7 @@ const last = (pid: number) => { const w = F.men.find((m: any) => m[0] === pid)?.
 
 ok(Object.keys(WHY).sort().join() === Object.keys(T).sort().join(), "all thirty teams, once");
 for (const [abbr, e] of Object.entries(WHY)) {
-  const t = T[abbr], w = whyOf(t, now), all = [e.title, e.say, e.verdict, e.need?.text ?? "", ...e.rows.flatMap((r) => [r.title, r.text]), ...e.said.flatMap((s) => [s.title, s.text])], words = all.filter(Boolean).join(" ");
+  const t = T[abbr], w = whyOf(t, now), all = [e.title, e.say, e.verdict, e.need?.text ?? "", ...e.rows.flatMap((r) => [r.title, r.text]), ...e.said.flatMap((s) => [s.why, s.text])], words = all.filter(Boolean).join(" ");
   const away = menOf(e).filter((p) => !t.men.some((m) => m.pid === p)); ok(!away.length, `${abbr}: everyone in it is on the team`, away);
   if (!w) { ok(false, `${abbr}: true on Dec 31`, { if: e.if?.split(" ").filter((c) => !holds(c, t)), rows: e.rows.filter((r) => !holds(r.if, t)).map((r) => [r.title, r.if!.split(" ").filter((c) => !holds(c, t))]), facts: [...words.matchAll(/\{([^}]+)\}/g)].filter((m) => fact(m[1], t) == null).map((m) => m[1]) }); continue; }
   ok(w.rows.length === e.rows.length && w.said.length === e.said.length && !!w.need === !!e.need, `${abbr}: whole on Dec 31`, e.rows.filter((r) => !holds(r.if, t)).map((r) => [r.title, r.if]));
@@ -34,12 +34,14 @@ for (const [abbr, e] of Object.entries(WHY)) {
   ok(!/[—–]| - |  |\bbecause\b|\beFG|\b(hot|hotter|cold|cool\w*|due|on fire|streaky|slump\w*|momentum)\b/i.test(words), `${abbr}: how we write`, words);
   // this season's numbers are filled in, never typed: only what is over ("8-15 before he came") or counts something else may stand there
   ok(!/#\d/.test(words), `${abbr}: no place typed in`, words);
-  ok(w.title.length <= 52 && w.say.length <= 110 && w.rows.every((r) => r.title.length <= 46 && r.text.length <= 160) && w.said.every((s) => s.name.length + s.title.length <= 46 && s.text.length <= 130) && w.verdict.length <= 80 && w.need.length <= 110, `${abbr}: short enough`, [w.title.length, w.say.length, ...w.rows.map((r) => [r.title.length, r.text.length]), ...w.said.map((s) => [s.name.length + s.title.length, s.text.length]), w.verdict.length, w.need.length]);
+  ok(w.title.length <= 52 && w.say.length <= 110 && w.rows.every((r) => r.title.length <= 46 && r.text.length <= 160) && w.said.every((s) => s.why.length <= 50 && s.text.length <= 135) && w.verdict.length <= 80 && w.need.length <= 110, `${abbr}: short enough`, [w.title.length, w.say.length, ...w.rows.map((r) => [r.title.length, r.text.length]), ...w.said.map((s) => [s.why.length, s.text.length]), w.verdict.length, w.need.length]);
   ok(hasPoster(w.pid) && w.rows.every((r) => hasPoster(r.face.pid)), `${abbr}: everyone is drawn`, w.rows.map((r) => r.face.pid));
   // a "why" shows its number (his bar, Dec 31 2026)
   ok(/#\d|\d+-\d+|\d/.test(JSON.stringify([w.rows.map((r) => r.text), w.nums])), `${abbr}: a number in the reasons`);
   ok(w.sources.length && w.sources.every((s) => s.day >= "2026-12-01" && s.day <= "2026-12-31"), `${abbr}: who said it and when`, w.sources);
   ok(!w.need || words.includes(e.need!.name), `${abbr}: what they need says who says so`);
+  // his words, Dec 31 2026: "Nobody care Joe Shmoe said whatever, they want to know the reasoning why"
+  ok(w.said.every((s) => !s.why.includes(s.name.split(" ").pop()!) && !/^(he|she|they think|not sure|probably|maybe)\b/i.test(s.why) && s.text.length >= 50), `${abbr}: an expert’s row opens with the reason, not with him`, w.said.map((s) => s.why));
   ok(new Set(w.said.map((s) => s.name)).size === w.said.length, `${abbr}: an expert once`);
   // men named in a row's words are on the team, unless the row says he left
   const others = Object.values(T).flatMap((o) => (o.abbr === abbr ? [] : o.men.map((m) => last(m.pid)))), mine = new Set(t.men.map((m) => last(m.pid)));

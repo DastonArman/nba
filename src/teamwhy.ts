@@ -14,7 +14,7 @@ export interface WhyIn { abbr: string; id: string; now: TeamMarks | null; was: T
 export interface Face { pid: number; team: string }
 export interface Why {
   abbr: string; id: string; up: boolean; pid: number; title: string; say: string; nums: { cap: string; rows: [string, string, boolean][] } | null; rows: { face: Face; title: string; text: string }[];
-  ask: string; verdict: string; said: { name: string; title: string; text: string }[]; need: string; sources: { name: string; show: string; day: string }[];
+  ask: string; verdict: string; said: { name: string; why: string; text: string }[]; need: string; sources: { name: string; show: string; day: string }[];
 }
 type Game = WhyIn["games"][number];
 const rec = (g: Game[]) => { const l = g.filter((x) => !x.cup), w = l.filter((x) => x.us > x.them).length; return { w, l: l.length - w, text: `${w}-${l.length - w}` }; };
@@ -58,6 +58,6 @@ export function whyOf(t: WhyIn, now: Date, all: Record<string, Entry> = WHY): Wh
   const n = e.nums, lines = !n ? null : whole(() => ("key" in n ? ([["Last season", say(`{${n.key}-}`), false], ["Now", say(`{${n.key}}`), true]] as [string, string, boolean][]) : n.rows.map(([l, v], i): [string, string, boolean] => [l, say(v), n.bold === "both" || i === 1])));
   const top = whole(() => ({ title: say(e.title), say: say(e.say), verdict: say(e.verdict) })); if (!top || (n && !lines)) return null;
   const need = e.need && fresh(e.need) ? whole(() => say(e.need!.text)) : null, from = [...said, ...(e.need && need ? [e.need] : [])];
-  return { abbr: t.abbr, id: t.id, up: e.up, pid: e.pid, ...top, nums: n && lines ? { cap: n.cap, rows: lines } : null, rows, ask: e.up ? "Will it last?" : "Can they turn it around?", said: said.map(({ name, title, text }) => ({ name, title, text })), need: need ?? "",
+  return { abbr: t.abbr, id: t.id, up: e.up, pid: e.pid, ...top, nums: n && lines ? { cap: n.cap, rows: lines } : null, rows, ask: e.up ? "Will it last?" : "Can they turn it around?", said: said.map(({ name, why, text }) => ({ name, why, text })), need: need ?? "",
     sources: from.map(({ name, show, day }) => ({ name, show, day })).filter((x, i, l) => l.findIndex((y) => y.name === x.name && y.show === x.show && y.day === x.day) === i) };
 }

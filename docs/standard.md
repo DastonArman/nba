@@ -20,7 +20,7 @@ At the end of each line: **(script)** = code checks it on every pull request. **
 - B8. **Right for this second.** "What makes sense at that exact second that you're opening it up": before games, during, right after, the next morning. A day ends at 6 AM in New York. Old text gets updated, never a note that it is old. (reader)
 - B9. **One app.** "I always want the whole app to feel like a cohesive idea." All its parts are "aware of each other and in sync, not in isolation ever": same fact, same number, same name, same look everywhere. Say where people arrive from and where they go next: you see a coach's name, you tap it, you are on his page, and from there the next thing makes sense. Look at what he picked elsewhere first, and after a pick say where else it fits. (both)
 - B10. **Quiet.** "Just write once." A fact, label or explanation is on a screen once. Nothing repeats on every row that a tap could show. "Don't add visuals for no reason": a picture or chart stays only if it says something the words don't. No bragging with counts. (reader)
-- B11. **True, and the experts are asked first.** Real data only, an estimate says it is one, and a gap is said plainly. Before judging a player, team or coach, look up what his top-rated experts look at. Numbers alone aren't enough. (both)
+- B11. **True, and the experts are asked first.** Real data only, an estimate says it is one, and a gap is said plainly. Before judging a player, team or coach, look up what his top-rated experts look at. Numbers alone aren't enough. An expert's row opens with his argument about the basketball and what it rests on, his name comes last: "Nobody care Joe Shmoe said whatever, they want to know the reasoning why" (Dec 31 2026). (both)
 
 ## Every screen
 
