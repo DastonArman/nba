@@ -28,6 +28,7 @@ import { lastNight, STORY_CSS } from "../src/gamestoryview";
 import { bestTonight, STATS } from "../src/bestfive";
 import { nightStoriesTick, storiesMorning, storiesTonight } from "../src/nightstories";
 import type { Pick, Today } from "../src/picks";
+import { linkNames, setMen, withNames, type Man } from "../src/nametap";
 import { FONT_PATH, fontFile } from "../src/font";
 import { emptyPage, goRows, nav, page } from "../src/ui";
 import { chanceOf, chanceRow } from "../src/winchance";
@@ -44,7 +45,8 @@ const T = [["8", "Pistons", "#1d428a", "18-13"], ["22", "Trail Blazers", "#e03a3
 const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 28, h, m)).toISOString();
 const games = Array.from({ length: 12 }, (_, i) => ({ id: String(401900000 + i), state: "pre", detail: "", start: at([20, 23, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27][i] - 24, i === 8 ? 30 : 0), home: T[(2 * i) % 8], away: T[(2 * i + 1) % 8], tv: i === 3 ? ["NBA TV"] : [] })) as unknown as GameRow[];
 const tapHurt = hurtTap(JSON.parse(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8")).men, new Date("2026-12-29T07:40:00Z"), false);
-const star = (short: string, playing = "playing", pid = 0) => ({ pid, name: short, short, power: 9, followed: false, playing });
+const STARS: Record<string, [string, string]> = { Harper: ["5037871", "Dylan Harper"], Steph: ["3975", "Stephen Curry"], LeBron: ["1966", "LeBron James"], Maxey: ["4431678", "Tyrese Maxey"], Castle: ["4845367", "Stephon Castle"] }; // names on home that open a player's page
+const star = (short: string, playing = "playing", pid = Object.keys(STARS).indexOf(short) < 0 ? 0 : 90001 + Object.keys(STARS).indexOf(short)) => ({ pid, name: short, short, power: 9, followed: false, playing });
 const today = { picks: new Map(games.map((g, i) => [g.id, { score: 50, pick: i % 3 === 0, reason: "", news: i % 2 ? "" : "Should be close", parts: { good: 0, close: 0, stars: 0, follow: 0, tv: 0 } } as Pick])), report: new Date().toISOString(), taps: new Map([[games[1].id, { deanna: 1 }]]), margins: new Map(), hurt: tapHurt,
   stars: { "24": [star("Wemby", "doubtful", 476), star("Fox", "out", 465), star("Harper"), star("Castle")], "25": [star("SGA", "out"), star("Holmgren", "out", 362), star("Jalen Williams", "out", 371), star("Hartenstein", "maybe")], "20": [star("LeBron"), star("JB"), star("Maxey"), star("Embiid", "maybe", 398)], "9": [star("Steph")] } } as unknown as Today;
 
@@ -69,6 +71,9 @@ const PLAN: Record<string, Ask[]> = {
 };
 /** What the game page knows about each man in the two games, read from the stats database Dec 30 2026. */
 const MEN = JSON.parse(fs.readFileSync("scripts/fixtures/gamemen-dec30.json", "utf8"));
+// as on the site, every name that isn't inside something to tap opens that player's page
+{ const men = new Map<string, Man>(); for (const m of JSON.parse(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8")).men) men.set(m.espn, { espn: m.espn, pid: m.pid, name: m.name }); for (const p of [...done.players, ...xmas.players]) men.set(p.id, { espn: p.id, pid: MEN[p.id]?.pid ?? -Number(p.id), name: p.full }); Object.values(STARS).forEach(([espn, name], i) => men.set(espn, { espn, name, pid: 90001 + i })); setMen([...men.values()]); }
+const NO_NAMES = /^(?:account|ask|answer|shared|history|signin|welcome|guest|gone)/;
 const game = (g: typeof done, pre: Before | string = "", box = "", plan = "") => page("Game", `${nav("games")}<div id="live" data-src="x">${renderGame(g, pre, null, box, null, plan, normsNow, MEN)}</div>`, { css: LIVE_CSS + READ_CSS + HURT_CARD_CSS + COST_CSS + STEP_CSS + PLAN_CSS + STORY_CSS + ASK_BOX_CSS, script: GAME_JS });
 const duos = JSON.parse(fs.readFileSync("scripts/fixtures/pairs-dec28.json", "utf8")), TEAM_ID: Record<string, string> = { SA: "24", MEM: "29", GS: "9", PHX: "21", BOS: "2", MIN: "16" };
 // two games before tip, with what the missing players cost: the league as it was on Dec 28 2026
@@ -127,6 +132,8 @@ const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, co
   { const x = JSON.parse(fs.readFileSync("scripts/fixtures/shared-dec29.json", "utf8")); Object.assign(pages, { shared: sharedPage(x.davis.run, true, x.davis.card), sharedchart: sharedPage(x.rockets.run, true, x.rockets.card), sharedplain: sharedPage({ ...x.davis.run, question: "who won the trade and what should the warriors do next with their bench, because i keep hearing different things about it" }) }); }
   // a night in March, opened from the calendar
   { const gs = games.map((g) => ({ ...g, id: idOf(g.id, 9) })); pages.homefar = await homeHtml(aheadBoard({ at: new Date().toISOString(), report: today.report, stars: starsFar(today.stars), nights: [{ night: "20270310", games: gs, picks: [...today.picks].map(([id, p]) => [idOf(id, 9), p]) }] }, week, "20270310", NIGHTS[0], "daston", false, tapHurt)!, last, "2026-12-27"); }
-  fs.writeFileSync(`${dir}/week.json`, JSON.stringify(Object.fromEntries(NIGHTS.slice(1).map((n, i) => [n, aheadDay(i + 1)]))));
-  for (const [k, r] of Object.entries(pages)) fs.writeFileSync(`${dir}/${k}.html`, (await r.text()).replaceAll(FONT_PATH, font));
+  fs.writeFileSync(`${dir}/week.json`, JSON.stringify(Object.fromEntries(NIGHTS.slice(1).map((n, i) => [n, linkNames(aheadDay(i + 1))]))));
+  // a link inside a link breaks a page apart: the browser ends the first one early
+  const inside = (h: string) => { let deep = 0; for (const m of h.replace(/<script.*?<\/script>/gs, "").matchAll(/<(\/?)(?:a|button)\b[^>]*>/g)) { if (m[1]) deep--; else if (deep++) return m[0]; } return ""; };
+  for (const [k, r] of Object.entries(pages)) { const h = await (NO_NAMES.test(k) ? r : await withNames(r, "/")).text(), bad = inside(h); if (bad) throw new Error(`${k}: ${bad} is inside another link or button`); fs.writeFileSync(`${dir}/${k}.html`, h.replaceAll(FONT_PATH, font)); }
 })();

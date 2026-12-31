@@ -15,6 +15,7 @@ import type { GameRow, LiveGame } from "./live";
 import { isOurs, type Today } from "./picks";
 import { injuryNews, type Star } from "./stars";
 import { lionHead, lionMark, type Pose } from "./lion";
+import { manPage } from "./nametap";
 import { inksOf, nick } from "./rows";
 import { esc, opens, teamDot } from "./ui";
 import { CAL_JS } from "./week";
@@ -24,8 +25,8 @@ const NY = "America/New_York";
 /** "7:00". Morning games say AM; everything else on the list is PM. */
 export const tipShort = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: NY }).replace(/\s*PM$/, "");
 
-/** A star who is out or in doubt is a button to his injury, when `tap` knows it. */
-const starList = (l: Star[], tap: HurtTap = (_, x) => x) => l.map((s) => (s.playing === "out" ? tap(s.pid, `<s>${esc(s.short)}<u> out</u></s>`) : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : tap(s.pid, `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`))).join(", ");
+/** A star's name opens his page, and that of one who is out or in doubt his injury, when `tap` knows it (its card has the way to his page). The rest of the row opens the game. `null`: plain words, for a row that is inside a link already. */
+const starList = (l: Star[], tap: HurtTap | null = (_, x) => x) => l.map((s) => { const name = s.playing === "out" ? `<s>${esc(s.short)}<u> out</u></s>` : s.playing === "playing" ? `<span>${esc(s.short)}</span>` : `<i>${esc(s.short)}${s.playing === "doubtful" ? " doubtful" : "?"}</i>`, hurt = s.playing === "playing" || !tap ? name : tap(s.pid, name); return !tap ? name : hurt === name ? manPage(s.pid, name) : hurt; }).join(", ");
 /** The whole row opens the game. The link lies over the words and not around them, because a button can't sit inside a link. */
 const go = (g: GameRow) => `<a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a>`;
 
@@ -54,7 +55,7 @@ function ball(g: GameRow, ours: boolean, today: Today | null, who: string | null
     attrs: ` data-g="${esc(g.id)}" data-p="${ours ? 1 : 0}" data-v="${last?.[0] === who ? last[1] : 0}" data-me="${nameOf(who)}" data-x="${other?.[1] ?? 0}" data-by="${other ? nameOf(other[0]) : ""}"` };
 }
 /** One team of a game that hasn't started, with its stars beside it. */
-export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "", tap?: HurtTap) => `<span class="pt"><span class="w">${teamDot(inksOf(g)[s])}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars, tap)}</span></span>`;
+export const tipLine = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", stars: Star[], record = "", tap?: HurtTap | null) => `<span class="pt"><span class="w">${teamDot(inksOf(g)[s])}<b>${esc(nick(g[s]))}</b>${record ? `<small>${esc(record)}</small>` : ""}</span><span class="ps">${starList(stars, tap)}</span></span>`;
 type Full = Map<string, Pick<LiveGame, "why" | "players">>;
 /** A team's stars in a game that has started. The box score beats the injury report: someone with minutes is playing, and someone without any after a quarter isn't. */
 export function starsIn(g: GameRow, s: "home" | "away", today: Today | null, full: Full): Star[] {

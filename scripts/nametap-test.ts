@@ -1,0 +1,33 @@
+/** Names that open player pages (src/nametap.ts): who gets a link, who doesn't, and that nothing already tappable changes. Add each wrong link here. Run: npm run test:nametap */
+import assert from "node:assert/strict";
+import { performance } from "node:perf_hooks";
+import { goFace, hasNames, linkNames, manPage, setMen, withNames } from "../src/nametap";
+const A = (id: string, w: string) => `<a class="toman" href="/player/${id}">${w}</a>`;
+assert.equal(linkNames("<p>Stephen Curry</p>"), "<p>Stephen Curry</p>", "no list yet: plain text"); assert.equal(manPage(1, "x"), "x");
+setMen([["1", "Stephen Curry"], ["2", "Scottie Barnes"], ["3", "Harrison Barnes"], ["4", "Jaren Jackson Jr."], ["5", "De'Aaron Fox"], ["6", "Kevin Durant"], ["7", "Jalen Williams"], ["8", "Jaylin Williams"], ["9", "Luka Dončić"], ["10", "Luka Garza"], ["11", "Twin Name"], ["12", "Twin Name"], ["13", "Cooper Flagg"], ["14", "Shai Gilgeous-Alexander"]].map(([espn, name]) => ({ espn, name, pid: +espn + 100 })));
+const same = (h: string, why: string) => assert.equal(linkNames(h), h, why);
+assert.equal(linkNames("<p>Stephen Curry’s 30 points</p>"), `<p>${A("1", "Stephen Curry")}’s 30 points</p>`);
+assert.equal(linkNames("<p>Jaren Jackson Jr. and Jaren Jackson</p>"), `<p>${A("4", "Jaren Jackson Jr.")} and ${A("4", "Jaren Jackson")}</p>`);
+for (const n of ["De’Aaron Fox", "De&#39;Aaron Fox", "De'Aaron Fox"]) assert.equal(linkNames(`<b>${n}</b>`), `<b>${A("5", n)}</b>`);
+same("<p>Barnes had 30 and Flagg sat</p>", "a last name alone, nobody known on the page");
+assert.equal(linkNames("<p>Cooper Flagg scored. With Flagg out, Matt Flagg played.</p>"), `<p>${A("13", "Cooper Flagg")} scored. With ${A("13", "Flagg")} out, Matt Flagg played.</p>`);
+assert.equal(linkNames(`<a href="/player/6">x</a><p>KD now out</p>`), `<a href="/player/6">x</a><p>${A("6", "KD")} now out</p>`, "a link to him says he is on the page");
+assert.equal(linkNames("<p>Luka Garza</p>"), `<p>${A("10", "Luka Garza")}</p>`);
+same("<p>Twin Name</p>", "two men, one name"); same("<p>Stephen Curryson and Stephen Curry-Smith</p>", "part of a longer name");
+for (const t of ["a", "button", "svg", "summary", "script", "style", "textarea"]) same(`<${t}><b>Kevin Durant</b></${t}>`, `inside <${t}>`);
+same(`<span role="button" tabindex="0"><s>Kevin Durant</s></span>`, "an injured man's name opens his card"); same(`<i data-x="Kevin Durant"></i><img alt="Kevin Durant > all">`, "inside a tag");
+assert.equal(linkNames("<button>x</button><template><h3>Kevin Durant</h3></template>"), `<button>x</button><template><h3>${A("6", "Kevin Durant")}</h3></template>`, "in the card behind a button");
+assert.equal(linkNames("<h1>Kevin Durant</h1><p>KD and Stephen Curry</p>", "6"), `<h1>Kevin Durant</h1><p>KD and ${A("1", "Stephen Curry")}</p>`, "his own page");
+const once = linkNames("<p>Shai Gilgeous-Alexander, SGA</p>"); assert.equal(linkNames(once), once, "twice is the same as once"); assert.match(once, />SGA<\/a>/);
+assert.equal(goFace(101, "<svg class=\"pl\"></svg>"), `<svg data-man="/player/1" class="pl"></svg>`); assert.equal(goFace(999, "<svg></svg>"), "<svg></svg>");
+for (const p of ["/", "/game/401", "/games/2026-12-28", "/news", "/news/said", "/hurt", "/brief", "/stats/with", "/player/1", "/team/bos", "/api/live/board", "/api/live/week", "/api/live/game/4"]) assert.ok(hasNames(p), p);
+for (const p of ["/ask", "/q/1", "/account", "/login", "/api/chat", "/s/1-x", "/oauth/authorize", "/admin"]) assert.ok(!hasNames(p), p);
+(async () => {
+  const html = { "content-type": "text/html; charset=utf-8", "set-cookie": "a=b" }, r = await withNames(new Response("<title>Kevin Durant</title><main><p>Kevin Durant</p></main><nav>Kevin Durant</nav>", { headers: html }), "/news");
+  assert.equal(await r.text(), `<title>Kevin Durant</title><main><p>${A("6", "Kevin Durant")}</p></main><nav>Kevin Durant</nav>`); assert.equal(r.headers.get("set-cookie"), "a=b");
+  const w = await withNames(Response.json({ "20270101": "<p>Kevin Durant</p>" }), "/api/live/week"); assert.deepEqual(await w.json(), { "20270101": `<p>${A("6", "Kevin Durant")}</p>` });
+  const ask = new Response("<main>Kevin Durant</main>", { headers: html }); assert.equal(await withNames(ask, "/ask"), ask);
+  // a long page and a whole league: this runs on every open
+  setMen(Array.from({ length: 540 }, (_, i) => ({ espn: String(i), pid: i, name: `First${String.fromCharCode(97 + (i % 26))} Last${i}` }))); const long = "<p>The Celtics and Knicks played in New York and Firsta Last0 scored.</p>".repeat(4000), t = performance.now(); linkNames(long); const ms = performance.now() - t;
+  assert.ok(ms < 1000, `${Math.round(ms)} ms`); console.log(`nametap: ok (${Math.round(long.length / 1000)} KB in ${Math.round(ms)} ms)`);
+})();

@@ -73,7 +73,7 @@ ok(also(box({ pts: 18, reb: 15, ast: 7, stl: 5 }), 1) === "18 points, 7 assists,
     ok(new Set(all.map((a) => a.h)).size === 1 && all.every((a) => a.top >= 3 && a.label >= 12) && all.map((a) => a.n).join() === "11,83,83,6", "ten games or 82, alike or not: one height, every game a dot, nothing above the row");
     ok(/x="0"[^>]*text-anchor="start">usually 0 steals/.test(seasonDots([0, 0, 1], 5, null, "steal")) && /usually 1 steal</.test(seasonDots([1, 1], 5, null, "steal")), "the words under the line stay on the page, and one is one");
   }
-  ok(L.includes(`<strong>${top.full}</strong>`), "his full name");
+  ok(L.includes(`<strong><a class="toman" href="/player/${top.id}">${top.full}</a></strong>`), "his full name, which opens his page");
   const board = renderBoard([{ ...r, detail: "" }] as any, "20261223", 0, null, new Map(), null, L); ok(board.indexOf("Best so far") > board.indexOf(`/game/${r.id}`), "last on home, under every game");
   console.log(bad ? `${bad} failed` : "bestfive ok"); process.exit(bad ? 1 : 0);
 })();

@@ -11,6 +11,8 @@
  * Mornings (`bestOf`): worked out by the cron from the saved game reports, so the page reads one row. During games (`bestTonight`): the games home has just loaded, against the
  * same saved season. $0: database reads, no model, no fetch.
  */
+import { playerHref } from "./links";
+import { nick } from "./rows";
 import type { Env } from "./ingest";
 import { DOTS_CSS, seasonDots } from "./charts";
 import { BOX_V, type GameReport } from "./gamereport";
@@ -126,7 +128,8 @@ type Shown = Pick<LiveGame, "id" | "home" | "away" | "state" | "players">;
 function section(title: string, best: Best[], games: Map<string, Shown>, faces: Faces): string {
   const l = best.flatMap((b) => { const g = games.get(b.game), p = g?.players.find((x) => x.id === b.id); return g && p && STATS[b.stat] ? [{ b, g, p }] : []; }); if (!l.length) return "";
   const row = ({ b, g, p }: (typeof l)[number]) => { const on = g.state === "in", unit = STATS[b.stat][2];
-    return `<a href="/game/${esc(g.id)}"><span class="ba">${poster({ pid: faces[b.id], team: g[p.side].id }, FACE, true, true)}<span><strong>${esc(p.full)}</strong><b>${count(b.v, unit)}</b><small>${reason(b)}</small></span></span>${seasonDots(b.h, b.v, g[p.side].color ?? null, unit)}<span class="bb">${on ? "Still playing:" : "Also"} ${also(p, b.stat, on ? 2 : 3)}</span></a>`; };
+    const his = (x: string) => `<a class="toman" href="${playerHref(b.id)}">${x}</a>`; // his name and picture open his page, the rest of the row the game
+    return `<div class="hasgo"><a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a><span class="ba">${his(poster({ pid: faces[b.id], team: g[p.side].id }, FACE, true, true)).replace('">', '" tabindex="-1" aria-hidden="true">')}<span><strong>${his(esc(p.full))}</strong><b>${count(b.v, unit)}</b><small>${reason(b)}</small></span></span>${seasonDots(b.h, b.v, g[p.side].color ?? null, unit)}<span class="bb">${on ? "Still playing:" : "Also"} ${also(p, b.stat, on ? 2 : 3)}</span></div>`; };
   return `<div class="bf"><h2 class="gh">${title}</h2>${l.map(row).join("")}</div>`;
 }
 /** A finished night's five, from the row the cron saved and the night's reports. "" when that night isn't worked out. */
@@ -144,6 +147,6 @@ export function bestTonight(games: LiveGame[], { by, past, faces }: Earlier, now
 
 /* every row is as tall as the next: name, stat and reason are one line each, the graph has one height, and the last line never wraps */
 export const BEST_CSS = `${DOTS_CSS}.bf{margin-top:34px}.bf h2.gh{margin:0;padding-bottom:8px;min-height:0;border-bottom:2px solid var(--fg)}
-.bf a{display:block;padding:14px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}.bf a:last-of-type{border:0}.bf a:active{opacity:.55}.ba{display:flex;align-items:center;gap:12px;white-space:nowrap}.ba>span{min-width:0}
+.bf>div{padding:14px 0;border-bottom:1px solid var(--line)}.bf>div:last-of-type{border:0}.ba>a.toman.toman.toman{flex:none;display:flex}.ba>a.toman.toman.toman:before{inset:0}.ba{display:flex;align-items:center;gap:12px;white-space:nowrap}.ba>span{min-width:0}
 .ba strong,.ba b,.ba small{display:block}.ba strong{font-size:18px;line-height:1.25;letter-spacing:-.015em}.ba b{font-size:16px;font-weight:600;line-height:1.35}.ba small{font-size:14px;line-height:1.35;color:var(--mut)}.bb{display:block;font-size:14px;line-height:1.4;margin-top:6px;white-space:nowrap}
 @media(max-width:350px){.ba strong{font-size:16px;line-height:1.4}}`;

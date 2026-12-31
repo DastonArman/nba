@@ -4,6 +4,7 @@
  * the stats table that stood here is on the Teams and Players tabs, his words: "I like the main team page as the synthesized info and then other tabs for when you want more intentional look").
  * A team's reason shows the man who did about a third of it, or the two who did most (`Led` in src/livewhy.ts; his picks, Dec 30 2026, in place of an empty jersey: "that generic image sucks to see imo"), and the gray line says what they did.
  * One man stands alone once on a page: at his second reason the next man joins him. The other team's number is in the card. The jersey is left only for a man without a drawing and a report saved before this.
+ * A tap on a face opens his page, a tap anywhere else in the row its card, which has a button to his page too (Dec 31 2026).
  * It works out nothing: the rows are `WhyRow` from src/livewhy.ts. A number gets a color when it is unusual, and only a color that agrees with its row: a team's from src/norms.ts, a player's when he is
  * far above his usual (`farAbove`). None before halftime, like every number in a game.
  */
@@ -12,6 +13,7 @@ import type { Why, WhyRow } from "./livewhy";
 import { edgeMark } from "./charts";
 import type { GameMen } from "./gamemen";
 import { gameNumbers } from "./gamesheet";
+import { goFace, pageButtons } from "./nametap";
 import { played, standing, type Norms } from "./norms";
 import { duo, hasPoster, poster } from "./playerart";
 import { esc, opens, typo } from "./ui";
@@ -32,7 +34,8 @@ export function reasonList(w: Why, g: LiveGame, men: GameMen = {}, norms: Norms 
     const id = r.of ? "" : r.key.split(":")[1] ?? "", side = r.of ?? g.players.find((p) => p.id === id)?.side ?? r.side, say = typo(r.say || r.fact), call = r.call ? r.call[0].toUpperCase() + r.call.slice(1) : "", l = r.led, one = l?.one && (!l.two || (!alone.has(l.ids[0]) && hasPoster(pid(l.ids[0])))) ? l.one : undefined, two = one ? undefined : l?.two; if (one) alone.add(l!.ids[0]);
     const drawn = (one ? [l!.ids[0]] : two ? l!.ids : [id]).map(pid).filter((x) => hasPoster(x)); // a man without a drawing leaves the other one alone; the line names both
     const under = [one ?? two ?? r.under, call].filter(Boolean).join(". ");
-    const row = `${drawn.length > 1 ? duo(drawn[0], drawn[1], g[side].id) : poster({ pid: drawn[0], team: g[side].id }, 48, true, true)}<span><b>${say.replace(/mid-range/g, `<span class="nb">mid-range</span>`)}</b>${under ? `<small>${whole(typo(under), r.led?.ids.flatMap((x) => g.players.find((p) => p.id === x)?.name ?? []))}</small>` : ""}</span>${r.num ? `<strong>${numberOf(r, g, norms)}<small>${esc(r.unit ?? "")}</small></strong>` : ""}`;
-    return `${top}${opens("hr rr", row, say, `<p>${r.say ? `<b>${esc(r.fact)}</b> ` : ""}${esc(r.sub)}${call ? ` ${typo(call)}.` : ""}</p>`)}`;
+    const who = (one ? [l!.ids[0]] : two ? l!.ids : [id]).flatMap((x) => g.players.find((p) => p.id === x) ?? []); // the men in the picture
+    const row = `${drawn.length > 1 ? duo(drawn[0], drawn[1], g[side].id, goFace) : goFace(drawn[0], poster({ pid: drawn[0], team: g[side].id }, 48, true, true))}<span><b>${say.replace(/mid-range/g, `<span class="nb">mid-range</span>`)}</b>${under ? `<small>${whole(typo(under), r.led?.ids.flatMap((x) => g.players.find((p) => p.id === x)?.name ?? []))}</small>` : ""}</span>${r.num ? `<strong>${numberOf(r, g, norms)}<small>${esc(r.unit ?? "")}</small></strong>` : ""}`;
+    return `${top}${opens("hr rr", row, say, `<p>${r.say ? `<b>${esc(r.fact)}</b> ` : ""}${esc(r.sub)}${call ? ` ${typo(call)}.` : ""}</p>${pageButtons(who)}`)}`;
   }).join("");
 }

@@ -56,6 +56,9 @@ export function shortNames(fulls: Iterable<string>): Map<string, string> {
   return out;
 }
 
+/** Whether a capital letter after `before` can be the start of a name, and not its second word. */
+export const startsSentence = (before: string) => LEADS.test(before);
+export const plainName = (full: string) => full.trim().replace(SUFFIX, "");
 const LEADS = /(?:^|[.!?:;,(]\s*|\b(?:If|With|Without|Losing|Missing|Guarding|When|While|And|But|Even|Can|Has|Is|As|After|Before|Both|Only|Since|Because|Unless|So|Then|Now|For|On|To|From|By|No)\s+)$/;
 /** Players with a nickname who are written out in full in a text: a star who sat is in no box score, but the page still says "Luka". */
 export function writtenOut(text: string): string[] {
