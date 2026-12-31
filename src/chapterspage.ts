@@ -30,9 +30,9 @@ function chapter(c: Chapter, team: string, now: boolean): string {
   const art = two ? `<div class="sf${gone ? " go" : ""}">${group(c.heads[0], c.on, false)}${group(c.heads[1], c.off, true)}</div>` : c.on[0] ? `<span class="sd">${standing(c.on[0].pid, h.jersey, 168)}</span>` : "";
   return `<details class="qc"><summary${two ? ' class="no"' : ""} style="background:${gone ? PALE : h.back};color:${gone ? INK : h.ink}"><h2>${typo(c.title)}</h2><small>${span(c, now)}</small><div><div class="rr">${c.w}-${c.l}</div><p>${say(c.text)}</p><span class="qm">${n > 1 ? `All ${n} games` : "The game"} ${MORE}</span></div>${art}</summary>${rows(c)}</details>`;
 }
-/** What comes next. A return is only said with a day or a week behind it. */
+/** What comes next. A return is only said with a date: "weeks from Dec 14" can't be placed by anyone. */
 export function nextLine(s: TeamSeason, now: Date): string {
-  const x = s.next; if (!x) return ""; const when = x.note ? backOn({ c: x.note.c, lc: x.note.lc, ra: x.note.ra, status: x.note.status }, now) : "", under = x.under ?? (/^(?:No |Not |Next |Doubtful|Day to|Week to)/.test(when) ? "" : when);
+  const x = s.next; if (!x) return ""; const when = x.note ? backOn({ c: x.note.c, lc: x.note.lc, ra: x.note.ra, status: x.note.status }, now) : "", under = x.under ?? (/^(?:No |Not |Next |Doubtful|Day to|Week to|Weeks|Months)/.test(when) ? "" : when);
   return under ? `<div class="nx">${poster({ pid: x.pid, team: s.id }, 56, true, true)}<span><b>${typo(x.title)}</b><small>${typo(under)}</small></span></div>` : "";
 }
 export function renderSeason(s: TeamSeason, now = new Date()): string {

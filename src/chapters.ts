@@ -51,7 +51,7 @@ export interface LeagueRow { id: string; abbr: string; nick: string; a: string; 
 export interface Chapters { v: number; sig: string; season: string; through: string; swings: Record<string, string>; stars: Record<string, StarNow[]>; league: LeagueRow[]; teams: Record<string, TeamSeason> }
 
 const W = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" "), num = (n: number) => W[n] ?? String(n), /** inside a sentence */ few = (n: number) => (n <= 10 ? W[n] : String(n)), cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-const day = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length, bare = (n: string) => n.replace(/ (?:Jr\.|Sr\.|I{2,3}|IV)$/, "");
+const day = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
 
 function gamesOf(d: Input): Map<string, G[]> {
   const out = new Map<string, G[]>();
@@ -135,6 +135,9 @@ const record = (g: G[]) => `${g.filter((x) => x.m > 0).length}-${g.filter((x) =>
 const level = (place: number) => (place <= 5 ? "like a top 5 team" : place <= 10 ? "like a top 10 team" : place <= 20 ? "about like an average team" : place <= 26 ? "like a bottom 10 team" : "like one of the worst teams");
 const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}` : l[0] ?? "");
 
+/** What came after a streak, from the record alone: "since the seven game winning streak" said nothing about the games in it (his recording, Dec 31 2026). */
+const since = (won: boolean, pct: number, now: boolean) => (won ? (pct >= 0.6 ? (now ? "Still winning" : "Kept winning") : pct >= 0.45 ? "Up and down" : "Cooled off") : pct <= 0.35 ? (now ? "Still losing" : "Kept losing") : pct >= 0.5 ? "Winning again" : "Winning more");
+
 /** One team's season, told. */
 export function tell(d: Input, team: { id: string; abbr: string; name: string }, all: Map<string, G[]>, where: Where, swing: number | null): TeamSeason | null {
   const t = team.abbr, L = all.get(t) ?? []; if (L.length < LEAST) return null;
@@ -158,14 +161,16 @@ export function tell(d: Input, team: { id: string; abbr: string; name: string },
     const out = outOf(i), him = backOf(i), big = bigMan(i), run = of(i, "run"), after = of(i, "after"), quiet = segs.length === 1 && k === "start", cut = quiet && n >= SHORTEST ? best(g.map((x) => x.x)).k : 0;
     const turn = cut && Math.abs(g.slice(0, cut).filter((x) => x.m > 0).length / cut - g.slice(cut).filter((x) => x.m > 0).length / (n - cut)) >= 0.3;
     const again = k === "out" && segs.some((_, j) => j < i && kindOf(j) === "out" && outOf(j)[0] === out[0] && kindOf(i - 1) !== "out"), before = () => { const q = kindOf(i + 1), o = outOf(i + 1); return now ? "" : q === "out" ? `Before ${short(o[0])} was out` : q === "trade" && bigMan(i + 1) ? `Before the trade${partner(i + 1) ? ` with the ${partner(i + 1)}` : ""}` : ""; };
-    const title = k === "trade" ? `${now ? "Since" : "After"} ${bare(d.men.get(big!.espn)?.name ?? "")} ${big!.came ? "arrived" : "left"}` : k === "out" ? `${now || again ? "Without" : `${cap(num(n))} games without`} ${and(out.slice(0, 2).map(short))}${again ? " again" : ""}` : k === "back" ? (now ? `Since ${short(him!)} came back` : `${outOf(i + 1).includes(him!) ? "While" : "After"} ${short(him!)} ${outOf(i + 1).includes(him!) ? "was" : "came"} back`)
-      : k === "run" ? (run!.n < n * 0.75 && before() ? before() : run!.n === n ? `${cap(num(n))} ${run!.won ? "wins" : "losses"} in a row` : `${cap(num(Math.max(w, l)))} ${w > l ? "wins" : "losses"} in ${num(n)} games`) : k === "after" ? (now ? `Since the ${num(after!.n)} game ${after!.won ? "winning" : "losing"} streak` : `After the ${after!.won ? "winning" : "losing"} streak`)
+    /** a man who played even once in it isn't in its title */ const gone = ((l) => (l.length ? l : out.slice(0, 2)))(out.slice(0, 2).filter((e) => !here(e, g)));
+    const title = k === "trade" ? `${now ? "Since" : "After"} ${short(big!.espn)} ${big!.came ? "arrived" : "left"}` : k === "out" ? `${now || again ? "Without" : `${cap(num(n))} games without`} ${and(gone.map(short))}${again ? " again" : ""}` : k === "back" ? (now ? `Since ${short(him!)} came back` : `${outOf(i + 1).includes(him!) ? "While" : "After"} ${short(him!)} ${outOf(i + 1).includes(him!) ? "was" : "came"} back`)
+      : k === "run" ? (run!.n < n * 0.75 && before() ? before() : run!.n === n ? `${cap(num(n))} ${run!.won ? "wins" : "losses"} in a row` : `${cap(num(Math.max(w, l)))} ${w > l ? "wins" : "losses"} in ${num(n)} games`) : k === "after" ? `${since(after!.won, w / n, now)} after ${num(after!.n)} ${after!.won ? "wins" : "losses"} in a row`
       : k === "swing" ? (now && Math.abs(avg) >= 1 ? `${avg > 0 ? "Winning" : "Losing"} by ${Math.round(Math.abs(avg))} a game` : `${cap(num(Math.max(w, l)))} ${w > l ? "wins" : "losses"} in ${num(n)} games`) : quiet ? (turn ? `${record(g.slice(0, cut))}, then ${record(g.slice(cut))}` : "Nothing big has changed") : before() || `The first ${num(n)} games`;
 
     const say: string[] = [], a = Math.round(Math.abs(avg)), swingNow = k === "swing" && title.includes(" by ");
-    if (n === 1) say.push(`They ${avg > 0 ? "won" : "lost"} by ${a}.`); else say.push(swingNow ? (sure ? `They have played ${level(place)}.` : "") : `They ${Math.abs(avg) < 0.5 ? (now ? "have scored about as much as they have given up" : "scored about as much as they gave up") : `${avg > 0 ? `${now ? "have " : ""}outscored teams` : now ? "have been outscored" : "were outscored"} by ${a} point${a > 1 ? "s" : ""} a game`}${sure ? `${Math.abs(adj - avg) >= 2.5 ? ` against ${adj > avg ? "a hard" : "an easy"} schedule` : ""}, ${level(place)}` : ""}.`);
-    // a record that doesn't fit the points is explained, never left to wonder about
-    const won = g.filter((x) => x.m > 0).map((x) => x.m), lost = g.filter((x) => x.m < 0).map((x) => -x.m); if (n >= REST && ((w > l && avg <= -0.5) || (w < l && avg >= 0.5))) say.push(`They won by ${Math.round(mean(won))} on average and lost by ${Math.round(mean(lost))}.`);
+    // a record that doesn't fit the points is explained in one sentence, without "like a top 5 team" beside 3-6
+    const won = g.filter((x) => x.m > 0).map((x) => x.m), lost = g.filter((x) => x.m < 0).map((x) => -x.m), odd = n >= REST && ((w > l && avg <= -0.5) || (w < l && avg >= 0.5));
+    if (odd) say.push(`They ${now ? "have " : ""}${w > l ? "won" : "lost"} more than they ${now ? "have " : ""}${w > l ? "lost" : "won"}, though they ${avg > 0 ? `${now ? "have " : ""}outscored teams` : now ? "have been outscored" : "were outscored"} by ${a} point${a > 1 ? "s" : ""} a game: they ${now ? "have " : ""}won by ${Math.round(mean(won))} on average and lost by ${Math.round(mean(lost))}.`);
+    else if (n === 1) say.push(`They ${avg > 0 ? "won" : "lost"} by ${a}.`); else say.push(swingNow ? (sure ? `They have played ${level(place)}.` : "") : `They ${Math.abs(avg) < 0.5 ? (now ? "have scored about as much as they have given up" : "scored about as much as they gave up") : `${avg > 0 ? `${now ? "have " : ""}outscored teams` : now ? "have been outscored" : "were outscored"} by ${a} point${a > 1 ? "s" : ""} a game`}${sure ? `${Math.abs(adj - avg) >= 2.5 ? ` against ${adj > avg ? "a hard" : "an easy"} schedule` : ""}, ${level(place)}` : ""}.`);
     if (run && run.n < n) say.push(`They ${run.won ? "won" : "lost"} ${few(run.n)} in a row.`);
     if (quiet) say.push(turn ? `The turn came on ${day(g[cut].n)}. No trade or long injury to a star explains it.` : "No trade, long streak or long injury to a star so far.");
     if (k === "swing") { say.push("No trade or star’s return explains it."); if (d.luck && Math.abs(avg) >= 3) { const part = 1 - mean(g.map((x) => x.l)) / avg; if (part >= 0.5) say.push("Most of it was shooting luck, theirs and their opponents’."); else if (part >= 0.25) say.push("Part of it was shooting luck, theirs and their opponents’."); } }
@@ -176,9 +181,12 @@ export function tell(d: Input, team: { id: string; abbr: string; name: string },
     }
     // who was missing, when the title doesn't say
     if (["run", "after", "start"].includes(k) && !quiet) { const sat = stars.filter((q) => where.get(q.espn)?.some((x) => x.t === t) && where.get(q.espn)![0].t === t && n - here(q.espn, g) >= 3 && n - here(q.espn, g) >= n * 0.4).slice(0, 2); if (sat.length) say.push(...sat.map((q) => (here(q.espn, g) ? `${q.short} missed ${few(n - here(q.espn, g))} of the ${few(n)}.` : `${q.short} missed all ${few(n)}.`))); else if (k === "run" && !run!.won && stars.length) say.push("No star was out for long, and there was no trade."); }
-    if (most) say.push(`${short(most)} ${now && n > 1 ? "has led" : "led"} them with ${ppg(most)} points${n > 1 ? " a game" : ""}.`); const also = him && him !== most ? him : star && star !== most && k !== "trade" && ppg(star) >= 15 ? star : null; if (also) say.push(`${short(also)} ${n > 1 ? `${now ? "has " : ""}averaged` : "had"} ${ppg(also)}${n > 1 ? " points" : ""}.`);
+    const leaves = title.startsWith("Before") ? outOf(i + 1).find((e) => here(e, g) >= n / 2) : undefined;
+    const shown = him ?? leaves, also = shown && shown !== most && pts.has(shown) ? shown : star && star !== most && k !== "trade" && k !== "out" && ppg(star) >= 15 ? star : null, lead = (rest: string) => say.push(`${short(most!)} ${now && n > 1 ? "has led" : "led"} them with ${ppg(most!)}${rest}.`), per = n > 1 ? " a game" : "";
+    // the man on the picture comes first, so his face and the first number belong together
+    if (also) say.push(`${short(also)} ${n > 1 ? `${now ? "has " : ""}averaged` : "had"} ${ppg(also)} points${per}.`); if (most) lead(also ? "" : ` points${per}`);
 
-    const deal = of(i, "trade")?.men.filter((m) => m.w > FACE).sort((x, y) => y.w - x.w) ?? [], other = partner(i), leaves = title.startsWith("Before") ? outOf(i + 1).find((e) => here(e, g) >= n / 2) : undefined, stand = him ?? leaves ?? (star && (star === most || ppg(star) >= 15) ? star : most);
+    const deal = of(i, "trade")?.men.filter((m) => m.w > FACE).sort((x, y) => y.w - x.w) ?? [], other = partner(i), stand = him ?? leaves ?? (star && (star === most || ppg(star) >= 15) ? star : most);
     return { a: g[0].n, b: g[n - 1].n, w, l, title, text: say.filter(Boolean).join(" "), kind: k,
       on: k === "trade" ? deal.filter((m) => m.came).slice(0, 3).map((m) => face(m.espn)) : k === "out" ? (most ? [face(most)] : []) : stand ? [face(stand)] : [], off: k === "trade" ? deal.filter((m) => !m.came).slice(0, 2).map((m) => face(m.espn)) : k === "out" ? out.slice(0, 2).map(face) : [],
       heads: k === "trade" ? [other ? `From the ${other}` : "Came", other ? `To the ${other}` : "Left"] : ["Led them", "Out"],
@@ -186,7 +194,7 @@ export function tell(d: Input, team: { id: string; abbr: string; name: string },
   });
   // what comes next: a trade that is reported, else the return of the man they are without
   const w = (e: string) => d.worth(d.men.get(e)?.pid ?? 0, mean(mins.get(e) ?? [0])), come = [...(d.on ?? [])].flatMap(([e, to]) => { const last = where.get(e)?.slice(-1)[0].t; return to === t && last && last !== t ? [{ espn: e, from: last, to, at: "" }] : []; }), mv = [...(d.moves ?? []), ...come].filter((m) => (m.to === t || m.from === t) && d.men.has(m.espn) && w(m.espn) >= BIG).sort((a, b) => Number(b.to === t) - Number(a.to === t) || w(b.espn) - w(a.espn))[0], lastOut = kindOf(segs.length - 1) === "out" ? outOf(segs.length - 1)[0] : null, note = lastOut ? d.notes?.get(lastOut) : undefined;
-  const next = mv ? { pid: d.men.get(mv.espn)!.pid, title: `Next: ${bare(d.men.get(mv.espn)!.name)} ${mv.to === t ? "joins" : "leaves"}`, under: mv.at ? `Trade with the ${nicks.get(mv.to === t ? mv.from : mv.to)} reported ${day(new Date(Date.parse(mv.at) - 5 * 3600_000).toISOString().slice(0, 10))}` : `Hasn’t played yet since leaving the ${nicks.get(mv.from)}` } : lastOut && note ? { pid: d.men.get(lastOut)!.pid, title: `Next: ${short(lastOut)} comes back`, note } : null;
+  const next = mv ? { pid: d.men.get(mv.espn)!.pid, title: `Next: ${short(mv.espn)} ${mv.to === t ? "joins" : "leaves"}`, under: mv.at ? `Trade with the ${nicks.get(mv.to === t ? mv.from : mv.to)} reported ${day(new Date(Date.parse(mv.at) - 5 * 3600_000).toISOString().slice(0, 10))}` : `Hasn’t played yet since leaving the ${nicks.get(mv.from)}` } : lastOut && note ? { pid: d.men.get(lastOut)!.pid, title: `Next: ${short(lastOut)} comes back`, note } : null;
   return { id: team.id, abbr: t, nick: nicks.get(t)!, w: L.filter((x) => x.m > 0).length, l: L.filter((x) => x.m < 0).length, ch, next };
 }
 

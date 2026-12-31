@@ -20,12 +20,16 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   const r = chaptersOf(input()), T = r.teams, all = Object.values(T), said = (t: string) => T[t].ch.map((c) => `${c.title} ${c.w}-${c.l}`).join(" | "), last = (t: string) => T[t].ch[T[t].ch.length - 1];
   // where they begin
   ok(said("GS") === "Before Steph was out 8-4 | Nine games without Steph 3-6 | Since Steph came back 5-7", "Warriors", said("GS"));
-  ok(said("DET") === "Before Cade was out 10-6 | Sixteen games without Cade and Duren 9-7 | Since Duren came back 1-0", "Pistons: Duren's one game on Dec 14 doesn't end his absence", said("DET"));
+  ok(said("DET") === "Before Cade was out 10-6 | Sixteen games without Cade 9-7 | Since Duren came back 1-0", "Pistons: Duren's one game on Dec 14 doesn't end his absence", said("DET"));
   ok(said("IND") === "Before Haliburton was out 2-2 | Sixteen games without Haliburton 4-12 | While Haliburton was back 5-1 | Without Haliburton again 4-3", "Pacers: his return is the swing, not a second one", said("IND"));
-  ok(last("NO").a === "2026-12-13" && last("NO").title === "Since Michael Porter arrived" && last("NO").off.some((f) => /Murphy/.test(f.name)), "Pelicans: from the first game with a man from that deal, not from Jalen Green's in another one", last("NO"));
+  ok(last("NO").a === "2026-12-13" && last("NO").title === "Since MPJ arrived" && last("NO").off.some((f) => /Murphy/.test(f.name)), "Pelicans: from the first game with a man from that deal, not from Jalen Green's in another one", last("NO"));
   ok(said("DEN") === "Before the trade with the Clippers 14-11 | Since Derrick Jones arrived 4-2" && last("DEN").heads.join() === "From the Clippers,To the Clippers", "Nuggets", said("DEN"));
   ok(last("CHA").kind === "swing" && last("CHA").a === "2026-12-12" && /Most of it was shooting luck/.test(last("CHA").text) && said("CHA").includes("Ten losses in eleven games 1-10"), "Hornets: a swing nothing explains, and what luck did", [said("CHA"), last("CHA").text]);
   ok(said("NY") === "12-6, then 4-10 16-16" && said("OKC") === "Without Chet and J-Dub 19-14" && said("BOS").endsWith("Thirteen wins in a row 13-0"), "one long chapter for a quiet team, and a streak", [said("NY"), said("OKC"), said("BOS")]);
+  // from his recording of Dec 31 2026
+  ok(said("HOU").includes("Cooled off after seven wins in a row") && /lost more than they have won, though they have outscored teams by \d+ points? a game: they have won by \d+ on average and lost by \d+\. KD has averaged \d+ points a game\. Sengun has led them with \d+\./.test(last("HOU").text) && !/like a top/.test(last("HOU").text), "Rockets: what the chapter is, why 3-6 isn't the whole story, and the man on the picture first", last("HOU"));
+  ok(last("SAC").title === "Still losing after eight losses in a row" && all.every((s) => !s.ch.some((c) => /streak$/.test(c.title))), "no title that only says what came before it", all.map((s) => last(s.abbr).title));
+  ok(all.every((s) => s.ch.every((c) => c.kind !== "out" || !/ and /.test(c.text.split("played in")[0].split(". ").pop() ?? "") || / and /.test(c.title))), "two men who missed it alike are both in its title");
   // every team: whole, in order, true
   ok(all.length === 30 && all.every((s) => s.ch.length >= 1 && s.ch.length <= 6), "all thirty, one to six chapters", all.map((s) => s.ch.length));
   for (const s of all) {
@@ -44,8 +48,8 @@ const d1 = (db: DatabaseSync): any => { const st = (q: string, a: any[] = []): a
   ok(swingOf([...Array(12).fill(0).map((_, i) => 9 + (i % 5)), ...Array(12).fill(0).map((_, i) => -9 - (i % 5))]) === 12 && swingOf(Array(30).fill(0).map((_, i) => ((i * 7) % 11) - 5)) === null, "a clear break is found where it is, and none in ups and downs");
   { const x = input(); x.games = x.games.filter((g) => g.night < "2026-10-23"); ok(!Object.keys(chaptersOf(x).teams).length, "nothing after two games"); }
   // what comes next
-  { const x = input(); x.moves = [{ espn: "6583", from: "WSH", to: "GS", at: "2026-12-29T18:35Z" }]; const a = chaptersOf(x).teams; ok(a.GS.next?.title === "Next: Anthony Davis joins" && a.GS.next.under === "Trade with the Wizards reported Dec 29" && a.WSH.next?.title === "Next: Anthony Davis leaves", "a reported trade", [a.GS.next, a.WSH.next]);
-    x.moves = []; x.on = new Map([["6583", "GS"]]); const b = chaptersOf(x).teams; ok(b.GS.next?.title === "Next: Anthony Davis joins" && b.GS.next.under === "Hasn’t played yet since leaving the Wizards" && !b.WSH.next, "and once ESPN has made it, until he plays", b.GS.next); }
+  { const x = input(); x.moves = [{ espn: "6583", from: "WSH", to: "GS", at: "2026-12-29T18:35Z" }]; const a = chaptersOf(x).teams; ok(a.GS.next?.title === "Next: AD joins" && a.GS.next.under === "Trade with the Wizards reported Dec 29" && a.WSH.next?.title === "Next: AD leaves", "a reported trade", [a.GS.next, a.WSH.next]);
+    x.moves = []; x.on = new Map([["6583", "GS"]]); const b = chaptersOf(x).teams; ok(b.GS.next?.title === "Next: AD joins" && b.GS.next.under === "Hasn’t played yet since leaving the Wizards" && !b.WSH.next, "and once ESPN has made it, until he plays", b.GS.next); }
   const with_ = (c: string) => nextLine({ ...T.IND, next: { pid: 197, title: "Next: Haliburton comes back", note: { c, lc: null, ra: "2026-12-29T18:00Z", status: "Out" } } }, now); ok(/Jan 12 or later/.test(with_("Haliburton (hamstring) will be re-evaluated in two weeks.")) && !with_("Haliburton (hamstring) is out for Thursday's game against the Bulls.") && !with_("Haliburton will miss the rest of the season."), "a return only with a day or a week behind it", [with_("Haliburton (hamstring) will be re-evaluated in two weeks.")]);
   // the pages
   for (const s of all) { const t = text(renderSeason(s, now)); ok(s.ch.every((c) => t.includes(`${c.w}-${c.l}`)) && !/undefined|NaN|null/.test(t), `${s.nick}: the page`); }
