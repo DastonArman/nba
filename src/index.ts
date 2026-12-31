@@ -82,6 +82,8 @@ import { pairPage } from "./pairpage";
 import { pairsTick } from "./pairs";
 import { storiesTick } from "./pairstories";
 import { withPage } from "./withpage";
+import { chaptersTick } from "./chapters";
+import { chaptersPage, seasonPage } from "./chapterspage";
 import { rimTick } from "./rim";
 import { rimPage } from "./rimpage";
 import { stylesPage } from "./stylespage";
@@ -89,6 +91,8 @@ import { ideaPage, ideaTick } from "./weekidea";
 import { changedTick } from "./changed";
 import { insightsTick } from "./insights";
 import { changedPage } from "./changedpage";
+import { youngTick } from "./young";
+import { youngPage } from "./youngpage";
 import { teamPage } from "./teampage";
 import { bestTick } from "./bestfive";
 import { nightStoriesTick } from "./nightstories";
@@ -367,12 +371,15 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/rankings") return Response.redirect(new URL("/stats/teams", url).href, 302); // where the rankings were until Dec 29 2026
     const pp = url.pathname.match(/^\/player\/(\d{1,12})$/); if (pp) return playerPage(env, pp[1]);
     const tp = url.pathname.match(/^\/team\/([a-z]{2,4})$/i); if (tp) return teamPage(env, tp[1]);
+    const ts = url.pathname.match(/^\/team\/([a-z]{2,4})\/season$/i); if (ts) return seasonPage(env, ts[1]);
     const pr = url.pathname.match(/^\/pair\/(\d{1,12})-(\d{1,12})$/); if (pr) return pairPage(env, pr[1], pr[2]);
     if (url.pathname === "/stats/with") return withPage(env);
+    if (url.pathname === "/stats/chapters") return chaptersPage(env);
     if (url.pathname === "/stats/rim") return rimPage(env);
     const wk = url.pathname.match(/^\/idea(?:\/(\d{4}-\d{2}-\d{2}))?$/); if (wk) return ideaPage(env, wk[1]);
     if (url.pathname === "/stats/styles") return stylesPage(env);
     if (url.pathname === "/stats/changed") return changedPage(env);
+    if (url.pathname === "/stats/next") return youngPage(env);
     if (url.pathname === "/with") return Response.redirect(new URL("/stats/with", url).href, 302); // the address he was given before the page had its tile
     if (url.pathname === "/news") return newsPage(env, false);
     const np = partOf(url.pathname); if (np) return newsPage(env, false, np);
@@ -432,6 +439,8 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(rimTick(env).catch(caught("cron rimTick")));
     ctx.waitUntil(ideaTick(env).catch(caught("cron ideaTick")));
     ctx.waitUntil(changedTick(env).catch(caught("cron changedTick")));
+    ctx.waitUntil(chaptersTick(env).catch(caught("cron chaptersTick")));
+    ctx.waitUntil(youngTick(env).catch(caught("cron youngTick")));
     ctx.waitUntil(insightsTick(env).catch(caught("cron insightsTick")));
     ctx.waitUntil(nextTick(env).catch(caught("cron nextTick")));
     ctx.waitUntil(seasonTick(env).catch(caught("cron seasonTick")));

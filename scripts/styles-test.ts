@@ -3,8 +3,9 @@ import * as fs from "node:fs";
 import { paceOf } from "../src/gamelog";
 import { beforeTip, perGame, type Tonight } from "../src/gamebefore";
 import { teamInsights } from "../src/insights";
-import { rimTile, shotBars, statsHtml, stylesTile } from "../src/statspage";
-import { byKind, clashes, kindOf, lineOf, playRows, stylesOf } from "../src/styles";
+import { rimTile, statsHtml, stylesTile } from "../src/statspage";
+import { byKind, clashes, groupOf, kindOf, lineOf, playRows, stylesOf, weak } from "../src/styles";
+import { NAMED, SAID, withWhy } from "../src/stylewhy";
 import { howTheyPlay, stylesHtml, stylesPage } from "../src/stylespage";
 import { FONT_PATH, fontFile } from "../src/font";
 import { teamNumbers, type Counts } from "../stats/src/teamnums";
@@ -30,6 +31,15 @@ const nick = (a: string) => a, meet = (a: string, b: string, said: string[] = []
   }
   ok(playRows(S.teams.OKC).defense.map((x) => `${x.title}: ${x.under}, ${x.num} ${x.unit}`).join("; ") === "They let teams shoot threes: 3rd most threes allowed, 47% of shots; They rarely foul: 2nd fewest allowed per 100 shots, 24 free throws", "the Thunder's defense", playRows(S.teams.OKC).defense);
 
+  // what experts say: the players' teams are the stats database's on Dec 31 2026
+  { const home = new Map(Object.entries(SAID).flatMap(([a, e]) => (e.men ?? []).map((m) => [m, a] as [string, string]))), at = new Date("2026-12-31T12:00:00Z"), W = withWhy(S, home, at), g = Object.fromEntries(byKind(W).map(([k, l]) => [k.key, l.join(" ")]));
+    ok(g.solo === "OKC LAL CLE" && g.move === "MEM" && g.mixed === "IND LAC" && byKind(W).flatMap(([, l]) => l).length === 30, "two experts who agree move a team whose own numbers are weak, and nobody twice", g); ok(["MEM", "CLE", "WSH", "MIL", "TOR", "IND", "LAC"].every((a) => weak(S.teams[a])) && T.filter((a) => weak(S.teams[a])).length === 7, "whose numbers are weak", T.filter((a) => weak(S.teams[a])));
+    for (const [a, e] of Object.entries(SAID)) { ok(T.includes(a) && e.say.split(/[.] /).length === 2 && e.say.length <= 150 && !/[-–—"]|\d/.test(e.say), `two short sentences, no dash and no number: ${a}`, e.say); ok(e.who.length && e.who.every((w) => /^\d{4}-\d\d-\d\d$/.test(w[2])), `who said it: ${a}`); ok(!e.move || (e.move.line.length <= 34 && new Set(e.who.map((w) => w[0])).size > 1), `a move takes two: ${a}`); ok((e.men ?? []).every((m) => `${e.say} ${e.move?.line ?? ""}`.includes(m.split(" ").pop()!)), `who is named: ${a}`); }
+    const gone = withWhy(S, new Map([...home, ["Donovan Mitchell", "MIA"]]), at); ok(!gone.why!.CLE && groupOf(gone, "CLE").key === "mixed" && gone.why!.MEM && NAMED.includes("Donovan Mitchell"), "a player who left takes the sentences with him"); ok(Object.keys(withWhy(S, home, new Date("2027-03-01T12:00:00Z")).why!).length === 0 && !withWhy(S, home, new Date("2027-01-10T12:00:00Z")).why!.MIN, "old talk leaves by itself");
+    const strong = { ...S, teams: { ...S.teams, CLE: S.teams.OKC } }; ok(!withWhy(strong, home, at).moved!.CLE, "a clear number wins over the experts");
+    const b = howTheyPlay("CLE", W, nick); ok(/How they play James Harden and Donovan Mitchell go one on one[\s\S]*mostly gone\. i[\s\S]*On offense/.test(text(b)) && /<h3>Who says so<\/h3>[\s\S]*Tim Legler<\/b><br>The ALL NBA Podcast, Dec 16/.test(b), "on top of the numbers, with who said it on a tap", b.slice(0, 900)); ok(!howTheyPlay("SAC", W, nick).includes("class=\"why\""), "nothing where experts are silent");
+    const p = await stylesHtml(W, Object.fromEntries(T.map((a) => [a, { nick: NICKS[a], id: ID[a], pid: null, off: 1 }]))).text(); ok(text(p).includes("They keep moving What experts see") && text(p).includes("Harden and Mitchell, experts say"), "the list says it too", text(p).slice(0, 600)); }
+
   // before a game
   const count = [0, 0, 0, 0]; for (const [i, a] of T.entries()) for (const b of T.slice(i + 1)) { const l = meet(a, b); count[l.length]++; ok(meet(b, a).map((x) => x.title).sort().join() === l.map((x) => x.title).sort().join(), `the same from both sides: ${a} ${b}`); for (const x of l) ok(!/should|edge|advantage|win|helps|NaN|undefined/.test(x.title + x.under), `never who it helps: ${a} ${b}`, x); }
   ok(count[0] + count[1] > 0.85 * 435 && count[0] > 0.45 * 435 && count[1] > 100, "most games get one row or none", count);
@@ -37,7 +47,7 @@ const nick = (a: string) => a, meet = (a: string, b: string, said: string[] = []
   ok(meet("NY", "UTAH")[0]?.title === "UTAH speed it up, NY slow it down" && meet("NY", "UTAH")[0]?.under === "101 possessions a game against 95", "Knicks at Jazz", meet("NY", "UTAH"));
 
   // the pages
-  const sides = Object.fromEntries(T.map((a, i) => [a, { nick: NICKS[a], id: ID[a], pid: null, off: i + 1 }])), page = await stylesHtml(S, sides).text(); ok((page.match(/class="yr"/g) ?? []).length === 30 && T.every((a) => page.includes(`href="/team/${a.toLowerCase()}"`)) && page.includes("Average team: 27% of shots") && !/NaN|undefined|null</.test(text(page)), "all 30 teams, each opening its page", text(page).slice(0, 400));
+  const sides = Object.fromEntries(T.map((a, i) => [a, { nick: NICKS[a], id: ID[a], pid: null, off: i + 1 }])), page = await stylesHtml(withWhy(S, new Map(Object.entries(SAID).flatMap(([a, e]) => (e.men ?? []).map((m) => [m, a] as [string, string]))), new Date("2026-12-31T12:00:00Z")), sides).text(); ok((page.match(/class="yr"/g) ?? []).length === 30 && T.every((a) => page.includes(`href="/team/${a.toLowerCase()}"`)) && page.includes("Average team: 27% of shots") && !/NaN|undefined|null</.test(text(page)), "all 30 teams, each opening its page", text(page).slice(0, 400));
   const block = howTheyPlay("OKC", S, nick); ok(/On offense[\s\S]*On defense/.test(text(block)) && (block.match(/data-sheet/g) ?? []).length === 5 && /Average team: 68%\. Most: GS, 74%\. Fewest: OKC, 59%\./.test(block), "every row opens what it counts", block.slice(0, 500)); ok(howTheyPlay("OKC", null, nick) === "" && howTheyPlay("XXX", S, nick) === "", "no part without numbers");
   ok(!/On defense/.test(howTheyPlay("MIA", S, nick)), "no empty half: nothing stands out in the Heat's defense");
   // a habit is said once on a team's page: in its own part, not on top too
@@ -47,7 +57,8 @@ const nick = (a: string) => a, meet = (a: string, b: string, said: string[] = []
   { const F = JSON.parse(fs.readFileSync("scripts/fixtures/before-dec30.json", "utf8")), C = "team|pid|name|gp|min|oreb|dreb|stl|fta|tpa|ast|off|def".split("|"), men = perGame(fs.readFileSync("scripts/fixtures/team-men-dec30.txt", "utf8").trim().split("\n").map((l) => Object.fromEntries(l.split("|").map((v, i) => [C[i], i === 2 ? v : +v])))), side = (a: string) => ({ ...F.teams.find((t: any) => t.abbr === a), color: "#000", score: 0, record: "16-16" });
     const draw = (a: string, h: string, styles: Tonight["styles"] = S) => { const x = F.games.find((q: any) => q.away === a && q.home === h); return beforeTip({ away: side(a), home: side(h), state: "pre", period: 0, clock: "", players: [], teams: null } as any, { margin: x.margin, b2b: x.b2b, asks: x.asks, pids: F.pids, stars: F.stars, best: F.best, now: F.now, men, styles }, "full"); }, h = draw("BOS", "CHI"), t = text(h);
     ok(/best chance|Why the Celtics should win[\s\S]*How the styles match up Bulls go to the rim far more 34% of the Bulls’ shots are there, 22% of the Celtics’ Full preview/.test(t), "one row under the reasons", t.slice(-400)); ok(!draw("BOS", "CHI", null).includes("styles match") && !draw("HOU", "LAL").includes("styles match"), "no heading over nothing"); }
-  const tab = await statsHtml(null, null, null, [], [...rimTile(null), ...stylesTile(S)]).text(); ok(tab.includes('class="tl" href="/stats/styles"') && (shotBars(S).match(/<rect/g) ?? []).length === 9 && stylesTile(null).length === 0, "its tile");
+  const tab = await statsHtml(null, null, null, [], [...rimTile(null), ...stylesTile(S)]).text(), men = [[476, "SA", 24], [163, "GS", 9], [233, "LAL", 13], [143, "CLE", 5], [360, "OKC", 25], [270, "MIA", 14]].map(([pid, abbr, team]) => ({ pid, abbr, team: String(team) })) as any;
+  ok(tab.includes('class="tl" href="/stats/styles"') && stylesTile(S, men)[0].picture.includes("player-360") && stylesTile(null).length === 0, "its tile: the best man after the first three, of a team with one clear style", stylesTile(S, men));
   const none = { prepare: () => ({ bind() { return this; }, all: async () => ({ results: [] }), first: async () => null }) }; const early = await stylesPage({ DB: none, STATS_DB: none } as any); ok(early.status === 404 && (await early.text()).includes("Starts after ten games each"), "before anyone has played enough");
   const w = process.argv.indexOf("--html"); if (w > 0) { fs.mkdirSync(process.argv[w + 1], { recursive: true }); fs.writeFileSync(`${process.argv[w + 1]}/styles.html`, page.replaceAll(FONT_PATH, `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`)); }
   console.log(`${n - bad}/${n} passed`); if (bad) process.exit(1);

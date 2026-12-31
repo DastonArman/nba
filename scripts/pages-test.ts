@@ -16,6 +16,7 @@ import { beside, part, statusOf } from "../src/posterpage";
 import { headline, INSIGHTS_V } from "../src/insights";
 import { pairPage } from "../src/pairpage";
 import { isReal, type Pairs } from "../src/pairs";
+import { POSTER_CSS } from "../src/posterpage";
 import { bestAndWorst, renderTeam, teamGameStats, teamPage, teamView } from "../src/teampage";
 import { placeMark, pctMark } from "../src/charts";
 import { placeOf, teamNumbers } from "../stats/src/teamnums";
@@ -77,7 +78,7 @@ function world() {
   put("pairs:latest", PAIRS); put("stats:people", { best: [["Victor Wembanyama", [11.7, 5.6, 6.2]], ["Stephen Curry", [8.1, 8.7, -0.6]], ["Cooper Flagg", [5.3, 4.3, 1]], ["Last Man", [-4.5, -4.5, -2.4]]].map(([name, epm]) => ({ name, epm })) });
   put("insights:latest", { v: INSIGHTS_V, sig: "", season: "2026-27", men: JSON.parse(fs.readFileSync("scripts/fixtures/insights-dec30.json", "utf8")) });
   put("games:next", { at: now.toISOString(), games: COMING });
-  put("stars:now", { at: now.toISOString(), report: null, teams: { 6: [113, 116].map((pid) => ({ pid })), 8: [143, 144, 159].map((pid) => ({ pid })) } });
+  put("stars:now", { at: now.toISOString(), report: null, teams: { 6: [[113, "Cooper Flagg", 5.2], [116, "Kyrie Irving", 3.7]].map(([pid, name, power]) => ({ pid, name, power })), 8: [[143, "Cade Cunningham", 5.7], [144, "Jalen Duren", 3.3], [159, "Ausar Thompson", 3.4]].map(([pid, name, power]) => ({ pid, name, power })) } });
   const rk = (abbr: string, name: string, record: string, place: number, byRecord: number, off: number, def: number) => ({ abbr, name, record, place, byRecord, off, def, rating: 0, moved: 0, color: ({ DET: "#1d428a", DAL: "#0064b1", SAC: "#5a2d81" } as Record<string, string>)[abbr] });
   put("rankings:latest", { v: 1, season: "2026-27", through: "2026-12-27", since: null, teams: [rk("DET", "Pistons", "19-13", 6, 11, 14, 7), rk("DAL", "Mavs", "19-11", 11, 8, 5, 13), rk("SAC", "Kings", "4-26", 29, 30, 30, 29)] });
   for (const [p, r] of [["Nate Duncan", "Gold"], ["Sam Vecenie", "Gold"], ["Tim Legler", "Gold"], ["Danny Leroux", "Expert"], ["Zach Lowe", "Expert"], ["Adam Mares", "Expert"]]) k.prepare("INSERT INTO source_ratings VALUES (?,'iq',?)").run(p, r);
@@ -158,6 +159,8 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
     ok(t1 > 0 && t1 < b1 && b1 < s1 && s2 > 0 && s2 < t2 && t2 < b2, "Trends over By season, and his teammates' shots on top only when they change a lot (George's 29, 21, 50 against 28, 25, 47 go last)", [s1, t1, b1, s2, t2, b2]); }
   const tg = teamGameStats(det, null), one = (await teamGames(qk, "2026-27", new Map(), "DET")).get("DET")!, every = (await teamGames(qk, "2026-27", new Map())).get("DET")!; ok(tg.length === 11 && tg.every((x) => x.trend.pts.length === det.games.length && /#\d+/.test(x.mark)) && one.length === every.length, "a team's last ten, placed among the other teams' seasons", tg.map((x) => [x.name, x.val]));
   ok(det.men.length > 9 && [...T.matchAll(/href="\/player\/(\d+)"/g)].every((m) => det.men.some((x) => x.espn === m[1])), "everyone named opens a page");
+  ok(!/\.hero p a[:{](?!not\(\.toman\))/.test(POSTER_CSS), "a man's name in the sentence on top opens his page without an arrow in the middle of the text");
+  ok(/<span class="say">Built around Cade Cunningham, [^<]*now hurt\. A middle of the pack record so far\.<\/span>/.test(T) && /points\sa\sgame/.test(T), "who the team is stands on top, with no odds saved", T.match(/class="say">[^<]*/)?.[0]);
   ok(/4 players out or in doubt, led by Cade and Duren[\s\S]*NBA rank with everyone[\s\S]*NBA rank without them/.test(T) && T.indexOf('class="cb"') < T.indexOf("Strengths") && T.indexOf('class="cb"') > T.indexOf("by record"), "who is missing and what it does to their place, under the three places"); { const w = world(); w.k.exec("DELETE FROM kb_report WHERE key='teams:now'"); ok(!renderTeam((await teamView(w.env, "DET", now))!).includes('class="cb"'), "no fresh injury list: nothing is said"); }
   ok(T.indexOf('class="ih"') > 0 && T.indexOf('class="ih"') < T.indexOf('class="n3"') && T.indexOf('class="n3"') < T.indexOf('<ul class="in">') && T.indexOf('<ul class="in">') < T.indexOf('class="cb"'), "a team: the headline, its places, the lines, then who is out");
   ok(F.indexOf('class="ih"') < F.indexOf('class="n3"') && F.indexOf('class="n3"') < F.indexOf('<ul class="in">') && F.indexOf('<ul class="in">') < F.indexOf(HEADS[0]) && F.includes("The offense runs through him") && F.includes(headline(flagg.seasons.at(-1)!.m, flagg.age ?? null)!.title), "a player: the headline over his places, his lines under them, then strengths");
@@ -196,6 +199,7 @@ const plain = (h: string) => h.replace(/<template>[\s\S]*?<\/template>/g, "");
   if (at > 0) {
     const dir = process.argv[at + 1], w = world(), v = w.env, { env: old, s: os } = world(), font = `data:font/woff2;base64,${Buffer.from(await fontFile().arrayBuffer()).toString("base64")}`; fs.mkdirSync(dir, { recursive: true });
     w.k.prepare("INSERT INTO kb_report VALUES ('hurt:all', ?)").run(fs.readFileSync("scripts/fixtures/hurt-dec29.json", "utf8"));
+    w.k.prepare("INSERT INTO kb_report VALUES ('chapters:latest', ?)").run(fs.readFileSync("scripts/fixtures/chapters-two.json", "utf8"));
     for (let y = 2000; y < 2021; y++) os.prepare("INSERT INTO season_marks VALUES (?,143,'x',?)").run(`${y}-${String(y + 1).slice(2)}`, JSON.stringify(X.marks.find((m: any) => m[1] === 143 && m[0] === "2023-24")[2])); os.exec("UPDATE players SET birth_date = '1981-10-01' WHERE player_id = 143"); // a career of 27 seasons, for the look only
     const pics = async (h: string) => { for (const m of new Set(h.match(/\/f\/player-[\w-]+\.webp/g) ?? [])) h = h.replaceAll(m, `data:image/webp;base64,${fs.readFileSync("public" + m).toString("base64")}`); return h.replaceAll(FONT_PATH, font); };
     for (const [f, r] of [["player", await playerPage(v, "5041939", now)], ["playerhurt", await playerPage(v, "4432166", now)], ["playerplain", await playerPage(v, "4278562", now)], ["team", await teamPage(v, "DET", now)], ["teamplain", await teamPage(v, "SAC", now)], ["teamtwo", await teamPage(v, "DAL", now)], ["playerlong", await playerPage(old, "4432166", now)], ["pair", await pairPage(v, "3945274", "4066457", now)], ["pairfew", await pairPage(v, "3032977", "4066261", now)]] as const) fs.writeFileSync(`${dir}/${f}.html`, await pics(await r.text()));

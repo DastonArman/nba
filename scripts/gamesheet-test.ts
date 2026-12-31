@@ -24,14 +24,14 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
     const h = renderGame(g); ok(!table(h) && !/>Top scorers<|>Most fouls</.test(h.replace(part(h, "players"), "")), `${what}: once a game starts the stats table is off the Game tab`);
     ok(part(h, "game").includes('class="gc') && part(h, "teams").includes('class="gaps"') && part(h, "players").includes(">Box score<") && !part(h, "game").includes(">Box score<"), `${what}: each part is under its own tab`);
     ok((h.match(/class="gt"/g) ?? []).length === 3 && (h.match(/data-tab-to=/g) ?? []).length === 3 && h.indexOf('class="tb"') < h.indexOf('data-p="game"'), `${what}: three tabs, under the score`);
-    ok(h.indexOf('class="hl"') > 0 && h.indexOf('class="hl"') < h.indexOf('class="gc'), `${what}: the space for the headline is there even with nothing to say`);
+    ok((what === "over" ? h.indexOf(`class="fp"`) : h.indexOf(`class="hl"`)) > 0 && Math.max(h.indexOf(`class="fp"`), h.indexOf(`class="hl"`)) < h.indexOf(`class="gc`), `${what}: the headline comes first even with nothing to say`);
   }
   // the lead first, said once, with its space held before the first baskets
   { const h = renderGame(live), first = part(h, "game"); ok(first.indexOf('class="hl"') < first.indexOf('class="gc"') && first.indexOf('class="gc"') < first.indexOf('class="hr rr"'), "live: headline, lead, reasons");
-    ok(/The Spurs lead by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(renderGame(done).includes(done.why!.title), "a finished game keeps the graph's title");
+    ok(/The Spurs lead by 5, down from 16, thanks to/.test(text(h)) && !h.includes(live.why!.title), "one headline tells the lead and how it got there", text(h).slice(0, 300)); ok(!renderGame(done).includes(done.why!.title) && !/chance to win|Win chance/i.test(renderGame(done)) && /class="fp"/.test(renderGame(done)), "a finished game opens with the poster, and has no win chance and no title that tells it twice");
     ok(renderGame({ ...live, period: 1, why: null, wp: [] } as LiveGame).includes("gc soon") && !renderGame({ ...live, why: null, wp: [] } as LiveGame).includes("gc soon"), "the graphs' space is held only at the start");
     ok(h.includes("See it on ESPN") && h.split('class="pbx"').length === 3, "ESPN has a row of its own, and both teams a box score"); }
-  { const g = (h: number, a: number) => ({ state: "in", home: { ...live.home, score: h }, away: { ...live.away, score: a } }), E = { home: [], away: ["Hot three-point shooting"] }, t = (m: any, h = 74, a = 79) => topLines(g(h, a), E, null, m).head;
+  { const g = (h: number, a: number) => ({ state: "in", home: { ...live.home, score: h }, away: { ...live.away, score: a } }), E = { home: [], away: ["Better three-point shooting"] }, t = (m: any, h = 74, a = 79) => topLines(g(h, a), E, null, m).head;
   { // the lead in two parts: they add up, sit right under the leader's heading, and keep their place before there is an estimate
     const w = live.why!, L = live.home.score > live.away.score ? "home" : "away", h = renderGame({ ...live, luck: { home: live.home.score - 9, away: live.away.score + 4, breaks: [] } }), s = splitOf({ ...live, luck: { home: live.home.score - 9, away: live.away.score + 4, breaks: [] } })!;
     ok(s.luck === 13 && s.adjusted + s.luck === live.home.score - live.away.score, "the adjusted margin and the luck add up to the actual margin");
@@ -39,11 +39,11 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
     const other = L === "home" ? "away" : "home", flipped = { ...live, luck: { home: 90, away: 90, breaks: [] }, why: { ...w, rows: w.rows.filter((r) => r.side === other && r.tag !== "Fouls") } }, f = renderGame(flipped as LiveGame);
     ok(f.includes(`<div class="sec">${w.heads[L]}</div><button type="button" class="sp"`) && f.includes("Even"), "also when every reason is the other team's");
     const soon = { ...live, period: 1, clock: "9:00", luck: null } as LiveGame; ok(renderGame(soon).split("Too soon").length >= 2 && !renderGame({ ...live, luck: null }).includes('class="sp"'), "too soon early, nothing when the estimate is off"); }
-  { const g: any = { state: "in", home: { ...live.home, score: 80 }, away: { ...live.away, score: 70 } }, h = topLines(g, { home: ["Orlando going cold from three", "Better finishing at the rim"], away: [] }).head;
-    ok(/thanks to better finishing at the rim and Orlando going cold from three$/.test(h), "a headline can't be read as the cold team finishing better at the rim: " + h);
+  { const g: any = { state: "in", home: { ...live.home, score: 80 }, away: { ...live.away, score: 70 } }, h = topLines(g, { home: ["Orlando missing their threes", "Better finishing at the rim"], away: [] }).head;
+    ok(/thanks to better finishing at the rim and Orlando missing their threes$/.test(h), "a headline can't be read as the cold team finishing better at the rim: " + h);
     const why = fs.readFileSync("src/livewhy.ts", "utf8"); ok(!/shooting inside (the arc|and out)/.test(why), "a headline names the shots: at the rim, mid-range or threes"); }
-    ok(t({ side: "away", mid: "", took: "retook" }) === "The Spurs just retook the lead and are up 5, thanks to hot three-point shooting", "a new lead", t({ side: "away", mid: "", took: "retook" }));
-    ok(t({ side: "away", mid: "and has never trailed" }) === "The Spurs lead by 5 and has never trailed, thanks to hot three-point shooting", "never trailed"); ok(t({ side: "home", mid: "down from 12" }) === "The Spurs lead by 5 thanks to hot three-point shooting", "a story about the other team is left out");
+    ok(t({ side: "away", mid: "", took: "retook" }) === "The Spurs just retook the lead and are up 5, thanks to better three-point shooting", "a new lead", t({ side: "away", mid: "", took: "retook" }));
+    ok(t({ side: "away", mid: "and has never trailed" }) === "The Spurs lead by 5 and has never trailed, thanks to better three-point shooting", "never trailed"); ok(t({ side: "home", mid: "down from 12" }) === "The Spurs lead by 5 thanks to better three-point shooting", "a story about the other team is left out");
     ok(t({ side: null, mid: "after 9 lead changes" }, 80, 80) === "Tied game after 9 lead changes", "tied"); }
   for (const s of ["away", "home"] as const) { const x = gameNumbers(live, s); ok(2 * (x.rim!.m + x.rest!.m) + 3 * x.three.m + x.ft.m === live[s].score, `the first four rows add up to the score (${s})`); }
   for (const g of [{ ...live, points: null }, { ...live, teams: null }] as LiveGame[]) ok(!/undefined|NaN/.test(renderGame(g)), "what ESPN doesn't send leaves no holes");
@@ -51,7 +51,7 @@ const part = (h: string, k: string) => { const at = h.indexOf(`data-p="${k}"`), 
   // nothing was dropped: every reason, with its second half in the card
   for (const r of live.why!.rows) ok(renderGame(live).includes(r.fact.replace(/&/g, "&amp;").replace(/'/g, "&#39;")), `reason kept: ${r.fact}`);
   // each reason opens with what happened, its own team's numbers under it; never the old label
-  for (const r of live.why!.rows) ok(r.say && r.num && r.unit && r.under && !/\d/.test(r.say) && !/undefined|NaN/.test(r.say + r.num + r.under) && [r.under, r.led?.one, r.led?.two].some((u) => u && text(renderGame(live)).includes(`${r.say} ${u}`.replace(/'/g, "’"))), `opens with what happened: ${r.say}`);
+  for (const r of live.why!.rows) ok(r.say && r.num && r.unit && r.under && !/\d/.test(r.say) && !/undefined|NaN/.test(r.say + r.num + r.under) && [r.under, r.led?.one, r.led?.two, r.of && r.call ? "Usually" : ""].some((u) => u && text(renderGame(live)).includes(`${r.say} ${u}`.replace(/'/g, "’"))), `opens with what happened: ${r.say}`);
   // one shape for every row: a picture, what happened, its number with what it counts (his words: "You have to say what a number is")
   { const faces = { "5037871": { pid: 467, avg: 19, gp: 27, w: 3 } }, HARPER = poster({ pid: 467, team: live.away.id }, 48, true, true), rows = [...part(renderGame(live, "", null, "", null, "", null, faces), "game").matchAll(/class="hr rr"[^]*?<\/button>/g)].map((m) => m[0]);
     ok(rows.length === live.why!.rows.length && rows.every((x) => /<img|<svg/.test(x) && /<strong>.+?<small>[a-z][^<]+<\/small><\/strong>/.test(x)), "every reason has its picture, its number and what it counts", rows.map((x) => x.replace(/<svg.*?<\/svg>/gs, "")));

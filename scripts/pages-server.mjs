@@ -11,6 +11,7 @@ export const names = (dir) => readdirSync(dir).filter((f) => f.endsWith(".html")
 export async function servePages(dir) {
   const blocked = [];
   const s = createServer((req, res) => {
+    res.setHeader("connection", "close"); // a kept connection can crash Safari's engine on Linux ("WebKit encountered an internal error"): the numbers are in scripts/app-check.mjs
     if (req.url === "/api/phone") { let b = ""; req.on("data", (d) => (b += d)); return req.on("end", () => { if (b.includes("stopped by the page")) blocked.push(b.slice(0, 200)); res.writeHead(204); res.end(); }); }
     const path = new URL(req.url, "http://x").pathname, f = basename(path), a = path.startsWith("/f/") ? asset(dir, path) : f.endsWith(".html") && existsSync(`${dir}/${f}`) ? { type: "text/html; charset=utf-8", body: readFileSync(`${dir}/${f}`) } : null;
     res.writeHead(a ? 200 : 404, a && { "content-type": a.type, ...(path.endsWith(".html") ? rules(dir, String(a.body)) : {}) }); res.end(a?.body);
