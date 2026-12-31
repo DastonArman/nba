@@ -549,7 +549,7 @@ export function packHeader(p: AnswerPack): string {
   const week = new Date(Date.parse(p.built) - 7 * DAY).toISOString().slice(0, 10), fresh = p.passages.map((x, i) => [i + 1, x] as const).filter(([, x]) => !x.gist && x.date >= week).sort((a, b) => b[1].tier - a[1].tier || b[1].date.localeCompare(a[1].date)).slice(0, 14).map(([i]) => i).sort((a, b) => a - b);
   if (fresh.length && fresh.length < p.passages.length) L.push(`The last seven days: ${fresh.map((i) => `[${i}]`).join(" ")}. Read these twice. Where one of them disagrees with an older passage, the older one is history.`);
   const off = p.plan.offcourt ? p.passages.flatMap((x, i) => (isOff(x.why) ? [i + 1] : [])) : [];
-  if (off.length) L.push(offRules(off, off.filter((n) => p.passages[n - 1].why === FROM_WEB)));
+  if (off.length) L.push(offRules(off, off.filter((n) => p.passages[n - 1].why === FROM_WEB), !!p.plan.sharper));
   if (p.plan.fresh) L.push(freshNote(p.plan.fresh, p.passages, (Date.parse(p.built) - Date.parse(p.plan.fresh.at)) / 3600_000));
   for (const n of p.notes) L.push(`## ${n.title}\n${n.text}`);
   return L.join("\n\n");
