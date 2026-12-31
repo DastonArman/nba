@@ -43,7 +43,7 @@ async function cards() {
   ok(body.includes("Tim Legler, The ALL NBA Podcast") && body.includes("Dan Favale, Hardwood Knocks<") && body.includes(artPath(516, true)), "the experts with their shows, and the player");
   ok(!/\b[Yy]our experts|you trust/.test(h) && !/\b[Yy]our experts/.test(await sharedPage({ ...run, answer: "## What your experts will say\nThe analysts you trust like it." }).text()), "a friend isn't told about their experts");
   const c = await sharedPage(X.rockets.run, true, X.rockets.card).text(); ok(c.indexOf("<figure") > 0 && c.indexOf("<figure") < c.indexOf('id="one"'), "without experts the chart stands on the card"); ok((c.match(/<figure/g) ?? []).length === (chartCount(X.rockets.run)), "and only there");
-  const p = await sharedPage({ ...run, question: "ad trade?" }).text(); ok(!p.includes('class="mid"') && !p.includes('class="wc"') && p.includes("<h1>Ad trade?</h1>"), "no short version yet: the question and the whole answer");
+  const p = await sharedPage({ ...run, question: "ad trade?" }).text().then((h) => h.replace(/<script[\s\S]*?<\/script>/g, "")); ok(!p.includes('class="mid"') && !p.includes('class="wc"') && p.includes("<h1>Ad trade?</h1>"), "no short version yet: the question and the whole answer");
 
   // the picture
   const all = [card.q, X.rockets.card.q, "Şengün or Dončić?", "Why?", "word ".repeat(120), "Supercalifragilisticexpialidocious".repeat(3) + " or not", "Who’s “better”: LeBron & MJ <now>?", "…"];

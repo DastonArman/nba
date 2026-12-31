@@ -10,7 +10,7 @@ import { steadyDb } from "./steady";
 
 type Ev = Record<string, any>;
 interface Snap {
-  rid: string; status: "running" | "done" | "error"; text: string; step: string; srcs: Record<number, Ev>; chart: string; run: Ev | null; nuggets?: string[];
+  rid: string; status: "running" | "done" | "error"; text: string; step: string; srcs: Record<number, Ev>; chart: string; run: Ev | null; nuggets?: string[]; /** Who stands on top and the faces in its list (src/answertop.ts), drawn. */ cover?: unknown; faces?: Record<string, string>;
   /** Which of the four steps it is on, what the question is about, and whether it takes longer than it was asked to (a ranking): src/chatui.ts draws them. */ n?: number; about?: string; long?: boolean; say?: string;
   t0: number; beat: number; attempted: boolean; final: Ev | null; user: { id: string; name: string; team: string }; ask: AskIn;
 }
@@ -73,7 +73,7 @@ export class ChatRun extends DurableObject<Env> {
     }, 5000);
   }
 
-  private view() { const s = this.snap!; return { rid: s.rid, status: s.status, text: s.text, step: s.step, srcs: Object.values(s.srcs), chart: s.chart, nuggets: s.nuggets ?? [], run: s.run, quick: s.ask.mode === "quick", mode: kindOf(s.ask), n: s.n, about: s.about, long: s.long, say: s.say, t0: s.t0, now: Date.now(), final: s.final }; }
+  private view() { const s = this.snap!; return { rid: s.rid, status: s.status, text: s.text, step: s.step, srcs: Object.values(s.srcs), chart: s.chart, cover: s.cover, faces: s.faces, nuggets: s.nuggets ?? [], run: s.run, quick: s.ask.mode === "quick", mode: kindOf(s.ask), n: s.n, about: s.about, long: s.long, say: s.say, t0: s.t0, now: Date.now(), final: s.final }; }
 
   private broadcast(line: string) {
     const bytes = this.enc.encode(line);
@@ -90,6 +90,8 @@ export class ChatRun extends DurableObject<Env> {
     else if (ev.t === "text") s.text += String(ev.d);
     else if (ev.t === "fix") s.text = String(ev.d);
     else if (ev.t === "chart") s.chart = String(ev.d);
+    else if (ev.t === "cover") s.cover = ev.d;
+    else if (ev.t === "face") (s.faces ??= {})[String(ev.n)] = String(ev.d);
     else if (ev.t === "nuggets") s.nuggets = (ev.d as string[]).slice(0, 8);
     s.beat = Date.now();
     if (ev.t === "done" || ev.t === "error") { s.final = ev; s.status = ev.t; }
