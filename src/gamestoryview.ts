@@ -2,7 +2,7 @@
 import { lionHead } from "./lion";
 import { heroHead } from "./hometop";
 import { nightStories } from "./nightstories";
-import { inShort, writtenOut } from "./shortnames";
+import { inShort, plainName, shortName, writtenOut } from "./shortnames";
 import type { Env } from "./ingest";
 import { esc, opens, teamDot } from "./ui";
 import { bothTeams, marks } from "./gamelist";
@@ -36,6 +36,11 @@ export function storyNames(s: GameStory, g: Pick<LiveGame, "players">): GameStor
   const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.line ?? "", x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(rankWords(t), all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text), ...("line" in x ? { line: say(String(x.line ?? "")) } : {}) });
   return { ...s, verdict: say(s.verdict), reasons: s.reasons.map(both), last: s.last.map(both), players: s.players.map((p) => ({ ...p, detail: say(p.detail) })), shade: s.shade && { ...s.shade, caption: say(s.shade.caption) } };
 }
+/** One man's number needs that man in the head: "Brown and Maxey kept pace" beside "36 points" is nobody's 36, and "Kings starters struggled" beside "in his 30 min" doesn't say whose (Dec 31 2026). `who` = the men in the picture. */
+export function ownsNumber(x: { head: string; unit?: string }, who: { full: string }[]): boolean {
+  if (!/^(?:points?|assists?|rebounds?|shots|in his \d+ min)$/.test(x.unit ?? "")) return true;
+  return who.filter((p) => [shortName(p.full), plainName(p.full).split(" ").pop()!].some((n) => x.head.includes(n))).length === 1;
+}
 /**
  * The next morning's reasons, in the very shape they had at night (`reasonList` in src/gamereasons.ts; his pick "1. Same rows as at night", Dec 30 2026): the winner's, then the other team's under its own heading
  * ("2. Everything stays", the same night). What happened and the gray line are the writer's, the number is ours, and a tap opens his explanation.
@@ -46,7 +51,7 @@ export function storyRows(s: GameStory, g: LiveGame, men: GameMen, norms: Norms 
     const side = x.side!, h = g.why?.heads[side] ?? "", top = h && h !== was ? `<div class="sec">${esc(h)}</div>` : ""; was = h;
     const who = (x.men ?? []).flatMap((id) => g.players.find((p) => p.id === id) ?? []), team = g[who[0]?.side ?? side].id, drawn = who.map((p) => pid(p.id)).filter((q) => hasPoster(q));
     const far = !!g.why?.rows.some((r) => r.far && r.num === x.num && who.some((p) => r.key.endsWith(`:${p.id}`)));
-    const row = `${drawn.length > 1 ? duo(drawn[0], drawn[1], team, goFace) : goFace(drawn[0], poster({ pid: drawn[0], team }, 48, true, true))}<span><b>${typo(x.head)}</b>${x.line ? `<small>${typo(x.line)}</small>` : ""}</span>${x.num ? `<strong>${numberOf({ num: x.num, norm: x.norm, of: x.of, far }, g, norms)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`;
+    const row = `${drawn.length > 1 ? duo(drawn[0], drawn[1], team, goFace) : goFace(drawn[0], poster({ pid: drawn[0], team }, 48, true, true))}<span><b>${typo(x.head)}</b>${x.line ? `<small>${typo(x.line)}</small>` : ""}</span>${x.num && ownsNumber(x, who) ? `<strong>${numberOf({ num: x.num, norm: x.norm, of: x.of, far }, g, norms)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`;
     return `${top}${opens("hr rr", row, typo(x.head), `<p>${typo(x.text)}</p>${pageButtons(who)}`)}`;
   }).join("");
 }
