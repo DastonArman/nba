@@ -17,6 +17,12 @@ import { outlooks, type Outlook } from "./picks";
 import { bestOf, nth } from "./bestfive";
 import { bySurprise, firstSentence, surpriseWords } from "./surprise";
 import { luckVerdict, type HA } from "./livewhy";
+import { placeMark } from "./charts";
+import type { GameMen } from "./gamemen";
+import { numberOf } from "./gamereasons";
+import { goFace, pageButtons } from "./nametap";
+import type { Norms } from "./norms";
+import { duo, hasPoster, poster } from "./playerart";
 
 const typo = (s: string) => esc(s).replace(/&#39;/g, "’").replace(/(^|[\s(])&quot;/g, "$1“").replace(/&quot;/g, "”");
 const dot = (s: string) => (/[.?!]["”]?$/.test(s) ? s : `${s}.`);
@@ -27,10 +33,29 @@ export const winner = (g: Pick<LiveGame, "home" | "away">): HA => (g.home.score 
 export const rankWords = (t: string) => t.split(/(?<=[.!?])(?=\s)/).map((s) => (/\brank/i.test(s) ? s.replace(/\b(\d+) of 30\b/g, (_, n: string) => `${nth(+n)} of 30`) : s)).join("");
 /** The saved story with every player called what the rest of the page calls him. The saved words stay as they were checked. */
 export function storyNames(s: GameStory, g: Pick<LiveGame, "players">): GameStory {
-  const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(rankWords(t), all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text) });
+  const words = [s.verdict, ...[...s.reasons, ...s.last].flatMap((x) => [x.head, x.line ?? "", x.text]), ...s.players.map((p) => p.detail)], all = [...g.players.map((p) => p.full), ...words.flatMap(writtenOut)], say = (t: string) => inShort(rankWords(t), all), both = <T extends { head: string; text: string }>(x: T): T => ({ ...x, head: say(x.head), text: say(x.text), ...("line" in x ? { line: say(String(x.line ?? "")) } : {}) });
   return { ...s, verdict: say(s.verdict), reasons: s.reasons.map(both), last: s.last.map(both), players: s.players.map((p) => ({ ...p, detail: say(p.detail) })), shade: s.shade && { ...s.shade, caption: say(s.shade.caption) } };
 }
-/** Each reason is its headline; a tap opens the rest (his pick, Dec 29 2026). */
+/**
+ * The next morning's reasons, in the very shape they had at night (`reasonList` in src/gamereasons.ts; his pick "1. Same rows as at night", Dec 30 2026): the winner's, then the other team's under its own heading
+ * ("2. Everything stays", the same night). What happened and the gray line are the writer's, the number is ours, and a tap opens his explanation.
+ */
+export function storyRows(s: GameStory, g: LiveGame, men: GameMen, norms: Norms | null): string {
+  let was = ""; const pid = (id: string) => men[id]?.pid ?? null;
+  return s.reasons.map((x) => {
+    const side = x.side!, h = g.why?.heads[side] ?? "", top = h && h !== was ? `<div class="sec">${esc(h)}</div>` : ""; was = h;
+    const who = (x.men ?? []).flatMap((id) => g.players.find((p) => p.id === id) ?? []), team = g[who[0]?.side ?? side].id, drawn = who.map((p) => pid(p.id)).filter((q) => hasPoster(q));
+    const far = !!g.why?.rows.some((r) => r.far && r.num === x.num && who.some((p) => r.key.endsWith(`:${p.id}`)));
+    const row = `${drawn.length > 1 ? duo(drawn[0], drawn[1], team, goFace) : goFace(drawn[0], poster({ pid: drawn[0], team }, 48, true, true))}<span><b>${typo(x.head)}</b>${x.line ? `<small>${typo(x.line)}</small>` : ""}</span>${x.num ? `<strong>${numberOf({ num: x.num, norm: x.norm, of: x.of, far }, g, norms)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`;
+    return `${top}${opens("hr rr", row, typo(x.head), `<p>${typo(x.text)}</p>${pageButtons(who)}`)}`;
+  }).join("");
+}
+/** "What will carry over": the same rows, with the team's place this season, and under them the day those places are from. Shooting luck is in its box above. */
+export function carryOver(s: GameStory): string {
+  if (!s.last.length) return "";
+  return `<div class="sec">What will carry over</div>${s.last.map((x) => opens("hr rr", `<span><b>${typo(x.head)}</b></span>${x.place ? `<strong>${placeMark(x.place)}<small>${esc(x.unit ?? "")}</small></strong>` : ""}`, typo(x.head), `<p>${typo(x.text)}</p>`)).join("")}${s.asOf && s.last.some((x) => x.place) ? `<p class="sn">Places out of 30 this season, through ${day(s.asOf.slice(0, 10))}.</p>` : ""}`;
+}
+/** Each reason is its headline; a tap opens the rest (his pick, Dec 29 2026). Only for a story of version 1. */
 export const reasonRows = (s: GameStory) => s.reasons.map((x) => opens("hr", `<b>${typo(dot(x.head))}</b>`, typo(dot(x.head)), `<p>${typo(x.text)}</p>`)).join("");
 const UNIT: Record<string, [string, string]> = { pts: ["point", "points"], reb: ["rebound", "rebounds"], ast: ["assist", "assists"], TO: ["turnover", "turnovers"], "3s": ["threes", "threes"], FT: ["free throws", "free throws"], "": ["shots", "shots"] };
 /** A player's big number with what it counts in plain words, so nobody has to know the shorthand. Read from the saved short form ("+10", "2 of 13", "6 TO"), so stories already written say it too. */
@@ -82,7 +107,7 @@ export async function lastNight(env: Env, before: string, peek = false, who: str
 }
 export const nightTitle = longDay;
 
-export const STORY_CSS = `
+export const STORY_CSS = `.sn{margin:8px 0 0;font-size:14px;color:var(--mut)}.rr strong>.pl{display:table;box-sizing:border-box;min-width:46px;margin:0 0 3px auto;border-radius:7px;padding:5px 7px;font-size:16px;font-weight:700;line-height:1;text-align:center}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:12px}.hd h1{margin:0}.hd span{color:var(--mut);font-size:14px;white-space:nowrap}.hd+.nr1,.lh+.nr1,.gh+.nr1{border-top:0}
 .nr1{display:block;position:relative;padding:14px 0;border-top:1px solid var(--line);text-decoration:none}.nr1 .gl{margin-top:9px}.nr1 .gl svg{border-radius:7px}.nr1 .y{display:block;margin-top:9px;font-size:16px;line-height:1.38;color:var(--body)}.nr1 .y b{color:var(--fg);font-weight:600}.nr1 .sv1{margin-bottom:9px}
 .sv1{display:grid;gap:1px;position:relative}.sv1>.mks{position:absolute;right:0;top:-2px}.sv1:has(.mks){padding-right:44px;min-height:52px;align-content:start}.sv1 b{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.sv1 span{font-size:16px;color:var(--body)}
