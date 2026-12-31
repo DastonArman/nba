@@ -19,6 +19,7 @@ import { readable } from "./gameline";
 import { readStories, type Stories } from "./pairstories";
 import { readChanged, type Changed } from "./changed";
 import { readRim, type Rim } from "./rim";
+import { readYoung, type Young } from "./young";
 import { regularMinutes } from "../stats/src/seasonmarks";
 import type { Env } from "./ingest";
 import { findBar, findBox, FIND_BOX_CSS, FIND_JS, LIST_FIND_CSS, LIST_FIND_JS, plainKey } from "./listfind";
@@ -205,6 +206,8 @@ export interface Tile { title: string; href: string; picture: string; back?: str
 export const starOf = (m: { pid: number; team: string }): Pick<Tile, "picture" | "back" | "ink"> => { const h = heroColors(m.team); return { picture: `<span class="mn">${cutout(m, h.jersey, 92)}</span>`, back: h.back, ink: h.ink }; };
 export const changedTile = (d: Changed | null): Tile[] => (d?.stories.length ? [{ title: "Most changed", href: "/stats/changed", ...starOf(d.stories[0]) }] : []);
 export const rimTile = (d: Rim | null): Tile[] => (d?.men.length ? [{ title: "Rim defense", href: "/stats/rim", ...starOf(d.men[0]) }] : []);
+/** Next stars: the riser with the big spot on its page this morning, otherwise the first one there. */
+export const youngTile = (d: Young | null): Tile[] => { const pid = d && (d.led[d.led.length - 1] ?? d.up[0]?.pid ?? d.list[0]), m = d?.men.find((x) => x.pid === pid); return m ? [{ title: "Next stars", href: "/stats/next", ...starOf(m) }] : []; };
 
 /** How teams play: the best player after the three on Best players whose team has one clear way to play (Shai and the one on one Thunder on Dec 31 2026, the man in the picture Daston said yes to). */
 export const stylesTile = (s: Styles | null, best: Best[] = []): Tile[] => { if (!s) return []; const m = best.slice(3).find((b) => s.teams[b.abbr] && kindOf(s.teams[b.abbr]).habit); return [{ title: STYLES, href: "/stats/styles", picture: "", ...(m && starOf(m)) }]; };
@@ -237,7 +240,7 @@ export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = n
   return page("Stats", `${nav("stats")}${topLine("<h1>Stats</h1>")}${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, how] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readStyles(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...stylesTile(how, p?.best)]); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, how, yg] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readStyles(env, now), readYoung(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...stylesTile(how, p?.best), ...youngTile(yg)]); };
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { ART } from "../src/playerart.data";
 import { FACING } from "../src/playerfacing.data";
 import { gapsOf } from "../src/facegaps";
-import { artPath, hasPoster, looks, poster, POSTER_COLORS, standing } from "../src/playerart";
+import { artPath, coachPid, hasPoster, looks, poster, POSTER_COLORS, standing } from "../src/playerart";
 let fails = 0, n = 0;
 const ok = (c: unknown, msg: string, more?: unknown) => { n++; if (!c) { fails++; console.log("FAIL", msg, more === undefined ? "" : JSON.stringify(more)); } };
 const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -18,6 +18,7 @@ const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v 
     ok(ART[id].every((p) => /^M[\d. LMZ-]+Z$/.test(p)), `${id} has a jersey and its trim`);
   }
   const seen = ids.filter((id) => Math.abs(FACING[id] ?? 0) !== +artPath(id).match(/-(\d+)\.webp$/)![1]); ok(!seen.length && Object.keys(FACING).length === ids.length, "which way every drawing looks is known, for the picture that is live: run scripts/playerfacing.py", seen);
+  ok(looks(-425) !== null && artPath(-425, true).startsWith("/f/player-c425-big-") && poster({ pid: coachPid("425"), team: 9 }, 40).includes(POSTER_COLORS[9][1]) && !hasPoster(coachPid("999999")), "a head coach has a picture by his ESPN id, in his team's color, and one nobody drew has none");
   ok(looks(62) === "left" && looks(1) === "right" && looks(999999) === null, "left, right, or nowhere without a drawing");
   ok(Object.keys(POSTER_COLORS).sort().join() === Array.from({ length: 30 }, (_, i) => String(i + 1)).sort().join(), "all 30 teams have colors");
   for (const [t, [back, jersey]] of Object.entries(POSTER_COLORS)) {
