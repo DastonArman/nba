@@ -100,7 +100,9 @@ export function playerInsights(h: Him, L: League): Insight[] {
   // 6. new this season
   const y = h.was; if (y?.regular && m.gp >= 15) {
     const by = (k: "pts" | "load" | "made") => (k === "load" ? v(k) - y.s[k]![0] : (rateOf(k, m.s[k]!) ?? NaN) - (rateOf(k, y.s[k]!) ?? NaN)), then = h.from ? `last season with the ${h.from}` : "last season", R = REAL;
-    if (Math.abs(by("pts")) >= R.pts) say(by("pts") > 0 ? "up" : "down", "new", by("pts") > 0, 86 + Math.abs(by("pts")) - R.pts, by("pts") > 0 ? "Scoring much more than last season" : "Scoring much less than last season", `${r0(v("pts"))} points a game, ${r0(y.s.pts![0])} ${then}`);
+    // the change is judged on his rate, the line shows his average a game: when the two don't move together his minutes are said too, or "much more" stands over 13 points a game, 14 last season (Tre Jones, Dec 29 2026: 22 per 75 possessions for 18)
+    const mins = m.s.min && y.s.min ? [r0(m.s.min[0]), r0(y.s.min[0])] : null, said = (now: number, was: number, d: number) => (mins && (now - was) * d < 2 * Math.abs(d) ? `${now} points in ${mins[0]} minutes a game, ${was} in ${mins[1]} ${then}` : `${now} points a game, ${was} ${then}`);
+    if (Math.abs(by("pts")) >= R.pts) say(by("pts") > 0 ? "up" : "down", "new", by("pts") > 0, 86 + Math.abs(by("pts")) - R.pts, by("pts") > 0 ? "Scoring much more than last season" : "Scoring much less than last season", said(r0(v("pts")), r0(y.s.pts![0]), by("pts")));
     else if (Math.abs(by("load")) >= R.load * 1.25) say(by("load") > 0 ? "bigger" : "smaller", "new", true, 82 + Math.abs(by("load")) - R.load, by("load") > 0 ? "Has a much bigger role this season" : "Has a smaller role this season", `Part of ${r0(v("load"))}% of his team’s plays, ${r0(y.s.load![0])}% ${then}`);
   }
   // 7. with and without
@@ -156,7 +158,7 @@ export function teamInsights(c: Club): Insight[] {
 
 const KEY = "insights:latest";
 /** Raise when a player's rule or its words change. */
-export const INSIGHTS_V = 3;
+export const INSIGHTS_V = 4;
 export type Know = [title: string, under: string];
 /** Whole years, today. */
 export const yearsOld = (born: string | null | undefined, now: Date): number | null => { const t = Date.parse(born ?? ""); return Number.isFinite(t) ? Math.floor((now.getTime() - t) / 31557600_000) : null; };
