@@ -12,7 +12,7 @@ import { ART } from "./playerart.data";
 /** Raise it when a picture changes, then run the script: phones keep each one for a year. The files are in public/f and Cloudflare serves them itself, without this Worker and without a login: they say nothing about who is looking. */
 const ART_V = 2;
 /** One man drawn again on his own: his player_id and a number no earlier picture of his had. Raise ART_V instead when the whole set changes. */
-const REDRAWN: Record<number, number> = { 8: 3, 12: 3, 28: 3, 42: 3, 48: 3, 52: 3, 61: 3, 62: 3, 64: 3, 95: 3, 123: 3, 126: 3, 152: 3, 155: 3, 173: 3, 177: 3, 186: 3, 187: 3, 239: 3, 253: 3, 254: 3, 259: 3, 317: 3, 350: 3, 356: 3, 397: 3, 404: 3, 415: 3, 416: 3, 433: 3, 457: 3, 484: 3, 489: 3, 507: 3 };
+const REDRAWN: Record<number, number> = { 4: 3, 8: 3, 12: 3, 17: 3, 28: 3, 42: 3, 48: 3, 52: 3, 61: 3, 62: 3, 64: 3, 95: 3, 100: 3, 123: 3, 126: 3, 135: 3, 145: 3, 147: 3, 152: 3, 155: 3, 158: 3, 166: 3, 173: 3, 177: 3, 186: 3, 187: 3, 207: 3, 210: 3, 213: 3, 223: 3, 224: 3, 227: 3, 229: 3, 239: 3, 253: 3, 254: 3, 259: 3, 274: 3, 283: 3, 286: 3, 294: 3, 298: 3, 317: 3, 350: 3, 356: 3, 358: 3, 366: 3, 368: 3, 378: 3, 384: 3, 388: 3, 392: 3, 393: 3, 397: 3, 404: 3, 413: 3, 415: 3, 416: 3, 417: 3, 433: 3, 434: 3, 437: 3, 446: 3, 457: 3, 475: 3, 484: 3, 489: 3, 501: 3, 507: 3, 524: 3 };
 export const artPath = (pid: number, big = false) => `/f/player-${pid}${big ? "-big" : ""}-${REDRAWN[pid] ?? ART_V}.webp`;
 
 /** [behind him, his jersey] by ESPN team id. Picked by eye from each team's own colors: light enough behind black hair, and the two far enough apart. No white jersey: on a white page it eats the bottom of the circle. */

@@ -12,7 +12,7 @@ import { pairHref, playerHref } from "./links";
 import { readStories, TABLED, type Stories, type Story, type Tabled, type Told } from "./pairstories";
 import { heroColors, poster, standing } from "./playerart";
 import { day, typo } from "./posterpage";
-import { back, emptyPage, goRows, nav, page } from "./ui";
+import { back, emptyPage, goRows, nav, page, tapNote } from "./ui";
 
 /** The stats this list has: one saved before Off. load came has no line for it. */
 const tabsOf = (d: Stories): Tabled[] => TABLED.filter((k) => d.all[k]?.length);
@@ -36,7 +36,7 @@ const tableOf = (d: Stories): ChangeTable => ({ tabs: tabsOf(d).map((k) => ({ na
 export function renderWith(d: Stories): string {
   const [first, ...rest] = d.stories, tabs = tabsOf(d);
   return `<h1>With and without</h1><p class="sub">Who changes most when a key teammate sits. Last season and this one, through ${day(d.through)}.</p>${first ? lead(first) + rest.map(row).join("") : ""}
-${tabs.length ? `<h2 class="t2">Every change</h2><p class="sub">Each team’s four top scorers. ${d.all.pts[0]?.length > 5 ? `${TINTED} ` : ""}Gray changes could be luck.</p>${changeTable(tableOf(d))}` : ""}`;
+${tabs.length ? `<h2 class="t2">Every change</h2>${tapNote("Each team’s four top scorers", "Every change", `${d.all.pts[0]?.length > 5 ? `${TINTED} ` : ""}Gray changes could be luck.`)}${changeTable(tableOf(d))}` : ""}`;
 }
 export const withHtml = (d: Stories): Response => page("With and without", `${nav("stats")}${back("/stats", "Stats")}${renderWith(d)}`, { css: STORY_PAGE_CSS, script: CHANGE_JS, about: "Who changes most when a key teammate sits" });
 export async function withPage(env: Env, now = new Date()): Promise<Response> {

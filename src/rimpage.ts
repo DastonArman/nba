@@ -14,7 +14,7 @@ import { STORY_PAGE_CSS } from "./changetable";
 import { teamNick } from "./rows";
 import { shortNames } from "./shortnames";
 import { nameTap, RIM_NAMES } from "./statnames";
-import { back, emptyPage, goRows, nav, page } from "./ui";
+import { back, emptyPage, goRows, nav, page, tapNote } from "./ui";
 
 const TITLE = "Rim defense";
 /** The two headings over the columns, each column's name, and the line over the list once it is sorted by it. */
@@ -38,7 +38,7 @@ const story = (s: RimStory) => `<a class="sr" href="${playerHref(s.man.espn)}"><
 export function rimList(d: Rim, nickOf: (team: string) => string): string {
   const men = d.men, told = rimStories(men), short = shortNames(men.map((m) => m.name)), n = men.length;
   const row = (i: number) => { const m = men[i]; return `<li data-o="${RIM_KEYS.map((k) => m.place[k]).join()}"><a href="${playerHref(m.espn)}">${poster({ pid: m.pid, team: m.team }, 36, true, true)}<span><b>${typo(short.get(m.name) ?? m.name)}</b><small>${typo(nickOf(m.team))}</small></span>${RIM_KEYS.map((k) => placeMark(m.place[k], n)).join("")}</a></li>`; };
-  return `<h1>${TITLE}</h1><p class="sub">Which centers protect the basket, and how. Points and shots are per 100 possessions, about a full game. Last season and this one, through ${day(d.through)}.</p>${told.map((s, i) => (i || s.lesson !== "best" ? story(s) : lead(s, n))).join("")}
+  return `<h1>${TITLE}</h1>${tapNote(`Last season and this one, through ${day(d.through)}`, TITLE, "Which centers protect the basket, and how. Points and shots are per 100 possessions, about a full game.")}${told.map((s, i) => (i || s.lesson !== "best" ? story(s) : lead(s, n))).join("")}
 <h2 class="t2">Every center</h2><p class="sub">Ranks among ${n} centers. #1 is the best defense.</p>
 <div class="rg">${GROUPS.map(([t, k]) => `<b style="--n:${k.length}">${t}</b>`).join("")}</div><div class="rs" id="rs" role="group" aria-label="Sort by">${RIM_KEYS.map((k, i) => `<button type="button" aria-pressed="${!i}" data-w="${SORTED[k]}">${HEAD[k]}</button>`).join("")}</div>
 <p class="rw" id="rw" aria-live="polite">${SORTED.pts}</p><ol class="rl" id="rl">${orderOf(men, "pts").map(row).join("")}</ol>`;
@@ -56,7 +56,7 @@ const r0 = Math.round;
 export function rimLines(x: RimHim | null): string {
   if (!x) return ""; const m = x.man, by = r0(m.off.pts) - r0(m.on.pts), line = (k: RimKey, real: string) => `<div class="rmi" data-row><span>${nameTap(RIM_NAMES[k])}<small>${real}</small></span>${placeMark(m.place[k], x.of)}</div>`;
   const say = by ? `Opponents score ${Math.abs(by)} ${by > 0 ? "fewer" : "more"} point${Math.abs(by) === 1 ? "" : "s"} at the rim with him on the floor` : "Opponents score as much at the rim with him as without him";
-  return `<h2 class="big">${TITLE}</h2><div class="rmd">${placeMark(m.place.pts, x.of)}<div><b>${say}</b><small>Per 100 possessions: ${r0(m.on.pts)} with him, ${r0(m.off.pts)} without him.</small></div></div>${line("att", `${r0(m.on.att)} per 100 possessions, ${r0(m.off.att)} without him`)}${line("fg", `${r0(m.on.fg)}%, ${r0(m.off.fg)}% without him`)}${line("blk", `He blocks ${r0(m.blk)}% of them`)}${line("foul", `${m.foul.toFixed(1)} per 75 possessions`)}<p class="note"><a href="/stats/rim">Ranks among ${x.of} centers</a>, last season and this one. How good his backup is counts too, except in blocks and fouls.</p>`;
+  return `<h2 class="big">${TITLE}</h2><div class="rmd">${placeMark(m.place.pts, x.of)}<div><b>${say}</b><small>Per 100 possessions: ${r0(m.on.pts)} with him, ${r0(m.off.pts)} without him.</small></div></div>${line("att", `${r0(m.on.att)} per 100 possessions, ${r0(m.off.att)} without him`)}${line("fg", `${r0(m.on.fg)}%, ${r0(m.off.fg)}% without him`)}${line("blk", `He blocks ${r0(m.blk)}% of them`)}${line("foul", `${m.foul.toFixed(1)} per 75 possessions`)}${tapNote(`Ranks among ${x.of} centers, last season and this one`, TITLE, "How good his backup is counts too, except in blocks and fouls.")}<p class="me"><a class="er" href="/stats/rim">All ${x.of} centers</a></p>`;
 }
 export const RIM_LINES_CSS = ".rmd{display:flex;gap:14px;align-items:flex-start;padding:12px 0 14px}.rmd div>b{display:block;font-size:18px;line-height:1.3}.rmd small,.rmi small{display:block;font-size:14px;line-height:1.4;color:var(--mut)}.rmd small{margin-top:4px}.rmi{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 0 10px;border-top:1px solid var(--line)}.rmi>span{flex:1;min-width:0}.rmi .nmb{width:100%;font-weight:600;min-height:44px;margin-bottom:-8px}.rmi .pl{margin-top:10px}";
 export const RIM_JS = `{const l=document.getElementById("rl"),w=document.getElementById("rw");if(l){const A=[...l.children],b=[...document.getElementById("rs").children];b.forEach((x,i)=>x.addEventListener("click",()=>{b.forEach((y,j)=>y.setAttribute("aria-pressed",String(i===j)));w.textContent=x.dataset.w;const at=(r,k)=>+r.dataset.o.split(",")[k];l.replaceChildren(...A.slice().sort((p,q)=>at(p,i)-at(q,i)||at(p,0)-at(q,0)))}))}}`;

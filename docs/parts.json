@@ -164,8 +164,8 @@
    "kind": "page",
    "state": "not checked",
    "bar": 1,
-   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}, {"day": "2026-12-29", "words": "How can we improve our coverage of photos? I hate missing photos", "about": "best five tonight, three of five without a face"}, {"day": "2026-12-29", "words": "1. Team jersey (card)", "about": "what stands in until a player is drawn, over initials, a blank figure and an empty spot"}, {"day": "2026-12-28", "words": "I want to eventually improve our photos of people and expand beyond 65. These deserve a whole in depth process and re generation to improve, maybe multiple mocks. Not something to just one shot", "about": "a second set, and more players"}, {"day": "2026-12-28", "words": "All 3 of those new looks for posters were shit and worse thsn what we have now", "about": "portrait, cut paper and ink looks: the live look stays, only richer"}, {"day": "2026-12-29", "words": "Yes, all 65 live (card)", "about": "the second set, seen beside the first"}, {"day": "2026-12-29", "words": "All 90 from the best fives (card)", "about": "who to draw next, in the same style"}, {"day": "2026-12-30", "words": "Can we try to find low quality player photos and fix them automatically?", "about": "33 redrawn, and a weekly check"}, {"day": "2026-12-30", "words": "Re do the image of konknueppel btw Deanna said it was bad", "about": "one drawing: jaw too square, brown eyes instead of pale blue, too old"}, {"day": "2026-12-30", "words": "1. Slight turn (card)", "about": "his new drawing, over facing us and three-quarter"}],
-   "proof": "All 65 redrawn Dec 29 from each man's current ESPN photo and compared with it by eye, then looked at large, as a small circle and on the player and team pages. A fresh AI reader, not told which was live, picked the new one for 60, the old for 2 and tied 3; Duren, Embiid and Trae were redrawn after that and not judged again. 86 more on Dec 29: players who made a night's best five this season, compared with their photos the same way; a fresh AI reader looked at all of them for faults in the drawing, and the leftover white between braids it found was fixed. 291 more on Dec 29: everyone else with 100 minutes this season or out hurt, each compared with his ESPN photo by eye and drawn again where the hair, beard or skin was off, then all looked at after cutting in their team's colors. Dec 30: all 442 looked at again beside their current photos; 33 did not look like the man (hair, beard, headband, skin or face shape) and were drawn again and compared once more, Lanier and Pritchard among them.",
+   "daston": [{"day": "2026-12-28", "words": "You know how like thinking basketball folks have their own stylized branding of players? We should develop our own similar", "about": "drawings of players"}, {"day": "2026-12-28", "words": "3. Posters (card)", "about": "the style, over signature moves (recommended) and comic faces"}, {"day": "2026-12-28", "words": "Yes, and beside player quotes too (card)", "about": "going live on News, over stories only (recommended)"}, {"day": "2026-12-29", "words": "How can we improve our coverage of photos? I hate missing photos", "about": "best five tonight, three of five without a face"}, {"day": "2026-12-29", "words": "1. Team jersey (card)", "about": "what stands in until a player is drawn, over initials, a blank figure and an empty spot"}, {"day": "2026-12-28", "words": "I want to eventually improve our photos of people and expand beyond 65. These deserve a whole in depth process and re generation to improve, maybe multiple mocks. Not something to just one shot", "about": "a second set, and more players"}, {"day": "2026-12-28", "words": "All 3 of those new looks for posters were shit and worse thsn what we have now", "about": "portrait, cut paper and ink looks: the live look stays, only richer"}, {"day": "2026-12-29", "words": "Yes, all 65 live (card)", "about": "the second set, seen beside the first"}, {"day": "2026-12-29", "words": "All 90 from the best fives (card)", "about": "who to draw next, in the same style"}, {"day": "2026-12-30", "words": "Can we try to find low quality player photos and fix them automatically?", "about": "33 redrawn, and a weekly check"}, {"day": "2026-12-30", "words": "Re do the image of konknueppel btw Deanna said it was bad", "about": "one drawing: jaw too square, brown eyes instead of pale blue, too old"}, {"day": "2026-12-30", "words": "1. Slight turn (card)", "about": "his new drawing, over facing us and three-quarter"}, {"day": "2026-12-30", "words": "Is this bug", "about": "Rollins and Kuzma side by side on With and without: two men, nearly one drawing"}],
+   "proof": "All 65 redrawn Dec 29 from each man's current ESPN photo and compared with it by eye, then looked at large, as a small circle and on the player and team pages. A fresh AI reader, not told which was live, picked the new one for 60, the old for 2 and tied 3; Duren, Embiid and Trae were redrawn after that and not judged again. 86 more on Dec 29: players who made a night's best five this season, compared with their photos the same way; a fresh AI reader looked at all of them for faults in the drawing, and the leftover white between braids it found was fixed. 291 more on Dec 29: everyone else with 100 minutes this season or out hurt, each compared with his ESPN photo by eye and drawn again where the hair, beard or skin was off, then all looked at after cutting in their team's colors. Dec 30: all 442 looked at again beside their current photos; 33 did not look like the man (hair, beard, headband, skin or face shape) and were drawn again and compared once more, Lanier and Pritchard among them. Dec 30, later: every pair of the 442 drawings was compared by code for near twins, the closest looked at by eye beside the photos, and 36 men drawn again (Rollins, Kuzma, Morant and Vassell among them) until each looked like his own photo. Some teammates who really do look alike still do, Ryan Dunn and Ighodaro for one.",
    "next": "Once a week the men with a new ESPN photo, and new men, are looked at and drawn again where it misses (steps in the project files, player-art/round2/WEEKLY.md; needs his Mac with Chrome open). `faces:missing` (src/facegaps.ts) says who is new: anyone who reaches 100 minutes, makes a best five or is out hurt. Look at them on a real phone.",
    "files": ["src/playerart.ts", "src/playerart.data.ts", "src/facegaps.ts"],
    "tests": ["scripts/playerart-test.ts"]
@@ -239,6 +239,98 @@
    ]
   },
   {
+   "id": "night-stories",
+   "name": "Home after the last game and the next morning: the night's three stories, with faces at night and as three color tiles in the morning",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [
+    {
+     "day": "2026-12-30",
+     "words": "what makes sense at that exact second that you're opening it up based on what's happening",
+     "about": "home in each moment of the day"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "3. Three stories on top (card)",
+     "about": "home right after the last game, over the same list with a line under each game"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "There could be some better way to show the next morning tho",
+     "about": "after he had picked to leave the morning as it was"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "1. Color tiles (card)",
+     "about": "the morning's stories, over the number first, one big and two small, and full-screen stories"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "But the color tiles must be tappable",
+     "about": "the whole tile opens the game and presses in"
+    }
+   ],
+   "proof": "The rules ran on 32 real nights from Nov 28 to Dec 29: three stories on 12, two on 8, one on 6, none on 6. Drawn by the real code at 390 and 320 px in Chromium.",
+   "estimates": [
+    {
+     "what": "How big a story must be, and the order of the three, are set by hand",
+     "since": "2026-12-31"
+    }
+   ],
+   "next": "Read a week of real nights. Surprises count only from Dec 27, when expected margins were first saved, so quiet nights should get rarer.",
+   "files": [
+    "src/nightstories.ts"
+   ],
+   "pages": [
+    "/"
+   ],
+   "tests": [
+    "scripts/nightstories-test.ts"
+   ]
+  },
+  {
+   "id": "game-news",
+   "name": "Home before tip: the one piece of news on a game's row",
+   "kind": "page",
+   "state": "not checked",
+   "bar": 1,
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "But iterate on the kind of news worthy of adding on to a game!",
+     "about": "after picking news on the game's own row"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Think more deeply what is included in everything tho and how to define",
+     "about": "after picking all kinds of news"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Yes, all nine kinds (card)",
+     "about": "the rule, over three games a night at most and basketball only"
+    }
+   ],
+   "proof": "Replayed on the 32 nights from Nov 25 to Dec 29: news on 0 to 4 games a night, usually one or two, and 4 of 5 on Christmas. Real headlines are the test.",
+   "estimates": [
+    {
+     "what": "The cutoffs (5 games missed, 100 games at an old team, 10 straight, top 5) are set by hand",
+     "since": "2026-12-31"
+    }
+   ],
+   "next": "Our game data doesn't say which games are Cup or playoff games, so that part of a big game isn't there yet.",
+   "files": [
+    "src/gamenews.ts"
+   ],
+   "pages": [
+    "/"
+   ],
+   "tests": [
+    "scripts/gamenews-test.ts"
+   ]
+  },
+  {
    "id": "board",
    "name": "Home: today's games, the good ones first and then the rest before the first tip, then by what to watch, what else is on, what is later and what is finished",
    "kind": "page",
@@ -269,9 +361,14 @@
      "day": "2026-12-30",
      "words": "I just want it to feel like a satisfying plunk",
      "about": "how a game moves when its ball is tapped; picked \"2. Set down\", then asked for long ways and the other games to move more simply"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "2. The close one gets big (card)",
+     "about": "home while games are on, over today's list and a grid"
     }
    ],
-   "proof": "Good games first, and a game carried to its group on a tap (Dec 30): drawn by the real code at 390 and 320 px on a 12-game night; all 324 ways of tapping seven games give the server's order and headings; every ball tapped twice in the same spot, each second tap put everything back; the longest way (931 px) and all 12 tapped one after the other in Chromium; with the processor slowed six times 2 late frames a move, 10 before Lion got a layer of her own. Not yet on a phone. Dec 29, his pick of the tighter page: drawn by the site's own code with that night's real games at 390 and 320 px, plus a late night with finished games, a comeback and overtime, a night with nothing to watch, a visitor and a finished night; 1016 taps moved nothing in Chromium. That night is 1188 px long instead of 1512. Not yet on his phone. Dec 29, his recording at 9:00 PM: both of our picks that were on had left Watch at an 18-point lead, minutes before he opened home for exactly those two. A pick now stays until its game ends (his night's scores and margins are a test), a game marked down the page moves up once he is back at the top (tried in Chromium), and the ring around the ball is gone. Not yet on his phone. Dec 29, his card \"Last tap counts\": when Daston and Deanna disagree on a game, both see the last tap and the name of whoever made it, on home, the row of days, the widget, alerts and past nights; tests on each but not yet tried on two phones. Dec 29: the list What the marks mean and its small print are gone; drawn with that night's real games at 390 px, and a first-time reader (AI) worked out the ball, crossed-out names and the ? without it, less surely the balls under days (60%) and that a ball can be tapped (70%); not yet on a phone. Dec 29: a visitor's ball now opens a card that says marking takes a sign-in (it did nothing before); drawn and tapped at 390 px in Chromium, not yet on a phone. A test proves each one's mark reaches the other's next refresh. Dec 29: tonight stays until 6 AM (tested at the last buzzer, 1:36 AM, 5:59 and 6:01), drawn at 390 px with every game over; not yet seen on a real night. Dec 29: a second short line over the Games tab is gone (Deanna noticed it; the rule for a game in progress also hit the tab you are on), and a browser check compares the bottom bar on every page. Dec 29, his card \"2A. Two plain rows\": the key to the marks is behind a row, What the marks mean, in the slide-up card, and Account and alerts is a row at the end; drawn at 390 px, not yet on a phone. Dec 29: a Watching line longer than the screen (four or more games) fades at its right edge while there is more to slide to, instead of ending mid-word; looked at in Chromium at 390 px. Stars on every row (Dec 29): live and finished games drawn with the real games and stars of Dec 28 for the pick, then by the final code at 390 and 320 px; a test fails if a row lacks either team's stars. One mark (Dec 28): a 12-game night with 5 orange balls drawn by the real code at 390 and 320 px, before and during games; every ball tapped twice in the same spot, nothing moved and each second tap undid the first. A first-time reader (AI) found the marked games fastest with the ball, but took it for a label rather than a button. Before tip (Dec 28): how many games are worth watching, drawn with that day's real picks and stars at 390 and 320 px. Today's 12 games of Dec 27 drawn by the real code at 390 and 320 px, with the saved stars and margins. Every thumb tapped twice in the same spot, before, during and after games: nothing moved, each second tap undid the first. Four first-time readers (AI) shown it cold named who marked which game and how. During games (Dec 28): drawn by the real code with that night's real scores, stars and margins at 390 and 320 px, nothing cut off, no tap moved anything. The unexpected rule was tried on all 467 games of the season: 9% of games called after a quarter, 18% at half, 29% late, 25% of finals; an upset called at half or later came true 68% of the time. Code review, Dec 28: a visitor’s Watch list followed Daston’s and Deanna’s thumbs, which showed where they had tapped; it now comes from our picks alone (test in gamenow-test).",
+   "proof": "A close finish gets big under Close late, and stars that don't fit beside a team go under it on one line, so four stars no longer make a row of three lines (Dec 31): looked at at 390 and 320 px. Good games first, and a game carried to its group on a tap (Dec 30): drawn by the real code at 390 and 320 px on a 12-game night; all 324 ways of tapping seven games give the server's order and headings; every ball tapped twice in the same spot, each second tap put everything back; the longest way (931 px) and all 12 tapped one after the other in Chromium; with the processor slowed six times 2 late frames a move, 10 before Lion got a layer of her own. Not yet on a phone. Dec 29, his pick of the tighter page: drawn by the site's own code with that night's real games at 390 and 320 px, plus a late night with finished games, a comeback and overtime, a night with nothing to watch, a visitor and a finished night; 1016 taps moved nothing in Chromium. That night is 1188 px long instead of 1512. Not yet on his phone. Dec 29, his recording at 9:00 PM: both of our picks that were on had left Watch at an 18-point lead, minutes before he opened home for exactly those two. A pick now stays until its game ends (his night's scores and margins are a test), a game marked down the page moves up once he is back at the top (tried in Chromium), and the ring around the ball is gone. Not yet on his phone. Dec 29, his card \"Last tap counts\": when Daston and Deanna disagree on a game, both see the last tap and the name of whoever made it, on home, the row of days, the widget, alerts and past nights; tests on each but not yet tried on two phones. Dec 29: the list What the marks mean and its small print are gone; drawn with that night's real games at 390 px, and a first-time reader (AI) worked out the ball, crossed-out names and the ? without it, less surely the balls under days (60%) and that a ball can be tapped (70%); not yet on a phone. Dec 29: a visitor's ball now opens a card that says marking takes a sign-in (it did nothing before); drawn and tapped at 390 px in Chromium, not yet on a phone. A test proves each one's mark reaches the other's next refresh. Dec 29: tonight stays until 6 AM (tested at the last buzzer, 1:36 AM, 5:59 and 6:01), drawn at 390 px with every game over; not yet seen on a real night. Dec 29: a second short line over the Games tab is gone (Deanna noticed it; the rule for a game in progress also hit the tab you are on), and a browser check compares the bottom bar on every page. Dec 29, his card \"2A. Two plain rows\": the key to the marks is behind a row, What the marks mean, in the slide-up card, and Account and alerts is a row at the end; drawn at 390 px, not yet on a phone. Dec 29: a Watching line longer than the screen (four or more games) fades at its right edge while there is more to slide to, instead of ending mid-word; looked at in Chromium at 390 px. Stars on every row (Dec 29): live and finished games drawn with the real games and stars of Dec 28 for the pick, then by the final code at 390 and 320 px; a test fails if a row lacks either team's stars. One mark (Dec 28): a 12-game night with 5 orange balls drawn by the real code at 390 and 320 px, before and during games; every ball tapped twice in the same spot, nothing moved and each second tap undid the first. A first-time reader (AI) found the marked games fastest with the ball, but took it for a label rather than a button. Before tip (Dec 28): how many games are worth watching, drawn with that day's real picks and stars at 390 and 320 px. Today's 12 games of Dec 27 drawn by the real code at 390 and 320 px, with the saved stars and margins. Every thumb tapped twice in the same spot, before, during and after games: nothing moved, each second tap undid the first. Four first-time readers (AI) shown it cold named who marked which game and how. During games (Dec 28): drawn by the real code with that night's real scores, stars and margins at 390 and 320 px, nothing cut off, no tap moved anything. The unexpected rule was tried on all 467 games of the season: 9% of games called after a quarter, 18% at half, 29% late, 25% of finals; an upset called at half or later came true 68% of the time. Code review, Dec 28: a visitor’s Watch list followed Daston’s and Deanna’s thumbs, which showed where they had tapped; it now comes from our picks alone (test in gamenow-test).",
    "estimates": [{"what": "How good a game must be to count as worth watching (50 points) is set by hand", "since": "2026-12-28"}, {"what": "What counts as unexpected in a live game, and which games on now are worth offering, are our own rules, set by hand", "since": "2026-12-28"}],
    "next": "Look at it on the live site through a whole night, and see whether games change groups too often.",
    "files": ["src/rows.ts", "src/live.ts", "src/watch.ts", "src/gamelist.ts",
@@ -1429,7 +1526,7 @@
     "scripts/pairs-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line.",
+   "proof": "Dec 29: the job's own code read all 1,690 regular-season games of 2025-26 and 2026-27; all 30 teams have a pair, and Luka and Reaves come out like the mocks, which came from separate code. Thinking Basketball's Reaves number (20 to 30 points without Luka) agrees with ours (20 to 31). Dec 30, drawn at 390 px: every number in the pair table is one size, and the rank table's headings share a line. The note on top is one line with an i.",
    "estimates": [
     {
      "what": "Where the team would rank in each of the four cases is pulled toward what teams usually do with both, one or neither star on. Defense is the rougher end. The other numbers are counted, not estimated",
@@ -1578,7 +1675,7 @@
     "scripts/rim-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count. Dec 30, drawn at 390 px: a two-line name has air above and below.",
+   "proof": "Dec 29: tested on 4,145 games which numbers repeat from season to season; one game’s counts agree with an independent count. Dec 30, drawn at 390 px: a two-line name has air above and below. The notes on the list and on a center's page are one line with an i, and All centers is a row.",
    "estimates": [],
    "next": "Compare the saved list with the 37 centers of scripts/fixtures/rim-dec28.csv once every game has been read.",
    "daston": [
@@ -1616,7 +1713,7 @@
     "scripts/pairs-test.ts"
    ],
    "bar": 1,
-   "proof": "Dec 29: the rules ran on all 138 real pairs and 256 regulars; the five stories and the table's first 30 rows were read by eye. Dec 29 (polish review): the gray line under a name says the teammate's short name (without Luka), because two full names folded to three lines at 390 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain. Dec 30: Off. load in place of Shots, luck bar measured on 634 men and teammates (95% go the same way in the other half of games).",
+   "proof": "Dec 29: the rules ran on all 138 real pairs and 256 regulars; the five stories and the table's first 30 rows were read by eye. Dec 29 (polish review): the gray line under a name says the teammate's short name (without Luka), because two full names folded to three lines at 390 px. Dec 30: both numbers of a line are on the color of their place in the league, on real numbers, drawn at 390 and 320 px; a list saved before still shows, plain. Dec 30: Off. load in place of Shots, luck bar measured on 634 men and teammates (95% go the same way in the other half of games). Dec 30: the note over the table is one line with an i.",
    "estimates": [],
    "next": "Read the lead story after a week of games: does it still teach something, or has it stopped changing?",
    "daston": [
