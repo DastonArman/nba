@@ -68,6 +68,7 @@ import { pregameTick } from "./pregame";
 import { nowTick } from "./teamsnow";
 import { titleTick } from "./titleodds";
 import { awardPage, awardTick, saveAwards } from "./awards";
+import { teamsTick } from "./awardteams";
 import { trialTick } from "./playersfirst";
 import { nextTick, seasonTick } from "./nextgame";
 import { weekTick } from "./week";
@@ -409,6 +410,7 @@ async function scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContex
     ctx.waitUntil(nowTick(env).catch(caught("cron nowTick")));
     ctx.waitUntil(titleTick(env).catch(caught("cron titleTick")));
     ctx.waitUntil(awardTick(env).catch(caught("cron awardTick")));
+    ctx.waitUntil(teamsTick(env).catch(caught("cron teamsTick")));
     ctx.waitUntil(trialTick(env).catch(caught("cron trialTick")));
     ctx.waitUntil(bestTick(env).catch(caught("cron bestTick")));
     ctx.waitUntil(faceTick(env).catch(caught("cron faceTick")));

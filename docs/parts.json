@@ -1090,6 +1090,49 @@
    "proof": "Dec 29: run on the real database, 478 games in about a second. On the 12 games of Dec 27, given the men who really played, it picked the same favorite as today's margin in 11, 2 points apart on average. Dec 30: all 9 games of the first full night were saved before tip and have a closing line, 11 games counted in all."
   },
   {
+   "id": "award-teams",
+   "name": "All-NBA and All-Star chances",
+   "kind": "page",
+   "state": "not checked",
+   "checked": "2026-12-31",
+   "bar": 1,
+   "estimates": [
+    {
+     "what": "Every chance is our own estimate, from numbers, team wins and the chance of 65 games. On five past seasons at this date: said 64%, 64% came true (All-NBA); said 64%, 68% (All-Stars)",
+     "since": "2026-12-31",
+     "ends": "When the teams are named"
+    },
+    {
+     "what": "The first five in the fan vote get half of what they lack; tested neither better nor worse",
+     "since": "2026-12-31",
+     "ends": "All-Star starters named, late January"
+    }
+   ],
+   "daston": [
+    {
+     "day": "2026-12-30",
+     "words": "we are missing odds for all star and all nba teams first second and third (accounting for probability of being eligible for those awards in the end). Maybe we show odds of 1st, 2nd+ team, 3rd+ team (cumulative running total increasing, if you get what I mean)",
+     "about": "the ask"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "2 Teams, then table (card)",
+     "about": "the look, over one table and bars"
+    }
+   ],
+   "next": "Type in the second fan count (Jan 12) and the starters. No graph over time yet: days are not kept. Say what happens to the pages once the real teams are named.",
+   "alarm": "cron teamsTick in the error log",
+   "files": [
+    "src/awardteams.ts"
+   ],
+   "pages": [
+    "/award"
+   ],
+   "tests": [
+    "scripts/awardteams-test.ts"
+   ]
+  },
+  {
    "id": "award-odds",
    "name": "Season awards: who is favored and how it moved",
    "kind": "page",
