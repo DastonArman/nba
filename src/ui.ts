@@ -79,14 +79,15 @@ export const teamDot = (color: string) => `<i class="t" style="background:${esc(
 
 /** The bar at the bottom of every page: four places. The brief lives in News, past questions in Ask. Stats is where you go with a team, a player or the league already in mind (his words, Dec 28 2026: "its own tab", so "Games tab can then stay about games"; the name is his pick, Dec 29). A new page gets a tab only when it earns one. */
 /** The bottom bar's icons (his pick "1. Bolder icons", Dec 31 2026, after "The size of the bottom bar and the icons in the bottom bar seem sub standard"):
- *  each tab holds an outline and a filled one, and the open tab shows the filled one, so the page swap in src/app.ts only has to move the class. */
+ *  each tab holds an outline and a filled one, and the open tab shows the filled one, so the page swap in src/app.ts only has to move the class.
+ *  Games is a basketball (his pick "1. Ball" the same day, over a hoop, a scoreboard and the court it was: "The games icon could be improved tho"), black or gray and never Lion's orange. */
 const two = (line: string, full: string) => {
   const svg = (k: string, inner: string, fill: string) => `<svg class="${k}" viewBox="0 0 24 24" width="26" height="26" fill="${fill}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
   return svg("to", line, "none") + svg("tf", full, "currentColor");
 };
 const BUBBLE = '<path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L5 19.5l1-3.3C4.5 14.900 3.5 13.100 3.5 11c0-3.900 3.800-7 8.500-7z"/>';
 const TAB = {
-  games: two('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.600"/>', '<rect x="2" y="4" width="20" height="16" rx="4" stroke="none"/><path d="M12 4v16" stroke="#fff" stroke-width="1.800"/><circle cx="12" cy="12" r="2.800" fill="none" stroke="#fff" stroke-width="1.800"/>'),
+  games: two('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 3 3 9.8 0 12.800M18.400 5.6c-3 3-3 9.8 0 12.800" stroke-width="1.600"/>', '<circle cx="12" cy="12" r="10" stroke="none"/><path d="M2 12h20M12 2v20M5.300 5.300c3.200 3.200 3.200 10.200 0 13.400M18.700 5.300c-3.200 3.200-3.200 10.200 0 13.400" stroke="#fff" stroke-width="1.6" fill="none"/>'),
   news: two('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/>', '<path stroke="none" fill-rule="evenodd" d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zm1 5a1 1 0 0 0 0 2h8a1 1 0 0 0 0-2zm0 4a1 1 0 0 0 0 2h8a1 1 0 0 0 0-2zm0 4a1 1 0 0 0 0 2h4a1 1 0 0 0 0-2z"/>'),
   stats: two('<path d="M3.500 20v-7.500H9V4.500h6v5h5.500V20z"/><path d="M9 12.500V20M15 9.500V20"/>', '<path d="M3.500 20v-7.500H9V4.500h6v5h5.500V20z"/><path d="M9 12.500V20.500M15 9.500V20.500" stroke="#fff" stroke-width="1.400" stroke-linecap="butt"/>'),
   ask: two(BUBBLE, BUBBLE),
