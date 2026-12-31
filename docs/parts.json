@@ -1,5 +1,5 @@
 {
- "bar": 1,
+ "bar": 2,
  "parts": [
   {
    "id": "alerts",
@@ -1167,15 +1167,22 @@
   },
   {
    "id": "page-checks",
-   "name": "Checks that catch a broken page before he does: taps, moves, overlaps and pictures on every pull request, also in Safari's engine",
+   "name": "Checks that catch a broken page before he does: taps, moves, overlaps, sloppy spots and pictures on every pull request, also in Safari's engine",
    "kind": "safety",
    "state": "meets",
-   "checked": "2026-12-29",
-   "bar": 1,
-   "daston": [{"day": "2026-12-29", "words": "All four (card)", "about": "Safari's engine and the tap checks on every change, pictures of the pages compared, phone errors to the alarm emails"}],
-   "proof": "Each check proves on every run that it can fail (a list that jumps, an overlap, a line that changed color, a page that grew). A 1 px shift and a slightly darker line planted in two pages were both found, and nothing on the other 28.",
-   "next": "Safari's engine on GitHub's machine is not an iPhone: finger drags, the space behind the clock and the home screen are still only tried in Chromium. When his recording shows a break the checks passed, add the check that would have caught it.",
-   "files": ["scripts/page-checks.mjs", "scripts/pictures.mjs", "scripts/draw-pages.mjs", "scripts/pages-server.mjs", "scripts/browser.mjs", "scripts/tap-check.mjs", "scripts/layout-check.mjs", "scripts/app-check.mjs", ".github/workflows/pages.yml"]
+   "checked": "2026-12-31",
+   "bar": 2,
+   "daston": [{"day": "2026-12-29", "words": "All four (card)", "about": "Safari's engine and the tap checks on every change, pictures of the pages compared, phone errors to the alarm emails"},
+    {
+     "day": "2026-12-31",
+     "words": "Can you be finding these sorts of things yourself without me having to show you each time? Deep research this more",
+     "about": "design flaws: who is on which team, a missing face, a cramped line of text"
+    }],
+   "proof": "Each check proves on every run that it can fail (a list that jumps, an overlap, a line that changed color, a page that grew). A 1 px shift and a slightly darker line planted in two pages were both found, and nothing on the other 28. look-check catches each of 14 known flaws and leaves the good twin beside each alone; on the 104 drawn pages it found his cramped End line by itself.",
+   "next": "Safari's engine on GitHub's machine is not an iPhone: finger drags, the space behind the clock and the home screen are still only tried in Chromium. When his recording shows a break the checks passed, add the check that would have caught it. look-check measures the real site only as a visitor sees it, not signed in. Its WAITING list should be empty.",
+   "files": ["scripts/page-checks.mjs", "scripts/pictures.mjs", "scripts/draw-pages.mjs", "scripts/pages-server.mjs", "scripts/browser.mjs", "scripts/tap-check.mjs", "scripts/layout-check.mjs",
+    "scripts/look-check.mjs", "scripts/app-check.mjs", ".github/workflows/pages.yml",
+    ".github/workflows/look.yml"]
   },
   {
    "id": "test-rigs",

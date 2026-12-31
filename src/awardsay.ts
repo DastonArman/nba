@@ -28,7 +28,7 @@ export function headline(r: Race): string {
   if (s === "decided") return `${A} has ${it} almost locked up`;
   if (s === "away") return `${A} is running away with ${it}`;
   if (s === "level") return `${A} and ${N(b)} are neck and neck for ${it}`;
-  if (s === "open") return `${it} is wide open, and ${A} leads`;
+  if (s === "open") return `Wide open, with ${A} ahead`; // the page's title already names the award;
   if (s === "race") { const near = r.men.filter((m) => (m.now ?? 0) >= 0.1).length; return near === 2 ? `${A} leads ${N(b)} for ${it}` : COUNT[near] ? `${A} leads a ${COUNT[near]}-way race for ${it}` : `${A} leads the race for ${it}`; }
   if (a.pts.some(([, v]) => v <= 0.05)) return `${A} came from nowhere to lead ${it}`;
   // two weeks or more ago, on the last day there is: how far ahead of everyone else he was then

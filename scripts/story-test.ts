@@ -54,7 +54,7 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
   // page
   const story = finish(good, [], notes, r)!, html = renderGame(r, "", story);
   ok(/How it was won/.test(html) && /Who made the difference/.test(html) && html.indexOf("Utah Jazz</h3>") < html.indexOf("New York Knicks</h3>") && /class="gaps"/.test(html) && /opacity="\.09"/.test(html), "the page holds every part, winner first");
-  ok(!/Why Utah won/.test(html) && /Why Utah won/.test(renderGame(r)), "without an explanation the page keeps its automatic reasons");
+  ok(!/Why the Jazz won/.test(html) && /Why the Jazz won/.test(renderGame(r)), "without an explanation the page keeps its automatic reasons");
   ok(renderGame(r) === renderGame(r, "", null), "nothing else changes");
   const evil = copy(story); evil.verdict = "<img src=x>"; evil.reasons[0].text = "<script>1</script>"; ok(!/<img src=x|<script>1/.test(renderGame(r, "", evil)), "words are escaped");
   // storage
@@ -77,7 +77,7 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)), broke = (f: (d: Draf
     ok(one("shooting", `Scored ${m.pts} on ${m.fgm}-of-${m.fga} shooting.`) !== `${m.fgm} of ${m.fga}`, "nor when the line writes it with hyphens (McDaniels, Dec 28 2026)");
     ok(rankWords("Boston ranks 8 of 30 in rebounds and 1 of 30 in threes. Tatum made 8 of 30 shots. It ranks 3rd of 30.") === "Boston ranks 8th of 30 in rebounds and 1st of 30 in threes. Tatum made 8 of 30 shots. It ranks 3rd of 30.", "a rank reads as a rank, and shots stay shots"); }
   { set("game_story", "preview"); const get = async (p: Promise<Response>) => (await p).text(), [shut, peek, night, list] = await Promise.all([get(gamePage(env, r.id)), get(gamePage(env, r.id, { peek: true })), get(nightPage(env, r.night, true)), lastNight(env, "2026-12-25", true)]);
-    ok(!/How it was won/.test(shut) && /Why Utah won/.test(shut) && /How it was won/.test(peek) && peek.includes(`/api/live/game/${r.id}?story=1`), "the real page shows it in preview only when asked, and keeps asking on refresh");
+    ok(!/How it was won/.test(shut) && /Why the Jazz won/.test(shut) && /How it was won/.test(peek) && peek.includes(`/api/live/game/${r.id}?story=1`), "the real page shows it in preview only when asked, and keeps asking on refresh");
     ok(night.includes(`/game/${r.id}?story=1`) && /<b>Jazz<\/b><strong>127</.test(night) && /class="gl"/.test(night) && /Wed, Dec 23/.test(list) && (await lastNight(env, "2026-12-25")) === "", "the night's page and the list under tonight's games"); set("game_story", "on"); }
   await buildStory(env, r.id, now, { notes, ask: async () => { throw Object.assign(new Error("x"), { usd: 0.02 }); } }); ok(row().status === "ok" && row().story && Math.abs(row().usd - 0.033) < 1e-9, "a failed rewrite keeps the story and counts its cost");
   db.prepare("UPDATE game_stories SET usd = ?").run(STORY_CAP_USD); let paid = 0; ok(!(await buildStory(env, r.id, now, { notes, ask: async () => { paid++; return { data: good, usd: 0.01 }; } })) && !paid, "the monthly cap stops every call");

@@ -25,7 +25,7 @@
 
 **"Done" and "done for now" are Daston's words, never a state you set.** They go in `daston`, quoted, with the day and what they were about. Mark such an entry `"done": true`. Never edit or delete an entry there; add a newer one. A part they called done comes back on the list when its code changes or after 60 days, for a look, not a downgrade.
 
-## The minimum (version 1, Dec 27 2026)
+## The minimum (version 2, Dec 31 2026)
 
 **Every part**
 - E1. Every number, name and quote is real, and the same fact reads the same everywhere (CLAUDE.md, "One home for each fact").
@@ -35,6 +35,7 @@
 
 **A page**
 - P1. At 390 px wide nothing is cut off, overlaps, scrolls sideways or breaks inside a word. `node scripts/layout-check.mjs <page>` finds overlapping and runaway text at 320 and 390 px.
+- P1c. Nothing looks sloppy though nothing overlaps: two facts that read as one, a word alone on the last line, neighbors out of line, two teams laid out differently, straight quotes, dashes, all capitals, gray too faint. `node scripts/look-check.mjs <page>` measures it on every pull request, and on the real site every morning. What code can't judge is in `docs/look.md`: a fresh reader is asked "what is wrong here?" before Daston gets any mock, picture or card (his ask, Dec 31 2026: "Can you be finding these sorts of things yourself without me having to show you each time?").
 - P1b. A tap never moves the button or what is above it, and an on/off button moves nothing at all, so a second tap in the same spot always undoes the first (Daston, Dec 27 2026: "i hate that kind of jankiness"). One exception, his pick (Dec 30 2026): the ball of a game on home carries the game to its group; the second tap in the same spot still undoes it. Give anything that appears after a tap its space from the start. `npm run check:taps` taps every button on the main pages at both widths; every pull request runs it, in Safari's engine too.
 - P2. A friend opening it for the first time understands it: a fan's words, no internal terms, no raw times or codes.
 - P3. It has the site's look, "The line" (his pick, Dec 27 2026): white, one typeface (Wix Madefor Display), text in one of seven sizes from 14 px up (`TEXT_SIZES` in `src/ui.ts`), one look for a switch (the gray pill), no boxes inside boxes. A team's color means only that team, soft gray behind a word or two only our own judgment, red only something broken. The rest of what makes it ours is in `docs/brand.md`. The home team is on the bottom wherever two teams are stacked, on the right wherever they sit side by side, and below the middle of every lead and win chance graph. Explanations open in the slide-up card (`opens` in `src/ui.ts`). Anything to tap is at least 44 px tall.
@@ -65,6 +66,7 @@
 | Version | Day | What changed |
 | --- | --- | --- |
 | 1 | Dec 27 2026 | First version, from Daston's own rules in the project notes and the CLAUDE.md rules |
+| 2 | Dec 31 2026 | P1c, after Daston found three flaws in one evening that every check had passed |
 
 ## The regular pass
 

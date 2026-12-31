@@ -173,7 +173,7 @@ export function rankedChart(question: string, plan: Plan, answer: string, people
   const who = rankedIn(answer, people.players.map((p) => p[1])); if (!who || who.length > 12) return null;
   const has = new Map(people.best.map((b) => [b.name, b.epm[0]])), none = who.filter((w) => !has.has(w)), pts = who.filter((w) => has.has(w)).map((w) => ({ x: w, y: has.get(w)!, hi: true })).sort((a, b) => b.y - a.y);
   if (pts.length < 3 || none.length > 1) return null;
-  return { form: "rows", under: true, title: "Their EPM: points added per 100 possessions", pts, unit: "", dec: 1, note: `${none.length ? `${none[0]} has played too few minutes this season. ` : ""}EPM is one way to rate players, so its order can differ from the answer's.`, source: "Dunks & Threes", as_of: people.asOf };
+  return { form: "rows", under: true, title: "Their EPM: points added per 100 possessions", pts, unit: "", dec: 1, note: `${none.length ? `${none[0]} has played too few minutes this season. ` : ""}EPM is one way to rate players, so its order can differ from the answer’s.`, source: "Dunks & Threes", as_of: people.asOf };
 }
 const ordinal = (i: number) => `${i}${i % 100 > 10 && i % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][i % 10] ?? "th"}`;
 
