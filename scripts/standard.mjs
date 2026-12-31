@@ -22,7 +22,7 @@ const looks = (text) => { const n = named(text); return n === "all" || [...n].so
 const words = (s) => (s ?? "").split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).length;
 
 export function form(ids = lines().filter((l) => l.id[0] === "B")) {
-  return `Looks different: page, page\nRead cold: what the fresh reader found, and what was fixed\nExceptions: none\n\nOnly for a new page:\nJob: what it is for, in one sentence\n${ids.map((l) => `${l.id}: ${l.text.match(/\*\*(.+?)\*\*/)?.[1] ?? ""} (replace with the words on the page that meet it)`).join("\n")}`;
+  return `Looks different: page, page\nRead cold: what the fresh reader found, and what was fixed\nExceptions: none\n\nOnly for a new page:\nJob: what it is for, in one sentence\nWay in and on: where people come from, and where they go next\n${ids.map((l) => `${l.id}: ${l.text.match(/\*\*(.+?)\*\*/)?.[1] ?? ""} (replace with the words on the page that meet it)`).join("\n")}`;
 }
 /** What a pull request still has to say. `fresh` = addresses the site didn't have before. */
 export function missing(text, fresh, rec, all = lines()) {
@@ -32,6 +32,7 @@ export function missing(text, fresh, rec, all = lines()) {
   else if (!/^none\b/i.test(ex)) { const got = [...new Set(ex.match(/\b[A-Z]\d+\b/g) ?? [])]; if (!got.length) out.push(`"Exceptions: ${ex.slice(0, 60)}" names no line of the guide.`); for (const id of got) if (!ids.has(id)) out.push(`Exceptions: there is no line ${id}.`); else if (!rec.parts.some((p) => p.exceptions?.some((e) => e.line === id))) out.push(`Exceptions: ${id} is in no row of docs/parts.json yet ("exceptions": line, why, whose, day).`); }
   if (fresh.length) {
     if (words(said(text, "Job")) < 4) out.push(`"Job:" what ${fresh.join(", ")} is for, in one sentence.`);
+    if (words(said(text, "Way in and on")) < 4) out.push('"Way in and on:" where people come from to get here, and where they can go next.');
     for (const l of all) if (l.id[0] === "B") { const a = said(text, l.id); if (words(a) < 3 || /replace with the words/.test(a)) out.push(`"${l.id}:" ${l.text.match(/\*\*(.+?)\*\*/)?.[1] ?? ""} The words on the page that meet it.`); }
   }
   return out;
@@ -51,12 +52,12 @@ export function problems(rec, all = lines()) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cmd = process.argv[2], rec = JSON.parse(read("docs/parts.json"));
   if (cmd === "check") {
-    const l = problems(rec), all = lines(), full = `Looks different: all\nRead cold: two readers found a cut name, fixed\nExceptions: none\nJob: who has to be beaten for MVP\n${all.filter((x) => x.id[0] === "B").map((x) => `**${x.id}:** opens with a sentence`).join("\n")}`;
+    const l = problems(rec), all = lines(), full = `Looks different: all\nRead cold: two readers found a cut name, fixed\nExceptions: none\nJob: who has to be beaten for MVP\nWay in and on: any name opens it, on to his team\n${all.filter((x) => x.id[0] === "B").map((x) => `**${x.id}:** opens with a sentence`).join("\n")}`;
     // it has to be able to fail, and to let good work through
     const has = (t, fresh = []) => missing(t, fresh, { parts: [{ exceptions: [{ line: "B1" }] }] }).length, tell = [
       ["a change nobody sees passes", !has("Fixes a job")], ["`Looks different: none` passes", !has("Looks different: none")], ["a full text passes for a new page", !has(full, ["/new"])],
       ["a changed page nobody read is stopped", has("Looks different: home") === 2], ["an empty line is stopped", has("Looks different: home\nRead cold:\nExceptions: none") === 1], ["a hidden comment doesn't count", has("Looks different: home\n<!-- Read cold: it was all read and fine -->\nExceptions: none") === 1],
-      ["a new page without a job is stopped", has(full.replace(/Job.*\n/, ""), ["/new"]) === 1], ["the unfilled form is stopped", has(form(), ["/new"]) >= 10], ["an exception to no real line is stopped", has("Looks different: home\nRead cold: read it and found nothing\nExceptions: B99, because") === 1],
+      ["a new page without a job is stopped", has(full.replace(/Job.*\n/, ""), ["/new"]) === 1], ["a new page nobody can reach is stopped", has(full.replace(/Way.*\n/, ""), ["/new"]) === 1], ["the unfilled form is stopped", has(form(), ["/new"]) >= 10], ["an exception to no real line is stopped", has("Looks different: home\nRead cold: read it and found nothing\nExceptions: B99, because") === 1],
       ["an exception not written down is stopped", has("Looks different: home\nRead cold: read it and found nothing\nExceptions: B2, a long text") === 1], ["one that is written down passes", !has("Looks different: home\nRead cold: read it and found nothing\nExceptions: B1, a table to look things up")],
       ["a made-up line in the parts list is found", problems({ parts: [{ id: "x", misses: ["B99: no"], exceptions: [{ line: "B1" }] }] }).length === 2],
     ];

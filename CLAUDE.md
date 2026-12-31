@@ -4,7 +4,7 @@ Three Workers: `src/` is `nba-kb` (the site; merging to `main` deploys it), `sta
 
 ## The standard, read first
 
-Before drawing, building or wording anything someone sees, read `docs/standard.md` (Daston, Dec 31 2026: a guide to "enforce standards like this across all new features we add always"). The first line of it: "not just show numbers, but like do the analysis for them and give them the insight from it". Hold a mock up against it before he sees it, and a page before it goes live: when a page looks different, the pull request's text needs `Read cold:` and `Exceptions:`, a new page also `Job:` and a line for each base principle (`node scripts/standard.mjs form`), or the check `standard` is red. An exception is fine on purpose, written in the part's row. When he corrects how something reads or looks, sharpen the guide's line in the same change.
+Before drawing, building or wording anything someone sees, read `docs/standard.md` (Daston, Dec 31 2026: a guide to "enforce standards like this across all new features we add always"). The first line of it: "not just show numbers, but like do the analysis for them and give them the insight from it". Hold a mock up against it before he sees it, and a page before it goes live: when a page looks different, the pull request's text needs `Read cold:` and `Exceptions:`, a new page also `Job:`, `Way in and on:` and a line for each base principle (`node scripts/standard.mjs form`), or the check `standard` is red. An exception is fine on purpose, written in the part's row. When he corrects how something reads or looks, sharpen the guide's line in the same change.
 
 ## One home for each fact
 

@@ -12,13 +12,13 @@ At the end of each line: **(script)** = code checks it on every pull request. **
 
 - B1. **Do the analysis.** "Not just show numbers, but like do the analysis for them and give them the insight from it." The first thing under the title is a sentence that says what it means. The numbers come after it, as the proof. One big number may stand beside the sentence, never instead of it. (reader)
 - B2. **Tell the story fast, with some structure.** "You're getting the story kind of rather quickly", "in a semi-structured way", never "a bunch of gobbledygook text". One headline, then one to three notable things of a line or two each, then the detail for whoever wants it. (reader)
-- B3. **One story from top to bottom.** "Someone's going to read it top to bottom." The parts "build on each other" and never contradict: what the top claims, the parts below show, with the data that bears on it. If experts praise a coach's defense and the page then shows #26, say why both are true. If they call him one of the best, don't go on to show only his bench minutes. The most important thing comes first, not the quirk that was easiest to measure, and the notable things aren't all about one topic. (reader)
+- B3. **One story from top to bottom.** "Someone's going to read it top to bottom." The parts "build on each other" and never contradict: what the top claims, the parts below show, with the data that bears on it. If experts praise a coach's defense and the page then shows #26, say why both are true. If they call him one of the best, don't go on to show only his bench minutes. The most important thing comes first, not the quirk that was easiest to measure, and the notable things aren't all about one topic. Picking section by section is fine, but after the last pick look at the whole page once more, top to bottom: it isn't done "after 1 or 2 decisions on each section". (reader)
 - B4. **Sound like Daston at work.** "How a data scientist like me at work would say." A verdict, the reason, and how sure we are. Say it only if it is bigger than luck. Never "because" where we only know "when". No hot, cold or due. When it is truly mixed, say so. (both)
 - B5. **One job.** "Think about the JTBD of any page and try to make it the simplest thing that achieves that job." Write the job in one sentence before drawing. What doesn't serve it goes. (reader)
 - B6. **No homework.** "How do I know, is that a lot or a little?" Every number says what it counts, and how it compares: a rank out of 30, a normal value, or a word. "20 out of 30 challenges, like no one knows what the hell that means." Never two numbers to subtract. A plain stat fans know (28 points) needs nothing more. (reader)
 - B7. **A first-time friend gets it cold.** Words fans already use, never a label we made up. A real stat keeps its name (EPM, TS%) and a tap says what it means. (reader)
 - B8. **Right for this second.** "What makes sense at that exact second that you're opening it up": before games, during, right after, the next morning. A day ends at 6 AM in New York. Old text gets updated, never a note that it is old. (reader)
-- B9. **One app.** "All elements of our site" are "aware of each other and in sync, not in isolation ever." Same fact, same number, same name, same look everywhere. Look at what he picked elsewhere first, and after a pick say where else it fits. (both)
+- B9. **One app.** "I always want the whole app to feel like a cohesive idea." All its parts are "aware of each other and in sync, not in isolation ever": same fact, same number, same name, same look everywhere. Say where people arrive from and where they go next: you see a coach's name, you tap it, you are on his page, and from there the next thing makes sense. Look at what he picked elsewhere first, and after a pick say where else it fits. (both)
 - B10. **Quiet.** "Just write once." A fact, label or explanation is on a screen once. Nothing repeats on every row that a tap could show. "Don't add visuals for no reason": a picture or chart stays only if it says something the words don't. No bragging with counts. (reader)
 - B11. **True, and the experts are asked first.** Real data only, an estimate says it is one, and a gap is said plainly. Before judging a player, team or coach, look up what his top-rated experts look at. Numbers alone aren't enough. (both)
 
@@ -29,7 +29,7 @@ At the end of each line: **(script)** = code checks it on every pull request. **
 - P3. It is built from the site's shared pieces and follows `docs/brand.md`. Home team on the bottom, on the right, below the middle. Anything to tap is at least 44 px tall. (both)
 - P4. Empty, waiting, failed and not-found states say what is going on and what to do next. (reader)
 - P5. Nobody waits for something that could have been prepared, and nothing is slowed down for show. (both)
-- P6. A player's name or face opens his page. Most numbers explain themselves on a tap. (both)
+- P6. A name or face opens that person's page: a player, a coach, a team. Most numbers explain themselves on a tap. (both)
 - P7. Long lists load as you scroll, never a "show more" button. (reader)
 - P8. No dashes in our sentences. Scores like 99-115 are fine. (script)
 - P9. Every game row shows both teams' stars, and who is out. (both)
@@ -88,9 +88,10 @@ A script can prove a page was held up against the guide, not that the judgment w
     Read cold: what the fresh reader found, and what was fixed
     Exceptions: none
 
-and for a page that is new, also its job and one line for each base principle, with the words on the page that meet it:
+and for a page that is new, also its job, how people get there and where they go next, and one line for each base principle, with the words on the page that meet it:
 
     Job: who someone has to beat to win MVP, in five seconds
+    Way in and on: from any name, a tile on Stats; on to his team and the award race
     B1: opens with "Wemby is running away with MVP"
     B2: ...
 
