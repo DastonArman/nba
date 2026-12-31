@@ -45,6 +45,7 @@ import { BREAKS_CSS, howOf, matchup, readBreaks, type GameHow, type SeasonBreaks
 import { HURT_CARD_CSS, hurtTap, type HurtTap } from "./hurtcard";
 import { heroColors } from "./playerart";
 import { hurtOn } from "./hurtlist";
+import { readStyles } from "./stylespage";
 import { gameGroups, injuryNote, lit, LIST_CSS, LIST_JS, DUO_CSS, MARK_CSS, tipShort } from "./gamelist";
 import { isOurs, outlooks, seenNow, todaysPicks, type Today } from "./picks";
 import { ASK_BOX_CSS, ASK_BOX_JS, boxFor } from "./gameask";
@@ -673,7 +674,7 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
   // Everything else at once, because each wait after another is time on the page he tapped from (2.5 seconds for Celtics at Bulls, Dec 30 2026). A game with a saved margin is on today's list, so the scoreboard isn't asked first.
   const saved = readMargin(env.DB, id).catch(caught("chance to win")), fetcher = opts.fetcher ?? fetch;
   const absent = readNow(env, now).catch(caught("game page absences")); const pairs = readPairs(env, now).catch(caught("game page pairs"));
-  const places = seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), tired = readTired(env.DB, id).catch(caught("game page rest")), stars0 = todaysStars(env, now).catch(caught("game page stars")), people0 = readPeople(env, now).catch(caught("game page people")), faces = asks.then((a) => pidsFor(env, a)).catch(caught("game page faces"));
+  const places = seasonPlaces(env, seasonOf(now)).catch(caught("game page places")), tired = readTired(env.DB, id).catch(caught("game page rest")), stars0 = todaysStars(env, now).catch(caught("game page stars")), people0 = readPeople(env, now).catch(caught("game page people")), styles0 = readStyles(env, now).catch(caught("game page styles")), faces = asks.then((a) => pidsFor(env, a)).catch(caught("game page faces"));
   if ((await saved) == null && !(await onBoard(id, fetcher, now))) return { html: NOT_TONIGHT };
   try {
     const g = await loadGame(env, id, fetcher, now);
@@ -688,8 +689,8 @@ async function gameView(env: Env, id: string, opts: GameOpts): Promise<{ html: s
     } else if (st?.status === "failed" && g.state !== "post") note = `<div class="src">Pregame read failed to build; live stats are unaffected.</div>`;
     if (before) {
       const p = has ? readParts(has, g, opts.visitor, costs, !!plan, hurt) : null;
-      const [seats, margin, b2b, stars, people, pids, both, out] = await Promise.all([places, saved, tired, stars0, people0, faces, menFor(env, [g.away.id, g.home.id], seasonOf(now)).catch(caught("game page men")), p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
-      const game = beforeTip(g, { margin: margin ?? null, b2b: b2b ?? null, asks: (await asks) ?? null, pids: pids ?? {}, stars: stars?.teams ?? null, best: people?.best ?? [], now: teams ?? null, men: both ?? null, tap: hurt, said: /^.+?[.!?](?=\s+[A-Z]|$)/s.exec(p?.verdict ?? "")?.[0] }, `${p?.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${plan}${p?.watch ?? ""}${p?.foot ?? ""}`);
+      const [seats, margin, b2b, stars, people, pids, both, styles, out] = await Promise.all([places, saved, tired, stars0, people0, faces, menFor(env, [g.away.id, g.home.id], seasonOf(now)).catch(caught("game page men")), styles0, p ? p.out : whosOut(env, g, now, costs, hurt).catch((e) => { console.warn("who's out:", e); return ""; })]);
+      const game = beforeTip(g, { margin: margin ?? null, b2b: b2b ?? null, asks: (await asks) ?? null, pids: pids ?? {}, stars: stars?.teams ?? null, best: people?.best ?? [], now: teams ?? null, men: both ?? null, styles: styles ?? null, tap: hurt, said: /^.+?[.!?](?=\s+[A-Z]|$)/s.exec(p?.verdict ?? "")?.[0] }, `${p?.verdict ? `<p class="pv">${esc(p.verdict)}</p>` : ""}${plan}${p?.watch ?? ""}${p?.foot ?? ""}`);
       return { g, html: renderGame(g, { game, teams: placeSheet(g, seats ?? null) + (p?.season ?? "") + matchup(g, (await breaks) ?? null), players: out + (p?.players ?? "") }) };
     }
     return { g, html: renderGame(g, has ? renderRead(has, g, opts.visitor, undefined, !!plan, hurt) : "", null, await boxFor(env, g, opts.fetcher ?? fetch, now), null, plan + (note === WRITING ? `<div class="src">${WRITING}</div>` : note), (await norms) ?? null, await men(g), (await looked)?.get(id)?.margin) };

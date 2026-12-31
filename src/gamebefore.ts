@@ -21,6 +21,7 @@ import { goFace, manOf, pageButtons } from "./nametap";
 import { shortNames } from "./shortnames";
 import { playingOf, type Playing, type Star } from "./stars";
 import type { Best } from "./statspage";
+import { clashes, type Clash, type Habit, type Styles } from "./styles";
 import type { Absent, TeamNow, TeamsNow } from "./teamsnow";
 import { esc, opens, typo } from "./ui";
 import { chanceCard, chanceOf } from "./winchance";
@@ -29,7 +30,7 @@ type S = "away" | "home";
 const SIDES = ["away", "home"] as const, other = (s: S): S => (s === "home" ? "away" : "home");
 export interface Tonight {
   /** saved before tip, home minus away; never printed */ margin: number | null; /** each played last night */ b2b: Record<S, boolean> | null; asks: Ask[] | null; /** players.player_id by ESPN id, for the men in the questions */ pids: Record<string, number>;
-  /** by ESPN team id */ stars: Record<string, Star[]> | null; /** for a team without stars: its best by EPM */ best: Best[]; now: TeamsNow | null; tap?: HurtTap; /** the start of the written read, for the weeks before a chance is shown */ said?: string; /** both teams' men by ESPN team id, for the faces beside a team's reason */ men?: Record<string, TeamMan[]> | null;
+  /** by ESPN team id */ stars: Record<string, Star[]> | null; /** for a team without stars: its best by EPM */ best: Best[]; now: TeamsNow | null; tap?: HurtTap; /** the start of the written read, for the weeks before a chance is shown */ said?: string; /** how all 30 teams play (src/styles.ts) */ styles?: Styles | null; /** both teams' men by ESPN team id, for the faces beside a team's reason */ men?: Record<string, TeamMan[]> | null;
 }
 type G = Pick<LiveGame, "home" | "away" | "state" | "period" | "clock" | "players" | "teams">;
 
@@ -185,6 +186,17 @@ export function behind(r: Reason, g: Pick<G, S>, t: Tonight, was: Set<string> = 
   return { pids: [x, y].flatMap((q) => (q ? [q.m.pid] : [])), alone, why: counted ? `${next ? "Most" : "Among the most"} ${COUNTS[counted]} a game for the ${nick(g[s])}: ${one(x)}${y ? ` and ${one(y)}` : ""}.` : `Pictured: ${x.m.name}${y ? ` and ${y.m.name}, ${next ? "who add the most" : "two of the men who add the most"} ` : ", who adds the most "}${of ? `${of} ` : ""}for the ${nick(g[s])}, by ${by} and minutes.` };
 }
 
+/* ---------- how the styles match up ---------- */
+/** Whose face stands for a team in a style: the man who does the most of it, or its best on offense. */
+const MOST_OF: Partial<Record<Habit, string>> = { ast: "to+", threes: "tp+", ftr: "ft+", oreb: "or+" };
+/** Under the reasons, at most three rows and only when the two styles really differ (his pick "1. On the Game tab", Dec 31 2026): most games have none or one. What to watch for, never whom it helps. */
+function styleRows(g: G, t: Tonight, said: string[]): string {
+  const h = t.styles?.teams, a = h?.[g.away.abbr], b = h?.[g.home.abbr]; if (!a || !b) return "";
+  const face = (c: Clash, x: string, much: boolean) => { const s: S = nick(g.away) === x ? "away" : "home", r = { side: s, say: "", under: "", more: [], w: 0, k: (much && MOST_OF[c.k]) || "offense" }; return { pid: behind(r, g, t)?.pids[0] ?? null, team: g[s].id }; };
+  const row = (c: Clash) => { const f = c.teams.map((x, i) => face(c, x, !i)), pic = f.length > 1 ? `<span class="pl2">${f.map((m) => goFace(m.pid, poster(m, 28, true, true))).join("")}</span>` : goFace(f[0].pid, poster(f[0], 48, true, true)); return opens("hr rr", `${pic}<span><b>${typo(c.title)}</b><small>${typo(c.under)}</small></span>`, typo(c.title), `<p>${typo(`${c.under}.`)}</p><p>Something to watch for. This season, how two styles differ has said nothing about who wins.</p>${pageButtons(f.flatMap((m) => (m.pid ? manOf(m.pid) : [])))}`); };
+  const l = clashes({ nick: nick(g.away), h: a }, { nick: nick(g.home), h: b }, said); return l.length ? `<div class="sec">How the styles match up</div>${l.map(row).join("")}` : "";
+}
+
 /** The whole tab. `full` = the written preview, behind one row (HTML). */
 export function beforeTip(g: G, t: Tonight, full = ""): string {
   const head = headOf(g, t), groups = pick(g, t), shown = (r: Reason) => (r.man?.pids ?? []).filter((x): x is number => hasPoster(x)), was = new Set(groups.flatMap((x) => x.rows).map(shown).filter((l) => l.length === 1).flat()), pairs = new Set<string>();
@@ -193,7 +205,7 @@ export function beforeTip(g: G, t: Tonight, full = ""): string {
     const b = behind(r, g, t, pairs), own = shown(r), pids = own.length ? own : b ? (b.alone && !was.has(b.pids[0]) ? b.pids.slice(0, 1) : b.pids) : [], team = g[r.man?.of ?? r.of ?? r.side].id; if (b && pids.length === 1) was.add(pids[0]); if (pids.length > 1) pairs.add(pairOf(pids));
     return opens("hr rr", `${pids.length > 1 ? duo(pids[0], pids[1], team, goFace) : goFace(pids[0], poster({ pid: pids[0], team }, 48, true, true))}<span><b>${typo(r.say)}</b><small>${typo(r.under)}</small></span>${r.num === undefined ? "" : `<strong>${typeof r.num === "number" ? placeMark(r.num) : esc(r.num)}<small>${esc(r.unit!)}</small></strong>`}`, typo(r.say), [...r.more, ...(b ? [b.why] : [])].map((x) => `<p>${typo(x)}</p>`).join("") + pageButtons([...new Set([...pids, ...(r.man?.pids ?? [])])].flatMap(manOf)));
   };
-  return `${head ? `<p class="bhd">${typo(head)}</p>` : ""}${picture(g, t)}${groups.map((x) => `<div class="sec">${typo(x.head)}</div>${x.rows.map(row).join("")}`).join("")}${full ? opens("hr fold", "Full preview", "Full preview", full) : ""}`;
+  return `${head ? `<p class="bhd">${typo(head)}</p>` : ""}${picture(g, t)}${groups.map((x) => `<div class="sec">${typo(x.head)}</div>${x.rows.map(row).join("")}`).join("")}${styleRows(g, t, groups.flatMap((x) => x.rows.map((r) => r.k)))}${full ? opens("hr fold", "Full preview", "Full preview", full) : ""}`;
 }
 /** Both teams' men with this season's averages, by ESPN team id. */
 export async function menFor(env: Env, teams: string[], season: string): Promise<Record<string, TeamMan[]>> {
