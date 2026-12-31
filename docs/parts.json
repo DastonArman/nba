@@ -1847,6 +1847,44 @@
    ]
   },
   {
+   "id": "bestat",
+   "name": "Best at each skill",
+   "kind": "page",
+   "state": "not checked",
+   "pages": [
+    "/stats/best"
+   ],
+   "files": [
+    "src/bestat.ts",
+    "src/bestsaid.ts",
+    "src/bestpage.ts"
+   ],
+   "tests": [
+    "scripts/bestat-test.ts"
+   ],
+   "bar": 3,
+   "proof": "Dec 31: the ranking rules were tested on every pair of seasons since 2011-12 (numbers in src/bestat.ts). The lists ran on that day's real totals. Each expert's line was read in the library with its day. Two fresh readers, one on the mocks and one on the finished pages. Drawn at 390 and 320 px.",
+   "estimates": [
+    {
+     "what": "Passing uses Ben Taylor's passer rating, an estimate from the box score. His article leaves open how turnovers count, so we read it two ways and let experts order the top six.",
+     "since": "2026-12-31"
+    }
+   ],
+   "next": "Renew the experts' lines weekly with the coaches' and the teams' styles from January, with the cost on a card first.",
+   "daston": [
+    {
+     "day": "2026-12-31",
+     "words": "1. A poster a skill",
+     "about": "the card on its front page"
+    },
+    {
+     "day": "2026-12-31",
+     "words": "3. With the next two",
+     "about": "the card on what a poster holds"
+    }
+   ]
+  },
+  {
    "id": "changed",
    "name": "Changed most since last season",
    "kind": "page",

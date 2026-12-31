@@ -12,6 +12,8 @@
  * The map puts every team at its real points per 100 possessions, a point the same distance both ways, so the dots never move: only the letters beside them do (`mapSpots`).
  * Nothing is worked out when the page opens: the teams are the saved rankings (src/rankings.ts), the names and the best players are saved once an hour (`peopleTick`). $0: database reads.
  */
+import { readBestAt } from "./bestat";
+import { bestTile } from "./bestpage";
 import { readLeague, type LeagueRow } from "./chapters";
 import { CHAPTERS } from "./chapterspage";
 import { AWARD_CSS, awardList, readAwards, type Awards } from "./awards";
@@ -249,7 +251,7 @@ export function statsHtml(d: Ranked, p: People | null, awards: Awards | null = n
   return page("Stats", `${nav("stats")}${topLine("<h1>Stats</h1>")}${findBox("fq", "Player or team", "Find a player or team")}<div class="fr" id="fr" hidden></div>
 <div id="sb">${big}${small ? `<div class="gd">${small}</div>` : ""}</div>`, { css: FRONT_CSS, script: findJs(find), about: "Every team and player, and how the league stands" });
 }
-export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, co, how, yg, seasons] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readCoaches(env, now), readStyles(env, now), readYoung(env, now), readLeague(env, now)]); return statsHtml(d, p, awards, withTile(st), [...changedTile(ch), ...rimTile(rim), ...coachTile(co), ...stylesTile(how, p?.best), ...youngTile(yg), ...chaptersTile(seasons)]); };
+export const statsPage = async (env: Env, now = new Date()): Promise<Response> => { const [d, p, awards, st, ch, rim, co, how, yg, seasons, bs] = await Promise.all([readRankings(env, now), readPeople(env, now), readAwards(env, now), readStories(env, now), readChanged(env, now), readRim(env, now), readCoaches(env, now), readStyles(env, now), readYoung(env, now), readLeague(env, now), readBestAt(env, now)]); return statsHtml(d, p, awards, withTile(st), [...bestTile(bs, starOf), ...changedTile(ch), ...rimTile(rim), ...coachTile(co), ...stylesTile(how, p?.best), ...youngTile(yg), ...chaptersTile(seasons)]); };
 
 // ---------- the views ----------
 const view = (v: View, inner: string, css: string, script: string, about: string) => page(VIEWS[v], `${nav("stats")}${back("/stats", "Stats")}<h1>${VIEWS[v]}</h1>${inner}`, { css, script, about });
