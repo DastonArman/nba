@@ -3,6 +3,7 @@ import { KB_TOOLS, KB_TOOL_NAMES, runKbTool } from "./kbtools";
 import type { Env } from "./ingest";
 import { ownerOf } from "./oauth";
 import { MARK_TOOL, TONIGHT_TOOL, mark, tonight } from "./gamewidget";
+import type { Pixels } from "./widgetface";
 import { GET_EVIDENCE_TOOL, getEvidence, toolsMode } from "./kbevidence";
 import { QUERY_STATS_TOOL, queryStats } from "./kbstats";
 import { freshness } from "../stats/src/freshness";
@@ -65,7 +66,7 @@ const bad = (id: Rpc["id"], code: number, message: string) => ({ jsonrpc: "2.0",
 /** Only for the connector, never for the site's own chat. A connection that belongs to nobody isn't shown the one that saves. */
 const gameTools = (who: string | null) => (who ? [TONIGHT_TOOL, MARK_TOOL] : [TONIGHT_TOOL]);
 
-async function handle(env: Env, m: Rpc, who: string | null): Promise<unknown | null> {
+async function handle(env: Env, m: Rpc, who: string | null, pixels?: Pixels): Promise<unknown | null> {
   if (m.jsonrpc !== "2.0" || typeof m.method !== "string") return bad(m.id, -32600, "Invalid Request");
   const isNote = m.id === undefined;
   switch (m.method) {
@@ -80,7 +81,7 @@ async function handle(env: Env, m: Rpc, who: string | null): Promise<unknown | n
       const t0 = Date.now();
       try {
         // not in the usage log: the widget asks every few minutes all night
-        if (name === TONIGHT_TOOL.name || name === MARK_TOOL.name) { const out = name === MARK_TOOL.name ? await mark(env, who, a) : await tonight(env, who); return ok(m.id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, isError: false }); }
+        if (name === TONIGHT_TOOL.name || name === MARK_TOOL.name) { const out = name === MARK_TOOL.name ? await mark(env, who, a) : await tonight(env, who, fetch, new Date(), a.faces === true ? pixels : undefined); return ok(m.id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, isError: false }); }
         if (name !== "log_answer" && !(await visibleTools(env)).some((t) => t.name === name)) return bad(m.id, -32602, `Unknown tool: ${name}` + (["lookup_entity", "query_positions", "search_corpus", "search_segments", "source_status"].includes(name) ? " (use get_evidence; source list: browse with sources=true)" : ""));
         let out: unknown;
         if (name === "log_answer") { out = await logAnswer(env, a); return ok(m.id, { content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, isError: false }); }
@@ -111,7 +112,7 @@ function originOk(req: Request): boolean {
   try { const u = new URL(o); return u.hostname === "claude.ai" || u.hostname === "claude.com" || u.hostname.endsWith(".claude.ai") || ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname); } catch { return false; }
 }
 
-export async function mcpRoute(req: Request, env: Env): Promise<Response> {
+export async function mcpRoute(req: Request, env: Env, /** draws a face for the iPhone widget; it needs .wasm files, so only src/index.ts can give it */ pixels?: Pixels): Promise<Response> {
   const origin = new URL(req.url).origin;
   if (!originOk(req)) return new Response("forbidden origin", { status: 403 });
   const owner = await ownerOf(req, env);
@@ -123,7 +124,7 @@ export async function mcpRoute(req: Request, env: Env): Promise<Response> {
   const batch = Array.isArray(body);
   const msgs = batch ? body : [body];
   if (!msgs.length || msgs.length > 20) return Response.json(bad(null, -32600, "Invalid Request"), { status: 400 });
-  const outs = (await Promise.all(msgs.map((m) => handle(env, m, owner.who)))).filter((x) => x !== null);
+  const outs = (await Promise.all(msgs.map((m) => handle(env, m, owner.who, pixels)))).filter((x) => x !== null);
   if (!outs.length) return new Response(null, { status: 202 });
   return Response.json(batch ? outs : outs[0]);
 }

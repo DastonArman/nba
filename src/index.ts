@@ -34,7 +34,7 @@ import { accountsOn, sweepGone } from "./people";
 import { privacyPage, signInPage } from "./signin";
 import { sharedRun } from "./share";
 import { cardOf } from "./sharecard";
-import { sharedPicture } from "./sharedraw";
+import { facePixels, sharedPicture } from "./sharedraw";
 import { answerRoutes, askRoute } from "./asking";
 import { homeSql } from "./house";
 import { gameAskRoute } from "./gameask";
@@ -142,7 +142,7 @@ async function handle(req: Request, env: Env, ctx: ExecutionContext): Promise<Re
     if (url.pathname === "/oauth/register") { const wait = await tooFast(env, "CONNECT", await network(req, env.SESSION_SECRET)); if (wait) return wait; }
     const oa = await oauthRoutes(req, env, ctx);
     if (oa) return oa;
-    if (url.pathname === "/mcp") return mcpRoute(req, env);
+    if (url.pathname === "/mcp") return mcpRoute(req, env, facePixels);
 
     if (url.pathname === "/api/ingest" && req.method === "POST") {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");

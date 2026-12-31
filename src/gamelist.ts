@@ -37,7 +37,8 @@ const starList = (l: Star[], team: string, tap: HurtTap | null = (_, x) => x) =>
   const pic = poster({ pid: s.pid, team }, 34, true, true), name = esc(s.short), face = s.playing === "out" ? `<s class="fc">${pic}<u>${name} out</u></s>` : s.playing === "playing" ? `<span class="fc">${pic}<u>${name}</u></span>` : `<i class="fc${s.playing === "doubtful" ? " no" : ""}">${pic}<u>${name} ${s.playing === "doubtful" ? "doubtful" : "in doubt"}</u></i>`;
   const hurt = s.playing === "playing" || !tap ? face : tap(s.pid, face); return !tap ? face : hurt === face ? manPage(s.pid, face) : hurt; }).join(" ");
 /** The dot beside a team: its own color, the same on every night, whoever it plays. Only over a drawn lead do both dots take the line's colors, where a visitor in nearly the same one wears its second (`inksOf`). */
-export const dotOf = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", line = false) => { const c = heroColors(g[s].id); return teamDot(line ? inksOf(g)[s] : onWhite(c.back) < 1.5 ? c.jersey /* the Bucks' cream is lost on white */ : c.back); };
+export const dotColor = (team: string) => { const c = heroColors(team); return onWhite(c.back) < 1.5 ? c.jersey /* the Bucks' cream is lost on white */ : c.back; };
+export const dotOf = (g: Pick<GameRow, "home" | "away">, s: "home" | "away", line = false) => teamDot(line ? inksOf(g)[s] : dotColor(g[s].id));
 /** The whole row opens the game. The link lies over the words and not around them, because a button can't sit inside a link. */
 const go = (g: GameRow) => `<a class="rowgo" href="/game/${esc(g.id)}" aria-label="${esc(`${nick(g.away)} at ${nick(g.home)}`)}"></a>`;
 
@@ -94,6 +95,23 @@ export function placeAll(games: GameRow[], today: Today | null, full: Full, who:
   const sure = (g: GameRow) => g.state === "in" && (said(today?.taps.get(g.id), who) ? isOurs(g, today?.picks, games.length) : s.live.some((x) => x.g === g));
   return { s, sure };
 }
+/** The line over a game: the clock or its tip time, what stands out, and the channel. Home and the iPhone widget print the same three. */
+export function lineOf(x: Placed<GameRow>, today: Today | null, full: Full, /** the ball is orange if nobody taps */ ours: boolean): { clock: string; say: string; where: string } {
+  const { g, now, dark } = x, pre = g.state === "pre", tv = tvChips(g), stars = [...starsIn(g, "away", today, full), ...starsIn(g, "home", today, full)];
+  return { clock: pre ? tipShort(g.start) : clockOf(g), say: (pre ? (today?.ahead ? "" : injuryNews(stars) || today?.news?.get(g.id)) || (ours ? today!.picks.get(g.id)!.news : "") : now?.tag) || "", where: g.state === "post" ? "" : dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "" };
+}
+/** The headings over the groups, by the names HEADS gives them. */
+const HEAD_WORDS = { w2: "Watch", on2: "Also on now", on1: "On now", l2: "Also later", l1: "Later", f: "Finished" };
+/** The groups of home in the order they stand there: close at the end, watch now, watch later, also on now, also later, finished. */
+const partsOf = (s: Groups<GameRow>) => { const also = alsoOf(s), close = s.live.filter((x) => x.now?.hot === 2), live = s.live.filter((x) => x.now?.hot !== 2); return { also, close, parts: [close, live, s.later, also.now, s.also, also.done] }; };
+const inTime = (s: Groups<GameRow>) => [...s.live, ...s.later, ...s.odd, ...s.usual, ...s.rest, ...s.also].sort((a, b) => a.g.start.localeCompare(b.g.start) || a.g.id.localeCompare(b.g.id));
+/** The same groups for a list that has no headline on top (the iPhone widget): each with its heading, neighbors under one heading put together. */
+export function headed(games: GameRow[], today: Today | null, s: Groups<GameRow>): { title: string; games: Placed<GameRow>[] }[] {
+  if (games.length && games.every((g) => g.state === "post")) return [{ title: "All games", games: inTime(s) }];
+  const { parts } = partsOf(s), morning = games.every((g) => g.state === "pre"), names = HEADS(parts.map((l) => l.length), morning), first = ["Close late", "Watch", "Watch", "On now", morning ? alsoWhen(games, s.also.map((x) => x.g), today) : "Later", "Finished"], out: { title: string; games: Placed<GameRow>[] }[] = [];
+  parts.forEach((l, k) => { if (!l.length) return; const h = names[k], title = !out.length ? first[k] : h === "a" ? alsoWhen(games, s.also.map((x) => x.g), today) : HEAD_WORDS[h as keyof typeof HEAD_WORDS] ?? ""; if (!title || title === out.at(-1)?.title) out.at(-1)!.games.push(...l); else out.push({ title, games: [...l] }); });
+  return out;
+}
 /**
  * Before the first tip, and on a later night of the week: Worth watching, then the rest, both in time order. Lion stands over the first group, and sleeps over the whole list when no ball is orange.
  * A GAME CLOSE IN ITS LAST MINUTES GETS BIG: it goes on top under "Close late", twice the size, with one line on how it got there, and Watch follows (his pick "2. The close one gets big", Dec 30 2026, after "what makes sense at that exact second that you're opening it up"). When it ends it is a normal row again. A ball turned off takes it out.
@@ -106,15 +124,15 @@ export function placeAll(games: GameRow[], today: Today | null, full: Full, who:
  * (group x 1000 + its place there), and the page every heading it may need, by name (`data-head`, `HEADS`). After a tap the page never waits for the server to know where a game goes.
  */
 export function gameGroups(games: GameRow[], today: Today | null, full: Full, who: string | null, /** last night's stories stand on top with Lion, so she isn't here too */ looksBack = false, /** "today", "tomorrow", "Wednesday": the night this list is for */ day = "today", /** something wrong with the injury news, under the headline */ note = ""): string {
-  const { s, sure } = placeAll(games, today, full, who), also = alsoOf(s), watch = s.live.length + s.later.length > 0, link = !today?.ahead || today.opens, over = games.every((g) => g.state === "post"), morning = games.every((g) => g.state === "pre"); // a later night's games have no page yet
+  const { s, sure } = placeAll(games, today, full, who), { also, close, parts } = partsOf(s), watch = s.live.length + s.later.length > 0, link = !today?.ahead || today.opens, over = games.every((g) => g.state === "post"), morning = games.every((g) => g.state === "pre"); // a later night's games have no page yet
   // where each game goes: 0 close at the end, 1 Watch and on now, 2 Watch later, 3 also on now, 4 also later, 5 finished. The order inside each is that of groupsOf and alsoOf
-  const every = [...s.live, ...s.later, ...s.odd, ...s.usual, ...s.rest, ...s.also].sort((a, b) => a.g.start.localeCompare(b.g.start) || a.g.id.localeCompare(b.g.id)), kind = (x: Placed<GameRow>) => (x.now?.odd ? 0 : x.now?.odd === false ? 1 : 2);
+  const every = inTime(s), kind = (x: Placed<GameRow>) => (x.now?.odd ? 0 : x.now?.odd === false ? 1 : 2);
   const spot = (x: Placed<GameRow>): [number, number] => { const i = every.indexOf(x), rank = firstOf(x) * 300 + kind(x) * 100 + i; return x.g.state === "pre" ? [2000 + i, 4000 + i] : x.g.state === "in" ? [(x.now?.hot === 2 ? 0 : 1000) + i, 3000 + rank] : [5000 + rank, 5000 + rank]; };
   const head = (h: string, t: string) => `<h2 class="gh" data-head="${h}">${t}</h2>`;
-  const card = (wa: boolean, big = false) => (x: Placed<GameRow>) => { const { g, now, dark } = x, [on, off] = spot(x);
-    const pre = g.state === "pre", ours = pre ? isOurs(g, today?.picks, games.length) : sure(g), t = ball(g, ours, today, who), tv = tvChips(g), where = g.state === "post" ? "" : dark ? "Can’t watch in New York" : tv.national ? tv.chips.join(", ") : "";
-    const stars = (t: "home" | "away") => starsIn(g, t, today, full), say = pre ? (today?.ahead ? "" : injuryNews([...stars("away"), ...stars("home")]) || today?.news?.get(g.id)) || (ours ? today!.picks.get(g.id)!.news : "") : now?.tag, team = (t: "home" | "away") => tipLine(g, t, stars(t), g[t].record, today?.hurt);
-    const top = `<span class="tl">${pre ? `<time datetime="${esc(g.start)}">${esc(tipShort(g.start))}</time>` : `<b>${esc(clockOf(g))}</b>`}${say ? ` <em${now?.hot === 2 ? ' class="cl"' : ""}>${esc(say)}</em>` : ""}${where ? ` <span class="ch">${esc(where)}</span>` : ""}</span>`;
+  const card = (wa: boolean, big = false) => (x: Placed<GameRow>) => { const { g, now } = x, [on, off] = spot(x);
+    const pre = g.state === "pre", ours = pre ? isOurs(g, today?.picks, games.length) : sure(g), t = ball(g, ours, today, who), { clock, say, where } = lineOf(x, today, full, ours);
+    const stars = (t: "home" | "away") => starsIn(g, t, today, full), team = (t: "home" | "away") => tipLine(g, t, stars(t), g[t].record, today?.hurt);
+    const top = `<span class="tl">${pre ? `<time datetime="${esc(g.start)}">${esc(clock)}</time>` : `<b>${esc(clock)}</b>`}${say ? ` <em${now?.hot === 2 ? ' class="cl"' : ""}>${esc(say)}</em>` : ""}${where ? ` <span class="ch">${esc(where)}</span>` : ""}</span>`;
     return `<div class="ongame${pre ? " pre" : ""}${wa ? " wa" : ""}${big ? " big" : ""}${t.cls}"${t.attrs}${who && !over ? ` data-on="${on}" data-off="${off}"` : ""}><div class="wc${link ? " hasgo" : ""}">${link ? go(g) : ""}${top}${pre ? `<span class="duo">${team("away")}${team("home")}</span>` : bothTeams(g, stars, today?.hurt)}${now?.path ? `<span class="ln">${esc(now.path)}</span>` : ""}</div>${t.html}</div>`; };
   const list = (l: Placed<GameRow>[], wa = false, big = false) => l.map(card(wa, big)).join("");
   // the night's stories stand over this (src/nightstories.ts, his pick "3. Three stories on top", Dec 31 2026), so the games are one plain list in the order they started
@@ -122,8 +140,8 @@ export function gameGroups(games: GameRow[], today: Today | null, full: Full, wh
   // the headline says what there is to watch, or how the rest is going, and stands where the first group's heading would (src/hometop.ts)
   const judged = every.filter((x) => x.g.state !== "pre" && typeof x.now?.odd === "boolean"), facts: Moment = { m: morning ? 1 : 0, day, p: today?.picks.size ? 1 : 0, k: judged.length ? judged.filter((x) => x.now!.odd).length : -1 };
   const heads: Record<string, string> = morning ? { a: head("a", alsoWhen(games, s.also.map((x) => x.g), today)) }
-    : { w2: head("w2", "Watch"), on2: head("on2", "Also on now"), on1: head("on1", "On now"), l2: head("l2", "Also later"), l1: head("l1", "Later"), f: head("f", "Finished") };
-  const close = s.live.filter((x) => x.now?.hot === 2), live = s.live.filter((x) => x.now?.hot !== 2), n = [close.length, live.length, s.later.length, also.now.length, s.also.length, also.done.length], names = HEADS(n, morning), part = (k: number, l: Placed<GameRow>[], wa = false) => (l.length ? (names[k] ? heads[names[k]] : "") + list(l, wa, !k) : "");
+    : Object.fromEntries(Object.entries(HEAD_WORDS).map(([h, t]) => [h, head(h, t)]));
+  const live = parts[1], n = parts.map((l) => l.length), names = HEADS(n, morning), part = (k: number, l: Placed<GameRow>[], wa = false) => (l.length ? (names[k] ? heads[names[k]] : "") + list(l, wa, !k) : "");
   const [text, pose] = momentLine(n, facts, close.length ? `${nick(close[0].g.away)} and ${nick(close[0].g.home)}` : ""), data = ` data-line="${esc(JSON.stringify(facts))}"`, poses: Pose[] = morning ? ["watch", "nap"] : facts.k < 0 ? ["watch"] : ["watch", facts.k ? "sniff" : "nap"];
   return `${looksBack ? `<h2 class="gh"${data}>${esc(text)}</h2>` : heroHead(esc(text), pose || undefined, data)}${note}${part(0, close, true)}${part(1, live, true)}${part(2, s.later, true)}${part(3, also.now)}${part(4, s.also)}${part(5, also.done)}${who ? `<template data-heads>${Object.values(heads).join("")}${looksBack ? "" : poses.map((p) => heroHead("", p)).join("")}</template>` : ""}`;
 }
