@@ -46,9 +46,11 @@ def cut(job):
     sky = (B - R > 20) & (B > 200) & (G > 175)
     if n in PALE: sky |= (np.minimum(R, B) > 176) & (B - R > -38) & (row < H * .24) & (nd.distance_transform_edt(~sky) < 30)
     lab, k = nd.label(sky); sz = nd.sum(sky, lab, range(1, k + 1)); keep = set(np.unique(np.r_[lab[0], lab[:H * 7 // 10, 0], lab[:H * 7 // 10, -1]])) - {0}
+    tone = np.median(p[sky], 0) if sky.any() else np.zeros(3)
     for i, o in enumerate(nd.find_objects(lab)):
         cy, cx = (o[0].start + o[0].stop) / 2 / H, (o[1].start + o[1].stop) / 2 / W
         if sz[i] > 25 and not (.3 < cy < .62 and .25 < cx < .78): keep.add(i + 1)
+        elif sz[i] > 60 and np.abs(np.median(p[o][lab[o] == i + 1], 0) - tone).max() < 14: keep.add(i + 1)  # sky between a braid and the neck: the very same blue, which no eye is
     sky = np.isin(lab, list(keep))
     if n in HOLES:
         x = np.arange(W)[None]; pale = (p.min(-1) > 150) & (B - R > -60) & ~((row > H * .27) & (row < H * .72) & (x > W * .27) & (x < W * .74)) & (row < H * .85)
@@ -62,6 +64,7 @@ def cut(job):
     band = nd.binary_dilation(big(nd.binary_opening((p.min(-1) > 185) & (B - R < 14) & (row < H * .55), iterations=4), 2500), iterations=14)
     # sky seen through curls, braids and stray beard hairs is pale and cool, never warm like a highlight: it goes clear by how much sky is in it, over the hair color beside it
     ds0 = nd.distance_transform_edt(~sky); dark = nd.uniform_filter((mx < lo + 15).astype(float), 31) > .2; cx = np.arange(W)[None]
+    if n not in LIGHT: dark |= (nd.uniform_filter((mx < lo + 15).astype(float), 71) > .25) & (ds0 < 18) & (row < H * .42)  # the tips of a loose afro have little dark around them
     eyes = (row > H * .3) & (row < H * .62) & (cx > W * .25) & (cx < W * .78)
     gap = ~sky & ~band & dark & (B - R > np.where(ds0 < 22, -26, -7)) & (G - np.maximum(R, B) < 6) & (mx > 92) & (row < H * .82) & (ds0 < np.where(eyes, 12, 45))
     see = np.where(gap, np.clip((mx - 92) / 118, 0, 1), 0)
@@ -77,6 +80,10 @@ def cut(job):
     calm = nd.uniform_filter((mx < lo + 15).astype(float), 41) < .3; a = np.where(calm | nd.binary_dilation(band & ~sky, iterations=6), nd.gaussian_filter(nd.median_filter(a, 9), .9), a)
     l, q = nd.label(a > .25); s = nd.sum(a > .25, l, range(1, q + 1)); a[np.isin(l, [i + 1 for i, v in enumerate(s) if v < 90])] = 0
     rgb = np.where(man[..., None], p, F)
+    if n not in LIGHT:  # what is left of the sky in the tips of dark curls is pale and gray: it takes the color of the hair beside it
+        top = rgb.max(-1); dark = top < lo + 15; tip = (a > 0) & (nd.distance_transform_edt(a > .3) < 18) & (row < H * .8) & (top > 84) & (rgb[..., 2] - rgb[..., 0] > -34) & ~nd.binary_dilation(band, iterations=10) & (nd.uniform_filter(dark.astype(float), 61) > .22)
+        tip = nd.binary_dilation(tip, iterations=2) & (rgb[..., 2] - rgb[..., 0] > -45) & ~dark
+        if tip.any() and dark.any(): ix = nd.distance_transform_edt(~dark | (nd.distance_transform_edt(a > .3) < 3), return_distances=False, return_indices=True); rgb[tip] = rgb[ix[0], ix[1]][tip]
     # his shoulders run off the drawing. On a page he stands on open color, so each one is rounded off into an arm, with the outline the rest of him has
     r = H * .085; x, y = cx.repeat(H, 0), H - 1 - row.repeat(W, 1); far_in = np.full((H, W), 99.)
     for side in (x, W - 1 - x):

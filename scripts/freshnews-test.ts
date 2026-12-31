@@ -7,10 +7,11 @@ import { packSystem } from "../src/answerstyle";
 import { keepPicked } from "../src/answerwriter";
 import { startFrom } from "../src/askstart";
 import { bigStoriesTick } from "../src/bigstories";
-import { asksNews, dealMatch, dealTalk, EARLY, EVENT, freshNote, freshOf, freshPlan, JUDGED, newsLines, partiesOf, recentNews, SINCE, whichNews, type News, type Side } from "../src/freshnews";
+import { asksNews, dealMatch, dealTalk, EARLY, EVENT, bigSince, freshNote, freshOf, freshPlan, JUDGED, newsLines, partiesOf, recentNews, SINCE, sinceNote, SINCE_TITLE, whichNews, type News, type Side } from "../src/freshnews";
 import { HOOPS_EVERY_S, hoopsTick } from "../src/kbhoops";
 import { buildIndex, nameNorm, type NameRow } from "../src/names";
 import { askFixture } from "./ask-fixture";
+import { offRules } from "../src/offcourt";
 
 let n = 0, bad = 0; const ok = (c: unknown, m: string, x: unknown = "") => { n++; if (!c) { bad++; console.error("FAIL", m, x); } };
 const TEAM = (name: string): NameRow => ({ key: name.toLowerCase(), name, kind: "team", active: 1, team: null }), MAN = (name: string, team: string | null): NameRow => ({ key: nameNorm(name), name, kind: "person", active: 1, team });
@@ -84,5 +85,22 @@ function d1(db: DatabaseSync): any {
   await tick(t + 600); const item = q("SELECT * FROM items"), segs = q("SELECT id, idx, text FROM segments ORDER BY idx"); ok(item.length === 1 && item[0].body.includes("player option") && !segs.some((x) => /More to come/.test(x.text)) && segs.some((x) => /player option/.test(x.text)), "the full article replaces the stub", segs); ok(first.length > 0 && q("SELECT what FROM stories")[0].what.includes("teams announced"), "and the story is told from it");
   body += "\n\nThis is one more paragraph about the deal. " + "It adds a detail. ".repeat(90); await tick(t + 1200); const later = q("SELECT id, text FROM segments ORDER BY idx"); ok(later[0].id === segs[0].id || later[0].text !== segs[0].text, "paragraphs that did not change keep their place", [segs.map((x) => x.id), later.map((x) => x.id)]);
   await tick(t + 1800); ok(JSON.parse(q("SELECT value FROM kb_report WHERE key='hoops:last'")[0].value).changed === 0, "nothing new, nothing written");
+  // Big news on top of an ordinary answer (review of saved answers, Dec 31 2026): "What has changed for Steph?" a day after the Davis trade said nothing of it
+  { const P = (x: object, q: string) => cleanPlan({ kind: "checkin", topic: "iq", queries: ["a b"], ...x }, q), at = new Date("2026-12-30T15:00:00Z"), ids = (xs: News[]) => xs.map((x) => x.id).join();
+    const hurt: News = { id: 3, item: 7, title: "Hornets' Coby White (Groin) Out For At Least Two Weeks", text: "Coby White has a strained left groin.", at: "2026-12-29T20:07:00Z", kind: "injury", size: 65, names: ["charlotte hornets", "coby white"] };
+    const small: News = { ...hurt, id: 4, size: 50, title: "Scottie Barnes Out One More Week", names: ["scottie barnes", "toronto raptors"] }, shoes: News = { ...hurt, id: 5, kind: "other", size: 75, names: ["stephen curry", "golden state warriors"] };
+    const all = [hurt, small, shoes, trade, older], steph = P({ players: ["Stephen Curry"] }, "What has changed for Steph?");
+    ok(ids(bigSince(steph, ["Golden State Warriors"], all, at)) === "2", "his team's trade is news about him, a sneaker deal is not", bigSince(steph, ["Golden State Warriors"], all, at));
+    ok(!bigSince(steph, [], all, at).length, "without his team from the stats database nothing is guessed");
+    ok(ids(bigSince(P({ teams: ["Golden State Warriors"] }, "How are the Warriors doing?"), [], all, at)) === "2" && ids(bigSince(P({ players: ["Draymond Green"] }, "How is Draymond playing?"), ["Washington Wizards"], all, at)) === "2", "a team by name, and a player in the deal");
+    ok(ids(bigSince(P({ teams: ["Miami Heat"] }, "How are the Heat doing?"), [], all, at)) === "1" && !bigSince(P({ teams: ["Miami Heat"] }, "How are the Heat doing?"), [], all, new Date("2026-12-31T15:00:00Z")).length, "ten days, then it is no longer news");
+    ok(ids(bigSince(P({ players: ["LaMelo Ball"] }, "How is LaMelo doing?"), ["Charlotte Hornets"], all, at)) === "3" && !bigSince(P({ players: ["RJ Barrett"] }, "How is RJ doing?"), ["Toronto Raptors"], all, at).length && !bigSince(P({ players: ["Scottie Barnes"] }, "How is Scottie doing?"), ["Toronto Raptors"], all, at).length, "a teammate's long injury counts, a short one doesn't");
+    ok(!bigSince(P({ kind: "rank", rank_pool: "players", rank_by: "best", teams: ["Golden State Warriors"] }, "Top 5 Warriors"), [], all, at).length && !bigSince(P({ kind: "injury", players: ["Coby White"] }, "When is Coby White back?"), [], all, at).length, "a ranking and an injury question have their own ways");
+    ok(!bigSince(steph, ["Golden State Warriors"], [{ ...trade, at: "2026-12-31T00:00:00Z" }], at).length, "nothing dated after now");
+    const note = sinceNote(bigSince(steph, ["Golden State Warriors"], all, at)), head = packHeader({ plan: steph, built: at.toISOString(), season_start: "2026-10-20", subjects: [], passages: [], notes: [note], chars: 0, dropped: 0, ms: {} } as any);
+    ok(note.title === SINCE_TITLE && /^- Dec 29: Wizards To Trade Anthony Davis To Warriors\. /.test(note.text) && /never doubt it/.test(note.text) && head.includes(`## ${SINCE_TITLE}`) && !/[\u2013\u2014]/.test(note.text), "the writer gets it with its date", note.text.slice(0, 200));
+    // a video known only by its title
+    const was = offRules([3, 4], [4]), is = offRules([3, 4], [4], true);
+    ok(/that bullet must name it/.test(was) && !/that bullet must name it/.test(is) && /no bullet of its own when another passage already covers that story/.test(is) && /Never end the answer on a video/.test(is) && /no reporter has said it/.test(is) && is.split("\n").length === was.split("\n").length, "a video known by its title is no point of its own, unless it is the only word on trouble", is.slice(0, 300)); }
   console.log(bad ? `${bad} of ${n} failed` : `all ${n} fresh news checks passed`); process.exit(bad ? 1 : 0);
 })();
