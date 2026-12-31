@@ -31,7 +31,7 @@ import { nightStoriesTick, storiesMorning, storiesTonight } from "../src/nightst
 import type { Pick, Today } from "../src/picks";
 import { FONT_PATH, fontFile } from "../src/font";
 import { emptyPage, goRows, nav, page } from "../src/ui";
-import { beforeTip } from "../src/gamebefore";
+import { beforeTip, perGame } from "../src/gamebefore";
 import { invited, withSignIn } from "../src/signin";
 import { postersOf, withWelcome } from "../src/welcome";
 import { askPoster } from "../src/friendask";
@@ -82,13 +82,13 @@ const game = (g: typeof done, pre: Before | string = "", box = "", plan = "") =>
 const duos = JSON.parse(fs.readFileSync("scripts/fixtures/pairs-dec28.json", "utf8")), TEAM_ID: Record<string, string> = { SA: "24", MEM: "29", GS: "9", PHX: "21", BOS: "2", MIN: "16" };
 const normsNow = JSON.parse(fs.readFileSync("scripts/fixtures/norms-dec28.json", "utf8")); let places: Map<string, Places> | null = null; const breaksNow = JSON.parse(fs.readFileSync("scripts/fixtures/breaks-dec27.json", "utf8")), totals = JSON.parse(gunzipSync(fs.readFileSync("scripts/fixtures/pages-dec27.json.gz")).toString()).tt.map((t: any) => ({ abbr: t.a, split: t.s, vals: JSON.stringify(t.v) }));
 /** Real games of Dec 29 and 30 2026 before tip: strength, absences, stars, margins and questions as the site had them. `unread` = no written read yet; `bare` = nothing is known but the two teams. */
-const EVE = JSON.parse(fs.readFileSync("scripts/fixtures/before-dec30.json", "utf8"));
+const EVE = JSON.parse(fs.readFileSync("scripts/fixtures/before-dec30.json", "utf8")), EVE_COLS = "team|pid|name|gp|min|oreb|dreb|stl|fta|tpa|ast|off|def".split("|"), EVE_MEN = perGame(fs.readFileSync("scripts/fixtures/team-men-dec30.txt", "utf8").trim().split("\n").map((l) => Object.fromEntries(l.split("|").map((v, i) => [EVE_COLS[i], i === 2 ? v : +v]))));
 const before = (away: string, home: string, records: [string, string], how?: "unread" | "bare") => {
   const x = EVE.games.find((q: any) => q.away === away && q.home === home), COLOR: Record<string, string> = { HOU: "#ce0e2d", GS: "#ba881d", MIA: "#98002e", DAL: "#0064b1", BOS: "#008348", CHI: "#ce1141", OKC: "#007ac1", MIL: "#00471b", SAC: "#5a2d81", PHI: "#1d428a" };
   const side = (abbr: string, record: string) => { const t = EVE.teams.find((q: any) => q.abbr === abbr); return { ...t, color: COLOR[abbr], alt: undefined, score: 0, record }; }, bare = how === "bare";
   const g = { ...done, state: "pre", detail: "", start: "2026-12-31T03:00Z", away: side(away, records[0]), home: side(home, records[1]), players: [], moments: [], wp: [], teams: null, points: null, second: null, how: null, luck: null, why: null, rot: null, lines: { away: [], home: [] } } as any, team = (s: "away" | "home") => ({ id: g[s].id, abbr: g[s].abbr, name: g[s].short });
   const r = readParts({ ...read, season: [] }, g, false, (out) => costRows(EVE.now, { away: team("away"), home: team("home") }, out, (abbr, men) => stepLine(stepsUp(duos, g[g.away.abbr === abbr ? "away" : "home"].id, men.map((m) => ({ name: m.name, out: m.avail === "out" || m.avail === "doubtful" })))), tapHurt), true)!, plan = planHtml(x.asks, g);
-  return game(g, { game: beforeTip(g, bare ? { margin: null, b2b: null, asks: null, pids: {}, stars: null, best: [], now: null } : { margin: x.margin, b2b: x.b2b, asks: x.asks, pids: EVE.pids, stars: EVE.stars, best: EVE.best, now: EVE.now, tap: tapHurt }, bare ? "" : `${how ? "" : `<p class="pv">${r.verdict}</p>`}${plan}${how ? "" : r.foot}`), teams: placeSheet(g, places) + matchup(g, breaksNow), players: r.out + r.players });
+  return game(g, { game: beforeTip(g, bare ? { margin: null, b2b: null, asks: null, pids: {}, stars: null, best: [], now: null } : { margin: x.margin, b2b: x.b2b, asks: x.asks, pids: EVE.pids, stars: EVE.stars, best: EVE.best, now: EVE.now, men: EVE_MEN, tap: tapHurt }, bare ? "" : `${how ? "" : `<p class="pv">${r.verdict}</p>`}${plan}${how ? "" : r.foot}`), teams: placeSheet(g, places) + matchup(g, breaksNow), players: r.out + r.players });
 };
 const line = (tag: string) => ({ tag, bold: "One thing to know", rest: words, court: "", used: [] }) as any;
 

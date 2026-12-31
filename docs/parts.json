@@ -522,7 +522,7 @@
    "state": "not checked",
    "bar": 1,
    "checked": "2026-12-30",
-   "proof": "The rule was run on the 15 real games of Dec 29 and 30 and every headline and reason read. Five of them looked at in Chromium at 390 and 320 px, all three tabs and the cards. A fresh AI reader understood this version fastest of the three mocks. Not seen on a real iPhone.",
+   "proof": "The rule was run on the 15 real games of Dec 29 and 30 and every headline and reason read. Five of them looked at in Chromium at 390 and 320 px, all three tabs and the cards. A fresh AI reader understood this version fastest of the three mocks. Dec 30: faces in place of the empty jersey, read row by row on the same 15 games and looked at on four in Chromium at 390 px. Not seen on a real iPhone.",
    "estimates": [
     {
      "what": "The cutoffs are chosen by reading real games, not measured: a chance of 56, 65 and 80% for the headline's words, 3.5 points per 100 possessions before an offense or defense is a reason",
@@ -538,6 +538,11 @@
     "scripts/gamebefore-test.ts"
    ],
    "daston": [
+    {
+     "day": "2026-12-30",
+     "words": "that generic image sucks to see imo",
+     "about": "the empty jersey beside a team's reason: now the one or two men who do the most of it, his picks for the page of a game in progress"
+    },
    { "day": "2026-12-30", "words": "When you tap in a player name or their photo outline, can that open up their player page?", "about": "the picture before tip and the names under it: both do now" },
     { "day": "2026-12-30", "words": "1. Own color, stacked (card)", "about": "over a narrow side showing only the stars that fit, and equal halves with a chance bar" },
     { "day": "2026-12-30", "words": "The way the players face; it's not clear on bulls Celtics poster who is on which team even", "about": "the picture: faces stood across the line on the other team's color and looked either way; now each side looks at the other" },
