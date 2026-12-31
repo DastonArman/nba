@@ -29,7 +29,7 @@ const main = async () => {
   ok(w.away.name === "Wolves" && w.away.score === null && w.tip === "10:30" && w.home.stars[0].status === "out" && /^#/.test(w.home.color), "names, times, stars and colors as home shows them", w);
   const f = a.games[0]; ok(f.clock === "Final" && f.away.score === 100 && f.group !== "watch" && f.group !== "later", "a finished game has its score", f);
   const clock = (detail: string) => clockOf({ state: "in", detail } as any);
-  ok(["0.0 - 1st", "0.0 - 2nd", "0:00 - 3rd", "End of 3rd", "Halftime", "10:01 - 4th", "0:00.4 - 4th", "10.0 - 1st"].map(clock).join("|") === "End 1st|Half|End 3rd|End 3rd|Half|4th, 10:01|4th, 0:00.4|1st, 10.0", "a quarter that ran out reads as over, never as 0.0", ["0.0 - 1st", "0:00.4 - 4th"].map(clock));
+  ok(["0.0 - 1st", "0.0 - 2nd", "0:00 - 3rd", "End of 3rd", "Halftime", "10:01 - 4th", "0:00.4 - 4th", "10.0 - 1st"].map(clock).join("|") === "End 1st|Half|End 3rd|End 3rd|Half|4th, 10:01|4th, 0:00.4|1st, 10.0 sec", "a quarter that ran out reads as over, never as 0.0", ["0.0 - 1st", "0:00.4 - 4th"].map(clock));
   ok(!/margin/.test(JSON.stringify(a)), "our expected margin never leaves the site");
   ok(a.games.filter((g) => g.group === "later").every((g) => g.on) && a.games.filter((g) => g.group === "also").every((g) => !g.on), "orange exactly where home says Watch");
 

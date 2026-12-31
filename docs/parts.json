@@ -214,9 +214,10 @@
     {"day": "2026-12-30", "words": "Make it more clear and obvious what the current day is", "about": "the calendar: today is now the one black block, with Today in it"},
     {"day": "2026-12-30", "words": "Mark the day before as last night to be more clear", "about": "the row of days"},
     {"day": "2026-12-30", "words": "Something about this feels noisy. If I wanted to know if there were good games on a day, I would tap on that day and look, I don't like these basketballs on the dates. And I also want it to not be too noisy with design elements that won't be tapped often. Like the date picker is a niche tap probably, but it's so prominent on initial landing page. Idk how I feel about that", "about": "balls taken off the days; how loud the calendar button is waits for his pick"},
-    {"day": "2026-12-30", "words": "I think we should have a ton a ton a ton of mocks of how to change up that top bar area in our landing page above the games within our branding principles!", "about": "mocks of everything above the games: not drawn yet"}, {"day": "2026-12-30", "words": "Why not bring in full regular season schedule? We already know it easily no?", "about": "the calendar stopped seven days ahead; now it reaches the last night of the regular season"}
+    {"day": "2026-12-30", "words": "I think we should have a ton a ton a ton of mocks of how to change up that top bar area in our landing page above the games within our branding principles!", "about": "mocks of everything above the games: not drawn yet"}, {"day": "2026-12-30", "words": "Why not bring in full regular season schedule? We already know it easily no?", "about": "the calendar stopped seven days ahead; now it reaches the last night of the regular season"},
+    {"day": "2026-12-31", "words": "2. The top line turns into days, C. She jumps, 1A, 2A, 3A, 4A (cards)", "about": "the new top of home, after about 30 mocks; the row of days is gone"}
    ],
-   "proof": "Dec 29: the real week of Dec 29 to Jan 4 drawn by the real code at 390 and 320 px (balls on Tue, Thu, Sat, Sun). Every day and ball tapped twice in a browser: the row of days never moves, a day shows at once, a tap followed to the ball under its day (gone since Dec 30). Dec 30: last night and the calendar tried in Chromium at 390 and 320 px (slide, tap, tap again, an older night, back to today, no signal), and nothing moves under a tap. The rest of the season: tried on a made-up schedule to April 11 (fill, All-Star break, taps, a visitor) and in Chromium at 390 and 320 px.",
+   "proof": "Dec 31, the new top: every kind of night drawn by the real code at 390, 375 and 320 px, closed and open; days picked and tapped again, quickly too, frame by frame in Chromium, and nothing under it moves. Not yet on his iPhone. Dec 29: the real week of Dec 29 to Jan 4 drawn by the real code at 390 and 320 px (balls on Tue, Thu, Sat, Sun). Every day and ball tapped twice in a browser: the row of days never moves, a day shows at once, a tap followed to the ball under its day (gone since Dec 30). Dec 30: last night and the calendar tried in Chromium at 390 and 320 px (slide, tap, tap again, an older night, back to today, no signal), and nothing moves under a tap. The rest of the season: tried on a made-up schedule to April 11 (fill, All-Star break, taps, a visitor) and in Chromium at 390 and 320 px.",
    "estimates": [{"what": "On a night more than a week away, whoever is out today gets a question mark and costs his team half; everyone else counts as healthy", "since": "2026-12-30"}, 
     {
      "what": "Whether a man who is out today may be back on a later night is read from the words of ESPN's note, and then costs his team half",
@@ -229,18 +230,20 @@
    ],
    "next": "Compare what it said on Dec 29 with how those seven nights turned out, and whether hurt players came back when it left the door open.",
    "files": [
+    "src/hometop.ts",
     "src/week.ts"
    ],
    "pages": [
     "/api/live/week"
    ],
    "tests": [
+    "scripts/hometop-test.ts",
     "scripts/week-test.ts"
    ]
   },
   {
    "id": "night-stories",
-   "name": "Home after the last game and the next morning: the night's three stories, with faces at night and as three color tiles in the morning",
+   "name": "Home after the last game and the next morning: the night's three stories as color tiles",
    "kind": "page",
    "state": "not checked",
    "bar": 1,
@@ -269,7 +272,13 @@
      "day": "2026-12-31",
      "words": "But the color tiles must be tappable",
      "about": "the whole tile opens the game and presses in"
-    }
+    },
+    {
+     "day": "2026-12-31",
+     "words": "Should we harmonize last night and tonight's stories to be the same?",
+     "about": "then picked the same tiles for both, over a line under each and wide blocks"
+    },
+    { "day": "2026-12-31", "words": "I just don't want the poster disconnected from how the postgame page reads or emphasizes", "about": "a tapped tile and that game's page now open with one story, checked on nine kinds of games, six of them real" }
    ],
    "proof": "The rules ran on 32 real nights from Nov 28 to Dec 29: three stories on 12, two on 8, one on 6, none on 6. Drawn by the real code at 390 and 320 px in Chromium.",
    "estimates": [
