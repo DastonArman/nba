@@ -26,8 +26,14 @@ const r0 = Math.round, WORDS = ["Nobody", "Only one player", "Only two players",
 /** The league this season, to count who does as much. */
 export interface League { men: { pid: number; pos: string; m: SeasonMarks }[] }
 /** The line over his three places: what he is, from those very places, so the two can't disagree. */
-export function headline(m: Pick<SeasonMarks, "epm" | "regular">, age: number | null): { title: string; good: boolean } | null {
+/** A big scorer who ranks low: both sides, or 25 points a game stands over #244 with nothing between them (his pick "1. Say both sides", Dec 31 2026). It explains this season's place, so this season's shooting is enough here. */
+export function bothSides(m: Pick<SeasonMarks, "epm" | "regular"> & { s?: SeasonMarks["s"] }): string {
+  const E = m.epm, p = m.s?.pts, t = m.s?.ts?.[1]; if (!E || !p || p[1] == null || E.tot.place <= E.of / 2 || p[1] < 75 || p[0] < 14.5) return "";
+  const bad = [...(t != null && t <= 33 ? ["misses a lot"] : []), ...(E.def.place > (E.of * 2) / 3 ? ["struggles on defense"] : [])]; return bad.length ? `Scores a lot, but ${bad.join(" and ")}` : "";
+}
+export function headline(m: Pick<SeasonMarks, "epm" | "regular"> & { s?: SeasonMarks["s"] }, age: number | null): { title: string; good: boolean } | null {
   const E = m.epm; if (!m.regular || !E) return null;
+  const both = bothSides(m); if (both) return { title: both, good: false };
   const n = E.tot.place, o = E.off.place, d = E.def.place, of = E.of, now = age != null && age <= 21 ? ` at ${age}` : age != null && age >= 36 ? `, still, at ${age}` : "", good = (title: string) => ({ title, good: true });
   const among = (x: string) => good(`One of the ${x} best players in the league${now}`);
   if (n === 1) return good(`The best player in the league${now}`); if (n <= 25) return among(n <= 5 ? "five" : n <= 10 ? "ten" : "25");
@@ -148,7 +154,7 @@ export function teamInsights(c: Club): Insight[] {
 
 const KEY = "insights:latest";
 /** Raise when a player's rule or its words change. */
-export const INSIGHTS_V = 1;
+export const INSIGHTS_V = 2;
 export type Know = [title: string, under: string];
 /** Whole years, today. */
 export const yearsOld = (born: string | null | undefined, now: Date): number | null => { const t = Date.parse(born ?? ""); return Number.isFinite(t) ? Math.floor((now.getTime() - t) / 31557600_000) : null; };
